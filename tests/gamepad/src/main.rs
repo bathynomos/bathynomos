@@ -154,7 +154,7 @@ enum Mode {
     /// plays the first game, then the second, then the first again.
     Profiles { recording: PathBuf },
     /// Installs the program of the recipe on the USB drive on the empty console, then goes on as
-    /// `profiles` does.
+    /// `profiles` does, and types into the program.
     NativeGame { recording: PathBuf },
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, unplugs the gamepad and plugs it in several times, and goes to home and back.
@@ -392,6 +392,7 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             listeners::listen_for_the_console_alone()?;
             driver.install_program()?;
             play_in_turn(&mut driver, &recording)?;
+            driver.type_into_the_program()?;
             driver
         }
         Mode::KillInputPlumber { recording } => {
