@@ -2,13 +2,13 @@
 //! cut short.
 
 use std::fs::{self, File};
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 
 use hearth_games::{GameId, ProfileId, SystemId};
 use hearth_library::{
     DISC_READER, Error, Game, GamesDrive, GamesDriveId, ImportEnd, ImportReport, Interrupt,
-    Interruption, Library, Place, Reason,
+    Interruption, Library, MoveEnd, Place, Reason,
 };
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -501,5 +501,134 @@ fn forgetting_a_drive_removes_its_games_and_keeps_their_history() -> TestResult 
     assert!(!game.cover.ok_or("no cover")?.exists());
     assert!(console.library.history(&console.player)?[&game.id].favourite);
     assert!(!console.connect()?);
+    Ok(())
+}
+
+#[test]
+fn a_game_moves_whole_to_a_drive_and_back() -> TestResult {
+    let console = Console::new()?;
+    let library = &console.library;
+    let game = console.game_at(Place::Console, "a")?;
+    library.set_favourite(&console.player, &game.id, true)?;
+    // What an installed game can hold beside its files.
+    let layer = PathBuf::from("layer");
+    let old = console
+        .path("hearth/library/games")
+        .join(game.id.to_string());
+    fs::create_dir(old.join(&layer))?;
+    fs::write(old.join("layer/read-only"), b"kept")?;
+    symlink("read-only", old.join("layer/link"))?;
+    fs::write(old.join("shared"), b"shared")?;
+    fs::hard_link(old.join("shared"), old.join("layer/shared"))?;
+    rustix::fs::setxattr(
+        old.join("layer/read-only"),
+        "user.overlay.opaque",
+        b"y",
+        rustix::fs::XattrFlags::empty(),
+    )?;
+    let only_read = fs::Permissions::from_mode(0o555);
+    fs::set_permissions(old.join(&layer), only_read.clone())?;
+
+    let mut told = Vec::new();
+    let interrupt = Interrupt::new();
+    let end = library.move_game(&game.id, console.drive()?, &interrupt, |copied, total| {
+        told.push((copied, total));
+    });
+    let moved = console.game("a")?;
+    assert_eq!(end, MoveEnd::Moved(moved.clone()));
+    assert_eq!(moved.place, console.drive()?);
+    let (copied, total) = *told.last().ok_or("no progress")?;
+    assert_eq!(copied, total);
+    assert!(!old.exists());
+    let new = console.path("drive/games").join(game.id.to_string());
+    assert!(moved.reachable_files()?.content.starts_with(&new));
+    assert_eq!(fs::read(&moved.reachable_files()?.content)?, b"a");
+    assert_eq!(fs::read(new.join("layer/link"))?, b"kept");
+    assert!(fs::symlink_metadata(new.join("layer/link"))?.is_symlink());
+    let mut value = [0; 8];
+    let read = rustix::fs::getxattr(
+        new.join("layer/read-only"),
+        "user.overlay.opaque",
+        &mut value,
+    )?;
+    assert_eq!(&value[..read], b"y");
+    let (one, other) = (
+        fs::metadata(new.join("shared"))?,
+        fs::metadata(new.join("layer/shared"))?,
+    );
+    assert_eq!(one.ino(), other.ino(), "one file with two names");
+    let layer = fs::metadata(new.join(&layer))?.permissions();
+    assert_eq!(layer.mode() & 0o777, 0o555);
+
+    console.disconnect()?;
+    let away = console.game("a")?;
+    assert_eq!(fs::read(away.cover.as_ref().ok_or("no cover")?)?, PNG);
+    console.connect()?;
+
+    let end = library.move_game(&game.id, Place::Console, &interrupt, |_, _| {});
+    let back = console.game("a")?;
+    assert_eq!(end, MoveEnd::Moved(back.clone()));
+    assert_eq!(back, game, "as it was");
+    assert_eq!(fs::read(back.cover.as_ref().ok_or("no cover")?)?, PNG);
+    assert_eq!(console.dirs("drive")?, []);
+    assert!(library.history(&console.player)?[&game.id].favourite);
+    Ok(())
+}
+
+#[test]
+fn a_move_cut_short_leaves_the_game_where_it_was() -> TestResult {
+    let console = Console::new()?;
+    let library = &console.library;
+    let game = console.game_at(Place::Console, "a")?;
+    let interrupt = Interrupt::new();
+    let end = library.move_game(&game.id, console.drive()?, &interrupt, |_, _| {
+        interrupt.stop();
+    });
+    assert_eq!(end, MoveEnd::Interrupted(Interruption::Stopped));
+    assert_eq!(console.game("a")?, game);
+    assert!(game.reachable_files()?.content.is_file());
+    assert_eq!(console.dirs("drive")?, []);
+    assert_eq!(fs::read_dir(console.path("drive/incoming"))?.count(), 0);
+
+    console.disconnect()?;
+    let removed = Interrupt::new();
+    removed.drive_removed();
+    let end = library.move_game(&game.id, console.drive()?, &removed, |_, _| {});
+    assert_eq!(end, MoveEnd::Interrupted(Interruption::DriveRemoved));
+    let end = library.move_game(&game.id, console.drive()?, &Interrupt::new(), |_, _| {});
+    assert_eq!(end, MoveEnd::NotMoved, "the drive was never there");
+    assert_eq!(console.game("a")?, game);
+    Ok(())
+}
+
+#[test]
+fn a_move_that_cannot_finish_leaves_one_copy_only() -> TestResult {
+    let console = Console::new()?;
+    let id = console.game_at(Place::Console, "a")?.id;
+    let old = console.path("hearth/library/games").join(id.to_string());
+    let size = 3 << 20;
+    fs::write(old.join("x"), vec![0; size])?;
+    let shrink = |_, _| {
+        let file = File::options().write(true).open(old.join("x"));
+        file.and_then(|file| file.set_len(1)).unwrap_or_default();
+    };
+    let drive = console.drive()?;
+    let end = console
+        .library
+        .move_game(&id, drive, &Interrupt::new(), shrink);
+    assert_eq!(end, MoveEnd::NotMoved, "a file changed during the copy");
+    assert_eq!(console.dirs("drive")?, []);
+
+    let console = console.reopen_after(
+        "CREATE TRIGGER full BEFORE INSERT ON drive_games BEGIN SELECT RAISE(ABORT, 'full'); END",
+    )?;
+    console.connect()?;
+    let end = console
+        .library
+        .move_game(&id, drive, &Interrupt::new(), |_, _| {});
+    assert_eq!(end, MoveEnd::NotMoved, "it could not be recorded");
+    assert_eq!(console.game("a")?.place, Place::Console);
+    assert_eq!(console.dirs("hearth/library")?, [id]);
+    assert_eq!(console.dirs("drive")?, []);
     Ok(())
 }
