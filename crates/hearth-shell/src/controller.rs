@@ -667,6 +667,14 @@ impl ShellController {
             ),
             (before.vibration != after.vibration, Self::vibration_changed),
             (
+                before.turn_off_folded_keyboard != after.turn_off_folded_keyboard,
+                Self::turn_off_folded_keyboard_changed,
+            ),
+            (
+                before.built_in_keyboards_off != after.built_in_keyboards_off,
+                Self::built_in_keyboards_off_changed,
+            ),
+            (
                 before.reduced_motion != after.reduced_motion,
                 Self::reduced_motion_changed,
             ),
@@ -1291,9 +1299,15 @@ impl ShellController {
         self.handle_now(Input::Controller(ControllerEvent::Done));
     }
 
-    pub(crate) fn keyboard_connected(self: Pin<&mut Self>, id: u32, syspath: &QString) {
+    pub(crate) fn keyboard_connected(
+        self: Pin<&mut Self>,
+        id: u32,
+        syspath: &QString,
+        built_in: bool,
+    ) {
         let (connection, address) = match Link::of(Path::new(&syspath.to_string())) {
             Link::Bluetooth { address } => (Connection::Bluetooth, address),
+            Link::Other if built_in => (Connection::BuiltIn, None),
             Link::Other => (Connection::Unknown, None),
         };
         self.handle_now(Input::Keyboard(KeyboardEvent::Connected {
@@ -1309,6 +1323,10 @@ impl ShellController {
 
     pub(crate) fn primary_touch(self: Pin<&mut Self>, present: bool) {
         self.handle_now(Input::TouchScreen(present));
+    }
+
+    pub(crate) fn posture_changed(self: Pin<&mut Self>, known: bool, folded: bool) {
+        self.handle_now(Input::Folded(known.then_some(folded)));
     }
 
     pub(crate) fn display_connected(self: Pin<&mut Self>, display: &DisplayInfo) {
@@ -2334,6 +2352,14 @@ impl ShellController {
         self.view.vibration
     }
 
+    pub(crate) fn turn_off_folded_keyboard(&self) -> bool {
+        self.view.turn_off_folded_keyboard
+    }
+
+    pub(crate) fn built_in_keyboards_off(&self) -> bool {
+        self.view.built_in_keyboards_off
+    }
+
     pub(crate) fn reduced_motion(&self) -> bool {
         self.view.reduced_motion
     }
@@ -2542,6 +2568,8 @@ struct View {
     interface_sounds: bool,
     keyboard_layout: &'static str,
     vibration: bool,
+    turn_off_folded_keyboard: bool,
+    built_in_keyboards_off: bool,
     reduced_motion: bool,
     look_for_updates: bool,
     /// What the open game, or the last one, sees for each button; none before
@@ -3743,6 +3771,8 @@ impl View {
             interface_sounds: preferences.interface_sounds,
             keyboard_layout: shell.arrangement().name(),
             vibration: preferences.vibration,
+            turn_off_folded_keyboard: preferences.turn_off_folded_keyboard,
+            built_in_keyboards_off: shell.built_in_keyboards_off(),
             reduced_motion: preferences.reduced_motion,
             look_for_updates: preferences.look_for_updates,
             settings_sections: shell
@@ -4077,6 +4107,7 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::Volume => ffi::SettingsRow::VolumeSettingRow,
         SettingsRow::InterfaceSounds => ffi::SettingsRow::InterfaceSoundsRow,
         SettingsRow::Vibration => ffi::SettingsRow::VibrationRow,
+        SettingsRow::FoldedKeyboard => ffi::SettingsRow::FoldedKeyboardRow,
         SettingsRow::Controller(_) => ffi::SettingsRow::ControllerRow,
         SettingsRow::PlayerOrder => ffi::SettingsRow::PlayerOrderRow,
         SettingsRow::PairHeadphones => ffi::SettingsRow::PairHeadphonesRow,
