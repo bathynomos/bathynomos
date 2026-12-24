@@ -79,6 +79,9 @@ enum Command {
         /// What the names of those device trees start with.
         #[arg(long, value_name = "PREFIX")]
         trees: String,
+        /// The machines it is built for: the notices of each build have their own file.
+        #[arg(long, value_name = "NAME")]
+        machines: String,
         /// The image's tree.
         #[arg(long, value_name = "DIR")]
         destdir: PathBuf,
@@ -100,20 +103,24 @@ pub fn run(args: &Args) -> Result<()> {
         Command::UBoot {
             source,
             trees,
+            machines,
             destdir,
-        } => u_boot(source, trees, &destdir.join(LICENSES_DIR).join("u-boot")),
+        } => {
+            let licenses = destdir.join(LICENSES_DIR).join("u-boot");
+            u_boot(source, trees, machines, &licenses)
+        }
     }
 }
 
 /// Installs in `licenses` the notices of what U-Boot is made from, and the texts of the
 /// licences they name.
-fn u_boot(source: &Path, trees: &str, licenses: &Path) -> Result<()> {
+fn u_boot(source: &Path, trees: &str, machines: &str, licenses: &Path) -> Result<()> {
     let texts = source.join("Licenses");
     for file in files_under(&texts)? {
         copy(&texts.join(&file), &licenses.join(&file), 0o644)?;
     }
     let notices = notice::collect(source, &kbuild::sources(source, trees)?)?;
-    let path = licenses.join("NOTICES");
+    let path = licenses.join(format!("NOTICES-{machines}"));
     fs::write(&path, notices).with_context(|| format!("failed to write {}", path.display()))
 }
 

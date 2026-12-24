@@ -5,6 +5,7 @@ unused = ["https://github.com/ucb-bar/berkeley-softfloat-3.git"]
 
 # The parts of parts.toml whose sources are elsewhere, and where.
 [parts]
+"Firmware of the Raspberry Pi 4" = "programs without source, which the image has as their author gives them"
 "Game titles of libretro-database" = "the image has the files as their authors write them"
 "Manrope, the typeface" = "a copy in this repository"
 "Proton" = "a source of its recipe"
