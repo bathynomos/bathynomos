@@ -81,6 +81,10 @@ pub enum Error {
     PreparationRefused(String),
     #[error("the installation failed: {0:?}")]
     InstallationFailed(Exit),
+    #[error("the server cannot be reached, or stopped answering")]
+    Unreachable,
+    #[error("the server does not have the file, or has a longer one")]
+    NotGiven,
     #[error("the game ended before it was ready: {0:?}")]
     StartFailed(Exit),
     #[error("the game ended: {0:?}")]

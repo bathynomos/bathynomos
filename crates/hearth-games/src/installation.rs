@@ -146,6 +146,7 @@ impl Games {
                     content_dir: None,
                     staging_dir,
                     address_families: address_families(SystemId::Pc),
+                    download: None,
                     paths: self.paths(),
                 },
                 |text| tell(text, &mut progress),
@@ -189,6 +190,7 @@ impl Games {
                     content_dir: Some(content_dir),
                     staging_dir: absolute_utf8(&setup)?,
                     address_families: address_families(SystemId::Native),
+                    download: None,
                     paths: self.paths(),
                 },
                 |text| tell(text, &mut progress),
@@ -235,6 +237,7 @@ impl Games {
                     content_dir: None,
                     staging_dir: directory,
                     address_families: &["AF_UNIX"],
+                    download: None,
                     paths: self.paths(),
                 },
                 |_| {},
@@ -248,7 +251,7 @@ impl Games {
     }
 
     /// Runs an installation unit to its end, and calls `status` with each text it reports.
-    async fn run_installation(
+    pub(crate) async fn run_installation(
         &self,
         plan: InstallationPlan<'_>,
         mut status: impl FnMut(&str),

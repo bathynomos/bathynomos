@@ -3,12 +3,13 @@
 use std::cell::Cell;
 use std::fs;
 use std::future::{self, Future};
+use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
 use hearth_games::{
-    Engine, Error, Exit, Installation, InstallerKind, Packed, Termination, Unpacking,
+    Engine, Error, Exit, Fetch, Installation, InstallerKind, Packed, Termination, Unpacking,
 };
 
 use super::{ENGINE_ID, Outcome, Run, fail, within};
@@ -38,6 +39,8 @@ impl Run {
         self.record("installation-left-behind", outcome);
         let outcome = self.unpacked().await;
         self.record("unpacking", outcome);
+        let outcome = self.fetched().await;
+        self.record("fetching", outcome);
         self.clean_up();
     }
 
@@ -87,6 +90,37 @@ impl Run {
             Err(Error::InstallationFailed(_)) => self.no_unit_left(),
             other => Err(format!("a file that is no archive gave {other:?}")),
         }
+    }
+
+    /// Has a download reach a server on this machine, which hangs up or says nothing.
+    async fn fetched(&self) -> Outcome {
+        let directory = self.root.join("fetching");
+        fs::create_dir_all(&directory).map_err(fail)?;
+        let file = directory.join("quest");
+        for hangs_up in [true, false] {
+            let server = TcpListener::bind("127.0.0.1:0").map_err(fail)?;
+            let fetch = Fetch {
+                url: &format!("https://{}/quest", server.local_addr().map_err(fail)?),
+                file: &file,
+                limit: 9,
+            };
+            let reached = blocking::unblock(move || server.accept());
+            let mut client = None;
+            let cancelled = async {
+                client = reached.await.ok();
+                if hangs_up {
+                    client = None;
+                    future::pending().await
+                }
+            };
+            match within(PATIENCE, self.games.fetch(fetch, cancelled)).await? {
+                Err(Error::Unreachable) if hangs_up => {}
+                Err(Error::Cancelled) if !hangs_up => {}
+                other => return Err(format!("hangs up: {hangs_up}, gave {other:?}")),
+            }
+            self.no_unit_left()?;
+        }
+        Ok(())
     }
 
     /// Runs the probe with `options` as an installer of two files, in a directory that holds

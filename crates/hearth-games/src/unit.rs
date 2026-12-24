@@ -333,7 +333,11 @@ impl UnitPlan<'_> {
                 ),
             ),
         ];
-        properties.extend(confinement(address_families(self.system), self.paths));
+        properties.extend(confinement(
+            address_families(self.system),
+            false,
+            self.paths,
+        ));
         properties
     }
 }
@@ -387,6 +391,7 @@ fn exec(program: &str, command: &[String]) -> Variant<'static> {
 /// properties bind back.
 fn confinement(
     address_families: &[&str],
+    network: bool,
     paths: &RuntimePaths,
 ) -> Vec<(&'static str, Variant<'static>)> {
     vec![
@@ -397,7 +402,7 @@ fn confinement(
         ("ProtectSystem", Variant::from("strict")),
         ("ProtectHome", Variant::from("tmpfs")),
         ("PrivateDevices", Variant::from(true)),
-        ("PrivateNetwork", Variant::from(true)),
+        ("PrivateNetwork", Variant::from(!network)),
         ("ProtectControlGroups", Variant::from(true)),
         ("RestrictNamespaces", Variant::from(ALLOWED_NAMESPACES)),
         (
@@ -421,6 +426,9 @@ fn confinement(
         ),
     ]
 }
+
+/// Where `/etc/resolv.conf` leads, while the network service runs.
+const RESOLVER: &str = "/run/systemd/resolve/stub-resolv.conf";
 
 /// Where an installation sees the files it reads, and nothing else.
 const INSTALLER_DIR: &str = "/run/hearth-installer";
@@ -460,6 +468,8 @@ pub(crate) struct InstallationPlan<'a> {
     pub staging_dir: &'a str,
     /// The sockets it may create.
     pub address_families: &'a [&'a str],
+    /// The most bytes of the file it downloads, for one that has the network of the console.
+    pub download: Option<u64>,
     pub paths: &'a RuntimePaths,
 }
 
@@ -472,6 +482,7 @@ impl InstallationPlan<'_> {
             .iter()
             .map(|file| ((*file).to_owned(), installer_path(file), false, MS_REC))
             .chain(self.content_dir.map(bind))
+            .chain(self.download.map(|_| bind_optional(RESOLVER)))
             .collect();
         let mut properties = vec![
             ("Description", Variant::from("Hearth installation")),
@@ -505,7 +516,14 @@ impl InstallationPlan<'_> {
             written.push(bind(&self.paths.engine_cache_dir(engine)));
         }
         properties.push(("BindPaths", Variant::from(written)));
-        properties.extend(confinement(self.address_families, self.paths));
+        if let Some(limit) = self.download {
+            properties.push(("LimitFSIZE", Variant::from(limit)));
+        }
+        properties.extend(confinement(
+            self.address_families,
+            self.download.is_some(),
+            self.paths,
+        ));
         properties
     }
 }
@@ -1022,6 +1040,35 @@ mod tests {
         }
         assert!(!is_apart("/home/player", "/home/player/run"));
         assert!(!is_apart("/home/player/run/x", "/home/player/run"));
+    }
+
+    #[test]
+    fn only_a_download_has_the_network_and_its_file_a_limit() -> TestResult {
+        let paths = Fixture::new().paths;
+        for download in [None, Some(4096)] {
+            let properties = InstallationPlan {
+                unit: &UnitName::generate_installation(),
+                program: "/usr/bin/curl",
+                command: Vec::new(),
+                engine: None,
+                files: &[],
+                content_dir: None,
+                staging_dir: "/var/lib/hearth/incoming",
+                address_families: &["AF_INET"],
+                download,
+                paths: &paths,
+            }
+            .properties();
+            let is_apart = Variant::from(download.is_none());
+            assert_eq!(find(&properties, "PrivateNetwork")?, &is_apart);
+            let resolver = bind_optional("/run/systemd/resolve/stub-resolv.conf");
+            let read = elements(&properties, "BindReadOnlyPaths")?;
+            assert_eq!(read.contains(&resolver.into()), download.is_some());
+            let limit = properties.iter().find(|(name, _)| *name == "LimitFSIZE");
+            let limit = limit.map(|(_, limit)| limit);
+            assert_eq!(limit, download.map(Variant::from).as_ref());
+        }
+        Ok(())
     }
 
     #[test]
