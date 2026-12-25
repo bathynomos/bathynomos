@@ -1,0 +1,475 @@
+Leave out the online services
+
+The clients of the console's online services (accounts, shop, friends, posts,
+background downloads), their addresses and the console identity they need are
+not compiled: iosu_crypto_none.cpp and napi_none.cpp take the place of the
+files that read a console's dumps and speak to the servers. A game is told
+that no service answers, as on a console without a network. curl is no longer
+needed. The guards name a macro that nobody defines.
+
+diff --git a/src/Cafe/CMakeLists.txt b/src/Cafe/CMakeLists.txt
+index fad2a73..52d014b 100644
+--- a/src/Cafe/CMakeLists.txt
++++ b/src/Cafe/CMakeLists.txt
+@@ -195,3 +195,3 @@ add_library(CemuCafe
+   IOSU/legacy/iosu_act.h
+-  IOSU/legacy/iosu_crypto.cpp
++  IOSU/legacy/iosu_crypto_none.cpp
+   IOSU/legacy/iosu_crypto.h
+@@ -358,4 +358,2 @@ add_library(CemuCafe
+   OS/libs/nfc/TLV.h
+-  OS/libs/nlibcurl/nlibcurl.cpp
+-  OS/libs/nlibcurl/nlibcurl.h
+   OS/libs/nlibnss/nlibnss.cpp
+@@ -382,4 +380,2 @@ add_library(CemuCafe
+   OS/libs/nn_fp/nn_fp.h
+-  OS/libs/nn_idbe/nn_idbe.cpp
+-  OS/libs/nn_idbe/nn_idbe.h
+   OS/libs/nn_ndm/nn_ndm.cpp
+@@ -665,3 +661,2 @@ target_link_libraries(CemuCafe PRIVATE
+   ZLIB::ZLIB
+-  CURL::libcurl
+   ih264d
+diff --git a/src/Cafe/GamePatch.cpp b/src/Cafe/GamePatch.cpp
+index f197d01..e085d0a 100644
+--- a/src/Cafe/GamePatch.cpp
++++ b/src/Cafe/GamePatch.cpp
+@@ -275,2 +275,3 @@ uint8 cars3_avro_schema_incref[] = { 0x2C,0x03,0x00,0x00,0x94,0x21,0xFF,0xE8,0x4
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ // For USA titles: 000500301001610a / 000500301001410a
+@@ -285,2 +286,3 @@ uint8 miiverse_eshop_url_match_whitelist_func[] = {
+ uint8 wave_libopenssl_ssl_verify_cert_chain[] = { 0x94,0x21,0xff,0x58,0x93,0xc1,0x00,0xa0,0x93,0xe1,0x00,0xa4,0x7c,0x9f,0x23,0x79,0x7c,0x7e,0x1b,0x78,0x90,0x01,0x00,0xac,0x41,0x82,0x00,0x14,0x7f,0xe3,0xfb,0x78 }; // rpl function for the above applets
++#endif
+ 
+@@ -490,2 +492,3 @@ void GamePatch_scan()
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 	// Patch function in Miiverse/eShop wave.rpx that matches
+@@ -519,2 +522,3 @@ void GamePatch_scan()
+ 	}
++#endif
+ 
+diff --git a/src/Cafe/IOSU/legacy/iosu_crypto_none.cpp b/src/Cafe/IOSU/legacy/iosu_crypto_none.cpp
+new file mode 100644
+index 0000000..2177e1b
+--- /dev/null
++++ b/src/Cafe/IOSU/legacy/iosu_crypto_none.cpp
+@@ -0,0 +1,57 @@
++#include "iosu_crypto.h"
++
++// A console whose keys, certificates and serial number are not there. This takes the place of
++// iosu_crypto.cpp, which reads them from the dumps of a console.
++
++bool hasOtpMem = false;
++bool hasSeepromMem = false;
++
++void iosuCrypto_init()
++{
++}
++
++void iosuCrypto_readOtpData(void* output, sint32 wordIndex, sint32 size)
++{
++	memset(output, 0, size);
++}
++
++void iosuCrypto_readSeepromData(void* output, sint32 wordIndex, sint32 size)
++{
++	memset(output, 0, size);
++}
++
++bool iosuCrypto_getDeviceId(uint32* deviceId)
++{
++	*deviceId = 0;
++	return false;
++}
++
++void iosuCrypto_getDeviceSerialString(char* serialString)
++{
++	strcpy(serialString, "FEH000000000");
++}
++
++uint8* iosuCrypto_getCertificateDataById(sint32 certificateId, sint32* certificateSize)
++{
++	return nullptr;
++}
++
++uint8* iosuCrypto_getCertificatePrivateKeyById(sint32 certificateId, sint32* certificateSize)
++{
++	return nullptr;
++}
++
++sint32 iosuCrypt_checkRequirementsForOnlineMode(std::string& additionalErrorInfo)
++{
++	return IOS_CRYPTO_ONLINE_REQ_OTP_MISSING;
++}
++
++std::vector<const wchar_t*> iosuCrypt_getCertificateKeys()
++{
++	return {};
++}
++
++std::vector<const wchar_t*> iosuCrypt_getCertificateNames()
++{
++	return {};
++}
+diff --git a/src/Cafe/IOSU/legacy/iosu_fpd.cpp b/src/Cafe/IOSU/legacy/iosu_fpd.cpp
+index 754b6c2..eba3713 100644
+--- a/src/Cafe/IOSU/legacy/iosu_fpd.cpp
++++ b/src/Cafe/IOSU/legacy/iosu_fpd.cpp
+@@ -1439,2 +1439,3 @@ namespace iosu
+ 				cemu_assert(!g_fpd.nexFriendSession);
++#ifdef CEMU_ONLINE_SERVICES
+ 				NAPI::AuthInfo authInfo;
+@@ -1492,2 +1493,5 @@ namespace iosu
+ 				cemuLog_log(LogType::Force, "IOSU_FPD: Created friend server session");
++#else
++				g_fpd.myPresence.isOnline = 0;
++#endif
+ 			}
+diff --git a/src/Cafe/IOSU/legacy/iosu_nim.cpp b/src/Cafe/IOSU/legacy/iosu_nim.cpp
+index 8892a36..35cb39d 100644
+--- a/src/Cafe/IOSU/legacy/iosu_nim.cpp
++++ b/src/Cafe/IOSU/legacy/iosu_nim.cpp
+@@ -5,6 +5,2 @@
+ #include "util/crypto/aes128.h"
+-#include "curl/curl.h"
+-#include "openssl/bn.h"
+-#include "openssl/x509.h"
+-#include "openssl/ssl.h"
+ #include "util/helpers/helpers.h"
+diff --git a/src/Cafe/IOSU/nn/boss/boss_service.cpp b/src/Cafe/IOSU/nn/boss/boss_service.cpp
+index 98609be..e8e5093 100644
+--- a/src/Cafe/IOSU/nn/boss/boss_service.cpp
++++ b/src/Cafe/IOSU/nn/boss/boss_service.cpp
+@@ -15,2 +15,3 @@
+ #include <pugixml.hpp>
++#ifdef CEMU_ONLINE_SERVICES
+ #include <curl/curl.h>
+@@ -19,5 +20,8 @@
+ #include <openssl/hmac.h>
++#endif
+ 
+ #include "Cemu/ncrypto/ncrypto.h"
++#ifdef CEMU_ONLINE_SERVICES
+ #include "Cemu/napi/napi_helper.h"
++#endif
+ #include "IOSU/legacy/iosu_crypto.h"
+@@ -39,2 +43,3 @@ namespace iosu::boss
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 	template <typename ... TArgs>
+@@ -44,2 +49,3 @@ namespace iosu::boss
+ 	}
++#endif
+ 
+@@ -370,3 +376,3 @@ namespace iosu::boss
+ 
+-		nnResult TaskDoRequest(CURL* curl)
++		nnResult TaskDoRequest()
+ 		{
+@@ -382,3 +388,5 @@ namespace iosu::boss
+ 			_l.unlock();
++#ifdef CEMU_ONLINE_SERVICES
+ 			if (!ActiveSettings::IsOnlineEnabled())
++#endif
+ 			{
+@@ -388,2 +396,3 @@ namespace iosu::boss
+ 			}
++#ifdef CEMU_ONLINE_SERVICES
+ 			uint64 titleId = CafeSystem::GetForegroundTitleId();
+@@ -554,2 +563,3 @@ namespace iosu::boss
+ 			return BUILD_NN_RESULT(NN_RESULT_LEVEL_SUCCESS, NN_RESULT_MODULE_NN_BOSS, 0);
++#endif
+ 		}
+@@ -558,2 +568,3 @@ namespace iosu::boss
+ 	private:
++#ifdef CEMU_ONLINE_SERVICES
+ 		struct NbdlQueuedFile
+@@ -822,2 +833,3 @@ namespace iosu::boss
+ 		}
++#endif
+ 
+@@ -954,3 +966,2 @@ namespace iosu::boss
+ 			m_threadExited.store(false, std::memory_order_release);
+-			CURL* curl = curl_easy_init();
+ 			while ( m_threadRunning )
+@@ -962,3 +973,3 @@ namespace iosu::boss
+ 					{
+-						task->TaskDoRequest(curl);
++						task->TaskDoRequest();
+ 						cemu_assert_debug(task->GetState() != TaskState::Ready);
+@@ -969,3 +980,2 @@ namespace iosu::boss
+ 			}
+-			curl_easy_cleanup(curl);
+ 			m_threadExited.store(true, std::memory_order_release);
+diff --git a/src/Cafe/OS/RPL/COSModule.cpp b/src/Cafe/OS/RPL/COSModule.cpp
+index d8b4943..636525e 100644
+--- a/src/Cafe/OS/RPL/COSModule.cpp
++++ b/src/Cafe/OS/RPL/COSModule.cpp
+@@ -29,7 +29,4 @@
+ #include "OS/libs/nn_fp/nn_fp.h"
+-#include "OS/libs/nn_idbe/nn_idbe.h"
+ #include "OS/libs/nn_olv/nn_olv.h"
+-#include "OS/libs/nn_idbe/nn_idbe.h"
+ #include "OS/libs/nlibnss/nlibnss.h"
+-#include "OS/libs/nlibcurl/nlibcurl.h"
+ #include "OS/libs/sysapp/sysapp.h"
+@@ -83,5 +80,3 @@ std::span<COSModule*> GetCOSModules()
+ 		nn::olv::GetModule(),
+-		nn::idbe::GetModule(),
+ 		nlibnss::GetModule(),
+-		nlibcurl::GetModule(),
+ 		sysapp::GetModule(),
+diff --git a/src/Cafe/OS/common/OSCommon.cpp b/src/Cafe/OS/common/OSCommon.cpp
+index 4938fde..d0c1998 100644
+--- a/src/Cafe/OS/common/OSCommon.cpp
++++ b/src/Cafe/OS/common/OSCommon.cpp
+@@ -4,3 +4,2 @@
+ #include "Cafe/OS/libs/nlibnss/nlibnss.h"
+-#include "Cafe/OS/libs/nlibcurl/nlibcurl.h"
+ #include "Cafe/OS/libs/nn_nfp/nn_nfp.h"
+diff --git a/src/Cafe/OS/libs/nn_olv/nn_olv_Common.cpp b/src/Cafe/OS/libs/nn_olv/nn_olv_Common.cpp
+index 839aa41..dc4c15b 100644
+--- a/src/Cafe/OS/libs/nn_olv/nn_olv_Common.cpp
++++ b/src/Cafe/OS/libs/nn_olv/nn_olv_Common.cpp
+@@ -268,2 +268,3 @@ namespace nn
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 		sint32 olv_curlformcode_to_error(CURLFORMcode code)
+@@ -283,2 +284,3 @@ namespace nn
+ 		}
++#endif
+ 	}
+diff --git a/src/Cafe/OS/libs/nn_olv/nn_olv_Common.h b/src/Cafe/OS/libs/nn_olv/nn_olv_Common.h
+index c598e7b..283d5f9 100644
+--- a/src/Cafe/OS/libs/nn_olv/nn_olv_Common.h
++++ b/src/Cafe/OS/libs/nn_olv/nn_olv_Common.h
+@@ -4,3 +4,5 @@
+ #include "Cafe/OS/common/OSCommon.h"
++#ifdef CEMU_ONLINE_SERVICES
+ #include "Cemu/napi/napi_helper.h"
++#endif
+ #include "util/helpers/StringHelpers.h"
+@@ -73,2 +75,3 @@ namespace nn
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 		static void InitializeOliveRequest(CurlRequestHelper& req)
+@@ -79,2 +82,3 @@ namespace nn
+ 		}
++#endif
+ 
+@@ -177,3 +181,5 @@ namespace nn
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 		sint32 olv_curlformcode_to_error(CURLFORMcode code);
++#endif
+ 
+diff --git a/src/Cafe/OS/libs/nn_olv/nn_olv_DownloadCommunityTypes.cpp b/src/Cafe/OS/libs/nn_olv/nn_olv_DownloadCommunityTypes.cpp
+index f9da4d4..2bbaaca 100644
+--- a/src/Cafe/OS/libs/nn_olv/nn_olv_DownloadCommunityTypes.cpp
++++ b/src/Cafe/OS/libs/nn_olv/nn_olv_DownloadCommunityTypes.cpp
+@@ -7,2 +7,3 @@ namespace nn
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 		sint32 DownloadCommunityDataList_AsyncRequestImpl(
+@@ -21,2 +22,3 @@ namespace nn
+ 		}
++#endif
+ 
+@@ -44,2 +46,3 @@ namespace nn
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 			CurlRequestHelper req;
+@@ -55,4 +58,8 @@ namespace nn
+ 			return requestRes.get();	
++#else
++			return OLV_RESULT_FAILED_REQUEST;
++#endif
+ 		}
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 		sint32 DownloadCommunityDataList_AsyncRequestImpl(
+@@ -232,2 +239,3 @@ namespace nn
+ 		}
++#endif
+ 	}
+diff --git a/src/Cafe/OS/libs/nn_olv/nn_olv_InitializeTypes.cpp b/src/Cafe/OS/libs/nn_olv/nn_olv_InitializeTypes.cpp
+index ed9c00c..970f987 100644
+--- a/src/Cafe/OS/libs/nn_olv/nn_olv_InitializeTypes.cpp
++++ b/src/Cafe/OS/libs/nn_olv/nn_olv_InitializeTypes.cpp
+@@ -102,2 +102,3 @@ namespace nn
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 		sint32 MakeDiscoveryRequest_AsyncRequestImpl(CurlRequestHelper& req, const char* reqUrl)
+@@ -205,2 +206,3 @@ namespace nn
+ 		}
++#endif
+ 
+@@ -241,3 +243,5 @@ namespace nn
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 			if(ActiveSettings::GetNetworkService() == NetworkService::Nintendo)
++#endif
+ 			{
+@@ -248,2 +252,3 @@ namespace nn
+ 			}
++#ifdef CEMU_ONLINE_SERVICES
+ 			if ((pParam->m_Flags & InitializeParam::FLAG_OFFLINE_MODE) == 0)
+@@ -283,2 +288,3 @@ namespace nn
+ 			return OLV_RESULT_SUCCESS;
++#endif
+ 		}
+diff --git a/src/Cafe/OS/libs/nn_olv/nn_olv_UploadCommunityTypes.cpp b/src/Cafe/OS/libs/nn_olv/nn_olv_UploadCommunityTypes.cpp
+index 3277c9d..4112ddd 100644
+--- a/src/Cafe/OS/libs/nn_olv/nn_olv_UploadCommunityTypes.cpp
++++ b/src/Cafe/OS/libs/nn_olv/nn_olv_UploadCommunityTypes.cpp
+@@ -8,2 +8,3 @@ namespace nn
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 		sint32 UploadCommunityData_AsyncRequestImpl(CurlRequestHelper& req, const char* reqUrl,
+@@ -19,2 +20,3 @@ namespace nn
+ 		}
++#endif
+ 
+@@ -51,2 +53,3 @@ namespace nn
+ 			
++#ifdef CEMU_ONLINE_SERVICES
+ 			CurlRequestHelper req;
+@@ -61,2 +64,5 @@ namespace nn
+ 			return requestRes.get();
++#else
++			return OLV_RESULT_FAILED_REQUEST;
++#endif
+ 		}
+@@ -68,2 +74,3 @@ namespace nn
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 		sint32 UploadCommunityData_AsyncRequestImpl(CurlRequestHelper& req, const char* reqUrl,
+@@ -304,2 +311,3 @@ namespace nn
+ 		}
++#endif
+ 	}
+diff --git a/src/Cafe/OS/libs/nn_olv/nn_olv_UploadFavoriteTypes.cpp b/src/Cafe/OS/libs/nn_olv/nn_olv_UploadFavoriteTypes.cpp
+index 4b5fbbf..000f1af 100644
+--- a/src/Cafe/OS/libs/nn_olv/nn_olv_UploadFavoriteTypes.cpp
++++ b/src/Cafe/OS/libs/nn_olv/nn_olv_UploadFavoriteTypes.cpp
+@@ -9,2 +9,3 @@ namespace nn
+ 	
++#ifdef CEMU_ONLINE_SERVICES
+ 		sint32 UploadFavoriteToCommunityData_AsyncRequestImpl(CurlRequestHelper& req, const char* reqUrl,
+@@ -21,2 +22,3 @@ namespace nn
+ 		}
++#endif
+ 
+@@ -42,2 +44,3 @@ namespace nn
+ 			
++#ifdef CEMU_ONLINE_SERVICES
+ 			CurlRequestHelper req;
+@@ -52,2 +55,5 @@ namespace nn
+ 			return requestRes.get();
++#else
++			return OLV_RESULT_FAILED_REQUEST;
++#endif
+ 		}
+@@ -59,2 +65,3 @@ namespace nn
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ 		sint32 UploadFavoriteToCommunityData_AsyncRequestImpl(CurlRequestHelper& req, const char* reqUrl,
+@@ -170,2 +177,3 @@ namespace nn
+ 		}
++#endif
+ 	}
+diff --git a/src/Cemu/CMakeLists.txt b/src/Cemu/CMakeLists.txt
+index 17e9c9a..44d8a7a 100644
+--- a/src/Cemu/CMakeLists.txt
++++ b/src/Cemu/CMakeLists.txt
+@@ -8,10 +8,5 @@ add_library(CemuComponents
+   Logging/CemuLogging.h
+-  napi/napi_act.cpp
+-  napi/napi_ec.cpp
+   napi/napi.cpp
+   napi/napi.h
+-  napi/napi_helper.cpp
+-  napi/napi_helper.h
+-  napi/napi_idbe.cpp
+-  napi/napi_version.cpp
++  napi/napi_none.cpp
+   ncrypto/ncrypto.cpp
+@@ -29,4 +24,2 @@ add_library(CemuComponents
+   PPCAssembler/ppcAssembler.h
+-  Tools/DownloadManager/DownloadManager.cpp
+-  Tools/DownloadManager/DownloadManager.h
+ )
+diff --git a/src/Cemu/napi/napi_none.cpp b/src/Cemu/napi/napi_none.cpp
+new file mode 100644
+index 0000000..3198f33
+--- /dev/null
++++ b/src/Cemu/napi/napi_none.cpp
+@@ -0,0 +1,42 @@
++#include "napi.h"
++#include "Cafe/CafeSystem.h"
++
++// The online services of the console, none of which answers. This takes the place of the clients.
++
++namespace NAPI
++{
++	bool NAPI_MakeAuthInfoFromCurrentAccount(AuthInfo& authInfo)
++	{
++		return false;
++	}
++
++	ACTGetNexTokenResult ACT_GetNexToken_WithCache(AuthInfo& authInfo, uint64 titleId, uint16 titleVersion, uint32 serverId)
++	{
++		return {};
++	}
++
++	ACTGetIndependentTokenResult ACT_GetIndependentToken_WithCache(AuthInfo& authInfo, uint64 titleId, uint16 titleVersion, std::string_view clientId)
++	{
++		return {};
++	}
++
++	ACTConvertNnidToPrincipalIdResult ACT_ACTConvertNnidToPrincipalId(AuthInfo& authInfo, std::string_view nnid)
++	{
++		return {};
++	}
++
++	std::optional<IDBEIconDataV0> IDBE_Request(NetworkService networkService, uint64 titleId)
++	{
++		return std::nullopt;
++	}
++
++	NAPI_VersionListVersion_Result TAG_GetVersionListVersion(AuthInfo& authInfo)
++	{
++		return {};
++	}
++
++	NAPI_VersionList_Result TAG_GetVersionList(AuthInfo& authInfo, std::string_view fqdnURL, uint32 versionListVersion)
++	{
++		return {};
++	}
++}
+diff --git a/src/config/NetworkSettings.cpp b/src/config/NetworkSettings.cpp
+index 42dc999..348f708 100644
+--- a/src/config/NetworkSettings.cpp
++++ b/src/config/NetworkSettings.cpp
+@@ -22,2 +22,3 @@ void NetworkConfig::Load(XMLConfigParser& parser)
+ 	auto u = config.get("urls");
++#ifdef CEMU_ONLINE_SERVICES
+ 	urls.ACT = u.get("act", NintendoURLs::ACTURL);
+@@ -32,2 +33,3 @@ void NetworkConfig::Load(XMLConfigParser& parser)
+ 	urls.OLV = u.get("olv", NintendoURLs::OLVURL);
++#endif
+ }
+diff --git a/src/config/NetworkSettings.h b/src/config/NetworkSettings.h
+index 6957cce..c69e941 100644
+--- a/src/config/NetworkSettings.h
++++ b/src/config/NetworkSettings.h
+@@ -47,2 +47,3 @@ struct NetworkConfig
+ 
++#ifdef CEMU_ONLINE_SERVICES
+ struct NintendoURLs {
+@@ -72,2 +73,3 @@ struct PretendoURLs {
+ };
++#endif
+ 

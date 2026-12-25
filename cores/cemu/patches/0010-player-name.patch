@@ -1,0 +1,13 @@
+Name the player of the console Player
+
+Games show the name of the console's user.
+
+diff --git a/src/Cafe/Account/Account.cpp b/src/Cafe/Account/Account.cpp
+index a94ab47..9e58e84 100644
+--- a/src/Cafe/Account/Account.cpp
++++ b/src/Cafe/Account/Account.cpp
+@@ -329,3 +329,3 @@ const std::vector<Account>& Account::RefreshAccounts()
+ 	{
+-		result.emplace_back(kMinPersistendId, L"default");
++		result.emplace_back(kMinPersistendId, L"Player");
+ 		result.begin()->Save();

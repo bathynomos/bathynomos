@@ -4444,6 +4444,7 @@ fn system(system: SystemId) -> ffi::System {
         SystemId::Wii => ffi::System::Wii,
         SystemId::Dc => ffi::System::Dreamcast,
         SystemId::N64 => ffi::System::Nintendo64,
+        SystemId::WiiU => ffi::System::WiiU,
         SystemId::Pc => ffi::System::Pc,
         SystemId::Native => ffi::System::Native,
     }
@@ -4675,6 +4676,8 @@ fn game_button_mark(button: ConsoleButton) -> ffi::GameButtonMark {
         ConsoleButton::Z => ffi::GameButtonMark::MarkZ,
         ConsoleButton::L => ffi::GameButtonMark::MarkL,
         ConsoleButton::R => ffi::GameButtonMark::MarkR,
+        ConsoleButton::Zl => ffi::GameButtonMark::MarkZl,
+        ConsoleButton::Zr => ffi::GameButtonMark::MarkZr,
         ConsoleButton::Plus => ffi::GameButtonMark::MarkPlus,
         ConsoleButton::Minus => ffi::GameButtonMark::MarkMinus,
         ConsoleButton::Shake => ffi::GameButtonMark::MarkShake,

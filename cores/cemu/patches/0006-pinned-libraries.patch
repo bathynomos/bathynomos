@@ -1,0 +1,179 @@
+Fetch the libraries at fixed versions
+
+The build looked for its libraries on the system or had vcpkg build them. It
+fetches the ones that are left by address and hash, and builds them with the core.
+Optimization at link time becomes an option: with it the compiler writes no record
+of the files that end up in the library.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 1a27a4e..79e838e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -149,4 +149,4 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+ # enable link time optimization for release builds
+-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+-set(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO ON)
++option(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE "Optimize release builds when linking" ON)
++option(CMAKE_INTERPROCEDURAL_OPTIMIZATION_RELWITHDEBINFO "Optimize release builds with debug information when linking" ON)
+ 
+@@ -241,28 +241,3 @@ endif()
+ find_package(Threads REQUIRED)
+-find_package(CURL REQUIRED)
+-find_package(pugixml REQUIRED)
+-find_package(RapidJSON REQUIRED)
+-set(CEMU_BOOST_COMPONENTS program_options filesystem nowide)
+-if (ANDROID)
+-	# Fiber/FiberAndroid.cpp needs fcontext
+-	list(APPEND CEMU_BOOST_COMPONENTS context)
+-endif()
+-find_package(Boost COMPONENTS ${CEMU_BOOST_COMPONENTS} REQUIRED)
+-find_package(libzip REQUIRED)
+-find_package(glslang REQUIRED)
+-find_package(ZLIB REQUIRED)
+-find_package(zstd MODULE REQUIRED) # MODULE so that zstd::zstd is available
+-find_package(OpenSSL COMPONENTS Crypto SSL REQUIRED)
+-find_package(glm REQUIRED)
+-# Some glm installs export the target without its namespace.
+-if (NOT TARGET glm::glm AND TARGET glm)
+-	add_library(glm::glm ALIAS glm)
+-endif()
+-find_package(fmt 9 REQUIRED)
+-find_package(PNG REQUIRED)
+-
+-# glslang versions older than 11.11.0 define targets without a namespace
+-if (NOT TARGET glslang::SPIRV AND TARGET SPIRV)
+-	add_library(glslang::SPIRV ALIAS SPIRV)
+-endif()
++include(Dependencies)
+ 
+diff --git a/cmake/Dependencies.cmake b/cmake/Dependencies.cmake
+new file mode 100644
+index 0000000..0c2a88c
+--- /dev/null
++++ b/cmake/Dependencies.cmake
+@@ -0,0 +1,72 @@
++# Every library the core is built with that is not a submodule, fetched and built with it.
++include(FetchContent)
++
++cmake_policy(SET CMP0135 NEW)
++
++set(BUILD_SHARED_LIBS OFF)
++set(BUILD_TESTING OFF)
++
++FetchContent_Declare(Boost
++	URL https://github.com/boostorg/boost/releases/download/boost-1.88.0/boost-1.88.0-cmake.tar.xz
++	URL_HASH SHA256=f48b48390380cfb94a629872346e3a81370dc498896f16019ade727ab72eb1ec
++	EXCLUDE_FROM_ALL)
++set(BOOST_INCLUDE_LIBRARIES
++	algorithm bind container dynamic_bitset filesystem functional hash2 iterator nowide predef
++	program_options property_tree random range signals2 static_string)
++set(BOOST_ENABLE_COMPATIBILITY_TARGETS ON)
++
++FetchContent_Declare(fmt
++	URL https://github.com/fmtlib/fmt/releases/download/12.1.0/fmt-12.1.0.zip
++	URL_HASH SHA256=695fd197fa5aff8fc67b5f2bbc110490a875cdf7a41686ac8512fb480fa8ada7
++	EXCLUDE_FROM_ALL)
++
++FetchContent_Declare(glm
++	URL https://github.com/g-truc/glm/archive/refs/tags/1.0.1.tar.gz
++	URL_HASH SHA256=9f3174561fd26904b23f0db5e560971cbf9b3cbda0b280f04d5c379d03bf234c
++	EXCLUDE_FROM_ALL)
++set(GLM_BUILD_LIBRARY OFF)
++
++FetchContent_Declare(pugixml
++	URL https://github.com/zeux/pugixml/releases/download/v1.15/pugixml-1.15.tar.gz
++	URL_HASH SHA256=655ade57fa703fb421c2eb9a0113b5064bddb145d415dd1f88c79353d90d511a
++	EXCLUDE_FROM_ALL)
++
++FetchContent_Declare(glslang
++	URL https://github.com/KhronosGroup/glslang/archive/refs/tags/15.1.0.tar.gz
++	URL_HASH SHA256=4bdcd8cdb330313f0d4deed7be527b0ac1c115ff272e492853a6e98add61b4bc
++	EXCLUDE_FROM_ALL)
++set(ENABLE_OPT OFF)
++set(ENABLE_HLSL OFF)
++set(ENABLE_GLSLANG_BINARIES OFF)
++
++FetchContent_Declare(zlib
++	URL https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.xz
++	URL_HASH SHA256=38ef96b8dfe510d42707d9c781877914792541133e1870841463bfa73f883e32
++	EXCLUDE_FROM_ALL)
++set(ZLIB_BUILD_EXAMPLES OFF)
++
++# ZArchive looks for zstd itself.
++FetchContent_Declare(zstd
++	URL https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz
++	URL_HASH SHA256=eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
++	SOURCE_SUBDIR build/cmake
++	OVERRIDE_FIND_PACKAGE
++	EXCLUDE_FROM_ALL)
++set(ZSTD_BUILD_PROGRAMS OFF)
++set(ZSTD_BUILD_SHARED OFF)
++set(ZSTD_LEGACY_SUPPORT OFF)
++set(ZSTD_MULTITHREAD_SUPPORT OFF)
++
++# The options above are plain variables, which an old policy of these projects would ignore.
++set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
++FetchContent_MakeAvailable(Boost fmt glm pugixml glslang zlib zstd)
++unset(CMAKE_POLICY_DEFAULT_CMP0077)
++
++FetchContent_GetProperties(zlib)
++target_include_directories(zlibstatic INTERFACE
++	$<BUILD_INTERFACE:${zlib_SOURCE_DIR}> $<BUILD_INTERFACE:${zlib_BINARY_DIR}>)
++add_library(ZLIB::ZLIB ALIAS zlibstatic)
++
++FetchContent_GetProperties(zstd)
++target_include_directories(libzstd_static INTERFACE $<BUILD_INTERFACE:${zstd_SOURCE_DIR}/lib>)
++add_library(zstd::zstd ALIAS libzstd_static)
+diff --git a/src/Cafe/CMakeLists.txt b/src/Cafe/CMakeLists.txt
+index 1c7b13a..d3587bc 100644
+--- a/src/Cafe/CMakeLists.txt
++++ b/src/Cafe/CMakeLists.txt
+@@ -627,8 +627,2 @@ target_include_directories(CemuCafe PUBLIC "../")
+ 
+-if (glslang_VERSION VERSION_LESS "15.0.0")
+-	set(glslang_target "glslang::SPIRV")
+-else()
+-	set(glslang_target "glslang::glslang")
+-endif()
+-
+ target_link_libraries(CemuCafe PRIVATE
+@@ -642,3 +636,4 @@ target_link_libraries(CemuCafe PRIVATE
+   zstd::zstd
+-  ${glslang_target}
++  glslang::glslang
++  glslang::SPIRV
+   PUBLIC
+diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/RendererShaderVk.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/RendererShaderVk.cpp
+index 15fd66e..0201b24 100644
+--- a/src/Cafe/HW/Latte/Renderer/Vulkan/RendererShaderVk.cpp
++++ b/src/Cafe/HW/Latte/Renderer/Vulkan/RendererShaderVk.cpp
+@@ -9,3 +9,3 @@
+ #include <glslang/Public/ShaderLang.h>
+-#include <glslang/SPIRV/GlslangToSpv.h>
++#include <SPIRV/GlslangToSpv.h>
+ #include "util/helpers/helpers.h"
+diff --git a/src/Common/CMakeLists.txt b/src/Common/CMakeLists.txt
+index 95663bd..6c85b0f 100644
+--- a/src/Common/CMakeLists.txt
++++ b/src/Common/CMakeLists.txt
+@@ -71,6 +71,2 @@ target_include_directories(CemuCommon PUBLIC "../")
+ 
+-target_link_libraries(CemuCommon PRIVATE
+-	glm::glm
+-)
+-
+ # Android and webOS are UNIX to CMake but have no X11 - see the find_package()
+@@ -87,2 +83,4 @@ endif()
+ # - fmt/core.h is included in precompiled.h
++# - glm/glm.hpp is included in precompiled.h
++# - several targets include the headers of the others without linking them
+ target_link_libraries(CemuCommon PUBLIC
+@@ -92,2 +90,8 @@ target_link_libraries(CemuCommon PUBLIC
+ 	fmt::fmt
++	glm::glm
++	Boost::container
++	Boost::random
++	pugixml::pugixml
++	ZLIB::ZLIB
++	zstd::zstd
+ )

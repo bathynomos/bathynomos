@@ -27,6 +27,7 @@ const TYPES: &[FileType] = &[
     FileType::n3ds_title("cci"),
     FileType::n3ds_title("cxi"),
     FileType::n3ds_title("3dsx"),
+    FileType::of("wua", SystemId::WiiU),
     FileType::disc("chd", Image::Chd),
     FileType::disc("cue", Image::Cue),
     FileType::disc("gdi", Image::Gdi),
@@ -256,6 +257,7 @@ mod tests {
         );
         assert_eq!(extensions(&[SystemId::Sms, SystemId::Gg]), ["sms", "gg"]);
         assert_eq!(extensions(&[SystemId::Nds]), ["nds"]);
+        assert_eq!(extensions(&[SystemId::WiiU]), ["wua"]);
         assert_eq!(extensions(&[SystemId::Ps1]), ["chd", "cue", "m3u"]);
         assert_eq!(
             extensions(&[SystemId::Gc]),

@@ -1,0 +1,176 @@
+Take SHA-1 and SHA-256 from Boost
+
+With the online services and the keys left out, OpenSSL only computes the hashes
+that name shaders and cached files. Boost.Hash2 gives the same ones, and the core
+no longer has to look after OpenSSL's state in the frontend's process.
+
+diff --git a/src/Cafe/Account/Account.cpp b/src/Cafe/Account/Account.cpp
+index 6f576ae..a94ab47 100644
+--- a/src/Cafe/Account/Account.cpp
++++ b/src/Cafe/Account/Account.cpp
+@@ -546,3 +546,3 @@ void Account::ParseFile(class FileStream* file)
+ 
+-#include"openssl/sha.h"
++#include <boost/hash2/sha2.hpp>
+ 
+@@ -566,5 +566,6 @@ void makePWHash(uint8* input, sint32 length, uint32 magic, uint8* output)
+ 	memcpy(buffer + 8, input, length);
+-	uint8 md[SHA256_DIGEST_LENGTH];
+-	SHA256(buffer, 8 + length, md);
+-	memcpy(output, md, SHA256_DIGEST_LENGTH);
++	boost::hash2::sha2_256 hash;
++	hash.update(buffer, 8 + length);
++	const auto digest = hash.result();
++	memcpy(output, digest.data(), digest.size());
+ }
+diff --git a/src/Cafe/CMakeLists.txt b/src/Cafe/CMakeLists.txt
+index 7088613..c2cab4c 100644
+--- a/src/Cafe/CMakeLists.txt
++++ b/src/Cafe/CMakeLists.txt
+@@ -656,3 +656,2 @@ target_link_libraries(CemuCafe PRIVATE
+   PUBLIC
+-  OpenSSL::SSL
+ )
+diff --git a/src/Cafe/GraphicPack/GraphicPack2.cpp b/src/Cafe/GraphicPack/GraphicPack2.cpp
+index 6048733..cd56d75 100644
+--- a/src/Cafe/GraphicPack/GraphicPack2.cpp
++++ b/src/Cafe/GraphicPack/GraphicPack2.cpp
+@@ -4,3 +4,2 @@
+ #include "config/ActiveSettings.h"
+-#include "openssl/sha.h"
+ #include "boost/algorithm/string.hpp"
+diff --git a/src/Cafe/HW/Latte/Core/FetchShader.cpp b/src/Cafe/HW/Latte/Core/FetchShader.cpp
+index 2aed392..d4ce44e 100644
+--- a/src/Cafe/HW/Latte/Core/FetchShader.cpp
++++ b/src/Cafe/HW/Latte/Core/FetchShader.cpp
+@@ -13,4 +13,3 @@
+ #endif
+-#include <openssl/sha.h> /* SHA1_DIGEST_LENGTH */
+-#include <openssl/evp.h> /* EVP_Digest */
++#include <boost/hash2/sha1.hpp>
+ 
+@@ -156,4 +155,3 @@ void LatteFetchShader::CalculateFetchShaderVkHash()
+ 	// calculate SHA1 of all states that are part of the Vulkan graphics pipeline
+-	EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+-	EVP_DigestInit(ctx, EVP_sha1());
++	boost::hash2::sha1_160 hash;
+ 	for(auto& group : bufferGroups)
+@@ -164,9 +162,8 @@ void LatteFetchShader::CalculateFetchShaderVkHash()
+ 			uint32 offset = group.attrib[t].offset;
+-			EVP_DigestUpdate(ctx, &t, sizeof(t));
+-			EVP_DigestUpdate(ctx, &offset, sizeof(offset));
++			hash.update(&t, sizeof(t));
++			hash.update(&offset, sizeof(offset));
+ 		}
+ 	}
+-	uint8 shaDigest[SHA_DIGEST_LENGTH];
+-	EVP_DigestFinal_ex(ctx, shaDigest, NULL);
+-	EVP_MD_CTX_free(ctx);
++	const auto digest = hash.result();
++	const uint8* shaDigest = digest.data();
+ 
+diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineStableCache.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineStableCache.cpp
+index 94319ae..6117df9 100644
+--- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineStableCache.cpp
++++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineStableCache.cpp
+@@ -13,3 +13,3 @@
+ #include "util/helpers/helpers.h"
+-#include <openssl/sha.h>
++#include <boost/hash2/sha2.hpp>
+ 
+@@ -538,6 +538,7 @@ void VulkanPipelineStableCache::WorkerThread()
+ 		// file name is derived from data hash
+-		uint8 hash[SHA256_DIGEST_LENGTH];
+-		SHA256(blob.data(), blob.size(), hash);
+-		uint64 nameA = *(uint64be*)(hash + 0);
+-		uint64 nameB = *(uint64be*)(hash + 8);
++		boost::hash2::sha2_256 hash;
++		hash.update(blob.data(), blob.size());
++		const auto digest = hash.result();
++		uint64 nameA = *(uint64be*)(digest.data() + 0);
++		uint64 nameB = *(uint64be*)(digest.data() + 8);
+ 		s_cache->AddFileAsync({ nameA, nameB }, blob.data(), blob.size());
+diff --git a/src/Cafe/IOSU/legacy/iosu_act.cpp b/src/Cafe/IOSU/legacy/iosu_act.cpp
+index bd09d64..ee9899e 100644
+--- a/src/Cafe/IOSU/legacy/iosu_act.cpp
++++ b/src/Cafe/IOSU/legacy/iosu_act.cpp
+@@ -8,4 +8,3 @@
+ 
+-#include "openssl/evp.h" /* EVP_Digest */
+-#include "openssl/sha.h" /* SHA256_DIGEST_LENGTH */
++#include <boost/hash2/sha2.hpp>
+ #include "Cafe/Account/Account.h"
+@@ -758,4 +757,3 @@ int iosuAct_thread()
+ 
+-					EVP_MD_CTX *ctx_sha256 = EVP_MD_CTX_new();
+-					EVP_DigestInit(ctx_sha256, EVP_sha256());
++					boost::hash2::sha2_256 hash;
+ 
+@@ -772,9 +770,7 @@ int iosuAct_thread()
+ 					};
+-					EVP_DigestUpdate(ctx_sha256, tempArray, sizeof(tempArray));
+-					EVP_DigestUpdate(ctx_sha256, actCemuRequest->resultBinary.binBuffer+10, 6);
+-					uint8 h[SHA256_DIGEST_LENGTH];
+-					EVP_DigestFinal_ex(ctx_sha256, h, NULL);
+-					EVP_MD_CTX_free(ctx_sha256);
++					hash.update(tempArray, sizeof(tempArray));
++					hash.update(actCemuRequest->resultBinary.binBuffer+10, 6);
++					const auto digest = hash.result();
+ 
+-					memcpy(actCemuRequest->resultBinary.binBuffer + 0xA, h + 0xA, 6);
++					memcpy(actCemuRequest->resultBinary.binBuffer + 0xA, digest.data() + 0xA, 6);
+ 				}
+diff --git a/src/libretro/CemuLibretro.cpp b/src/libretro/CemuLibretro.cpp
+index a99d0a6..e7b8dbb 100644
+--- a/src/libretro/CemuLibretro.cpp
++++ b/src/libretro/CemuLibretro.cpp
+@@ -3,3 +3,2 @@
+ 
+-#include <openssl/crypto.h>
+ #include <algorithm>
+@@ -18,3 +17,2 @@
+ #include "Cafe/OS/libs/swkbd/swkbd.h"
+-#include <openssl/crypto.h>
+ #include <boost/nowide/convert.hpp>
+@@ -325,20 +323,2 @@ static void* cemu_gl_get_proc(const char* name)
+ 
+-#ifndef _WIN32
+-#include <dlfcn.h>
+-#endif
+-
+-// A shared libcrypto belongs to the whole process: cleaning it up would break
+-// OpenSSL for the frontend and every other core, as it cannot be started again.
+-static bool libretro_openssl_is_built_in()
+-{
+-#ifdef _WIN32
+-	return true;
+-#else
+-	Dl_info openssl{}, self{};
+-	return dladdr(reinterpret_cast<void*>(&OPENSSL_cleanup), &openssl) &&
+-		dladdr(reinterpret_cast<void*>(&libretro_openssl_is_built_in), &self) &&
+-		openssl.dli_fbase == self.dli_fbase;
+-#endif
+-}
+-
+ // ============================================================================
+@@ -4931,9 +4911,2 @@ RETRO_API void retro_init()
+ 
+-	// OpenSSL without the system's openssl.cnf, before anything uses it. The
+-	// config can load an engine (pkcs11 on Linux distributions), a library of
+-	// the system's that stays loaded after the core is unloaded and keeps
+-	// pointers into the first copy of the core's OpenSSL: the next content
+-	// loaded in the same RetroArch then crashed in it (UTIL_CTX_set_module)
+-	OPENSSL_init_crypto(OPENSSL_INIT_NO_LOAD_CONFIG, nullptr);
+-
+ 	LibretroAudioAPI::SetAudioCallback([](const int16_t* data, size_t frames) -> size_t {
+@@ -7579,9 +7552,4 @@ RETRO_API void retro_deinit()
+ 
+-	// What would otherwise keep this library loaded, or point into it once it
+-	// is gone. OpenSSL is built with no-pinshared (the overlay port), so it
+-	// no longer pins the library, and its cleanup runs here instead of at
+-	// process exit, when the code would not be there any more. The crash
++	// What would otherwise point into this library once it is gone. The crash
+ 	// handlers go back to the frontend's.
+-	if (libretro_openssl_is_built_in())
+-		OPENSSL_cleanup();
+ 	// The Wii U's address space is reserved once for every title this library

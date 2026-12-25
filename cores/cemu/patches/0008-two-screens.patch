@@ -1,0 +1,116 @@
+Add a layout with both screens at their own size
+
+The television's picture is above the GamePad's, which keeps its proportion of
+854x480 to 1280x720, so that the frontend can cut both out and show each on a
+screen of its own. The core then draws no pointer.
+
+diff --git a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
+index 6ff82a8..679369c 100644
+--- a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
++++ b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
+@@ -1058,3 +1058,4 @@ void LatteRenderTarget_itHLECopyColorBufferToScanBuffer(MPTR colorBufferPtr, uin
+ 		g_libretroScreenLayout == LibretroScreenLayout::TopBottom ||
+-		g_libretroScreenLayout == LibretroScreenLayout::PictureInPicture;
++		g_libretroScreenLayout == LibretroScreenLayout::PictureInPicture ||
++		g_libretroScreenLayout == LibretroScreenLayout::TwoScreens;
+ 	// The GamePad-only layout has the same ordering problem, for a different
+diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
+index 8dd07d0..49969eb 100644
+--- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
++++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
+@@ -1150,4 +1150,4 @@ void VulkanRenderer::UpdatePresentationImageSize(uint32 width, uint32 height, bo
+ {
+-	// The frontend was told it may get up to four times 1280x720
+-	constexpr uint32 maxWidth = 1280 * 4, maxHeight = 720 * 4;
++	// Four times the largest layout, 1280x720 with 480 lines below it
++	constexpr uint32 maxWidth = 1280 * 4, maxHeight = (720 + 480) * 4;
+ 	if (m_presentImage == VK_NULL_HANDLE)
+diff --git a/src/libretro/CemuLibretro.cpp b/src/libretro/CemuLibretro.cpp
+index e8326f2..291ac00 100644
+--- a/src/libretro/CemuLibretro.cpp
++++ b/src/libretro/CemuLibretro.cpp
+@@ -883,2 +883,3 @@ static uint32_t libretro_out_width();
+ static uint32_t libretro_out_height();
++static void libretro_want_out_size(uint32_t width, uint32_t height);
+ 
+@@ -939,3 +940,3 @@ static void libretro_report_out_size()
+ 	geometry.max_height = s_max_out_height;
+-	geometry.aspect_ratio = 16.0f / 9.0f;
++	geometry.aspect_ratio = (float)width / (float)height;
+ 	environ_cb(RETRO_ENVIRONMENT_SET_GEOMETRY, &geometry);
+@@ -1381,2 +1382,3 @@ static LibretroScreenLayout libretro_parse_screen_layout(const char* v, Libretro
+ 	if (libretro_drc_iequals(v, "Picture in Picture")) return LibretroScreenLayout::PictureInPicture;
++	if (libretro_drc_iequals(v, "Two Screens")) return LibretroScreenLayout::TwoScreens;
+ 	return fallback;
+@@ -1384,2 +1386,11 @@ static LibretroScreenLayout libretro_parse_screen_layout(const char* v, Libretro
+ 
++// width and height are the TV picture's. The option is read here, as the
++// frontend asks for the size before the core options are applied.
++static void libretro_want_out_size(uint32_t width, uint32_t height)
++{
++	const auto layout = libretro_parse_screen_layout(libretro_get_option_value("cemu_screen_layout1"), LibretroScreenLayout::Tv);
++	s_wanted_out_width = width;
++	s_wanted_out_height = layout == LibretroScreenLayout::TwoScreens ? (width * (720 + 480)) / 1280 : height;
++}
++
+ static const char* libretro_screen_layout_name(LibretroScreenLayout layout)
+@@ -1393,2 +1404,3 @@ static const char* libretro_screen_layout_name(LibretroScreenLayout layout)
+ 	case LibretroScreenLayout::PictureInPicture: return "Picture in Picture";
++	case LibretroScreenLayout::TwoScreens: return "Two Screens";
+ 	}
+@@ -1414,2 +1426,3 @@ bool LibretroDRC_ShouldRenderScreen(bool padView)
+ 	case LibretroScreenLayout::PictureInPicture:
++	case LibretroScreenLayout::TwoScreens:
+ 		return true;
+@@ -1505,2 +1518,9 @@ void LibretroDRC_ComputeViewport(bool padView,
+ 		return;
++
++	case LibretroScreenLayout::TwoScreens:
++		outX = 0;
++		outY = padView ? (dstWidth * 720) / 1280 : 0;
++		outWidth = padView ? (dstWidth * 854) / 1280 : dstWidth;
++		outHeight = (dstWidth * (padView ? 480 : 720)) / 1280;
++		return;
+ 	}
+@@ -4089,4 +4109,3 @@ static void libretro_apply_core_options()
+ 			libretro_update_render_scale();
+-			s_wanted_out_width = newWidth;
+-			s_wanted_out_height = newHeight;
++			libretro_want_out_size(newWidth, newHeight);
+ 			if (log_cb && g_libretroRenderScale != 1.0f)
+@@ -5022,11 +5041,7 @@ RETRO_API void retro_get_system_av_info(struct retro_system_av_info* info)
+ 	if (!s_out_size_taken)
+-		if (const char* v = libretro_get_option_value("cemu_internal_resolution"))
+-		{
+-			unsigned w, h;
+-			if (libretro_parse_internal_resolution(v, w, h))
+-			{
+-				s_wanted_out_width = w;
+-				s_wanted_out_height = h;
+-			}
+-		}
++	{
++		unsigned w = SCREEN_WIDTH, h = SCREEN_HEIGHT;
++		libretro_parse_internal_resolution(libretro_get_option_value("cemu_internal_resolution"), w, h);
++		libretro_want_out_size(w, h);
++	}
+ 	info->geometry.base_width = s_reported_out_width = libretro_out_width();
+@@ -5035,3 +5050,3 @@ RETRO_API void retro_get_system_av_info(struct retro_system_av_info* info)
+ 	info->geometry.max_height = std::max(s_max_out_height, info->geometry.base_height);
+-	info->geometry.aspect_ratio = 16.0f / 9.0f;
++	info->geometry.aspect_ratio = (float)info->geometry.base_width / (float)info->geometry.base_height;
+ 	if (!s_game_loaded)
+@@ -8083,2 +8098,5 @@ bool libretro_cursor_position(int width, int height, int& x, int& y, int& scale)
+ 		return false;
++	// A frontend that puts the two screens where it wants points at them itself
++	if (g_libretroScreenLayout == LibretroScreenLayout::TwoScreens)
++		return false;
+ 	x = (int)((s_cursor_x.load(std::memory_order_relaxed) + 0x7fff) * (int64_t)width  / (2 * 0x7fff));
+diff --git a/src/libretro/LibretroDRC.h b/src/libretro/LibretroDRC.h
+index cca4e68..7d87dbd 100644
+--- a/src/libretro/LibretroDRC.h
++++ b/src/libretro/LibretroDRC.h
+@@ -16,2 +16,3 @@ enum class LibretroScreenLayout
+ 	PictureInPicture, // primary fullscreen, secondary as small corner overlay
++	TwoScreens,       // both at their own size, the GamePad below the TV
+ };

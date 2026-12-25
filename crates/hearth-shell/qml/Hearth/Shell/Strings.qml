@@ -288,6 +288,8 @@ QtObject {
             return qsTr("Dreamcast");
         case Shell.Nintendo64:
             return qsTr("Nintendo 64");
+        case Shell.WiiU:
+            return qsTr("Wii U");
         case Shell.Pc:
             return qsTr("PC");
         default:
@@ -650,6 +652,10 @@ QtObject {
             return "L3";
         case Shell.MarkR3:
             return "R3";
+        case Shell.MarkZl:
+            return "ZL";
+        case Shell.MarkZr:
+            return "ZR";
         case Shell.MarkPlus:
             return "+";
         case Shell.MarkMinus:

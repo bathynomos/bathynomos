@@ -266,6 +266,7 @@ and reads controllers as described in [engine input](engine-input.md).
 | `wii` | Wii | 1 | More consoles |
 | `dc` | Dreamcast | 1 | More consoles |
 | `n64` | Nintendo 64 | 1 | More consoles |
+| `wiiu` | Wii U | 2 | More consoles |
 | `pc` | PC (Windows) | 1 | PC games, offline |
 | `native` | Native games and apps, from [recipes](recipe.md) | 1 | Developer mode and polish |
 
@@ -300,10 +301,10 @@ z = "l1"
 | `original` | The position at which the engine reads each button, as `exec` places it. |
 | `matching` | Optional. Where the matching layout has the buttons whose mark no controller has, when it is not their original position. Those that controllers mark go to the button with the same mark and are not listed. |
 
-Buttons: `1`, `2`, `a`, `b`, `c`, `x`, `y`, `z`, `l`, `r`, `mode`, `pause`,
-`cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `l3`, `r3`,
-`select`, `start`, `plus`, `minus`, and the movements that a button stands for:
-`shake` and `shake-nunchuk`, of the Wii Remote and of its Nunchuk.
+Buttons: `1`, `2`, `a`, `b`, `c`, `x`, `y`, `z`, `l`, `r`, `zl`, `zr`,
+`mode`, `pause`, `cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`,
+`r2`, `l3`, `r3`, `select`, `start`, `plus`, `minus`, and the movements that a
+button stands for: `shake` and `shake-nunchuk`, of the Wii Remote and of its Nunchuk.
 Positions are those of `--button`. Two buttons at one position, in the original
 layout or in the matching one of a family of controllers, are an error. The
 D-pad and the sticks are not listed: they never move. `cargo xtask cores check`

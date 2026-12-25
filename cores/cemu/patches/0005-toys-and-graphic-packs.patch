@@ -1,0 +1,84 @@
+Leave out the USB toys and the graphic packs
+
+The emulated portals of three series of toys hold their keys and lists of their
+figures. The graphic packs are changes to commercial games by several authors, which
+the build embeds in the library. Without them libzip, RapidJSON and libpng are not
+needed.
+
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 0656012..f442ffd 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -80,5 +80,2 @@ if(ENABLE_LIBRETRO)
+ 	# ========================================
+-	include(${CMAKE_CURRENT_SOURCE_DIR}/libretro/embed_graphic_packs.cmake)
+-	libretro_embed_graphic_packs(${CMAKE_CURRENT_BINARY_DIR}/libretro_graphic_packs.cpp)
+-
+ 	add_library(cemu_libretro SHARED
+@@ -89,4 +86,2 @@ if(ENABLE_LIBRETRO)
+ 		libretro/LibretroWindowSystem.cpp
+-		libretro/LibretroGraphicPacks.cpp
+-		${CMAKE_CURRENT_BINARY_DIR}/libretro_graphic_packs.cpp
+ 	)
+@@ -135,3 +130,2 @@ if(ENABLE_LIBRETRO)
+ 	target_link_libraries(cemu_libretro PRIVATE
+-		libzip::zip
+ 		CemuAudio
+diff --git a/src/Cafe/CMakeLists.txt b/src/Cafe/CMakeLists.txt
+index 5c3dcad..1c7b13a 100644
+--- a/src/Cafe/CMakeLists.txt
++++ b/src/Cafe/CMakeLists.txt
+@@ -412,14 +412,2 @@ add_library(CemuCafe
+   OS/libs/nsyshid/Whitelist.h
+-  OS/libs/nsyshid/BackendEmulated.cpp
+-  OS/libs/nsyshid/BackendEmulated.h
+-  OS/libs/nsyshid/Dimensions.cpp
+-  OS/libs/nsyshid/Dimensions.h
+-  OS/libs/nsyshid/Infinity.cpp
+-  OS/libs/nsyshid/Infinity.h
+-  OS/libs/nsyshid/Skylander.cpp
+-  OS/libs/nsyshid/Skylander.h
+-  OS/libs/nsyshid/SkylanderXbox360.cpp
+-  OS/libs/nsyshid/SkylanderXbox360.h
+-  OS/libs/nsyshid/g721/g721.cpp
+-  OS/libs/nsyshid/g721/g721.h
+   OS/libs/nsyskbd/nsyskbd.cpp
+diff --git a/src/Cafe/OS/libs/nsyshid/AttachDefaultBackends.cpp b/src/Cafe/OS/libs/nsyshid/AttachDefaultBackends.cpp
+index ec0e2cd..b86b56e 100644
+--- a/src/Cafe/OS/libs/nsyshid/AttachDefaultBackends.cpp
++++ b/src/Cafe/OS/libs/nsyshid/AttachDefaultBackends.cpp
+@@ -2,3 +2,2 @@
+ #include "Backend.h"
+-#include "BackendEmulated.h"
+ #ifdef HAS_LIBUSB
+@@ -21,10 +20,2 @@ namespace nsyshid::backend
+ 	#endif
+-	   // add emulated backend
+-		{
+-			auto backendEmulated = std::make_shared<backend::emulated::BackendEmulated>();
+-			if (backendEmulated->IsInitialisedOk())
+-			{
+-				AttachBackend(backendEmulated);
+-			}
+-		}
+ 	}
+diff --git a/src/libretro/CemuLibretro.cpp b/src/libretro/CemuLibretro.cpp
+index e7b8dbb..e8326f2 100644
+--- a/src/libretro/CemuLibretro.cpp
++++ b/src/libretro/CemuLibretro.cpp
+@@ -979,3 +979,2 @@ void libretro_gl_picture_size(int width, int height, bool padView)
+ #include "LibretroDRC.h"
+-#include "LibretroGraphicPacks.h"
+ LibretroScreenLayout g_libretroScreenLayout = LibretroScreenLayout::Tv;
+@@ -7200,3 +7199,2 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
+ 	libretro_collect_wua_destinations(true);
+-	LibretroGraphicPacks_InstallBundled();
+ 	libretro_collect_pack_options(s_game_path);
+diff --git a/src/util/CMakeLists.txt b/src/util/CMakeLists.txt
+index f4dcca1..2394e99 100644
+--- a/src/util/CMakeLists.txt
++++ b/src/util/CMakeLists.txt
+@@ -37,3 +37,2 @@ add_library(CemuUtil
+   helpers/TempState.h
+-  helpers/ZipArchive.h
+   highresolutiontimer/HighResolutionTimer.cpp

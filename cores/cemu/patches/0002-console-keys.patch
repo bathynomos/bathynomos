@@ -1,0 +1,267 @@
+Leave out the console's keys
+
+The code that decrypts discs, titles, tickets and amiibo is not compiled, with
+the keys that it holds or reads from a file: the console's common key, those of
+its discs, and those of amiibo and of its NFC reader. A game in a .wua file is
+not encrypted, and is read without any of it; what is encrypted is refused. The
+guards name a macro that nobody defines, so that this patch does not repeat a
+key.
+
+diff --git a/src/Cafe/CMakeLists.txt b/src/Cafe/CMakeLists.txt
+index 52d014b..7088613 100644
+--- a/src/Cafe/CMakeLists.txt
++++ b/src/Cafe/CMakeLists.txt
+@@ -11,3 +11,2 @@ add_library(CemuCafe
+   Filesystem/fscDeviceWua.cpp
+-  Filesystem/fscDeviceWud.cpp
+   Filesystem/fscDeviceWuhb.cpp
+@@ -15,9 +14,3 @@ add_library(CemuCafe
+   Filesystem/ZArchiveVFS.h
+-  Filesystem/FST/FST.cpp
+-  Filesystem/FST/FST.h
+   Filesystem/FST/fstUtil.h
+-  Filesystem/FST/KeyCache.cpp
+-  Filesystem/FST/KeyCache.h
+-  Filesystem/WUD/wud.cpp
+-  Filesystem/WUD/wud.h
+   Filesystem/WUHB/RomFSStructs.h
+@@ -182,3 +175,2 @@ add_library(CemuCafe
+   HW/VI/VI.cpp
+-  IOSU/ccr_nfc/iosu_ccr_nfc.cpp
+   IOSU/ccr_nfc/iosu_ccr_nfc.h
+@@ -386,3 +378,2 @@ add_library(CemuCafe
+   OS/libs/nn_sl/nn_sl.h
+-  OS/libs/nn_nfp/AmiiboCrypto.h
+   OS/libs/nn_nfp/nn_nfp.cpp
+diff --git a/src/Cafe/CafeSystem.cpp b/src/Cafe/CafeSystem.cpp
+index 6d665bf..adedb1a 100644
+--- a/src/Cafe/CafeSystem.cpp
++++ b/src/Cafe/CafeSystem.cpp
+@@ -25,3 +25,2 @@
+ #include "Cafe/HW/Latte/Core/Latte.h"
+-#include "Cafe/Filesystem/FST/FST.h"
+ #include "Common/FileStream.h"
+@@ -39,3 +38,2 @@
+ #include "Cafe/IOSU/PDM/iosu_pdm.h"
+-#include "Cafe/IOSU/ccr_nfc/iosu_ccr_nfc.h"
+ #include "Cafe/IOSU/nn/boss/boss_service.h"
+@@ -636,3 +634,2 @@ namespace CafeSystem
+ 		iosu::pdm::GetModule(),
+-		iosu::ccr_nfc::GetModule(),
+ 		iosu::boss::GetModule()
+diff --git a/src/Cafe/Filesystem/fscDeviceWuhb.cpp b/src/Cafe/Filesystem/fscDeviceWuhb.cpp
+index 5e8e648..1982bac 100644
+--- a/src/Cafe/Filesystem/fscDeviceWuhb.cpp
++++ b/src/Cafe/Filesystem/fscDeviceWuhb.cpp
+@@ -2,3 +2,2 @@
+ #include "Cafe/Filesystem/fsc.h"
+-#include "Cafe/Filesystem/FST/FST.h"
+ 
+diff --git a/src/Cafe/OS/libs/nn_nfp/nn_nfp.cpp b/src/Cafe/OS/libs/nn_nfp/nn_nfp.cpp
+index a6a154b..7c31e3d 100644
+--- a/src/Cafe/OS/libs/nn_nfp/nn_nfp.cpp
++++ b/src/Cafe/OS/libs/nn_nfp/nn_nfp.cpp
+@@ -193,3 +193,5 @@ bool nnNfp_writeCurrentAmiibo();
+ 
++#ifdef CEMU_CONSOLE_KEYS
+ #include "AmiiboCrypto.h"
++#endif
+ 
+@@ -788,2 +790,3 @@ bool nnNfp_touchNfcTagFromFile(const fs::path& filePath, uint32* nfcError)
+ {
++#ifdef CEMU_CONSOLE_KEYS
+ 	AmiiboRawNFCData rawData = { 0 };
+@@ -874,2 +877,6 @@ bool nnNfp_touchNfcTagFromFile(const fs::path& filePath, uint32* nfcError)
+ 	return true;
++#else
++	*nfcError = NFC_ERROR_NO_ACCESS;
++	return false;
++#endif
+ }
+@@ -878,2 +885,3 @@ bool nnNfp_writeCurrentAmiibo()
+ {
++#ifdef CEMU_CONSOLE_KEYS
+ 	nnNfpLock();
+@@ -906,2 +914,5 @@ bool nnNfp_writeCurrentAmiibo()
+ 	return true;
++#else
++	return false;
++#endif
+ }
+diff --git a/src/Cafe/TitleList/TitleInfo.cpp b/src/Cafe/TitleList/TitleInfo.cpp
+index 2dd67b7..11e631c 100644
+--- a/src/Cafe/TitleList/TitleInfo.cpp
++++ b/src/Cafe/TitleList/TitleInfo.cpp
+@@ -3,3 +3,5 @@
+ #include "Cafe/Filesystem/WUHB/WUHBReader.h"
++#ifdef CEMU_CONSOLE_KEYS
+ #include "Cafe/Filesystem/FST/FST.h"
++#endif
+ #include "pugixml.hpp"
+@@ -426,2 +428,3 @@ bool TitleInfo::Mount(std::string_view virtualPath, std::string_view subfolder,
+ 	{
++#ifdef CEMU_CONSOLE_KEYS
+ 		FSTVolume::ErrorCode fstError;
+@@ -451,2 +454,6 @@ bool TitleInfo::Mount(std::string_view virtualPath, std::string_view subfolder,
+ 		}
++#else
++		SetInvalidReason(InvalidReason::NO_DISC_KEY);
++		return false;
++#endif
+ 	}
+@@ -504,2 +511,3 @@ void TitleInfo::Unmount(std::string_view virtualPath)
+ 		{
++#ifdef CEMU_CONSOLE_KEYS
+ 			if (m_wudVolume)
+@@ -510,2 +518,3 @@ void TitleInfo::Unmount(std::string_view virtualPath)
+ 			}
++#endif
+             if (m_zarchive)
+diff --git a/src/Cemu/ncrypto/ncrypto.cpp b/src/Cemu/ncrypto/ncrypto.cpp
+index bbd3dde..8b0d8ad 100644
+--- a/src/Cemu/ncrypto/ncrypto.cpp
++++ b/src/Cemu/ncrypto/ncrypto.cpp
+@@ -5,2 +5,3 @@
+ 
++#ifdef CEMU_CONSOLE_KEYS
+ #include "openssl/bn.h"
+@@ -11,2 +12,3 @@
+ #include "openssl/ecdsa.h"
++#endif
+ 
+@@ -157,2 +159,3 @@ namespace NCrypto
+ 
++#ifdef CEMU_CONSOLE_KEYS
+ 	void GenerateHashSHA1(const void* data, size_t len, CHash160& hashOut)
+@@ -166,2 +169,3 @@ namespace NCrypto
+ 	}
++#endif
+ 
+@@ -335,2 +339,3 @@ namespace NCrypto
+ 
++#ifdef CEMU_CONSOLE_KEYS
+ 	void ETicketParser::GetTitleKey(AesKey& key)
+@@ -390,2 +395,3 @@ namespace NCrypto
+ 	}
++#endif
+ 
+@@ -482,2 +488,3 @@ namespace NCrypto
+ 
++#ifdef CEMU_CONSOLE_KEYS
+ 	/* ECC PrivateKey helper functions */
+@@ -764,2 +771,3 @@ namespace NCrypto
+ 	}
++#endif
+ 
+diff --git a/src/config/LaunchSettings.cpp b/src/config/LaunchSettings.cpp
+index 04436f8..75aba52 100644
+--- a/src/config/LaunchSettings.cpp
++++ b/src/config/LaunchSettings.cpp
+@@ -13,3 +13,5 @@
+ 
++#ifdef CEMU_CONSOLE_KEYS
+ #include "Cafe/Filesystem/FST/FST.h"
++#endif
+ #include "Cafe/TitleList/TitleId.h"
+@@ -266,2 +268,3 @@ std::optional<int> LaunchSettings::HandleCommandline(const std::vector<std::wstr
+ 
++#ifdef CEMU_CONSOLE_KEYS
+ 		if(!extract_path.empty())
+@@ -271,2 +274,3 @@ std::optional<int> LaunchSettings::HandleCommandline(const std::vector<std::wstr
+ 		}
++#endif
+ 
+@@ -285,2 +289,3 @@ std::optional<int> LaunchSettings::HandleCommandline(const std::vector<std::wstr
+ 
++#ifdef CEMU_CONSOLE_KEYS
+ bool LaunchSettings::ExtractorTool(std::wstring_view wud_path, std::string_view output_path, std::wstring_view log_path)
+@@ -346 +351,2 @@ bool LaunchSettings::ExtractorTool(std::wstring_view wud_path, std::string_view
+ }
++#endif
+diff --git a/src/libretro/CemuLibretro.cpp b/src/libretro/CemuLibretro.cpp
+index 9cdf661..a99d0a6 100644
+--- a/src/libretro/CemuLibretro.cpp
++++ b/src/libretro/CemuLibretro.cpp
+@@ -76,7 +76,9 @@
+ 
+-#include "util/crypto/aes128.h"
+ #include "util/helpers/helpers.h"
+ 
++#ifdef CEMU_CONSOLE_KEYS
+ #include "Cafe/Filesystem/FST/FST.h"
+ #include "Cafe/Filesystem/FST/KeyCache.h"
++#include "util/crypto/aes128.h"
++#endif
+ 
+@@ -4392,2 +4394,3 @@ static void libretro_collect_pack_options(const std::string& gamePath)
+ 
++#ifdef CEMU_CONSOLE_KEYS
+ 	// Reading the title decrypts it, and the crypto is set up by CemuCommonInit
+@@ -4396,3 +4399,4 @@ static void libretro_collect_pack_options(const std::string& gamePath)
+ 	AES128_init();
+-	// and it mounts the title, in the emulator's file system that
++#endif
++	// Reading the title mounts it, in the emulator's file system that
+ 	// CafeSystem::Initialize sets up at the first launch in this process
+@@ -6943,2 +6947,3 @@ static void libretro_context_destroy()
+ 
++#ifdef CEMU_CONSOLE_KEYS
+ // A .wud/.wux is encrypted, and without its disc key nothing downstream says so
+@@ -6988,2 +6993,3 @@ static bool libretro_disc_key_available(const fs::path& gamePath)
+ }
++#endif
+ 
+@@ -6996,2 +7002,3 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
+ 
++#ifdef CEMU_CONSOLE_KEYS
+ 	// Before the renderer, the context and the title: a load that cannot
+@@ -7001,2 +7008,3 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
+ 		return false;
++#endif
+ 
+@@ -7195,5 +7203,9 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
+ 	{
++#ifdef CEMU_CONSOLE_KEYS
++		// Reading it decrypts it, and the crypto is otherwise set up only by
++		// CemuCommonInit in the first retro_run; both calls are idempotent.
+ 		KeyCache_Prepare();
+ 		AES128_init();
+-		// and it mounts the title, in the emulator's file system that
++#endif
++		// Reading the title mounts it, in the emulator's file system that
+ 		// CafeSystem::Initialize sets up at the first launch in this process
+diff --git a/src/main.cpp b/src/main.cpp
+index 89bf191..cdd2514 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -1,3 +1,2 @@
+ #include "WindowSystem.h"
+-#include "util/crypto/aes128.h"
+ #include "Cafe/OS/RPL/rpl.h"
+@@ -110,5 +109,2 @@ void CemuCommonInit()
+ 	reconfigureVkDrivers();
+-	// crypto init
+-	CEMU_INIT_STAGE("crypto");
+-	AES128_init();
+ 	// init PPC timer
+@@ -177,3 +173,5 @@ void gx2CopySurfaceTest();
+ void ExpressionParser_test();
++#ifdef CEMU_CONSOLE_KEYS
+ void FSTVolumeTest();
++#endif
+ void CRCTest();
+@@ -185,3 +183,5 @@ void UnitTests()
+ 	ppcAsmTest();
++#ifdef CEMU_CONSOLE_KEYS
+ 	FSTVolumeTest();
++#endif
+ 	CRCTest();
+diff --git a/src/util/CMakeLists.txt b/src/util/CMakeLists.txt
+index e9a563b..f4dcca1 100644
+--- a/src/util/CMakeLists.txt
++++ b/src/util/CMakeLists.txt
+@@ -10,4 +10,2 @@ add_library(CemuUtil
+   containers/SmallBitset.h
+-  crypto/aes128.cpp
+-  crypto/aes128.h
+   crypto/crc32.cpp

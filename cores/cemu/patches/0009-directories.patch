@@ -1,0 +1,105 @@
+Keep the settings, the caches and the logs out of the saves
+
+They go to the cache directory of the service that runs the frontend
+(CACHE_DIRECTORY), as a frontend has no directory for them. The console's storage
+stays in the save directory, and the system directory is only read.
+
+diff --git a/src/libretro/CemuLibretro.cpp b/src/libretro/CemuLibretro.cpp
+index 291ac00..0e9bd1f 100644
+--- a/src/libretro/CemuLibretro.cpp
++++ b/src/libretro/CemuLibretro.cpp
+@@ -2151,48 +2151,18 @@ static void libretro_init_paths()
+ 
+-	if (environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system_dir) && system_dir)
+-	{
+-		// Use system/Cemu as the main directory
+-	}
+-	else
+-	{
++	if (!environ_cb(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &system_dir) || !system_dir)
+ 		system_dir = ".";
+-	}
+ 
+-	if (environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &save_dir) && save_dir)
+-	{
+-		// Use save dir for MLC
+-	}
+-	else
+-	{
++	if (!environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &save_dir) || !save_dir)
+ 		save_dir = system_dir;
+-	}
+-
+-	// RetroArch can already sort saves per core, in which case the directory it
+-	// hands over is named after this one - and appending our own would make
+-	// saves/Cemu/Cemu. Add the subdirectory only where it is not there yet.
+-	const auto in_named_dir = [](const fs::path& dir) {
+-		fs::path named = dir;
+-		if (named.filename() != "Cemu")
+-			named /= "Cemu";
+-		return named;
+-	};
+ 
+-	fs::path sysPath = in_named_dir(_utf8ToPath(system_dir));
+-	fs::path savePath = in_named_dir(_utf8ToPath(save_dir));
++	// The system directory is only read. The cache directory takes what the
++	// core can make again, and the save directory what belongs to the player.
++	const char* cache_dir = std::getenv("CACHE_DIRECTORY");
++	const fs::path dataPath = _utf8ToPath(system_dir);
++	const fs::path cachePath = cache_dir ? _utf8ToPath(cache_dir) : dataPath;
+ 
+ 	std::error_code ec;
+-	fs::create_directories(sysPath, ec);
+-	fs::create_directories(savePath, ec);
+-	// mlc01 is where every save goes, and by libretro convention writable
+-	// per-user data belongs in the save directory rather than the system one.
+-	// It used to land in system/Cemu/mlc01, because that is what Cemu derives
+-	// from the user data path when no mlc path is configured.
+-	s_mlc_path = savePath / "mlc01";
++	s_mlc_path = _utf8ToPath(save_dir) / "mlc01";
+ 	fs::create_directories(s_mlc_path, ec);
+ 
+-	// The cache path is the directory the shader cache lives *in*, not the
+-	// shader cache itself: everything that uses it asks for
+-	// "shaderCache/transferable/..." and so on. Handing it
+-	// system/Cemu/shaderCache is what produced
+-	// system/Cemu/shaderCache/shaderCache, with the outer one left empty.
+ 	std::set<fs::path> failedWriteAccess;
+@@ -2200,32 +2170,9 @@ static void libretro_init_paths()
+ 		false,               // not portable
+-		sysPath / "Cemu",    // executable path (dummy)
+-		sysPath,             // user data path
+-		sysPath,             // config path
+-		sysPath,             // cache path
+-		sysPath,             // data path
++		dataPath / "Cemu",   // executable path (dummy)
++		cachePath,           // user data path
++		cachePath,           // config path
++		cachePath,           // cache path
++		dataPath,            // data path
+ 		failedWriteAccess
+ 	);
+-
+-	// One-time move for anyone who built a cache under the doubled path, and
+-	// only while nothing is at the right place yet, so it can never merge two
+-	// caches or overwrite one.
+-	const fs::path strayCache = sysPath / "shaderCache" / "shaderCache";
+-	if (fs::is_directory(strayCache, ec))
+-	{
+-		const fs::path properCache = sysPath / "shaderCache";
+-		bool occupied = false;
+-		for (const char* sub : {"transferable", "precompiled", "driver"})
+-			occupied = occupied || fs::exists(properCache / sub, ec);
+-		if (!occupied)
+-		{
+-			for (fs::directory_iterator it(strayCache, ec), end; it != end && !ec; it.increment(ec))
+-				fs::rename(it->path(), properCache / it->path().filename(), ec);
+-			if (!ec)
+-			{
+-				fs::remove(strayCache, ec);
+-				libretro_log(RETRO_LOG_INFO, "moved the shader cache out of shaderCache/shaderCache\n");
+-			}
+-		}
+-	}
+-	ec.clear();
+ }

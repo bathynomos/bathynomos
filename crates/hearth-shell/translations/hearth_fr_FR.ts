@@ -3707,6 +3707,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Game Gear</translation>
     </message>
     <message>
+        <source>Wii U</source>
+        <translation>Wii U</translation>
+    </message>
+    <message>
         <source>Unnamed drive</source>
         <extracomment>A disk that does not say its name.</extracomment>
         <translation>Disque sans nom</translation>

@@ -1,0 +1,70 @@
+systems = ["wiiu"]
+source = "https://github.com/WizzardSK/cemu-libretro"
+commit = "20d1effd32f6ac9a3272ca6867953f709d3326d9"
+submodules = true
+# Cemu is MPL-2.0, and so is its libretro port. The build includes Android's
+# H.264 decoder (Apache-2.0), glslang (BSD-3-Clause, BSD-2-Clause, MIT,
+# Apache-2.0, and a parser under GPL-3.0-or-later with Bison's exception), the
+# headers of Vulkan (Apache-2.0 or MIT), Zstandard (BSD-3-Clause), Dear ImGui,
+# fmt, GLM, pugixml, robin_hood, date and libretro's headers (MIT), ZArchive
+# (MIT-0, with a SHA-256 in the public domain or under 0BSD), Boost and
+# flat_hash_map (BSL-1.0), zlib, TinyXML-2 and IconFontCppHeaders (Zlib), and an
+# MD5 in the public domain. The console's debug screen is written in Spleen
+# (BSD-2-Clause), and its dialogs in Lato and Font Awesome (OFL-1.1). On ARM,
+# xbyak_aarch64 (Apache-2.0) is included too.
+#
+# The patches leave out what has no option: the console's keys, the clients of
+# its online services, the emulated USB toys, the graphic packs, the data made
+# from commercial games, and what has no free licence.
+#
+# WEBOS is the build for a system with neither X11 nor Wayland, whose frontend
+# owns the window: it leaves out the renderer for OpenGL and libusb as well.
+# Vulkan is loaded at run time.
+license = "MPL-2.0 AND GPL-3.0-or-later AND Apache-2.0 AND MIT AND MIT-0 AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND 0BSD AND Zlib AND OFL-1.1 AND LicenseRef-public-domain"
+build = [
+    [
+        "cmake", "-S", ".", "-B", "build",
+        "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_ASM_FLAGS=-MMD",
+        "-DWEBOS=ON",
+        "-DENABLE_VCPKG=OFF",
+        "-DALLOW_PORTABLE=OFF",
+        "-DCMAKE_INTERPROCEDURAL_OPTIMIZATION_RELEASE=OFF",
+        "-DCMAKE_DISABLE_FIND_PACKAGE_ZArchive=ON",
+        "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--no-undefined",
+    ],
+    ["cmake", "--build", "build", "--target", "cemu_libretro", "--parallel", "{jobs}"],
+    ["strip", "--strip-unneeded", "bin/cemu_libretro.so"],
+]
+output = "bin/cemu_libretro.so"
+license_files = [
+    "LICENSE.txt",
+    "build/_deps/boost-src/LICENSE_1_0.txt",
+    "build/_deps/fmt-src/LICENSE",
+    "build/_deps/glm-src/copying.txt",
+    "build/_deps/glslang-src/LICENSE.txt",
+    "build/_deps/pugixml-src/LICENSE.md",
+    "build/_deps/zlib-src/LICENSE",
+    "build/_deps/zstd-src/LICENSE",
+    "dependencies/ih264d/NOTICE",
+    "dependencies/imgui/LICENSE.txt",
+    "dependencies/Vulkan-Headers/LICENSE.md",
+    "dependencies/Vulkan-Headers/LICENSES/Apache-2.0.txt",
+    "dependencies/Vulkan-Headers/LICENSES/MIT.txt",
+    "dependencies/xbyak_aarch64/LICENSE",
+    "dependencies/ZArchive/LICENSE",
+]
+# The fonts name Noto Sans CJK (OFL-1.1); who drew the console's buttons that were
+# added to them is not known. MapAdaptor.h comes from a snippet on ideone.com.
+unverified = [
+    "bin/resources/sharedFonts/CafeCn.ttf",
+    "bin/resources/sharedFonts/CafeKr.ttf",
+    "bin/resources/sharedFonts/CafeStd.ttf",
+    "bin/resources/sharedFonts/CafeTw.ttf",
+    "src/util/helpers/MapAdaptor.h",
+]
+
+[data]
+# What the core changes in its own behaviour for the games that need it.
+"bin/gameProfiles/default" = "gameProfiles/default"
+# Free replacements for the console's fonts.
+"bin/resources/sharedFonts" = "resources/sharedFonts"

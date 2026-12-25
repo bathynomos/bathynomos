@@ -536,6 +536,8 @@ pub mod ffi {
         MarkZ,
         MarkL,
         MarkR,
+        MarkZl,
+        MarkZr,
         MarkPlus,
         MarkMinus,
         MarkShake,
@@ -589,6 +591,7 @@ pub mod ffi {
         Wii,
         Dreamcast,
         Nintendo64,
+        WiiU,
         Pc,
         Native,
     }

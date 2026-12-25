@@ -60,6 +60,8 @@ pub enum GameButton {
     Z,
     L,
     R,
+    Zl,
+    Zr,
     /// Marked `+` and `-`.
     Plus,
     Minus,

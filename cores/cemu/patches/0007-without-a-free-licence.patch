@@ -1,0 +1,51 @@
+Leave out what has no free licence
+
+The bicubic and Hermite filters of the output come from Shadertoy, whose default
+licence is non-commercial, or have no named origin. The icons of the program's own
+windows, some by Icons8, are embedded in the library and never shown.
+
+diff --git a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
+index b1518cb..6ff82a8 100644
+--- a/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
++++ b/src/Cafe/HW/Latte/Core/LatteRenderTarget.cpp
+@@ -954,3 +954,7 @@ void LatteRenderTarget_copyToBackbuffer(LatteTextureView* textureView, bool isPa
+ 
++#ifdef CEMU_BICUBIC_FILTERS
+ 		if (scaling_filter == kLinearFilter)
++#else
++		if (scaling_filter != kNearestNeighborFilter)
++#endif
+ 		{
+diff --git a/src/Cafe/HW/Latte/Renderer/RendererOuputShader.cpp b/src/Cafe/HW/Latte/Renderer/RendererOuputShader.cpp
+index a43b7ee..060e8a3 100644
+--- a/src/Cafe/HW/Latte/Renderer/RendererOuputShader.cpp
++++ b/src/Cafe/HW/Latte/Renderer/RendererOuputShader.cpp
+@@ -26,2 +26,3 @@ fragment float4 main0(VertexOut in [[stage_in]], texture2d<float> textureSrc [[t
+ 
++#ifdef CEMU_BICUBIC_FILTERS
+ const std::string RendererOutputShader::s_bicubic_shader_source =
+@@ -245,2 +246,3 @@ fragment float4 main0(VertexOut in [[stage_in]], texture2d<float> textureSrc [[t
+ )";
++#endif
+ 
+@@ -543,2 +545,3 @@ void RendererOutputShader::InitializeStatic()
+ 
++#ifdef CEMU_BICUBIC_FILTERS
+     	s_bicubic_shader = new RendererOutputShader(vertex_source, s_bicubic_shader_source);
+@@ -548,2 +551,3 @@ void RendererOutputShader::InitializeStatic()
+     	s_hermit_shader_ud = new RendererOutputShader(vertex_source_ud, s_hermite_shader_source);
++#endif
+ 		break;
+diff --git a/src/resource/CMakeLists.txt b/src/resource/CMakeLists.txt
+index 74cdf03..8f3b8a5 100644
+--- a/src/resource/CMakeLists.txt
++++ b/src/resource/CMakeLists.txt
+@@ -9,8 +9,2 @@ enable_language(ASM)
+ 
+-# icon resources
+-target_sources(CemuResource PRIVATE
+-embedded/resources.cpp
+-embedded/resources.h
+-)
+-
+ if(UNIX)

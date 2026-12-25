@@ -1,0 +1,368 @@
+Draw the console's dialogs on the GamePad
+
+The software keyboard and the messages were never drawn: a message waited for ever,
+and the keyboard for a button that nothing named. They are drawn on the GamePad's
+picture, where the console has them, and answer to the touch screen, the D-pad, A, B
+and Plus. The first button is selected at the start, so that A alone answers, and
+a game no longer takes the left answer of a message for the right one.
+
+diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
+index 49969eb..f70e25d 100644
+--- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
++++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.cpp
+@@ -1079,3 +1079,3 @@ void VulkanRenderer::CreatePresentationImage(uint32 width, uint32 height)
+ 	imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
+-	imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
++	imageInfo.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+ 	imageInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+@@ -1173,5 +1173,6 @@ void VulkanRenderer::RetirePresentationImage()
+ 		return;
+-	m_retiredPresentImages.push_back({m_presentImage, m_presentImageView, m_presentImageMemory, LatteGPUState.frameCounter});
++	m_retiredPresentImages.push_back({m_presentImage, m_presentImageView, m_presentFramebuffer, m_presentImageMemory, LatteGPUState.frameCounter});
+ 	m_presentImage = VK_NULL_HANDLE;
+ 	m_presentImageView = VK_NULL_HANDLE;
++	m_presentFramebuffer = VK_NULL_HANDLE;
+ 	m_presentImageMemory = VK_NULL_HANDLE;
+@@ -1184,2 +1185,3 @@ void VulkanRenderer::FreeRetiredPresentationImages(bool all)
+ 			return false;
++		vkDestroyFramebuffer(m_logicalDevice, r.framebuffer, nullptr);
+ 		vkDestroyImageView(m_logicalDevice, r.view, nullptr);
+@@ -1193,2 +1195,3 @@ void VulkanRenderer::DestroyPresentationImage()
+ {
++	if (m_presentFramebuffer) { vkDestroyFramebuffer(m_logicalDevice, m_presentFramebuffer, nullptr); m_presentFramebuffer = VK_NULL_HANDLE; }
+ 	if (m_presentImageView) { vkDestroyImageView(m_logicalDevice, m_presentImageView, nullptr); m_presentImageView = VK_NULL_HANDLE; }
+@@ -2211,3 +2214,2 @@ void VulkanRenderer::ImguiInit()
+ {
+-	return;
+ 	VkRenderPass prevRenderPass = m_imguiRenderPass;
+@@ -2215,3 +2217,3 @@ void VulkanRenderer::ImguiInit()
+ 	VkAttachmentDescription colorAttachment = {};
+-	colorAttachment.format = m_mainSwapchainInfo->m_surfaceFormat.format;
++	colorAttachment.format = VK_FORMAT_R8G8B8A8_UNORM; // of m_presentImageView
+ 	colorAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
+@@ -2221,4 +2223,4 @@ void VulkanRenderer::ImguiInit()
+ 	colorAttachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+-	colorAttachment.initialLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+-	colorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++	colorAttachment.initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
++	colorAttachment.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+ 
+@@ -2232,2 +2234,17 @@ void VulkanRenderer::ImguiInit()
+ 
++	// The blits before and the frontend's draw after both leave and expect the image readable by a shader
++	VkSubpassDependency dependencies[2] = {};
++	dependencies[0].srcSubpass = VK_SUBPASS_EXTERNAL;
++	dependencies[0].dstSubpass = 0;
++	dependencies[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
++	dependencies[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
++	dependencies[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
++	dependencies[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
++	dependencies[1].srcSubpass = 0;
++	dependencies[1].dstSubpass = VK_SUBPASS_EXTERNAL;
++	dependencies[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
++	dependencies[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
++	dependencies[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
++	dependencies[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
++
+ 	VkRenderPassCreateInfo renderPassInfo = {};
+@@ -2238,2 +2255,4 @@ void VulkanRenderer::ImguiInit()
+ 	renderPassInfo.pSubpasses = &subpass;
++	renderPassInfo.dependencyCount = std::size(dependencies);
++	renderPassInfo.pDependencies = dependencies;
+ 	const auto result = vkCreateRenderPass(m_logicalDevice, &renderPassInfo, nullptr, &m_imguiRenderPass);
+@@ -2246,7 +2265,7 @@ void VulkanRenderer::ImguiInit()
+ 	info.Device = m_logicalDevice;
+-	info.QueueFamily = m_indices.presentFamily;
+-	info.Queue = m_presentQueue;
++	info.QueueFamily = m_indices.graphicsFamily;
++	info.Queue = m_graphicsQueue;
+ 	info.PipelineCache = m_pipeline_cache;
+ 	info.DescriptorPool = m_descriptorPool;
+-	info.MinImageCount = m_mainSwapchainInfo->m_swapchainImages.size();
++	info.MinImageCount = 3;
+ 	info.ImageCount = info.MinImageCount;
+@@ -2527,11 +2546,28 @@ void VulkanRenderer::QueryAvailableFormats()
+ 
++// What imgui draws on, scaled to the GamePad's picture
++constexpr float kImguiWidth = 1280.0f, kImguiHeight = 720.0f;
++
+ bool VulkanRenderer::ImguiBegin(bool mainWindow)
+ {
+-	if (!Renderer::ImguiBegin(mainWindow))
++	// The console's dialogs go on the GamePad, where the touch screen is
++	if (mainWindow || !m_presentImageHasContent || !LibretroDRC_ShouldRenderScreen(true))
+ 		return false;
+ 
+-	auto& chainInfo = GetChainInfo(mainWindow);
++	ImGui::SetCurrentContext(imguiPadContext);
++	ImGui::GetIO().DisplaySize = {kImguiWidth, kImguiHeight};
++	ImGui_PrecacheFonts();
+ 
+-	if (!AcquireNextSwapchainImage(mainWindow))
+-		return false;
++	if (m_presentFramebuffer == VK_NULL_HANDLE)
++	{
++		VkFramebufferCreateInfo framebufferInfo{};
++		framebufferInfo.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
++		framebufferInfo.renderPass = m_imguiRenderPass;
++		framebufferInfo.attachmentCount = 1;
++		framebufferInfo.pAttachments = &m_presentImageView;
++		framebufferInfo.width = m_presentWidth;
++		framebufferInfo.height = m_presentHeight;
++		framebufferInfo.layers = 1;
++		if (vkCreateFramebuffer(m_logicalDevice, &framebufferInfo, nullptr, &m_presentFramebuffer) != VK_SUCCESS)
++			throw std::runtime_error("Failed to create presentation framebuffer");
++	}
+ 
+@@ -2541,3 +2577,3 @@ bool VulkanRenderer::ImguiBegin(bool mainWindow)
+ 	ImGui_ImplVulkan_CreateFontsTexture(m_state.currentCommandBuffer);
+-	ImGui_ImplVulkan_NewFrame(m_state.currentCommandBuffer, chainInfo.m_swapchainFramebuffers[chainInfo.swapchainImageIndex], chainInfo.getExtent());
++	ImGui_ImplVulkan_NewFrame(m_state.currentCommandBuffer, m_presentFramebuffer, {m_presentWidth, m_presentHeight});
+ 	ImGui_UpdateWindowInformation(mainWindow);
+@@ -2550,3 +2586,9 @@ void VulkanRenderer::ImguiEnd()
+ 	ImGui::Render();
+-	ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), m_state.currentCommandBuffer);
++	int x, y, width, height;
++	LibretroDRC_ComputeViewport(true, (int)m_presentWidth, (int)m_presentHeight, x, y, width, height);
++	ImDrawData* drawData = ImGui::GetDrawData();
++	drawData->FramebufferScale = {width / kImguiWidth, height / kImguiHeight};
++	drawData->DisplayPos = {-x / drawData->FramebufferScale.x, -y / drawData->FramebufferScale.y};
++	drawData->DisplaySize = {m_presentWidth / drawData->FramebufferScale.x, m_presentHeight / drawData->FramebufferScale.y};
++	ImGui_ImplVulkan_RenderDrawData(drawData, m_state.currentCommandBuffer);
+ 	vkCmdEndRenderPass(m_state.currentCommandBuffer);
+@@ -2589,3 +2631,2 @@ void VulkanRenderer::DeleteFontTextures()
+ {
+-	return;
+ 	WaitDeviceIdle();
+diff --git a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
+index 265e083..608c563 100644
+--- a/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
++++ b/src/Cafe/HW/Latte/Renderer/Vulkan/VulkanRenderer.h
+@@ -660,2 +660,3 @@ public:
+ 	VkImageView m_presentImageView = VK_NULL_HANDLE;
++	VkFramebuffer m_presentFramebuffer = VK_NULL_HANDLE; // for imgui
+ 	// Whether anything has been composited into the presentation image since it
+@@ -694,2 +695,3 @@ public:
+ 		VkImageView view;
++		VkFramebuffer framebuffer;
+ 		VkDeviceMemory memory;
+diff --git a/src/Cafe/OS/libs/erreula/erreula.cpp b/src/Cafe/OS/libs/erreula/erreula.cpp
+index d9f6ae9..eeb6c01 100644
+--- a/src/Cafe/OS/libs/erreula/erreula.cpp
++++ b/src/Cafe/OS/libs/erreula/erreula.cpp
+@@ -155,3 +155,3 @@ namespace erreula
+ 		{
+-			return m_buttonSelection != BUTTON_SELECTION::LEFT;
++			return m_buttonSelection == BUTTON_SELECTION::LEFT;
+ 		}
+@@ -160,3 +160,3 @@ namespace erreula
+ 		{
+-			return m_buttonSelection != BUTTON_SELECTION::RIGHT;
++			return m_buttonSelection == BUTTON_SELECTION::RIGHT;
+ 		}
+@@ -409,2 +409,4 @@ namespace erreula
+ 			bool hasLeftButtonPressed = false, hasRightButtonPressed = false;
++			if (g_errEula.errEulaInstance->GetState() == ErrEulaState::Appearing)
++				ImGui::SetKeyboardFocusHere();
+ 
+diff --git a/src/Cafe/OS/libs/swkbd/swkbd.cpp b/src/Cafe/OS/libs/swkbd/swkbd.cpp
+index d7ecbcc..cf5592c 100644
+--- a/src/Cafe/OS/libs/swkbd/swkbd.cpp
++++ b/src/Cafe/OS/libs/swkbd/swkbd.cpp
+@@ -468,2 +468,4 @@ void swkbd_render(bool mainWindow)
+ 	{
++		if (ImGui::IsWindowAppearing())
++			ImGui::SetKeyboardFocusHere();
+ 		if(swkbdInternalState->shiftActivated)
+@@ -558,10 +560,2 @@ void swkbd_render(bool mainWindow)
+ 
+-// What has been typed so far, for a frontend that cannot draw the keyboard
+-std::wstring swkbd_getInputText()
+-{
+-	if (swkbdInternalState == NULL)
+-		return {};
+-	return std::wstring(swkbdInternalState->formStringBuffer, swkbdInternalState->formStringLength);
+-}
+-
+ bool swkbd_hasKeyboardInputHook()
+diff --git a/src/Cafe/OS/libs/swkbd/swkbd.h b/src/Cafe/OS/libs/swkbd/swkbd.h
+index 38aea35..db466ea 100644
+--- a/src/Cafe/OS/libs/swkbd/swkbd.h
++++ b/src/Cafe/OS/libs/swkbd/swkbd.h
+@@ -5,3 +5,2 @@ bool swkbd_hasKeyboardInputHook();
+ void swkbd_keyInput(uint32 keyCode);
+-std::wstring swkbd_getInputText();
+ 
+diff --git a/src/imgui/imgui_extension.cpp b/src/imgui/imgui_extension.cpp
+index eb0e31e..d9df470 100644
+--- a/src/imgui/imgui_extension.cpp
++++ b/src/imgui/imgui_extension.cpp
+@@ -5,2 +5,3 @@
+ #include "resource/resource.h"
++#include "libretro/libretro.h"
+ #ifdef ENABLE_OPENGL
+@@ -11,3 +12,2 @@
+ #endif
+-#include "input/InputManager.h"
+ 
+@@ -125,2 +125,5 @@ ImFont* ImGui_GetFont(float size)
+ 
++extern bool libretro_get_touch_position(float& x, float& y);
++extern bool libretro_get_joypad_button(uint32_t port, uint32_t retro_id);
++
+ void ImGui_UpdateWindowInformation(bool mainWindow)
+@@ -131,3 +134,3 @@ void ImGui_UpdateWindowInformation(bool mainWindow)
+ 	ImGuiIO& io = ImGui::GetIO();
+-	io.BackendFlags |= ImGuiBackendFlags_HasMouseCursors;
++	io.BackendFlags |= ImGuiBackendFlags_HasMouseCursors | ImGuiBackendFlags_HasGamepad;
+ 	io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
+@@ -139,12 +142,8 @@ void ImGui_UpdateWindowInformation(bool mainWindow)
+ 
+-	io.MousePos = ImVec2(-FLT_MAX, -FLT_MAX);
+-
+-	auto& instance = InputManager::instance();
+-
+-	const auto mousePos = instance.get_mouse_position(!mainWindow);
+-	io.MousePos = { (float)mousePos.x, (float)mousePos.y };
++	// A button is pressed where the touch ends, so the last position stays
++	float touchX, touchY;
++	io.MouseDown[0] = libretro_get_touch_position(touchX, touchY);
++	if (io.MouseDown[0])
++		io.MousePos = { touchX * io.DisplaySize.x, touchY * io.DisplaySize.y };
+ 
+-	bool padDown;
+-	const auto pos = instance.get_left_down_mouse_info(&padDown);
+-	io.MouseDown[0] = padDown != mainWindow && pos.has_value();
+ 	auto get_mapping = [&](uint32 key_code)
+@@ -163,29 +162,10 @@ void ImGui_UpdateWindowInformation(bool mainWindow)
+ 
+-	for (auto i = 0; i < InputManager::kMaxController; ++i)
+-	{
+-		const auto controller = instance.get_controller(i);
+-		if (!controller)
+-			continue;
+-
+-		if (controller->is_start_down())
+-			io.NavInputs[ImGuiNavInput_Input] = 1.0f;
+-
+-		if (controller->is_a_down())
+-			io.NavInputs[ImGuiNavInput_Activate] = 1.0f;
+-		
+-		if (controller->is_b_down())
+-			io.NavInputs[ImGuiNavInput_Cancel] = 1.0f;
+-		
+-		if (controller->is_left_down())
+-			io.NavInputs[ImGuiNavInput_DpadLeft] = 1.0f;
+-		
+-		if (controller->is_right_down())
+-			io.NavInputs[ImGuiNavInput_DpadRight] = 1.0f;
+-		
+-		if (controller->is_up_down())
+-			io.NavInputs[ImGuiNavInput_DpadUp] = 1.0f;
+-		
+-		if (controller->is_down_down())
+-			io.NavInputs[ImGuiNavInput_DpadDown] = 1.0f;
+-	}
++	const auto pressed = [](uint32 id) { return libretro_get_joypad_button(0, id) ? 1.0f : 0.0f; };
++	io.NavInputs[ImGuiNavInput_Input] = pressed(RETRO_DEVICE_ID_JOYPAD_START);
++	io.NavInputs[ImGuiNavInput_Activate] = pressed(RETRO_DEVICE_ID_JOYPAD_A);
++	io.NavInputs[ImGuiNavInput_Cancel] = pressed(RETRO_DEVICE_ID_JOYPAD_B);
++	io.NavInputs[ImGuiNavInput_DpadLeft] = pressed(RETRO_DEVICE_ID_JOYPAD_LEFT);
++	io.NavInputs[ImGuiNavInput_DpadRight] = pressed(RETRO_DEVICE_ID_JOYPAD_RIGHT);
++	io.NavInputs[ImGuiNavInput_DpadUp] = pressed(RETRO_DEVICE_ID_JOYPAD_UP);
++	io.NavInputs[ImGuiNavInput_DpadDown] = pressed(RETRO_DEVICE_ID_JOYPAD_DOWN);
+ }
+diff --git a/src/libretro/CemuLibretro.cpp b/src/libretro/CemuLibretro.cpp
+index 37041a7..13acf84 100644
+--- a/src/libretro/CemuLibretro.cpp
++++ b/src/libretro/CemuLibretro.cpp
+@@ -7509,13 +7509,2 @@ RETRO_API void retro_deinit()
+ 
+-// The Wii U's software keyboard (a name to type in Wind Waker HD, say). Cemu
+-// draws it with imgui, which never reaches the screen in this core (see
+-// cfg.notification.position), so the title sat waiting on a keyboard nobody
+-// could see or use (NNshi). Its input, though, is Cemu's own: standalone
+-// feeds it the host keyboard, and so does this, from RetroArch's keyboard
+-// callback - with the text so far shown in RetroArch's OSD. Keys reach the
+-// core only with Game Focus on (Scroll Lock by default) where the keyboard
+-// also has hotkeys bound. For a setup with only a pad, Start accepts, and
+-// types the account's Mii name first if nothing has been typed.
+-static std::atomic_bool s_swkbd_text_changed{false};
+-
+ // A key for the software keyboard, when the name entry has not taken it
+@@ -7531,41 +7520,2 @@ static void libretro_software_keyboard_key(bool down, unsigned keycode, uint32_t
+ 		swkbd_keyInput(character);
+-	else
+-		return;
+-	s_swkbd_text_changed = true;
+-}
+-
+-static void libretro_update_software_keyboard()
+-{
+-	static bool s_was_active = false;
+-	static bool s_start_held = false;
+-	const bool active = s_game_loaded && swkbd_hasKeyboardInputHook();
+-	const bool start = s_port_state[0].buttons[RETRO_DEVICE_ID_JOYPAD_START] != 0;
+-	const bool start_pressed = start && !s_start_held;
+-	s_start_held = start;
+-
+-	if (!active)
+-	{
+-		s_was_active = false;
+-		return;
+-	}
+-	if (!s_was_active)
+-	{
+-		s_was_active = true;
+-		s_swkbd_text_changed = false;
+-		libretro_show_message(RETRO_LOG_INFO, 6000,
+-			"Software keyboard: type with the keyboard (Game Focus on), Enter accepts. Start on the pad accepts, with the account's name if nothing is typed.");
+-	}
+-	if (start_pressed)
+-	{
+-		if (swkbd_getInputText().empty())
+-		{
+-			const uint32 persistentId = GetConfig().account.m_persistent_id;
+-			for (wchar_t c : Account::GetAccount(persistentId).GetMiiName())
+-				swkbd_keyInput((uint32)c);
+-		}
+-		swkbd_keyInput(13);
+-		s_swkbd_text_changed = true;
+-	}
+-	if (s_swkbd_text_changed.exchange(false))
+-		libretro_show_message(RETRO_LOG_INFO, 3000, "Keyboard: " + boost::nowide::narrow(swkbd_getInputText()) + "_");
+ }
+@@ -7990,3 +7940,4 @@ void libretro_get_analog_state(float* lx, float* ly, float* rx, float* ry)
+ 
+-bool libretro_get_touch_state(uint16_t* x, uint16_t* y)
++// Where the GamePad's screen is touched, from 0 to 1
++bool libretro_get_touch_position(float& x, float& y)
+ {
+@@ -7999,5 +7950,2 @@ bool libretro_get_touch_state(uint16_t* x, uint16_t* y)
+ 	// GamePad. Map pointer → canvas → DRC sub-rect → GamePad touchscreen.
+-	// The result is in the touch panel's raw units, as VPADController hands
+-	// them to games (x 92..3975, y 3841..147 from top to bottom): games
+-	// calibrate tpData themselves, so screen pixels land in one corner.
+ 	const int canvasX = (int)(((int32_t)s_input_state.touch_x + 0x7fff) * (int)libretro_out_width()  / (2 * 0x7fff));
+@@ -8010,4 +7958,15 @@ bool libretro_get_touch_state(uint16_t* x, uint16_t* y)
+ 		return false;
+-	const float nx = (float)(canvasX - drcX) / (float)drcW;
+-	const float ny = (float)(canvasY - drcY) / (float)drcH;
++	x = (float)(canvasX - drcX) / (float)drcW;
++	y = (float)(canvasY - drcY) / (float)drcH;
++	return true;
++}
++
++// The same in the touch panel's raw units, as VPADController hands them to
++// games (x 92..3975, y 3841..147 from top to bottom): games calibrate tpData
++// themselves, so screen pixels land in one corner.
++bool libretro_get_touch_state(uint16_t* x, uint16_t* y)
++{
++	float nx, ny;
++	if (!libretro_get_touch_position(nx, ny))
++		return false;
+ 	*x = (uint16_t)(nx * 3883.0f + 92.0f);
+@@ -8607,3 +8566,2 @@ RETRO_API void retro_run()
+ 	libretro_update_rumble();
+-	libretro_update_software_keyboard();
+ 

@@ -40,6 +40,7 @@ pub enum SystemId {
     Dc,
     /// Nintendo 64.
     N64,
+    WiiU,
     /// Windows games.
     Pc,
     /// Native games and apps, installed from recipes.
@@ -47,7 +48,7 @@ pub enum SystemId {
 }
 
 impl SystemId {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Gba,
         Self::Gb,
         Self::Gbc,
@@ -64,6 +65,7 @@ impl SystemId {
         Self::Wii,
         Self::Dc,
         Self::N64,
+        Self::WiiU,
         Self::Pc,
         Self::Native,
     ];
@@ -87,6 +89,7 @@ impl SystemId {
             Self::Wii => "wii",
             Self::Dc => "dc",
             Self::N64 => "n64",
+            Self::WiiU => "wiiu",
             Self::Pc => "pc",
             Self::Native => "native",
         }
@@ -858,7 +861,7 @@ exec = [
     fn system_ids_round_trip() -> TestResult {
         let expected = [
             "gba", "gb", "gbc", "nes", "snes", "md", "sms", "gg", "ps1", "nds", "3ds", "psp", "gc",
-            "wii", "dc", "n64", "pc", "native",
+            "wii", "dc", "n64", "wiiu", "pc", "native",
         ];
         assert_eq!(SystemId::ALL.map(SystemId::as_str), expected);
         for system in SystemId::ALL {

@@ -1,0 +1,53 @@
+systems = ["wiiu"]
+exec = [
+    "/usr/bin/hearth-emu",
+    "--core", "/usr/lib/libretro/cemu_libretro.so",
+    "--system", "{system}",
+    "--save-dir", "{save_dir}",
+    "--system-dir", "/usr/share/hearth/cores/cemu",
+    "--picture", "{picture}",
+    "--surround", "{surround}",
+    "--fill-screen", "{fill_screen}",
+    "--vibration", "{vibration}",
+    # The television, then the GamePad, in the core's 1280x1200 frame.
+    "--screen", "0,0,1280x720",
+    "--screen", "0,720,854x480",
+    # As on a New Nintendo 3DS, whose controls are the same: the right stick aims
+    # until its click or L3 takes the stylus out. A game does not see these clicks.
+    "--stylus", "l3",
+    "--stylus-shares-stick", "true",
+    "--option", "cemu_screen_layout1=Two Screens",
+    "--option", "cemu_number_of_screen_layouts=1",
+    "--option", "cemu_next_screen_layout_button=Disabled",
+    "--option", "cemu_drc_position=normal",
+    "--option", "cemu_gpu_api=Vulkan",
+    # A larger picture is drawn by enlarging every texture of the screen's shape,
+    # which breaks some games, and takes a new start.
+    "--option", "cemu_internal_resolution=native",
+    # One frame less between a button and the picture.
+    "--option", "cemu_render_ahead=disabled",
+    # The host keeps the pace, and asks for the sound with each frame.
+    "--option", "cemu_audio_thread=disabled",
+    "--option", "cemu_audio_channels=stereo",
+    "--option", "cemu_gamepad_motion=disabled",
+    "--option", "cemu_show_game_fps=disabled",
+    # The host has the log.
+    "--option", "cemu_log_to_file=disabled",
+    "{content}",
+]
+
+[saves.wiiu]
+media = ["system-storage"]
+resume_points = false
+
+[buttons.wiiu.original]
+a = "east"
+b = "south"
+x = "north"
+y = "west"
+l = "l1"
+r = "r1"
+zl = "l2"
+zr = "r2"
+minus = "select"
+plus = "start"

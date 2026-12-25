@@ -26,6 +26,10 @@ name = "blastem"
 follow = { branch = "libretro" }
 
 [[core]]
+name = "cemu"
+follow = { branch = "libretro" }
+
+[[core]]
 name = "dolphin"
 follow = { branch = "master" }
 

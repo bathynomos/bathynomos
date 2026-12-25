@@ -1,0 +1,91 @@
+Refuse what does not start, and crash when the core fails
+
+A file that is no game is refused when it is loaded, as are an update and
+add-on content on their own, which the core copied to the console's storage. When
+the core cannot start the game or has no renderer, it stops the process: a shutdown
+tells the frontend that the game ended.
+
+diff --git a/src/libretro/CemuLibretro.cpp b/src/libretro/CemuLibretro.cpp
+index 0e9bd1f..37041a7 100644
+--- a/src/libretro/CemuLibretro.cpp
++++ b/src/libretro/CemuLibretro.cpp
+@@ -5682,7 +5682,2 @@ static void libretro_run_removals()
+ 
+-// Updates and DLC loaded as content: the title.tmd of one, opened through the
+-// frontend, is installed rather than booted - the core's counterpart of
+-// standalone's File > Install game update or DLC, from wherever the files are.
+-static bool s_install_content = false;
+-
+ static void libretro_start_install(std::vector<TitleInfo> found, bool removeSource, bool fromContent);
+@@ -6308,14 +6303,2 @@ static void libretro_launch_game()
+ 
+-	// An update or DLC loaded as content is installed, not booted. The core
+-	// stays loaded with the progress on screen until the frontend closes it.
+-	if (s_install_content)
+-	{
+-		libretro_log(RETRO_LOG_INFO, "the content is an update or DLC - installing it into mlc01\n");
+-		std::vector<TitleInfo> content;
+-		content.emplace_back(_utf8ToPath(s_game_path));
+-		libretro_set_convert_status("Installing...");
+-		libretro_start_install(std::move(content), false, true);
+-		return;
+-	}
+-
+ 	// Load graphic packs (includes workarounds like NSMBU crash fix)
+@@ -7133,5 +7116,2 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
+ 
+-	// An update's or DLC's title.tmd is content to install, not to boot.
+-	// Reading it decrypts it, and the crypto is otherwise set up only by
+-	// CemuCommonInit in the first retro_run; both calls are idempotent.
+ 	{
+@@ -7147,5 +7127,14 @@ RETRO_API bool retro_load_game(const struct retro_game_info* game)
+ 			fsc_init();
+-		TitleInfo content{_utf8ToPath(s_game_path)};
+-		const auto type = content.IsValid() ? TitleIdParser(content.GetAppTitleId()).GetType() : TitleIdParser::TITLE_TYPE::BASE_TITLE;
+-		s_install_content = type == TitleIdParser::TITLE_TYPE::BASE_TITLE_UPDATE || type == TitleIdParser::TITLE_TYPE::AOC;
++		const TitleInfo content{_utf8ToPath(s_game_path)};
++		if (!content.IsValid())
++		{
++			libretro_log(RETRO_LOG_ERROR, "not a game this core can start\n");
++			return false;
++		}
++		const auto type = TitleIdParser(content.GetAppTitleId()).GetType();
++		if (type == TitleIdParser::TITLE_TYPE::BASE_TITLE_UPDATE || type == TitleIdParser::TITLE_TYPE::AOC)
++		{
++			libretro_log(RETRO_LOG_ERROR, "an update or DLC does not start on its own\n");
++			return false;
++		}
+ 	}
+@@ -7441,10 +7430,2 @@ RETRO_API void retro_unload_game()
+ 	s_ppc_process_exited = false;
+-	// An install loaded as content has nothing else to wait for it
+-	if (s_install_content && s_convert_thread.joinable())
+-	{
+-		s_convert_cancel.store(true);
+-		s_convert_thread.join();
+-		s_convert_mode.store(false);
+-	}
+-	s_install_content = false;
+ 	// The title is down, so what it had in use can go now
+@@ -8578,6 +8559,3 @@ RETRO_API void retro_run()
+ 			libretro_log(RETRO_LOG_ERROR, "could not create a renderer on the frontend's graphics context\n");
+-			if (environ_cb)
+-				environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
+-			video_cb(NULL, libretro_out_width(), libretro_out_height(), 0);
+-			return;
++			libretro_fail_fast("libretro", "no renderer");
+ 		}
+@@ -8597,10 +8575,5 @@ RETRO_API void retro_run()
+ 		}
+-		if (!s_game_loaded && !s_install_content)
+-		{
+-			// The launch is not retried: whatever stopped it - a missing key, a
+-			// title that would not prepare - is still true next frame, and a
+-			// core that keeps trying says nothing about why.
+-			if (environ_cb)
+-				environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
+-		}
++		// A shutdown means that the game ended; this one never started.
++		if (!s_game_loaded)
++			libretro_fail_fast("libretro", "the title did not start");
+ 		// The title's graphic packs are active now, and one may set a frame rate
