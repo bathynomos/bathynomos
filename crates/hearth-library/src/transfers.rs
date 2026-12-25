@@ -76,6 +76,8 @@ pub struct TransferRequest {
     pub size: u64,
     /// Bytes it writes there in all, what it unpacks included.
     pub room: u64,
+    /// What holds it back from the start.
+    pub hold: Option<Hold>,
 }
 
 /// What the player has to do for a transfer to go on.
@@ -89,6 +91,8 @@ pub enum Need {
     GamesDrive,
     /// An account at the store that the game comes from.
     SignIn,
+    /// Answers to the questions of an installer.
+    Answer,
 }
 
 /// Why a transfer failed.
@@ -107,6 +111,8 @@ pub enum TransferFailure {
     /// The store does not give the game to the account.
     Refused,
     CannotPrepare,
+    /// Its installer failed.
+    NotInstalled,
 }
 
 /// What holds a transfer back until the player acts.
@@ -118,12 +124,13 @@ pub enum Hold {
 }
 
 impl Hold {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::Paused,
         Self::Needs(Need::OtherFiles),
         Self::Needs(Need::Drive),
         Self::Needs(Need::GamesDrive),
         Self::Needs(Need::SignIn),
+        Self::Needs(Need::Answer),
         Self::Failed(TransferFailure::DamagedFile),
         Self::Failed(TransferFailure::NotEnoughSpace),
         Self::Failed(TransferFailure::NeedsNewerHearth),
@@ -133,6 +140,7 @@ impl Hold {
         Self::Failed(TransferFailure::Withdrawn),
         Self::Failed(TransferFailure::Refused),
         Self::Failed(TransferFailure::CannotPrepare),
+        Self::Failed(TransferFailure::NotInstalled),
     ];
 
     const fn name(self) -> &'static str {
@@ -142,6 +150,7 @@ impl Hold {
             Self::Needs(Need::Drive) => "needs-drive",
             Self::Needs(Need::GamesDrive) => "needs-games-drive",
             Self::Needs(Need::SignIn) => "needs-sign-in",
+            Self::Needs(Need::Answer) => "needs-answer",
             Self::Failed(TransferFailure::DamagedFile) => "damaged-file",
             Self::Failed(TransferFailure::NotEnoughSpace) => "not-enough-space",
             Self::Failed(TransferFailure::NeedsNewerHearth) => "needs-newer-hearth",
@@ -151,6 +160,7 @@ impl Hold {
             Self::Failed(TransferFailure::Withdrawn) => "withdrawn",
             Self::Failed(TransferFailure::Refused) => "refused",
             Self::Failed(TransferFailure::CannotPrepare) => "cannot-prepare",
+            Self::Failed(TransferFailure::NotInstalled) => "not-installed",
         }
     }
 }
@@ -268,9 +278,10 @@ impl Library {
             .query_row(
                 &format!(
                     "INSERT INTO transfers
-                     (title, cover, origin, subject, carrier, resumable, size, to_write, drive)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-                 RETURNING {COLUMNS}"
+                         (title, cover, origin, subject, carrier, resumable, size, to_write, drive,
+                          hold)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                     RETURNING {COLUMNS}"
                 ),
                 params![
                     request.title,
@@ -285,6 +296,7 @@ impl Library {
                         Place::Console => None,
                         Place::Drive(id) => Some(id.to_string()),
                     },
+                    request.hold.map(Hold::name),
                 ],
                 transfer_of_row,
             )

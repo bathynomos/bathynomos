@@ -241,7 +241,9 @@ fn coming(entry: &Entry) -> (ffi::StoreStanding, f64) {
     let standing = match (entry.transfer.hold, entry.phase) {
         (Some(Hold::Paused), _) => ffi::StoreStanding::StoreGamePaused,
         (Some(Hold::Needs(_) | Hold::Failed(_)), _) => ffi::StoreStanding::StoreGameStopped,
-        (None, Phase::Copying | Phase::Installing) => ffi::StoreStanding::StoreGameComing,
+        (None, Phase::Copying | Phase::Open | Phase::Installing) => {
+            ffi::StoreStanding::StoreGameComing
+        }
         (None, Phase::Waiting | Phase::WaitingForOrigin) => ffi::StoreStanding::StoreGameWaiting,
     };
     (

@@ -388,6 +388,7 @@ impl Library {
             place,
             size: 0,
             room: 0,
+            hold: None,
         };
         self.add_transfer(&request, &[])
     }

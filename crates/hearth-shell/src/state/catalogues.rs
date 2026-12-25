@@ -372,7 +372,7 @@ impl Shell {
             }
             (Act::Accept, CatalogueRow::Program(place)) => {
                 let program = offered[place].clone();
-                self.open_program(program)
+                self.read_program(program)
             }
             (Act::Move(direction), _) => match vertical(&rows, focus, direction) {
                 Some(row) => {
@@ -393,7 +393,7 @@ impl Shell {
     }
 
     /// Asks for the recipe of a program, whose page opens once it is there.
-    fn open_program(&mut self, program: Program) -> Vec<Effect> {
+    fn read_program(&mut self, program: Program) -> Vec<Effect> {
         let scan = self.import.next_scan();
         let Some(address) = self.catalogue().map(|one| one.address.clone()) else {
             return Vec::new();

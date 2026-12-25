@@ -301,6 +301,7 @@ impl Place {
             size: sizes.copied,
             room: sizes.room,
             place,
+            hold: None,
         };
         Ok(self.library.add_download(&request, replaced, found))
     }
