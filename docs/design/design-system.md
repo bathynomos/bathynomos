@@ -282,6 +282,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Power menu: Home, to build | `house` |
 | "Sort and filter" on a small screen, where it has no words | `arrows-down-up` |
 | The page of a game: Close, Favourite, Buttons, Remove | `x`, `star`, `game-controller`, `trash` |
+| Achievements, on the page of a game | `trophy` |
 | Avatar of a profile without a known picture | `user` |
 | Add a profile; "My list", among an item's actions | `plus` |
 | A profile's page: Name, Picture, Delete profile | `pencil-simple`, `user`, `trash` |
