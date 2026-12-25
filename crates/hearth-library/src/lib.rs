@@ -9,7 +9,8 @@
 //! games of several files in `docs/adr/0031-games-of-several-files.md`,
 //! recipes in `docs/adr/0041-recipes.md`,
 //! profiles in `docs/adr/0029-player-profiles.md`, transfers in
-//! `docs/adr/0051-one-place-to-add-games-and-apps.md`.
+//! `docs/adr/0051-one-place-to-add-games-and-apps.md`, saves given to apps in
+//! `docs/adr/0089-saves-for-apps.md`.
 //!
 //! The API is blocking: the shell calls it from worker threads.
 
@@ -23,7 +24,9 @@ mod database;
 mod disc;
 mod discs;
 mod downloads;
+mod earlier_saves;
 mod encryption;
+mod exchange;
 mod fetch;
 mod files;
 mod format;
@@ -56,6 +59,9 @@ pub use catalogues::{
     Answer, Catalogue, CatalogueAddress, CatalogueError, Catalogues, SOURCE_EXTENSION,
 };
 pub use chd::{DISC_READER, read_disc};
+pub use earlier_saves::{
+    BroughtBack, ChangedTogether, EarlierSave, EarlierSaveId, ReplacedBy, Since,
+};
 pub use fetch::{FetchFailed, Fetcher};
 pub use format::{PACKAGE_EXTENSION, extensions};
 pub use hearth_apps::{HearthApps, ListError, LookError, Standing};

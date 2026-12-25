@@ -337,15 +337,25 @@ Each profile has its own save directory for a game,
 nothing of profiles, and keeps there everything a game keeps for a player.
 The directory's content belongs to the engine; the library creates the
 directory and reads the sizes and dates of the files in it, never their
-contents, but for the folders of a store's game that the store keeps too. The
-names `.revision`
-([ADR 0046](../docs/adr/0046-saves-and-profiles-across-consoles.md)) and
-`.store.json` ([ADR 0063](../docs/adr/0063-stores-installed-apart.md)) in it are
-reserved for the library: an engine neither writes nor removes them. `hearth-emu` keeps there one container
-per game and a `core/` directory for files a core writes itself
-([ADR 0013](../docs/adr/0013-game-saves.md)). A save the core exposes as
-memory is durable within 5 seconds of the game writing it; a file the core
-writes is durable once the core closes it. Both are durable before
+contents, but for:
+
+- the folders of a store's game that the store keeps too;
+- the container of `hearth-emu`, for the games that a player can give to an app
+  ([ADR 0089](../docs/adr/0089-saves-for-apps.md)). The library reads it if
+  every slot there checks out. When the app changes the save memory, or the
+  player brings back an earlier save, and the game is not open, the library
+  exchanges the whole directory for a copy with the new content in both slots.
+
+The names `.revision`
+([ADR 0046](../docs/adr/0046-saves-and-profiles-across-consoles.md)),
+`.store.json` ([ADR 0063](../docs/adr/0063-stores-installed-apart.md)) and
+`.exchange` (the exchange that the directory comes from) in it are reserved for
+the library: an engine neither writes nor removes them.
+
+`hearth-emu` keeps there one container per game and a `core/` directory for
+files a core writes itself ([ADR 0013](../docs/adr/0013-game-saves.md)). A save
+the core exposes as memory is durable within 5 seconds of the game writing it; a
+file the core writes is durable once the core closes it. Both are durable before
 `Pause()` returns.
 
 `pc` has no table: a Windows game writes files of its own, whenever it wants.

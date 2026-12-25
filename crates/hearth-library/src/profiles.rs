@@ -138,6 +138,8 @@ impl Library {
             return Ok(false);
         }
         self.complete_profile_removal(id);
+        // Those of its saves have nothing left to replace.
+        self.complete_exchanges();
         Ok(true)
     }
 

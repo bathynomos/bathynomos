@@ -330,7 +330,7 @@ pub fn read(dir: &Path) -> Slots {
         Ok(Some((_, snapshot))) => Slots::Whole(snapshot),
         Ok(None) => Slots::Empty,
         Err(error) => {
-            tracing::warn!("a save waits for the next start of its game: {error:#}");
+            tracing::warn!("a save is not whole: {error:#}");
             Slots::Unsettled
         }
     }

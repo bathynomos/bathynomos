@@ -3,13 +3,15 @@
 //! ```text
 //! <data>/saves/<profile id>/<game id>/     the engine's, for one profile and game
 //! <data>/saves/.removed/                   saves being deleted, emptied when the library opens
-//! <data>/saves/.arriving/                  saves that a store sent, to complete then
+//! <data>/saves/.arriving/                  saves that a store sent, or that are exchanged
+//!                                           together, to complete then
 //! <data>/history/<profile id>/<game id>/   earlier saves that others replaced
 //! ```
 //!
 //! The library creates, measures and deletes these directories. What is inside belongs to
 //! the engine ([engine manifest](../../../protocols/engine-manifest.md#saves)): only sizes
-//! and dates are read there.
+//! and dates are read here. What a player gives to apps is read and replaced by
+//! `crate::game_saves` and `crate::exchange`.
 
 use std::fs;
 use std::io;
@@ -22,6 +24,7 @@ use hearth_games::{GameId, ProfileId};
 use rusqlite::OptionalExtension;
 use tracing::{error, warn};
 
+use crate::exchange::MARK;
 use crate::import::space;
 use crate::library::{IN_LIBRARY, Library, Result, decoded, lock, sync_dir};
 use crate::stores::{ARRIVING, STORE_RECORD};
@@ -68,9 +71,14 @@ impl Removed {
 
 impl Library {
     /// The directory where `profile` saves `game`, created durably if needed. `None` when
-    /// the console has no such profile.
+    /// the console has no such profile. An error while a save that replaces that one cannot be
+    /// put in its place, since the game would go on from the older one.
     pub fn create_save_dir(&self, profile: &ProfileId, game: &GameId) -> Result<Option<PathBuf>> {
         let _saves = lock(&self.saves_lock);
+        self.complete_exchanges();
+        if self.awaits_exchange(profile, game)? {
+            return Err(io::Error::other("the save waits for the end of an exchange").into());
+        }
         if !self.profiles()?.iter().any(|known| known.id == *profile) {
             return Ok(None);
         }
@@ -148,6 +156,7 @@ impl Library {
             return Ok(false);
         }
         let _saves = lock(&self.saves_lock);
+        self.complete_exchanges();
         let profile_dir = self.profile_saves_dir(profile);
         let name = format!("{profile}-{game}");
         let Some(removed) = self.set_aside(&profile_dir, &game.to_string(), &name)? else {
@@ -168,7 +177,7 @@ impl Library {
 
     /// Moves the directory `name` of `parent` to `.removed/`, as `removed_name`; `None`
     /// when there is none. Left in place if the move cannot be made durable.
-    fn set_aside(
+    pub(crate) fn set_aside(
         &self,
         parent: &Path,
         name: &str,
@@ -309,7 +318,7 @@ fn open_up(dir: &Path) -> io::Result<()> {
 
 /// The size of the files under `dir` and the time the last one was written; `None` without
 /// any file. A running game may replace files meanwhile: one that is gone is not counted.
-fn measure(dir: &Path) -> io::Result<Option<(u64, SystemTime)>> {
+pub(crate) fn measure(dir: &Path) -> io::Result<Option<(u64, SystemTime)>> {
     let mut measured: Option<(u64, SystemTime)> = None;
     let mut pending = vec![dir.to_owned()];
     while let Some(dir) = pending.pop() {
@@ -320,7 +329,7 @@ fn measure(dir: &Path) -> io::Result<Option<(u64, SystemTime)>> {
         };
         for entry in listed {
             // Of the library, and no save.
-            if entry.file_name() == STORE_RECORD {
+            if entry.file_name() == STORE_RECORD || entry.file_name() == MARK {
                 continue;
             }
             let metadata = match entry.metadata() {

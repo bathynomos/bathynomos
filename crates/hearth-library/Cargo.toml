@@ -12,6 +12,7 @@ chd = { version = "0.4", default-features = false, features = ["std", "cd_full",
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 hearth-games = { path = "../hearth-games" }
 hearth-recipe = { path = "../hearth-recipe" }
+hearth-save = { path = "../hearth-save" }
 rusqlite = { version = "0.44", features = ["backup", "bundled"] }
 rustix = { version = "1", features = ["fs", "process"] }
 serde = { version = "1", features = ["derive"] }
@@ -21,6 +22,7 @@ sha2 = "0.11"
 thiserror.workspace = true
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
 tracing.workspace = true
+uuid = { version = "1", features = ["v4"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]

@@ -246,8 +246,8 @@ impl Library {
     /// `catalog` is the directory of catalog files
     /// ([ADR 0018](../../../docs/adr/0018-game-library.md)), and `disc_reader` the program
     /// that runs [`read_disc`](crate::read_disc). Reconciles the database with
-    /// the game files, completes the removal of profiles and saves, and recovers the
-    /// profiles of saves without a record. What a crash left of an import or a removal
+    /// the game files, completes the removal of profiles and saves and the exchanges of saves,
+    /// and recovers the profiles of saves without a record. What a crash left of an import or a removal
     /// waits for [`Library::clear_leftovers`]. Needs no free space when the library exists.
     /// Only one `Library` at a time can have a data directory open. Blocks on file I/O:
     /// call it off the UI thread.
@@ -293,6 +293,10 @@ impl Library {
         library.empty_removed_saves()?;
         library.complete_profile_removals()?;
         library.recover_profiles()?;
+        {
+            let _saves = lock(&library.saves_lock);
+            library.complete_exchanges();
+        }
         library.complete_arrivals()?;
         library.report_unknown_saves()?;
         Ok(library)
