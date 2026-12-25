@@ -8,11 +8,12 @@ use std::io::{Cursor, Write as _};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use hearth_games::{GameId, Pace, SystemId};
+use hearth_games::{GameId, Pace, ProfileId, SystemId};
 use hearth_library::{
-    Game, HearthApps, InStore, Interrupt, Interruption, Library, NotInstalled, Place, StoreError,
-    Transfer,
+    FetchFailed, Fetcher, Game, HearthApps, InStore, Interrupt, Interruption, Library,
+    NotInstalled, Place, StoreError, Transfer,
 };
 use hearth_test_store::{CODE, Server, digest};
 use serde_json::json;
@@ -152,9 +153,41 @@ impl Bench {
     fn signed_in(&self) -> Result<Library> {
         let library = self.library()?;
         self.install_store(&library)?;
-        let store = library.store(STORE)?.ok_or("no store")?;
-        store.sign_in(CODE, "en", RUN)?;
+        library.sign_in_store(STORE, CODE, profile()?, "en", RUN)?;
         Ok(library)
+    }
+}
+
+/// The one that signs in.
+fn profile() -> Result<ProfileId> {
+    Ok("936da01f9abd4d9d80c702af85c822a8".parse()?)
+}
+
+/// The server of the covers, which has one image and an old page, while there is a network.
+struct Covers {
+    is_connected: AtomicBool,
+    asked: AtomicUsize,
+}
+
+impl Fetcher for &'static Covers {
+    fn fetch(
+        &self,
+        url: &str,
+        file: &Path,
+        _: u64,
+        _: &mut dyn FnMut(u64),
+        _: &dyn Fn() -> bool,
+    ) -> Result<(), FetchFailed> {
+        self.asked.fetch_add(1, Ordering::Relaxed);
+        if !self.is_connected.load(Ordering::Relaxed) {
+            return Err(FetchFailed::Unreachable);
+        }
+        let content = match url {
+            "https://example.org/quest.png" => PNG,
+            "https://example.org/page.png" => b"<html>",
+            _ => return Err(FetchFailed::NotGiven),
+        };
+        fs::write(file, content).map_err(|_| FetchFailed::Failed)
     }
 }
 
@@ -209,6 +242,52 @@ fn a_store_is_no_game_and_goes_with_what_it_keeps() -> TestResult {
     drop(library);
     drop(bench.library()?);
     assert!(!state.exists());
+    Ok(())
+}
+
+#[test]
+fn the_games_of_the_account_show_without_the_network() -> TestResult {
+    let covers: &'static Covers = Box::leak(Box::new(Covers {
+        is_connected: AtomicBool::new(false),
+        asked: AtomicUsize::new(0),
+    }));
+    let bench = Bench::new()?;
+    let library = bench.signed_in()?.with_fetcher(covers);
+    assert_eq!(library.known_store_games(STORE), None);
+    bench.server.publish("quest", "The Quest", &[], json!({}));
+    let listed = library.list_store(STORE, "en", RUN)?;
+    let known = library.known_store_games(STORE);
+    assert_eq!(known.as_deref(), Some(&listed[..]));
+    let signed_in = library.store_account(STORE).ok_or("no account")?;
+    assert_eq!(signed_in.profile, profile()?);
+
+    let cover = listed[0].cover.as_deref().ok_or("no cover")?;
+    let of = |address| library.store_cover(STORE, address, &|| false);
+    assert_eq!(of(cover), Err(FetchFailed::Unreachable));
+    covers.is_connected.store(true, Ordering::Relaxed);
+    assert_eq!(of(cover)?.as_deref(), Some(PNG));
+    let absent = [
+        "https://example.org/page.png",
+        "https://example.org/none.png",
+    ];
+    for address in absent {
+        assert_eq!(of(address)?, None);
+    }
+    covers.asked.store(0, Ordering::Relaxed);
+    assert_eq!(of(cover)?.as_deref(), Some(PNG));
+    assert_eq!(of(absent[0])?, None);
+    assert_eq!(covers.asked.load(Ordering::Relaxed), 0);
+
+    // Only the covers of the games of the last list are kept.
+    library.list_store(STORE, "en", RUN)?;
+    let store = library.stores()?.pop().ok_or("no store")?;
+    let kept = bench.path("data/stores").join(store.id.to_string());
+    assert_eq!(fs::read_dir(kept.join("covers"))?.count(), 1);
+
+    library.sign_out_store(STORE, "en", RUN)?;
+    assert_eq!(library.known_store_games(STORE), None);
+    assert_eq!(library.store_account(STORE), None);
+    assert!(!kept.join("covers").exists());
     Ok(())
 }
 

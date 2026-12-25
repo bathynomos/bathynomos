@@ -4,6 +4,7 @@
 //! What a store answers comes from outside: [`answers`] reads it, and nothing of it is used
 //! unchecked.
 
+mod account;
 mod answers;
 mod library;
 
@@ -20,6 +21,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tracing::{info, warn};
 
+pub use account::SignedIn;
 use answers::{Answers, Refusal};
 pub use answers::{
     ArgumentTemplate, SaveFolder, SaveRoot, StoreAccount, StoreAddOn, StoreGame, StoreInstall,

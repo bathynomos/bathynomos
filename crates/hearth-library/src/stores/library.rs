@@ -29,8 +29,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tracing::{info, warn};
 
+use super::account::clear_covers;
 use super::answers::StoreInstall;
-use super::{Store, StoreDestination, StoreError, StoreGame, StoreProgress};
+use super::{Store, StoreDestination, StoreError, StoreProgress, turn};
 use crate::cover::ArtFormat;
 use crate::downloads::transfer_dir;
 use crate::import::{CopyFailure, Staging};
@@ -204,38 +205,24 @@ impl Library {
         lock(&self.stores).get(id).cloned()
     }
 
-    /// The games of the account that is signed in at the store of the recipe `store`. Blocks
-    /// until it answered: call it off the UI thread.
-    pub fn list_store(
-        &self,
-        store: &str,
-        language: &str,
-        pace: &dyn Fn() -> Pace,
-    ) -> Result<Vec<StoreGame>, StoreError> {
-        let games = self.games()?;
-        let here = games.iter().filter_map(|game| game.store.as_ref());
-        let here: Vec<_> = here
-            .filter(|of| of.store == store)
-            .map(|of| of.game.as_str())
-            .collect();
-        let store = self.store(store)?.ok_or(StoreError::Missing)?;
-        store.games(&here, language, pace)
-    }
-
     /// Signs out of the store of the recipe `store` and removes it, with all that it keeps. Its
-    /// games stay. No transfer of its games may run. False when it is not on the console.
+    /// games stay. The transfer of one of them that runs is waited for: interrupt it before.
+    /// False when it is not on the console.
     pub fn remove_store(
         &self,
         store: &str,
         language: &str,
         pace: &dyn Fn() -> Pace,
-    ) -> Result<bool> {
-        if let Some(store) = self.store(store)?
-            && let Err(error) = store.sign_out(language, pace)
-        {
+    ) -> Result<bool, StoreError> {
+        let id = GameId::of_recipe(store);
+        let Some(store) = self.store(store)? else {
+            return Ok(self.remove(&id, |_| {})?);
+        };
+        if let Err(error) = store.sign_out(language, pace) {
             warn!(%error, "a store is removed without having signed out");
         }
-        self.remove(&GameId::of_recipe(store), |_| {})
+        let _turn = turn(&store.installing, pace)?;
+        Ok(self.remove(&id, |_| {})?)
     }
 
     /// Deletes what the store whose program was `id` kept, if it was one.
@@ -251,9 +238,10 @@ impl Library {
     pub(crate) fn clear_stores(&self) -> Result<()> {
         let stores: Vec<_> = self.stores()?.into_iter().map(|store| store.id).collect();
         for entry in fs::read_dir(&self.stores_dir)? {
-            let name = entry?.file_name();
+            let entry = entry?;
+            let name = entry.file_name();
             match name.to_str().and_then(|name| name.parse::<GameId>().ok()) {
-                Some(id) if stores.contains(&id) => {}
+                Some(id) if stores.contains(&id) => clear_covers(&entry.path())?,
                 Some(id) => {
                     info!(store = %id, "deleting what a removed store left");
                     self.forget_store(&id)?;

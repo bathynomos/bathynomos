@@ -7,8 +7,8 @@ use std::io;
 use std::path::Path;
 
 use hearth_games::{is_bidi_format, is_storable};
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tracing::warn;
 
@@ -386,7 +386,7 @@ struct RawFolder {
 }
 
 /// The account that signed in.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct StoreAccount {
     /// Its number at the store.
     pub id: String,
@@ -395,7 +395,7 @@ pub struct StoreAccount {
 }
 
 /// A game of the account.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub struct StoreGame {
     /// The store's name for it.
     pub id: String,
@@ -414,7 +414,7 @@ pub struct StoreGame {
 }
 
 /// What the account owns beside a game.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub struct StoreAddOn {
     pub id: String,
     pub title: String,

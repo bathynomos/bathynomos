@@ -305,7 +305,12 @@ impl Game {
     }
 
     fn entry(&self, id: &str) -> Value {
-        json!({ "id": id, "title": self.title, "version": self.version() })
+        json!({
+            "id": id,
+            "title": self.title,
+            "version": self.version(),
+            "cover": format!("https://example.org/{id}.png"),
+        })
     }
 
     fn published_files(&self) -> Vec<PublishedFile> {

@@ -73,7 +73,7 @@ pub use recipe::{RECIPE_EXTENSION, RecipeFileError, read_recipe};
 pub use saves::{Save, Usage};
 pub use scan::{Candidate, DriveContents, FileName, NotImported, Reason};
 pub use stores::{
-    ArgumentTemplate, InStore, SaveFolder, SaveRoot, Store, StoreAccount, StoreAddOn,
+    ArgumentTemplate, InStore, SaveFolder, SaveRoot, SignedIn, Store, StoreAccount, StoreAddOn,
     StoreDestination, StoreError, StoreGame, StoreInstall, StoreNotRun, StoreProgram,
     StoreProgress, StoreQuestion, StoreRunner, StoreToken, StoreTransferProgress, StoreWork,
 };
