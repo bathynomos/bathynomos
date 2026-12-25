@@ -5,7 +5,7 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use hearth_library::{GamesDrive, GamesDriveId, Place as GamesPlace};
+use hearth_library::{GamesDrive, GamesDriveId, Place as GamesPlace, Transfer};
 
 use super::settings::{Place, SettingsRow};
 use super::{Confirm, Direction, Disk, Effect, NoticeKind, Shell, Subject, step_in};
@@ -58,7 +58,7 @@ pub(super) struct Drives {
     asked: Option<Disk>,
     preparing: Option<Preparing>,
     /// Bytes free in each place that is connected.
-    free: BTreeMap<GamesPlace, u64>,
+    free: BTreeMap<GamesPlace, i64>,
 }
 
 impl Drives {
@@ -97,13 +97,14 @@ impl Drives {
         disks.find(|disk| disk.name == partition.disk)
     }
 
-    pub(super) fn set_free(&mut self, free: Vec<(GamesPlace, u64)>) {
+    pub(super) fn set_free(&mut self, free: Vec<(GamesPlace, i64)>) {
         self.free = free.into_iter().collect();
     }
 
     /// Bytes free in a place, once known.
     pub(super) fn free(&self, place: GamesPlace) -> Option<u64> {
-        self.free.get(&place).copied()
+        let free = *self.free.get(&place)?;
+        Some(u64::try_from(free).unwrap_or(0))
     }
 
     /// The disk being prepared.
@@ -205,8 +206,34 @@ impl Shell {
 
     /// Bytes that games may still take in `place`, once known.
     pub(super) fn free_in(&self, place: GamesPlace) -> Option<u64> {
-        let free = self.drives.free(place)?;
-        Some(free.saturating_sub(place.reserve()))
+        self.free_with(place, 0)
+    }
+
+    /// The same, for what may also take the `promised` bytes of transfers.
+    pub(super) fn free_with(&self, place: GamesPlace, promised: u64) -> Option<u64> {
+        let free = *self.drives.free.get(&place)?;
+        let left = free
+            .saturating_add_unsigned(promised)
+            .saturating_sub_unsigned(place.reserve());
+        Some(u64::try_from(left).unwrap_or(0))
+    }
+
+    /// Bytes free on the console, once known: what lacks room takes none.
+    pub fn free_on_console(&self) -> Option<u64> {
+        let free = *self.drives.free.get(&GamesPlace::Console)?;
+        let lacking = self.transfers.lacking_room(GamesPlace::Console);
+        Some(u64::try_from(free.saturating_add_unsigned(lacking)).unwrap_or(0))
+    }
+
+    /// Bytes that a transfer may write where it goes, once known.
+    pub fn free_for_transfer(&self, transfer: &Transfer) -> Option<u64> {
+        self.free_with(transfer.place, transfer.progress.to_write)
+    }
+
+    /// The free space was read: what lacked room tries again once it fits.
+    pub(super) fn free_space_read(&mut self) -> Vec<Effect> {
+        let free = self.drives.free.clone();
+        self.change_transfers(|transfers| transfers.room_read(free))
     }
 
     /// Bytes free on a drive, while it is connected.

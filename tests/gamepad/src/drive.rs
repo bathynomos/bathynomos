@@ -690,7 +690,7 @@ impl Driver {
     /// the focus.
     pub fn install_program(&mut self) -> Result<()> {
         self.engine = Engine::Native;
-        // Add is under the recent row, the drive is its one row, and the recipe that of Import.
+        // Add is under the recent row, where the drive has the focus, and the recipe that of Import.
         self.press_all(&[Press::Down, Press::A, Press::A])?;
         self.capture("recipes")?;
         self.controller.press(Press::A)?;

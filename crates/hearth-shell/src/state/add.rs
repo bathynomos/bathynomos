@@ -1,38 +1,67 @@
-//! The page "Add": the places games come from, and the list of the transfers
-//! under way (`docs/design/content.md`, "Add").
+//! The page "Add": the places games come from, and the page of the downloads
+//! (`docs/design/content.md`, "Add" and "Downloads").
 
-use hearth_library::{Hold, Need, Place, Transfer, TransferId};
+use hearth_games::GameId;
+use hearth_library::{Hold, Need, Place as GamesPlace, Transfer, TransferFailure, TransferId};
 
+use super::settings::{SettingsRow, SettingsScreen};
 use super::transfers::{Entry, Event, Order, Phase, Run, RunId, Speed, Step, Stopped, Transfers};
 use super::{
-    Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Shell, Subject,
-    step_in,
+    Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Section, Shell,
+    Sleep, Slot, Subject, step_in,
 };
+
+/// How many of the games that came last the page of the downloads shows.
+const FINISHED: usize = 10;
+
+/// How many games that come have a tile on home.
+const TILES_COMING: usize = 2;
 
 /// A row of the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum AddRow {
-    /// Opens the list, while it holds a transfer.
+    /// Opens the page of the downloads.
     Transfers,
     /// Opens Import.
     UsbDrive,
 }
 
-/// An entry of the list.
+impl AddRow {
+    pub const ALL: [Self; 2] = [Self::Transfers, Self::UsbDrive];
+}
+
+/// An entry of the page of the downloads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Listed {
     /// The import that copies.
     Import,
     Transfer(TransferId),
+    /// A game or an app that came to the console.
+    Finished(GameId),
+}
+
+/// The part of the page that an entry is in, in their order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Group {
+    /// They do not go on without the player.
+    NeedsPlayer,
+    Current,
+    Next,
+    Finished,
 }
 
 /// An entry of the options of a transfer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TransferAction {
+    /// Opens the storage in Settings.
+    FreeSpace,
     /// Resumes a transfer paused, goes on with one that needed the player, or
     /// tries again one that failed.
     GoOn,
     Pause,
+    PutFirst,
+    PauseAll,
+    ResumeAll,
     Remove,
 }
 
@@ -40,15 +69,25 @@ pub enum TransferAction {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) struct Add {
     focus: AddRow,
-    /// The list of the transfers, while it shows in place of the rows.
+    /// The page of the downloads, while it shows in place of the rows.
     list: Option<List>,
+}
+
+/// What opened the page of the downloads, which B returns to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Opener {
+    Add,
+    /// With the transfer whose tile was pressed, if one was.
+    Home(Option<TransferId>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct List {
-    focus: Listed,
+    /// None while the page is empty: its button has the focus.
+    focus: Option<Listed>,
     /// The focus of the options of the focused transfer, while they are open.
     options: Option<TransferAction>,
+    opener: Opener,
 }
 
 impl Shell {
@@ -69,34 +108,81 @@ impl Shell {
         self.add.is_some_and(|add| add.list.is_some())
     }
 
+    /// Whether that page shows, with nothing but its dialog over it.
+    pub(super) fn downloads_shown(&self) -> bool {
+        matches!(self.screen, Screen::Add { .. }) && self.transfers_open()
+    }
+
+    /// Whether someone may look at it: the console is awake, its picture on.
+    pub(super) fn downloads_seen(&self) -> bool {
+        self.downloads_shown() && self.sleep != Sleep::Asleep && !self.idle.is_idle()
+    }
+
     pub fn transfers(&self) -> &Transfers {
         &self.transfers
     }
 
-    /// The entries of the list, the import first.
+    /// The entries of the page: by group, the import first, then the transfers in
+    /// the order of their turns, then the games that came last.
     pub fn listed(&self) -> Vec<Listed> {
         let import = self.import.copying().map(|_| Listed::Import);
         let transfers = self.transfers.entries().iter();
         let transfers = transfers.map(|entry| Listed::Transfer(entry.transfer.id));
-        import.into_iter().chain(transfers).collect()
+        let mut listed: Vec<_> = import.into_iter().chain(transfers).collect();
+        listed.sort_by_key(|&entry| self.group(entry));
+        let finished = self.library.by_date_added().into_iter().take(FINISHED);
+        listed
+            .extend(finished.filter_map(|game| Some(Listed::Finished(self.library.get(game)?.id))));
+        listed
+    }
+
+    pub fn group(&self, listed: Listed) -> Group {
+        match listed {
+            Listed::Import => Group::Current,
+            Listed::Finished(_) => Group::Finished,
+            Listed::Transfer(id) => self.transfers.get(id).map_or(Group::Next, Group::of),
+        }
     }
 
     pub fn listed_focus(&self) -> Option<Listed> {
-        Some(self.add?.list?.focus)
+        self.add?.list?.focus
+    }
+
+    /// The games that come and have a tile on home: the first ones that go on by
+    /// themselves, but for new versions of what is in the library.
+    pub(super) fn coming(&self) -> impl Iterator<Item = TransferId> {
+        let is_new = |entry: &&Entry| {
+            let known = entry.program.as_ref().map(|id| self.library.position(id));
+            known.flatten().is_none()
+        };
+        let mut entries: Vec<_> = (self.transfers.entries().iter())
+            .filter(|entry| entry.transfer.hold.is_none())
+            .filter(is_new)
+            .collect();
+        entries.sort_by_key(|entry| Group::of(entry));
+        let coming = entries.into_iter().take(TILES_COMING);
+        coming.map(|entry| entry.transfer.id)
+    }
+
+    /// Whether something is on its way to the console, or waits to be.
+    pub fn is_downloading(&self) -> bool {
+        self.import.copying().is_some() || !self.transfers.entries().is_empty()
+    }
+
+    /// Bytes that came, of all those that are to come.
+    pub fn download_progress(&self) -> (u64, u64) {
+        let import = self.import.copying().map(|copying| copying.progress());
+        let transfers = (self.transfers.entries().iter())
+            .map(|entry| (entry.transfer.progress.received, entry.transfer.size));
+        (import.into_iter().chain(transfers)).fold((0_u64, 0_u64), |sum, (done, total)| {
+            (sum.0.saturating_add(done), sum.1.saturating_add(total))
+        })
     }
 
     /// The transfer whose options are open, and the focused one.
     pub fn transfer_options(&self) -> Option<(&Entry, TransferAction)> {
         let list = self.add?.list?;
-        Some((self.listed_transfer(list.focus)?, list.options?))
-    }
-
-    pub fn add_rows(&self) -> &'static [AddRow] {
-        if self.import.copying().is_some() || !self.transfers.entries().is_empty() {
-            &[AddRow::Transfers, AddRow::UsbDrive]
-        } else {
-            &[AddRow::UsbDrive]
-        }
+        Some((self.listed_transfer(list.focus?)?, list.options?))
     }
 
     /// The focused row; none while the page is closed or shows its list.
@@ -108,31 +194,108 @@ impl Shell {
 
     fn listed_transfer(&self, listed: Listed) -> Option<&Entry> {
         match listed {
-            Listed::Import => None,
+            Listed::Import | Listed::Finished(_) => None,
             Listed::Transfer(id) => self.transfers.get(id),
         }
     }
 
     pub(super) fn open_add(&mut self) {
         let from_drive = self.import.copying().is_none() && self.import.new_games() > 0;
-        let focus = match self.add_rows() {
-            [first, ..] if !from_drive => *first,
-            _ => AddRow::UsbDrive,
+        let focus = if self.is_downloading() && !from_drive {
+            AddRow::Transfers
+        } else {
+            AddRow::UsbDrive
         };
         self.add = Some(Add { focus, list: None });
         self.screen = Screen::Add { dialog: None };
     }
 
+    /// Opens the page of the downloads over home, on the transfer whose tile was
+    /// pressed or else on its first entry.
+    pub(super) fn open_downloads(&mut self, tile: Option<TransferId>) {
+        let pressed = tile.map(Listed::Transfer);
+        self.add = Some(Add {
+            focus: AddRow::Transfers,
+            list: Some(List {
+                focus: pressed.or_else(|| self.listed().first().copied()),
+                options: None,
+                opener: Opener::Home(tile),
+            }),
+        });
+        self.screen = Screen::Add { dialog: None };
+    }
+
     pub(super) fn add_accepts(&self) -> Accepts {
-        match self.add {
-            None => Accepts::Nothing,
-            Some(Add { focus, list: None }) => Accepts::AddRow(focus),
-            Some(Add {
-                list: Some(list), ..
-            }) => list
-                .options
-                .map_or(Accepts::Listed(list.focus), Accepts::TransferAction),
+        let Some(add) = self.add else {
+            return Accepts::Nothing;
+        };
+        let Some(list) = add.list else {
+            return Accepts::AddRow(add.focus);
+        };
+        let Some(listed) = list.focus else {
+            return Accepts::AddRow(AddRow::UsbDrive);
+        };
+        let Listed::Transfer(id) = listed else {
+            return Accepts::Listed(listed);
+        };
+        let action = list.options.or_else(|| self.main_action(id));
+        action.map_or(Accepts::Listed(listed), |action| {
+            Accepts::TransferAction(id, action)
+        })
+    }
+
+    /// What can be done with a transfer, the likeliest first.
+    pub fn transfer_actions(&self, entry: &Entry) -> Vec<TransferAction> {
+        let hold = entry.transfer.hold;
+        let several = self.transfers.entries().len() > 1;
+        let full = Hold::Failed(TransferFailure::NotEnoughSpace);
+        [
+            (TransferAction::FreeSpace, hold == Some(full)),
+            (TransferAction::GoOn, hold.is_some()),
+            (TransferAction::Pause, Transfers::can_pause(entry)),
+            (TransferAction::PutFirst, self.transfers.can_go_first(entry)),
+            (
+                TransferAction::PauseAll,
+                several && self.transfers.can_pause_all(),
+            ),
+            (
+                TransferAction::ResumeAll,
+                several && self.transfers.can_resume_all(),
+            ),
+            (TransferAction::Remove, true),
+        ]
+        .into_iter()
+        .filter_map(|(action, offered)| offered.then_some(action))
+        .collect()
+    }
+
+    /// What A does at once on a transfer: the likeliest of its actions, if it
+    /// concerns that one alone and can be undone. None when A opens its options.
+    pub fn main_action(&self, id: TransferId) -> Option<TransferAction> {
+        let first = *self.transfer_actions(self.transfers.get(id)?).first()?;
+        match first {
+            TransferAction::FreeSpace
+            | TransferAction::GoOn
+            | TransferAction::Pause
+            | TransferAction::PutFirst => Some(first),
+            TransferAction::PauseAll | TransferAction::ResumeAll | TransferAction::Remove => None,
         }
+    }
+
+    /// ≡ opens the options of the focused transfer, or closes them.
+    pub(super) fn toggle_transfer_options(&mut self) {
+        if !matches!(self.screen, Screen::Add { dialog: None }) || self.system_layer_open() {
+            return;
+        }
+        let Some(list) = self.add.and_then(|add| add.list) else {
+            return;
+        };
+        let first = (list.focus.and_then(|focus| self.listed_transfer(focus)))
+            .and_then(|entry| self.transfer_actions(entry).first().copied());
+        self.set_list(Some(List {
+            options: first.filter(|_| list.options.is_none()),
+            ..list
+        }));
     }
 
     pub(super) fn act_add(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
@@ -147,16 +310,16 @@ impl Shell {
             }
             (None, Act::Accept) => match add.focus {
                 AddRow::Transfers => {
-                    let first = self.listed().first().copied();
-                    self.set_list(first.map(|focus| List {
-                        focus,
+                    self.set_list(Some(List {
+                        focus: self.listed().first().copied(),
                         options: None,
+                        opener: Opener::Add,
                     }));
                     Vec::new()
                 }
                 AddRow::UsbDrive => self.open_import(),
             },
-            (None, Act::Move(direction)) => match vertical(self.add_rows(), add.focus, direction) {
+            (None, Act::Move(direction)) => match vertical(&AddRow::ALL, add.focus, direction) {
                 Some(focus) => {
                     self.add = Some(Add { focus, ..add });
                     Vec::new()
@@ -167,40 +330,86 @@ impl Shell {
     }
 
     fn act_list(&mut self, list: List, action: Act, repeat: bool) -> Vec<Effect> {
-        let entry = self.listed_transfer(list.focus);
-        let actions = entry.map_or(&[][..], TransferAction::of);
+        let entry = list.focus.and_then(|focus| self.listed_transfer(focus));
         let next = match (list.options, action) {
-            (Some(_), Act::Back) => Some(List {
+            (Some(_), Act::Back) => List {
                 options: None,
                 ..list
-            }),
-            (None, Act::Back) => None,
+            },
+            (None, Act::Back) => {
+                self.set_list(None);
+                if let Opener::Home(tile) = list.opener {
+                    self.screen = Screen::HOME;
+                    self.follow_in_row(tile.map(Slot::Transfer));
+                }
+                return Vec::new();
+            }
             (Some(chosen), Act::Accept) => return self.act_transfer(list, chosen),
-            (None, Act::Accept) => match actions.first() {
-                Some(&first) => Some(List {
-                    options: Some(first),
-                    ..list
-                }),
-                None => return self.open_import(),
-            },
-            (Some(option), Act::Move(direction)) => match vertical(actions, option, direction) {
-                Some(option) => Some(List {
-                    options: Some(option),
-                    ..list
-                }),
-                None => return self.boundary(Some(direction), repeat),
-            },
-            (None, Act::Move(direction)) => match vertical(&self.listed(), list.focus, direction) {
-                Some(focus) => Some(List { focus, ..list }),
-                None => return self.boundary(Some(direction), repeat),
-            },
+            (None, Act::Accept) => return self.accept_listed(list),
+            (Some(option), Act::Move(direction)) => {
+                let actions = entry.map_or_else(Vec::new, |entry| self.transfer_actions(entry));
+                match vertical(&actions, option, direction) {
+                    Some(option) => List {
+                        options: Some(option),
+                        ..list
+                    },
+                    None => return self.boundary(Some(direction), repeat),
+                }
+            }
+            (None, Act::Move(direction)) => {
+                let next =
+                    (list.focus).and_then(|focus| vertical(&self.listed(), focus, direction));
+                match next {
+                    Some(focus) => List {
+                        focus: Some(focus),
+                        ..list
+                    },
+                    None => return self.boundary(Some(direction), repeat),
+                }
+            }
         };
-        self.set_list(next);
+        self.set_list(Some(next));
         Vec::new()
     }
 
+    /// A on the page of the downloads.
+    fn accept_listed(&mut self, list: List) -> Vec<Effect> {
+        match list.focus {
+            None => {
+                self.home.show_recent(0);
+                self.add = Some(Add {
+                    focus: AddRow::UsbDrive,
+                    list: None,
+                });
+                Vec::new()
+            }
+            Some(Listed::Import) => self.open_import(),
+            Some(Listed::Transfer(id)) => match self.main_action(id) {
+                Some(action) => self.act_transfer(list, action),
+                None => {
+                    self.toggle_transfer_options();
+                    Vec::new()
+                }
+            },
+            Some(Listed::Finished(id)) => match self.library.position(&id) {
+                Some(game)
+                    if self.recovering
+                        || self.open_game() != Some(game) && self.refuses_to_start(game) =>
+                {
+                    Vec::new()
+                }
+                Some(game) => {
+                    self.screen = Screen::HOME;
+                    self.focus_on_home(game);
+                    self.activate(game)
+                }
+                None => Vec::new(),
+            },
+        }
+    }
+
     fn act_transfer(&mut self, list: List, action: TransferAction) -> Vec<Effect> {
-        let Some(entry) = self.listed_transfer(list.focus) else {
+        let Some(entry) = list.focus.and_then(|focus| self.listed_transfer(focus)) else {
             return Vec::new();
         };
         let id = entry.transfer.id;
@@ -220,18 +429,38 @@ impl Shell {
         {
             return effects;
         }
+        if action == TransferAction::FreeSpace {
+            self.open_storage(id);
+            return Vec::new();
+        }
         self.change_transfers(|transfers| match action {
+            TransferAction::FreeSpace => Vec::new(),
             TransferAction::GoOn => transfers.resume(id),
             TransferAction::Pause => transfers.pause(id),
+            TransferAction::PutFirst => transfers.put_first(id),
+            TransferAction::PauseAll => transfers.pause_all(),
+            TransferAction::ResumeAll => transfers.resume_all(),
             TransferAction::Remove => transfers.remove(id),
         })
+    }
+
+    /// Opens Settings on the games that take the room of a transfer.
+    fn open_storage(&mut self, id: TransferId) {
+        let place = self.transfers.get(id).map(|entry| entry.transfer.place);
+        let drive = (self.games_drives().iter())
+            .position(|drive| place == Some(GamesPlace::Drive(drive.id)));
+        let row = drive.map_or(SettingsRow::GamesOnConsole, SettingsRow::GamesDrive);
+        self.settings_screen = SettingsScreen::at(Section::Storage, row);
+        self.storage.forget();
+        self.home.show_recent(0);
+        self.screen = Screen::SETTINGS;
     }
 
     /// The player confirmed the removal of the focused transfer.
     pub(super) fn remove_transfer(&mut self) -> Vec<Effect> {
         match self.listed_focus() {
             Some(Listed::Transfer(id)) => self.change_transfers(|transfers| transfers.remove(id)),
-            Some(Listed::Import) | None => Vec::new(),
+            Some(Listed::Import | Listed::Finished(_)) | None => Vec::new(),
         }
     }
 
@@ -241,7 +470,7 @@ impl Shell {
         self.change_transfers(|transfers| {
             transfers.keep(kept, |transfer, need| match need {
                 Need::GamesDrive => {
-                    matches!(transfer.place, Place::Drive(id) if connected.contains(&id))
+                    matches!(transfer.place, GamesPlace::Drive(id) if connected.contains(&id))
                 }
                 Need::Drive => found.iter().any(|found| found.has_origin_of(transfer)),
                 Need::OtherFiles => false,
@@ -263,7 +492,7 @@ impl Shell {
             list: Some(list), ..
         }) = &mut self.add
         {
-            list.focus = Listed::Transfer(id);
+            list.focus = Some(Listed::Transfer(id));
         }
     }
 
@@ -291,6 +520,15 @@ impl Shell {
         if event != Event::Done && self.transfer_run(id) != Some(run) {
             return Vec::new();
         }
+        // It comes several times a second, and changes no order.
+        if let Event::Step(Step::Progress(progress)) = event {
+            if let Some(run) = self.transfer_runs.get_mut(&id) {
+                run.speed.follow(self.now_ms, progress.received);
+            }
+            return (self.transfers.event(id, event).into_iter())
+                .map(Effect::Transfer)
+                .collect();
+        }
         let notice = self.transfers.get(id).and_then(|entry| {
             let title = entry.transfer.title.clone();
             match event {
@@ -300,11 +538,6 @@ impl Shell {
                 Event::Step(_) | Event::Stopped(Stopped::Carrier(_) | Stopped::OriginGone) => None,
             }
         });
-        if let Event::Step(Step::Progress(progress)) = event
-            && let Some(run) = self.transfer_runs.get_mut(&id)
-        {
-            run.speed.follow(self.now_ms, progress.received);
-        }
         let mut effects = self.change_transfers(|transfers| transfers.event(id, event));
         let goes_on = event != Event::Done
             && (self.transfers.get(id)).is_some_and(|entry| entry.transfer.hold.is_none());
@@ -336,13 +569,46 @@ impl Shell {
         self.transfer_speed(id)?.remaining_seconds(left)
     }
 
+    /// When the page that shows has to tell that nothing comes any more.
+    pub(super) fn late_download_ms(&self) -> Option<u64> {
+        if !self.downloads_seen() {
+            return None;
+        }
+        let import = self.import.copying().map(|copying| copying.speed());
+        let transfers = (self.transfers.entries().iter())
+            .filter_map(|entry| self.transfer_speed(entry.transfer.id));
+        import
+            .into_iter()
+            .chain(transfers)
+            .filter_map(Speed::late_ms)
+            .min()
+    }
+
+    /// Follows the downloads that tell nothing, on the page that shows them.
+    pub(super) fn follow_late_downloads(&mut self) {
+        if self.late_download_ms().is_none_or(|at| self.now_ms < at) {
+            return;
+        }
+        self.import.follow_late_copy(self.now_ms);
+        for entry in self.transfers.entries() {
+            if let Some(run) = self.transfer_runs.get_mut(&entry.transfer.id)
+                && entry.phase == Phase::Copying
+            {
+                run.speed
+                    .follow_late(self.now_ms, entry.transfer.progress.received);
+            }
+        }
+    }
+
     /// Changes the transfers, which the list then follows.
     pub(super) fn change_transfers(
         &mut self,
         change: impl FnOnce(&mut Transfers) -> Vec<Order>,
     ) -> Vec<Effect> {
-        let before = self.listed();
+        let before = self.listed_if_open();
+        let in_row = self.recent().slot(self.home.recent_focus);
         let orders = change(&mut self.transfers);
+        self.follow_in_row(in_row);
         self.follow_list(&before);
         for order in &orders {
             match *order {
@@ -372,42 +638,49 @@ impl Shell {
         orders.into_iter().map(Effect::Transfer).collect()
     }
 
-    /// What was `listed` changed: focus stays on what is still there, or goes to
-    /// the next entry, or else to the previous one, and what is open over an
-    /// entry that ended closes. An empty list closes, under Import too, and its
-    /// row goes.
-    pub(super) fn follow_list(&mut self, listed: &[Listed]) {
-        let now = self.listed();
-        let Some(add) = &mut self.add else {
-            return;
-        };
-        if now.is_empty() {
-            add.focus = AddRow::UsbDrive;
+    /// The entries that the page shows; none while it is closed.
+    pub(super) fn listed_if_open(&self) -> Vec<Listed> {
+        if self.transfers_open() {
+            self.listed()
+        } else {
+            Vec::new()
         }
-        let Some(list) = add.list else {
+    }
+
+    /// What was `listed` changed: focus stays on what is still there, or goes to
+    /// the next entry, or else to the previous one, and from a transfer to a
+    /// finished game only when nothing else is left. What is open over an entry that ended closes.
+    pub(super) fn follow_list(&mut self, listed: &[Listed]) {
+        let Some(list) = self.add.and_then(|add| add.list) else {
             return;
         };
-        let at = listed.iter().position(|&entry| entry == list.focus);
+        let now = self.listed();
+        let at = listed.iter().position(|&entry| Some(entry) == list.focus);
         let (before, after) = listed.split_at(at.unwrap_or(0));
-        let focus = (after.iter().chain(before.iter().rev())).find(|entry| now.contains(entry));
-        let Some(&focus) = focus else {
-            add.list = None;
-            self.dismiss_transfer_dialog();
-            return;
-        };
-        let actions = self.listed_transfer(focus).map(TransferAction::of);
+        let is_finished = |entry: &Listed| matches!(entry, Listed::Finished(_));
+        let from_finished = list.focus.as_ref().is_some_and(is_finished);
+        let focus = (after.iter().chain(before.iter().rev()))
+            .filter(|entry| from_finished || !is_finished(entry))
+            .find(|entry| now.contains(entry))
+            .or(now.first())
+            .copied();
+        let entry = focus.and_then(|focus| self.listed_transfer(focus));
+        let actions = entry.map_or_else(Vec::new, |entry| self.transfer_actions(entry));
         let options = list
             .options
             .filter(|_| focus == list.focus)
             .and_then(|option| {
-                let actions = actions?;
                 let kept = actions.iter().find(|&&action| action == option);
                 kept.or(actions.first()).copied()
             });
         if options.is_none() {
             self.dismiss_transfer_dialog();
         }
-        self.set_list(Some(List { focus, options }));
+        self.set_list(Some(List {
+            focus,
+            options,
+            ..list
+        }));
     }
 
     /// Closes the dialog of the page, under quick access or not.
@@ -438,13 +711,21 @@ impl Shell {
     }
 }
 
-impl TransferAction {
-    /// What can be done with a transfer, the likeliest first.
-    pub fn of(entry: &Entry) -> &'static [Self] {
-        match entry.transfer.hold {
-            Some(Hold::Paused | Hold::Needs(_) | Hold::Failed(_)) => &[Self::GoOn, Self::Remove],
-            None if Transfers::can_pause(entry) => &[Self::Pause, Self::Remove],
-            None => &[Self::Remove],
+impl Add {
+    /// Whether the options of a transfer are open.
+    pub(super) fn options_open(self) -> bool {
+        self.list.is_some_and(|list| list.options.is_some())
+    }
+}
+
+impl Group {
+    fn of(entry: &Entry) -> Self {
+        match (entry.transfer.hold, entry.phase) {
+            (Some(Hold::Needs(_) | Hold::Failed(_)), _) => Self::NeedsPlayer,
+            (Some(Hold::Paused), _) | (None, Phase::Waiting | Phase::WaitingForOrigin) => {
+                Self::Next
+            }
+            (None, Phase::Copying | Phase::Installing) => Self::Current,
         }
     }
 }

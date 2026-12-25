@@ -212,7 +212,8 @@ impl Shell {
                         .fold(usage.total.saturating_sub(usage.free), u64::saturating_sub);
                     self.storage_measured(usage);
                 }
-                Vec::new()
+                let read = self.storage.unanswered == 0 && self.transfers.lacks_room();
+                read.then_some(Effect::ReadFreeSpace).into_iter().collect()
             }
             Report::Drive(report) => self.drive_reported(report),
         }
@@ -315,6 +316,7 @@ impl Shell {
         };
         let Save { profile, game, .. } = usage.saves.remove(row);
         self.focus_save(row);
+        self.transfers.storage_freed();
         self.storage.ask(Command::DeleteSave { profile, game })
     }
 }

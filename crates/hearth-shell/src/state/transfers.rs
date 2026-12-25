@@ -2,7 +2,7 @@
 //! origin makes of it
 //! ([ADR 0051](../../../../docs/adr/0051-one-place-to-add-games-and-apps.md)).
 
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 use hearth_games::GameId;
 use hearth_library::{
@@ -53,6 +53,8 @@ pub struct Entry {
     pub program: Option<GameId>,
     /// Its origin, or a drive that it needs, was told to be back since its run started.
     origin_came: bool,
+    /// Room was made since it lacked some.
+    retries: bool,
 }
 
 /// How fast bytes come, a sample a second over the last minute.
@@ -94,9 +96,18 @@ impl Speed {
         self.from = done;
     }
 
-    /// When a sample is late: nothing told of the bytes for two of them.
-    pub fn late_ms(&self) -> u64 {
-        self.since_ms + 2 * SAMPLE_MS
+    /// Follows it when a sample is late.
+    pub fn follow_late(&mut self, now_ms: u64, done: u64) {
+        if self.late_ms().is_some_and(|at| now_ms >= at) {
+            self.follow(now_ms, done);
+        }
+    }
+
+    /// When a sample is late: nothing told of the bytes for two of them. None once
+    /// nothing came for as long as the samples tell.
+    pub fn late_ms(&self) -> Option<u64> {
+        let told = self.samples.len() < SPEED_SAMPLES || self.samples.iter().any(|&rate| rate > 0);
+        told.then(|| self.since_ms + 2 * SAMPLE_MS)
     }
 
     /// Bytes a second, the oldest first; at most [`SPEED_SAMPLES`].
@@ -273,8 +284,7 @@ impl Transfers {
         };
         let mut before =
             (self.entries.iter()).take_while(|other| other.transfer.id != entry.transfer.id);
-        entry.transfer.hold.is_none()
-            && entry.phase == Phase::Waiting
+        self.can_start(entry)
             && (before.any(ahead)
                 || self
                     .entries
@@ -329,12 +339,48 @@ impl Transfers {
 
     /// Resumes what the player paused.
     pub fn resume_all(&mut self) -> Vec<Order> {
-        self.release(Hold::Paused)
+        self.release(|entry| entry.transfer.hold == Some(Hold::Paused))
     }
 
-    /// Storage was freed: what failed for want of it tries again.
-    pub fn room_freed(&mut self) -> Vec<Order> {
-        self.release(Hold::Failed(TransferFailure::NotEnoughSpace))
+    /// Whether a transfer failed for want of storage.
+    pub fn lacks_room(&self) -> bool {
+        self.entries.iter().any(Entry::lacks_room)
+    }
+
+    /// Bytes that the transfers without room at `place` have still to write there.
+    pub fn lacking_room(&self, place: Place) -> u64 {
+        (self.entries.iter())
+            .filter(|entry| entry.lacks_room() && entry.transfer.place == place)
+            .map(|entry| entry.transfer.progress.to_write)
+            .fold(0, u64::saturating_add)
+    }
+
+    /// Something leaves the storage: what lacked room tries again once it fits.
+    pub fn storage_freed(&mut self) {
+        for entry in &mut self.entries {
+            entry.retries = entry.lacks_room();
+        }
+    }
+
+    /// The places have `free` bytes left beside what the transfers have still to write,
+    /// or lack as many.
+    pub fn room_read(&mut self, mut free: BTreeMap<Place, i64>) -> Vec<Order> {
+        for (place, free) in &mut free {
+            *free = free
+                .saturating_add_unsigned(self.lacking_room(*place))
+                .saturating_sub_unsigned(place.reserve());
+        }
+        self.release(|entry| {
+            let Some(free) = free.get_mut(&entry.transfer.place) else {
+                return false;
+            };
+            let left = free.saturating_sub_unsigned(entry.transfer.progress.to_write);
+            let goes_on = entry.retries && entry.lacks_room() && left >= 0;
+            if goes_on {
+                *free = left;
+            }
+            goes_on
+        })
     }
 
     pub fn remove(&mut self, id: TransferId) -> Vec<Order> {
@@ -343,6 +389,7 @@ impl Transfers {
         if self.entries.len() == listed {
             return Vec::new();
         }
+        self.storage_freed();
         self.then_turns(vec![Order::Remove(id)])
     }
 
@@ -361,6 +408,7 @@ impl Transfers {
             .into_iter()
             .partition::<Vec<_>, _>(is_gone);
         self.entries = kept;
+        self.storage_freed();
         let removed = gone.iter().map(|entry| Order::Remove(entry.transfer.id));
         self.then_turns(removed.collect())
     }
@@ -492,6 +540,11 @@ impl Transfers {
         self.entries.iter().find(|entry| entry.transfer.id == id)
     }
 
+    /// Whether a transfer puts the files of `program` in place.
+    pub fn brings(&self, id: TransferId, program: &GameId) -> bool {
+        (self.get(id)).is_some_and(|entry| entry.program.as_ref() == Some(program))
+    }
+
     fn entry(&mut self, id: TransferId) -> Option<&mut Entry> {
         self.entries
             .iter_mut()
@@ -500,16 +553,15 @@ impl Transfers {
 
     fn would_pause(entry: &Entry) -> bool {
         entry.transfer.hold.is_none()
-            && entry.phase != Phase::Installing
             && entry.transfer.carrier == Carrier::Network
-            && entry.transfer.resumable
+            && (Self::can_pause(entry) || !entry.phase.has_turn())
     }
 
-    /// Lets what `hold` holds back go on.
-    fn release(&mut self, hold: Hold) -> Vec<Order> {
+    /// Lets go on those that `goes_on` tells.
+    fn release(&mut self, mut goes_on: impl FnMut(&Entry) -> bool) -> Vec<Order> {
         let mut orders = Vec::new();
         for entry in &mut self.entries {
-            if entry.transfer.hold == Some(hold) {
+            if goes_on(entry) {
                 entry.transfer.hold = None;
                 orders.push(Order::Record(entry.transfer.id));
             }
@@ -520,6 +572,16 @@ impl Transfers {
     fn then_turns(&mut self, mut orders: Vec<Order>) -> Vec<Order> {
         orders.extend(self.give_turns());
         orders
+    }
+
+    /// Whether a transfer goes on as soon as its carrier is free: what replaces the
+    /// files of a program that may be open waits for its end.
+    fn can_start(&self, entry: &Entry) -> bool {
+        let open = self.open.as_deref();
+        let program = entry.program.as_ref();
+        let may_be_open =
+            program.is_some_and(|program| open.is_none_or(|open| open.contains(program)));
+        entry.phase == Phase::Waiting && entry.transfer.hold.is_none() && !may_be_open
     }
 
     /// One transfer from a drive and one over the network run side by side, each
@@ -536,18 +598,9 @@ impl Transfers {
             if taken {
                 continue;
             }
-            let open = self.open.as_deref();
-            let may_be_open = |entry: &Entry| {
-                let program = entry.program.as_ref();
-                program.is_some_and(|program| open.is_none_or(|open| open.contains(program)))
-            };
-            let next = self.entries.iter_mut().find(|entry| {
-                of_carrier(entry)
-                    && entry.phase == Phase::Waiting
-                    && entry.transfer.hold.is_none()
-                    && !may_be_open(entry)
-            });
-            if let Some(entry) = next {
+            let next =
+                (self.entries.iter()).position(|entry| of_carrier(entry) && self.can_start(entry));
+            if let Some(entry) = next.map(|at| &mut self.entries[at]) {
                 entry.phase = Phase::Copying;
                 entry.origin_came = false;
                 orders.push(Order::Start(entry.transfer.id));
@@ -571,9 +624,14 @@ impl Entry {
         None
     }
 
+    fn lacks_room(&self) -> bool {
+        self.transfer.hold == Some(Hold::Failed(TransferFailure::NotEnoughSpace))
+    }
+
     fn hold(&mut self, hold: Hold) -> Vec<Order> {
         self.transfer.hold = Some(hold);
         self.phase = Phase::Waiting;
+        self.retries = false;
         vec![Order::Record(self.transfer.id)]
     }
 }
@@ -585,6 +643,7 @@ fn waiting(transfer: Transfer) -> Entry {
         phase: Phase::Waiting,
         program: subject.map(|subject| GameId::of_recipe(&subject.id)),
         origin_came: false,
+        retries: false,
     }
 }
 
@@ -707,13 +766,66 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn what_lacked_room_goes_on_once_some_is_freed() -> TestResult {
+    fn what_starts_from_the_beginning_only_waits_while_it_is_paused() -> TestResult {
+        let (mut transfers, [a, b], _) = list([Carrier::Network; 2])?;
+        transfers.entries[1].transfer.resumable = false;
+        assert_eq!(
+            transfers.pause_all(),
+            [Order::Interrupt(a), Order::Record(a), Order::Record(b)],
+            "none takes the turn of the other"
+        );
+        transfers.remove(a);
+        transfers.resume_all();
+        assert!(!transfers.can_pause_all(), "it would start over");
+        Ok(())
+    }
+
+    #[test]
+    fn nothing_gives_its_turn_to_the_update_of_an_open_program() -> TestResult {
+        let (mut transfers, [_, b], _) = list([Carrier::Network; 2])?;
+        let program = GameId::of_recipe("example");
+        transfers.entries[1].program = Some(program);
+        transfers.set_open(Some(vec![program]));
+        assert_eq!(transfers.put_first(b), []);
+        transfers.set_open(Some(Vec::new()));
+        assert!(transfers.can_go_first(&transfers.entries()[1]));
+        Ok(())
+    }
+
+    #[test]
+    fn what_lacked_room_goes_on_once_it_fits() -> TestResult {
         let (mut transfers, [a, b], _) = list([Carrier::Network; 2])?;
         let full = Event::Stopped(Stopped::Failed(TransferFailure::NotEnoughSpace));
         transfers.event(a, full);
         transfers.pause(b);
-        assert_eq!(transfers.room_freed(), [Order::Record(a), Order::Start(a)]);
-        assert_eq!(transfers.room_freed(), []);
+        let reserve = i64::try_from(Place::Console.reserve())?;
+        let beside = |bytes| BTreeMap::from([(Place::Console, reserve + bytes)]);
+        assert_eq!(transfers.room_read(beside(0)), [], "nothing was freed");
+        transfers.storage_freed();
+        assert_eq!(transfers.room_read(beside(-1)), [], "too little");
+        assert_eq!(transfers.room_read(BTreeMap::new()), [], "elsewhere");
+        let goes_on = [Order::Record(a), Order::Start(a)];
+        assert_eq!(transfers.room_read(beside(0)), goes_on);
+        transfers.event(a, full);
+        assert_eq!(transfers.room_read(beside(0)), [], "it tried since");
+        Ok(())
+    }
+
+    #[test]
+    fn room_for_one_goes_to_the_first_that_lacked_it() -> TestResult {
+        let (mut transfers, [a, b], _) = list([Carrier::Network, Carrier::Drive])?;
+        let full = Event::Stopped(Stopped::Failed(TransferFailure::NotEnoughSpace));
+        for id in [a, b] {
+            transfers.event(id, full);
+        }
+        transfers.storage_freed();
+        let needs = transfers.entries()[1].transfer.progress.to_write;
+        let left = i64::try_from(Place::Console.reserve())? - i64::try_from(needs)?;
+        let free = BTreeMap::from([(Place::Console, left)]);
+        assert_eq!(
+            transfers.room_read(free),
+            [Order::Record(a), Order::Start(a)]
+        );
         Ok(())
     }
 
@@ -731,10 +843,13 @@ pub(super) mod tests {
         speed.follow(5000, 600);
         assert_eq!(speed.now(), Some(66));
         assert_eq!(speed.remaining_seconds(500), Some(5));
-        assert_eq!(speed.late_ms(), 7000);
+        assert_eq!(speed.late_ms(), Some(7000));
         speed.follow(1_000_000, 600);
         assert_eq!(speed.samples().count(), SPEED_SAMPLES);
         assert_eq!(speed.remaining_seconds(500), None, "nothing comes");
+        assert_eq!(speed.late_ms(), None, "nothing more to tell");
+        speed.follow(1_001_000, 700);
+        assert_eq!(speed.late_ms(), Some(1_003_000));
     }
 
     #[test]
