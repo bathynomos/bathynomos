@@ -248,6 +248,11 @@ impl Library {
         {
             let mut db = self.db();
             let transaction = db.transaction()?;
+            transaction.execute(
+                "DELETE FROM given_games
+                 WHERE app IN (SELECT game FROM drive_games WHERE drive = ?1)",
+                [id.to_string()],
+            )?;
             transaction.execute("DELETE FROM drive_games WHERE drive = ?1", [id.to_string()])?;
             let forgotten =
                 transaction.execute("DELETE FROM drives WHERE id = ?1", [id.to_string()])?;

@@ -9,8 +9,8 @@ use std::time::SystemTime;
 
 use hearth_games::{GameId, ProfileId, SystemId};
 use hearth_library::{
-    BroughtBack, CatalogueAddress, ChangedTogether, DISC_READER, EarlierSave, Error, Interrupt,
-    Library, OfferedGame, Place, RecipeOrigin, Refusal, ReplacedBy, Since,
+    BroughtBack, CatalogueAddress, ChangedTogether, DISC_READER, EarlierSave, Error, GamesDriveId,
+    Interrupt, Library, OfferedGame, Place, RecipeOrigin, Refusal, ReplacedBy, Since,
 };
 use hearth_save::container::{self, Medium, Slots, Snapshot, Store};
 use sha2::{Digest as _, Sha256};
@@ -108,6 +108,16 @@ impl Console {
 
     /// Installs a version of the app from `origin`.
     fn install(&self, kind: &str, revision: u32, origin: RecipeOrigin) -> TestResult {
+        self.install_at(Place::Console, kind, revision, origin)
+    }
+
+    fn install_at(
+        &self,
+        place: Place,
+        kind: &str,
+        revision: u32,
+        origin: RecipeOrigin,
+    ) -> TestResult {
         let drive = self.dir.path().join("recipes");
         fs::create_dir_all(&drive)?;
         let digest: String = Sha256::digest(b"boxes")
@@ -133,13 +143,9 @@ impl Console {
             .and_then(|mut contents| contents.recipes.pop())
             .ok_or("no recipe")?;
         found.origin = origin;
-        let installed = self.library.install_program(
-            &found,
-            &BTreeMap::new(),
-            Place::Console,
-            &interrupt,
-            |_| {},
-        );
+        let installed =
+            self.library
+                .install_program(&found, &BTreeMap::new(), place, &interrupt, |_| {});
         let installed = installed.map_err(|error| format!("{error:?}"))?;
         assert_eq!(installed.id, self.app);
         Ok(())
@@ -329,6 +335,27 @@ fn what_is_given_goes_with_the_profile_the_app_and_its_origin() -> TestResult {
     let database = rusqlite::Connection::open(dir.path().join("library/library.sqlite"))?;
     let rows: i64 = database.query_row("SELECT COUNT(*) FROM given_games", [], |row| row.get(0))?;
     assert_eq!(rows, 0);
+    Ok(())
+}
+
+#[test]
+fn what_is_given_goes_with_the_drive_of_the_app() -> TestResult {
+    let console = Console::new()?;
+    let library = &console.library;
+    let path = console.dir.path().join("second");
+    fs::create_dir(&path)?;
+    let id: GamesDriveId = "0c2ff6b7-4b1c-4e1a-9d2e-1f0a5c3b7d90".parse()?;
+    assert!(library.add_drive(&id, &File::open(&path)?, "Fast 1 TB", 1_000)?);
+    assert!(library.connect_drive(&id, &path, File::open(&path)?)?);
+    assert!(library.remove(&console.app, |_| {})?);
+    console.install_at(Place::Drive(id), "app", 1, RecipeOrigin::Drive)?;
+    console.give(&["zinc.gba"])?;
+
+    library.disconnect_drive(&id);
+    assert_eq!(console.given()?, [id_of("zinc.gba")]);
+    assert!(library.forget_drive(&id)?);
+    console.install("app", 1, RecipeOrigin::Drive)?;
+    assert_eq!(console.given()?, []);
     Ok(())
 }
 
