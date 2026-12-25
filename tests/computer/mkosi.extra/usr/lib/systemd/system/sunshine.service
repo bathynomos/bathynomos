@@ -1,0 +1,15 @@
+[Unit]
+Description=Sunshine, as its player set it up
+Requires=screen.service sound.service
+After=screen.service sound.service avahi-daemon.service network-online.target
+Wants=network-online.target
+
+[Service]
+User=player
+Environment=HOME=/home/player XDG_RUNTIME_DIR=/run/player DISPLAY=:0
+ExecStartPre=/usr/bin/sunshine /etc/sunshine/sunshine.conf --creds player password
+ExecStart=/usr/bin/sunshine /etc/sunshine/sunshine.conf
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

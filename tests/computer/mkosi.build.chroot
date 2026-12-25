@@ -1,0 +1,6 @@
+#!/bin/sh
+# Builds the test game.
+set -eu
+
+mkdir -p "$DESTDIR/usr/bin"
+cc -std=c17 -O2 -Wall -Wextra -Werror -o "$DESTDIR/usr/bin/test-game" "$SRCDIR/game.c" -lSDL2

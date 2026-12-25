@@ -1,0 +1,10 @@
+[Unit]
+Description=Screen of the computer
+
+[Service]
+# Says that it is ready with the number of its display.
+ExecStart=/usr/lib/xorg/Xorg :0 vt7 -noreset -nolisten tcp -s 0 -dpms
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

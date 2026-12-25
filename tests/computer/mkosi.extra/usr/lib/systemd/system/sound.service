@@ -1,0 +1,14 @@
+[Unit]
+Description=Sound of the computer
+
+[Service]
+Type=notify
+User=player
+RuntimeDirectory=player
+RuntimeDirectoryPreserve=yes
+Environment=HOME=/home/player XDG_RUNTIME_DIR=/run/player
+ExecStart=/usr/bin/pulseaudio --daemonize=no --exit-idle-time=-1 --log-target=stderr
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

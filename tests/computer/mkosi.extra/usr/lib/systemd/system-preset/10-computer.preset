@@ -1,0 +1,6 @@
+enable avahi-daemon.service
+enable systemd-networkd.service
+enable screen.service
+enable sound.service
+enable sunshine.service
+disable *

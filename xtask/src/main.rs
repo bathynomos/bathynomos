@@ -11,6 +11,7 @@ mod licenses;
 mod release;
 mod self_test;
 mod shell_screens;
+mod test_computer;
 mod test_program;
 mod test_rom;
 mod test_windows_game;
@@ -57,6 +58,8 @@ enum Task {
     TestProgram,
     /// Build the Windows test game.
     TestWindowsGame,
+    /// Build the computer whose games the console plays over the network.
+    TestComputer(test_computer::Args),
     /// Boot the disk image in QEMU and check that a scenario passes.
     Vm(vm::Args),
     /// Capture the shell under the headless compositor at several output
@@ -83,6 +86,7 @@ fn main() -> ExitCode {
         Task::TestRom => test_rom::run(),
         Task::TestProgram => test_program::run(),
         Task::TestWindowsGame => test_windows_game::run(),
+        Task::TestComputer(args) => test_computer::run(&args),
         Task::Vm(args) => vm::run(&args),
         Task::ShellScreens(args) => shell_screens::run(&args),
         Task::TextEntry(args) => text_entry::run(&args),

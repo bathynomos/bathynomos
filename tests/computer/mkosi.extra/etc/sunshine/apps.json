@@ -1,0 +1,11 @@
+{
+  "env": {},
+  "apps": [
+    { "name": "Desktop", "image-path": "desktop.png" },
+    {
+      "name": "Test Game",
+      "cmd": "/usr/bin/test-game /dev/virtio-ports/game",
+      "image-path": "/etc/sunshine/cover.png"
+    }
+  ]
+}

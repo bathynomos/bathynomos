@@ -1,0 +1,10 @@
+# The cable to the console, on which the computer stands in for the router of a home too.
+[Match]
+MACAddress=52:54:00:00:00:01
+
+[Network]
+Address=10.0.3.1/24
+DHCPServer=yes
+
+[DHCPServer]
+DNS=10.0.3.1

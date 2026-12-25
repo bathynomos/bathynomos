@@ -1,0 +1,2 @@
+# The harness keeps what the test game tells of itself.
+SUBSYSTEM=="virtio-ports", ATTR{name}=="game", OWNER="player"
