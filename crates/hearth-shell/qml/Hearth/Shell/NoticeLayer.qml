@@ -241,6 +241,7 @@ Item {
                 case Shell.RecipeInstalled:
                 case Shell.RecipeOtherKind:
                 case Shell.RecipeOpen:
+                case Shell.RecipeNoRoom:
                 case Shell.NothingToSupply:
                 case Shell.BeingInstalled:
                 case Shell.NoGamesFound:

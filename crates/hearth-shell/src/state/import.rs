@@ -299,6 +299,8 @@ pub struct Import {
     help: bool,
     /// The page of a recipe, while it shows over the step.
     pub(super) recipe: Option<RecipePage>,
+    /// How many looks at what the console has for a recipe were asked for.
+    pub(super) looks: u64,
     /// The lines of a list that the view shows at once.
     visible_lines: usize,
     /// The last scan asked for.
