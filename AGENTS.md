@@ -45,9 +45,9 @@ cargo clippy -p hearth-emu --test cores --test cores-ps1 --locked -- -D warnings
 cargo clippy -p hearth-games --test systemd --locked -- -D warnings   # skipped too; the checks themselves run in CI
 cargo clippy -p hearth-design -p hearth-controller --no-default-features --all-targets --locked -- -D warnings   # as an application without Qt or controllers uses them
 HEARTH_CORES_DIR=<built cores> cargo test -p hearth-emu --test cores --test cores-ps1 --locked   # CI only
-cargo clippy -p hearth-decoder -p hearth-gamestream --test sound --test sunshine --locked -- -D warnings   # skipped too
+cargo clippy -p hearth-decoder -p hearth-gamestream -p hearth-remote --test sound --test sunshine --locked -- -D warnings   # skipped too
 HEARTH_LIBRARIES_DIR=<built libraries> cargo test -p hearth-decoder --test sound --locked
-HEARTH_LIBRARIES_DIR=<built libraries> xvfb-run -s "-screen 0 1280x720x24 -noreset" cargo test -p hearth-gamestream --test sunshine --locked   # needs Sunshine and Avahi, as `tests.yml` installs them
+HEARTH_LIBRARIES_DIR=<built libraries> xvfb-run -s "-screen 0 1280x720x24 -noreset" cargo test -p hearth-gamestream -p hearth-remote --test sunshine --locked   # needs Sunshine, Avahi and PulseAudio, as `tests.yml` installs them, and `hearth-compositor` built
 cargo deny check
 cargo xtask cores check   # recipes and engine manifests of `cores/`
 cargo xtask licenses hearth   # every crate of Hearth's programs has an allowed licence and its text
