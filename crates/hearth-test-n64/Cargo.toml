@@ -1,0 +1,15 @@
+[package]
+name = "hearth-test-n64"
+description = "Test support: a Nintendo 64 game written for the tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+hearth-test-mips = { path = "../hearth-test-mips" }
+
+[lints]
+workspace = true

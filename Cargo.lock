@@ -1903,6 +1903,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-test-n64"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "hearth-test-mips",
+]
+
+[[package]]
 name = "hearth-test-networkmanager"
 version = "0.0.0"
 dependencies = [

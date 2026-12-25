@@ -10,6 +10,8 @@ those of the GameCube and the Wii in
 [`hearth-test-gamecube-wii`](../../crates/hearth-test-gamecube-wii/src/lib.rs),
 those of the Dreamcast in
 [`hearth-test-dreamcast`](../../crates/hearth-test-dreamcast/src/lib.rs),
+those of the Nintendo 64 in
+[`hearth-test-n64`](../../crates/hearth-test-n64/src/lib.rs),
 and the PSP game in
 [`hearth-test-psp`](../../crates/hearth-test-psp/src/lib.rs).
 

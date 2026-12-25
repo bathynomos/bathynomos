@@ -18,12 +18,14 @@ pub const A3: Reg = Reg(7);
 pub const T0: Reg = Reg(8);
 pub const T1: Reg = Reg(9);
 pub const T2: Reg = Reg(10);
+pub const T3: Reg = Reg(11);
 pub const S0: Reg = Reg(16);
 pub const S1: Reg = Reg(17);
 pub const S2: Reg = Reg(18);
 pub const S3: Reg = Reg(19);
 pub const S4: Reg = Reg(20);
 pub const S5: Reg = Reg(21);
+pub const S6: Reg = Reg(22);
 const RA: Reg = Reg(31);
 
 /// A place in the program that a branch, a jump or an address refers to,
@@ -85,6 +87,11 @@ impl Assembler {
         let label = self.label();
         self.bind(label);
         label
+    }
+
+    /// An instruction that has no method here.
+    pub fn word(&mut self, word: u32) {
+        self.words.push(word);
     }
 
     /// The bytes of `data`, padded to a whole number of words.
@@ -202,6 +209,14 @@ impl Assembler {
         self.addu(rd, rs, ZERO);
     }
 
+    pub fn or(&mut self, rd: Reg, rs: Reg, rt: Reg) {
+        self.register(0x25, rs, rt, rd, 0);
+    }
+
+    pub fn sll(&mut self, rd: Reg, rt: Reg, shift: u32) {
+        self.register(0x00, ZERO, rt, rd, shift);
+    }
+
     pub fn srl(&mut self, rd: Reg, rt: Reg, shift: u32) {
         self.register(0x02, ZERO, rt, rd, shift);
     }
@@ -242,10 +257,15 @@ impl Assembler {
         self.jump(0x03, target);
     }
 
+    /// Jumps to the address in `rs`.
+    pub fn jr(&mut self, rs: Reg) {
+        self.register(0x08, rs, ZERO, ZERO, 0);
+        self.nop();
+    }
+
     /// Returns from a routine.
     pub fn ret(&mut self) {
-        self.register(0x08, RA, ZERO, ZERO, 0);
-        self.nop();
+        self.jr(RA);
     }
 
     /// Calls the routine whose address is in `rs`.
