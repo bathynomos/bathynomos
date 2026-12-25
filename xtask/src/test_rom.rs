@@ -1,6 +1,7 @@
 //! `cargo xtask test-rom`: builds the test ROMs of `tests/roms/` with the `arm-none-eabi`
 //! toolchain, and writes the discs of the PlayStation test game, and what the import finds beside
-//! a ROM: its cover, a package, and a damaged one.
+//! a ROM: its cover, a package, and a damaged one. The games of the scenario on saves are the Game
+//! Boy Advance ROM too, each with what it keeps at first.
 
 use std::fs;
 use std::io::{Cursor, Write};
@@ -9,13 +10,22 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use hearth_test_ps1::two_discs;
+use hearth_test_save::{KEPT_TOKEN, TOKEN};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use crate::{cover, repo_root, run_command};
+use crate::{cover, recreate_dir, repo_root, run_command};
 
 const SOURCE_DIR: &str = "tests/roms";
 const OUTPUT_DIR: &str = "out/roms";
+
+/// The games of the scenario on saves, by the names that make their titles, each with the token
+/// that its save holds at first.
+const GAMES_WITH_SAVES: [(&str, &str); 3] = [
+    ("First game", TOKEN),
+    ("Second game", ""),
+    ("Third game", KEPT_TOKEN),
+];
 
 /// Options of every program: Thumb code that needs no C library.
 const PROGRAM: [&str; 8] = [
@@ -44,7 +54,13 @@ pub fn run() -> Result<()> {
     let build_dir = root.join(OUTPUT_DIR);
     fs::create_dir_all(&build_dir)
         .with_context(|| format!("failed to create {}", build_dir.display()))?;
-    build_one_screen(&sources.join("hearth-test"), &build_dir)?;
+    let one_screen = sources.join("hearth-test");
+    build_one_screen(&one_screen, &build_dir, "hearth-test", "")?;
+    let with_saves = build_dir.join("game-saves");
+    recreate_dir(&with_saves)?;
+    for (name, token) in GAMES_WITH_SAVES {
+        build_one_screen(&one_screen, &with_saves, name, token)?;
+    }
     build_two_screens(&sources.join("two-screens"), &build_dir)?;
     write_discs(&build_dir)?;
     let cover = build_dir.join("hearth-test.png");
@@ -96,12 +112,13 @@ fn write_discs(build_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Builds the Game Boy Advance ROM.
-fn build_one_screen(source: &Path, build_dir: &Path) -> Result<()> {
-    let elf = build_dir.join("hearth-test.elf");
-    let rom = build_dir.join("hearth-test.gba");
+/// Builds the Game Boy Advance ROM as `<name>.gba`, whose save holds `token` at first.
+fn build_one_screen(source: &Path, build_dir: &Path, name: &str, token: &str) -> Result<()> {
+    let elf = build_dir.join(format!("{name}.elf"));
+    let rom = build_dir.join(format!("{name}.gba"));
     run_command(
         gcc(ARM7)
+            .arg(format!("-DTOKEN=\"{token}\""))
             .args(["-nostdlib", "-T"])
             .arg(source.join("gba.ld"))
             .arg("-o")

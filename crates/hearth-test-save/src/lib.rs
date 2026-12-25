@@ -5,6 +5,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod pocket;
+
+pub use pocket::{KEPT_TOKEN, Pocket, TOKEN};
+
 /// The file that `tests/windows/game.c` writes beside its program.
 pub fn windows_picture(save_dir: &Path) -> PathBuf {
     save_dir.join("game/picture")

@@ -7,7 +7,9 @@
  * - Sound: a continuous square wave, one octave higher while A is held.
  * - Saves: battery RAM holds a signature, the number of boots, the number of
  *   60-frame periods played, written at the end of each, and the number of
- *   button presses.
+ *   button presses. Then comes a pocket for an app to change: a token, which
+ *   some games start with, and the number of moves, which only the app
+ *   counts. At each boot the game copies what it finds there after it.
  */
 
 #include <stdint.h>
@@ -49,7 +51,17 @@ __attribute__((used, aligned(4))) static const char save_type[] = "SRAM_V113";
 
 static const uint8_t signature[4] = {'H', 'R', 'T', 'H'};
 
-enum { SIGNATURE = 0, BOOTS = 4, SECONDS = 8, PRESSES = 12 };
+enum { SIGNATURE = 0, BOOTS = 4, SECONDS = 8, PRESSES = 12, POCKET = 16, FOUND = 36 };
+
+/* The pocket: a token of 16 bytes, then the number of moves. */
+#define TOKEN_LENGTH 16
+#define POCKET_LENGTH 20
+
+/* The token that this game starts with; none unless the build gives one. */
+#ifndef TOKEN
+#define TOKEN ""
+#endif
+static const uint8_t token[TOKEN_LENGTH] = TOKEN;
 
 static uint32_t sram_read32(int offset)
 {
@@ -104,10 +116,15 @@ int main(void)
         sram_write32(BOOTS, 0);
         sram_write32(SECONDS, 0);
         sram_write32(PRESSES, 0);
+        for (int i = 0; i < TOKEN_LENGTH; i++)
+            SRAM[POCKET + i] = token[i];
+        sram_write32(POCKET + TOKEN_LENGTH, 0);
         for (int i = 0; i < 4; i++)
             SRAM[SIGNATURE + i] = signature[i];
     }
     sram_write32(BOOTS, sram_read32(BOOTS) + 1);
+    for (int i = 0; i < POCKET_LENGTH; i++)
+        SRAM[FOUND + i] = SRAM[POCKET + i];
     uint32_t seconds = sram_read32(SECONDS);
     uint32_t presses = sram_read32(PRESSES);
 

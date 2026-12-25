@@ -10,7 +10,11 @@ tests are written in Rust, in
   for held buttons, a square wave plays (an octave higher while A is held),
   and battery RAM holds the signature `HRTH`, then the boot count, the number
   of 60-frame periods played and the number of button presses, as
-  little-endian 32-bit numbers.
+  little-endian 32-bit numbers. After them is a pocket that the app of the
+  scenario on saves changes: a token of 16 bytes and the number of its moves.
+  At each boot the game copies what it finds there after it, which shows that it
+  read the save that the app wrote. The games of that scenario are this
+  program built with a token, without one, and with another.
 - `two-screens/`: a DS program for the scenario with two outputs. It shows the
   band on the upper screen and the squares on the lower one, plays the same
   sound, and keeps the same numbers in the cartridge's save chip.
@@ -18,3 +22,4 @@ tests are written in Rust, in
 Build them, the discs of the PlayStation game of two discs, and the cover and
 the packages, one of them damaged, that the import scenario puts beside
 `hearth-test.gba`, with `cargo xtask test-rom`; it needs `arm-none-eabi-gcc`.
+The games of the scenario on saves are in `out/roms/game-saves`.
