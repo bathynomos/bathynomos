@@ -284,6 +284,8 @@ QtObject {
             return qsTr("GameCube");
         case Shell.Wii:
             return qsTr("Wii");
+        case Shell.Dreamcast:
+            return qsTr("Dreamcast");
         case Shell.Pc:
             return qsTr("PC");
         default:

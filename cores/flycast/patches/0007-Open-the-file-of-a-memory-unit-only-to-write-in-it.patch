@@ -1,0 +1,203 @@
+From 04d6872d5fa2df92956d554f48c8cccb0a90f8e5 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:56:14 +0000
+Subject: [PATCH 07/10] Open the file of a memory unit only to write in it
+
+It was created, formatted, for each unit that a game started with, so that a
+game without a save seemed to have one, and it was closed at the end of the
+game, so that a frontend could not tell when a save was written.
+---
+ core/hw/maple/maple_devs.cpp | 114 +++++++++++++++++------------------
+ 1 file changed, 57 insertions(+), 57 deletions(-)
+
+diff --git a/core/hw/maple/maple_devs.cpp b/core/hw/maple/maple_devs.cpp
+index ecb89c74..5ab30b2d 100755
+--- a/core/hw/maple/maple_devs.cpp
++++ b/core/hw/maple/maple_devs.cpp
+@@ -349,7 +349,7 @@ u8 vmu_default[] = {
+ 
+ struct maple_sega_vmu: maple_base
+ {
+-	FILE *file = nullptr;
++	std::string path;
+ 	u8 flash_data[128_KB];
+ 	u8 lcd_data[192];
+ 	u8 lcd_data_decoded[48*32];
+@@ -399,20 +399,42 @@ struct maple_sega_vmu: maple_base
+ 		link->send(msg);
+ 	}
+ 
+-	virtual bool fullSave()
++	// Writes a part of the VMU to its file, or all of it when the file doesn't hold the rest.
++	// The file is only open in the meantime, so that nothing of it stays in a buffer.
++	virtual bool save(u32 offset, u32 length)
+ 	{
+-		if (file == nullptr)
+-			return false;
+-		if (std::fseek(file, 0, SEEK_SET) != 0) {
+-			ERROR_LOG(MAPLE, "VMU %s: I/O error", logical_port);
+-			return false;
++		bool written;
++		if (fullSaveNeeded)
++		{
++			// Beside the file first, which is therefore never there in part
++			const std::string whole = unfinished();
++			written = write(whole, "wb", 0, sizeof(flash_data))
++					&& nowide::rename(whole.c_str(), path.c_str()) == 0;
++			if (!written)
++				nowide::remove(whole.c_str());
+ 		}
+-		if (std::fwrite(flash_data, sizeof(flash_data), 1, file) != 1) {
+-			ERROR_LOG(MAPLE, "Failed to write the VMU %s to disk", logical_port);
+-			return false;
++		else {
++			written = write(path, "rb+", offset, length);
+ 		}
+-		fullSaveNeeded = false;
+-		return true;
++		// What a failed write leaves is unknown
++		fullSaveNeeded = !written;
++		if (!written)
++			ERROR_LOG(MAPLE, "Failed to save VMU %s to \"%s\"", logical_port, path.c_str());
++		return written;
++	}
++
++	std::string unfinished() const {
++		return path + ".tmp";
++	}
++
++	bool write(const std::string& name, const char *mode, u32 offset, u32 length)
++	{
++		FILE *file = nowide::fopen(name.c_str(), mode);
++		if (file == nullptr)
++			return false;
++		const bool written = std::fseek(file, offset, SEEK_SET) == 0
++				&& std::fwrite(&flash_data[offset], length, 1, file) == 1;
++		return std::fclose(file) == 0 && written;
+ 	}
+ 
+ 	void initializeVmu()
+@@ -424,8 +446,6 @@ struct maple_sega_vmu: maple_base
+ 
+ 		verify(rv == Z_OK);
+ 		verify(dec_sz == sizeof(flash_data));
+-
+-		fullSave();
+ 	}
+ 
+ 	void OnSetup() override
+@@ -437,47 +457,44 @@ struct maple_sega_vmu: maple_base
+         std::string rpath = hostfs::getVmuPath(logical_port, false);
+         // this might be a storage url
+         hostfs::File *rfile = hostfs::storage().openFile(rpath, "rb");
++        fullSaveNeeded = true;
+         if (rfile == nullptr) {
+-            INFO_LOG(MAPLE, "Unable to open VMU file \"%s\", creating new file", rpath.c_str());
++            INFO_LOG(MAPLE, "Unable to open VMU file \"%s\"", rpath.c_str());
+         }
+         else
+         {
+-            if (rfile->read(flash_data, sizeof(flash_data), 1) != 1)
++            if (rfile->read(flash_data, sizeof(flash_data), 1) == 1)
++                fullSaveNeeded = false;
++            else
+                 WARN_LOG(MAPLE, "Failed to read the VMU file \"%s\" from disk", rpath.c_str());
+             delete rfile;
+         }
+-        // Open or create the vmu file to save to
+-        std::string wpath = hostfs::getVmuPath(logical_port, true);
+-        file = nowide::fopen(wpath.c_str(), "rb+");
+-        if (file == nullptr)
+-        {
+-            file = nowide::fopen(wpath.c_str(), "wb+");
+-			if (file == nullptr) {
+-                ERROR_LOG(MAPLE, "Failed to create VMU save file \"%s\"", wpath.c_str());
+-			}
+-			else if (rfile != nullptr)
+-			{
+-				// VMU file is being renamed so save it fully now
+-				// and delete the old file
+-				if (fullSave())
+-					nowide::remove(rpath.c_str());
+-			}
+-        }
++        // The file to save to, created by the first write
++        path = hostfs::getVmuPath(logical_port, true);
++        nowide::remove(unfinished().c_str());
++		if (rfile != nullptr && path != rpath)
++		{
++			// VMU file is being renamed so save it fully now
++			// and delete the old file
++			fullSaveNeeded = true;
++			if (save(0, sizeof(flash_data)))
++				nowide::remove(rpath.c_str());
++		}
+ 
+ 		u8 sum = 0;
+ 		for (u32 i = 0; i < sizeof(flash_data); i++)
+ 			sum |= flash_data[i];
+ 
+ 		if (sum == 0)
++		{
+ 			// This means the existing VMU file is completely empty and needs to be recreated
+ 			initializeVmu();
+-		fullSaveNeeded = false;
++			fullSaveNeeded = true;
++		}
+ 	}
+ 
+ 	~maple_sega_vmu() override
+ 	{
+-		if (file != nullptr)
+-			std::fclose(file);
+ 		memset(lcd_data, 0, sizeof(lcd_data));
+ 		updateMapleLinkScreen();
+ 	}
+@@ -697,19 +714,8 @@ struct maple_sega_vmu: maple_base
+ 						}
+ 						rptr(&flash_data[write_adr],write_len);
+ 
+-						if (file != nullptr)
+-						{
+-							if (fullSaveNeeded) {
+-								if (!fullSave())
+-									return MDRE_FileError;
+-							}
+-							else if (std::fseek(file, write_adr, SEEK_SET) != 0
+-									|| std::fwrite(&flash_data[write_adr], write_len, 1, file) != 1)
+-							{
+-								ERROR_LOG(MAPLE, "Failed to save VMU %s: I/O error", logical_port);
+-								return MDRE_FileError; // I/O error
+-							}
+-						}
++						if (!save(write_adr, write_len))
++							return MDRE_FileError; // I/O error
+ 						return MDRS_DeviceReply;
+ 					}
+ 
+@@ -1906,20 +1912,14 @@ struct MapleLinkVmu : public maple_sega_vmu
+ 		// All data must be re-read
+ 		memset(cachedBlocks, 0, sizeof(cachedBlocks));
+ 
+-		// Ensure file is not being used
+-		if (file != nullptr) {
+-			std::fclose(file);
+-			file = nullptr;
+-		}
+-
+ 		memset(flash_data, 0, sizeof(flash_data));
+ 		memset(lcd_data, 0, sizeof(lcd_data));
+ 	}
+ 
+-	bool fullSave() override
++	bool save(u32 offset, u32 length) override
+ 	{
+ 		// Skip virtual save when using MapleLink VMU
+-		DEBUG_LOG(MAPLE, "Full save ignored for MapleLink VMU");
++		DEBUG_LOG(MAPLE, "Save ignored for MapleLink VMU");
+ 		return true;
+ 	}
+ 
+-- 
+2.43.0
+

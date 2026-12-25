@@ -25,6 +25,7 @@ mod encryption;
 mod fetch;
 mod files;
 mod format;
+mod gdi;
 mod hearth_apps;
 mod import;
 mod installers;

@@ -264,6 +264,7 @@ and reads controllers as described in [engine input](engine-input.md).
 | `psp` | PlayStation Portable | 1 | Breadth and dual screen |
 | `gc` | GameCube | 1 | More consoles |
 | `wii` | Wii | 1 | More consoles |
+| `dc` | Dreamcast | 1 | More consoles |
 | `pc` | PC (Windows) | 1 | PC games, offline |
 | `native` | Native games and apps, from [recipes](recipe.md) | 1 | Developer mode and polish |
 
@@ -343,7 +344,7 @@ resume_points = false
 
 | Key | Values | Meaning |
 |---|---|---|
-| `media` | array of `battery-ram`, `command-chip`, `memory-card`, `system-storage` | The save media the system's games use; each game uses one or more of them. Battery RAM is written byte by byte (NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, GBA SRAM games); a chip is written by commands (GBA flash and EEPROM games, a few NES, Game Gear and Game Boy Color games, N64, DS); a memory card (PlayStation, GameCube); the console's own storage (Nintendo 3DS, PSP, Wii). |
+| `media` | array of `battery-ram`, `command-chip`, `memory-card`, `system-storage` | The save media the system's games use; each game uses one or more of them. Battery RAM is written byte by byte (NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, GBA SRAM games); a chip is written by commands (GBA flash and EEPROM games, a few NES, Game Gear and Game Boy Color games, N64, DS); a memory card (PlayStation, GameCube, Dreamcast); the console's own storage (Nintendo 3DS, PSP, Wii). |
 | `resume_points` | boolean | Whether the engine can save a resume point for the system. `false` for every system in v1. |
 
 Each profile has its own save directory for a game,

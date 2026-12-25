@@ -38,6 +38,14 @@ const WORK: u64 = 10;
 const NOT_RECOGNISED: u8 = 3;
 const UNREADABLE: u8 = 4;
 
+/// What describes a track, of a CD or of a GD-ROM.
+const TRACKS: [KnownMetadata; 4] = [
+    KnownMetadata::CdRomTrack,
+    KnownMetadata::CdRomTrack2,
+    KnownMetadata::GdRomOld,
+    KnownMetadata::GdRomTrack,
+];
+
 /// How often the end of the program is looked for. A disc takes about as long.
 const POLL: Duration = Duration::from_millis(5);
 
@@ -122,24 +130,37 @@ fn tell() -> Result<Option<SystemId>, PackageError> {
         .as_fd()
         .try_clone_to_owned()
         .map_err(package::from_io)?;
-    DiscChd::open(file.into())?.map_or(Ok(None), |mut chd| {
-        identify(&mut |number| chd.sector(number))
-    })
+    let Some((mut chd, tracks)) = DiscChd::open(file.into())? else {
+        return Ok(None);
+    };
+    for track in tracks {
+        if let Some(system) = identify(&mut |number| chd.sector(&track, number))? {
+            return Ok(Some(system));
+        }
+    }
+    Ok(None)
 }
 
 /// A CD or a DVD in a CHD file.
 struct DiscChd {
     chd: Chd<Watched>,
     failure: Failure,
-    /// The bytes a sector takes in the file, and those of the disc among them.
+    /// The bytes a sector takes in the file.
     unit: usize,
+}
+
+/// A track of data.
+#[derive(PartialEq, Eq, Debug)]
+struct Track {
+    /// The bytes of the disc in each of its sectors.
     sector_size: usize,
-    /// The sectors stored before the first track's own.
+    /// The sectors stored before its own.
     before: u64,
 }
 
 impl DiscChd {
-    fn open(file: File) -> Result<Option<Self>, PackageError> {
+    /// The disc and its tracks of data.
+    fn open(file: File) -> Result<Option<(Self, Vec<Track>)>, PackageError> {
         let failure = Failure::default();
         let mut file = Watched {
             file: BufReader::new(file),
@@ -154,37 +175,29 @@ impl DiscChd {
             .metadata_refs()
             .try_into()
             .map_err(|error| failure.reason(&error))?;
-        let first_track = entries.iter().find(|entry| {
-            [KnownMetadata::CdRomTrack, KnownMetadata::CdRomTrack2]
-                .iter()
-                .any(|tag| tag.metatag() == entry.metatag)
-        });
-        let (sector_size, before) = match first_track {
-            Some(track) => match cd_track(&String::from_utf8_lossy(&track.value)) {
-                Some(track) => track,
-                None => return Ok(None),
-            },
-            None if entries
-                .iter()
-                .any(|entry| entry.metatag.to_be_bytes() == *b"DVD ") =>
-            {
-                (SECTOR, 0)
-            }
-            None => return Ok(None),
+        let described: Vec<_> = entries
+            .iter()
+            .filter(|entry| TRACKS.iter().any(|tag| tag.metatag() == entry.metatag))
+            .map(|entry| String::from_utf8_lossy(&entry.value))
+            .collect();
+        let is_dvd = |entry: &Metadata| entry.metatag.to_be_bytes() == *b"DVD ";
+        let mut tracks = if described.is_empty() && entries.iter().any(is_dvd) {
+            vec![Track {
+                sector_size: SECTOR,
+                before: 0,
+            }]
+        } else {
+            tracks_of_data(described.iter().map(AsRef::as_ref))
         };
         let unit = header.unit_bytes() as usize;
-        Ok((unit >= sector_size).then_some(Self {
-            chd,
-            failure,
-            unit,
-            sector_size,
-            before,
-        }))
+        tracks.retain(|track| track.sector_size <= unit);
+        let disc = Self { chd, failure, unit };
+        Ok(Some((disc, tracks)))
     }
 
-    fn sector(&mut self, number: u32) -> Result<Option<Vec<u8>>, PackageError> {
+    fn sector(&mut self, track: &Track, number: u32) -> Result<Option<Vec<u8>>, PackageError> {
         let hunk_size = u64::from(self.chd.header().hunk_size());
-        let offset = (self.before + u64::from(number)) * self.unit as u64;
+        let offset = (track.before + u64::from(number)) * self.unit as u64;
         let hunk = u32::try_from(offset / hunk_size).unwrap_or(u32::MAX);
         if hunk >= self.chd.header().hunk_count() {
             return Ok(None);
@@ -200,7 +213,7 @@ impl DiscChd {
             return Err(PackageError::Damaged);
         }
         let start = (offset % hunk_size) as usize;
-        Ok(bytes.get(start..start + self.sector_size).and_then(data))
+        Ok(bytes.get(start..start + track.sector_size).and_then(data))
     }
 
     /// The hunk that holds the bytes of `hunk`, which may be the same as an earlier one's.
@@ -228,26 +241,44 @@ impl DiscChd {
     }
 }
 
-/// What the description of a track of data says of it: the size of its sectors, and how
-/// many the file has before its own. A gap is in the file when its type starts with `V`.
-fn cd_track(description: &str) -> Option<(usize, u64)> {
-    let field = |name: &str| {
-        description
-            .trim_end_matches('\0')
-            .split_whitespace()
-            .find_map(|field| field.strip_prefix(name)?.strip_prefix(':'))
-    };
-    let sector_size = match field("TYPE")? {
-        "MODE1" | "MODE2_FORM1" => SECTOR,
-        "MODE1_RAW" | "MODE2_RAW" => RAW_SECTOR,
-        "MODE2" | "MODE2_FORM_MIX" => HEADED_SECTOR,
-        _ => return None,
-    };
-    let before = match field("PGTYPE") {
-        Some(kind) if kind.starts_with('V') => field("PREGAP")?.parse().ok()?,
-        _ => 0,
-    };
-    Some((sector_size, before))
+/// The tracks of data among those of a disc, from the descriptions of all in order: each gives
+/// the type of its sectors and how many the file has for it, those before its start included
+/// when their own type starts with `V`. A track is
+/// followed by as many as make it a multiple of four.
+fn tracks_of_data<'a>(descriptions: impl Iterator<Item = &'a str>) -> Vec<Track> {
+    const PADDING: u64 = 4;
+    let mut tracks = Vec::new();
+    let mut before = 0_u64;
+    for description in descriptions {
+        let field = |name: &str| {
+            description
+                .trim_end_matches('\0')
+                .split_whitespace()
+                .find_map(|field| field.strip_prefix(name)?.strip_prefix(':'))
+        };
+        let number = |name| field(name).and_then(|number| number.parse::<u32>().ok());
+        let sector_size = match field("TYPE") {
+            Some("MODE1" | "MODE2_FORM1") => Some(SECTOR),
+            Some("MODE1_RAW" | "MODE2_RAW") => Some(RAW_SECTOR),
+            Some("MODE2" | "MODE2_FORM_MIX") => Some(HEADED_SECTOR),
+            _ => None,
+        };
+        let gap = match field("PGTYPE") {
+            Some(kind) if kind.starts_with('V') => number("PREGAP"),
+            _ => Some(0),
+        };
+        if let (Some(sector_size), Some(gap)) = (sector_size, gap) {
+            tracks.push(Track {
+                sector_size,
+                before: before + u64::from(gap),
+            });
+        }
+        let Some(frames) = number("FRAMES") else {
+            break;
+        };
+        before += u64::from(frames).next_multiple_of(PADDING);
+    }
+    tracks
 }
 
 /// Whether the drive failed, which the errors of the decoder do not tell from a damaged
@@ -301,6 +332,30 @@ mod tests {
     use std::thread;
 
     use super::*;
+
+    #[test]
+    fn a_track_of_data_comes_after_those_before_it_and_what_pads_them() {
+        let track = |sector_size, before| Track {
+            sector_size,
+            before,
+        };
+        for (descriptions, tracks) in [
+            (
+                &[
+                    "TRACK:1 TYPE:MODE1_RAW SUBTYPE:NONE FRAMES:5 PAD:0 PREGAP:0 PGTYPE:MODE1",
+                    "TRACK:2 TYPE:AUDIO SUBTYPE:NONE FRAMES:4 PAD:9 PREGAP:0 PGTYPE:MODE1",
+                    "TRACK:3 TYPE:MODE1 SUBTYPE:NONE FRAMES:9 PAD:0 PREGAP:3 PGTYPE:VMODE1\0",
+                ][..],
+                vec![track(RAW_SECTOR, 0), track(SECTOR, 15)],
+            ),
+            (&["TYPE:MODE2", "TYPE:MODE2"], vec![track(HEADED_SECTOR, 0)]),
+            (&["TYPE:MODE1 FRAMES:1 PREGAP:-1 PGTYPE:VMODE1"], vec![]),
+            (&["TYPE:MODE9 FRAMES:1"], vec![]),
+        ] {
+            let found = tracks_of_data(descriptions.iter().copied());
+            assert_eq!(found, tracks, "{descriptions:?}");
+        }
+    }
 
     #[test]
     fn a_program_that_cannot_run_has_not_read_the_file() -> io::Result<()> {

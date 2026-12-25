@@ -1,0 +1,64 @@
+From 1bdb408bd6c9d9228006f2f83734b7bf21a7005c Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:56:14 +0000
+Subject: [PATCH 08/10] libretro: add an option to share the memory units of a
+ save folder
+
+Those of each game are named after its product number, which may differ
+between the discs of one game, and a frontend can have a folder for each game.
+---
+ shell/libretro/libretro.cpp            | 2 ++
+ shell/libretro/libretro_core_options.h | 3 ++-
+ shell/libretro/oslib.cpp               | 3 ++-
+ 3 files changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
+index 373d730a..fac1766a 100644
+--- a/shell/libretro/libretro.cpp
++++ b/shell/libretro/libretro.cpp
+@@ -857,6 +857,8 @@ static void update_variables(bool first_startup)
+ 			per_content_vmus = 1;
+ 		else if (!strcmp("All VMUs", var.value))
+ 			per_content_vmus = 2;
++		else if (!strcmp("Save folder", var.value))
++			per_content_vmus = 3;
+ 	}
+ 	if (!first_startup && per_content_vmus != previous_per_content_vmus
+ 			&& settings.platform.isConsole())
+diff --git a/shell/libretro/libretro_core_options.h b/shell/libretro/libretro_core_options.h
+index a1806db9..e314102c 100644
+--- a/shell/libretro/libretro_core_options.h
++++ b/shell/libretro/libretro_core_options.h
+@@ -1193,13 +1193,14 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+       CORE_OPTION_NAME "_per_content_vmus",
+       "Per-Game Visual Memory Units/Systems (VMU)",
+       "Per-Game VMUs",
+-      "When disabled, all games share up to 8 VMU save files (A1/A2/B1/B2/C1/C2/D1/D2) located in RetroArch's system folder.\nThe 'VMU A1' setting creates a unique VMU 'A1' file in RetroArch's save folder for each game that is launched.\nThe 'All VMUs' setting creates up to 8 unique VMU files (A1/A2/B1/B2/C1/C2/D1/D2) for each game that is launched.",
++      "When disabled, all games share up to 8 VMU save files (A1/A2/B1/B2/C1/C2/D1/D2) located in RetroArch's system folder.\nThe 'VMU A1' setting creates a unique VMU 'A1' file in RetroArch's save folder for each game that is launched.\nThe 'All VMUs' setting creates up to 8 unique VMU files (A1/A2/B1/B2/C1/C2/D1/D2) for each game that is launched.\nThe 'Save folder' setting shares up to 8 VMU save files between the games of RetroArch's save folder.",
+       NULL,
+       "vmu",
+       {
+          { "disabled", NULL },
+          { "VMU A1",   NULL },
+          { "All VMUs", NULL },
++         { "Save folder", NULL },
+          { NULL, NULL},
+       },
+       "disabled",
+diff --git a/shell/libretro/oslib.cpp b/shell/libretro/oslib.cpp
+index 87c41a8f..8f4ed9cf 100644
+--- a/shell/libretro/oslib.cpp
++++ b/shell/libretro/oslib.cpp
+@@ -64,7 +64,8 @@ std::string getVmuPath(const std::string& port, bool save)
+ 		return vmuDir + std::string(content_name) + "." + port + ".bin";
+ 	}
+ 	else {
+-		return std::string(game_dir_no_slash) + std::string(PATH_DEFAULT_SLASH()) + "vmu_save_" + port + ".bin";
++		const char *dir = per_content_vmus == 3 ? vmu_dir_no_slash : game_dir_no_slash;
++		return std::string(dir) + std::string(PATH_DEFAULT_SLASH()) + "vmu_save_" + port + ".bin";
+ 	}
+ }
+ 
+-- 
+2.43.0
+

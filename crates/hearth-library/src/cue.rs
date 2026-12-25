@@ -1,18 +1,28 @@
 //! Disc images described by a `.cue` sheet: a text file naming the files that hold the
 //! tracks of the disc, relative to itself.
 
+use crate::disc::{HEADED_SECTOR, RAW_SECTOR, SECTOR};
 use crate::files::{self, Folder, Found, GameFile};
 use crate::format;
 use crate::package::PackageError;
 
 /// Largest sheet read, in bytes.
-const SHEET_LIMIT: u64 = 64 * 1024;
+pub(crate) const SHEET_LIMIT: u64 = 64 * 1024;
 
 /// Most tracks a disc has, and so most files a sheet names.
-const TRACK_LIMIT: usize = 99;
+pub(crate) const TRACK_LIMIT: usize = 99;
 
 /// The sheet at `path` in `folder` and the files it names, in its order.
 pub(crate) fn files(path: &str, folder: &mut dyn Folder) -> Result<Vec<GameFile>, PackageError> {
+    with_tracks(path, folder, tracks)
+}
+
+/// The sheet at `path` in `folder` and the files that `tracks` finds in its text.
+pub(crate) fn with_tracks(
+    path: &str,
+    folder: &mut dyn Folder,
+    tracks: fn(&str) -> Vec<&str>,
+) -> Result<Vec<GameFile>, PackageError> {
     let sheet = files::locate(folder, path)?;
     if sheet.size > SHEET_LIMIT {
         return Err(PackageError::NotRecognised);
@@ -62,7 +72,7 @@ fn tracks(sheet: &str) -> Vec<&str> {
     tracks
 }
 
-/// The first track of a disc, when it holds data.
+/// A track that holds data.
 #[derive(PartialEq, Eq, Debug)]
 pub(crate) struct DataTrack {
     /// Its file, as the sheet names it.
@@ -73,41 +83,56 @@ pub(crate) struct DataTrack {
     pub first_sector: u64,
 }
 
-/// The first track of the disc of `sheet`, or `None` when it is music, or data stored in a
-/// way that Hearth does not know.
-pub(crate) fn data_track(
+/// The tracks of data of the disc of `sheet`, but for those stored in a way that Hearth does
+/// not know.
+pub(crate) fn data_tracks(
     sheet: &Found,
     folder: &mut dyn Folder,
-) -> Result<Option<DataTrack>, PackageError> {
+) -> Result<Vec<DataTrack>, PackageError> {
     let text = folder.read_at(sheet, 0, SHEET_LIMIT)?;
-    Ok(first_track(&String::from_utf8_lossy(&text)))
+    Ok(tracks_of_data(&String::from_utf8_lossy(&text)))
 }
 
-fn first_track(sheet: &str) -> Option<DataTrack> {
-    let mut lines = commands(sheet);
-    let file = lines.find_map(|(command, rest)| file(command, rest))?;
-    let kind = lines.find_map(|(command, rest)| {
-        let is_track = command.eq_ignore_ascii_case("TRACK");
-        is_track.then(|| rest.split_whitespace().nth(1)).flatten()
-    })?;
-    let (mode, sector_size) = kind.split_once('/')?;
-    if !mode.to_ascii_uppercase().starts_with("MODE") {
-        return None;
+fn tracks_of_data(sheet: &str) -> Vec<DataTrack> {
+    let mut found = Vec::new();
+    let mut current = None;
+    let mut size = None;
+    for (command, rest) in commands(sheet) {
+        if let Some(name) = file(command, rest) {
+            current = Some(name);
+            size = None;
+        } else if command.eq_ignore_ascii_case("TRACK") {
+            size = rest.split_whitespace().nth(1).and_then(size_of_data);
+        } else if let Some(first_sector) = start(command, rest)
+            && let (Some(file), Some(sector_size)) = (current, size)
+        {
+            found.push(DataTrack {
+                file: file.to_owned(),
+                sector_size,
+                first_sector,
+            });
+            if found.len() == TRACK_LIMIT {
+                break;
+            }
+        }
     }
-    let sector_size = sector_size.parse().ok()?;
-    let start = lines.find_map(|(command, rest)| {
-        let mut words = rest.split_whitespace();
-        let is_start = command.eq_ignore_ascii_case("INDEX")
-            && words.next().and_then(|number| number.parse().ok()) == Some(1);
-        is_start.then(|| words.next()).flatten()
-    })?;
-    Some(DataTrack {
-        file: file.to_owned(),
-        sector_size: [2048, 2336, 2352]
-            .contains(&sector_size)
-            .then_some(sector_size)?,
-        first_sector: sectors(start)?,
-    })
+    found
+}
+
+/// The size of the sectors of a track of data of the type `kind`.
+fn size_of_data(kind: &str) -> Option<usize> {
+    let (mode, size) = kind.split_once('/')?;
+    let size = size.parse().ok()?;
+    let known = mode.to_ascii_uppercase().starts_with("MODE")
+        && [SECTOR, HEADED_SECTOR, RAW_SECTOR].contains(&size);
+    known.then_some(size)
+}
+
+/// The sector that an `INDEX` command gives for the start of its track.
+fn start(command: &str, rest: &str) -> Option<u64> {
+    let (number, time) = rest.trim().split_once(char::is_whitespace)?;
+    let is_start = command.eq_ignore_ascii_case("INDEX") && number.parse() == Ok(1);
+    is_start.then(|| sectors(time.trim())).flatten()
 }
 
 /// A time of a sheet, in minutes, seconds and sectors, of which a second has 75.
@@ -156,31 +181,37 @@ mod tests {
     }
 
     #[test]
-    fn the_first_track_is_where_its_index_says() {
-        let track = |rest: &str| first_track(&format!("FILE \"a b.bin\" BINARY\n{rest}"));
-        let found = |sector_size, first_sector| {
-            Some(DataTrack {
-                file: "a b.bin".into(),
-                sector_size,
-                first_sector,
-            })
+    fn a_track_of_data_is_where_its_index_says() {
+        let tracks = |rest: &str| tracks_of_data(&format!("FILE \"a b.bin\" BINARY\n{rest}"));
+        let track = |file: &str, sector_size, first_sector| DataTrack {
+            file: file.into(),
+            sector_size,
+            first_sector,
         };
         assert_eq!(
-            track(" TRACK 01 MODE2/2352\n  INDEX 01 00:00:00"),
-            found(2352, 0)
+            tracks(" TRACK 01 MODE2/2352\n  INDEX 01 00:00:00"),
+            [track("a b.bin", 2352, 0)]
         );
         assert_eq!(
-            track(" track 01 mode1/2048\n  INDEX 00 00:00:00\n  INDEX 01 01:02:03"),
-            found(2048, 4653)
+            tracks(" track 01 mode1/2048\n  INDEX 00 00:00:00\n  INDEX 01 01:02:03"),
+            [track("a b.bin", 2048, 4653)]
+        );
+        assert_eq!(
+            tracks(
+                " TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n TRACK 02 AUDIO\n  INDEX 01 00:02:00\n\
+                 REM HIGH-DENSITY AREA\nFILE c.bin BINARY\n TRACK 03 MODE1/2352\n  INDEX 01 00:00:00"
+            ),
+            [track("a b.bin", 2352, 0), track("c.bin", 2352, 0)]
         );
         for rest in [
             "",
-            " TRACK 01 AUDIO\n  INDEX 01 00:00:00\n TRACK 02 MODE1/2352\n  INDEX 01 00:02:00",
+            " TRACK 01 AUDIO\n  INDEX 01 00:00:00",
             " TRACK 01 MODE1/0\n  INDEX 01 00:00:00",
             " TRACK 01 MODE1/2352",
             " TRACK 01 MODE1/2352\n  INDEX 01 00:00",
+            " TRACK 01 MODE1/2352\nFILE c.bin BINARY\n  INDEX 01 00:00:00",
         ] {
-            assert_eq!(track(rest), None, "{rest}");
+            assert_eq!(tracks(rest), [], "{rest}");
         }
     }
 }

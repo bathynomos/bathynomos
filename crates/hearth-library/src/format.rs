@@ -26,6 +26,8 @@ const TYPES: &[FileType] = &[
     FileType::n3ds_title("3dsx"),
     FileType::disc("chd", Image::Chd),
     FileType::disc("cue", Image::Cue),
+    FileType::disc("gdi", Image::Gdi),
+    FileType::disc("cdi", Image::Cdi),
     FileType::disc("cso", Image::Cso),
     FileType::disc("iso", Image::Iso),
     FileType::disc("gcm", Image::Nintendo(Container::Plain)),

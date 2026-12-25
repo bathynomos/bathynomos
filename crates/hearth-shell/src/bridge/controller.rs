@@ -587,6 +587,7 @@ pub mod ffi {
         PlayStationPortable,
         GameCube,
         Wii,
+        Dreamcast,
         Pc,
         Native,
     }
