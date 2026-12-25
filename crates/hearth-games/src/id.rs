@@ -40,6 +40,15 @@ impl GameId {
         Self(recipe.finalize().into())
     }
 
+    /// The id of the game called `title` on the computer `computer`, whose number there
+    /// changes, and `copy` for each one more of that title
+    /// ([ADR 0066](../../../docs/adr/0066-games-of-a-computer.md)).
+    pub fn of_computer_game(computer: &str, title: &str, copy: u32) -> Self {
+        let game = Sha256::new_with_prefix(format!("hearth computer 1\n{computer}\n{copy}\n"))
+            .chain_update(title);
+        Self(game.finalize().into())
+    }
+
     /// Hashes the content file. Reads the whole file: call it off the UI thread.
     pub fn of_file(path: &Path) -> io::Result<Self> {
         let mut hasher = Hasher(Sha256::new());

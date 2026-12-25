@@ -7,7 +7,8 @@
 //! the catalog files of the image, or from the file name. Decisions are recorded in
 //! `docs/adr/0018-game-library.md`, covers in `docs/adr/0021-game-visuals.md`,
 //! games of several files in `docs/adr/0031-games-of-several-files.md`,
-//! recipes in `docs/adr/0041-recipes.md`,
+//! recipes in `docs/adr/0041-recipes.md`, games of a computer in
+//! `docs/adr/0066-games-of-a-computer.md`,
 //! profiles in `docs/adr/0029-player-profiles.md`, transfers in
 //! `docs/adr/0051-one-place-to-add-games-and-apps.md`.
 //!
@@ -49,7 +50,10 @@ mod unpack;
 mod windows;
 
 pub use chd::{DISC_READER, read_disc};
-pub use computers::{ComputerId, InvalidComputerId, PairedComputer};
+pub use computers::{
+    ComputerEntry, ComputerGame, ComputerId, InvalidComputerId, NewComputer, PairedComputer,
+    read_computer_cover,
+};
 pub use fetch::{FetchFailed, Fetcher};
 pub use format::{PACKAGE_EXTENSION, extensions};
 pub use hearth_apps::{HearthApps, ListError, LookError, Standing};
@@ -67,6 +71,7 @@ pub use programs::{
 pub use recipe::{RECIPE_EXTENSION, RecipeFileError, read_recipe};
 pub use saves::{Save, Usage};
 pub use scan::{Candidate, DriveContents, FileName, NotImported, Reason};
+pub use title::sanitize as sanitize_title;
 pub use transfers::{
     Carrier, Hold, Need, Transfer, TransferFailure, TransferId, TransferProgress, TransferRequest,
 };

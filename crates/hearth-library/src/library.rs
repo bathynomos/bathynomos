@@ -14,8 +14,11 @@
 //! <data>/library/games/<game id>/cover.<png|jpg>
 //! <data>/library/games/<game id>/sha1  SHA-1 of a game file the catalog did not know
 //! <data>/library/covers/<game id>.<png|jpg>  of a game on a drive
+//! <data>/library/games/<game id>/game.toml  which game of a computer it is, as
+//!                                            `crate::computers` describes
 //! <data>/library/incoming/       imports in progress and removals
 //! <data>/saves/                  the saves, as `crate::saves` describes
+//! <data>/computers/              the paired computers, as `crate::computers` describes
 //! ```
 //!
 //! A directory under `games/` is always a whole game. An import writes the game's row,
@@ -44,7 +47,7 @@ use tracing::{info, warn};
 
 use crate::catalog::{self, Catalog};
 use crate::chd::DiscReader;
-use crate::computers::ComputerId;
+use crate::computers::{self, ComputerId};
 use crate::cover::{ArtFormat, PARTIAL_COVER};
 use crate::database;
 use crate::discs;
@@ -87,6 +90,8 @@ pub enum Error {
     NotInLibrary,
     #[error("the drive of the game is away")]
     DriveAway,
+    #[error("the console is not paired with the computer")]
+    NotPaired,
     #[error("a profile name has 1 to {MAX_PROFILE_NAME} characters, no control or formatting ones")]
     InvalidProfileName,
     #[error("the console already has {MAX_PROFILES} profiles")]
@@ -191,6 +196,7 @@ pub(crate) struct ProgramRecord {
 pub struct Library {
     root: PathBuf,
     saves: PathBuf,
+    computers: PathBuf,
     catalog: PathBuf,
     /// The program that reads CHD files.
     pub(crate) disc_reader: PathBuf,
@@ -219,8 +225,8 @@ impl Library {
     /// `catalog` is the directory of catalog files
     /// ([ADR 0018](../../../docs/adr/0018-game-library.md)), and `disc_reader` the program
     /// that runs [`read_disc`](crate::read_disc). Reconciles the database with
-    /// the game files, completes the removal of profiles and saves, and recovers the
-    /// profiles of saves without a record. What a crash left of an import or a removal
+    /// the game files, completes the removal of computers, profiles and saves, and recovers
+    /// the profiles of saves without a record. What a crash left of an import or a removal
     /// waits for [`Library::clear_leftovers`]. Needs no free space when the library exists.
     /// Only one `Library` at a time can have a data directory open. Blocks on file I/O:
     /// call it off the UI thread.
@@ -230,6 +236,8 @@ impl Library {
         fs::create_dir_all(root.join("games"))?;
         fs::create_dir_all(root.join("covers"))?;
         fs::create_dir_all(&saves)?;
+        let computers = data.join("computers");
+        computers::create_dirs(&computers)?;
         sync_dir(data)?;
         fs::create_dir_all(root.join("incoming"))?;
 
@@ -237,6 +245,7 @@ impl Library {
         let library = Self {
             root,
             saves,
+            computers,
             catalog: catalog.to_owned(),
             disc_reader: disc_reader.to_owned(),
             installers: None,
@@ -251,6 +260,7 @@ impl Library {
             saves_lock: Mutex::new(()),
         };
         library.reconcile()?;
+        library.complete_computer_removals()?;
         library.empty_removed_saves()?;
         library.complete_profile_removals()?;
         library.recover_profiles()?;
@@ -435,7 +445,8 @@ impl Library {
         removed
     }
 
-    fn uninstall(&self, id: &GameId) -> Result<bool> {
+    /// The caller holds `commit_lock`.
+    pub(crate) fn uninstall(&self, id: &GameId) -> Result<bool> {
         if !self.is_in_library(id)? {
             return Ok(false);
         }
@@ -453,6 +464,10 @@ impl Library {
 
     pub(crate) fn saves_dir(&self) -> &Path {
         &self.saves
+    }
+
+    pub(crate) fn computers_dir(&self) -> &Path {
+        &self.computers
     }
 
     pub(crate) fn catalog_dir(&self) -> &Path {
@@ -807,14 +822,21 @@ impl Library {
         Ok(())
     }
 
-    /// Records as installed the game in `dir`, which has no row. False when neither a recipe
-    /// nor the catalog tells what it is.
+    /// Records as installed the game in `dir`, which has no row. False when neither its own
+    /// files nor the catalog tell what it is.
     fn record_again(&self, id: GameId, dir: &Path, catalog: &mut Catalog) -> Result<bool> {
         if let Some((recipe, cover)) = self.program_in(id, &self.console()) {
             self.record(&Installed {
                 size: tree::measure(&dir.join(CONTENT_DIR), Unreadable::Fail)?.bytes,
                 ..programs::of_recipe(id, &recipe, cover, fs::metadata(dir)?.modified()?)
             })?;
+            self.set_place(&id, Some(Place::Console))?;
+            return Ok(true);
+        }
+        if let Some(content) = computers::Content::read(dir) {
+            let cover = dir.join(ArtFormat::Png.file_name()).is_file();
+            let cover = cover.then_some(ArtFormat::Png);
+            self.record(&content.installed(id, cover, fs::metadata(dir)?.modified()?))?;
             self.set_place(&id, Some(Place::Console))?;
             return Ok(true);
         }
@@ -886,7 +908,10 @@ impl Library {
                 .get::<_, Option<String>>("program")?
                 .as_deref()
                 .map(kind_of),
-            computer: None,
+            computer: dir
+                .as_deref()
+                .filter(|_| system == SystemId::Remote)
+                .and_then(|dir| computers::Content::read(dir)?.computer()),
             cover: cover.and_then(|art| match place {
                 Place::Console => Some(dir?.join(art.file_name())),
                 Place::Drive(_) => Some(self.cover_path(&id, art)),
