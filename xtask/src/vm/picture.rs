@@ -180,7 +180,10 @@ impl Content {
             && expected_primary(outputs) == Some(output)
         {
             match scenario {
-                Scenario::WindowsGame | Scenario::NativeGame => Self::White,
+                Scenario::WindowsGame
+                | Scenario::NativeGame
+                | Scenario::BathynomosApp
+                | Scenario::Catalogue => Self::White,
                 Scenario::MachineFit => Self::PspGame,
                 _ => Self::Game,
             }

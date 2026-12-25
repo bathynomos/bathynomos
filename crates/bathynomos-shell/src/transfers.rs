@@ -59,9 +59,6 @@ pub trait Origin: Send + Sync + 'static {
         interrupt: &Interrupt,
         tell: &dyn Fn(TransferStep),
     ) -> Result<Game, TransferStopped>;
-
-    /// Deletes the partial files of a transfer that no longer runs, if it has any.
-    fn discard(&self, transfer: &Transfer);
 }
 
 struct Run {
@@ -195,18 +192,12 @@ where
         if let Some(run) = &run {
             run.interrupt.stop();
         }
-        let (library, origin) = (Arc::clone(&self.library), Arc::clone(&self.origin));
+        let library = Arc::clone(&self.library);
         blocking::unblock(move || {
             if let Some(run) = run {
                 run.end();
             }
-            let removed = library.transfer(id).and_then(|transfer| {
-                if let Some(transfer) = transfer {
-                    origin.discard(&transfer);
-                }
-                library.remove_transfer(id)
-            });
-            if let Err(error) = removed {
+            if let Err(error) = library.remove_transfer(id) {
                 error!(%error, "cannot remove a transfer");
             }
         })
@@ -252,6 +243,7 @@ fn bring<H>(
     let shown = RefCell::new(Throttle::new(PROGRESS_INTERVAL));
     let recorded = RefCell::new(Throttle::new(RECORD_INTERVAL));
     let unrecorded = Cell::new(None::<TransferProgress>);
+    let untold = Cell::new(None);
     let last = Cell::new(transfer.progress);
     let brought = origin.bring(&transfer, interrupt, &|step| {
         match step {
@@ -262,14 +254,19 @@ fn bring<H>(
                     unrecorded.take().map(record);
                 }
                 if !shown.borrow_mut().ready() {
+                    untold.set(Some(step));
                     return;
                 }
+                untold.set(None);
             }
             // The drive is no longer read.
             TransferStep::Installing => drop(awake.take()),
         }
         tell(step);
     });
+    if brought.is_err() {
+        untold.take().map(tell);
+    }
     if brought.is_ok() {
         // The room it took is no longer kept for it.
         record(TransferProgress {
@@ -288,7 +285,7 @@ fn bring<H>(
 mod tests {
     use std::path::Path;
     use std::sync::Mutex;
-    use std::sync::mpsc::{self, Receiver, Sender};
+    use std::sync::mpsc::{self, Receiver};
     use std::time::{Duration, SystemTime};
 
     use async_io::block_on;
@@ -313,7 +310,6 @@ mod tests {
     /// Tells half of a transfer and more, then waits for the test to say how it ends.
     struct Script {
         ends: Mutex<Receiver<TransferStopped>>,
-        discarded: Sender<TransferId>,
     }
 
     impl Origin for Script {
@@ -336,11 +332,6 @@ mod tests {
                     Err(_) => {}
                 }
             }
-        }
-
-        fn discard(&self, transfer: &Transfer) {
-            // The test may have ended.
-            let _ = self.discarded.send(transfer.id);
         }
     }
 
@@ -370,11 +361,9 @@ mod tests {
             .ok_or("no room")?;
         let id = transfer.id;
         let (end, ends) = mpsc::channel();
-        let (discarded, discards) = mpsc::channel();
         let (sender, reports) = mpsc::channel();
         let origin = Script {
             ends: Mutex::new(ends),
-            discarded,
         };
         let report = move |input| {
             // The test may have ended.
@@ -417,7 +406,6 @@ mod tests {
         assert_eq!(library.transfers()?, [transfer]);
 
         execute(Command::Remove(id));
-        assert_eq!(discards.recv_timeout(LIMIT)?, id);
         for _ in 0..1000 {
             if library.transfers()?.is_empty() {
                 return Ok(());
@@ -440,8 +428,6 @@ mod tests {
             tell(TransferStep::Progress(MOST));
             Ok(self.0.clone())
         }
-
-        fn discard(&self, _: &Transfer) {}
     }
 
     #[test]
@@ -472,7 +458,6 @@ mod tests {
             files: None,
             installed: false,
             program: None,
-            touch: false,
             cover: None,
             size: request.size,
             added: SystemTime::UNIX_EPOCH,

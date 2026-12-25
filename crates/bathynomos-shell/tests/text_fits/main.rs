@@ -9,7 +9,7 @@
 
 mod console;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::path::Path;
 use std::process::Command;
@@ -20,13 +20,16 @@ use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
 use bathynomos_games::{Exit, GameId, Position, SaveError, Termination};
 use bathynomos_library::{
-    Carrier, DISC_READER, FromGame, Game, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport,
-    InstallSizes, Interruption, KnownProgram, Library, MAX_PROFILES, Need, NotImported, Place,
-    Prospect, STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress, TransferRequest,
+    Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents, FromGame, Game,
+    GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InstallSizes, Interruption,
+    KnownProgram, Library, MAX_PROFILES, Need, NotImported, Place as GamesPlace, Prospect,
+    RecipeOrigin, STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress,
+    TransferRequest,
 };
+use bathynomos_shell::catalogues::{self, NoCatalogue};
 use bathynomos_shell::drives::{DriveId, GamesDrives, GamesPartition};
 use bathynomos_shell::first_boot::Step;
-use bathynomos_shell::importer::Report;
+use bathynomos_shell::importer::{Found, Place, Report};
 use bathynomos_shell::installation::{self, Disk};
 use bathynomos_shell::language::Language;
 use bathynomos_shell::moves::{Move, NotMoved};
@@ -51,7 +54,8 @@ use bathynomos_wireless::network::{self, Link, NetworkId, Security, Signal, Wifi
 
 use console::{
     ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, MENU_ENTRIES, NARROW,
-    NETWORK, OTHER_GAME, PLATFORMS, PROFILE, found, is_narrow, network, wifi, with_recipe,
+    NETWORK, OTHER_GAME, PLATFORMS, PROFILE, found, is_narrow, longest_address, network, wifi,
+    with_recipe,
 };
 
 const CHECK: &str = include_str!("check.qml");
@@ -70,8 +74,9 @@ const NARROW_SIZES: [&str; 3] = ["640x480@70x53", "720x480@71x48", "720x720@71x7
 /// The model of a disk, in place of a name.
 const DISK: &str = "Western Digital WD_BLACK SN850X NVMe Solid State Drive";
 /// What a text may be cut short in: names that the interface does not choose.
-const NAMES: [&str; 11] = [
-    GAME, OTHER_GAME, CONTROLLER, HEADPHONES, DISPLAY, DRIVE, ARCHIVE, DISK, NETWORK, PROFILE, FILE,
+const NAMES: [&str; 12] = [
+    GAME, OTHER_GAME, CONTROLLER, HEADPHONES, DISPLAY, DRIVE, FILE, ARCHIVE, DISK, NETWORK,
+    PROFILE, ADDRESS,
 ];
 /// The most slots before the Library tile.
 const ROW_SLOTS: usize = 12;
@@ -82,6 +87,9 @@ const CONTROLLER_BUTTONS: [usize; 2] = [4, 8];
 /// The machines that have a sheet, and how many buttons are on each side; the
 /// first one has buttons on its back.
 const MACHINES: [(&str, [usize; 2]); 2] = [("steam-deck", [6, 10]), ("rg35xx", [3, 7])];
+/// Where a catalogue is, and the server it leads to.
+const ADDRESS: &str = "catalogues.games-and-apps.example.org/collections/adventures/2027";
+const SERVER: &str = "distribution.games-and-apps.example.net";
 /// The version that an update brings.
 const VERSION: &str = "2027.12.28.1234";
 
@@ -146,6 +154,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     quick_access(&mut check, scale)?;
     importing(&mut check, scale)?;
     recipes(&mut check, scale)?;
+    catalogues(&mut check, scale)?;
     downloads(&mut check, scale)?;
     installer(&mut check, scale)?;
     first_boots(&mut check, scale)?;
@@ -188,6 +197,8 @@ impl Check {
     /// Lays out one view of the console as it is now, in which `shows`, a component,
     /// is to show.
     fn view(&mut self, console: &mut Console, view: &str, shows: &str, scene: &str) {
+        let address = longest_address();
+        let names: Vec<_> = NAMES.into_iter().chain([address.as_str()]).collect();
         let list = |texts: &[&str]| {
             let texts: Vec<_> = texts.iter().map(|&text| QString::from(text)).collect();
             QVariant::from(&QStringList::from(&cxx_qt_lib::QList::from(texts)))
@@ -202,7 +213,7 @@ impl Check {
                 "sizes",
                 list(if is_narrow() { &NARROW_SIZES } else { &SIZES }),
             ),
-            ("names", list(&NAMES)),
+            ("names", list(&names)),
         ] {
             properties.insert(name.into(), value);
         }
@@ -471,7 +482,7 @@ fn games_drives(check: &mut Check, scale: UiScale) -> Result<()> {
         console.input(drive(DriveReport::Connected {
             id,
             games: vec![Game {
-                place: Place::Drive(id),
+                place: GamesPlace::Drive(id),
                 ..console::game(1)?
             }],
         }));
@@ -480,8 +491,8 @@ fn games_drives(check: &mut Check, scale: UiScale) -> Result<()> {
 
     let mut console = open()?;
     console.input(Input::Import(Report::FreeSpace(vec![
-        (Place::Console, 300_000_000_000),
-        (Place::Drive(id), 1_900_000_000_000),
+        (GamesPlace::Console, 300_000_000_000),
+        (GamesPlace::Drive(id), 1_900_000_000_000),
     ])));
     console.open_storage(Vec::new(), 300_000_000_000);
     console.press(Action::Right);
@@ -586,7 +597,7 @@ fn game_moves(
     id: GamesDriveId,
     open: &dyn Fn() -> Result<Console>,
 ) -> Result<()> {
-    let to = Place::Drive(id);
+    let to = GamesPlace::Drive(id);
     let game = console::game(0)?.id;
     let dir = tempfile::tempdir()?;
     let library = Library::open(
@@ -596,7 +607,7 @@ fn game_moves(
     )?;
     let subject = Move {
         game,
-        from: Place::Console,
+        from: GamesPlace::Console,
     }
     .subject()?;
     let transfer = library
@@ -608,7 +619,7 @@ fn game_moves(
                 subject,
                 carrier: Carrier::Drive,
                 resumable: false,
-                place: Place::Console,
+                place: GamesPlace::Console,
                 size: 987_654_321,
                 room: 1000,
             },
@@ -1554,7 +1565,7 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
         console.presses(&[Action::Down, Action::Accept, Action::Accept]);
         Ok(console)
     };
-    let (drive, scan) = (DriveId(1), ScanId(1));
+    let (drive, scan) = (DriveId(1), ScanId(2));
     let found = found(scan)?;
     let scanned = |found| Report::Scanned { drive, scan, found };
 
@@ -1592,7 +1603,7 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
     let mut console = open(1)?;
     console.plug(1);
     console.import(Report::FreeSpace(vec![(
-        Place::Console,
+        GamesPlace::Console,
         (STORAGE_RESERVE + 1_234_567_890).cast_signed(),
     )]));
     console.import(scanned(Some(Arc::clone(&found))));
@@ -1606,7 +1617,7 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
         );
     }
     console.import(Report::FreeSpace(vec![(
-        Place::Console,
+        GamesPlace::Console,
         STORAGE_RESERVE.cast_signed(),
     )]));
     check.home(&mut console, "ImportChoice", "import without room");
@@ -1689,7 +1700,7 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
 /// A drive that holds a recipe: its row, its page in each state, the list of what
 /// can be supplied and the dialog that replaces a program.
 fn recipes(check: &mut Check, scale: UiScale) -> Result<()> {
-    let (drive, scan) = (DriveId(1), ScanId(1));
+    let (drive, scan) = (DriveId(1), ScanId(2));
     let looked = |check: &mut Check, known| {
         let found = with_recipe(scan)?;
         let find = Find {
@@ -1700,7 +1711,7 @@ fn recipes(check: &mut Check, scale: UiScale) -> Result<()> {
         console.presses(&[Action::Down, Action::Accept]);
         console.plug(1);
         console.import(Report::FreeSpace(vec![(
-            Place::Console,
+            GamesPlace::Console,
             (STORAGE_RESERVE + 987_654_321_000).cast_signed(),
         )]));
         console.import(Report::Scanned {
@@ -1714,7 +1725,8 @@ fn recipes(check: &mut Check, scale: UiScale) -> Result<()> {
         console.press(Action::Accept);
         check.home(&mut console, "RecipePage", "a recipe being read");
         let prospect = Prospect {
-            place: Place::Console,
+            on_drives: Vec::new(),
+            place: GamesPlace::Console,
             known,
             offered: vec![
                 vec![FromGame {
@@ -1730,13 +1742,51 @@ fn recipes(check: &mut Check, scale: UiScale) -> Result<()> {
         };
         let first = recipes::Look {
             find,
-            place: Place::Console,
+            place: GamesPlace::Console,
             number: 1,
         };
         let report = recipes::Report::Prospect(first, Some(prospect));
         console.input(Input::Recipe(report));
         Ok::<_, Box<dyn Error>>(console)
     };
+    let mut console = Console::new(1, scale)?;
+    let mut apps = with_recipe(scan)?.contents.clone();
+    apps.recipes[0].recipe.id = "bathynomos-films".to_owned();
+    let apps = Arc::new(Found {
+        place: Place::BathynomosApps,
+        scan,
+        contents: apps,
+    });
+    let unread = Arc::new(Found {
+        place: Place::BathynomosApps,
+        scan,
+        contents: DriveContents::default(),
+    });
+    console.import(Report::BathynomosApps(Some(unread)));
+    console.presses(&[Action::Down, Action::Accept, Action::Down]);
+    check.home(
+        &mut console,
+        "AddView",
+        "the origins with BathynomOS's own apps",
+    );
+    console.press(Action::Accept);
+    let scene = "BathynomOS's own apps without a recipe";
+    check.home(&mut console, "StageTemplate", scene);
+    console.import(Report::BathynomosApps(Some(Arc::clone(&apps))));
+    check.home(&mut console, "ImportChoice", "BathynomOS's own apps");
+    console.press(Action::Accept);
+    let first = recipes::Look {
+        find: Find {
+            found: apps,
+            position: 0,
+        },
+        place: GamesPlace::Console,
+        number: 1,
+    };
+    let report = recipes::Report::Prospect(first, Some(Prospect::default()));
+    console.input(Input::Recipe(report));
+    check.home(&mut console, "RecipePage", "an app of BathynomOS's own");
+
     let mut console = looked(check, None)?;
     check.home(&mut console, "RecipePage", "a recipe without its file");
     console.press(Action::Down);
@@ -1746,7 +1796,7 @@ fn recipes(check: &mut Check, scale: UiScale) -> Result<()> {
     console.presses(&[Action::Down, Action::Accept, Action::Up]);
     check.home(&mut console, "RecipePage", "a recipe to install");
     console.import(Report::FreeSpace(vec![(
-        Place::Console,
+        GamesPlace::Console,
         STORAGE_RESERVE.cast_signed(),
     )]));
     check.home(&mut console, "RecipePage", "a recipe without room");
@@ -1754,6 +1804,7 @@ fn recipes(check: &mut Check, scale: UiScale) -> Result<()> {
     for (revision, installed) in [(1, false), (1, true), (3, true)] {
         let known = KnownProgram {
             kind: bathynomos_recipe::Kind::App,
+            origin: RecipeOrigin::Drive,
             revision,
             installed,
             files: BTreeMap::new(),
@@ -1765,6 +1816,203 @@ fn recipes(check: &mut Check, scale: UiScale) -> Result<()> {
         check.home(&mut console, "ReplaceProgramDialog", &scene);
     }
     Ok(())
+}
+
+/// The catalogues and the page of one, with what a program of it can be to the console,
+/// and what adds and removes one.
+fn catalogues(check: &mut Check, scale: UiScale) -> Result<()> {
+    let address = CatalogueAddress::parse(ADDRESS).ok_or("no address")?;
+    let answer = Arc::new(self::answer(None)?);
+    let there = |index| {
+        catalogues::Report::All(vec![Catalogue {
+            address: address.clone(),
+            index,
+        }])
+    };
+    let open = |report| {
+        let mut console = Console::new(1, scale)?;
+        console.networks(wifi(Vec::new()));
+        console.input(Input::Catalogue(report));
+        console.presses(&[Action::Down, Action::Accept, Action::Down]);
+        Ok::<_, Box<dyn Error>>(console)
+    };
+
+    let mut console = open(there(None))?;
+    check.home(&mut console, "AddView", "the origins with the catalogues");
+    console.press(Action::Accept);
+    let scene = "a catalogue that has not answered";
+    check.home(&mut console, "EntryList", scene);
+    console.press(Action::Accept);
+    let scene = "the page of a catalogue that has not answered";
+    check.home(&mut console, "EntryList", scene);
+
+    // Without a network, then with one.
+    let longest = CatalogueAddress::parse(&longest_address()).ok_or("no address")?;
+    let mut console = open(catalogues::Report::All(vec![Catalogue {
+        address: longest.clone(),
+        index: None,
+    }]))?;
+    console.presses(&[Action::Accept; 2]);
+    let scene = "the page of a catalogue whose server is asked";
+    check.home(&mut console, "EntryList", scene);
+    for why in [
+        NoCatalogue::Unanswered,
+        NoCatalogue::Missing,
+        NoCatalogue::NotDownloaded,
+        NoCatalogue::NeedsNewerBathynomos,
+        NoCatalogue::NotBathynomos,
+    ] {
+        let report = catalogues::Report::NotRenewed(longest.clone(), why);
+        console.input(Input::Catalogue(report));
+        let scene = format!("the page of a catalogue: {why:?}");
+        check.home(&mut console, "EntryList", &scene);
+    }
+    console.input(Input::Network(network::Event::State(None)));
+    let report = catalogues::Report::NotRenewed(longest.clone(), NoCatalogue::Unanswered);
+    console.input(Input::Catalogue(report));
+    let scene = "the page of a catalogue that waits for a network";
+    check.home(&mut console, "EntryList", scene);
+    console.presses(&[Action::Accept]);
+    let scene = "a catalogue without a name being removed";
+    check.home(&mut console, "RemoveCatalogueDialog", scene);
+
+    let mut console = open(there(Some(answer.index.clone())))?;
+    console.press(Action::Accept);
+    check.home(&mut console, "EntryList", "the catalogues");
+    console.press(Action::Accept);
+    check.home(&mut console, "EntryList", "the page of a catalogue");
+    console.press(Action::Accept);
+    let scene = "a program of a catalogue on its way";
+    check.home(&mut console, "EntryList", scene);
+    console.presses(&[Action::Down, Action::Down, Action::Accept]);
+    let scene = "a catalogue being removed";
+    check.home(&mut console, "RemoveCatalogueDialog", scene);
+
+    let mut console = open(there(None))?;
+    console.press(Action::Accept);
+    for why in [
+        NoCatalogue::Unanswered,
+        NoCatalogue::Missing,
+        NoCatalogue::NotDownloaded,
+        NoCatalogue::NeedsNewerBathynomos,
+        NoCatalogue::NotBathynomos,
+    ] {
+        let report = catalogues::Report::NotRenewed(address.clone(), why);
+        console.input(Input::Catalogue(report));
+        let scene = format!("the catalogues with one that gives nothing: {why:?}");
+        check.home(&mut console, "EntryList", &scene);
+    }
+
+    for address in [address.clone(), longest] {
+        catalogue_of_a_drive(check, scale, address)?;
+    }
+
+    let type_address = || {
+        let mut console = open(catalogues::Report::All(Vec::new()))?;
+        console.presses(&[Action::Accept; 2]);
+        for typed in ADDRESS.chars() {
+            console.input(Input::Typing(text_entry::Input::Typed(typed)));
+        }
+        Ok::<_, Box<dyn Error>>(console)
+    };
+    let mut console = type_address()?;
+    check.home(&mut console, "Keyboard", "the address of a catalogue");
+    console.press(Action::Option);
+    let scene = "looking for a catalogue";
+    check.home(&mut console, "AskingCatalogueDialog", scene);
+    for (view, answer) in [
+        ("AddCatalogueDialog", Ok(answer)),
+        (
+            "AddCatalogueDialog",
+            Ok(Arc::new(self::answer(Some(SERVER))?)),
+        ),
+        ("NoCatalogueDialog", Err(NoCatalogue::Unanswered)),
+        ("NoCatalogueDialog", Err(NoCatalogue::Missing)),
+        ("NoCatalogueDialog", Err(NoCatalogue::NotDownloaded)),
+        ("CatalogueRefusedDialog", Err(NoCatalogue::NotBathynomos)),
+        (
+            "CatalogueRefusedDialog",
+            Err(NoCatalogue::NeedsNewerBathynomos),
+        ),
+    ] {
+        let mut console = type_address()?;
+        console.press(Action::Option);
+        let scene = format!("what a server answers: {:?}", answer.as_ref().err());
+        let report = catalogues::Report::Answered(address.clone(), answer);
+        console.input(Input::Catalogue(report));
+        check.home(&mut console, view, &scene);
+    }
+    let mut console = type_address()?;
+    console.input(Input::Network(network::Event::State(None)));
+    console.press(Action::Option);
+    let scene = "adding a catalogue without a network";
+    check.home(&mut console, "NoCatalogueDialog", scene);
+    Ok(())
+}
+
+/// The address of a catalogue on a drive, added without a network.
+fn catalogue_of_a_drive(
+    check: &mut Check,
+    scale: UiScale,
+    address: CatalogueAddress,
+) -> Result<()> {
+    let scan = ScanId(2);
+    let mut console = Console::new(1, scale)?;
+    console.presses(&[Action::Down, Action::Accept]);
+    console.plug(1);
+    console.import(Report::Scanned {
+        drive: DriveId(1),
+        scan,
+        found: Some(Arc::new(Found {
+            place: Place::Drive(DriveId(1)),
+            scan,
+            contents: DriveContents {
+                catalogues: BTreeSet::from([address]),
+                ..DriveContents::default()
+            },
+        })),
+    });
+    check.home(
+        &mut console,
+        "AddView",
+        "the origins with a catalogue to add",
+    );
+    console.press(Action::Accept);
+    check.home(
+        &mut console,
+        "ImportChoice",
+        "a drive with a catalogue alone",
+    );
+    console.press(Action::Accept);
+    check.home(&mut console, "EntryList", "a catalogue on a drive");
+    console.press(Action::Accept);
+    let scene = "adding the catalogue of a drive without a network";
+    check.home(&mut console, "AddCatalogueDialog", scene);
+    console.presses(&[Action::Right, Action::Accept, Action::Back]);
+    let scene = "a drive with a catalogue that was added";
+    check.home(&mut console, "ImportChoice", scene);
+    Ok(())
+}
+
+/// What the server of a catalogue answers, with long names, when the address leads to
+/// `other_server`.
+fn answer(other_server: Option<&str>) -> Result<Answer> {
+    let program = |id: &str, title: &str, kind: &str| {
+        format!(
+            "[[recipe]]\nid = \"{id}\"\ntitle = \"{title}\"\ntype = \"{kind}\"\nrevision = 1\n\
+             file = \"{id}.bathynomos-recipe\"\nsize = 1\nsha256 = \"{}\"\n",
+            "0".repeat(64)
+        )
+    };
+    let programs = [
+        program("example-quest", GAME, "game"),
+        program("example-films", OTHER_GAME, "app"),
+    ];
+    let index = format!("format = 1\nname = \"{GAME}\"\n{}", programs.concat());
+    Ok(Answer::new(
+        index.into_bytes(),
+        other_server.map(str::to_owned),
+    )?)
 }
 
 /// Transfers in the list, in each state and with the entries of each.
@@ -1784,7 +2032,7 @@ fn downloads(check: &mut Check, scale: UiScale) -> Result<()> {
                 subject: String::new(),
                 carrier,
                 resumable: true,
-                place: Place::Console,
+                place: GamesPlace::Console,
                 size: 987_654_321,
                 room: 1000,
             },
@@ -1798,7 +2046,10 @@ fn downloads(check: &mut Check, scale: UiScale) -> Result<()> {
     let open = |transfers: &[Transfer]| -> Result<Console> {
         let mut console = Console::new(1, scale)?;
         console.input(Input::Transfers(transfers.to_vec()));
-        console.import(Report::FreeSpace(vec![(Place::Console, 12_300_000_000)]));
+        console.import(Report::FreeSpace(vec![(
+            GamesPlace::Console,
+            12_300_000_000,
+        )]));
         console.presses(&[Action::Down, Action::Accept, Action::Accept]);
         Ok(console)
     };
@@ -1959,8 +2210,8 @@ fn first_boots(check: &mut Check, scale: UiScale) -> Result<()> {
     console.plug(1);
     console.import(Report::Scanned {
         drive: DriveId(1),
-        scan: ScanId(1),
-        found: Some(found(ScanId(1))?),
+        scan: ScanId(2),
+        found: Some(found(ScanId(2))?),
     });
     check.home(&mut console, "FirstBootView", "first boot, games to import");
     Ok(())
@@ -2299,7 +2550,7 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
     );
     for (free, scene) in [(1_400_000_000, "almost full"), (0, "full")] {
         let mut console = Console::new(3, scale)?;
-        let free = vec![(Place::Console, free)];
+        let free = vec![(GamesPlace::Console, free)];
         console.input(Input::Import(Report::FreeSpace(free)));
         notice(
             &mut console,
@@ -2312,8 +2563,8 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
     console.plug(1);
     console.import(Report::Scanned {
         drive: DriveId(1),
-        scan: ScanId(1),
-        found: Some(found(ScanId(1))?),
+        scan: ScanId(2),
+        found: Some(found(ScanId(2))?),
     });
     notice(&mut console, "notices of a display and a drive");
 

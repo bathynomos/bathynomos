@@ -4,7 +4,7 @@
 `arrow-fat-up-bold.svg`, `arrow-fat-up-fill.svg`, `arrows-down-up-bold.svg`,
 `backspace-fill.svg`, `battery-charging-fill.svg`, `battery-empty-fill.svg`,
 `battery-full-fill.svg`, `battery-high-fill.svg`, `battery-low-fill.svg`,
-`battery-medium-fill.svg`, `caret-left-bold.svg`, `caret-left-fill.svg`,
+`battery-medium-fill.svg`, `books-fill.svg`, `caret-left-bold.svg`, `caret-left-fill.svg`,
 `caret-right-bold.svg`, `caret-right-fill.svg`, `check-bold.svg`,
 `circle-notch-bold.svg`, `device-tablet-fill.svg`, `devices-fill.svg`,
 `disc-fill.svg`, `dots-three-bold.svg`, `download-simple-bold.svg`,

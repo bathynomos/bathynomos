@@ -194,15 +194,7 @@ fn export_test_key(root: &Path, keyring: &Path) -> Result<()> {
         let new = home.with_extension("new");
         recreate_dir(&new)?;
         run_command(Command::new("chmod").arg("0700").arg(&new))?;
-        run_command(gpg(&new).args([
-            "--passphrase",
-            "",
-            "--quick-generate-key",
-            "BathynomOS test updates",
-            "ed25519",
-            "sign",
-            "never",
-        ]))?;
+        make_key(&new, "BathynomOS test updates")?;
         fs::rename(&new, &home).with_context(|| format!("failed to create {}", home.display()))?;
     }
     run_command(gpg(&home).args(["--export", "--output"]).arg(keyring))?;
@@ -217,7 +209,21 @@ fn key_dir(root: &Path) -> PathBuf {
     root.join("out/update-key")
 }
 
-fn gpg(home: &Path) -> Command {
+/// Makes a key that signs in the name of `signer`, in the directory `home`.
+pub fn make_key(home: &Path, signer: &str) -> Result<()> {
+    run_command(gpg(home).args([
+        "--passphrase",
+        "",
+        "--quick-generate-key",
+        signer,
+        "ed25519",
+        "sign",
+        "never",
+    ]))
+}
+
+/// GnuPG with its keys in `home`, without questions.
+pub fn gpg(home: &Path) -> Command {
     let mut command = Command::new("gpg");
     command.args(["--batch", "--quiet", "--homedir"]).arg(home);
     command

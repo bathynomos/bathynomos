@@ -133,6 +133,7 @@ fn main() -> anyhow::Result<()> {
         language,
         charge_limit,
         clock,
+        catalogues: async_channel::unbounded().0,
         importer,
         storage,
         transfers,

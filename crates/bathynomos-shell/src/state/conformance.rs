@@ -21,12 +21,12 @@
 //! in any number: the combinations of a session, the order of the recent
 //! row and the focus have no practical bound. The displays, which change the
 //! rows of quick access, home's system row with the Settings screen it
-//! opens, the USB drives with the page "Add" and the Import screen, those
-//! that hold an update with the System update stage, home's profile button
-//! with the Profiles screen, the options of a game, the first boot, the
-//! installer, a critical battery, the idle timers, over Profiles and "Who's
-//! playing?" too, and the controllers that go and come back each have walks of
-//! their own.
+//! opens, the USB drives with the page "Add" and the Import screen, the list
+//! of BathynomOS's own apps, the catalogues, the drives that hold an update with the System update
+//! stage, home's profile button with the Profiles screen, the options of a
+//! game, the first boot, the installer, a critical battery, the idle timers,
+//! over Profiles and "Who's playing?" too, and the controllers that go and come
+//! back each have walks of their own.
 //!
 //! What the graph has and the shell does not is told apart by its kind:
 //! elements in [`GAPS`], buttons in [`BUTTON_GAPS`]; whole nodes, such as the
@@ -44,9 +44,10 @@ use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{Key, Placed};
 use bathynomos_games::{Exit, Position};
 use bathynomos_library::{
-    Candidate, Carrier, DriveContents, GameFiles, GamesDrive, GamesDriveId, Hold, ImportEnd,
-    ImportReport, Interruption, KnownProgram, MAX_PROFILES, Need, Place as GamesPlace, Prospect,
-    STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress, Usage,
+    Answer, Candidate, Carrier, Catalogue, CatalogueAddress, DriveContents, FoundRecipe, GameFiles,
+    GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, Interruption, KnownProgram,
+    MAX_PROFILES, Need, Place as GamesPlace, Prospect, RecipeOrigin, STORAGE_RESERVE, Save,
+    Transfer, TransferFailure, TransferProgress, Usage,
 };
 use bathynomos_wireless::bluetooth::{Adapter, DeviceId, Kind};
 use bathynomos_wireless::network::{
@@ -54,14 +55,16 @@ use bathynomos_wireless::network::{
     Wired, WiredLink,
 };
 
+use super::catalogues::{CatalogueRow, ShelfRow, offered};
 use super::settings::{CLOCK_ROWS, physical_keyboards};
 use super::tests::{KEYBOARD, opening_for};
 use super::transfers::{Entry as TransferEntry, Phase};
 use super::*;
+use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::clock::{City, Region, time_zones};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::importer::tests::{Finding, found};
-use crate::importer::{Found, Report};
+use crate::importer::{self, Found, Report};
 use crate::library::tests::{
     library, library_of_apps, library_of_two_platforms, library_with_buttons,
 };
@@ -79,7 +82,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 96] = [
+const IMPLEMENTED: [&str; 104] = [
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -94,6 +97,14 @@ const IMPLEMENTED: [&str; 96] = [
     JOIN_FAILED,
     ABOUT,
     ADD,
+    BATHYNOMOS_APPS,
+    CATALOGUES,
+    ASKING_CATALOGUE,
+    ADD_CATALOGUE,
+    NO_CATALOGUE,
+    CATALOGUE_REFUSED,
+    CATALOGUE,
+    REMOVE_CATALOGUE,
     DOWNLOADS,
     TRANSFER_OPTIONS,
     REMOVE_TRANSFER,
@@ -285,6 +296,11 @@ struct Plan {
     downloads: bool,
     /// Whether the USB drives hold recipes.
     recipes: bool,
+    /// Whether the console has a list of BathynomOS's own apps.
+    bathynomos_apps: bool,
+    /// Whether it has a catalogue, and a network that leads to others, or drives with the
+    /// address of one.
+    catalogues: bool,
 }
 
 const INSTALLER: Plan = Plan {
@@ -315,6 +331,8 @@ const INSTALLER: Plan = Plan {
     games_drive: false,
     programs: false,
     sorting: false,
+    bathynomos_apps: false,
+    catalogues: false,
     downloads: false,
     recipes: false,
     updates: false,
@@ -325,7 +343,74 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 52] = [
+const PLANS: [Plan; 55] = [
+    Plan {
+        games: 1,
+        installer: None,
+        starts: &[
+            Start {
+                path: &CATALOGUES_OPEN,
+                node: CATALOGUES,
+                game_open: false,
+            },
+            Start {
+                path: &CATALOGUE_REMOVED,
+                node: REMOVE_CATALOGUE,
+                game_open: false,
+            },
+        ],
+        depth: 5,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        catalogues: true,
+        ..INSTALLER
+    },
+    Plan {
+        games: 1,
+        installer: None,
+        starts: &[
+            Start {
+                path: &SOURCE_FOUND,
+                node: IMPORT_CHOOSE,
+                game_open: false,
+            },
+            Start {
+                path: &SOURCE_ADDED,
+                node: CATALOGUES,
+                game_open: false,
+            },
+        ],
+        depth: 5,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        drives: true,
+        catalogues: true,
+        ..INSTALLER
+    },
+    Plan {
+        games: 1,
+        installer: None,
+        starts: &[
+            Start {
+                path: &BATHYNOMOS_APPS_OPEN,
+                node: BATHYNOMOS_APPS,
+                game_open: false,
+            },
+            Start {
+                path: &BATHYNOMOS_APP_READ,
+                node: RECIPE,
+                game_open: false,
+            },
+        ],
+        depth: 5,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        bathynomos_apps: true,
+        ..INSTALLER
+    },
     Plan {
         games: 1,
         installer: None,
@@ -415,6 +500,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: ROW_SLOTS + 1,
@@ -463,6 +550,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -501,6 +590,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // The power key opens the power menu instead.
     Plan {
@@ -540,6 +631,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // The power key held opens it where a press asks for sleep.
     Plan {
@@ -579,6 +672,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -621,6 +716,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -656,6 +753,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -698,6 +797,8 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -737,6 +838,8 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -779,6 +882,8 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -820,6 +925,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -877,6 +984,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Over an update online, beside those of the drives.
     Plan {
@@ -923,6 +1032,8 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
         programs: false,
         sorting: false,
     },
@@ -972,6 +1083,8 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -1031,6 +1144,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // The console left alone, where it can sleep and where it cannot.
     Plan {
@@ -1063,6 +1178,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1094,6 +1211,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Asleep before its screen turns off.
     Plan {
@@ -1126,6 +1245,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1168,6 +1289,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 0,
@@ -1203,6 +1326,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // A name to type, and the pictures.
     Plan {
@@ -1239,6 +1364,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Resumed: the steps before were not shown in this boot.
     Plan {
@@ -1275,6 +1402,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // The only controller goes and comes back, where the console can sleep and
     // where it cannot.
@@ -1308,6 +1437,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1339,6 +1470,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // A critical battery: where the console can sleep, where it cannot, during
     // a write, and in the first boot.
@@ -1379,6 +1512,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1417,6 +1552,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1452,6 +1589,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1487,6 +1626,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1522,6 +1663,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // One too low for an update and for an installation.
     Plan {
@@ -1552,6 +1695,8 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
         updates: true,
         timers: ATTENDED,
         controllers: false,
@@ -1596,6 +1741,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // The discs of the game in front.
     Plan {
@@ -1632,6 +1779,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // An app that asks for the keyboard.
     Plan {
@@ -1662,6 +1811,8 @@ const PLANS: [Plan; 52] = [
         discs: false,
         programs: true,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
         downloads: false,
         recipes: false,
         network_time: false,
@@ -1710,6 +1861,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: true,
+        bathynomos_apps: false,
+        catalogues: false,
         games_drive: false,
     },
     // On a console that lacks what its games need.
@@ -1750,6 +1903,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Over the networks, one to join, one known and one the console cannot
     // join, beside one that does not show its name.
@@ -1784,6 +1939,8 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -1828,6 +1985,8 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
         bluetooth: true,
         programs: false,
         sorting: false,
@@ -1871,6 +2030,8 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -1910,6 +2071,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Over the clock, which the network's time sets.
     Plan {
@@ -1946,6 +2109,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 0,
@@ -1981,6 +2146,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Over airplane mode, with both radios.
     Plan {
@@ -2017,6 +2184,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Over what fills the storage, with a game open and without one.
     Plan {
@@ -2060,6 +2229,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Drives for games, one of which comes and goes with a game open or without,
     // from its row in Settings, then from the tile of its game.
@@ -2104,6 +2275,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 2,
@@ -2142,6 +2315,8 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Profiles, a change of profile that waits and "Who's playing?", left
     // alone.
@@ -2187,6 +2362,8 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
         timers: DEFAULT_TIMERS,
         controllers: false,
         players: false,
@@ -2332,6 +2509,41 @@ const DOWNLOAD_REMOVED: [Symbol; TRANSFERS_OPEN.len() + 5] = then(
         Symbol::A,
     ],
 );
+/// BathynomOS's own apps, opened from the page "Add".
+const BATHYNOMOS_APPS_OPEN: [Symbol; 4] = [
+    Symbol::Move(Direction::Down),
+    Symbol::A,
+    Symbol::Move(Direction::Down),
+    Symbol::A,
+];
+/// The catalogues, opened from the page "Add".
+const CATALOGUES_OPEN: [Symbol; 4] = BATHYNOMOS_APPS_OPEN;
+/// The dialog that removes the only one.
+const CATALOGUE_REMOVED: [Symbol; CATALOGUES_OPEN.len() + 4] = then(
+    CATALOGUES_OPEN,
+    [
+        Symbol::A,
+        Symbol::Move(Direction::Down),
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+    ],
+);
+/// The page of a drive that holds nothing but the address of a catalogue.
+const SOURCE_FOUND: [Symbol; IMPORT_OPEN.len() + 2] =
+    then(IMPORT_OPEN, [Symbol::Plug, Symbol::Scanned(Scanned::Games)]);
+/// The list with that catalogue, added without a network.
+const SOURCE_ADDED: [Symbol; SOURCE_FOUND.len() + 4] = then(
+    SOURCE_FOUND,
+    [
+        Symbol::A,
+        Symbol::A,
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+    ],
+);
+/// The page of the first of BathynomOS's apps.
+const BATHYNOMOS_APP_READ: [Symbol; BATHYNOMOS_APPS_OPEN.len() + 2] =
+    then(BATHYNOMOS_APPS_OPEN, [Symbol::A, Symbol::Looked]);
 /// The page of the first recipe of a drive that holds a game too,
 /// after the button, the row that makes room and the game.
 const RECIPE_READ: [Symbol; IMPORT_OPEN.len() + 7] = then(
@@ -2600,6 +2812,14 @@ const INSTALLER_INSTALLING: &str = "Installer: Installing";
 const INSTALLER_DONE: &str = "Installer: Done";
 const INSTALLER_FAILED: &str = "Installer: Failed";
 const ADD: &str = "Add";
+const BATHYNOMOS_APPS: &str = "BathynomOS apps";
+const CATALOGUES: &str = "Catalogues";
+const ASKING_CATALOGUE: &str = "Looking for a catalogue";
+const ADD_CATALOGUE: &str = "Add catalogue";
+const NO_CATALOGUE: &str = "No catalogue found";
+const CATALOGUE_REFUSED: &str = "Catalogue refused";
+const CATALOGUE: &str = "Catalogue";
+const REMOVE_CATALOGUE: &str = "Remove catalogue";
 const DOWNLOADS: &str = "Downloads";
 const TRANSFER_OPTIONS: &str = "Transfer options";
 const REMOVE_TRANSFER: &str = "Remove transfer";
@@ -3179,6 +3399,11 @@ fn view(shell: &Shell) -> View {
             Confirm::StopImport => (STOP_IMPORTING, "Stop"),
             Confirm::ReplaceProgram => (REPLACE_PROGRAM, "Install"),
             Confirm::RemoveTransfer => (REMOVE_TRANSFER, "Remove"),
+            Confirm::AskingCatalogue => (ASKING_CATALOGUE, ""),
+            Confirm::AddCatalogue => (ADD_CATALOGUE, "Add"),
+            Confirm::NoCatalogue => (NO_CATALOGUE, "Try again"),
+            Confirm::CatalogueRefused => (CATALOGUE_REFUSED, ""),
+            Confirm::RemoveCatalogue => (REMOVE_CATALOGUE, "Remove"),
             Confirm::SwitchProfile { .. } => (CONFIRM_SWITCH_PROFILE, "Close and switch"),
             Confirm::RemoveProfile => (REMOVE_PROFILE, "Delete"),
             Confirm::Erase => (CONFIRM_RESET, "Erase"),
@@ -3964,6 +4189,25 @@ fn add_view(shell: &Shell) -> View {
             focus: Some(shell.listed_focus().map_or_else(add, entry)),
         };
     }
+    if let Some(focus) = shell.catalogue_focus() {
+        let programs = shell.catalogue().map_or(&[][..], offered);
+        let row = |row| match row {
+            CatalogueRow::Program(place) => Element::listed("program", place, false),
+            CatalogueRow::Remove => Element::named("row", "Remove catalogue"),
+        };
+        return View {
+            node: CATALOGUE,
+            elements: (0..programs.len())
+                .map(CatalogueRow::Program)
+                .chain([CatalogueRow::Remove])
+                .map(row)
+                .collect(),
+            focus: Some(row(focus)),
+        };
+    }
+    if shell.catalogues_open() {
+        return catalogues_view(shell);
+    }
     let new_games = shell.import().copying().is_none() && shell.import().new_games() > 0;
     let on_downloads = shell.is_downloading() && !new_games;
     let row = |row: &AddRow| match row {
@@ -3971,6 +4215,8 @@ fn add_view(shell: &Shell) -> View {
             starts: on_downloads,
             ..Element::named("row", "Downloads")
         },
+        AddRow::BathynomosApps => Element::named("row", "BathynomOS apps"),
+        AddRow::Catalogues => Element::named("row", "Catalogues"),
         AddRow::UsbDrive => Element {
             starts: !on_downloads,
             ..Element::named("row", "USB drive")
@@ -3978,8 +4224,37 @@ fn add_view(shell: &Shell) -> View {
     };
     View {
         node: ADD,
-        elements: AddRow::ALL.iter().map(row).collect(),
+        elements: shell.add_rows().iter().map(row).collect(),
         focus: shell.add_focus().as_ref().map(row),
+    }
+}
+
+fn catalogues_view(shell: &Shell) -> View {
+    let all = shell.catalogues();
+    let sources = shell.offered_catalogues();
+    // The one chosen on the page of the drive under the list.
+    let import = shell.import();
+    let chosen = import.focused_source().and_then(|position| {
+        let found = import.found()?;
+        found.contents.catalogues.iter().nth(position)
+    });
+    let listed = |class, address: &CatalogueAddress| {
+        Element::listed(class, address, chosen == Some(address))
+    };
+    let row = |row| match row {
+        ShelfRow::Catalogue(place) => listed("catalogue", &all[place].address),
+        ShelfRow::Offered(place) => listed("source", sources[place]),
+        ShelfRow::Add => Element::named("row", "Add a catalogue"),
+    };
+    View {
+        node: CATALOGUES,
+        elements: (0..all.len())
+            .map(ShelfRow::Catalogue)
+            .chain((0..sources.len()).map(ShelfRow::Offered))
+            .chain([ShelfRow::Add])
+            .map(row)
+            .collect(),
+        focus: shell.shelf_row().map(row),
     }
 }
 
@@ -4013,8 +4288,22 @@ fn import_view(shell: &Shell) -> View {
                 .found()
                 .map_or(0, |found| found.contents.recipes.len());
             let recipes = (0..recipes).map(|recipe| Element::listed("recipe", recipe, false));
-            let elements = button.into_iter().chain(manage_storage());
-            (IMPORT_CHOOSE, elements.chain(rows).chain(recipes).collect())
+            let sources = import
+                .found()
+                .map_or(0, |found| found.contents.catalogues.len());
+            let sources = (0..sources).map(|source| Element::listed("source", source, false));
+            let elements = button.into_iter().chain(manage_storage()).chain(rows);
+            (
+                IMPORT_CHOOSE,
+                elements.chain(recipes).chain(sources).collect(),
+            )
+        }
+        Some(ImportStep::BathynomosApps) => {
+            let apps = import
+                .found()
+                .map_or(0, |found| found.contents.recipes.len());
+            let apps = (0..apps).map(|app| Element::listed("recipe", app, false));
+            (BATHYNOMOS_APPS, apps.collect())
         }
         Some(ImportStep::Recipe | ImportStep::RecipeFile) => return recipe_view(import),
         Some(ImportStep::Copy) => (
@@ -4041,10 +4330,15 @@ fn import_view(shell: &Shell) -> View {
     } else if import.step() == Some(ImportStep::StorageFull) {
         elements.len().checked_sub(1)
     } else {
-        let games = import.found().map_or(0, |found| found.contents.games.len());
+        let (games, recipes) = import.found().map_or((0, 0), |found| {
+            (found.contents.games.len(), found.contents.recipes.len())
+        });
         let before = usize::from(games > 0) + usize::from(manages);
         let recipe = import.focused_recipe().map(|recipe| games + recipe);
-        let listed = import.focused_game().or(recipe);
+        let source = import
+            .focused_source()
+            .map(|source| games + recipes + source);
+        let listed = import.focused_game().or(recipe).or(source);
         import.focused_drive().or(listed.map(|row| before + row))
     }
     .unwrap_or(0);
@@ -4294,6 +4588,7 @@ struct Expect<'a> {
     /// Whether a drive holds games.
     drive_with_games: bool,
     copying: bool,
+    bathynomos_apps_offered: bool,
     downloads: DownloadConditions,
     recipe: RecipeConditions,
     /// Whether a connected drive holds an update.
@@ -4318,6 +4613,14 @@ struct Expect<'a> {
     /// Whether text entry asks for the password or the name of a network.
     text_for_network: bool,
     network_time: bool,
+    /// Or for the address of a catalogue.
+    text_for_catalogue: bool,
+    catalogues_added: bool,
+    source_offered: bool,
+    connected: bool,
+    /// Whether the recipe of the focused program of a catalogue is there: it comes from the
+    /// server each time.
+    recipe_kept: bool,
     networks: NetworkConditions,
     bluetooth: BluetoothConditions,
     controllers: ControllerConditions,
@@ -4350,6 +4653,7 @@ struct DownloadConditions {
 struct RecipeConditions {
     games_found: bool,
     recipes_found: bool,
+    sources_found: bool,
     installable: bool,
     known: bool,
     asks: bool,
@@ -4464,6 +4768,11 @@ impl Expect<'_> {
             // The walks change no disk.
             "chosen-drive-gone" => false,
             "text-for-network" => self.text_for_network,
+            "text-for-catalogue" => self.text_for_catalogue,
+            "catalogues-added" => self.catalogues_added,
+            "source-offered" => self.source_offered,
+            "connected" => self.connected,
+            "program-recipe-kept" => self.recipe_kept,
             "several-profiles" => self.profiles > 1,
             "profiles-full" => self.profiles == MAX_PROFILES,
             "profile-current" => self.focus.is_some_and(|focus| focus.current),
@@ -4478,6 +4787,7 @@ impl Expect<'_> {
                 self.copying || self.updating || self.installing || self.downloads.reads_drive
             }
             "copy-running" => self.copying,
+            "bathynomos-apps-offered" => self.bathynomos_apps_offered,
             "transfers-listed" => self.copying || self.downloads.listed,
             "downloads-listed" => self.downloads.listed,
             "no-downloads" => !self.copying && !self.downloads.listed && self.games == 0,
@@ -4493,6 +4803,7 @@ impl Expect<'_> {
             "recipe-connected" => self.downloads.recipe_connected,
             "games-found" => self.recipe.games_found,
             "recipes-found" => self.recipe.recipes_found,
+            "sources-found" => self.recipe.sources_found,
             "recipe-installable" => self.recipe.installable,
             "program-known" => self.recipe.known,
             "files-asked" => self.recipe.asks,
@@ -4510,6 +4821,7 @@ impl Expect<'_> {
                 .stack
                 .iter()
                 .any(|entry| entry.node.starts_with("Import: ")),
+            "catalogues-on-stack" => self.stack.iter().any(|entry| entry.node == CATALOGUES),
             "drive-mounted" => self.drives > 0,
             "several-drives" => self.drives.max(self.disks) > 1,
             "read-drive" => self.read_drive,
@@ -4922,7 +5234,8 @@ impl Expect<'_> {
             format!("the graph has no event {name:?} on `{}`", self.top())
         };
         match (happening, symbol) {
-            (Happening::Press, Symbol::A | Symbol::OtherA) => self.press("A"),
+            // The press that asked for a recipe acts once it is there.
+            (Happening::Press, Symbol::A | Symbol::OtherA | Symbol::RecipeGiven) => self.press("A"),
             (Happening::Press, Symbol::B) => self.back(),
             (Happening::Press, Symbol::Home) => self.home(),
             (Happening::Press, Symbol::Hold | Symbol::Quick) => self.menu(),
@@ -5065,7 +5378,12 @@ fn check_fresh(rule: &str, view: &View, asked: Option<&str>) -> Result<(), Strin
         row.map(|element| element.id.as_str())
     } else if rule == "asked-or-first" {
         asked.or(view.elements.first().map(|first| first.id.as_str()))
-    } else if rule == "primary-action" {
+    } else if rule == "chosen-source" {
+        let chosen = view.elements.iter().find(|element| element.current);
+        chosen
+            .or(view.elements.first())
+            .map(|element| element.id.as_str())
+    } else if rule == "primary-action" || rule == "primary-or-first" {
         let buttons = || {
             view.elements
                 .iter()
@@ -5075,6 +5393,7 @@ fn check_fresh(rule: &str, view: &View, asked: Option<&str>) -> Result<(), Strin
         named("Import <n> games")
             .or(named("Go to home"))
             .or(buttons().next())
+            .or(view.elements.first().filter(|_| rule == "primary-or-first"))
             .map(|button| button.id.as_str())
     } else if rule == "safe-choice" {
         let offers_sleep = view
@@ -5141,9 +5460,8 @@ fn check_return(
                 {
                     // Another primary action may show: it takes the focus of the
                     // one before.
-                    let follows = *primary
-                        && fresh == "primary-action"
-                        && check_fresh(fresh, view, None).is_ok();
+                    let is_primary = matches!(fresh, "primary-action" | "primary-or-first");
+                    let follows = *primary && is_primary && check_fresh(fresh, view, None).is_ok();
                     if focus == Some(id) || follows {
                         Ok(())
                     } else {
@@ -5290,6 +5608,10 @@ struct World {
     looking: Option<Look>,
     /// The recipe whose program was asked for, until its transfer is added.
     asked: Option<Find>,
+    /// The address whose server is asked for a catalogue.
+    asking: Option<CatalogueAddress>,
+    /// The program of a catalogue whose recipe is on its way, by its id.
+    opening: Option<(ScanId, String)>,
     /// On a console with a drive for games.
     places: Option<Places>,
 }
@@ -5457,6 +5779,13 @@ impl World {
                 Effect::Recipe(recipes::Command::Ask { find, .. }) => {
                     self.asked = Some(find.clone());
                 }
+                Effect::Catalogue(catalogues::Command::Ask(address)) => {
+                    self.asking = Some(address.clone());
+                }
+                Effect::Catalogue(catalogues::Command::StopAsking) => self.asking = None,
+                Effect::Catalogue(catalogues::Command::Open { listed, scan, .. }) => {
+                    self.opening = Some((*scan, listed.id.clone()));
+                }
                 Effect::ReadTimeZones => self.question = Some(Question::TimeZones),
                 Effect::ReadClock => self.question = Some(Question::Clock),
                 Effect::SetClock(ClockCommand::SetTimeZone(id)) => {
@@ -5590,6 +5919,13 @@ enum Symbol {
     Looked,
     /// The transfer of the program asked for is added.
     ProgramAsked,
+    /// What the server of the catalogue that the player adds answers.
+    CatalogueFound,
+    CatalogueMissing,
+    CatalogueRefused,
+    /// The recipe of the program chosen comes, or not.
+    RecipeGiven,
+    RecipeMissing,
 }
 
 impl Symbol {
@@ -5613,7 +5949,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 72] = [
+const SYMBOLS: [Symbol; 77] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -5686,6 +6022,11 @@ const SYMBOLS: [Symbol; 72] = [
     Symbol::TransferDone,
     Symbol::Looked,
     Symbol::ProgramAsked,
+    Symbol::CatalogueFound,
+    Symbol::CatalogueMissing,
+    Symbol::CatalogueRefused,
+    Symbol::RecipeGiven,
+    Symbol::RecipeMissing,
 ];
 
 /// What a symbol is in the graph.
@@ -5723,6 +6064,8 @@ struct State {
     found: Arc<Found>,
     /// The transfers of the programs that the walk asks for, before they are.
     asked: Arc<[Transfer]>,
+    /// What the server of a catalogue answers.
+    answer: Arc<Answer>,
     /// Drives connected so far.
     connections: u32,
     /// The profile current in the library.
@@ -5808,9 +6151,12 @@ impl State {
             // Only what a physical keyboard types depends on it, which no node shows.
             language_read: _,
             add,
+            // Their focus is read below.
+            catalogues: _,
             transfers,
             // No program is installed.
             refused_files: _,
+            session_uses_network: _,
             // They tell the time left, and which run an event comes from.
             transfer_runs: _,
             next_run: _,
@@ -6070,6 +6416,11 @@ impl State {
         (pending.map(|pending| pending.asked), release_due).hash(&mut hasher);
         (displays.mode(), displays.mode_in_effect()).hash(&mut hasher);
         add.hash(&mut hasher);
+        let addresses = self.shell.catalogues().iter().map(|one| &one.address);
+        addresses.collect::<Vec<_>>().hash(&mut hasher);
+        let adding = self.shell.adding().map(std::mem::discriminant);
+        (self.shell.catalogues_open(), adding).hash(&mut hasher);
+        (self.shell.shelf_row(), self.shell.catalogue_focus()).hash(&mut hasher);
         transfers.hash(&mut hasher);
         // The world tells the rest of the import.
         let read = self.read_drive().and_then(|drive| self.place(drive));
@@ -6196,6 +6547,7 @@ impl State {
                 .flatten()
                 .any(|drive| drive.scanned == Some(Scanned::Games)),
             copying: self.world.copying.is_some(),
+            bathynomos_apps_offered: import.has_bathynomos_apps(),
             downloads: self.download_conditions(),
             recipe: self.recipe_conditions(),
             update_found: self.world.updates
@@ -6225,11 +6577,18 @@ impl State {
                     .focused()
                     .is_some_and(|profile| profile.id == self.current),
             profile_waiting: self.shell.profiles().waiting().is_some(),
-            text_for_network: self
+            text_for_network: self.shell.text_entry().is_some_and(|(subject, _)| {
+                ![TextSubject::Name, TextSubject::CatalogueAddress].contains(&subject)
+            }),
+            text_for_catalogue: self
                 .shell
                 .text_entry()
-                .is_some_and(|(subject, _)| subject != TextSubject::Name),
+                .is_some_and(|(subject, _)| subject == TextSubject::CatalogueAddress),
             network_time: self.world.network_time == Some(true),
+            catalogues_added: !self.shell.catalogues().is_empty(),
+            source_offered: !self.shell.offered_catalogues().is_empty(),
+            connected: self.shell.connected(),
+            recipe_kept: false,
             networks: self.network_conditions(),
             bluetooth: BluetoothConditions {
                 adapter: self.shell.has_bluetooth(),
@@ -6295,11 +6654,7 @@ impl State {
             failed: matches!(hold, Some(Hold::Failed(_))),
             received: entry.is_some_and(|entry| entry.transfer.progress.received > 0),
             recipe_connected: hold == Some(Hold::Needs(Need::OtherFiles))
-                && self
-                    .world
-                    .drives
-                    .iter()
-                    .flatten()
+                && (self.world.drives.iter().flatten())
                     .any(|drive| drive.scanned == Some(Scanned::Games)),
             reads_drive: transfers.blocks_power(),
         }
@@ -6312,7 +6667,12 @@ impl State {
         let found = import.found();
         RecipeConditions {
             games_found: found.is_some_and(|found| !found.contents.games.is_empty()),
-            recipes_found: found.is_some_and(|found| !found.contents.recipes.is_empty()),
+            recipes_found: found.is_some_and(|found| !found.contents.recipes.is_empty())
+                || self
+                    .shell
+                    .catalogue()
+                    .is_some_and(|catalogue| !offered(catalogue).is_empty()),
+            sources_found: found.is_some_and(|found| !found.contents.catalogues.is_empty()),
             installable: self.shell.recipe_refusal().is_none(),
             // The program of the second recipe is on the console.
             known: looked && page.is_some_and(|page| page.find().position == 1),
@@ -6491,6 +6851,9 @@ impl State {
         }
         if self.shell.import().recipe().is_none() {
             self.world.looking = None;
+        }
+        if self.shell.opening_program().is_none() {
+            self.world.opening = None;
         }
         if let Some(foreground) = self.world.requested.take() {
             self.report_foreground(foreground);
@@ -7010,6 +7373,7 @@ impl State {
         let found = match scanned {
             Scanned::Games => Some(Arc::clone(&self.found)),
             Scanned::Empty => Some(Arc::new(Found {
+                place: self.found.place,
                 scan: ScanId(0),
                 contents: DriveContents::default(),
             })),
@@ -7183,7 +7547,14 @@ impl State {
             }
             Symbol::Text if asleep || idle || !typing => return None,
             Symbol::Text => {
-                for character in "password".chars() {
+                let (subject, entry) = self.shell.text_entry()?;
+                let typed = match subject {
+                    // Another try keeps it.
+                    TextSubject::CatalogueAddress if !entry.text().is_empty() => "",
+                    TextSubject::CatalogueAddress => OTHER_CATALOGUE,
+                    _ => "password",
+                };
+                for character in typed.chars() {
                     self.handle(Input::Typing(text_entry::Input::Typed(character)));
                 }
                 self.handle(Input::Typing(text_entry::Input::Done));
@@ -7238,9 +7609,16 @@ impl State {
                 wifi.connection = None;
                 self.world.finding = None;
                 let offers = self.offered() == Some(Origin::Online);
+                // The name of a player and the address of a catalogue stay.
+                let types_another = self
+                    .shell
+                    .text_entry()
+                    .is_some_and(|(subject, _)| !subject.is_about_network());
                 self.report_networks();
                 return Some(if offers && !self.shell.connected() {
                     Happening::Event(&["network-lost"])
+                } else if types_another {
+                    Happening::OpenersGone(&[NETWORK_PAGE, JOINING, JOIN_FAILED])
                 } else {
                     Happening::OpenersGone(&OPENED_BY_NETWORKS)
                 });
@@ -7576,6 +7954,7 @@ impl State {
                 let prospect = Prospect {
                     known: (look.find.position == 1).then(|| KnownProgram {
                         kind: bathynomos_recipe::Kind::App,
+                        origin: RecipeOrigin::Drive,
                         revision: 1,
                         installed: true,
                         files: BTreeMap::new(),
@@ -7592,10 +7971,12 @@ impl State {
                 let mut asked = self.asked.iter();
                 let transfer = asked.find(|transfer| listed.get(transfer.id).is_none())?;
                 let found = find.recipe()?;
+                let recipe = &found.recipe;
                 let subject = recipes::Subject {
-                    id: found.recipe.id.clone(),
-                    revision: found.recipe.revision,
+                    id: recipe.id.clone(),
+                    revision: recipe.revision,
                     digest: found.digest,
+                    origin: found.origin.clone(),
                     files: BTreeMap::new(),
                     brought: 0,
                     replaces: None,
@@ -7608,6 +7989,45 @@ impl State {
                 self.handle(Input::TransferAdded(transfer));
                 return Some(if opened && self.shell.import().recipe().is_none() {
                     Happening::Event(&["program-asked"])
+                } else {
+                    Happening::Unseen
+                });
+            }
+            Symbol::CatalogueFound | Symbol::CatalogueMissing | Symbol::CatalogueRefused => {
+                let address = self.world.asking.take()?;
+                let (answer, event) = match symbol {
+                    Symbol::CatalogueFound => (Ok(Arc::clone(&self.answer)), &["catalogue-found"]),
+                    Symbol::CatalogueMissing => {
+                        (Err(NoCatalogue::Unanswered), &["catalogue-missing"])
+                    }
+                    _ => (Err(NoCatalogue::NotBathynomos), &["catalogue-refused"]),
+                };
+                let report = catalogues::Report::Answered(address, answer);
+                self.handle(Input::Catalogue(report));
+                return Some(Happening::Event(event));
+            }
+            Symbol::RecipeGiven | Symbol::RecipeMissing => {
+                let (scan, id) = self.world.opening.take()?;
+                let (found, happening) = if symbol == Symbol::RecipeGiven {
+                    let mut recipes = self.found.contents.recipes.iter();
+                    let recipe = recipes.find(|found| found.recipe.id == id)?;
+                    let found = Found {
+                        place: importer::Place::Catalogue,
+                        scan,
+                        contents: DriveContents {
+                            recipes: vec![recipe.clone()],
+                            ..DriveContents::default()
+                        },
+                    };
+                    (Ok(Arc::new(found)), Happening::Press)
+                } else {
+                    let event = Happening::Event(&["recipe-missing"]);
+                    (Err(NoRecipe::Unanswered), event)
+                };
+                self.handle(Input::Catalogue(catalogues::Report::Opened(scan, found)));
+                // It opens no page under a menu.
+                return Some(if node == CATALOGUE {
+                    happening
                 } else {
                     Happening::Unseen
                 });
@@ -8073,6 +8493,30 @@ fn networks() -> Result<wireless::State, String> {
     })
 }
 
+/// Where the catalogue of the console is, and one that the player adds.
+const CATALOGUE_THERE: &str = "example.org/games";
+const OTHER_CATALOGUE: &str = "example.net/games";
+
+/// The index of a catalogue that offers the recipes of `found`.
+fn answer(found: &Found) -> Result<Arc<Answer>, String> {
+    let mut index = String::from("format = 1\nname = \"Example\"\n");
+    for FoundRecipe { recipe, .. } in &found.contents.recipes {
+        let kind = match recipe.kind {
+            bathynomos_recipe::Kind::Game => "game",
+            bathynomos_recipe::Kind::App => "app",
+        };
+        index += &format!(
+            "[[recipe]]\nid = \"{id}\"\ntitle = \"{id}\"\ntype = \"{kind}\"\nrevision = {}\n\
+             file = \"{id}.bathynomos-recipe\"\nsize = 1\nsha256 = \"{:064}\"\n",
+            recipe.revision,
+            0,
+            id = recipe.id,
+        );
+    }
+    let answer = Answer::new(index.into_bytes(), None).map_err(|error| error.to_string())?;
+    Ok(Arc::new(answer))
+}
+
 /// The result of a walk.
 struct Walk {
     states: usize,
@@ -8226,6 +8670,12 @@ fn walk(
         (STORAGE_RESERVE + needed - 1).cast_signed(),
     )]);
     shell.handle(0, Input::Import(free));
+    if plan.bathynomos_apps {
+        shell.handle(
+            0,
+            Input::Import(Report::BathynomosApps(Some(Arc::clone(found)))),
+        );
+    }
     if plan.downloads {
         let kept = transfers::tests::asked(&[Carrier::Network; 2]);
         let kept = kept.map_err(|error| error.to_string())?;
@@ -8281,7 +8731,7 @@ fn walk(
     } else {
         Vec::new()
     };
-    let asked = if plan.recipes {
+    let asked = if plan.recipes || plan.bathynomos_apps || plan.catalogues {
         // One for each recipe, and one more to take the place of either.
         transfers::tests::asked(&[Carrier::Drive; 3]).map_err(|error| error.to_string())?
     } else {
@@ -8312,6 +8762,23 @@ fn walk(
             ..device
         });
         shell.handle(0, Input::Bluetooth(bluetooth::Event::Paired(paired.into())));
+    }
+    let answer = answer(found)?;
+    if plan.catalogues && !plan.drives {
+        let connected = wireless::State {
+            wifi: None,
+            wired: Some(Wired {
+                enabled: true,
+                link: WiredLink::Connected,
+            }),
+        };
+        shell.handle(0, Input::Network(wireless::Event::State(Some(connected))));
+        let added = Catalogue {
+            address: CatalogueAddress::parse(CATALOGUE_THERE).ok_or("no address")?,
+            index: Some(answer.index.clone()),
+        };
+        let all = catalogues::Report::All(vec![added]);
+        shell.handle(0, Input::Catalogue(all));
     }
     // The first A is no longer swallowed, and no controller is waited for.
     let now = shell.accept_from_ms.unwrap_or_default() + GRACE_MS;
@@ -8358,6 +8825,7 @@ fn walk(
         asleep: Vec::new(),
         found: Arc::clone(found),
         asked: asked.into(),
+        answer,
         connections: 0,
         current: profile(0).id,
         histories: (0..plan.profiles)
@@ -8568,6 +9036,7 @@ fn step(
         drives: next.world.drives.as_ref().map_or(0, Vec::len),
         ..state.expect(graph, before)
     };
+    expect.recipe_kept = symbol == Symbol::RecipeGiven;
     if symbol == Symbol::OtherA {
         expect.presser = CONTROLLERS[1];
     }
@@ -8645,10 +9114,23 @@ fn step(
     if gives_way(&next.shell) && !gives_way(&state.shell) && state.on_stack(POWER_MENU) {
         later.push(Happening::Event(&["write-started"]));
     }
+    // The console has the catalogue of the address typed.
+    if symbol == Symbol::Text && next.shell.catalogue().is_some() {
+        later.push(Happening::Event(&["catalogue-known"]));
+    }
+    // What was typed is no address: no server is asked.
+    if state.on_stack(TEXT_ENTRY) && matches!(next.shell.adding(), Some(Adding::Failed(..))) {
+        later.push(Happening::Event(&["catalogue-missing"]));
+    }
     // What is open over a transfer that ended closes.
     let ended = |listed| !next.shell.listed().contains(&listed);
     if state.shell.listed_focus().is_some_and(ended) {
         later.push(Happening::OpenersGone(&[TRANSFER_OPTIONS, REMOVE_TRANSFER]));
+    }
+    // The page of a drive that is gone leaves the stack under the catalogues that it opened.
+    if next.shell.catalogues_open() && next.shell.import().drive().is_none() {
+        let is_import = |entry: &Entry| entry.node.starts_with("Import: ");
+        outcome.stack.retain(|entry| !is_import(entry));
     }
     let pending = next.shell.request_pending();
     let follow = |outcome: Outcome, happening| -> Result<Outcome, String> {
@@ -8774,6 +9256,15 @@ fn step(
             ..settings_view(&next.shell)
         });
     }
+    if state.shell.catalogues().len() != next.shell.catalogues().len()
+        || symbol == Symbol::Text && after.node == CATALOGUE
+    {
+        // The row of the catalogue added or typed takes the focus, or the one that comes
+        // in the place of a catalogue removed.
+        for entry in stack.iter_mut().filter(|entry| entry.node == CATALOGUES) {
+            entry.focus = Focused::of(&catalogues_view(&next.shell));
+        }
+    }
     let top = stack
         .last_mut()
         .filter(|top| top.node == after.node)
@@ -8895,6 +9386,21 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
         Finding::on_console("Known"),
     ];
     let recipes = with_recipes(&*found(&[Finding::new("New")])?)?;
+    let source = Arc::new(Found {
+        place: importer::Place::Drive(DriveId(0)),
+        scan: ScanId(0),
+        contents: DriveContents {
+            catalogues: CatalogueAddress::parse(OTHER_CATALOGUE)
+                .into_iter()
+                .collect(),
+            ..DriveContents::default()
+        },
+    });
+    let bathynomos_apps = with_recipes(&Found {
+        place: importer::Place::BathynomosApps,
+        scan: ScanId(0),
+        contents: DriveContents::default(),
+    })?;
     let found = found(&drive)?;
     let mut reached = BTreeSet::new();
     let mut failures = Vec::new();
@@ -8937,7 +9443,15 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
                     });
                     plans
                         .map(|(at, plan)| {
-                            let found = if plan.recipes { &recipes } else { &found };
+                            let found = if plan.catalogues && plan.drives {
+                                &source
+                            } else if plan.bathynomos_apps || plan.catalogues {
+                                &bathynomos_apps
+                            } else if plan.recipes {
+                                &recipes
+                            } else {
+                                &found
+                            };
                             (at, walk(&graph, &zones, plan, found))
                         })
                         .collect::<Vec<_>>()
@@ -8966,7 +9480,6 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
         graph.nodes.len(),
         reached.iter().copied().collect::<Vec<_>>().join(", ")
     );
-    assert_eq!(reached, BTreeSet::from(IMPLEMENTED));
     assert!(
         failures.is_empty(),
         "{} departures from the graph, the first:\n{}",
@@ -8978,5 +9491,6 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
             .collect::<Vec<_>>()
             .join("\n")
     );
+    assert_eq!(reached, BTreeSet::from(IMPLEMENTED));
     Ok(())
 }

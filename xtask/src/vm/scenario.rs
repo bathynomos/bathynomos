@@ -268,6 +268,17 @@ const NATIVE_GAME_PICTURES: [&str; 6] = [
     "who-plays-first",
     "program-keyboard",
 ];
+/// Those of the scenario that installs one of BathynomOS's own apps. The list of these differs from
+/// the page of one by a few words and a button only.
+const BATHYNOMOS_APP_PICTURES: [&str; 2] = ["recipe", "home-installed"];
+/// Those of the scenario that adds a catalogue. The catalogues of the drive and the page of one
+/// differ from the page of its app by a few words and a button only.
+const CATALOGUE_PICTURES: [&str; 4] = [
+    "catalogue-address",
+    "add-catalogue",
+    "recipe",
+    "home-installed",
+];
 
 /// That of the app in the touch app scenario.
 pub const APP_PICTURE: &str = "app";
@@ -459,6 +470,14 @@ pub enum Scenario {
     /// by touch, from the recipe of a USB drive, and unplugs the gamepad. A finger then opens the
     /// app from home, and quits it.
     TouchApp,
+    /// On a console without games, the player opens the apps that BathynomOS offers. The image ships
+    /// their list, whose one recipe has nothing left to download; a server that a cable leads to
+    /// has a newer list with another recipe, which the console installs from there and plays.
+    BathynomosApp,
+    /// On a console without games, a USB drive has the address of a catalogue, whose server a
+    /// cable leads to. The player looks for it by its address typed with the controller, adds it
+    /// from the drive, installs the app that it offers and plays.
+    Catalogue,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
     /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
@@ -489,6 +508,8 @@ impl Scenario {
                 | Self::MachineFit
                 | Self::Profiles
                 | Self::NativeGame
+                | Self::BathynomosApp
+                | Self::Catalogue
                 | Self::InputPlumberKilled
         )
     }
@@ -520,7 +541,10 @@ impl Scenario {
 
     /// Whether its game uses too little for systemd to say how much ([`super::budget`]).
     pub fn plays_small_program(self) -> bool {
-        matches!(self, Self::NativeGame | Self::TouchApp)
+        matches!(
+            self,
+            Self::NativeGame | Self::TouchApp | Self::BathynomosApp | Self::Catalogue
+        )
     }
 
     /// Whether the machine has a keyboard from the start; without one, the shell misses a
@@ -531,7 +555,10 @@ impl Scenario {
 
     /// Whether a cable leads to a network.
     pub fn has_a_cable(self) -> bool {
-        matches!(self, Self::Wireless | Self::NativeGame)
+        matches!(
+            self,
+            Self::Wireless | Self::NativeGame | Self::BathynomosApp | Self::Catalogue
+        )
     }
 
     /// Whether a finger touches the screen.
@@ -549,7 +576,7 @@ impl Scenario {
             )
     }
 
-    /// Whether the player imports the games of a USB drive.
+    /// Whether the player installs what a USB drive leads to.
     pub fn imports(self) -> bool {
         matches!(
             self,
@@ -561,6 +588,7 @@ impl Scenario {
                 | Self::WindowsGame
                 | Self::NativeGame
                 | Self::TouchApp
+                | Self::Catalogue
         )
     }
 
@@ -577,6 +605,8 @@ impl Scenario {
             Self::Profiles => &PROFILES_PICTURES,
             Self::NativeGame => &NATIVE_GAME_PICTURES,
             Self::TouchApp => &TOUCH_APP_PICTURES,
+            Self::BathynomosApp => &BATHYNOMOS_APP_PICTURES,
+            Self::Catalogue => &CATALOGUE_PICTURES,
             _ => &[],
         }
     }
@@ -1444,6 +1474,8 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
         | Scenario::MachineFit
         | Scenario::Profiles
         | Scenario::NativeGame
+        | Scenario::BathynomosApp
+        | Scenario::Catalogue
         | Scenario::InputPlumberKilled => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));

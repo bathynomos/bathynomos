@@ -1,26 +1,28 @@
 //! Importing games from a USB drive: the drives and what they hold, the
 //! steps of the Import screen, and the copy, which goes on while the screen
-//! is closed (`docs/design/content.md`, "Import").
+//! is closed (`docs/design/content.md`, "Import"). The screen also lists
+//! BathynomOS's own apps ("BathynomOS apps").
 
 use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 
 use bathynomos_games::GameId;
 use bathynomos_library::{
-    Candidate, ImportEnd, ImportReport, Interruption, NotImported, Place as GamesPlace,
+    Candidate, CatalogueAddress, ImportEnd, ImportReport, Interruption, NotImported, Offer,
+    Place as GamesPlace, TransferId,
 };
 use bathynomos_recipe::Recipe;
 
 use super::games_drives::DriveFocus;
 use super::recipe::{RecipePage, RecipeRow};
-use super::settings::{Place, SettingsScreen};
+use super::settings::{Place as SettingsPlace, SettingsScreen};
 use super::transfers::Speed;
 use super::{
     Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Shell, Slot,
     Subject, step_in,
 };
 use crate::drives::{Drive, DriveId};
-use crate::importer::{Found, Report};
+use crate::importer::{Found, Place, Report};
 use crate::library::Library;
 use crate::recipes::{Find, Subject as Wanted};
 
@@ -55,6 +57,17 @@ impl Source {
         matches!(&self.scan, Scan::Ended(found) if !found.contents.games.is_empty())
     }
 
+    /// The addresses of catalogues that it holds.
+    fn catalogues(&self) -> impl Iterator<Item = &CatalogueAddress> {
+        let found = match &self.scan {
+            Scan::Ended(found) => Some(found),
+            Scan::Running { .. } | Scan::Unreadable => None,
+        };
+        found
+            .into_iter()
+            .flat_map(|found| &found.contents.catalogues)
+    }
+
     /// How many of its games are not on the console yet.
     fn new_games(&self) -> usize {
         match &self.scan {
@@ -82,6 +95,8 @@ enum ChoiceFocus {
     Game(usize),
     /// A position among the recipes found, after the games.
     Recipe(usize),
+    /// A position among the catalogues found, after the recipes.
+    Catalogue(usize),
 }
 
 /// Games chosen on a drive that is read again since.
@@ -278,8 +293,17 @@ impl Outcome {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Step {
     NoDrive,
-    SeveralDrives { focus: DriveId },
-    Drive { id: DriveId, choice: Choice },
+    SeveralDrives {
+        focus: DriveId,
+    },
+    Drive {
+        id: DriveId,
+        choice: Choice,
+    },
+    /// BathynomOS's own apps, with the position of the focused one.
+    BathynomosApps {
+        focus: usize,
+    },
     Copy,
     Ended(Outcome),
 }
@@ -293,6 +317,8 @@ pub enum ImportStep {
     NothingFound,
     SeveralDrives,
     Choose,
+    /// The list of BathynomOS's own apps.
+    BathynomosApps,
     Copy,
     Done,
     DriveRemoved,
@@ -300,7 +326,7 @@ pub enum ImportStep {
     /// The help on preparing a drive, over the step that opened it.
     Help,
     /// The page of a recipe, and the list of what can be supplied for one of its
-    /// files, over Choose.
+    /// files, over Choose or the list of BathynomOS's own apps.
     Recipe,
     RecipeFile,
 }
@@ -319,6 +345,8 @@ pub(super) enum ImportAccept {
     Toggle(usize),
     /// Opens the page of the recipe at this position.
     Recipe(usize),
+    /// Shows the catalogue at this position among the others.
+    Catalogue(usize),
     /// An element of that page, or what can be supplied for its file.
     RecipeRow(RecipeRow),
     Supply(usize),
@@ -332,6 +360,8 @@ pub(super) enum ImportAccept {
 pub struct Import {
     /// In the order they were connected.
     drives: Vec<Source>,
+    /// BathynomOS's own apps, those whose recipe the console has; none while their list has none.
+    bathynomos_apps: Option<Arc<Found>>,
     copying: Option<Copying>,
     /// While the screen is open.
     step: Option<Step>,
@@ -343,6 +373,8 @@ pub struct Import {
     pub(super) recipe: Option<RecipePage>,
     /// How many looks at what the console has for a recipe were asked for.
     pub(super) looks: u64,
+    /// The transfer whose recipe is read, for its page to open.
+    pub(super) reading_kept: Option<(ScanId, TransferId)>,
     /// The lines of a list that the view shows at once.
     visible_lines: usize,
     /// The last scan asked for.
@@ -363,8 +395,7 @@ impl Import {
     /// A scan of `drive`, which takes the place of any before, and what asks
     /// for it, unless it waits.
     fn scan(&mut self, drive: &Drive) -> (Scan, Option<Effect>) {
-        self.last_scan.0 += 1;
-        let id = self.last_scan;
+        let id = self.next_scan();
         let effect = Effect::ScanDrive {
             drive: drive.id,
             scan: id,
@@ -377,6 +408,11 @@ impl Import {
     /// Whether games are leaving the console.
     pub(super) fn removes_games(&self) -> bool {
         !self.removing.is_empty()
+    }
+
+    pub(super) fn next_scan(&mut self) -> ScanId {
+        self.last_scan.0 += 1;
+        self.last_scan
     }
 
     /// The scan of `drive` under way.
@@ -453,29 +489,32 @@ impl Import {
         }
     }
 
-    /// The focus on a drive just read: one with nothing but recipes has no button.
+    /// The focus on a drive just read: one without a game has no button.
     fn first_focus(&self, id: DriveId) -> ChoiceFocus {
         match self.source(id).map(|source| &source.scan) {
             Some(Scan::Ended(found)) => {
                 let contents = &found.contents;
-                if contents.games.is_empty() && !contents.recipes.is_empty() {
-                    ChoiceFocus::Recipe(0)
-                } else {
+                if !contents.games.is_empty() || !found.holds_something() {
                     ChoiceFocus::Start
+                } else if contents.recipes.is_empty() {
+                    ChoiceFocus::Catalogue(0)
+                } else {
+                    ChoiceFocus::Recipe(0)
                 }
             }
             Some(Scan::Running { .. } | Scan::Unreadable) | None => ChoiceFocus::Start,
         }
     }
 
-    /// A recipe that the scan of a connected drive found, with that drive.
+    /// The recipe that a transfer asks for, on the connected drive that has it.
     pub(super) fn find_recipe(&self, subject: &Wanted) -> Option<(DriveId, Find)> {
         self.drives.iter().find_map(|source| {
             let Scan::Ended(found) = &source.scan else {
                 return None;
             };
             let mut recipes = found.contents.recipes.iter();
-            let position = recipes.position(|found| subject.is_in(found))?;
+            let position =
+                recipes.position(|found| subject.is_in(found) && found.origin == subject.origin)?;
             let found = Arc::clone(found);
             Some((source.drive.id, Find { found, position }))
         })
@@ -501,6 +540,7 @@ impl Import {
                 Some(Scan::Ended(found)) if !found.holds_something() => ImportStep::NothingFound,
                 Some(Scan::Ended(_)) => ImportStep::Choose,
             },
+            Step::BathynomosApps { .. } => ImportStep::BathynomosApps,
             Step::Copy => ImportStep::Copy,
             Step::Ended(outcome) => match outcome.end {
                 End::Done | End::PlaceRemoved => ImportStep::Done,
@@ -557,8 +597,11 @@ impl Import {
         }
     }
 
-    /// What the scan of the drive found.
+    /// What the scan of the drive found, or BathynomOS's own apps in their list.
     pub fn found(&self) -> Option<&Arc<Found>> {
+        if let Some(Step::BathynomosApps { .. }) = self.step {
+            return self.bathynomos_apps.as_ref();
+        }
         match &self.read()?.scan {
             Scan::Ended(found) => Some(found),
             Scan::Running { .. } | Scan::Unreadable => None,
@@ -590,16 +633,37 @@ impl Import {
     pub fn focused_game(&self) -> Option<usize> {
         match self.choice_focus()? {
             ChoiceFocus::Game(game) => Some(game),
-            ChoiceFocus::Start | ChoiceFocus::ManageStorage | ChoiceFocus::Recipe(_) => None,
+            _ => None,
         }
     }
 
     /// The focused recipe.
     pub fn focused_recipe(&self) -> Option<usize> {
+        if let Some(Step::BathynomosApps { focus }) = self.step {
+            let apps = &self.bathynomos_apps.as_ref()?.contents.recipes;
+            return Some(focus).filter(|focus| *focus < apps.len());
+        }
         match self.choice_focus()? {
             ChoiceFocus::Recipe(recipe) => Some(recipe),
-            ChoiceFocus::Start | ChoiceFocus::ManageStorage | ChoiceFocus::Game(_) => None,
+            _ => None,
         }
+    }
+
+    /// The focused catalogue that a drive gives the address of.
+    pub fn focused_source(&self) -> Option<usize> {
+        match self.choice_focus()? {
+            ChoiceFocus::Catalogue(catalogue) => Some(catalogue),
+            _ => None,
+        }
+    }
+
+    fn recipes(&self) -> usize {
+        self.found().map_or(0, |found| found.contents.recipes.len())
+    }
+
+    /// The addresses of catalogues on the drives that were read.
+    pub(super) fn sources(&self) -> impl Iterator<Item = &CatalogueAddress> {
+        self.drives.iter().flat_map(Source::catalogues)
     }
 
     /// Whether the row that makes room has the focus.
@@ -681,11 +745,13 @@ impl Import {
                 Some(Step::SeveralDrives { focus }) => ImportAccept::Drive(focus),
                 _ => return None,
             },
+            ImportStep::BathynomosApps => ImportAccept::Recipe(self.focused_recipe()?),
             ImportStep::Choose => match self.choice_focus()? {
                 ChoiceFocus::Start => ImportAccept::Start,
                 ChoiceFocus::ManageStorage => ImportAccept::ManageStorage,
                 ChoiceFocus::Game(game) => ImportAccept::Toggle(game),
                 ChoiceFocus::Recipe(recipe) => ImportAccept::Recipe(recipe),
+                ChoiceFocus::Catalogue(catalogue) => ImportAccept::Catalogue(catalogue),
             },
             ImportStep::Copy if self.copying.as_ref().is_some_and(|copy| copy.stopping) => {
                 return None;
@@ -706,12 +772,14 @@ impl Import {
         }
         let ids: Vec<_> = self.drives().map(|drive| drive.id).collect();
         let games = self.games().len();
-        let recipes = self.found().map_or(0, |found| found.contents.recipes.len());
-        // A drive with nothing but recipes has no button.
+        let recipes = self.recipes();
+        let sources = self.read().map_or(0, |source| source.catalogues().count());
+        // A drive with no game has no button.
         let mut choices = Vec::from_iter((games > 0).then_some(ChoiceFocus::Start));
         choices.extend(manages.then_some(ChoiceFocus::ManageStorage));
         choices.extend((0..games).map(ChoiceFocus::Game));
         choices.extend((0..recipes).map(ChoiceFocus::Recipe));
+        choices.extend((0..sources).map(ChoiceFocus::Catalogue));
         let visible = self.visible_lines.max(1);
         match &mut self.step {
             Some(Step::SeveralDrives { focus }) => step_in(&ids, Some(*focus), direction)
@@ -724,6 +792,12 @@ impl Import {
                 let rows = [true, false];
                 step_in(&rows, Some(outcome.manages_storage), direction)
                     .inspect(|&focused| outcome.manages_storage = focused)
+                    .is_some()
+            }
+            Some(Step::BathynomosApps { focus }) => {
+                let all: Vec<_> = (0..recipes).collect();
+                step_in(&all, Some(*focus), direction)
+                    .inspect(|&app| *focus = app)
                     .is_some()
             }
             Some(Step::Ended(outcome)) if outcome.end == End::Done => {
@@ -743,8 +817,18 @@ impl Import {
         match &self.step {
             Some(Step::NoDrive | Step::SeveralDrives { .. }) => true,
             Some(Step::Drive { id: shown, .. }) => *shown == id,
-            Some(Step::Copy | Step::Ended(_)) | None => false,
+            Some(Step::BathynomosApps { .. } | Step::Copy | Step::Ended(_)) | None => false,
         }
+    }
+
+    /// Whether the console offers apps of BathynomOS's own.
+    pub fn has_bathynomos_apps(&self) -> bool {
+        self.bathynomos_apps.is_some()
+    }
+
+    /// Whether the step is their list.
+    pub(super) fn shows_bathynomos_apps(&self) -> bool {
+        matches!(self.step, Some(Step::BathynomosApps { .. }))
     }
 
     pub(super) fn set_visible_lines(&mut self, lines: usize) {
@@ -824,8 +908,8 @@ impl Shell {
             return;
         };
         let page = match place {
-            GamesPlace::Console => Place::StorageGames(largest),
-            GamesPlace::Drive(id) => Place::GamesDrive {
+            GamesPlace::Console => SettingsPlace::StorageGames(largest),
+            GamesPlace::Drive(id) => SettingsPlace::GamesDrive {
                 id,
                 focus: DriveFocus::Game(largest),
             },
@@ -839,7 +923,12 @@ impl Shell {
     /// its own row that opens it goes once there is room.
     pub(super) fn settle_import(&mut self) {
         let page = self.settings_screen.place();
-        if self.makes_room() && !matches!(page, Place::StorageGames(_) | Place::GamesDrive { .. }) {
+        if self.makes_room()
+            && !matches!(
+                page,
+                SettingsPlace::StorageGames(_) | SettingsPlace::GamesDrive { .. }
+            )
+        {
             self.return_to_import();
         }
         if self.import_open() && !self.import_manages_storage() {
@@ -890,10 +979,79 @@ impl Shell {
         vec![Effect::ReadFreeSpace]
     }
 
+    /// Opens the list of BathynomOS's own apps, and looks for a newer one.
+    pub(super) fn open_bathynomos_apps(&mut self) -> Vec<Effect> {
+        self.import.step = Some(Step::BathynomosApps { focus: 0 });
+        self.screen = Screen::Import { dialog: None };
+        let mut effects = vec![Effect::ReadFreeSpace];
+        if self.connected() {
+            effects.push(self.look_for_bathynomos_apps());
+        }
+        effects
+    }
+
+    pub(super) fn look_for_bathynomos_apps(&mut self) -> Effect {
+        Effect::LookForBathynomosApps(self.import.next_scan())
+    }
+
+    /// Reads the list of BathynomOS's own apps.
+    pub(super) fn read_bathynomos_apps(&mut self) -> Effect {
+        Effect::ReadBathynomosApps(self.import.next_scan())
+    }
+
+    /// BathynomOS's own apps are now those of `found`: what shows follows.
+    fn bathynomos_apps_read(&mut self, found: Option<Arc<Found>>) {
+        let before = std::mem::replace(&mut self.import.bathynomos_apps, found);
+        let now = self.import.bathynomos_apps.clone();
+        self.follow_add_rows();
+        if let Some(Step::BathynomosApps { focus }) = &mut self.import.step {
+            let Some(now) = &now else {
+                self.leave_import();
+                return;
+            };
+            let mut apps = now.contents.recipes.iter();
+            let focused = before
+                .as_ref()
+                .and_then(|before| before.contents.recipes.get(*focus));
+            let place = focused.and_then(|app| apps.position(|now| now.recipe.id == app.recipe.id));
+            let last = now.contents.recipes.len().saturating_sub(1);
+            *focus = place.unwrap_or((*focus).min(last));
+            self.import.follow_recipe(Place::BathynomosApps, Some(now));
+            if self.import.recipe.is_none() {
+                self.dismiss_import_dialog();
+            }
+        }
+    }
+
+    /// What a drive holds, or the recipe kept for a transfer, is known by another list of
+    /// BathynomOS's own apps.
+    fn rechecked(&mut self, found: Arc<Found>) {
+        let Place::Drive(id) = found.place else {
+            self.import.follow_recipe(found.place, Some(&found));
+            return;
+        };
+        if let Some(source) = self.import.source_mut(id)
+            && let Scan::Ended(before) = &mut source.scan
+            && before.scan == found.scan
+        {
+            *before = Arc::clone(&found);
+            if matches!(self.import.step, Some(Step::Drive { id: read, .. }) if read == id) {
+                self.import.follow_recipe(found.place, Some(&found));
+            }
+        }
+    }
+
     /// The Import screen gives way to the one that opened it, the page "Add"
     /// or home, under quick access if it is open.
     pub(super) fn leave_import(&mut self) {
-        let (screen, under_menu) = if self.add.is_some() {
+        self.show_import_opener();
+        self.import.close();
+    }
+
+    /// Shows the screen that opened Import, or the page of a recipe over it: the page "Add"
+    /// holds the catalogues, which home may have led to by a drive.
+    pub(super) fn show_import_opener(&mut self) {
+        let (screen, under_menu) = if self.add.is_some() || self.catalogues_open() {
             (Screen::Add { dialog: None }, MenuOver::Add { dialog: None })
         } else {
             (Screen::HOME, MenuOver::HOME)
@@ -902,7 +1060,17 @@ impl Shell {
             Screen::QuickAccess { over, .. } => *over = under_menu,
             current => *current = screen,
         }
-        self.import.close();
+    }
+
+    /// The catalogues give way to the page of the drive that opened them, if it is still
+    /// connected, or to what opened that.
+    pub(super) fn leave_catalogues(&mut self) {
+        self.close_catalogues();
+        if self.import.step.is_some() {
+            self.screen = Screen::Import { dialog: None };
+        } else {
+            self.show_import_opener();
+        }
     }
 
     /// Opens the screen on what a drive holds.
@@ -963,6 +1131,13 @@ impl Shell {
                     return self.open_recipe(Find { found, position }, false);
                 }
             }
+            ImportAccept::Catalogue(position) => {
+                let source = self.import.read();
+                let address = source.and_then(|source| source.catalogues().nth(position));
+                let address = address.cloned();
+                self.screen = Screen::Add { dialog: None };
+                return self.open_catalogues(address);
+            }
             // The page of a recipe acts on its own.
             ImportAccept::RecipeRow(_) | ImportAccept::Supply(_) => {}
         }
@@ -1016,6 +1191,7 @@ impl Shell {
     /// follows those it reads.
     pub(super) fn drives_changed(&mut self, drives: Vec<Drive>) -> Vec<Effect> {
         let mut effects = Vec::new();
+        let offered = self.offered_catalogues().into_iter().cloned().collect();
         let mut before = std::mem::take(&mut self.import.drives);
         let last_before = before.iter().map(|source| source.drive.id).max();
         let focus = self.import.step.as_ref().and_then(|step| match step {
@@ -1050,6 +1226,7 @@ impl Shell {
             };
             self.import.drives.push(source);
         }
+        let has_gone = !before.is_empty();
         for gone in before {
             let id = gone.drive.id;
             if let Some(copying) = &mut self.import.copying
@@ -1067,8 +1244,12 @@ impl Shell {
             self.notices.remove(Subject::Drive(id));
         }
         self.follow_drives(focus.unwrap_or(0));
+        self.follow_offered(offered);
         for id in unreadable {
             self.scanned(id);
+        }
+        if has_gone {
+            effects.extend(self.follow_drives_of_recipe());
         }
         effects
     }
@@ -1081,7 +1262,12 @@ impl Shell {
         match &mut self.import.step {
             Some(Step::Drive { id, .. }) if !connected(*id) => {
                 let id = *id;
-                self.leave_import();
+                if self.catalogues_open() {
+                    // What the player reads there comes from elsewhere.
+                    self.import.step = None;
+                } else {
+                    self.leave_import();
+                }
                 self.notify(NoticeKind::DriveRemoved, Subject::Drive(id));
             }
             Some(Step::NoDrive) if !ids.is_empty() => {
@@ -1124,7 +1310,7 @@ impl Shell {
         if waits {
             self.import.step = Some(self.import.reading(id, &self.library));
             let found = self.import.found().cloned();
-            self.import.follow_recipe(found.as_ref());
+            self.import.follow_recipe(Place::Drive(id), found.as_ref());
             if self.import.recipe.is_none() {
                 self.dismiss_import_dialog();
             }
@@ -1153,6 +1339,11 @@ impl Shell {
         let programs: Vec<_> = programs
             .map(|recipe| recipe.title.in_language(language).to_owned())
             .collect();
+        let source = self.import.source(id);
+        let sources = source.into_iter().flat_map(Source::catalogues);
+        let catalogues = sources
+            .filter(|address| !self.has_catalogue(address))
+            .count();
         let Some(source) = self.import.source_mut(id) else {
             return;
         };
@@ -1166,6 +1357,9 @@ impl Shell {
                     [only] => NoticeKind::ProgramFound(only.clone()),
                     several => NoticeKind::ProgramsToInstall(several.len()),
                 })
+            }
+            Scan::Ended(found) if catalogues > 0 && found.contents.new_games().count() == 0 => {
+                Some(NoticeKind::CataloguesToAdd(catalogues))
             }
             Scan::Ended(found) if !found.holds_something() => match holds_update {
                 None if !shown => return,
@@ -1191,14 +1385,18 @@ impl Shell {
             Some(Scan::Ended(found)) => found.contents.recipes.as_slice(),
             _ => &[],
         };
-        let recipes = found.iter().map(|found| &found.recipe);
+        let current = found.iter().filter(|found| found.offer == Offer::Current);
+        let recipes = current.map(|found| &found.recipe);
         recipes.filter(|recipe| !self.has_program(recipe))
     }
 
     /// Whether the console has a version of the program of a recipe.
     pub fn has_program(&self, recipe: &Recipe) -> bool {
-        let id = GameId::of_recipe(&recipe.id);
-        self.library.position(&id).is_some()
+        self.has_installed(&GameId::of_recipe(&recipe.id))
+    }
+
+    pub fn has_installed(&self, program: &GameId) -> bool {
+        self.library.position(program).is_some()
     }
 
     /// How many programs the USB drives bring that the console lacks.
@@ -1223,13 +1421,26 @@ impl Shell {
                 if let Some(source) = self.import.running(drive, scan) {
                     source.scan = found.clone().map_or(Scan::Unreadable, Scan::Ended);
                     self.scanned(drive);
-                    return found.map_or_else(Vec::new, |found| self.recipes_found(&found));
+                    // A list of BathynomOS's own apps may come with one.
+                    let brings_apps = found.as_ref().is_some_and(|found| {
+                        let mut recipes = found.contents.recipes.iter();
+                        recipes.any(|found| found.recipe.has_ids_of_bathynomos())
+                    });
+                    let mut effects =
+                        found.map_or_else(Vec::new, |found| self.recipes_found(&found));
+                    if brings_apps {
+                        effects.push(self.read_bathynomos_apps());
+                    }
+                    effects.extend(self.follow_drives_of_recipe());
+                    return effects;
                 }
             }
             Report::FreeSpace(free) => {
                 self.drives.set_free(free);
                 return self.free_space_read();
             }
+            Report::BathynomosApps(found) => self.bathynomos_apps_read(found),
+            Report::Rechecked(found) => self.rechecked(found),
             Report::Copying { index } => {
                 if let Some(copying) = &mut self.import.copying {
                     copying.index = index;
@@ -1284,8 +1495,8 @@ impl Shell {
     }
 
     /// The end shows in place of the copy, and leads to the games imported, or
-    /// in a notice when its screen is closed. The drives are read again: what
-    /// they hold may be on the console now.
+    /// in a notice when its screen is closed, lists BathynomOS's own apps or shows a
+    /// recipe. The drives are read again: what they hold may be on the console now.
     fn import_ended(&mut self, report: ImportReport) -> Vec<Effect> {
         let listed = self.listed_if_open();
         let Some(copying) = self.import.copying.take() else {
@@ -1302,7 +1513,10 @@ impl Shell {
         if outcome.end == End::DriveRemoved && self.import.source(copying.drive).is_none() {
             self.forget_update_drive(copying.drive);
         }
-        if self.import_open() {
+        let is_shown = self.import_open()
+            && self.import.recipe.is_none()
+            && !self.import.shows_bathynomos_apps();
+        if is_shown {
             self.dismiss_import_dialog();
             self.import.chosen = Some(Chosen {
                 drive: copying.drive,

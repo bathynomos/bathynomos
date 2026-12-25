@@ -164,6 +164,12 @@ enum Mode {
     /// Installs the app of the recipe on the USB drive on the empty console, then opens and quits
     /// it by touch, with the gamepad unplugged.
     TouchApp,
+    /// Installs the program that BathynomOS offers as an app on the empty console, by the list of a
+    /// server, then starts and plays it.
+    BathynomosApp { recording: PathBuf },
+    /// Adds the catalogue whose address is on the USB drive, installs its one app on the empty
+    /// console, then starts and plays it.
+    Catalogue { recording: PathBuf },
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, unplugs the gamepad and plugs it in several times, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
@@ -420,6 +426,22 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             let mut driver = Driver::start_with_drive(machine)?;
             driver.install_program()?;
             driver.use_app_by_touch()?;
+            driver
+        }
+        Mode::BathynomosApp { recording } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start(machine)?;
+            driver.install_bathynomos_app()?;
+            driver.launch_first_game()?;
+            driver.replay(&recording)?;
+            driver
+        }
+        Mode::Catalogue { recording } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start_with_drive(machine)?;
+            driver.install_from_a_catalogue()?;
+            driver.launch_first_game()?;
+            driver.replay(&recording)?;
             driver
         }
         Mode::KillInputPlumber { recording } => {

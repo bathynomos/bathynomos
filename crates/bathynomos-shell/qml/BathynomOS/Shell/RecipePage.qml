@@ -27,6 +27,13 @@ Item {
     // What the program is and what it can do.
     function facts(): string {
         const can = [];
+        if (recipe.bathynomoss)
+            can.push(qsTr("Made by BathynomOS."));
+        else if (recipe.catalogue !== "")
+            //: %1 is the name of a catalogue of games and apps, or its address.
+            can.push(qsTr("From %1, not checked by BathynomOS.").arg(recipe.catalogue));
+        else
+            can.push(qsTr("From a USB drive, not checked by BathynomOS."));
         if (recipe.older)
             can.push(qsTr("The console has a newer version."));
         if (recipe.network)
@@ -40,7 +47,7 @@ Item {
         //: %1 is the version of a game, as its makers write it.
         const game = qsTr("Game · version %1");
         const version = (recipe.app ? app : game).arg(recipe.version);
-        return can.length > 0 ? `${version}\n${can.join(" ")}` : version;
+        return `${version}\n${can.join(" ")}`;
     }
 
     // Who made the program, and under which licence.

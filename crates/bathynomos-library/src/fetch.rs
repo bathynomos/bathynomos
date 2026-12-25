@@ -5,14 +5,29 @@ use std::path::Path;
 /// Downloads files apart from the console.
 pub trait Fetcher: Send + Sync {
     /// Downloads `url`, an `https` address, to `file`, of at most `limit` bytes. Goes on with
-    /// what is there. Looks at `is_stopped` now and then, and ends once it is true.
+    /// what is there. Now and then, gives `progress` the bytes of the file so far, and looks
+    /// at `is_stopped`: it ends once that is true.
     fn fetch(
         &self,
         url: &str,
         file: &Path,
         limit: u64,
+        progress: &mut dyn FnMut(u64),
         is_stopped: &dyn Fn() -> bool,
     ) -> Result<(), FetchFailed>;
+
+    /// As [`fetch`](Self::fetch), for the index of a catalogue, and gives the address that had
+    /// it. That is `url` for whatever follows no redirection.
+    fn fetch_index(
+        &self,
+        url: &str,
+        file: &Path,
+        limit: u64,
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<String, FetchFailed> {
+        self.fetch(url, file, limit, &mut |_| {}, is_stopped)?;
+        Ok(url.to_owned())
+    }
 }
 
 /// Why a file was not downloaded.

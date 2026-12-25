@@ -658,15 +658,22 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
     let mut journal_files =
         JournalFiles::create(&results.journal_export(), &results.journal_text())?;
 
-    let release = match &args.update {
-        Some(update) if args.scenario == Scenario::OnlineUpdate => {
-            Some(Release::publish(update, &results.release_identity())?)
-        }
+    let published = match args.scenario {
+        Scenario::OnlineUpdate => args.update.clone(),
+        Scenario::BathynomosApp => payload
+            .as_ref()
+            .map(|payload| payload.join(guest::BATHYNOMOS_APPS_RELEASE)),
+        Scenario::Catalogue => payload
+            .as_ref()
+            .map(|payload| payload.join(guest::CATALOGUE_SERVER)),
         _ => None,
     };
+    let release = published
+        .map(|files| Release::publish(&files, &results.release_identity()))
+        .transpose()?;
     let mut credentials = guest::credentials(args.scenario, machine, journal.port());
     if let Some(release) = &release {
-        credentials.extend(guest::release_credentials(&release.certificate));
+        guest::trust_release(&mut credentials, &release.certificate);
     }
     let bluetooth = match &payload {
         Some(payload) if args.scenario == Scenario::Wireless => {

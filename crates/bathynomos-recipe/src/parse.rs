@@ -39,6 +39,9 @@ pub enum RecipeError {
     Syntax(&'static str, String),
     #[error("{0}")]
     Invalid(String),
+    /// It passes itself off as BathynomOS's.
+    #[error("{0}")]
+    NotBathynomos(String),
 }
 
 /// Most downloads of a recipe, and most files that it asks of the player.
@@ -98,7 +101,7 @@ struct Raw {
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum RawKind {
+enum RawKind {
     Game,
     App,
 }

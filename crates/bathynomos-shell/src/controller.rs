@@ -25,10 +25,10 @@ use bathynomos_games::{
     Position, SaveError, SeenButtons, Surround, SystemId,
 };
 use bathynomos_library::{
-    Candidate, Carrier, FoundRecipe, Game, Hold, Need, NotImported, Play, Profile, ProfileName,
-    Reason, TransferFailure,
+    Candidate, Carrier, FoundRecipe, Game, Hold, Need, NotImported, Offer, Play, Profile,
+    ProfileName, Reason, RecipeOrigin, TransferFailure,
 };
-use bathynomos_recipe::{Build, Kind, Recipe};
+use bathynomos_recipe::{Build, Kind};
 use bathynomos_sounds::SoundSender;
 use bathynomos_wireless::{bluetooth, network};
 use cxx::UniquePtr;
@@ -43,6 +43,8 @@ use crate::about::About;
 use crate::audio::VolumeSender;
 use crate::backlight::BrightnessCommand;
 use crate::callouts::{Callout, Control, Side};
+use crate::catalogues::{self, NoRecipe};
+use crate::catalogues_view::{CatalogueView, CataloguesView};
 use crate::clock::{self, time_zones};
 use crate::controllers_view::{ControllersView, controller_page_row};
 use crate::covers;
@@ -108,6 +110,7 @@ pub struct Services {
     pub storage: Sender<storage::Command>,
     pub transfers: Sender<transfers::Command>,
     pub recipes: Sender<recipes::Command>,
+    pub catalogues: Sender<catalogues::Command>,
     pub updates: Sender<updates::Command>,
     /// The name of the disk to install the system on.
     pub installer: Sender<String>,
@@ -685,6 +688,14 @@ impl ShellController {
                 Self::settings_open_changed,
             ),
             (before.add != after.add, Self::add_changed),
+            (
+                before.catalogues != after.catalogues,
+                Self::catalogues_changed,
+            ),
+            (
+                before.catalogues.offers != after.catalogues.offers,
+                Self::catalogue_offers_changed,
+            ),
             (before.import != after.import, Self::import_changed),
             (
                 before.settings_place != after.settings_place,
@@ -797,7 +808,7 @@ impl ShellController {
                 };
                 Command::Start {
                     profile,
-                    game: title.clone(),
+                    game: Box::new(title.clone()),
                     program: self.shell.program_settings(),
                 }
             }
@@ -906,6 +917,12 @@ impl ShellController {
             Effect::ForgetDrive(drive) => {
                 return self.ask_importer(importer::Command::Forget(drive));
             }
+            Effect::ReadBathynomosApps(scan) => {
+                return self.ask_importer(importer::Command::ReadBathynomosApps(scan));
+            }
+            Effect::LookForBathynomosApps(scan) => {
+                return self.ask_importer(importer::Command::LookForBathynomosApps(scan));
+            }
             Effect::StartImport => {
                 if let Some(copying) = self.shell.import().copying() {
                     self.ask_importer(importer::Command::Import {
@@ -925,6 +942,12 @@ impl ShellController {
             Effect::Recipe(command) => {
                 if self.services.recipes.try_send(command).is_err() {
                     error!("nothing reads the recipes any more");
+                }
+                return;
+            }
+            Effect::Catalogue(command) => {
+                if self.services.catalogues.try_send(command).is_err() {
+                    error!("nothing reads the catalogues any more");
                 }
                 return;
             }
@@ -1748,6 +1771,15 @@ impl ShellController {
             title.insert(QString::from("favourite"), QVariant::from(&shown.favourite));
             title.insert(QString::from("runs"), QVariant::from(&shown.runs));
             title.insert(QString::from("slow"), QVariant::from(&shown.slow));
+            if let Some(origin) = &shown.origin {
+                let catalogue = QString::from(&origin.catalogue);
+                title.insert(QString::from("program"), QVariant::from(&true));
+                title.insert(
+                    QString::from("bathynomoss"),
+                    QVariant::from(&origin.bathynomoss),
+                );
+                title.insert(QString::from("catalogue"), QVariant::from(&catalogue));
+            }
         }
         title
     }
@@ -2241,6 +2273,40 @@ impl ShellController {
         self.view.add.options.focus
     }
 
+    pub(crate) fn catalogues_open(&self) -> bool {
+        self.view.catalogues.is_open
+    }
+
+    pub(crate) fn catalogues(&self) -> QList<QVariant> {
+        let all = self.view.catalogues.all.iter().map(CatalogueView::to_qt);
+        all.map(|catalogue| QVariant::from(&catalogue)).collect()
+    }
+
+    pub(crate) fn catalogues_focus(&self) -> i32 {
+        self.view.catalogues.focus
+    }
+
+    pub(crate) fn catalogue_open(&self) -> bool {
+        self.view.catalogues.page_is_open
+    }
+
+    pub(crate) fn catalogue(&self) -> QMap<QMapPair_QString_QVariant> {
+        let page = self.view.catalogues.page.as_ref();
+        page.map(CatalogueView::to_qt).unwrap_or_default()
+    }
+
+    pub(crate) fn catalogue_offers(&self) -> QList<QVariant> {
+        self.view.catalogues.offers_to_qt()
+    }
+
+    pub(crate) fn catalogue_focus(&self) -> i32 {
+        self.view.catalogues.page_focus
+    }
+
+    pub(crate) fn added_catalogue(&self) -> QMap<QMapPair_QString_QVariant> {
+        self.view.catalogues.added.to_qt()
+    }
+
     pub(crate) fn import_open(&self) -> bool {
         self.view.import.open
     }
@@ -2422,6 +2488,15 @@ impl ShellController {
     pub(crate) fn import_programs(&self) -> QList<i32> {
         let programs = self.view.import.programs.iter();
         programs.map(|standing| standing.repr).collect()
+    }
+
+    pub(crate) fn import_catalogues(&self) -> QList<QVariant> {
+        maps(self.view.import.sources.iter().map(|(address, is_added)| {
+            [
+                ("address", QVariant::from(&QString::from(address))),
+                ("added", QVariant::from(is_added)),
+            ]
+        }))
     }
 
     pub(crate) fn program_title(&self, found: i32) -> QString {
@@ -2856,6 +2931,7 @@ struct View {
     network_sets_clock: bool,
     makes_room: bool,
     add: AddView,
+    catalogues: CataloguesView,
     import: ImportView,
     profiles: ProfilesView,
     update: UpdateView,
@@ -3121,7 +3197,7 @@ fn transfer_speeds(shell: &Shell) -> Vec<f64> {
 
 impl AddView {
     fn of(shell: &Shell) -> Self {
-        let rows = AddRow::ALL;
+        let rows = shell.add_rows();
         let focus = shell.add_focus();
         let list = shell.transfers_open();
         let listed = if list { shell.listed() } else { Vec::new() };
@@ -3479,6 +3555,9 @@ fn transfer_state(entry: &Entry) -> ffi::TransferState {
             TransferFailure::NotEnoughSpace => ffi::TransferState::TransferTooLarge,
             TransferFailure::NeedsNewerBathynomos => ffi::TransferState::TransferTooRecent,
             TransferFailure::UnreadableDrive => ffi::TransferState::TransferDriveUnreadable,
+            TransferFailure::NotDownloaded => ffi::TransferState::TransferNotDownloaded,
+            TransferFailure::Outdated => ffi::TransferState::TransferOutdated,
+            TransferFailure::Withdrawn => ffi::TransferState::TransferWithdrawn,
             TransferFailure::CannotPrepare => ffi::TransferState::TransferNotPrepared,
         },
         (None, Phase::Waiting) => ffi::TransferState::TransferWaiting,
@@ -3520,8 +3599,8 @@ struct ImportView {
     beyond: Vec<SystemId>,
     /// Whether each game found is chosen.
     included: Vec<bool>,
-    /// The focused drive or game found, or recipe after the games; -1 for the
-    /// button.
+    /// The focused drive or game found, or recipe after the games, or catalogue
+    /// after those; -1 for the button.
     focus: i32,
     selected: i32,
     selected_bytes: f64,
@@ -3550,6 +3629,8 @@ struct ImportView {
     lost_drive: bool,
     /// What the console has of the program of each recipe found.
     programs: Vec<ffi::ProgramStanding>,
+    /// The addresses of the catalogues found, and whether the console has each.
+    sources: Vec<(String, bool)>,
     /// That of the titles of those programs.
     language: Language,
     /// The page of the recipe that is open, or was last.
@@ -3566,7 +3647,13 @@ impl ImportView {
         let programs = found.as_ref().map_or_else(Vec::new, |found| {
             let recipes = found.contents.recipes.iter();
             recipes
-                .map(|found| program_standing(shell, &found.recipe))
+                .map(|found| program_standing(shell, found))
+                .collect()
+        });
+        let sources = found.as_ref().map_or_else(Vec::new, |found| {
+            let sources = found.contents.catalogues.iter();
+            sources
+                .map(|address| (address.to_string(), shell.has_catalogue(address)))
                 .collect()
         });
         let (selected, selected_bytes) = import.selection();
@@ -3590,7 +3677,8 @@ impl ImportView {
                 import
                     .focused_drive()
                     .or(import.focused_game())
-                    .or(import.focused_recipe().map(|recipe| games + recipe)),
+                    .or(import.focused_recipe().map(|recipe| games + recipe))
+                    .or((import.focused_source()).map(|source| games + programs.len() + source)),
             ),
             selected: index(selected),
             selected_bytes: bytes(selected_bytes),
@@ -3619,6 +3707,7 @@ impl ImportView {
             storage_focused: import.storage_focused(),
             lost_drive: outcome.is_some_and(Outcome::lost_its_place),
             programs,
+            sources,
             language: shell.language(),
             recipe: RecipeView::of(shell),
         }
@@ -3645,6 +3734,9 @@ impl ImportView {
 struct RecipeView {
     title: String,
     app: bool,
+    bathynomoss: bool,
+    /// The name of the one that offers it; empty for another origin.
+    catalogue: String,
     version: String,
     /// Empty for several.
     licence: String,
@@ -3705,6 +3797,8 @@ impl RecipeView {
         Some(Self {
             title: recipe.title.in_language(language).to_owned(),
             app: recipe.kind == Kind::App,
+            bathynomoss: page.is_bathynomos(),
+            catalogue: shell.recipe_catalogue().unwrap_or_default(),
             version: recipe.version.clone(),
             licence: if licence.is_several() {
                 String::new()
@@ -3760,6 +3854,8 @@ impl RecipeView {
         map([
             ("title", text(&self.title)),
             ("app", QVariant::from(&self.app)),
+            ("bathynomoss", QVariant::from(&self.bathynomoss)),
+            ("catalogue", text(&self.catalogue)),
             ("version", text(&self.version)),
             ("licence", text(&self.licence)),
             ("build", QVariant::from(&self.build.repr)),
@@ -3961,10 +4057,33 @@ struct TitleView {
     favourite: bool,
     /// The console did not keep up with it the last times it was played.
     slow: bool,
+    /// Where its program came from; none for a game that no recipe installed.
+    origin: Option<ProgramOriginView>,
+}
+
+/// Where the recipe of a program came from, in the words of the player.
+#[derive(Clone, PartialEq)]
+struct ProgramOriginView {
+    /// Whether it is one of BathynomOS's own apps.
+    bathynomoss: bool,
+    /// The name of the catalogue; empty for another origin.
+    catalogue: String,
+}
+
+impl ProgramOriginView {
+    fn of(shell: &Shell, origin: &RecipeOrigin) -> Self {
+        Self {
+            bathynomoss: *origin == RecipeOrigin::BathynomosApps,
+            catalogue: match origin {
+                RecipeOrigin::Catalogue(address) => shell.catalogue_name(address),
+                RecipeOrigin::BathynomosApps | RecipeOrigin::Drive => String::new(),
+            },
+        }
+    }
 }
 
 impl TitleView {
-    fn of(game: &Game, play: Play, runs: bool) -> Self {
+    fn of(shell: &Shell, game: &Game, play: Play, runs: bool) -> Self {
         Self {
             runs,
             system: system(game.system),
@@ -3974,6 +4093,8 @@ impl TitleView {
             last_played: play.last_played.map(unix_ms),
             favourite: play.favourite,
             slow: game.slow,
+            origin: (game.program.as_ref())
+                .map(|program| ProgramOriginView::of(shell, &program.origin)),
         }
     }
 }
@@ -4107,7 +4228,9 @@ impl NoticeView {
             _ => false,
         };
         let (count, others) = match notice.kind {
-            NoticeKind::GamesToImport(games) | NoticeKind::ProgramsToInstall(games) => (games, 0),
+            NoticeKind::GamesToImport(count)
+            | NoticeKind::ProgramsToInstall(count)
+            | NoticeKind::CataloguesToAdd(count) => (count, 0),
             NoticeKind::RemovedDuringImport { imported, games } => (imported, games),
             NoticeKind::ImportFinished {
                 imported,
@@ -4131,9 +4254,10 @@ impl NoticeView {
                 Subject::Sound => -9,
                 Subject::GamesDrives => -10,
                 Subject::Storage => -11,
-                Subject::Drive(DriveId(drive)) => numbered_subject(drive, -12),
-                Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -13),
-                Subject::Transfer(id) => numbered_subject(id.number(), -14),
+                Subject::Catalogue => -12,
+                Subject::Drive(DriveId(drive)) => numbered_subject(drive, -13),
+                Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -14),
+                Subject::Transfer(id) => numbered_subject(id.number(), -15),
                 // From the other end of the range than the drives and the transfers.
                 Subject::Controller(number) => i32::MIN.saturating_add_unsigned(number),
             },
@@ -4283,6 +4407,7 @@ impl View {
             option_title: options.map(|options| options.game).and_then(|game| {
                 let library = shell.library();
                 Some(TitleView::of(
+                    shell,
                     library.get(game)?,
                     library.play(game),
                     shell.runs(game),
@@ -4382,6 +4507,7 @@ impl View {
             network_sets_clock: shell.network_sets_clock(),
             makes_room: shell.makes_room(),
             add: AddView::of(shell),
+            catalogues: CataloguesView::of(shell),
             import: ImportView::of(shell),
             profiles: ProfilesView::of(shell, home_dialog),
             update: UpdateView::of(shell),
@@ -4462,6 +4588,7 @@ impl View {
         self.first_boot = self.first_boot.after(&before.first_boot);
         self.network = self.network.after(&before.network);
         self.add = self.add.after(&before.add);
+        self.catalogues = self.catalogues.after(&before.catalogues);
         self.import = self.import.after(&before.import);
         self.storage = self.storage.after(&before.storage);
         self.drives = self.drives.after(&before.drives);
@@ -4575,6 +4702,11 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::StopImport) => ffi::Dialog::StopImportDialog,
         Some(Confirm::ReplaceProgram) => ffi::Dialog::ReplaceProgramDialog,
         Some(Confirm::RemoveTransfer) => ffi::Dialog::RemoveTransferDialog,
+        Some(Confirm::AskingCatalogue) => ffi::Dialog::AskingCatalogueDialog,
+        Some(Confirm::AddCatalogue) => ffi::Dialog::AddCatalogueDialog,
+        Some(Confirm::NoCatalogue) => ffi::Dialog::NoCatalogueDialog,
+        Some(Confirm::CatalogueRefused) => ffi::Dialog::CatalogueRefusedDialog,
+        Some(Confirm::RemoveCatalogue) => ffi::Dialog::RemoveCatalogueDialog,
         Some(Confirm::SwitchProfile { .. }) => ffi::Dialog::SwitchProfileDialog,
         Some(Confirm::RemoveProfile) => ffi::Dialog::RemoveProfileDialog,
         Some(Confirm::Erase) => ffi::Dialog::EraseDialog,
@@ -4681,6 +4813,8 @@ fn add_row(row: AddRow) -> ffi::AddRow {
     match row {
         AddRow::Transfers => ffi::AddRow::TransfersRow,
         AddRow::UsbDrive => ffi::AddRow::UsbDriveRow,
+        AddRow::BathynomosApps => ffi::AddRow::BathynomosAppsRow,
+        AddRow::Catalogues => ffi::AddRow::CataloguesRow,
     }
 }
 
@@ -4854,6 +4988,7 @@ fn text_subject(subject: TextSubject) -> ffi::TextSubject {
         TextSubject::NetworkPassword => ffi::TextSubject::NetworkPasswordText,
         TextSubject::WrongPassword => ffi::TextSubject::WrongPasswordText,
         TextSubject::NetworkName => ffi::TextSubject::NetworkNameText,
+        TextSubject::CatalogueAddress => ffi::TextSubject::CatalogueAddressText,
     }
 }
 
@@ -5104,6 +5239,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::GamesToImport(_) => ffi::NoticeKind::GamesToImport,
         NoticeKind::ProgramFound(_) => ffi::NoticeKind::ProgramFound,
         NoticeKind::ProgramsToInstall(_) => ffi::NoticeKind::ProgramsToInstall,
+        NoticeKind::CataloguesToAdd(_) => ffi::NoticeKind::CataloguesToAdd,
         NoticeKind::NoGamesFound => ffi::NoticeKind::NoGamesFound,
         NoticeKind::DriveUnreadable => ffi::NoticeKind::DriveUnreadable,
         NoticeKind::DriveRemoved => ffi::NoticeKind::DriveRemoved,
@@ -5116,6 +5252,11 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::NothingSelected => ffi::NoticeKind::NothingSelected,
         NoticeKind::GameBeyondConsole => ffi::NoticeKind::GameBeyondConsole,
         NoticeKind::CannotInstall(refusal) => recipe_refusal(refusal),
+        NoticeKind::NoRecipe(NoRecipe::Unanswered) => ffi::NoticeKind::CatalogueUnanswered,
+        NoticeKind::NoRecipe(NoRecipe::NotGiven) => ffi::NoticeKind::RecipeNotGiven,
+        NoticeKind::NoRecipe(NoRecipe::NeedsNewerBathynomos) => ffi::NoticeKind::RecipeTooRecent,
+        NoticeKind::NoRecipe(NoRecipe::NotDownloaded) => ffi::NoticeKind::RecipeNotDownloaded,
+        NoticeKind::CatalogueNotAdded => ffi::NoticeKind::CatalogueNotAdded,
         NoticeKind::NothingToSupply => ffi::NoticeKind::NothingToSupply,
         NoticeKind::BeingInstalled => ffi::NoticeKind::BeingInstalled,
         NoticeKind::BeingMoved => ffi::NoticeKind::BeingMoved,
@@ -5169,6 +5310,7 @@ fn import_step(step: ImportStep) -> ffi::ImportStep {
         ImportStep::NothingFound => ffi::ImportStep::ImportNothingFound,
         ImportStep::SeveralDrives => ffi::ImportStep::ImportSeveralDrives,
         ImportStep::Choose => ffi::ImportStep::ImportChoose,
+        ImportStep::BathynomosApps => ffi::ImportStep::ImportBathynomosApps,
         ImportStep::Copy => ffi::ImportStep::ImportCopy,
         ImportStep::Done => ffi::ImportStep::ImportDone,
         ImportStep::DriveRemoved => ffi::ImportStep::ImportDriveRemoved,
@@ -5179,13 +5321,18 @@ fn import_step(step: ImportStep) -> ffi::ImportStep {
     }
 }
 
-fn program_standing(shell: &Shell, recipe: &Recipe) -> ffi::ProgramStanding {
+fn program_standing(shell: &Shell, found: &FoundRecipe) -> ffi::ProgramStanding {
+    let recipe = &found.recipe;
     if shell.is_to_be_installed(&GameId::of_recipe(&recipe.id)) {
         ffi::ProgramStanding::ProgramUnderWay
     } else if shell.has_program(recipe) {
         ffi::ProgramStanding::ProgramOnConsole
     } else {
-        ffi::ProgramStanding::NewProgram
+        match found.offer {
+            Offer::Current => ffi::ProgramStanding::NewProgram,
+            Offer::Outdated => ffi::ProgramStanding::ProgramOutdated,
+            Offer::Withdrawn => ffi::ProgramStanding::ProgramWithdrawn,
+        }
     }
 }
 
@@ -5209,6 +5356,8 @@ fn recipe_refusal(refusal: &RecipeRefusal) -> ffi::NoticeKind {
         RecipeRefusal::OtherKind => ffi::NoticeKind::RecipeOtherKind,
         RecipeRefusal::Open => ffi::NoticeKind::RecipeOpen,
         RecipeRefusal::NoRoom => ffi::NoticeKind::RecipeNoRoom,
+        RecipeRefusal::Outdated => ffi::NoticeKind::RecipeOutdated,
+        RecipeRefusal::Withdrawn => ffi::NoticeKind::RecipeWithdrawn,
     }
 }
 
@@ -5400,7 +5549,7 @@ mod tests {
     #[test]
     fn the_game_being_copied_is_one_of_those_found() -> Result<(), Box<dyn std::error::Error>> {
         const SETTLED_MS: u64 = 1_000;
-        let (drive, scan) = (DriveId(1), ScanId(1));
+        let (drive, scan) = (DriveId(1), ScanId(2));
         let mut shell = opened(library(3)?, Settings::default());
         shell.handle(0, Input::Recovered(None));
         press(&mut shell, Action::Down);

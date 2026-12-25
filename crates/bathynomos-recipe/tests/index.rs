@@ -103,7 +103,11 @@ fn a_recipe_of_an_unknown_type_is_left_out() -> TestResult {
     ] {
         let unknown = changed(index, &format!("\"{kind}\""), "\"store\"");
         let refused = Index::parse(&unknown.replacen(from, to, 1));
-        assert!(matches!(refused, Err(RecipeError::Invalid(_))), "{to:?}");
+        let refused = matches!(
+            refused,
+            Err(RecipeError::Invalid(_) | RecipeError::NotBathynomos(_))
+        );
+        assert!(refused, "{to:?}");
     }
     Ok(())
 }
@@ -113,13 +117,17 @@ fn only_bathynomos_list_bears_its_name() {
     for (index, from, to) in [
         (OWN, "number = 7\n", ""),
         (OWN, "\"bathynomos-films\"", "\"example-films\""),
-        (OWN, "type = \"app\"", "type = \"game\""),
         (CATALOGUE, "\"example-quest\"", "\"bathynomos-quest\""),
         (CATALOGUE, "Example recipes", "The BATHYNOMOS recipes"),
     ] {
         let refused = Index::parse(&changed(index, from, to));
-        assert!(matches!(refused, Err(RecipeError::Invalid(_))), "{to:?}");
+        assert!(
+            matches!(refused, Err(RecipeError::NotBathynomos(_))),
+            "{to:?}"
+        );
     }
+    let game = changed(OWN, "type = \"app\"", "type = \"game\"");
+    assert!(matches!(Index::parse(&game), Err(RecipeError::Invalid(_))));
 }
 
 #[test]

@@ -22,7 +22,7 @@ WindowContent {
         if (shell.installerOpen)
             return `installer, step ${shell.installerStep}`;
         if (shell.addOpen)
-            return shell.transfersOpen ? "downloads" : "add";
+            return shell.catalogueOpen ? "catalogue" : shell.cataloguesOpen ? "catalogues" : shell.transfersOpen ? "downloads" : "add";
         if (shell.importOpen)
             return `import, step ${shell.importStep}`;
         if (shell.profilesOpen)
@@ -240,9 +240,9 @@ WindowContent {
                 anchors.fill: parent
                 shell: root.shell
                 metrics: metrics
-                active: root.takesFocus && root.shell.addOpen && !root.shell.transfersOpen
+                active: root.takesFocus && visible
                 showsFocus: root.showsFocus
-                visible: root.shell.addOpen && !root.shell.transfersOpen
+                visible: root.shell.addOpen && !root.shell.transfersOpen && !root.shell.cataloguesOpen
             }
 
             DownloadsView {
@@ -251,9 +251,20 @@ WindowContent {
                 anchors.fill: parent
                 shell: root.shell
                 metrics: metrics
-                active: root.takesFocus && root.shell.addOpen && root.shell.transfersOpen
+                active: root.takesFocus && visible
                 showsFocus: root.showsFocus
                 visible: root.shell.addOpen && root.shell.transfersOpen
+            }
+
+            CataloguesView {
+                id: catalogues
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.takesFocus && visible
+                showsFocus: root.showsFocus
+                visible: root.shell.addOpen && root.shell.cataloguesOpen
             }
 
             ImportView {
@@ -424,7 +435,7 @@ WindowContent {
                     if (root.settingsOpen)
                         return settings.hints;
                     if (root.shell.addOpen)
-                        return root.shell.transfersOpen ? downloads.hints : addView.hints;
+                        return root.shell.cataloguesOpen ? catalogues.hints : root.shell.transfersOpen ? downloads.hints : addView.hints;
                     if (root.shell.importOpen)
                         return importView.hints;
                     if (root.shell.profilesOpen)
@@ -604,6 +615,36 @@ WindowContent {
     }
 
     RemoveTransferDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    AskingCatalogueDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    AddCatalogueDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    NoCatalogueDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    CatalogueRefusedDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    RemoveCatalogueDialog {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0

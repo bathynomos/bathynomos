@@ -7,7 +7,7 @@ use serde::Deserialize;
 use crate::parse::{
     RecipeError, Result, digest, id, invalid, line, need, numbered, path, table, text, unique,
 };
-use crate::{Kind, Text, is_id_of_bathynomos, is_named_bathynomos};
+use crate::{Kind, Recipe, Text, is_id_of_bathynomos, is_named_bathynomos};
 
 /// The name of an index in the directory it describes.
 pub const INDEX: &str = "index.toml";
@@ -19,7 +19,7 @@ const FORMAT: i64 = 1;
 pub const INDEX_LIMIT: u64 = 1024 * 1024;
 
 /// Recipes that one place publishes, as its `index.toml` describes them.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Hash)]
 pub struct Index {
     /// Of who publishes it, as the player reads it.
     pub name: String,
@@ -29,7 +29,7 @@ pub struct Index {
 }
 
 /// A recipe in an [`Index`].
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug, Hash)]
 pub struct Listed {
     pub id: String,
     pub title: Text,
@@ -40,6 +40,13 @@ pub struct Listed {
     /// Of its file, in bytes.
     pub size: u64,
     pub sha256: [u8; 32],
+}
+
+impl Listed {
+    /// Whether `recipe` is what the index says of its file.
+    pub fn describes(&self, recipe: &Recipe) -> bool {
+        (&self.id, self.kind, self.revision) == (&recipe.id, recipe.kind, recipe.revision)
+    }
 }
 
 #[derive(Deserialize)]
@@ -115,20 +122,20 @@ impl Index {
 impl RawIndex {
     fn check_owner(&self) -> Result<()> {
         let is_bathynomos = self.number.is_some();
-        need(is_bathynomos || !is_named_bathynomos(&self.name), || {
-            format!(
+        if !is_bathynomos && is_named_bathynomos(&self.name) {
+            return Err(RecipeError::NotBathynomos(format!(
                 "only BathynomOS's own list may bear its name: {:?}",
                 self.name
-            )
-        })?;
+            )));
+        }
         for recipe in &self.recipe {
-            need(is_id_of_bathynomos(&recipe.id) == is_bathynomos, || {
-                format!(
+            if is_id_of_bathynomos(&recipe.id) != is_bathynomos {
+                return Err(RecipeError::NotBathynomos(format!(
                     "ids that start with bathynomos- are those of the numbered list, and of no \
                      other: {:?}",
                     recipe.id
-                )
-            })?;
+                )));
+            }
             let is_game = matches!(recipe.kind, RawListedKind::Game);
             need(!is_bathynomos || !is_game, || {
                 format!("the numbered list is for apps: {:?}", recipe.id)

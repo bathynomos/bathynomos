@@ -22,6 +22,7 @@
 mod add;
 mod airplane;
 mod battery;
+mod catalogues;
 mod clock;
 #[cfg(test)]
 mod conformance;
@@ -94,6 +95,7 @@ use crate::updates::{self, Update};
 use add::Add;
 use airplane::Radios;
 use battery::{BatteryStatus, Change};
+use catalogues::Catalogues;
 use devices::Pairing;
 use displays::{DisplayEffect, Displays};
 use games_drives::Drives;
@@ -117,6 +119,7 @@ use transfers::{Event, Order, Run, RunId, Transfers};
 
 pub use add::{AddRow, Group, Listed, TransferAction};
 pub use battery::{Battery, Charge, ChargeLimit, CriticalButton, CriticalDialog, Warning};
+pub use catalogues::{Adding, CatalogueRow, NotAdded, ShelfRow, name_of, offered};
 pub use clock::{ClockRow, Edited, Editor, Field, ZoneLists};
 pub use controller_test::{ControllerTest, TestAxis, TestButton, TestEvent};
 pub use controllers::{Connection, Controller, ControllerBattery, ControllerEvent, Controllers};
@@ -515,6 +518,8 @@ pub enum Input {
     /// Whether the program that starts, or that a new shell finds, is an app that
     /// opens the keyboard itself.
     AsksForKeyboard(bool),
+    /// Whether the program that starts, or goes on, uses the network.
+    UsesNetwork(bool),
     /// The disks that the installer may erase.
     Disks(Vec<Disk>),
     /// How the installation goes.
@@ -529,6 +534,8 @@ pub enum Input {
     NotMoved(GameId, NotMoved),
     /// What becomes of the recipe whose page is open, or of its files.
     Recipe(recipes::Report),
+    /// What becomes of the catalogues.
+    Catalogue(crate::catalogues::Report),
     /// What a run of a transfer tells of it.
     Transfer(TransferId, RunId, Event),
     /// The origin of a transfer is there again, or the drive that it needs.
@@ -687,6 +694,12 @@ pub enum Effect {
     },
     /// The USB drive is gone: nothing reads it any more.
     ForgetDrive(DriveId),
+    /// Reads the list of BathynomOS's own apps, if the console has one. Answered by
+    /// [`Report::BathynomosApps`](crate::importer::Report::BathynomosApps).
+    ReadBathynomosApps(ScanId),
+    /// Looks online for a newer one and for the recipes it lacks. Answered like the read, if it
+    /// found any.
+    LookForBathynomosApps(ScanId),
     /// Copies the games of [`Import::copying`]. `Report::Finished` answers
     /// it.
     StartImport,
@@ -697,6 +710,8 @@ pub enum Effect {
     Transfer(Order),
     /// Answered by [`Input::Recipe`] or [`Input::TransferAdded`].
     Recipe(recipes::Command),
+    /// Answered by [`Input::Catalogue`].
+    Catalogue(crate::catalogues::Command),
     /// Deletes a game from the console, but for its saves and its history.
     /// `Report::Removed` answers it.
     RemoveGame(GameId),
@@ -826,6 +841,17 @@ pub enum Confirm {
     ReplaceProgram,
     /// Take the focused transfer off the list; over the list.
     RemoveTransfer,
+    /// Give up looking for a catalogue; over the list of the catalogues, as the
+    /// next three.
+    AskingCatalogue,
+    /// Add the catalogue found.
+    AddCatalogue,
+    /// Type again the address of a catalogue that was not found.
+    NoCatalogue,
+    /// Read that a catalogue passes itself off as BathynomOS's.
+    CatalogueRefused,
+    /// Remove the catalogue whose page shows; over it.
+    RemoveCatalogue,
     /// Close the open game for `to` to become the current profile; over
     /// Profiles.
     SwitchProfile { to: ProfileId },
@@ -865,18 +891,29 @@ impl Confirm {
             | Self::StopImport
             | Self::ReplaceProgram
             | Self::RemoveTransfer
+            | Self::AddCatalogue
+            | Self::RemoveCatalogue
             | Self::Erase
             | Self::Install
             | Self::ForgetNetwork
             | Self::ForgetDevice
             | Self::CompareCode => &[DialogButton::Cancel, DialogButton::Confirm],
-            Self::Joining | Self::TypeCode => &[DialogButton::Cancel],
-            Self::JoinFailed => &[DialogButton::Confirm, DialogButton::Cancel],
+            Self::Joining | Self::TypeCode | Self::AskingCatalogue | Self::CatalogueRefused => {
+                &[DialogButton::Cancel]
+            }
+            Self::JoinFailed | Self::NoCatalogue => &[DialogButton::Confirm, DialogButton::Cancel],
         }
     }
 
     fn is_about_network(self) -> bool {
         matches!(self, Self::ForgetNetwork | Self::Joining | Self::JoinFailed)
+    }
+
+    fn adds_catalogue(self) -> bool {
+        matches!(
+            self,
+            Self::AskingCatalogue | Self::AddCatalogue | Self::NoCatalogue | Self::CatalogueRefused
+        )
     }
 
     fn is_about_code(self) -> bool {
@@ -987,6 +1024,7 @@ pub enum TextSubject {
     WrongPassword,
     /// The name of a network that does not show it.
     NetworkName,
+    CatalogueAddress,
 }
 
 impl TextSubject {
@@ -1012,6 +1050,7 @@ enum Asker {
     GamePage,
     Settings,
     Profiles,
+    Catalogues,
     FirstBoot,
 }
 
@@ -1363,6 +1402,8 @@ enum Accepts {
     FirstBoot(Option<GamesButton>),
     Installer(installer::Element),
     AddRow(AddRow),
+    Shelf(ShelfRow),
+    Catalogue(CatalogueRow),
     /// Shows the import, or what can be done with the focused transfer.
     Listed(Listed),
     TransferAction(TransferId, TransferAction),
@@ -1472,11 +1513,14 @@ pub struct Shell {
     transfers: Transfers,
     /// What programs said of the files of the player that they refused.
     refused_files: HashMap<TransferId, String>,
+    /// Whether the program of the session uses the network.
+    session_uses_network: bool,
     transfer_runs: HashMap<TransferId, Run>,
     next_run: RunId,
     import: Import,
     storage: Storage,
     drives: Drives,
+    catalogues: Catalogues,
     profiles: Profiles,
     /// "Who's playing?", under the switch dialog or quick access or not.
     who_plays: Option<WhoPlays>,
@@ -1617,11 +1661,13 @@ impl Shell {
             add: None,
             transfers: Transfers::default(),
             refused_files: HashMap::new(),
+            session_uses_network: false,
             transfer_runs: HashMap::new(),
             next_run: RunId::FIRST,
             import: Import::default(),
             storage: Storage::default(),
             drives: Drives::default(),
+            catalogues: Catalogues::default(),
             profiles: Profiles::default(),
             who_plays: None,
             update: SystemUpdate::default(),
@@ -1763,6 +1809,7 @@ impl Shell {
                 Screen::Home { dialog: None, .. }
                     | Screen::Settings { dialog: None }
                     | Screen::Profiles { dialog: None }
+                    | Screen::Add { dialog: None }
                     | Screen::FirstBoot
             )
     }
@@ -1805,6 +1852,11 @@ impl Shell {
                 over: MenuOver::Profiles { .. },
                 ..
             } => Some(Asker::Profiles),
+            Screen::Add { .. }
+            | Screen::QuickAccess {
+                over: MenuOver::Add { .. },
+                ..
+            } => self.catalogues_open().then_some(Asker::Catalogues),
             Screen::FirstBoot
             | Screen::QuickAccess {
                 over: MenuOver::FirstBoot,
@@ -1814,7 +1866,6 @@ impl Shell {
             | Screen::Installer { .. }
             | Screen::Launching { .. }
             | Screen::Playing
-            | Screen::Add { .. }
             | Screen::Import { .. }
             | Screen::QuickAccess { .. }
             | Screen::ShuttingDown => None,
@@ -2723,6 +2774,7 @@ impl Shell {
                 .and_then(|asked| asked.entry.next_deadline_ms()),
             self.program_keyboard()
                 .and_then(TextEntry::next_deadline_ms),
+            self.transfers.next_deadline_ms(),
             self.networks
                 .next_deadline_ms(self.now_ms)
                 .filter(|_| self.sleep != Sleep::Asleep),
@@ -2773,6 +2825,7 @@ impl Shell {
                     | Input::TransferAdded(_)
                     | Input::NotMoved(..)
                     | Input::Recipe(_)
+                    | Input::Catalogue(_)
                     | Input::TransferOriginBack(_)
                     | Input::Bluetooth(_)
                     | Input::Network(_)
@@ -2801,6 +2854,8 @@ impl Shell {
             effects.extend(self.set_drive_taken(copies));
         }
         effects.extend(self.follow_open_programs());
+        effects.extend(self.follow_network());
+        effects.extend(self.follow_catalogues());
         self.settle_critical_dialog();
         if let Some(rows) = power_rows {
             self.settle_power_menu(&rows);
@@ -2849,6 +2904,7 @@ impl Shell {
             effects.extend(self.answer_text(None));
         }
         effects.extend(self.follow_networks());
+        effects.extend(self.end_adding_without_dialog());
         effects.extend(self.follow_update_online());
         effects.extend(self.follow_storage(storage_was_shown));
         effects.extend(self.follow_test());
@@ -2901,9 +2957,14 @@ impl Shell {
             self.swallow_accept();
         }
         if !self.import_open() && !self.makes_room() {
-            self.import.close();
+            // The page of a drive stays under the catalogues that it opened.
+            if !self.catalogues_open() {
+                self.import.close();
+            }
             if !self.add_open() {
                 self.add = None;
+                self.import.close();
+                self.close_catalogues();
             }
         }
         let menu_wanted = matches!(self.screen, Screen::QuickAccess { .. })
@@ -3215,7 +3276,7 @@ impl Shell {
 
     /// The same, for an app used by touch.
     fn touch_app_in_front(&self) -> bool {
-        self.front_game().is_some_and(|game| game.touch)
+        self.front_game().is_some_and(|game| game.is_touch_app())
     }
 
     fn front_game(&self) -> Option<&Game> {
@@ -3282,7 +3343,11 @@ impl Shell {
             } => {
                 self.library = library;
                 self.profiles.load(profiles, current);
-                vec![Effect::LoadScreens]
+                vec![
+                    Effect::LoadScreens,
+                    self.read_bathynomos_apps(),
+                    Effect::Catalogue(crate::catalogues::Command::Read),
+                ]
             }
             Input::Beyond(systems) => {
                 self.library.set_beyond(systems);
@@ -3438,6 +3503,10 @@ impl Shell {
                 self.program_field(enabled);
                 Vec::new()
             }
+            Input::UsesNetwork(uses) => {
+                self.session_uses_network = uses;
+                Vec::new()
+            }
             Input::AsksForKeyboard(on_request) => {
                 self.program_asks_for_keyboard(on_request);
                 Vec::new()
@@ -3578,6 +3647,7 @@ impl Shell {
             Input::GamesDrives(drives) => self.games_drives_changed(drives),
             Input::Storage(report) => self.storage_reported(report),
             Input::Recipe(report) => self.recipe_reported(report),
+            Input::Catalogue(report) => self.catalogue_reported(report),
             Input::Transfers(kept) => self.keep_transfers(kept),
             Input::TransferAdded(transfer) => self.add_transfer(transfer),
             Input::NotMoved(game, why) => {
@@ -4913,6 +4983,8 @@ impl Shell {
         }
         effects.extend(self.type_text(text_entry::Input::Tick));
         effects.extend(self.type_in_program(text_entry::Input::Tick));
+        let now_ms = self.now_ms;
+        effects.extend(self.change_transfers(|transfers| transfers.tick(now_ms)));
         if self.sleep != Sleep::Asleep && self.idle.tick(self.now_ms, self.idle_delays()) {
             effects.push(Effect::Request(PowerRequest::Sleep));
         }
@@ -6479,13 +6551,22 @@ impl Shell {
             (Confirm::StopImport, _) => self.stop_import(),
             (Confirm::ReplaceProgram, _) => self.replace_program(),
             (Confirm::RemoveTransfer, _) => self.remove_transfer(),
+            (Confirm::AddCatalogue, _) => self.add_catalogue(),
+            (Confirm::NoCatalogue, _) => self.retry_catalogue(),
+            (Confirm::RemoveCatalogue, _) => self.remove_catalogue(),
             (Confirm::Install, _) => self.install(),
             (Confirm::SwitchProfile { to }, _) => self.close_and_switch(to),
             (Confirm::RemoveProfile, _) => self.remove_profile(),
             (Confirm::ForgetNetwork, _) => self.forget_network(),
             (Confirm::JoinFailed, _) => self.retry_join(),
-            // It has no such button.
-            (Confirm::Joining | Confirm::TypeCode, _) => Vec::new(),
+            // They have no such button.
+            (
+                Confirm::Joining
+                | Confirm::TypeCode
+                | Confirm::AskingCatalogue
+                | Confirm::CatalogueRefused,
+                _,
+            ) => Vec::new(),
             (Confirm::ForgetDevice, _) => self.forget_device(),
             (Confirm::CompareCode, _) => self.confirm_code(),
             (Confirm::Erase, _) if self.writing() => self.ask_to_wait(),

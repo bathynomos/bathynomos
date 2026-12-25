@@ -552,7 +552,7 @@ fn a_game_moves_whole_to_a_drive_and_back() -> TestResult {
         told.push((copied, total));
     });
     let moved = console.game("a")?;
-    assert_eq!(end, MoveEnd::Moved(moved.clone()));
+    assert_eq!(end, MoveEnd::Moved(Box::new(moved.clone())));
     assert_eq!(moved.place, console.drive()?);
     let (copied, total) = *told.last().ok_or("no progress")?;
     assert_eq!(copied, total);
@@ -584,7 +584,7 @@ fn a_game_moves_whole_to_a_drive_and_back() -> TestResult {
 
     let end = library.move_game(&game.id, Place::Console, &interrupt, |_, _| {});
     let back = console.game("a")?;
-    assert_eq!(end, MoveEnd::Moved(back.clone()));
+    assert_eq!(end, MoveEnd::Moved(Box::new(back.clone())));
     assert_eq!(back, game, "as it was");
     assert_eq!(fs::read(back.cover.as_ref().ok_or("no cover")?)?, PNG);
     assert_eq!(console.dirs("drive")?, []);
