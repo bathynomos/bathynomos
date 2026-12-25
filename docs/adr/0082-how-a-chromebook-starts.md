@@ -36,7 +36,7 @@ U-Boot was missing the drivers when the issue was written. Since August 2026 its
 - **Nothing is on the screen between the firmware and Hearth**: U-Boot has no driver for the display. If it finds nothing to start, the machine restarts.
 - **In developer mode the firmware accepts a kernel signed by anyone.** dm-verity finds damage, not someone who holds the machine, as 0050 says.
 - **Headphones take the sound** through a patch of the sound profile (`image/arm64/alsa-ucm-conf/0001-sc7180-headphones.patch`), to be sent to `alsa-ucm-conf`. Tried with the controls of these machines on a simulated card only.
-- **Wi-Fi is expected not to work** until [#239](https://github.com/hearth-console/hearth/issues/239).
+- **Wi-Fi needs a firmware that Hearth cannot ship**, which the installer takes from ChromeOS ([0068](0068-the-wifi-firmware-of-a-chromebook.md)).
 - **U-Boot is a release candidate** until v2027.01, the first release with these drivers.
 
 ## What would change it
