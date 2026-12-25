@@ -5886,6 +5886,8 @@ impl State {
             sound_output: _,
             sound: _,
             move_sound_ms: _,
+            powered_on: _,
+            boot_sound_until_ms: _,
             element_pressed: _,
             // It follows the page that tests.
             test: _,
