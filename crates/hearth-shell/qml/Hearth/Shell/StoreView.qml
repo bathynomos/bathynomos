@@ -67,7 +67,7 @@ Item {
             return [options, back,
                 {
                     button: HintBar.Accept,
-                    label: qsTr("Choose")
+                    label: root.choice
                 }
             ];
         return [options, back];

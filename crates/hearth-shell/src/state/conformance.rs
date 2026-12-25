@@ -8442,7 +8442,7 @@ impl State {
                 if std::mem::take(&mut self.world.signing_in) {
                     let id = stores::tests::id();
                     self.handle(Input::Store(if symbol == Symbol::StoreAnswers {
-                        stores::tests::known(Some(None))
+                        stores::tests::signed_in()
                     } else {
                         crate::stores::Report::NotSignedIn(id, StoreError::Network)
                     }));

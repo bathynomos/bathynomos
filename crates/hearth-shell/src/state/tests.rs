@@ -18859,7 +18859,11 @@ fn a_player_signs_in_on_the_page_of_a_store_and_comes_back_to_its_games() -> Imp
     let checking = StoreContent::SigningIn(SignInStep::Checking);
     assert_eq!(console.shell.store_content(), Some(checking));
 
-    let effects = console.store(stores::tests::known(Some(None)));
+    // An answer to an earlier question says nothing of the code.
+    assert_eq!(console.store(stores::tests::known(None)), []);
+    assert_eq!(console.shell.store_content(), Some(checking));
+
+    let effects = console.store(stores::tests::signed_in());
     assert!(matches!(
         effects[..],
         [Effect::Store(StoreCommand::List { .. })]
@@ -19026,7 +19030,7 @@ fn a_transfer_that_waits_for_a_sign_in_leads_to_it_and_goes_on_after_it() -> Imp
     console.sign_in();
     console.page_shows();
     console.page_ends(PageOutcome::Answer("code".to_owned()));
-    console.store(stores::tests::known(Some(None)));
+    console.store(stores::tests::signed_in());
     assert_eq!(hold(&console), None);
     Ok(())
 }

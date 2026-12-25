@@ -744,17 +744,12 @@ impl Shell {
     pub(super) fn store_reported(&mut self, report: Report) -> Vec<Effect> {
         match report {
             Report::Known(id, known) => {
-                // It may have been removed meanwhile.
-                if self.library.store(&id).is_some() {
-                    let kept = Kept {
-                        known,
-                        listing: Listing::NotAsked,
-                        signing_in: false,
-                    };
-                    let before = self.stores.known.insert(id, kept);
-                    if before.is_some_and(|before| before.signing_in) {
-                        return self.go_on_signed_in(&id);
-                    }
+                let signing_in = self.sign_in_is_checked(&id);
+                self.store_is_known(id, known, signing_in);
+            }
+            Report::SignedIn(id, known) => {
+                if self.store_is_known(id, known, false) {
+                    return self.go_on_signed_in(&id);
                 }
             }
             Report::Listed(id, listed) => {
@@ -803,6 +798,20 @@ impl Shell {
             }
         }
         Vec::new()
+    }
+
+    /// False when the store `id` was removed meanwhile.
+    fn store_is_known(&mut self, id: GameId, known: Known, signing_in: bool) -> bool {
+        let is_here = self.library.store(&id).is_some();
+        if is_here {
+            let kept = Kept {
+                known,
+                listing: Listing::NotAsked,
+                signing_in,
+            };
+            self.stores.known.insert(id, kept);
+        }
+        is_here
     }
 
     /// Whether the store `id` checks what its page gave.
@@ -916,12 +925,22 @@ pub(super) mod tests {
 
     /// The store is there, with this account, whose games may be known.
     pub(in crate::state) fn known(account: Option<Option<Arc<[Offer]>>>) -> Report {
-        let account = account.map(|games| Account {
-            name: "Player".to_owned(),
-            games,
-        });
-        let store = STORE.to_owned();
-        Report::Known(id(), Known { store, account })
+        Report::Known(id(), kept(account))
+    }
+
+    /// The page of the store signed the player in, whose games are not known yet.
+    pub(in crate::state) fn signed_in() -> Report {
+        Report::SignedIn(id(), kept(Some(None)))
+    }
+
+    fn kept(account: Option<Option<Arc<[Offer]>>>) -> Known {
+        Known {
+            store: STORE.to_owned(),
+            account: account.map(|games| Account {
+                name: "Player".to_owned(),
+                games,
+            }),
+        }
     }
 
     /// Of the transfer that brings `game`.

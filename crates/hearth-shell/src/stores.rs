@@ -66,6 +66,8 @@ pub struct Code(pub String);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Report {
     Known(GameId, Known),
+    /// The page of the store gave what signs in.
+    SignedIn(GameId, Known),
     Listed(GameId, Result<Arc<[Offer]>, StoreError>),
     /// The game, and its title.
     NotBrought(GameId, String, NotBrought),
@@ -192,7 +194,7 @@ fn answer(library: &Library, command: Command) -> Option<Input> {
             } => {
                 let program = GameId::of_recipe(&store);
                 match library.sign_in_store(&store, &code, profile, &language, &pace) {
-                    Ok(_) => Report::Known(program, known(library, store)),
+                    Ok(_) => Report::SignedIn(program, known(library, store)),
                     Err(error) => {
                         warn!(store, %error, "cannot sign in to a store");
                         Report::NotSignedIn(program, error)

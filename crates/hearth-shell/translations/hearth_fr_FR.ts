@@ -2999,10 +2999,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Options</translation>
     </message>
     <message>
-        <source>Choose</source>
-        <translation>Choisir</translation>
-    </message>
-    <message>
         <source>Download</source>
         <translation>Télécharger</translation>
     </message>
