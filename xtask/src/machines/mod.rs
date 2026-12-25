@@ -5,23 +5,33 @@
 //! GPU of each machine depend on, and looks for a driver of each. It writes the modules that
 //! start all these machines, which go in the initrd, and a report of what is covered and what
 //! lacks. That a driver exists does not prove that it works.
+//!
+//! Of the machines it finds, it also reports the sound: none is left out for want of it.
 
 mod kernel;
+mod sound;
 pub mod tree;
+mod ucm;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
 
 use self::kernel::{Driver, Kernel};
+use self::sound::{Card, Sound};
 use self::tree::Tree;
+use self::ucm::Profiles;
 
 /// What the image is configured with, and what is read.
 const MODULES: &str = "image/mkosi.conf.d/arm64/mkosi.conf.d/machines.conf";
 const REPORT: &str = "docs/arm-machines.md";
+
+/// What installs the sound profiles in the image, or those of the packages it is given.
+const SOUND_PROFILES: &str = "image/arm64/sound-profiles.sh";
 
 /// GPUs without OpenGL ES 3, which Hearth draws with.
 const OLD_GPUS: [&str; 5] = [
@@ -34,7 +44,8 @@ const OLD_GPUS: [&str; 5] = [
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// The directory where the packages of the kernel and of its firmware are unpacked.
+    /// The directory where the packages of the kernel, of its firmware and of the sound
+    /// profiles are unpacked.
     #[arg(long)]
     packages: PathBuf,
     /// Only check that the written files are those of this kernel.
@@ -43,8 +54,8 @@ pub struct Args {
 }
 
 pub fn run(args: &Args) -> Result<()> {
-    let machines = Machines::read(&args.packages)?;
     let root = crate::repo_root();
+    let machines = Machines::read(&args.packages, &profiles(&args.packages, &root)?)?;
     let mut stale = Vec::new();
     for (file, content) in [(MODULES, modules(&machines)), (REPORT, report(&machines))] {
         let path = root.join(file);
@@ -69,6 +80,20 @@ pub fn run(args: &Args) -> Result<()> {
     Ok(())
 }
 
+/// The sound profiles of `packages`, with the changes that the image makes to them.
+fn profiles(packages: &Path, root: &Path) -> Result<Profiles> {
+    let dir = tempfile::tempdir()?;
+    let status = Command::new(root.join(SOUND_PROFILES))
+        .arg(packages)
+        .env("SRCDIR", root)
+        .env("BUILDDIR", dir.path().join("build"))
+        .env("DESTDIR", dir.path())
+        .status()
+        .with_context(|| format!("cannot run {SOUND_PROFILES}"))?;
+    ensure!(status.success(), "{SOUND_PROFILES} failed: {status}");
+    Profiles::read(dir.path())
+}
+
 /// The machines of a kernel's device trees.
 struct Machines {
     /// Those that have every part a console starts with.
@@ -78,7 +103,7 @@ struct Machines {
 }
 
 impl Machines {
-    fn read(packages: &Path) -> Result<Self> {
+    fn read(packages: &Path, profiles: &Profiles) -> Result<Self> {
         let kernel = Kernel::read(packages)?;
         let trees = packages.join("boot/dtbs");
         let mut machines = Self {
@@ -89,7 +114,7 @@ impl Machines {
             let blob =
                 fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
             let tree = Tree::parse(&blob).with_context(|| path.display().to_string())?;
-            match Machine::read(&tree, &kernel) {
+            match Machine::read(&tree, &kernel, profiles) {
                 Ok(machine) => machines.complete.push(machine),
                 Err(reason) => *machines.left_out.entry(reason).or_default() += 1,
             }
@@ -213,8 +238,21 @@ impl Needs {
             needs.missing.extend(lacking.map(str::to_owned));
         }
         let linked = matches!(role, Role::Screen | Role::Display);
+        needs.follow(tree, kernel, vec![node], linked);
+        needs
+    }
+
+    /// Adds what `devices` need, themselves included, and returns all the devices met. With
+    /// `linked`, the video links are followed too.
+    fn follow(
+        &mut self,
+        tree: &Tree,
+        kernel: &Kernel,
+        devices: Vec<usize>,
+        linked: bool,
+    ) -> BTreeSet<usize> {
         let mut seen = BTreeSet::new();
-        let mut next = vec![node];
+        let mut next = devices;
         while let Some(node) = next.pop() {
             if !seen.insert(node) {
                 continue;
@@ -223,18 +261,17 @@ impl Needs {
             match kernel.driver(&compatible) {
                 Some(Driver::BuiltIn) => {}
                 Some(Driver::Module(module)) => {
-                    needs.modules.insert(module.to_owned());
-                    needs
-                        .modules
+                    self.modules.insert(module.to_owned());
+                    self.modules
                         .extend(kernel.created_by(module).iter().cloned());
                 }
                 None => {
-                    needs.missing.insert(compatible[0].to_owned());
+                    self.missing.insert(compatible[0].to_owned());
                 }
             }
             next.extend(tree.needs(node, linked));
         }
-        needs
+        seen
     }
 
     fn add(&mut self, other: Self) {
@@ -264,10 +301,12 @@ struct Machine {
     processor: String,
     modules: BTreeSet<String>,
     missing: BTreeSet<String>,
+    /// Its best sound card.
+    card: Option<Card>,
 }
 
 impl Machine {
-    fn read(tree: &Tree, kernel: &Kernel) -> Result<Self, LeftOut> {
+    fn read(tree: &Tree, kernel: &Kernel, profiles: &Profiles) -> Result<Self, LeftOut> {
         let devices: Vec<_> = tree
             .devices()
             .filter_map(|node| Some((node, Role::of(tree, node)?)))
@@ -316,6 +355,7 @@ impl Machine {
             processor: processor.to_owned(),
             modules: needs.modules,
             missing: needs.missing,
+            card: sound::best_card(tree, kernel, profiles),
         })
     }
 }
@@ -387,6 +427,7 @@ Machines that lack a single driver, or a single file of firmware for their GPU.
     for (device, count) in lacks {
         let _ = writeln!(file, "| `{device}` | {count} |");
     }
+    file.push_str(&sound_report(machines));
     file.push_str(
         "
 ## Left out
@@ -399,6 +440,92 @@ By the first thing they lack in their device tree.
     );
     for (reason, count) in &machines.left_out {
         let _ = writeln!(file, "| {} | {count} |", reason.as_str());
+    }
+    file
+}
+
+/// What the machines covered can be expected to play, and what the others need for it.
+fn sound_report(machines: &Machines) -> String {
+    let mut count: BTreeMap<_, u32> = BTreeMap::new();
+    let mut cards: BTreeMap<_, BTreeMap<_, (u32, BTreeSet<_>)>> = BTreeMap::new();
+    let mut lacks: BTreeMap<_, u32> = BTreeMap::new();
+    let mut without_card = 0;
+    for machine in machines.covered() {
+        let Some(card) = &machine.card else {
+            without_card += 1;
+            continue;
+        };
+        *count.entry(card.sound).or_default() += 1;
+        if card.sound == Sound::Digital {
+            continue;
+        }
+        let names = (&card.driver, &card.name, &card.outputs);
+        let (trees, models) = cards
+            .entry(card.sound)
+            .or_default()
+            .entry(names)
+            .or_default();
+        *trees += 1;
+        models.insert(machine.model.as_str());
+        if let (Some(part), 1) = (card.missing.first(), card.missing.len()) {
+            *lacks.entry(part).or_default() += 1;
+        }
+    }
+    let mut file = "
+## Sound
+
+What the machines expected to start can be expected to play, by their best sound card. Without a profile of `alsa-ucm-conf`, the sound server knows neither which controls open the way to an output nor when headphones are plugged in, and many cards stay silent. A machine counted for HDMI may have an analog output too, without a profile.
+
+| Sound | Machines |
+|---|---|
+"
+    .to_owned();
+    for (sound, count) in count {
+        let _ = writeln!(file, "| {} | {count} |", sound.as_str());
+    }
+    let _ = writeln!(
+        file,
+        "| No sound card that the command knows | {without_card} |"
+    );
+    for (sound, cards) in cards {
+        let _ = write!(
+            file,
+            "
+### {}
+
+| Driver | Card | Outputs named in the device tree | Machines |
+|---|---|---|---|
+",
+            sound.as_str()
+        );
+        let mut cards: Vec<_> = cards.into_iter().collect();
+        cards.sort_by_key(|(_, (trees, _))| std::cmp::Reverse(*trees));
+        for ((driver, name, outputs), (trees, models)) in cards {
+            let models: Vec<_> = models.into_iter().collect();
+            let _ = writeln!(
+                file,
+                "| `{driver}` | `{name}` | {} | {trees}: {} |",
+                outputs.join(", "),
+                models.join("; ")
+            );
+        }
+    }
+    if !lacks.is_empty() {
+        file.push_str(
+            "
+### One step away from sound
+
+Cards that lack a single driver, or a single file of firmware.
+
+| Device or file | Machines |
+|---|---|
+",
+        );
+        let mut lacks: Vec<_> = lacks.into_iter().collect();
+        lacks.sort_by_key(|&(_, count)| std::cmp::Reverse(count));
+        for (part, count) in lacks {
+            let _ = writeln!(file, "| `{part}` | {count} |");
+        }
     }
     file
 }
@@ -469,6 +596,24 @@ mod tests {
         Ok(tree.to_dtb())
     }
 
+    /// The profiles of the sound cards of two makers, one of which names no jack.
+    fn profiles() -> Result<Profiles> {
+        let packages = tempfile::tempdir()?;
+        for (path, jack) in [
+            ("simple-card/Card.conf", "JackControl \"Headphones Jack\""),
+            ("mt8183_mt6358_t/mt8183_mt6358_t.conf", ""),
+        ] {
+            let path = packages
+                .path()
+                .join("usr/share/alsa/ucm2/conf.d")
+                .join(path);
+            fs::create_dir_all(path.parent().context("no parent")?)?;
+            let outputs = "SectionDevice.\"Speaker\" {\n}\nSectionDevice.\"Headphones\" {\n";
+            fs::write(path, format!("{outputs}{jack}\n}}\n"))?;
+        }
+        Profiles::read(packages.path())
+    }
+
     /// The packages of a kernel that has the driver of every device of the machine.
     fn packages(blob: &[u8]) -> Result<tempfile::TempDir> {
         let packages = tempfile::tempdir()?;
@@ -511,7 +656,7 @@ mod tests {
     #[test]
     fn a_machine_is_covered_with_the_modules_of_all_it_depends_on() -> Result<()> {
         let blob = blob(b"maker,panel\0", b"maker,gpu\0", b"okay\0")?;
-        let machines = Machines::read(packages(&blob)?.path())?;
+        let machines = Machines::read(packages(&blob)?.path(), &profiles()?)?;
         let [machine] = machines.complete.as_slice() else {
             bail!("{} machines", machines.complete.len());
         };
@@ -529,13 +674,13 @@ mod tests {
     fn a_machine_that_lacks_something_is_not_covered() -> Result<()> {
         let blob = blob(b"other,panel\0", b"maker,gpu\0", b"okay\0")?;
         let packages = packages(&blob)?;
-        let machines = Machines::read(packages.path())?;
+        let machines = Machines::read(packages.path(), &profiles()?)?;
         assert!(report(&machines).contains("all four for 0 of them"));
         assert!(report(&machines).contains("| `other,panel` | 1 |\n"));
         assert!(modules(&machines).ends_with("KernelInitrdModules=\n"));
 
         fs::remove_file(packages.path().join("usr/lib/firmware/maker/gpu.mbn.zst"))?;
-        let machines = Machines::read(packages.path())?;
+        let machines = Machines::read(packages.path(), &profiles()?)?;
         let missing: Vec<_> = machines
             .complete
             .iter()
@@ -557,9 +702,99 @@ mod tests {
         ] {
             let blob = blob(b"maker,panel\0", gpu, panel)?;
             let kernel = Kernel::read(packages(&blob)?.path())?;
-            let machine = Machine::read(&Tree::parse(&blob)?, &kernel);
+            let machine = Machine::read(&Tree::parse(&blob)?, &kernel, &profiles()?);
             assert_eq!(machine.err(), Some(expected));
         }
+        Ok(())
+    }
+
+    /// The best sound card of a machine that has `card` and the parts it is made of: a sound
+    /// interface with a driver, an amplifier with one, an HDMI output with one, and a codec
+    /// without.
+    fn sound_card(card: DeviceTreeNodeBuilder) -> Result<Option<Card>> {
+        let mut tree = DeviceTree::new();
+        let root = tree.find_node_mut("/").context("no root")?;
+        for (name, compatible, phandle) in [
+            ("i2s", b"maker,mmc\0".as_slice(), INTERFACE),
+            ("amplifier", b"maker,usb\0", AMPLIFIER),
+            ("hdmi", b"maker,panel-hdmi\0", HDMI),
+            ("codec", b"other,codec\0", CODEC),
+        ] {
+            let part = [("compatible", compatible), ("phandle", phandle)];
+            root.add_child(node(name, &part)?.build());
+        }
+        root.add_child(card.build());
+        let blob = tree.to_dtb();
+        let packages = packages(&blob)?;
+        let modules = packages.path().join("usr/lib/modules/7");
+        fs::write(
+            modules.join("kernel/panel-thin.ko"),
+            b"\x7fELF\0maker,panel-hdmi\0simple-audio-card\0",
+        )?;
+        fs::write(
+            modules.join("modules.builtin.modinfo"),
+            b"a.alias=of:N*T*Csimple-audio-card\0a.alias=of:N*T*Cmediatek,mt8183_mt6358_ts3a227_max98357\0",
+        )?;
+        let kernel = Kernel::read(packages.path())?;
+        Ok(sound::best_card(
+            &Tree::parse(&blob)?,
+            &kernel,
+            &profiles()?,
+        ))
+    }
+
+    const INTERFACE: &[u8] = &[0, 0, 0, 1];
+    const AMPLIFIER: &[u8] = &[0, 0, 0, 2];
+    const HDMI: &[u8] = &[0, 0, 0, 3];
+    const CODEC: &[u8] = &[0, 0, 0, 4];
+
+    #[test]
+    fn a_generic_sound_card_is_judged_by_its_parts_its_jack_and_its_profile() -> Result<()> {
+        let routing = (
+            "simple-audio-card,routing",
+            b"Headphones\0HPOL\0".as_slice(),
+        );
+        let jack = ("simple-audio-card,hp-det-gpios", INTERFACE);
+        for (name, codec, others, expected) in [
+            (b"Card\0".as_slice(), AMPLIFIER, vec![jack], Sound::Switched),
+            (b"Card\0", AMPLIFIER, vec![], Sound::NoJack),
+            (b"Card\0", AMPLIFIER, vec![jack, routing], Sound::Switched),
+            (b"Another\0", AMPLIFIER, vec![jack], Sound::NoProfile),
+            (b"Card\0", CODEC, vec![jack], Sound::Incomplete),
+            (b"Another\0", HDMI, vec![], Sound::Digital),
+        ] {
+            let mut properties = vec![
+                ("compatible", b"simple-audio-card\0".as_slice()),
+                ("simple-audio-card,name", name),
+            ];
+            properties.extend(others);
+            let mut card = node("sound", &properties)?;
+            for (end, part) in [("cpu", INTERFACE), ("codec", codec)] {
+                let end = format!("simple-audio-card,{end}");
+                card = card.child(node(&end, &[("sound-dai", part)])?.build());
+            }
+            let card = sound_card(card)?.context("no card")?;
+            assert_eq!(card.sound, expected, "{card:?}");
+            assert_eq!(card.driver, "simple-card");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_sound_card_named_by_its_driver_has_the_profile_of_the_cut_name() -> Result<()> {
+        let compatible = b"mediatek,mt8183_mt6358_ts3a227_max98357\0".as_slice();
+        for (codec, expected) in [
+            (vec![("mediatek,headset-codec", AMPLIFIER)], Sound::NoJack),
+            (vec![], Sound::OneOutput),
+        ] {
+            let mut properties = vec![("compatible", compatible)];
+            properties.extend(codec);
+            let card = sound_card(node("sound", &properties)?)?.context("no card")?;
+            assert_eq!(card.driver, "mt8183_mt6358_t");
+            assert_eq!(card.name, "mt8183_mt6358_ts3a227_max98357");
+            assert_eq!(card.sound, expected, "{card:?}");
+        }
+        assert_eq!(sound_card(node("other", &[])?)?, None);
         Ok(())
     }
 }
