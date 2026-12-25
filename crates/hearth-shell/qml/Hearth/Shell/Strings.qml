@@ -153,6 +153,9 @@ QtObject {
         case Shell.TransferNeedsGamesDrive:
             //: The drive that keeps games, where a transfer goes.
             return qsTr("Needs the drive where it goes");
+        case Shell.TransferNeedsSignIn:
+            //: The player is to sign in to the store that a game comes from.
+            return qsTr("Needs you to sign in");
         case Shell.TransferDamaged:
             return qsTr("Damaged file");
         case Shell.TransferTooLarge:
@@ -167,6 +170,9 @@ QtObject {
             return newerNeeded;
         case Shell.TransferWithdrawn:
             return withdrawn;
+        case Shell.TransferRefused:
+            //: About a game that the player asked a store for.
+            return qsTr("The store doesn't give this game");
         case Shell.TransferNotPrepared:
             return qsTr("Couldn't be prepared");
         default:

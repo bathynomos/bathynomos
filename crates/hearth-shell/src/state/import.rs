@@ -1190,7 +1190,7 @@ impl Shell {
     }
 
     pub fn has_installed(&self, program: &GameId) -> bool {
-        self.library.position(program).is_some()
+        self.library.on_console(program).is_some()
     }
 
     /// How many programs the USB drives bring that the console lacks.
@@ -1251,6 +1251,10 @@ impl Shell {
             // Its removal has yet to come: it goes again.
             Report::Imported(game) if self.import.removing.contains(&game.id) => {}
             Report::Imported(mut game) => {
+                if game.is_store() {
+                    self.library.put_store(game);
+                    return Vec::new();
+                }
                 let id = game.id;
                 if let GamesPlace::Drive(drive) = game.place
                     && !self.drive_connected(drive)

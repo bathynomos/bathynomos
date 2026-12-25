@@ -1,17 +1,19 @@
-//! Runs the installers of Windows games, and for recipes downloads and unpacks
-//! what they need and prepares the player's files, each in a unit of its own,
-//! for the library.
+//! Runs the installers of Windows games and the programs of stores, and for
+//! recipes downloads and unpacks what they need and prepares the player's files,
+//! each in a unit of its own, for the library.
 
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
+use futures_util::stream;
 use hearth_games::{
-    Engine, Engines, Error, Fetch, Games, Installation, Preparation, SystemId, Unpacking,
+    Engine, Engines, Error, Fetch, Games, Installation, Pace, Preparation, StoreRequest, SystemId,
+    Unpacking,
 };
 use hearth_library::{
     FetchFailed, Fetcher, InstallerFailed, InstallerRun, InstallerRunner, PreparationFailed,
-    Preparer, UnpackFailed, Unpacker,
+    Preparer, StoreNotRun, StoreQuestion, StoreRunner, UnpackFailed, Unpacker,
 };
 use tracing::{error, info, warn};
 
@@ -143,6 +145,51 @@ impl Preparer for Preparers {
                 Error::PreparationRefused(output) => PreparationFailed::Refused(output),
                 _ => PreparationFailed::Failed,
             }
+        })
+    }
+}
+
+pub struct Stores {
+    games: Games,
+    engine: Engine,
+}
+
+impl Stores {
+    /// None when the engine for native programs runs no store.
+    pub fn new(games: Games, engines: &Engines) -> Option<Self> {
+        let engine = engines.for_system(SystemId::Native)?;
+        engine.runs_stores().then(|| Self {
+            games,
+            engine: engine.clone(),
+        })
+    }
+}
+
+impl StoreRunner for Stores {
+    fn ask(
+        &self,
+        question: StoreQuestion<'_>,
+        answered: &mut dyn FnMut(&[u8]),
+        pace: &dyn Fn() -> Pace,
+    ) -> Result<(), StoreNotRun> {
+        let request = StoreRequest {
+            engine: &self.engine,
+            content: question.content,
+            content_dir: question.content_dir,
+            state_dir: question.state_dir,
+            request_dir: question.request_dir,
+            text: question.text,
+        };
+        let paces = stream::unfold((), |()| async {
+            async_io::Timer::after(MEASURE_INTERVAL).await;
+            Some((pace(), ()))
+        });
+        async_io::block_on(self.games.ask_store(request, answered, paces)).map_err(|error| {
+            match error {
+                Error::Cancelled => info!("a request to a store was stopped"),
+                error => warn!(%error, "the program of a store did not run"),
+            }
+            StoreNotRun
         })
     }
 }

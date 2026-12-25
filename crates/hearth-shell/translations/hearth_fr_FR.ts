@@ -1998,6 +1998,11 @@
         <translation>La console a une version plus récente.</translation>
     </message>
     <message>
+        <source>Made by Hearth, not affiliated with %1.</source>
+        <extracomment>About a program for a shop such as GOG: the shop did not make it. %1 is its name.</extracomment>
+        <translation>Fait par Hearth, sans lien avec %1.</translation>
+    </message>
+    <message>
         <source>Made by Hearth.</source>
         <translation>Créée par Hearth.</translation>
     </message>
@@ -2021,6 +2026,11 @@
     <message>
         <source>Receives the name of your profile.</source>
         <translation>Reçoit le nom de votre profil.</translation>
+    </message>
+    <message>
+        <source>Store · version %1</source>
+        <extracomment>What installs the games of a shop such as GOG. %1 is its version.</extracomment>
+        <translation>Boutique · version %1</translation>
     </message>
     <message>
         <source>Licence: %1</source>
@@ -2977,6 +2987,16 @@ Leaves out a file that a program can do without.</extracomment>
             <numerusform>%Ln catalogue à ajouter</numerusform>
             <numerusform>%Ln catalogues à ajouter</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Needs you to sign in</source>
+        <extracomment>The player is to sign in to the store that a game comes from.</extracomment>
+        <translation>Connexion requise</translation>
+    </message>
+    <message>
+        <source>The store doesn&apos;t give this game</source>
+        <extracomment>About a game that the player asked a store for.</extracomment>
+        <translation>La boutique ne fournit pas ce jeu</translation>
     </message>
     <message>
         <source>Address of the catalogue</source>

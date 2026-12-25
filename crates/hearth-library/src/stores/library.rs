@@ -25,7 +25,6 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use hearth_games::{GameId, Pace, SystemId};
-use hearth_recipe::Kind;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tracing::{info, warn};
@@ -40,7 +39,7 @@ use crate::library::{CONTENT_DIR, Error, Game, Installed, Library, Result, lock,
 use crate::places::{Place, Root};
 use crate::programs::NotInstalled;
 use crate::scan::Reason;
-use crate::transfers::{Transfer, TransferProgress};
+use crate::transfers::{Carrier, Transfer, TransferProgress, TransferRequest};
 use crate::tree::{self, Unreadable};
 use crate::whole::read_whole;
 use crate::windows;
@@ -63,11 +62,26 @@ pub struct InStore {
 impl InStore {
     /// The game that `transfer` brings; `None` for one that brings no game of a store.
     pub fn of(transfer: &Transfer) -> Option<Self> {
-        serde_json::from_str(&transfer.subject).ok()
+        Some(Asked::of(transfer)?.game)
     }
 
     pub fn id(&self) -> GameId {
         GameId::of_store(&self.store, &self.game)
+    }
+}
+
+/// What the transfer of a game asks for. It is installed in the language of the console at that
+/// time, however long it takes and whatever its next versions are.
+#[derive(Serialize, Deserialize)]
+struct Asked {
+    #[serde(flatten)]
+    game: InStore,
+    language: String,
+}
+
+impl Asked {
+    fn of(transfer: &Transfer) -> Option<Self> {
+        serde_json::from_str(&transfer.subject).ok()
     }
 }
 
@@ -100,7 +114,7 @@ impl StoreTransferProgress {
 #[derive(Serialize, Deserialize)]
 struct Record {
     #[serde(flatten)]
-    of: InStore,
+    asked: Asked,
     title: String,
     answer: Map<String, Value>,
 }
@@ -116,7 +130,7 @@ impl Record {
         let install = install
             .inspect_err(|wrong| warn!(game = %id, "{wrong}"))
             .ok()?;
-        (record.of.id() == *id).then_some((record, install))
+        (record.asked.game.id() == *id).then_some((record, install))
     }
 }
 
@@ -166,13 +180,8 @@ impl Library {
     /// it.
     pub fn store(&self, store: &str) -> Result<Option<Arc<Store>>> {
         let id = GameId::of_recipe(store);
-        let program = self.game(&id)?;
-        let is_store = |game: &Game| {
-            game.program
-                .as_ref()
-                .is_some_and(|is| is.kind == Kind::Store)
-        };
-        let files = program.filter(is_store).and_then(|game| game.files);
+        let program = self.game(&id)?.filter(Game::is_store);
+        let files = program.and_then(|game| game.files);
         let (Some(runner), Some(files)) = (&self.store_runner, files) else {
             return Ok(None);
         };
@@ -255,27 +264,55 @@ impl Library {
         Ok(())
     }
 
+    /// Asks for the transfer that brings `game`, which its store calls `title`, to `place`.
+    /// `None` when nothing fits there.
+    pub fn ask_store_for(
+        &self,
+        game: &InStore,
+        title: &str,
+        cover: Option<Vec<u8>>,
+        language: &str,
+        place: Place,
+    ) -> Result<Option<Transfer>> {
+        let store = self.game(&GameId::of_recipe(&game.store))?;
+        let asked = Asked {
+            game: game.clone(),
+            language: language.to_owned(),
+        };
+        let request = TransferRequest {
+            title: title.to_owned(),
+            cover,
+            origin: store.map(|store| store.title).unwrap_or_default(),
+            subject: serde_json::to_string(&asked).map_err(io::Error::from)?,
+            carrier: Carrier::Network,
+            resumable: true,
+            place,
+            size: 0,
+            room: 0,
+        };
+        self.add_transfer(&request, &[])
+    }
+
     /// Brings the game that `transfer` asks its store for into the library, from where an
     /// earlier run stopped. Blocks for as long as it takes: call it off the UI thread.
     pub fn install_from_store(
         &self,
         transfer: &Transfer,
-        language: &str,
         interrupt: &Interrupt,
         mut progress: impl FnMut(StoreTransferProgress),
     ) -> Result<Game, NotInstalled> {
-        self.bring_from_store(transfer, language, interrupt, &mut progress)
+        self.bring_from_store(transfer, interrupt, &mut progress)
             .map_err(|failure| failure.or_removal(transfer.place, interrupt))
     }
 
     fn bring_from_store(
         &self,
         transfer: &Transfer,
-        language: &str,
         interrupt: &Interrupt,
         progress: &mut dyn FnMut(StoreTransferProgress),
     ) -> Result<Game, NotInstalled> {
-        let of = InStore::of(transfer).ok_or(NotInstalled::Failed(Reason::NotInstalled))?;
+        let asked = Asked::of(transfer).ok_or(NotInstalled::Failed(Reason::NotInstalled))?;
+        let of = &asked.game;
         // An earlier run may have been cut before it could tell.
         if let Some(game) = self.game(&of.id())?.filter(|game| game.files.is_some()) {
             return Ok(game);
@@ -307,7 +344,7 @@ impl Library {
             &of.game,
             destination,
             false,
-            language,
+            &asked.language,
             &mut |told| {
                 let told = StoreTransferProgress::of(size.get(), &told);
                 size.set(told.size);
@@ -315,19 +352,20 @@ impl Library {
             },
             &|| pace(interrupt),
         )?;
-        self.take_from_store(transfer, &of, install, &root, &directory, interrupt)
+        self.take_from_store(transfer, asked, install, &root, &directory, interrupt)
     }
 
     /// Puts in the library what the store wrote in `directory`.
     fn take_from_store(
         &self,
         transfer: &Transfer,
-        of: &InStore,
+        asked: Asked,
         install: StoreInstall,
         root: &Root,
         directory: &Path,
         interrupt: &Interrupt,
     ) -> Result<Game, NotInstalled> {
+        let of = asked.game.clone();
         let id = of.id();
         let title = &transfer.title;
         let game_dir = Store::game_dir(directory);
@@ -352,7 +390,7 @@ impl Library {
         }
         let cover = cover.map(|(art, _)| art);
         let record = Record {
-            of: of.clone(),
+            asked,
             title: title.clone(),
             answer: install.answer,
         };
@@ -373,7 +411,7 @@ impl Library {
             staging.move_cover(art, &self.cover_path(&id, art))?;
         }
         let known = self.game(&id)?;
-        let game = installed(of, title, &program, cover, size, SystemTime::now());
+        let game = installed(&of, title, &program, cover, size, SystemTime::now());
         Ok(self.put_in_place(&game, None, root, staging, known.as_ref())?)
     }
 
@@ -401,7 +439,7 @@ impl Library {
         let size = tree::measure(&content, Unreadable::Fail)?.bytes;
         let added = fs::metadata(directory)?.modified()?;
         self.record(&installed(
-            &record.of,
+            &record.asked.game,
             &record.title,
             &program,
             cover,

@@ -27,7 +27,10 @@ Item {
     // What the program is and what it can do.
     function facts(): string {
         const can = [];
-        if (recipe.hearths)
+        if (recipe.store)
+            //: About a program for a shop such as GOG: the shop did not make it. %1 is its name.
+            can.push(qsTr("Made by Hearth, not affiliated with %1.").arg(recipe.title));
+        else if (recipe.hearths)
             can.push(qsTr("Made by Hearth."));
         else if (recipe.catalogue !== "")
             //: %1 is the name of a catalogue of games and apps, or its address.
@@ -46,7 +49,9 @@ Item {
         const app = qsTr("App · version %1");
         //: %1 is the version of a game, as its makers write it.
         const game = qsTr("Game · version %1");
-        const version = (recipe.app ? app : game).arg(recipe.version);
+        //: What installs the games of a shop such as GOG. %1 is its version.
+        const store = qsTr("Store · version %1");
+        const version = (recipe.store ? store : recipe.app ? app : game).arg(recipe.version);
         return `${version}\n${can.join(" ")}`;
     }
 

@@ -7133,6 +7133,32 @@ fn a_version_that_comes_while_an_older_one_installs_is_told_after_it() -> Import
 }
 
 #[test]
+fn a_store_is_updated_as_an_app_and_is_no_tile() -> ImportResult {
+    let mut store = installed(3, "hearth-films", &RecipeOrigin::HearthApps)?;
+    store.program.as_mut().ok_or("no program")?.kind = hearth_recipe::Kind::Store;
+    let title = store.title.clone();
+    let mut console = Console::new(3)?;
+    console.import(Report::Imported(store.clone()));
+    assert_eq!(console.shell.library().len(), 3);
+    assert!(console.shell.has_installed(&store.id));
+    let mut contents = hearth_apps()?.contents.clone();
+    contents.recipes[0].recipe.revision = 2;
+    let newer = Found {
+        place: importer::Place::HearthApps,
+        scan: ScanId(0),
+        contents,
+    };
+    console.import(Report::HearthApps(Some(Arc::new(newer))));
+    assert_eq!(console.kinds(), [NoticeKind::AppUpdate(title)]);
+
+    store.program.as_mut().ok_or("no program")?.revision = 2;
+    console.import(Report::Imported(store.clone()));
+    let kept = console.shell.library().on_console(&store.id);
+    assert_eq!(kept, Some(&store));
+    Ok(())
+}
+
+#[test]
 fn lists_that_answer_apart_share_a_notice() -> ImportResult {
     let films = catalogue("example.org", "Films", &["example-films"])?;
     let there = RecipeOrigin::Catalogue(films.address.clone());

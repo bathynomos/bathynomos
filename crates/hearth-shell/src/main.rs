@@ -23,7 +23,7 @@ use hearth_shell::covers::Covers;
 use hearth_shell::first_boot::Step;
 use hearth_shell::importer::{Finds, Importer};
 use hearth_shell::installation::Found;
-use hearth_shell::installers::{Fetchers, Installers, Preparers, Unpackers};
+use hearth_shell::installers::{Fetchers, Installers, Preparers, Stores, Unpackers};
 use hearth_shell::language;
 use hearth_shell::library::Library;
 use hearth_shell::logind::Inhibit;
@@ -447,6 +447,10 @@ async fn open(paths: &Paths) -> anyhow::Result<Opened> {
         Some(preparers) => store.with_preparer(preparers),
         None => store,
     };
+    let store = match Stores::new(games.clone(), &engines) {
+        Some(stores) => store.with_stores(stores),
+        None => store,
+    };
     let store = Arc::new(match Installers::new(games.clone(), &engines) {
         Some(installers) => store.with_installers(installers),
         None => store,
@@ -457,14 +461,14 @@ async fn open(paths: &Paths) -> anyhow::Result<Opened> {
         .await
         .inspect_err(|error| error!(%error, "cannot open the catalogues"))
         .ok();
-    let ((profiles, player), titles) = blocking::unblock(move || {
+    let ((profiles, player), titles, stores) = blocking::unblock(move || {
         let profiles = profiles::open(&reader)?;
-        Ok::<_, hearth_library::Error>((profiles, reader.games()?))
+        Ok::<_, hearth_library::Error>((profiles, reader.games()?, reader.stores()?))
     })
     .await
     .context("cannot read the library")?;
     Ok(Opened {
-        library: Library::playable(titles, player.history, &engines),
+        library: Library::playable(titles, player.history, &engines).with_stores(stores),
         profiles,
         player: player.profile,
         engines,

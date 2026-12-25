@@ -139,6 +139,12 @@ impl Game {
         let program = self.program.as_ref();
         program.is_some_and(|program| program.kind == Kind::App)
     }
+
+    /// Whether it is the program of a store, which is none of the games.
+    pub fn is_store(&self) -> bool {
+        let program = self.program.as_ref();
+        program.is_some_and(|program| program.kind == Kind::Store)
+    }
 }
 
 /// Where the files of a game are.

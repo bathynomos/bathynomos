@@ -239,6 +239,11 @@ fn bring<H>(
                     return;
                 }
             }
+            TransferStep::Sized(size) => {
+                if let Err(error) = library.record_size(id, size) {
+                    error!(%error, "cannot record the size of a transfer");
+                }
+            }
             // The drive is no longer read.
             TransferStep::Installing => drop(awake.take()),
         }

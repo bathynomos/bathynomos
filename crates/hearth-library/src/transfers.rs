@@ -87,6 +87,8 @@ pub enum Need {
     Drive,
     /// The drive for games where it goes.
     GamesDrive,
+    /// An account at the store that the game comes from.
+    SignIn,
 }
 
 /// Why a transfer failed.
@@ -102,6 +104,8 @@ pub enum TransferFailure {
     Outdated,
     /// The list of Hearth's own apps has it no more.
     Withdrawn,
+    /// The store does not give the game to the account.
+    Refused,
     CannotPrepare,
 }
 
@@ -114,11 +118,12 @@ pub enum Hold {
 }
 
 impl Hold {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 14] = [
         Self::Paused,
         Self::Needs(Need::OtherFiles),
         Self::Needs(Need::Drive),
         Self::Needs(Need::GamesDrive),
+        Self::Needs(Need::SignIn),
         Self::Failed(TransferFailure::DamagedFile),
         Self::Failed(TransferFailure::NotEnoughSpace),
         Self::Failed(TransferFailure::NeedsNewerHearth),
@@ -126,6 +131,7 @@ impl Hold {
         Self::Failed(TransferFailure::NotDownloaded),
         Self::Failed(TransferFailure::Outdated),
         Self::Failed(TransferFailure::Withdrawn),
+        Self::Failed(TransferFailure::Refused),
         Self::Failed(TransferFailure::CannotPrepare),
     ];
 
@@ -135,6 +141,7 @@ impl Hold {
             Self::Needs(Need::OtherFiles) => "needs-other-files",
             Self::Needs(Need::Drive) => "needs-drive",
             Self::Needs(Need::GamesDrive) => "needs-games-drive",
+            Self::Needs(Need::SignIn) => "needs-sign-in",
             Self::Failed(TransferFailure::DamagedFile) => "damaged-file",
             Self::Failed(TransferFailure::NotEnoughSpace) => "not-enough-space",
             Self::Failed(TransferFailure::NeedsNewerHearth) => "needs-newer-hearth",
@@ -142,6 +149,7 @@ impl Hold {
             Self::Failed(TransferFailure::NotDownloaded) => "not-downloaded",
             Self::Failed(TransferFailure::Outdated) => "outdated",
             Self::Failed(TransferFailure::Withdrawn) => "withdrawn",
+            Self::Failed(TransferFailure::Refused) => "refused",
             Self::Failed(TransferFailure::CannotPrepare) => "cannot-prepare",
         }
     }

@@ -3074,6 +3074,7 @@ fn transfer_state(entry: &Entry) -> ffi::TransferState {
         (Some(Hold::Needs(Need::OtherFiles)), _) => ffi::TransferState::TransferNeedsFiles,
         (Some(Hold::Needs(Need::Drive)), _) => ffi::TransferState::TransferNeedsDrive,
         (Some(Hold::Needs(Need::GamesDrive)), _) => ffi::TransferState::TransferNeedsGamesDrive,
+        (Some(Hold::Needs(Need::SignIn)), _) => ffi::TransferState::TransferNeedsSignIn,
         (Some(Hold::Failed(failure)), _) => match failure {
             TransferFailure::DamagedFile => ffi::TransferState::TransferDamaged,
             TransferFailure::NotEnoughSpace => ffi::TransferState::TransferTooLarge,
@@ -3082,6 +3083,7 @@ fn transfer_state(entry: &Entry) -> ffi::TransferState {
             TransferFailure::NotDownloaded => ffi::TransferState::TransferNotDownloaded,
             TransferFailure::Outdated => ffi::TransferState::TransferOutdated,
             TransferFailure::Withdrawn => ffi::TransferState::TransferWithdrawn,
+            TransferFailure::Refused => ffi::TransferState::TransferRefused,
             TransferFailure::CannotPrepare => ffi::TransferState::TransferNotPrepared,
         },
         (None, Phase::Waiting) => ffi::TransferState::TransferWaiting,
@@ -3249,7 +3251,9 @@ impl ImportView {
 #[derive(Clone, PartialEq)]
 struct RecipeView {
     title: String,
+    /// Whether it is no game.
     app: bool,
+    store: bool,
     hearths: bool,
     /// The name of the one that offers it; empty for another origin.
     catalogue: String,
@@ -3312,7 +3316,8 @@ impl RecipeView {
         let choosing = page.choosing();
         Some(Self {
             title: recipe.title.in_language(language).to_owned(),
-            app: recipe.kind == Kind::App,
+            app: recipe.kind != Kind::Game,
+            store: recipe.kind == Kind::Store,
             hearths: page.is_hearths(),
             catalogue: shell.recipe_catalogue().unwrap_or_default(),
             version: recipe.version.clone(),
@@ -3370,6 +3375,7 @@ impl RecipeView {
         map([
             ("title", text(&self.title)),
             ("app", QVariant::from(&self.app)),
+            ("store", QVariant::from(&self.store)),
             ("hearths", QVariant::from(&self.hearths)),
             ("catalogue", text(&self.catalogue)),
             ("version", text(&self.version)),

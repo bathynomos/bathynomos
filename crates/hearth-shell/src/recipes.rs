@@ -3,6 +3,7 @@
 //! installation, once the transfer has its turn
 //! ([ADR 0041](../../../docs/adr/0041-recipes.md)).
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
@@ -10,9 +11,10 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use hearth_library::{
-    Carrier, DriveContents, Error, FetchFailed, FoundRecipe, Game, InstallProgress, Interrupt,
-    Interruption, Library, Need, NotInstalled, Place as GamesPlace, Prospect, Reason, RecipeOrigin,
-    Transfer, TransferFailure, TransferId, TransferProgress, TransferRequest,
+    Carrier, DriveContents, Error, FetchFailed, FoundRecipe, Game, InStore, InstallProgress,
+    Interrupt, Interruption, Library, Need, NotInstalled, Place as GamesPlace, Prospect, Reason,
+    RecipeOrigin, StoreError, StoreTransferProgress, Transfer, TransferFailure, TransferId,
+    TransferProgress, TransferRequest,
 };
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
@@ -283,6 +285,25 @@ impl<R: Fn(Input)> Recipes<R> {
         }
     }
 
+    /// Has the store of a game bring it.
+    fn bring_from_a_store(
+        &self,
+        transfer: &Transfer,
+        interrupt: &Interrupt,
+        tell: &dyn Fn(TransferStep),
+    ) -> Result<Game, TransferStopped> {
+        let size = Cell::new(transfer.size);
+        let progress = |told: StoreTransferProgress| {
+            if size.replace(told.size) != told.size {
+                tell(TransferStep::Sized(told.size));
+            }
+            tell(TransferStep::Progress(told.progress));
+        };
+        self.library
+            .install_from_store(transfer, interrupt, progress)
+            .map_err(|end| self.end(transfer, None, end))
+    }
+
     /// What an earlier run installed for `subject`, which was cut before it could tell.
     fn brought(&self, subject: &Subject) -> Option<Game> {
         let installed = self.library.installed_program(&subject.id);
@@ -412,6 +433,19 @@ impl<R: Fn(Input)> Recipes<R> {
                 Reason::Unreadable => TransferFailure::UnreadableDrive,
                 _ => TransferFailure::CannotPrepare,
             }),
+            NotInstalled::Store(error) => match error {
+                StoreError::Network => TransferStopped::OriginGone,
+                StoreError::SignedOut => TransferStopped::Needs(Need::SignIn),
+                error => TransferStopped::Failed(match error {
+                    StoreError::Refused
+                    | StoreError::Missing
+                    | StoreError::NotOwned
+                    | StoreError::NotReleased => TransferFailure::Refused,
+                    StoreError::Damaged => TransferFailure::DamagedFile,
+                    StoreError::NoRoom => TransferFailure::NotEnoughSpace,
+                    _ => TransferFailure::CannotPrepare,
+                }),
+            },
             NotInstalled::Interrupted(_) | NotInstalled::Library(_) => {
                 TransferStopped::Failed(TransferFailure::CannotPrepare)
             }
@@ -426,6 +460,11 @@ impl<R: Fn(Input) + Send + Sync + 'static> Origin for Recipes<R> {
         interrupt: &Interrupt,
         tell: &dyn Fn(TransferStep),
     ) -> Result<Game, TransferStopped> {
+        if InStore::of(transfer).is_some() {
+            return self
+                .bring_from_a_store(transfer, interrupt, tell)
+                .inspect(|game| info!(game = %game.id, "a game of a store is installed"));
+        }
         let Some(subject) = Subject::of(transfer) else {
             error!("a transfer asks for nothing that can be installed");
             return Err(TransferStopped::Failed(TransferFailure::CannotPrepare));

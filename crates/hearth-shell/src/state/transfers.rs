@@ -4,7 +4,7 @@
 
 use hearth_games::GameId;
 use hearth_library::{
-    Carrier, GamesDriveId, Hold, Need, Place, Transfer, TransferFailure, TransferId,
+    Carrier, GamesDriveId, Hold, InStore, Need, Place, Transfer, TransferFailure, TransferId,
     TransferProgress,
 };
 
@@ -34,7 +34,7 @@ impl Phase {
 pub struct Entry {
     pub transfer: Transfer,
     pub phase: Phase,
-    /// The program whose files it puts in place, if it installs one.
+    /// The program, or the game of a store, whose files it puts in place.
     pub program: Option<GameId>,
     /// Its origin, or a drive that it needs, was told to be back since its run started.
     origin_came: bool,
@@ -90,6 +90,8 @@ impl RunId {
 /// How far an origin is with a transfer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
+    /// Its size, told by an origin that did not say it before.
+    Sized(u64),
     Progress(TransferProgress),
     /// Everything is there: the drive or the network serves no more.
     Installing,
@@ -332,6 +334,10 @@ impl Transfers {
                 entry.phase = Phase::Waiting;
                 Vec::new()
             }
+            Event::Step(Step::Sized(size)) => {
+                entry.transfer.size = size;
+                return Vec::new();
+            }
             Event::Step(Step::Progress(progress)) => {
                 if progress.received > entry.transfer.progress.received {
                     entry.unanswered = 0;
@@ -466,11 +472,12 @@ impl Entry {
 }
 
 fn waiting(transfer: Transfer) -> Entry {
-    let subject = Subject::of(&transfer);
+    let recipe = Subject::of(&transfer).map(|subject| GameId::of_recipe(&subject.id));
+    let program = recipe.or_else(|| Some(InStore::of(&transfer)?.id()));
     Entry {
         transfer,
         phase: Phase::Waiting,
-        program: subject.map(|subject| GameId::of_recipe(&subject.id)),
+        program,
         origin_came: false,
         unanswered: 0,
         retry_at_ms: None,
@@ -617,6 +624,25 @@ pub(super) mod tests {
         transfers.event(a, Event::Step(Step::Installing), 0);
         assert_eq!(transfers.set_network_taken(true), [], "nothing is received");
         assert!(transfers.holds_sleep_timer(true));
+        Ok(())
+    }
+
+    #[test]
+    fn a_store_tells_the_size_of_its_game_and_may_want_the_player() -> TestResult {
+        let mut kept = asked(&[Carrier::Network])?;
+        let id = kept[0].id;
+        kept[0].subject = r#"{"store": "a", "game": "b", "language": "en"}"#.to_owned();
+        kept[0].size = 0;
+        let mut transfers = Transfers::default();
+        transfers.keep(kept);
+        transfers.set_open(Some(Vec::new()));
+        let game = GameId::of_store("a", "b");
+        assert_eq!(transfers.entries()[0].program, Some(game));
+        transfers.event(id, Event::Step(Step::Sized(30)), 0);
+        assert_eq!(transfers.entries()[0].transfer.size, 30);
+        let needs = Event::Stopped(Stopped::Needs(Need::SignIn));
+        assert_eq!(transfers.event(id, needs, 0), [Order::Record(id)]);
+        assert_eq!(transfers.resume(id), [Order::Record(id), Order::Start(id)]);
         Ok(())
     }
 

@@ -136,6 +136,7 @@ pub mod ffi {
         TransferNeedsFiles,
         TransferNeedsDrive,
         TransferNeedsGamesDrive,
+        TransferNeedsSignIn,
         TransferDamaged,
         TransferTooLarge,
         TransferTooRecent,
@@ -143,6 +144,7 @@ pub mod ffi {
         TransferNotDownloaded,
         TransferOutdated,
         TransferWithdrawn,
+        TransferRefused,
         TransferNotPrepared,
     }
 
@@ -1655,14 +1657,14 @@ pub mod ffi {
         /// bool }`.
         fn import_catalogues(self: &ShellController) -> QList_QVariant;
         /// The recipe whose page is open, or was last: `{ title: string, app: bool,
-        /// hearths: bool, catalogue: string, version: string, licence: string, build: ProgramBuild,
-        /// builder: string, publishers: string, network: bool, drives: bool,
+        /// store: bool, hearths: bool, catalogue: string, version: string, licence: string,
+        /// build: ProgramBuild, builder: string, publishers: string, network: bool, drives: bool,
         /// playerName: bool, bytes: real, installed: bool, updates: bool, older: bool,
         /// refusal: NoticeKind, refusalName: string, said: string, choosing: string }`.
-        /// `hearths` tells one of Hearth's own apps, `catalogue` is the name of the one
-        /// that offers it, empty for another origin, `licence` is empty for several,
-        /// `refusal` is -1 when the program can be installed, and `choosing` is the
-        /// label of the file whose list is open.
+        /// `app` tells what is no game, a store included, `hearths` one of Hearth's own
+        /// apps, `catalogue` is the name of the one that offers it, empty for another origin,
+        /// `licence` is empty for several, `refusal` is -1 when the program can be installed,
+        /// and `choosing` is the label of the file whose list is open.
         fn recipe(self: &ShellController) -> QMap_QString_QVariant;
         /// The files that the player supplies: `{ label: string, name: string,
         /// optional: bool, offered: bool }`. `name` is empty until one is chosen, and

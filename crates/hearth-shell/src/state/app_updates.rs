@@ -64,8 +64,8 @@ struct AppUpdate {
 impl Shell {
     /// Whether the console has an older version of the program `id`, which came from `origin`.
     pub(super) fn has_older(&self, id: &GameId, origin: &RecipeOrigin, revision: u64) -> bool {
-        let game = self.library.position(id);
-        let installed = game.and_then(|game| self.library.get(game)?.program.as_ref());
+        let game = self.library.on_console(id);
+        let installed = game.and_then(|game| game.program.as_ref());
         installed.is_some_and(|program| program.origin == *origin && program.revision < revision)
     }
 
@@ -82,8 +82,8 @@ impl Shell {
             return Vec::new();
         }
         let is_used = |origin: &RecipeOrigin| {
-            let mut games = (0..self.library.len()).filter_map(|game| self.library.get(game));
-            games.any(|game| (game.program.as_ref()).is_some_and(|one| one.origin == *origin))
+            let mut programs = self.library.programs();
+            programs.any(|program| program.origin == *origin)
         };
         let catalogues = self.catalogues().iter();
         let catalogues = catalogues
@@ -211,7 +211,7 @@ impl Shell {
             .map(|(id, revision)| (GameId::of_recipe(id), revision))
             .filter(|(id, revision)| self.has_older(id, origin, *revision))
             .filter_map(|(program, revision)| {
-                let game = self.library.get(self.library.position(&program)?)?;
+                let game = self.library.on_console(&program)?;
                 Some(AppUpdate {
                     program,
                     title: game.title.clone(),

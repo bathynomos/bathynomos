@@ -11,8 +11,8 @@ use std::process::Command;
 
 use hearth_games::{GameId, Pace, SystemId};
 use hearth_library::{
-    Carrier, Game, HearthApps, InStore, Interrupt, Interruption, Library, NotInstalled, Place,
-    StoreError, Transfer, TransferRequest,
+    Game, HearthApps, InStore, Interrupt, Interruption, Library, NotInstalled, Place, StoreError,
+    Transfer,
 };
 use hearth_test_store::{CODE, Server, digest};
 use serde_json::json;
@@ -160,25 +160,17 @@ impl Bench {
 
 /// Asks the library for a game of the store, on the console.
 fn ask(library: &Library, game: &str) -> Result<Transfer> {
-    let request = TransferRequest {
-        title: "The Quest".into(),
-        cover: Some(PNG.to_vec()),
-        origin: "Test Store".into(),
-        subject: serde_json::to_string(&InStore {
-            store: STORE.into(),
-            game: game.into(),
-        })?,
-        carrier: Carrier::Network,
-        resumable: true,
-        place: Place::Console,
-        size: 0,
-        room: 0,
+    let game = InStore {
+        store: STORE.into(),
+        game: game.into(),
     };
-    Ok(library.add_transfer(&request, &[])?.ok_or("no room")?)
+    let cover = Some(PNG.to_vec());
+    let asked = library.ask_store_for(&game, "The Quest", cover, "en", Place::Console)?;
+    Ok(asked.ok_or("no room")?)
 }
 
 fn bring(library: &Library, transfer: &Transfer) -> Result<Game, NotInstalled> {
-    library.install_from_store(transfer, "en", &Interrupt::new(), |_| {})
+    library.install_from_store(transfer, &Interrupt::new(), |_| {})
 }
 
 fn is_whole(game: &Game) -> bool {
@@ -234,7 +226,7 @@ fn a_game_of_a_store_is_a_game_and_outlives_it() -> TestResult {
     bench.server.publish("quest", "The Quest", &files, answer);
     let transfer = ask(&library, "quest")?;
     let told = Cell::new(None);
-    let game = library.install_from_store(&transfer, "en", &Interrupt::new(), |progress| {
+    let game = library.install_from_store(&transfer, &Interrupt::new(), |progress| {
         told.set(Some(progress));
     });
     let game = game.map_err(|error| format!("{error:?}"))?;
@@ -321,7 +313,7 @@ fn a_transfer_goes_on_where_it_was() -> TestResult {
 
     let interrupt = Interrupt::new();
     interrupt.stop();
-    let stopped = library.install_from_store(&transfer, "en", &interrupt, |_| {});
+    let stopped = library.install_from_store(&transfer, &interrupt, |_| {});
     assert!(matches!(
         stopped,
         Err(NotInstalled::Interrupted(Interruption::Stopped))
@@ -336,7 +328,7 @@ fn a_transfer_goes_on_where_it_was() -> TestResult {
     library.record_size(transfer.id, size)?;
     let transfer = library.transfer(transfer.id)?.ok_or("no transfer")?;
     let first = Cell::new(None);
-    let game = library.install_from_store(&transfer, "en", &Interrupt::new(), |progress| {
+    let game = library.install_from_store(&transfer, &Interrupt::new(), |progress| {
         first.set(first.get().or(Some(progress)));
     });
     assert!(is_whole(&game.map_err(|error| format!("{error:?}"))?));

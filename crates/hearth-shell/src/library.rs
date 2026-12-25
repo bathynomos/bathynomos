@@ -11,7 +11,7 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use hearth_games::{ConsoleButtons, Engines, GameId, SystemId};
-use hearth_library::{Game, Place, Play};
+use hearth_library::{Game, InstalledProgram, Place, Play};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
@@ -23,6 +23,8 @@ pub struct Library {
     games: Vec<Game>,
     /// The index of the game at each row.
     rows: Vec<usize>,
+    /// The programs of the stores, none of which is listed.
+    stores: Vec<Game>,
     /// The systems whose games the console runs.
     systems: Vec<SystemId>,
     /// Those that this machine lacks something for.
@@ -66,6 +68,7 @@ impl Library {
         Self {
             games,
             rows,
+            stores: Vec::new(),
             systems: Vec::new(),
             beyond: Vec::new(),
             history,
@@ -96,6 +99,38 @@ impl Library {
             buttons,
             ..Self::new(games, history)
         }
+    }
+
+    /// With `stores`, the programs of those that the console has.
+    pub fn with_stores(self, stores: Vec<Game>) -> Self {
+        Self { stores, ..self }
+    }
+
+    /// The program of the store `id` that the console has.
+    pub fn store(&self, id: &GameId) -> Option<&Game> {
+        self.stores.iter().find(|store| store.id == *id)
+    }
+
+    /// The console has the store `program`, new or in place of an older version.
+    pub fn put_store(&mut self, program: Game) {
+        match self.stores.iter_mut().find(|store| store.id == program.id) {
+            Some(store) => *store = program,
+            None => self.stores.push(program),
+        }
+    }
+
+    /// What the console has of `id`: a game that is listed, or a store.
+    pub fn on_console(&self, id: &GameId) -> Option<&Game> {
+        let game = self.position(id).and_then(|index| self.get(index));
+        game.or_else(|| self.store(id))
+    }
+
+    /// The programs that came from recipes, those of stores included.
+    pub fn programs(&self) -> impl Iterator<Item = &InstalledProgram> {
+        let games = self.rows.iter().filter_map(|&index| self.get(index));
+        games
+            .chain(&self.stores)
+            .filter_map(|game| game.program.as_ref())
     }
 
     /// How many games are listed.
@@ -288,7 +323,7 @@ pub(crate) mod tests {
     use std::time::{Duration, SystemTime};
 
     use hearth_games::{InvalidGameId, SystemId};
-    use hearth_library::{GameFiles, InstalledProgram, RecipeOrigin};
+    use hearth_library::{GameFiles, RecipeOrigin};
 
     use super::*;
 
@@ -305,6 +340,7 @@ pub(crate) mod tests {
             }),
             installed: false,
             program: None,
+            store: None,
             cover: None,
             size: 0,
             added: SystemTime::UNIX_EPOCH,
