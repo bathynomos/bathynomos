@@ -34,7 +34,8 @@ itself. It has no sound, no controller and no file of the player.
   of the `hosts`, or from a host under one, without a port. Otherwise the
   one before stays. What a page is made of, such as a check against robots, can
   come from elsewhere.
-- What would open in a window of its own opens in place of the page. There is no menu, no
+- What would open in a window of its own opens in place of the page, when it has an address
+  by `https`. The script that asked for that window does not get it. There is no menu, no
   download, and nothing of the console that a page can ask for.
 - It starts with no cookie, and leaves nothing on the disk.
 - Its text grows with the lines of the screen, from 720 of them.

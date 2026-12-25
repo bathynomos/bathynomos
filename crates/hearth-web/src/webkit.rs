@@ -10,7 +10,7 @@ use std::ptr;
 use anyhow::{Context, Result};
 use glib::object::ObjectExt;
 use glib::translate::{FromGlibPtrFull, FromGlibPtrNone, ToGlibPtr, from_glib, from_glib_full};
-use glib::value::ToValue;
+use glib::value::{ToValue, Value};
 use glib::{EnumValue, Object, ffi, gobject_ffi};
 use gobject_ffi::GObject;
 
@@ -138,16 +138,25 @@ impl View {
     }
 
     pub fn load(&self, address: &str) {
-        let Ok(address) = CString::new(address) else {
-            return;
-        };
-        // SAFETY: the view is one, and the address is copied.
-        unsafe { webkit_web_view_load_uri(pointer(&self.web), address.as_ptr()) }
+        load(&self.web, address);
     }
 
     /// Asks `shows` whether the page at an address takes the place of the present one. What
     /// would open in a window of its own opens here.
     pub fn connect_decide(&self, shows: impl Fn(&str) -> bool + 'static) {
+        let view = self.web.downgrade();
+        // A script asks for its windows so, and a link by the decision below.
+        self.web.connect_local("create", false, move |values| {
+            let web = view.upgrade()?;
+            // SAFETY: the signal gives the action that asks for a window, which keeps its
+            // request, for as long as it is handled.
+            let address = unsafe {
+                let action = gobject_ffi::g_value_get_boxed(values.get(1)?.to_glib_none().0);
+                address_of(webkit_navigation_action_get_request(action))
+            };
+            open_here(&web, &address);
+            Some(Value::from_type(web.type_()))
+        });
         let view = self.web.downgrade();
         self.web
             .connect_local("decide-policy", false, move |values| {
@@ -163,10 +172,7 @@ impl View {
                                 webkit_navigation_policy_decision_get_navigation_action(decision);
                             address_of(webkit_navigation_action_get_request(action))
                         };
-                        let web = view.upgrade()?;
-                        let address = CString::new(address).ok()?;
-                        // SAFETY: as in `load`.
-                        unsafe { webkit_web_view_load_uri(pointer(&web), address.as_ptr()) };
+                        open_here(&view.upgrade()?, &address);
                         true
                     }
                     "response" => {
@@ -270,6 +276,23 @@ impl View {
             let data = Box::into_raw(read).cast();
             webkit_web_resource_get_data(resource, ptr::null_mut(), ready, data);
         }
+    }
+}
+
+/// Asks for the page at `address` in the view `web`.
+fn load(web: &Object, address: &str) {
+    let Ok(address) = CString::new(address) else {
+        return;
+    };
+    // SAFETY: the view is one, and the address is copied.
+    unsafe { webkit_web_view_load_uri(pointer(web), address.as_ptr()) }
+}
+
+/// Opens in the view `web` what would open in a window of its own. An empty window, which a
+/// script means to fill, opens nowhere: it would take the place of the page.
+fn open_here(web: &Object, address: &str) {
+    if address.starts_with("https://") {
+        load(web, address);
     }
 }
 
