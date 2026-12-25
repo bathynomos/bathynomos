@@ -85,6 +85,7 @@ jobs:
             ^cores/
             ^crates/hearth-compositor/src/backend/drm/
             ^crates/hearth-games/tests/systemd/
+            ^crates/hearth-library/src/(earlier_saves|exchange|game_saves)\.rs$
             ^crates/hearth-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
             ^crates/hearth-(machine|recovery|system)/src/
             ^image/
@@ -319,6 +320,7 @@ jobs:
           install -D --mode=0644 "out/windows/Hearth Test Setup.msi" "out/payload/windows-installer/Hearth Test Setup.msi"
           cargo --locked xtask test-program
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
+          install -D --mode=0644 --target-directory=out/payload/game-saves/drive out/program/game-saves/*
           cp --recursive out/program/hearth-app out/program/catalogue out/payload/
           # Direct3D needs Vulkan, for which the image has drivers for graphics processors only.
           install -D --mode=0644 /usr/lib/libvulkan_lvp.so out/payload/libvulkan_lvp.so
@@ -340,6 +342,7 @@ jobs:
           cargo --locked xtask test-rom
           install -D --mode=0644 out/roms/hearth-test.gba out/payload/games/hearth-test.gba
           install -D --mode=0644 --target-directory=out/payload/import out/roms/hearth-test.gba out/roms/hearth-test.png out/roms/packaged.hearth out/roms/damaged.hearth
+          install -D --mode=0644 --target-directory=out/payload/game-saves/games out/roms/game-saves/*.gba
           install -D --mode=0644 out/roms/two-screens.nds out/payload/two-screens/hearth-test.nds
           for disc in 1 2; do
             install -D --mode=0644 "out/roms/two-discs (Disc $disc).chd" "out/payload/two-discs/hearth-test (Disc $disc).chd"
@@ -410,6 +413,10 @@ jobs:
       - name: A catalogue is added from the address on a USB drive, and its app is installed from its server
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario catalogue --label catalogue --payload out/payload --timeout 600
+
+      - name: An app moves something between the saves of two games through power cuts, a third stays out of its sight, and earlier saves come back
+        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario game-saves --label game-saves --payload out/payload --timeout 600
 
       - name: The shell is killed during play and the game carries on
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
