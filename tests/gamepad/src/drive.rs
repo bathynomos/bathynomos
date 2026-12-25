@@ -525,9 +525,9 @@ impl Driver {
     /// From home, removes the game in focus, then imports it again from the USB drive, which
     /// stayed plugged in and is read again.
     pub fn remove_and_import_again(&mut self) -> Result<()> {
-        // Remove game is the last of the options, and the dialog has the focus on Cancel.
+        // Remove is the last action of the game's page, and the dialog has the focus on Cancel.
         self.controller.press(Press::Menu)?;
-        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Right; LIST_END])?;
         self.press_all(&[Press::A, Press::Right])?;
         self.capture("game-to-remove")?;
         self.controller.press(Press::A)?;
@@ -606,12 +606,11 @@ impl Driver {
         self.controller.set(Press::Y, false)
     }
 
-    /// From home, takes a picture of the details of the focused game under `name`.
-    pub fn capture_details(&mut self, name: &str) -> Result<()> {
-        // Under Play, in the options of the game.
-        self.press_all(&[Press::Menu, Press::Down, Press::A])?;
+    /// From home, takes a picture of the page of the focused game under `name`.
+    pub fn capture_game_page(&mut self, name: &str) -> Result<()> {
+        self.controller.press(Press::Menu)?;
         self.capture(name)?;
-        self.press_all(&[Press::B, Press::B])
+        self.controller.press(Press::B)
     }
 
     fn import(&mut self, choose: &[Press], finished: &[Event]) -> Result<()> {
@@ -696,10 +695,10 @@ impl Driver {
     /// Moves the first game of home's row from its drive to the console, and has the harness
     /// unplug the drive.
     pub fn move_first_game_to_the_console(&mut self) -> Result<()> {
-        // Move to this console is over Remove game, the last of the options.
+        // Move is before Remove, the last on the line of the page.
         self.controller.press(Press::Menu)?;
-        self.press_all(&[Press::Down; LIST_END])?;
-        self.controller.press(Press::Up)?;
+        self.press_all(&[Press::Right; LIST_END])?;
+        self.controller.press(Press::Left)?;
         self.capture("game-to-move")?;
         self.controller.press(Press::A)?;
         self.wait(&[GAME_MOVED])?;
