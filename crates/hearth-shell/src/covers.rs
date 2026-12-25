@@ -1,4 +1,4 @@
-//! The covers of games that are not in the library: those found on USB drives
+//! The covers of games that are not in the library: those found on USB drives,
 //! those being transferred, and those of the games of stores, which come over the network the
 //! first time. The views name them by their address.
 
@@ -43,6 +43,16 @@ pub struct Covers {
     is_closing: Arc<AtomicBool>,
 }
 
+/// The wish of a view for a cover, which ends when it shows another one or goes.
+#[derive(Default)]
+pub struct CoverWish(AtomicBool);
+
+impl CoverWish {
+    pub fn end(&self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
 impl Covers {
     pub fn new(finds: Finds) -> Self {
         Self {
@@ -63,12 +73,17 @@ impl Covers {
     }
 
     /// The image file of the cover `id`, the address without its scheme; empty
-    /// without one.
-    pub fn file(&self, id: &str) -> Vec<u8> {
-        self.read(id).unwrap_or_default()
+    /// without one, and once `wish` ended.
+    pub fn file(&self, id: &str, wish: &CoverWish) -> Vec<u8> {
+        let is_stopped =
+            || self.is_closing.load(Ordering::Relaxed) || wish.0.load(Ordering::Relaxed);
+        if is_stopped() {
+            return Vec::new();
+        }
+        self.read(id, &is_stopped).unwrap_or_default()
     }
 
-    fn read(&self, id: &str) -> Option<Vec<u8>> {
+    fn read(&self, id: &str, is_stopped: &dyn Fn() -> bool) -> Option<Vec<u8>> {
         let mut parts = id.split('/');
         match (parts.next()?, parts.next()?) {
             (kind @ ("drive" | "recipe"), scan) => {
@@ -88,9 +103,8 @@ impl Covers {
                 .ok()?,
             ("store", store) => {
                 let address = text_of(parts.next()?)?;
-                let is_closing = || self.is_closing.load(Ordering::Relaxed);
                 let library = self.library.get()?;
-                library.store_cover(store, &address, &is_closing).ok()?
+                library.store_cover(store, &address, is_stopped).ok()?
             }
             _ => None,
         }
@@ -141,12 +155,14 @@ mod tests {
         let id = address
             .strip_prefix("image://cover/")
             .ok_or("another scheme")?;
-        let covers = Covers::default();
-        assert!(covers.file(id).is_empty(), "the library is not open");
+        let (covers, wish) = (Covers::default(), CoverWish::default());
+        assert!(covers.file(id, &wish).is_empty(), "the library is not open");
         covers.open(library);
-        assert_eq!(covers.file(id), [1, 2, 3]);
-        assert!(covers.file("drive/1/0").is_empty());
-        assert!(covers.file("transfer").is_empty());
+        assert_eq!(covers.file(id, &wish), [1, 2, 3]);
+        assert!(covers.file("drive/1/0", &wish).is_empty());
+        assert!(covers.file("transfer", &wish).is_empty());
+        wish.end();
+        assert!(covers.file(id, &wish).is_empty());
         Ok(())
     }
 

@@ -7,7 +7,7 @@ use cxx::UniquePtr;
 use cxx_qt::{CxxQtThread, Threading};
 
 use crate::bridge::controller::ShellController;
-use crate::covers::Covers;
+use crate::covers::{CoverWish, Covers};
 use hearth_system::service::notify_watchdog;
 
 #[cxx::bridge(namespace = "hearth")]
@@ -38,9 +38,13 @@ mod ffi {
 
     extern "Rust" {
         type Covers;
+        type CoverWish;
 
-        /// The image file of the cover `id`; empty without one.
-        fn file(self: &Covers, id: &str) -> Vec<u8>;
+        /// The image file of the cover `id`; empty without one, and once `wish` ended.
+        fn file(self: &Covers, id: &str, wish: &CoverWish) -> Vec<u8>;
+        #[cxx_name = "newCoverWish"]
+        fn new_cover_wish() -> Box<CoverWish>;
+        fn end(self: &CoverWish);
         /// The console stops: no cover is waited for any more.
         fn close(self: &Covers);
 
@@ -48,6 +52,10 @@ mod ffi {
         #[cxx_name = "notifyWatchdog"]
         fn notify_watchdog();
     }
+}
+
+fn new_cover_wish() -> Box<CoverWish> {
+    Box::default()
 }
 
 #[derive(Debug, thiserror::Error)]

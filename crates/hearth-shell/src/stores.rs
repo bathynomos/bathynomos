@@ -253,8 +253,9 @@ fn bring(
     language: &str,
     place: GamesPlace,
 ) -> hearth_library::Result<Option<Transfer>> {
+    // Only the one that its page showed: nothing waits for another server.
     let cover = cover.and_then(|address| {
-        let cover = library.store_cover(&game.store, address, &|| false);
+        let cover = library.store_cover(&game.store, address, &|| true);
         cover.unwrap_or_else(|error| {
             warn!(%error, "a game of a store comes without its cover");
             None

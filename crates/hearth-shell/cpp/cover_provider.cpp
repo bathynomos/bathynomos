@@ -4,7 +4,6 @@
 #include <QtCore/QRunnable>
 #include <QtGui/QImageReader>
 
-#include <atomic>
 #include <cstddef>
 #include <utility>
 
@@ -12,7 +11,7 @@ namespace hearth {
 
 namespace {
 
-// How many covers are read at the same time.
+// How many covers are read at the same time, those of stores apart.
 constexpr int coversAtOnce = 4;
 
 // Decoded no larger than needed to fill the size asked for.
@@ -46,14 +45,12 @@ public:
 
     void run() override
     {
-        if (!m_isCancelled) {
-            const ::rust::Str id(m_id.constData(), static_cast<std::size_t>(m_id.size()));
-            m_image = decoded(m_covers.file(id), m_requestedSize);
-        }
+        const ::rust::Str id(m_id.constData(), static_cast<std::size_t>(m_id.size()));
+        m_image = decoded(m_covers.file(id, *m_wish), m_requestedSize);
         Q_EMIT finished();
     }
 
-    void cancel() override { m_isCancelled = true; }
+    void cancel() override { m_wish->end(); }
 
     QQuickTextureFactory *textureFactory() const override
     {
@@ -70,7 +67,7 @@ private:
     const QByteArray m_id;
     const QSize m_requestedSize;
     QImage m_image;
-    std::atomic_bool m_isCancelled = false;
+    const ::rust::Box<CoverWish> m_wish = newCoverWish();
 };
 
 } // namespace
@@ -79,19 +76,22 @@ CoverProvider::CoverProvider(::rust::Box<Covers> covers)
     : m_covers(std::move(covers))
 {
     m_threads.setMaxThreadCount(coversAtOnce);
+    m_storeThreads.setMaxThreadCount(coversAtOnce);
 }
 
 CoverProvider::~CoverProvider()
 {
     m_covers->close();
     m_threads.waitForDone();
+    m_storeThreads.waitForDone();
 }
 
 QQuickImageResponse *CoverProvider::requestImageResponse(const QString &id,
                                                          const QSize &requestedSize)
 {
     auto *response = new CoverResponse(*m_covers, id, requestedSize);
-    m_threads.start(response);
+    const bool isOfStore = id.startsWith(QLatin1String("store/"));
+    (isOfStore ? m_storeThreads : m_threads).start(response);
     return response;
 }
 

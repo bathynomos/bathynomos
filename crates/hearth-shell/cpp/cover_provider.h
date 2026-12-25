@@ -8,8 +8,8 @@
 namespace hearth {
 
 // The covers that are not files of the library, as "image://cover/<id>", which
-// `Covers` reads. Some come over the network: each is read on a thread of its own, so that
-// none keeps the others waiting.
+// `Covers` reads. Those of stores, which may come over the network, have threads of their own:
+// a server that does not answer keeps no other cover waiting.
 class CoverProvider : public QQuickAsyncImageProvider
 {
 public:
@@ -22,6 +22,7 @@ public:
 private:
     ::rust::Box<Covers> m_covers;
     QThreadPool m_threads;
+    QThreadPool m_storeThreads;
 };
 
 } // namespace hearth
