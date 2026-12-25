@@ -24,7 +24,7 @@ What there is:
 ### Leaving an app
 - **The app has its own way out.** Its recipe says that it can be used by touch alone with `touch = true`, a key for apps only, false by default. That promises a button that quits, reachable by finger from anywhere in it. The program ends with the status 0 and home shows, as when any program ends (0041). The compositor and the shell need nothing for it.
 - **An app without the key is treated as a game**: it asks for a controller before it starts.
-- **When that button does not answer**, the power key held for 3 s opens the power menu, as everywhere but during a write, and a finger can use it. Over an app with the key, the menu has one more entry, "Home", which does what HOME does. A physical key comes first, so no touch alone gets there. Over a game the menu is as it was.
+- **When that button does not answer**, the power key held for 3 s opens the power menu, as everywhere, and a finger can use it. Over an app with the key, the menu has one more entry, "Home", which does what HOME does. A write in progress hides the other entries and keeps the menu closed elsewhere, but never this way out. A physical key comes first, so no touch alone gets there. Over a game the menu is as it was.
 
 ### Who drives the interface
 **A touch screen on the primary output counts, like a keyboard, where a finger is enough**: on home and the library, during a launch, and in an app with `touch = true`, as long as the layer in front answers a finger. There:
