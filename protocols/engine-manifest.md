@@ -3,7 +3,9 @@
 An engine is a program that runs a game: `hearth-emu` for the consoles,
 `hearth-pc` for Windows games
 ([ADR 0037](../docs/adr/0037-the-engine-for-windows-games.md)), `hearth-native`
-for native games and apps ([ADR 0041](../docs/adr/0041-recipes.md)).
+for native games and apps ([ADR 0041](../docs/adr/0041-recipes.md)),
+`hearth-remote` for the games of a paired computer
+([ADR 0066](../docs/adr/0066-games-of-a-computer.md)).
 Each engine is described by `/usr/share/hearth/engines/<id>.toml`, where the
 file stem is the engine id. The shell never names an engine in code.
 
@@ -60,6 +62,7 @@ there, one per core, and the image installs each as
 | `{button_labels}` | The marks of the controller last used: `position` when they are not known, `xbox`, `playstation` or `nintendo`. |
 | `{confirm_button}` | The button that confirms on it: `bottom` or `right` ([ADR 0044](../docs/adr/0044-confirm-follows-the-controller.md)). |
 | `{player}` | The name of the profile that plays, as the player typed it. |
+| `{computer}` | Absolute path of the directory of the paired computer that the game is on, which the unit sees read-only; for the games of `remote` alone. It sees no other computer. |
 
 `{picture}`, `{surround}` and `{fill_screen}` are the picture settings
 ([ADR 0016](../docs/adr/0016-game-host-draws-around-the-picture.md)): their
@@ -255,6 +258,7 @@ and reads controllers as described in [engine input](engine-input.md).
 | `psp` | PlayStation Portable | 1 | Breadth and dual screen |
 | `pc` | PC (Windows) | 1 | PC games, offline |
 | `native` | Native games and apps, from [recipes](recipe.md) | 1 | Developer mode and polish |
+| `remote` | [Games of a computer](#games-of-a-computer) | 1 | Games of a computer |
 
 ## Buttons
 
@@ -374,6 +378,27 @@ cache or the unit's runtime directory: `hearth-native` covers them in the
 program's view with empty ones. So it cannot take the place of the control
 socket.
 
+## Games of a computer
+
+The `{content}` of a game of `remote` names it on a paired computer
+([ADR 0066](../docs/adr/0066-games-of-a-computer.md)):
+
+```toml
+computer = "0f3a1c5e7b9d2f4a6c8e0b1d3f5a7c9e"
+number = 881448767
+title = "Rocket League"
+```
+
+| Key | Type | Meaning |
+|---|---|---|
+| `computer` | string | The id of the computer, which is the name of its directory. |
+| `number` | integer | The number that the computer gives the game. It changes with the title or the cover. |
+| `title` | string | The title there, by which the engine finds the game again when no game has this number, and one alone has the title. |
+
+`{computer}` is `/var/lib/hearth/computers/<id>/`, which `hearth-computer pair`
+wrote. The unit has a [network](#sandbox), which the engine asks for before it
+opens the game. It reports ready with the first picture of the game.
+
 ## Game ids
 
 A game id is the SHA-256 of the content file, in lowercase hexadecimal, or, for
@@ -459,6 +484,18 @@ files: `setup/output` then has the end of what it said.
 | 4 | GPU or EGL failed. |
 | 6 | Wayland connection lost; save written. |
 | 7 | The game ended and its save could not be written, or it did not start because its save could not be read or kept safe. |
+
+The engine of the [games of a computer](#games-of-a-computer) has more:
+
+| Status | Meaning |
+|---|---|
+| 0 | The game ended by itself, or was closed on the computer, too. |
+| 8 | The computer does not answer. |
+| 9 | The computer no longer knows the console, which has to be paired again. |
+| 10 | The computer cannot show the game, or could not start it. |
+| 11 | The connection was lost for more than 10 s. The game is still open on the computer. |
+| 12 | On the return from home, the game was no longer open on the computer. |
+| 13 | Another game is open on the computer. |
 
 Any other status, or a signal, is a crash.
 
@@ -561,7 +598,7 @@ properties passed to `StartTransientUnit`, so the shell substitutes
 | `$CACHE_DIRECTORY` | a cache the engine may lose at any time; shared by every game of that engine, never with another engine. What an engine keeps there for one game and one player alone goes in `programs/$HEARTH_GAME/$HEARTH_PROFILE`, which Hearth deletes once the game or the player is gone. It is read-write (`CacheDirectory=` and `BindPaths=`), and the directory of every engine's cache is empty (`TemporaryFileSystem=`) but for this one, wherever the user manager's cache root (`$XDG_CACHE_HOME`, else `$HOME/.cache`) lies |
 | `$XDG_RUNTIME_DIR` | empty, with these entries bound in, and one more for a program with a network (see Network): the security context socket, the service manager's notification socket `systemd/notify`, the unit's runtime directory and, if present, `pipewire-0`, which is the socket that the image keeps for games. A client of that socket plays on the outputs, which it sees; it can neither record from a microphone, nor see another client, nor change the volume of an output. Its nodes are streams: WirePlumber removes one that would be an output, a microphone or a filter for the console, or that asks for an output for itself alone. It can record what an output plays. A bound socket is bound by inode: a game started before a PipeWire restart keeps the old socket and loses sound until it restarts. |
 | `/dev` | pseudo-devices (`PrivateDevices=yes`) with an empty `/dev/shm` (`TemporaryFileSystem=`), plus, if present, `/dev/input` and the GPUs' render nodes, `/dev/dri/renderD*`, as they are at launch (`BindPaths=` and `DeviceAllow=`; GPU and controller access from the sandbox unverified until level 3). The primary nodes, `/dev/dri/card*`, are left out: a game that opened one while the compositor is away would take the screen. Mesa's Wayland EGL needs only the render node, which the compositor names as the main device of its dmabuf feedback. On a GPU without a render node, games are drawn in software |
-| Network | none (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`). A game of `pc` or `native` may also create `AF_NETLINK` sockets, without which Proton and SDL see no controller, and `AF_INET` and `AF_INET6` ones, which reach only the local address of its own network: Windows programs talk to each other through it. For a recipe with `network`, `$XDG_RUNTIME_DIR` also has the socket `hearth-app-network`. An engine that connects to it gets one byte once its network is joined to the console's, for as long as the connection is open, and must do so before it enters a user namespace of its own. The internet and the home network are then in reach, by connections made from the sandbox; the loopback addresses and the abstract sockets of the console are not ([ADR 0083](../docs/adr/0083-the-network-of-a-program.md)). `/run/systemd/resolve/stub-resolv.conf`, where `/etc/resolv.conf` leads, then names the resolver |
+| Network | none (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`). A game of `pc` or `native` may also create `AF_NETLINK` sockets, without which Proton and SDL see no controller, and `AF_INET` and `AF_INET6` ones, which reach only the local address of its own network: Windows programs talk to each other through it. For a recipe with `network` and a game of `remote`, `$XDG_RUNTIME_DIR` also has the socket `hearth-app-network`. An engine that connects to it gets one byte once its network is joined to the console's, for as long as the connection is open, and must do so before it enters a user namespace of its own. The internet and the home network are then in reach, by connections made from the sandbox; the loopback addresses and the abstract sockets of the console are not ([ADR 0083](../docs/adr/0083-the-network-of-a-program.md)). `/run/systemd/resolve/stub-resolv.conf`, where `/etc/resolv.conf` leads, then names the resolver |
 | Home directory | none (`ProtectHome=tmpfs`) |
 | Player data, `/var/lib/hearth` | empty (`TemporaryFileSystem=`): other games' saves and the library are hidden; only the content file, or the directory of a game of several files, and `{save_dir}` are bound back in; the content is read-only ([ADR 0020](../docs/adr/0020-offline-first-and-player-engines.md)) |
 

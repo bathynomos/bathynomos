@@ -579,6 +579,8 @@ impl App {
         match request.command() {
             Command::Pause => self.pause(),
             Command::Resume => self.resume(),
+            // The game ends with the unit, which the shell stops next.
+            Command::Quit => {}
             Command::Picture(picture) => {
                 self.change_picture(|settings| settings.picture = picture);
             }

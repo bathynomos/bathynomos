@@ -26,6 +26,7 @@
     disc:   write Disc, from the menu over the running game.
     home:   pause first, then hearth_shell_v1.show_home. A game is never
             hidden while running.
+    close:  ThawUnit if frozen; Quit(), for 5 s at most; then stop.
     stop:   ThawUnit if frozen; StopUnit. On SIGTERM the engine writes its
             save and exits with status 0 (TimeoutStopSec=5, which the
             engine extends while it writes).
@@ -50,6 +51,12 @@
   first gets one second at most to be ready for it (protocols/recipe.md). Each of its processes opens its own
   audio streams. The three picture properties can be written and change
   nothing.
+
+  The games of a computer (hearth-remote, docs/adr/0066-games-of-a-computer.md):
+  Pause() takes the controllers from the game and ends the stream, and the game
+  goes on over there. Resume() returns at once, with the last picture on screen
+  until the first new one. The picture properties can be written and change
+  nothing.
 -->
 <node>
   <interface name="org.hearth.Game1">
@@ -67,6 +74,18 @@
 
     <!-- Resumes emulation. Returns immediately when already running. -->
     <method name="Resume"/>
+
+    <!--
+      Closes the game for good, before the unit is stopped: the player chose
+      to. Returns true once it is closed, and false when it may still be open,
+      which only the engine of the games of a computer returns
+      (docs/adr/0066-games-of-a-computer.md): such a game runs there, and
+      outlives the unit. The others return true at once, since their game ends
+      with the unit. The engine then waits to be stopped.
+    -->
+    <method name="Quit">
+      <arg name="closed" type="b" direction="out"/>
+    </method>
 
     <!--
       "running" or "paused". Changes are announced with PropertiesChanged.
