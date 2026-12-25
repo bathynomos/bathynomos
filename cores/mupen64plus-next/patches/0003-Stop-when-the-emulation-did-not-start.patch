@@ -1,0 +1,110 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 22:51:37 +0000
+Subject: [PATCH] Stop when the emulation did not start
+
+libretro has no way to report it. The plugin drew a picture of its own
+with the word ERR, which could not work without a device, and the
+coroutine of the emulation returned to nowhere.
+---
+ libretro/libretro.c                |  8 ++++-
+ mupen64plus-video-paraLLEl/rdp.cpp | 57 ------------------------------
+ 2 files changed, 7 insertions(+), 58 deletions(-)
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 2995404..e73f1bb 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -497,13 +497,19 @@ static void* EmuThreadFunction(void* param)
+     log_cb(RETRO_LOG_DEBUG, CORE_NAME ": [EmuThread] M64CMD_EXECUTE\n");
+ 
+     // Runs until CMD_STOP
+-    CoreDoCommand(M64CMD_EXECUTE, 0, NULL);
++    m64p_error ret = CoreDoCommand(M64CMD_EXECUTE, 0, NULL);
+ 
+     if(current_rdp_type == RDP_PLUGIN_GLIDEN64 && EnableThreadedRenderer)
+     {
+         // Unset
+         emuThreadRunning = false;
+     }
++    else
++    {
++        // A game that ran switches to the frontend for good. This coroutine has nowhere to return to.
++        log_cb(RETRO_LOG_ERROR, CORE_NAME ": the emulation did not start (err=%i)\n", ret);
++        abort();
++    }
+ 
+     return NULL;
+ }
+diff --git a/mupen64plus-video-paraLLEl/rdp.cpp b/mupen64plus-video-paraLLEl/rdp.cpp
+index 0131759..eeb01e1 100644
+--- a/mupen64plus-video-paraLLEl/rdp.cpp
++++ b/mupen64plus-video-paraLLEl/rdp.cpp
+@@ -282,67 +282,10 @@ void deinit()
+ 	timeline_trace_file.reset();
+ }
+ 
+-static void complete_frame_error()
+-{
+-	static const char error_tex[] =
+-		"ooooooooooooooooooooooooo"
+-		"ooXXXXXoooXXXXXoooXXXXXoo"
+-		"ooXXooooooXoooXoooXoooXoo"
+-		"ooXXXXXoooXXXXXoooXXXXXoo"
+-		"ooXXXXXoooXoXoooooXoXoooo"
+-		"ooXXooooooXooXooooXooXooo"
+-		"ooXXXXXoooXoooXoooXoooXoo"
+-		"ooooooooooooooooooooooooo";
+-
+-	auto info = Vulkan::ImageCreateInfo::immutable_2d_image(50, 16, VK_FORMAT_R8G8B8A8_UNORM, false);
+-	info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+-	info.misc = IMAGE_MISC_MUTABLE_SRGB_BIT;
+-
+-	Vulkan::ImageInitialData data = {};
+-
+-	uint32_t tex_data[16][50];
+-	for (unsigned y = 0; y < 16; y++)
+-		for (unsigned x = 0; x < 50; x++)
+-			tex_data[y][x] = error_tex[25 * (y >> 1) + (x >> 1)] != 'o' ? 0xffffffffu : 0u;
+-	data.data = tex_data;
+-	auto image = device->create_image(info, &data);
+-
+-	unsigned index = vulkan->get_sync_index(vulkan->handle);
+-	assert(index < retro_images.size());
+-
+-	retro_images[index].image_view = image->get_view().get_view();
+-	retro_images[index].image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+-
+-	retro_images[index].create_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+-	retro_images[index].create_info.image = image->get_image();
+-	retro_images[index].create_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+-	retro_images[index].create_info.format = VK_FORMAT_R8G8B8A8_UNORM;
+-	retro_images[index].create_info.subresourceRange.baseMipLevel = 0;
+-	retro_images[index].create_info.subresourceRange.baseArrayLayer = 0;
+-	retro_images[index].create_info.subresourceRange.levelCount = 1;
+-	retro_images[index].create_info.subresourceRange.layerCount = 1;
+-	retro_images[index].create_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+-	retro_images[index].create_info.components.r = VK_COMPONENT_SWIZZLE_R;
+-	retro_images[index].create_info.components.g = VK_COMPONENT_SWIZZLE_G;
+-	retro_images[index].create_info.components.b = VK_COMPONENT_SWIZZLE_B;
+-	retro_images[index].create_info.components.a = VK_COMPONENT_SWIZZLE_A;
+-
+-	vulkan->set_image(vulkan->handle, &retro_images[index], 0, nullptr, VK_QUEUE_FAMILY_IGNORED);
+-	width = image->get_width();
+-	height = image->get_height();
+-	retro_image_handles[index] = image;
+-
+-	device->flush_frame();
+-}
+-
+ void complete_frame()
+ {
+ 	if (!frontend)
+-	{
+-		complete_frame_error();
+-		device->next_frame_context();
+ 		return;
+-	}
+ 
+ 	timeline_value = frontend->signal_timeline();
+ 

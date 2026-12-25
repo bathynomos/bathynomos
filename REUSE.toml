@@ -274,6 +274,33 @@ precedence = "override"
 SPDX-FileCopyrightText = "2017 The Abseil Authors"
 SPDX-License-Identifier = "Apache-2.0"
 
+# Changes to Mupen64Plus-Next, whose licence they take.
+[[annotations]]
+path = "cores/mupen64plus-next/patches/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["Mupen64Plus-Next contributors", "2026 The Hearth Authors"]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# The one to ParaLLEl-RDP.
+[[annotations]]
+path = "cores/mupen64plus-next/patches/0006-*.patch"
+precedence = "override"
+SPDX-FileCopyrightText = ["2020 Themaister", "2026 The Hearth Authors"]
+SPDX-License-Identifier = "MIT"
+
+# Licences of the emulators whose code ParaLLEl-RSP takes, which its source leaves out.
+[[annotations]]
+path = "cores/mupen64plus-next/licenses/ares.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2004-2025 ares team, Near et al"
+SPDX-License-Identifier = "ISC"
+
+[[annotations]]
+path = "cores/mupen64plus-next/licenses/cen64.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2015 Tyler J. Stachecki"
+SPDX-License-Identifier = "BSD-3-Clause"
+
 # Changes to BlastEm, whose licence they take.
 [[annotations]]
 path = "cores/blastem/patches/**"

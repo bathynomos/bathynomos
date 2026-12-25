@@ -31,6 +31,7 @@ mod machine;
 #[allow(dead_code, reason = "the tests name a game by its digest")]
 mod multitap;
 mod n3ds;
+mod n64;
 mod nds;
 #[path = "../../src/players.rs"]
 mod players;

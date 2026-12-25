@@ -1,0 +1,79 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 22:52:00 +0000
+Subject: [PATCH] Declare the size of the picture that ParaLLEl-RDP draws
+
+It is 640 pixels wide and one field high, less the overscan that is cut,
+where the core declared the two fields of an NTSC picture whatever the
+game shows. The largest one is now that of PAL, of 576 lines, which a
+picture of both fields went over.
+---
+ libretro/libretro.c                     |  2 +-
+ mupen64plus-video-paraLLEl/parallel.cpp | 19 ++++++++++++++-----
+ mupen64plus-video-paraLLEl/parallel.h   |  2 +-
+ 3 files changed, 16 insertions(+), 7 deletions(-)
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index e73f1bb..d3d2426 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -689,7 +689,7 @@ void retro_get_system_av_info(struct retro_system_av_info *info)
+     info->geometry.aspect_ratio = retro_screen_aspect;
+ #ifdef HAVE_PARALLEL_RDP
+     if (current_rdp_type == RDP_PLUGIN_PARALLEL)
+-        parallel_get_geometry(&info->geometry);
++        parallel_get_geometry(&info->geometry, ROM_PARAMS.systemtype == SYSTEM_PAL);
+ #endif
+     info->timing.fps = vi_expected_refresh_rate_from_tv_standard(ROM_PARAMS.systemtype);
+     info->timing.sample_rate = 44100.0;
+diff --git a/mupen64plus-video-paraLLEl/parallel.cpp b/mupen64plus-video-paraLLEl/parallel.cpp
+index 3d408a1..2a1aeee 100644
+--- a/mupen64plus-video-paraLLEl/parallel.cpp
++++ b/mupen64plus-video-paraLLEl/parallel.cpp
+@@ -6,6 +6,8 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <boolean.h>
++#include <algorithm>
++#include <cmath>
+ 
+ extern "C" {
+ extern bool libretro_swap_buffer;
+@@ -227,12 +229,19 @@ void parallel_set_overscan_crop(unsigned pixels)
+ 	RDP::overscan = pixels;
+ }
+ 
+-void parallel_get_geometry(struct retro_game_geometry *geom)
++void parallel_get_geometry(struct retro_game_geometry *geom, bool pal)
+ {
+-	geom->base_width = 640;
+-	geom->base_height = 480;
+-	geom->max_width = geom->base_width * RDP::upscaling;
+-	geom->max_height = geom->base_height * RDP::upscaling;
++	unsigned scale = std::max(1u, RDP::upscaling >> RDP::downscaling_steps);
++	unsigned width = RDP::VI_SCANOUT_WIDTH;
++	unsigned lines = (pal ? RDP::VI_V_RES_PAL : RDP::VI_V_RES_NTSC) / 2;
++	/* The columns that VideoInterface::scale_stage takes away with these lines. */
++	unsigned columns = unsigned(std::round(float(RDP::overscan) * (float(width) / float(lines))));
++
++	geom->base_width = (width - 2 * columns) * scale;
++	geom->base_height = (lines - 2 * RDP::overscan) * scale;
++	/* A game may show both fields at once, and choose the other standard. */
++	geom->max_width = width * scale;
++	geom->max_height = RDP::VI_V_RES_MAX * scale;
+ 	geom->aspect_ratio = 4.0f / 3.0f;
+ }
+ }
+diff --git a/mupen64plus-video-paraLLEl/parallel.h b/mupen64plus-video-paraLLEl/parallel.h
+index 804beb0..9f460fb 100644
+--- a/mupen64plus-video-paraLLEl/parallel.h
++++ b/mupen64plus-video-paraLLEl/parallel.h
+@@ -36,7 +36,7 @@ void parallel_set_overscan_crop(unsigned pixels);
+ void parallel_profile_video_refresh_begin(void);
+ void parallel_profile_video_refresh_end(void);
+ 
+-void parallel_get_geometry(struct retro_game_geometry *geom);
++void parallel_get_geometry(struct retro_game_geometry *geom, bool pal);
+ 
+ const VkApplicationInfo *parallel_get_application_info(void);
+ bool parallel_create_device(struct retro_vulkan_context *context,

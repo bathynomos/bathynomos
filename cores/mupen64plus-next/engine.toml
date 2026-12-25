@@ -1,0 +1,39 @@
+systems = ["n64"]
+exec = [
+    "/usr/bin/hearth-emu",
+    "--core", "/usr/lib/libretro/mupen64plus-next_libretro.so",
+    "--system", "{system}",
+    "--save-dir", "{save_dir}",
+    "--picture", "{picture}",
+    "--surround", "{surround}",
+    "--fill-screen", "{fill_screen}",
+    "--vibration", "{vibration}",
+    "--gpu-power", "{gpu_power}",
+    # An estimate, until it is measured on a real GPU.
+    "--pixel-power", "300",
+    "--console-size", "320x240",
+    # At 8 times the size, the core takes 4 GB of the GPU's memory.
+    "--level", "1:mupen64plus-parallel-rdp-upscaling=1x",
+    "--level", "2:mupen64plus-parallel-rdp-upscaling=2x",
+    "--level", "4:mupen64plus-parallel-rdp-upscaling=4x",
+    # The edges, which a television hid and games leave blank or unfinished.
+    "--option", "mupen64plus-parallel-rdp-overscan=8",
+    # The controllers take a Controller Pak or a Rumble Pak, as the game can use.
+    "--option", "mupen64plus-pak1=game",
+    "--option", "mupen64plus-pak2=game",
+    "--option", "mupen64plus-pak3=game",
+    "--option", "mupen64plus-pak4=game",
+    "{content}",
+]
+
+[saves.n64]
+media = ["battery-ram", "command-chip", "memory-card"]
+resume_points = false
+
+[buttons.n64.original]
+a = "south"
+b = "west"
+l = "l1"
+r = "r1"
+z = "l2"
+start = "start"

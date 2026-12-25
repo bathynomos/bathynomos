@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 22:51:01 +0000
+Subject: [PATCH] Log to the standard error when the frontend has no log
+
+Most of the core calls log_cb without asking whether there is one.
+---
+ libretro/libretro.c | 16 ++++++++++++++--
+ 1 file changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index b244c4d..2995404 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -19,6 +19,7 @@
+  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+ 
+ #include <stdio.h>
++#include <stdarg.h>
+ #include <stdlib.h>
+ #include <string.h>
+ #include <compat/strl.h>
+@@ -104,7 +105,18 @@ static struct retro_hw_render_context_negotiation_interface_vulkan hw_context_ne
+ struct retro_perf_callback perf_cb;
+ retro_get_cpu_features_t perf_get_cpu_features_cb = NULL;
+ 
+-retro_log_printf_t log_cb = NULL;
++static void RETRO_CALLCONV log_to_stderr(enum retro_log_level level, const char *format, ...)
++{
++    va_list arguments;
++
++    if (level < RETRO_LOG_WARN)
++        return;
++    va_start(arguments, format);
++    vfprintf(stderr, format, arguments);
++    va_end(arguments);
++}
++
++retro_log_printf_t log_cb = log_to_stderr;
+ retro_video_refresh_t video_cb = NULL;
+ retro_input_poll_t poll_cb = NULL;
+ retro_input_state_t input_cb = NULL;
+@@ -710,7 +722,7 @@ void retro_init(void)
+     if (environ_cb(RETRO_ENVIRONMENT_GET_LOG_INTERFACE, &log))
+         log_cb = log.log;
+     else
+-        log_cb = NULL;
++        log_cb = log_to_stderr;
+ 
+     if (environ_cb(RETRO_ENVIRONMENT_GET_PERF_INTERFACE, &perf_cb))
+         perf_get_cpu_features_cb = perf_cb.get_cpu_features;

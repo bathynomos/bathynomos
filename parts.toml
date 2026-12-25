@@ -54,6 +54,10 @@ name = "mgba"
 follow = { branch = "master" }
 
 [[core]]
+name = "mupen64plus-next"
+follow = { branch = "develop" }
+
+[[core]]
 name = "ppsspp"
 follow = { releases = "v{}" }
 

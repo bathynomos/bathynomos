@@ -4443,6 +4443,7 @@ fn system(system: SystemId) -> ffi::System {
         SystemId::Gc => ffi::System::GameCube,
         SystemId::Wii => ffi::System::Wii,
         SystemId::Dc => ffi::System::Dreamcast,
+        SystemId::N64 => ffi::System::Nintendo64,
         SystemId::Pc => ffi::System::Pc,
         SystemId::Native => ffi::System::Native,
     }

@@ -3321,6 +3321,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>PlayStation Portable</translation>
     </message>
     <message>
+        <source>Nintendo 64</source>
+        <translation>Nintendo 64</translation>
+    </message>
+    <message>
         <source>PC</source>
         <translation>PC</translation>
     </message>

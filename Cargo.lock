@@ -1471,6 +1471,7 @@ dependencies = [
  "hearth-games",
  "hearth-test-dreamcast",
  "hearth-test-gamecube-wii",
+ "hearth-test-n64",
  "hearth-test-pipewire",
  "hearth-test-ps1",
  "hearth-test-psp",

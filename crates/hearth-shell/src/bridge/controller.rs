@@ -588,6 +588,7 @@ pub mod ffi {
         GameCube,
         Wii,
         Dreamcast,
+        Nintendo64,
         Pc,
         Native,
     }

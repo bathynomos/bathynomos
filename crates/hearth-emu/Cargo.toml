@@ -42,6 +42,7 @@ futures-util = { version = "0.3", default-features = false }
 hearth-games = { path = "../hearth-games" }
 hearth-test-dreamcast = { path = "../hearth-test-dreamcast" }
 hearth-test-gamecube-wii = { path = "../hearth-test-gamecube-wii" }
+hearth-test-n64 = { path = "../hearth-test-n64" }
 hearth-test-pipewire = { path = "../hearth-test-pipewire" }
 hearth-test-ps1 = { path = "../hearth-test-ps1" }
 hearth-test-psp = { path = "../hearth-test-psp" }

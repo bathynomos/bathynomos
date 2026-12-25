@@ -1,0 +1,272 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 22:53:52 +0000
+Subject: [PATCH] Let the core choose the pak that suits the game
+
+The built-in database says which paks a game is made for, and where it
+saves. A game that saves in its cartridge gets a Rumble Pak when it knows
+both, one that does not a Controller Pak for the first player.
+---
+ .../emulate_game_controller_via_libretro.c    | 12 +--
+ libretro/libretro.c                           | 90 +++++--------------
+ libretro/libretro_core_options.h              |  4 +
+ mupen64plus-core/src/main/rom.c               | 17 ++++
+ mupen64plus-core/src/main/rom.h               |  4 +
+ 5 files changed, 49 insertions(+), 78 deletions(-)
+
+diff --git a/custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c b/custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c
+index 8a132d4..3d83bf3 100644
+--- a/custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c
++++ b/custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c
+@@ -38,7 +38,7 @@
+ extern retro_environment_t environ_cb;
+ extern retro_input_state_t input_cb;
+ extern struct retro_rumble_interface rumble;
+-extern int pad_pak_types[4];
++extern int pad_pak_type(int player);
+ extern int pad_present[4];
+ extern int astick_deadzone;
+ extern int astick_sensitivity;
+@@ -400,15 +400,7 @@ EXPORT void CALL inputInitiateControllers(CONTROL_INFO ControlInfo)
+        controller[i].control = ControlInfo.Controls + i;
+        controller[i].control->Present = pad_present[i];
+        controller[i].control->RawData = 0;
+-
+-       if (pad_pak_types[i] == PLUGIN_MEMPAK)
+-          controller[i].control->Plugin = PLUGIN_MEMPAK;
+-       else if (pad_pak_types[i] == PLUGIN_RAW)
+-          controller[i].control->Plugin = PLUGIN_RAW;
+-       else if (pad_pak_types[i] == PLUGIN_TRANSFER_PAK)
+-          controller[i].control->Plugin = PLUGIN_TRANSFER_PAK;
+-       else
+-          controller[i].control->Plugin = PLUGIN_NONE;
++       controller[i].control->Plugin = pad_pak_type(i);
+     }
+ 
+    getKeys = inputGetKeys_default;
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index d3d2426..090e864 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -248,9 +248,8 @@ extern struct
+     CONTROL *control;
+     BUTTONS buttons;
+ } controller[4];
+-// ...but it won't be at least the first time we're called, in that case set
+-// these instead for input_plugin to read.
+-int pad_pak_types[4];
++#define PAK_OF_GAME -1
++static int pad_pak_types[4];
+ int pad_present[4] = {1, 1, 1, 1};
+ 
+ static void n64DebugCallback(void* aContext, int aLevel, const char* aMessage)
+@@ -774,82 +773,37 @@ void retro_deinit(void)
+     CoreOptionUpdateDisplayCbSupported = 0;
+ }
+ 
++int pad_pak_type(int player)
++{
++    return pad_pak_types[player] == PAK_OF_GAME ? rom_pak(player) : pad_pak_types[player];
++}
++
+ void update_controllers()
+ {
+     struct retro_variable var;
++    static const char* pak_keys[4] = { CORE_NAME "-pak1", CORE_NAME "-pak2", CORE_NAME "-pak3", CORE_NAME "-pak4" };
+ 
+-    var.key = CORE_NAME "-pak1";
+-    var.value = NULL;
+-    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+-    {
+-        int p1_pak = PLUGIN_NONE;
+-        if (!strcmp(var.value, "rumble"))
+-            p1_pak = PLUGIN_RAW;
+-        else if (!strcmp(var.value, "memory"))
+-            p1_pak = PLUGIN_MEMPAK;
+-        else if (!strcmp(var.value, "transfer"))
+-            p1_pak = PLUGIN_TRANSFER_PAK;
+-
+-        // If controller struct is not initialised yet, set pad_pak_types instead
+-        // which will be looked at when initialising the controllers.
+-        if (controller[0].control)
+-            controller[0].control->Plugin = p1_pak;
+-        else
+-            pad_pak_types[0] = p1_pak;
+-    }
+-
+-    var.key = CORE_NAME "-pak2";
+-    var.value = NULL;
+-    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
++    for (int i = 0; i < 4; ++i)
+     {
+-        int p2_pak = PLUGIN_NONE;
+-        if (!strcmp(var.value, "rumble"))
+-            p2_pak = PLUGIN_RAW;
+-        else if (!strcmp(var.value, "memory"))
+-            p2_pak = PLUGIN_MEMPAK;
+-        else if (!strcmp(var.value, "transfer"))
+-            p2_pak = PLUGIN_TRANSFER_PAK;
+-
+-        if (controller[1].control)
+-            controller[1].control->Plugin = p2_pak;
+-        else
+-            pad_pak_types[1] = p2_pak;
+-    }
++        var.key = pak_keys[i];
++        var.value = NULL;
++        if (!environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) || !var.value)
++            continue;
+ 
+-    var.key = CORE_NAME "-pak3";
+-    var.value = NULL;
+-    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+-    {
+-        int p3_pak = PLUGIN_NONE;
+         if (!strcmp(var.value, "rumble"))
+-            p3_pak = PLUGIN_RAW;
++            pad_pak_types[i] = PLUGIN_RAW;
+         else if (!strcmp(var.value, "memory"))
+-            p3_pak = PLUGIN_MEMPAK;
++            pad_pak_types[i] = PLUGIN_MEMPAK;
+         else if (!strcmp(var.value, "transfer"))
+-            p3_pak = PLUGIN_TRANSFER_PAK;
+-
+-        if (controller[2].control)
+-            controller[2].control->Plugin = p3_pak;
++            pad_pak_types[i] = PLUGIN_TRANSFER_PAK;
++        else if (!strcmp(var.value, "game"))
++            pad_pak_types[i] = PAK_OF_GAME;
+         else
+-            pad_pak_types[2] = p3_pak;
+-    }
++            pad_pak_types[i] = PLUGIN_NONE;
+ 
+-    var.key = CORE_NAME "-pak4";
+-    var.value = NULL;
+-    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+-    {
+-        int p4_pak = PLUGIN_NONE;
+-        if (!strcmp(var.value, "rumble"))
+-            p4_pak = PLUGIN_RAW;
+-        else if (!strcmp(var.value, "memory"))
+-            p4_pak = PLUGIN_MEMPAK;
+-        else if (!strcmp(var.value, "transfer"))
+-            p4_pak = PLUGIN_TRANSFER_PAK;
+-
+-        if (controller[3].control)
+-            controller[3].control->Plugin = p4_pak;
+-        else
+-            pad_pak_types[3] = p4_pak;
++        // The controllers read it themselves when they are initialised, once the game is loaded.
++        if (controller[i].control)
++            controller[i].control->Plugin = pad_pak_type(i);
+     }
+ 
+     var.key = CORE_NAME "-astick-deadzone";
+diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
+index dc68331..0136e12 100644
+--- a/libretro/libretro_core_options.h
++++ b/libretro/libretro_core_options.h
+@@ -1688,6 +1688,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+             {"memory", NULL},
+             {"rumble", NULL},
+             {"transfer", NULL},
++            {"game", "The one that suits the game"},
+             { NULL, NULL },
+         },
+         "memory"
+@@ -1704,6 +1705,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+             {"memory", NULL},
+             {"rumble", NULL},
+             {"transfer", NULL},
++            {"game", "The one that suits the game"},
+             { NULL, NULL },
+         },
+         "none"
+@@ -1720,6 +1722,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+             {"memory", NULL},
+             {"rumble", NULL},
+             {"transfer", NULL},
++            {"game", "The one that suits the game"},
+             { NULL, NULL },
+         },
+         "none"
+@@ -1736,6 +1739,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+             {"memory", NULL},
+             {"rumble", NULL},
+             {"transfer", NULL},
++            {"game", "The one that suits the game"},
+             { NULL, NULL },
+         },
+         "none"
+diff --git a/mupen64plus-core/src/main/rom.c b/mupen64plus-core/src/main/rom.c
+index 6a90cf0..6159179 100644
+--- a/mupen64plus-core/src/main/rom.c
++++ b/mupen64plus-core/src/main/rom.c
+@@ -176,6 +176,7 @@ m64p_error open_rom(const unsigned char* romimage, unsigned int size)
+     /* add some useful properties to ROM_PARAMS */
+     ROM_PARAMS.systemtype = rom_country_code_to_system_type(ROM_HEADER.Country_code);
+     ROM_PARAMS.cheats = NULL;
++    ROM_PARAMS.set_flags = ROMDATABASE_ENTRY_NONE;
+ 
+     memcpy(ROM_PARAMS.headername, ROM_HEADER.Name, 20);
+     ROM_PARAMS.headername[20] = '\0';
+@@ -199,6 +200,7 @@ m64p_error open_rom(const unsigned char* romimage, unsigned int size)
+         ROM_SETTINGS.sidmaduration = entry->sidmaduration;
+         ROM_SETTINGS.aidmamodifier = entry->aidmamodifier;
+         ROM_PARAMS.cheats = entry->cheats;
++        ROM_PARAMS.set_flags = entry->set_flags;
+     }
+     else
+     {
+@@ -221,6 +223,7 @@ m64p_error open_rom(const unsigned char* romimage, unsigned int size)
+         {
+             /* When current ROM has the Advanced Homebrew ROM Header, use the save type */
+             ROM_SETTINGS.savetype = rom_homebrew_savetype_to_savetype(ROM_HEADER.Version >> 4);
++            ROM_PARAMS.set_flags = ROMDATABASE_ENTRY_SAVETYPE;
+         }
+         else
+         {
+@@ -261,6 +264,20 @@ m64p_error close_rom(void)
+     return M64ERR_SUCCESS;
+ }
+ 
++int rom_pak(int player)
++{
++    int mempak = isset_bitmask(ROM_PARAMS.set_flags, ROMDATABASE_ENTRY_MEMPAK) && ROM_SETTINGS.mempak;
++    int rumble = isset_bitmask(ROM_PARAMS.set_flags, ROMDATABASE_ENTRY_RUMBLE) && ROM_SETTINGS.rumble;
++    int saves_in_cartridge = isset_bitmask(ROM_PARAMS.set_flags, ROMDATABASE_ENTRY_SAVETYPE)
++        && ROM_SETTINGS.savetype != SAVETYPE_NONE && ROM_SETTINGS.savetype != SAVETYPE_CONTROLLER_PAK;
++
++    if (mempak != rumble)
++        return mempak ? PLUGIN_MEMPAK : PLUGIN_RAW;
++
++    /* Both, or neither is known: the save comes first, and one is enough for it. */
++    return !saves_in_cartridge && player == 0 ? PLUGIN_MEMPAK : PLUGIN_RAW;
++}
++
+ m64p_error open_disk(void)
+ {
+     md5_state_t state;
+diff --git a/mupen64plus-core/src/main/rom.h b/mupen64plus-core/src/main/rom.h
+index 853fd3b..b1e888b 100644
+--- a/mupen64plus-core/src/main/rom.h
++++ b/mupen64plus-core/src/main/rom.h
+@@ -41,6 +41,9 @@
+ m64p_error open_rom(const unsigned char* romimage, unsigned int size);
+ m64p_error close_rom(void);
+ 
++/* The pak that suits the game in the controller of a player, the first of whom is 0. */
++int rom_pak(int player);
++
+ m64p_error open_disk(void);
+ m64p_error close_disk(void);
+ 
+@@ -51,6 +54,7 @@ typedef struct _rom_params
+    char *cheats;
+    m64p_system_type systemtype;
+    char headername[21];  /* ROM Name as in the header, removing trailing whitespace */
++   uint32_t set_flags;   /* The settings that are known of the ROM, as ROMDATABASE_ENTRY_*. The others are defaults. */
+ } rom_params;
+ 
+ extern m64p_rom_header   ROM_HEADER;

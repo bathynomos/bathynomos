@@ -265,6 +265,7 @@ and reads controllers as described in [engine input](engine-input.md).
 | `gc` | GameCube | 1 | More consoles |
 | `wii` | Wii | 1 | More consoles |
 | `dc` | Dreamcast | 1 | More consoles |
+| `n64` | Nintendo 64 | 1 | More consoles |
 | `pc` | PC (Windows) | 1 | PC games, offline |
 | `native` | Native games and apps, from [recipes](recipe.md) | 1 | Developer mode and polish |
 
