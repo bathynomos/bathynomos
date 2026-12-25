@@ -74,6 +74,7 @@ struct RawListed {
 enum RawListedKind {
     Game,
     App,
+    Store,
     /// One that this Hearth does not know: the rest of the index still holds.
     #[serde(other)]
     Unknown,
@@ -84,6 +85,7 @@ impl RawListedKind {
         match self {
             Self::Game => Some(Kind::Game),
             Self::App => Some(Kind::App),
+            Self::Store => Some(Kind::Store),
             Self::Unknown => None,
         }
     }
@@ -91,8 +93,8 @@ impl RawListedKind {
 
 impl Index {
     /// Reads the text of an `index.toml`, but for the recipes of a type that this Hearth does
-    /// not know. One with a number holds Hearth's own apps and no game, and one without bears
-    /// no name of Hearth's
+    /// not know. One with a number holds Hearth's own apps and stores and no game, and one
+    /// without has no store and bears no name of Hearth's
     /// ([ADR 0052](../../../docs/adr/0052-hearths-own-apps.md)). Whether Hearth published it
     /// is for its signature to tell.
     pub fn parse(text: &str) -> Result<Self> {
@@ -134,8 +136,15 @@ impl RawIndex {
             }
             let is_game = matches!(recipe.kind, RawListedKind::Game);
             need(!is_hearths || !is_game, || {
-                format!("the numbered list is for apps: {:?}", recipe.id)
+                format!("the numbered list is for apps and stores: {:?}", recipe.id)
             })?;
+            let is_store = matches!(recipe.kind, RawListedKind::Store);
+            if is_store && !is_hearths {
+                return Err(RecipeError::NotHearths(format!(
+                    "stores are in the numbered list only: {:?}",
+                    recipe.id
+                )));
+            }
         }
         Ok(())
     }

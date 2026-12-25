@@ -3,148 +3,53 @@
 
 use std::cell::{Cell, RefCell};
 use std::fs;
-use std::io::{self, BufRead as _, BufReader, Write as _};
+use std::io;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::sync::Mutex;
-use std::sync::mpsc;
-use std::thread;
-use std::time::Duration;
+use std::sync::Arc;
 
 use hearth_games::Pace;
-use hearth_library::{
-    Store, StoreError, StoreNotRun, StoreProgress, StoreQuestion, StoreRunner, StoreWork,
-};
-use hearth_test_store::{ACCOUNT, ADDRESS, CODE, PLAYER, Server};
-use rustix::process::{Pid, Signal, kill_process};
+use hearth_library::{Place, Store, StoreDestination, StoreError, StoreProgress, StoreWork};
+use hearth_test_store::{ACCOUNT, CODE, PLAYER, Server};
 use serde_json::json;
 use tempfile::TempDir;
 
+use crate::runner::Runner;
+
 type TestResult = Result<(), Box<dyn std::error::Error>>;
-
-/// Where a unit shows the directory of the request.
-const REQUEST: &str = "/run/hearth/request";
-
-/// Runs programs as the service manager does, but for their sandbox.
-struct Runner {
-    address: String,
-    /// In place of the store: a shell script that gets the directory of the request.
-    script: Option<String>,
-    asked: Mutex<Vec<String>>,
-}
-
-impl StoreRunner for Runner {
-    fn ask(
-        &self,
-        question: StoreQuestion<'_>,
-        answered: &mut dyn FnMut(&[u8]),
-        pace: &dyn Fn() -> Pace,
-    ) -> Result<(), StoreNotRun> {
-        self.run(question, answered, pace).map_err(|error| {
-            println!("{error}");
-            StoreNotRun
-        })
-    }
-}
-
-impl Runner {
-    fn run(
-        &self,
-        question: StoreQuestion<'_>,
-        answered: &mut dyn FnMut(&[u8]),
-        pace: &dyn Fn() -> Pace,
-    ) -> io::Result<()> {
-        let directory = question.request_dir.display().to_string();
-        let text = String::from_utf8_lossy(question.text).replace(REQUEST, &directory);
-        let request: serde_json::Value = serde_json::from_str(&text)?;
-        if let (Ok(mut asked), Some(name)) = (self.asked.lock(), request["request"].as_str()) {
-            asked.push(name.to_owned());
-        }
-        let mut command = match &self.script {
-            Some(script) => {
-                let mut command = Command::new("sh");
-                command.args(["-c", script, "sh", &directory]);
-                command
-            }
-            None => Command::new(env!("CARGO_BIN_EXE_hearth-test-store")),
-        };
-        let mut program = command
-            .env(ADDRESS, &self.address)
-            .env("HEARTH_STORE_STATE", question.state_dir)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
-        if let Some(mut input) = program.stdin.take() {
-            // A script reads nothing.
-            let _ = input.write_all(text.as_bytes());
-        }
-        let (sender, lines) = mpsc::channel();
-        if let Some(output) = program.stdout.take() {
-            thread::spawn(move || {
-                for line in BufReader::new(output).split(b'\n').map_while(Result::ok) {
-                    if sender.send(line).is_err() {
-                        break;
-                    }
-                }
-            });
-        }
-        let id = Pid::from_child(&program);
-        loop {
-            match pace() {
-                Pace::Run => kill_process(id, Signal::CONT)?,
-                Pace::Freeze => kill_process(id, Signal::STOP)?,
-                Pace::Stop => {
-                    program.kill()?;
-                    program.wait()?;
-                    return Err(io::ErrorKind::Interrupted.into());
-                }
-            }
-            match lines.recv_timeout(Duration::from_millis(5)) {
-                Ok(line) => answered(&line),
-                Err(mpsc::RecvTimeoutError::Timeout) => {}
-                Err(mpsc::RecvTimeoutError::Disconnected) => break,
-            }
-        }
-        program.wait()?;
-        Ok(())
-    }
-}
 
 /// A console with the store, and the server of that store.
 struct Bench {
     dir: TempDir,
     server: Server,
-    runner: Runner,
+    runner: Arc<Runner>,
 }
 
 const RUN: &dyn Fn() -> Pace = &|| Pace::Run;
 
 impl Bench {
     fn new() -> io::Result<Self> {
+        Self::with(None)
+    }
+
+    fn with(script: Option<String>) -> io::Result<Self> {
         let server = Server::start()?;
         Ok(Self {
             dir: tempfile::tempdir()?,
-            runner: Runner {
-                address: server.address(),
-                script: None,
-                asked: Mutex::default(),
-            },
+            runner: Arc::new(Runner::new(&server, script)),
             server,
         })
     }
 
     /// One whose program is a shell script.
     fn with_script(script: &str) -> io::Result<Self> {
-        let mut bench = Self::new()?;
-        bench.runner.script = Some(script.to_owned());
-        Ok(bench)
+        Self::with(Some(script.to_owned()))
     }
 
-    fn store(&self) -> io::Result<Store<'_>> {
+    fn store(&self) -> io::Result<Store> {
         let content = self.dir.path().join("content");
         let recipe = content.join("recipe.toml");
         Store::new(
-            &self.runner,
+            self.runner.clone(),
             &recipe,
             &content,
             &self.dir.path().join("store"),
@@ -152,7 +57,7 @@ impl Bench {
     }
 
     /// The store, once the player has signed in.
-    fn signed_in(&self) -> Result<Store<'_>, Box<dyn std::error::Error>> {
+    fn signed_in(&self) -> Result<Store, Box<dyn std::error::Error>> {
         let store = self.store()?;
         store.sign_in(CODE, "en", RUN)?;
         self.asked();
@@ -161,11 +66,7 @@ impl Bench {
 
     /// The requests since the last call.
     fn asked(&self) -> Vec<String> {
-        self.runner
-            .asked
-            .lock()
-            .map(|mut asked| std::mem::take(&mut *asked))
-            .unwrap_or_default()
+        self.runner.asked()
     }
 
     /// A directory for a request, which stays for the next one of that name.
@@ -186,13 +87,22 @@ impl Bench {
     }
 }
 
+/// On a console with room for a gigabyte.
+fn into(directory: &Path) -> StoreDestination<'_> {
+    StoreDestination {
+        directory,
+        place: Place::Console,
+        has_room: &|bytes| bytes < 1_000_000_000,
+    }
+}
+
 fn install(
-    store: &Store<'_>,
+    store: &Store,
     directory: &Path,
     progress: &mut dyn FnMut(StoreProgress),
     pace: &dyn Fn() -> Pace,
 ) -> Result<hearth_library::StoreInstall, StoreError> {
-    store.install("quest", directory, false, "en", progress, pace)
+    store.install("quest", into(directory), false, "en", progress, pace)
 }
 
 /// Larger than what a socket and a pipe hold.
@@ -306,7 +216,7 @@ fn a_game_is_installed_then_updated_with_what_changed() -> TestResult {
     fs::write(game.join("bin/quest.exe"), "bad")?;
     install(&store, &directory, &mut |_| {}, RUN)?;
     assert_eq!(fs::read(game.join("bin/quest.exe"))?, b"bad");
-    store.install("quest", &directory, true, "en", &mut |_| {}, RUN)?;
+    store.install("quest", into(&directory), true, "en", &mut |_| {}, RUN)?;
     assert_eq!(fs::read(game.join("bin/quest.exe"))?, b"two");
     Ok(())
 }

@@ -1,0 +1,394 @@
+//! A store in the library: installed from Hearth's own list, asked for games, then removed
+//! ([ADR 0063](../../../../docs/adr/0063-stores-installed-apart.md)).
+
+use std::cell::Cell;
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::{Cursor, Write as _};
+use std::os::unix::fs::DirBuilderExt as _;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use hearth_games::{GameId, Pace, SystemId};
+use hearth_library::{
+    Carrier, Game, HearthApps, InStore, Interrupt, Interruption, Library, NotInstalled, Place,
+    StoreError, Transfer, TransferRequest,
+};
+use hearth_test_store::{CODE, Server, digest};
+use serde_json::json;
+use tempfile::TempDir;
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
+
+use crate::runner::Runner;
+
+type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
+type TestResult = Result<()>;
+
+const STORE: &str = "hearth-test-store";
+const RUN: &dyn Fn() -> Pace = &|| Pace::Run;
+
+/// The headers of a 64 by 64 PNG image, all the library reads of a cover.
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x40\0\0\0\x40\x08\x06\0\0\0\0\0\0\0\
+\0\0\0\0IDAT\0\0\0\0";
+
+/// The parts of a Windows program that tell it from another file.
+fn program() -> Vec<u8> {
+    let mut program = vec![0; 512];
+    program[..2].copy_from_slice(b"MZ");
+    program[0x3c] = 0x80;
+    program[0x80..0x84].copy_from_slice(b"PE\0\0");
+    program[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+    program[0x80 + 24 + 68] = 2;
+    program
+}
+
+/// A console, the drive that has the store, and the server of that store.
+struct Bench {
+    dir: TempDir,
+    server: Server,
+}
+
+impl Bench {
+    fn new() -> Result<Self> {
+        let bench = Self {
+            dir: tempfile::tempdir()?,
+            server: Server::start()?,
+        };
+        bench.publish_store("drive", 1)?;
+        Ok(bench)
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.path().join(name)
+    }
+
+    /// Writes Hearth's list `number` in the directory `at`, signed with the one key of the
+    /// test, with the revision of the store of that number beside it.
+    fn publish_store(&self, at: &str, number: u64) -> TestResult {
+        let at = self.path(at);
+        fs::create_dir_all(&at)?;
+        let content = b"store";
+        let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+        archive.start_file("recipe.toml", SimpleFileOptions::default())?;
+        write!(
+            archive,
+            "format = 1\nid = \"{STORE}\"\nrevision = {number}\ntype = \"store\"\n\
+             title = \"Test Store\"\nversion = \"1.0\"\nlicence = \"MIT\"\n\
+             sources = \"https://example.org/store\"\nbuild = \"official\"\n\
+             exec = [\"{{program}}/store\"]\n\n[[download]]\n\
+             url = \"https://example.org/store\"\nsize = {}\nsha256 = \"{}\"\n\
+             kind = \"file\"\nname = \"store\"\n",
+            content.len(),
+            digest(content),
+        )?;
+        let recipe = archive.finish()?.into_inner();
+        fs::write(at.join("store"), content)?;
+        fs::write(at.join("store.hearth-recipe"), &recipe)?;
+        let list = at.join("index.toml");
+        fs::write(
+            &list,
+            format!(
+                "format = 1\nname = \"Hearth\"\nnumber = {number}\n\n[[recipe]]\n\
+                 id = \"{STORE}\"\ntitle = \"Test Store\"\ntype = \"store\"\n\
+                 revision = {number}\nfile = \"store.hearth-recipe\"\nsize = {}\n\
+                 sha256 = \"{}\"\n",
+                recipe.len(),
+                digest(&recipe),
+            ),
+        )?;
+
+        let keys = self.path("keys");
+        let gpg = |arguments: &[&str], output: &Path| {
+            let done = Command::new("gpg")
+                .args(["--batch", "--quiet", "--yes", "--homedir"])
+                .arg(&keys)
+                .arg("--output")
+                .arg(output)
+                .args(arguments)
+                .status()?;
+            done.success().then_some(()).ok_or("gpg failed")?;
+            Ok::<_, Box<dyn std::error::Error>>(())
+        };
+        if !keys.exists() {
+            fs::DirBuilder::new().mode(0o700).create(&keys)?;
+            let key = ["--quick-generate-key", "Test", "ed25519", "sign", "never"];
+            gpg(
+                &[&["--passphrase", ""][..], &key].concat(),
+                &self.path("unused"),
+            )?;
+            gpg(&["--export"], &self.path("keyring.pgp"))?;
+        }
+        let list = list.to_str().ok_or("a path that is no text")?;
+        gpg(&["--detach-sign", list], &at.join("index.toml.gpg"))
+    }
+
+    fn library(&self) -> Result<Library> {
+        let apps = HearthApps::open(
+            &self.path("drive"),
+            &self.path("keyring.pgp"),
+            &self.path("hearth-apps"),
+        )?;
+        Ok(
+            Library::open(&self.path("data"), Path::new("catalog"), Path::new("disc"))?
+                .with_hearth_apps(apps.ok_or("no list")?)
+                .with_stores(Runner::new(&self.server, None)),
+        )
+    }
+
+    /// Installs the store from the drive.
+    fn install_store(&self, library: &Library) -> Result<Game> {
+        let interrupt = Interrupt::new();
+        let drive = [self.path("drive")];
+        let scan = library.scan(&drive, &[SystemId::Native], &interrupt, |_| {})?;
+        let recipes = scan.ok_or("interrupted")?.recipes;
+        let found = recipes.first().ok_or("no recipe")?;
+        let place = Place::Console;
+        let installed = library.install_program(found, &BTreeMap::new(), place, &interrupt, |_| {});
+        installed.map_err(|error| format!("{error:?}").into())
+    }
+
+    /// A library with the store, signed in.
+    fn signed_in(&self) -> Result<Library> {
+        let library = self.library()?;
+        self.install_store(&library)?;
+        let store = library.store(STORE)?.ok_or("no store")?;
+        store.sign_in(CODE, "en", RUN)?;
+        Ok(library)
+    }
+}
+
+/// Asks the library for a game of the store, on the console.
+fn ask(library: &Library, game: &str) -> Result<Transfer> {
+    let request = TransferRequest {
+        title: "The Quest".into(),
+        cover: Some(PNG.to_vec()),
+        origin: "Test Store".into(),
+        subject: serde_json::to_string(&InStore {
+            store: STORE.into(),
+            game: game.into(),
+        })?,
+        carrier: Carrier::Network,
+        resumable: true,
+        place: Place::Console,
+        size: 0,
+        room: 0,
+    };
+    Ok(library.add_transfer(&request, &[])?.ok_or("no room")?)
+}
+
+fn bring(library: &Library, transfer: &Transfer) -> Result<Game, NotInstalled> {
+    library.install_from_store(transfer, "en", &Interrupt::new(), |_| {})
+}
+
+fn is_whole(game: &Game) -> bool {
+    let files = game.files.as_ref();
+    files.is_some_and(|files| files.content.is_file())
+}
+
+#[test]
+fn a_store_is_no_game_and_goes_with_what_it_keeps() -> TestResult {
+    let bench = Bench::new()?;
+    let library = bench.signed_in()?;
+    assert_eq!(library.games()?, []);
+    let [store] = library.stores()?.try_into().map_err(|_| "one store")?;
+    let state = bench.path("data/stores").join(store.id.to_string());
+    assert!(state.join("state/session.json").is_file());
+
+    // Its session outlives a newer version, and a start.
+    bench.publish_store("drive", 2)?;
+    drop(library);
+    let library = bench.library()?;
+    bench.install_store(&library)?;
+    let (_, revision) = library.installed_program(STORE)?.ok_or("no store")?;
+    assert_eq!(revision, 2);
+    assert_eq!(library.list_store(STORE, "en", RUN)?, []);
+
+    assert!(library.remove_store(STORE, "en", RUN)?);
+    assert!(!bench.server.has_session());
+    assert!(!state.exists());
+    assert_eq!(library.stores()?, []);
+    assert!(!library.remove_store(STORE, "en", RUN)?);
+    let gone = library.list_store(STORE, "en", RUN);
+    assert_eq!(gone, Err(StoreError::Missing));
+
+    // A power cut during the removal.
+    fs::create_dir_all(state.join("state"))?;
+    drop(library);
+    drop(bench.library()?);
+    assert!(!state.exists());
+    Ok(())
+}
+
+#[test]
+fn a_game_of_a_store_is_a_game_and_outlives_it() -> TestResult {
+    let bench = Bench::new()?;
+    let library = bench.signed_in()?;
+    let program = program();
+    let files = [("bin/quest.exe", &program[..]), ("data", b"level")];
+    let answer = json!({
+        "program": "bin/quest.exe",
+        "arguments": ["-full"],
+        "offline_arguments": ["-player={player}"],
+    });
+    bench.server.publish("quest", "The Quest", &files, answer);
+    let transfer = ask(&library, "quest")?;
+    let told = Cell::new(None);
+    let game = library.install_from_store(&transfer, "en", &Interrupt::new(), |progress| {
+        told.set(Some(progress));
+    });
+    let game = game.map_err(|error| format!("{error:?}"))?;
+    let told = told.get().ok_or("nothing told")?;
+    let size = program.len() as u64 + 5;
+    assert_eq!((told.size, told.progress.received), (size, size));
+    assert_eq!(told.progress.to_write, 0);
+
+    assert_eq!(game.id, GameId::of_store(STORE, "quest"));
+    assert_eq!(
+        (game.system, game.title.as_str(), game.size),
+        (SystemId::Pc, "The Quest", size)
+    );
+    assert_eq!(
+        fs::read(game.cover.as_ref().ok_or("no cover")?)?,
+        PNG.to_vec()
+    );
+    assert!(is_whole(&game));
+    let install = library.store_install(&game).ok_or("no record")?;
+    assert_eq!(install.program.ok_or("no program")?.arguments, ["-full"]);
+    let [listed] = library
+        .list_store(STORE, "en", RUN)?
+        .try_into()
+        .map_err(|_| "one game")?;
+    assert_eq!(listed.version, Some(install.version));
+
+    // A run that was cut before it could tell ends with the game.
+    let again = bring(&library, &transfer).map_err(|error| format!("{error:?}"))?;
+    assert_eq!(again, game);
+    library.remove_transfer(transfer.id)?;
+
+    assert!(library.remove_store(STORE, "en", RUN)?);
+    assert_eq!(library.games()?, std::slice::from_ref(&game));
+    assert!(library.store_install(&game).is_some());
+
+    // Without the database, the game is known by its own file.
+    drop(library);
+    fs::remove_file(bench.path("data/library/library.sqlite"))?;
+    let library = bench.library()?;
+    let [found] = library.games()?.try_into().map_err(|_| "one game")?;
+    let added = found.added;
+    assert_eq!(found, Game { added, ..game });
+    assert!(library.remove(&found.id, |_| {})?);
+    assert_eq!(library.games()?, []);
+    Ok(())
+}
+
+#[test]
+fn a_game_whose_program_the_store_does_not_say_is_looked_at() -> TestResult {
+    let bench = Bench::new()?;
+    let library = bench.signed_in()?;
+    let program = program();
+    let files = [("Tool.exe", &program[..]), ("TheQuest.exe", &program[..])];
+    bench
+        .server
+        .publish("quest", "The Quest", &files, json!({}));
+    let game = bring(&library, &ask(&library, "quest")?).map_err(|error| format!("{error:?}"))?;
+    let files = game.files.ok_or("no files")?;
+    assert!(files.content.ends_with("content/TheQuest.exe"));
+
+    bench
+        .server
+        .publish("text", "Text", &[("read.me", b"nothing")], json!({}));
+    assert!(matches!(
+        bring(&library, &ask(&library, "text")?),
+        Err(NotInstalled::Failed(_))
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_transfer_goes_on_where_it_was() -> TestResult {
+    let bench = Bench::new()?;
+    let library = bench.signed_in()?;
+    let data: Vec<u8> = (0..3_000_000u32).map(|n| n.to_le_bytes()[1]).collect();
+    let program = program();
+    let files = [("data", &data[..]), ("quest.exe", &program[..])];
+    let publish = |files: &[(&str, &[u8])]| {
+        let answer = json!({ "program": "quest.exe" });
+        bench.server.publish("quest", "The Quest", files, answer);
+    };
+    publish(&files);
+    let transfer = ask(&library, "quest")?;
+
+    let interrupt = Interrupt::new();
+    interrupt.stop();
+    let stopped = library.install_from_store(&transfer, "en", &interrupt, |_| {});
+    assert!(matches!(
+        stopped,
+        Err(NotInstalled::Interrupted(Interruption::Stopped))
+    ));
+
+    bench.server.cut_after(1_000_000);
+    let cut = bring(&library, &transfer);
+    assert!(matches!(cut, Err(NotInstalled::Store(StoreError::Network))));
+    bench.server.repair();
+    bench.server.sent();
+    let size = 3_000_000 + program.len() as u64;
+    library.record_size(transfer.id, size)?;
+    let transfer = library.transfer(transfer.id)?.ok_or("no transfer")?;
+    let first = Cell::new(None);
+    let game = library.install_from_store(&transfer, "en", &Interrupt::new(), |progress| {
+        first.set(first.get().or(Some(progress)));
+    });
+    assert!(is_whole(&game.map_err(|error| format!("{error:?}"))?));
+    assert_eq!(bench.server.sent(), size - 1_000_000);
+    let first = first.get().ok_or("nothing told")?;
+    assert_eq!((first.size, first.progress.received), (size, 1_000_000));
+    library.remove_transfer(transfer.id)?;
+
+    // A power cut once the files of the game were put apart, before it was in the library.
+    let id = GameId::of_store(STORE, "quest");
+    library.remove(&id, |_| {})?;
+    let transfer = ask(&library, "quest")?;
+    let kept = bench
+        .path("data/library/transfers")
+        .join(transfer.id.to_string());
+    let content = kept.join("whole/content");
+    fs::create_dir_all(&content)?;
+    for (name, bytes) in files {
+        fs::write(content.join(name), bytes)?;
+    }
+    bench.server.sent();
+    let game = bring(&library, &transfer).map_err(|error| format!("{error:?}"))?;
+    assert!(is_whole(&game));
+    assert_eq!(bench.server.sent(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_game_that_does_not_fit_beside_the_other_transfers_is_not_brought() -> TestResult {
+    let bench = Bench::new()?;
+    let library = bench.signed_in()?;
+    let program = program();
+    let files = [("quest.exe", &program[..])];
+    bench
+        .server
+        .publish("quest", "The Quest", &files, json!({}));
+    let free = library.free_space(Place::Console)?.ok_or("no console")?;
+    let other = ask(&library, "other")?;
+    let mut progress = other.progress;
+    progress.to_write = free;
+    library.record_progress(other.id, progress)?;
+    let transfer = ask(&library, "quest");
+    assert!(transfer.is_err(), "the list has no room for it");
+
+    progress.to_write = 0;
+    library.record_progress(other.id, progress)?;
+    let transfer = ask(&library, "quest")?;
+    progress.to_write = free;
+    library.record_progress(other.id, progress)?;
+    assert!(matches!(
+        bring(&library, &transfer),
+        Err(NotInstalled::Store(StoreError::NoRoom))
+    ));
+    Ok(())
+}

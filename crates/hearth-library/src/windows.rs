@@ -108,9 +108,14 @@ pub(crate) fn program_in(dir: &Path) -> io::Result<Option<String>> {
     if keeps_programs(&folder) {
         return Ok(None);
     }
+    program_of(dir, &folder)
+}
+
+/// The same for the game named `name`, whatever its folder is.
+pub(crate) fn program_of(dir: &Path, name: &str) -> io::Result<Option<String>> {
     let mut programs = Vec::new();
     let read = find_programs(dir, "", 0, &mut programs);
-    match main_program(programs, &folder) {
+    match main_program(programs, name) {
         Some(program) => Ok(Some(program.path)),
         None => read.map(|()| None),
     }

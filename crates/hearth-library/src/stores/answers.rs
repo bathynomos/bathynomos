@@ -188,74 +188,7 @@ impl Answers {
 
     /// What was installed in `directory`.
     pub fn install(self, directory: &Path) -> Result<StoreInstall> {
-        #[derive(Deserialize)]
-        struct Raw {
-            version: String,
-            version_name: Option<String>,
-            program: Option<String>,
-            #[serde(default)]
-            arguments: Vec<String>,
-            working_directory: Option<String>,
-            #[serde(default)]
-            needs: Vec<RawProgram>,
-            #[serde(default)]
-            add_ons: Vec<Value>,
-            #[serde(default)]
-            saves: BTreeMap<String, RawFolder>,
-            #[serde(default)]
-            offline_arguments: Vec<String>,
-            token: Option<Map<String, Value>>,
-        }
-        let raw: Raw = self.done()?;
-        need(
-            raw.needs.len().max(raw.saves.len()) <= PARTS_LIMIT,
-            "there are too many programs or folders",
-        )?;
-        let working_directory = raw.working_directory.filter(|_| raw.program.is_some());
-        let program = raw
-            .program
-            .map(|program| StoreProgram::new(directory, program, raw.arguments))
-            .transpose()?;
-        if let Some(folder) = &working_directory {
-            need(
-                is_there(directory, folder, fs::FileType::is_dir),
-                "the directory to start in is not there",
-            )?;
-        }
-        Ok(StoreInstall {
-            version: name("version", raw.version)?,
-            version_name: raw.version_name.map(|name| title::sanitize(&name)),
-            program,
-            working_directory,
-            needs: raw
-                .needs
-                .into_iter()
-                .map(|need| StoreProgram::new(directory, need.program, need.arguments))
-                .collect::<Result<_>>()?,
-            add_ons: add_ons(raw.add_ons)?,
-            saves: raw
-                .saves
-                .into_iter()
-                .map(|(key, folder)| {
-                    need(
-                        is_storable(&key) && !key.contains('/'),
-                        "a folder of the saves has a bad name",
-                    )?;
-                    need(
-                        is_storable(&folder.path)
-                            || (folder.root, folder.path.as_str()) == (SaveRoot::Game, "."),
-                        "a folder of the saves has a bad path",
-                    )?;
-                    let folder = SaveFolder {
-                        root: folder.root,
-                        path: folder.path,
-                    };
-                    Ok((key, folder))
-                })
-                .collect::<Result<_>>()?,
-            offline_arguments: templates(raw.offline_arguments)?,
-            token: raw.token.map(StoreToken::new).transpose()?,
-        })
+        StoreInstall::read(self.done()?, directory)
     }
 
     pub fn token_arguments(self) -> Result<Vec<ArgumentTemplate>> {
@@ -509,6 +442,84 @@ pub struct StoreInstall {
     pub offline_arguments: Vec<ArgumentTemplate>,
     /// For a game that takes other arguments with the network.
     pub token: Option<StoreToken>,
+    /// All of this as the store said it, for a file that keeps it.
+    pub(super) answer: Map<String, Value>,
+}
+
+impl StoreInstall {
+    /// What the program of a store answered of the game in `directory`, or a file that keeps
+    /// this answer.
+    pub(super) fn read(answer: Map<String, Value>, directory: &Path) -> Result<Self> {
+        #[derive(Deserialize)]
+        struct Raw {
+            version: String,
+            version_name: Option<String>,
+            program: Option<String>,
+            #[serde(default)]
+            arguments: Vec<String>,
+            working_directory: Option<String>,
+            #[serde(default)]
+            needs: Vec<RawProgram>,
+            #[serde(default)]
+            add_ons: Vec<Value>,
+            #[serde(default)]
+            saves: BTreeMap<String, RawFolder>,
+            #[serde(default)]
+            offline_arguments: Vec<String>,
+            token: Option<Map<String, Value>>,
+        }
+        let raw: Raw = decoded(Value::Object(answer.clone()))?;
+        need(
+            raw.needs.len().max(raw.saves.len()) <= PARTS_LIMIT,
+            "there are too many programs or folders",
+        )?;
+        let working_directory = raw.working_directory.filter(|_| raw.program.is_some());
+        let program = raw
+            .program
+            .map(|program| StoreProgram::new(directory, program, raw.arguments))
+            .transpose()?;
+        if let Some(folder) = &working_directory {
+            need(
+                is_there(directory, folder, fs::FileType::is_dir),
+                "the directory to start in is not there",
+            )?;
+        }
+        Ok(Self {
+            version: name("version", raw.version)?,
+            version_name: raw.version_name.map(|name| title::sanitize(&name)),
+            program,
+            working_directory,
+            needs: raw
+                .needs
+                .into_iter()
+                .map(|need| StoreProgram::new(directory, need.program, need.arguments))
+                .collect::<Result<_>>()?,
+            add_ons: add_ons(raw.add_ons)?,
+            saves: raw
+                .saves
+                .into_iter()
+                .map(|(key, folder)| {
+                    need(
+                        is_storable(&key) && !key.contains('/'),
+                        "a folder of the saves has a bad name",
+                    )?;
+                    need(
+                        is_storable(&folder.path)
+                            || (folder.root, folder.path.as_str()) == (SaveRoot::Game, "."),
+                        "a folder of the saves has a bad path",
+                    )?;
+                    let folder = SaveFolder {
+                        root: folder.root,
+                        path: folder.path,
+                    };
+                    Ok((key, folder))
+                })
+                .collect::<Result<_>>()?,
+            offline_arguments: templates(raw.offline_arguments)?,
+            token: raw.token.map(StoreToken::new).transpose()?,
+            answer,
+        })
+    }
 }
 
 /// A program of a game, a file that is there.
@@ -579,11 +590,6 @@ impl ArgumentTemplate {
     pub(super) fn names_proof(&self) -> bool {
         self.0.contains("{proof}")
     }
-
-    /// Its text, for a file that keeps it.
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
 }
 
 /// What a store wants back to give the arguments of a start with the network. Nobody else
@@ -602,8 +608,7 @@ impl StoreToken {
         Value::Object(self.0.clone())
     }
 
-    /// Its text, for a file that keeps it.
-    pub fn text(&self) -> String {
+    fn text(&self) -> String {
         self.as_value().to_string()
     }
 }

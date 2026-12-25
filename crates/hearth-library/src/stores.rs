@@ -5,12 +5,13 @@
 //! unchecked.
 
 mod answers;
+mod library;
 
 use std::cell::{Cell, RefCell};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, TryLockError};
+use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -24,9 +25,10 @@ pub use answers::{
     ArgumentTemplate, SaveFolder, SaveRoot, StoreAccount, StoreAddOn, StoreGame, StoreInstall,
     StoreProgram, StoreToken,
 };
+pub(crate) use library::pace;
+pub use library::{InStore, StoreTransferProgress};
 
-use crate::import::{self, STORAGE_RESERVE};
-use crate::library::remove_tree;
+use crate::library::{Error, remove_tree};
 use crate::limits;
 use crate::places::Place;
 use crate::tree::{self, Unreadable};
@@ -140,11 +142,22 @@ pub struct StoreWork {
     pub installed: u64,
 }
 
+/// Where an installation writes.
+#[derive(Clone, Copy)]
+pub struct StoreDestination<'a> {
+    /// A directory of this installation alone, which stays from one run to the next.
+    /// [`Store::game_dir`] is the game in it.
+    pub directory: &'a Path,
+    pub place: Place,
+    /// Whether that place has room for so many more bytes.
+    pub has_room: &'a dyn Fn(u64) -> bool,
+}
+
 /// A store that is installed. At most one installation of a game and one other request run at
 /// a time: more of them wait for their turn. Every call blocks until the store answered: call
 /// it off the UI thread.
-pub struct Store<'a> {
-    runner: &'a dyn StoreRunner,
+pub struct Store {
+    runner: Arc<dyn StoreRunner>,
     content: PathBuf,
     content_dir: PathBuf,
     /// Holds the state of the store, and the directory of the requests that need none.
@@ -152,14 +165,14 @@ pub struct Store<'a> {
     installing: Mutex<()>,
     short: Mutex<()>,
     /// Whether the storage of a directory has no space left but its reserve.
-    is_full: fn(&Path) -> bool,
+    is_full: fn(Place, &Path) -> bool,
 }
 
-impl<'a> Store<'a> {
+impl Store {
     /// The store whose recipe is `content` in `content_dir`, the directory of what is
     /// installed. It keeps what it knows in `directory`.
     pub fn new(
-        runner: &'a dyn StoreRunner,
+        runner: Arc<dyn StoreRunner>,
         content: &Path,
         content_dir: &Path,
         directory: &Path,
@@ -171,7 +184,7 @@ impl<'a> Store<'a> {
             directory: directory.to_owned(),
             installing: Mutex::new(()),
             short: Mutex::new(()),
-            is_full: |directory| limits::is_full(Place::Console, directory),
+            is_full: limits::is_full,
         };
         fs::create_dir_all(store.state_dir())?;
         Ok(store)
@@ -212,18 +225,18 @@ impl<'a> Store<'a> {
             .games()?)
     }
 
-    /// Brings the game to its current version in the directory `request_dir`, from what an
-    /// earlier installation left there; [`game_dir`](Self::game_dir) is then the game. Checks
-    /// every file there when `checks_all`.
+    /// Brings the game to its current version in the directory of `destination`, from what an
+    /// earlier installation left there. Checks every file there when `checks_all`.
     pub fn install(
         &self,
         game: &str,
-        request_dir: &Path,
+        destination: StoreDestination<'_>,
         checks_all: bool,
         language: &str,
         progress: &mut dyn FnMut(StoreProgress),
         pace: &dyn Fn() -> Pace,
     ) -> Result<StoreInstall, StoreError> {
+        let request_dir = destination.directory;
         let _turn = turn(&self.installing, pace)?;
         if checks_all {
             match fs::remove_file(request_dir.join(RECORD)) {
@@ -247,9 +260,10 @@ impl<'a> Store<'a> {
         loop {
             // The program writes beside it too, and may have put anything there.
             tree::create(request_dir, GAME).map_err(refused_tree)?;
-            let watch = Watch::new(request_dir, pace)?;
+            let watch = Watch::new(destination, pace)?;
             let outcome = self.run(
                 &request,
+                destination.place,
                 request_dir,
                 &mut |line| {
                     if let Some(told) = watch.hear(line) {
@@ -393,7 +407,7 @@ impl<'a> Store<'a> {
         pace: &dyn Fn() -> Pace,
     ) -> Result<Answers, StoreError> {
         let _turn = turn(&self.short, pace)?;
-        let ask = || self.run(request, &directory()?, &mut |_| {}, pace);
+        let ask = || self.run(request, Place::Console, &directory()?, &mut |_| {}, pace);
         match ask() {
             Err(Refusal::Expired) => {
                 self.ask_alone(&Request::new("renew", &request.language, json!({})), pace)?;
@@ -405,7 +419,8 @@ impl<'a> Store<'a> {
 
     /// Asks a request about the session itself.
     fn ask_alone(&self, request: &Request, pace: &dyn Fn() -> Pace) -> Result<Answers, StoreError> {
-        Ok(self.run(request, &self.empty_dir()?, &mut |_| {}, pace)?)
+        let directory = self.empty_dir()?;
+        Ok(self.run(request, Place::Console, &directory, &mut |_| {}, pace)?)
     }
 
     /// The directory of a request that needs none.
@@ -413,17 +428,28 @@ impl<'a> Store<'a> {
         emptied(&self.directory.join("request"))
     }
 
-    /// Runs the program for one request. `told` gets every line but the last.
+    /// Waits until no request runs, and keeps others from starting for as long as what it
+    /// returns is there.
+    pub(crate) fn idle(
+        &self,
+        pace: &dyn Fn() -> Pace,
+    ) -> Result<(MutexGuard<'_, ()>, MutexGuard<'_, ()>), StoreError> {
+        Ok((turn(&self.installing, pace)?, turn(&self.short, pace)?))
+    }
+
+    /// Runs the program for one request, whose directory is at `place`. `told` gets every line
+    /// but the last.
     fn run(
         &self,
         request: &Request,
+        place: Place,
         request_dir: &Path,
         told: &mut dyn FnMut(&answers::Line),
         pace: &dyn Fn() -> Pace,
     ) -> Result<Answers, Refusal> {
         let text = serde_json::to_vec(request).map_err(io::Error::from)?;
         // On a storage that is full already, what needs next to no room still goes.
-        let had_room = !(self.is_full)(request_dir);
+        let had_room = !(self.is_full)(place, request_dir);
         if !had_room && request.brings_files() {
             return Err(Refusal::Store(StoreError::NoRoom));
         }
@@ -448,7 +474,7 @@ impl<'a> Store<'a> {
                 let pace = pace();
                 let end = if pace == Pace::Stop {
                     StoreError::Stopped
-                } else if pace == Pace::Run && had_room && (self.is_full)(request_dir) {
+                } else if pace == Pace::Run && had_room && (self.is_full)(place, request_dir) {
                     StoreError::NoRoom
                 } else {
                     return pace;
@@ -530,6 +556,13 @@ impl From<io::Error> for StoreError {
     }
 }
 
+impl From<Error> for StoreError {
+    fn from(error: Error) -> Self {
+        warn!(%error, "the library cannot be read for a store");
+        Self::Failed
+    }
+}
+
 /// What the program reads.
 #[derive(Serialize)]
 struct Request {
@@ -556,7 +589,7 @@ impl Request {
 
 /// Watches what an installation writes.
 struct Watch<'a> {
-    directory: &'a Path,
+    destination: StoreDestination<'a>,
     asked: &'a dyn Fn() -> Pace,
     /// Bytes that the directory held at first.
     before: u64,
@@ -567,11 +600,11 @@ struct Watch<'a> {
 }
 
 impl<'a> Watch<'a> {
-    fn new(directory: &'a Path, asked: &'a dyn Fn() -> Pace) -> io::Result<Self> {
+    fn new(destination: StoreDestination<'a>, asked: &'a dyn Fn() -> Pace) -> io::Result<Self> {
         Ok(Self {
-            directory,
+            destination,
             asked,
-            before: tree::measure(directory, Unreadable::Fail)?.bytes,
+            before: tree::measure(destination.directory, Unreadable::Fail)?.bytes,
             left: Cell::new(None),
             measured: Cell::new(Instant::now()),
             fault: RefCell::new(None),
@@ -586,9 +619,7 @@ impl<'a> Watch<'a> {
                     self.end(StoreError::Failed, "it said twice what is left to do");
                     return None;
                 }
-                let has_room = import::space(self.directory)
-                    .is_ok_and(|space| space.free >= left.written.saturating_add(STORAGE_RESERVE));
-                if !has_room {
+                if !(self.destination.has_room)(left.written) {
                     self.end(StoreError::NoRoom, "there is not enough space");
                     return None;
                 }
@@ -631,7 +662,7 @@ impl<'a> Watch<'a> {
             .before
             .saturating_add(self.left.get().map_or(0, |left| left.written))
             .saturating_add(NOTES_LIMIT);
-        match tree::measure(self.directory, Unreadable::Fail) {
+        match tree::measure(self.destination.directory, Unreadable::Fail) {
             Ok(contents) if contents.bytes <= allowed => {}
             Ok(_) => self.end(StoreError::Failed, "it writes more than it said"),
             Err(_) => self.end(StoreError::Failed, "what it writes cannot be read"),
@@ -673,9 +704,9 @@ mod tests {
     }
 
     /// A store on a storage that is full once it holds a file `full` beside the request.
-    fn store<'a>(runner: &'a dyn StoreRunner, root: &Path) -> io::Result<Store<'a>> {
-        let mut store = Store::new(runner, root, root, root)?;
-        store.is_full = |directory| directory.with_file_name("full").exists();
+    fn store(runner: impl StoreRunner + 'static, root: &Path) -> io::Result<Store> {
+        let mut store = Store::new(Arc::new(runner), root, root, root)?;
+        store.is_full = |_, directory| directory.with_file_name("full").exists();
         Ok(store)
     }
 
@@ -688,13 +719,18 @@ mod tests {
             |request: &Path| drop(fs::write(request.with_file_name("full"), "")),
             r#"{"done": {"games": [], "save": "a", "version": "1"}}"#,
         );
-        let store = store(&fills, root.path())?;
+        let store = store(fills, root.path())?;
         assert_eq!(store.games(&[], "en", RUN), Err(StoreError::NoRoom));
         // It was full before: only what brings nothing goes.
         assert_eq!(store.games(&[], "en", RUN)?, []);
         let fetched = store.fetch_save("quest", "a", &request, "en", RUN);
         assert_eq!(fetched, Err(StoreError::NoRoom));
-        let installed = store.install("quest", &request, false, "en", &mut |_| {}, RUN);
+        let destination = StoreDestination {
+            directory: &request,
+            place: Place::Console,
+            has_room: &|_| true,
+        };
+        let installed = store.install("quest", destination, false, "en", &mut |_| {}, RUN);
         assert_eq!(installed.err(), Some(StoreError::NoRoom));
 
         fs::remove_file(root.path().join("full"))?;

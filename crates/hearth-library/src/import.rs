@@ -474,6 +474,7 @@ impl Library {
                 &[]
             },
             program: None,
+            store: None,
         };
         let source = Some((source_name.as_str(), source_size));
         if recorded
@@ -857,6 +858,7 @@ mod tests {
             added: SystemTime::UNIX_EPOCH,
             disc_files: &[],
             program: None,
+            store: None,
         };
         let old = library.install_at(&game("Old"), Place::Console, Some(("old.chd", 1)))?;
 

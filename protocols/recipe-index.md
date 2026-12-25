@@ -34,16 +34,16 @@ Each `[[recipe]]` has:
 
 | Key | Meaning |
 |---|---|
-| `id`, `title`, `type`, `revision` | Those of the recipe. No two have the same `id`. A `type` that this Hearth does not know, such as `engine` or `store` today, leaves its entry out and not the rest of the index, so a newer kind of program does not need another `format`. |
+| `id`, `title`, `type`, `revision` | Those of the recipe. No two have the same `id`. A `type` that this Hearth does not know, such as `engine` today, leaves its entry out and not the rest of the index, so a newer kind of program does not need another `format`. |
 | `file` | The path of its file, from the directory of the index. |
 | `size`, `sha256` | The size of that file in bytes, and its SHA-256. |
 
 ## Hearth's own apps
 
-The list with a `number` holds apps only, whose ids all start with `hearth-`.
-No other index has such an id, nor the word "Hearth" in its `name`. The console
-trusts the list for its signature, not for its number: `index.toml.gpg`, beside
-it, is a detached OpenPGP signature.
+The list with a `number` holds apps and [stores](store.md) only, whose ids all
+start with `hearth-`. No other index has such an id or a store, nor the word
+"Hearth" in its `name`. The console trusts the list for its signature, not for
+its number: `index.toml.gpg`, beside it, is a detached OpenPGP signature.
 
 ```sh
 cargo run -p hearth-recipe-tool -- index --name Hearth --number <number> --output <directory> <directory>...

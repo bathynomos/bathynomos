@@ -40,6 +40,18 @@ impl GameId {
         Self(recipe.finalize().into())
     }
 
+    /// The id of the game `game`, by the name of a store for it, that the store of the recipe
+    /// `store` installs ([ADR 0063](../../../docs/adr/0063-stores-installed-apart.md)). It is
+    /// the same whatever its version.
+    pub fn of_store(store: &str, game: &str) -> Self {
+        // The id of a recipe has no line feed.
+        let id = Sha256::new_with_prefix(b"hearth store 1\n")
+            .chain_update(store)
+            .chain_update(b"\n")
+            .chain_update(game);
+        Self(id.finalize().into())
+    }
+
     /// Hashes the content file. Reads the whole file: call it off the UI thread.
     pub fn of_file(path: &Path) -> io::Result<Self> {
         let mut hasher = Hasher(Sha256::new());

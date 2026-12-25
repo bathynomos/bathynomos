@@ -13,9 +13,11 @@
 //! <data>/library/games/<game id>/setup/  what the installer of a game wrote, instead
 //! <data>/library/games/<game id>/cover.<png|jpg>
 //! <data>/library/games/<game id>/sha1  SHA-1 of a game file the catalog did not know
+//! <data>/library/games/<game id>/store.json  for a game of a store, what it said of it
 //! <data>/library/covers/<game id>.<png|jpg>  of a game on a drive
 //! <data>/library/incoming/       imports in progress and removals
 //! <data>/saves/                  the saves, as `crate::saves` describes
+//! <data>/stores/                 what the stores keep, as `crate::stores` describes
 //! ```
 //!
 //! A directory under `games/` is always a whole game. An import writes the game's row,
@@ -33,7 +35,7 @@ use std::io::{self, Read};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use hearth_games::{GameId, ProfileId, SystemId};
@@ -57,6 +59,7 @@ use crate::places::{GamesDriveId, Mounted, Place, Root};
 use crate::preparation::Preparer;
 use crate::profiles::{MAX_PROFILE_NAME, MAX_PROFILES};
 use crate::programs::{self, FoundRecipe, RecipeOrigin};
+use crate::stores::{InStore, Store, StoreRunner};
 use crate::tree::{self, Unreadable};
 use crate::unpack::Unpacker;
 
@@ -69,10 +72,12 @@ pub(crate) const SETUP_DIR: &str = "setup";
 const GAME_COLUMNS: &str = "id, system, title, extension, entry, cover, size, added,
     EXISTS (SELECT 1 FROM setups WHERE game = id) AS is_setup,
     EXISTS (SELECT 1 FROM slow_games WHERE game = id) AS is_slow,
-    installed, (SELECT drive FROM drive_games WHERE game = id) AS drive, kind, origin, revision";
+    installed, (SELECT drive FROM drive_games WHERE game = id) AS drive, kind, origin, revision,
+    store, name";
 
-/// The games, with what each is if a recipe installed it.
-const GAMES: &str = "games LEFT JOIN programs ON programs.game = id";
+/// The games, with what each is if a recipe or a store installed it.
+const GAMES: &str = "games LEFT JOIN programs ON programs.game = id
+    LEFT JOIN store_games ON store_games.game = id";
 
 /// Whether the game of a row of `games` is on the console or on a drive.
 pub(crate) const IN_LIBRARY: &str =
@@ -113,6 +118,8 @@ pub struct Game {
     pub installed: bool,
     /// For a native program, what its recipe is.
     pub program: Option<InstalledProgram>,
+    /// For one that a store installed, which one that is.
+    pub store: Option<InStore>,
     /// The cover image (PNG or JPEG), when the game came with one.
     pub cover: Option<PathBuf>,
     /// Size of the game's files, in bytes.
@@ -177,6 +184,8 @@ pub(crate) struct Installed<'a> {
     pub disc_files: &'a [[u8; 32]],
     /// For what a recipe installed.
     pub program: Option<InstalledProgram>,
+    /// For what a store installed.
+    pub store: Option<InStore>,
 }
 
 /// What the library keeps of a recipe that it installed.
@@ -192,6 +201,8 @@ pub struct InstalledProgram {
 pub struct Library {
     root: PathBuf,
     saves: PathBuf,
+    /// What the stores keep.
+    pub(crate) stores_dir: PathBuf,
     catalog: PathBuf,
     /// The program that reads CHD files.
     pub(crate) disc_reader: PathBuf,
@@ -199,6 +210,9 @@ pub struct Library {
     pub(crate) unpacker: Option<Box<dyn Unpacker>>,
     pub(crate) preparer: Option<Box<dyn Preparer>>,
     pub(crate) fetcher: Option<Box<dyn Fetcher>>,
+    pub(crate) store_runner: Option<Arc<dyn StoreRunner>>,
+    /// Those that were asked something, by the ids of their programs.
+    pub(crate) stores: Mutex<HashMap<GameId, Arc<Store>>>,
     hearth_apps: Option<Mutex<HearthApps>>,
     /// While a newer list of them is looked for, whether that was asked again meanwhile.
     look: Mutex<Option<bool>>,
@@ -232,9 +246,11 @@ impl Library {
     pub fn open(data: &Path, catalog: &Path, disc_reader: &Path) -> Result<Self> {
         let root = data.join("library");
         let saves = data.join("saves");
+        let stores_dir = data.join("stores");
         fs::create_dir_all(root.join("games"))?;
         fs::create_dir_all(root.join("covers"))?;
         fs::create_dir_all(&saves)?;
+        fs::create_dir_all(&stores_dir)?;
         sync_dir(data)?;
         for name in ["incoming", "transfers"] {
             fs::create_dir_all(root.join(name))?;
@@ -244,12 +260,15 @@ impl Library {
         let library = Self {
             root,
             saves,
+            stores_dir,
             catalog: catalog.to_owned(),
             disc_reader: disc_reader.to_owned(),
             installers: None,
             unpacker: None,
             preparer: None,
             fetcher: None,
+            store_runner: None,
+            stores: Mutex::default(),
             hearth_apps: None,
             look: Mutex::new(None),
             db: Mutex::new(db),
@@ -261,6 +280,7 @@ impl Library {
             saves_lock: Mutex::new(()),
         };
         library.reconcile()?;
+        library.clear_stores()?;
         library.empty_removed_saves()?;
         library.complete_profile_removals()?;
         library.recover_profiles()?;
@@ -312,6 +332,14 @@ impl Library {
         }
     }
 
+    /// The library with a way to run the programs of stores. Without one it asks none.
+    pub fn with_stores(self, runner: impl StoreRunner + 'static) -> Self {
+        Self {
+            store_runner: Some(Arc::new(runner)),
+            ..self
+        }
+    }
+
     pub(crate) fn hearth_apps(&self) -> Option<&Mutex<HearthApps>> {
         self.hearth_apps.as_ref()
     }
@@ -350,12 +378,21 @@ impl Library {
         }
     }
 
-    /// The games of the library, those of a drive that is away included, in no particular
-    /// order.
+    /// The games and apps of the library, those of a drive that is away included, in no
+    /// particular order.
     pub fn games(&self) -> Result<Vec<Game>> {
+        self.games_that("kind IS NOT 'store'")
+    }
+
+    /// The stores on the console, in no particular order.
+    pub fn stores(&self) -> Result<Vec<Game>> {
+        self.games_that("kind IS 'store'")
+    }
+
+    fn games_that(&self, hold: &str) -> Result<Vec<Game>> {
         let db = self.db();
         let mut statement = db.prepare(&format!(
-            "SELECT {GAME_COLUMNS} FROM {GAMES} WHERE {IN_LIBRARY}"
+            "SELECT {GAME_COLUMNS} FROM {GAMES} WHERE {IN_LIBRARY} AND {hold}"
         ))?;
         let rows = statement.query_map([], |row| decoded(self.game_of_row(row)))?;
         let mut games = Vec::new();
@@ -365,7 +402,7 @@ impl Library {
         Ok(games)
     }
 
-    /// A game of the library.
+    /// A game, an app or a store of the library.
     pub fn game(&self, id: &GameId) -> Result<Option<Game>> {
         Ok(self
             .db()
@@ -509,6 +546,7 @@ impl Library {
         self.delete_game_dir(id, &root)?;
         self.set_place(id, None)?;
         self.delete_cover(id);
+        self.forget_store(id)?;
         Ok(true)
     }
 
@@ -866,14 +904,18 @@ impl Library {
         Ok(())
     }
 
-    /// Records as installed the game in `dir`, which has no row. False when neither a recipe
-    /// nor the catalog tells what it is.
+    /// Records as installed the game in `dir`, which has no row. False when no recipe,
+    /// store or catalog tells what it is.
     fn record_again(&self, id: GameId, dir: &Path, catalog: &mut Catalog) -> Result<bool> {
         if let Some((recipe, cover)) = self.program_in(id, &self.console()) {
             self.record(&Installed {
                 size: tree::measure(&dir.join(CONTENT_DIR), Unreadable::Fail)?.bytes,
                 ..programs::of_recipe(id, &recipe, cover, fs::metadata(dir)?.modified()?)
             })?;
+            self.set_place(&id, Some(Place::Console))?;
+            return Ok(true);
+        }
+        if self.record_store_game(id, dir)? {
             self.set_place(&id, Some(Place::Console))?;
             return Ok(true);
         }
@@ -892,6 +934,7 @@ impl Library {
             added: game.added,
             disc_files: &[],
             program: None,
+            store: None,
         })?;
         self.set_place(&id, Some(Place::Console))?;
         Ok(true)
@@ -945,6 +988,10 @@ impl Library {
                 .get::<_, Option<String>>("kind")?
                 .map(|kind| program_of_row(&kind, row))
                 .transpose()?,
+            store: match (row.get("store")?, row.get("name")?) {
+                (Some(store), Some(game)) => Some(InStore { store, game }),
+                _ => None,
+            },
             cover: cover.and_then(|art| match place {
                 Place::Console => Some(dir?.join(art.file_name())),
                 Place::Drive(_) => Some(self.cover_path(&id, art)),
@@ -974,6 +1021,7 @@ fn program_of_row(kind: &str, row: &Row<'_>) -> rusqlite::Result<InstalledProgra
 fn kind_of(name: &str) -> Kind {
     match name {
         "app" => Kind::App,
+        "store" => Kind::Store,
         _ => Kind::Game,
     }
 }
@@ -1061,6 +1109,13 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
                 String::from(program.origin.clone()),
                 program.revision.cast_signed()
             ],
+        )?;
+    }
+    db.execute("DELETE FROM store_games WHERE game = ?1", [&id])?;
+    if let Some(InStore { store, game }) = &game.store {
+        db.execute(
+            "INSERT INTO store_games (game, store, name) VALUES (?1, ?2, ?3)",
+            params![id, store, game],
         )?;
     }
     db.execute("DELETE FROM disc_files WHERE game = ?1", [&id])?;

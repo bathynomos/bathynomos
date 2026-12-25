@@ -38,6 +38,8 @@ use crate::places::{Place, Root};
 use crate::preparation;
 use crate::recipe::{self, RecipeFileError};
 use crate::scan::{MAX_DEPTH, Reason};
+use crate::stores;
+use crate::stores::StoreError;
 use crate::tree::{self, Refusal, Unreadable};
 use crate::unpack;
 use crate::windows;
@@ -255,6 +257,8 @@ pub enum NotInstalled {
     /// The program refused the player's files, and this is the end of what it said.
     Refused(String),
     Failed(Reason),
+    /// The store of the game did not install it.
+    Store(StoreError),
     Library(Error),
 }
 
@@ -268,6 +272,7 @@ impl NotInstalled {
             Self::Failed(Reason::NotInstalled)
             | Self::NotDownloaded(FetchFailed::Failed)
             | Self::Refused(_)
+            | Self::Store(StoreError::Failed)
             | Self::Library(_) => place != Place::Console,
             _ => false,
         }
@@ -281,6 +286,15 @@ impl NotInstalled {
         }
         let interruption = interrupt.wait(REMOVAL_REPORTED_WITHIN);
         interruption.map_or(self, Self::Interrupted)
+    }
+}
+
+impl From<StoreError> for NotInstalled {
+    fn from(error: StoreError) -> Self {
+        match error {
+            StoreError::Stopped => Self::Interrupted(Interruption::Stopped),
+            error => Self::Store(error),
+        }
     }
 }
 
@@ -712,8 +726,12 @@ impl Library {
     }
 
     /// The directories where the program of `recipe` goes: those of the version that is
-    /// there, or those of `place`, whose drive must be connected.
+    /// there, or those of `place`, whose drive must be connected. A store is part of the
+    /// console: its games are on several places.
     fn root_for(&self, recipe: &Recipe, place: Place) -> Result<Root, Error> {
+        if recipe.kind == Kind::Store {
+            return Ok(self.console());
+        }
         let known = self.game(&GameId::of_recipe(&recipe.id))?;
         known
             .and_then(|known| self.root_of(known.place))
@@ -1110,6 +1128,11 @@ impl Library {
         if interrupt.is_stopped() {
             return Err(NotInstalled::Interrupted(Interruption::Stopped));
         }
+        let store = self.known_store(&id);
+        let _requests = store
+            .as_ref()
+            .map(|store| store.idle(&|| stores::pace(interrupt)))
+            .transpose()?;
         let _commit = lock(&self.commit_lock);
         let known = self.game(&id)?;
         if known.is_some() {
@@ -1149,6 +1172,7 @@ pub(crate) fn of_recipe(
             origin: RecipeOrigin::outside_catalogues(recipe),
             revision: recipe.revision,
         }),
+        store: None,
     }
 }
 

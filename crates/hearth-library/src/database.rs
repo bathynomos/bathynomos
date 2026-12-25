@@ -16,13 +16,14 @@ use crate::library::{Result, sync_dir};
 /// Version of the database schema this version writes. Schema changes are additive (new
 /// tables, new columns with defaults) and in SQL the SQLite of the previous version parses,
 /// so that a version rolled back to reads and writes a database a newer version created.
-const SCHEMA: i64 = 5;
+const SCHEMA: i64 = 6;
 
 /// `disc_files` keeps the SHA-256 of the data files of a game on discs in one value, so that
 /// damage never leaves a part of them, which another set would complete.
 ///
 /// `setups` lists the games whose files an installer wrote, `programs` those that a recipe
-/// installed, with what each is, where its recipe came from and which revision it was, and
+/// installed, with what each is, where its recipe came from and which revision it was,
+/// `store_games` those of a store, with the id of its recipe and its name for the game, and
 /// `slow_games` those that the console did not keep up with the last times they were played.
 ///
 /// `installed` is about the console's own storage. A game on a drive is in `drive_games`
@@ -64,6 +65,11 @@ CREATE TABLE IF NOT EXISTS programs (
     kind TEXT NOT NULL,
     origin TEXT NOT NULL,
     revision INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS store_games (
+    game TEXT PRIMARY KEY REFERENCES games (id),
+    store TEXT NOT NULL,
+    name TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS slow_games (
     game TEXT PRIMARY KEY REFERENCES games (id)
@@ -147,6 +153,10 @@ const TABLES: &[Table] = &[
     Table {
         name: "programs",
         columns: "game, kind, origin, revision",
+    },
+    Table {
+        name: "store_games",
+        columns: "game, store, name",
     },
     Table {
         name: "slow_games",

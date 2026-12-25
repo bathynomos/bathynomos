@@ -168,7 +168,7 @@ impl Library {
     }
 }
 
-fn transfer_dir(root: &Root, id: TransferId) -> PathBuf {
+pub(crate) fn transfer_dir(root: &Root, id: TransferId) -> PathBuf {
     root.transfers_dir().join(id.to_string())
 }
 

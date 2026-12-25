@@ -35,6 +35,16 @@ pub enum ArtFormat {
 }
 
 impl ArtFormat {
+    /// The format of an image that can be a cover, by its content.
+    pub(crate) fn of(image: &[u8]) -> Option<Self> {
+        if image.len() as u64 > COVER_LIMIT {
+            return None;
+        }
+        [Self::Png, Self::Jpeg]
+            .into_iter()
+            .find(|format| format.accepts(image))
+    }
+
     pub(crate) fn of_name(name: &str) -> Option<Self> {
         match format::extension_of(name)?.as_str() {
             "png" => Some(Self::Png),

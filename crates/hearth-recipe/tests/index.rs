@@ -64,6 +64,9 @@ fn the_list_of_hearths_apps_has_a_number() -> TestResult {
     assert_eq!(index.number, Some(7));
     assert_eq!(index.recipes[0].kind, Kind::App);
 
+    let store = Index::parse(&changed(OWN, "\"app\"", "\"store\""))?;
+    assert_eq!(store.recipes[0].kind, Kind::Store);
+
     let empty = Index::parse("format = 1\nname = \"Hearth\"\nnumber = 1\n")?;
     assert!(empty.recipes.is_empty());
     Ok(())
@@ -79,14 +82,14 @@ fn a_recipe_of_an_unknown_type_is_left_out() -> TestResult {
         let unknown = changed(
             recipe.ok_or("a recipe")?,
             &format!("\"{kind}\""),
-            "\"store\"",
+            "\"engine\"",
         );
-        let unknown = changed(&unknown, &format!("\"{id}\""), &format!("\"{id}-store\""));
+        let unknown = changed(&unknown, &format!("\"{id}\""), &format!("\"{id}-engine\""));
         let read = Index::parse(&format!("{index}\n[[recipe]]{unknown}"))?;
         let ids: Vec<_> = read.recipes.iter().map(|recipe| &recipe.id).collect();
         assert_eq!(ids, [id]);
 
-        let twice = unknown.replace(&format!("{id}-store"), id);
+        let twice = unknown.replace(&format!("{id}-engine"), id);
         let twice = Index::parse(&format!("{index}\n[[recipe]]{twice}"));
         assert!(matches!(twice, Err(RecipeError::Invalid(_))));
     }
@@ -96,7 +99,7 @@ fn a_recipe_of_an_unknown_type_is_left_out() -> TestResult {
         (CATALOGUE, "game", "games/", "../"),
         (CATALOGUE, "game", "0011223344", "0011"),
     ] {
-        let unknown = changed(index, &format!("\"{kind}\""), "\"store\"");
+        let unknown = changed(index, &format!("\"{kind}\""), "\"engine\"");
         let refused = Index::parse(&unknown.replacen(from, to, 1));
         let refused = matches!(
             refused,
@@ -118,6 +121,11 @@ fn only_hearths_list_bears_its_name() {
         let refused = Index::parse(&changed(index, from, to));
         assert!(matches!(refused, Err(RecipeError::NotHearths(_))), "{to:?}");
     }
+    let store = changed(CATALOGUE, "\"game\"", "\"store\"");
+    assert!(matches!(
+        Index::parse(&store),
+        Err(RecipeError::NotHearths(_))
+    ));
     let game = changed(OWN, "type = \"app\"", "type = \"game\"");
     assert!(matches!(Index::parse(&game), Err(RecipeError::Invalid(_))));
 }

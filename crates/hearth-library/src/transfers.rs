@@ -72,7 +72,7 @@ pub struct TransferRequest {
     pub resumable: bool,
     /// Where what it brings goes.
     pub place: Place,
-    /// Bytes to receive.
+    /// Bytes to receive, 0 when that is known only once it runs.
     pub size: u64,
     /// Bytes it writes there in all, what it unpacks included.
     pub room: u64,
@@ -197,6 +197,15 @@ impl Library {
         Ok(to_write(&self.db(), place)?)
     }
 
+    /// The same, without the transfer `id`.
+    pub(crate) fn promised_beside(&self, id: TransferId, place: Place) -> Result<u64> {
+        let own = self
+            .transfer(id)?
+            .filter(|transfer| transfer.place == place);
+        let own = own.map_or(0, |transfer| transfer.progress.to_write);
+        Ok(self.promised(place)?.saturating_sub(own))
+    }
+
     /// Adds a transfer at the end of the list. `None` when it does not fit where it goes,
     /// with what the others and an import that runs have still to write there and what games
     /// leave free. Otherwise it takes the place of the transfers `replaced`, whose
@@ -301,6 +310,16 @@ impl Library {
                 sql_size(progress.received),
                 sql_size(progress.to_write),
             ],
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// Records the size of a transfer that was asked for without knowing it. False when the
+    /// list has no such transfer.
+    pub fn record_size(&self, id: TransferId, size: u64) -> Result<bool> {
+        let changed = self.db().execute(
+            "UPDATE transfers SET size = ?2 WHERE id = ?1",
+            params![id.0, sql_size(size)],
         )?;
         Ok(changed == 1)
     }

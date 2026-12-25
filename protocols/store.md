@@ -110,8 +110,8 @@ a second, from 0 to 1 of what was left:
 {"progress": 0.25}
 ```
 
-Hearth ends an `install` that writes more than it said. The older version stays whole until every file of the new
-one is written and checked.
+Hearth ends an `install` that writes more than it said. The older version stays
+whole until every file of the new one is written and checked.
 
 | Key | Meaning |
 |---|---|
