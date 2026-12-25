@@ -16,6 +16,8 @@ use super::{Outcome, Run, fail, program_settings, within};
 /// What the image offers to programs.
 const OFFERS: &str = include_str!("../../../../../protocols/recipe-offers.txt");
 
+const RECIPE: &str = include_str!("native/recipe.toml");
+
 /// The status of `hearth-native` after a crash.
 const CRASHED: Exit = Exit::Crashed(Termination::Status(3));
 
@@ -78,7 +80,7 @@ impl Run {
         let setup = content_dir.join("setup");
         let prepare = async |script: &str| {
             let install = || -> std::io::Result<()> {
-                install(&content_dir, script)?;
+                install(&content_dir, RECIPE, script)?;
                 fs::create_dir_all(content_dir.join("files/given"))?;
                 fs::write(content_dir.join("files/given/original.exa"), "original")?;
                 fs::create_dir(&setup)
@@ -118,7 +120,7 @@ impl Run {
         let save_dir = self.root.join(format!("{name}-save"));
         let recipe = content_dir.join("recipe.toml");
         let install = || -> std::io::Result<()> {
-            install(&content_dir, program)?;
+            install(&content_dir, RECIPE, program)?;
             fs::create_dir_all(&save_dir)?;
             if on_image {
                 fs::write(content_dir.join("content/program/offers"), OFFERS)?;
@@ -150,16 +152,13 @@ impl Run {
     }
 }
 
-/// Puts the recipe and the script `program` in `content_dir`.
-fn install(content_dir: &Path, program: &str) -> std::io::Result<()> {
+/// Puts `recipe` and the script `program` in `content_dir`.
+pub(super) fn install(content_dir: &Path, recipe: &str, program: &str) -> std::io::Result<()> {
     let program_dir = content_dir.join("content/program");
     for directory in [&program_dir, &content_dir.join("content/home")] {
         fs::create_dir_all(directory)?;
     }
-    fs::write(
-        content_dir.join("recipe.toml"),
-        include_str!("native/recipe.toml"),
-    )?;
+    fs::write(content_dir.join("recipe.toml"), recipe)?;
     fs::write(program_dir.join("program"), program)?;
     fs::set_permissions(program_dir.join("program"), Permissions::from_mode(0o755))
 }

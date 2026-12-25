@@ -1,0 +1,23 @@
+[package]
+name = "hearth-test-store"
+description = "Test support: the program of a store made for the tests, and its server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+sha2 = "0.11"
+
+[dev-dependencies]
+hearth-games = { path = "../hearth-games" }
+hearth-library = { path = "../hearth-library" }
+rustix = { version = "1", features = ["process"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

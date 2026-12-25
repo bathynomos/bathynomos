@@ -13,12 +13,10 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 use hearth_engine::unit::{notify_progress, runtime_directory};
-use hearth_program::child::signal_all;
+use hearth_program::child::kill_all;
 use hearth_program::layers::{Mounts, Saves, remove_tree};
 use hearth_program::{Exit, Failure, StatusContext as _, namespace};
 use hearth_recipe::Command;
-use rustix::io::Errno;
-use rustix::process::{Signal, WaitOptions, waitpid};
 
 use crate::layers::{Installed, PLAYER_LAYERS, SETUP};
 use crate::{Prepare, program};
@@ -90,8 +88,7 @@ fn follow(command: &Command) -> Result<(ExitStatus, Vec<String>), Failure> {
         last_lines(reader, |thousandths| progress.tell(thousandths))
     });
     let status = first.wait().status(Exit::FAILURE)?;
-    signal_all(Signal::KILL).status(Exit::FAILURE)?;
-    while !matches!(waitpid(None, WaitOptions::empty()), Err(Errno::CHILD)) {}
+    kill_all().status(Exit::FAILURE)?;
     let lines = output
         .join()
         .map_err(|_| anyhow::anyhow!("the output of the preparation was not read"))

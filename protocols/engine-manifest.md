@@ -448,6 +448,27 @@ installer does. It exits with status 0 once the files are prepared, 2 if the
 recipe or what it installs cannot be used, and 3 if the program refused the
 files: `setup/output` then has the end of what it said.
 
+An engine whose manifest has `answer` runs the programs of [stores](store.md),
+once for each request:
+
+```toml
+answer = [
+    "/usr/bin/hearth-native", "answer",
+    "--content-dir", "{content_dir}",
+    "--state-dir", "{state_dir}",
+    "--request-dir", "{request_dir}",
+    "{content}",
+]
+```
+
+`{state_dir}` is the directory of what the store keeps, and `{request_dir}` that
+of the request, both read-write. The unit is that of a preparation, with the
+socket `hearth-app-network` besides. Its standard input and output are those of
+the store's program, and its standard error is the journal. It exits with status
+0 once that program has ended, however it did, and 2 if the recipe or what it
+installs cannot be used. Hearth freezes the unit while the player pauses a
+transfer.
+
 ## Exit statuses
 
 | Status | Meaning |

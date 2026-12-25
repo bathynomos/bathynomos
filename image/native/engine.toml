@@ -15,6 +15,13 @@ exec = [
     "--player", "{player}",
     "{content}",
 ]
+answer = [
+    "/usr/bin/hearth-native", "answer",
+    "--content-dir", "{content_dir}",
+    "--state-dir", "{state_dir}",
+    "--request-dir", "{request_dir}",
+    "{content}",
+]
 prepare = [
     "/usr/bin/hearth-native", "prepare",
     "--content-dir", "{content_dir}",

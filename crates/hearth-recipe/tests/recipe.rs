@@ -12,6 +12,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const GAME: &str = include_str!("game.toml");
 const APP: &str = include_str!("app.toml");
+const STORE: &str = include_str!("store.toml");
 
 fn settings() -> SettingValues {
     let text = str::to_owned;
@@ -379,6 +380,50 @@ fn only_hearths_own_recipes_may_bear_its_name() -> TestResult {
     ] {
         let recipe = Recipe::parse(&changed(GAME, from, to))?;
         assert!(recipe.claim_to_be_hearths().is_some(), "{to}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_store_has_a_network_and_nothing_of_the_player() -> TestResult {
+    let store = Recipe::parse(STORE)?;
+    assert_eq!(store.kind, Kind::Store);
+    assert!(store.network);
+    // Whatever its id is.
+    assert_eq!(store.claim_to_be_hearths(), Some("example-store"));
+    let command = store.answer().ok_or("no command")?;
+    assert_eq!(
+        command.arguments,
+        [
+            "/run/hearth/program/bin/store",
+            "--data",
+            "/run/hearth/home/data"
+        ]
+    );
+    assert_eq!(
+        command.environment["STORE_LIBRARIES"],
+        "/run/hearth/program/lib"
+    );
+    assert_eq!(Recipe::parse(GAME)?.answer(), None);
+
+    for added in [
+        "[prepare]\nexec = [\"{program}/bin/store\"]\nspace = 1",
+        "[settings.language]\nother = \"english\"",
+        "[shared]\nid = \"quests\"\ntitle = \"Quests\"\nplace = \"home/quests\"",
+        "[saves]\nlocal = [\"home/log\"]",
+        "[[file]]\nid = \"original\"\nlabel = \"Your copy\"\nextensions = [\"exa\"]",
+        "[[action]]\nname = \"Jump\"\nsends = [\"south\"]",
+    ] {
+        let refused = Recipe::parse(&format!("{STORE}\n{added}\n"));
+        assert!(matches!(refused, Err(RecipeError::Invalid(_))), "{added}");
+    }
+    for (from, to) in [
+        ("\"--data\"", "\"--language={language}\""),
+        ("{program}/lib", "{player}"),
+        ("version =", "drives = true\nversion ="),
+    ] {
+        let refused = Recipe::parse(&changed(STORE, from, to));
+        assert!(matches!(refused, Err(RecipeError::Invalid(_))), "{to}");
     }
     Ok(())
 }

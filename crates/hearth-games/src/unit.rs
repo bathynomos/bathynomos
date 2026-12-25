@@ -2,9 +2,10 @@
 
 use std::fmt;
 use std::fs;
+use std::os::fd::OwnedFd;
 use std::path::Path;
 
-use zbus::Variant;
+use zbus::{Fd, Variant};
 
 use crate::{GameId, ProfileId, SystemId};
 
@@ -470,19 +471,67 @@ pub(crate) struct InstallationPlan<'a> {
     pub address_families: &'a [&'a str],
     /// The most bytes of the file it downloads, for one that has the network of the console.
     pub download: Option<u64>,
+    /// What the program of a store has besides.
+    pub store: Option<StorePlan<'a>>,
     pub paths: &'a RuntimePaths,
 }
 
-impl InstallationPlan<'_> {
+/// The directories that the program of a store writes in.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StoreDirectories<'a> {
+    /// What it keeps.
+    pub state: &'a str,
+    /// That of one request.
+    pub request: &'a str,
+}
+
+/// What the unit of a store has, whose engine can ask for the console's network.
+pub(crate) struct StorePlan<'a> {
+    state_dir: &'a str,
+    input: OwnedFd,
+    output: OwnedFd,
+}
+
+impl<'a> InstallationPlan<'a> {
+    /// The unit in which the program of a store answers a request, from `input` to `output`.
+    pub(crate) fn for_store(
+        unit: &'a UnitName,
+        program: &'a str,
+        command: Vec<String>,
+        content_dir: &'a str,
+        directories: StoreDirectories<'a>,
+        (input, output): (OwnedFd, OwnedFd),
+        paths: &'a RuntimePaths,
+    ) -> Self {
+        Self {
+            unit,
+            program,
+            command,
+            engine: None,
+            files: &[],
+            content_dir: Some(content_dir),
+            staging_dir: directories.request,
+            address_families: address_families(SystemId::Native),
+            download: None,
+            store: Some(StorePlan {
+                state_dir: directories.state,
+                input,
+                output,
+            }),
+            paths,
+        }
+    }
+
     /// Properties for `StartTransientUnit`: the sandbox of a game, without the display, the
     /// sound, the controllers and the GPU.
-    pub(crate) fn properties(&self) -> Vec<(&'static str, Variant<'static>)> {
+    pub(crate) fn properties(self) -> Vec<(&'static str, Variant<'static>)> {
         let files: Vec<Bind> = self
             .files
             .iter()
             .map(|file| ((*file).to_owned(), installer_path(file), false, MS_REC))
             .chain(self.content_dir.map(bind))
             .chain(self.download.map(|_| bind_optional(RESOLVER)))
+            .chain(self.store.as_ref().map(|_| resolver()))
             .collect();
         let mut properties = vec![
             ("Description", Variant::from("Hearth installation")),
@@ -514,6 +563,21 @@ impl InstallationPlan<'_> {
                 Variant::from(vec![format!("{ENGINES_CACHE}/{engine}")]),
             ));
             written.push(bind(&self.paths.engine_cache_dir(engine)));
+        }
+        if let Some(store) = self.store {
+            written.push(bind(store.state_dir));
+            written.push(bind_optional(&self.paths.network_socket()));
+            properties.extend([
+                ("StandardInputFileDescriptor", Fd::from(store.input).into()),
+                (
+                    "StandardOutputFileDescriptor",
+                    Fd::from(store.output).into(),
+                ),
+                // The errors follow an output declared like them, whatever descriptor it is
+                // given, and an output is for the journal unless it is declared.
+                ("StandardOutput", Variant::from("null")),
+                ("StandardError", Variant::from("journal")),
+            ]);
         }
         properties.push(("BindPaths", Variant::from(written)));
         if let Some(limit) = self.download {
@@ -1056,6 +1120,7 @@ mod tests {
                 staging_dir: "/var/lib/hearth/incoming",
                 address_families: &["AF_INET"],
                 download,
+                store: None,
                 paths: &paths,
             }
             .properties();
@@ -1068,6 +1133,49 @@ mod tests {
             let limit = limit.map(|(_, limit)| limit);
             assert_eq!(limit, download.map(Variant::from).as_ref());
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_store_answers_in_a_unit_that_sees_its_directories_and_can_ask_for_the_network()
+    -> TestResult {
+        let paths = Fixture::new().paths;
+        let (reader, writer) = std::io::pipe()?;
+        let properties = InstallationPlan::for_store(
+            &UnitName::generate_installation(),
+            "/usr/bin/hearth-native",
+            Vec::new(),
+            "/var/lib/hearth/store",
+            StoreDirectories {
+                state: "/var/lib/hearth/state",
+                request: "/var/lib/hearth/request",
+            },
+            (reader.into(), writer.into()),
+            &paths,
+        )
+        .properties();
+        assert_eq!(find(&properties, "PrivateNetwork")?, &Variant::from(true));
+        assert_eq!(
+            find(&properties, "StandardError")?,
+            &Variant::from("journal")
+        );
+        for name in [
+            "StandardInputFileDescriptor",
+            "StandardOutputFileDescriptor",
+        ] {
+            assert!(matches!(find(&properties, name)?, Variant::Fd(_)), "{name}");
+        }
+        let written = elements(&properties, "BindPaths")?;
+        for expected in [
+            bind("/var/lib/hearth/state"),
+            bind("/var/lib/hearth/request"),
+            bind_optional("/run/user/1000/hearth-app-network").into(),
+        ] {
+            assert!(written.contains(&expected.clone()), "{expected:?}");
+        }
+        let read = elements(&properties, "BindReadOnlyPaths")?;
+        assert!(read.contains(&bind("/var/lib/hearth/store")));
+        assert!(read.contains(&resolver().into()));
         Ok(())
     }
 

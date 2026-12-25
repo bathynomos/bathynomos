@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::buttons::{ButtonsError, ConsoleButtons, ControllerHints};
 use crate::requirements::Requirements;
+use crate::unit::StoreDirectories;
 
 /// Directory of the engine manifests shipped by the image.
 pub const ENGINES_DIR: &str = "/usr/share/hearth/engines";
@@ -154,6 +155,29 @@ impl PrepareArg {
         Ok(match arg.as_str() {
             "{content}" => Self::Content,
             "{content_dir}" => Self::ContentDir,
+            _ if is_placeholder(&arg) => return Err(ManifestError::UnknownPlaceholder(arg)),
+            _ => Self::Literal(arg),
+        })
+    }
+}
+
+/// One argument of the command line that has the program of a store answer a request.
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum AnswerArg {
+    Literal(String),
+    Content,
+    ContentDir,
+    StateDir,
+    RequestDir,
+}
+
+impl AnswerArg {
+    fn parse(arg: String) -> Result<Self, ManifestError> {
+        Ok(match arg.as_str() {
+            "{content}" => Self::Content,
+            "{content_dir}" => Self::ContentDir,
+            "{state_dir}" => Self::StateDir,
+            "{request_dir}" => Self::RequestDir,
             _ if is_placeholder(&arg) => return Err(ManifestError::UnknownPlaceholder(arg)),
             _ => Self::Literal(arg),
         })
@@ -336,6 +360,8 @@ pub struct Engine {
     install: Option<(String, Vec<InstallArg>)>,
     /// The program that prepares the player's files, in the same way.
     prepare: Option<(String, Vec<PrepareArg>)>,
+    /// The program that has a store answer a request, in the same way.
+    answer: Option<(String, Vec<AnswerArg>)>,
 }
 
 impl Engine {
@@ -348,6 +374,7 @@ impl Engine {
             exec: Vec<String>,
             install: Option<Vec<String>>,
             prepare: Option<Vec<String>>,
+            answer: Option<Vec<String>>,
             #[serde(default)]
             saves: HashMap<String, SystemSaves>,
             #[serde(default)]
@@ -403,6 +430,10 @@ impl Engine {
             .prepare
             .map(|prepare| command_line(prepare, PrepareArg::parse))
             .transpose()?;
+        let answer = raw
+            .answer
+            .map(|answer| command_line(answer, AnswerArg::parse))
+            .transpose()?;
         Ok(Self {
             id: id.to_owned(),
             systems,
@@ -413,6 +444,7 @@ impl Engine {
             args,
             install,
             prepare,
+            answer,
         })
     }
 
@@ -460,6 +492,11 @@ impl Engine {
         self.install.is_some()
     }
 
+    /// Whether the engine runs the programs of stores.
+    pub fn runs_stores(&self) -> bool {
+        self.answer.is_some()
+    }
+
     /// Whether the engine prepares the player's files.
     pub fn prepares(&self) -> bool {
         self.prepare.is_some()
@@ -503,6 +540,28 @@ impl Engine {
             PrepareArg::Literal(arg) => arg.clone(),
             PrepareArg::Content => content.to_owned(),
             PrepareArg::ContentDir => content_dir.to_owned(),
+        });
+        Some((
+            program,
+            std::iter::once(program.clone()).chain(args).collect(),
+        ))
+    }
+
+    /// The program that has the store `content` in `content_dir` answer a request, and its
+    /// command line, as [`install_command`](Self::install_command) gives them.
+    pub(crate) fn answer_command(
+        &self,
+        content: &str,
+        content_dir: &str,
+        directories: StoreDirectories<'_>,
+    ) -> Option<(&str, Vec<String>)> {
+        let (program, args) = self.answer.as_ref()?;
+        let args = args.iter().map(|arg| match arg {
+            AnswerArg::Literal(arg) => arg.clone(),
+            AnswerArg::Content => content.to_owned(),
+            AnswerArg::ContentDir => content_dir.to_owned(),
+            AnswerArg::StateDir => directories.state.to_owned(),
+            AnswerArg::RequestDir => directories.request.to_owned(),
         });
         Some((
             program,
@@ -1146,6 +1205,30 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
         assert_eq!(
             Engine::parse("e", &format!("{manifest}[\"/bin/p\", \"{{player}}\"]\n")),
             Err(ManifestError::UnknownPlaceholder("{player}".to_owned()))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn has_a_store_answer_with_a_command_of_its_own_placeholders() -> TestResult {
+        let directories = StoreDirectories {
+            state: "/s",
+            request: "/r",
+        };
+        let engine = Engine::parse("e", EXAMPLE)?;
+        assert!(!engine.runs_stores());
+        assert_eq!(
+            engine.answer_command("/a/recipe.toml", "/a", directories),
+            None
+        );
+        let manifest = "systems = [\"native\"]\nexec = [\"/bin/e\"]\nanswer = ";
+        let command = r#"["/bin/p", "{state_dir}", "{request_dir}", "{content_dir}", "{content}"]"#;
+        let engine = Engine::parse("e", &format!("{manifest}{command}\n"))?;
+        assert!(engine.runs_stores());
+        let line = ["/bin/p", "/s", "/r", "/a", "/a/recipe.toml"];
+        assert_eq!(
+            engine.answer_command("/a/recipe.toml", "/a", directories),
+            Some(("/bin/p", line.map(str::to_owned).to_vec()))
         );
         Ok(())
     }

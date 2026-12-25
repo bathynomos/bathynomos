@@ -13,7 +13,7 @@ use std::process::ExitCode;
 use anyhow::{Context as _, Result, bail, ensure};
 use clap::{Parser, Subcommand};
 use hearth_library::{RECIPE_EXTENSION, read_recipe};
-use hearth_recipe::{INDEX, Index, Kind, Recipe, Text};
+use hearth_recipe::{INDEX, Index, Recipe, Text};
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
 use tempfile::TempDir;
@@ -187,10 +187,7 @@ impl Listed {
             file: format!("{}.{RECIPE_EXTENSION}", recipe.id),
             id: recipe.id,
             title: recipe.title,
-            kind: match recipe.kind {
-                Kind::Game => "game",
-                Kind::App => "app",
-            },
+            kind: recipe.kind.as_str(),
             revision: recipe.revision,
             size: file.len(),
             sha256: Sha256::digest(file)

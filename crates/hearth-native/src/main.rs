@@ -7,6 +7,7 @@
 //! peer-to-peer D-Bus socket. The windows, the sound and the controllers are
 //! the program's own.
 
+mod answer;
 mod app;
 mod compositor;
 mod layers;
@@ -40,6 +41,27 @@ enum Command {
     /// Have a program prepare the player's files, as the main process of an
     /// installation unit.
     Prepare(Prepare),
+    /// Have the program of a store answer the request on the standard input, as
+    /// the main process of an installation unit.
+    Answer(Answer),
+}
+
+#[derive(Debug, Args)]
+pub struct Answer {
+    /// Directory of what was installed.
+    #[arg(long, value_name = "DIR")]
+    content_dir: PathBuf,
+
+    /// Directory of what the store keeps.
+    #[arg(long, value_name = "DIR")]
+    state_dir: PathBuf,
+
+    /// Directory of the request.
+    #[arg(long, value_name = "DIR")]
+    request_dir: PathBuf,
+
+    /// The recipe of the store, in the directory of what was installed.
+    recipe: PathBuf,
 }
 
 #[derive(Debug, Args)]
@@ -144,5 +166,6 @@ fn main() -> ExitCode {
     exit_code(match Cli::parse().command {
         Command::Run(run) => app::run(&run).map(Exit::status),
         Command::Prepare(prepare) => preparation::run(&prepare),
+        Command::Answer(answer) => answer::run(&answer),
     })
 }

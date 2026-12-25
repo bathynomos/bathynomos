@@ -16,6 +16,11 @@ pub(crate) const ENTRIES_LIMIT: u64 = 65_535;
 /// Files that can always still be created on the console's storage.
 const FILES_RESERVE: u64 = 65_536;
 
+/// Whether `place` has no space left at `path` but what is reserved there.
+pub(crate) fn is_full(place: Place, path: &Path) -> bool {
+    import::space(path).is_ok_and(|space| is_only_the_reserve(place, space.free, space.files))
+}
+
 /// The limits of one program that runs.
 pub(crate) struct Limits<'a> {
     place: Place,
@@ -55,13 +60,8 @@ impl<'a> Limits<'a> {
     /// Whether the program must end: the player stopped the installation, or it wrote more
     /// than it may, into the reserve of its place, or what cannot be measured.
     pub(crate) fn are_passed(&self) -> bool {
-        self.is_full.set(self.reach_the_reserve());
+        self.is_full.set(is_full(self.place, self.root));
         self.is_full.get() || self.interrupt.is_stopped() || !self.hold()
-    }
-
-    fn reach_the_reserve(&self) -> bool {
-        import::space(self.root)
-            .is_ok_and(|space| is_only_the_reserve(self.place, space.free, space.files))
     }
 
     /// Whether what was written can be measured and is not too much.
@@ -88,7 +88,7 @@ impl<'a> Limits<'a> {
             return Err(Failure::End(stopped, None));
         }
         // A full drive may have ended it before the next look at the space.
-        if self.is_full.get() || self.reach_the_reserve() {
+        if self.is_full.get() || is_full(self.place, self.root) {
             return Err(Failure::Skip(Reason::NotEnoughSpace));
         }
         Ok(())

@@ -94,6 +94,7 @@ struct Raw {
 enum RawKind {
     Game,
     App,
+    Store,
 }
 
 impl From<RawKind> for Kind {
@@ -101,6 +102,7 @@ impl From<RawKind> for Kind {
         match kind {
             RawKind::Game => Self::Game,
             RawKind::App => Self::App,
+            RawKind::Store => Self::Store,
         }
     }
 }
@@ -217,8 +219,18 @@ impl Raw {
             "keyboard is for apps".into()
         })?;
         need(
-            !is_app || (self.marks.is_none() && self.action.is_empty()),
+            kind == Kind::Game || (self.marks.is_none() && self.action.is_empty()),
             || "marks and actions are for games".into(),
+        )?;
+        let is_store = kind == Kind::Store;
+        need(
+            !is_store
+                || (self.file.is_empty()
+                    && self.prepare.is_none()
+                    && self.settings.is_empty()
+                    && self.shared.is_none()
+                    && self.saves.local.is_empty()),
+            || "file, prepare, settings, shared and saves are not for stores".into(),
         )?;
         let downloads = numbered("download", self.download, RawDownload::check)?;
         need(!downloads.is_empty(), || "there is no download".into())?;
@@ -245,7 +257,7 @@ impl Raw {
             is_app,
             drives: self.drives,
         };
-        let exec = scope.exec("exec", self.exec, true)?;
+        let exec = scope.exec("exec", self.exec, !is_store)?;
         let (prepare, preparation_space) = match self.prepare {
             Some(RawPrepare { exec, space }) => (
                 Some(scope.exec("prepare.exec", exec, false)?),
@@ -259,7 +271,7 @@ impl Raw {
                 is_variable(&name) && !is_reserved(&name, has_app_image),
                 || format!("a recipe cannot set {name:?}"),
             )?;
-            let value = scope.template(&format!("environment.{name}"), &value, true)?;
+            let value = scope.template(&format!("environment.{name}"), &value, !is_store)?;
             environment.insert(name, value);
         }
 
@@ -281,7 +293,7 @@ impl Raw {
             title: text("title", self.title)?,
             version: line("version", self.version)?,
             cover: self.cover.map(|name| path("cover", name)).transpose()?,
-            network: self.network,
+            network: self.network || is_store,
             drives: self.drives,
             keyboard_on_request: self.keyboard.is_some(),
             licence: licence("licence", &self.licence)?,
@@ -723,7 +735,7 @@ struct Scope<'a> {
 }
 
 impl Scope<'_> {
-    /// Reads a command line; `starts` for the one that starts the program.
+    /// Reads a command line; `starts` for the one that starts the program for a player.
     fn exec(&self, at: &str, exec: Vec<String>, starts: bool) -> Result<Vec<Template>> {
         let program = exec
             .first()

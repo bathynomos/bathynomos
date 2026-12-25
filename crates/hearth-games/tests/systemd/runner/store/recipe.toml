@@ -1,0 +1,19 @@
+format = 1
+id = "test-store"
+revision = 1
+type = "store"
+title = "Test store"
+version = "1.0"
+licence = "GPL-3.0-or-later"
+sources = "https://example.org/test-store"
+build = "official"
+
+exec = ["{program}/program"]
+
+[[download]]
+url = "https://example.org/test-store"
+size = 1
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+kind = "file"
+name = "program"
+executable = true

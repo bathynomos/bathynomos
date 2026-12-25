@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use hearth_games::DRIVES_DIR;
 
-use crate::Recipe;
+use crate::{Kind, Recipe};
 
 /// Where a program sees its own directory.
 pub const PROGRAM: &str = "/run/hearth/program";
@@ -189,6 +189,11 @@ impl Recipe {
         settings: &SettingValues,
     ) -> Command {
         self.command(&self.exec, files, Some(settings))
+    }
+
+    /// What answers a request, for a store.
+    pub fn answer(&self) -> Option<Command> {
+        (self.kind == Kind::Store).then(|| self.command(&self.exec, &BTreeMap::new(), None))
     }
 
     /// What prepares the player's files, for a recipe with a preparation. It is the same for

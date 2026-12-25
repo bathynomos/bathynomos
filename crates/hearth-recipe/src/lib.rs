@@ -63,8 +63,9 @@ pub struct Recipe {
 }
 
 impl Recipe {
-    /// What in the recipe says that it is Hearth's own, which only Hearth's may: an id that
-    /// starts with `hearth-`, or the name of who built or published a part of it.
+    /// What in the recipe says that it is Hearth's own, which only Hearth's may: that it is a
+    /// store, an id that starts with `hearth-`, or the name of who built or published a part of
+    /// it.
     pub fn claim_to_be_hearths(&self) -> Option<&str> {
         let builder = match &self.build {
             Build::Official => None,
@@ -75,7 +76,7 @@ impl Recipe {
             .iter()
             .filter_map(|download| Some(&download.publisher.as_ref()?.name));
         self.ids()
-            .find(|id| is_id_of_hearth(id))
+            .find(|id| self.kind == Kind::Store || is_id_of_hearth(id))
             .or_else(|| {
                 builder
                     .into_iter()
@@ -113,6 +114,8 @@ fn is_named_hearth(name: &str) -> bool {
 pub enum Kind {
     Game,
     App,
+    /// A program without a window that knows one store of games (`protocols/store.md`).
+    Store,
 }
 
 impl Kind {
@@ -121,6 +124,7 @@ impl Kind {
         match self {
             Self::Game => "game",
             Self::App => "app",
+            Self::Store => "store",
         }
     }
 }

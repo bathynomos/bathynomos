@@ -79,6 +79,10 @@ pub enum Error {
     /// With the end of what the program said.
     #[error("the program refused the player's files")]
     PreparationRefused(String),
+    #[error("engine {0} runs no store")]
+    RunsNoStore(String),
+    #[error("the program of a store gave a line that is too long")]
+    LongAnswer,
     #[error("the installation failed: {0:?}")]
     InstallationFailed(Exit),
     #[error("the server cannot be reached, or stopped answering")]
@@ -815,14 +819,14 @@ impl UnitHandle {
         }
     }
 
-    async fn thaw(&self) -> Result<()> {
+    pub(crate) async fn thaw(&self) -> Result<()> {
         match self.manager.thaw_unit(self.name.as_str()).await {
             Ok(()) => Ok(()),
             Err(error) => Err(self.refused(error).await?),
         }
     }
 
-    async fn freeze(&self) -> Result<()> {
+    pub(crate) async fn freeze(&self) -> Result<()> {
         match self.manager.freeze_unit(self.name.as_str()).await {
             Ok(()) => Ok(()),
             Err(error) => Err(self.refused(error).await?),

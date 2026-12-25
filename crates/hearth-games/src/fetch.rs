@@ -115,6 +115,7 @@ impl Games {
                         staging_dir: directory,
                         address_families: &["AF_INET", "AF_INET6", "AF_NETLINK"],
                         download: Some(fetch.limit),
+                        store: None,
                         paths: self.paths(),
                     },
                     |_| {},

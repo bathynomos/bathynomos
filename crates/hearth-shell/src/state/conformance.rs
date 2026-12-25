@@ -8339,6 +8339,7 @@ fn answer(found: &Found) -> Result<Arc<Answer>, String> {
         let kind = match recipe.kind {
             hearth_recipe::Kind::Game => "game",
             hearth_recipe::Kind::App => "app",
+            hearth_recipe::Kind::Store => "store",
         };
         index += &format!(
             "[[recipe]]\nid = \"{id}\"\ntitle = \"{id}\"\ntype = \"{kind}\"\nrevision = {}\n\

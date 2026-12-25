@@ -2,6 +2,7 @@
 
 mod installation;
 mod native;
+mod store;
 mod windows;
 
 use std::collections::HashMap;
@@ -342,6 +343,7 @@ pub fn run(player_data: PathBuf, windows_game: Option<&Path>) -> anyhow::Result<
         run.recovery().await;
         run.installations().await;
         run.native_programs(windows_game.is_some()).await;
+        run.stores().await;
         if let Some(program) = windows_game {
             run.windows_games(program).await;
         }

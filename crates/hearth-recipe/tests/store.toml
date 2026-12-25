@@ -1,0 +1,21 @@
+format = 1
+id = "example-store"
+revision = 1
+type = "store"
+title = "Example Store"
+version = "1.0"
+licence = "GPL-3.0-or-later"
+sources = "https://example.org/store"
+build = "official"
+
+exec = ["{program}/bin/store", "--data", "{home}/data"]
+
+[environment]
+STORE_LIBRARIES = "{program}/lib"
+
+[[download]]
+url = "https://example.org/store-1.0.tar.xz"
+size = 1
+sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+kind = "tar"
+unpacked = 1

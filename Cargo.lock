@@ -1451,6 +1451,7 @@ dependencies = [
  "rustix 1.1.6",
  "seccompiler",
  "serde",
+ "serde_json",
  "sha1",
  "sha2 0.11.3",
  "tempfile",
@@ -1785,6 +1786,20 @@ dependencies = [
 [[package]]
 name = "hearth-test-save"
 version = "0.0.0"
+
+[[package]]
+name = "hearth-test-store"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "hearth-games",
+ "hearth-library",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+]
 
 [[package]]
 name = "hearth-test-sysupdate"

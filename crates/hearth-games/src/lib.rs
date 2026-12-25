@@ -18,6 +18,7 @@ mod names;
 mod profile;
 mod requirements;
 mod security_context;
+mod store;
 mod systemd;
 mod unit;
 
@@ -40,4 +41,5 @@ pub use manifest::{
 pub use names::{TITLE_LIMIT, is_bidi_format, is_storable};
 pub use profile::{InvalidProfileId, ProfileId};
 pub use security_context::SecurityContextError;
+pub use store::{Pace, StoreRequest};
 pub use unit::{DRIVES_DIR, Exit, Termination, UnitName};

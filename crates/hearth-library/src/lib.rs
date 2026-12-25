@@ -43,6 +43,7 @@ mod programs;
 mod recipe;
 mod saves;
 mod scan;
+mod stores;
 mod title;
 mod transfers;
 mod tree;
@@ -71,6 +72,11 @@ pub use programs::{
 pub use recipe::{RECIPE_EXTENSION, RecipeFileError, read_recipe};
 pub use saves::{Save, Usage};
 pub use scan::{Candidate, DriveContents, FileName, NotImported, Reason};
+pub use stores::{
+    ArgumentTemplate, SaveFolder, SaveRoot, Store, StoreAccount, StoreAddOn, StoreError, StoreGame,
+    StoreInstall, StoreNotRun, StoreProgram, StoreProgress, StoreQuestion, StoreRunner, StoreToken,
+    StoreWork,
+};
 pub use transfers::{
     Carrier, Hold, Need, Transfer, TransferFailure, TransferId, TransferProgress, TransferRequest,
 };

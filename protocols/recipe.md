@@ -69,11 +69,11 @@ A key that is not below is an error, so a key added later raises `format`.
 | `format` | `1`. A larger number needs a newer Hearth. |
 | `id` | Names the game or app for good: its saves are kept under it. |
 | `revision` | From 1; grows with each change of the recipe. |
-| `type` | `game` or `app`. |
+| `type` | `game`, `app`, or `store` for the [program of a store](store.md), which only Hearth's own list may bring. |
 | `title` | A text. |
 | `version` | The version of the program, shown in the details. |
 | `cover` | Optional. The path of the cover in the file. |
-| `network` | Optional, `false` by default. Whether the program has a network: the internet and the home network, by connections that it makes itself. Nothing reaches what it listens on, and multicast does not pass. |
+| `network` | Optional, `false` by default. Whether the program has a network: the internet and the home network, by connections that it makes itself. Nothing reaches what it listens on, and multicast does not pass. A store always has one. |
 | `drives` | Optional, for apps, `false` by default. Whether it reads the USB drives. |
 | `keyboard` | Optional, for apps. `on-request`: the program enables `text-input-v3` only for a field the player chose, and the on-screen keyboard then opens by itself. |
 | `licence`, `sources` | The licence of the program, and the address of the sources of this build. |
@@ -91,6 +91,10 @@ kept for each player apart, over files that never change; what it writes in
 process that ends with another status than 0, or by a signal, is a crash, and
 ends the others. When the player closes it, every process gets SIGTERM, then
 SIGKILL after 3 seconds.
+
+A store has no window, no player and no setting: `file`, `prepare`, `settings`,
+`shared`, `saves` and the placeholders of settings are not for it. It starts
+once for each request, and keeps what it writes [elsewhere](store.md#what-it-finds).
 
 ## What a program finds
 
