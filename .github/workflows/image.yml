@@ -87,7 +87,7 @@ jobs:
             ^crates/hearth-games/tests/systemd/
             ^crates/hearth-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
             ^crates/hearth-(machine|recovery|system)/src/
-            ^crates/hearth-test-(ps1|psp|sega-8-bit)/
+            ^crates/hearth-test-(gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
             ^tests/

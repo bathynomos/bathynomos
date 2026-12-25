@@ -10,7 +10,7 @@ mod recipe;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use clap::Subcommand;
 use hearth_games::{Engine, SystemId};
 
@@ -196,24 +196,21 @@ fn check_engine(name: &str, recipe: &Recipe, manifest: &str, multitaps: bool) ->
             engine.buttons(system).is_some(),
             "no `[buttons.{system}]` places the buttons of the system"
         );
+        let library = Some(format!("{LIBRARY_DIR}/{name}_libretro.so"));
+        let data = (!recipe.data.is_empty()).then(|| format!("{DATA_DIR}/{name}"));
+        let multitaps = multitaps.then(|| format!("{MULTITAPS_DIR}/{name}.toml"));
+        for (flag, expected) in [
+            ("--core", library),
+            ("--system-dir", data),
+            ("--multitaps", multitaps),
+        ] {
+            let actual = engine.flag_values(system, flag);
+            ensure!(
+                actual == Vec::from_iter(expected.as_deref()),
+                "`{flag}` must be {expected:?} for {system}, not {actual:?}"
+            );
+        }
     }
-    let library = format!("{LIBRARY_DIR}/{name}_libretro.so");
-    let cores = engine.flag_values("--core");
-    if cores != [library.as_str()] {
-        bail!("`--core` must be {library} once, not {cores:?}");
-    }
-    let expected = (!recipe.data.is_empty()).then(|| format!("{DATA_DIR}/{name}"));
-    let actual = engine.flag_values("--system-dir");
-    ensure!(
-        actual == Vec::from_iter(expected.as_deref()),
-        "`--system-dir` must be {expected:?}, not {actual:?}"
-    );
-    let expected = multitaps.then(|| format!("{MULTITAPS_DIR}/{name}.toml"));
-    let actual = engine.flag_values("--multitaps");
-    ensure!(
-        actual == Vec::from_iter(expected.as_deref()),
-        "`--multitaps` must be {expected:?}, not {actual:?}"
-    );
     Ok(())
 }
 

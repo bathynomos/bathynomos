@@ -62,6 +62,8 @@ pub struct Part {
     pub commit: Option<String>,
     /// Whether its source needs its Git submodules.
     pub submodules: bool,
+    /// Those that nothing is built from.
+    pub unused_submodules: Vec<String>,
     /// The images that hold what is built or taken from its source.
     pub images: Vec<Image>,
     /// Hearth's changes to its source, in the order they are applied.
