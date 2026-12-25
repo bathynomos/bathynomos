@@ -148,8 +148,9 @@ impl Library {
     /// Deletes what `profile` saved of `game`, which is not in the library. False
     /// when there is no such save, or when the game has come back.
     ///
-    /// The save is gone once its directory is moved to `.removed/`: a failure to delete it
-    /// after that is logged, and the deletion completed when the library next opens.
+    /// The save is gone once its directory is moved to `.removed/`, after the earlier ones: a
+    /// failure to delete them after that is logged, and the deletion completed when the
+    /// library next opens.
     pub fn delete_save(&self, profile: &ProfileId, game: &GameId) -> Result<bool> {
         let _commit = lock(&self.commit_lock);
         if self.is_in_library(game)? {
@@ -157,16 +158,20 @@ impl Library {
         }
         let _saves = lock(&self.saves_lock);
         self.complete_exchanges();
-        let profile_dir = self.profile_saves_dir(profile);
-        let name = format!("{profile}-{game}");
-        let Some(removed) = self.set_aside(&profile_dir, &game.to_string(), &name)? else {
-            return Ok(false);
-        };
-        let deleted = removed.delete();
-        if let Err(error) = deleted.and_then(|()| delete_dir(&self.history_dir(profile, game))) {
-            error!(%profile, %game, %error, "cannot delete a removed save");
+        let (dir, name) = (game.to_string(), format!("{profile}-{game}"));
+        let history = self.set_aside(
+            &self.profile_history_dir(profile),
+            &dir,
+            &format!("{name}-history"),
+        )?;
+        let save = self.set_aside(&self.profile_saves_dir(profile), &dir, &name)?;
+        let is_deleted = save.is_some();
+        for removed in [history, save].into_iter().flatten() {
+            if let Err(error) = removed.delete() {
+                error!(%profile, %game, %error, "cannot delete a removed save");
+            }
         }
-        Ok(true)
+        Ok(is_deleted)
     }
 
     /// Moves every save of a profile to `.removed/`; `None` when it has none.

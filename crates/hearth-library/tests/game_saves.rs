@@ -634,6 +634,26 @@ fn the_history_keeps_the_save_from_before_a_session_once() -> TestResult {
 }
 
 #[test]
+fn a_deleted_save_leaves_no_earlier_one_even_if_the_deletion_fails() -> TestResult {
+    let console = Console::new()?;
+    let history = console
+        .dir
+        .path()
+        .join("history")
+        .join(console.player.to_string())
+        .join(id_of("zinc.gba").to_string());
+    fs::create_dir_all(history.parent().ok_or("no parent")?)?;
+    // It is moved like a directory, and not deleted as one.
+    fs::write(&history, b"")?;
+    let library = &console.library;
+    assert!(library.remove(&id_of("zinc.gba"), |_| {})?);
+    assert!(library.delete_save(&console.player, &id_of("zinc.gba"))?);
+    assert!(!console.save_dir("zinc.gba").exists());
+    assert!(!history.exists());
+    Ok(())
+}
+
+#[test]
 fn the_history_keeps_the_last_ten_saves() -> TestResult {
     let console = Console::new()?;
     console.give(&["zinc.gba", "Amber.gba"])?;
