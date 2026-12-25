@@ -2,12 +2,6 @@
 # The program of a store: it answers with what is wrong around it.
 request=$(cat)
 case $request in
-    count)
-        while :; do
-            echo again
-            sleep 0.05
-        done
-        ;;
     flood) exec yes '{}' ;;
     endless) exec cat /dev/zero ;;
     update)

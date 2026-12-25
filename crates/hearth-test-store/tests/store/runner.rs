@@ -14,7 +14,6 @@ use hearth_games::Pace;
 use hearth_library::{StoreNotRun, StoreQuestion, StoreRunner};
 use hearth_test_store::{ADDRESS, Server};
 use rustix::fs::{CWD, FileType, Mode, mknodat};
-use rustix::process::{Pid, Signal, kill_process};
 
 /// Where a unit shows the directory of the request, and the game in it.
 const REQUEST: &str = "/run/hearth/request";
@@ -190,12 +189,10 @@ impl Runner {
                 }
             });
         }
-        let id = Pid::from_child(&program);
         let mut is_stopped = false;
         loop {
             match pace() {
-                Pace::Run => kill_process(id, Signal::CONT)?,
-                Pace::Freeze => kill_process(id, Signal::STOP)?,
+                Pace::Run => {}
                 Pace::Stop => {
                     program.kill()?;
                     is_stopped = true;

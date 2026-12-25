@@ -4,7 +4,7 @@
 //! The server speaks plain HTTP on this machine, one request for each connection. The only
 //! games it has are those that a test gives it.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{self, BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -66,8 +66,8 @@ struct Shelves {
     sessions: u32,
     /// Bytes of games that are still sent before the connection of each request is cut.
     allowance: Option<u64>,
-    /// Bytes of games after which the session ends.
-    session_end: Option<u64>,
+    /// Bytes of games after which each session ends, the present one first.
+    session_ends: VecDeque<u64>,
     damaged: Vec<String>,
     sent: u64,
 }
@@ -146,9 +146,10 @@ impl Server {
         lock(&self.shelves).allowance = Some(bytes);
     }
 
-    /// Sends `bytes` more of games, then ends the session, which can be renewed.
-    pub fn end_session_after(&self, bytes: u64) {
-        lock(&self.shelves).session_end = Some(bytes);
+    /// Ends the session, which can be renewed, once the first of `bytes` more of games were
+    /// sent, then the next session after the next of them.
+    pub fn end_sessions_after(&self, bytes: &[u64]) {
+        lock(&self.shelves).session_ends = bytes.iter().copied().collect();
     }
 
     /// Sends whole games again.
@@ -299,10 +300,10 @@ impl Shelves {
             sent = sent.min(usize::try_from(*allowance).unwrap_or(usize::MAX));
             *allowance -= sent as u64;
         }
-        if let Some(end) = &mut self.session_end {
+        if let Some(end) = self.session_ends.front_mut() {
             *end = end.saturating_sub(sent as u64);
             if *end == 0 {
-                self.session_end = None;
+                self.session_ends.pop_front();
                 self.session.access.clear();
             }
         }

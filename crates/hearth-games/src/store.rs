@@ -13,7 +13,7 @@ use crate::unit::{InstallationPlan, StoreDirectories, UnitName};
 use crate::{Engine, Exit};
 
 /// What a store is asked. All paths are absolute.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct StoreRequest<'a> {
     pub engine: &'a Engine,
     /// The recipe of the store, in `content_dir`.
@@ -28,7 +28,7 @@ pub struct StoreRequest<'a> {
     /// directory of the request, which holds only what it changes there, as the upper layer of
     /// an overlay. They stay as they are.
     pub updated: Option<&'a Path>,
-    /// What the program reads.
+    /// What the program reads. It can hold what signs in.
     pub text: &'a [u8],
 }
 
@@ -36,8 +36,6 @@ pub struct StoreRequest<'a> {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Pace {
     Run,
-    /// It stays where it is, and is told nothing.
-    Freeze,
     /// It is killed.
     Stop,
 }
@@ -92,7 +90,6 @@ impl Games {
             let mut ended = pin!(handle.ended());
             let mut pace = pin!(pace.chain(futures_util::stream::pending()));
             let mut is_open = true;
-            let mut is_frozen = false;
             loop {
                 let heard = pin!(if is_open {
                     Either::Left(lines.next())
@@ -107,21 +104,7 @@ impl Games {
                     Either::Right((Either::Left((Some(Pace::Stop), _)), _)) => {
                         return Err(Error::Cancelled);
                     }
-                    Either::Right((Either::Left((pace, _)), _)) => {
-                        let freezes = pace == Some(Pace::Freeze);
-                        if freezes != is_frozen {
-                            let done = if freezes {
-                                handle.freeze().await
-                            } else {
-                                handle.thaw().await
-                            };
-                            match done {
-                                Err(Error::Ended(exit)) => return Ok(exit),
-                                done => done?,
-                            }
-                            is_frozen = freezes;
-                        }
-                    }
+                    Either::Right((Either::Left(_), _)) => {}
                     Either::Right((Either::Right((line, _)), _)) => match line? {
                         Some(line) => answered(&line),
                         None => is_open = false,

@@ -31,8 +31,12 @@ Hearth ends a request that fills the storage down to its reserve. When it is ful
 before, `install` and `fetch-save` are not asked, and the others are.
 
 **It can end at any time.** Hearth ends the program with SIGKILL, and a power cut
-does the same. It can also freeze an `install` for hours. What the program keeps
-has to be right after any of these.
+does the same: a pause of an `install` ends it, and the same request goes on later. What
+the program keeps has to be right after any of these.
+
+**It has a time.** Hearth ends `fetch-save` and `send-save` after 10 minutes and any other
+short request after 2, and takes it for the failure `network`. An `install` lasts as long as
+it needs.
 
 ## What it finds
 
@@ -71,7 +75,7 @@ A store that has no use for `token`, or keeps no saves, answers
 
 ### The session
 A short request renews the session when it is about to end. An `install` never
-does, since it can be frozen while a short one runs. When a request fails with
+does, since a short one may run beside it. When a request fails with
 `expired`, Hearth sends `renew`, then the same request again. It gives up on an
 `install` that, twice in a row, has no less left to download than the time before.
 
@@ -84,7 +88,6 @@ Each of the `games` has:
 | `version` | What the store publishes now; it only tells one version from another, by the same name as the `version` that `install` answers. Null when the store does not say. The program looks for those in `installed` at least. |
 | `cover` | An `https` address of its cover, or null. |
 | `playable` | `false` for one that has no version for Windows. |
-| `offline` | `false` for one that the store says needs the internet. |
 | `other_store` | The name of another store, for a game that needs the program of that one. |
 | `add_ons` | What the account owns beside it: each an `id`, a `title` and a `version`. |
 
@@ -94,7 +97,7 @@ All but `id` and `title` may be left out.
 `install` brings `directory` to the current version, from whatever it holds: nothing,
 an older version, or what an `install` that was ended left. `record` is a file
 beside it that only the program writes, which says what the directory holds.
-Hearth deletes it to have every file read and checked.
+Without it, every file is read and checked.
 
 For an update, `directory` shows the files of the game that the console has, which
 stay as they are: only what the program changes there is written, apart. It
@@ -119,10 +122,10 @@ whole until every file of the new one is written and checked.
 
 | Key | Meaning |
 |---|---|
-| `version`, `version_name` | As in the list, and optionally the one people read. |
+| `version` | As in the list. |
 | `program` | The path in `directory` of what starts the game, spelled as on the disk. Null when the store does not say. |
 | `arguments`, `working_directory` | Optional. Its arguments, and the path of the directory it starts in. They say nothing without a `program`. |
-| `needs` | Optional. The programs in `directory` that install what the game needs, such as a library of Windows: each a `program` and its `arguments`. |
+| `needs` | Optional. The programs in `directory` that install what the game needs, such as a library of Windows: each a `program` and its `arguments`. Hearth does not run them yet, and says so in the journal. |
 | `add_ons` | Optional. As in the list, with `installed`. |
 | `saves` | Optional. The folders of its saves, by a name of the store's: each a `path`, `in` the `game` or in the directory of its Windows `user`. The path `.` is the whole directory of the game. |
 | `offline_arguments` | Optional. What a start without the network adds. |
@@ -174,6 +177,6 @@ One that Hearth does not know is `unexpected`.
   game has at most 32 programs in `needs` and 32 folders in `saves`, and its
   `token` takes at most 4096 bytes.
 - The `directory` of an `install` is still a directory, the proof of a `token` a
-  file of 1 MiB at most, and a save of files and directories, with no link that
-  leads out of it.
+  file of 1 MiB at most, and a save of files and directories alone, which has a
+  file, and no folder but those of its game.
 - The files are then checked as those of any game that comes to the console.

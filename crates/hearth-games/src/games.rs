@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::env;
+use std::fmt;
 use std::fs;
 use std::io;
 use std::os::fd::OwnedFd;
@@ -147,7 +148,7 @@ pub struct Launch<'a> {
 }
 
 /// How a store starts one of its games.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct StoreStart<'a> {
     /// They may hold a secret, and are never in the command of the unit.
     pub arguments: &'a [String],
@@ -158,6 +159,12 @@ pub struct StoreStart<'a> {
     /// [`PROOF`](crate::PROOF). The
     /// file may go once the game has started.
     pub proof: Option<&'a Path>,
+}
+
+impl fmt::Debug for StoreStart<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("StoreStart(..)")
+    }
 }
 
 /// What an app can do that no game does.

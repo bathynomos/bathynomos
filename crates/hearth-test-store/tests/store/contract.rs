@@ -106,7 +106,7 @@ fn install(
     progress: &mut dyn FnMut(StoreProgress),
     pace: &dyn Fn() -> Pace,
 ) -> Result<hearth_library::StoreInstall, StoreError> {
-    let installed = store.install("quest", into(directory), false, "en", progress, pace);
+    let installed = store.install("quest", into(directory), "en", progress, pace);
     installed.map(|(install, _)| install)
 }
 
@@ -221,7 +221,8 @@ fn a_game_is_installed_then_updated_with_what_changed() -> TestResult {
     fs::write(game.join("bin/quest.exe"), "bad")?;
     install(&store, &directory, &mut |_| {}, RUN)?;
     assert_eq!(fs::read(game.join("bin/quest.exe"))?, b"bad");
-    store.install("quest", into(&directory), true, "en", &mut |_| {}, RUN)?;
+    fs::remove_file(directory.join("record"))?;
+    install(&store, &directory, &mut |_| {}, RUN)?;
     assert_eq!(fs::read(game.join("bin/quest.exe"))?, b"two");
     Ok(())
 }
@@ -257,14 +258,8 @@ fn a_session_that_ends_during_an_installation_is_renewed_beside_it() -> TestResu
     bench.publish(&[("a", &data), ("b", &data[1..]), ("bin/quest.exe", b"one")]);
     // Ends before anything is done, then again after each of the large files.
     bench.server.end_session();
-    let ends = Cell::new(0);
-    let mut end_again = |progress: StoreProgress| {
-        if progress.done == 0.0 && ends.get() < 2 {
-            ends.set(ends.get() + 1);
-            bench.server.end_session_after(1);
-        }
-    };
-    install(&store, &directory, &mut end_again, RUN)?;
+    bench.server.end_sessions_after(&[1, 1]);
+    install(&store, &directory, &mut |_| {}, RUN)?;
     let [renewed, installed] = ["renew", "install"];
     assert_eq!(
         bench.asked(),
@@ -293,7 +288,7 @@ fn a_file_that_comes_damaged_is_refused() -> TestResult {
 }
 
 #[test]
-fn an_installation_is_frozen_beside_a_short_request_then_stopped() -> TestResult {
+fn an_installation_goes_on_beside_a_short_request_until_it_is_stopped() -> TestResult {
     let bench = Bench::new()?;
     let store = bench.signed_in()?;
     let directory = bench.directory("quest")?;
@@ -308,10 +303,9 @@ fn an_installation_is_frozen_beside_a_short_request_then_stopped() -> TestResult
         }
         looks.set(looks.get() + 1);
         match looks.get() {
-            1..20 => Pace::Freeze,
-            20 => {
+            1 => {
                 *games.borrow_mut() = Some(store.games(&[], "en", RUN));
-                Pace::Freeze
+                Pace::Run
             }
             _ => Pace::Stop,
         }

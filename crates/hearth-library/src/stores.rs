@@ -42,6 +42,9 @@ use crate::tree::{self, Unreadable};
 /// Where the program finds the directory of the request.
 const REQUEST: &str = "/run/hearth/request";
 
+/// What the program of a store keeps, in the directory of the store.
+const STATE_DIR: &str = "state";
+
 /// The parts of the directory of an installation: the files of the game, and what the program
 /// notes of them.
 const GAME: &str = "game";
@@ -61,6 +64,11 @@ const NOTES_LIMIT: u64 = 64 * 1024 * 1024;
 
 /// Largest proof of the ownership of a game, in bytes.
 const PROOF_LIMIT: u64 = 1024 * 1024;
+
+/// How long a store may take over a request: a program that hangs would keep the others from
+/// their turn. One about a save moves files, whose size nobody tells.
+const PATIENCE: Duration = Duration::from_secs(2 * 60);
+const SAVE_PATIENCE: Duration = Duration::from_secs(10 * 60);
 
 /// Between two looks at whether the turn of a request has come.
 const TURN_INTERVAL: Duration = Duration::from_millis(100);
@@ -85,7 +93,7 @@ pub trait StoreRunner: Send + Sync {
 }
 
 /// One request to a store.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct StoreQuestion<'a> {
     /// The recipe of the store, in the directory of what is installed.
     pub content: &'a Path,
@@ -97,7 +105,7 @@ pub struct StoreQuestion<'a> {
     /// The files of the game that the request updates. The program finds them in the directory
     /// of the game, where only what it changes is written: they stay as they are.
     pub updated: Option<&'a Path>,
-    /// What the program reads.
+    /// What the program reads. It can hold what signs in.
     pub text: &'a [u8],
 }
 
@@ -160,7 +168,8 @@ pub struct StoreWork {
 /// Where an installation writes.
 #[derive(Clone, Copy)]
 pub struct StoreDestination<'a> {
-    /// A directory of this installation alone, which stays from one run to the next.
+    /// A directory of this installation alone, which stays from one run to the next. The
+    /// program can put anything there.
     pub directory: &'a Path,
     /// The files of the version that it updates, on the same file system, which stay as they
     /// are.
@@ -185,6 +194,8 @@ pub struct Store {
     saving: Mutex<()>,
     /// Whether the storage of a directory has no space left but its reserve.
     is_full: fn(Place, &Path) -> bool,
+    /// How long a request may last.
+    patience: fn(&Request) -> Option<Duration>,
 }
 
 impl Store {
@@ -205,13 +216,14 @@ impl Store {
             short: Mutex::new(()),
             saving: Mutex::new(()),
             is_full: limits::is_full,
+            patience: Request::patience,
         };
         fs::create_dir_all(store.state_dir())?;
         Ok(store)
     }
 
     fn state_dir(&self) -> PathBuf {
-        self.directory.join("state")
+        self.directory.join(STATE_DIR)
     }
 
     /// Signs in with what the page of the store gave.
@@ -246,25 +258,18 @@ impl Store {
     }
 
     /// Brings the game to its current version, from what an earlier installation left in the
-    /// directory of `destination`. Checks every file when `checks_all`. Returns what the store
-    /// says of it, and the directory of its files.
+    /// directory of `destination`. Returns what the store says of it, and the directory of its
+    /// files.
     pub fn install(
         &self,
         game: &str,
         destination: StoreDestination<'_>,
-        checks_all: bool,
         language: &str,
         progress: &mut dyn FnMut(StoreProgress),
         pace: &dyn Fn() -> Pace,
     ) -> Result<(StoreInstall, PathBuf), StoreError> {
         let request_dir = destination.directory;
         let _turn = turn(&self.installing, pace)?;
-        if checks_all {
-            match fs::remove_file(request_dir.join(RECORD)) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
-                _ => {}
-            }
-        }
         let request = Request::new(
             "install",
             language,
@@ -413,12 +418,7 @@ impl Store {
 
     fn renew(&self, language: &str, pace: &dyn Fn() -> Pace) -> Result<(), StoreError> {
         let _turn = turn(&self.short, pace)?;
-        // Frozen, it would keep the other requests from their turn.
-        let pace = || match pace() {
-            Pace::Freeze => Pace::Run,
-            pace => pace,
-        };
-        self.ask_alone(&Request::new("renew", language, json!({})), &pace)?;
+        self.ask_alone(&Request::new("renew", language, json!({})), pace)?;
         Ok(())
     }
 
@@ -487,6 +487,8 @@ impl Store {
         if !had_room && request.brings_files() {
             return Err(Refusal::Store(StoreError::NoRoom));
         }
+        let patience = (self.patience)(request);
+        let started = Instant::now();
         let stopped = Cell::new(None);
         let state_dir = self.state_dir();
         let question = StoreQuestion {
@@ -509,8 +511,10 @@ impl Store {
                 let pace = pace();
                 let end = if pace == Pace::Stop {
                     StoreError::Stopped
-                } else if pace == Pace::Run && had_room && (self.is_full)(place, request_dir) {
+                } else if had_room && (self.is_full)(place, request_dir) {
                     StoreError::NoRoom
+                } else if patience.is_some_and(|patience| started.elapsed() >= patience) {
+                    StoreError::Network
                 } else {
                     return pace;
                 };
@@ -562,6 +566,11 @@ fn emptied(path: &Path) -> io::Result<PathBuf> {
     remove_if_there(path)?;
     fs::create_dir(path)?;
     Ok(path.to_owned())
+}
+
+/// Deletes what the program of the store in `directory` keeps, its session with it.
+fn forget_session(directory: &Path) -> io::Result<()> {
+    emptied(&directory.join(STATE_DIR)).map(|_| ())
 }
 
 fn remove_if_there(directory: &Path) -> io::Result<()> {
@@ -618,6 +627,15 @@ impl Request {
             request,
             language: language.to_owned(),
             parameters,
+        }
+    }
+
+    /// How long it may last; `None` for one that tells how far it is.
+    fn patience(&self) -> Option<Duration> {
+        match self.request {
+            "install" => None,
+            "fetch-save" | "send-save" => Some(SAVE_PATIENCE),
+            _ => Some(PATIENCE),
         }
     }
 
@@ -751,6 +769,38 @@ mod tests {
     }
 
     #[test]
+    fn a_store_that_hangs_does_not_keep_the_next_request_waiting() -> TestResult {
+        /// A program that says nothing until it is stopped, but for the request `sign-out`.
+        struct Hangs;
+
+        impl StoreRunner for Hangs {
+            fn ask(
+                &self,
+                question: StoreQuestion<'_>,
+                answered: &mut dyn FnMut(&[u8]),
+                pace: &dyn Fn() -> Pace,
+            ) -> Result<(), StoreNotRun> {
+                if String::from_utf8_lossy(question.text).contains("sign-out") {
+                    answered(br#"{"done": {}}"#);
+                    return Ok(());
+                }
+                while pace() == Pace::Run {
+                    thread::sleep(Duration::from_millis(1));
+                }
+                Err(StoreNotRun)
+            }
+        }
+
+        let root = tempfile::tempdir()?;
+        let mut store = store(Hangs, root.path())?;
+        store.patience = |request| request.patience().map(|_| Duration::from_millis(20));
+        let run = || Pace::Run;
+        assert_eq!(store.games(&[], "en", &run), Err(StoreError::Network));
+        assert_eq!(store.sign_out("en", &run), Ok(()));
+        Ok(())
+    }
+
+    #[test]
     fn a_request_does_not_fill_the_storage() -> TestResult {
         const RUN: &dyn Fn() -> Pace = &|| Pace::Run;
         let root = tempfile::tempdir()?;
@@ -771,7 +821,7 @@ mod tests {
             place: Place::Console,
             has_room: &|_| true,
         };
-        let installed = store.install("quest", destination, false, "en", &mut |_| {}, RUN);
+        let installed = store.install("quest", destination, "en", &mut |_| {}, RUN);
         assert_eq!(installed.err(), Some(StoreError::NoRoom));
 
         fs::remove_file(root.path().join("full"))?;

@@ -311,7 +311,14 @@ impl Library {
     /// left as it is.
     fn reconcile_drive(&self, id: &GamesDriveId, root: &Root) -> Result<()> {
         for game in self.games_of_drive(id)? {
-            if !self.is_whole(&game, root)? {
+            let mut is_whole = self.is_whole(&game, root)?;
+            if let Some(of_store) = self.game(&game)?.filter(|game| game.store.is_some()) {
+                if let Err(error) = self.record_store_version(&of_store, is_whole, root) {
+                    warn!(%game, %error, "cannot complete an interrupted update");
+                }
+                is_whole = self.is_whole(&game, root)?;
+            }
+            if !is_whole {
                 info!(%game, drive = %id, "the files of a game are gone from its drive");
                 self.set_place(&game, None)?;
                 self.delete_cover(&game);

@@ -16,7 +16,7 @@ sha2 = "0.11"
 [dev-dependencies]
 hearth-games = { path = "../hearth-games" }
 hearth-library = { path = "../hearth-library" }
-rustix = { version = "1", features = ["fs", "process"] }
+rustix = { version = "1", features = ["fs"] }
 tempfile.workspace = true
 zip = { version = "9", default-features = false }
 

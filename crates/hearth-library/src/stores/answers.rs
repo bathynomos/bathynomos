@@ -326,8 +326,6 @@ fn game(entry: Value) -> Result<StoreGame> {
         cover: Option<String>,
         #[serde(default = "yes")]
         playable: bool,
-        #[serde(default = "yes")]
-        offline: bool,
         other_store: Option<String>,
         #[serde(default)]
         add_ons: Vec<Value>,
@@ -349,7 +347,6 @@ fn game(entry: Value) -> Result<StoreGame> {
                 && !cover.contains(|c: char| c.is_control() || c.is_whitespace())
         }),
         is_playable: raw.playable,
-        plays_offline: raw.offline,
         other_store: raw.other_store.map(|store| title(&store)).transpose()?,
         add_ons: add_ons(raw.add_ons)?,
     })
@@ -419,8 +416,6 @@ pub struct StoreGame {
     pub cover: Option<String>,
     /// Whether there is a version for Windows.
     pub is_playable: bool,
-    /// Whether the store lets it start without the internet.
-    pub plays_offline: bool,
     /// The store whose program it needs, if it is not this one.
     pub other_store: Option<String>,
     pub add_ons: Vec<StoreAddOn>,
@@ -440,8 +435,6 @@ pub struct StoreAddOn {
 #[derive(Clone, PartialEq, Debug)]
 pub struct StoreInstall {
     pub version: String,
-    /// That version, as people read it.
-    pub version_name: Option<String>,
     /// What starts it, if the store says.
     pub program: Option<StoreProgram>,
     /// Where it starts, rather than where the program is.
@@ -466,7 +459,6 @@ impl StoreInstall {
         #[derive(Deserialize)]
         struct Raw {
             version: String,
-            version_name: Option<String>,
             program: Option<String>,
             #[serde(default)]
             arguments: Vec<String>,
@@ -499,7 +491,6 @@ impl StoreInstall {
         }
         Ok(Self {
             version: name("version", raw.version)?,
-            version_name: raw.version_name.map(|name| title::sanitize(&name)),
             program,
             working_directory,
             needs: raw
@@ -713,7 +704,7 @@ mod tests {
     fn a_game_that_breaks_the_rules_is_left_out_of_the_list() -> TestResult {
         let long = "x".repeat(NAME_LIMIT + 1);
         let games = done(json!({"games": [
-            {"id": "quest", "title": " The\nQuest ", "version": "2", "offline": false,
+            {"id": "quest", "title": " The\nQuest ", "version": "2",
              "cover": "https://example.org/quest.jpg", "later": 1,
              "add_ons": [{"id": "", "title": "No name"}, {"id": "a", "title": "Armour"}]},
             {"id": "quest", "title": "The same again"},
@@ -729,14 +720,14 @@ mod tests {
         };
         assert_eq!(quest.title, "The Quest");
         assert_eq!(quest.version.as_deref(), Some("2"));
-        assert!(quest.is_playable && !quest.plays_offline);
+        assert!(quest.is_playable);
         assert_eq!(
             quest.cover.as_deref(),
             Some("https://example.org/quest.jpg")
         );
         assert_eq!(quest.add_ons.len(), 1);
         assert_eq!((plain.version.as_ref(), plain.cover.as_ref()), (None, None));
-        assert!(plain.is_playable && plain.plays_offline);
+        assert!(plain.is_playable);
         Ok(())
     }
 

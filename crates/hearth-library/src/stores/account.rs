@@ -3,6 +3,8 @@
 //!
 //! ```text
 //! <data>/stores/<id of its program>/account.json  the account, and the profile that signed in
+//! <data>/stores/<id of its program>/account.before
+//!                                              the one before, while another signs in
 //! <data>/stores/<id of its program>/games.json    its games, as the store last listed them
 //! <data>/stores/<id of its program>/covers/       their covers, by the SHA-256 of the address
 //! ```
@@ -21,13 +23,14 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
-use super::{StoreAccount, StoreError, StoreGame};
+use super::{StoreAccount, StoreError, StoreGame, forget_session};
 use crate::cover::{ArtFormat, COVER_LIMIT};
 use crate::fetch::FetchFailed;
-use crate::library::{Library, Result, remove_tree};
+use crate::library::{Library, Result, remove_tree, sync_dir};
 use crate::whole::{digest, hexadecimal, read_whole, write_new};
 
 const ACCOUNT_FILE: &str = "account.json";
+const BEFORE_FILE: &str = "account.before";
 const GAMES_FILE: &str = "games.json";
 const COVERS_DIR: &str = "covers";
 
@@ -74,13 +77,22 @@ impl Kept {
         let incoming = self.0.join(format!("{name}.incoming"));
         remove_file(&incoming)?;
         write_new(&incoming, &serde_json::to_vec(value)?)?;
-        fs::rename(incoming, self.0.join(name))
+        fs::rename(incoming, self.0.join(name))?;
+        sync_dir(&self.0)
+    }
+
+    fn rename(&self, from: &str, to: &str) -> io::Result<()> {
+        match fs::rename(self.0.join(from), self.0.join(to)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            renamed => renamed.and_then(|()| sync_dir(&self.0)),
+        }
     }
 
     /// Forgets the account, its session apart.
     fn forget(&self) -> io::Result<()> {
         // Without the account, the rest is nobody's.
         remove_file(&self.0.join(ACCOUNT_FILE))?;
+        remove_file(&self.0.join(BEFORE_FILE))?;
         remove_file(&self.0.join(GAMES_FILE))?;
         match remove_tree(&self.0.join(COVERS_DIR)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
@@ -112,7 +124,7 @@ impl Kept {
     }
 }
 
-fn remove_file(path: &Path) -> io::Result<()> {
+pub(super) fn remove_file(path: &Path) -> io::Result<()> {
     match fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
@@ -153,8 +165,17 @@ impl Library {
     ) -> Result<SignedIn, StoreError> {
         let kept = self.kept_of(store);
         let store = self.store(store)?.ok_or(StoreError::Missing)?;
-        let account = store.sign_in(code, language, pace)?;
-        let before = kept.read::<KeptAccount>(ACCOUNT_FILE);
+        // From here on the session can be that of another account, which no profile has yet.
+        kept.rename(ACCOUNT_FILE, BEFORE_FILE)?;
+        let account = store.sign_in(code, language, pace).inspect_err(|error| {
+            // The store says that nothing changed.
+            if *error == StoreError::Refused
+                && let Err(error) = kept.rename(BEFORE_FILE, ACCOUNT_FILE)
+            {
+                warn!(%error, "an account is forgotten");
+            }
+        })?;
+        let before = kept.read::<KeptAccount>(BEFORE_FILE);
         if before.is_none_or(|before| before.account.id != account.id) {
             kept.forget()?;
         }
@@ -163,6 +184,7 @@ impl Library {
             profile: profile.to_string(),
         };
         kept.write(ACCOUNT_FILE, &signed_in)?;
+        remove_file(&kept.0.join(BEFORE_FILE))?;
         Ok(SignedIn {
             account: signed_in.account,
             profile,
@@ -180,6 +202,23 @@ impl Library {
         let store = self.store(store)?.ok_or(StoreError::Missing)?;
         store.sign_out(language, pace)?;
         kept.forget()?;
+        Ok(())
+    }
+
+    /// Forgets the accounts that `profile`, which is removed, signed in to, and their sessions.
+    pub(crate) fn forget_accounts(&self, profile: &ProfileId) -> Result<()> {
+        let profile = profile.to_string();
+        for store in self.stores()? {
+            let kept = Kept(self.stores_dir.join(store.id.to_string()));
+            let is_of_profile = [ACCOUNT_FILE, BEFORE_FILE]
+                .iter()
+                .filter_map(|name| kept.read::<KeptAccount>(name))
+                .any(|account| account.profile == profile);
+            if is_of_profile {
+                kept.forget()?;
+                forget_session(&kept.0)?;
+            }
+        }
         Ok(())
     }
 

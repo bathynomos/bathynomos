@@ -1,11 +1,13 @@
 //! The saves of a game, on the console and at its store
 //! ([ADR 0063](../../../../docs/adr/0063-stores-installed-apart.md#saves)).
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-use hearth_games::ProfileId;
+use hearth_games::{Pace, ProfileId};
 use hearth_library::{ChosenSave, DifferentSaves, Game, Library, StoreSaves};
 use hearth_test_store::CODE;
 use rustix::fs::{CWD, FileType, Mode, mknodat};
@@ -279,5 +281,67 @@ fn a_save_that_was_arriving_is_put_in_its_place_or_deleted() -> TestResult {
     console.library.create_profile("cubes/owl")?;
     assert!(console.library.remove_profile(&console.player)?);
     assert_eq!(fs::read_dir(console.bench.path("data/history"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_save_that_a_link_leads_to_is_not_sent() -> TestResult {
+    let console = Console::new()?;
+    let secret = console.bench.path("secret");
+    fs::create_dir(&secret)?;
+    fs::write(secret.join("slot1"), "secret")?;
+    let place = console.place()?;
+    fs::create_dir_all(place.parent().ok_or("no parent")?)?;
+    symlink(&secret, &place)?;
+    console.mark(true)?;
+    console.send()?;
+    assert_eq!(console.level_at_store(), None);
+    Ok(())
+}
+
+#[test]
+fn a_save_agreed_on_with_an_account_is_not_the_one_of_another() -> TestResult {
+    let console = Console::new()?;
+    console.play("1")?;
+    console.send()?;
+    let record = console.save_dir(&console.player)?.join(".store.json");
+    let mut agreed: serde_json::Value = serde_json::from_slice(&fs::read(&record)?)?;
+    agreed["agreed"]["account"] = "of another".into();
+    fs::write(&record, agreed.to_string())?;
+    console.bench.server.hold_save("quest", &[("slot1", "2")]);
+    console.differ()?;
+    assert_eq!(console.level()?, "1");
+    Ok(())
+}
+
+#[test]
+fn an_empty_save_of_the_store_replaces_nothing() -> TestResult {
+    let console = Console::new()?;
+    console.play("1")?;
+    console.send()?;
+    console.bench.server.hold_save("quest", &[]);
+    assert!(console.prepare(None).is_err());
+    assert_eq!(console.level()?, "1");
+    assert_eq!(console.history()?, Vec::<String>::new());
+    Ok(())
+}
+
+#[test]
+fn a_game_that_starts_again_keeps_its_save_from_being_sent_until_it_ends() -> TestResult {
+    let console = Console::new()?;
+    console.play("1")?;
+    // It starts while the save is on its way: what it ends with is still to send.
+    let looks = Cell::new(0);
+    let pace = || {
+        looks.set(looks.get() + 1);
+        if looks.get() == 1 {
+            assert!(console.play("2").is_ok());
+        }
+        Pace::Run
+    };
+    console.library.send_store_saves("en", &pace)?;
+    assert_eq!(console.level_at_store().as_deref(), Some("1"));
+    console.send()?;
+    assert_eq!(console.level_at_store().as_deref(), Some("2"));
     Ok(())
 }

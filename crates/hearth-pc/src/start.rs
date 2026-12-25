@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 /// How the game starts. A game that came from elsewhere takes no argument, in
 /// the directory of its program.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Default, Deserialize)]
 #[serde(default)]
 pub struct Start {
     pub arguments: Vec<String>,

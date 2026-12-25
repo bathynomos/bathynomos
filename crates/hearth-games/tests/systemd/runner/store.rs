@@ -1,6 +1,5 @@
 //! The program of a store, run by the installed `hearth-native`.
 
-use std::cell::Cell;
 use std::fs;
 use std::os::unix::fs::FileTypeExt as _;
 use std::path::{Path, PathBuf};
@@ -22,10 +21,8 @@ const UPDATE: &str = "update";
 /// More than a request takes, start and end included.
 const PATIENCE: Duration = Duration::from_secs(10);
 
-/// How long a frozen program has to say nothing.
-const SILENCE: Duration = Duration::from_millis(500);
-
-const LOOK_INTERVAL: Duration = Duration::from_millis(20);
+/// How long a program runs before it is stopped.
+const SOME_TIME: Duration = Duration::from_millis(500);
 
 struct Store {
     engine: Engine,
@@ -42,8 +39,6 @@ impl Run {
             Ok(store) => {
                 let outcome = self.answered(&store).await;
                 self.record("store-answer", outcome);
-                let outcome = self.paced(&store).await;
-                self.record("store-freeze", outcome);
                 let outcome = self.flooded(&store).await;
                 self.record("store-flood", outcome);
                 let outcome = self.wordy(&store).await;
@@ -53,12 +48,7 @@ impl Run {
             }
             Err(error) => {
                 self.record("store-answer", Err(error));
-                self.block(&[
-                    "store-freeze",
-                    "store-flood",
-                    "store-long-answer",
-                    "store-update",
-                ]);
+                self.block(&["store-flood", "store-long-answer", "store-update"]);
             }
         }
         self.clean_up();
@@ -130,54 +120,10 @@ impl Run {
         self.no_unit_left()
     }
 
-    /// Freezes a program that says something again and again, thaws it, and stops it once it
-    /// is frozen again.
-    async fn paced(&self, store: &Store) -> Outcome {
-        let heard = Cell::new(0);
-        let speaks = async || {
-            let before = heard.get();
-            while heard.get() == before {
-                async_io::Timer::after(LOOK_INTERVAL).await;
-            }
-        };
-        let is_silent = Cell::new(false);
-        let pace =
-            stream::unfold(0, |step| async move { Some((step, step + 1)) }).then(async |step| {
-                match step {
-                    0 => {
-                        speaks().await;
-                        Pace::Freeze
-                    }
-                    1 => {
-                        // What it had said before is still read.
-                        async_io::Timer::after(SILENCE).await;
-                        let before = heard.get();
-                        async_io::Timer::after(SILENCE).await;
-                        is_silent.set(heard.get() == before);
-                        Pace::Run
-                    }
-                    2 => {
-                        speaks().await;
-                        Pace::Freeze
-                    }
-                    _ => {
-                        async_io::Timer::after(SILENCE).await;
-                        Pace::Stop
-                    }
-                }
-            });
-        let answered = |_: &[u8]| heard.set(heard.get() + 1);
-        match self.ask(store, "count", answered, pace).await? {
-            Err(Error::Cancelled) if is_silent.get() => self.no_unit_left(),
-            Err(Error::Cancelled) => Err("it speaks while it is frozen".to_owned()),
-            other => Err(format!("a stop gave {other:?}")),
-        }
-    }
-
     /// Stops a program that speaks without a pause.
     async fn flooded(&self, store: &Store) -> Outcome {
         let pace = stream::once(async {
-            async_io::Timer::after(SILENCE).await;
+            async_io::Timer::after(SOME_TIME).await;
             Pace::Stop
         });
         match self.ask(store, "flood", |_| {}, pace).await? {

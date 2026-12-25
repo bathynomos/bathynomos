@@ -848,6 +848,7 @@ impl Library {
         let mut recorded: HashSet<String> = HashSet::new();
         let mut interrupted = Vec::new();
         let mut programs = Vec::new();
+        let mut of_stores = Vec::new();
         let mut moved = Vec::new();
         {
             let db = self.db();
@@ -872,6 +873,9 @@ impl Library {
                 if present && game.system == SystemId::Native {
                     programs.push(game.clone());
                 }
+                if game.store.is_some() && dir.exists() {
+                    of_stores.push((game.clone(), present));
+                }
                 if decoded(row.get("installed"))? != Some(present) {
                     interrupted.push((game.id, present));
                 }
@@ -886,6 +890,11 @@ impl Library {
         for program in programs {
             if let Err(error) = self.record_version(&program, &console) {
                 warn!(game = %program.id, %error, "cannot complete an interrupted update");
+            }
+        }
+        for (game, is_present) in of_stores {
+            if let Err(error) = self.record_store_version(&game, is_present, &console) {
+                warn!(game = %game.id, %error, "cannot complete an interrupted update");
             }
         }
         for id in moved {

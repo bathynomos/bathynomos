@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Write as _};
-use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -487,13 +487,12 @@ fn a_newer_version_takes_the_place_of_the_older_one_at_once() -> TestResult {
     let newer = library.store_install(&updated).ok_or("no record")?;
     assert_ne!(newer.version, older.version);
 
-    // A run that was cut before it could tell brings the same again, for nothing.
+    // A run that was cut before it could tell ends with the newer version, whatever is left of
+    // the older one.
     bench.server.sent();
-    assert_eq!(install(&library)?, None);
+    assert_eq!(install(&library)?.as_ref(), Some(&updated));
     assert_eq!(bench.server.sent(), 0);
-    library
-        .replace_from_store(&update)
-        .map_err(|error| format!("{error:?}"))?;
+    assert_eq!(library.replace_from_store(&update).ok(), Some(updated));
     assert!(library.remove_transfer(update.id)?);
 
     // A game removed meanwhile does not come back.
@@ -599,5 +598,126 @@ fn a_game_that_does_not_fit_beside_the_other_transfers_is_not_brought() -> TestR
         bring(&library, &transfer),
         Err(NotInstalled::Store(StoreError::NoRoom))
     ));
+    Ok(())
+}
+
+#[test]
+fn a_power_cut_while_a_version_takes_its_place_loses_neither_game_nor_version() -> TestResult {
+    let bench = Bench::new()?;
+    let library = bench.signed_in()?;
+    let program = program();
+    let publish = |name: &str, level: &[u8]| {
+        let files = [(name, &program[..]), ("level", level)];
+        let answer = json!({ "program": name });
+        bench.server.publish("quest", "The Quest", &files, answer);
+    };
+    publish("quest.exe", b"one");
+    let game = bring(&library, &ask(&library, "quest")?).map_err(|error| format!("{error:?}"))?;
+    publish("newer.exe", b"two");
+    let update = library.ask_store_to_update(&game.id)?.ok_or("no room")?;
+    let brought = library.install_from_store(&update, &Interrupt::new(), |_| {});
+    assert!(matches!(brought, Ok(None)));
+
+    // As the power goes just after the two changed places: the library still describes the
+    // older one, whose deletion has begun.
+    let whole = bench.path("data/library/transfers");
+    let whole = whole.join(update.id.to_string()).join("whole");
+    let older = bench.path("older");
+    let place = bench.path("data/library/games").join(game.id.to_string());
+    let copied = Command::new("cp")
+        .arg("-a")
+        .args([&place, &older])
+        .status()?;
+    assert!(copied.success());
+    let database = bench.path("data/library/library.sqlite");
+    let before = bench.path("before.sqlite");
+    drop(library);
+    fs::copy(&database, &before)?;
+    let library = bench.library()?;
+    library
+        .replace_from_store(&update)
+        .map_err(|error| format!("{error:?}"))?;
+    drop(library);
+    fs::copy(&before, &database)?;
+    fs::rename(older, &whole)?;
+    fs::remove_file(whole.join("content/level"))?;
+
+    let library = bench.library()?;
+    let found = library.game(&game.id)?.ok_or("no game")?;
+    assert!(is_whole(&found));
+    assert_eq!(found.added, game.added);
+    assert_ne!(found.store, game.store);
+    let ended = library.install_from_store(&update, &Interrupt::new(), |_| {});
+    assert_eq!(ended.map_err(|error| format!("{error:?}"))?, Some(found));
+    assert_eq!(fs::read(place.join("content/level"))?, b"two");
+    Ok(())
+}
+
+#[test]
+fn a_store_writes_nowhere_but_in_the_directory_of_its_request() -> TestResult {
+    let bench = Bench::new()?;
+    let library = bench.signed_in()?;
+    let program = program();
+    let publish = |level: &[u8]| {
+        let files = [("quest.exe", &program[..]), ("level", level)];
+        let answer = json!({ "program": "quest.exe" });
+        bench.server.publish("quest", "The Quest", &files, answer);
+    };
+    publish(b"one");
+    let game = bring(&library, &ask(&library, "quest")?).map_err(|error| format!("{error:?}"))?;
+    publish(b"two");
+    let update = library.ask_store_to_update(&game.id)?.ok_or("no room")?;
+    let install = || library.install_from_store(&update, &Interrupt::new(), |_| {});
+    bench.server.cut_after(0);
+    assert!(install().is_err());
+    bench.server.repair();
+
+    // What a hostile program can leave for the next run.
+    let secret = bench.path("secret");
+    fs::write(&secret, "secret")?;
+    let directory = bench.path("data/library/transfers");
+    let directory = directory.join(update.id.to_string());
+    let request = directory.join("request");
+    fs::remove_file(request.join("record"))?;
+    for name in ["whole", "updated"] {
+        symlink(&secret, request.join(name))?;
+    }
+    install().map_err(|error| format!("{error:?}"))?;
+    assert_eq!(fs::read(&secret)?, b"secret");
+    assert_eq!(fs::read(directory.join("whole/content/level"))?, b"two");
+    Ok(())
+}
+
+#[test]
+fn an_account_never_passes_from_a_player_to_another() -> TestResult {
+    let bench = Bench::new()?;
+    let library = bench.library()?;
+    bench.install_store(&library)?;
+    let ada = library.create_profile("cubes/fox")?.id;
+    let bob = library.create_profile("cubes/owl")?.id;
+    let sign_in = |code: &str, player| library.sign_in_store(STORE, code, player, "en", RUN);
+    let holder = || {
+        library
+            .store_account(STORE)
+            .map(|signed_in| signed_in.profile)
+    };
+    sign_in(CODE, ada)?;
+
+    // The store refuses: nothing changed.
+    assert_eq!(sign_in("wrong", bob).err(), Some(StoreError::Refused));
+    assert_eq!(holder(), Some(ada));
+    // It was stopped, perhaps once it had the session of the other.
+    let stopped = library.sign_in_store(STORE, CODE, bob, "en", &|| Pace::Stop);
+    assert_eq!(stopped.err(), Some(StoreError::Stopped));
+    assert_eq!(holder(), None);
+
+    sign_in(CODE, ada)?;
+    library.list_store(STORE, "en", RUN)?;
+    assert!(library.remove_profile(&ada)?);
+    assert_eq!(holder(), None);
+    assert_eq!(library.known_store_games(STORE), None);
+    let store = library.stores()?.pop().ok_or("no store")?;
+    let kept = bench.path("data/stores").join(store.id.to_string());
+    assert_eq!(fs::read_dir(kept.join("state"))?.count(), 0);
     Ok(())
 }
