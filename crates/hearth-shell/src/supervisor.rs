@@ -14,7 +14,10 @@
 //! game ended instead; a disc that the engine does not take, by `DiscNotTaken`.
 //! Each time it has frozen a game, it reports `GameFrozen`. A stop that finds
 //! no game is not answered: the game already ended by itself, and that exit was
-//! reported. A game whose end can no longer be watched is stopped, or killed if
+//! reported. A close asks the engine first to close the game wherever it runs, and reports
+//! `GameLeftOpen` before the exit when a computer may still have it open; a stop leaves it
+//! open there. A start of a game of a computer reports `ComputerStart` at each step before its
+//! engine, and is answered by the failure of a step when one fails. A game whose end can no longer be watched is stopped, or killed if
 //! it cannot be, then reported as `GameLost`. While a game is open, `SaveError`
 //! reports whether its saves reach the storage, and `Discs` which of its discs
 //! is in the drive, at first and at each change. Each time a game stops
@@ -34,6 +37,7 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
+use async_channel::{Receiver, Sender};
 use futures_util::future::{self, Either};
 use futures_util::stream::{self, BoxStream, Fuse};
 use futures_util::{FutureExt, StreamExt};
@@ -45,6 +49,7 @@ use hearth_machine_report::Machine;
 use hearth_recipe::{Kind, Recipe};
 use tracing::{error, info, warn};
 
+use crate::computers::{Computers, StartFailure, StartStep};
 use crate::first_boot::{self, Step};
 use crate::importer::clear_caches;
 use crate::library::Library;
@@ -109,6 +114,10 @@ enum StartError {
     NoEngine(SystemId),
     #[error("the console has no profile {0}")]
     NoProfile(ProfileId),
+    #[error("the start was given up")]
+    GivenUp,
+    #[error("the computer of the game: {0:?}")]
+    Computer(StartFailure),
     #[error(transparent)]
     Library(#[from] hearth_library::Error),
     #[error(transparent)]
@@ -145,10 +154,12 @@ struct Session {
     running_since: Option<Instant>,
     /// Whether the console does work of its own meanwhile.
     console_busy: bool,
+    /// Whether it runs on a computer, where it can stay open.
+    on_computer: bool,
 }
 
 impl Session {
-    fn new(profile: ProfileId, game: GameId, running: bool) -> Self {
+    fn new(profile: ProfileId, game: GameId, running: bool, on_computer: bool) -> Self {
         Self {
             profile,
             game,
@@ -158,6 +169,7 @@ impl Session {
             ran: false,
             running_since: running.then(Instant::now),
             console_busy: false,
+            on_computer,
         }
     }
 
@@ -224,6 +236,7 @@ impl Owed {
 pub struct Supervisor<R> {
     games: Games,
     library: Arc<hearth_library::Library>,
+    computers: Arc<Computers>,
     engines: Engines,
     paths: Paths,
     settings: Settings,
@@ -241,6 +254,7 @@ impl<R: Fn(Input)> Supervisor<R> {
     pub fn new(
         games: Games,
         library: Arc<hearth_library::Library>,
+        computers: Arc<Computers>,
         engines: Engines,
         paths: Paths,
         settings: Settings,
@@ -249,6 +263,7 @@ impl<R: Fn(Input)> Supervisor<R> {
         Self {
             games,
             library,
+            computers,
             engines,
             paths,
             settings,
@@ -332,9 +347,15 @@ impl<R: Fn(Input)> Supervisor<R> {
         };
         let library = Arc::clone(&self.library);
         let title = games.get(index).cloned();
+        let on_computer = title.as_ref().is_some_and(runs_on_computer);
         let recipe = blocking::unblock(move || library.recipe(&title?)).await;
         (self.report)(asks_for_keyboard(recipe.as_ref()));
-        self.session = Some(Session::new(game.profile(), game.id(), !paused));
+        self.session = Some(Session::new(
+            game.profile(),
+            game.id(),
+            !paused,
+            on_computer,
+        ));
         self.current = Some(game);
         self.owed = Owed::Settings;
         Some(recovered)
@@ -343,7 +364,7 @@ impl<R: Fn(Input)> Supervisor<R> {
     /// Serves commands until the channel closes, and reports what happens to
     /// the game by itself: its saves failing or reaching the storage again,
     /// the start of its end, and its end.
-    pub async fn run(mut self, commands: async_channel::Receiver<Command>) {
+    pub async fn run(mut self, commands: Receiver<Command>) {
         let mut waiting = VecDeque::new();
         let mut events = self.watch().await;
         loop {
@@ -422,7 +443,7 @@ impl<R: Fn(Input)> Supervisor<R> {
     async fn execute(
         &mut self,
         command: Command,
-        commands: &async_channel::Receiver<Command>,
+        commands: &Receiver<Command>,
         waiting: &mut VecDeque<Command>,
     ) -> bool {
         match command {
@@ -432,13 +453,21 @@ impl<R: Fn(Input)> Supervisor<R> {
                 program,
             } => {
                 self.controller = program.controller;
+                let (accept, accepted) = async_channel::unbounded();
                 let input = match self
-                    .start(profile, &title, &program, stop_asked(commands, waiting))
+                    .start(
+                        profile,
+                        &title,
+                        &program,
+                        &accepted,
+                        stop_asked(commands, waiting, &accept),
+                    )
                     .await
                 {
                     Ok(game) => {
                         let instance = game.unit().to_string();
-                        self.session = Some(Session::new(profile, game.id(), true));
+                        let on_computer = runs_on_computer(&title);
+                        self.session = Some(Session::new(profile, game.id(), true, on_computer));
                         self.owed = Owed::Nothing;
                         self.current = Some(game);
                         Input::GameStarted { instance }
@@ -446,8 +475,12 @@ impl<R: Fn(Input)> Supervisor<R> {
                     Err(StartError::Games(hearth_games::Error::StartFailed(exit))) => {
                         Input::GameStartFailed(Some(exit))
                     }
-                    Err(StartError::Games(hearth_games::Error::Cancelled)) => {
-                        Input::GameStartFailed(None)
+                    Err(
+                        StartError::GivenUp | StartError::Games(hearth_games::Error::Cancelled),
+                    ) => Input::GameStartFailed(None),
+                    Err(StartError::Computer(failure)) => {
+                        info!(game = %title.id, ?failure, "its computer cannot start the game");
+                        Input::ComputerStart(StartStep::Failed(failure))
                     }
                     Err(error) => {
                         error!(game = %title.id, %error, "cannot start the game");
@@ -512,13 +545,18 @@ impl<R: Fn(Input)> Supervisor<R> {
                 self.kill().await;
                 false
             }
+            // The start that asked has been given up.
             Command::CloseOther => false,
             Command::Close | Command::Stop => {
                 let Some(game) = &self.current else {
                     return false;
                 };
+                let left_open = matches!(command, Command::Close) && !self.quit(game).await;
                 match game.stop().await {
                     Ok(exit) => {
+                        if left_open {
+                            (self.report)(Input::GameLeftOpen);
+                        }
                         self.ended(Input::GameExited(exit)).await;
                         true
                     }
@@ -530,6 +568,24 @@ impl<R: Fn(Input)> Supervisor<R> {
                 }
             }
         }
+    }
+
+    /// Has the engine close the game for good; false when it may still be open on a computer.
+    async fn quit(&self, game: &Game) -> bool {
+        let on_computer = self
+            .session
+            .as_ref()
+            .is_some_and(|session| session.on_computer);
+        let closed = match game.quit().await {
+            Ok(closed) => closed,
+            // Its exit says what became of it.
+            Err(hearth_games::Error::Ending | hearth_games::Error::Ended(_)) => true,
+            Err(error) => {
+                error!(unit = %game.unit(), %error, "cannot ask the engine to close the game");
+                false
+            }
+        };
+        closed || !on_computer
     }
 
     async fn change_profiles(&self, request: profiles::Request) {
@@ -841,16 +897,70 @@ impl<R: Fn(Input)> Supervisor<R> {
         }
     }
 
+    /// Starts a game, once its computer is ready for it if it runs on one.
     async fn start(
+        &self,
+        profile: ProfileId,
+        title: &hearth_library::Game,
+        program: &ProgramSettings,
+        accepted: &Receiver<()>,
+        cancelled: impl Future<Output = ()>,
+    ) -> Result<Game, StartError> {
+        if self.current.is_some() {
+            return Err(StartError::Busy);
+        }
+        let mut cancelled = pin!(cancelled);
+        if !runs_on_computer(title) {
+            return self.launch(profile, title, program, cancelled).await;
+        }
+        // Another game opened there while the engine started asks the player once more.
+        let mut asked_again = false;
+        loop {
+            let ready = self.make_ready(title.id, accepted);
+            match future::select(pin!(ready), cancelled.as_mut()).await {
+                Either::Left((ready, _)) => ready.map_err(StartError::Computer)?,
+                Either::Right(_) => return Err(StartError::GivenUp),
+            }
+            let exit = match self
+                .launch(profile, title, program, cancelled.as_mut())
+                .await
+            {
+                Err(StartError::Games(hearth_games::Error::StartFailed(Exit::Computer(exit)))) => {
+                    exit
+                }
+                launched => return launched,
+            };
+            match StartFailure::of_engine(exit) {
+                Some(failure) => return Err(StartError::Computer(failure)),
+                None if asked_again => return Err(StartError::Computer(StartFailure::CannotShow)),
+                None => asked_again = true,
+            }
+        }
+    }
+
+    async fn make_ready(&self, game: GameId, accepted: &Receiver<()>) -> Result<(), StartFailure> {
+        let step = |step| {
+            // The player answers this question, not an earlier one a second time.
+            if matches!(step, StartStep::OtherOpen { .. }) {
+                while accepted.try_recv().is_ok() {}
+            }
+            (self.report)(Input::ComputerStart(step));
+        };
+        self.computers
+            .make_ready(game, step, async || {
+                // The channel closes with the start alone.
+                let _ = accepted.recv().await;
+            })
+            .await
+    }
+
+    async fn launch(
         &self,
         profile: ProfileId,
         title: &hearth_library::Game,
         program: &ProgramSettings,
         cancelled: impl Future<Output = ()>,
     ) -> Result<Game, StartError> {
-        if self.current.is_some() {
-            return Err(StartError::Busy);
-        }
         let engine = self
             .engines
             .for_system(title.system)
@@ -858,13 +968,18 @@ impl<R: Fn(Input)> Supervisor<R> {
         let files = title.reachable_files()?;
         let library = Arc::clone(&self.library);
         let game = title.clone();
+        let on_computer = runs_on_computer(title);
         let (save_dir, recipe) = blocking::unblock(move || {
-            library
-                .create_save_dir(&profile, &game.id)
-                .map(|save_dir| (save_dir, library.recipe(&game)))
+            let save_dir = if on_computer {
+                None
+            } else {
+                let save_dir = library.create_save_dir(&profile, &game.id)?;
+                Some(save_dir.ok_or(StartError::NoProfile(profile))?)
+            };
+            Ok::<_, StartError>((save_dir, library.recipe(&game)))
         })
         .await?;
-        let save_dir = save_dir.ok_or(StartError::NoProfile(profile))?;
+        let computer = title.computer.map(|id| self.library.computer_dir(&id));
         (self.report)(asks_for_keyboard(recipe.as_ref()));
         // Read at each start: it is written again when the compositor starts again.
         let machine = Machine::read().unwrap_or_else(|error| {
@@ -882,15 +997,15 @@ impl<R: Fn(Input)> Supervisor<R> {
                     content: &files.content,
                     content_dir: files.content_dir.as_deref(),
                     installed: title.installed,
-                    save_dir: Some(&save_dir),
-                    computer: None,
+                    save_dir: save_dir.as_deref(),
+                    computer: computer.as_deref(),
                     picture: self.settings.preferences.picture,
                     vibration: self.settings.preferences.vibration,
                     gpu: machine.gpu.as_deref(),
                     gpu_power: machine.gpu_power,
                     vulkan: machine.vulkan,
                     program,
-                    network: recipe.as_ref().is_some_and(|recipe| recipe.network),
+                    network: on_computer || recipe.as_ref().is_some_and(|recipe| recipe.network),
                     app: recipe
                         .filter(|recipe| recipe.kind == Kind::App)
                         .map(|recipe| App {
@@ -904,17 +1019,32 @@ impl<R: Fn(Input)> Supervisor<R> {
     }
 }
 
+/// Whether a game runs on a computer of the player rather than here.
+fn runs_on_computer(game: &hearth_library::Game) -> bool {
+    game.system == SystemId::Remote
+}
+
 fn asks_for_keyboard(recipe: Option<&Recipe>) -> Input {
     Input::AsksForKeyboard(recipe.is_some_and(|recipe| recipe.keyboard_on_request))
 }
 
 /// Resolves when a stop comes; the other commands until then are left in
-/// `waiting`. Never once the shell closes: a game that starts then goes on,
+/// `waiting`, but what the player accepts, which the start waits for and `accept`
+/// receives. Never once the shell closes: a game that starts then goes on,
 /// for the next shell to adopt.
-async fn stop_asked(commands: &async_channel::Receiver<Command>, waiting: &mut VecDeque<Command>) {
+async fn stop_asked(
+    commands: &Receiver<Command>,
+    waiting: &mut VecDeque<Command>,
+    accept: &Sender<()>,
+) {
     while let Ok(command) = commands.recv().await {
         match command {
             Command::Close | Command::Stop => return,
+            Command::CloseOther => {
+                if accept.try_send(()).is_err() {
+                    warn!("no start waits for what the player accepted");
+                }
+            }
             command => waiting.push_back(command),
         }
     }
@@ -952,6 +1082,7 @@ mod tests {
             Command::TakeInhibitor,
             Command::Profile(added.clone()),
             Command::Shown,
+            Command::CloseOther,
             Command::Profile(removed.clone()),
             Command::Stop,
             Command::ReleaseInhibitor,
@@ -959,7 +1090,13 @@ mod tests {
             assert!(sender.try_send(command).is_ok());
         }
         let mut waiting = VecDeque::new();
-        async_io::block_on(stop_asked(&commands, &mut waiting));
+        let (accept, accepted) = async_channel::unbounded();
+        async_io::block_on(stop_asked(&commands, &mut waiting, &accept));
+        assert_eq!(
+            accepted.len(),
+            1,
+            "what the player accepted goes to the start"
+        );
         assert!(matches!(
             waiting.make_contiguous(),
             [
@@ -972,13 +1109,18 @@ mod tests {
         assert!(matches!(commands.try_recv(), Ok(Command::ReleaseInhibitor)));
 
         drop(sender);
-        let asked = stop_asked(&commands, &mut waiting).now_or_never();
+        let asked = stop_asked(&commands, &mut waiting, &accept).now_or_never();
         assert_eq!(asked, None, "a shell that closes cancels nothing");
     }
 
     #[test]
     fn play_time_is_recorded_once_and_keeps_its_fractions() -> Result<(), InvalidGameId> {
-        let mut session = Session::new(ProfileId::generate(), format!("{:064x}", 1).parse()?, true);
+        let mut session = Session::new(
+            ProfileId::generate(),
+            format!("{:064x}", 1).parse()?,
+            true,
+            false,
+        );
         session.length = Duration::from_millis(1700);
         session.played = session.length;
         session.paused();

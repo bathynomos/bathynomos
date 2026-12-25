@@ -495,9 +495,9 @@ impl Library {
         self.game(id)
     }
 
-    /// Deletes what a power cut left of work and
-    /// removals, and removes the games of a computer that is gone. What cannot be deleted is
-    /// logged, and does not keep the library from opening.
+    /// Deletes what a power cut left of work and removals, and removes the games of
+    /// a computer that is gone. What cannot be deleted is logged, and does not keep the library
+    /// from opening.
     pub(crate) fn complete_computer_removals(&self) -> Result<()> {
         for entry in fs::read_dir(self.incoming_computers())? {
             let path = entry?.path();
