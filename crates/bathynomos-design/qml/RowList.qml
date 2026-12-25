@@ -47,6 +47,7 @@ Item {
 
     function followFocus() {
         const last = places.length - 1;
+        // The first stop from which the list shows down to `end`.
         const stopFor = end => (places.find(place => place.stop >= end - height) ?? places[last]).stop;
         const furthest = last < 0 ? 0 : stopFor(listEnd());
         if (focusIndex < 0 || focusIndex > last) {

@@ -220,7 +220,7 @@ pub mod ffi {
     #[qenum]
     #[namespace = "bathynomos::Shell"]
     enum SettingsPlace {
-        AtSections,
+        AtNoRow,
         AtRows,
         AtNetwork,
         AtController,
@@ -1252,6 +1252,7 @@ pub mod ffi {
         #[qproperty(QList_i32, physical_keyboards, READ = physical_keyboards, CONSTANT)]
         #[qproperty(QString, xkb_layout, READ = xkb_layout, NOTIFY = xkb_changed)]
         #[qproperty(QString, xkb_variant, READ = xkb_variant, NOTIFY = xkb_changed)]
+        #[qproperty(QStringList, keyboard_letters, READ = keyboard_letters, NOTIFY = keyboard_layout_changed)]
         #[qproperty(bool, vibration, READ = vibration, NOTIFY = vibration_changed)]
         #[qproperty(bool, turn_off_folded_keyboard, READ = turn_off_folded_keyboard, NOTIFY = turn_off_folded_keyboard_changed)]
         #[qproperty(bool, built_in_keyboards_off, READ = built_in_keyboards_off, NOTIFY = built_in_keyboards_off_changed)]
@@ -1809,6 +1810,8 @@ pub mod ffi {
         /// xkeyboard-config names them.
         fn xkb_layout(self: &ShellController) -> QString;
         fn xkb_variant(self: &ShellController) -> QString;
+        /// The letters of the on-screen keyboard, a string for each row.
+        fn keyboard_letters(self: &ShellController) -> QStringList;
         /// Whether games may make controllers vibrate.
         fn vibration(self: &ShellController) -> bool;
         /// Whether the player wants the built-in keyboard off while it is

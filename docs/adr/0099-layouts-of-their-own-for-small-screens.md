@@ -11,7 +11,7 @@ A page scaled until its text can be read has 810 x 608 units at 640x480 on 3.5 i
 - **The unit comes from the real size of a built-in panel.** It is never smaller, in millimetres, than on a 7-inch 1280x800 panel, for which the smallest text was chosen. The compositor says which display is built in, as for everything else that depends on it, and gives its size with the output; a screen that is not built in, or that gives none, keeps the scale of its lines, since it is watched from further away.
 - **A page always has 800 x 600 units at least**, whatever the panel and the interface size: the layouts are written for that much. On the smallest panels, "Interface size" therefore changes little or nothing.
 - **Under 1100 units wide or 700 high, a page has its small layout** ([Small screens](../design/templates.md#small-screens)): the same words, elements, colours and buttons, in regions of its own. `Metrics.narrow` tells it. A page changes only what does not fit, and one component draws both layouts wherever they have the same parts.
-- **The focus follows the layout.** The state of the shell is told which one shows (`Input::Narrow`), because the options of a game and the buttons of quick access are on a line there, and the sections of Settings are tabs.
+- **The focus follows the layout.** The state of the shell is told which one shows (`Input::Narrow`), because the buttons of quick access are on a line there.
 - **The test of the texts covers both**, at three small sizes and at five large ones.
 
 ## Alternatives rejected
