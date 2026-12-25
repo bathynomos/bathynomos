@@ -178,33 +178,57 @@ const TWO_DISCS_PICTURES: [&str; 4] = [
 ];
 
 /// A console of the several consoles scenario, whose game is played, closed, then played again.
-/// Its game fills the picture with a colour, and with another once it finds its save.
+/// Its game fills the picture, or its upper part, with a colour, and with another once it finds
+/// its save.
 pub struct Console {
     /// Names of the pictures of the game, of which the gamepad's drive is given the first.
     pub first_picture: &'static str,
     pub again_picture: &'static str,
     pub colours: [[u8; 3]; 2],
+    /// Between which lines of the picture they are, in percent.
+    pub lines: [usize; 2],
 }
 
+/// Nearly all the lines of the picture of a game, in percent.
+pub const PICTURE_LINES: [usize; 2] = [2, 98];
+
 /// The consoles, in the order of the titles of their games, which is that of home.
-pub const CONSOLES: [Console; 2] = [
+pub const CONSOLES: [Console; 4] = [
     Console {
         first_picture: "game-gear",
         again_picture: "game-gear-again",
         colours: System::GameGear.colours(),
+        lines: PICTURE_LINES,
+    },
+    Console {
+        first_picture: "gamecube",
+        again_picture: "gamecube-again",
+        colours: hearth_test_gamecube_wii::TOP_COLOURS,
+        lines: [2, 25],
     },
     Console {
         first_picture: "master-system",
         again_picture: "master-system-again",
         colours: System::MasterSystem.colours(),
+        lines: PICTURE_LINES,
+    },
+    Console {
+        first_picture: "wii",
+        again_picture: "wii-again",
+        colours: hearth_test_gamecube_wii::TOP_COLOURS,
+        lines: [2, 25],
     },
 ];
-const SEVERAL_CONSOLES_PICTURES: [&str; 5] = [
+const SEVERAL_CONSOLES_PICTURES: [&str; 9] = [
     "import",
     CONSOLES[0].first_picture,
     CONSOLES[0].again_picture,
     CONSOLES[1].first_picture,
     CONSOLES[1].again_picture,
+    CONSOLES[2].first_picture,
+    CONSOLES[2].again_picture,
+    CONSOLES[3].first_picture,
+    CONSOLES[3].again_picture,
 ];
 
 /// The pictures it asks for in the scenario of a game that fits the machine: the games to choose
@@ -381,7 +405,7 @@ pub enum Scenario {
     /// The game has no sound and keeps no save.
     TwoDiscs,
     /// As `import`, with a game for each of several consoles: the player plays each, closes it,
-    /// then plays it again, and it finds its save. The games have no sound.
+    /// then plays it again, and it finds its save. Their sound is not checked.
     SeveralConsoles,
     /// As `import`, on a machine whose processor lacks what one of the games asks for: that game is
     /// not chosen, and does not start once imported all the same. The other, a PSP game, starts at
