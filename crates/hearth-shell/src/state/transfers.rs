@@ -36,6 +36,11 @@ pub struct Entry {
     pub phase: Phase,
     /// The program, or the game of a store, whose files it puts in place.
     pub program: Option<GameId>,
+    /// It brings the game beside the version that the console has, which can be played until
+    /// all of the newer one is there.
+    beside: bool,
+    /// Everything is there: only the older version is left to replace.
+    is_ready: bool,
     /// Its origin, or a drive that it needs, was told to be back since its run started.
     origin_came: bool,
     /// How many times in a row its server did not answer.
@@ -104,6 +109,8 @@ pub enum Stopped {
     Carrier(Carrier),
     /// It goes on once the origin is back ([`Transfers::origin_back`]).
     OriginGone,
+    /// All of a newer version is there, to put in the place of the older one ([`Order::Replace`]).
+    Ready,
     Needs(Need),
     Failed(TransferFailure),
 }
@@ -122,6 +129,8 @@ pub enum Event {
 pub enum Order {
     /// Starts a transfer, or goes on with it.
     Start(TransferId),
+    /// Puts the version that a transfer brought in the place of the older one.
+    Replace(TransferId),
     /// Interrupts it; its partial files stay.
     Interrupt(TransferId),
     /// Writes down what carries it and what holds it back.
@@ -206,9 +215,18 @@ impl Transfers {
 
     /// Removes those that go to `place`, which is no more.
     pub fn remove_to(&mut self, place: Place) -> Vec<Order> {
+        self.remove_all(|entry| entry.transfer.place == place)
+    }
+
+    /// Removes the one that brings a newer version of `game`, which the console no longer has.
+    pub fn remove_beside(&mut self, game: &GameId) -> Vec<Order> {
+        self.remove_all(|entry| entry.beside && entry.program.as_ref() == Some(game))
+    }
+
+    fn remove_all(&mut self, is_gone: impl FnMut(&Entry) -> bool) -> Vec<Order> {
         let (gone, kept) = std::mem::take(&mut self.entries)
             .into_iter()
-            .partition::<Vec<_>, _>(|entry| entry.transfer.place == place);
+            .partition::<Vec<_>, _>(is_gone);
         self.entries = kept;
         let removed = gone.iter().map(|entry| Order::Remove(entry.transfer.id));
         self.then_turns(removed.collect())
@@ -323,8 +341,11 @@ impl Transfers {
         if event != Event::Done && !entry.phase.has_turn() {
             return Vec::new();
         }
-        if matches!(event, Event::Stopped(_)) && !entry.transfer.resumable {
-            entry.transfer.progress = entry.transfer.progress.from_the_start();
+        if let Event::Stopped(stopped) = event {
+            entry.is_ready = stopped == Stopped::Ready;
+            if !entry.transfer.resumable {
+                entry.transfer.progress = entry.transfer.progress.from_the_start();
+            }
         }
         let orders = match event {
             // Its run may have looked for what it needs just before it came.
@@ -348,6 +369,10 @@ impl Transfers {
             Event::Step(Step::Installing) => {
                 entry.phase = Phase::Installing;
                 return Vec::new();
+            }
+            Event::Stopped(Stopped::Ready) => {
+                entry.phase = Phase::Waiting;
+                Vec::new()
             }
             Event::Stopped(Stopped::Carrier(carrier)) => {
                 // It waits for its turn on the other carrier as any other.
@@ -414,9 +439,21 @@ impl Transfers {
     }
 
     /// One transfer from a drive and one over the network run side by side, each
-    /// the first asked of those that can.
+    /// the first asked of those that can. What is all there needs neither.
     fn give_turns(&mut self) -> Vec<Order> {
+        let open = self.open.as_deref();
+        let may_be_open = |entry: &Entry| {
+            let program = entry.program.as_ref();
+            program.is_some_and(|program| open.is_none_or(|open| open.contains(program)))
+        };
         let mut orders = Vec::new();
+        for entry in &mut self.entries {
+            if entry.is_ready && entry.phase == Phase::Waiting && !may_be_open(entry) {
+                entry.phase = Phase::Installing;
+                entry.origin_came = false;
+                orders.push(Order::Replace(entry.transfer.id));
+            }
+        }
         for carrier in [Carrier::Drive, Carrier::Network] {
             let of_carrier = |entry: &Entry| entry.transfer.carrier == carrier;
             let taken = match carrier {
@@ -427,16 +464,12 @@ impl Transfers {
             if taken {
                 continue;
             }
-            let open = self.open.as_deref();
-            let may_be_open = |entry: &Entry| {
-                let program = entry.program.as_ref();
-                program.is_some_and(|program| open.is_none_or(|open| open.contains(program)))
-            };
             let next = self.entries.iter_mut().find(|entry| {
                 of_carrier(entry)
                     && entry.phase == Phase::Waiting
                     && entry.transfer.hold.is_none()
-                    && !may_be_open(entry)
+                    && !entry.is_ready
+                    && !(entry.replaces_files() && may_be_open(entry))
             });
             if let Some(entry) = next {
                 entry.phase = Phase::Copying;
@@ -449,6 +482,11 @@ impl Transfers {
 }
 
 impl Entry {
+    /// Whether its turn changes the files of the program that the console has.
+    pub fn replaces_files(&self) -> bool {
+        !self.beside || self.is_ready
+    }
+
     /// What the transfer waited for is there: `need`, or its origin.
     fn comes_back(&mut self, need: Need) -> Option<Order> {
         self.origin_came = self.phase.has_turn();
@@ -473,11 +511,14 @@ impl Entry {
 
 fn waiting(transfer: Transfer) -> Entry {
     let recipe = Subject::of(&transfer).map(|subject| GameId::of_recipe(&subject.id));
-    let program = recipe.or_else(|| Some(InStore::of(&transfer)?.id()));
+    let in_store = InStore::of(&transfer).map(|game| game.id());
+    let beside = in_store.is_some();
     Entry {
         transfer,
         phase: Phase::Waiting,
-        program,
+        program: recipe.or(in_store),
+        beside,
+        is_ready: false,
         origin_came: false,
         unanswered: 0,
         retry_at_ms: None,
@@ -643,6 +684,38 @@ pub(super) mod tests {
         let needs = Event::Stopped(Stopped::Needs(Need::SignIn));
         assert_eq!(transfers.event(id, needs, 0), [Order::Record(id)]);
         assert_eq!(transfers.resume(id), [Order::Record(id), Order::Start(id)]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_newer_version_from_a_store_comes_beside_a_game_that_is_open() -> TestResult {
+        let mut kept = asked(&[Carrier::Network; 2])?;
+        let (id, next) = (kept[0].id, kept[1].id);
+        kept[0].subject = r#"{"store": "a", "game": "b", "language": "en"}"#.to_owned();
+        let mut transfers = Transfers::default();
+        transfers.keep(kept);
+        let game = GameId::of_store("a", "b");
+        transfers.set_open(Some(vec![game]));
+        assert_eq!(transfers.entries()[0].phase, Phase::Copying);
+        assert!(!transfers.entries()[0].replaces_files());
+
+        let ready = Event::Stopped(Stopped::Ready);
+        assert_eq!(transfers.event(id, ready, 0), [Order::Start(next)]);
+        transfers.set_network_taken(true);
+        assert_eq!(transfers.set_open(Some(Vec::new())), [Order::Replace(id)]);
+        assert_eq!(transfers.entries()[0].phase, Phase::Installing);
+        assert!(transfers.entries()[0].replaces_files());
+
+        let failed = Event::Stopped(Stopped::Failed(TransferFailure::CannotPrepare));
+        assert_eq!(transfers.event(id, failed, 0), [Order::Record(id)]);
+        transfers.set_network_taken(false);
+        transfers.remove(next);
+        assert_eq!(
+            transfers.resume(id),
+            [Order::Record(id), Order::Start(id)],
+            "its run tells again whether all of it is there"
+        );
+        assert_eq!(transfers.remove_beside(&game), [Order::Remove(id)]);
         Ok(())
     }
 

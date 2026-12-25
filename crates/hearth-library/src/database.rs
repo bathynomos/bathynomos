@@ -23,8 +23,8 @@ const SCHEMA: i64 = 6;
 ///
 /// `setups` lists the games whose files an installer wrote, `programs` those that a recipe
 /// installed, with what each is, where its recipe came from and which revision it was,
-/// `store_games` those of a store, with the id of its recipe and its name for the game, and
-/// `slow_games` those that the console did not keep up with the last times they were played.
+/// `store_games` those of a store, with the id of its recipe, its name for the game and
+/// the version of it, and `slow_games` those that the console did not keep up with the last times they were played.
 ///
 /// `installed` is about the console's own storage. A game on a drive is in `drive_games`
 /// instead, and a version that knows no drive sees one that was removed.
@@ -69,7 +69,8 @@ CREATE TABLE IF NOT EXISTS programs (
 CREATE TABLE IF NOT EXISTS store_games (
     game TEXT PRIMARY KEY REFERENCES games (id),
     store TEXT NOT NULL,
-    name TEXT NOT NULL
+    name TEXT NOT NULL,
+    version TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS slow_games (
     game TEXT PRIMARY KEY REFERENCES games (id)
@@ -156,7 +157,7 @@ const TABLES: &[Table] = &[
     },
     Table {
         name: "store_games",
-        columns: "game, store, name",
+        columns: "game, store, name, version",
     },
     Table {
         name: "slow_games",

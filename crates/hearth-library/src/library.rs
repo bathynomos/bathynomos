@@ -59,7 +59,7 @@ use crate::places::{GamesDriveId, Mounted, Place, Root};
 use crate::preparation::Preparer;
 use crate::profiles::{MAX_PROFILE_NAME, MAX_PROFILES};
 use crate::programs::{self, FoundRecipe, RecipeOrigin};
-use crate::stores::{InStore, Store, StoreRunner};
+use crate::stores::{FromStore, InStore, Store, StoreRunner};
 use crate::tree::{self, Unreadable};
 use crate::unpack::Unpacker;
 
@@ -73,7 +73,7 @@ const GAME_COLUMNS: &str = "id, system, title, extension, entry, cover, size, ad
     EXISTS (SELECT 1 FROM setups WHERE game = id) AS is_setup,
     EXISTS (SELECT 1 FROM slow_games WHERE game = id) AS is_slow,
     installed, (SELECT drive FROM drive_games WHERE game = id) AS drive, kind, origin, revision,
-    store, name";
+    store, name, version";
 
 /// The games, with what each is if a recipe or a store installed it.
 const GAMES: &str = "games LEFT JOIN programs ON programs.game = id
@@ -118,8 +118,8 @@ pub struct Game {
     pub installed: bool,
     /// For a native program, what its recipe is.
     pub program: Option<InstalledProgram>,
-    /// For one that a store installed, which one that is.
-    pub store: Option<InStore>,
+    /// For one that a store installed.
+    pub store: Option<FromStore>,
     /// The cover image (PNG or JPEG), when the game came with one.
     pub cover: Option<PathBuf>,
     /// Size of the game's files, in bytes.
@@ -191,7 +191,7 @@ pub(crate) struct Installed<'a> {
     /// For what a recipe installed.
     pub program: Option<InstalledProgram>,
     /// For what a store installed.
-    pub store: Option<InStore>,
+    pub store: Option<FromStore>,
 }
 
 /// What the library keeps of a recipe that it installed.
@@ -995,7 +995,10 @@ impl Library {
                 .map(|kind| program_of_row(&kind, row))
                 .transpose()?,
             store: match (row.get("store")?, row.get("name")?) {
-                (Some(store), Some(game)) => Some(InStore { store, game }),
+                (Some(store), Some(game)) => Some(FromStore {
+                    game: InStore { store, game },
+                    version: row.get("version")?,
+                }),
                 _ => None,
             },
             cover: cover.and_then(|art| match place {
@@ -1118,10 +1121,10 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
         )?;
     }
     db.execute("DELETE FROM store_games WHERE game = ?1", [&id])?;
-    if let Some(InStore { store, game }) = &game.store {
+    if let Some(FromStore { game, version }) = &game.store {
         db.execute(
-            "INSERT INTO store_games (game, store, name) VALUES (?1, ?2, ?3)",
-            params![id, store, game],
+            "INSERT INTO store_games (game, store, name, version) VALUES (?1, ?2, ?3, ?4)",
+            params![id, game.store, game.game, version],
         )?;
     }
     db.execute("DELETE FROM disc_files WHERE game = ?1", [&id])?;

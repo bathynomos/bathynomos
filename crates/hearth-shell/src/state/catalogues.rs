@@ -11,6 +11,7 @@ use hearth_library::{Answer, Catalogue, CatalogueAddress, RecipeOrigin, Transfer
 use hearth_recipe::Listed as Program;
 
 use super::add::vertical;
+use super::app_updates::UpdateSource;
 
 use super::{
     Accepts, Act, Confirm, Dialog, Effect, MenuOver, NoticeKind, ScanId, Screen, Shell, Subject,
@@ -561,12 +562,13 @@ impl Shell {
             Report::All(all) => self.catalogues_are(all),
             Report::Answered(address, answer) => self.catalogue_answered(address, answer),
             Report::Renewed(address) => {
-                (self.app_updates).answered(&RecipeOrigin::Catalogue(address));
+                (self.app_updates).answered(&UpdateSource::List(RecipeOrigin::Catalogue(address)));
             }
             Report::NotRenewed(address, why) => {
                 if why != NoCatalogue::Unanswered {
                     let origin = RecipeOrigin::Catalogue(address.clone());
-                    self.app_updates.answered(&origin);
+                    self.app_updates
+                        .answered(&UpdateSource::List(origin.clone()));
                 }
                 let mut all = self.catalogues.all.iter();
                 // What another answered before stays.

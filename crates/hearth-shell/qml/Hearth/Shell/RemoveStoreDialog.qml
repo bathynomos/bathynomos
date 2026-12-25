@@ -2,7 +2,7 @@ import QtQuick
 import Hearth.Design
 import Hearth.Shell
 
-// Removing a store, over its page.
+// Removing a store, over its options.
 QuestionDialog {
     id: root
 
@@ -18,7 +18,7 @@ QuestionDialog {
         maximumLineCount: 3
         elide: Text.ElideRight
         //: %1 is the name of a store, such as "GOG".
-        text: qsTr("Remove %1?").arg(root.shell.store.name)
+        text: qsTr("Remove %1?").arg(root.shell.storeOptionsName)
     }
 
     UiText {

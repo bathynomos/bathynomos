@@ -1214,6 +1214,7 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
         let directories = StoreDirectories {
             state: "/s",
             request: "/r",
+            updated: None,
         };
         let engine = Engine::parse("e", EXAMPLE)?;
         assert!(!engine.runs_stores());

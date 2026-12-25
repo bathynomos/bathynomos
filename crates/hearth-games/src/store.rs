@@ -32,6 +32,10 @@ pub struct StoreRequest<'a> {
     pub state_dir: &'a Path,
     /// The directory of the request, which it writes in.
     pub request_dir: &'a Path,
+    /// The files of the game that the request updates. The program finds them in `game`, in the
+    /// directory of the request, which holds only what it changes there, as the upper layer of
+    /// an overlay. They stay as they are.
+    pub updated: Option<&'a Path>,
     /// What the program reads.
     pub text: &'a [u8],
 }
@@ -62,12 +66,14 @@ impl Games {
             content_dir,
             state_dir,
             request_dir,
+            updated,
             text,
         } = request;
         let content_dir = absolute_utf8(content_dir)?;
         let directories = StoreDirectories {
             state: absolute_utf8(state_dir)?,
             request: absolute_utf8(request_dir)?,
+            updated: updated.map(absolute_utf8).transpose()?,
         };
         let (program, command) = engine
             .answer_command(absolute_utf8(content)?, content_dir, directories)

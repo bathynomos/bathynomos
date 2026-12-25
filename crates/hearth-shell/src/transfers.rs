@@ -26,6 +26,8 @@ const RECORD_INTERVAL: Duration = Duration::from_secs(10);
 pub enum Command {
     /// Starts a transfer, or goes on with it.
     Start(TransferId, TransferRun),
+    /// Puts the version that it brought in the place of the older one.
+    Replace(TransferId, TransferRun),
     /// Interrupts it; its partial files stay.
     Interrupt(TransferId),
     /// Writes down what carries it and what holds it back.
@@ -53,6 +55,17 @@ pub trait Origin: Send + Sync + 'static {
         interrupt: &Interrupt,
         tell: &dyn Fn(TransferStep),
     ) -> Result<Game, TransferStopped>;
+
+    /// Puts what `transfer` brought in the place of the older version of its game, after
+    /// [`TransferStopped::Ready`].
+    fn replace(&self, transfer: &Transfer) -> Result<Game, TransferStopped>;
+}
+
+/// What a run does.
+#[derive(Clone, Copy)]
+enum Work {
+    Bring,
+    Replace,
 }
 
 struct Run {
@@ -111,7 +124,8 @@ where
 
     async fn execute(&mut self, command: Command) {
         match command {
-            Command::Start(id, run) => self.start(id, run),
+            Command::Start(id, run) => self.start(id, run, Work::Bring),
+            Command::Replace(id, run) => self.start(id, run, Work::Replace),
             Command::Interrupt(id) => {
                 if let Some(run) = self.runs.get(&id) {
                     run.interrupt.stop();
@@ -129,7 +143,7 @@ where
         }
     }
 
-    fn start(&mut self, id: TransferId, run: TransferRun) {
+    fn start(&mut self, id: TransferId, run: TransferRun, work: Work) {
         let interrupt = Arc::new(Interrupt::new());
         let before = self.runs.remove(&id);
         let spawned = thread::Builder::new().name("transfer".into()).spawn({
@@ -146,9 +160,19 @@ where
                 if let Err(error) = io_priority::set_idle() {
                     warn!(%error, "a transfer runs at the normal I/O priority");
                 }
-                let event = match bring(&library, &*origin, id, &interrupt, &stay_awake, &|step| {
-                    report(Input::Transfer(id, run, TransferEvent::Step(step)));
-                }) {
+                let tell = |step| report(Input::Transfer(id, run, TransferEvent::Step(step)));
+                let done = listed(&library, id).and_then(|transfer| match work {
+                    Work::Bring => bring(
+                        &library,
+                        &*origin,
+                        &transfer,
+                        &interrupt,
+                        &stay_awake,
+                        &tell,
+                    ),
+                    Work::Replace => origin.replace(&transfer),
+                });
+                let event = match done {
                     Ok(game) => {
                         report(Input::Import(Report::Imported(game)));
                         TransferEvent::Done
@@ -200,23 +224,29 @@ fn kept(library: &Library) -> hearth_library::Result<Vec<Transfer>> {
     Ok(kept)
 }
 
+/// The transfer `id`, as the library has it now.
+fn listed(library: &Library, id: TransferId) -> Result<Transfer, TransferStopped> {
+    let transfer = library
+        .transfer(id)
+        .inspect_err(|error| error!(%error, "cannot read a transfer"))
+        .ok()
+        .flatten();
+    transfer.ok_or_else(|| {
+        error!("a transfer that the library cannot give does not start");
+        TransferStopped::Failed(TransferFailure::CannotPrepare)
+    })
+}
+
 /// Has `origin` bring a transfer, tells how far it is and writes it down.
 fn bring<H>(
     library: &Library,
     origin: &impl Origin,
-    id: TransferId,
+    transfer: &Transfer,
     interrupt: &Interrupt,
     stay_awake: &impl Fn() -> H,
     tell: &dyn Fn(TransferStep),
 ) -> Result<Game, TransferStopped> {
-    let cannot_prepare = TransferStopped::Failed(TransferFailure::CannotPrepare);
-    let transfer = library
-        .transfer(id)
-        .map_err(|error| error!(%error, "cannot read a transfer"))
-        .and_then(|transfer| {
-            transfer.ok_or_else(|| error!("a transfer that is not in the library cannot start"))
-        })
-        .map_err(|()| cannot_prepare)?;
+    let id = transfer.id;
     let record = |progress| {
         if let Err(error) = library.record_progress(id, progress) {
             error!(%error, "cannot record how far a transfer is");
@@ -227,7 +257,7 @@ fn bring<H>(
     let recorded = RefCell::new(Throttle::new(RECORD_INTERVAL));
     let unrecorded = Cell::new(None::<TransferProgress>);
     let last = Cell::new(transfer.progress);
-    let brought = origin.bring(&transfer, interrupt, &|step| {
+    let brought = origin.bring(transfer, interrupt, &|step| {
         match step {
             TransferStep::Progress(progress) => {
                 unrecorded.set(Some(progress));
@@ -308,6 +338,10 @@ mod tests {
                 }
             }
         }
+
+        fn replace(&self, _: &Transfer) -> Result<Game, TransferStopped> {
+            Err(TransferStopped::Failed(TransferFailure::DamagedFile))
+        }
     }
 
     #[test]
@@ -369,6 +403,11 @@ mod tests {
         let needs = TransferStopped::Needs(Need::Drive);
         end.send(needs)?;
         assert_eq!(next(second)?, told(second, TransferEvent::Stopped(needs)));
+
+        let third = second.next();
+        execute(Command::Replace(id, third));
+        let damaged = TransferStopped::Failed(TransferFailure::DamagedFile);
+        assert_eq!(next(third)?, told(third, TransferEvent::Stopped(damaged)));
 
         let hold = Some(Hold::Needs(Need::Drive));
         execute(Command::Record {

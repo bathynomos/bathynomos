@@ -13,6 +13,7 @@ use hearth_library::{
 };
 use hearth_recipe::Recipe;
 
+use super::app_updates::UpdateSource;
 use super::recipe::{RecipePage, RecipeRow};
 use super::transfers::Rate;
 use super::{
@@ -1230,7 +1231,9 @@ impl Shell {
             }
             Report::FreeSpace(free) => self.drives.set_free(free),
             Report::HearthApps(found) => self.hearth_apps_read(found),
-            Report::HearthAppsAnswered => self.app_updates.answered(&RecipeOrigin::HearthApps),
+            Report::HearthAppsAnswered => {
+                (self.app_updates).answered(&UpdateSource::List(RecipeOrigin::HearthApps))
+            }
             Report::Rechecked(found) => self.rechecked(found),
             Report::Copying { index } => {
                 if let Some(copying) = &mut self.import.copying {

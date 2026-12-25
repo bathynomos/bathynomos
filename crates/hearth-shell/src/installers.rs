@@ -178,6 +178,7 @@ impl StoreRunner for Stores {
             content_dir: question.content_dir,
             state_dir: question.state_dir,
             request_dir: question.request_dir,
+            updated: question.updated,
             text: question.text,
         };
         let paces = stream::unfold((), |()| async {

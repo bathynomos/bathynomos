@@ -207,8 +207,8 @@ impl Library {
         let games = self.games()?;
         let here = games.iter().filter_map(|game| game.store.as_ref());
         let here: Vec<_> = here
-            .filter(|of| of.store == store)
-            .map(|of| of.game.as_str())
+            .filter(|of| of.game.store == store)
+            .map(|of| of.game.game.as_str())
             .collect();
         let kept = self.kept_of(store);
         let store = self.store(store)?.ok_or(StoreError::Missing)?;

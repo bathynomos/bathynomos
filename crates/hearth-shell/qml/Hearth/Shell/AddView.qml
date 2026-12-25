@@ -16,16 +16,27 @@ Item {
     // Whether the screen has the focus, and its edges answer.
     property bool active: false
 
-    readonly property var hints: [
-        {
-            button: HintBar.Back,
-            label: qsTr("Back")
-        },
-        {
-            button: HintBar.Accept,
-            label: qsTr("Choose")
-        }
-    ]
+    readonly property bool onStore: !shell.transfersOpen && shell.addRows[shell.addFocus] === Shell.StoreRow
+    readonly property var hints: {
+        const hints = [
+            {
+                button: HintBar.Back,
+                label: qsTr("Back")
+            },
+            {
+                button: HintBar.Accept,
+                label: qsTr("Choose")
+            }
+        ];
+        if (!onStore)
+            return hints;
+        return [
+            {
+                button: HintBar.Menu,
+                label: qsTr("Options")
+            },
+            ...hints];
+    }
 
     function title(): string {
         if (shell.transfersOpen)
@@ -79,8 +90,12 @@ Item {
         if (row === Shell.StoreRow) {
             const {
                 signedIn,
-                player
+                player,
+                updates
             } = shell.addStores[store];
+            if (updates > 0)
+                //: On the row of a store: how many of its games on the console have a newer version.
+                return qsTr("%Ln updates", "", updates);
             return signedIn ? player : qsTr("Not signed in");
         }
         if (row === Shell.TransfersRow)

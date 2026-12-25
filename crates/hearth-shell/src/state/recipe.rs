@@ -508,7 +508,9 @@ impl Shell {
     /// meanwhile.
     pub(super) fn is_being_installed(&self, program: &GameId) -> bool {
         let mut entries = self.transfers.entries().iter();
-        entries.any(|entry| entry.program == Some(*program) && entry.phase.has_turn())
+        entries.any(|entry| {
+            entry.program == Some(*program) && entry.phase.has_turn() && entry.replaces_files()
+        })
     }
 
     /// Whether a transfer that nothing holds back installs `program`, now or later.

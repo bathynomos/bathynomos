@@ -8,19 +8,23 @@
 //! ```text
 //! games/<game id>/content/    the files of the game
 //! games/<game id>/store.json  the store, its name for the game, and what it said of it
+//! games/<game id>/record      what the store noted of the files
 //! ```
 //!
 //! It is brought in the directory of its transfer:
 //!
 //! ```text
 //! transfers/<id>/game, record, …  what the store writes
-//! transfers/<id>/whole/           the directory of the game, once it is all there
+//! transfers/<id>/whole/           the directory of the game, whose `content/` comes last
 //! ```
+//!
+//! A newer version is brought beside the older one, which can be played meanwhile and stays as
+//! it is: what the store does not change is linked. The two then change places in one step.
 
 use std::cell::Cell;
 use std::fs::{self, File};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -31,7 +35,7 @@ use tracing::{error, info, warn};
 
 use super::account::clear_covers;
 use super::answers::StoreInstall;
-use super::{Store, StoreDestination, StoreError, StoreProgress, turn};
+use super::{RECORD, Store, StoreDestination, StoreError, StoreProgress, remove_if_there, turn};
 use crate::cover::ArtFormat;
 use crate::downloads::transfer_dir;
 use crate::import::{CopyFailure, Staging};
@@ -72,6 +76,14 @@ impl InStore {
     }
 }
 
+/// What a store installed of a game.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct FromStore {
+    pub game: InStore,
+    /// The store's name for that version.
+    pub version: String,
+}
+
 /// What the transfer of a game asks for. It is installed in the language of the console at that
 /// time, however long it takes and whatever its next versions are.
 #[derive(Serialize, Deserialize)]
@@ -79,6 +91,9 @@ struct Asked {
     #[serde(flatten)]
     game: InStore,
     language: String,
+    /// Whether it brings a newer version of a game that the console has.
+    #[serde(default)]
+    updates: bool,
 }
 
 impl Asked {
@@ -144,28 +159,63 @@ fn program_of(install: &StoreInstall, title: &str, directory: &Path) -> io::Resu
     }
 }
 
-/// The record of a game of a store that starts with `program`.
-fn installed<'a>(
-    of: &InStore,
-    title: &'a str,
-    program: &'a str,
+/// Where a transfer makes the directory of its game. It is whole once it has its
+/// [`CONTENT_DIR`].
+fn whole_dir(transfer: &Transfer, root: &Root) -> PathBuf {
+    transfer_dir(root, transfer.id).join(WHOLE_DIR)
+}
+
+/// The directory of a game that a store installed.
+struct StoreGameDir {
+    record: Record,
+    version: String,
+    program: String,
     cover: Option<ArtFormat>,
     size: u64,
-    added: SystemTime,
-) -> Installed<'a> {
-    Installed {
-        id: of.id(),
-        system: SystemId::Pc,
-        title,
-        extension: windows::PROGRAM_EXTENSION,
-        entry: Some(program),
-        is_setup: false,
-        cover,
-        size,
-        added,
-        disc_files: &[],
-        program: None,
-        store: Some(of.clone()),
+}
+
+impl StoreGameDir {
+    /// `None` when `directory` does not hold the game `id`, or nothing starts it.
+    fn read(id: &GameId, directory: &Path) -> Result<Option<Self>> {
+        let Some((record, install)) = Record::read(id, directory) else {
+            return Ok(None);
+        };
+        let content = directory.join(CONTENT_DIR);
+        let Some(program) = program_of(&install, &record.title, &content)? else {
+            return Ok(None);
+        };
+        let cover = [ArtFormat::Png, ArtFormat::Jpeg]
+            .into_iter()
+            .find(|art| directory.join(art.file_name()).is_file());
+        let size = tree::measure(&content, Unreadable::Fail)?.bytes;
+        Ok(Some(Self {
+            record,
+            version: install.version,
+            program,
+            cover,
+            size,
+        }))
+    }
+
+    /// The record of the game in the library.
+    fn installed(&self, added: SystemTime) -> Installed<'_> {
+        Installed {
+            id: self.record.asked.game.id(),
+            system: SystemId::Pc,
+            title: &self.record.title,
+            extension: windows::PROGRAM_EXTENSION,
+            entry: Some(&self.program),
+            is_setup: false,
+            cover: self.cover,
+            size: self.size,
+            added,
+            disc_files: &[],
+            program: None,
+            store: Some(FromStore {
+                game: self.record.asked.game.clone(),
+                version: self.version.clone(),
+            }),
+        }
     }
 }
 
@@ -277,16 +327,41 @@ impl Library {
         language: &str,
         place: Place,
     ) -> Result<Option<Transfer>> {
-        let store = self.game(&GameId::of_recipe(&game.store))?;
         let asked = Asked {
             game: game.clone(),
             language: language.to_owned(),
+            updates: false,
         };
+        self.add_store_transfer(&asked, title, cover, place)
+    }
+
+    /// Asks for the transfer that brings the version that its store has now of the game `id`.
+    /// `None` when nothing fits where the game is.
+    pub fn ask_store_to_update(&self, id: &GameId) -> Result<Option<Transfer>> {
+        let game = self.game(id)?.ok_or(Error::DriveAway)?;
+        let root = self.root_of(game.place).ok_or(Error::DriveAway)?;
+        let (record, _) = Record::read(id, &root.game_dir(id)).ok_or(Error::DriveAway)?;
+        let asked = Asked {
+            updates: true,
+            ..record.asked
+        };
+        let cover = game.cover.as_deref().map(fs::read).transpose()?;
+        self.add_store_transfer(&asked, &game.title, cover, game.place)
+    }
+
+    fn add_store_transfer(
+        &self,
+        asked: &Asked,
+        title: &str,
+        cover: Option<Vec<u8>>,
+        place: Place,
+    ) -> Result<Option<Transfer>> {
+        let store = self.game(&GameId::of_recipe(&asked.game.store))?;
         let request = TransferRequest {
             title: title.to_owned(),
             cover,
             origin: store.map(|store| store.title).unwrap_or_default(),
-            subject: serde_json::to_string(&asked).map_err(io::Error::from)?,
+            subject: serde_json::to_string(asked).map_err(io::Error::from)?,
             carrier: Carrier::Network,
             resumable: true,
             place,
@@ -297,54 +372,98 @@ impl Library {
     }
 
     /// Brings the game that `transfer` asks its store for into the library, from where an
-    /// earlier run stopped. Blocks for as long as it takes: call it off the UI thread.
+    /// earlier run stopped. `None` once all of a newer version is there:
+    /// [`Self::replace_from_store`] puts it in the place of the older one, which nothing may
+    /// run then. Blocks for as long as it takes: call it off the UI thread.
     pub fn install_from_store(
         &self,
         transfer: &Transfer,
         interrupt: &Interrupt,
         mut progress: impl FnMut(StoreTransferProgress),
-    ) -> Result<Game, NotInstalled> {
-        self.bring_from_store(transfer, interrupt, &mut progress)
-            .map_err(|failure| failure.or_removal(transfer.place, interrupt))
+    ) -> Result<Option<Game>, NotInstalled> {
+        let mut bring = || {
+            let asked = Asked::of(transfer).ok_or(NotInstalled::Failed(Reason::NotInstalled))?;
+            let known = self.game(&asked.game.id())?;
+            let known = known.filter(|game| game.files.is_some());
+            // An earlier run may have been cut before it could tell.
+            if !asked.updates && known.is_some() {
+                return Ok(known);
+            }
+            let (updates, root) = (asked.updates, self.root_of_transfer(transfer)?);
+            if !whole_dir(transfer, &root).join(CONTENT_DIR).exists() {
+                self.bring_from_store(transfer, asked, known, &root, interrupt, &mut progress)?;
+            }
+            if updates {
+                return Ok(None);
+            }
+            self.take_from_store(transfer, &root).map(Some)
+        };
+        bring().map_err(|failure: NotInstalled| failure.or_removal(transfer.place, interrupt))
     }
 
+    /// Puts the version that [`Self::install_from_store`] brought in the place of the older
+    /// one. The game must not run.
+    pub fn replace_from_store(&self, transfer: &Transfer) -> Result<Game, NotInstalled> {
+        let replaced = self
+            .root_of_transfer(transfer)
+            .and_then(|root| self.take_from_store(transfer, &root));
+        replaced.map_err(|failure| failure.or_removal(transfer.place, &Interrupt::new()))
+    }
+
+    fn root_of_transfer(&self, transfer: &Transfer) -> Result<Root, NotInstalled> {
+        Ok(self.root_of(transfer.place).ok_or(Error::DriveAway)?)
+    }
+
+    /// Has the store write the game in the directory of the transfer, and makes of it a whole
+    /// directory for the library.
     fn bring_from_store(
         &self,
         transfer: &Transfer,
+        asked: Asked,
+        known: Option<Game>,
+        root: &Root,
         interrupt: &Interrupt,
         progress: &mut dyn FnMut(StoreTransferProgress),
-    ) -> Result<Game, NotInstalled> {
-        let asked = Asked::of(transfer).ok_or(NotInstalled::Failed(Reason::NotInstalled))?;
-        let of = &asked.game;
-        // An earlier run may have been cut before it could tell.
-        if let Some(game) = self.game(&of.id())?.filter(|game| game.files.is_some()) {
-            return Ok(game);
-        }
-        let root = self.root_of(transfer.place).ok_or(Error::DriveAway)?;
-        let store = self.store(&of.store)?.ok_or(StoreError::Missing)?;
-        let directory = transfer_dir(&root, transfer.id);
+    ) -> Result<(), NotInstalled> {
+        let id = asked.game.id();
+        let store = self.store(&asked.game.store)?.ok_or(StoreError::Missing)?;
+        let directory = transfer_dir(root, transfer.id);
         fs::create_dir_all(&directory)?;
-        let game_dir = Store::game_dir(&directory);
-        let put_apart = directory.join(WHOLE_DIR).join(CONTENT_DIR);
-        if put_apart.exists() && !game_dir.exists() {
-            fs::rename(put_apart, &game_dir)?;
+        let record = directory.join(RECORD);
+        let older = match (asked.updates, known) {
+            (false, _) => None,
+            (true, Some(game)) if game.place == root.place => Some(root.game_dir(&id)),
+            (true, _) => {
+                warn!(game = %id, "the game to update is no longer there");
+                return Err(NotInstalled::Failed(Reason::NotInstalled));
+            }
+        };
+        // Without it the store reads all of the older version.
+        if let Some(noted) = older.as_ref().map(|older| older.join(RECORD))
+            && !record.exists()
+            && noted.exists()
+        {
+            let copied = record.with_extension("new");
+            fs::copy(noted, &copied)?;
+            fs::rename(copied, &record)?;
         }
-
         let has_room = |bytes: u64| {
             let of_others = self.promised_beside(transfer.id, root.place);
             of_others.is_ok_and(|others| {
                 let room = bytes.saturating_add(others);
-                self.make_room_beside_import(&root, room).is_ok()
+                self.make_room_beside_import(root, room).is_ok()
             })
         };
+        let content = older.map(|older| older.join(CONTENT_DIR));
         let destination = StoreDestination {
             directory: &directory,
+            updated: content.as_deref(),
             place: root.place,
             has_room: &has_room,
         };
         let size = Cell::new(transfer.size);
-        let install = store.install(
-            &of.game,
+        let (install, game_dir) = store.install(
+            &asked.game.game,
             destination,
             false,
             &asked.language,
@@ -355,67 +474,70 @@ impl Library {
             },
             &|| pace(interrupt),
         )?;
-        self.take_from_store(transfer, asked, install, &root, &directory, interrupt)
-    }
-
-    /// Puts in the library what the store wrote in `directory`.
-    fn take_from_store(
-        &self,
-        transfer: &Transfer,
-        asked: Asked,
-        install: StoreInstall,
-        root: &Root,
-        directory: &Path,
-        interrupt: &Interrupt,
-    ) -> Result<Game, NotInstalled> {
-        let of = asked.game.clone();
-        let id = of.id();
-        let title = &transfer.title;
-        let game_dir = Store::game_dir(directory);
-        let size = tree::settle(&game_dir)?.bytes;
+        tree::settle(&game_dir)?;
         windows::files_in(&game_dir, interrupt)
             .map_err(|error| NotInstalled::from(CopyFailure::Package(error).at(&game_dir)))?
             .ok_or(NotInstalled::Interrupted(Interruption::Stopped))?;
-        let Some(program) = program_of(&install, title, &game_dir)? else {
+        if program_of(&install, &transfer.title, &game_dir)?.is_none() {
             warn!(game = %id, "a store installed nothing that starts a game");
             return Err(NotInstalled::Failed(Reason::NotInstalled));
-        };
-
-        let whole = directory.join(WHOLE_DIR);
-        match remove_tree(&whole) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error.into()),
-            _ => fs::create_dir(&whole)?,
         }
-        let cover = self.transfer_cover(transfer.id)?;
-        let cover = cover.and_then(|image| Some((ArtFormat::of(&image)?, image)));
-        if let Some((art, image)) = &cover {
+
+        let whole = whole_dir(transfer, root);
+        remove_if_there(&whole)?;
+        fs::create_dir(&whole)?;
+        if let Some(image) = self.transfer_cover(transfer.id)?
+            && let Some(art) = ArtFormat::of(&image)
+        {
             fs::write(whole.join(art.file_name()), image)?;
         }
-        let cover = cover.map(|(art, _)| art);
-        let record = Record {
+        let said = Record {
             asked,
-            title: title.clone(),
+            title: transfer.title.clone(),
             answer: install.answer,
         };
-        fs::write(
-            whole.join(RECORD_FILE),
-            serde_json::to_vec(&record).map_err(io::Error::from)?,
-        )?;
+        let said = serde_json::to_vec(&said).map_err(io::Error::from)?;
+        fs::write(whole.join(RECORD_FILE), said)?;
+        if record.exists() {
+            fs::copy(&record, whole.join(RECORD))?;
+        }
         // This is long, and a power cut then costs nothing.
         rustix::fs::syncfs(File::open(&game_dir)?).map_err(io::Error::from)?;
         if interrupt.is_stopped() {
             return Err(NotInstalled::Interrupted(Interruption::Stopped));
         }
+        Ok(fs::rename(&game_dir, whole.join(CONTENT_DIR))?)
+    }
+
+    /// Puts in the library the game that is whole in the directory of the transfer.
+    fn take_from_store(&self, transfer: &Transfer, root: &Root) -> Result<Game, NotInstalled> {
+        let whole = whole_dir(transfer, root);
+        let id = InStore::of(transfer).map(|game| game.id());
+        let read = id.and_then(|id| StoreGameDir::read(&id, &whole).transpose());
+        let brought = read
+            .transpose()?
+            .ok_or(NotInstalled::Failed(Reason::NotInstalled))?;
+        let id = brought.record.asked.game.id();
 
         let _commit = lock(&self.commit_lock);
-        fs::rename(&game_dir, whole.join(CONTENT_DIR))?;
+        let known = self.game(&id)?;
+        let older = known.as_ref().filter(|game| game.files.is_some());
+        if brought.record.asked.updates && older.is_none_or(|game| game.place != root.place) {
+            warn!(game = %id, "the game to update is no longer there");
+            return Err(NotInstalled::Failed(Reason::NotInstalled));
+        }
+        let added = older.map_or_else(SystemTime::now, |game| game.added);
         let staging = Staging::of(whole);
-        if let (Place::Drive(_), Some(art)) = (root.place, cover) {
+        if let (Place::Drive(_), Some(art)) = (root.place, brought.cover) {
             staging.move_cover(art, &self.cover_path(&id, art))?;
         }
-        let known = self.game(&id)?;
-        let game = installed(&of, title, &program, cover, size, SystemTime::now());
-        Ok(self.put_in_place(&game, None, root, staging, known.as_ref())?)
+        Ok(self.put_in_place(
+            &brought.installed(added),
+            None,
+            root,
+            staging,
+            known.as_ref(),
+        )?)
     }
 
     /// What the store of `game` said when it installed it; `None` for another game, and for one
@@ -429,26 +551,11 @@ impl Library {
     /// Records again the game `id` in `directory`, which has no row. False when no store
     /// installed it.
     pub(crate) fn record_store_game(&self, id: GameId, directory: &Path) -> Result<bool> {
-        let Some((record, install)) = Record::read(&id, directory) else {
+        let Some(game) = StoreGameDir::read(&id, directory)? else {
             return Ok(false);
         };
-        let content = directory.join(CONTENT_DIR);
-        let Some(program) = program_of(&install, &record.title, &content)? else {
-            return Ok(false);
-        };
-        let cover = [ArtFormat::Png, ArtFormat::Jpeg]
-            .into_iter()
-            .find(|art| directory.join(art.file_name()).is_file());
-        let size = tree::measure(&content, Unreadable::Fail)?.bytes;
         let added = fs::metadata(directory)?.modified()?;
-        self.record(&installed(
-            &record.asked.game,
-            &record.title,
-            &program,
-            cover,
-            size,
-            added,
-        ))?;
+        self.record(&game.installed(added))?;
         Ok(true)
     }
 }

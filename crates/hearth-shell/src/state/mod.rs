@@ -3457,7 +3457,9 @@ impl Shell {
             return Vec::new();
         };
         self.import_removes(id);
-        vec![Effect::RemoveGame(id)]
+        let mut effects = self.change_transfers(|transfers| transfers.remove_beside(&id));
+        effects.push(Effect::RemoveGame(id));
+        effects
     }
 
     /// The game leaves the lists, and the layers about it close. The focus goes to
@@ -4989,8 +4991,8 @@ impl Shell {
 
     /// ≡ opens the options panel of the focused game, and closes it.
     fn toggle_options(&mut self) {
-        if self.toggle_store_options() {
-            return;
+        if self.add_is_in_front() {
+            return self.toggle_store_options();
         }
         if let Screen::Home {
             options,

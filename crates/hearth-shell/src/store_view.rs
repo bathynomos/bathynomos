@@ -6,7 +6,7 @@ use cxx_qt_lib::{QList, QMap, QMapPair_QString_QVariant, QString, QVariant};
 use hearth_library::Hold;
 
 use crate::bridge::controller::ffi;
-use crate::controller::{map, maps, optional_index};
+use crate::controller::{index, map, maps, optional_index};
 use crate::covers;
 use crate::state::{
     Entry, NotListed, OfferStanding, Phase, Shell, StoreContent, StoreOption, StoreTab,
@@ -28,13 +28,12 @@ pub struct StoreView {
 #[derive(Clone, PartialEq)]
 pub struct PageView {
     name: String,
-    player: String,
     content: ffi::StoreContent,
     /// Whether the store does not list what the account has now.
     is_behind: bool,
-    /// Whether some of the games are on the console.
-    has_tabs: bool,
-    on_console: bool,
+    /// How many tabs show; one without a game on the console.
+    tabs: i32,
+    tab: i32,
 }
 
 /// The games of the tab. A list as long as an account's is compared by what it is made of.
@@ -42,8 +41,8 @@ pub struct PageView {
 pub struct GamesView {
     store: String,
     all: Option<Arc<[Offer]>>,
-    /// Their ids, on the tab of those that are on the console.
-    here: Option<Vec<hearth_games::GameId>>,
+    /// The ids of those that show, on a tab that leaves some out.
+    some: Option<Vec<hearth_games::GameId>>,
 }
 
 /// What the console has of the game at a place.
@@ -55,18 +54,21 @@ pub struct MarkView {
     share: f64,
 }
 
-/// The options of the store, which stay as they were while they close.
+/// The options of a store, over its page or its row on "Add". They stay as they were while they
+/// close.
 #[derive(Clone, PartialEq)]
 pub struct OptionsView {
     pub is_open: bool,
+    pub store: String,
+    /// The one signed in there; empty without one.
+    pub player: String,
     pub entries: Vec<ffi::StoreOption>,
     pub focus: i32,
 }
 
 impl StoreView {
     pub fn of(shell: &Shell) -> Self {
-        let id = shell.store().map(|store| store.id);
-        let on_console = shell.store_tab() == StoreTab::OnConsole;
+        let tab = shell.store_tab();
         let ids = || {
             let games = shell.store_games().into_iter();
             games.map(|offer| offer.id).collect()
@@ -75,59 +77,40 @@ impl StoreView {
             is_shown: shell.store_is_shown(),
             store: PageView {
                 name: (shell.store()).map_or_else(String::new, |store| store.title.clone()),
-                player: id
-                    .and_then(|id| shell.store_player(&id))
-                    .unwrap_or_default()
-                    .to_owned(),
                 content: content(shell.store_content()),
                 is_behind: shell.store_not_listed().is_some(),
-                has_tabs: shell.store_tabs().len() > 1,
-                on_console,
+                tabs: index(shell.store_tabs().len()),
+                tab: optional_index(shell.store_tabs().iter().position(|&shown| shown == tab)),
             },
             games: GamesView {
                 store: shell.store_recipe().unwrap_or_default().to_owned(),
                 all: shell.store_offers(),
-                here: on_console.then(ids),
+                some: (tab != StoreTab::All).then(ids),
             },
             marks: (shell.store_standings().into_iter())
                 .filter_map(|(place, standing)| MarkView::of(shell, place, standing))
                 .collect(),
             focus: optional_index(shell.store_focus()),
-            options: OptionsView {
-                is_open: shell.store_option().is_some(),
-                entries: shell
-                    .store_options()
-                    .iter()
-                    .map(|&shown| option(shown))
-                    .collect(),
-                focus: optional_index(shell.store_option().and_then(|focus| {
-                    let mut options = shell.store_options().iter();
-                    options.position(|option| *option == focus)
-                })),
-            },
+            options: OptionsView::of(shell),
         }
     }
 
     /// What closes keeps what it showed, to leave with it.
     pub fn after(mut self, before: &Self) -> Self {
-        if !self.is_shown {
-            let options = OptionsView {
-                is_open: false,
-                ..before.options.clone()
-            };
-            return Self {
-                is_shown: false,
-                options,
-                ..before.clone()
-            };
-        }
         if !self.options.is_open {
             self.options = OptionsView {
                 is_open: false,
                 ..before.options.clone()
             };
         }
-        self
+        if self.is_shown {
+            return self;
+        }
+        Self {
+            is_shown: false,
+            options: self.options,
+            ..before.clone()
+        }
     }
 
     /// What the console has of the games, by their places.
@@ -145,15 +128,30 @@ impl StoreView {
     }
 }
 
+impl OptionsView {
+    fn of(shell: &Shell) -> Self {
+        let store = shell.store_of_options();
+        let player = store.and_then(|store| shell.store_player(&store.id));
+        let entries = shell.store_options().iter();
+        let focus = shell.store_option();
+        Self {
+            is_open: focus.is_some(),
+            store: store.map_or_else(String::new, |store| store.title.clone()),
+            player: player.unwrap_or_default().to_owned(),
+            entries: entries.clone().map(|&shown| option(shown)).collect(),
+            focus: optional_index(entries.clone().position(|&entry| Some(entry) == focus)),
+        }
+    }
+}
+
 impl PageView {
     pub fn to_qt(&self) -> QMap<QMapPair_QString_QVariant> {
         map([
             ("name", QVariant::from(&QString::from(&self.name))),
-            ("player", QVariant::from(&QString::from(&self.player))),
             ("content", QVariant::from(&self.content.repr)),
             ("behind", QVariant::from(&self.is_behind)),
-            ("tabbed", QVariant::from(&self.has_tabs)),
-            ("onConsole", QVariant::from(&self.on_console)),
+            ("tabs", QVariant::from(&self.tabs)),
+            ("tab", QVariant::from(&self.tab)),
         ])
     }
 }
@@ -162,8 +160,8 @@ impl GamesView {
     pub fn to_qt(&self) -> QList<QVariant> {
         let all = self.all.iter().flat_map(|all| all.iter());
         let shown = all.filter(|offer| {
-            let here = self.here.as_ref();
-            here.is_none_or(|here| here.contains(&offer.id))
+            let some = self.some.as_ref();
+            some.is_none_or(|some| some.contains(&offer.id))
         });
         maps(shown.map(|offer| {
             let cover = offer.game.cover.as_deref();
@@ -187,6 +185,7 @@ impl MarkView {
                 (ffi::StoreStanding::StoreGameOpen, 0.0)
             }
             OfferStanding::Here(_) => (ffi::StoreStanding::StoreGameHere, 0.0),
+            OfferStanding::Older(_) => (ffi::StoreStanding::StoreGameOlder, 0.0),
             OfferStanding::Asked => (ffi::StoreStanding::StoreGameWaiting, 0.0),
             OfferStanding::Coming(id) => coming(shell.transfers().get(id)?),
         };
@@ -242,13 +241,39 @@ fn option(option: StoreOption) -> ffi::StoreOption {
     }
 }
 
-/// The stores on the page "Add", in the order of its rows, with the player who is signed in.
-pub fn rows(shell: &Shell) -> Vec<(String, Option<String>)> {
+/// A store on the page "Add".
+#[derive(Clone, PartialEq)]
+pub struct RowView {
+    name: String,
+    /// The one who is signed in there.
+    player: Option<String>,
+    /// How many games of the console it has a newer version of.
+    updates: usize,
+}
+
+/// The stores on the page "Add", in the order of its rows.
+pub fn rows(shell: &Shell) -> Vec<RowView> {
     let stores = shell.library().stores().iter();
     stores
-        .map(|store| {
-            let player = shell.store_player(&store.id).map(str::to_owned);
-            (store.title.clone(), player)
+        .map(|store| RowView {
+            name: store.title.clone(),
+            player: shell.store_player(&store.id).map(str::to_owned),
+            updates: shell.newer_in_store(&store.id).len(),
         })
         .collect()
+}
+
+pub fn rows_to_qt(rows: &[RowView]) -> QList<QVariant> {
+    maps(rows.iter().map(|row| {
+        let player = row.player.as_deref();
+        [
+            ("name", QVariant::from(&QString::from(&row.name))),
+            ("signedIn", QVariant::from(&player.is_some())),
+            (
+                "player",
+                QVariant::from(&QString::from(player.unwrap_or_default())),
+            ),
+            ("updates", QVariant::from(&index(row.updates))),
+        ]
+    }))
 }

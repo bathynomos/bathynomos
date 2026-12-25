@@ -964,6 +964,10 @@ impl ShellController {
                 Some(run) => transfers::Command::Start(id, run),
                 None => return,
             },
+            TransferOrder::Replace(id) => match self.shell.transfer_run(id) {
+                Some(run) => transfers::Command::Replace(id, run),
+                None => return,
+            },
             TransferOrder::Interrupt(id) => transfers::Command::Interrupt(id),
             TransferOrder::Remove(id) => transfers::Command::Remove(id),
             TransferOrder::Record(id) => match self.shell.transfers().get(id) {
@@ -2127,14 +2131,7 @@ impl ShellController {
     }
 
     pub(crate) fn add_stores(&self) -> QList<QVariant> {
-        maps(self.view.add.stores.iter().map(|(name, player)| {
-            let player_name = player.as_deref().unwrap_or_default();
-            [
-                ("name", QVariant::from(&QString::from(name))),
-                ("signedIn", QVariant::from(&player.is_some())),
-                ("player", QVariant::from(&QString::from(player_name))),
-            ]
-        }))
+        store_view::rows_to_qt(&self.view.add.stores)
     }
 
     pub(crate) fn store_open(&self) -> bool {
@@ -2159,6 +2156,14 @@ impl ShellController {
 
     pub(crate) fn store_options_open(&self) -> bool {
         self.view.store.options.is_open
+    }
+
+    pub(crate) fn store_options_name(&self) -> QString {
+        QString::from(&self.view.store.options.store)
+    }
+
+    pub(crate) fn store_options_player(&self) -> QString {
+        QString::from(&self.view.store.options.player)
     }
 
     pub(crate) fn store_options(&self) -> QList<i32> {
@@ -2942,8 +2947,8 @@ struct AddView {
     /// Whether the list shows in place of the rows.
     list: bool,
     rows: Vec<ffi::AddRow>,
-    /// The names of the stores among them, each with that of the player who is signed in.
-    stores: Vec<(String, Option<String>)>,
+    /// The stores among them.
+    stores: Vec<store_view::RowView>,
     /// A position among the rows; -1 while the list shows.
     focus: i32,
     /// -1 while it is not known.

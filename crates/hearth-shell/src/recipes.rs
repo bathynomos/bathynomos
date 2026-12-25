@@ -301,7 +301,8 @@ impl<R: Fn(Input)> Recipes<R> {
         };
         self.library
             .install_from_store(transfer, interrupt, progress)
-            .map_err(|end| self.end(transfer, None, end))
+            .map_err(|end| self.end(transfer, None, end))?
+            .ok_or(TransferStopped::Ready)
     }
 
     /// What an earlier run installed for `subject`, which was cut before it could tell.
@@ -477,6 +478,13 @@ impl<R: Fn(Input) + Send + Sync + 'static> Origin for Recipes<R> {
             Carrier::Network => self.bring_from_a_network(transfer, &subject, interrupt, tell),
         };
         brought.inspect(|game| info!(game = %game.id, "a program is installed"))
+    }
+
+    fn replace(&self, transfer: &Transfer) -> Result<Game, TransferStopped> {
+        self.library
+            .replace_from_store(transfer)
+            .inspect(|game| info!(game = %game.id, "a game of a store is updated"))
+            .map_err(|end| self.end(transfer, None, end))
     }
 }
 

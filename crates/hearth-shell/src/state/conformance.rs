@@ -4325,6 +4325,9 @@ fn add_view(shell: &Shell) -> View {
     if shell.catalogues_open() {
         return catalogues_view(shell);
     }
+    if let Some(focus) = shell.store_option() {
+        return store_options_view(shell, focus);
+    }
     if shell.store_open() {
         return store_view(shell);
     }
@@ -4345,23 +4348,24 @@ fn add_view(shell: &Shell) -> View {
     }
 }
 
-fn store_view(shell: &Shell) -> View {
-    if let Some(focus) = shell.store_option() {
-        let option = |option: &StoreOption| {
-            Element::named(
-                "entry",
-                match option {
-                    StoreOption::SignOut => "Sign out",
-                    StoreOption::Remove => "Remove",
-                },
-            )
-        };
-        return View {
-            node: STORE_OPTIONS,
-            elements: shell.store_options().iter().map(option).collect(),
-            focus: Some(option(&focus)),
-        };
+fn store_options_view(shell: &Shell, focus: StoreOption) -> View {
+    let option = |option: &StoreOption| {
+        Element::named(
+            "entry",
+            match option {
+                StoreOption::SignOut => "Sign out",
+                StoreOption::Remove => "Remove",
+            },
+        )
+    };
+    View {
+        node: STORE_OPTIONS,
+        elements: shell.store_options().iter().map(option).collect(),
+        focus: Some(option(&focus)),
     }
+}
+
+fn store_view(shell: &Shell) -> View {
     if shell.store_accept() == Accepts::Store(StoreAccept::TryAgain) {
         let again = Element::named("button", "Try again");
         return View {
@@ -4925,6 +4929,8 @@ impl Expect<'_> {
             "stores-installed" => self.store.installed,
             "store-signed-in" => self.store.signed_in,
             "store-silent" => self.store.silent,
+            "offers-listed" => self.store.standing.is_some(),
+            "offer-older" => matches!(self.store.standing, Some(OfferStanding::Older(_))),
             "offer-here" => matches!(self.store.standing, Some(OfferStanding::Here(_))),
             "offer-coming" => matches!(self.store.standing, Some(OfferStanding::Coming(_))),
             "recipe-installable" => self.recipe.installable,
@@ -5904,6 +5910,9 @@ impl World {
                     crate::stores::Command::Read(_) => {}
                     crate::stores::Command::List { .. } => self.listing = true,
                     crate::stores::Command::Bring { game, .. } => self.brought = Some(game.clone()),
+                    crate::stores::Command::Update { .. } => {
+                        self.brought = Some(stores::tests::installed());
+                    }
                     crate::stores::Command::SignOut { .. } => self.signing_out = true,
                     crate::stores::Command::Remove { .. } => self.store_leaving = true,
                 },

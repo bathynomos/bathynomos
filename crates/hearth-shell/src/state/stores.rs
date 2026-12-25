@@ -1,14 +1,15 @@
 //! The page of a store, over the page "Add": the games of the account, and what is done with
 //! the store itself (`docs/design/content.md`, "Stores").
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use hearth_design::sounds::Sound;
 use hearth_games::GameId;
 use hearth_library::{Game, InStore, StoreError, TransferId};
 
-use super::add::vertical;
+use super::add::{AddRow, vertical};
+use super::app_updates::UpdateSource;
 use super::home::step_in_grid;
 use super::{
     Accepts, Act, Confirm, Dialog, Direction, Effect, LibraryTab, NoticeKind, Screen, Shell,
@@ -16,12 +17,14 @@ use super::{
 };
 use crate::stores::{Account, Command, Known, NotBrought, Offer, Report};
 
-/// A tab of the page. The second one shows while it holds a game.
+/// A tab of the page. The second one shows while the console has a game of the account, the third
+/// while the store has a newer version of one.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum StoreTab {
     #[default]
     All,
     OnConsole,
+    Updates,
 }
 
 /// What the page shows.
@@ -56,6 +59,8 @@ pub enum OfferStanding {
     Coming(TransferId),
     /// It is at this place in the library.
     Here(usize),
+    /// It is at this place, older than what the store has.
+    Older(usize),
 }
 
 /// An entry of the options of a store.
@@ -91,6 +96,7 @@ pub(super) struct Stores {
     /// By the ids of their programs.
     known: BTreeMap<GameId, Kept>,
     page: Option<Page>,
+    options: Option<Options>,
     /// The games whose transfers are asked for.
     asked: Vec<GameId>,
     /// The programs of those being removed.
@@ -122,8 +128,13 @@ struct Page {
     /// Where it was: a game that is no longer listed gives the focus to the one that took its
     /// place.
     place: usize,
-    /// The focus of the options, while they are open.
-    option: Option<StoreOption>,
+}
+
+/// The options of a store, over its row or its page.
+#[derive(Debug, Clone, Copy)]
+struct Options {
+    store: GameId,
+    focus: StoreOption,
 }
 
 /// What shows, for the sounds.
@@ -146,7 +157,7 @@ impl NotListed {
 }
 
 impl StoreTab {
-    const ALL: [Self; 2] = [Self::All, Self::OnConsole];
+    const ALL: [Self; 3] = [Self::All, Self::OnConsole, Self::Updates];
 }
 
 impl Shell {
@@ -155,7 +166,7 @@ impl Shell {
         self.stores.page.is_some()
     }
 
-    /// Whether it takes the presses, with its options over it or not.
+    /// Whether it shows, with the options of the store over it or not.
     pub fn store_is_shown(&self) -> bool {
         self.store_open() && !self.transfers_open()
     }
@@ -225,11 +236,52 @@ impl Shell {
     pub fn store_tabs(&self) -> &'static [StoreTab] {
         let here = self.games_of_stores();
         let mut offers = self.offers().iter();
-        if offers.any(|offer| here.contains_key(&offer.id)) {
-            &StoreTab::ALL
+        let shown = if !offers.any(|offer| here.contains_key(&offer.id)) {
+            1
+        } else if self.newer_of_page().is_empty() {
+            2
         } else {
-            &StoreTab::ALL[..1]
-        }
+            3
+        };
+        &StoreTab::ALL[..shown]
+    }
+
+    /// The stores that a game of the console came from and where someone is signed in.
+    pub(super) fn stores_in_use(&self) -> Vec<GameId> {
+        let here = self.library.rows().iter();
+        let used: BTreeSet<_> = here
+            .filter_map(|&at| self.library.get(at)?.store.as_ref())
+            .map(|copy| GameId::of_recipe(&copy.game.store))
+            .collect();
+        let known = self.stores.known.iter();
+        known
+            .filter(|(id, kept)| kept.known.account.is_some() && used.contains(id))
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    /// The games of the console that the store `id` has another version of, with what it has.
+    pub fn newer_in_store(&self, id: &GameId) -> Vec<&Offer> {
+        let account = self.stores.known.get(id);
+        let account = account.and_then(|kept| kept.known.account.as_ref());
+        let Some(offers) = account.and_then(|account| account.games.as_ref()) else {
+            return Vec::new();
+        };
+        let here = self.games_of_stores();
+        let is_newer = |offer: &&Offer| {
+            let at = here.get(&offer.id);
+            let game = at.and_then(|&at| self.library.get(at));
+            let copy = game.filter(|game| game.files.is_some());
+            let copy = copy.and_then(|game| game.store.as_ref());
+            let version = offer.game.version.as_ref();
+            (version.zip(copy)).is_some_and(|(version, copy)| *version != copy.version)
+        };
+        offers.iter().filter(is_newer).collect()
+    }
+
+    fn newer_of_page(&self) -> Vec<&Offer> {
+        let page = self.stores.page;
+        page.map_or_else(Vec::new, |page| self.newer_in_store(&page.store))
     }
 
     /// The games of the console that came from stores, by their places in the library.
@@ -265,19 +317,28 @@ impl Shell {
                     .filter(|offer| here.contains_key(&offer.id))
                     .collect()
             }
+            StoreTab::Updates => self.newer_of_page(),
         }
     }
 
     /// The places, in the tab, of the games that the console has something of, and what.
     pub fn store_standings(&self) -> Vec<(usize, OfferStanding)> {
+        let here = self.games_of_stores();
         let asked = self.stores.asked.iter();
-        let mut known: HashMap<_, _> = asked.map(|id| (*id, OfferStanding::Asked)).collect();
-        known.extend(self.transfers.entries().iter().filter_map(|entry| {
+        let asked = asked.map(|id| (*id, OfferStanding::Asked));
+        let entries = self.transfers.entries().iter();
+        let coming = entries.filter_map(|entry| {
             let coming = OfferStanding::Coming(entry.transfer.id);
             Some((entry.program?, coming))
-        }));
-        let here = self.games_of_stores().into_iter();
-        known.extend(here.map(|(id, at)| (id, OfferStanding::Here(at))));
+        });
+        let under_way = asked.chain(coming);
+        let known: HashMap<_, _> = if self.store_tab() == StoreTab::Updates {
+            let older = here.iter().map(|(id, &at)| (*id, OfferStanding::Older(at)));
+            older.chain(under_way).collect()
+        } else {
+            let here = here.iter().map(|(id, &at)| (*id, OfferStanding::Here(at)));
+            under_way.chain(here).collect()
+        };
         let games = self.store_games().into_iter().enumerate();
         games
             .filter_map(|(place, offer)| Some((place, *known.get(&offer.id)?)))
@@ -304,28 +365,41 @@ impl Shell {
 
     /// What the console has of a game of the account.
     pub fn offer_standing(&self, id: &GameId) -> OfferStanding {
-        if let Some(game) = self.library.position(id) {
+        let here = self.library.position(id);
+        let updates = self.store_tab() == StoreTab::Updates;
+        if let Some(game) = here.filter(|_| !updates) {
             return OfferStanding::Here(game);
         }
         let mut transfers = self.transfers.entries().iter();
         match transfers.find(|entry| entry.program == Some(*id)) {
             Some(entry) => OfferStanding::Coming(entry.transfer.id),
             None if self.stores.asked.contains(id) => OfferStanding::Asked,
-            None => OfferStanding::NotHere,
+            None => here.map_or(OfferStanding::NotHere, OfferStanding::Older),
         }
+    }
+
+    /// The program of the store whose options are open.
+    pub fn store_of_options(&self) -> Option<&Game> {
+        self.library.store(&self.stores.options?.store)
     }
 
     /// The focused entry of the options, while they are open.
     pub fn store_option(&self) -> Option<StoreOption> {
-        let option = self.stores.page?.option?;
-        let options = self.store_options();
-        Some(option)
-            .filter(|option| options.contains(option))
-            .or(options.first().copied())
+        let options = self.stores.options?;
+        let entries = self.options_of_store(&options.store);
+        Some(options.focus)
+            .filter(|focus| entries.contains(focus))
+            .or(entries.first().copied())
     }
 
+    /// The entries of the options; none while they are closed.
     pub fn store_options(&self) -> &'static [StoreOption] {
-        match self.store_account() {
+        let options = self.stores.options;
+        options.map_or(&[], |options| self.options_of_store(&options.store))
+    }
+
+    fn options_of_store(&self, store: &GameId) -> &'static [StoreOption] {
+        match self.store_player(store) {
             Some(_) => &[StoreOption::SignOut, StoreOption::Remove],
             None => &[StoreOption::Remove],
         }
@@ -358,7 +432,6 @@ impl Shell {
             tab: StoreTab::All,
             focus: None,
             place: 0,
-            option: None,
         });
         if let Some(kept) = self.stores.known.get_mut(&store)
             && kept.listing != Listing::Asked
@@ -370,18 +443,29 @@ impl Shell {
 
     pub(super) fn close_store(&mut self) {
         self.stores.page = None;
+        self.close_store_options();
     }
 
     /// Asks the store of the page for the games of the account, once each time that it opens
     /// or that the network comes back.
     pub(super) fn follow_store(&mut self) -> Option<Effect> {
         let connected = self.connected();
-        let language = self.language().code().to_owned();
-        let kept = self.stores.known.get_mut(&self.stores.page?.store)?;
+        let id = self.stores.page?.store;
+        let kept = self.stores.known.get_mut(&id)?;
         if !connected && kept.listing == Listing::Failed(NotListed::Unanswered) {
             kept.listing = Listing::NotAsked;
         }
-        if !connected || kept.listing != Listing::NotAsked || kept.known.account.is_none() {
+        if !connected || kept.listing != Listing::NotAsked {
+            return None;
+        }
+        self.ask_for_games(&id)
+    }
+
+    /// Asks the store `id` for the games of the account, unless it is being asked.
+    pub(super) fn ask_for_games(&mut self, id: &GameId) -> Option<Effect> {
+        let language = self.language().code().to_owned();
+        let kept = self.stores.known.get_mut(id)?;
+        if kept.listing == Listing::Asked || kept.known.account.is_none() {
             return None;
         }
         kept.listing = Listing::Asked;
@@ -390,9 +474,6 @@ impl Shell {
     }
 
     pub(super) fn store_accept(&self) -> Accepts {
-        if let Some(option) = self.store_option() {
-            return Accepts::Store(StoreAccept::Option(option));
-        }
         match self.store_content() {
             Some(StoreContent::Games) => (self.store_game())
                 .map(|(offer, standing)| Accepts::Store(StoreAccept::Game(offer.id, standing))),
@@ -405,9 +486,6 @@ impl Shell {
     }
 
     pub(super) fn act_store(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
-        if let Some(option) = self.store_option() {
-            return self.act_store_options(option, action, repeat);
-        }
         match (action, self.store_accept()) {
             (Act::Back, _) => {
                 self.close_store();
@@ -448,14 +526,15 @@ impl Shell {
     }
 
     pub(super) fn change_store_tab(&mut self, direction: Direction) -> Vec<Effect> {
-        let to = match direction {
-            Direction::Left => StoreTab::All,
-            _ => StoreTab::OnConsole,
-        };
-        if self.store_tab() == to || !self.store_tabs().contains(&to) {
+        let (tabs, shown) = (self.store_tabs(), self.store_tab());
+        let beside = (tabs.iter().position(|&tab| tab == shown)).and_then(|at| match direction {
+            Direction::Left => at.checked_sub(1),
+            _ => Some(at + 1),
+        });
+        let Some(&to) = beside.and_then(|at| tabs.get(at)) else {
             self.sound = Some(Sound::Boundary);
             return self.boundary(Some(direction), false);
-        }
+        };
         if let Some(page) = &mut self.stores.page {
             page.tab = to;
             page.focus = None;
@@ -482,6 +561,11 @@ impl Shell {
                 Vec::new()
             }
             OfferStanding::Asked => Vec::new(),
+            OfferStanding::Older(_) => {
+                self.stores.asked.push(id);
+                let title = game.title;
+                vec![Effect::Store(Command::Update { game: id, title })]
+            }
             OfferStanding::NotHere if game.other_store.is_some() => {
                 self.tell_store(StoreNotice::NeedsOtherStore(game.title));
                 Vec::new()
@@ -519,18 +603,28 @@ impl Shell {
         }
     }
 
-    fn act_store_options(&mut self, option: StoreOption, action: Act, repeat: bool) -> Vec<Effect> {
+    pub(super) fn act_store_options(
+        &mut self,
+        focus: StoreOption,
+        action: Act,
+        repeat: bool,
+    ) -> Vec<Effect> {
         match action {
-            Act::Back => self.set_store_option(None),
-            Act::Move(direction) => match vertical(self.store_options(), option, direction) {
-                Some(option) => self.set_store_option(Some(option)),
+            Act::Back => self.close_store_options(),
+            Act::Move(direction) => match vertical(self.store_options(), focus, direction) {
+                Some(focus) => {
+                    if let Some(options) = &mut self.stores.options {
+                        options.focus = focus;
+                    }
+                }
                 None => return self.boundary(Some(direction), repeat),
             },
-            Act::Accept => match option {
+            Act::Accept => match focus {
                 StoreOption::SignOut => {
-                    self.set_store_option(None);
+                    let options = self.stores.options.take();
                     let language = self.language().code().to_owned();
-                    let store = self.store_kept().map(|kept| kept.known.store.clone());
+                    let kept = options.and_then(|of| self.stores.known.get(&of.store));
+                    let store = kept.map(|kept| kept.known.store.clone());
                     let command = store.map(|store| Command::SignOut { store, language });
                     return command.map(Effect::Store).into_iter().collect();
                 }
@@ -545,27 +639,26 @@ impl Shell {
     }
 
     pub(super) fn close_store_options(&mut self) {
-        self.set_store_option(None);
+        self.stores.options = None;
     }
 
-    fn set_store_option(&mut self, option: Option<StoreOption>) {
-        if let Some(page) = &mut self.stores.page {
-            page.option = option;
-        }
-    }
-
-    /// ≡ opens the options of the store over its page, and closes them. False elsewhere.
-    pub(super) fn toggle_store_options(&mut self) -> bool {
-        if !self.add_is_in_front() || !self.store_is_shown() {
-            return false;
-        }
-        let first = self.store_options().first().copied();
-        let option = match self.store_option() {
+    /// ≡ opens the options of a store on its row, or on its page when no game has the focus,
+    /// and closes them.
+    pub(super) fn toggle_store_options(&mut self) {
+        let store = match self.stores.options {
             Some(_) => None,
-            None => first,
+            None if self.store_is_shown() && self.store_game().is_none() => {
+                self.stores.page.map(|page| page.store)
+            }
+            None => match self.add_focus() {
+                Some(AddRow::Store(store)) => Some(store),
+                _ => None,
+            },
         };
-        self.set_store_option(option);
-        true
+        self.stores.options = store.and_then(|store| {
+            let focus = *self.options_of_store(&store).first()?;
+            Some(Options { store, focus })
+        });
     }
 
     /// The transfers of the games of a store, and that of its next version.
@@ -581,18 +674,19 @@ impl Shell {
             .collect()
     }
 
-    /// The player confirmed that the store of the page goes. Its games stay.
+    /// The player confirmed that the store whose options are open goes. Its games stay.
     pub(super) fn remove_store(&mut self) -> Vec<Effect> {
         self.dismiss_dialog();
-        let Some(page) = self.stores.page.take() else {
+        let Some(Options { store: id, .. }) = self.stores.options else {
             return Vec::new();
         };
-        let store = self.stores.known.remove(&page.store);
-        let Some((kept, program)) = store.zip(self.library.take_store(&page.store)) else {
+        self.close_store();
+        let store = self.stores.known.remove(&id);
+        let Some((kept, program)) = store.zip(self.library.take_store(&id)) else {
             return Vec::new();
         };
         let mut effects = Vec::new();
-        for id in self.transfers_of_store(&page.store) {
+        for id in self.transfers_of_store(&id) {
             effects.extend(self.change_transfers(|transfers| transfers.remove(id)));
         }
         self.stores.leaving.push(program);
@@ -628,6 +722,8 @@ impl Shell {
                 kept.listing = match listed {
                     Ok(games) => {
                         account.games = Some(games);
+                        self.app_updates.answered(&UpdateSource::Store(id));
+                        self.app_updates.list_came();
                         Listing::Answered
                     }
                     Err(error) => Listing::Failed(NotListed::of(error)),
@@ -677,7 +773,7 @@ fn read(store: GameId) -> Effect {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use hearth_library::StoreGame;
+    use hearth_library::{FromStore, StoreGame};
 
     use super::*;
     use crate::library::Library;
@@ -688,6 +784,11 @@ pub(super) mod tests {
     /// The id of the store's program.
     pub(in crate::state) fn id() -> GameId {
         GameId::of_recipe(STORE)
+    }
+
+    /// The game of the store that is on the console.
+    pub(in crate::state) fn installed() -> InStore {
+        in_store("Here")
     }
 
     fn in_store(game: &str) -> InStore {
@@ -703,7 +804,7 @@ pub(super) mod tests {
             game: StoreGame {
                 id: name.to_owned(),
                 title: name.to_owned(),
-                version: None,
+                version: Some("2".to_owned()),
                 cover: None,
                 is_playable: true,
                 plays_offline: true,
@@ -713,7 +814,7 @@ pub(super) mod tests {
         }
     }
 
-    /// Two games, the first of which is on the console.
+    /// Two games, the first of which is on the console, in an older version.
     pub(in crate::state) fn offers() -> Arc<[Offer]> {
         ["Here", "Not here"].map(offer).into()
     }
@@ -738,7 +839,7 @@ pub(super) mod tests {
 
     /// The store, and the first of its games.
     pub(in crate::state) fn library() -> Result<Library, hearth_games::InvalidGameId> {
-        let installed = in_store("Here");
+        let installed = installed();
         let program = Game {
             id: id(),
             title: "Example store".to_owned(),
@@ -747,7 +848,10 @@ pub(super) mod tests {
         let brought = Game {
             id: installed.id(),
             title: "Here".to_owned(),
-            store: Some(installed),
+            store: Some(FromStore {
+                game: installed,
+                version: "1".to_owned(),
+            }),
             ..game(1)?
         };
         Ok(Library::new(vec![brought], HashMap::new()).with_stores(vec![program]))

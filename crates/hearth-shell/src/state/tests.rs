@@ -25,7 +25,7 @@ use super::battery::CRITICAL_COUNT_MS;
 use super::catalogues::{Adding, CatalogueRow, NotAdded, ShelfRow, name_of, offered};
 use super::devices::NOTHING_FOUND_MS;
 use super::recipe::{RecipePage, RecipeRefusal};
-use super::stores::{NotListed, OfferStanding, StoreContent, StoreNotice};
+use super::stores::{NotListed, OfferStanding, StoreContent, StoreNotice, StoreOption, StoreTab};
 use super::update::RETRY_MS;
 use super::*;
 use crate::catalogues::{self, NoCatalogue, NoRecipe};
@@ -18176,18 +18176,20 @@ fn on_store() -> std::result::Result<Console, InvalidGameId> {
         players(1),
     ));
     console.cable(true);
-    let all = Some(stores::tests::offers());
-    console.input(Input::Store(stores::tests::known(Some(all))));
-    console.press(Action::Down);
-    console.settle();
-    console.press(Action::Accept);
-    console.press(Action::Down);
+    let all = stores::tests::offers();
+    let known = stores::tests::known(Some(Some(all.clone())));
     let list = [Effect::Store(StoreCommand::List {
         store: stores::tests::STORE.to_owned(),
         language: Language::default().code().to_owned(),
     })];
-    assert_eq!(console.press(Action::Accept), list);
+    assert_eq!(console.store(known), list, "one of its games is here");
+    console.press(Action::Down);
     console.settle();
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    assert_eq!(console.press(Action::Accept), [], "it is being asked");
+    console.settle();
+    console.store(StoreReport::Listed(stores::tests::id(), Ok(all)));
     Ok(console)
 }
 
@@ -18212,6 +18214,39 @@ fn a_game_of_a_store_is_asked_once_and_again_after_a_failure() -> ImportResult {
     assert_eq!(console.kinds(), [NoticeKind::Store(StoreNotice::NoRoom)]);
     console.settle();
     assert!(asked(&console.press(Action::Accept)));
+    Ok(())
+}
+
+#[test]
+fn a_newer_version_of_a_stores_game_is_told_and_asked_from_its_tab() -> ImportResult {
+    let mut console = on_store()?;
+    let id = stores::tests::id();
+    let old = stores::tests::offers()[0].clone();
+    assert_eq!(console.shell.newer_in_store(&id), [&old]);
+    for tab in [StoreTab::OnConsole, StoreTab::Updates] {
+        console.press(Action::R1);
+        assert_eq!(console.shell.store_tab(), tab);
+    }
+    let update = Effect::Store(StoreCommand::Update {
+        game: old.id,
+        title: old.game.title.clone(),
+    });
+    assert_eq!(console.press(Action::Accept), [update]);
+    assert_eq!(console.shell.offer_standing(&old.id), OfferStanding::Asked);
+    console.press(Action::L1);
+    let here = OfferStanding::Here(0);
+    assert_eq!(console.shell.offer_standing(&old.id), here, "it plays on");
+    while *console.screen() != home() {
+        console.press(Action::Back);
+    }
+    assert_eq!(console.kinds(), [], "its page told of it");
+
+    console.wait(super::update::LOOK_AGAIN_MS);
+    let mut newer = old;
+    newer.game.version = Some("3".to_owned());
+    let title = newer.game.title.clone();
+    console.store(StoreReport::Listed(id, Ok([newer].into())));
+    assert_eq!(console.kinds(), [NoticeKind::AppUpdate(title)]);
     Ok(())
 }
 
@@ -18256,8 +18291,39 @@ fn a_store_is_asked_again_once_the_network_is_back() -> ImportResult {
 }
 
 #[test]
+fn the_options_of_a_store_open_on_its_row_and_on_its_page_without_games() -> ImportResult {
+    let mut console = on_store()?;
+    let id = stores::tests::id();
+    console.press(Action::Option);
+    assert_eq!(console.shell.store_option(), None, "a game has the focus");
+
+    console.press(Action::Back);
+    console.press(Action::Option);
+    assert_eq!(console.shell.store_option(), Some(StoreOption::SignOut));
+    let effects = console.press(Action::Accept);
+    assert!(
+        matches!(effects[..], [Effect::Store(StoreCommand::SignOut { .. })]),
+        "{effects:?}"
+    );
+    assert_eq!(console.shell.store_option(), None);
+    console.store(stores::tests::known(None));
+
+    console.settle();
+    console.press(Action::Accept);
+    assert_eq!(console.shell.store_content(), Some(StoreContent::SignedOut));
+    console.press(Action::Option);
+    assert_eq!(console.shell.store_options(), [StoreOption::Remove]);
+    console.press(Action::Back);
+    assert!(console.shell.store_open());
+    console.press(Action::Back);
+    assert_eq!(console.shell.add_focus(), Some(AddRow::Store(id)));
+    Ok(())
+}
+
+#[test]
 fn a_store_removed_leaves_its_games_and_comes_back_when_it_could_not_be() -> ImportResult {
     let mut console = on_store()?;
+    console.press(Action::Back);
     console.press(Action::Option);
     console.press(Action::Down);
     console.press(Action::Accept);

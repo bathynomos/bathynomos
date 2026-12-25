@@ -314,10 +314,12 @@ GAME_ACTIONS = [
 ]
 # On a game of the page of a store: one that the console has opens from home.
 OFFER_ACTIONS = [
-    accept("offer", "Download", when="not offer-here, not offer-coming",
+    accept("offer", "Download", when="not offer-here, not offer-coming, not offer-older",
            effect="ask for its transfer; notice when there is no room, or when it needs the program of another store"),
-    accept("offer", "Show", "Transfers", when="not offer-here, offer-coming", effect="focus on its transfer"),
-    *(replace(action, when="offer-here, " + action.when, clears_stack=action.target is not None)
+    accept("offer", "Show", "Transfers", when="not offer-here, offer-coming, not offer-older", effect="focus on its transfer"),
+    accept("offer", "Update", when="not offer-here, not offer-coming, offer-older",
+           effect="ask for the transfer of its newer version; notice when there is no room"),
+    *(replace(action, when="offer-here, not offer-older, " + action.when, clears_stack=action.target is not None)
       for action in [*play("offer", "Play"),
                      accept("offer", "Play", when="not game-suspended, not game-runs",
                             effect="notice This console can't run this game"),
@@ -780,6 +782,7 @@ IMPORT = [
            actions=[accept("row:Transfers", "Choose", "Transfers", when="transfers-listed"),
                     *import_entry("row:USB drive", "Choose"),
                     accept("row:store", "Choose", "Store", when="stores-installed"),
+                    press("option", "Options", "Store options", on="row:store", when="stores-installed"),
                     accept("row:Hearth apps", "Choose", "Hearth apps", when="hearth-apps-offered"),
                     accept("row:Catalogues", "Choose", "Catalogues")]),
     screen("Hearth apps", "T4", "content.md#hearth-apps", ret="stable-id",
@@ -820,7 +823,7 @@ IMPORT = [
                     press("L1", "", effect="previous tab; focus on its first game", hint_in="header"),
                     press("R1", "", effect="next tab; focus on its first game", hint_in="header"),
                     *letter_jump(),
-                    press("option", "Options", "Store options")]),
+                    press("option", "Options", "Store options", when="not offers-listed")]),
     layer("Store options", "T5", STORE_SPEC,
           actions=[accept("entry:Sign out", "Choose", "pop", when="store-signed-in",
                           effect="forget the account; its games on the console stay"),

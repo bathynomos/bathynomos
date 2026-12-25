@@ -34,14 +34,21 @@ Item {
             button: HintBar.Menu,
             label: qsTr("Options")
         };
-        if (!showsGames && !triesAgain)
-            return [options, back];
-        return [options, back,
-            {
-                button: HintBar.Accept,
-                label: showsGames ? action(marks[shell.storeFocus]) : qsTr("Choose")
-            }
-        ];
+        if (showsGames)
+            return [back,
+                {
+                    button: HintBar.Accept,
+                    label: action(marks[shell.storeFocus])
+                }
+            ];
+        if (triesAgain)
+            return [options, back,
+                {
+                    button: HintBar.Accept,
+                    label: qsTr("Choose")
+                }
+            ];
+        return [options, back];
     }
 
     // What A does on a game.
@@ -53,6 +60,9 @@ Item {
             return qsTr("Play");
         case Shell.StoreGameOpen:
             return qsTr("Resume");
+        case Shell.StoreGameOlder:
+            //: What a button does, on a game that a store has a newer version of.
+            return qsTr("Update");
         default:
             //: What a button does, on a game being downloaded: shows how far the download of the focused game is.
             return qsTr("Show");
@@ -109,14 +119,16 @@ Item {
     }
 
     Tabs {
-        visible: root.showsGames && root.store.tabbed
+        visible: root.showsGames && root.store.tabs > 1
         x: root.metrics.marginX
         y: root.metrics.tabBarTop
         width: parent.width - 2 * x
         shell: root.shell
         metrics: root.metrics
-        labels: [qsTr("All", "games"), qsTr("On this console")]
-        current: root.store.onConsole ? 1 : 0
+        labels: [qsTr("All", "games"), qsTr("On this console"),
+            //: The games that a store has a newer version of.
+            qsTr("Updates")].slice(0, root.store.tabs)
+        current: root.store.tab
     }
 
     TileGrid {
@@ -129,7 +141,7 @@ Item {
         hintsLeft: root.hintsLeft
         focusIndex: Math.max(0, root.shell.storeFocus)
         name: root.games[root.shell.storeFocus]?.name ?? ""
-        tabbed: root.store.tabbed
+        tabbed: root.store.tabs > 1
         active: root.active && root.showsGames
         model: root.games.length
 
@@ -157,7 +169,7 @@ Item {
                 focused: root.showsFocus && cell.index === root.shell.storeFocus
 
                 TileMark {
-                    visible: cell.mark !== undefined && !tile.paused
+                    visible: cell.mark !== undefined && cell.mark.standing !== Shell.StoreGameOlder && !tile.paused
                     metrics: root.metrics
                     icon: root.markIcon(cell.mark?.standing ?? Shell.StoreGameHere)
                     tint: cell.mark?.standing === Shell.StoreGameStopped ? Tokens.warning : Tokens.textPrimary

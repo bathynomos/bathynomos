@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, Write as _};
-use std::os::unix::fs::DirBuilderExt as _;
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -202,8 +202,10 @@ fn ask(library: &Library, game: &str) -> Result<Transfer> {
     Ok(asked.ok_or("no room")?)
 }
 
+/// Brings a game that the console lacks.
 fn bring(library: &Library, transfer: &Transfer) -> Result<Game, NotInstalled> {
-    library.install_from_store(transfer, &Interrupt::new(), |_| {})
+    let game = library.install_from_store(transfer, &Interrupt::new(), |_| {})?;
+    game.ok_or(NotInstalled::Library(hearth_library::Error::DriveAway))
 }
 
 fn is_whole(game: &Game) -> bool {
@@ -309,6 +311,7 @@ fn a_game_of_a_store_is_a_game_and_outlives_it() -> TestResult {
         told.set(Some(progress));
     });
     let game = game.map_err(|error| format!("{error:?}"))?;
+    let game = game.ok_or("a game that replaces nothing")?;
     let told = told.get().ok_or("nothing told")?;
     let size = program.len() as u64 + 5;
     assert_eq!((told.size, told.progress.received), (size, size));
@@ -349,6 +352,95 @@ fn a_game_of_a_store_is_a_game_and_outlives_it() -> TestResult {
     let added = found.added;
     assert_eq!(found, Game { added, ..game });
     assert!(library.remove(&found.id, |_| {})?);
+    assert_eq!(library.games()?, []);
+    Ok(())
+}
+
+#[test]
+fn a_newer_version_takes_the_place_of_the_older_one_at_once() -> TestResult {
+    let bench = Bench::new()?;
+    let library = bench.signed_in()?;
+    let program = program();
+    let data = vec![b'x'; 3_000_000];
+    let answer = json!({ "program": "quest.exe" });
+    let publish = |files: &[(&str, &[u8])]| {
+        let server = &bench.server;
+        server.publish("quest", "The Quest", files, answer.clone());
+    };
+    publish(&[
+        ("quest.exe", &program),
+        ("same", b"level"),
+        ("changed", b"one"),
+        ("old/gone", b"one"),
+    ]);
+    let game = bring(&library, &ask(&library, "quest")?).map_err(|error| format!("{error:?}"))?;
+    let content = |library: &Library| -> Result<PathBuf> {
+        let files = library.game(&game.id)?.and_then(|game| game.files);
+        Ok(files
+            .and_then(|files| files.content_dir)
+            .ok_or("no files")?)
+    };
+    let place = content(&library)?;
+    let same = fs::metadata(place.join("same"))?.ino();
+    let older = library.store_install(&game).ok_or("no record")?;
+
+    publish(&[
+        ("quest.exe", &program),
+        ("same", b"level"),
+        ("changed", b"two"),
+        ("new", &data),
+    ]);
+    let update = library.ask_store_to_update(&game.id)?.ok_or("no room")?;
+    bench.server.sent();
+    bench.server.cut_after(1_000_000);
+    let install = |library: &Library| {
+        let brought = library.install_from_store(&update, &Interrupt::new(), |_| {});
+        brought.map_err(|error| format!("{error:?}"))
+    };
+    assert!(install(&library).is_err());
+    bench.server.repair();
+    assert_eq!(install(&library)?, None, "the older version is still there");
+    assert!(bench.server.sent() < 3_500_000, "it goes on");
+    assert_eq!(fs::read(place.join("changed"))?, b"one");
+    assert_eq!(fs::read(place.join("old/gone"))?, b"one");
+    assert!(!place.join("new").exists());
+
+    // All of it is there: neither a start nor the network is waited for.
+    drop(library);
+    let library = bench.library()?;
+    bench.server.sent();
+    assert_eq!(install(&library)?, None);
+    assert_eq!(bench.server.sent(), 0);
+    let updated = library
+        .replace_from_store(&update)
+        .map_err(|error| format!("{error:?}"))?;
+    assert_eq!((updated.id, updated.added), (game.id, game.added));
+    assert_eq!(updated.size, (program.len() + 8 + data.len()) as u64);
+    let cover = updated.cover.as_ref().ok_or("no cover")?;
+    assert_eq!(fs::read(cover)?, PNG.to_vec());
+    let place = content(&library)?;
+    assert_eq!(fs::read(place.join("changed"))?, b"two");
+    assert_eq!(fs::read(place.join("new"))?, data);
+    assert_eq!(fs::metadata(place.join("same"))?.ino(), same);
+    assert!(!place.join("old/gone").exists());
+    let newer = library.store_install(&updated).ok_or("no record")?;
+    assert_ne!(newer.version, older.version);
+
+    // A run that was cut before it could tell brings the same again, for nothing.
+    bench.server.sent();
+    assert_eq!(install(&library)?, None);
+    assert_eq!(bench.server.sent(), 0);
+    library
+        .replace_from_store(&update)
+        .map_err(|error| format!("{error:?}"))?;
+    assert!(library.remove_transfer(update.id)?);
+
+    // A game removed meanwhile does not come back.
+    let update = library.ask_store_to_update(&game.id)?.ok_or("no room")?;
+    let brought = library.install_from_store(&update, &Interrupt::new(), |_| {});
+    assert!(matches!(brought, Ok(None)));
+    assert!(library.remove(&game.id, |_| {})?);
+    assert!(library.replace_from_store(&update).is_err());
     assert_eq!(library.games()?, []);
     Ok(())
 }
@@ -410,28 +502,13 @@ fn a_transfer_goes_on_where_it_was() -> TestResult {
     let game = library.install_from_store(&transfer, &Interrupt::new(), |progress| {
         first.set(first.get().or(Some(progress)));
     });
-    assert!(is_whole(&game.map_err(|error| format!("{error:?}"))?));
+    assert!(
+        game.map_err(|error| format!("{error:?}"))?
+            .is_some_and(|game| is_whole(&game))
+    );
     assert_eq!(bench.server.sent(), size - 1_000_000);
     let first = first.get().ok_or("nothing told")?;
     assert_eq!((first.size, first.progress.received), (size, 1_000_000));
-    library.remove_transfer(transfer.id)?;
-
-    // A power cut once the files of the game were put apart, before it was in the library.
-    let id = GameId::of_store(STORE, "quest");
-    library.remove(&id, |_| {})?;
-    let transfer = ask(&library, "quest")?;
-    let kept = bench
-        .path("data/library/transfers")
-        .join(transfer.id.to_string());
-    let content = kept.join("whole/content");
-    fs::create_dir_all(&content)?;
-    for (name, bytes) in files {
-        fs::write(content.join(name), bytes)?;
-    }
-    bench.server.sent();
-    let game = bring(&library, &transfer).map_err(|error| format!("{error:?}"))?;
-    assert!(is_whole(&game));
-    assert_eq!(bench.server.sent(), 0);
     Ok(())
 }
 

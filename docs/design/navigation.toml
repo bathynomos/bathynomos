@@ -2617,6 +2617,12 @@ when = "stores-installed"
 target = "Store"
 hint = "Choose"
 [[node.action]]
+button = "option"
+on = "row:store"
+when = "stores-installed"
+target = "Store options"
+hint = "Options"
+[[node.action]]
 button = "A"
 on = "row:Hearth apps"
 when = "hearth-apps-offered"
@@ -2851,53 +2857,59 @@ menu = "open"
 [[node.action]]
 button = "A"
 on = "offer"
-when = "not offer-here, not offer-coming"
+when = "not offer-here, not offer-coming, not offer-older"
 effect = "ask for its transfer; notice when there is no room, or when it needs the program of another store"
 hint = "Download"
 [[node.action]]
 button = "A"
 on = "offer"
-when = "not offer-here, offer-coming"
+when = "not offer-here, offer-coming, not offer-older"
 target = "Transfers"
 effect = "focus on its transfer"
 hint = "Show"
 [[node.action]]
 button = "A"
 on = "offer"
-when = "offer-here, game-runs, not game-suspended, game-drive-away"
+when = "not offer-here, not offer-coming, offer-older"
+effect = "ask for the transfer of its newer version; notice when there is no room"
+hint = "Update"
+[[node.action]]
+button = "A"
+on = "offer"
+when = "offer-here, not offer-older, game-runs, not game-suspended, game-drive-away"
 effect = "notice Connect the drive <name> to play this game"
 hint = "Play"
 [[node.action]]
 button = "A"
 on = "offer"
-when = "offer-here, game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not several-profiles"
+when = "offer-here, not offer-older, game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not several-profiles"
 target = "Launching"
 hint = "Play"
 clears_stack = true
 [[node.action]]
 button = "A"
 on = "offer"
-when = "offer-here, game-runs, not game-drive-away, not game-suspended, other-game-suspended, not several-profiles"
+when = "offer-here, not offer-older, game-runs, not game-drive-away, not game-suspended, other-game-suspended, not several-profiles"
 target = "Confirm (switch)"
 hint = "Play"
 clears_stack = true
 [[node.action]]
 button = "A"
 on = "offer"
-when = "offer-here, game-runs, not game-drive-away, not game-suspended, several-profiles"
+when = "offer-here, not offer-older, game-runs, not game-drive-away, not game-suspended, several-profiles"
 target = "Who's playing"
 hint = "Play"
 clears_stack = true
 [[node.action]]
 button = "A"
 on = "offer"
-when = "offer-here, not game-suspended, not game-runs"
+when = "offer-here, not offer-older, not game-suspended, not game-runs"
 effect = "notice This console can't run this game"
 hint = "Play"
 [[node.action]]
 button = "A"
 on = "offer"
-when = "offer-here, game-suspended"
+when = "offer-here, not offer-older, game-suspended"
 target = "Playing"
 hint = "Resume"
 clears_stack = true
@@ -2927,6 +2939,7 @@ effect = "next letter"
 hint = ""
 [[node.action]]
 button = "option"
+when = "not offers-listed"
 target = "Store options"
 hint = "Options"
 

@@ -476,18 +476,25 @@ pub(crate) struct InstallationPlan<'a> {
     pub paths: &'a RuntimePaths,
 }
 
-/// The directories that the program of a store writes in.
+/// Where the unit of a store has the game that a request updates, in its runtime directory.
+const UPDATED: &str = "installed";
+
+/// The directories that the program of a store works on.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct StoreDirectories<'a> {
-    /// What it keeps.
+    /// What it keeps, which it writes in.
     pub state: &'a str,
-    /// That of one request.
+    /// That of one request, which it writes in.
     pub request: &'a str,
+    /// The files of the game that the request updates.
+    pub updated: Option<&'a str>,
 }
 
 /// What the unit of a store has, whose engine can ask for the console's network.
 pub(crate) struct StorePlan<'a> {
     state_dir: &'a str,
+    /// The files of the game that is updated.
+    updated: Option<&'a str>,
     input: OwnedFd,
     output: OwnedFd,
 }
@@ -515,11 +522,19 @@ impl<'a> InstallationPlan<'a> {
             download: None,
             store: Some(StorePlan {
                 state_dir: directories.state,
+                updated: directories.updated,
                 input,
                 output,
             }),
             paths,
         }
+    }
+
+    /// The game that a store updates, where its engine finds it.
+    fn updated(&self) -> Option<Bind> {
+        let updated = self.store.as_ref()?.updated?;
+        let target = format!("{}/{UPDATED}", self.paths.unit_dir(self.unit));
+        Some((updated.to_owned(), target, false, MS_REC))
     }
 
     /// Properties for `StartTransientUnit`: the sandbox of a game, without the display, the
@@ -532,6 +547,7 @@ impl<'a> InstallationPlan<'a> {
             .chain(self.content_dir.map(bind))
             .chain(self.download.map(|_| bind_optional(RESOLVER)))
             .chain(self.store.as_ref().map(|_| resolver()))
+            .chain(self.updated())
             .collect();
         let mut properties = vec![
             ("Description", Variant::from("Hearth installation")),
@@ -1141,14 +1157,16 @@ mod tests {
     -> TestResult {
         let paths = Fixture::new().paths;
         let (reader, writer) = std::io::pipe()?;
+        let unit = UnitName::generate_installation();
         let properties = InstallationPlan::for_store(
-            &UnitName::generate_installation(),
+            &unit,
             "/usr/bin/hearth-native",
             Vec::new(),
             "/var/lib/hearth/store",
             StoreDirectories {
                 state: "/var/lib/hearth/state",
                 request: "/var/lib/hearth/request",
+                updated: Some("/var/lib/hearth/game/content"),
             },
             (reader.into(), writer.into()),
             &paths,
@@ -1175,6 +1193,13 @@ mod tests {
         }
         let read = elements(&properties, "BindReadOnlyPaths")?;
         assert!(read.contains(&bind("/var/lib/hearth/store")));
+        let updated = (
+            "/var/lib/hearth/game/content".to_owned(),
+            format!("{}/installed", paths.unit_dir(&unit)),
+            false,
+            MS_REC,
+        );
+        assert!(read.contains(&Variant::from(updated)));
         assert!(read.contains(&resolver().into()));
         Ok(())
     }

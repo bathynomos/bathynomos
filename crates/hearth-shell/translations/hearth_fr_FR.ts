@@ -81,6 +81,10 @@
         <translation>Choisir</translation>
     </message>
     <message>
+        <source>Options</source>
+        <translation>Options</translation>
+    </message>
+    <message>
         <source>Transfers</source>
         <extracomment>A row of the page &quot;Add&quot;: opens the list of what is being copied to the console.</extracomment>
         <translation>Transferts</translation>
@@ -97,6 +101,14 @@
     <message>
         <source>USB drive</source>
         <translation>Clé USB</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln updates</source>
+        <extracomment>On the row of a store: how many of its games on the console have a newer version.</extracomment>
+        <translation>
+            <numerusform>%Ln mise à jour</numerusform>
+            <numerusform>%Ln mises à jour</numerusform>
+        </translation>
     </message>
     <message>
         <source>Not signed in</source>
@@ -2884,6 +2896,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Reprendre</translation>
     </message>
     <message>
+        <source>Update</source>
+        <extracomment>What a button does, on a game that a store has a newer version of.</extracomment>
+        <translation>Mettre à jour</translation>
+    </message>
+    <message>
         <source>Show</source>
         <extracomment>What a button does, on a game being downloaded: shows how far the download of the focused game is.</extracomment>
         <translation>Voir</translation>
@@ -2944,6 +2961,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>On this console</source>
         <translation>Sur cette console</translation>
+    </message>
+    <message>
+        <source>Updates</source>
+        <extracomment>The games that a store has a newer version of.</extracomment>
+        <translation>Mises à jour</translation>
     </message>
     <message>
         <source>Try again</source>

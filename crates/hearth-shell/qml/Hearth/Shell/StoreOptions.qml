@@ -2,7 +2,7 @@ import QtQuick
 import Hearth.Design
 import Hearth.Shell
 
-// What can be done with a store, in a panel from the left over its page.
+// What can be done with a store, in a panel from the left over its page or its row on "Add".
 OptionsPanel {
     id: root
 
@@ -20,7 +20,7 @@ OptionsPanel {
     header: PanelHeader {
         width: parent.width
         metrics: root.metrics
-        name: root.shell.store.name ?? ""
-        captions: root.shell.store.player ? [root.shell.store.player] : []
+        name: root.shell.storeOptionsName
+        captions: root.shell.storeOptionsPlayer ? [root.shell.storeOptionsPlayer] : []
     }
 }

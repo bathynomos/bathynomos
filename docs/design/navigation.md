@@ -50,7 +50,7 @@ An A action with an `on` value ([Schema](#schema)) reads one of these labels, by
 | Focused element | A reads |
 |---|---|
 | A game (`game`) | "Play" or "Resume", by the game's state |
-| A game that a store offers (`offer`) | "Download", "Show" while it comes, then "Play" or "Resume" as a game |
+| A game that a store offers (`offer`) | "Download", "Show" while it comes, then "Play" or "Resume" as a game; "Update" on the tab "Updates" |
 | A tile (`tile`), "Add a profile" included | "Open" |
 | A key of the on-screen keyboard (`key`) | "Hold for accents" on a letter that has variants, else nothing: the key shows what it types |
 | An empty slot of Home's row (`slot`) | Nothing: A has no action there ([Home](experience.md#home)) |
@@ -459,10 +459,12 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `connected` | The console is connected to a network |
 | `program-recipe-kept` | The console has the recipe of the focused program of the catalogue |
 | `stores-installed` | The console has a store |
-| `store-signed-in` | A player is signed in to the store of the page |
+| `store-signed-in` | A player is signed in to the store whose options are open |
 | `store-silent` | The store of the page never told the games of the account, and did not answer or failed |
-| `offer-here` | The focused game of the store is on the console |
-| `offer-coming` | The focused game of the store is in the list of transfers |
+| `offers-listed` | The page of the store shows games of the account |
+| `offer-here` | The focused game of the store is on the console, on another tab than "Updates" |
+| `offer-coming` | The focused game of the store is in the list of transfers, and the tab does not play an older version |
+| `offer-older` | The tab "Updates" shows, and the newer version of the focused game is not in the list of transfers |
 | `network-time` | The console is connected and its clock follows the network's time ([content.md](content.md#language-and-region)) |
 
 Focus rules. Values of `entry.fresh`:

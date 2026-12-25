@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::fs;
+use std::os::unix::fs::FileTypeExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -14,6 +15,9 @@ use super::{Outcome, Run, fail, within};
 
 const RECIPE: &str = include_str!("store/recipe.toml");
 const PROGRAM: &str = include_str!("store/program.sh");
+
+/// The request that updates a game.
+const UPDATE: &str = "update";
 
 /// More than a request takes, start and end included.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -28,6 +32,8 @@ struct Store {
     content_dir: PathBuf,
     state_dir: PathBuf,
     request_dir: PathBuf,
+    /// The files of a game.
+    game_dir: PathBuf,
 }
 
 impl Run {
@@ -42,10 +48,17 @@ impl Run {
                 self.record("store-flood", outcome);
                 let outcome = self.wordy(&store).await;
                 self.record("store-long-answer", outcome);
+                let outcome = self.updated(&store).await;
+                self.record("store-update", outcome);
             }
             Err(error) => {
                 self.record("store-answer", Err(error));
-                self.block(&["store-freeze", "store-flood", "store-long-answer"]);
+                self.block(&[
+                    "store-freeze",
+                    "store-flood",
+                    "store-long-answer",
+                    "store-update",
+                ]);
             }
         }
         self.clean_up();
@@ -63,10 +76,14 @@ impl Run {
             content_dir: root.join("installed"),
             state_dir: root.join("state"),
             request_dir: root.join("request"),
+            game_dir: root.join("game"),
         };
         install(&store.content_dir, RECIPE, PROGRAM).map_err(fail)?;
-        for directory in [&store.state_dir, &store.request_dir] {
+        for directory in [&store.state_dir, &store.request_dir, &store.game_dir] {
             fs::create_dir_all(directory).map_err(fail)?;
+        }
+        for file in ["kept", "changed", "gone"] {
+            fs::write(store.game_dir.join(file), "old\n").map_err(fail)?;
         }
         Ok(store)
     }
@@ -85,6 +102,7 @@ impl Run {
             content_dir: &store.content_dir,
             state_dir: &store.state_dir,
             request_dir: &store.request_dir,
+            updated: (text == UPDATE).then_some(&store.game_dir),
             text: text.as_bytes(),
         };
         within(PATIENCE, self.games.ask_store(request, answered, pace)).await
@@ -166,6 +184,35 @@ impl Run {
             Err(Error::Cancelled) => self.no_unit_left(),
             other => Err(format!("a stop gave {other:?}")),
         }
+    }
+
+    /// Updates a game twice, as after an interruption: the second time the program finds what
+    /// it did the first time. What it changes is apart from the game, which stays as it is.
+    async fn updated(&self, store: &Store) -> Outcome {
+        for expected in ["old old gone", "old new"] {
+            let mut lines = Vec::new();
+            let answered = |line: &[u8]| lines.push(String::from_utf8_lossy(line).into_owned());
+            self.ask(store, UPDATE, answered, stream::empty())
+                .await?
+                .map_err(fail)?;
+            if lines != [expected] {
+                return Err(format!("it answered {lines:?}"));
+            }
+        }
+        for file in ["kept", "changed", "gone"] {
+            let text = fs::read_to_string(store.game_dir.join(file)).map_err(fail)?;
+            if text != "old\n" {
+                return Err(format!("the game has changed: {file} is {text:?}"));
+            }
+        }
+        let changes = store.request_dir.join("game");
+        let changed = fs::read_to_string(changes.join("changed")).map_err(fail)?;
+        let gone = fs::symlink_metadata(changes.join("gone")).map_err(fail)?;
+        if changed != "new\n" || !gone.file_type().is_char_device() || changes.join("kept").exists()
+        {
+            return Err("the changes are not what it changed".to_owned());
+        }
+        self.no_unit_left()
     }
 
     async fn wordy(&self, store: &Store) -> Outcome {

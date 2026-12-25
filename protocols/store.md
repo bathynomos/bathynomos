@@ -81,7 +81,7 @@ Each of the `games` has:
 | Key | Meaning |
 |---|---|
 | `id`, `title` | Its name at the store, and the one people read. |
-| `version` | What the store publishes now; it only tells one version from another. Null when the store does not say. The program looks for those in `installed` at least. |
+| `version` | What the store publishes now; it only tells one version from another, by the same name as the `version` that `install` answers. Null when the store does not say. The program looks for those in `installed` at least. |
 | `cover` | An `https` address of its cover, or null. |
 | `playable` | `false` for one that has no version for Windows. |
 | `offline` | `false` for one that the store says needs the internet. |
@@ -95,6 +95,10 @@ All but `id` and `title` may be left out.
 an older version, or what an `install` that was ended left. `record` is a file
 beside it that only the program writes, which says what the directory holds.
 Hearth deletes it to have every file read and checked.
+
+For an update, `directory` shows the files of the game that the console has, which
+stay as they are: only what the program changes there is written, apart. It
+can replace, remove or add any file. A change to a part of one costs a copy of all of it.
 
 Before it writes more than 64 MiB, the program says once what is left to do:
 
@@ -110,7 +114,7 @@ a second, from 0 to 1 of what was left:
 {"progress": 0.25}
 ```
 
-Hearth ends an `install` that writes more than it said. The older version stays
+Hearth ends an `install` that writes more than it said. A `directory` keeps the version that it holds
 whole until every file of the new one is written and checked.
 
 | Key | Meaning |

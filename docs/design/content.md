@@ -158,11 +158,11 @@ Entry point: Home > Add (system row). Title "Add", body "Choose where your games
 |---|---|---|---|
 | Transfers, icon `download-simple` `caret-right` | While the list holds a transfer | The share of all the transfers that is done ("42 %") | [Transfers](#transfers) |
 | USB drive, icon `usb` `caret-right` | Always | "<n> new games" once the drives are read, those that cannot be read aside, "<n> to install" when they hold no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks, "<n> catalogues to add" when they hold neither, otherwise "No new games"; nothing without a readable drive, nor while a copy runs | [Import](#import), in the state the drives lead to |
-| One per installed [store](../adr/0063-stores-installed-apart.md), its name, icon `game-controller` `caret-right` | While the console has it | The name of the player there, or "Not signed in" | [The page of the store](#the-page-of-a-store) |
+| One per installed [store](../adr/0063-stores-installed-apart.md), its name, icon `game-controller` `caret-right` | While the console has it | "<n> updates" while it has a newer version of games of the console; else the name of the player there, or "Not signed in" | [The page of the store](#the-page-of-a-store) |
 | Hearth apps, icon `squares-four` `caret-right` | While the list of [Hearth's own apps](../adr/0052-hearths-own-apps.md) holds one | None | [Hearth apps](#hearth-apps) |
 | Catalogues, icon `books` `caret-right` | Always | None | [Catalogues](#catalogues) |
 
-Hints: B Back, A Choose. When a row goes while the page shows, such as Transfers at the end of a copy, the focus on it moves to USB drive.
+Hints: ≡ Options on a store, which opens [its options](#the-page-of-a-store), B Back, A Choose. When a row goes while the page shows, such as Transfers at the end of a copy, the focus on it moves to USB drive.
 
 ## Hearth apps
 
@@ -182,7 +182,7 @@ Milestone: Stores. A store, such as GOG, is a program that the player installs f
 
 T2 Grid. Title: the name of the store, with "<n> games" at the right, those of the tab; "<n> games · Not up to date" while the store could not list what the account has now.
 
-One tile per game of the account that has a version for Windows, in the order of their titles: its cover, or its title when it has none or the cover cannot be read. Two tabs, "All" and "On this console", show once a game of the account is on the console. What the console has of a game shows on its tile:
+One tile per game of the account that has a version for Windows, in the order of their titles: its cover, or its title when it has none or the cover cannot be read. Two tabs, "All" and "On this console", show once a game of the account is on the console, and a third, "Updates", while the store has a newer version of one of those. What the console has of a game shows on its tile:
 
 | The game | Its tile | A |
 |---|---|---|
@@ -193,6 +193,9 @@ One tile per game of the account that has a version for Windows, in the order of
 | Needs the player, or failed | The mark `warning`, in `warning`, and the bar | The same |
 | Is on the console | The mark `check` | Play, as from Home, where the game is left to |
 | Is open | "Paused", as in the library | Resume |
+| Has a newer version, on the tab "Updates" | Nothing | Update: the transfer of that version joins the list, and the page stays. The tile then shows how far it is, as above; on the other tabs it stays as it was |
+
+The older version can be played until all of the newer one is there, which then takes its place once the game is closed. The console looks for newer versions by itself and tells of them as it does for [catalogues](#catalogues), at the stores where someone is signed in and that brought a game that is still there.
 
 What the console knows shows at once, without a network. With one, opening the page asks the store for the games of the account; they take the place of what is on screen, with the focus on the same game.
 
@@ -208,11 +211,11 @@ Without a game to show, the page is a T4 Stage:
 | The store does not answer | `network` | "<store> doesn't answer" | "Try again in a moment." | Try again |
 | Its program fails | `warning-circle` | "Your games couldn't be listed" | "Try again in a moment." | Try again |
 
-- **Options**, on ≡: a T5 Panel from the left with the name of the store and of the player, "Sign out" `user` while someone is signed in, and "Remove store" `trash`. Signing out acts at once; the games on the console stay.
+- **Options of the store**, on ≡ over its row on [Add](#add), and over its page while no game has the focus: a T5 Panel from the left with the name of the store and of the player, "Sign out" `user` while someone is signed in, and "Remove store" `trash`. Signing out acts at once; the games on the console stay.
 - **Remove store** opens a T6 dialog: "Remove <store>?", "Its games stay on the console, without updates. Those still being downloaded won't be added.", buttons Cancel (focused), Remove. Its transfers go, with what they received, and Add shows.
 - **Notices**, Warning, 6 s: "Not enough space to download it", "<title> couldn't be downloaded", "<title> needs the program of another store", "The console couldn't sign out of <store>", "<store> couldn't be removed", after which its row is back.
 
-Hints: ≡ Options, B Back, A as in the table. L1 and R1 change tab, L2 and R2 jump from letter to letter.
+Hints: B Back, A as in the table; ≡ Options without games. ≡ on a game does nothing until the milestone brings the page of a game here. L1 and R1 change tab, L2 and R2 jump from letter to letter.
 
 ## Catalogues
 

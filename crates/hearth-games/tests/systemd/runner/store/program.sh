@@ -10,6 +10,13 @@ case $request in
         ;;
     flood) exec yes '{}' ;;
     endless) exec cat /dev/zero ;;
+    update)
+        cd /run/hearth/request/game || exit
+        echo $(cat kept changed; ls gone 2> /dev/null)
+        echo new > changed
+        rm -f gone
+        exit
+        ;;
 esac
 
 read -r _ installed _ <<< "$request"

@@ -463,7 +463,11 @@ answer = [
 
 `{state_dir}` is the directory of what the store keeps, and `{request_dir}` that
 of the request, both read-write. The unit is that of a preparation, with the
-socket `hearth-app-network` besides. Its standard input and output are those of
+socket `hearth-app-network` besides. When the request updates a game, its files
+are in `installed`, in the runtime directory of the unit, read-only: the engine shows them to the program
+in the directory `game` of the request, and what the program changes there goes
+to `{request_dir}/game`, the upper layer of an overlay mounted with `userxattr`.
+Its standard input and output are those of
 the store's program, and its standard error is the journal. It exits with status
 0 once that program has ended, however it did, and 2 if the recipe or what it
 installs cannot be used. Hearth freezes the unit while the player pauses a

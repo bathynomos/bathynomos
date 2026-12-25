@@ -91,6 +91,7 @@ impl Bench {
 fn into(directory: &Path) -> StoreDestination<'_> {
     StoreDestination {
         directory,
+        updated: None,
         place: Place::Console,
         has_room: &|bytes| bytes < 1_000_000_000,
     }
@@ -102,7 +103,8 @@ fn install(
     progress: &mut dyn FnMut(StoreProgress),
     pace: &dyn Fn() -> Pace,
 ) -> Result<hearth_library::StoreInstall, StoreError> {
-    store.install("quest", into(directory), false, "en", progress, pace)
+    let installed = store.install("quest", into(directory), false, "en", progress, pace);
+    installed.map(|(install, _)| install)
 }
 
 /// Larger than what a socket and a pipe hold.
@@ -208,7 +210,7 @@ fn a_game_is_installed_then_updated_with_what_changed() -> TestResult {
     let updated = install(&store, &directory, &mut |_| {}, RUN)?;
     assert_ne!(updated.version, installed.version);
     assert_eq!(bench.server.sent(), 3);
-    let game = Store::game_dir(&directory);
+    let game = directory.join("game");
     assert_eq!(fs::read(game.join("bin/quest.exe"))?, b"two");
     assert!(!game.join("old").exists());
 
@@ -231,7 +233,7 @@ fn an_installation_goes_on_after_a_lost_connection() -> TestResult {
     bench.server.cut_after(1_000_000);
     let cut = install(&store, &directory, &mut |_| {}, RUN);
     assert_eq!(cut.err(), Some(StoreError::Network));
-    assert!(!Store::game_dir(&directory).join("data").exists());
+    assert!(!directory.join("game").join("data").exists());
 
     bench.server.repair();
     let mut told = Vec::new();
@@ -239,7 +241,7 @@ fn an_installation_goes_on_after_a_lost_connection() -> TestResult {
     let left = told.first().map(|told| told.left.download);
     // The program of the test store asks for whole files only of what it lacks.
     assert_eq!(left, Some(data.len() as u64 + 3 - 1_000_000));
-    assert_eq!(fs::read(Store::game_dir(&directory).join("data"))?, data);
+    assert_eq!(fs::read(directory.join("game").join("data"))?, data);
     Ok(())
 }
 
@@ -267,7 +269,7 @@ fn a_session_that_ends_during_an_installation_is_renewed_beside_it() -> TestResu
             installed, renewed, installed, renewed, installed, renewed, installed
         ]
     );
-    assert_eq!(fs::read(Store::game_dir(&directory).join("a"))?, data);
+    assert_eq!(fs::read(directory.join("game").join("a"))?, data);
     Ok(())
 }
 
@@ -282,7 +284,7 @@ fn a_file_that_comes_damaged_is_refused() -> TestResult {
     bench.server.damage("bin/quest.exe");
     let damaged = install(&store, &directory, &mut |_| {}, RUN);
     assert_eq!(damaged.err(), Some(StoreError::Damaged));
-    let program = Store::game_dir(&directory).join("bin/quest.exe");
+    let program = directory.join("game").join("bin/quest.exe");
     assert_eq!(fs::read(program)?, b"one");
     Ok(())
 }

@@ -1953,7 +1953,7 @@ fn stores(check: &mut Check, scale: UiScale) -> Result<()> {
             game: StoreGame {
                 id: title.to_owned(),
                 title: title.to_owned(),
-                version: None,
+                version: Some("2".to_owned()),
                 cover: None,
                 is_playable: true,
                 plays_offline: true,
@@ -2043,7 +2043,11 @@ fn stores(check: &mut Check, scale: UiScale) -> Result<()> {
 
     let mut console = open(signed_in(Some(Arc::clone(&offers))), true)?;
     check.home(&mut console, "AddView", "a store with an account");
-    console.press(Action::Accept);
+    console.press(Action::Option);
+    check.home(&mut console, "StoreOptions", "options of a store");
+    console.presses(&[Action::Down, Action::Accept]);
+    check.home(&mut console, "RemoveStoreDialog", "a store being removed");
+    console.presses(&[Action::Back, Action::Back, Action::Accept]);
     console.input(Input::Transfers(transfers.to_vec()));
     for title in titles {
         check.home(&mut console, "StoreView", &format!("a store, on {title}"));
@@ -2055,10 +2059,8 @@ fn stores(check: &mut Check, scale: UiScale) -> Result<()> {
         "StoreView",
         "a store, its games on the console",
     );
-    console.press(Action::Option);
-    check.home(&mut console, "StoreOptions", "options of a store");
-    console.presses(&[Action::Down, Action::Accept]);
-    check.home(&mut console, "RemoveStoreDialog", "a store being removed");
+    console.press(Action::R1);
+    check.home(&mut console, "StoreView", "a store, its updates");
 
     let mut console = open(signed_in(Some(Arc::clone(&offers))), false)?;
     console.press(Action::Accept);

@@ -693,6 +693,8 @@ pub mod ffi {
         StoreGamePaused,
         /// It waits for the player, or failed.
         StoreGameStopped,
+        /// The console has it, and the store a newer version.
+        StoreGameOlder,
     }
 
     /// An entry of the options of a store.
@@ -1239,6 +1241,8 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, store_marks, READ = store_marks, NOTIFY = store_marks_changed)]
         #[qproperty(i32, store_focus, READ = store_focus, NOTIFY = store_focus_changed)]
         #[qproperty(bool, store_options_open, READ = store_options_open, NOTIFY = store_changed)]
+        #[qproperty(QString, store_options_name, READ = store_options_name, NOTIFY = store_changed)]
+        #[qproperty(QString, store_options_player, READ = store_options_player, NOTIFY = store_changed)]
         #[qproperty(QList_i32, store_options, READ = store_options, NOTIFY = store_changed)]
         #[qproperty(i32, store_option_focus, READ = store_option_focus, NOTIFY = store_changed)]
         #[qproperty(bool, import_open, READ = import_open, NOTIFY = import_changed)]
@@ -1681,14 +1685,15 @@ pub mod ffi {
         /// server answered, and `server` unless the address leads to another.
         fn added_catalogue(self: &ShellController) -> QMap_QString_QVariant;
         /// The stores of the rows `StoreRow`, in their order, each `{ name: string, signedIn:
-        /// bool, player: string }`: `player` is empty for an account without a name.
+        /// bool, player: string, updates: int }`: `player` is empty for an account without a
+        /// name, and `updates` counts the games that the store has a newer version of.
         fn add_stores(self: &ShellController) -> QList_QVariant;
         /// Whether the page of a store shows in place of the rows of the page "Add".
         fn store_open(self: &ShellController) -> bool;
         /// That store, or the one that showed last, `{ name: string, player: string, content:
-        /// StoreContent, behind: bool, tabbed: bool, onConsole: bool }`: `behind` tells that
-        /// the games are not those that the account has now, `tabbed` that some are on the
-        /// console, and `onConsole` that the tab of those shows.
+        /// StoreContent, behind: bool, tabs: int, tab: int }`: `behind` tells that the games are
+        /// not those that the account has now, and `tabs` how many show: all the games, those on
+        /// the console, and those that the store has a newer version of.
         fn store(self: &ShellController) -> QMap_QString_QVariant;
         /// The games of the tab, each `{ name: string, cover: string }`.
         fn store_games(self: &ShellController) -> QList_QVariant;
@@ -1698,6 +1703,10 @@ pub mod ffi {
         /// A position among the games; -1 without one.
         fn store_focus(self: &ShellController) -> i32;
         fn store_options_open(self: &ShellController) -> bool;
+        /// The store whose options are open.
+        fn store_options_name(self: &ShellController) -> QString;
+        /// The name of the player there; empty without one.
+        fn store_options_player(self: &ShellController) -> QString;
         /// The entries of the options, as `StoreOption`.
         fn store_options(self: &ShellController) -> QList_i32;
         /// A position among these entries.

@@ -29,6 +29,12 @@ pub enum Command {
         language: String,
         place: GamesPlace,
     },
+    /// Asks for the transfer that brings the version that its store has now of a game of the
+    /// console.
+    Update {
+        game: GameId,
+        title: String,
+    },
     SignOut {
         store: String,
         language: String,
@@ -136,15 +142,12 @@ fn answer(library: &Library, command: Command) -> Option<Input> {
             language,
             place,
         } => {
-            let why = match bring(library, &game, &title, cover.as_deref(), &language, place) {
-                Ok(Some(transfer)) => return Some(Input::TransferAdded(transfer)),
-                Ok(None) => NotBrought::NoRoom,
-                Err(error) => {
-                    error!(%error, "cannot ask for a game of a store");
-                    NotBrought::Failed
-                }
-            };
-            Report::NotBrought(game.id(), title, why)
+            let asked = bring(library, &game, &title, cover.as_deref(), &language, place);
+            return Some(told_of(game.id(), title, asked));
+        }
+        Command::Update { game, title } => {
+            let asked = library.ask_store_to_update(&game);
+            return Some(told_of(game, title, asked));
         }
         Command::SignOut { store, language } => {
             let program = GameId::of_recipe(&store);
@@ -168,6 +171,19 @@ fn answer(library: &Library, command: Command) -> Option<Input> {
         }
     };
     Some(Input::Store(report))
+}
+
+/// The transfer that was asked for the game of this title, or why there is none.
+fn told_of(game: GameId, title: String, asked: hearth_library::Result<Option<Transfer>>) -> Input {
+    let why = match asked {
+        Ok(Some(transfer)) => return Input::TransferAdded(transfer),
+        Ok(None) => NotBrought::NoRoom,
+        Err(error) => {
+            error!(%error, "cannot ask for a game of a store");
+            NotBrought::Failed
+        }
+    };
+    Input::Store(Report::NotBrought(game, title, why))
 }
 
 fn known(library: &Library, store: String) -> Known {

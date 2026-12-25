@@ -11,9 +11,9 @@ use cxx::UniquePtr;
 use hearth_design::avatars;
 use hearth_games::{ButtonMarks, Engines, GameId, SystemId};
 use hearth_library::{
-    CatalogueAddress, DriveContents, FoundRecipe, Game, GameFiles, InStore, InstalledProgram,
-    Interrupt, Offer, Parts, Place as GamesPlace, Play, Profile, ProfileName, RecipeOrigin, Save,
-    Usage,
+    CatalogueAddress, DriveContents, FoundRecipe, FromStore, Game, GameFiles, InStore,
+    InstalledProgram, Interrupt, Offer, Parts, Place as GamesPlace, Play, Profile, ProfileName,
+    RecipeOrigin, Save, Usage,
 };
 use hearth_recipe::{Kind, Recipe};
 use hearth_shell::audio;
@@ -357,7 +357,10 @@ impl Console {
         };
         let brought = Game {
             id: brought.id(),
-            store: Some(brought),
+            store: Some(FromStore {
+                game: brought,
+                version: "1".to_owned(),
+            }),
             ..game(0)?
         };
         Self::started(vec![program, brought], 1, scale, None, |_| {})

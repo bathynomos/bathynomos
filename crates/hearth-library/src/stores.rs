@@ -28,10 +28,11 @@ pub use answers::{
     StoreProgram, StoreToken,
 };
 pub(crate) use library::pace;
-pub use library::{InStore, StoreTransferProgress};
+pub use library::{FromStore, InStore, StoreTransferProgress};
 
 use crate::library::{Error, remove_tree};
 use crate::limits;
+use crate::overlay;
 use crate::places::Place;
 use crate::tree::{self, Unreadable};
 
@@ -42,6 +43,12 @@ const REQUEST: &str = "/run/hearth/request";
 /// notes of them.
 const GAME: &str = "game";
 const RECORD: &str = "record";
+
+/// What the kernel keeps beside [`GAME`] while it holds the changes of an update.
+const WORK: &str = "game.work";
+
+/// The files of an updated game, those that did not change being links to its older version's.
+const UPDATED: &str = "updated";
 
 /// The file, in the directory of a start, that proves the ownership of a game.
 const PROOF: &str = "proof";
@@ -84,6 +91,9 @@ pub struct StoreQuestion<'a> {
     pub state_dir: &'a Path,
     /// The directory of the request.
     pub request_dir: &'a Path,
+    /// The files of the game that the request updates. The program finds them in the directory
+    /// of the game, where only what it changes is written: they stay as they are.
+    pub updated: Option<&'a Path>,
     /// What the program reads.
     pub text: &'a [u8],
 }
@@ -148,8 +158,10 @@ pub struct StoreWork {
 #[derive(Clone, Copy)]
 pub struct StoreDestination<'a> {
     /// A directory of this installation alone, which stays from one run to the next.
-    /// [`Store::game_dir`] is the game in it.
     pub directory: &'a Path,
+    /// The files of the version that it updates, on the same file system, which stay as they
+    /// are.
+    pub updated: Option<&'a Path>,
     pub place: Place,
     /// Whether that place has room for so many more bytes.
     pub has_room: &'a dyn Fn(u64) -> bool,
@@ -227,8 +239,9 @@ impl Store {
             .games()?)
     }
 
-    /// Brings the game to its current version in the directory of `destination`, from what an
-    /// earlier installation left there. Checks every file there when `checks_all`.
+    /// Brings the game to its current version, from what an earlier installation left in the
+    /// directory of `destination`. Checks every file when `checks_all`. Returns what the store
+    /// says of it, and the directory of its files.
     pub fn install(
         &self,
         game: &str,
@@ -237,7 +250,7 @@ impl Store {
         language: &str,
         progress: &mut dyn FnMut(StoreProgress),
         pace: &dyn Fn() -> Pace,
-    ) -> Result<StoreInstall, StoreError> {
+    ) -> Result<(StoreInstall, PathBuf), StoreError> {
         let request_dir = destination.directory;
         let _turn = turn(&self.installing, pace)?;
         if checks_all {
@@ -262,11 +275,15 @@ impl Store {
         loop {
             // The program writes beside it too, and may have put anything there.
             tree::create(request_dir, GAME).map_err(refused_tree)?;
+            for left in [WORK, UPDATED] {
+                remove_if_there(&request_dir.join(left))?;
+            }
             let watch = Watch::new(destination, pace)?;
             let outcome = self.run(
                 &request,
                 destination.place,
                 request_dir,
+                destination.updated,
                 &mut |line| {
                     if let Some(told) = watch.hear(line) {
                         progress(told);
@@ -287,16 +304,20 @@ impl Store {
                 }
                 outcome => {
                     let answers = outcome?;
-                    let game_dir = tree::create(request_dir, GAME).map_err(refused_tree)?;
-                    return Ok(answers.install(&game_dir)?);
+                    let written = tree::create(request_dir, GAME).map_err(refused_tree)?;
+                    let game_dir = match destination.updated {
+                        Some(older) => {
+                            let updated = request_dir.join(UPDATED);
+                            overlay::stack(older, &written, &updated)?;
+                            overlay::clear(&updated)?;
+                            updated
+                        }
+                        None => written,
+                    };
+                    return Ok((answers.install(&game_dir)?, game_dir));
                 }
             }
         }
-    }
-
-    /// Where an installation in `request_dir` puts the files of the game.
-    pub fn game_dir(request_dir: &Path) -> PathBuf {
-        request_dir.join(GAME)
     }
 
     /// What starts a game with the network, by the token of its installation. The file that
@@ -409,7 +430,16 @@ impl Store {
         pace: &dyn Fn() -> Pace,
     ) -> Result<Answers, StoreError> {
         let _turn = turn(&self.short, pace)?;
-        let ask = || self.run(request, Place::Console, &directory()?, &mut |_| {}, pace);
+        let ask = || {
+            self.run(
+                request,
+                Place::Console,
+                &directory()?,
+                None,
+                &mut |_| {},
+                pace,
+            )
+        };
         match ask() {
             Err(Refusal::Expired) => {
                 self.ask_alone(&Request::new("renew", &request.language, json!({})), pace)?;
@@ -422,7 +452,7 @@ impl Store {
     /// Asks a request about the session itself.
     fn ask_alone(&self, request: &Request, pace: &dyn Fn() -> Pace) -> Result<Answers, StoreError> {
         let directory = self.empty_dir()?;
-        Ok(self.run(request, Place::Console, &directory, &mut |_| {}, pace)?)
+        Ok(self.run(request, Place::Console, &directory, None, &mut |_| {}, pace)?)
     }
 
     /// The directory of a request that needs none.
@@ -446,6 +476,7 @@ impl Store {
         request: &Request,
         place: Place,
         request_dir: &Path,
+        updated: Option<&Path>,
         told: &mut dyn FnMut(&answers::Line),
         pace: &dyn Fn() -> Pace,
     ) -> Result<Answers, Refusal> {
@@ -462,6 +493,7 @@ impl Store {
             content_dir: &self.content_dir,
             state_dir: &state_dir,
             request_dir,
+            updated,
             text: &text,
         };
         let mut answers = Answers::default();
@@ -526,11 +558,16 @@ fn turn<'m>(
 
 /// The directory at `path`, new.
 fn emptied(path: &Path) -> io::Result<PathBuf> {
-    match remove_tree(path) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-        _ => fs::create_dir(path)?,
-    }
+    remove_if_there(path)?;
+    fs::create_dir(path)?;
     Ok(path.to_owned())
+}
+
+fn remove_if_there(directory: &Path) -> io::Result<()> {
+    match remove_tree(directory) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
 }
 
 /// What a program wrote is not what it may write.
@@ -606,7 +643,7 @@ impl<'a> Watch<'a> {
         Ok(Self {
             destination,
             asked,
-            before: tree::measure(destination.directory, Unreadable::Fail)?.bytes,
+            before: tree::measure(destination.directory, Unreadable::LeaveOut)?.bytes,
             left: Cell::new(None),
             measured: Cell::new(Instant::now()),
             fault: RefCell::new(None),
@@ -664,7 +701,7 @@ impl<'a> Watch<'a> {
             .before
             .saturating_add(self.left.get().map_or(0, |left| left.written))
             .saturating_add(NOTES_LIMIT);
-        match tree::measure(self.destination.directory, Unreadable::Fail) {
+        match tree::measure(self.destination.directory, Unreadable::LeaveOut) {
             Ok(contents) if contents.bytes <= allowed => {}
             Ok(_) => self.end(StoreError::Failed, "it writes more than it said"),
             Err(_) => self.end(StoreError::Failed, "what it writes cannot be read"),
@@ -729,6 +766,7 @@ mod tests {
         assert_eq!(fetched, Err(StoreError::NoRoom));
         let destination = StoreDestination {
             directory: &request,
+            updated: None,
             place: Place::Console,
             has_room: &|_| true,
         };

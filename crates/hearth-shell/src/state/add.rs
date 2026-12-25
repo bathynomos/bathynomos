@@ -7,7 +7,7 @@ use hearth_library::{Hold, InStore, Transfer, TransferId};
 use super::transfers::{Entry, Event, Order, Phase, Rate, Run, RunId, Transfers};
 use super::{
     Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Shell, Sleep,
-    Subject, step_in,
+    StoreAccept, Subject, step_in,
 };
 
 /// A row of the page.
@@ -149,6 +149,9 @@ impl Shell {
         if let Some(accepts) = self.catalogues_accept() {
             return accepts;
         }
+        if let Some(option) = self.store_option() {
+            return Accepts::Store(StoreAccept::Option(option));
+        }
         if self.store_is_shown() {
             return self.store_accept();
         }
@@ -166,6 +169,9 @@ impl Shell {
     pub(super) fn act_add(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
         if self.catalogues_open() {
             return self.act_catalogues(action, repeat);
+        }
+        if let Some(option) = self.store_option() {
+            return self.act_store_options(option, action, repeat);
         }
         if self.store_is_shown() {
             return self.act_store(action, repeat);
@@ -407,7 +413,7 @@ impl Shell {
         self.follow_list(&before);
         for order in &orders {
             match *order {
-                Order::Start(id) => {
+                Order::Start(id) | Order::Replace(id) => {
                     let resumed = self
                         .transfers
                         .get(id)

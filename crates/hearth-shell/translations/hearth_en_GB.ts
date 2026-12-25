@@ -4,6 +4,14 @@
 <context>
     <name>AddView</name>
     <message numerus="yes">
+        <source>%Ln updates</source>
+        <extracomment>On the row of a store: how many of its games on the console have a newer version.</extracomment>
+        <translation>
+            <numerusform>%Ln update</numerusform>
+            <numerusform>%Ln updates</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%Ln new games</source>
         <translation>
             <numerusform>%Ln new game</numerusform>

@@ -10,7 +10,7 @@ use std::path::Path;
 use anyhow::Context as _;
 use hearth_engine::unit::runtime_directory;
 use hearth_program::child::kill_all;
-use hearth_program::layers::Mounts;
+use hearth_program::layers::{Layer, Mounts};
 use hearth_program::{Exit, Failure, StatusContext as _, namespace};
 use hearth_recipe::{HOME, PROGRAM};
 
@@ -20,6 +20,12 @@ use crate::{Answer, network, program};
 /// Where the program finds what it keeps, and the directory of the request.
 const STATE: &str = "/run/hearth/state";
 const REQUEST: &str = "/run/hearth/request";
+
+/// The files of the game that the request updates, in the directory of the unit.
+const UPDATED: &str = "installed";
+
+/// Where the program finds them, in the directory of the request, which gets what it changes.
+const GAME: &str = "game";
 
 pub fn run(answer: &Answer) -> Result<u8, Failure> {
     let recipe = program::read_recipe(&answer.recipe).status(Exit::CONTENT)?;
@@ -59,6 +65,11 @@ fn mount(mounts: &mut Mounts, answer: &Answer) -> anyhow::Result<()> {
     ] {
         fs::create_dir_all(target).with_context(|| format!("cannot create {target}"))?;
         mounts.bind(source, Path::new(target))?;
+    }
+    let updated = runtime_directory()?.join(UPDATED);
+    if updated.is_dir() {
+        let changes = Layer::in_directory(&answer.request_dir, GAME);
+        mounts.overlay(&[&updated], &changes, &Path::new(REQUEST).join(GAME))?;
     }
     fs::create_dir_all(CACHE).with_context(|| format!("cannot create {CACHE}"))?;
     for directory in [
