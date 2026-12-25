@@ -6,8 +6,8 @@ Play time, last played, "Never played", the favourite and the save of a game are
 
 Shared rules:
 
-- **Settings pages.** A row ending with `caret-right` opens a page that replaces the content column; the navigation column stays, its section marked as selected, and the page starts with its name in heading type at `contentTop`, its rows from `contentTop` + `headingLine` + `space4`. B returns to the row that opened it. HOME goes home and its hold opens quick access from every screen in this document ([navigation.md](navigation.md#ways-back-and-exceptions)), the controller test included (HOME is not tested; see [Controller test](#controller-test)).
-- **Read-only rows** (a label and a value) are not focusable. A column whose rows are all read-only keeps focus in the navigation column; right and A do nothing there, as for [A on a section without a focusable row](navigation.md#within-a-screen).
+- **Settings pages.** A row ending with `caret-right` opens a page in the place of the rows of its section; the tabs stay, and the page starts with its name in heading type at `settingsTop`, its rows from `settingsTop` + `headingLine` + `space4`. B returns to the row that opened it. HOME goes home and its hold opens quick access from every screen in this document ([navigation.md](navigation.md#ways-back-and-exceptions)), the controller test included (HOME is not tested; see [Controller test](#controller-test)).
+- **Read-only rows** (a label and a value) are not focusable. In a section whose rows are all read-only nothing has the focus; A plays the boundary sound, and L and R go to the other sections ([Within a screen](navigation.md#within-a-screen)).
 - **Unavailable rows** are hidden or greyed by the rule of [Unavailable elements](navigation.md#within-a-screen).
 - **Lists** longer than the column scroll as in [navigation.md](navigation.md#within-a-screen); no scrollbar in T3 and T4, except the import list, which shows the [ScrollIndicator](design-system.md#components). A list that scrolls under the hint bar (the import list) has a `hintFade` fade above it; one that scrolls under a panel's hints (sort and filter) has a `panelFade` fade above them. A panel scrolls by whole rows ([Panel](design-system.md#components)).
 
@@ -65,7 +65,7 @@ Hints: B Back, A Choose. Back: B closes the panel. HOME closes it and goes home;
 
 ## Game details
 
-T3 List without a navigation column. Status bar title: "Game details". Opened from game options. Milestone: Library and import.
+T3 List without tabs. Status bar title: "Game details". Opened from game options. Milestone: Library and import.
 
 Two columns. The left column runs from `marginX` to the horizontal centre and holds, top to bottom, a header block (the title in title type, on the lines that the rest leaves above `contentBottom`, one to three, laid out in its own direction, the text starting at the same x as the row text, `marginX` + `rowPadding`; under it, in `textSecondary`, "Runs slower than it should on this console" for a game that the console did not keep up with the last times it was played, [ADR 0048](../adr/0048-what-a-machine-can-run.md)), the information rows (read-only, not focusable), then the manage rows. Each row is as high as its text asks ([Room for text](design-system.md#room-for-text)). On the right, the game's art is shown large in its own aspect ratio, radius `radiusLarge`, against the right margin, its top at `contentTop`, as large as fits from x = W / 2 + `space5` to W − `marginX` and down to `contentBottom`; a game without art gets the plain tile of [GameTile](design-system.md#components) at the same size. There is no Play row: Play is in [game options](#game-options).
 
@@ -104,7 +104,7 @@ A change that the library cannot store leaves everything as it was, with a failu
 
 ### Profile page
 
-T3 List without a navigation column, status bar title "Profile", laid out as [Game details](#game-details): on the left, the profile's name in title type, one line, then the rows; on the right, from x = W / 2 + `space5`, its avatar, `profileAvatar` wide, its top at `contentTop`. Rows are navigation entries with icons; focus starts on the first.
+T3 List without tabs, status bar title "Profile", laid out as [Game details](#game-details): on the left, the profile's name in title type, one line, then the rows; on the right, from x = W / 2 + `space5`, its avatar, `profileAvatar` wide, its top at `contentTop`. Rows are navigation entries with icons; focus starts on the first.
 
 - **Name** `pencil-simple`, the name as its value, `caret-right`: opens [text entry](keyboard.md#text-entry) with the title "Name", the name shown as its starting text, one character at least and 16 at most. The text becomes the name; B, or the name as it was, changes nothing. A name the player wrote is never translated; a [default one](#pictures) follows the interface language. Two profiles may share a name.
 - **Picture** `user`, `caret-right`: opens the [pictures](#pictures).
@@ -298,7 +298,7 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 - **Leaving during the copy**: B returns to the screen Import was opened from; the copy continues at low I/O priority and ends with a notice. Opening Import again shows the copy. A game started meanwhile is not slowed perceptibly (unverified, needs measurement on a hardware twin).
 - **Back**: the states replace one another on the stack, so B from every state returns to the screen Import was opened from (Add, Downloads, Settings > Games, or Home after first boot); a copy in progress continues. Once a copy has ended on screen, home shows next with the focus on the first game imported, if any. HOME goes home, and a copy continues there too; held, it opens quick access.
 - **After Manage storage.** When the player comes back after removing a game, with the import's drive still mounted (`read-drive-mounted`), the drive is read again and Choose follows, also after Storage full, with the games not imported that were chosen still selected. A drive removed meanwhile shows Drive removed instead.
-- **Manage storage** is a row wherever it appears. From Import it opens the "Games on the console" page of [Storage](#storage), or the page of the [drive](#games-drives) that the games go to, the same page as in Settings, on the largest game, shown without the Settings navigation column; B returns to Import; removing the import's drive closes it, and the import follows its own drive-removed rule ([Events of a node](navigation.md#navigation-stack)).
+- **Manage storage** is a row wherever it appears. From Import it opens the "Games on the console" page of [Storage](#storage), or the page of the [drive](#games-drives) that the games go to, the same page as in Settings, on the largest game, shown without the tabs of Settings; B returns to Import; removing the import's drive closes it, and the import follows its own drive-removed rule ([Events of a node](navigation.md#navigation-stack)).
 - **Power during the copy.** The copy is a [write in progress](navigation.md#system-events): the power key shows the notice "Wait until the import finishes", the sleep timer does not fire, a closed lid lets the copy end before the console sleeps, and the critical battery dialog offers only "OK", never "Stop importing", while the copy continues. At UPower's action level the console powers off ([feedback.md](feedback.md#critical-battery)) and the copy ends as when the drive is removed mid-copy (above).
 
 ### Recipes on a drive
@@ -362,7 +362,7 @@ Saves of removed games are listed in [Storage](#storage) ("Saves without a game"
 
 ## Settings
 
-T3 List, status bar title "Settings". Navigation and value rules are in [experience.md](experience.md#settings). The navigation column lists the sections with their icons: Display `monitor`, Sound `speaker-high`, Controllers `game-controller`, Network `network`, Games `squares-four`, Storage `hard-drive`, Language and region `globe`, System `gear-six`. Every value applies immediately, except the Screen row, which applies once its value has rested ([display modes](multi-screen.md#display-modes)). Brightness is not here: it is set in [quick access](experience.md#quick-access). Owner is the component that stores the value; "shell" means the shell's single settings struct ([AGENTS.md](../../AGENTS.md) rule 7). Rows marked † appear only when the condition in their description holds.
+T3 List, status bar title "Settings". Navigation and value rules are in [experience.md](experience.md#settings). The tabs are the sections, with their icons: Display `monitor`, Sound `speaker-high`, Controllers `game-controller`, Network `network`, Games `squares-four`, Storage `hard-drive`, Language and region `globe`, System `gear-six`. Every value applies immediately, except the Screen row, which applies once its value has rested ([display modes](multi-screen.md#display-modes)). Brightness is not here: it is set in [quick access](experience.md#quick-access). Owner is the component that stores the value; "shell" means the shell's single settings struct ([AGENTS.md](../../AGENTS.md) rule 7). Rows marked † appear only when the condition in their description holds.
 
 ### Display
 
@@ -480,7 +480,7 @@ B returns to the row. The page closes with its row: that of a paired device when
 
 ### Controller test
 
-Opened from "Test buttons". Heading "Test buttons", in heading type; under it, in caption type, the controller: "Controller <n> · <name> · <battery>" ("Controller 2 · 8BitDo Pro 2 · 80 %"). Content, top to bottom, start-aligned in the content column:
+Opened from "Test buttons". Heading "Test buttons", in heading type; under it, in caption type, the controller: "Controller <n> · <name> · <battery>" ("Controller 2 · 8BitDo Pro 2 · 80 %"). The page has the whole width and no tabs, since L and R are buttons to test. Content, top to bottom, start-aligned:
 
 - A wrapping line of [ButtonGlyph](design-system.md#components) images, one for every button: D-pad up, down, left and right; A, B, X, Y; L, R, L3, R3; menu; view. Each is shown at rest in `bgElevated` with `textSecondary`, and lit (`focusFill`) while held.
 - Rows "L2" and "R2", each with a ProgressBar without percentage, `controlTrack` wide, and the value in percent in a `sliderValueWidth` box, right-aligned, in tabular figures.
@@ -562,7 +562,7 @@ One row per network, under the header "Networks":
   | Its protection is no longer safe | "Protection too old" | "The console can't join a network whose protection is too old" |
 
 - **Toggles.** Turning Wi-Fi off disconnects at once, without a question, and hides the list; the known networks are kept. Turned on again, the console joins the known networks in range by itself. A device with a switch or a key that turns its radios off greys the Wi-Fi row while they are off, with the reason line "Turned off by a switch on this device" and the same sentence as notice. Turning the wired connection on or off asks nothing either; with both, the cable is used.
-- **Hardware removed** (a USB adapter): its rows go, with the pages and dialogs opened from them ([opener gone](navigation.md#navigation-stack)); without any network hardware the section goes too, and stable focus applies in the navigation column.
+- **Hardware removed** (a USB adapter): its rows go, with the pages and dialogs opened from them ([opener gone](navigation.md#navigation-stack)); without any network hardware the section goes too, and the section before it opens.
 
 ### Text typed to join
 
@@ -632,10 +632,10 @@ Settings > Storage. T3. Milestone: Library and import. The values describe the c
 | System and other data | size | read-only: everything else on the partition (settings, logs, caches) |
 | Free space | size | read-only |
 | New games go to † | "This console" or the name of a drive (hidden with no drive for games connected) | Left and right change it: the console, then each drive for games that is connected. Developer mode and polish |
-| (usage bar) | "<used> used of <total>" and a [ProgressBar](design-system.md#components) without percentage for used space, under the last row, so the first row sits at the same y as the first navigation row | — |
+| (usage bar) | "<used> used of <total>" and a [ProgressBar](design-system.md#components) without percentage for used space, as the picture of the section, beside its rows | — |
 
 - While sizes are measured, values read "Calculating…"; the bar appears with the first measurement. The page never blocks.
-- **Almost full** (threshold in [feedback.md](feedback.md#storage)): a line in label type, in `warning`, with the `warning` icon, under the bar, "Storage is almost full. Remove games you no longer play." Full: "Storage is full. Games can't save until you make room." ([feedback.md](feedback.md#storage) has what a game does when its save cannot be written).
+- **Almost full** (threshold in [feedback.md](feedback.md#storage)): a line in label type, in `warning`, with the `warning` icon, under the line of the sizes, "Storage is almost full. Remove games you no longer play." Full: "Storage is full. Games can't save until you make room." ([feedback.md](feedback.md#storage) has what a game does when its save cannot be written).
 - Back and HOME as in the shared rules.
 
 ### Games drives
@@ -677,7 +677,7 @@ Section "Legal information":
 - **Legal notices** `caret-right`: a text page with BathynomOS's copyright, warranty disclaimer and the statement that product names belong to their owners and that BathynomOS is not affiliated with them. Text to be written by the project owner (unverified).
 - **Open-source licences** `caret-right` (description "The licence text of each open-source component of the console."): a list of every component of the image, name left, licence identifier right ("Qt · LGPL-3.0-only"), alphabetical; L2 and R2 jump by letter ([button grammar](navigation.md#button-grammar)). A opens the component's licence text.
 
-Paragraphs (descriptions, body text, text pages such as legal notices and a licence) are in body type and at most `readingWidth` wide, from the start of the content column; rows are not limited. Up and down scroll by one line with the [navigation repeat](interaction.md#navigation-repeat), L2 and R2 by a page ([button grammar](navigation.md#button-grammar)); the scroll uses the spring tokens. Hints: B Back, the L2 and R2 glyphs "Page" (together one hint).
+Paragraphs (descriptions, body text, text pages such as legal notices and a licence) are in body type and at most `readingWidth` wide, from the start of the rows; rows are not limited. Up and down scroll by one line with the [navigation repeat](interaction.md#navigation-repeat), L2 and R2 by a page ([button grammar](navigation.md#button-grammar)); the scroll uses the spring tokens. Hints: B Back, the L2 and R2 glyphs "Page" (together one hint).
 
 The licence list names components, emulator cores included, by their project names. This is a legal obligation and one of the deliberate exceptions to checklist item 26 ([experience.md](experience.md#principles)); it is reachable only from About.
 

@@ -296,7 +296,8 @@ const O: Key = (1, 8);
 const Z: Key = (3, 2);
 const DONE: Key = (4, 10);
 
-/// More than a list of the settings holds, so that Down as many times ends on its last item.
+/// More than a list or the tabs of the settings hold, so that Down or R1 as many times ends on
+/// the last one.
 const LIST_END: usize = 10;
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -635,8 +636,8 @@ impl Driver {
         self.wait(&[DISKS_LISTED])?;
         self.controller.press(Press::Home)?;
         self.open_settings()?;
-        // Storage is over Region and System; the disks are its last rows, the new one the last.
-        self.press_all(&[Press::Up, Press::Up, Press::Right])?;
+        // Storage is before Region and System; the disks are its last rows, the new one the last.
+        self.press_all(&[Press::L1, Press::L1])?;
         self.press_all(&[Press::Down; LIST_END])?;
         // The dialog has the focus on Cancel.
         self.press_all(&[Press::A, Press::Right])?;
@@ -973,7 +974,7 @@ impl Driver {
 
     /// From home: System update in Settings, the first row of its section.
     fn open_update(&mut self) -> Result<()> {
-        self.open_system_settings()?;
+        self.open_settings()?;
         self.controller.press(Press::A)
     }
 
@@ -1000,19 +1001,13 @@ impl Driver {
     fn open_settings(&mut self) -> Result<()> {
         // Settings is under the recent row, right of Add.
         self.press_all(&[Press::Down, Press::Right, Press::A])?;
-        self.press_all(&[Press::Down; LIST_END])
-    }
-
-    /// From home: Settings, its last section, the first row of it.
-    fn open_system_settings(&mut self) -> Result<()> {
-        self.open_settings()?;
-        self.controller.press(Press::Right)
+        self.press_all(&[Press::R1; LIST_END])
     }
 
     /// From home: the last row of Settings, Factory reset, the button that erases, then the
     /// same one in the dialog, which takes the focus.
     pub fn open_reset_dialog(&mut self) -> Result<()> {
-        self.open_system_settings()?;
+        self.open_settings()?;
         self.press_all(&[Press::Down; LIST_END])?;
         self.press_all(&[Press::A, Press::Down, Press::A, Press::Right])
     }

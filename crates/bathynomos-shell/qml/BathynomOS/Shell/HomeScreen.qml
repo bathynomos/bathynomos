@@ -153,6 +153,7 @@ WindowContent {
                 shell: root.shell
                 metrics: metrics
                 active: root.takesFocus && root.settingsOpen
+                titleWidth: title.implicitWidth
                 showsFocus: root.showsFocus
                 visible: root.settingsOpen
             }
@@ -324,7 +325,9 @@ WindowContent {
                 }
 
                 UiText {
-                    visible: !(metrics.narrow && root.libraryOpen && root.shell.libraryTabs.length > 1) && !(root.settingsOpen && settings.tabsShow) && !root.itemOpen && !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
+                    id: title
+
+                    visible: !(metrics.narrow && root.libraryOpen && root.shell.libraryTabs.length > 1) && !(root.settingsOpen && !settings.titleShows) && !root.itemOpen && !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
                     metrics: metrics
                     textStyle: UiText.Title
                     width: Math.min(implicitWidth, root.width - 2 * metrics.marginX)
@@ -338,7 +341,7 @@ WindowContent {
                             //: Where the buttons of a game are on the controller.
                             return qsTr("Buttons");
                         if (root.shell.settingsOpen)
-                            return metrics.narrow ? settings.title : qsTr("Settings");
+                            return metrics.narrow ? Strings.testButtons : qsTr("Settings");
                         return Strings.library;
                     }
                 }

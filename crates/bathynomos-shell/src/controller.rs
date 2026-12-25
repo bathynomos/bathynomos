@@ -19,7 +19,7 @@ use std::time::{Duration, SystemTime};
 use async_channel::Sender;
 use bathynomos_design::avatars::{self, COLLECTIONS};
 use bathynomos_design::bridge::ControllerButton;
-use bathynomos_design::text_entry::{self, HardwareKey, TextEntryView, Typed};
+use bathynomos_design::text_entry::{self, Arrangement, HardwareKey, TextEntryView, Typed};
 use bathynomos_games::{
     BackButton, ButtonLayout, ButtonMarks, GameButton as ConsoleButton, GameId, PadButton, Picture,
     Position, SaveError, SeenButtons, Surround, SystemId,
@@ -2624,7 +2624,12 @@ impl ShellController {
     }
 
     pub(crate) fn keyboard_layout(&self) -> QString {
-        self.view.keyboard_layout.into()
+        self.view.keyboard_layout.name().into()
+    }
+
+    pub(crate) fn keyboard_letters(&self) -> QStringList {
+        let letters = self.view.keyboard_layout.letters();
+        string_list(letters.iter().map(String::as_str))
     }
 
     pub(crate) fn physical_keyboard(&self) -> ffi::PhysicalKeyboard {
@@ -2889,7 +2894,7 @@ struct View {
     text_subject: Option<ffi::TextSubject>,
     buttons_in_games: ffi::ButtonLayout,
     interface_sounds: bool,
-    keyboard_layout: &'static str,
+    keyboard_layout: Arrangement,
     program_keyboard_at_top: bool,
     physical_keyboard: ffi::PhysicalKeyboard,
     xkb: (&'static str, &'static str),
@@ -4410,7 +4415,7 @@ impl View {
             text_subject: shell.text_entry().map(|(subject, _)| text_subject(subject)),
             buttons_in_games: button_layout(preferences.buttons_in_games),
             interface_sounds: preferences.interface_sounds,
-            keyboard_layout: shell.arrangement().name(),
+            keyboard_layout: shell.arrangement(),
             program_keyboard_at_top: shell.program_keyboard_at_top(),
             physical_keyboard: physical_keyboard(preferences.physical_keyboard),
             xkb: shell
@@ -4692,7 +4697,7 @@ fn add_row(row: AddRow) -> ffi::AddRow {
 
 fn settings_place(place: Place) -> ffi::SettingsPlace {
     match place {
-        Place::Sections => ffi::SettingsPlace::AtSections,
+        Place::NoRow => ffi::SettingsPlace::AtNoRow,
         Place::Rows => ffi::SettingsPlace::AtRows,
         Place::Network(_) => ffi::SettingsPlace::AtNetwork,
         Place::Controller(_) => ffi::SettingsPlace::AtController,
@@ -5344,7 +5349,7 @@ mod tests {
         let sections = View::of(&shell);
         assert!(sections.screen == ffi::Screen::SettingsScreen);
         assert!(sections.settings_open);
-        assert!(sections.settings_place == ffi::SettingsPlace::AtSections);
+        assert!(sections.settings_place == ffi::SettingsPlace::AtRows);
         assert!(
             sections.settings_rows
                 == [
@@ -5356,7 +5361,6 @@ mod tests {
                     ffi::SettingsRow::SurroundRow,
                 ]
         );
-        press(&mut shell, Action::Accept);
         press(&mut shell, Action::Left);
         press(&mut shell, Action::Down);
         press(&mut shell, Action::Down);
