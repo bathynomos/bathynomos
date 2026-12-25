@@ -1,11 +1,11 @@
 //! Dual-screen games: one toplevel per screen, on two outputs or side by
 //! side on one.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::ensure;
 
-use crate::client::{Fill, Role, ShellEvent, Window, WindowSpec};
+use crate::client::{Fill, Role, ScreenLayout, ShellEvent, Window, WindowSpec};
 use crate::expected::{dimmed, opaque};
 use crate::harness::Compositor;
 use crate::scenario::{
@@ -220,4 +220,70 @@ fn an_overlay_dims_both_outputs_of_a_dual_screen_game() -> anyhow::Result<()> {
         BLEND_TOLERANCE,
     )?;
     Ok(())
+}
+
+#[test]
+fn swapped_screens_trade_outputs_and_places() -> anyhow::Result<()> {
+    let compositor = Compositor::start(&["HDMI-A-1:1920x1080", "DP-1:1280x720"])?;
+    compositor.wait_first_frame("HDMI-A-1")?;
+    compositor.wait_first_frame("DP-1")?;
+    let mut shell = start_shell(&compositor)?;
+    show_home(&mut shell)?;
+    let (mut game, first, second) = dual_screen_game(&mut shell)?;
+    foreground_game(&mut shell, "ds")?;
+    capture_centre(&compositor, "HDMI-A-1", opaque(GAME_A), 0)?;
+
+    shell.set_game_screens("ds", ScreenLayout::Automatic, 0, 1)?;
+    for (window, colour, size) in [
+        (&first, GAME_A, (1280, 720)),
+        (&second, GAME_B, (1920, 1080)),
+    ] {
+        game.client
+            .wait_toplevel(window, "the new size", |t| t.size == size)?;
+        game.client.draw(window, Fill::Opaque(colour))?;
+    }
+    capture_centre(&compositor, "HDMI-A-1", opaque(GAME_B), 0)?.check(|_, _| opaque(GAME_B))?;
+    capture_centre(&compositor, "DP-1", opaque(GAME_A), 0)?.check(|_, _| opaque(GAME_A))?;
+
+    // On one output each screen has the place chosen for one output.
+    compositor.control_ok("disconnect DP-1")?;
+    resize_to_half(&mut game, &first, &second)?;
+    ensure_side_by_side(&compositor, "HDMI-A-1", (1920, 1080))?;
+    ensure!(
+        game.client.state.main_screens == [0, 1, 0],
+        "main screens {:?}",
+        game.client.state.main_screens
+    );
+    compositor.check_alive()
+}
+
+#[test]
+fn a_screen_left_out_keeps_its_place_and_gets_no_frame() -> anyhow::Result<()> {
+    let compositor = Compositor::start(&["HDMI-A-1:1920x1080"])?;
+    compositor.wait_first_frame("HDMI-A-1")?;
+    let mut shell = start_shell(&compositor)?;
+    show_home(&mut shell)?;
+    // Before the game connects, for its first frame to be in place.
+    shell.set_game_screens("ds", ScreenLayout::Single, 1, 0)?;
+    shell.roundtrip()?;
+    let (mut game, first, second) = dual_screen_game(&mut shell)?;
+    foreground_game(&mut shell, "ds")?;
+    capture_centre(&compositor, "HDMI-A-1", opaque(GAME_B), 0)?.check(|_, _| opaque(GAME_B))?;
+    ensure!(game.client.state.main_screens == [1]);
+    for window in [&first, &second] {
+        ensure!(game.client.toplevel(window).size == (1920, 1080));
+        game.client.request_frame(window)?;
+    }
+    game.client.wait_frames(&second, 1)?;
+    ensure!(
+        !game
+            .client
+            .frames_within(&first, 1, Duration::from_millis(300))?,
+        "a hidden screen was asked for a frame"
+    );
+
+    shell.set_game_screens("ds", ScreenLayout::Single, 0, 0)?;
+    capture_centre(&compositor, "HDMI-A-1", opaque(GAME_A), 0)?.check(|_, _| opaque(GAME_A))?;
+    game.client.wait_frames(&first, 1)?;
+    compositor.check_alive()
 }

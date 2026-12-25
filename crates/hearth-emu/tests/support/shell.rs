@@ -38,6 +38,7 @@ mod protocol {
     wayland_scanner::generate_client_code!("../../protocols/wayland/hearth-shell-v1.xml");
 }
 
+pub use self::protocol::hearth_shell_v1::ScreenLayout;
 use self::protocol::{hearth_controller_v1, hearth_display_v1, hearth_shell_v1};
 
 /// The sandbox engine of game security contexts.
@@ -175,6 +176,21 @@ impl Shell {
             .flat_map(|display| display.id.to_ne_bytes())
             .collect();
         self.shell.configure_outputs(1, enabled, primary);
+        self.connection.flush()?;
+        Ok(())
+    }
+
+    /// Arranges the screens of the game `instance_id`: `first_together` is
+    /// first on one output, `first_apart` on the primary output of several.
+    pub fn set_game_screens(
+        &self,
+        instance_id: &str,
+        layout: ScreenLayout,
+        first_together: u32,
+        first_apart: u32,
+    ) -> anyhow::Result<()> {
+        self.shell
+            .set_game_screens(instance_id.to_owned(), layout, first_together, first_apart);
         self.connection.flush()?;
         Ok(())
     }

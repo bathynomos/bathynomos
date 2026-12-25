@@ -14,9 +14,11 @@ use smithay::reexports::wayland_server::{
 use smithay::wayland::compositor::with_states;
 
 use crate::displays::DisplayId;
+use crate::game_protocol::LAST_SCREEN;
 use crate::input::buttons::GameButtons;
 use crate::input::controllers::ControllerId;
 use crate::input::{ButtonLabels, ConfirmChoice, ConfirmPlace, ShellInput, SystemKey, UiAction};
+use crate::layout::{Arrangement, ScreenLayout};
 use crate::protocols::hearth_shell::hearth_display_v1::{self, HearthDisplayV1};
 use crate::protocols::hearth_shell::hearth_shell_v1::{self, HearthShellV1};
 use crate::stage::Foreground;
@@ -167,6 +169,30 @@ impl Dispatch<HearthShellV1, ()> for State {
             hearth_shell_v1::Request::ShowGame { instance_id } => {
                 state.hearth.show_game(&instance_id)
             }
+            hearth_shell_v1::Request::SetGameScreens {
+                instance_id,
+                layout,
+                first_together,
+                first_apart,
+            } => {
+                let layout = layout.into_result().map(screen_layout);
+                let (Ok(layout), true) = (layout, first_together.max(first_apart) <= LAST_SCREEN)
+                else {
+                    shell.post_error(
+                        hearth_shell_v1::Error::GameScreens,
+                        "unknown layout, or a screen that no game has",
+                    );
+                    return;
+                };
+                state.hearth.set_arrangement(
+                    instance_id,
+                    Arrangement {
+                        layout,
+                        first_together,
+                        first_apart,
+                    },
+                );
+            }
             hearth_shell_v1::Request::TakeOutputPolicy => {
                 tracing::info!("the shell takes the output policy");
                 state.hearth.displays.take_policy();
@@ -265,10 +291,22 @@ impl Dispatch<HearthShellV1, ()> for State {
             state.hearth.controller_objects.clear();
             state.hearth.display_objects.clear();
             state.hearth.displays.shell_gone();
+            state.hearth.forget_absent_games();
             state.hearth.end_input(true);
             state.restore_output_levels();
             state.hearth.arrange();
         }
+    }
+}
+
+fn screen_layout(layout: hearth_shell_v1::ScreenLayout) -> ScreenLayout {
+    use hearth_shell_v1::ScreenLayout as Protocol;
+    match layout {
+        Protocol::Automatic => ScreenLayout::Automatic,
+        Protocol::SideBySide => ScreenLayout::SideBySide,
+        Protocol::Stacked => ScreenLayout::Stacked,
+        Protocol::LargeAndSmall => ScreenLayout::LargeAndSmall,
+        Protocol::Single => ScreenLayout::Single,
     }
 }
 

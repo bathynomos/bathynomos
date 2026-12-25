@@ -33,12 +33,13 @@ use crate::backend::{Backend, RenderOutcome};
 use crate::controller_protocol::InputStream;
 use crate::decoration_protocol;
 use crate::displays::{DisplayId, Displays};
+use crate::game_protocol::GameObject;
 use crate::input::controllers::{ControllerId, Registry};
 use crate::input::inputplumber::{Event, InputPlumber};
 use crate::input::keyboards::Keyboards;
 use crate::input::touch::Touch;
 use crate::input::{ButtonLabels, ConfirmChoice, ControllerFocus, UiAction};
-use crate::layout::Layer;
+use crate::layout::{Arrangement, Layer};
 use crate::output_level::{OutputLevel, RESTORE_FADE};
 use crate::protocols::hearth_shell::hearth_controller_v1::HearthControllerV1;
 use crate::protocols::hearth_shell::hearth_display_v1::HearthDisplayV1;
@@ -92,6 +93,10 @@ pub struct Hearth {
     pub seat: Seat<State>,
     pub toplevels: Vec<Toplevel>,
     pub games: HashMap<String, Game>,
+    /// How the player arranged the screens of a game, by its instance id.
+    pub arrangements: HashMap<String, Arrangement>,
+    /// The `hearth_game_v1` objects of the games.
+    pub game_objects: Vec<GameObject>,
     pub stage: Stage,
     /// Ends the running transition when its time is up.
     pub transition_timer: Option<RegistrationToken>,
@@ -282,6 +287,8 @@ impl Hearth {
             seat,
             toplevels: Vec::new(),
             games: HashMap::new(),
+            arrangements: HashMap::new(),
+            game_objects: Vec::new(),
             stage: Stage::new(Instant::now()),
             transition_timer: None,
             dim_timer: None,

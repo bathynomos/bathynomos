@@ -72,15 +72,15 @@ the touch screen, so a touch never reaches the other screen.
   back, a tap the game has not seen included. The game goes on when the seat
   gains or loses its touch capability.
 - **Stylus**: without a touch screen, or with the hands on the controller, the
-  first player moves a stylus with the right stick and touches with a button
-  (`--stylus`). It comes out where it was last when the stick is pushed or the
-  button is pressed, and goes away after 3 s without use, or when a finger
-  lands. The press that takes it out does not touch: the player had not seen
-  where it was. When the console has a right stick of its own
-  (`--stylus-shares-stick`), only the button or a click of the stick takes it
-  out, and the stick is the game's while it is away. Its speed grows with the
-  square of the push, up to 1.2 heights of the screen per second. The speed and
-  the 3 s are chosen, not measured (unverified with players).
+  right stick of any controller moves a stylus, and a button of any touches with
+  it (`--stylus`): these consoles have one player. It comes out where it was
+  last when the stick is pushed or the button is pressed, and goes away after 3
+  s without use, or when a finger lands. The press that takes it out does not
+  touch: the player had not seen where it was. When the console has a right
+  stick of its own (`--stylus-shares-stick`), only the button or a click of the
+  stick takes it out, and the stick is the game's while it is away. Its speed
+  grows with the square of the push, up to 1.2 heights of the screen per second.
+  The speed and the 3 s are chosen, not measured (unverified with players).
 - **Whose the stick is** (to build where marked). The game comes first: a
   control that the game uses too moves the stylus only while the stylus is out.
   - *A console without a right stick*, such as the Nintendo DS: the stick is the
