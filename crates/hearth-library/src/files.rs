@@ -10,6 +10,7 @@ use std::time::SystemTime;
 use hearth_games::{SystemId, is_storable};
 
 use crate::chd::DiscReader;
+use crate::disc::Console;
 use crate::discs;
 use crate::encryption;
 use crate::format::{FileType, GameFormat, System};
@@ -102,7 +103,7 @@ pub(crate) trait Folder {
     fn read_at(&mut self, file: &Found, offset: u64, limit: u64) -> Result<Vec<u8>, PackageError>;
 
     /// The console of the disc in a CHD file of the folder, or `None` when it is not known.
-    fn system_of_chd(&mut self, file: &Found) -> Result<Option<SystemId>, PackageError>;
+    fn console_of_chd(&mut self, file: &Found) -> Result<Option<Console>, PackageError>;
 }
 
 /// The game whose entry file, of type `kind`, is `entry`, called `name` in `folder`: its
@@ -120,17 +121,21 @@ pub(crate) fn of_game(
             return Ok((kind.format(SystemId::N3ds), Vec::new()));
         }
         System::Set => {
-            let (system, files) = discs::of_list(name, folder)?;
-            return Ok((GameFormat::set(system), files));
+            let (console, files) = discs::of_list(name, folder)?;
+            return Ok((GameFormat::set(console), files));
         }
         System::InDisc(image) => image,
     };
-    let (system, files) = discs::of_disc(image, name, entry, folder)?;
+    let (console, files) = discs::of_disc(image, name, entry, folder)?;
     let files = match files.len() {
         1 => Vec::new(),
         _ => distinct(files)?,
     };
-    Ok((kind.format(system), files))
+    let format = GameFormat {
+        region: console.region,
+        ..kind.format(console.system)
+    };
+    Ok((format, files))
 }
 
 /// The files of a game, if the console can keep them together.
@@ -261,9 +266,9 @@ impl Folder for DriveFolder<'_> {
         }
     }
 
-    fn system_of_chd(&mut self, file: &Found) -> Result<Option<SystemId>, PackageError> {
+    fn console_of_chd(&mut self, file: &Found) -> Result<Option<Console>, PackageError> {
         match &file.at {
-            At::File(path) => self.disc_reader.system(path),
+            At::File(path) => self.disc_reader.console(path),
             At::Entry(_) | At::Written(_) => Ok(None),
         }
     }
@@ -336,7 +341,7 @@ impl Folder for ArchiveFolder<'_> {
     }
 
     /// Its map is at its end: an entry would have to be unpacked whole for it.
-    fn system_of_chd(&mut self, _: &Found) -> Result<Option<SystemId>, PackageError> {
+    fn console_of_chd(&mut self, _: &Found) -> Result<Option<Console>, PackageError> {
         Ok(None)
     }
 }

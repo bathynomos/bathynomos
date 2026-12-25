@@ -16,11 +16,10 @@ use chd::Chd;
 use chd::header::Header;
 use chd::map::{CompressionTypeLegacy, CompressionTypeV5, MapEntry};
 use chd::metadata::{KnownMetadata, Metadata, MetadataTag as _};
-use hearth_games::SystemId;
 use rustix::process::{DumpableBehavior, Resource, Rlimit, set_dumpable_behavior, setrlimit};
 use tracing::error;
 
-use crate::disc::{HEADED_SECTOR, RAW_SECTOR, SECTOR, data, identify};
+use crate::disc::{Console, HEADED_SECTOR, RAW_SECTOR, SECTOR, data, identify};
 use crate::interrupt::Interrupt;
 use crate::package::{self, PackageError};
 
@@ -59,16 +58,14 @@ pub(crate) struct DiscReader<'a> {
 impl DiscReader<'_> {
     /// The console of the disc in the file at `path`. A program that cannot run, or that is
     /// stopped, has not read the file.
-    pub(crate) fn system(self, path: &Path) -> Result<Option<SystemId>, PackageError> {
+    pub(crate) fn console(self, path: &Path) -> Result<Option<Console>, PackageError> {
         let file = File::open(path).map_err(package::from_io)?;
         let output = self.run(file).map_err(|error| {
             error!(program = %self.program.display(), %error, "cannot run the reader of discs");
             PackageError::Unreadable
         })?;
         if output.status.success() {
-            return Ok(str::from_utf8(&output.stdout)
-                .ok()
-                .and_then(|system| system.parse().ok()));
+            return Ok(str::from_utf8(&output.stdout).ok().and_then(parse));
         }
         Err(match output.status.code().map(u8::try_from) {
             Some(Ok(NOT_RECOGNISED)) => PackageError::NotRecognised,
@@ -93,13 +90,26 @@ impl DiscReader<'_> {
     }
 }
 
+/// The console that the program wrote.
+fn parse(written: &str) -> Option<Console> {
+    let mut words = written.split(' ');
+    Some(Console {
+        system: words.next()?.parse().ok()?,
+        region: words.next().and_then(|region| region.parse().ok()),
+    })
+}
+
 /// The program `hearth-disc`: writes the console of the disc in the CHD file that is its
-/// standard input, or nothing for a disc of none known.
+/// standard input, with its region when the disc gives one, or nothing for a disc of none
+/// known.
 pub fn read_disc() -> ExitCode {
     match limit().map_err(package::from_io).and_then(|()| tell()) {
-        Ok(system) => {
-            if let Some(system) = system {
+        Ok(console) => {
+            if let Some(Console { system, region }) = console {
                 print!("{system}");
+                if let Some(region) = region {
+                    print!(" {region}");
+                }
             }
             ExitCode::SUCCESS
         }
@@ -125,7 +135,7 @@ fn limit() -> io::Result<()> {
     Ok(())
 }
 
-fn tell() -> Result<Option<SystemId>, PackageError> {
+fn tell() -> Result<Option<Console>, PackageError> {
     let file = io::stdin()
         .as_fd()
         .try_clone_to_owned()
@@ -134,8 +144,8 @@ fn tell() -> Result<Option<SystemId>, PackageError> {
         return Ok(None);
     };
     for track in tracks {
-        if let Some(system) = identify(&mut |number| chd.sector(&track, number))? {
-            return Ok(Some(system));
+        if let Some(console) = identify(&mut |number| chd.sector(&track, number))? {
+            return Ok(Some(console));
         }
     }
     Ok(None)
@@ -364,7 +374,7 @@ mod tests {
             program: Path::new("/nowhere"),
             interrupt: &Interrupt::new(),
         };
-        assert_eq!(reader.system(file.path()), Err(PackageError::Unreadable));
+        assert_eq!(reader.console(file.path()), Err(PackageError::Unreadable));
         Ok(())
     }
 
@@ -381,7 +391,7 @@ mod tests {
                 thread::sleep(10 * POLL);
                 interrupt.stop();
             });
-            assert_eq!(reader.system(file.path()), Err(PackageError::Unreadable));
+            assert_eq!(reader.console(file.path()), Err(PackageError::Unreadable));
         });
         Ok(())
     }

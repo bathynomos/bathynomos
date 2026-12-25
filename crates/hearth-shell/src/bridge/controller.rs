@@ -582,6 +582,7 @@ pub mod ffi {
         MasterSystem,
         GameGear,
         FirstPlayStation,
+        PlayStation2,
         NintendoDs,
         Nintendo3ds,
         PlayStationPortable,

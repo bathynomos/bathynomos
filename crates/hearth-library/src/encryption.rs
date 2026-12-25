@@ -67,9 +67,8 @@ fn check_title(header: &[u8; HEADER]) -> Result<(), PackageError> {
 
 #[cfg(test)]
 mod tests {
-    use hearth_games::SystemId;
-
     use super::*;
+    use crate::disc::Console;
     use crate::files::At;
 
     /// A folder of one file.
@@ -85,7 +84,7 @@ mod tests {
             Ok(rest[..rest.len().min(limit as usize)].to_vec())
         }
 
-        fn system_of_chd(&mut self, _: &Found) -> Result<Option<SystemId>, PackageError> {
+        fn console_of_chd(&mut self, _: &Found) -> Result<Option<Console>, PackageError> {
             Ok(None)
         }
     }

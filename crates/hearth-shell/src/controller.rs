@@ -4437,6 +4437,7 @@ fn system(system: SystemId) -> ffi::System {
         SystemId::Sms => ffi::System::MasterSystem,
         SystemId::Gg => ffi::System::GameGear,
         SystemId::Ps1 => ffi::System::FirstPlayStation,
+        SystemId::Ps2 => ffi::System::PlayStation2,
         SystemId::Nds => ffi::System::NintendoDs,
         SystemId::N3ds => ffi::System::Nintendo3ds,
         SystemId::Psp => ffi::System::PlayStationPortable,

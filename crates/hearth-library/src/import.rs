@@ -34,6 +34,7 @@ use crate::library::{Error, Game, Installed, Library, Result, lock, remove_tree,
 use crate::package::{self, Archive, Package, PackageError};
 use crate::places::{Place, Root};
 use crate::scan::{Candidate, NotImported, Reason, Source};
+use crate::system_software;
 
 /// Space an import always leaves free on the console's storage, in bytes, so that games
 /// can still save ([feedback.md](../../../docs/design/feedback.md#storage)).
@@ -74,7 +75,25 @@ pub struct ImportReport {
     pub imported: Vec<GameId>,
     /// Candidates found identical to an installed game, by game id.
     pub already_on_console: usize,
+    /// The consoles whose system software was imported.
+    pub system_software: usize,
+    /// Those whose system software was there already.
+    pub system_software_there: usize,
     pub not_imported: Vec<NotImported>,
+}
+
+impl ImportReport {
+    /// That of an import that ended so without doing anything.
+    pub fn of(end: ImportEnd) -> Self {
+        Self {
+            end,
+            imported: Vec::new(),
+            already_on_console: 0,
+            system_software: 0,
+            system_software_there: 0,
+            not_imported: Vec::new(),
+        }
+    }
 }
 
 /// Why one candidate's copy stopped.
@@ -154,12 +173,7 @@ impl Library {
             .fold(0, u64::saturating_add);
         let mut copied = 0u64;
         let mut kept = 0u64;
-        let mut report = ImportReport {
-            end: ImportEnd::Completed,
-            imported: Vec::new(),
-            already_on_console: 0,
-            not_imported: Vec::new(),
-        };
+        let mut report = ImportReport::of(ImportEnd::Completed);
         let Some(root) = self.root_of(place) else {
             self.importing.store(false, Ordering::Relaxed);
             report.end = ImportEnd::Interrupted(Interruption::DriveRemoved);
@@ -438,6 +452,9 @@ impl Library {
             Some(kept) => staging.keep_cover(kept, cover)?,
             None => cover,
         };
+        if let Some(region) = format.region {
+            system_software::write_region(staging.path(), region)?;
+        }
         if let (Place::Drive(_), Some(art)) = (root.place, cover) {
             staging.move_cover(art, &self.cover_path(&id, art))?;
         }

@@ -8,6 +8,7 @@
 //! `docs/adr/0018-game-library.md`, covers in `docs/adr/0021-game-visuals.md`,
 //! games of several files in `docs/adr/0031-games-of-several-files.md`,
 //! recipes in `docs/adr/0041-recipes.md`,
+//! system software in `docs/adr/0084-the-system-software-of-the-players-console.md`,
 //! profiles in `docs/adr/0029-player-profiles.md`, transfers in
 //! `docs/adr/0051-one-place-to-add-games-and-apps.md`.
 //!
@@ -40,8 +41,10 @@ mod preparation;
 mod profiles;
 mod programs;
 mod recipe;
+mod region;
 mod saves;
 mod scan;
+mod system_software;
 mod title;
 mod transfers;
 mod tree;
@@ -66,6 +69,7 @@ pub use programs::{
 pub use recipe::{RECIPE_EXTENSION, RecipeFileError, read_recipe};
 pub use saves::{Cause, NewSave, Replacement, Save, SaveState, Usage};
 pub use scan::{Candidate, DriveContents, FileName, NotImported, Reason};
+pub use system_software::{InstalledSoftware, SystemSoftware};
 pub use transfers::{
     Carrier, Hold, Need, Transfer, TransferFailure, TransferId, TransferProgress, TransferRequest,
 };

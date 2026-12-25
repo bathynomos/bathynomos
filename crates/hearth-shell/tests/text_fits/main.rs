@@ -1495,10 +1495,9 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
     ] {
         let mut console = copy(None)?;
         console.import(Report::Finished(ImportReport {
-            end,
-            imported: Vec::new(),
             already_on_console: not_imported.len(),
             not_imported,
+            ..ImportReport::of(end)
         }));
         check.home(&mut console, "ImportView", scene);
     }
