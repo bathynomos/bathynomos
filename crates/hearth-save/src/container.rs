@@ -15,6 +15,11 @@
 //! file cannot be read and no slot is whole, when another version of the host
 //! wrote one, or when a damaged one cannot be renamed.
 //!
+//! What looks at a save beside the engine uses [`read`], which changes nothing on
+//! disk and takes no slot for another: a save with a slot that does not check out
+//! waits for the next start of its game. What replaces one uses [`write_both`],
+//! after which a slot that gets damaged brings back no older content.
+//!
 //! Layout, little-endian: the magic `HEARTHSV`, a `u32` version (1), a `u64`
 //! generation, a `u32` count of media; per medium a `u32` kind and a `u64`
 //! length followed by the bytes; then the CRC-32 of everything before it.
@@ -23,11 +28,11 @@
 //! damaged one.
 
 use std::fs::{self, File};
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use rustix::fs::{CWD, RenameFlags, renameat_with};
+use rustix::fs::{CWD, Mode, OFlags, RenameFlags, open, renameat_with};
 use rustix::io::Errno;
 
 use crate::sync_dir;
@@ -35,6 +40,8 @@ use crate::sync_dir;
 const MAGIC: &[u8; 8] = b"HEARTHSV";
 const VERSION: u32 = 1;
 const SLOTS: [&str; 2] = ["save.0", "save.1"];
+/// What the name of a file set aside has between that of its slot and a number.
+const SET_ASIDE: &str = ".damaged-";
 
 /// A memory medium of a game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -306,13 +313,100 @@ impl Store {
     }
 }
 
+/// What the slots of a save directory hold.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Slots {
+    /// Neither is there.
+    Empty,
+    /// Those that are there check out, one or both; the newest content.
+    Whole(Snapshot),
+    /// One is damaged, cannot be read or is of another version of the host.
+    Unsettled,
+}
+
+/// Looks at the slots of `dir`, and leaves everything there as it is.
+pub fn read(dir: &Path) -> Slots {
+    match read_generation(dir) {
+        Ok(Some((_, snapshot))) => Slots::Whole(snapshot),
+        Ok(None) => Slots::Empty,
+        Err(error) => {
+            tracing::warn!("a save waits for the next start of its game: {error:#}");
+            Slots::Unsettled
+        }
+    }
+}
+
+/// Writes `snapshot` in both slots of `dir`, one after the other, as generations that
+/// follow those there. Fails, with the slots as they are, when one does not check out.
+/// A failure after that can leave `snapshot` in one slot only.
+pub fn write_both(dir: &Path, snapshot: &Snapshot) -> anyhow::Result<()> {
+    let mut store = Store {
+        dir: dir.to_path_buf(),
+        current: read_generation(dir)?,
+        unread: None,
+    };
+    for _ in SLOTS {
+        store.commit(snapshot)?;
+    }
+    Ok(())
+}
+
+/// Whether `name` is that of a file that [`Store`] set aside.
+pub fn is_set_aside(name: &str) -> bool {
+    SLOTS.iter().any(|slot| {
+        let number = name
+            .strip_prefix(slot)
+            .and_then(|rest| rest.strip_prefix(SET_ASIDE));
+        number.is_some_and(|number| number.parse::<u32>().is_ok())
+    })
+}
+
+/// The newest generation of `dir`, if every slot that is there checks out.
+fn read_generation(dir: &Path) -> anyhow::Result<Option<(u64, Snapshot)>> {
+    let mut newest: Option<(u64, Snapshot)> = None;
+    for slot in SLOTS {
+        let path = dir.join(slot);
+        let Some(bytes) =
+            read_slot(&path).with_context(|| format!("cannot read {}", path.display()))?
+        else {
+            continue;
+        };
+        let (generation, snapshot) =
+            Snapshot::decode(&bytes).with_context(|| format!("cannot load {}", path.display()))?;
+        if newest
+            .as_ref()
+            .is_none_or(|(newest, _)| generation > *newest)
+        {
+            newest = Some((generation, snapshot));
+        }
+    }
+    Ok(newest)
+}
+
+/// The content of a slot, which only a regular file has: an engine can put anything in its
+/// place, such as a link to a file that it cannot read itself.
+fn read_slot(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
+    let mut file = match open(path, flags, Mode::empty()) {
+        Ok(file) => File::from(file),
+        Err(Errno::NOENT) => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    if !file.metadata()?.is_file() {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
+}
+
 /// Renames `slot` to the first name in `dir` that keeps every file set aside
 /// before it. The caller syncs `dir`.
 fn set_aside(dir: &Path, slot: &str) -> anyhow::Result<PathBuf> {
     let path = dir.join(slot);
     let mut number = 0u32;
     loop {
-        let kept = dir.join(format!("{slot}.damaged-{number}"));
+        let kept = dir.join(format!("{slot}{SET_ASIDE}{number}"));
         match renameat_with(CWD, &path, CWD, &kept, RenameFlags::NOREPLACE) {
             Ok(()) => return Ok(kept),
             Err(Errno::EXIST) => number += 1,
@@ -591,6 +685,71 @@ mod tests {
         assert_eq!(fs::read(dir.path().join("save.0"))?, b"garbage");
         assert!(dir.path().join("save.1").is_symlink());
         Ok(())
+    }
+
+    #[test]
+    fn a_save_is_read_whole_or_not_at_all_and_nothing_changes() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let slot = dir.path().join("save.1");
+        assert_eq!(read(&dir.path().join("absent")), Slots::Empty);
+        assert_eq!(read(dir.path()), Slots::Empty);
+        let mut store = Store::open(dir.path())?;
+        store.commit(&snapshot(&[1; 8], None))?;
+        assert_eq!(read(dir.path()), Slots::Whole(snapshot(&[1; 8], None)));
+        store.commit(&snapshot(&[2; 8], None))?;
+        assert_eq!(read(dir.path()), Slots::Whole(snapshot(&[2; 8], None)));
+
+        let newer = patched(snapshot(&[3; 8], None).encode(1)?, 8, 2);
+        for bytes in [b"garbage".as_slice(), b"", &newer] {
+            fs::write(&slot, bytes)?;
+            assert_eq!(read(dir.path()), Slots::Unsettled);
+            assert!(write_both(dir.path(), &snapshot(&[4; 8], None)).is_err());
+            assert_eq!(fs::read(&slot)?, bytes);
+        }
+        fs::remove_file(&slot)?;
+        // Where the engine could leave it, a link leads to a save that is not its own.
+        let elsewhere = dir.path().join("elsewhere");
+        fs::write(&elsewhere, snapshot(&[5; 8], None).encode(1)?)?;
+        std::os::unix::fs::symlink(&elsewhere, &slot)?;
+        assert_eq!(read(dir.path()), Slots::Unsettled);
+        fs::remove_file(&slot)?;
+        fs::create_dir(&slot)?;
+        assert_eq!(read(dir.path()), Slots::Unsettled);
+        assert_eq!(fs::read_dir(dir.path())?.count(), 3);
+        Ok(())
+    }
+
+    #[test]
+    fn either_slot_has_what_was_written_in_both() -> anyhow::Result<()> {
+        for commits in 0..=3u8 {
+            for lost in SLOTS {
+                let dir = tempfile::tempdir()?;
+                let mut store = Store::open(dir.path())?;
+                for value in 0..commits {
+                    store.commit(&snapshot(&[value; 8], None))?;
+                }
+                let written = snapshot(&[9; 8], Some(&[7; 16]));
+                write_both(dir.path(), &written)?;
+                fs::write(dir.path().join(lost), b"garbage")?;
+                assert_eq!(Store::open(dir.path())?.current(), Some(&written));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_set_aside_is_told_by_its_name() {
+        for name in ["save.0.damaged-0", "save.1.damaged-12"] {
+            assert!(is_set_aside(name), "{name}");
+        }
+        for name in [
+            "save.0",
+            "save.0.new",
+            "save.2.damaged-0",
+            "save.0.damaged-x",
+        ] {
+            assert!(!is_set_aside(name), "{name}");
+        }
     }
 
     #[test]
