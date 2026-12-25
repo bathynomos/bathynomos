@@ -25,8 +25,9 @@ use tracing::{info, warn};
 
 use super::answers::{SaveFolder, SaveRoot, StoreSave};
 use super::{Store, StoreError, emptied, turn};
+use crate::earlier_saves::{self, FOLDERS, REPLACED};
 use crate::library::{Game, Library, Result, lock, sync_dir, unix_seconds};
-use crate::saves::{delete_dir, directory_name, entries};
+use crate::saves::{delete_dir, entries};
 use crate::whole::{hexadecimal, read_whole};
 
 /// What the console and the store last agreed on, in a save directory.
@@ -38,15 +39,6 @@ pub(crate) const ARRIVING: &str = ".arriving";
 
 /// What makes a save that arrives complete, written last.
 const ARRIVAL: &str = "arrival.json";
-
-/// What says where a save in the history comes from.
-const REPLACED: &str = "replaced.json";
-
-/// The folders of a save that arrives, or that is in the history.
-const FOLDERS: &str = "folders";
-
-/// How many replaced saves the history keeps of a game, for a profile.
-const HISTORY_LENGTH: usize = 10;
 
 const RECORD_LIMIT: u64 = 1024 * 1024;
 
@@ -425,20 +417,7 @@ impl Kept<'_> {
         fs::rename(copy, new.join(FOLDERS))?;
         write_json(&new, REPLACED, &replaced)?;
         sync_all(&new)?;
-        let mut numbers: Vec<u64> = entries(&history)?
-            .iter()
-            .filter_map(directory_name)
-            .collect();
-        numbers.sort_unstable();
-        let number = numbers.last().map_or(1, |last| last + 1);
-        fs::rename(&new, history.join(number.to_string()))?;
-        sync_dir(&history)?;
-        numbers.push(number);
-        let older = numbers.len().saturating_sub(HISTORY_LENGTH);
-        for number in &numbers[..older] {
-            delete_dir(&history.join(number.to_string()))?;
-        }
-        Ok(())
+        Ok(earlier_saves::enter(&new, &history)?)
     }
 
     /// Puts the save `copy` of the store, named `save`, in the place of that of the console.

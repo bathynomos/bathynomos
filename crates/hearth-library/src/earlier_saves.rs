@@ -33,7 +33,7 @@ use crate::whole::{read_whole, write_new};
 /// What says where a save in the history comes from.
 pub(crate) const REPLACED: &str = "replaced.json";
 
-/// The folders of a save in the history.
+/// The folders of a save in the history, or of one that arrives from a store.
 pub(crate) const FOLDERS: &str = "folders";
 
 /// The folder that is a whole save directory.
