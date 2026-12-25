@@ -3,13 +3,15 @@
 use std::rc::Rc;
 
 use hearth_engine::PictureSettings;
+use hearth_engine_io::egl::Gpu;
+use hearth_engine_io::screen::Screen;
+use hearth_engine_io::window::{Configured, WindowError};
 use wayland_client::protocol::wl_callback::WlCallback;
 use wayland_client::{Dispatch, QueueHandle};
 
-use super::egl::Gpu;
 use super::layout::Rect;
 use super::split::TOUCH_SCREEN;
-use super::{Cache, Configured, Game, Screen, Split, Window, WindowError};
+use super::{Cache, Game, Split, Window};
 use crate::libretro::{Frame, FrameFormat, Geometry, HardwareFrame};
 use crate::touch::{Mark, Point};
 
@@ -181,7 +183,7 @@ impl Screens {
             window.draw(self.settings, mark)?;
         }
         for (screen, window) in self.windows.iter().enumerate() {
-            window.commit(queue, paced && screen == 0)?;
+            window.window.commit(queue, paced && screen == 0)?;
         }
         Ok(())
     }

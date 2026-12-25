@@ -3,20 +3,20 @@
 use std::ffi::c_uint;
 use std::time::{Duration, Instant};
 
-use calloop::{LoopSignal, PostAction};
+use calloop::LoopSignal;
 use hearth_engine::control::{Command, Publisher, Request, State, Status};
 use hearth_engine::{ControllerHints, DiscStatus, Picture, PictureSettings};
+use hearth_engine_io::audio::Audio;
+use hearth_engine_io::input::{Gamepads, Motor};
+use hearth_engine_io::wayland::{Client, Event, Touch, Wayland};
 
-use crate::audio::Audio;
 use crate::discs::{self, Changer};
-use crate::input::{Gamepads, Motor};
 use crate::levels::{Adjustment, Measured};
 use crate::libretro::{self, Core, Frame, Frontend, Geometry, Memory, RumbleEffect, Timing};
 use crate::pacing::Pacing;
 use crate::save::{Media, Saves};
 use crate::touch::TouchScreen;
 use crate::video::{CoreContext, Screens, TOUCH_SCREEN};
-use crate::wayland::{Event, Touch, Wayland};
 
 /// The player who holds the stylus: consoles with a touch screen have one.
 const STYLUS_PORT: usize = 0;
@@ -267,7 +267,7 @@ pub struct App {
     host: Host,
     controller: ControllerHints,
     saves: Saves,
-    wayland: Wayland,
+    wayland: Wayland<App>,
     loop_signal: LoopSignal,
     pacing: Pacing,
     adjustment: Adjustment,
@@ -303,12 +303,59 @@ enum Placement {
     Placed,
 }
 
+impl Client for App {
+    fn wayland(&mut self) -> &mut Wayland<App> {
+        &mut self.wayland
+    }
+
+    /// The loop must not run, or must end.
+    fn exiting(&self) -> bool {
+        self.exit.is_some()
+    }
+
+    fn connection_lost(&mut self) {
+        self.stop(Exit::WaylandLost);
+    }
+
+    fn handle_wayland_events(&mut self) {
+        let mut redraw = false;
+        while let Some(event) = self.wayland.events.pop() {
+            match event {
+                Event::Size {
+                    screen,
+                    width,
+                    height,
+                } => self.host.screens.request_size(screen, width, height),
+                Event::Configure { screen, serial } => {
+                    match self.host.screens.configure(screen, serial) {
+                        Ok(()) => redraw = true,
+                        Err(error) => tracing::error!("cannot resize the game: {error:#}"),
+                    }
+                }
+                Event::ScreenChanged => match self.placement {
+                    Placement::Waiting { .. } => self.entered = self.wayland.events.placed(),
+                    // Drawn on the new screen with the next frame.
+                    Placement::Placed => redraw = true,
+                },
+                Event::FrameDone => {
+                    self.callback_pending = false;
+                    self.display_frame();
+                }
+                Event::Touch(touch) => self.host.touch(touch),
+            }
+        }
+        if redraw {
+            self.redraw_when_paused();
+        }
+    }
+}
+
 impl App {
     pub fn new(
         mut console: Console,
         host: Host,
         saves: Saves,
-        wayland: Wayland,
+        wayland: Wayland<App>,
         loop_signal: LoopSignal,
         adjustment: Adjustment,
         publisher: Publisher,
@@ -381,58 +428,6 @@ impl App {
         self.loop_signal.stop();
     }
 
-    /// Whether the game is ending: the loop must not run, or must end.
-    pub fn exiting(&self) -> bool {
-        self.exit.is_some()
-    }
-
-    pub fn connection_lost(&mut self) {
-        self.stop(Exit::WaylandLost);
-    }
-
-    /// Acts on what the compositor said.
-    fn handle_wayland_events(&mut self) {
-        let mut redraw = false;
-        while let Some(event) = self.wayland.events.pop() {
-            match event {
-                Event::Size {
-                    screen,
-                    width,
-                    height,
-                } => self.host.screens.request_size(screen, width, height),
-                Event::Configure { screen, serial } => {
-                    match self.host.screens.configure(screen, serial) {
-                        Ok(()) => redraw = true,
-                        Err(error) => tracing::error!("cannot resize the game: {error:#}"),
-                    }
-                }
-                Event::ScreenChanged => match self.placement {
-                    Placement::Waiting { .. } => self.entered = self.wayland.events.placed(),
-                    // Drawn on the new screen with the next frame.
-                    Placement::Placed => redraw = true,
-                },
-                Event::FrameDone => {
-                    self.callback_pending = false;
-                    self.display_frame();
-                }
-                Event::Touch(touch) => self.host.touch(touch),
-            }
-        }
-        if redraw {
-            self.redraw_when_paused();
-        }
-    }
-
-    /// Reads and handles what the compositor sent.
-    pub fn read_wayland(&mut self) {
-        if let Err(error) = self.wayland.read() {
-            tracing::error!("the compositor connection broke: {error:#}");
-            self.connection_lost();
-            return;
-        }
-        self.dispatch_wayland();
-    }
-
     /// Shows the first frame, before anything else is: the game is not
     /// visible to the player until the shell shows it, which it does after
     /// the game is reported ready (`Games::start` returns on `READY=1`, and
@@ -500,38 +495,7 @@ impl App {
             self.placed();
             self.dispatch_wayland();
         }
-        if let Err(error) = self.wayland.flush() {
-            tracing::error!("the compositor connection broke: {error:#}");
-            self.connection_lost();
-        }
-    }
-
-    /// The compositor made room for the requests that waited.
-    pub fn wayland_writable(&mut self) -> PostAction {
-        match self.wayland.writable() {
-            Ok(true) => PostAction::Continue,
-            Ok(false) => PostAction::Remove,
-            Err(error) => {
-                tracing::error!("the compositor connection broke: {error:#}");
-                self.connection_lost();
-                PostAction::Remove
-            }
-        }
-    }
-
-    /// Handles queued events until none is left; handling one can queue
-    /// more, when presenting makes EGL read the connection.
-    fn dispatch_wayland(&mut self) {
-        while self.exit.is_none() {
-            match self.wayland.dispatch() {
-                Ok(0) => return,
-                Ok(_) => self.handle_wayland_events(),
-                Err(error) => {
-                    tracing::error!("the compositor connection broke: {error:#}");
-                    self.connection_lost();
-                }
-            }
-        }
+        self.flush_wayland();
     }
 
     /// Ends the game: commits its media, unloads the core, which may write

@@ -4,9 +4,8 @@
 use std::rc::Rc;
 
 use anyhow::Context as _;
+use hearth_engine_io::egl::functions;
 use khronos_egl as egl;
-
-use super::hardware::functions;
 
 /// `EGL_PLATFORM_SURFACELESS_MESA`.
 const PLATFORM_SURFACELESS: egl::Enum = 0x31DD;

@@ -7,7 +7,7 @@
 //!
 //! Emulation follows the display or the wall clock while the device clock
 //! drifts, so the resampling ratio follows the game's speed, and the ring's
-//! fill level by at most 0.5 % (see [`rate`]). The fill target is [`TARGET_LATENCY_MS`].
+//! fill level by at most 0.5 % (see [`rate`]).
 
 mod playout;
 mod producer;
@@ -16,6 +16,7 @@ mod rate;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 use pipewire as pw;
@@ -23,22 +24,9 @@ use pw::spa;
 use pw::spa::pod::Pod;
 
 use playout::{Fill, Playout};
-use producer::{CHANNELS, OUTPUT_RATE, Producer};
+use producer::{CHANNELS, Producer};
 
-/// Samples held between the producer and the device, in milliseconds.
-///
-/// The old project needed about 80 ms to ride out producer stalls of 65-72 ms
-/// without an underrun. This host runs one core frame per `wl_surface.frame`
-/// callback, which removes the stalls of a free-running emulation loop, but
-/// the compositor can still delay a frame callback (repaint, overlay changes,
-/// a busy CPU), and an underrun is an audible glitch followed by silence while
-/// the buffer refills. 80 ms is kept: it is the measured margin, and the
-/// latency it adds is about five frames, below what a game with a 60 Hz
-/// display loop makes noticeable. The ring's capacity is three times that.
-const TARGET_LATENCY_MS: usize = 80;
-
-const TARGET_FRAMES: usize = OUTPUT_RATE as usize * TARGET_LATENCY_MS / 1000;
-const RING_SAMPLES: usize = 3 * TARGET_FRAMES * CHANNELS;
+pub use producer::{OUTPUT_RATE, SPEED_TOLERANCE};
 
 /// Quantum requested from the graph: 10.7 ms. The ring absorbs scheduling
 /// jitter, so the stream does not need a larger one.
@@ -52,6 +40,20 @@ const MAX_CALLBACK_FRAMES: usize = 8192;
 const REPORT_INTERVAL_FRAMES: u64 = 60 * OUTPUT_RATE as u64;
 
 const BYTES_PER_FRAME: usize = CHANNELS * size_of::<f32>();
+
+/// What an engine plays.
+#[derive(Clone, Copy, Debug)]
+pub struct Description<'a> {
+    /// The engine, as the sound server shows it.
+    pub name: &'a str,
+    pub application_id: &'a str,
+    /// The game's sample rate in Hz (e.g. 32768.0 for mGBA).
+    pub source_rate: f64,
+    /// Sound held between the producer and the device, against the stalls of
+    /// the producer: an underrun is an audible glitch, followed by silence
+    /// while the buffer refills.
+    pub latency: Duration,
+}
 
 /// State shared by the producer's thread and the process callback.
 struct Shared {
@@ -107,13 +109,20 @@ pub struct Audio {
 }
 
 impl Audio {
-    /// Connects one stereo playback stream and starts it. `source_rate` is the
-    /// core's sample rate in Hz (e.g. 32768.0 for mGBA).
-    pub fn connect(application_id: &str, source_rate: f64) -> Result<Audio> {
-        let (ring_producer, ring_consumer) = rtrb::RingBuffer::new(RING_SAMPLES);
-        let producer = Producer::new(ring_producer, RING_SAMPLES, TARGET_FRAMES, source_rate)?;
+    /// Connects one stereo playback stream and starts it.
+    pub fn connect(description: &Description<'_>) -> Result<Audio> {
+        let target_frames =
+            usize::try_from(description.latency.as_millis())? * OUTPUT_RATE as usize / 1000;
+        let ring_samples = 3 * target_frames * CHANNELS;
+        let (ring_producer, ring_consumer) = rtrb::RingBuffer::new(ring_samples);
+        let producer = Producer::new(
+            ring_producer,
+            ring_samples,
+            target_frames,
+            description.source_rate,
+        )?;
         let shared = Arc::new(Shared {
-            playout: Mutex::new(Playout::new(ring_consumer, TARGET_FRAMES * CHANNELS)),
+            playout: Mutex::new(Playout::new(ring_consumer, target_frames * CHANNELS)),
             active: AtomicBool::new(true),
             underruns: AtomicU64::new(0),
         });
@@ -124,9 +133,16 @@ impl Audio {
             .name("hearth-audio".into())
             .spawn({
                 let shared = Arc::clone(&shared);
-                let application_id = application_id.to_owned();
+                let name = description.name.to_owned();
+                let application_id = description.application_id.to_owned();
                 move || {
-                    let result = run(&application_id, &shared, command_receiver, &ready_sender);
+                    let result = run(
+                        &name,
+                        &application_id,
+                        &shared,
+                        command_receiver,
+                        &ready_sender,
+                    );
                     if let Err(error) = result {
                         // After startup the game continues silent; before it,
                         // `connect` receives the error through the ready channel.
@@ -272,6 +288,7 @@ struct CallbackState {
 /// The PipeWire thread: builds the stream, reports readiness, then serves
 /// commands until told to quit.
 fn run(
+    name: &str,
     application_id: &str,
     shared: &Arc<Shared>,
     commands: pw::channel::Receiver<Command>,
@@ -293,13 +310,13 @@ fn run(
 
     let stream = pw::stream::StreamRc::new(
         core.clone(),
-        "hearth-emu",
+        name,
         pw::properties::properties! {
             *pw::keys::MEDIA_TYPE => "Audio",
             *pw::keys::MEDIA_CATEGORY => "Playback",
             *pw::keys::MEDIA_ROLE => "Game",
             *pw::keys::APP_ID => application_id,
-            *pw::keys::NODE_NAME => "hearth-emu",
+            *pw::keys::NODE_NAME => name,
             *pw::keys::NODE_LATENCY => NODE_LATENCY,
         },
     )

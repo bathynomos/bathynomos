@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::video::{OutputGeometry, Screen};
+use crate::screen::{OutputGeometry, Screen};
 
 /// What the compositor said about its outputs, keyed by the registry name of
 /// each, which stays the same while the others come and go. `P` is what keeps

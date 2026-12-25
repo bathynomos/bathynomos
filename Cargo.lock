@@ -1395,6 +1395,7 @@ dependencies = [
  "futures-util",
  "glow",
  "hearth-engine",
+ "hearth-engine-io",
  "hearth-games",
  "hearth-test-pipewire",
  "hearth-test-ps1",
@@ -1403,10 +1404,7 @@ dependencies = [
  "khronos-egl",
  "libc",
  "libloading 0.9.1",
- "pipewire",
  "png",
- "rtrb",
- "rubato",
  "rustix 1.1.6",
  "serde",
  "sha1",
@@ -1416,7 +1414,6 @@ dependencies = [
  "tracing",
  "wayland-backend",
  "wayland-client",
- "wayland-egl",
  "wayland-protocols",
  "wayland-scanner",
  "zbus 6.8.0",
@@ -1446,6 +1443,31 @@ dependencies = [
  "wayland-protocols",
  "wayland-scanner",
  "zbus 6.8.0",
+]
+
+[[package]]
+name = "hearth-engine-io"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "calloop",
+ "clap",
+ "evdev",
+ "glow",
+ "hearth-engine",
+ "inotify",
+ "khronos-egl",
+ "libc",
+ "pipewire",
+ "rtrb",
+ "rubato",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-egl",
+ "wayland-protocols",
 ]
 
 [[package]]

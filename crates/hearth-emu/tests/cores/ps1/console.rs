@@ -11,14 +11,14 @@ use evdev::{AbsInfo, AbsoluteAxisCode, AttributeSet};
 use hearth_test_ps1::disc::{Disc, IMAGE_NAME};
 use hearth_test_ps1::game::{BLACK, Rgb, WIDTH};
 
-use crate::input::layout::{Button, Layout, Side};
-use crate::input::pad::{FaceCodes, Mapper};
 use crate::libretro::{
     Controller, Core, CoreLibrary, DEVICE_ANALOG, DEVICE_ID_ANALOG_X, DEVICE_ID_JOYPAD_MASK,
     DEVICE_INDEX_ANALOG_LEFT, DEVICE_JOYPAD, Environment, Frame, Frontend, Geometry,
     OptionOverride, PixelFormat, RumbleEffect, Timing,
 };
 use crate::{NTSC, core_library, manifest_values};
+use hearth_engine_io::input::layout::{Button, Layout, Side};
+use hearth_engine_io::input::pad::{FaceCodes, Mapper};
 
 /// The end of a stick's travel, which reports -32768 to 32767.
 pub const PUSHED: i32 = 32767;
