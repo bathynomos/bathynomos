@@ -136,6 +136,8 @@ QtObject {
     readonly property real stageTextWidth: 720 * unit
     readonly property real stageControlWidth: 720 * unit
     readonly property real stageControlOffset: 32 * unit
+    // At most, with the quiet zone.
+    readonly property real qrCodeSize: 520 * unit
     readonly property real statusBarHeight: 52 * unit
     readonly property int clockSize: Math.round(40 * unit)
     readonly property real toggleWidth: 64 * unit

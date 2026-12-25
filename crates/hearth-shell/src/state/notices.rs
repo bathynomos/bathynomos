@@ -8,6 +8,7 @@ use hearth_games::{Exit, SaveError};
 use hearth_library::TransferId;
 
 use super::displays::DisplayName;
+use super::my_devices::AddBlocker;
 use super::recipe::RecipeRefusal;
 use super::sound_output::SoundOutput;
 use crate::drives::DriveId;
@@ -168,6 +169,8 @@ pub enum NoticeKind {
     WifiBlocked,
     /// Airplane mode keeps Bluetooth off: no controller can be paired.
     BluetoothOff,
+    /// A on the greyed "Add a device".
+    CannotAdd(AddBlocker),
     /// Bluetooth cannot go off: the player acts through it.
     BluetoothNeeded,
     /// The device chosen is being paired.
@@ -244,6 +247,7 @@ impl NoticeKind {
             | Self::WifiBlocked
             | Self::GameBeyondConsole
             | Self::BluetoothOff
+            | Self::CannotAdd(_)
             | Self::BluetoothNeeded
             | Self::DeviceConnecting
             | Self::WaitForDevice

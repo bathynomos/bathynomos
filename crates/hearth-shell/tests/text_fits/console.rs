@@ -447,6 +447,7 @@ impl Console {
             installer: async_channel::unbounded().0,
             bluetooth: async_channel::unbounded().0,
             network: async_channel::unbounded().0,
+            second_screen: async_channel::unbounded().0,
         };
         let mut console = Self {
             controller: ShellController::create(shell, services, AVATARS.into()),
@@ -631,8 +632,16 @@ impl Console {
     /// Opens the rows of Settings > Network, on the first network.
     pub fn open_networks(&mut self) {
         self.open_section(3);
-        // Past Airplane mode, Wired connection and Wi-Fi.
-        self.presses(&[Action::Down; 3]);
+        // Past Airplane mode, Wired connection, Wi-Fi and My devices.
+        self.presses(&[Action::Down; 4]);
+    }
+
+    /// Opens "My devices", with a cable connected, on its first row.
+    pub fn open_my_devices(&mut self) {
+        self.cable(None);
+        self.open_section(3);
+        // Past Wired connection.
+        self.presses(&[Action::Down, Action::Accept]);
     }
 
     /// Gives it a Bluetooth adapter, with which these devices are paired.

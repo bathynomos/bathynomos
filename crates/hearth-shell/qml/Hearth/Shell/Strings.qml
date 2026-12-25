@@ -394,6 +394,11 @@ QtObject {
 
     readonly property string wifiBlocked: qsTr("Turned off by a switch on this device")
     readonly property string bluetoothOff: qsTr("Bluetooth is off in airplane mode")
+    readonly property string secondScreenNeeded: qsTr("Turn on the second screen first")
+    readonly property string networkNeeded: qsTr("Connect to a network first")
+    //: The phones, tablets and computers that work with the console.
+    readonly property string myDevices: qsTr("My devices")
+    readonly property string addDevice: qsTr("Add a device")
     readonly property string bluetoothNeeded: qsTr("The controller you're using needs Bluetooth")
     readonly property string networkSetsClock: qsTr("The network sets the clock")
     readonly property string waitForDevice: qsTr("Wait for the other device")
@@ -445,6 +450,40 @@ QtObject {
         default:
             return "game-controller";
         }
+    }
+
+    // The name of one of `myDevices`: what it is until the player gives one.
+    function myDevice(device) {
+        if (device?.name)
+            return device.name;
+        switch (device?.kind) {
+        case Shell.PhoneBrowser:
+            return qsTr("Phone");
+        case Shell.TabletBrowser:
+            return qsTr("Tablet");
+        case Shell.ComputerBrowser:
+            return qsTr("Computer");
+        default:
+            return "";
+        }
+    }
+
+    function browserIcon(device) {
+        switch (device?.kind) {
+        case Shell.PhoneBrowser:
+            return "device-mobile";
+        case Shell.TabletBrowser:
+            return "device-tablet";
+        default:
+            return "laptop";
+        }
+    }
+
+    function lastSeen(device) {
+        if (device?.connected)
+            return qsTr("Connected");
+        //: When a device was connected last. %1 is a day, such as "Today" or "18 July 2026".
+        return qsTr("Last seen: %1").arg(WallClock.day(device?.lastSeen ?? 0, WallClock.today));
     }
 
     // What A does on a setting that is on or off.
@@ -843,6 +882,10 @@ QtObject {
             return wifiBlocked;
         case Shell.BluetoothOff:
             return bluetoothOff;
+        case Shell.SecondScreenNeeded:
+            return secondScreenNeeded;
+        case Shell.NetworkNeeded:
+            return networkNeeded;
         case Shell.BluetoothNeeded:
             return bluetoothNeeded;
         case Shell.DeviceConnecting:

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use hearth_games::{ButtonLayout, Picture, Surround};
 
+use super::my_devices::{MyDeviceRow, MyDevicesRow};
 use super::update::{UpdateButton, UpdateStep};
 use super::{Direction, Edited, step_in};
 use crate::language::Language;
@@ -107,6 +108,7 @@ impl Section {
                 SettingsRow::PairHeadphones | SettingsRow::PairController => conditions.bluetooth,
                 SettingsRow::AirplaneMode => conditions.radio,
                 SettingsRow::Bluetooth => conditions.bluetooth && conditions.airplane_mode,
+                SettingsRow::MyDevices => conditions.wired || conditions.wifi,
                 SettingsRow::WiredConnection => conditions.wired,
                 SettingsRow::Wifi => conditions.wifi,
                 SettingsRow::OtherNetwork => conditions.networks.is_some(),
@@ -172,6 +174,9 @@ pub enum SettingsRow {
     WiredConnection,
     /// Shows with a Wi-Fi adapter.
     Wifi,
+    /// The phones, the tablets and the computers that work with the console;
+    /// shows with the hardware for a network.
+    MyDevices,
     /// One of those listed, by its place.
     Network(usize),
     /// Joins a network that does not show its name.
@@ -224,6 +229,8 @@ pub enum RowKind {
     StorageGames,
     /// A opens the list of the saves without a game.
     KeptSaves,
+    /// A opens "My devices".
+    MyDevices,
     /// It never takes the focus.
     ReadOnly,
 }
@@ -242,7 +249,7 @@ pub enum Page {
 
 impl SettingsRow {
     /// But for the networks, the controllers and the devices.
-    const ALL: [Self; 36] = [
+    const ALL: [Self; 37] = [
         Self::InterfaceSize,
         Self::ReducedMotion,
         Self::ScreenOff,
@@ -264,6 +271,7 @@ impl SettingsRow {
         Self::Bluetooth,
         Self::WiredConnection,
         Self::Wifi,
+        Self::MyDevices,
         Self::OtherNetwork,
         Self::GamesOnConsole,
         Self::Saves,
@@ -304,6 +312,7 @@ impl SettingsRow {
             | Self::Device(_) => Section::Controllers,
             Self::AirplaneMode
             | Self::Bluetooth
+            | Self::MyDevices
             | Self::WiredConnection
             | Self::Wifi
             | Self::Network(_)
@@ -354,6 +363,7 @@ impl SettingsRow {
             Self::OtherNetwork => RowKind::OtherNetwork,
             Self::GamesOnConsole => RowKind::StorageGames,
             Self::KeptSaves => RowKind::KeptSaves,
+            Self::MyDevices => RowKind::MyDevices,
             Self::Saves | Self::SystemData | Self::FreeSpace => RowKind::ReadOnly,
             Self::Language => RowKind::Page(Page::Language),
             Self::TimeZone => RowKind::TimeZones,
@@ -414,6 +424,7 @@ impl Preferences {
             | SettingsRow::Device(_)
             | SettingsRow::AirplaneMode
             | SettingsRow::Bluetooth
+            | SettingsRow::MyDevices
             | SettingsRow::WiredConnection
             | SettingsRow::Wifi
             | SettingsRow::Network(_)
@@ -463,6 +474,15 @@ pub enum Place {
     /// On the page that pairs, in place of the whole screen;
     /// [`super::Shell::focused_found`] tells where.
     Pairing,
+    /// On "My devices", on one of its rows.
+    MyDevices(MyDevicesRow),
+    /// On the page of one of those devices, by its place, on one of its rows.
+    MyDevice {
+        device: usize,
+        row: MyDeviceRow,
+    },
+    /// On the stage that adds a device, in place of the whole screen.
+    AddDevice,
     /// On the list of the games on the console, on one of them.
     StorageGames(usize),
     /// On the list of the saves without a game, on one of its rows.
@@ -491,6 +511,8 @@ impl Place {
             | Self::Rows
             | Self::Network(_)
             | Self::Controller(_)
+            | Self::MyDevices(_)
+            | Self::MyDevice { .. }
             | Self::StorageGames(_)
             | Self::KeptSaves(_)
             | Self::Language(_)
@@ -499,6 +521,7 @@ impl Place {
             Self::ControllerTest
             | Self::PlayerOrder
             | Self::Pairing
+            | Self::AddDevice
             | Self::UpdateStage { .. }
             | Self::FactoryReset(_) => false,
         }
@@ -585,6 +608,8 @@ impl SettingsScreen {
             Place::Network(row) => {
                 step_in(&NetworkRow::ALL, Some(row), direction).map(Place::Network)
             }
+            Place::MyDevice { device, row } => step_in(&MyDeviceRow::ALL, Some(row), direction)
+                .map(|row| Place::MyDevice { device, row }),
             Place::FactoryReset(button) => {
                 step_in(&ResetButton::ALL, Some(button), direction).map(Place::FactoryReset)
             }
@@ -594,6 +619,8 @@ impl SettingsScreen {
             | Place::ControllerTest
             | Place::PlayerOrder
             | Place::Pairing
+            | Place::MyDevices(_)
+            | Place::AddDevice
             | Place::StorageGames(_)
             | Place::KeptSaves(_)
             | Place::UpdateStage { .. }

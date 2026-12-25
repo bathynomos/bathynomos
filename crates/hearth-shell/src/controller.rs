@@ -56,8 +56,10 @@ use crate::keymap;
 use crate::language::Language;
 use crate::library::Library;
 use crate::logind::PowerCommand;
+use crate::my_devices_view::{MyDevicesView, add_notice};
 use crate::network_view::NetworkView;
 use crate::recipes;
+use crate::second_screen;
 use crate::settings::{ConfirmButton, LayoutChoice, LibrarySort, UiScale};
 use crate::sounds::SoundSender;
 use crate::state::{
@@ -65,11 +67,11 @@ use crate::state::{
     ControllerEvent, ControllerTest, Copying, Dialog, Display, DisplayEvent, DisplayName, Edited,
     Effect, Element, Entry, GameButtons, GameOption, GamePage, HomeView, Identity, ImportStep,
     Input, KeyboardEvent, Level, LibraryTab, Light, LightChange, List, Listed, MenuEntry, MenuOver,
-    Milestone, Mode, NetworkRow, Notice, NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome,
-    Phase, Place, PowerRequest, ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal,
-    RecipeRow, ResetButton, Screen, Section, SettingsRow, Shell, Side, SortingRow, SoundOutput,
-    Step, Stop, Subject, Supply, SupplyFrom, SystemButton, TestEvent, TextSubject, Touch,
-    TransferAction, TransferOrder, UpdateStep, Warning,
+    Milestone, Mode, MyDeviceRow, MyDevicesRow, NetworkRow, Notice, NoticeKind, NoticeTone,
+    OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest, ProfileRow, ProfilesPlace, Progress,
+    Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen, Section, SettingsRow, Shell, Side,
+    SortingRow, SoundOutput, Step, Stop, Subject, Supply, SupplyFrom, SystemButton, TestEvent,
+    TextSubject, Touch, TransferAction, TransferOrder, UpdateStep, Warning,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
@@ -103,6 +105,7 @@ pub struct Services {
     pub installer: Sender<String>,
     pub bluetooth: Sender<bluetooth::Command>,
     pub network: Sender<network::Command>,
+    pub second_screen: Sender<second_screen::Command>,
 }
 
 pub struct ShellControllerRust {
@@ -622,6 +625,10 @@ impl ShellController {
             ),
             (before.network != after.network, Self::network_changed),
             (before.devices != after.devices, Self::devices_changed),
+            (
+                before.my_devices != after.my_devices,
+                Self::my_devices_changed,
+            ),
             (before.storage != after.storage, Self::storage_changed),
             (before.connected != after.connected, Self::connected_changed),
             (before.test != after.test, Self::test_changed),
@@ -866,6 +873,12 @@ impl ShellController {
             Effect::Network(command) => {
                 if self.services.network.try_send(command).is_err() {
                     error!("nothing follows the network any more");
+                }
+                return;
+            }
+            Effect::SecondScreen(command) => {
+                if self.services.second_screen.try_send(command).is_err() {
+                    error!("nothing serves the second screen any more");
                 }
                 return;
             }
@@ -2439,6 +2452,10 @@ impl ShellController {
         &self.view.devices
     }
 
+    pub(crate) fn my_devices_view(&self) -> &MyDevicesView {
+        &self.view.my_devices
+    }
+
     pub(crate) fn storage_view(&self) -> &StorageView {
         &self.view.storage
     }
@@ -2603,6 +2620,7 @@ struct View {
     network: NetworkView,
     storage: StorageView,
     devices: DevicesView,
+    my_devices: MyDevicesView,
     connected: ControllersView,
     /// None while no controller is tested.
     test: Option<ControllerTest>,
@@ -3902,6 +3920,7 @@ impl View {
             network: NetworkView::of(shell),
             storage: StorageView::of(shell),
             devices: DevicesView::of(shell),
+            my_devices: MyDevicesView::of(shell),
             connected: ControllersView::of(shell),
             test: shell.controller_test().cloned(),
             settings_rows: settings_rows.into_iter().map(settings_row).collect(),
@@ -3938,6 +3957,7 @@ impl View {
         }
         self.first_boot = self.first_boot.after(&before.first_boot);
         self.network = self.network.after(&before.network);
+        self.my_devices = self.my_devices.after(&before.my_devices);
         self.add = self.add.after(&before.add);
         self.import = self.import.after(&before.import);
         self.storage = self.storage.after(&before.storage);
@@ -4056,6 +4076,7 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::Joining) => ffi::Dialog::JoiningDialog,
         Some(Confirm::JoinFailed) => ffi::Dialog::JoinFailedDialog,
         Some(Confirm::ForgetDevice) => ffi::Dialog::ForgetDeviceDialog,
+        Some(Confirm::RemoveDevice) => ffi::Dialog::RemoveDeviceDialog,
         Some(Confirm::CompareCode) => ffi::Dialog::CompareCodeDialog,
         Some(Confirm::TypeCode) => ffi::Dialog::TypeCodeDialog,
     }
@@ -4159,6 +4180,9 @@ fn settings_place(place: Place) -> ffi::SettingsPlace {
         Place::ControllerTest => ffi::SettingsPlace::AtControllerTest,
         Place::PlayerOrder => ffi::SettingsPlace::AtPlayerOrder,
         Place::Pairing => ffi::SettingsPlace::AtPairing,
+        Place::MyDevices(_) => ffi::SettingsPlace::AtMyDevices,
+        Place::MyDevice { .. } => ffi::SettingsPlace::AtMyDevice,
+        Place::AddDevice => ffi::SettingsPlace::AtAddDevice,
         Place::StorageGames(_) => ffi::SettingsPlace::AtStorageGames,
         Place::KeptSaves(_) => ffi::SettingsPlace::AtKeptSaves,
         Place::Language(_) => ffi::SettingsPlace::AtLanguage,
@@ -4181,6 +4205,12 @@ fn settings_page_focus(shell: &Shell) -> i32 {
         Place::Controller(row) => controller_page_row(row).repr,
         Place::Network(NetworkRow::Connection) => 0,
         Place::Network(NetworkRow::Forget) => 1,
+        Place::MyDevices(MyDevicesRow::SecondScreen) => 0,
+        Place::MyDevices(MyDevicesRow::Add) => 1,
+        Place::MyDevices(MyDevicesRow::Device(device)) => index(device + 2),
+        Place::MyDevice { row, .. } => {
+            optional_index(MyDeviceRow::ALL.iter().position(|&other| other == row))
+        }
         Place::FactoryReset(ResetButton::Back) => 0,
         Place::FactoryReset(ResetButton::Erase) => 1,
         Place::UpdateStage { step, focus } => {
@@ -4230,6 +4260,7 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::Device(_) => ffi::SettingsRow::DeviceRow,
         SettingsRow::AirplaneMode => ffi::SettingsRow::AirplaneModeRow,
         SettingsRow::Bluetooth => ffi::SettingsRow::BluetoothRow,
+        SettingsRow::MyDevices => ffi::SettingsRow::MyDevicesRow,
         SettingsRow::WiredConnection => ffi::SettingsRow::WiredRow,
         SettingsRow::Wifi => ffi::SettingsRow::WifiRow,
         SettingsRow::Network(_) => ffi::SettingsRow::NetworkRow,
@@ -4505,6 +4536,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::NetworkTooOld => ffi::NoticeKind::NetworkTooOld,
         NoticeKind::WifiBlocked => ffi::NoticeKind::WifiBlocked,
         NoticeKind::BluetoothOff => ffi::NoticeKind::BluetoothOff,
+        NoticeKind::CannotAdd(blocker) => add_notice(*blocker),
         NoticeKind::BluetoothNeeded => ffi::NoticeKind::BluetoothNeeded,
         NoticeKind::DeviceConnecting => ffi::NoticeKind::DeviceConnecting,
         NoticeKind::WaitForDevice => ffi::NoticeKind::WaitForDevice,
@@ -4605,7 +4637,7 @@ fn ffi_direction(direction: Option<state::Direction>) -> ffi::Direction {
 
 /// Milliseconds since the Unix epoch, as `QDateTime` counts them; 0 for a
 /// time before it.
-fn unix_ms(time: SystemTime) -> i64 {
+pub fn unix_ms(time: SystemTime) -> i64 {
     time.duration_since(SystemTime::UNIX_EPOCH)
         .ok()
         .and_then(|since| i64::try_from(since.as_millis()).ok())

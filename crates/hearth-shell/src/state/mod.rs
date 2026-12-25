@@ -36,6 +36,7 @@ mod import;
 pub mod installer;
 mod levels;
 mod lost_controllers;
+mod my_devices;
 mod network;
 mod no_controller;
 mod notices;
@@ -80,6 +81,7 @@ use crate::language::Language;
 use crate::library::Library;
 use crate::profiles::{Report as ProfileReport, Request as ProfileRequest};
 use crate::recipes;
+use crate::second_screen;
 use crate::settings::{GameLayout, HourCycle, LayoutChoice, Preferences, Settings};
 use crate::storage::{Command as StorageCommand, Report as StorageReport};
 use crate::updates::{self, Update};
@@ -93,6 +95,7 @@ use import::ImportAccept;
 use installer::Installer;
 use levels::Indicator;
 use lost_controllers::LostControllers;
+use my_devices::MyDevices;
 use network::{Connections, Networks};
 use no_controller::NoController;
 use options::GameConditions;
@@ -118,6 +121,7 @@ pub use home::{Home, HomeView, LibraryTab, ROW_SLOTS, RecentRow, Slot, SystemBut
 pub use idle::{DIM_LEAD_MS, Light, LightChange};
 pub use import::{Choice, Copying, Import, ImportStep, Outcome, ScanId};
 pub use levels::{INDICATOR_MS, Level, LevelKey, Volume};
+pub use my_devices::{AddBlocker, Inviting, MyDeviceRow, MyDevicesRow};
 pub use network::{JoinError, SEARCH_MS, Search, Standing};
 pub use no_controller::{
     CONNECT_MS, FAILED_MS, FILM_GRACE_MS, GRACE_MS, INTERRUPTED_GRACE_MS, KeyboardEvent, PRESS_MS,
@@ -468,6 +472,8 @@ pub enum Input {
     /// BlueZ reported a change of the Bluetooth devices, or of a pairing.
     Bluetooth(bluetooth::Event),
     Network(wireless::Event),
+    /// The service of the second screen reported something.
+    SecondScreen(second_screen::Event),
     /// The compositor reported a change of the displays, or logind one of
     /// the lid.
     Display(DisplayEvent),
@@ -677,6 +683,7 @@ pub enum Effect {
     ApplyUpdate(Update),
     Bluetooth(bluetooth::Command),
     Network(wireless::Command),
+    SecondScreen(second_screen::Command),
     /// Maps the no-controller layer, an `overlay` toplevel over quick
     /// access.
     MapNoController,
@@ -793,6 +800,8 @@ pub enum Confirm {
     JoinFailed,
     /// Forget the paired device of the page open.
     ForgetDevice,
+    /// Remove the device whose page of "My devices" is open.
+    RemoveDevice,
     /// Pair the device that shows the same code.
     CompareCode,
     /// Give up the pairing of a keyboard, on which the player types a code.
@@ -817,6 +826,7 @@ impl Confirm {
             | Self::Install
             | Self::ForgetNetwork
             | Self::ForgetDevice
+            | Self::RemoveDevice
             | Self::CompareCode => &[DialogButton::Cancel, DialogButton::Confirm],
             Self::Joining | Self::TypeCode => &[DialogButton::Cancel],
             Self::JoinFailed => &[DialogButton::Confirm, DialogButton::Cancel],
@@ -1271,6 +1281,11 @@ enum Accepts {
         connected: bool,
     },
     ControllerPage(ControllerRow),
+    /// What prevents the row from acting, if anything.
+    MyDevices(MyDevicesRow, Option<AddBlocker>),
+    MyDevice(MyDeviceRow),
+    /// Asks for a new code to add a device.
+    NewCode,
     /// The device found that has the focus, on the page that pairs. The page
     /// follows which one it is.
     PairDevice,
@@ -1403,6 +1418,7 @@ pub struct Shell {
     preferences: Preferences,
     /// The buttons of the games that the player set apart from the console's.
     game_layouts: BTreeMap<GameId, GameLayout>,
+    my_devices: MyDevices,
     marks: ButtonMarks,
     confirms_right: bool,
     screen: Screen,
@@ -1533,6 +1549,7 @@ impl Shell {
             update: SystemUpdate::default(),
             preferences: settings.preferences,
             game_layouts: settings.game_layouts,
+            my_devices: MyDevices::new(settings.second_screen),
             marks: ButtonMarks::Unknown,
             confirms_right: false,
             screen: Screen::Starting,
@@ -1974,6 +1991,7 @@ impl Shell {
             preferences: self.preferences,
             displays: self.displays.memory().clone(),
             game_layouts: self.game_layouts.clone(),
+            second_screen: self.my_devices.second_screen.clone(),
         }
     }
 
@@ -2547,6 +2565,7 @@ impl Shell {
                     | Input::TransferOriginBack(_)
                     | Input::Bluetooth(_)
                     | Input::Network(_)
+                    | Input::SecondScreen(_)
                     | Input::NetworkTime(_)
                     | Input::Update(_)
                     | Input::Disks(_)
@@ -2618,6 +2637,7 @@ impl Shell {
         effects.extend(self.follow_test());
         effects.extend(self.follow_network_time());
         effects.extend(self.follow_devices());
+        effects.extend(self.follow_my_devices());
         effects.extend(self.follow_player_order());
         effects.extend(self.follow_radios());
         effects.extend(self.follow_work());
@@ -3273,6 +3293,7 @@ impl Shell {
                 Vec::new()
             }
             Input::Bluetooth(event) => self.bluetooth_event(event),
+            Input::SecondScreen(event) => self.second_screen_event(event),
             Input::Network(event) => {
                 self.network_event(event);
                 Vec::new()
@@ -3847,6 +3868,12 @@ impl Shell {
                 Place::Controller(row) => Accepts::ControllerPage(row),
                 Place::ControllerTest | Place::PlayerOrder => Accepts::Nothing,
                 Place::Pairing => Accepts::PairDevice,
+                Place::MyDevices(row) => {
+                    let blocker = self.add_blocker().filter(|_| row == MyDevicesRow::Add);
+                    Accepts::MyDevices(row, blocker)
+                }
+                Place::MyDevice { row, .. } => Accepts::MyDevice(row),
+                Place::AddDevice => self.add_device_accepts(),
                 Place::FactoryReset(button) => Accepts::Reset(button),
             },
             Screen::Add { dialog: None } => self.add_accepts(),
@@ -5255,6 +5282,29 @@ impl Shell {
                     self.boundary(Some(direction), repeat)
                 }
             }
+            (Place::MyDevices(row), Act::Move(direction)) => {
+                if self.move_among_my_devices(row, direction) {
+                    Vec::new()
+                } else {
+                    self.boundary(Some(direction), repeat)
+                }
+            }
+            (Place::MyDevices(row), Act::Accept) => self.act_my_devices(row),
+            (Place::MyDevice { row, .. }, Act::Accept) => {
+                self.act_my_device(row);
+                Vec::new()
+            }
+            (Place::MyDevice { device, .. }, Act::Back) => {
+                self.settings_screen.place = Place::MyDevices(MyDevicesRow::Device(device));
+                self.stop_repeat();
+                Vec::new()
+            }
+            (Place::AddDevice, Act::Accept) => self.ask_new_code(),
+            (Place::AddDevice, Act::Back) => {
+                self.settings_screen.place = Place::MyDevices(MyDevicesRow::Add);
+                self.stop_repeat();
+                Vec::new()
+            }
             (Place::UpdateStage { step, focus }, _) => {
                 self.act_update_stage(step, focus, action, repeat)
             }
@@ -5265,6 +5315,9 @@ impl Shell {
                 | Place::ControllerTest
                 | Place::PlayerOrder
                 | Place::Pairing
+                | Place::MyDevices(_)
+                | Place::MyDevice { .. }
+                | Place::AddDevice
                 | Place::StorageGames(_)
                 | Place::KeptSaves(_)
                 | Place::Language(_)
@@ -5354,6 +5407,11 @@ impl Shell {
                     self.settings_screen.place = Place::StorageGames(largest);
                     self.stop_repeat();
                 }
+                Vec::new()
+            }
+            (Act::Accept, Some(RowKind::MyDevices)) => {
+                self.settings_screen.place = Place::MyDevices(self.my_devices_rows()[0]);
+                self.stop_repeat();
                 Vec::new()
             }
             (Act::Accept, Some(RowKind::KeptSaves)) => {
@@ -5479,6 +5537,9 @@ impl Shell {
                 | Place::ControllerTest
                 | Place::PlayerOrder
                 | Place::Pairing
+                | Place::MyDevices(_)
+                | Place::MyDevice { .. }
+                | Place::AddDevice
                 | Place::StorageGames(_)
                 | Place::KeptSaves(_)
                 | Place::Language(_)
@@ -5963,6 +6024,7 @@ impl Shell {
             // It has no such button.
             (Confirm::Joining | Confirm::TypeCode, _) => Vec::new(),
             (Confirm::ForgetDevice, _) => self.forget_device(),
+            (Confirm::RemoveDevice, _) => self.remove_device(),
             (Confirm::CompareCode, _) => self.confirm_code(),
             (Confirm::Erase, _) if self.writing() => {
                 self.ask_to_wait();

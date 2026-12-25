@@ -69,6 +69,7 @@ use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::tests::with_recipes;
 use crate::recipes::{self, Find};
+use crate::second_screen::{self, BrowserKind, Fingerprint};
 use crate::settings::{ScreenOff, SleepAfter, SleepAfterOnTv, UiScale};
 use crate::updates::{self, Failure};
 
@@ -77,7 +78,11 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 93] = [
+const IMPLEMENTED: [&str; 97] = [
+    MY_DEVICES,
+    ADD_DEVICE,
+    DEVICE_PAGE,
+    REMOVE_DEVICE,
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -281,6 +286,9 @@ struct Plan {
     downloads: bool,
     /// Whether the USB drives hold recipes.
     recipes: bool,
+    /// Whether the console, with `networks`, has a port for a cable alone, and
+    /// browsers to add as second screens.
+    second_screen: bool,
 }
 
 const INSTALLER: Plan = Plan {
@@ -312,6 +320,7 @@ const INSTALLER: Plan = Plan {
     sorting: false,
     downloads: false,
     recipes: false,
+    second_screen: false,
     updates: false,
     timers: ATTENDED,
     controllers: false,
@@ -320,7 +329,35 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 50] = [
+const PLANS: [Plan; 51] = [
+    Plan {
+        games: 1,
+        installer: None,
+        starts: &[
+            Start {
+                path: &MY_DEVICES_OPEN,
+                node: MY_DEVICES,
+                game_open: false,
+            },
+            Start {
+                path: &DEVICE_INVITED,
+                node: ADD_DEVICE,
+                game_open: false,
+            },
+            Start {
+                path: &DEVICE_REMOVED,
+                node: REMOVE_DEVICE,
+                game_open: false,
+            },
+        ],
+        depth: 5,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        networks: true,
+        second_screen: true,
+        ..INSTALLER
+    },
     Plan {
         games: 1,
         installer: None,
@@ -406,6 +443,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -453,6 +491,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -490,6 +529,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -528,6 +568,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -566,6 +607,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -607,6 +649,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -641,6 +684,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -684,6 +728,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -722,6 +767,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -763,6 +809,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -801,6 +848,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -857,6 +905,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -904,6 +953,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -952,6 +1002,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -1008,6 +1059,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1039,6 +1091,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1069,6 +1122,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1100,6 +1154,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1141,6 +1196,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1175,6 +1231,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1210,6 +1267,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1245,6 +1303,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1277,6 +1336,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1307,6 +1367,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1346,6 +1407,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1383,6 +1445,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1417,6 +1480,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1451,6 +1515,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1485,6 +1550,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1516,6 +1582,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         updates: true,
         timers: ATTENDED,
         controllers: false,
@@ -1557,6 +1624,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1592,6 +1660,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1626,6 +1695,7 @@ const PLANS: [Plan; 50] = [
         sorting: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         network_time: false,
         saves: false,
         beyond: false,
@@ -1669,6 +1739,7 @@ const PLANS: [Plan; 50] = [
         network_time: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: true,
     },
@@ -1707,6 +1778,7 @@ const PLANS: [Plan; 50] = [
         network_time: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1742,6 +1814,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -1785,6 +1858,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         bluetooth: true,
         programs: false,
         sorting: false,
@@ -1827,6 +1901,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -1863,6 +1938,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1898,6 +1974,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1932,6 +2009,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -1967,6 +2045,7 @@ const PLANS: [Plan; 50] = [
         saves: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -2009,6 +2088,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         programs: false,
         sorting: false,
     },
@@ -2055,6 +2135,7 @@ const PLANS: [Plan; 50] = [
         beyond: false,
         downloads: false,
         recipes: false,
+        second_screen: false,
         timers: DEFAULT_TIMERS,
         controllers: false,
         players: false,
@@ -2178,6 +2259,24 @@ const SETTINGS_CONTROLLERS_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_CONTRO
 /// Its rows of Network.
 const SETTINGS_NETWORK: [Symbol; SETTINGS_OPEN.len() + 3] =
     then(SETTINGS_OPEN, [Symbol::R1, Symbol::R1, Symbol::R1]);
+/// The page "My devices", on a console with a cable alone.
+const MY_DEVICES_OPEN: [Symbol; SETTINGS_NETWORK.len() + 3] = then(
+    SETTINGS_NETWORK,
+    [Symbol::Cable, Symbol::Move(Direction::Down), Symbol::A],
+);
+/// The stage that adds one.
+const DEVICE_INVITED: [Symbol; MY_DEVICES_OPEN.len() + 2] =
+    then(MY_DEVICES_OPEN, [Symbol::Move(Direction::Down), Symbol::A]);
+/// The dialog that removes the one just added.
+const DEVICE_REMOVED: [Symbol; DEVICE_INVITED.len() + 4] = then(
+    DEVICE_INVITED,
+    [
+        Symbol::DeviceAdded,
+        Symbol::A,
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+    ],
+);
 /// Its rows of Storage, on a console without a network.
 const SETTINGS_STORAGE: [Symbol; SETTINGS_OPEN.len() + 3] =
     then(SETTINGS_OPEN, [Symbol::R1, Symbol::R1, Symbol::R1]);
@@ -2417,6 +2516,10 @@ const OPENED_BY_DEVICES: [&str; 3] = [CONTROLLER_PAGE, HEADPHONES_PAGE, PAIRING]
 const OPENED_BY_NETWORKS: [&str; 4] = [NETWORK_PAGE, JOINING, JOIN_FAILED, TEXT_ENTRY];
 const NETWORK_PAGE: &str = "Network page";
 const FORGET_NETWORK: &str = "Forget network";
+const MY_DEVICES: &str = "My devices";
+const ADD_DEVICE: &str = "Add a device";
+const DEVICE_PAGE: &str = "Device page";
+const REMOVE_DEVICE: &str = "Remove device";
 const JOINING: &str = "Joining network";
 const JOIN_FAILED: &str = "Join failed";
 const TEXT_ENTRY: &str = "Text entry";
@@ -2898,6 +3001,7 @@ impl Element {
                 | RowKind::Pairing
                 | RowKind::StorageGames
                 | RowKind::KeptSaves
+                | RowKind::MyDevices
                 | RowKind::ReadOnly => None,
             },
             ..Self::named(
@@ -2925,6 +3029,7 @@ impl Element {
                     SettingsRow::Bluetooth => "Bluetooth",
                     SettingsRow::WiredConnection => "Wired connection",
                     SettingsRow::Wifi => "Wi-Fi",
+                    SettingsRow::MyDevices => "My devices",
                     SettingsRow::Network(_) => "network",
                     SettingsRow::OtherNetwork => "Other network",
                     SettingsRow::GamesOnConsole => "Games on the console",
@@ -2995,6 +3100,7 @@ fn view(shell: &Shell) -> View {
             Confirm::Erase => (CONFIRM_RESET, "Erase"),
             Confirm::Install => (INSTALLER_CONFIRM, "Erase and install"),
             Confirm::ForgetNetwork => (FORGET_NETWORK, "Forget"),
+            Confirm::RemoveDevice => (REMOVE_DEVICE, "Remove"),
             Confirm::Joining => (JOINING, ""),
             Confirm::JoinFailed => (JOIN_FAILED, "Try again"),
             Confirm::ForgetDevice => (FORGET_DEVICE, "Forget"),
@@ -3380,6 +3486,47 @@ fn settings_view(shell: &Shell) -> View {
                 node: NETWORK_PAGE,
                 elements: NetworkRow::ALL.into_iter().map(row).collect(),
                 focus: Some(row(focused)),
+            };
+        }
+        Place::MyDevices(focused) => {
+            let row = |row| match row {
+                MyDevicesRow::SecondScreen => Element {
+                    class: Some("toggle"),
+                    ..Element::named("row", "Second screen")
+                },
+                MyDevicesRow::Add => Element::named("row", "Add a device"),
+                MyDevicesRow::Device(device) => {
+                    let key = shell.my_devices().get(device).map(|browser| browser.key);
+                    Element::listed("device", key, false)
+                }
+            };
+            return View {
+                node: MY_DEVICES,
+                elements: shell.my_devices_rows().into_iter().map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
+        Place::MyDevice { row: focused, .. } => {
+            let row = |row| {
+                let name = match row {
+                    MyDeviceRow::Name => "Name",
+                    MyDeviceRow::Remove => "Remove this device",
+                };
+                Element::named("row", name)
+            };
+            return View {
+                node: DEVICE_PAGE,
+                elements: MyDeviceRow::ALL.into_iter().map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
+        Place::AddDevice => {
+            let ended = shell.add_device_accepts() == Accepts::NewCode;
+            let button = ended.then(|| Element::named("button", "Show a new code"));
+            return View {
+                node: ADD_DEVICE,
+                elements: button.iter().cloned().collect(),
+                focus: button,
             };
         }
         Place::Controller(focused) => {
@@ -4043,6 +4190,7 @@ struct Expect<'a> {
     text_for_network: bool,
     network_time: bool,
     networks: NetworkConditions,
+    second_screen: SecondScreenConditions,
     bluetooth: BluetoothConditions,
     controllers: ControllerConditions,
 }
@@ -4111,6 +4259,17 @@ struct NetworkConditions {
     secured: bool,
     connected: bool,
     name_missing: bool,
+    adapter: bool,
+    port: bool,
+}
+
+/// What the graph asks of "My devices".
+#[derive(Clone, Copy)]
+struct SecondScreenConditions {
+    addable: bool,
+    listed: bool,
+    /// Whether the code of the stage is spent.
+    ended: bool,
 }
 
 impl Expect<'_> {
@@ -4271,6 +4430,11 @@ impl Expect<'_> {
             "network-secured" => self.networks.secured,
             "network-connected" => self.networks.connected,
             "network-name-missing" => self.networks.name_missing,
+            "wifi-adapter" => self.networks.adapter,
+            "network-port" => self.networks.port,
+            "device-addable" => self.second_screen.addable,
+            "devices-added" => self.second_screen.listed,
+            "invitation-ended" => self.second_screen.ended,
             "section-before" => self.section_before,
             "section-after" => self.section_after,
             _ => return Err(format!("the condition `{name}` is not walked yet")),
@@ -4918,6 +5082,8 @@ struct World {
     requested: Option<Option<String>>,
     /// Whether the games are of several discs.
     discs: bool,
+    /// Whether a cable alone connects the console, and browsers are added.
+    second_screen: bool,
     /// Whether they are apps that ask for the keyboard.
     programs: bool,
     /// Whether the walk marks favourites and arranges the library.
@@ -5262,6 +5428,10 @@ enum Symbol {
     Looked,
     /// The transfer of the program asked for is added.
     ProgramAsked,
+    /// A browser gives the code of the stage that adds a device.
+    DeviceAdded,
+    /// Too many wrong codes end it.
+    CodeSpent,
 }
 
 impl Symbol {
@@ -5285,7 +5455,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 70] = [
+const SYMBOLS: [Symbol; 72] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -5356,6 +5526,8 @@ const SYMBOLS: [Symbol; 70] = [
     Symbol::TransferDone,
     Symbol::Looked,
     Symbol::ProgramAsked,
+    Symbol::DeviceAdded,
+    Symbol::CodeSpent,
 ];
 
 /// What a symbol is in the graph.
@@ -5460,6 +5632,7 @@ impl State {
             program_keyboard,
             settings_screen,
             networks,
+            my_devices,
             pairing,
             radios,
             first_boot,
@@ -5681,6 +5854,7 @@ impl State {
             .map(|asked| asked.subject)
             .hash(&mut hasher);
         networks.hash_place(&mut hasher);
+        my_devices.hash_place(&mut hasher);
         if let Some(pairing) = pairing {
             pairing.hash_place(self.now, &mut hasher);
         }
@@ -5829,6 +6003,11 @@ impl State {
                 .is_some_and(|(subject, _)| subject != TextSubject::Name),
             network_time: self.world.network_time == Some(true),
             networks: self.network_conditions(),
+            second_screen: SecondScreenConditions {
+                addable: self.shell.add_blocker().is_none(),
+                listed: !self.shell.my_devices().is_empty(),
+                ended: self.shell.inviting() == Some(&Inviting::CodeSpent),
+            },
             bluetooth: BluetoothConditions {
                 adapter: self.shell.has_bluetooth(),
                 off: !self.shell.bluetooth_wanted(),
@@ -5934,6 +6113,8 @@ impl State {
                 .is_some_and(|(network, _)| network.id.security == Security::Passphrase),
             connected: standing == Some(Standing::Connected),
             name_missing: self.shell.join_error() == Some(JoinError::NameNotFound),
+            adapter: self.shell.conditions().wifi,
+            port: self.shell.conditions().wired,
         }
     }
 
@@ -5998,6 +6179,9 @@ impl State {
         }
         if let Some(options) = self.shell.options() {
             return self.shell.library.play(options.game).favourite;
+        }
+        if matches!(self.shell.settings_screen().place(), Place::MyDevices(_)) {
+            return self.shell.second_screen_on();
         }
         let preferences = self.shell.preferences();
         match self.shell.settings_row() {
@@ -6088,6 +6272,14 @@ impl State {
             match effect {
                 Effect::Network(command) => self.network_command(command),
                 Effect::Bluetooth(command) => self.bluetooth_command(command),
+                Effect::SecondScreen(second_screen::Command::Invite) => {
+                    let invitation = second_screen::Invitation {
+                        address: "192.168.1.20:47800".into(),
+                        code: "123456".into(),
+                    };
+                    let event = second_screen::Event::Invited(invitation);
+                    self.handle(Input::SecondScreen(event));
+                }
                 _ => {}
             }
         }
@@ -6653,7 +6845,7 @@ impl State {
                 wifi.hardware_blocked = !wifi.hardware_blocked;
                 wifi.connection = None;
                 self.world.finding = None;
-                let offers = self.offered() == Some(Origin::Online);
+                let offers = self.offered() == Some(Origin::Online) || self.on_stack(ADD_DEVICE);
                 self.report_networks();
                 return Some(if offers && !self.shell.connected() {
                     Happening::Event(&["network-lost"])
@@ -6924,7 +7116,7 @@ impl State {
                 self.update_ends(updates::Report::Stopped(Failure::Damaged));
                 return Some(Happening::Event(&["update-stopped"]));
             }
-            Symbol::Cable if !self.world.updates => return None,
+            Symbol::Cable if !self.world.updates && !self.world.second_screen => return None,
             Symbol::Cable => {
                 let wired = self.world.network.as_mut()?.wired.as_mut()?;
                 let connects = wired.link != WiredLink::Connected;
@@ -6933,13 +7125,30 @@ impl State {
                 } else {
                     WiredLink::Unplugged
                 };
-                let offers = self.offered() == Some(Origin::Online);
+                let offers = self.offered() == Some(Origin::Online) || self.on_stack(ADD_DEVICE);
                 self.report_networks();
                 return Some(if offers && !connects {
                     Happening::Event(&["network-lost"])
                 } else {
                     Happening::Unseen
                 });
+            }
+            Symbol::DeviceAdded | Symbol::CodeSpent => {
+                if !matches!(self.shell.inviting(), Some(Inviting::Shows(_))) {
+                    return None;
+                }
+                if symbol == Symbol::CodeSpent {
+                    self.handle(Input::SecondScreen(second_screen::Event::CodeSpent));
+                    return Some(Happening::Unseen);
+                }
+                // With two on the list, the last one comes again.
+                let added = self.shell.my_devices().len().min(1);
+                self.handle(Input::SecondScreen(second_screen::Event::Added {
+                    key: Fingerprint::from([added as u8; 32]),
+                    kind: BrowserKind::Phone,
+                    at: SystemTime::UNIX_EPOCH,
+                }));
+                return Some(Happening::Event(&["device-added"]));
             }
             Symbol::OnlineAnswer => {
                 if !std::mem::take(&mut self.world.looks_online) {
@@ -7613,7 +7822,7 @@ fn walk(
     }
     let network = plan.networks.then(networks).transpose()?;
     let network = network.map(|state| wireless::State {
-        wifi: state.wifi.filter(|_| !plan.updates),
+        wifi: state.wifi.filter(|_| !plan.updates && !plan.second_screen),
         ..state
     });
     let saves = if plan.saves {
@@ -7690,6 +7899,7 @@ fn walk(
             options: plan.options,
             battery_critical: plan.battery.then_some(false),
             updates: plan.updates,
+            second_screen: plan.second_screen,
             looks_online: false,
             controller: plan.controllers.then_some(Some(CONTROLLERS[0])),
             players: plan.players.then_some(true),
@@ -8080,6 +8290,18 @@ fn step(
         settings.focus = Focused::of(&View {
             focus: device.map(|device| Element::paired(Some(device))),
             ..settings_view(&next.shell)
+        });
+    }
+    if symbol == Symbol::DeviceAdded
+        && let Some(page) = stack.iter_mut().find(|entry| entry.node == MY_DEVICES)
+    {
+        let row = match next.shell.settings_screen().place() {
+            Place::MyDevices(MyDevicesRow::Device(device)) => next.shell.my_devices().get(device),
+            _ => None,
+        };
+        page.focus = row.map(|browser| Focused {
+            id: Element::listed("device", browser.key, false).id,
+            primary: false,
         });
     }
     let top = stack

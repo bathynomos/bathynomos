@@ -559,6 +559,8 @@ NETWORK_ROWS = [
     accept("row:network", "Choose", "Joining network",
            when="wifi-on, network-usable, not network-known, not network-secured"),
     accept("row:Other network", "Choose", "Text entry", when="wifi-on", effect="ask for the name of the network"),
+    *(accept("row:My devices", "Choose", "My devices", when=when)
+      for when in ("network-port", "wifi-adapter, not network-port")),
 ]
 
 
@@ -627,6 +629,22 @@ SETTINGS = [
     dialog("Forget network", "content.md#network-page",
            accept("button:Forget", "Forget", "pop-to:Settings",
                   effect="forget the network and its password; the dialog and the network's page close; stable focus")),
+    section_page("My devices", "content.md#my-devices",
+         *toggle("Turn on", "Turn off", effect="switch the second screen"),
+         accept("row:Add a device", "Choose", "Add a device", when="device-addable"),
+         accept("row:Add a device", "Choose", when="not device-addable", effect="greyed: notice that says what is missing"),
+         accept("row:device", "Choose", "Device page", when="devices-added"), OPENER_GONE),
+    screen("Add a device", "T4", "content.md#add-a-device", "none",
+           actions=[accept("button:Show a new code", "Show a new code", when="invitation-ended", effect="ask for a new code"),
+                    event("device-added", "pop",
+                          effect="the row of the device just added is the stored focus of My devices (stable-id)"),
+                    event("network-lost", "pop"), OPENER_GONE]),
+    section_page("Device page", "content.md#device-page",
+         accept("row:Name", "Choose", "Text entry", effect="ask for the name of the device"),
+         accept("row:Remove this device", "Choose", "Remove device"), OPENER_GONE),
+    dialog("Remove device", "content.md#device-page",
+           accept("button:Remove", "Remove", "pop-to:My devices",
+                  effect="remove the device; the dialog and its page close; stable focus"), OPENER_GONE),
     dialog("Joining network", "content.md#joining-a-network",
            event("network-joined", "pop-to:Settings",
                  effect="the dialog and the network's page close; the network's row is the stored focus (stable-id)"),

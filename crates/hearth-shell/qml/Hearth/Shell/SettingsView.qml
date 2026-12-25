@@ -27,6 +27,8 @@ Item {
     readonly property bool inLanguages: shell.settingsPlace === Shell.AtLanguage
     readonly property bool inClock: shell.settingsPlace === Shell.AtDateAndTime
     readonly property bool inNetwork: shell.settingsPlace === Shell.AtNetwork
+    readonly property bool inMyDevices: shell.settingsPlace === Shell.AtMyDevices
+    readonly property bool inMyDevice: shell.settingsPlace === Shell.AtMyDevice
     readonly property bool inStorageGames: shell.settingsPlace === Shell.AtStorageGames
     readonly property bool inKeptSaves: shell.settingsPlace === Shell.AtKeptSaves
     readonly property bool inController: shell.settingsPlace === Shell.AtController
@@ -74,6 +76,10 @@ Item {
             return qsTr("Date and time");
         if (inNetwork)
             return networkPage.focusName;
+        if (inMyDevices)
+            return myDevicesPage.focusName;
+        if (inMyDevice)
+            return myDevicePage.focusName;
         if (inController)
             return controllerPage.focusName;
         if (inStorageGames)
@@ -90,6 +96,10 @@ Item {
             return shell.networkSetsClock ? Strings.networkSetsClock : "";
         if (inNetwork)
             return networkPage.focusText;
+        if (inMyDevices)
+            return myDevicesPage.focusText;
+        if (inMyDevice)
+            return myDevicePage.focusText;
         if (inStorageGames)
             return qsTr("Games, largest first. Choose one to remove it.");
         return "";
@@ -101,7 +111,7 @@ Item {
             return coverPicture;
         if (inController)
             return focusIcon === "game-controller" ? controllerPicture : iconPicture;
-        if (inNetwork)
+        if (inNetwork || inMyDevices || inMyDevice)
             return iconPicture;
         if (shell.settingsPlace === Shell.AtAbout)
             return wordmarkPicture;
@@ -125,6 +135,7 @@ Item {
         case Shell.DeviceRow:
         case Shell.HeadphonesRow:
         case Shell.NetworkRow:
+        case Shell.MyDevicesRow:
             return iconPicture;
         default:
             return shell.settingsSection === Shell.StorageSection && inSection && storageKnown ? storagePicture : null;
@@ -132,6 +143,12 @@ Item {
     }
     // The icon that shows what has the focus, where that is its picture.
     readonly property string focusIcon: {
+        if (inMyDevice)
+            return Strings.browserIcon(shell.openedDevice);
+        if (inMyDevices && myDevicesPage.device)
+            return Strings.browserIcon(myDevicesPage.device);
+        if (inMyDevices || focusedRow === Shell.MyDevicesRow)
+            return "devices";
         if (network)
             return signalIcon(network);
         if (device)
@@ -156,7 +173,14 @@ Item {
             return Strings.clockHints(shell.editedField !== Shell.NoField);
         if (inSection && focusedRow < 0)
             return [back];
-        if (inZones || inLanguages || inNetwork || inController || inStorageGames || inKeptSaves || opensPage(focusedRow) || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
+        if (inMyDevices)
+            return [back,
+                {
+                    button: HintBar.Accept,
+                    label: myDevicesPage.focusHint
+                }
+            ];
+        if (inZones || inLanguages || inNetwork || inMyDevice || inController || inStorageGames || inKeptSaves || opensPage(focusedRow) || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
             return [back,
                 {
                     button: HintBar.Accept,
@@ -297,6 +321,8 @@ Item {
             return Strings.airplaneMode;
         case Shell.BluetoothRow:
             return qsTr("Bluetooth");
+        case Shell.MyDevicesRow:
+            return Strings.myDevices;
         case Shell.WiredRow:
             return qsTr("Wired connection");
         case Shell.WifiRow:
@@ -388,6 +414,8 @@ Item {
             return qsTr("Turns off Wi-Fi, and Bluetooth unless your controller needs it.");
         case Shell.BluetoothRow:
             return qsTr("Wireless controllers and headphones use Bluetooth.");
+        case Shell.MyDevicesRow:
+            return qsTr("Phones, tablets and computers that work with the console.");
         case Shell.WiredRow:
             return shell.wiredConnected ? qsTr("Connected by cable.") : qsTr("Connects when a network cable is plugged in.");
         case Shell.WifiRow:
@@ -492,6 +520,8 @@ Item {
             return shell.bluetoothOn ? "" : Strings.bluetoothOff;
         case Shell.BluetoothRow:
             return shell.bluetoothNeeded ? Strings.bluetoothNeeded : "";
+        case Shell.MyDevicesRow:
+            return shell.myDevices.length > 0 ? String(shell.myDevices.length) : "";
         case Shell.WifiRow:
             return shell.wifiBlocked ? Strings.wifiBlocked : "";
         case Shell.NetworkRow:
@@ -586,7 +616,7 @@ Item {
     function opensPage(row) {
         if (row === Shell.StorageGamesRow)
             return shell.storageGames.length > 0;
-        return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.KeptSavesRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow,
+        return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.MyDevicesRow, Shell.KeptSavesRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow,
             Shell.LanguageRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.FactoryResetRow].includes(row);
     }
 
@@ -896,6 +926,31 @@ Item {
                 focusIndex: root.inNetwork ? root.shell.settingsPageFocus : -1
                 showsFocus: root.showsFocus
                 visible: root.inNetwork
+            }
+
+            MyDevicesPage {
+                id: myDevicesPage
+
+                y: root.rowsTop
+                width: parent.width
+                height: root.rowsBottom - y
+                shell: root.shell
+                metrics: root.metrics
+                focusIndex: root.inMyDevices ? root.shell.settingsPageFocus : -1
+                showsFocus: root.showsFocus
+                visible: root.inMyDevices
+            }
+
+            MyDevicePage {
+                id: myDevicePage
+
+                y: root.rowsTop
+                width: parent.width
+                metrics: root.metrics
+                device: root.shell.openedDevice
+                focusIndex: root.inMyDevice ? root.shell.settingsPageFocus : -1
+                showsFocus: root.showsFocus
+                visible: root.inMyDevice
             }
 
             ControllerPage {

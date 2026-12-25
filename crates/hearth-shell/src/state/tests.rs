@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use hearth_design::avatars::COLLECTIONS;
 use hearth_design::navigation::{REPEAT_DELAY_MS, REPEAT_FAST_AFTER_MS, REPEAT_INTERVAL_MS};
@@ -32,6 +32,7 @@ use crate::library::tests::{added, game, library, library_of_apps, library_with_
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::{self, Find};
+use crate::second_screen::{Browser, BrowserKind, Fingerprint, Invitation};
 use crate::settings::{AirplaneMode, LibrarySort, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale};
 use crate::storage;
 use crate::updates::{self, Failure, Update};
@@ -16401,5 +16402,225 @@ fn the_keyboard_moves_to_the_other_side_and_stays_there() -> TestResult {
     console.press(Action::Back);
     console.open_program_keyboard();
     assert!(console.shell.program_keyboard_at_top());
+    Ok(())
+}
+
+const ALLOW_NONE: Effect = Effect::SecondScreen(second_screen::Command::Allow(Vec::new()));
+const INVITE: Effect = Effect::SecondScreen(second_screen::Command::Invite);
+const UNINVITE: Effect = Effect::SecondScreen(second_screen::Command::Uninvite);
+
+fn browser_key(number: u8) -> Fingerprint {
+    Fingerprint::from([number; 32])
+}
+
+fn allow(numbers: &[u8]) -> Effect {
+    let keys = numbers.iter().copied().map(browser_key).collect();
+    Effect::SecondScreen(second_screen::Command::Allow(keys))
+}
+
+fn browser(number: u8) -> Browser {
+    Browser {
+        key: browser_key(number),
+        kind: BrowserKind::Phone,
+        name: None,
+        last_seen: SystemTime::UNIX_EPOCH,
+    }
+}
+
+fn device_added(number: u8) -> second_screen::Event {
+    second_screen::Event::Added {
+        key: browser_key(number),
+        kind: BrowserKind::Phone,
+        at: SystemTime::UNIX_EPOCH,
+    }
+}
+
+fn invitation() -> second_screen::Event {
+    second_screen::Event::Invited(Invitation {
+        address: "192.168.1.20:47800".into(),
+        code: "123456".into(),
+    })
+}
+
+impl Console {
+    /// "My devices", with the browsers of these numbers, on a console
+    /// connected by a cable.
+    fn on_my_devices(numbers: &[u8]) -> Result<Self, InvalidGameId> {
+        let mut settings = attended();
+        settings.second_screen.browsers = numbers.iter().copied().map(browser).collect();
+        let shell = Shell::new(settings);
+        let mut console = Self::with(ready(shell, library(1)?, players(1)));
+        console.shell.preferences.look_for_updates = false;
+        console.input(by_cable(WiredLink::Connected));
+        console.open_settings();
+        while console.place().0 != Section::Network {
+            console.press(Action::R1);
+        }
+        console.press(Action::Down);
+        console.press(Action::Accept);
+        Ok(console)
+    }
+
+    fn second_screen(&mut self, event: second_screen::Event) -> Vec<Effect> {
+        self.input(Input::SecondScreen(event))
+    }
+
+    fn my_devices_row(&self) -> Option<MyDevicesRow> {
+        match self.shell.settings_screen().place() {
+            Place::MyDevices(row) => Some(row),
+            _ => None,
+        }
+    }
+}
+
+#[test]
+fn a_device_is_added_by_the_code_of_the_stage_and_takes_the_focus() -> TestResult {
+    let mut console = Console::on_my_devices(&[1])?;
+    assert_eq!(console.my_devices_row(), Some(MyDevicesRow::SecondScreen));
+    console.press(Action::Down);
+    assert_eq!(console.press(Action::Accept), [INVITE]);
+    assert_eq!(console.shell.inviting(), Some(&Inviting::Waits));
+    console.second_screen(invitation());
+    assert!(matches!(console.shell.inviting(), Some(Inviting::Shows(_))));
+
+    let effects = console.second_screen(device_added(2));
+    assert_eq!(effects, [Effect::StoreSettings, allow(&[1, 2]), UNINVITE]);
+    assert_eq!(console.my_devices_row(), Some(MyDevicesRow::Device(1)));
+    assert_eq!(console.shell.inviting(), None);
+    assert_eq!(console.shell.settings().second_screen.browsers.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_device_added_again_keeps_its_place_and_its_name() -> TestResult {
+    let mut console = Console::on_my_devices(&[1, 2])?;
+    console.shell.my_devices.second_screen.browsers[0].name = Some("Mine".into());
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.second_screen(invitation());
+    console.second_screen(device_added(1));
+    assert_eq!(console.my_devices_row(), Some(MyDevicesRow::Device(0)));
+    assert_eq!(console.shell.my_devices().len(), 2);
+    let name = console.shell.my_devices()[0].name.as_deref();
+    assert_eq!(name, Some("Mine"));
+    Ok(())
+}
+
+#[test]
+fn a_device_that_gives_the_code_too_late_is_not_added() -> TestResult {
+    let mut console = Console::on_my_devices(&[])?;
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.second_screen(invitation());
+    assert_eq!(console.press(Action::Back), [UNINVITE]);
+    assert_eq!(console.my_devices_row(), Some(MyDevicesRow::Add));
+    assert_eq!(console.second_screen(device_added(1)), []);
+    assert!(console.shell.my_devices().is_empty());
+    Ok(())
+}
+
+#[test]
+fn the_player_asks_for_a_new_code_once_one_is_spent() -> TestResult {
+    let mut console = Console::on_my_devices(&[])?;
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    for ended in [
+        second_screen::Event::CodeSpent,
+        second_screen::Event::InvitationFailed,
+    ] {
+        console.second_screen(invitation());
+        assert_eq!(console.press(Action::Accept), [], "a code shows already");
+        console.second_screen(ended);
+        console.wait(ACCEPT_SWALLOW_MS);
+        assert_eq!(console.press(Action::Accept), [INVITE]);
+        assert_eq!(console.shell.inviting(), Some(&Inviting::Waits));
+    }
+    Ok(())
+}
+
+#[test]
+fn no_device_is_added_without_a_network_or_with_the_second_screen_off() -> TestResult {
+    let mut console = Console::on_my_devices(&[1])?;
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::StoreSettings, ALLOW_NONE]
+    );
+    console.press(Action::Down);
+    assert_eq!(console.press(Action::Accept), [Effect::MapNotices]);
+    assert_eq!(
+        console.notice_kinds(),
+        [(
+            &NoticeKind::CannotAdd(AddBlocker::SecondScreenOff),
+            Subject::Console
+        )]
+    );
+    assert_eq!(console.my_devices_row(), Some(MyDevicesRow::Add));
+
+    console.press(Action::Up);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::StoreSettings, allow(&[1])]
+    );
+    let effects = console.input(by_cable(WiredLink::Unplugged));
+    assert!(effects.contains(&ALLOW_NONE), "{effects:?}");
+    console.press(Action::Down);
+    assert_eq!(console.press(Action::Accept), []);
+    assert_eq!(console.shell.add_blocker(), Some(AddBlocker::NoNetwork));
+    Ok(())
+}
+
+#[test]
+fn the_stage_that_adds_a_device_closes_when_the_network_goes() -> TestResult {
+    let mut console = Console::on_my_devices(&[])?;
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.second_screen(invitation());
+    let effects = console.input(by_cable(WiredLink::Unplugged));
+    assert!(effects.contains(&UNINVITE), "{effects:?}");
+    assert_eq!(console.my_devices_row(), Some(MyDevicesRow::Add));
+    Ok(())
+}
+
+#[test]
+fn a_device_is_named_and_removed_on_its_page() -> TestResult {
+    let mut console = Console::on_my_devices(&[1, 2, 3])?;
+    console.presses(Action::Down, 3);
+    console.press(Action::Accept);
+    console.press(Action::Accept);
+    assert_eq!(console.text_subject(), Some(TextSubject::Name));
+    assert_eq!(console.type_text("Kitchen"), [Effect::StoreSettings]);
+    let name = console.shell.opened_device().and_then(|it| it.name.clone());
+    assert_eq!(name.as_deref(), Some("Kitchen"));
+
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    assert_eq!(console.network_dialog(), Some(Confirm::RemoveDevice));
+    console.press(Action::Right);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::StoreSettings, allow(&[1, 3])]
+    );
+    assert_eq!(console.network_dialog(), None);
+    assert_eq!(console.my_devices_row(), Some(MyDevicesRow::Device(1)));
+    Ok(())
+}
+
+#[test]
+fn a_device_that_leaves_was_seen_then() -> TestResult {
+    let mut console = Console::on_my_devices(&[1, 2])?;
+    let key = browser_key(1);
+    console.second_screen(second_screen::Event::Connected(key));
+    let connected = |console: &Console| {
+        let devices = console.shell.my_devices().iter();
+        devices
+            .map(|device| console.shell.is_connected(device))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(connected(&console), [true, false]);
+    let at = SystemTime::UNIX_EPOCH + Duration::from_secs(60);
+    let effects = console.second_screen(second_screen::Event::Left { key, at });
+    assert_eq!(effects, [Effect::StoreSettings]);
+    assert_eq!(connected(&console), [false, false]);
+    assert_eq!(console.shell.my_devices()[0].last_seen, at);
     Ok(())
 }

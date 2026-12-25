@@ -31,6 +31,42 @@
     </message>
 </context>
 <context>
+    <name>AddDeviceStage</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Too many wrong codes</source>
+        <translation>Trop de codes erronés</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t make a code</source>
+        <translation>Impossible de créer un code</translation>
+    </message>
+    <message>
+        <source>The last code no longer works.</source>
+        <translation>Le dernier code ne fonctionne plus.</translation>
+    </message>
+    <message>
+        <source>Check that the console is connected to your network.</source>
+        <translation>Vérifiez que la console est connectée à votre réseau.</translation>
+    </message>
+    <message>
+        <source>Scan the code with a device on the same network. Without a camera, open this address in its browser and type the code:</source>
+        <extracomment>The address and six digits follow, each on its line.</extracomment>
+        <translation>Scannez le code avec un appareil du même réseau. Sans caméra, ouvrez cette adresse dans son navigateur et tapez le code&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Show a new code</source>
+        <translation>Afficher un nouveau code</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+</context>
+<context>
     <name>AddView</name>
     <message>
         <source>Back</source>
@@ -1351,6 +1387,42 @@
     </message>
 </context>
 <context>
+    <name>MyDevicePage</name>
+    <message>
+        <source>Name</source>
+        <extracomment>What a device is called.</extracomment>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <source>Remove this device</source>
+        <translation>Retirer cet appareil</translation>
+    </message>
+</context>
+<context>
+    <name>MyDevicesPage</name>
+    <message>
+        <source>Second screen</source>
+        <translation>Second écran</translation>
+    </message>
+    <message>
+        <source>A phone, a tablet or a computer shows one of the screens of a game that has two, and takes its touch.</source>
+        <translation>Un téléphone, une tablette ou un ordinateur affiche l’un des écrans d’un jeu qui en a deux, et réagit au toucher.</translation>
+    </message>
+    <message>
+        <source>Shows a code to scan with the device.</source>
+        <translation>Affiche un code à scanner avec l’appareil.</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Added devices</source>
+        <extracomment>The header of the phones, tablets and computers added.</extracomment>
+        <translation>Appareils ajoutés</translation>
+    </message>
+</context>
+<context>
     <name>NetworkPage</name>
     <message>
         <source>Disconnect</source>
@@ -1784,6 +1856,23 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Your files</source>
         <extracomment>Over the files that a program needs and that the player owns.</extracomment>
         <translation>Vos fichiers</translation>
+    </message>
+</context>
+<context>
+    <name>RemoveDeviceDialog</name>
+    <message>
+        <source>Remove</source>
+        <extracomment>Takes a device off the list of those added.</extracomment>
+        <translation>Retirer</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a phone, a tablet or a computer.</extracomment>
+        <translation>Retirer %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>It will need a new code to be used again.</source>
+        <translation>Il faudra un nouveau code pour l’utiliser à nouveau.</translation>
     </message>
 </context>
 <context>
@@ -2335,6 +2424,10 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Unknown game</source>
         <extracomment>A save whose game is not on the console, and whose title is lost.</extracomment>
         <translation>Jeu inconnu</translation>
+    </message>
+    <message>
+        <source>Phones, tablets and computers that work with the console.</source>
+        <translation>Téléphones, tablettes et ordinateurs utilisés avec la console.</translation>
     </message>
 </context>
 <context>
@@ -3514,6 +3607,44 @@ Leaves out a file that a program can do without.</extracomment>
         <source>%1 couldn&apos;t be added</source>
         <extracomment>%1 is the title of a game or an app.</extracomment>
         <translation>%1&#xa0;: ajout impossible</translation>
+    </message>
+    <message>
+        <source>Turn on the second screen first</source>
+        <translation>Activez d’abord le second écran</translation>
+    </message>
+    <message>
+        <source>Connect to a network first</source>
+        <translation>Connectez-vous d’abord à un réseau</translation>
+    </message>
+    <message>
+        <source>My devices</source>
+        <extracomment>The phones, tablets and computers that work with the console.</extracomment>
+        <translation>Mes appareils</translation>
+    </message>
+    <message>
+        <source>Add a device</source>
+        <translation>Ajouter un appareil</translation>
+    </message>
+    <message>
+        <source>Phone</source>
+        <translation>Téléphone</translation>
+    </message>
+    <message>
+        <source>Tablet</source>
+        <translation>Tablette</translation>
+    </message>
+    <message>
+        <source>Computer</source>
+        <translation>Ordinateur</translation>
+    </message>
+    <message>
+        <source>Connected</source>
+        <translation>Connecté</translation>
+    </message>
+    <message>
+        <source>Last seen: %1</source>
+        <extracomment>When a device was connected last. %1 is a day, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <translation>Dernière connexion&#xa0;: %1</translation>
     </message>
 </context>
 <context>

@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `Hearth.Shell` QML module.
-const QML_FILES: [&str; 119] = [
+const QML_FILES: [&str; 123] = [
     "qml/Hearth/Shell/ShellWindow.qml",
     "qml/Hearth/Shell/WindowContent.qml",
     "qml/Hearth/Shell/HomeScreen.qml",
@@ -97,6 +97,10 @@ const QML_FILES: [&str; 119] = [
     "qml/Hearth/Shell/PlayerOrderStage.qml",
     "qml/Hearth/Shell/ForgetDeviceDialog.qml",
     "qml/Hearth/Shell/PairingStage.qml",
+    "qml/Hearth/Shell/MyDevicesPage.qml",
+    "qml/Hearth/Shell/MyDevicePage.qml",
+    "qml/Hearth/Shell/RemoveDeviceDialog.qml",
+    "qml/Hearth/Shell/AddDeviceStage.qml",
     "qml/Hearth/Shell/CompareCodeDialog.qml",
     "qml/Hearth/Shell/TypeCodeDialog.qml",
     "qml/Hearth/Shell/CriticalBattery.qml",

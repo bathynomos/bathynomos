@@ -117,6 +117,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (power, power_commands) = async_channel::unbounded();
     let (language_choice, languages) = async_channel::unbounded();
     let (clock, clock_commands) = async_channel::unbounded();
+    let (second_screen, _) = async_channel::unbounded();
     let (bluetooth, bluetooth_commands) = async_channel::unbounded();
     let (network, network_commands) = async_channel::unbounded();
     let (importer, imports) = async_channel::unbounded();
@@ -342,6 +343,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         updates,
         installer,
         bluetooth,
+        second_screen,
         network,
     };
     let controller = ShellController::create(shell, services, avatars);

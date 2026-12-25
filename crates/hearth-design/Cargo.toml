@@ -11,12 +11,13 @@ links = "hearth-design"
 [features]
 default = ["qt"]
 # The QML module, and what converts to the types of Qt.
-qt = ["dep:cxx", "dep:cxx-qt", "dep:cxx-qt-lib", "dep:cxx-qt-build", "dep:hearth-qt-build"]
+qt = ["dep:cxx", "dep:cxx-qt", "dep:cxx-qt-lib", "dep:cxx-qt-build", "dep:hearth-qt-build", "dep:qrcodegen"]
 
 [dependencies]
 cxx = { version = "1", optional = true }
 cxx-qt = { version = "0.10", optional = true }
 cxx-qt-lib = { version = "0.10", optional = true }
+qrcodegen = { version = "1", optional = true }
 serde.workspace = true
 
 [build-dependencies]

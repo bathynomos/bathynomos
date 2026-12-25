@@ -5,7 +5,8 @@
 //! created once per window, holds every size, from the size of the window and the
 //! real one of a built-in panel, which the `Panels` singleton gives. `Icon` draws a vendored
 //! Phosphor icon and `ButtonGlyph` a vendored Kenney button glyph, whose path
-//! data the `Icons` and `Glyphs` singletons serve. The components that several
+//! data the `Icons` and `Glyphs` singletons serve; `QrCode` draws a code that a phone
+//! scans. The components that several
 //! programs use are here too (ADR 0042), with the on-screen keyboard, whose
 //! state is [`text_entry`]. `avatars` lists the pictures of the players'
 //! profiles, which the image installs as files. [`sounds`] holds the vendored
@@ -22,6 +23,8 @@ pub mod icons;
 pub mod navigation;
 #[cfg(feature = "qt")]
 mod panels_bridge;
+#[cfg(feature = "qt")]
+mod qr_code;
 pub mod sounds;
 mod svg;
 pub mod text_entry;

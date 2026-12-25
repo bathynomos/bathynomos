@@ -137,6 +137,7 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `previewHeight`, `previewIcon` | 460, 150 | The preview of T3 List: greatest height of a picture, less where the texts under it need the room; the icon that stands for a device or a network |
 | `descriptionBottom` | 100 | Distance of the focused entry's description from the bottom, where the template has no preview |
 | `contentTop`, `contentBottom`, `hintFade` | 132, 980, 40 | Vertical band of the content between the status bar and the hint bar (y from the top; `contentBottom` stays 100 above the bottom of the screen at every interface size); fade above `contentBottom` where scrolling content meets the hint zone |
+| `qrCodeSize` | 520 | Largest side of a [QrCode](#components), its margin included |
 | `stageTextWidth`, `stageControlWidth`, `stageControlOffset` | 720, 720, 32 | T4 Stage: width of the text column, less where it would come closer than `space5` to the control column; maximum width of the control column; its offset from the horizontal centre |
 | `statusBarHeight`, `clockSize` | 52, 40 | Status bar and the quick access header row; type size of the time and the battery percentage |
 | `toggleWidth`, `toggleHeight` | 64, 36 | Toggle |
@@ -232,6 +233,7 @@ Sizes are `Metrics` names; colours are `Tokens` names.
 | **Spinner** | The `circle-notch` icon at `iconSize`, `textSecondary`, one turn per `spinnerPeriod`; once shown, it stays at least 500 ms, a timer of the Rust state. On a launching tile, and on the disc of a profile whose [change](content.md#profiles) waits, it is drawn in `textPrimary` over `scrim` covering the tile or the disc, so it reads on any art. |
 | **ScrollIndicator** | A bar `scrollIndicatorWidth` wide, radius `scrollIndicatorRadius`: track `stroke`, thumb `textTertiary`, thumb length proportional to the visible part of the list. Shown only when a list overflows, `scrollIndicatorGap` to the right of the list it scrolls; in the library grid (T2), the import list (T4) and a list in a dialog (T6), where it is `space3` away. |
 | **Jump letter** | `jumpLetter` square, `bgOverlay`, display type, centred on the grid. While it shows (600 ms), a `bgBase` scrim at 40 % covers the grid under it. |
+| **QrCode** | Dark modules (`textOnAccent`) on a square in `accent`, radius `radiusMedium`, with the empty margin of four modules that a camera needs, at most `qrCodeSize` wide and as large as its place allows. A module is a whole number of pixels. |
 | **StepDots** | First boot and import steps: `stepDot` circles in `strokeStrong`, the current one a pill `stepDotActive` wide in `accent`. |
 | **Wordmark** | The word "Hearth" in the interface typeface, `wordmarkSize`, `textPrimary`. It is the only brand element: Hearth has no logo. |
 
@@ -265,7 +267,8 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Signal of a network, from none to strong | `wifi-none`, `wifi-low`, `wifi-medium`, `wifi-high` |
 | Network that asks for a password | `lock-simple` |
 | Display mode: External, This screen, Both | `monitor`, `device-tablet`, `devices` |
-| Other consoles, the subject of a page without any | `devices` |
+| Other consoles, the subject of a page without any; My devices | `devices` |
+| A device added: phone, tablet, computer | `device-mobile`, `device-tablet`, `laptop` |
 | "More", the last of an item's actions | `dots-three` |
 | Settings; Settings > System | `gear-six` |
 | Game options and the main action of an item: Play, Resume | `play` |

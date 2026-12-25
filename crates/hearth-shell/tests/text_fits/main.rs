@@ -32,6 +32,7 @@ use hearth_shell::importer::Report;
 use hearth_shell::installation::{self, Disk};
 use hearth_shell::language::Language;
 use hearth_shell::recipes::{self, Find};
+use hearth_shell::second_screen::{self, BrowserKind, Fingerprint, Invitation};
 use hearth_shell::settings::UiScale;
 use hearth_shell::state::{
     Action, Battery, Charge, Connection, ControllerEvent, Discs, Input, Level, LevelKey,
@@ -125,6 +126,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     home(&mut check, scale)?;
     settings(&mut check, scale)?;
     networks(&mut check, scale)?;
+    my_devices(&mut check, scale)?;
     controllers(&mut check, scale)?;
     devices(&mut check, scale)?;
     headphones(&mut check, scale)?;
@@ -646,8 +648,10 @@ fn networks(check: &mut Check, scale: UiScale) -> Result<()> {
         console.press(Action::Up);
         settings(&mut console, "SettingsView", "the wired connection");
         console.press(Action::Up);
+        settings(&mut console, "SettingsView", "My devices");
+        console.press(Action::Up);
         settings(&mut console, "SettingsView", "airplane mode");
-        console.presses(&[Action::Down; 4]);
+        console.presses(&[Action::Down; 5]);
         settings(&mut console, "SettingsView", "the last row");
     }
 
@@ -691,6 +695,74 @@ fn networks(check: &mut Check, scale: UiScale) -> Result<()> {
         );
     }
     joins(check, scale, &wifi(vec![secured(true)?]))
+}
+
+fn my_devices(check: &mut Check, scale: UiScale) -> Result<()> {
+    let key = |byte| Fingerprint::from([byte; 32]);
+    let added = |byte, kind| second_screen::Event::Added {
+        key: key(byte),
+        kind,
+        at: SystemTime::UNIX_EPOCH,
+    };
+    let invited = || {
+        second_screen::Event::Invited(Invitation {
+            address: "192.168.100.200:47800".to_owned(),
+            code: "482913".to_owned(),
+        })
+    };
+    let mut console = Console::new(1, scale)?;
+    console.open_my_devices();
+    check.home(&mut console, "MyDevicesPage", "no device of the player's");
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    check.home(
+        &mut console,
+        "MyDevicesPage",
+        "a device added without the second screen",
+    );
+    console.presses(&[Action::Up, Action::Accept]);
+    console.press(Action::Down);
+    for (byte, kind) in [
+        (1, BrowserKind::Phone),
+        (2, BrowserKind::Tablet),
+        (3, BrowserKind::Computer),
+    ] {
+        console.press(Action::Accept);
+        if byte == 1 {
+            check.home(&mut console, "Spinner", "the code on its way");
+        }
+        console.input(Input::SecondScreen(invited()));
+        if byte == 1 {
+            check.home(&mut console, "QrCode", "the code that adds a device");
+        }
+        console.input(Input::SecondScreen(added(byte, kind)));
+        if byte < 3 {
+            // Back on "Add a device", over those there.
+            console.presses(&vec![Action::Up; usize::from(byte)]);
+        }
+    }
+    console.input(Input::SecondScreen(second_screen::Event::Connected(key(3))));
+    check.home(&mut console, "MyDevicesPage", "the devices of the player");
+    console.press(Action::Accept);
+    check.home(&mut console, "MyDevicePage", "the page of a device");
+    console.press(Action::Accept);
+    // Out of the text entry.
+    console.presses(&[Action::Back, Action::Down]);
+    check.home(&mut console, "MyDevicePage", "the removal of a device");
+    console.press(Action::Accept);
+    check.home(&mut console, "RemoveDeviceDialog", "removing a device");
+
+    for (event, scene) in [
+        (second_screen::Event::CodeSpent, "a code spent"),
+        (second_screen::Event::InvitationFailed, "no code"),
+    ] {
+        let mut console = Console::new(1, scale)?;
+        console.open_my_devices();
+        console.presses(&[Action::Down, Action::Accept]);
+        console.input(Input::SecondScreen(event));
+        check.home(&mut console, "AddDeviceStage", scene);
+    }
+    Ok(())
 }
 
 fn device(id: &str, kind: bluetooth::Kind) -> Device {

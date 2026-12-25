@@ -117,6 +117,7 @@ fn main() -> anyhow::Result<()> {
     let (updates, _update_commands) = async_channel::unbounded();
     let (installer, _disks) = async_channel::unbounded();
     let (bluetooth, _bluetooth_commands) = async_channel::unbounded();
+    let (second_screen, _second_screen_commands) = async_channel::unbounded();
     let (network, _network_commands) = async_channel::unbounded();
     let services = Services {
         supervisor,
@@ -133,6 +134,7 @@ fn main() -> anyhow::Result<()> {
         updates,
         installer,
         bluetooth,
+        second_screen,
         network,
     };
 

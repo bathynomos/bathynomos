@@ -50,7 +50,7 @@ NAMELESS = {"game", "slot"}
 ROW_ROLES = {"value", "toggle", "field", "choice"}
 ROW_FAMILIES = {"controller", "controller-button", "drive", "game", "game-button", "save", "language", "region",
                 "city", "component", "size", "output", "network", "device-with-display", "keyboard", "gamepad",
-                "audio-device", "transfer", "download", "recipe", "file",
+                "audio-device", "device", "transfer", "download", "recipe", "file",
                 "supply"}
 LABEL = re.compile(r"^[A-Z]")
 TARGET_KEYWORDS = {"pop", "flow-opener", "pop-layers"}

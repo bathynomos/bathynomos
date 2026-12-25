@@ -371,7 +371,7 @@ See [Controller pages](#controller-pages) for the controller page, the controlle
 
 ### Network section
 
-Milestone: Network and wireless. Owner of every value: NetworkManager ([technical-needs.md](technical-needs.md#network)). Shown only while the console has a Wi-Fi adapter, a Bluetooth adapter or a network port (`wifi-adapter`, `bluetooth-adapter`, `network-port`), so a console with none has no Network section. Pages, strings and failures are in [Network](#network). Airplane mode comes first because it changes the rows under it, and the networks last so that nothing sits under a list that grows.
+Milestone: Network and wireless. Owner of every value: NetworkManager ([technical-needs.md](technical-needs.md#network)). Shown only while the console has a Wi-Fi adapter, a Bluetooth adapter or a network port (`wifi-adapter`, `bluetooth-adapter`, `network-port`), so a console with none has no Network section. Pages, strings and failures are in [Network](#network), and those of the devices in [My devices](#my-devices). Airplane mode comes first because it changes the rows under it, and the networks last so that nothing sits under a list that grows.
 
 | Row | Control and values | Default | Description |
 |---|---|---|---|
@@ -379,6 +379,7 @@ Milestone: Network and wireless. Owner of every value: NetworkManager ([technica
 | Bluetooth † | Toggle | — | "Wireless controllers and headphones use Bluetooth." (shown in airplane mode, with a Bluetooth adapter; outside of it, Bluetooth is always on) |
 | Wired connection † | Toggle | On | "Connects when a network cable is plugged in." While connected: "Connected by cable." (hidden without a network port) |
 | Wi-Fi † | Toggle | Off | "The console works without a network." (hidden without a Wi-Fi adapter) |
+| My devices † `caret-right` | Opens [My devices](#my-devices); value: the number of devices added, once there is one | — | "Phones, tablets and computers that work with the console." (hidden without a network port or a Wi-Fi adapter) |
 | *Networks* (section) † | One row per network, see [The network list](#the-network-list) | — | shown while Wi-Fi is on |
 | Other network † | A opens the [text entry](#text-typed-to-join) for the name of a network that does not show its name | — | "Joins a network that doesn't show its name." (shown while Wi-Fi is on; the last row) |
 
@@ -571,6 +572,37 @@ Opened from a known network's row. T3. Heading: the network's name. Rows, focus 
 When the connection starts or ends while the page shows, the first row changes in place and keeps the focus it had. B returns to the network's row.
 
 **Forget** is a T6 Dialog: title "Forget <name>?", body "The console will need its password to join it again." (an open network: "The console won't join it by itself any more."), buttons "Cancel" (focused) and "Forget". Forget disconnects, deletes the network and its password, and closes the dialog and the page. The network's row stays, as a new network's; one that was out of range goes, and focus follows [stable focus](navigation.md#navigation-stack).
+
+## My devices
+
+Settings > Network > My devices. T3. Milestone: Companion screen. Owner: the shell's settings, for the switch and the list; the service that sends the pictures, for the code and what is connected ([ADR 0047](../adr/0047-a-phone-as-second-screen.md)). The devices belong to the console, not to a player, and are on no other console. A factory reset forgets them.
+
+| Row | Control and values | Default | Description |
+|---|---|---|---|
+| Second screen | Toggle | On | "A phone, a tablet or a computer shows one of the screens of a game that has two, and takes its touch." |
+| Add a device `caret-right` | Opens [Add a device](#add-a-device). [Greyed](navigation.md#within-a-screen) with its reason at the value's place, which A shows as a notice: "Turn on the second screen first" or "Connect to a network first" | — | "Shows a code to scan with the device." |
+| *Added devices* (section) † | One row per device, in the order they were added: the icon of its kind (`device-mobile`, `device-tablet`, `laptop`), its name, value "Connected" or "Last seen: <day>", `caret-right`; opens its [page](#device-page) | — | shown once there is one; the last rows, since the list grows |
+
+A device is called "Phone", "Tablet" or "Computer" until the player gives it a name. With the switch off, the devices stay on the list and none of them may connect.
+
+### Add a device
+
+T4 Stage. Title "Add a device", body "Scan the code with a device on the same network. Without a camera, open this address in its browser and type the code:", then the address and a code of six digits, each on its line. The control is a [QrCode](design-system.md#components) that holds both. While the code is on its way, a [Spinner](design-system.md#components) is in its place. The stage keeps its two columns on a small screen ([Small screens](templates.md#small-screens)).
+
+- **Added.** The stage closes, and the row of the new device has the focus. A device that was on the list already keeps its place and its name.
+- **Five wrong codes** end the code: title "Too many wrong codes", body "The last code no longer works.", button "Show a new code".
+- **No code**: icon `warning-circle`, title "Couldn't make a code", body "Check that the console is connected to your network.", button "Try again".
+- **The network goes**: the stage closes, on the row "Add a device", which says why it is greyed.
+- The code works only while the stage shows: B, HOME and a sleep end it, and the console shows a new one after the sleep.
+
+### Device page
+
+Opened from the row of a device. T3. Heading: its name. The preview shows the icon of its kind, and "Connected" or "Last seen: <day>". Rows, focus on the first:
+
+- "Name", the name as its value, which opens [text entry](keyboard.md#text-entry) with the title "Name": one character at least and 32 at most.
+- "Remove this device", which opens a T6 Dialog: title "Remove <name>?", body "It will need a new code to be used again.", buttons "Cancel" (focused) and "Remove". Remove takes it off the list and disconnects it at once, closes the dialog and the page, and focus follows [stable focus](navigation.md#navigation-stack).
+
+B returns to the row of the device.
 
 ## Storage
 

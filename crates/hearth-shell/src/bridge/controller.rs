@@ -210,6 +210,9 @@ pub mod ffi {
         AtControllerTest,
         AtPlayerOrder,
         AtPairing,
+        AtMyDevices,
+        AtMyDevice,
+        AtAddDevice,
         AtStorageGames,
         AtKeptSaves,
         AtLanguage,
@@ -258,6 +261,7 @@ pub mod ffi {
         DeviceRow,
         AirplaneModeRow,
         BluetoothRow,
+        MyDevicesRow,
         WiredRow,
         WifiRow,
         /// One for each of `networks`.
@@ -359,6 +363,35 @@ pub mod ffi {
         /// A switch of the device keeps Bluetooth off.
         BluetoothBlocked,
         CannotSearchDevices,
+    }
+
+    /// Why no device can be added to "My devices".
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum AddBlocker {
+        NoAddBlocker,
+        SecondScreenOff,
+        NoNetwork,
+    }
+
+    /// What a device of "My devices" is.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum BrowserKind {
+        PhoneBrowser,
+        TabletBrowser,
+        ComputerBrowser,
+    }
+
+    /// What the stage that adds a device shows.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum Inviting {
+        WaitsForCode,
+        ShowsCode,
+        /// Too many wrong codes ended it.
+        CodeSpent,
+        CannotInvite,
     }
 
     /// The room left on the console's storage.
@@ -577,6 +610,7 @@ pub mod ffi {
         JoiningDialog,
         JoinFailedDialog,
         ForgetDeviceDialog,
+        RemoveDeviceDialog,
         CompareCodeDialog,
         TypeCodeDialog,
     }
@@ -756,6 +790,8 @@ pub mod ffi {
         WifiBlocked,
         BluetoothOff,
         BluetoothNeeded,
+        SecondScreenNeeded,
+        NetworkNeeded,
         DeviceConnecting,
         WaitForDevice,
         DeviceNotForgotten,
@@ -1159,6 +1195,14 @@ pub mod ffi {
         #[qproperty(PairingHint, pairing_hint, READ = pairing_hint, NOTIFY = devices_changed)]
         #[qproperty(QString, coded_device, READ = coded_device, NOTIFY = devices_changed)]
         #[qproperty(QString, pairing_code, READ = pairing_code, NOTIFY = devices_changed)]
+        #[qproperty(bool, second_screen_on, READ = second_screen_on, NOTIFY = my_devices_changed)]
+        #[qproperty(QList_QVariant, my_devices, READ = my_devices, NOTIFY = my_devices_changed)]
+        #[qproperty(QMap_QString_QVariant, opened_device, READ = opened_device, NOTIFY = my_devices_changed)]
+        #[qproperty(AddBlocker, add_blocker, READ = add_blocker, NOTIFY = my_devices_changed)]
+        #[qproperty(Inviting, inviting, READ = inviting, NOTIFY = my_devices_changed)]
+        #[qproperty(QString, invitation_address, READ = invitation_address, NOTIFY = my_devices_changed)]
+        #[qproperty(QString, invitation_code, READ = invitation_code, NOTIFY = my_devices_changed)]
+        #[qproperty(QString, invitation_link, READ = invitation_link, NOTIFY = my_devices_changed)]
         #[qproperty(QList_QVariant, unpaired_controllers, READ = unpaired_controllers, NOTIFY = connected_changed)]
         #[qproperty(QList_i32, controller_page_rows, READ = controller_page_rows, NOTIFY = connected_changed)]
         #[qproperty(QMap_QString_QVariant, focused_controller, READ = focused_controller, NOTIFY = connected_changed)]
@@ -1683,6 +1727,22 @@ pub mod ffi {
         /// The name of the device whose pairing asks for a code, and the code.
         fn coded_device(self: &ShellController) -> QString;
         fn pairing_code(self: &ShellController) -> QString;
+        /// Whether the devices added may show the second screen of games.
+        fn second_screen_on(self: &ShellController) -> bool;
+        /// Those of "My devices", as maps: `name`, empty until the player gives
+        /// one, `kind` (a `BrowserKind`), `connected`, and `lastSeen`, in
+        /// milliseconds since 1970.
+        fn my_devices(self: &ShellController) -> QList_QVariant;
+        /// The one whose page is open, or was last.
+        fn opened_device(self: &ShellController) -> QMap_QString_QVariant;
+        fn add_blocker(self: &ShellController) -> AddBlocker;
+        fn inviting(self: &ShellController) -> Inviting;
+        /// What a device opens to be added, and the code it gives there; empty
+        /// without one.
+        fn invitation_address(self: &ShellController) -> QString;
+        fn invitation_code(self: &ShellController) -> QString;
+        /// Both, for the camera of a phone.
+        fn invitation_link(self: &ShellController) -> QString;
         /// The controllers connected otherwise than as a paired device, in the
         /// order of their rows, as maps: `player`, `name`, `battery` in
         /// percent, or -1, and `labels` (a `ButtonLabels`).
@@ -1936,6 +1996,8 @@ pub mod ffi {
         fn settings_sections_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn devices_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn my_devices_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn connected_changed(self: Pin<&mut ShellController>);
         #[qsignal]

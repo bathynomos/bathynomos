@@ -1,6 +1,6 @@
 //! The QML singletons that serve the vendored art, `Icons` and `Glyphs` the
 //! path data of the icons (`crate::icons`) and button glyphs
-//! (`crate::glyphs`), the enums of a controller, `Controller`. The crate's
+//! (`crate::glyphs`), `QrCodes` the modules of the QR codes (`crate::qr_code`), the enums of a controller, `Controller`. The crate's
 //! unsafe code is here, in `crate::panels_bridge`, `crate::text_entry_bridge` and in `init`.
 
 #![allow(unsafe_code)]
@@ -12,6 +12,9 @@ pub mod ffi {
     unsafe extern "C++" {
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+
+        include!("cxx-qt-lib/qlist.h");
+        type QList_i32 = cxx_qt_lib::QList<i32>;
     }
 
     // Reached in QML as `Controller.<value>`; value names are unique across the
@@ -105,14 +108,29 @@ pub mod ffi {
         #[qinvokable]
         #[cxx_name = "path"]
         fn glyph_path(self: &Glyphs, name: &QString) -> QString;
+
+        #[qobject]
+        #[qml_element]
+        #[qml_singleton]
+        type QrCodes = super::QrCodesRust;
+
+        /// The side of the code that reads `text`, in modules, with the light
+        /// margin it needs; 0 for a text too long for one.
+        #[qinvokable]
+        fn side(self: &QrCodes, text: &QString) -> i32;
+
+        /// Its dark modules, by those side by side: the left, the top and the
+        /// length of each run, one after the other.
+        #[qinvokable]
+        fn runs(self: &QrCodes, text: &QString) -> QList_i32;
     }
 }
 
 pub use ffi::{ButtonLabels, ControllerButton, Direction};
 
-use cxx_qt_lib::QString;
+use cxx_qt_lib::{QList, QString};
 
-use crate::{glyphs, icons};
+use crate::{glyphs, icons, qr_code};
 
 #[derive(Default)]
 pub struct IconsRust;
@@ -145,5 +163,23 @@ impl ffi::Glyphs {
         glyphs::path(&name.to_string())
             .map(QString::from)
             .unwrap_or_default()
+    }
+}
+
+#[derive(Default)]
+pub struct QrCodesRust;
+
+impl ffi::QrCodes {
+    fn side(&self, text: &QString) -> i32 {
+        qr_code::drawing(&text.to_string()).unwrap_or_default().side
+    }
+
+    fn runs(&self, text: &QString) -> QList<i32> {
+        let drawing = qr_code::drawing(&text.to_string()).unwrap_or_default();
+        let runs = drawing.runs.iter();
+        QList::from(
+            runs.flat_map(|run| [run.left, run.top, run.length])
+                .collect::<Vec<_>>(),
+        )
     }
 }

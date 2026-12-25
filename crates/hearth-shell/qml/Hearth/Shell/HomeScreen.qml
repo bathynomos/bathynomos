@@ -38,6 +38,8 @@ WindowContent {
             return "factory reset";
         case Shell.AtPairing:
             return "pairing";
+        case Shell.AtAddDevice:
+            return "add a device";
         case Shell.AtPlayerOrder:
             return "player order";
         default:
@@ -58,7 +60,8 @@ WindowContent {
     readonly property bool updateOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtUpdateStage
     readonly property bool pairingOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtPairing
     readonly property bool playerOrderOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtPlayerOrder
-    readonly property bool stageOpen: resetOpen || updateOpen || pairingOpen || playerOrderOpen
+    readonly property bool addDeviceOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtAddDevice
+    readonly property bool stageOpen: resetOpen || updateOpen || pairingOpen || addDeviceOpen || playerOrderOpen
     readonly property bool settingsOpen: shell.settingsOpen && !stageOpen
     readonly property bool setupOpen: shell.firstBootOpen || shell.installerOpen
     // Whether no layer is over home, so that it shows its focus. A launch is
@@ -195,6 +198,17 @@ WindowContent {
                 active: root.takesFocus && root.pairingOpen
                 showsFocus: root.showsFocus
                 visible: root.pairingOpen
+            }
+
+            AddDeviceStage {
+                id: addDeviceStage
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.takesFocus && root.addDeviceOpen
+                showsFocus: root.showsFocus
+                visible: root.addDeviceOpen
             }
 
             PlayerOrderStage {
@@ -423,6 +437,8 @@ WindowContent {
                         ];
                     if (root.pairingOpen)
                         return pairingStage.hints;
+                    if (root.addDeviceOpen)
+                        return addDeviceStage.hints;
                     if (root.playerOrderOpen)
                         return playerOrderStage.hints;
                     if (root.stageOpen)
@@ -601,6 +617,12 @@ WindowContent {
         shell: root.shell
         metrics: metrics
         device: settings.device
+        active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    }
+
+    RemoveDeviceDialog {
+        shell: root.shell
+        metrics: metrics
         active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
     }
 

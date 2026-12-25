@@ -22,6 +22,9 @@ Item {
     property string warning: ""
     // The glyph, large, of the button that the body asks to press.
     property string glyph: ""
+    // An address and digits that the player copies elsewhere, under the body.
+    property string address: ""
+    property string code: ""
     // The label of the only button of a screen without a control column.
     property string action: ""
     property bool actionFocused: false
@@ -29,8 +32,9 @@ Item {
     property int step: 0
     default property alias control: controlArea.data
 
-    // One column where two do not fit: the text over the control.
-    readonly property bool stacked: metrics.narrow
+    // One column where two do not fit: the text over the control. A code to scan
+    // keeps its own, to be large enough.
+    property bool stacked: metrics.narrow
     readonly property real controlX: stacked ? metrics.marginX - metrics.rowPadding : width / 2 + metrics.stageControlOffset
     // Beside two columns, room is left for the scroll indicator of a list; it is in the margin of one.
     readonly property real controlWidth: stacked ? width - 2 * controlX : Math.min(metrics.stageControlWidth, width - metrics.marginX - metrics.scrollIndicatorGap - metrics.scrollIndicatorWidth - controlX)
@@ -54,7 +58,7 @@ Item {
             x: root.metrics.marginX
             y: root.stacked && root.action === "" ? 0 : (parent.height - height) / 2
             width: root.stacked ? root.width - 2 * x : Math.min(root.metrics.stageTextWidth, root.width / 2 - x)
-            spacing: root.stacked ? root.metrics.space2 : root.metrics.space3
+            spacing: root.metrics.narrow ? root.metrics.space2 : root.metrics.space3
 
             Icon {
                 visible: root.icon !== ""
@@ -68,7 +72,7 @@ Item {
 
                 width: parent.width
                 metrics: root.metrics
-                textStyle: root.stacked ? UiText.Title : UiText.Display
+                textStyle: root.metrics.narrow ? UiText.Title : UiText.Display
                 wrapMode: Text.Wrap
                 elide: Text.ElideRight
                 text: root.title
@@ -78,7 +82,7 @@ Item {
                 visible: text !== ""
                 width: parent.width
                 metrics: root.metrics
-                textStyle: root.stacked ? UiText.Label : UiText.Body
+                textStyle: root.metrics.narrow ? UiText.Label : UiText.Body
                 color: Tokens.textSecondary
                 wrapMode: Text.Wrap
                 text: root.body
@@ -99,14 +103,33 @@ Item {
 
                 UiText {
                     // Its first line is level with the icon.
-                    topPadding: (warningIcon.height - (root.stacked ? root.metrics.labelLine : root.metrics.bodyLine)) / 2
+                    topPadding: (warningIcon.height - (root.metrics.narrow ? root.metrics.labelLine : root.metrics.bodyLine)) / 2
                     width: parent.width - warningIcon.width - parent.spacing
                     metrics: root.metrics
-                    textStyle: root.stacked ? UiText.Label : UiText.Body
+                    textStyle: root.metrics.narrow ? UiText.Label : UiText.Body
                     color: Tokens.warning
                     wrapMode: Text.Wrap
                     text: root.warning
                 }
+            }
+
+            UiText {
+                visible: root.address !== ""
+                width: parent.width
+                metrics: root.metrics
+                textStyle: root.metrics.narrow ? UiText.Label : UiText.Body
+                wrapMode: Text.WrapAnywhere
+                text: root.address
+            }
+
+            UiText {
+                visible: root.code !== ""
+                metrics: root.metrics
+                textStyle: root.metrics.narrow ? UiText.Title : UiText.Display
+                font.features: {
+                    "tnum": 1
+                }
+                text: root.code
             }
 
             ButtonGlyph {

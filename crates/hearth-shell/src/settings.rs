@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 use crate::files;
+use crate::second_screen::{Browser, SecondScreen};
 use crate::state::{Key, Memory, Mode};
 
 /// Everything the console keeps for the player beside games and saves.
@@ -23,6 +24,7 @@ pub struct Settings {
     pub displays: Memory,
     /// The buttons of the games that do not follow the console's setting.
     pub game_layouts: BTreeMap<GameId, GameLayout>,
+    pub second_screen: SecondScreen,
 }
 
 /// Where the buttons of one game are.
@@ -169,9 +171,11 @@ struct Stored {
     #[serde(skip_serializing_if = "Option::is_none")]
     keyboard: Option<Arrangement>,
     library_sort: LibrarySort,
+    second_screen: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     airplane_mode: Option<AirplaneMode>,
     displays: Vec<StoredDisplay>,
+    browsers: Vec<Browser>,
     /// By game id.
     game_buttons: BTreeMap<String, GameLayout>,
 }
@@ -272,10 +276,19 @@ impl Settings {
                 }
             })
             .collect();
+        let second_screen = SecondScreen {
+            on: reader.take("second-screen", SecondScreen::default().on),
+            browsers: reader
+                .take::<Vec<toml::Value>>("browsers", Vec::new())
+                .into_iter()
+                .filter_map(|browser| reader.read("browsers", browser))
+                .collect(),
+        };
         Self {
             preferences,
             displays,
             game_layouts,
+            second_screen,
         }
     }
 
@@ -315,6 +328,7 @@ impl Settings {
             time_format: hour_cycle,
             keyboard,
             library_sort,
+            second_screen: self.second_screen.on,
             airplane_mode: airplane,
             displays: self
                 .displays
@@ -324,6 +338,7 @@ impl Settings {
                     key: key.clone(),
                 })
                 .collect(),
+            browsers: self.second_screen.browsers.clone(),
             game_buttons: self
                 .game_layouts
                 .iter()
@@ -481,7 +496,10 @@ impl SleepAfterOnTv {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, SystemTime};
+
     use super::*;
+    use crate::second_screen::{BrowserKind, Fingerprint};
     use crate::state::Identity;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -529,6 +547,15 @@ mod tests {
             ),
             (Key::Connector("HDMI-A-1".into()), Mode::ThisScreen),
         ];
+        settings.second_screen = SecondScreen {
+            on: false,
+            browsers: vec![Browser {
+                key: Fingerprint::from([7; 32]),
+                kind: BrowserKind::Tablet,
+                name: Some("Kitchen".into()),
+                last_seen: SystemTime::UNIX_EPOCH + Duration::from_secs(60),
+            }],
+        };
         let custom = toml::from_str("a = \"south\"\nb = \"r1\"")?;
         settings.game_layouts = BTreeMap::from([
             (
