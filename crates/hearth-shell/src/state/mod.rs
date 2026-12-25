@@ -6661,14 +6661,19 @@ impl Shell {
     /// show again, and is stopped. A launch goes on until its unit ends.
     fn game_gone(&mut self, instance: String) -> Vec<Effect> {
         let had_window = self.mapped.remove(&instance);
+        // That of a program that ended can go once another one opens.
+        let is_open = self
+            .session
+            .as_ref()
+            .is_some_and(|session| session.instance.as_ref() == Some(&instance));
         if self.session_installer().is_some() {
-            if had_window {
+            if had_window && is_open {
                 self.installer_hidden();
             }
             return Vec::new();
         }
         if self.session_page().is_some() {
-            if had_window {
+            if had_window && is_open {
                 self.page_gone();
             }
             return Vec::new();
@@ -6677,9 +6682,11 @@ impl Shell {
         let launching = self
             .open_program()
             .is_some_and(|program| self.is_launching(program));
-        if let Some(session) = self.session.as_mut().filter(|session| {
-            session.instance.as_ref() == Some(&instance) && session.stopping.is_none() && !launching
-        }) {
+        if let Some(session) = self
+            .session
+            .as_mut()
+            .filter(|session| is_open && session.stopping.is_none() && !launching)
+        {
             session.stopping = Some(AfterStop::Home);
             session.stop_at = Some(stop_at);
             self.leave_game(false);

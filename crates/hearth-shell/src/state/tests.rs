@@ -19100,5 +19100,8 @@ fn a_page_cancelled_and_asked_again_opens_once_the_first_one_has_ended() -> Impo
     let ended = Input::PageEnded(Some(PageOutcome::Answer("code".to_owned())));
     assert_eq!(console.input(ended), [Effect::OpenPage(id)]);
     assert_eq!(console.shell.store_content(), Some(opening));
+    // The window of the first one goes last.
+    console.input(Input::GameGone(PAGE.to_owned()));
+    assert_eq!(console.shell.store_content(), Some(opening));
     Ok(())
 }
