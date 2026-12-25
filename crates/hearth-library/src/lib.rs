@@ -51,7 +51,7 @@ mod windows;
 
 pub use chd::{DISC_READER, read_disc};
 pub use computers::{
-    ComputerEntry, ComputerGame, ComputerId, InvalidComputerId, NewComputer, PairedComputer,
+    ComputerEntry, ComputerGame, ComputerId, InvalidComputerId, PairedComputer, WorkDirectory,
     read_computer_cover,
 };
 pub use fetch::{FetchFailed, Fetcher};

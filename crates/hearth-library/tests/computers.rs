@@ -60,13 +60,13 @@ impl Console {
         certificate: &str,
         again: Option<ComputerId>,
     ) -> Result<PairedComputer, Box<dyn std::error::Error>> {
-        let new = self.library.new_computer()?;
+        let new = self.library.work_directory()?;
         let record = format!(
             "name = \"{name}\"\naddress = {ADDRESS:?}\nhardware_address = [2, 0, 0, 0, 0, 1]\n"
         );
-        fs::write(new.directory().join("computer.toml"), record)?;
-        fs::write(new.directory().join("computer.pem"), certificate)?;
-        fs::write(new.directory().join("console.key"), "key")?;
+        fs::write(new.path().join("computer.toml"), record)?;
+        fs::write(new.path().join("computer.pem"), certificate)?;
+        fs::write(new.path().join("console.key"), "key")?;
         Ok(self.library.keep_computer(new, again)?)
     }
 
@@ -114,12 +114,12 @@ fn a_paired_computer_is_kept_for_its_owner_alone() -> TestResult {
 #[test]
 fn a_pairing_that_does_not_end_leaves_nothing() -> TestResult {
     let console = Console::new()?;
-    let new = console.library.new_computer()?;
-    fs::write(new.directory().join("console.key"), "key")?;
+    let new = console.library.work_directory()?;
+    fs::write(new.path().join("console.key"), "key")?;
     drop(new);
     assert_eq!(fs::read_dir(console.data("computers/incoming"))?.count(), 0);
 
-    let new = console.library.new_computer()?;
+    let new = console.library.work_directory()?;
     let without_record = console.library.keep_computer(new, None);
     assert!(matches!(without_record, Err(Error::Io(_))));
     assert_eq!(console.library.computers()?, []);
