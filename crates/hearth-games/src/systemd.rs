@@ -40,6 +40,13 @@ pub(crate) trait Manager {
 
     fn thaw_unit(&self, name: &str) -> zbus::Result<()>;
 
+    fn set_unit_properties(
+        &self,
+        name: &str,
+        runtime: bool,
+        properties: &[(&str, Variant<'_>)],
+    ) -> zbus::Result<()>;
+
     fn reset_failed_unit(&self, name: &str) -> zbus::Result<()>;
 
     /// Adds variables to the environment of the units started from now on.

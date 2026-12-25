@@ -504,6 +504,7 @@ impl Run {
             program: &program_settings(),
             network: false,
             app: None,
+            background: false,
         };
         let game = self.games.start(launch, cancelled).await?;
         self.save_dirs.insert(game.unit().clone(), save_dir);

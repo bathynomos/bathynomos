@@ -14,8 +14,11 @@ use crate::{
     Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, Text, Words,
 };
 
-/// The format this version reads, of a recipe and of an index.
-const FORMAT: i64 = 1;
+/// The newest format of a recipe that this version reads.
+const FORMAT: i64 = 2;
+
+/// The format of the recipes that can go on behind another program.
+const BACKGROUND_FORMAT: i64 = 2;
 
 const ID_LIMIT: usize = 64;
 
@@ -64,6 +67,8 @@ struct Raw {
     network: bool,
     #[serde(default)]
     drives: bool,
+    #[serde(default)]
+    background: bool,
     keyboard: Option<RawKeyboard>,
     licence: String,
     sources: String,
@@ -188,28 +193,36 @@ struct RawSaves {
 impl Recipe {
     /// Reads the text of a `recipe.toml`.
     pub fn parse(text: &str) -> Result<Self> {
-        Raw::deserialize(table(RECIPE, text)?)
+        let (format, table) = table(RECIPE, FORMAT, text)?;
+        Raw::deserialize(table)
             .map_err(|error| RecipeError::Syntax(RECIPE, error.to_string()))?
-            .check()
+            .check(format)
     }
 }
 
-/// What the text of the file `name` says beside its format, which this version reads.
-pub(crate) fn table(name: &'static str, text: &str) -> Result<toml::Table> {
+/// The format of the text of the file `name`, of which this version reads those up to
+/// `newest`, and what it says beside.
+pub(crate) fn table(name: &'static str, newest: i64, text: &str) -> Result<(i64, toml::Table)> {
     let mut table: toml::Table =
         toml::from_str(text).map_err(|error| RecipeError::Syntax(name, error.to_string()))?;
     match table.remove("format").and_then(|value| value.as_integer()) {
-        Some(FORMAT) => Ok(table),
-        Some(format) if format > FORMAT => Err(RecipeError::NewerFormat(format)),
-        _ => Err(invalid(format!("the format is not {FORMAT}"))),
+        Some(format) if format > newest => Err(RecipeError::NewerFormat(format)),
+        Some(format) if format > 0 => Ok((format, table)),
+        _ => Err(invalid("the format is not a number from 1")),
     }
 }
 
 impl Raw {
-    fn check(self) -> Result<Recipe> {
+    fn check(self, format: i64) -> Result<Recipe> {
         let kind = self.kind.into();
         let is_app = kind == Kind::App;
         need(is_app || !self.drives, || "drives is for apps".into())?;
+        need(is_app || !self.background, || {
+            "background is for apps".into()
+        })?;
+        need(format >= BACKGROUND_FORMAT || !self.background, || {
+            format!("background needs format = {BACKGROUND_FORMAT}")
+        })?;
         need(is_app || self.keyboard.is_none(), || {
             "keyboard is for apps".into()
         })?;
@@ -280,6 +293,7 @@ impl Raw {
             cover: self.cover.map(|name| path("cover", name)).transpose()?,
             network: self.network,
             drives: self.drives,
+            background: self.background,
             keyboard_on_request: self.keyboard.is_some(),
             licence: licence("licence", &self.licence)?,
             sources: https("sources", self.sources)?,

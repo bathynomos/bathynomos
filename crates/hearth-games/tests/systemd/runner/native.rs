@@ -143,6 +143,7 @@ impl Run {
             program: &program_settings(),
             network: false,
             app: on_image.then_some(App { drives: true }),
+            background: false,
         };
         let start = self.games.start(launch, future::pending());
         let game = within(START_LIMIT, start).await?.map_err(fail)?;

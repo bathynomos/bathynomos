@@ -9,6 +9,8 @@ use zbus::Variant;
 use crate::{GameId, ProfileId, SystemId};
 
 const PREFIX: &str = "hearth-game-";
+/// Follows [`PREFIX`] for an app that can go on behind another program.
+const BACKGROUND_PREFIX: &str = "background-";
 const INSTALLATION_PREFIX: &str = "hearth-install-";
 const SUFFIX: &str = ".service";
 
@@ -46,14 +48,16 @@ const MS_REC: u64 = 1 << 14;
 const ALLOWED_NAMESPACES: u64 =
     0x80 | 0x0002_0000 | 0x0400_0000 | 0x0800_0000 | 0x1000_0000 | 0x2000_0000 | 0x4000_0000;
 
-/// Name of a game unit, `hearth-game-<uuid>.service`, which is also the instance id of the
+/// Name of a game unit, `hearth-game-<uuid>.service`, or `hearth-game-background-<uuid>.service`
+/// for an app that can go on behind another program, which is also the instance id of the
 /// game's Wayland security context, or of an installation, `hearth-install-<uuid>.service`.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct UnitName(String);
 
 impl UnitName {
-    pub(crate) fn generate() -> Self {
-        Self::with(PREFIX)
+    pub(crate) fn generate(background: bool) -> Self {
+        let kind = if background { BACKGROUND_PREFIX } else { "" };
+        Self::with(&format!("{PREFIX}{kind}"))
     }
 
     pub(crate) fn generate_installation() -> Self {
@@ -67,6 +71,14 @@ impl UnitName {
     /// Accepts a name of the game unit form.
     pub(crate) fn parse(name: &str) -> Option<Self> {
         Self::parse_with(PREFIX, name)
+            .or_else(|| Self::parse_with(&format!("{PREFIX}{BACKGROUND_PREFIX}"), name))
+    }
+
+    /// Whether the unit is that of an app that can go on behind another program.
+    pub(crate) fn is_background(&self) -> bool {
+        self.0
+            .strip_prefix(PREFIX)
+            .is_some_and(|rest| rest.starts_with(BACKGROUND_PREFIX))
     }
 
     /// Accepts a name of the installation unit form.
@@ -335,6 +347,10 @@ impl UnitPlan<'_> {
                 ),
             ),
         ];
+        if self.unit.is_background() {
+            properties.push(("MemoryMax", Variant::from(BACKGROUND_MEMORY_MAX)));
+            properties.push(("OOMScoreAdjust", Variant::from(EXPENDABLE_OOM_SCORE)));
+        }
         properties.extend(confinement(address_families(self.system), self.paths));
         properties
     }
@@ -439,8 +455,22 @@ const IO_CLASS_IDLE: i32 = 3;
 /// `CPUWeight=idle`: the unit has the processor when nothing else of its slice wants it.
 const CPU_WEIGHT_IDLE: u64 = 0;
 
-/// The kernel takes an installation before a game when the memory is full.
-const INSTALLATION_OOM_SCORE: i32 = 1000;
+/// The kernel takes an installation, or an app behind a game, before the game when the memory
+/// is full.
+const EXPENDABLE_OOM_SCORE: i32 = 1000;
+
+/// The memory of an app that can go on behind another program, its pictures included.
+const BACKGROUND_MEMORY_MAX: u64 = 1 << 30;
+
+/// The memory above which such an app is slowed down and gives back what it can, while it is
+/// behind.
+const BEHIND_MEMORY_HIGH: u64 = 512 << 20;
+
+/// `MemoryHigh=` of an app that can go on behind another program.
+pub(crate) fn memory_high(behind: bool) -> (&'static str, Variant<'static>) {
+    let high = if behind { BEHIND_MEMORY_HIGH } else { u64::MAX };
+    ("MemoryHigh", Variant::from(high))
+}
 
 /// SIGKILL: what an installation has written is thrown away, and SIGTERM does nothing to
 /// PID 1 of a namespace that does not handle it.
@@ -485,7 +515,7 @@ impl InstallationPlan<'_> {
             ("Slice", Variant::from(SLICE)),
             ("CPUWeight", Variant::from(CPU_WEIGHT_IDLE)),
             ("IOSchedulingClass", Variant::from(IO_CLASS_IDLE)),
-            ("OOMScoreAdjust", Variant::from(INSTALLATION_OOM_SCORE)),
+            ("OOMScoreAdjust", Variant::from(EXPENDABLE_OOM_SCORE)),
             ("AddRef", Variant::from(true)),
             (
                 "RuntimeDirectory",
@@ -572,14 +602,17 @@ mod tests {
 
     #[test]
     fn generated_names_have_the_unit_form() {
-        let unit = UnitName::generate();
-        let name = unit.as_str();
-        assert!(name.starts_with("hearth-game-"));
-        assert!(name.ends_with(".service"));
-        assert_eq!(name.len(), "hearth-game-".len() + 32 + ".service".len());
-        assert_eq!(unit.to_string(), name);
-        assert_eq!(UnitName::parse(name), Some(unit));
-        assert_ne!(UnitName::generate(), UnitName::generate());
+        for (background, prefix) in [(false, "hearth-game-"), (true, "hearth-game-background-")] {
+            let unit = UnitName::generate(background);
+            let name = unit.as_str();
+            assert!(name.starts_with(prefix));
+            assert!(name.ends_with(".service"));
+            assert_eq!(name.len(), prefix.len() + 32 + ".service".len());
+            assert_eq!(unit.to_string(), name);
+            assert_eq!(unit.is_background(), background);
+            assert_eq!(UnitName::parse(name).as_ref(), Some(&unit));
+            assert_ne!(unit, UnitName::generate(background));
+        }
     }
 
     #[test]
@@ -591,6 +624,7 @@ mod tests {
             "hearth-game-.service",
             "hearth-game-nope.service",
             &format!("hearth-game-{uuid}"),
+            &format!("hearth-game-other-{uuid}.service"),
             &format!("{uuid}.service"),
             &format!("other-{uuid}.service"),
             &format!("hearth-game-{uuid}.socket"),
@@ -658,7 +692,7 @@ mod tests {
     impl Fixture {
         fn new() -> Self {
             Self {
-                unit: UnitName::generate(),
+                unit: UnitName::generate(false),
                 system: SystemId::Gba,
                 paths: RuntimePaths::new(
                     "/run/user/1000".into(),
@@ -794,6 +828,20 @@ mod tests {
             );
             assert_eq!(find(&properties, "PrivateNetwork")?, &Variant::from(true));
         }
+        Ok(())
+    }
+
+    #[test]
+    fn an_app_behind_a_game_is_bounded_and_taken_before_it() -> TestResult {
+        let fixture = Fixture {
+            unit: UnitName::generate(true),
+            ..Fixture::new()
+        };
+        let properties = fixture.properties()?;
+        assert_eq!(find(&properties, "MemoryMax")?.value_signature(), "t");
+        assert_eq!(find(&properties, "OOMScoreAdjust")?, &Variant::from(1000));
+        let game = Fixture::new().properties()?;
+        assert!(find(&game, "MemoryMax").is_err() && find(&game, "OOMScoreAdjust").is_err());
         Ok(())
     }
 
@@ -1035,7 +1083,7 @@ mod tests {
             "/var/lib/hearth/.cache".into(),
             "/var/lib/hearth".into(),
         );
-        let unit = UnitName::generate();
+        let unit = UnitName::generate(false);
         assert_eq!(paths.wayland_dir(), "/run/user/1000/hearth-games");
         assert_eq!(
             paths.control_socket(&unit),

@@ -20,7 +20,7 @@ use command::{Setting, Template};
 pub use index::{INDEX, INDEX_LIMIT, Index, Listed};
 pub use licence::Licence;
 pub use parse::RecipeError;
-pub use text::Text;
+pub use text::{Text, cleaned};
 
 /// The name of the recipe itself in its archive.
 pub const RECIPE: &str = "recipe.toml";
@@ -39,6 +39,8 @@ pub struct Recipe {
     pub cover: Option<String>,
     pub network: bool,
     pub drives: bool,
+    /// Whether the program goes on without its window, behind another one.
+    pub background: bool,
     /// Whether the program opens the on-screen keyboard itself.
     pub keyboard_on_request: bool,
     pub licence: Licence,

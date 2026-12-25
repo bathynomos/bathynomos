@@ -380,7 +380,7 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         console_busy: false,
     };
     let (control, publisher) =
-        Control::listen(&socket, initial, requests).status(STATUS_FAILURE)?;
+        Control::listen(&socket, initial, requests, None).status(STATUS_FAILURE)?;
     let adjustment = start.follow(frame_period(timing.fps));
     let mut app = App::new(
         console,

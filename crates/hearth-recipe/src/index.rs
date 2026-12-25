@@ -15,6 +15,9 @@ pub const INDEX: &str = "index.toml";
 /// Largest index, in bytes.
 pub const INDEX_LIMIT: u64 = 1024 * 1024;
 
+/// The newest format of an index that this version reads.
+const FORMAT: i64 = 1;
+
 /// Recipes that one place publishes, as its `index.toml` describes them.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Index {
@@ -92,7 +95,8 @@ impl Index {
         need(text.len() as u64 <= INDEX_LIMIT, || {
             format!("{INDEX} is over {INDEX_LIMIT} bytes")
         })?;
-        let raw = RawIndex::deserialize(table(INDEX, text)?)
+        let (_, table) = table(INDEX, FORMAT, text)?;
+        let raw = RawIndex::deserialize(table)
             .map_err(|error| RecipeError::Syntax(INDEX, error.to_string()))?;
         unique(
             raw.recipe.iter().map(|recipe| &recipe.id),

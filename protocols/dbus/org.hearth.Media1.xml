@@ -1,0 +1,101 @@
+<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">
+<!--
+  org.hearth.Media1: the music of an app that goes on behind another program
+  (docs/adr/0062-music-behind-a-game.md).
+
+  Transport: the connections of org.hearth.Game1
+  (protocols/dbus/org.hearth.Game1.xml). hearth-native serves this interface
+  there, at /org/hearth/Media1, for a recipe with background = true, and no
+  other engine does. It passes on what the app says and is told on its socket
+  (protocols/recipe.md): the texts and the picture are the app's, and are not
+  to be trusted.
+
+  The shell is the only client. It combines this interface with those methods
+  and with the freezer:
+
+    home:   write InFront = false, then hide the window. While the app plays,
+            it goes on. Otherwise, or when the write fails or has not returned
+            within 2 s: Pause(); FreezeUnit, as for any program.
+    play:   for a frozen app, ThawUnit and org.hearth.Game1.Resume(), then
+            Play(). InFront keeps its value over a pause: an app that was
+            behind takes no controller when it is thawed.
+    return: org.hearth.Game1.Resume() if the app is paused, then write
+            InFront = true and show the window.
+
+  Changes of the properties are announced with PropertiesChanged on every
+  connection, those that come together in one signal, before the call that
+  made them returns. Once the engine is exiting, no call is answered.
+-->
+<node>
+  <interface name="org.hearth.Media1">
+
+    <!--
+      Whether the app has sent media-control on the connection it has now. An
+      app that has not takes no order and does not go behind. The other
+      properties of the app are back at their first value when it is false.
+    -->
+    <property name="Controllable" type="b" access="read"/>
+
+    <!--
+      "playing", "paused" or "stopped", as the app last said; "stopped" until
+      it does.
+    -->
+    <property name="State" type="s" access="read"/>
+
+    <!--
+      What plays, "" when the app does not say: one line of 200 characters at
+      most, without control nor bidirectional characters.
+    -->
+    <property name="Title" type="s" access="read"/>
+    <property name="Artist" type="s" access="read"/>
+
+    <!--
+      0 without a cover, and a value it never had before at each cover the app
+      gives.
+    -->
+    <property name="CoverRevision" type="u" access="read"/>
+
+    <!--
+      Whether the app is told that its window is on the screen; true at the
+      start.
+      Written false, the engine hides the controllers from the app, tells it
+      background, and waits until none of its processes holds an input device,
+      one second at most. After that second the write fails with
+      HoldsControllers: the app is given the controllers back and told
+      foreground, and InFront stays true. The write also fails with
+      NotControllable, at once.
+      Written true, the engine shows it the controllers again, then tells it
+      foreground, and the write returns.
+      A write of the value in force returns at once and tells nothing.
+    -->
+    <property name="InFront" type="b" access="readwrite"/>
+
+    <!--
+      The picture of what plays, opened for reading when the call is made: a
+      regular file below /run/hearth as the app sees it, reached through no link
+      that leaves it. The app can change it at any time, and its size has no
+      bound: the reader sets one. Fails with NoCover when there is none or it
+      cannot be opened.
+    -->
+    <method name="OpenCover">
+      <arg name="cover" type="h" direction="out"/>
+    </method>
+
+    <!--
+      What the player asks. Each returns once the app was told, and State says
+      what comes of it. Each fails with NotControllable when the app takes no
+      order.
+    -->
+    <method name="Play"/>
+    <method name="Pause"/>
+    <method name="Next"/>
+    <method name="Previous"/>
+
+    <!--
+      Errors: org.hearth.Media1.Error.HoldsControllers,
+      org.hearth.Media1.Error.NotControllable and
+      org.hearth.Media1.Error.NoCover.
+    -->
+  </interface>
+</node>

@@ -14,6 +14,9 @@
 //! never waits for a D-Bus write and a client that stops reading stalls only
 //! its own connection. Every property change is announced that way and only
 //! that way: the picture setters leave the announcement to the queue.
+//!
+//! An engine that asks for it serves `org.hearth.Media1` on the same
+//! connections, by the same rules ([`crate::media`]).
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -38,6 +41,7 @@ use zbus::object_server::{Interface, InterfaceRef};
 use zbus::{Connection, Guid, Variant, fdo, interface};
 
 use crate::discs::DiscStatus;
+use crate::media::{self, Media, MediaRequest, MediaStatus};
 use crate::save_error::SaveError;
 use crate::settings::{
     ButtonLabels, ConfirmButton, ControllerHints, Picture, PictureSettings, Surround,
@@ -188,11 +192,16 @@ impl Publisher {
     pub fn publish_speed(&self, speed: Option<Speed>) {
         self.shared.update(|stored| stored.speed = speed);
     }
+
+    /// Stores what the app says it plays, announced like the save error.
+    pub fn publish_media(&self, media: MediaStatus) {
+        self.shared.update_media(media);
+    }
 }
 
 /// The properties whose value changed.
 #[derive(Clone, Copy, Debug)]
-struct Changes {
+pub(crate) struct Changes {
     state: bool,
     play_time: bool,
     save_error: bool,
@@ -246,8 +255,11 @@ impl Changes {
 
 /// What one connection's announcer does next, in order.
 #[derive(Debug)]
-enum Event {
+pub(crate) enum Event {
     Changed(Changes),
+    /// Each connection compares what it announced last with the media as it
+    /// is: changes that wait are announced as one.
+    MediaChanged,
     /// Answered once the changes before it are announced.
     Barrier(oneshot::Sender<()>),
 }
@@ -255,13 +267,14 @@ enum Event {
 /// The status and the queue of every live connection, shared by all
 /// connections.
 #[derive(Debug)]
-struct Shared {
+pub(crate) struct Shared {
     inner: Mutex<Inner>,
 }
 
 #[derive(Debug)]
 struct Inner {
     status: Status,
+    media: MediaStatus,
     /// One per connection; a connection whose announcer ended is dropped
     /// at the next change.
     queues: Vec<queue::UnboundedSender<Event>>,
@@ -270,6 +283,10 @@ struct Inner {
 impl Shared {
     fn status(&self) -> Status {
         lock(&self.inner).status
+    }
+
+    pub(crate) fn media(&self) -> MediaStatus {
+        lock(&self.inner).media.clone()
     }
 
     /// Adds a connection; it is queued every change from now on.
@@ -298,6 +315,16 @@ impl Shared {
                 .retain(|queue| queue.unbounded_send(Event::Changed(changes)).is_ok());
         }
     }
+
+    fn update_media(&self, media: MediaStatus) {
+        let mut inner = lock(&self.inner);
+        if inner.media != media {
+            inner.media = media;
+            inner
+                .queues
+                .retain(|queue| queue.unbounded_send(Event::MediaChanged).is_ok());
+        }
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -309,24 +336,34 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 /// Announces the queued changes on `connection`, in order, until the
-/// connection closes or cannot be written to.
-async fn announce(connection: &Connection, mut events: queue::UnboundedReceiver<Event>) {
+/// connection closes or cannot be written to. `known` is the media its client
+/// starts from.
+async fn announce(
+    connection: &Connection,
+    mut events: queue::UnboundedReceiver<Event>,
+    shared: &Shared,
+    mut known: MediaStatus,
+) {
     loop {
         let next = pin!(events.next());
         let closed = pin!(connection.closed());
         let Either::Left((Some(event), _)) = select(next, closed).await else {
             return;
         };
-        match event {
-            Event::Changed(changes) => {
-                if let Err(error) = emit(connection, changes).await {
-                    tracing::debug!(%error, "dropping a control connection that cannot be written to");
-                    return;
-                }
+        let emitted = match event {
+            Event::Changed(changes) => emit(connection, changes).await,
+            Event::MediaChanged => {
+                let before = std::mem::replace(&mut known, shared.media());
+                media::emit(connection, &before, &known).await
             }
             Event::Barrier(done) => {
                 let _ = done.send(());
+                Ok(())
             }
+        };
+        if let Err(error) = emitted {
+            tracing::debug!(%error, "dropping a control connection that cannot be written to");
+            return;
         }
     }
 }
@@ -421,22 +458,21 @@ impl Game {
             Err(_) => false,
         };
         if answered {
-            self.announced().await;
+            announced(&self.queue).await;
         } else {
             tracing::info!(?command, "the engine is exiting; the call ends with it");
             std::future::pending::<()>().await;
         }
     }
+}
 
-    /// Returns once this connection has announced everything stored before
-    /// the call. A call replies only then: a client that caches properties
-    /// from the announcements must have the new status when its call
-    /// returns.
-    async fn announced(&self) {
-        let (done, announced) = oneshot::channel();
-        if self.queue.unbounded_send(Event::Barrier(done)).is_ok() {
-            let _ = announced.await;
-        }
+/// Returns once the connection of `queue` has announced everything stored
+/// before the call. A call replies only then: a client that caches properties
+/// from the announcements must have the new status when its call returns.
+pub(crate) async fn announced(queue: &queue::UnboundedSender<Event>) {
+    let (done, announced) = oneshot::channel();
+    if queue.unbounded_send(Event::Barrier(done)).is_ok() {
+        let _ = announced.await;
     }
 }
 
@@ -603,7 +639,8 @@ pub struct Control {
 impl Control {
     /// Listens on `path` and serves every accepted connection. Method calls
     /// are forwarded through `requests`; the D-Bus reply is sent only when the
-    /// main thread calls [`Request::reply`].
+    /// main thread calls [`Request::reply`]. With `media`, every connection
+    /// also has `org.hearth.Media1`, whose requests go there.
     ///
     /// Returns the control socket and the [`Publisher`] for the status the
     /// main thread reports on its own, once the socket accepts connections. A
@@ -614,6 +651,7 @@ impl Control {
         path: &Path,
         initial: Status,
         requests: calloop::channel::Sender<Request>,
+        media: Option<calloop::channel::Sender<MediaRequest>>,
     ) -> anyhow::Result<(Control, Publisher)> {
         remove_stale_socket(path)?;
         let listener = UnixListener::bind(path)
@@ -621,6 +659,7 @@ impl Control {
         let shared = Arc::new(Shared {
             inner: Mutex::new(Inner {
                 status: initial,
+                media: MediaStatus::default(),
                 queues: Vec::new(),
             }),
         });
@@ -635,7 +674,7 @@ impl Control {
             .spawn({
                 let stop = Arc::clone(&stop);
                 let shared = Arc::clone(&shared);
-                move || accept_loop(&listener, &stop, &shared, &requests)
+                move || accept_loop(&listener, &stop, &shared, &requests, media.as_ref())
             })
             .context("cannot start the control accept thread")?;
         tracing::info!(path = %path.display(), "serving org.hearth.Game1");
@@ -683,6 +722,7 @@ fn accept_loop(
     stop: &AtomicBool,
     shared: &Arc<Shared>,
     requests: &calloop::channel::Sender<Request>,
+    media: Option<&calloop::channel::Sender<MediaRequest>>,
 ) {
     loop {
         let stream = match listener.accept() {
@@ -698,12 +738,19 @@ fn accept_loop(
         if stop.load(Ordering::SeqCst) {
             return;
         }
+        let known = shared.media();
         let (queue, events) = shared.subscribe();
+        let media = media.map(|requests| Media {
+            shared: Arc::clone(shared),
+            requests: requests.clone(),
+            queue: queue.clone(),
+        });
         let game = Game {
             shared: Arc::clone(shared),
             requests: requests.clone(),
             queue,
         };
+        let shared = Arc::clone(shared);
         // The thread lives as long as its connection: the handshake waits
         // for the peer, so it must not hold up accepting, and a client that
         // stops reading must stall nobody else.
@@ -711,8 +758,8 @@ fn accept_loop(
             .name("game1-connection".into())
             .spawn(move || {
                 zbus::block_on(async {
-                    match handshake(stream, game).await {
-                        Ok(connection) => announce(&connection, events).await,
+                    match handshake(stream, game, media).await {
+                        Ok(connection) => announce(&connection, events, &shared, known).await,
                         Err(error) => tracing::warn!(%error, "control handshake failed"),
                     }
                 });
@@ -723,13 +770,19 @@ fn accept_loop(
     }
 }
 
-async fn handshake(stream: UnixStream, game: Game) -> zbus::Result<Connection> {
-    Builder::unix_stream(stream)
+async fn handshake(
+    stream: UnixStream,
+    game: Game,
+    media: Option<Media>,
+) -> zbus::Result<Connection> {
+    let mut connection = Builder::unix_stream(stream)
         .server(Guid::generate())
         .p2p()
-        .serve_at(PATH, game)
-        .build()
-        .await
+        .serve_at(PATH, game);
+    if let Some(media) = media {
+        connection = connection.serve_at(media::PATH, media);
+    }
+    connection.build().await
 }
 
 #[cfg(test)]
@@ -887,7 +940,7 @@ mod tests {
         let path = dir.join("game.sock");
         let (sender, channel) = calloop::channel::channel();
         fake_main(channel, behaviour);
-        let (control, publisher) = Control::listen(&path, initial(), sender)?;
+        let (control, publisher) = Control::listen(&path, initial(), sender, None)?;
         Ok((control, publisher, path))
     }
 
@@ -1061,7 +1114,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("game.sock");
         let (sender, requests) = calloop::channel::channel::<Request>();
-        let _control = Control::listen(&path, initial(), sender)?;
+        let _control = Control::listen(&path, initial(), sender, None)?;
         let (arrived, first_arrived) = oneshot::channel();
         // Answers no request before both have arrived.
         std::thread::spawn(move || {
@@ -1242,7 +1295,7 @@ mod tests {
         let path = dir.path().join("game.sock");
         let (sender, channel) = calloop::channel::channel();
         drop(channel);
-        let _control = Control::listen(&path, initial(), sender)?;
+        let _control = Control::listen(&path, initial(), sender, None)?;
         assert!(pause_is_unanswered(&path));
         Ok(())
     }

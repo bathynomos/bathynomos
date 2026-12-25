@@ -190,13 +190,27 @@ fn an_app_reads_the_drives_and_follows_the_buttons() -> TestResult {
 }
 
 #[test]
+fn only_an_app_of_the_second_format_goes_on_behind_another() -> TestResult {
+    let second = changed(APP, "format = 1", "format = 2");
+    let behind =
+        |recipe: &str| Recipe::parse(&changed(recipe, "drives = true", "background = true"));
+    assert!(!Recipe::parse(&second)?.background);
+    assert!(behind(&changed(&second, "\"{drives}\", ", ""))?.background);
+    assert!(behind(&changed(APP, "\"{drives}\", ", "")).is_err());
+    let game = changed(GAME, "format = 1", "format = 2\nbackground = true");
+    assert!(matches!(Recipe::parse(&game), Err(RecipeError::Invalid(_))));
+    Ok(())
+}
+
+#[test]
 fn a_newer_format_is_told_from_a_wrong_one() {
     let format = |format: &str| Recipe::parse(&changed(GAME, "format = 1", format));
-    assert_eq!(format("format = 2"), Err(RecipeError::NewerFormat(2)));
+    assert!(format("format = 2").is_ok());
+    assert_eq!(format("format = 3"), Err(RecipeError::NewerFormat(3)));
     // Whatever else it holds, which this version cannot know.
     assert_eq!(
-        Recipe::parse("format = 2\nnew = true"),
-        Err(RecipeError::NewerFormat(2))
+        Recipe::parse("format = 3\nnew = true"),
+        Err(RecipeError::NewerFormat(3))
     );
     for wrong in ["format = 0", "format = \"1\"", ""] {
         assert!(

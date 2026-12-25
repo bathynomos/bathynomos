@@ -20,11 +20,12 @@ use zbus::{Connection, OwnedObjectPath, Variant};
 
 use crate::control::{DiscDrive, Game1Proxy, SaveError, Speed};
 use crate::manifest::Placeholders;
+use crate::media::{Media, MediaProxies, MediaStatus};
 use crate::security_context::{SecurityContext, SecurityContextError};
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};
 use crate::unit::{
     ENV_ENGINE, ENV_GAME, ENV_PROFILE, INSTALLATION_PATTERN, PATTERN, RuntimePaths, UnitName,
-    UnitPlan, is_apart,
+    UnitPlan, is_apart, memory_high,
 };
 use crate::{
     ControllerHints, Engine, Exit, GameId, PictureSettings, ProfileId, ProgramSettings, SystemId,
@@ -129,6 +130,8 @@ pub struct Launch<'a> {
     pub network: bool,
     /// What it can do as an app; none for a game.
     pub app: Option<App>,
+    /// Whether it is an app that can go on behind another program, and be open beside one.
+    pub background: bool,
 }
 
 /// What an app can do that no game does.
@@ -203,7 +206,8 @@ impl Games {
     }
 
     /// Starts a game. Returns once the engine is ready and its control socket connected.
-    /// Refused while another game unit is loaded. A unit whose start fails is stopped
+    /// Refused while another game unit is loaded, but for one app that can go on behind
+    /// another program and one unit of any other kind, which can be open together. A unit whose start fails is stopped
     /// before this returns, and so is one whose start is `cancelled` before it is ready,
     /// which fails with [`Error::Cancelled`]; if the future is dropped, the unit is stopped in the
     /// background, and `start` answers `Busy` until it has ended.
@@ -229,6 +233,7 @@ impl Games {
             program,
             network,
             app,
+            background,
         } = launch;
         if !engine.systems().contains(&system) {
             return Err(Error::UnsupportedSystem {
@@ -245,11 +250,12 @@ impl Games {
         let save_dir = absolute_utf8(save_dir)?;
 
         let _exclusive = self.0.exclusive.lock().await;
-        if let Some((loaded, _)) = self.loaded_units().await?.into_iter().next() {
-            return Err(Error::Busy(loaded));
+        let mut loaded = self.loaded_units().await?.into_iter();
+        if let Some((busy, _)) = loaded.find(|(unit, _)| unit.is_background() == background) {
+            return Err(Error::Busy(busy));
         }
 
-        let unit = UnitName::generate();
+        let unit = UnitName::generate(background);
         let paths = &self.0.paths;
         fs::DirBuilder::new()
             .recursive(true)
@@ -893,13 +899,15 @@ pub enum PausedSave {
 }
 
 /// A change reported by [`Game::events`].
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum GameEvent {
     State(GameState),
     /// Seconds of emulation, pauses excluded; updated on every pause.
     PlayTime(u64),
     /// Why the engine's last save failed, or `None` while saves reach the storage.
     Save(Option<SaveError>),
+    /// What an app that can go on behind another program says of its music.
+    Media(MediaStatus),
     /// The unit ended; the stream ends after this event.
     Exited(Exit),
 }
@@ -930,8 +938,10 @@ struct GameInner {
     /// Uncached: `SaveError` is read as the engine holds it when `Pause` returns, which a
     /// cache, updated from signals on another task, does not guarantee.
     control: Game1Proxy<'static>,
-    /// Pause, resume, configure, change of disc and stop each read the freezer state, then act
-    /// on it.
+    /// For an app that can go on behind another program.
+    media: Option<MediaProxies>,
+    /// Pause, resume, configure, change of disc, stop and the requests of [`Media`] each read
+    /// the freezer state, then act on it.
     operation: async_lock::Mutex<()>,
 }
 
@@ -939,6 +949,7 @@ impl Game {
     /// Connects to the engine of a running, thawed unit, within the cooperation budget.
     async fn attach(unit: UnitHandle, identity: Identity, paths: &RuntimePaths) -> Result<Self> {
         let socket = paths.control_socket(&unit.name);
+        let background = unit.name.is_background();
         let connect = async {
             let stream = blocking::unblock(move || UnixStream::connect(socket)).await?;
             let connection = zbus::connection::Builder::unix_stream(stream)
@@ -953,10 +964,15 @@ impl Game {
                 .cache_properties(CacheProperties::No)
                 .build()
                 .await?;
-            Ok::<_, Error>((watch, control))
+            let media = if background {
+                Some(MediaProxies::new(&connection).await?)
+            } else {
+                None
+            };
+            Ok::<_, Error>((watch, control, media))
         };
         let budget = async_io::Timer::after(COOPERATION_BUDGET);
-        let (watch, control) = match future::select(pin!(connect), budget).await {
+        let (watch, control, media) = match future::select(pin!(connect), budget).await {
             Either::Left((proxies, _)) => proxies?,
             Either::Right(_) => return Err(Error::ControlTimeout(unit.name.clone())),
         };
@@ -965,6 +981,7 @@ impl Game {
             identity,
             watch,
             control,
+            media,
             operation: async_lock::Mutex::new(()),
         })))
     }
@@ -985,6 +1002,37 @@ impl Game {
 
     pub fn engine(&self) -> &str {
         &self.0.identity.engine
+    }
+
+    /// Whether it is an app that can go on behind another program, and be open beside one.
+    pub fn background(&self) -> bool {
+        self.0.unit.name.is_background()
+    }
+
+    /// The music of an app that can go on behind another program.
+    pub fn media(&self) -> Option<Media> {
+        let proxies = self.0.media.clone()?;
+        Some(Media::new(self.clone(), proxies))
+    }
+
+    /// What the engine answers to `request` of the shell within 2 s, if it does, a frozen unit
+    /// being thawed for that time.
+    pub(crate) async fn asked<T>(
+        &self,
+        name: &str,
+        request: impl Future<Output = zbus::Result<T>>,
+    ) -> Result<Option<T>> {
+        self.thawed(self.0.unit.obeyed(name, request)).await
+    }
+
+    /// Bounds the memory of an app as it is `behind` another program, or no longer.
+    pub(crate) async fn bound_memory(&self, behind: bool) {
+        let UnitHandle { name, manager, .. } = &self.0.unit;
+        let properties = [memory_high(behind)];
+        let set = manager.set_unit_properties(name.as_str(), true, &properties);
+        if let Err(error) = set.await {
+            tracing::warn!(unit = %name, "cannot bound the memory of the app: {error}");
+        }
     }
 
     /// Whether the engine reports itself paused, read within the cooperation budget; `None`
@@ -1174,14 +1222,15 @@ impl Game {
         })
     }
 
-    /// The current state first, then changes of state, play time and save errors, then the
-    /// exit. Play time and the save error are each reported once as they stand when the
-    /// stream starts.
+    /// The current state first, then changes of state, play time, save errors and music, then
+    /// the exit. Play time, the save error and the music of an app that has some are each
+    /// reported once as they stand when the stream starts.
     pub async fn events(&self) -> Result<impl Stream<Item = Result<GameEvent>> + Send + use<>> {
         enum Change {
             Freezer,
             PlayTime(u64),
             Save(Option<SaveError>),
+            Media,
         }
 
         let mut changes: SelectAll<BoxStream<'static, zbus::Result<Change>>> = SelectAll::new();
@@ -1208,6 +1257,9 @@ impl Game {
                 .map(|error| error.map(Change::Save))
                 .boxed(),
         );
+        if let Some(media) = &self.0.media {
+            changes.push(media.changes().await.map(|()| Ok(Change::Media)).boxed());
+        }
         let state = self.state().await?;
         let game = self.clone();
         let ended = async move { game.ended().await }.boxed();
@@ -1217,6 +1269,7 @@ impl Game {
             changes: SelectAll<BoxStream<'static, zbus::Result<Change>>>,
             ended: Option<future::BoxFuture<'static, Result<Exit>>>,
             state: GameState,
+            media: Option<MediaStatus>,
         }
 
         let events = stream::unfold(
@@ -1225,6 +1278,7 @@ impl Game {
                 changes,
                 ended: Some(ended),
                 state,
+                media: None,
             },
             |mut events| async move {
                 loop {
@@ -1254,6 +1308,19 @@ impl Game {
                         }
                         Change::Save(error) => {
                             return Some((Ok(GameEvent::Save(error)), events));
+                        }
+                        Change::Media => {
+                            let Some(media) = &events.game.0.media else {
+                                continue;
+                            };
+                            match media.status().await {
+                                Ok(status) if events.media.as_ref() == Some(&status) => {}
+                                Ok(status) => {
+                                    events.media = Some(status.clone());
+                                    return Some((Ok(GameEvent::Media(status)), events));
+                                }
+                                Err(error) => return Some((Err(error.into()), events)),
+                            }
                         }
                         Change::Freezer => match events.game.state().await {
                             Ok(state) if state == events.state => {}

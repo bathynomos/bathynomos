@@ -58,7 +58,12 @@ impl Session {
     /// Listens to the shell.
     pub fn listen(&mut self) -> anyhow::Result<()> {
         let path = control_socket_path()?;
-        self.control = Some(Control::listen(&path, self.status, self.requests.clone())?);
+        self.control = Some(Control::listen(
+            &path,
+            self.status,
+            self.requests.clone(),
+            None,
+        )?);
         Ok(())
     }
 

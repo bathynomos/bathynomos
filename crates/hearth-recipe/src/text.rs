@@ -66,6 +66,18 @@ fn is_invisible(c: char) -> bool {
     c.is_control() || is_bidi_format(c) || (is_ignorable(c) && !shapes_its_neighbours)
 }
 
+/// The line that shows a text a program says, without what has no place in one, and cut at
+/// [`TITLE_LIMIT`] characters.
+pub fn cleaned(text: &str) -> String {
+    let spaced: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .filter(|&c| !is_invisible(c))
+        .collect();
+    let words: Vec<_> = spaced.split_whitespace().collect();
+    words.join(" ").chars().take(TITLE_LIMIT).collect()
+}
+
 /// Whether Unicode has `c` show nothing by itself (`Default_Ignorable_Code_Point`).
 pub(crate) fn is_ignorable(c: char) -> bool {
     matches!(
@@ -117,6 +129,20 @@ mod tests {
         assert_eq!(text.in_language("fr"), "Sauter");
         assert_eq!(text.in_language("de"), "Jump");
         assert_eq!(Text::One("Jump".into()).in_language("fr"), "Jump");
+    }
+
+    #[test]
+    fn the_text_of_a_program_becomes_a_visible_line() {
+        for (text, line) in [
+            ("  Song\tof\u{7} a\u{2028}day ", "Song of a day"),
+            ("\u{202e}gnoS\u{2066}\u{200f}", "gnoS"),
+            ("a\u{200b}b\u{e0041}", "ab"),
+            ("\u{2764}\u{fe0f}", "\u{2764}\u{fe0f}"),
+            ("\u{1b}\u{85}", ""),
+        ] {
+            assert_eq!(cleaned(text), line, "{text:?}");
+        }
+        assert_eq!(cleaned(&"é".repeat(201)), "é".repeat(200));
     }
 
     #[test]

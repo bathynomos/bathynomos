@@ -13,6 +13,7 @@ mod games;
 mod id;
 mod installation;
 mod manifest;
+mod media;
 mod names;
 mod profile;
 mod requirements;
@@ -35,6 +36,7 @@ pub use manifest::{
     ENGINES_DIR, Engine, Engines, InstallerKind, ManifestError, Picture, PictureSettings,
     ProgramSettings, RefusedManifest, SaveMedium, Surround, SystemId, SystemSaves, UnknownSystem,
 };
+pub use media::{Media, MediaOrder, MediaState, MediaStatus};
 pub use names::{TITLE_LIMIT, is_bidi_format, is_storable};
 pub use profile::{InvalidProfileId, ProfileId};
 pub use security_context::SecurityContextError;
