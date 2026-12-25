@@ -303,6 +303,17 @@ impl Library {
         }
     }
 
+    /// Whether the history of a game has its save from before the first change of `session`.
+    pub(crate) fn has_kept(
+        &self,
+        profile: &ProfileId,
+        game: &GameId,
+        session: &str,
+    ) -> io::Result<bool> {
+        let history = self.entries_of_game(profile, *game)?;
+        Ok(of_session(&history, session, game).is_some())
+    }
+
     /// The last known title of a game, in the library or not.
     pub(crate) fn known_title(&self, game: &GameId) -> Result<Option<String>> {
         let title = self
