@@ -21,20 +21,28 @@
 //! Every version starts with the magic and its number and ends with that
 //! CRC-32, which is how a container of another version is told from a
 //! damaged one.
+//!
+//! The host writes it with [`Store`]; the library only looks, with [`newest`],
+//! to compare the saves of two consoles
+//! ([ADR 0046](../../../docs/adr/0046-saves-and-profiles-across-consoles.md)).
 
 use std::fs::{self, File};
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
 
-use super::watcher::sync_dir;
-
 const MAGIC: &[u8; 8] = b"HEARTHSV";
 const VERSION: u32 = 1;
-const SLOTS: [&str; 2] = ["save.0", "save.1"];
+
+/// The names of the two files, in the directory of the save.
+pub const SLOTS: [&str; 2] = ["save.0", "save.1"];
+
+/// Largest file that [`newest`] and [`read`] take. The media are the memory of a console: the
+/// largest, the cards of a console with discs, have a few megabytes.
+const SLOT_LIMIT: u64 = 256 << 20;
 
 /// A memory medium of a game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -170,6 +178,74 @@ impl DecodeError {
     const TRUNCATED: DecodeError = DecodeError::Damaged("truncated");
 }
 
+/// Why [`newest`] or [`read`] tells no save. The next launch deals with the files, or fails.
+#[derive(Debug, thiserror::Error)]
+pub enum SlotError {
+    #[error("{}: {error}", .0.display(), error = .1)]
+    Unreadable(PathBuf, #[source] io::Error),
+    #[error("{} is damaged: {reason}", .0.display(), reason = .1)]
+    Damaged(PathBuf, &'static str),
+    /// A newer Hearth wrote it.
+    #[error("{} is of another version of Hearth", .0.display())]
+    OtherVersion(PathBuf),
+}
+
+/// The generation and the media in the file at `path`, wherever it is kept; `None` without a
+/// file.
+pub fn read(path: &Path) -> Result<Option<(u64, Snapshot)>, SlotError> {
+    let bytes = match read_slot(path, SLOT_LIMIT) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return Ok(None),
+        Err(error) => return Err(SlotError::Unreadable(path.to_owned(), error)),
+    };
+    Snapshot::decode(&bytes)
+        .map(Some)
+        .map_err(|error| match error {
+            DecodeError::Damaged(reason) => SlotError::Damaged(path.to_owned(), reason),
+            DecodeError::UnknownVersion(_) | DecodeError::UnknownMedium(_) => {
+                SlotError::OtherVersion(path.to_owned())
+            }
+        })
+}
+
+/// The slot with the newest media in `dir`, and these, with every file left as it is;
+/// `None` when it holds none. One file that cannot be read makes the other one doubtful: the newest may be
+/// the one that is lost.
+pub fn newest(dir: &Path) -> Result<Option<(&'static str, Snapshot)>, SlotError> {
+    let mut newest: Option<(u64, &str, Snapshot)> = None;
+    for slot in SLOTS {
+        let Some((generation, media)) = read(&dir.join(slot))? else {
+            continue;
+        };
+        if newest
+            .as_ref()
+            .is_none_or(|(newest, ..)| generation > *newest)
+        {
+            newest = Some((generation, slot, media));
+        }
+    }
+    Ok(newest.map(|(_, slot, media)| (slot, media)))
+}
+
+/// The bytes of the slot at `path`, up to `limit`; `None` without one.
+fn read_slot(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    // It holds no save, and a commit fails on it instead of replacing it.
+    if file.metadata()?.is_dir() {
+        tracing::warn!(path = %path.display(), "a directory is in the save's place");
+        return Ok(None);
+    }
+    let mut bytes = Vec::new();
+    if file.take(limit.saturating_add(1)).read_to_end(&mut bytes)? as u64 > limit {
+        return Err(io::ErrorKind::FileTooLarge.into());
+    }
+    Ok(Some(bytes))
+}
+
 struct Reader<'a>(&'a [u8]);
 
 impl<'a> Reader<'a> {
@@ -214,15 +290,9 @@ impl Store {
         let mut unreadable = None;
         for slot in SLOTS {
             let path = dir.join(slot);
-            let bytes = match fs::read(&path) {
-                Ok(bytes) => bytes,
-                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-                // It holds no save, and a commit fails on it instead of
-                // replacing it.
-                Err(error) if error.kind() == io::ErrorKind::IsADirectory => {
-                    tracing::warn!(path = %path.display(), "a directory is in the save's place");
-                    continue;
-                }
+            let bytes = match read_slot(&path, u64::MAX) {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => continue,
                 Err(error) => {
                     let error = anyhow::Error::new(error)
                         .context(format!("cannot read {}", path.display()));
@@ -324,6 +394,12 @@ fn set_aside(dir: &Path, slot: &str) -> anyhow::Result<PathBuf> {
     }
 }
 
+fn sync_dir(dir: &Path) -> anyhow::Result<()> {
+    File::open(dir)
+        .and_then(|dir| dir.sync_all())
+        .with_context(|| format!("cannot sync {}", dir.display()))
+}
+
 fn write_durably(path: &Path, bytes: &[u8]) -> anyhow::Result<()> {
     let mut file =
         File::create(path).with_context(|| format!("cannot create {}", path.display()))?;
@@ -342,6 +418,36 @@ mod tests {
             snapshot.update(Medium::Rtc, rtc);
         }
         snapshot
+    }
+
+    #[test]
+    fn the_newest_save_is_read_with_every_file_left_as_it_is() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        assert!(newest(dir.path())?.is_none());
+        let mut store = Store::open(dir.path())?;
+        store.commit(&snapshot(&[1; 8], None))?;
+        store.commit(&snapshot(&[2; 8], None))?;
+        assert_eq!(
+            newest(dir.path())?,
+            Some(("save.1", snapshot(&[2; 8], None)))
+        );
+
+        let whole = fs::read(dir.path().join("save.0"))?;
+        fs::write(
+            dir.path().join("save.0"),
+            patched(whole.clone(), 8, VERSION + 1),
+        )?;
+        assert!(matches!(
+            newest(dir.path()),
+            Err(SlotError::OtherVersion(_))
+        ));
+        fs::write(dir.path().join("save.0"), &whole[1..])?;
+        assert!(matches!(newest(dir.path()), Err(SlotError::Damaged(..))));
+        assert_eq!(fs::read(dir.path().join("save.0"))?, &whole[1..]);
+        fs::remove_file(dir.path().join("save.0"))?;
+        make_unreadable(dir.path(), "save.0")?;
+        assert!(matches!(newest(dir.path()), Err(SlotError::Unreadable(..))));
+        Ok(())
     }
 
     #[test]
