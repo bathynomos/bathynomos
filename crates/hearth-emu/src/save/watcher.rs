@@ -9,7 +9,7 @@
 //! long as the process.
 
 use std::collections::HashMap;
-use std::fs::{DirEntry, File, OpenOptions};
+use std::fs::{DirEntry, OpenOptions};
 use std::io::{self, ErrorKind};
 use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
@@ -18,6 +18,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 
 use anyhow::Context as _;
+use hearth_save::sync_dir;
 use inotify::{EventMask, Inotify, WatchDescriptor, WatchMask};
 
 const MASK: WatchMask = WatchMask::CLOSE_WRITE
@@ -213,13 +214,6 @@ fn sync_entry(entry: &DirEntry) -> anyhow::Result<()> {
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error.into()),
     }
-}
-
-/// Makes `dir`'s entries durable.
-pub fn sync_dir(dir: &Path) -> anyhow::Result<()> {
-    File::open(dir)
-        .and_then(|dir| dir.sync_all())
-        .with_context(|| format!("cannot sync {}", dir.display()))
 }
 
 /// Makes `path` durable if it is a regular file. A file removed meanwhile

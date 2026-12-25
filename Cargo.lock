@@ -1468,6 +1468,7 @@ dependencies = [
  "glow",
  "hearth-engine",
  "hearth-games",
+ "hearth-save",
  "hearth-test-pipewire",
  "hearth-test-ps1",
  "hearth-test-save",
@@ -1557,6 +1558,7 @@ dependencies = [
  "flate2",
  "hearth-games",
  "hearth-recipe",
+ "hearth-save",
  "libc",
  "rusqlite",
  "rustix 1.1.6",
@@ -1569,6 +1571,7 @@ dependencies = [
  "thiserror 2.0.21",
  "toml",
  "tracing",
+ "uuid",
  "zip",
 ]
 
@@ -1732,6 +1735,19 @@ dependencies = [
  "toml",
  "tracing",
  "zbus 6.8.0",
+]
+
+[[package]]
+name = "hearth-save"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "crc32fast",
+ "libc",
+ "rustix 1.1.6",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
 ]
 
 [[package]]

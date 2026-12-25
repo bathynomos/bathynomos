@@ -3,13 +3,12 @@
 //! The policy is [ADR 0013](../../../../docs/adr/0013-game-saves.md). Media
 //! the core exposes as memory (cartridge save memory, real-time clock) are
 //! compared with their last copy after every emulated frame and committed
-//! to one container per game ([`container`]) when the [`CommitPolicy`] says
+//! to one container per game ([`hearth_save::container`]) when the [`CommitPolicy`] says
 //! so. Files a core writes itself go to [`core_directory`] and are made
 //! durable as soon as they are written ([`watcher`]). Pausing and stopping
 //! commit everything at once. The emulation thread only copies memory:
 //! every write and sync happens on the writer thread.
 
-mod container;
 mod policy;
 mod watcher;
 
@@ -21,9 +20,10 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 use hearth_engine::SaveError;
+use hearth_save::container::Store;
 
-pub use self::container::{Medium, Snapshot};
 pub use self::policy::{CommitPolicy, SettleOrDeadline};
+pub use hearth_save::container::{Medium, Snapshot};
 
 /// The media of a game as they are now; `None` when the game has no such
 /// medium.
@@ -156,8 +156,8 @@ impl SaveDirectory {
         let core_dir = core_directory(save_dir);
         std::fs::create_dir_all(&core_dir)
             .with_context(|| format!("cannot create {}", core_dir.display()))?;
-        watcher::sync_dir(save_dir)?;
-        let store = container::Store::open(save_dir)?;
+        hearth_save::sync_dir(save_dir)?;
+        let store = Store::open(save_dir)?;
         let loaded = store.current().cloned().unwrap_or_default();
         let watch = watcher::watch(&core_dir, changed.clone())?;
         let (jobs, receiver) = mpsc::channel();
@@ -285,12 +285,7 @@ impl Drop for Writer {
     }
 }
 
-fn write(
-    mut store: container::Store,
-    core_dir: &Path,
-    health: &Health,
-    jobs: &mpsc::Receiver<Job>,
-) {
+fn write(mut store: Store, core_dir: &Path, health: &Health, jobs: &mpsc::Receiver<Job>) {
     // A failed commit is kept and retried with the next job, or after a
     // while without one, so the newest media always win and a flush reports
     // the failure.
