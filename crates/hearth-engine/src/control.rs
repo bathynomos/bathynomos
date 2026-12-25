@@ -1248,6 +1248,42 @@ mod tests {
     }
 
     #[test]
+    fn what_an_app_plays_is_announced_at_once_and_only_when_it_changes() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("game.sock");
+        let (requests, _channel) = calloop::channel::channel();
+        let (media, _orders) = calloop::channel::channel();
+        let (_control, publisher) = Control::listen(&path, initial(), requests, Some(media))?;
+        run(async move {
+            let stream = UnixStream::connect(&path)?;
+            let connection = Builder::unix_stream(stream).p2p().build().await?;
+            let properties =
+                fdo::PropertiesProxy::new(&connection, "org.hearth.Media1", media::PATH);
+            let properties = properties.await?;
+            let mut heard = properties.receive_properties_changed().await?;
+            // The answer to a call shows that the connection hears the changes from now on.
+            properties.get_all(Media::name()).await?;
+            let mut status = MediaStatus::default();
+            for title in ["First", "First", "Second"] {
+                status.playback.title = title.to_owned();
+                status.playback.artist = format!("The {title}");
+                publisher.publish_media(status.clone());
+            }
+            let mut titles = Vec::new();
+            while titles.last().is_none_or(|title| title != "Second") {
+                let signal = heard.next().await.ok_or(zbus::Error::InvalidReply)?;
+                let changed = signal.args()?.changed_properties;
+                assert_eq!(changed.len(), 2, "{changed:?}");
+                titles.push(String::try_from(changed["Title"].try_clone()?)?);
+            }
+            // Those that waited may have been announced as one.
+            assert!(titles.len() <= 2, "{titles:?}");
+            Ok(())
+        });
+        Ok(())
+    }
+
+    #[test]
     fn a_save_error_alone_keeps_the_play_time() -> anyhow::Result<()> {
         let dir = tempfile::tempdir()?;
         let (_control, publisher, path) = serve(dir.path(), Behaviour::Obey)?;

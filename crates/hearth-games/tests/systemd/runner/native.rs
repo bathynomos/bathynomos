@@ -152,7 +152,7 @@ impl Run {
 }
 
 /// Puts the recipe and the script `program` in `content_dir`.
-fn install(content_dir: &Path, program: &str) -> std::io::Result<()> {
+pub(super) fn install(content_dir: &Path, program: &str) -> std::io::Result<()> {
     let program_dir = content_dir.join("content/program");
     for directory in [&program_dir, &content_dir.join("content/home")] {
         fs::create_dir_all(directory)?;

@@ -16,8 +16,8 @@ pub const DEVICES: &str = "/dev/input";
 /// The kernel's number for every device that is in it.
 const INPUT_MAJOR: u32 = 13;
 
-/// Whether a process of the unit holds an input device. The engine, which has the
-/// capabilities of its own user namespace, can look into all of them.
+/// Whether a process of the unit holds an input device. Fails when one cannot be looked
+/// into, as the kernel has it for a program whose file cannot be read or that asked for it.
 pub fn are_held() -> anyhow::Result<bool> {
     for process in fs::read_dir("/proc").context("cannot read /proc")? {
         let process = process.context("cannot read /proc")?.path();
