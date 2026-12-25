@@ -1,0 +1,14 @@
+format = 1
+id = "test-exchange"
+revision = 1
+type = "app"
+title = "Test exchange"
+version = "1"
+licence = "GPL-3.0-or-later"
+sources = "https://github.com/hearth-console/hearth"
+build = "official"
+
+exec = ["{program}/hearth-test-program", "exchange", "{games}"]
+
+[game_saves]
+systems = ["gba"]

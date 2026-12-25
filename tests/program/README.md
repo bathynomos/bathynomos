@@ -22,6 +22,17 @@ if PipeWire shows it anything but the outputs and what a stream needs, lets it
 change them, or lets it be an output itself. It also ends if its network does not lead
 to the server of the harness and the resolver, or leads to a loopback address of the console.
 
+By the recipe `exchange.toml`, whose drive the same command writes in
+`out/program/game-saves`, it is an app that works with the
+[saves of games](../../protocols/recipe.md#the-saves-of-games), for the `game-saves`
+scenario. It needs two of the games of [`tests/roms`](../roms/README.md). It looks at all
+that it is given when it starts and each time B goes down, and when A does, it moves the
+token of one game to the other and proposes both saves. Its white window shows none of this:
+the file `exchanges`, in the home directory, tells what it did, `opened`, `looked`, `kept` or
+`refused` with the reason, each followed by a line for each game that it then sees. The
+app ends if it can write there, if the files of a game cannot be read, or if a
+save that was kept is not the one that it proposed.
+
 The same command writes in `out/program/hearth-app` what offers the program as one of
 [Hearth's own apps](../../docs/adr/0052-hearths-own-apps.md), by the recipe `app.toml`,
 for the `hearth-app` scenario: a list for the image, and a release with a newer one, its recipe

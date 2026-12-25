@@ -1,6 +1,8 @@
-//! A native game, which a recipe installs in a VM scenario; README.md says what it does.
+//! A native game, or an app that works with saves, which a recipe installs in a VM scenario;
+//! README.md says what they do.
 
 mod controller;
+mod exchange;
 mod network;
 mod sound;
 mod window;
@@ -10,11 +12,14 @@ use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process;
+use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
+
+use crate::controller::Press;
 
 /// How often a byte is added to `played`.
 const TICK: Duration = Duration::from_millis(100);
@@ -31,6 +36,8 @@ enum Command {
     Prepare { original: PathBuf },
     /// Plays until it is stopped.
     Play,
+    /// Moves something between the saves of the games in a directory, until it is stopped.
+    Exchange { games: PathBuf },
 }
 
 fn main() -> Result<()> {
@@ -42,6 +49,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         Command::Play => play(&home),
+        Command::Exchange { games } => exchange(home, games),
     }
 }
 
@@ -50,14 +58,7 @@ fn play(home: &Path) -> Result<()> {
     ensure!(prepared == ORIGINAL, "{prepared:?} was prepared");
 
     let presses = home.join("presses");
-    beside_the_window(move || {
-        controller::follow(|controller| {
-            let presses = presses.clone();
-            beside_the_window(move || {
-                controller::count_presses(controller, || append(&presses, "."))
-            });
-        })
-    });
+    follow_controllers(move |_| append(&presses, "."));
     beside_the_window(sound::play);
     beside_the_window(network::check);
     let played = home.join("played");
@@ -72,6 +73,23 @@ fn play(home: &Path) -> Result<()> {
         || append(Path::new("picture"), "."),
         |text| append(&home.join("typed"), text),
     )
+}
+
+fn exchange(home: PathBuf, games: PathBuf) -> Result<()> {
+    let (pressed, presses) = mpsc::channel();
+    follow_controllers(move |press| Ok(pressed.send(press)?));
+    beside_the_window(move || exchange::run(&home, &games, presses));
+    window::show(|| Ok(()), |_| Ok(()))
+}
+
+/// Calls `pressed` each time a button of any controller goes down.
+fn follow_controllers(pressed: impl FnMut(Press) -> Result<()> + Clone + Send + 'static) {
+    beside_the_window(move || {
+        controller::follow(|controller| {
+            let pressed = pressed.clone();
+            beside_the_window(move || controller::follow_presses(controller, pressed));
+        })
+    });
 }
 
 /// Runs `work` in a thread of its own; the game ends with it if it fails.

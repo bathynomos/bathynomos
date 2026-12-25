@@ -11,6 +11,13 @@ use rustix::io::Errno;
 
 const SEARCH_INTERVAL: Duration = Duration::from_millis(500);
 
+/// What goes down on a controller.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Press {
+    Button(KeyCode),
+    Direction,
+}
+
 /// Calls `found` with each controller, now or once it connects.
 pub fn follow(mut found: impl FnMut(Device)) -> Result<()> {
     let mut followed = HashSet::new();
@@ -29,9 +36,9 @@ pub fn follow(mut found: impl FnMut(Device)) -> Result<()> {
 }
 
 /// Calls `pressed` each time a button of the controller goes down, until it disconnects.
-pub fn count_presses(
+pub fn follow_presses(
     mut controller: Device,
-    mut pressed: impl FnMut() -> Result<()>,
+    mut pressed: impl FnMut(Press) -> Result<()>,
 ) -> Result<()> {
     loop {
         let events = match controller.fetch_events() {
@@ -39,8 +46,8 @@ pub fn count_presses(
             events => events?,
         };
         for event in events {
-            if is_press(event.destructure()) {
-                pressed()?;
+            if let Some(press) = press(event.destructure()) {
+                pressed(press)?;
             }
         }
     }
@@ -56,14 +63,14 @@ fn is_controller(device: &Device) -> bool {
         .is_some_and(|keys| keys.contains(KeyCode::BTN_SOUTH))
 }
 
-fn is_press(event: EventSummary) -> bool {
+fn press(event: EventSummary) -> Option<Press> {
     match event {
-        EventSummary::Key(_, _, value) => value == 1,
+        EventSummary::Key(_, button, 1) => Some(Press::Button(button)),
         EventSummary::AbsoluteAxis(
             _,
             AbsoluteAxisCode::ABS_HAT0X | AbsoluteAxisCode::ABS_HAT0Y,
             value,
-        ) => value != 0,
-        _ => false,
+        ) if value != 0 => Some(Press::Direction),
+        _ => None,
     }
 }

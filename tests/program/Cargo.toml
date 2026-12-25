@@ -11,10 +11,16 @@ publish.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 evdev = "0.13"
+hearth-test-save = { path = "../../crates/hearth-test-save" }
 pipewire = { version = "0.10", features = ["v0_3_49"] }
 rustix = { version = "1", features = ["fs"] }
+serde.workspace = true
+toml.workspace = true
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "unstable"] }
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

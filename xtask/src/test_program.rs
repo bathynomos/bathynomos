@@ -1,8 +1,9 @@
 //! `cargo xtask test-program`: builds the native test game of `tests/program/`, and writes the
 //! USB drive that installs it: its recipe, what the recipe downloads, and the player's file. Then
-//! writes what offers it as one of Hearth's own apps: a list that an image ships, and a release
-//! with a newer one, signed by a key made for the run. And what offers it in a catalogue: the
-//! files of its server, and a USB drive with its address.
+//! writes the drive that installs it as an app that works with saves, and what offers it as one of
+//! Hearth's own apps: a list that an image ships, and a release with a newer one, signed by a key
+//! made for the run. And what offers it in a catalogue: the files of its server, and a USB drive
+//! with its address.
 
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt as _;
@@ -21,6 +22,8 @@ const OUTPUT_DIR: &str = "out/program";
 const PROGRAM: &str = "hearth-test-program";
 /// The id of the recipe, which names its directory.
 const ID: &str = "test-program";
+/// The same for the app that works with the saves of games.
+const EXCHANGE_ID: &str = "test-exchange";
 const PLAYERS_FILE: &str = "original.dat";
 
 /// The same program as an app, whose recipe asks for no file, but for its id and revision.
@@ -40,36 +43,20 @@ pub fn run() -> Result<()> {
     let root = repo_root();
     let sources = root.join(SOURCES);
     let output = root.join(OUTPUT_DIR);
-    let drive = output.join("drive");
     recreate_dir(&output)?;
-    fs::create_dir(&drive)?;
-
     cargo(&["build", "--package", PROGRAM])?;
-    let program = build_dir(&root).join(PROGRAM);
-    let archive = drive.join(format!("{PROGRAM}.tar.gz"));
-    pack(&archive, &[(&build_dir(&root), PROGRAM)])?;
 
-    let recipe = output.join(ID);
-    fs::create_dir(&recipe)?;
-    write_recipe(
-        &fs::read_to_string(sources.join("recipe.toml"))?,
-        &recipe,
-        &format!("https://example.org/{PROGRAM}.tar.gz"),
-        &archive,
-        fs::metadata(&program)?.len(),
-    )?;
-    cargo(&[
-        "run",
-        "--package",
-        "hearth-recipe-tool",
-        "--",
-        "pack",
-        "--output",
-        path(&drive)?,
-        path(&recipe)?,
-    ])?;
+    let drive = output.join("drive");
+    write_drive(&sources.join("recipe.toml"), ID, &output, &drive)?;
     fs::copy(sources.join(PLAYERS_FILE), drive.join(PLAYERS_FILE))?;
     println!("USB drive of the test program: {}", drive.display());
+
+    let drive = output.join("game-saves");
+    write_drive(&sources.join("exchange.toml"), EXCHANGE_ID, &output, &drive)?;
+    println!(
+        "USB drive of the app that works with saves: {}",
+        drive.display()
+    );
 
     let app = output.join("hearth-app");
     write_hearth_app(&sources, &app)?;
@@ -79,6 +66,34 @@ pub fn run() -> Result<()> {
     write_catalogue(&sources, &catalogue)?;
     println!("The test program in a catalogue: {}", catalogue.display());
     Ok(())
+}
+
+/// Writes into the new directory `drive` the file of `recipe`, whose id is `id`, and the archive
+/// with the program that it downloads. `output` holds the recipe meanwhile.
+fn write_drive(recipe: &Path, id: &str, output: &Path, drive: &Path) -> Result<()> {
+    fs::create_dir(drive)?;
+    let build = build_dir(&repo_root());
+    let archive = drive.join(format!("{PROGRAM}.tar.gz"));
+    pack(&archive, &[(&build, PROGRAM)])?;
+    let directory = output.join(id);
+    fs::create_dir(&directory)?;
+    write_recipe(
+        &fs::read_to_string(recipe)?,
+        &directory,
+        &format!("https://example.org/{PROGRAM}.tar.gz"),
+        &archive,
+        fs::metadata(build.join(PROGRAM))?.len(),
+    )?;
+    cargo(&[
+        "run",
+        "--package",
+        "hearth-recipe-tool",
+        "--",
+        "pack",
+        "--output",
+        path(drive)?,
+        path(&directory)?,
+    ])
 }
 
 /// Writes what offers the program as one of Hearth's own apps into `output`: in `image`, the
