@@ -30,7 +30,7 @@ pub use control::{DiscDrive, SaveError, Speed};
 pub use fetch::Fetch;
 pub use games::{
     App, Error, Game, GameEvent, GameSettings, GameState, Games, Launch, PausedSave, Recovered,
-    Result,
+    Result, StoreStart,
 };
 pub use id::{GameId, InvalidGameId};
 pub use installation::{Installation, Packed, Preparation, Unpacking};
@@ -42,4 +42,4 @@ pub use names::{TITLE_LIMIT, is_bidi_format, is_storable};
 pub use profile::{InvalidProfileId, ProfileId};
 pub use security_context::SecurityContextError;
 pub use store::{Pace, StoreRequest};
-pub use unit::{DRIVES_DIR, Exit, Termination, UnitName};
+pub use unit::{DRIVES_DIR, Exit, PROOF, Termination, UnitName};

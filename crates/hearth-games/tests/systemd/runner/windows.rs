@@ -136,6 +136,7 @@ impl Run {
             program: &program_settings(),
             network: false,
             app: None,
+            store: None,
         };
         let start = self.games.start(launch, std::future::pending());
         let game = within(START_LIMIT, start).await?.map_err(fail)?;

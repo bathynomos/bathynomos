@@ -11,11 +11,11 @@ use anyhow::Context as _;
 use hearth_engine::unit::runtime_directory;
 use hearth_program::child::kill_all;
 use hearth_program::layers::{Layer, Mounts};
-use hearth_program::{Exit, Failure, StatusContext as _, namespace};
+use hearth_program::{Exit, Failure, StatusContext as _, namespace, network};
 use hearth_recipe::{HOME, PROGRAM};
 
 use crate::layers::CACHE;
-use crate::{Answer, network, program};
+use crate::{Answer, program};
 
 /// Where the program finds what it keeps, and the directory of the request.
 const STATE: &str = "/run/hearth/state";
@@ -34,9 +34,7 @@ pub fn run(answer: &Answer) -> Result<u8, Failure> {
         .context("the recipe is not that of a store")
         .status(Exit::CONTENT)?;
     // Kept until the engine ends.
-    let _network = network::join()
-        .inspect_err(|error| tracing::error!("no network: {error:#}"))
-        .ok();
+    let _network = network::join();
     namespace::enter().status(Exit::FAILURE)?;
     let mut mounts = Mounts::default();
     mount(&mut mounts, answer).status(Exit::FAILURE)?;

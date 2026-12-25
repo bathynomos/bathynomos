@@ -743,6 +743,7 @@ impl ShellController {
                     profile,
                     game: Box::new(title.clone()),
                     program: self.shell.program_settings(),
+                    has_network: self.shell.connected(),
                 }
             }
             Effect::SetFavourite { game, favourite } => {

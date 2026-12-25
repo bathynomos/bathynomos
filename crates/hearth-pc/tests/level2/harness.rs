@@ -1,9 +1,9 @@
 //! What the engine needs of a console, with a stand-in for Proton.
 
-use std::fs::{self, Permissions};
+use std::fs::{self, File, Permissions};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use hearth_test_unit::Unit;
 use tempfile::TempDir;
@@ -22,6 +22,8 @@ pub type Game = Unit<Compositor>;
 pub struct Console {
     dir: TempDir,
     units: u32,
+    /// What the next game is told on its standard input.
+    input: Option<PathBuf>,
     /// What the driver tells of the GPU.
     pub gpu_power: &'static str,
     pub vulkan: &'static str,
@@ -32,6 +34,7 @@ impl Console {
         let console = Console {
             dir: tempfile::tempdir()?,
             units: 0,
+            input: None,
             gpu_power: "unknown",
             vulkan: "unknown",
         };
@@ -114,6 +117,14 @@ impl Console {
         self.start_in("content", "bin/game.exe", player, false)
     }
 
+    /// Starts it as `told` says on the standard input.
+    pub fn start_told(&mut self, player: &str, told: &str) -> anyhow::Result<Game> {
+        let input = self.path("told");
+        fs::write(&input, told)?;
+        self.input = Some(input);
+        self.start(player)
+    }
+
     /// Starts `program` of what an installer left.
     pub fn start_installed(&mut self, program: &str, player: &str) -> anyhow::Result<Game> {
         self.start_in("staging/setup", program, player, true)
@@ -143,6 +154,10 @@ impl Console {
             .args(["--gpu-power", self.gpu_power, "--pixel-power", "225"])
             .args(["--vulkan", self.vulkan])
             .arg(self.path(files).join(program))
+            .stdin(match self.input.take() {
+                Some(input) => File::open(input)?.into(),
+                None => Stdio::null(),
+            })
             .env("CACHE_DIRECTORY", self.path("cache"))
             .env("HEARTH_TEST_LOG", self.path("log"));
         let directory = self.path(format!("unit-{}", self.units));

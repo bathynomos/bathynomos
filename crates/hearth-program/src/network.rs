@@ -1,5 +1,5 @@
-//! The network of a program whose recipe has one: `hearth-app-network` joins
-//! the unit's own to the console's.
+//! The network of a program that has one: `hearth-app-network` joins the
+//! unit's own to the console's.
 
 use std::io::Read as _;
 use std::os::unix::net::UnixStream;
@@ -17,9 +17,16 @@ pub fn socket() -> anyhow::Result<PathBuf> {
     Ok(PathBuf::from(runtime).join("hearth-app-network"))
 }
 
-/// Joins the network, for as long as the connection is open. To be called before the engine
-/// enters a user namespace of its own, since the network belongs to the unit's.
-pub fn join() -> anyhow::Result<UnixStream> {
+/// Joins the network, for as long as what it returns is there; none, which the journal tells,
+/// when that fails. To be called before the engine enters a user namespace of its own, since the
+/// network belongs to the unit's.
+pub fn join() -> Option<UnixStream> {
+    connected()
+        .inspect_err(|error| tracing::error!("no network: {error:#}"))
+        .ok()
+}
+
+fn connected() -> anyhow::Result<UnixStream> {
     let mut service =
         UnixStream::connect(socket()?).context("cannot connect to hearth-app-network")?;
     service

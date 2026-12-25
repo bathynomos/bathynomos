@@ -84,6 +84,18 @@ pub struct FromStore {
     pub version: String,
 }
 
+/// How a store starts one of its games.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct StoreStart {
+    /// They may hold a secret.
+    pub arguments: Vec<String>,
+    /// Where it starts, by its path in the directory of the game; `None` for the directory of
+    /// its program.
+    pub working_directory: Option<String>,
+    /// The file that proves its ownership, which is there until the next start.
+    pub proof: Option<PathBuf>,
+}
+
 /// What the transfer of a game asks for. It is installed in the language of the console at that
 /// time, however long it takes and whatever its next versions are.
 #[derive(Serialize, Deserialize)]
@@ -546,6 +558,43 @@ impl Library {
         game.store.as_ref()?;
         let directory = self.root_of(game.place)?.game_dir(&game.id);
         Some(Record::read(&game.id, &directory)?.1)
+    }
+
+    /// How the store of `game` starts it for the profile named `player`, in a language; `None`
+    /// for a game that no store installed. With a network the store is asked, which `pace` can
+    /// end: the game then starts as without one. It sees the file that proves its ownership at
+    /// `proof`.
+    pub fn store_start(
+        &self,
+        game: &Game,
+        player: &str,
+        language: &str,
+        proof: &str,
+        has_network: bool,
+        pace: &dyn Fn() -> Pace,
+    ) -> Option<StoreStart> {
+        let of = &game.store.as_ref()?.game;
+        let install = self.store_install(game)?;
+        let told = install.token.as_ref().filter(|_| has_network);
+        let told = told.and_then(|token| {
+            let asked = || {
+                let store = self.store(&of.store)?.ok_or(StoreError::Missing)?;
+                store.token(token, language, pace)
+            };
+            asked()
+                .inspect_err(|error| warn!(game = %game.id, %error, "it starts without its store"))
+                .ok()
+        });
+        let (added, written) = told.unwrap_or((install.offline_arguments, None));
+        let (program, working_directory) = (install.program, install.working_directory);
+        let mut arguments = program.map_or_else(Vec::new, |program| program.arguments);
+        let added = added.iter();
+        arguments.extend(added.map(|argument| argument.fill(player, language, proof)));
+        Some(StoreStart {
+            arguments,
+            working_directory,
+            proof: written,
+        })
     }
 
     /// Records again the game `id` in `directory`, which has no row. False when no store

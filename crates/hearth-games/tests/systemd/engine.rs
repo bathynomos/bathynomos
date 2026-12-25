@@ -4,7 +4,7 @@
 //! serves `org.hearth.Game1` on `$RUNTIME_DIRECTORY/game.sock` like a real engine.
 
 use std::fs::{self, File};
-use std::io::{ErrorKind, Write as _};
+use std::io::{self, ErrorKind, Write as _};
 use std::net::UdpSocket;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -25,6 +25,9 @@ pub const PAUSE_RECEIVED: &str = "pause-received";
 /// Holds the settings received last, in the save directory: the picture, the surround,
 /// whether the picture fills the screen, the vibration, and whether the console works.
 pub const SETTINGS_RECEIVED: &str = "settings-received";
+/// What the probe read on its standard input, then in the proof that a store gives, in the save
+/// directory.
+pub const TOLD: &str = "told";
 /// The file the probe writes in its cache directory.
 pub const CACHE_FILE: &str = "cache-written";
 
@@ -77,6 +80,11 @@ pub const TRACK: &str = "tracks/01.bin";
 
 pub fn run(options: Options) -> anyhow::Result<()> {
     write_report(&options)?;
+    let mut told = io::read_to_string(io::stdin())?;
+    if !told.is_empty() {
+        told += &fs::read_to_string("/run/hearth/proof")?;
+        fs::write(options.save_dir.join(TOLD), told)?;
+    }
     if let Some(status) = options.exit {
         process::exit(status);
     }

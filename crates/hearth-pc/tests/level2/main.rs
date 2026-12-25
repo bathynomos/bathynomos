@@ -82,6 +82,23 @@ fn a_player_finds_their_files_again_and_not_those_of_another() -> TestResult {
 }
 
 #[test]
+fn a_store_starts_its_game_with_arguments_and_where_it_says() -> TestResult {
+    let mut console = Console::new()?;
+    fs::write(
+        console.path("content/bin/game.exe"),
+        "MZ=\nprintf '%s\\n' \"$PWD\" \"$@\" > told; cat >> told",
+    )?;
+    fs::create_dir_all(console.path("content/data"))?;
+    let told = r#"{"arguments": ["-name", "a b"], "working_directory": "data", "network": false}"#;
+    console.start_told("ann", told)?.wait()?;
+    assert_eq!(
+        fs::read_to_string(console.path("saves/ann/game/data/told"))?,
+        format!("{}/data\n-name\na b\n", console.path("content").display())
+    );
+    Ok(())
+}
+
+#[test]
 fn the_layers_and_the_engine_s_files_are_out_of_the_game_s_reach() -> TestResult {
     let mut console = Console::new()?;
     let (saves, cache) = (console.path("saves/ann"), console.path("cache"));

@@ -39,7 +39,8 @@ use futures_util::stream::{self, BoxStream, Fuse};
 use futures_util::{FutureExt, StreamExt};
 use hearth_games::{
     App, ControllerHints, DiscDrive, Engines, Exit, Game, GameId, GameSettings, Games, Launch,
-    PausedSave, ProfileId, ProgramSettings, Recovered, SaveError, Speed, SystemId,
+    PROOF, Pace, PausedSave, ProfileId, ProgramSettings, Recovered, SaveError, Speed, StoreStart,
+    SystemId,
 };
 use hearth_machine_report::Machine;
 use hearth_recipe::{Kind, Recipe};
@@ -61,6 +62,8 @@ pub enum Command {
         profile: ProfileId,
         game: Box<hearth_library::Game>,
         program: ProgramSettings,
+        /// Whether the console is connected, for a game whose store then has a say.
+        has_network: bool,
     },
     Pause,
     Resume,
@@ -95,6 +98,15 @@ pub enum Command {
     /// Records that the first boot is done up to a step.
     RecordFirstBoot(Step),
 }
+
+/// Whether a game can reach the network: a store's own always can, as its store may ask for it.
+fn uses_network(title: &hearth_library::Game, recipe: Option<&Recipe>) -> bool {
+    title.store.is_some() || recipe.is_some_and(|recipe| recipe.network)
+}
+
+/// How long a start waits for what a store has to say of it. The game then starts as without a
+/// network.
+const STORE_PATIENCE: Duration = Duration::from_secs(5);
 
 #[derive(Debug, thiserror::Error)]
 enum StartError {
@@ -323,9 +335,14 @@ impl<R: Fn(Input)> Supervisor<R> {
             paused,
         };
         let library = Arc::clone(&self.library);
-        let title = games.get(index).cloned();
-        let recipe = blocking::unblock(move || library.recipe(&title?)).await;
-        self.tell_needs(recipe.as_ref());
+        if let Some(title) = games.get(index).cloned() {
+            let (title, recipe) = blocking::unblock(move || {
+                let recipe = library.recipe(&title);
+                (title, recipe)
+            })
+            .await;
+            self.tell_needs(&title, recipe.as_ref());
+        }
         self.session = Some(Session::new(game.profile(), game.id(), !paused));
         self.current = Some(game);
         self.owed = Owed::Settings;
@@ -415,10 +432,17 @@ impl<R: Fn(Input)> Supervisor<R> {
                 profile,
                 game: title,
                 program,
+                has_network,
             } => {
                 self.controller = program.controller;
                 let input = match self
-                    .start(profile, &title, &program, stop_asked(commands, waiting))
+                    .start(
+                        profile,
+                        &title,
+                        &program,
+                        has_network,
+                        stop_asked(commands, waiting),
+                    )
                     .await
                 {
                     Ok(game) => {
@@ -826,6 +850,7 @@ impl<R: Fn(Input)> Supervisor<R> {
         profile: ProfileId,
         title: &hearth_library::Game,
         program: &ProgramSettings,
+        has_network: bool,
         cancelled: impl Future<Output = ()>,
     ) -> Result<Game, StartError> {
         if self.current.is_some() {
@@ -837,15 +862,41 @@ impl<R: Fn(Input)> Supervisor<R> {
             .ok_or(StartError::NoEngine(title.system))?;
         let files = title.reachable_files()?;
         let library = Arc::clone(&self.library);
-        let game = title.clone();
-        let (save_dir, recipe) = blocking::unblock(move || {
-            library
-                .create_save_dir(&profile, &game.id)
-                .map(|save_dir| (save_dir, library.recipe(&game)))
-        })
-        .await?;
+        let (game, told) = (title.clone(), program.clone());
+        let mut cancelled = pin!(cancelled);
+        let wanted = Arc::new(());
+        let is_wanted = Arc::downgrade(&wanted);
+        let prepared = blocking::unblock(move || {
+            let save_dir = library.create_save_dir(&profile, &game.id)?;
+            let deadline = Instant::now() + STORE_PATIENCE;
+            let pace = || {
+                if Instant::now() < deadline && is_wanted.strong_count() > 0 {
+                    Pace::Run
+                } else {
+                    Pace::Stop
+                }
+            };
+            let store = library.store_start(
+                &game,
+                &told.player,
+                told.language,
+                PROOF,
+                has_network,
+                &pace,
+            );
+            Ok::<_, StartError>((save_dir, library.recipe(&game), store))
+        });
+        let (save_dir, recipe, store) = match future::select(prepared, cancelled.as_mut()).await {
+            Either::Left((prepared, _)) => prepared?,
+            Either::Right(((), prepared)) => {
+                drop(wanted);
+                // The next start asks the store in the same place.
+                prepared.await?;
+                return Err(hearth_games::Error::Cancelled.into());
+            }
+        };
         let save_dir = save_dir.ok_or(StartError::NoProfile(profile))?;
-        self.tell_needs(recipe.as_ref());
+        self.tell_needs(title, recipe.as_ref());
         // Read at each start: it is written again when the compositor starts again.
         let machine = Machine::read().unwrap_or_else(|error| {
             warn!(%error, "nothing is known of the machine");
@@ -869,12 +920,17 @@ impl<R: Fn(Input)> Supervisor<R> {
                     gpu_power: machine.gpu_power,
                     vulkan: machine.vulkan,
                     program,
-                    network: recipe.as_ref().is_some_and(|recipe| recipe.network),
+                    network: uses_network(title, recipe.as_ref()),
                     app: recipe
                         .filter(|recipe| recipe.kind == Kind::App)
                         .map(|recipe| App {
                             drives: recipe.drives,
                         }),
+                    store: store.as_ref().map(|store| StoreStart {
+                        arguments: &store.arguments,
+                        working_directory: store.working_directory.as_deref(),
+                        proof: store.proof.as_deref(),
+                    }),
                 },
                 cancelled,
             )
@@ -883,12 +939,11 @@ impl<R: Fn(Input)> Supervisor<R> {
     }
 
     /// Tells what the program that runs, that of `recipe` if it has one, needs of the shell.
-    fn tell_needs(&self, recipe: Option<&Recipe>) {
-        let needs = |need: fn(&Recipe) -> bool| recipe.is_some_and(need);
-        (self.report)(Input::AsksForKeyboard(needs(|recipe| {
-            recipe.keyboard_on_request
-        })));
-        (self.report)(Input::UsesNetwork(needs(|recipe| recipe.network)));
+    fn tell_needs(&self, title: &hearth_library::Game, recipe: Option<&Recipe>) {
+        (self.report)(Input::AsksForKeyboard(
+            recipe.is_some_and(|recipe| recipe.keyboard_on_request),
+        ));
+        (self.report)(Input::UsesNetwork(uses_network(title, recipe)));
     }
 }
 

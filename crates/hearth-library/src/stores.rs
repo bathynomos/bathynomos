@@ -28,7 +28,7 @@ pub use answers::{
     StoreProgram, StoreToken,
 };
 pub(crate) use library::pace;
-pub use library::{FromStore, InStore, StoreTransferProgress};
+pub use library::{FromStore, InStore, StoreStart, StoreTransferProgress};
 
 use crate::library::{Error, remove_tree};
 use crate::limits;
@@ -320,28 +320,23 @@ impl Store {
         }
     }
 
-    /// What starts a game with the network, by the token of its installation. The file that
-    /// proves its ownership, for a game that asks for one, is written in `request_dir`.
+    /// What starts a game with the network, by the token of its installation, and the file that
+    /// proves its ownership, for a game that asks for one. That file is there until the next
+    /// call.
     pub fn token(
         &self,
         token: &StoreToken,
-        request_dir: &Path,
         language: &str,
         pace: &dyn Fn() -> Pace,
-    ) -> Result<Vec<ArgumentTemplate>, StoreError> {
+    ) -> Result<(Vec<ArgumentTemplate>, Option<PathBuf>), StoreError> {
         let parameters = json!({
             "token": token.as_value(),
             "proof": format!("{REQUEST}/{PROOF}"),
         });
         let request = Request::new("token", language, parameters);
+        let request_dir = self.directory.join("start");
         let proof = request_dir.join(PROOF);
-        let directory = || {
-            match fs::remove_file(&proof) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-                _ => {}
-            }
-            Ok(request_dir.to_owned())
-        };
+        let directory = || emptied(&request_dir);
         let answers = self.ask_short(&request, directory, pace)?;
         let arguments = answers.token_arguments()?;
         let has_proof = match fs::symlink_metadata(&proof) {
@@ -356,7 +351,7 @@ impl Store {
             warn!("a store names a proof that it did not write");
             return Err(StoreError::Failed);
         }
-        Ok(arguments)
+        Ok((arguments, has_proof.then_some(proof)))
     }
 
     /// The name of the save that the store holds, if there is one.

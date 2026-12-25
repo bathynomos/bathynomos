@@ -16,6 +16,7 @@ mod installation;
 mod layers;
 mod progress;
 mod proton;
+mod start;
 
 use std::fs::File;
 use std::io::Read as _;

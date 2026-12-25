@@ -21,11 +21,13 @@ use futures_util::{Stream, StreamExt};
 use hearth_games::{
     ButtonMarks, ControllerHints, DiscDrive, Engine, Error, Exit, Game, GameEvent, GameId,
     GameSettings, GameState, Games, Launch, PausedSave, Picture, PictureSettings, ProfileId,
-    ProgramSettings, Recovered, SaveError, Surround, SystemId, Termination, UnitName,
+    ProgramSettings, Recovered, SaveError, StoreStart, Surround, SystemId, Termination, UnitName,
 };
 use zbus::{Connection, proxy};
 
-use crate::engine::{CACHE_FILE, PAUSE_RECEIVED, REPORT, SETTINGS_RECEIVED, TRACK, open_device};
+use crate::engine::{
+    CACHE_FILE, PAUSE_RECEIVED, REPORT, SETTINGS_RECEIVED, TOLD, TRACK, open_device,
+};
 
 const ENGINE_ID: &str = "probe";
 
@@ -332,6 +334,7 @@ pub fn run(player_data: PathBuf, windows_game: Option<&Path>) -> anyhow::Result<
         run.cooperative().await;
         run.configured().await;
         run.disc_changed().await;
+        run.of_a_store().await;
         run.uncooperative().await;
         run.stubborn().await;
         run.killed().await;
@@ -470,12 +473,13 @@ impl Run {
     }
 
     async fn start(&mut self, options: &[&str]) -> anyhow::Result<Game> {
-        self.start_unless(options, future::pending()).await
+        self.start_unless(options, None, future::pending()).await
     }
 
     async fn start_unless(
         &mut self,
         options: &[&str],
+        store: Option<StoreStart<'_>>,
         cancelled: impl Future<Output = ()>,
     ) -> anyhow::Result<Game> {
         let engine = self.engine(options)?;
@@ -501,6 +505,7 @@ impl Run {
             program: &program_settings(),
             network: false,
             app: None,
+            store,
         };
         let game = self.games.start(launch, cancelled).await?;
         self.save_dirs.insert(game.unit().clone(), save_dir);
@@ -829,6 +834,34 @@ impl Run {
         self.clean_up();
     }
 
+    /// A game of a store is told how it starts apart from the command, and sees its proof.
+    async fn of_a_store(&mut self) {
+        let started = async {
+            let proof = self.root.join("proof");
+            fs::write(&proof, "7").map_err(fail)?;
+            let store = StoreStart {
+                arguments: &["-token=secret".to_owned()],
+                working_directory: Some("bin"),
+                proof: Some(&proof),
+            };
+            let started = self.start_unless(&[], Some(store), future::pending());
+            let game = started.await.map_err(fail)?;
+            let save_dir = self.save_dirs.get(game.unit()).cloned().unwrap_or_default();
+            let told = fs::read_to_string(save_dir.join(TOLD)).map_err(fail)?;
+            let expected = concat!(
+                r#"{"arguments":["-token=secret"],"network":false,"working_directory":"bin"}"#,
+                "7"
+            );
+            if told != expected {
+                return Err(format!("the engine was told `{told}`"));
+            }
+            self.stop_normally(&game).await
+        }
+        .await;
+        self.record("store-start", started);
+        self.clean_up();
+    }
+
     async fn uncooperative(&mut self) {
         let game = match self.start(&["--ignore-pause"]).await {
             Ok(game) => game,
@@ -972,7 +1005,7 @@ impl Run {
                 async_io::Timer::after(Duration::from_secs(1)).await;
             };
             let options = ["--ready-delay-ms", "3000"];
-            match self.start_unless(&options, cancelled).await {
+            match self.start_unless(&options, None, cancelled).await {
                 Ok(_) => return Err("the start finished before it was cancelled".to_owned()),
                 Err(error) => match error.downcast_ref() {
                     Some(Error::Cancelled) => {}

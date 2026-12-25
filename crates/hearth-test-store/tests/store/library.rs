@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use hearth_games::{GameId, Pace, ProfileId, SystemId};
 use hearth_library::{
     FetchFailed, Fetcher, Game, HearthApps, InStore, Interrupt, Interruption, Library,
-    NotInstalled, Place, StoreError, Transfer,
+    NotInstalled, Place, StoreError, StoreStart, Transfer,
 };
 use hearth_test_store::{CODE, Server, digest};
 use serde_json::json;
@@ -290,6 +290,54 @@ fn the_games_of_the_account_show_without_the_network() -> TestResult {
     assert_eq!(library.known_store_games(STORE), None);
     assert_eq!(library.store_account(STORE), None);
     assert!(!kept.join("covers").exists());
+    Ok(())
+}
+
+#[test]
+fn a_store_has_a_say_in_the_start_of_its_game_only_with_a_network() -> TestResult {
+    let bench = Bench::new()?;
+    let library = bench.signed_in()?;
+    let program = program();
+    let answer = json!({
+        "program": "bin/quest.exe",
+        "arguments": ["-full"],
+        "working_directory": "bin",
+        "offline_arguments": ["-player={player}"],
+        "token": { "item": 7 },
+    });
+    let files = [("bin/quest.exe", &program[..])];
+    bench.server.publish("quest", "The Quest", &files, answer);
+    let transfer = ask(&library, "quest")?;
+    let game = bring(&library, &transfer).map_err(|error| format!("{error:?}"))?;
+
+    let start = |has_network, pace: &dyn Fn() -> Pace| {
+        let start = library.store_start(&game, "Ana", "en", r"Z:\proof", has_network, pace);
+        start.ok_or("not of a store")
+    };
+    let offline = StoreStart {
+        arguments: vec!["-full".into(), "-player=Ana".into()],
+        working_directory: Some("bin".into()),
+        proof: None,
+    };
+    assert_eq!(start(false, RUN)?, offline);
+    assert_eq!(start(true, &|| Pace::Stop)?, offline);
+
+    let online = start(true, RUN)?;
+    assert_eq!(
+        online.arguments,
+        ["-full", "-token=access-1", r"-proof=Z:\proof"]
+    );
+    assert_eq!(fs::read_to_string(online.proof.ok_or("no proof")?)?, "7");
+
+    assert!(library.remove_store(STORE, "en", RUN)?);
+    assert_eq!(start(true, RUN)?, offline);
+
+    let elsewhere = Game {
+        store: None,
+        ..game.clone()
+    };
+    let start = library.store_start(&elsewhere, "Ana", "en", "", true, RUN);
+    assert_eq!(start, None);
     Ok(())
 }
 

@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::io;
+use std::os::fd::OwnedFd;
 use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,7 @@ use zbus::{Connection, OwnedObjectPath, Variant};
 use crate::control::{DiscDrive, Game1Proxy, SaveError, Speed};
 use crate::manifest::Placeholders;
 use crate::security_context::{SecurityContext, SecurityContextError};
+use crate::store::memory_file;
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};
 use crate::unit::{
     ENV_ENGINE, ENV_GAME, ENV_PROFILE, INSTALLATION_PATTERN, PATTERN, RuntimePaths, UnitName,
@@ -134,6 +136,22 @@ pub struct Launch<'a> {
     pub network: bool,
     /// What it can do as an app; none for a game.
     pub app: Option<App>,
+    /// How a store starts it; none for what came from elsewhere.
+    pub store: Option<StoreStart<'a>>,
+}
+
+/// How a store starts one of its games.
+#[derive(Clone, Copy, Debug)]
+pub struct StoreStart<'a> {
+    /// They may hold a secret, and are never in the command of the unit.
+    pub arguments: &'a [String],
+    /// The directory it starts in, by its path in that of the files; none for the directory of
+    /// `content`.
+    pub working_directory: Option<&'a str>,
+    /// Absolute path of the file that proves its ownership, which it reads at
+    /// [`PROOF`](crate::PROOF). The
+    /// file may go once the game has started.
+    pub proof: Option<&'a Path>,
 }
 
 /// What an app can do that no game does.
@@ -234,6 +252,7 @@ impl Games {
             program,
             network,
             app,
+            store,
         } = launch;
         if !engine.systems().contains(&system) {
             return Err(Error::UnsupportedSystem {
@@ -248,6 +267,17 @@ impl Games {
         let files = absolute_utf8(files)?;
         let content = absolute_utf8(content)?;
         let save_dir = absolute_utf8(save_dir)?;
+        let proof = store.and_then(|store| store.proof);
+        let proof = proof.map(absolute_utf8).transpose()?;
+        let input = store.map(|store| {
+            let told = serde_json::json!({
+                "arguments": store.arguments,
+                "working_directory": store.working_directory,
+                "network": network,
+            });
+            memory_file(told.to_string().as_bytes()).map(OwnedFd::from)
+        });
+        let input = input.transpose()?;
 
         let _exclusive = self.0.exclusive.lock().await;
         if let Some((loaded, _)) = self.loaded_units().await?.into_iter().next() {
@@ -293,6 +323,8 @@ impl Games {
             save_dir,
             drives: app.is_some_and(|app| app.drives),
             network,
+            proof,
+            input,
             paths,
         }
         .properties();

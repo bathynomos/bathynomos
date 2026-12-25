@@ -14,7 +14,9 @@ clap.workspace = true
 hearth-engine = { path = "../hearth-engine" }
 hearth-program = { path = "../hearth-program" }
 inotify = { version = "0.11", default-features = false }
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["process", "stdio"] }
+serde.workspace = true
+serde_json.workspace = true
 tracing.workspace = true
 wayland-client = "0.31"
 

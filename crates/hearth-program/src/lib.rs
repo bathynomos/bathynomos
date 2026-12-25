@@ -7,6 +7,7 @@ pub mod child;
 mod exit;
 pub mod layers;
 pub mod namespace;
+pub mod network;
 mod session;
 
 pub use exit::{Exit, Failure, StatusContext, exit_code};

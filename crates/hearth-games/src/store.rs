@@ -154,7 +154,7 @@ impl Games {
 }
 
 /// A file in memory alone that holds `text`, to be read from its start.
-fn memory_file(text: &[u8]) -> io::Result<File> {
+pub(crate) fn memory_file(text: &[u8]) -> io::Result<File> {
     let mut file = File::from(memfd_create("hearth-request", MemfdFlags::CLOEXEC)?);
     file.write_all(text)?;
     file.rewind()?;

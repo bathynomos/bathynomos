@@ -252,6 +252,10 @@ pub(crate) struct UnitPlan<'a> {
     pub drives: bool,
     /// Whether its engine can ask for the console's network.
     pub network: bool,
+    /// The file that proves the ownership of a game of a store.
+    pub proof: Option<&'a str>,
+    /// What its engine is told apart from the command.
+    pub input: Option<OwnedFd>,
     pub paths: &'a RuntimePaths,
 }
 
@@ -261,7 +265,7 @@ pub(crate) const ENV_ENGINE: &str = "HEARTH_ENGINE";
 
 impl UnitPlan<'_> {
     /// Properties for `StartTransientUnit`, as `protocols/engine-manifest.md` lists them.
-    pub(crate) fn properties(&self) -> Vec<(&'static str, Variant<'static>)> {
+    pub(crate) fn properties(self) -> Vec<(&'static str, Variant<'static>)> {
         let wayland_socket = self.paths.wayland_socket(self.unit);
         let render_nodes = render_nodes(Path::new(DRI_DIR));
         let mut properties = vec![
@@ -302,6 +306,7 @@ impl UnitPlan<'_> {
                     std::iter::once(bind(self.files))
                         .chain(self.drives.then(drives))
                         .chain(self.network.then(resolver))
+                        .chain(self.proof.map(proof))
                         .collect::<Vec<_>>(),
                 ),
             ),
@@ -334,6 +339,13 @@ impl UnitPlan<'_> {
                 ),
             ),
         ];
+        if let Some(input) = self.input {
+            properties.push(("StandardInputFileDescriptor", Fd::from(input).into()));
+            // An output that is not declared follows the input.
+            for output in ["StandardOutput", "StandardError"] {
+                properties.push((output, Variant::from("journal")));
+            }
+        }
         properties.extend(confinement(
             address_families(self.system),
             false,
@@ -351,6 +363,16 @@ pub const DRIVES_DIR: &str = "/run/hearth/drives";
 
 fn drives() -> Bind {
     (MOUNTS_DIR.to_owned(), DRIVES_DIR.to_owned(), false, MS_REC)
+}
+
+/// Where the engine sees the proof of the ownership of a game.
+const PROOF_PLACE: &str = "/run/hearth/proof";
+
+/// Where the game does, on the drive of Windows that is the whole system.
+pub const PROOF: &str = r"Z:\run\hearth\proof";
+
+fn proof(path: &str) -> Bind {
+    (path.to_owned(), PROOF_PLACE.to_owned(), false, MS_REC)
 }
 
 /// What a program with a network finds where `/etc/resolv.conf` leads.
@@ -749,6 +771,8 @@ mod tests {
         save_dir: String,
         drives: bool,
         network: bool,
+        proof: Option<&'static str>,
+        is_told: bool,
     }
 
     impl Fixture {
@@ -765,6 +789,8 @@ mod tests {
                 save_dir: "/saves/a".into(),
                 drives: false,
                 network: false,
+                proof: None,
+                is_told: false,
             }
         }
 
@@ -783,6 +809,12 @@ mod tests {
                 save_dir: &self.save_dir,
                 drives: self.drives,
                 network: self.network,
+                proof: self.proof,
+                input: self
+                    .is_told
+                    .then(|| fs::File::open("/dev/null"))
+                    .transpose()?
+                    .map(OwnedFd::from),
                 paths: &self.paths,
             };
             Ok(plan.properties())
@@ -890,6 +922,31 @@ mod tests {
             );
             assert_eq!(find(&properties, "PrivateNetwork")?, &Variant::from(true));
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_game_of_a_store_is_told_its_start_and_sees_its_proof() -> TestResult {
+        let alone = Fixture::new().properties()?;
+        assert!(find(&alone, "StandardInputFileDescriptor").is_err());
+
+        let told = Fixture {
+            proof: Some("/stores/start/proof"),
+            is_told: true,
+            ..Fixture::new()
+        };
+        let properties = told.properties()?;
+        find(&properties, "StandardInputFileDescriptor")?;
+        for output in ["StandardOutput", "StandardError"] {
+            assert_eq!(find(&properties, output)?, &Variant::from("journal"));
+        }
+        let proof = Variant::from((
+            "/stores/start/proof".to_owned(),
+            "/run/hearth/proof".to_owned(),
+            false,
+            MS_REC,
+        ));
+        assert!(elements(&properties, "BindReadOnlyPaths")?.contains(&proof));
         Ok(())
     }
 

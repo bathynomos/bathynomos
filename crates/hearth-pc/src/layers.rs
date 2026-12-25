@@ -145,6 +145,11 @@ impl Layers {
         Path::new(MOUNT_POINT)
     }
 
+    /// Keeps the socket or the file `path` from the game.
+    pub fn cover(&mut self, path: &Path) -> anyhow::Result<()> {
+        self.0.bind(Path::new("/dev/null"), path)
+    }
+
     /// Takes the layers apart.
     pub fn unmount(mut self) -> anyhow::Result<()> {
         self.0.unmount()

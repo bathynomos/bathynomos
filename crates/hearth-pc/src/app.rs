@@ -15,7 +15,7 @@ use hearth_engine::unit::{cache_directory, extend_start, notify_stopping, runtim
 use hearth_engine::{ControllerHints, PictureSettings, SaveError};
 use hearth_program::child::spawn;
 use hearth_program::layers::{Directory, Saves, Scratch};
-use hearth_program::{Exit, Failure, Session, StatusContext as _, namespace};
+use hearth_program::{Exit, Failure, Session, StatusContext as _, namespace, network};
 use rustix::process::{WaitOptions, waitpid};
 
 use crate::compositor::{Compositor, Size};
@@ -25,6 +25,7 @@ use crate::environment::{Environment, Preparation};
 use crate::gpu::Usage;
 use crate::layers::{Content, Layers, PLAYER_LAYERS};
 use crate::proton::{Proton, Server, ServerWatch};
+use crate::start::Start;
 use crate::{Run, Vulkan};
 
 /// Time Proton may take to prepare the environment, beyond the unit's
@@ -51,6 +52,7 @@ struct Game {
     proton: Proton,
     environment: Environment,
     program: PathBuf,
+    start: Start,
     content_dir: PathBuf,
     installed: bool,
     cache: PathBuf,
@@ -78,20 +80,24 @@ struct App {
 }
 
 pub fn run(run: &Run) -> Result<Exit, Failure> {
-    // While the process has a single thread.
-    namespace::enter().status(Exit::FAILURE)?;
     let mut event_loop: EventLoop<'static, App> = EventLoop::try_new().status(Exit::FAILURE)?;
     // Blocks the signals before any other thread starts, so that every thread
-    // inherits the mask. As PID 1 of the unit, SIGTERM has no default action.
+    // inherits the mask, and before the wait for the network. As PID 1 of the
+    // unit, SIGTERM has no default action.
     let signals =
         Signals::new(&[Signal::SIGTERM, Signal::SIGINT, Signal::SIGCHLD]).status(Exit::FAILURE)?;
+    let start = Start::read().status(Exit::FAILURE)?;
+    // Kept until the engine ends.
+    let _network = start.network.then(network::join).flatten();
+    // While the process has a single thread.
+    namespace::enter().status(Exit::FAILURE)?;
 
     tracing::info!(content = %run.content.display(), "starting");
     let mut compositor = Compositor::connect().status(Exit::WaylandLost.status())?;
     let readable = compositor.readable().status(Exit::FAILURE)?;
     let reports = Reports::listen().status(Exit::FAILURE)?;
     let reported = reports.socket().status(Exit::FAILURE)?;
-    let game = Game::new(run)?;
+    let game = Game::new(run, start)?;
     let display = compositor
         .display()
         .map(|display| game.choose_display(run, display))
@@ -199,7 +205,7 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
 }
 
 impl Game {
-    fn new(run: &Run) -> Result<Game, Failure> {
+    fn new(run: &Run, start: Start) -> Result<Game, Failure> {
         let saves = Saves::open(&run.save_dir, PLAYER_LAYERS).status(Exit::SaveFailed.status())?;
         let cache = cache_directory()
             .context("CACHE_DIRECTORY is not set")
@@ -221,6 +227,7 @@ impl Game {
             proton,
             environment,
             program: run.content.clone(),
+            start,
             content_dir: run.content_dir.clone(),
             installed: run.installed,
             cache,
@@ -266,6 +273,12 @@ impl Game {
             &self.scratch,
             &self.cache,
         )
+        .and_then(|mut layers| {
+            if self.start.network {
+                layers.cover(&network::socket()?)?;
+            }
+            Ok(layers)
+        })
         .map_err(|error| Failure {
             status: match SaveError::of(&error) {
                 SaveError::NoSpace => Exit::SaveFailed.status(),
@@ -276,11 +289,17 @@ impl Game {
         let start = || {
             let watch = ServerWatch::new(layers.data())?;
             let program = content.seen(&self.program);
-            let directory = program.parent().context("the program has no directory")?;
+            let directory = match &self.start.working_directory {
+                Some(directory) => content.seen(&self.content_dir.join(directory)),
+                None => (program.parent())
+                    .context("the program has no directory")?
+                    .to_owned(),
+            };
             let child = spawn(
                 self.proton
                     .run(layers.data())
                     .arg(&program)
+                    .args(&self.start.arguments)
                     .current_dir(directory),
             )?;
             anyhow::Ok((Stage::Playing(watch), child))

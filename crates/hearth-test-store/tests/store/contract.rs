@@ -413,7 +413,7 @@ fn what_a_program_writes_leads_nowhere_else() -> TestResult {
         let store = bench.store()?;
         let installed = install(&store, &bench.directory("quest")?, &mut |_| {}, RUN)?;
         let token = installed.token.ok_or("no token")?;
-        let arguments = store.token(&token, &bench.directory("start")?, "en", RUN);
+        let arguments = store.token(&token, "en", RUN);
         assert_eq!(arguments.is_ok(), is_kept, "{script}");
     }
 
@@ -466,14 +466,13 @@ fn a_start_with_the_network_has_a_token_and_a_proof() -> TestResult {
     bench.publish(&[("bin/quest.exe", b"one")]);
     let installed = install(&store, &bench.directory("quest")?, &mut |_| {}, RUN)?;
     let token = installed.token.ok_or("no token")?;
-    let start = bench.directory("start")?;
-    let arguments = store.token(&token, &start, "en", RUN)?;
+    let (arguments, proof) = store.token(&token, "en", RUN)?;
     let filled: Vec<_> = arguments
         .iter()
         .map(|argument| argument.fill("Ana", "en", r"Z:\proof"))
         .collect();
     assert_eq!(filled, ["-token=access-1", r"-proof=Z:\proof"]);
-    assert_eq!(fs::read_to_string(start.join("proof"))?, "7");
+    assert_eq!(fs::read_to_string(proof.ok_or("no proof")?)?, "7");
     Ok(())
 }
 

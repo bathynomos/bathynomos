@@ -18,7 +18,7 @@ use hearth_engine::control::{Command, Request};
 use hearth_engine::unit::{cache_directory, notify_stopping, runtime_directory};
 use hearth_program::child::signal_all;
 use hearth_program::layers::{Mounts, Saves};
-use hearth_program::{Exit, Failure, Session, StatusContext as _, namespace};
+use hearth_program::{Exit, Failure, Session, StatusContext as _, namespace, network};
 use hearth_recipe::{Kind, Recipe};
 use rustix::io::Errno;
 use rustix::process::{self, WaitOptions, waitpid};
@@ -26,7 +26,7 @@ use rustix::process::{self, WaitOptions, waitpid};
 use crate::compositor::Compositor;
 use crate::layers::{Installed, PLAYER_LAYERS, SETUP};
 use crate::link::{self, Link, Said};
-use crate::{Run, network, program};
+use crate::{Run, program};
 
 /// Time an app has to be ready for a pause, within the 2 s that the shell gives
 /// `Pause()`.
@@ -59,11 +59,7 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
 
     let recipe = program::read_recipe(&run.recipe).status(Exit::CONTENT)?;
     // Kept until the engine ends.
-    let _network = recipe.network.then(network::join).and_then(|joined| {
-        joined
-            .inspect_err(|error| tracing::error!("no network: {error:#}"))
-            .ok()
-    });
+    let _network = recipe.network.then(network::join).flatten();
     // While the process has a single thread.
     namespace::enter().status(Exit::FAILURE)?;
     tracing::info!(id = recipe.id, revision = recipe.revision, "starting");
