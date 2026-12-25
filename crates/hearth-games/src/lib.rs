@@ -11,6 +11,7 @@ mod buttons;
 mod control;
 mod games;
 mod id;
+mod inquiry;
 mod installation;
 mod manifest;
 mod names;
@@ -30,9 +31,10 @@ pub use games::{
     Result,
 };
 pub use id::{GameId, InvalidGameId};
+pub use inquiry::Inquiry;
 pub use installation::{Installation, Packed, Preparation, Unpacking};
 pub use manifest::{
-    ENGINES_DIR, Engine, Engines, InstallerKind, ManifestError, Picture, PictureSettings,
+    ENGINES_DIR, Engine, Engines, InstallerKind, ManifestError, NoValue, Picture, PictureSettings,
     ProgramSettings, RefusedManifest, SaveMedium, Surround, SystemId, SystemSaves, UnknownSystem,
 };
 pub use names::{TITLE_LIMIT, is_bidi_format, is_storable};
