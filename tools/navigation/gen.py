@@ -323,11 +323,21 @@ GAME_ENDS = [
     event("game-failed", ROOT, clears_stack=True,
           effect="the game cannot go on, though its unit may still run: a pause or resume failed, its picture is gone, "
                  "the supervisor lost it, or home came to the front unasked. The shell makes sure that the unit ends; "
-                 "notice")]
+                 "notice"),
+    event("start-refused", "Start refused", clears_stack=True,
+          effect="the return to a game of a computer, which does not show it: it is no longer suspended"),
+    event("other-game-there", "Launching", clears_stack=True,
+          effect="the return to a game of a computer, where another one is open now: its launch asks about it")]
+COMPUTER_ASKS = [
+    event("computer-waking", "Waking a computer"),
+    event("other-game-there", "Confirm (close there)"),
+    event("start-refused", "Start refused"),
+]
 LAUNCH_SLEEP = event("prepare-for-sleep", ASLEEP, closes_layers=True,
                      effect="the launch is cancelled and Asleep replaces it: waking shows the screen that launched "
                             "the game, tile focused")
 
+STARTS_THERE = "content.md#starting-a-game-of-a-computer"
 OPENER_GONE = event("opener-gone", "pop", effect="the page closes with the layers it opened; stable focus under it")
 
 DRIVE_GONE = event("opener-gone", "pop", effect="the drive of the game was removed: the dialog closes without acting")
@@ -405,11 +415,23 @@ HOME = [
            back_reason="A stray press must not cancel a quick launch, which takes under a second.",
            actions=[GAME_MAPPED,
                     event("one-second", "Launching (spinner)"),
-                    LAUNCH_FAILED, LAUNCH_STOP_FAILED, LAUNCH_SLEEP]),
+                    *COMPUTER_ASKS, LAUNCH_FAILED, LAUNCH_STOP_FAILED, LAUNCH_SLEEP]),
     screen("Launching (spinner)", None, "experience.md#start-a-game", "fixed:game", "fresh",
            back_hint="Cancel", home="launch",
-           actions=[GAME_MAPPED, LAUNCH_FAILED,
+           actions=[GAME_MAPPED, *COMPUTER_ASKS, LAUNCH_FAILED,
                     LAUNCH_STOP_FAILED, LAUNCH_SLEEP]),
+    dialog("Waking a computer", STARTS_THERE,
+           event("computer-answered", "Launching (spinner)"),
+           event("other-game-there", "Confirm (close there)"), event("start-refused", "Start refused")),
+    dialog("Confirm (close there)", STARTS_THERE,
+           accept("button:Close and play", "Close and play", "Launching", closes_layers=True,
+                  effect="close the game open on the computer, then start; the spinner shows on the tile under the "
+                         "layers")),
+    layer("Start refused", "T6", STARTS_THERE, back_hint="Cancel",
+          actions=[accept("button:Try again", "Try again", "Launching", when="not computer-unpaired",
+                          closes_layers=True),
+                   accept("button:Pair again", "Pair again", "Computer: Pair", when="computer-unpaired",
+                          closes_layers=True), CANCEL]),
     screen(PLAYING, "none", "experience.md#states-and-transitions", "none", "fresh", back="none",
            back_reason="The game receives B.",
            actions=GAME_ENDS),
@@ -647,9 +669,12 @@ SETTINGS = [
           actions=[press("A", "Type", effect="press the focused key"),
                    event("text-entered", "Joining network", when="text-for-network",
                          effect="the key that ends the entry: the join goes on with the text"),
-                   event("text-entered", "pop", when="not text-for-network",
+                   event("text-entered", "pop", when="not text-for-network, not text-for-computer",
                          effect="the key that ends the entry: the profile takes the text as its name, unless it is the "
                                 "name that shows"),
+                   event("text-entered", "Computer: Pair", when="text-for-computer, computer-address"),
+                   event("text-entered", when="text-for-computer, not computer-address",
+                         effect="the entry opens again on the text typed, with a title that shows an address"),
                    OPENER_GONE],
           phase=[SHELL, FIRST_BOOT]),
     page("Button layout", "content.md#button-layout", fresh="none"),
@@ -739,6 +764,53 @@ SETTINGS = [
            accept("button:Erase", "Erase", when="write-in-progress", effect=WAIT_NOTICE), pending=True),
 ]
 
+READ_GAMES = "Computer: Reading"
+PAIR_AGAIN = accept("button:Pair again", "Pair again", "Computer: Pair", when="computer-unpaired")
+
+
+def computer_state(name, spec, *actions, fresh="none", **kw):
+    return Node("Computer: " + name, "step", "T4", "content.md#" + spec, fresh, "opener", back="flow-opener",
+                flow="Computer", actions=list(actions), **kw)
+
+
+COMPUTERS = [
+    page("Add a computer", "content.md#add-a-computer",
+         accept("row:computer", "Choose", "Computer page", when="computer-known"),
+         accept("row:computer", "Choose", "Computer: Pair", when="not computer-known"),
+         accept("row:How to prepare the computer", "Choose", "Computer help"),
+         accept("row:Type its address", "Choose", "Text entry", effect="ask for the address of the computer"),
+         template="T4"),
+    page("Computer help", "content.md#add-a-computer", template="T4", fresh="none"),
+    page("Computer page", "content.md#the-page-of-a-computer",
+         accept("row:Choose games", "Choose", READ_GAMES),
+         accept("row:Forget this computer", "Choose", "Forget computer", when="not computer-game-open"),
+         accept("row:Forget this computer", "Choose", when="computer-game-open",
+                effect="greyed: notice Close <title> first"),
+         template="T4"),
+    dialog("Forget computer", "content.md#the-page-of-a-computer",
+           accept("button:Forget", "Forget", "pop-to:Add|Add a computer",
+                  effect="forget the computer and its games; the page of the computer closes; stable focus")),
+    computer_state("Pair", "pair-with-a-computer",
+                   event("computer-paired", READ_GAMES),
+                   event("pairing-failed", "Computer: Not paired"),
+                   event("digits-refused", effect="new digits take the place of the ones typed wrong, or not in time")),
+    computer_state("Not paired", "pair-with-a-computer",
+                   accept("button:Try again", "Try again", "Computer: Pair"), fresh="primary-action"),
+    computer_state("Reading", "choose-its-games", event("games-offered", "Computer: Choose"),
+                   event("games-not-read", "Computer: No games")),
+    computer_state("No games", "choose-its-games",
+                   accept("button:Try again", "Try again", READ_GAMES, when="not computer-unpaired"),
+                   PAIR_AGAIN, fresh="primary-action"),
+    computer_state("Choose", "choose-its-games",
+                   accept("button:Add <k> games", "Add <k> games", "Computer: Adding", when="not nothing-selected"),
+                   accept("button:Add <k> games", "Add <k> games", when="nothing-selected",
+                          effect="greyed: notice Include a game to add it"),
+                   *toggle("Include", "Exclude", effect="include or exclude the game"), fresh="primary-action"),
+    computer_state("Adding", "choose-its-games",
+                   event("games-added", ROOT, clears_stack=True, effect="focus on the first slot; notice"),
+                   event("games-not-added", "Computer: Choose", effect="notice")),
+]
+
 HELP = accept("button:How to prepare the drive", "Open", "Import help")
 DRIVE_REMOVED = event("drive-removed", "flow-opener", when="read-drive",
                       effect="the drive it reads is gone; notice USB drive removed")
@@ -765,7 +837,9 @@ def import_state(name, *actions, step=None, fresh="primary-action", **kw):
 IMPORT = [
     screen("Add", "T4", "content.md#add", "usb-drive-if-new-games", "opener",
            actions=[accept("row:Transfers", "Choose", "Transfers", when="transfers-listed"),
-                    *import_entry("row:USB drive", "Choose")]),
+                    *import_entry("row:USB drive", "Choose"),
+                    accept("row:computer", "Choose", "Computer page"),
+                    accept("row:Add a computer", "Choose", "Add a computer")]),
     screen("Transfers", "T4", "content.md#transfers", ret="stable-id",
            actions=[accept("row:transfer", "Choose", "Import: Copy", when="copy-running"),
                     accept("row:download", "Choose", "Transfer options", when="downloads-listed"),
@@ -1023,7 +1097,7 @@ SYSTEM_LAYERS = [
             "the output is disabled or disconnected, or becomes the primary: the companion is withdrawn"),
 ]
 
-NODES = [*BOOT, *HOME, *PROFILES, *SETTINGS, *IMPORT, *FIRST_BOOT_FLOW, *INSTALLER_FLOW, *UPDATE_FLOW, *SYSTEM_LAYERS]
+NODES = [*BOOT, *HOME, *PROFILES, *SETTINGS, *IMPORT, *COMPUTERS, *FIRST_BOOT_FLOW, *INSTALLER_FLOW, *UPDATE_FLOW, *SYSTEM_LAYERS]
 
 HEADER = [
     "# Navigation graph of Hearth: every screen, step and layer. Model: navigation.md.",

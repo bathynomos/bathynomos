@@ -18,7 +18,7 @@ The button "Import" of Home's system row becomes "Add" and opens one page, a lis
 | Hearth apps | Once the image holds a list of them | The apps of [0052](0052-hearths-own-apps.md) | Developer mode and polish |
 | Each paired console or server, by its name, or "Another console" while none is | Always | Its games that are not here. "Another console" opens the pairing, in Settings | Local sync; Home service |
 | Each store the player turned on, or "Stores" while none is | Always | Its games. "Stores" opens the page that turns one on | Stores |
-| Each paired computer, paired in Settings | Once one is | Its games, which take a tile ([#309](https://github.com/hearth-console/hearth/issues/309)) | Games of a computer |
+| Each paired computer, paired from this page | Once one is | Its games, which take a tile ([#309](https://github.com/hearth-console/hearth/issues/309)) | Games of a computer |
 | Catalogues | Always | The catalogues the player added, which 0041 calls sources, each by its name, and "Add a catalogue" ([0053](0053-catalogues-for-every-player.md)) | Developer mode and polish |
 
 - **A milestone that brings an origin adds a row**, and the page behind it. It adds no button on Home, no list of transfers and no notice of its own.

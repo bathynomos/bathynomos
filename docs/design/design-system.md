@@ -171,7 +171,7 @@ Sizes are `Metrics` names; colours are `Tokens` names.
 
 | Component | Specification |
 |---|---|
-| **GameTile** | Square; art cropped to fill; radius `radiusLarge`; focused, it grows in its slot ([Motion](#motion)) and nothing around it moves. Home: 12 slots in the recent row, games first, then empty slots, and past 12 games the Library tile ([Home](experience.md#home)); `homeTile`, `homeTileGap` apart, bottom-aligned `homeRowGap` above the system row. Library: at least `libraryTile` wide ([Sizes](#sizes)), `libraryGap` apart, the grid left-aligned at `marginX`; the title of the focused one is on the line of the hints ([Library](experience.md#library)). Badge ("Paused") top left: `accent` rectangle with `textOnAccent` text, radius `radiusSmall`, caption type. The Library tile is `bgRaised`, with the `squares-four` icon at its top left and the count of games and apps in heading type at its bottom left, on two lines at most. A game without art gets a plain tile, in `stroke`, with its title at the bottom left, in heading type on Home and in label type in the library, whose tiles are smaller, `space4` from its edges; nothing else is drawn. |
+| **GameTile** | Square; art cropped to fill; radius `radiusLarge`; focused, it grows in its slot ([Motion](#motion)) and nothing around it moves. Home: 12 slots in the recent row, games first, then empty slots, and past 12 games the Library tile ([Home](experience.md#home)); `homeTile`, `homeTileGap` apart, bottom-aligned `homeRowGap` above the system row. Library: at least `libraryTile` wide ([Sizes](#sizes)), `libraryGap` apart, the grid left-aligned at `marginX`; the title of the focused one is on the line of the hints ([Library](experience.md#library)). Badge ("Paused"; "Open on <computer>" for a [game of a computer](content.md#such-a-game-on-the-console), elided at the tile's width) top left: `accent` rectangle with `textOnAccent` text, radius `radiusSmall`, caption type. The Library tile is `bgRaised`, with the `squares-four` icon at its top left and the count of games and apps in heading type at its bottom left, on two lines at most. A game without art gets a plain tile, in `stroke`, with its title at the bottom left, in heading type on Home and in label type in the library, whose tiles are smaller, `space4` from its edges; nothing else is drawn. |
 | **EmptySlot** | A slot of the home recent row with no game: `homeTile` square, radius `radiusLarge`, flat `bgRaised`, nothing drawn in it. Focusable, with the [FocusRing](#components) of a tile; nothing acts on it ([Home](experience.md#home)). |
 | **FocusRing** | Around tiles, empty slots, system buttons and avatars: `focusGap` in the colour of the surface (`bgBase`; `bgElevated` in a dialog), then `focusRingWidth` in `focusRing`. It grows with what it surrounds. No glow and no breathing: once settled, focus is a still ring. |
 | **SystemButton** | Circle `systemButton`, `systemButtonGap` apart, bottom at `systemRowBottom`, `bgElevated`, icon at `systemButtonIcon` in `textPrimary`. Focused: `focusFill` with a `textOnFocus` icon, focus ring, label beneath. Greyed ([Unavailable elements](navigation.md#within-a-screen)): its icon in `textDisabled`, and the fill stays `bgElevated` when focused. |
@@ -253,7 +253,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Volume, muted; Settings > Sound | `speaker-high`, `speaker-x` |
 | Brightness | `sun` |
 | Bluetooth | `bluetooth` |
-| Headphones; USB drive, in a row or as the subject of a failure | `headphones`; `usb` |
+| Headphones; USB drive, computer, in a row or as the subject of a failure | `headphones`; `usb`, `desktop-tower` |
 | Display; Settings > Display | `monitor` |
 | Storage, the subject of a failed write included; Settings > Storage | `hard-drive` |
 | Information, warning, failure, success | `info`, `warning`, `warning-circle`, `check` |
@@ -274,7 +274,7 @@ For each element, ask whether a picture would help the player find it among seve
 
 - A game that is the subject of a row, a card, a dialog or a panel shows its art or, without art, its plain tile. A notice keeps its status icon or player dot instead.
 - A player profile shows its avatar beside its name, in a dialog's title and subtitle included. The profile that a notice is about is not named, and the notice keeps its status icon.
-- In a row, a connected controller shows its [player dot](#sizes), and any other device (headphones, display, USB drive) the icon of its type. So does every row of a list of paired devices, connected or not, so that its icons align.
+- In a row, a connected controller shows its [player dot](#sizes), and any other device (headphones, display, USB drive, computer) the icon of its type. So does every row of a list of paired devices, connected or not, so that its icons align.
 - In a row, a Wi-Fi network shows the icon of its signal.
 
 **An entry of a first-level list has an icon**: the system row, the settings section list, quick access, game options, the power menu and the manage rows of game details. A new list of that kind follows them.

@@ -853,6 +853,18 @@ button = "event:one-second"
 target = "Launching (spinner)"
 hint = ""
 [[node.action]]
+button = "event:computer-waking"
+target = "Waking a computer"
+hint = ""
+[[node.action]]
+button = "event:other-game-there"
+target = "Confirm (close there)"
+hint = ""
+[[node.action]]
+button = "event:start-refused"
+target = "Start refused"
+hint = ""
+[[node.action]]
 button = "event:game-failed"
 target = "pop"
 effect = "return to the screen that launched the game, tile focused; notice"
@@ -886,6 +898,18 @@ effect = "after HOME during the launch, Home shows instead, the game suspended b
 hint = ""
 clears_stack = true
 [[node.action]]
+button = "event:computer-waking"
+target = "Waking a computer"
+hint = ""
+[[node.action]]
+button = "event:other-game-there"
+target = "Confirm (close there)"
+hint = ""
+[[node.action]]
+button = "event:start-refused"
+target = "Start refused"
+hint = ""
+[[node.action]]
 button = "event:game-failed"
 target = "pop"
 effect = "return to the screen that launched the game, tile focused; notice"
@@ -901,6 +925,90 @@ target = "Asleep"
 effect = "the launch is cancelled and Asleep replaces it: waking shows the screen that launched the game, tile focused"
 hint = ""
 closes_layers = true
+
+[[node]]
+id = "Waking a computer"
+kind = "layer"
+template = "T6"
+spec = "content.md#starting-a-game-of-a-computer"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "event:computer-answered"
+target = "Launching (spinner)"
+hint = ""
+[[node.action]]
+button = "event:other-game-there"
+target = "Confirm (close there)"
+hint = ""
+[[node.action]]
+button = "event:start-refused"
+target = "Start refused"
+hint = ""
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
+
+[[node]]
+id = "Confirm (close there)"
+kind = "layer"
+template = "T6"
+spec = "content.md#starting-a-game-of-a-computer"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Close and play"
+target = "Launching"
+effect = "close the game open on the computer, then start; the spinner shows on the tile under the layers"
+hint = "Close and play"
+closes_layers = true
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
+
+[[node]]
+id = "Start refused"
+kind = "layer"
+template = "T6"
+spec = "content.md#starting-a-game-of-a-computer"
+entry.fresh = "first"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Try again"
+when = "not computer-unpaired"
+target = "Launching"
+hint = "Try again"
+closes_layers = true
+[[node.action]]
+button = "A"
+on = "button:Pair again"
+when = "computer-unpaired"
+target = "Computer: Pair"
+hint = "Pair again"
+closes_layers = true
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
 
 [[node]]
 id = "Playing"
@@ -923,6 +1031,18 @@ clears_stack = true
 button = "event:game-failed"
 target = "Home Recent"
 effect = "the game cannot go on, though its unit may still run: a pause or resume failed, its picture is gone, the supervisor lost it, or home came to the front unasked. The shell makes sure that the unit ends; notice"
+hint = ""
+clears_stack = true
+[[node.action]]
+button = "event:start-refused"
+target = "Start refused"
+effect = "the return to a game of a computer, which does not show it: it is no longer suspended"
+hint = ""
+clears_stack = true
+[[node.action]]
+button = "event:other-game-there"
+target = "Launching"
+effect = "the return to a game of a computer, where another one is open now: its launch asks about it"
 hint = ""
 clears_stack = true
 
@@ -960,6 +1080,18 @@ clears_stack = true
 button = "event:game-failed"
 target = "Home Recent"
 effect = "the game cannot go on, though its unit may still run: a pause or resume failed, its picture is gone, the supervisor lost it, or home came to the front unasked. The shell makes sure that the unit ends; notice"
+hint = ""
+clears_stack = true
+[[node.action]]
+button = "event:start-refused"
+target = "Start refused"
+effect = "the return to a game of a computer, which does not show it: it is no longer suspended"
+hint = ""
+clears_stack = true
+[[node.action]]
+button = "event:other-game-there"
+target = "Launching"
+effect = "the return to a game of a computer, where another one is open now: its launch asks about it"
 hint = ""
 clears_stack = true
 
@@ -1905,9 +2037,19 @@ effect = "the key that ends the entry: the join goes on with the text"
 hint = ""
 [[node.action]]
 button = "event:text-entered"
-when = "not text-for-network"
+when = "not text-for-network, not text-for-computer"
 target = "pop"
 effect = "the key that ends the entry: the profile takes the text as its name, unless it is the name that shows"
+hint = ""
+[[node.action]]
+button = "event:text-entered"
+when = "text-for-computer, computer-address"
+target = "Computer: Pair"
+hint = ""
+[[node.action]]
+button = "event:text-entered"
+when = "text-for-computer, not computer-address"
+effect = "the entry opens again on the text typed, with a title that shows an address"
 hint = ""
 [[node.action]]
 button = "event:opener-gone"
@@ -2604,6 +2746,16 @@ on = "row:USB drive"
 when = "not copy-running, drive-mounted, several-drives"
 target = "Import: Several drives"
 hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:computer"
+target = "Computer page"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Add a computer"
+target = "Add a computer"
+hint = "Choose"
 
 [[node]]
 id = "Transfers"
@@ -3201,6 +3353,246 @@ entry.return = "opener"
 back = "pop"
 home = "clear"
 menu = "open"
+
+[[node]]
+id = "Add a computer"
+kind = "screen"
+template = "T4"
+spec = "content.md#add-a-computer"
+entry.fresh = "first"
+entry.return = "opener"
+back = "pop"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "row:computer"
+when = "computer-known"
+target = "Computer page"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:computer"
+when = "not computer-known"
+target = "Computer: Pair"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:How to prepare the computer"
+target = "Computer help"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Type its address"
+target = "Text entry"
+effect = "ask for the address of the computer"
+hint = "Choose"
+
+[[node]]
+id = "Computer help"
+kind = "screen"
+template = "T4"
+spec = "content.md#add-a-computer"
+entry.fresh = "none"
+entry.return = "opener"
+back = "pop"
+home = "clear"
+menu = "open"
+
+[[node]]
+id = "Computer page"
+kind = "screen"
+template = "T4"
+spec = "content.md#the-page-of-a-computer"
+entry.fresh = "first"
+entry.return = "opener"
+back = "pop"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "row:Choose games"
+target = "Computer: Reading"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Forget this computer"
+when = "not computer-game-open"
+target = "Forget computer"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Forget this computer"
+when = "computer-game-open"
+effect = "greyed: notice Close <title> first"
+hint = "Choose"
+
+[[node]]
+id = "Forget computer"
+kind = "layer"
+template = "T6"
+spec = "content.md#the-page-of-a-computer"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Forget"
+target = "pop-to:Add|Add a computer"
+effect = "forget the computer and its games; the page of the computer closes; stable focus"
+hint = "Forget"
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
+
+[[node]]
+id = "Computer: Pair"
+kind = "step"
+template = "T4"
+flow = "Computer"
+spec = "content.md#pair-with-a-computer"
+entry.fresh = "none"
+entry.return = "opener"
+back = "flow-opener"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "event:computer-paired"
+target = "Computer: Reading"
+hint = ""
+[[node.action]]
+button = "event:pairing-failed"
+target = "Computer: Not paired"
+hint = ""
+[[node.action]]
+button = "event:digits-refused"
+effect = "new digits take the place of the ones typed wrong, or not in time"
+hint = ""
+
+[[node]]
+id = "Computer: Not paired"
+kind = "step"
+template = "T4"
+flow = "Computer"
+spec = "content.md#pair-with-a-computer"
+entry.fresh = "primary-action"
+entry.return = "opener"
+back = "flow-opener"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Try again"
+target = "Computer: Pair"
+hint = "Try again"
+
+[[node]]
+id = "Computer: Reading"
+kind = "step"
+template = "T4"
+flow = "Computer"
+spec = "content.md#choose-its-games"
+entry.fresh = "none"
+entry.return = "opener"
+back = "flow-opener"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "event:games-offered"
+target = "Computer: Choose"
+hint = ""
+[[node.action]]
+button = "event:games-not-read"
+target = "Computer: No games"
+hint = ""
+
+[[node]]
+id = "Computer: No games"
+kind = "step"
+template = "T4"
+flow = "Computer"
+spec = "content.md#choose-its-games"
+entry.fresh = "primary-action"
+entry.return = "opener"
+back = "flow-opener"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Try again"
+when = "not computer-unpaired"
+target = "Computer: Reading"
+hint = "Try again"
+[[node.action]]
+button = "A"
+on = "button:Pair again"
+when = "computer-unpaired"
+target = "Computer: Pair"
+hint = "Pair again"
+
+[[node]]
+id = "Computer: Choose"
+kind = "step"
+template = "T4"
+flow = "Computer"
+spec = "content.md#choose-its-games"
+entry.fresh = "primary-action"
+entry.return = "opener"
+back = "flow-opener"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Add <k> games"
+when = "not nothing-selected"
+target = "Computer: Adding"
+hint = "Add <k> games"
+[[node.action]]
+button = "A"
+on = "button:Add <k> games"
+when = "nothing-selected"
+effect = "greyed: notice Include a game to add it"
+hint = "Add <k> games"
+[[node.action]]
+button = "A"
+on = "row:toggle"
+when = "not toggled-on"
+effect = "include or exclude the game"
+hint = "Include"
+[[node.action]]
+button = "A"
+on = "row:toggle"
+when = "toggled-on"
+effect = "include or exclude the game"
+hint = "Exclude"
+
+[[node]]
+id = "Computer: Adding"
+kind = "step"
+template = "T4"
+flow = "Computer"
+spec = "content.md#choose-its-games"
+entry.fresh = "none"
+entry.return = "opener"
+back = "flow-opener"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "event:games-added"
+target = "Home Recent"
+effect = "focus on the first slot; notice"
+hint = ""
+clears_stack = true
+[[node.action]]
+button = "event:games-not-added"
+target = "Computer: Choose"
+effect = "notice"
+hint = ""
 
 [[node]]
 id = "First boot: Language"

@@ -46,6 +46,9 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Who's playing? | T6 Dialog | [experience.md](experience.md#whos-playing) | Profiles, keyboard and touch |
 | Add: the origins of games; the transfers | T4 Stage | [content.md](content.md#add) | Developer mode and polish |
 | Import from USB: detect, choose, copy, done, rejected files | T4 Stage, notice | [content.md](content.md#import) | Library and import |
+| Add a computer: found, prepare it, its address, digits, failure | T4 Stage, Text entry | [content.md](content.md#add-a-computer) | Games of a computer |
+| Page of a computer: its games to add, forget | T4 Stage, T6 Dialog, notice | [content.md](content.md#the-page-of-a-computer) | Games of a computer |
+| Start and end of a game of a computer | T6 Dialog, notice, tile | [content.md](content.md#starting-a-game-of-a-computer) | Games of a computer |
 | Remove a game | T6 Dialog | [content.md](content.md#remove-a-game) | Library and import |
 | Settings: every section and page | T3 List | [content.md](content.md#settings) | From One game to Developer mode and polish |
 | Controller page, controller test, forget a device and button layout | T3 List, T6 Dialog | [content.md](content.md#controller-pages) | One game |

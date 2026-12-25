@@ -150,7 +150,7 @@ A notice that appears while dimmed or off does not wake the screen; a gamepad fo
 |---|---|
 | Title | "Power" |
 | Rows | "Sleep" (`moon`, focused), "Restart" (`arrow-clockwise`), "Power off" (`power`). Without sleep: "Restart" (focused), "Power off" |
-| Warning, a game open (paused or suspended) | A line in label type, `textSecondary`, under the list: "Restarting or powering off closes <title>. Progress since the game's last save will be lost." (its last sentence changes while a save has failed, [feedback.md](feedback.md#storage)). For a game of a computer (to build, [ADR 0066](../adr/0066-games-of-a-computer.md)): "<title> stays open on <computer>." |
+| Warning, a game open (paused or suspended) | A line in label type, `textSecondary`, under the list: "Restarting or powering off closes <title>. Progress since the game's last save will be lost." (its last sentence changes while a save has failed, [feedback.md](feedback.md#storage)). For a [game of a computer](content.md#such-a-game-on-the-console): "<title> stays open on <computer>." |
 
 **An app used by touch.** To build ([ADR 0058](../adr/0058-home-by-touch.md)): opened by the power key over an app whose recipe has `touch = true`, the menu has a last row, "Home" (`house`), which does what HOME does. It is the way out by finger of an app whose own button does not answer.
 
@@ -205,7 +205,7 @@ System update from a USB drive, the reference path, which never needs a network 
 | Found, battery low (under 30 % and not charging) | "System update" | as Found | "Update" greyed in `textDisabled`, still focusable, with the line "Connect the charger to update." in `textSecondary` beneath it; A on it shows the notice "Connect the charger to update"; it stays focused ([Unavailable elements](navigation.md#within-a-screen)) | B Later, A Update |
 | Applying | "Updating" | "Keep the USB drive connected until the update is ready." | Progress bar with the percentage beneath, in tabular figures | B Back |
 | Applying, online | "Updating" | "Keep the console connected to the network until the update is ready." | as Applying | B Back |
-| Ready | "Update ready" | "Restart to finish. The console restarts with version <new>." With a game open, a second paragraph: "Restarting closes <title>. Progress since the game's last save will be lost." | Buttons "Restart" (focused) and "Later" | B Later, A Restart |
+| Ready | "Update ready" | "Restart to finish. The console restarts with version <new>." With a game open, a second paragraph: "Restarting closes <title>. Progress since the game's last save will be lost.", or "<title> stays open on <computer>." for a [game of a computer](content.md#such-a-game-on-the-console) | Buttons "Restart" (focused) and "Later" | B Later, A Restart |
 | Stopped, drive removed | `usb`, "Update stopped" | "The USB drive was removed. This console is unchanged." | Button "OK" (focused) | B OK |
 | Stopped, online, whatever the reason: systemd-sysupdate does not tell a lost connection from the rest | `network`, "Update stopped" | "The update couldn't be downloaded. This console is unchanged." | Button "OK" (focused) | B OK |
 | Stopped, damaged update | `usb`, "Update stopped" | "The update on this USB drive is damaged. This console is unchanged." | Button "OK" (focused) | B OK |
