@@ -268,7 +268,7 @@ Item {
                 }
             }
 
-            readonly property real natural: Math.min(metrics.noticeMaxWidth, list.rightEdge - metrics.marginX, sentence.implicitWidth + icon.width + row.spacing + 2 * metrics.space4)
+            readonly property real natural: Math.min(metrics.noticeMaxWidth, list.rightEdge - metrics.marginX, notice.implicitWidth)
 
             width: list.width
             height: notice.height
@@ -279,7 +279,7 @@ Item {
                 root.clearIfEmpty();
             }
 
-            Rectangle {
+            Notice {
                 id: notice
 
                 // The list places the slot; the notice drops inside it.
@@ -299,52 +299,11 @@ Item {
                 }
 
                 width: parent.width
-                height: Math.max(metrics.noticeHeight, sentence.height + 2 * metrics.space3)
-                radius: metrics.radiusMedium
-                color: Tokens.bgElevated
-
-                Row {
-                    id: row
-
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: metrics.space4
-                    spacing: metrics.space3
-
-                    Item {
-                        id: icon
-
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: metrics.iconSize
-                        height: width
-
-                        ToneIcon {
-                            visible: !player.visible
-                            size: metrics.iconSize
-                            name: slot.iconName
-                            tone: slot.tone
-                        }
-
-                        PlayerDot {
-                            id: player
-
-                            visible: slot.kind === Shell.ControllerConnected
-                            anchors.centerIn: parent
-                            metrics: metrics
-                            player: slot.count
-                        }
-                    }
-
-                    UiText {
-                        id: sentence
-
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: notice.width - icon.width - row.spacing - 2 * metrics.space4
-                        metrics: metrics
-                        textStyle: UiText.Label
-                        wrapMode: Text.Wrap
-                        text: Strings.notice(slot.kind, slot.name, slot.app, slot.count, slot.others)
-                    }
-                }
+                metrics: metrics
+                icon: slot.iconName
+                tone: slot.tone
+                player: slot.kind === Shell.ControllerConnected ? slot.count : 0
+                text: Strings.notice(slot.kind, slot.name, slot.app, slot.count, slot.others)
             }
         }
     }

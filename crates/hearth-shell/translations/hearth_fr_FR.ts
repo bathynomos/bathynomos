@@ -31,6 +31,45 @@
     </message>
 </context>
 <context>
+    <name>AchievementsAccount</name>
+    <message>
+        <source>Sign out</source>
+        <extracomment>Leaves the account of the service that has the achievements.</extracomment>
+        <translation>Se déconnecter</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <extracomment>Opens the entry of the name and the password of the service that has the achievements.</extracomment>
+        <translation>Se connecter</translation>
+    </message>
+    <message>
+        <source>The achievements of your games come from %1, which learns this console&apos;s internet address, its version, and which games are in its library.</source>
+        <extracomment>%1 is the name of the service that has the achievements.</extracomment>
+        <translation>Les succès de vos jeux viennent de %1, qui apprend l’adresse internet de cette console, sa version et les jeux de sa bibliothèque.</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>Se reconnecter</translation>
+    </message>
+    <message>
+        <source>%1 asks you to sign in again. What you unlock until then is kept, and sent afterwards.</source>
+        <extracomment>%1 is the name of the service that has the achievements.</extracomment>
+        <translation>%1 vous demande de vous reconnecter. Ce que vous débloquez d’ici là est gardé, puis envoyé.</translation>
+    </message>
+</context>
+<context>
+    <name>AchievementsPage</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Unlocked: %1</source>
+        <extracomment>%1 is the day the player unlocked an achievement, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <translation>Débloqué&#xa0;: %1</translation>
+    </message>
+</context>
+<context>
     <name>AddView</name>
     <message>
         <source>Back</source>
@@ -2391,9 +2430,24 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Tourne plus lentement que prévu sur cette console</translation>
     </message>
     <message>
+        <source>Achievements</source>
+        <extracomment>What a game rewards the player for, such as &quot;Finish the first level&quot;.</extracomment>
+        <translation>Succès</translation>
+    </message>
+    <message>
         <source>Library</source>
         <extracomment>The page of all the games and apps.</extracomment>
         <translation>Bibliothèque</translation>
+    </message>
+    <message>
+        <source>%L1 of %L2</source>
+        <extracomment>%L1 out of %L2, such as &quot;12 of 40&quot; achievements.</extracomment>
+        <translation>%L1 sur %L2</translation>
+    </message>
+    <message>
+        <source>Achievement unlocked · %1</source>
+        <extracomment>%1 is the title of an achievement.</extracomment>
+        <translation>Succès débloqué · %1</translation>
     </message>
     <message numerus="yes">
         <source>%Ln games shown</source>

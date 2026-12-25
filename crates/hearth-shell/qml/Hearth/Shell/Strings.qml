@@ -27,11 +27,24 @@ QtObject {
     //: A game that needs more than the console has.
     readonly property string beyond: qsTr("Can't run on this console")
     readonly property string slow: qsTr("Runs slower than it should on this console")
+    //: What a game rewards the player for, such as "Finish the first level".
+    readonly property string achievements: qsTr("Achievements")
     //: The page of all the games and apps.
     readonly property string library: qsTr("Library")
     readonly property string enterName: qsTr("Enter a name")
     //: Beside the button that types: held on a letter, it shows its accented forms.
     readonly property string holdForAccents: qsTr("Hold for accents")
+
+    // How many achievements of a game are unlocked, or how far the player is in one.
+    function outOf(done, total) {
+        //: %L1 out of %L2, such as "12 of 40" achievements.
+        return qsTr("%L1 of %L2").arg(done).arg(total);
+    }
+
+    function achievementUnlocked(title) {
+        //: %1 is the title of an achievement.
+        return qsTr("Achievement unlocked · %1").arg(title);
+    }
 
     function gameCount(count) {
         return qsTr("%Ln games", "", count);

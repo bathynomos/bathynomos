@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `Hearth.Shell` QML module.
-const QML_FILES: [&str; 118] = [
+const QML_FILES: [&str; 123] = [
     "qml/Hearth/Shell/ShellWindow.qml",
     "qml/Hearth/Shell/WindowContent.qml",
     "qml/Hearth/Shell/HomeScreen.qml",
@@ -29,6 +29,7 @@ const QML_FILES: [&str; 118] = [
     "qml/Hearth/Shell/QuickAccess.qml",
     "qml/Hearth/Shell/PanelGameHeader.qml",
     "qml/Hearth/Shell/NoticeLayer.qml",
+    "qml/Hearth/Shell/Notice.qml",
     "qml/Hearth/Shell/NoController.qml",
     "qml/Hearth/Shell/Companion.qml",
     "qml/Hearth/Shell/RecentView.qml",
@@ -41,6 +42,8 @@ const QML_FILES: [&str; 118] = [
     "qml/Hearth/Shell/GameActions.qml",
     "qml/Hearth/Shell/GamePage.qml",
     "qml/Hearth/Shell/ItemPage.qml",
+    "qml/Hearth/Shell/AchievementsPage.qml",
+    "qml/Hearth/Shell/AchievementPicture.qml",
     "qml/Hearth/Shell/LaunchCover.qml",
     "qml/Hearth/Shell/QuickAccessRow.qml",
     "qml/Hearth/Shell/QuickAccessSheet.qml",
@@ -73,6 +76,8 @@ const QML_FILES: [&str; 118] = [
     "qml/Hearth/Shell/ProfilesView.qml",
     "qml/Hearth/Shell/ProfileTiles.qml",
     "qml/Hearth/Shell/ProfilePage.qml",
+    "qml/Hearth/Shell/ProfileSheet.qml",
+    "qml/Hearth/Shell/AchievementsAccount.qml",
     "qml/Hearth/Shell/AvatarGrid.qml",
     "qml/Hearth/Shell/WhoPlaysDialog.qml",
     "qml/Hearth/Shell/RemoveGameDialog.qml",
