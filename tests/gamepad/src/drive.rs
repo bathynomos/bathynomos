@@ -1,6 +1,8 @@
 //! Drives the console with the gamepad alone, as a player would, waiting
 //! for what the shell and the game host log before each next press.
 
+use std::fs::OpenOptions;
+use std::io::Write as _;
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -46,6 +48,11 @@ const UPDATE_ONLINE: Event = shell("an update is online");
 const UPDATE_READY: Event = shell("the update is ready");
 const INSTALLED: Event = shell("installed");
 const ENVIRONMENT_PREPARED: Event = Engine::Windows.event("preparing the environment");
+const SAVES_KEPT: Event = app_answered(&[("F_REFUSAL", "None")]);
+/// The console has another save of a game than the one that the app saw.
+const SAVES_CHANGED: Event = app_answered(&[("F_REFUSAL", "Some(Changed)")]);
+/// The app no longer has one of the games.
+const SAVES_TAKEN_BACK: Event = app_answered(&[("F_REFUSAL", "Some(Access)")]);
 const DISC_CHANGED: Event = Engine::GameHost.event("disc changed");
 
 const UPDATE_BEING_WRITTEN: Event = Event {
@@ -103,6 +110,14 @@ const fn first_boot_step(fields: &'static [(&'static str, &'static str)]) -> Eve
     Event {
         fields,
         ..shell("first boot step")
+    }
+}
+
+/// What became of the saves that an app proposed.
+const fn app_answered(fields: &'static [(&'static str, &'static str)]) -> Event {
+    Event {
+        fields,
+        ..Engine::Native.event("the app is answered")
     }
 }
 
@@ -274,6 +289,9 @@ const POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// Directory shared with the harness, which creates `captured-<name>` there once it has
 /// taken the picture that `capture <name>` asked for.
 const RESULTS_DIR: &str = "/run/hearthvm";
+/// File there with a byte for each power cut that was asked for: it is on the disk of the harness,
+/// so the cut leaves it whole.
+const POWER_CUTS: &str = "power-cuts";
 /// File that it creates there once a finger has pressed the key that `touch <row> <column>`
 /// asked for.
 const TOUCHED: &str = "touched";
@@ -655,6 +673,152 @@ impl Driver {
         self.wait(&[self.engine.closed(), HOME_SHOWN])?;
         println!("game closed");
         Ok(())
+    }
+
+    /// From home, starts the game that is `slot` places after the first, goes back to home once it
+    /// has written its save, and closes it.
+    pub fn start_and_close_game(&mut self, slot: usize) -> Result<()> {
+        self.start_game(slot)?;
+        self.close_to_home()
+    }
+
+    /// As `close_game`, until home takes a press on its tiles again.
+    pub fn close_to_home(&mut self) -> Result<()> {
+        self.close_game()?;
+        thread::sleep(REST_TIME);
+        Ok(())
+    }
+
+    /// From home, starts the game that is `slot` places after the first, and leaves it the time to
+    /// write its save.
+    pub fn start_game(&mut self, slot: usize) -> Result<()> {
+        self.engine = Engine::GameHost;
+        self.press_all(&vec![Press::Right; slot])?;
+        self.launch_first_game()?;
+        thread::sleep(REST_TIME);
+        Ok(())
+    }
+
+    /// From home, opens for the first time the app that was just installed. The console asks for
+    /// the games that it can use, and the player gives it the first two of three.
+    pub fn open_app_with_two_games(&mut self) -> Result<()> {
+        self.engine = Engine::Native;
+        // HOME puts the focus on the first tile, that of the app.
+        self.press_all(&[Press::Home, Press::A])?;
+        self.capture("games-for-the-app")?;
+        // The first game has the focus, and Open is under the last.
+        self.press_all(&[Press::A, Press::Down, Press::A])?;
+        self.capture("two-games-given")?;
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.launch_first_game()?;
+        thread::sleep(REST_TIME);
+        Ok(())
+    }
+
+    /// From home, opens the app that has the focus, and leaves it the time to look at the saves.
+    pub fn open_app(&mut self) -> Result<()> {
+        self.engine = Engine::Native;
+        self.launch_first_game()?;
+        thread::sleep(REST_TIME);
+        Ok(())
+    }
+
+    /// From the app, has it move something between its two games, and waits until the saves are
+    /// in place.
+    pub fn move_between_saves(&mut self) -> Result<()> {
+        self.controller.press(Press::A)?;
+        self.wait_without(&[SAVES_KEPT], &[SAVES_CHANGED, SAVES_TAKEN_BACK])
+    }
+
+    /// From the app, once it changed two saves, brings both earlier ones back from the options of
+    /// the first game, which is `slot` places after the app on home. What the app proposes then
+    /// is refused.
+    pub fn bring_saves_back(&mut self, slot: usize) -> Result<()> {
+        self.leave_app()?;
+        self.press_all(&vec![Press::Right; slot])?;
+        self.open_last_page_of_options()?;
+        self.capture("earlier-saves")?;
+        self.controller.press(Press::A)?;
+        self.capture("bring-back")?;
+        // Bring back all is right of Cancel, which has the focus.
+        self.press_all(&[Press::Right, Press::A])?;
+        self.capture("brought-back")?;
+        self.return_to_app()?;
+        self.controller.press(Press::A)?;
+        self.wait_without(&[SAVES_CHANGED], &[SAVES_KEPT])
+    }
+
+    /// From the app, takes the second of its games back. The app looks at what it still has, and
+    /// what it proposes then is refused.
+    pub fn take_game_back(&mut self) -> Result<()> {
+        self.leave_app()?;
+        self.switch_second_game()?;
+        self.capture("game-taken-back")?;
+        self.return_to_app()?;
+        self.press_all(&[Press::B, Press::A])?;
+        self.wait_without(&[SAVES_TAKEN_BACK], &[SAVES_KEPT])
+    }
+
+    /// From the app, gives it back the second of its games, then closes it.
+    pub fn give_game_again(&mut self) -> Result<()> {
+        self.leave_app()?;
+        self.switch_second_game()?;
+        self.capture("game-given-again")?;
+        self.return_to_app()?;
+        self.close_to_home()
+    }
+
+    /// From the app, has it move something back and forth between its two games until the harness
+    /// cuts the power, which it asks for once two moves are over: the app then knows of the first.
+    pub fn move_until_power_cut(&mut self) -> Result<()> {
+        self.move_between_saves()?;
+        self.move_between_saves()?;
+        OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(Path::new(RESULTS_DIR).join(POWER_CUTS))
+            .and_then(|mut cuts| cuts.write_all(b"."))
+            .context("counting the power cuts")?;
+        println!("cut the power");
+        let deadline = Instant::now() + STEP_TIMEOUT;
+        while Instant::now() < deadline {
+            self.controller.press(Press::A)?;
+        }
+        bail!("the power was not cut within {STEP_TIMEOUT:?}");
+    }
+
+    /// How many power cuts were asked for in the boots before.
+    pub fn power_cuts() -> Result<usize> {
+        match fs::read(Path::new(RESULTS_DIR).join(POWER_CUTS)) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(0),
+            cuts => Ok(cuts.context("counting the power cuts")?.len()),
+        }
+    }
+
+    /// From the app to home, where its tile has the focus.
+    fn leave_app(&mut self) -> Result<()> {
+        self.controller.press(Press::Home)?;
+        self.wait(&[self.engine.paused(), HOME_SHOWN, INPUT_TO_SHELL])
+    }
+
+    /// From any page over home, back to the app, whose tile is the first.
+    fn return_to_app(&mut self) -> Result<()> {
+        self.press_all(&[Press::Home, Press::A])?;
+        self.wait_for_the_game()
+    }
+
+    /// From home, on the page of the games of the app, changes the switch of the second.
+    fn switch_second_game(&mut self) -> Result<()> {
+        self.open_last_page_of_options()?;
+        self.press_all(&[Press::Down, Press::A])
+    }
+
+    /// From home, opens the page over Close game or Remove game, the last of the options of what
+    /// has the focus: Earlier saves for a game, and Games it can use for an app.
+    fn open_last_page_of_options(&mut self) -> Result<()> {
+        self.controller.press(Press::Menu)?;
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::A])
     }
 
     /// From the program, types the letter that has the focus, G, and Enter with the on-screen

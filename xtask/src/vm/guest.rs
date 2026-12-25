@@ -12,8 +12,8 @@ use super::release;
 use super::scenario::{
     COMPOSITOR_UNIT, DATA_IDENTIFIER, DATA_INTACT, DATA_LOST, DATA_UNIT, DATA_WRITTEN,
     FAILURE_UNIT, GAMEPAD_UNIT, GAMES_CHECK_IDENTIFIER, GAMES_CHECK_UNIT, INSTALLED_UNIT,
-    MEDIUM_UNIT, Machine, RECOVERY_UNIT, ROUND_TRIPS, SERVICES_UNIT, SHELL_UNIT, Scenario,
-    VERSION_IDENTIFIER, VERSION_UNIT, WIRELESS_UNIT,
+    MEDIUM_UNIT, Machine, RECOVERY_UNIT, ROUND_TRIPS, SAVES_POWER_CUTS, SERVICES_UNIT, SHELL_UNIT,
+    Scenario, VERSION_IDENTIFIER, VERSION_UNIT, WIRELESS_UNIT,
 };
 
 /// 9p mount tag of the results share exported by QEMU.
@@ -170,8 +170,18 @@ const CATALOGUE_ADDRESS: &str = "catalogue/drive/test.hearth-source";
 const CATALOGUE_INDEX: &str = "catalogue/server/index.toml";
 const CATALOGUE_DOWNLOAD: &str = "catalogue/server/hearth-test-program.tar.gz";
 
+/// The payload of the scenario in which an app works with the saves of games: the drive with its
+/// recipe and what that downloads, and the games.
+const EXCHANGE_RECIPE: &str = "game-saves/drive/test-exchange.hearth-recipe";
+const EXCHANGE_DOWNLOAD: &str = "game-saves/drive/hearth-test-program.tar.gz";
+const GAMES_WITH_SAVES: [&str; 3] = [
+    "game-saves/games/First game.gba",
+    "game-saves/games/Second game.gba",
+    "game-saves/games/Third game.gba",
+];
+
 /// Folders of the payload that hold the games to import, and those of the import, two
-/// screens, two discs, Windows game, native game and catalogue scenarios.
+/// screens, two discs, Windows game, native game, catalogue and game saves scenarios.
 const PAYLOAD_GAMES: &str = "games";
 const PAYLOAD_IMPORT: &str = "import";
 const PAYLOAD_TWO_SCREENS: &str = "two-screens";
@@ -179,6 +189,9 @@ const PAYLOAD_TWO_DISCS: &str = "two-discs";
 const PAYLOAD_WINDOWS_INSTALLER: &str = "windows-installer";
 const PAYLOAD_NATIVE_GAME: &str = "native-game";
 const PAYLOAD_CATALOGUE: &str = "catalogue/drive";
+const PAYLOAD_GAME_SAVES: &str = "game-saves/drive";
+/// Those that the console of the game saves scenario has from the start.
+const PAYLOAD_GAMES_WITH_SAVES: &str = "game-saves/games";
 
 /// Files the wireless scenario expects in the payload besides the access point's tools and
 /// settings: the checks, built like the gamepad, and for the host the Bluetooth devices with
@@ -264,6 +277,15 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             CATALOGUE_INDEX,
             CATALOGUE_DOWNLOAD,
         ],
+        Scenario::GameSaves => &[
+            GAMEPAD_BINARY,
+            LIBRARY_BINARY,
+            EXCHANGE_RECIPE,
+            EXCHANGE_DOWNLOAD,
+            GAMES_WITH_SAVES[0],
+            GAMES_WITH_SAVES[1],
+            GAMES_WITH_SAVES[2],
+        ],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
         Scenario::Boot
         | Scenario::Services
@@ -280,7 +302,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
     }
 }
 
-/// The folder of the payload that holds the games `scenario` imports.
+/// The folder of the payload that holds what `scenario` imports.
 pub fn games_folder(scenario: Scenario) -> &'static str {
     match scenario {
         Scenario::TwoScreens => PAYLOAD_TWO_SCREENS,
@@ -288,6 +310,7 @@ pub fn games_folder(scenario: Scenario) -> &'static str {
         Scenario::WindowsGame => PAYLOAD_WINDOWS_INSTALLER,
         Scenario::NativeGame => PAYLOAD_NATIVE_GAME,
         Scenario::Catalogue => PAYLOAD_CATALOGUE,
+        Scenario::GameSaves => PAYLOAD_GAME_SAVES,
         Scenario::Import => PAYLOAD_IMPORT,
         _ => PAYLOAD_GAMES,
     }
@@ -401,7 +424,10 @@ const NAME_SERVER: &str = "10.0.2.3";
 const LIBRARY_SERVICE: &str = "hearth-vm-library.service";
 
 fn library_unit(scenario: Scenario) -> String {
-    let games = games_folder(scenario);
+    let games = match scenario {
+        Scenario::GameSaves => PAYLOAD_GAMES_WITH_SAVES,
+        _ => games_folder(scenario),
+    };
     format!(
         "\
 [Unit]
@@ -418,12 +444,19 @@ ExecStart=/run/payload/{LIBRARY_BINARY} /run/payload/{games}
     )
 }
 
-/// System unit that exports the player's saves and library when the VM shuts down, in the scenarios
+/// System unit that exports the player's saves, their history and the library when the VM shuts down, in the scenarios
 /// that play. The game runs under the player's user manager, so the unit starts before
 /// that manager and stops after it, once the game has written its save.
 const SAVES_SERVICE: &str = "hearth-vm-saves.service";
 
-const SAVES_SERVICE_UNIT: &str = "\
+fn saves_service_unit(scenario: Scenario) -> String {
+    // Only this scenario leaves a history.
+    let history = match scenario {
+        Scenario::GameSaves => "/var/lib/hearth/history ",
+        _ => "",
+    };
+    format!(
+        "\
 [Unit]
 Description=Export the player's saves and library to the VM test host
 ConditionPathExists=!/etc/initrd-release
@@ -433,8 +466,10 @@ Before=hearth-session.service user@1000.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStop=/usr/bin/cp --recursive --no-preserve=ownership /var/lib/hearth/saves /var/lib/hearth/library /run/hearthvm/
-";
+ExecStop=/usr/bin/cp --recursive --no-preserve=ownership /var/lib/hearth/saves /var/lib/hearth/library {history}/run/hearthvm/
+"
+    )
+}
 
 /// System unit of the scenarios that use a gamepad: plugs a USB gamepad into the guest's
 /// dummy host controller and replays a recording through it or drives the console with it.
@@ -464,6 +499,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::NativeGame => format!("native-game /run/payload/{PLAY_RECORDING}"),
         Scenario::HearthApp => format!("hearth-app /run/payload/{PLAY_RECORDING}"),
         Scenario::Catalogue => format!("catalogue /run/payload/{PLAY_RECORDING}"),
+        Scenario::GameSaves => format!("game-saves --cuts {SAVES_POWER_CUTS}"),
         Scenario::TwoDiscs => "two-discs".to_owned(),
         Scenario::Profiles => format!("profiles /run/payload/{PLAY_RECORDING}"),
         Scenario::Update | Scenario::Rollback => "update --pictured".to_owned(),
@@ -1119,6 +1155,7 @@ pub fn credentials(
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
+        | Scenario::GameSaves
         | Scenario::InputPlumberKilled => credentials.extend([
             Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
             Credential::new(
@@ -1127,7 +1164,7 @@ pub fn credentials(
             ),
             Credential::new(
                 format!("systemd.extra-unit.{SAVES_SERVICE}"),
-                SAVES_SERVICE_UNIT,
+                saves_service_unit(scenario),
             ),
             Credential::new(
                 format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
@@ -1144,7 +1181,7 @@ pub fn credentials(
                 Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
                 Credential::new(
                     format!("systemd.extra-unit.{SAVES_SERVICE}"),
-                    SAVES_SERVICE_UNIT,
+                    saves_service_unit(scenario),
                 ),
                 Credential::new(
                     format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
@@ -1300,6 +1337,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, outputs: &[Output])
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
+        | Scenario::GameSaves
         | Scenario::InputPlumberKilled => {
             let _ = write!(
                 cmdline,
@@ -1586,6 +1624,8 @@ mod tests {
             (Scenario::NativeGame, RECIPE),
             (Scenario::NativeGame, RECIPE_DOWNLOAD),
             (Scenario::NativeGame, PLAYERS_FILE),
+            (Scenario::GameSaves, EXCHANGE_RECIPE),
+            (Scenario::GameSaves, EXCHANGE_DOWNLOAD),
         ] {
             assert!(payload_files(scenario).contains(&game));
             assert!(game.starts_with(&format!("{}/", games_folder(scenario))));
@@ -1595,6 +1635,17 @@ mod tests {
                 "ExecStart=/run/payload/{LIBRARY_BINARY} /run/payload/{}\n",
                 games_folder(scenario)
             )));
+        }
+        for game in GAMES_WITH_SAVES {
+            assert!(game.starts_with(&format!("{PAYLOAD_GAMES_WITH_SAVES}/")));
+        }
+        assert!(
+            library_unit(Scenario::GameSaves)
+                .contains(&format!(" /run/payload/{PAYLOAD_GAMES_WITH_SAVES}\n"))
+        );
+        for scenario in [Scenario::Play, Scenario::GameSaves] {
+            let exports_history = saves_service_unit(scenario).contains("/history ");
+            assert_eq!(exports_history, scenario == Scenario::GameSaves);
         }
         assert!(RESULTS_MOUNT_UNIT.contains(&format!("What={RESULTS_MOUNT_TAG}\n")));
     }

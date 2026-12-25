@@ -1,9 +1,10 @@
-//! Power cuts at random instants of an update.
+//! Power cuts at random instants, of an update or soon after a request.
 //!
 //! A cut resets the machine: the guest's memory is gone, and the disk keeps what the guest
 //! had written to it. What a drive's own cache would lose is not simulated.
 
 use std::path::Path;
+use std::thread::sleep;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -13,8 +14,8 @@ use super::qemu;
 use super::qmp::Qmp;
 use super::random;
 
-/// Longest wait between the write that arms a cut and the cut itself. It spreads the cuts
-/// between two writes, and past the last one.
+/// Longest wait between the write that arms a cut, or the request of one, and the cut itself. It
+/// spreads the cuts between two writes, and past the last one.
 const MAX_DELAY: Duration = Duration::from_secs(1);
 
 /// The power cuts of a run, at most one in each boot.
@@ -68,7 +69,7 @@ impl PowerCuts {
             qmp,
             start,
             written: random::below(self.update_size)?,
-            delay: Duration::from_millis(random::below(MAX_DELAY.as_millis() as u64)?),
+            delay: random_delay()?,
             due: None,
         });
         Ok(())
@@ -111,6 +112,20 @@ impl PowerCuts {
     pub fn into_done(self) -> Vec<u64> {
         self.done
     }
+}
+
+/// Cuts the power at a random instant within [`MAX_DELAY`].
+pub fn cut_soon(qmp: &mut Qmp) -> Result<()> {
+    let delay = random_delay()?;
+    sleep(delay);
+    qmp.execute("system_reset", None)?;
+    println!("power cut {} ms after its request", delay.as_millis());
+    Ok(())
+}
+
+fn random_delay() -> Result<Duration> {
+    let limit = MAX_DELAY.as_millis() as u64;
+    Ok(Duration::from_millis(random::below(limit)?))
 }
 
 /// Bytes the guest has written to its disk since QEMU started.

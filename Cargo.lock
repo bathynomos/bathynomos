@@ -4402,6 +4402,7 @@ dependencies = [
  "hearth-games",
  "hearth-library",
  "hearth-linguist",
+ "hearth-save",
  "hearth-test-bluez",
  "hearth-test-inputplumber",
  "hearth-test-localed",

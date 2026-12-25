@@ -106,6 +106,8 @@ const UNPLUG_TELEVISION: &str = "unplug the television";
 const PLUG_TELEVISION: &str = "plug the television in";
 const UNPLUG_GAMES_DRIVE: &str = "unplug the drive for games";
 const PLUG_GAMES_DRIVE: &str = "plug the drive for games in";
+/// What it logs once the power may go at any moment.
+const CUT_POWER: &str = "cut the power";
 /// Start of what it logs to ask for a finger on a key of the on-screen keyboard; the row and
 /// the column of the key follow.
 const TOUCH_PREFIX: &str = "touch ";
@@ -143,6 +145,12 @@ const POWER_KEY_LONG_PRESS_MESSAGE_ID: &str = "3e0117101eb243c1b9a50db3494ab10b"
 
 /// Trips from the game to home and back in the round trips scenario.
 pub const ROUND_TRIPS: u32 = 50;
+
+/// Times the power is cut while an app proposes saves, in the game saves scenario.
+pub const SAVES_POWER_CUTS: usize = 3;
+/// The games and the app that it starts in each boot but the last: the three games, then the app
+/// twice; and the app alone in those that follow a power cut.
+const GAME_SAVES_STARTS: [usize; SAVES_POWER_CUTS] = [5, 1, 1];
 
 /// Names of the pictures the virtual gamepad asks for on the way from the game to home: the game
 /// first, then quick access over it, then home.
@@ -193,6 +201,16 @@ const CATALOGUE_PICTURES: [&str; 6] = [
     "catalogue",
     "recipe",
     "home-installed",
+];
+
+/// Those of the scenario in which an app works with the saves of games. The switches of the games
+/// differ from one picture of their page to the next, by too little to tell.
+const GAME_SAVES_PICTURES: [&str; 5] = [
+    "recipe",
+    "home-installed",
+    "games-for-the-app",
+    "earlier-saves",
+    "bring-back",
 ];
 
 /// What the compositor logs when InputPlumber announces a controller, and when it
@@ -367,6 +385,13 @@ pub enum Scenario {
     /// cable leads to. The player looks for it by its address typed with the controller, adds it
     /// from the drive, installs the app that it offers and plays.
     Catalogue,
+    /// With a gamepad alone and without a network, three games are played, and an app installed
+    /// from the recipe of a USB drive gets the saves of two of them. It moves something from
+    /// one to the other. The player brings the earlier saves back, and what the app proposes then
+    /// is refused, as it is for a game taken back. Then the power is cut again and again while the app
+    /// moves it back and forth. In the end both games find what the app last did, whole, and the
+    /// third is as the player left it.
+    GameSaves,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on and goes to home and back.
     InputPlumberKilled,
@@ -396,14 +421,17 @@ impl Scenario {
                 | Self::NativeGame
                 | Self::HearthApp
                 | Self::Catalogue
+                | Self::GameSaves
                 | Self::InputPlumberKilled
         )
     }
 
-    /// Times the game is started; every start but the last ends as the player closes the game.
+    /// Times a game is started in the last boot; every start but the last ends as the player
+    /// closes the game.
     pub fn game_starts(self) -> usize {
         match self {
-            Self::Profiles | Self::NativeGame => 3,
+            // The app and the two games whose saves it had, in the scenario on them.
+            Self::Profiles | Self::NativeGame | Self::GameSaves => 3,
             _ => 1,
         }
     }
@@ -424,7 +452,7 @@ impl Scenario {
     /// Whether the game it plays is given a recording, and keeps in its save and in its sound
     /// what it saw of it.
     pub fn plays_recording(self) -> bool {
-        self.plays() && self != Self::TwoDiscs
+        self.plays() && !matches!(self, Self::TwoDiscs | Self::GameSaves)
     }
 
     /// Whether the player installs what a USB drive leads to.
@@ -437,6 +465,7 @@ impl Scenario {
                 | Self::WindowsGame
                 | Self::NativeGame
                 | Self::Catalogue
+                | Self::GameSaves
         )
     }
 
@@ -452,6 +481,7 @@ impl Scenario {
             Self::NativeGame => &NATIVE_GAME_PICTURES,
             Self::HearthApp => &HEARTH_APP_PICTURES,
             Self::Catalogue => &CATALOGUE_PICTURES,
+            Self::GameSaves => &GAME_SAVES_PICTURES,
             _ => &[],
         }
     }
@@ -491,15 +521,20 @@ impl Scenario {
         matches!(self, Self::Install | Self::SelfTest)
     }
 
-    /// Whether it plays a game, restarts the console and plays that game again.
-    pub fn plays_after_restart(self) -> bool {
-        matches!(self, Self::Import | Self::GamesDrive | Self::WindowsGame)
+    /// For a scenario that plays, then plays again after the console restarted or lost power:
+    /// the most times a game is started in each boot but the last.
+    fn starts_before_restarts(self) -> &'static [usize] {
+        match self {
+            Self::Import | Self::GamesDrive | Self::WindowsGame => &[1],
+            Self::GameSaves => &GAME_SAVES_STARTS,
+            _ => &[],
+        }
     }
 
     /// Whether the guest restarts by itself.
     pub fn restarts(self) -> bool {
         self.updates()
-            || self.plays_after_restart()
+            || !self.starts_before_restarts().is_empty()
             || matches!(self, Self::Install | Self::Recovery)
             || (self.ends_before_session() && self != Self::AlteredKernel)
     }
@@ -1117,7 +1152,9 @@ fn boot_and_unit(
 ///   first two.
 /// - Import and Windows game pass once the gamepad's drive closed the game and restarted the
 ///   guest, and the second boot passes as Play does. They fail in the first boot if a game
-///   unit fails, the game is launched twice, or the session fails as in Play.
+///   unit fails, the game is launched twice, or the session fails as in Play. Game saves is
+///   decided the same way, with a boot for each power cut before the last one, and three starts
+///   there.
 /// - No session passes once the sentence shows, after the restarts that the session is
 ///   allowed.
 ///
@@ -1263,22 +1300,22 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
         | Scenario::NativeGame
         | Scenario::HearthApp
         | Scenario::Catalogue
+        | Scenario::GameSaves
         | Scenario::InputPlumberKilled => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }
             let play = &observations.play;
-            if scenario.plays_after_restart() {
-                match observations.boot_ids.len() {
-                    0 | 1 => return closed_before_restart(machine, observations, &complete),
-                    2 => {}
-                    boots => {
-                        return Verdict::Failed(format!(
-                            "the guest booted {}",
-                            times(boots as u32)
-                        ));
-                    }
-                }
+            let earlier_starts = scenario.starts_before_restarts();
+            let earlier_boots = observations.boot_ids.len().saturating_sub(1);
+            if let Some(&starts) = earlier_starts.get(earlier_boots) {
+                return played_before_restart(machine, observations, &complete, starts);
+            }
+            if !earlier_starts.is_empty() && earlier_boots > earlier_starts.len() {
+                return Verdict::Failed(format!(
+                    "the guest booted {}",
+                    times(observations.boot_ids.len() as u32)
+                ));
             }
             let starts = scenario.game_starts();
             if let Some(failure) = play.failure(starts) {
@@ -1584,19 +1621,23 @@ fn reported(observations: &Observations) -> Verdict {
     }
 }
 
-/// Judges the boot in which the gamepad's drive closes the game, then restarts the guest: it
-/// never passes, since the next boot decides.
-fn closed_before_restart(
+/// Judges a boot in which the gamepad's drive starts games `starts` times at most, before the
+/// guest restarts or loses power: it never passes, since a later boot decides.
+fn played_before_restart(
     machine: Machine<'_>,
     observations: &Observations,
     complete: &[u32],
+    starts: usize,
 ) -> Verdict {
     let play = &observations.play;
     if play.game_unit_failed {
         return Verdict::Failed("a game unit failed".to_owned());
     }
-    if play.games_launched > 1 || play.engines.len() > 1 {
-        return Verdict::Failed("the game was launched more than once".to_owned());
+    if play.games_launched.max(play.engines.len()) > starts {
+        return Verdict::Failed(format!(
+            "the game was launched more than {}",
+            times(starts as u32)
+        ));
     }
     match session(machine, observations, complete, 1) {
         Verdict::Passed => Verdict::Pending,
@@ -1843,6 +1884,8 @@ pub enum Request<'a> {
     UnplugGamesDrive,
     /// `plug the drive for games in`
     PlugGamesDrive,
+    /// `cut the power`: the console loses power soon after. The gamepad goes on meanwhile.
+    CutPower,
     /// `touch <row> <column>`: a finger on that key of the on-screen keyboard. The gamepad waits
     /// until the finger has left it.
     Touch { row: u8, column: u8 },
@@ -1856,6 +1899,7 @@ impl fmt::Display for Request<'_> {
             Self::PlugTelevision => f.write_str(PLUG_TELEVISION),
             Self::UnplugGamesDrive => f.write_str(UNPLUG_GAMES_DRIVE),
             Self::PlugGamesDrive => f.write_str(PLUG_GAMES_DRIVE),
+            Self::CutPower => f.write_str(CUT_POWER),
             Self::Touch { row, column } => write!(f, "{TOUCH_PREFIX}{row} {column}"),
         }
     }
@@ -1873,6 +1917,7 @@ pub fn request(entry: &Entry) -> Option<Request<'_>> {
         PLUG_TELEVISION => Some(Request::PlugTelevision),
         UNPLUG_GAMES_DRIVE => Some(Request::UnplugGamesDrive),
         PLUG_GAMES_DRIVE => Some(Request::PlugGamesDrive),
+        CUT_POWER => Some(Request::CutPower),
         message if let Some(key) = message.strip_prefix(TOUCH_PREFIX) => {
             let (row, column) = key.split_once(' ')?;
             Some(Request::Touch {
@@ -2722,6 +2767,7 @@ mod tests {
                 "plug the drive for games in",
                 Some(Request::PlugGamesDrive),
             ),
+            (GAMEPAD_UNIT, "cut the power", Some(Request::CutPower)),
             (
                 GAMEPAD_UNIT,
                 "touch 3 10",
@@ -3492,6 +3538,71 @@ mod tests {
             entries.extend([long_press(), engine(exiting)]);
             assert_eq!(observe(&entries).play.check_power_off(1), None);
         }
+    }
+
+    #[test]
+    fn saves_are_moved_through_power_cuts_until_both_games_were_played() {
+        let app = |pid, message| logged(GAME_UNIT, NATIVE_ENGINE_IDENTIFIER, pid, message);
+        let game = |pid, message| logged(GAME_UNIT, ENGINE_IDENTIFIER, pid, message);
+        let starts = |id| entry(&[("_BOOT_ID", id), ("MESSAGE", "Linux version")]);
+        let verdict = |entries: &[Entry]| verdict(Scenario::GameSaves, entries);
+
+        let mut entries = vec![starts("a")];
+        entries.extend(after_boot(vec![]));
+        for pid in ["1200", "1300", "1400"] {
+            entries.extend([
+                launched(),
+                game(pid, ENGINE_STARTING),
+                game(pid, ENGINE_EXITING),
+            ]);
+        }
+        entries.extend([
+            launched(),
+            app("1500", ENGINE_STARTING),
+            app("1500", PROGRAM_EXITING),
+            launched(),
+            app("1600", ENGINE_STARTING),
+        ]);
+        assert_eq!(verdict(&entries), Verdict::Pending);
+        let once_more = [entries.clone(), vec![launched()]].concat();
+        assert!(matches!(
+            verdict(&once_more),
+            Verdict::Failed(reason) if reason.contains("more than 5 times")
+        ));
+
+        for boot in ["b", "c"] {
+            entries.push(starts(boot));
+            entries.extend(after_boot(vec![launched(), app("1200", ENGINE_STARTING)]));
+            assert_eq!(verdict(&entries), Verdict::Pending);
+        }
+        let gone = [
+            entries.clone(),
+            vec![unit_event(GAME_UNIT, UNIT_FAILED_MESSAGE_ID, "")],
+        ];
+        assert!(matches!(verdict(&gone.concat()), Verdict::Failed(_)));
+
+        entries.push(starts("d"));
+        entries.extend(after_boot(vec![
+            launched(),
+            app("1200", ENGINE_STARTING),
+            app("1200", PROGRAM_EXITING),
+            launched(),
+            game("1300", ENGINE_STARTING),
+            game("1300", ENGINE_EXITING),
+            launched(),
+            game("1400", ENGINE_STARTING),
+        ]));
+        assert_eq!(verdict(&entries), Verdict::Pending);
+        entries.push(gamepad_done());
+        assert_eq!(verdict(&entries), Verdict::Passed);
+        let too_many = [entries.clone(), vec![starts("e")]].concat();
+        assert!(matches!(
+            verdict(&too_many),
+            Verdict::Failed(reason) if reason.contains("booted 5 times")
+        ));
+        entries.extend([long_press(), game("1400", ENGINE_EXITING)]);
+        let starts = Scenario::GameSaves.game_starts();
+        assert_eq!(observe(&entries).play.check_power_off(starts), None);
     }
 
     #[test]

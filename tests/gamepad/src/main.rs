@@ -119,6 +119,16 @@ enum Mode {
     /// Adds the catalogue whose address is on the USB drive, installs its one app on the empty
     /// console, then starts and plays it.
     Catalogue { recording: PathBuf },
+    /// Starts and closes the three games of the console, installs the app of the recipe on the USB
+    /// drive and gives it two of them. The app moves something between their saves; the player
+    /// brings the earlier ones back, then takes a game back and gives it again. Then, in this boot
+    /// and in each that follows a power cut, the app moves it back and forth until the next.
+    /// After the last one, opens the app once more, then starts both games.
+    GameSaves {
+        /// How many times the harness cuts the power.
+        #[arg(long)]
+        cuts: usize,
+    },
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
@@ -325,6 +335,26 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
             driver.replay(&recording)?;
             driver
         }
+        Mode::GameSaves { cuts } => {
+            let cut = Driver::power_cuts()?;
+            let mut driver = if cut == 0 {
+                let mut driver = Driver::start_with_drive(handheld)?;
+                prepare_saves(&mut driver)?;
+                driver
+            } else {
+                Driver::start(handheld)?
+            };
+            driver.open_app()?;
+            if cut < cuts {
+                driver.move_until_power_cut()?;
+            }
+            driver.close_to_home()?;
+            // The app is still before the third game, the second and the first. Once that has been
+            // played, it comes before them all, and the second is last.
+            driver.start_and_close_game(3)?;
+            driver.start_game(3)?;
+            driver
+        }
         Mode::KillInputPlumber { recording } => {
             let recording = read(&recording)?;
             let mut driver = Driver::start(handheld)?;
@@ -337,6 +367,21 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
         }
     };
     Ok(driver.into_controller())
+}
+
+/// Has three games write their first save, and an app go through what the player can change of the
+/// two that it is given: their earlier saves come back, one is taken back, then given again.
+fn prepare_saves(driver: &mut Driver) -> Result<()> {
+    // Home has the last game played first, then the others by title.
+    for slot in 0..3 {
+        driver.start_and_close_game(slot)?;
+    }
+    driver.install_program()?;
+    driver.open_app_with_two_games()?;
+    driver.move_between_saves()?;
+    driver.bring_saves_back(3)?;
+    driver.take_game_back()?;
+    driver.give_game_again()
 }
 
 /// Names the player of the console and adds a second one. The first plays the first game, then

@@ -2,6 +2,7 @@
 
 mod budget;
 mod film;
+mod game_saves;
 mod games_drive;
 mod guest;
 mod journal;
@@ -755,6 +756,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
                     drive.unplug(&mut qmp)
                 }
             }
+            Request::CutPower => power::cut_soon(&mut Qmp::connect(&results.qmp_socket())?),
             Request::Touch { row, column } => {
                 let output = touch_screen.context("the machine has no touch screen")?;
                 let point = text_entry::cell_centre(output.logical_size(), (row, column));
@@ -864,6 +866,12 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
                     .map(|err| format!("{err:#}"))
             })
             .or_else(|| {
+                (args.scenario == Scenario::GameSaves)
+                    .then(|| game_saves::check(&results.guest()).err())
+                    .flatten()
+                    .map(|err| format!("{err:#}"))
+            })
+            .or_else(|| {
                 (args.scenario == Scenario::Wireless)
                     .then(|| check_headphones(results).err())
                     .flatten()
@@ -921,7 +929,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
 /// A passing scenario is decided once it has held for `SETTLE_TIME`, which may extend
 /// past `timeout`. Entries that arrive after the decision are left in `journal`.
 /// `serve` does what the guest asks for. `power_cuts` cuts the power of updates that start;
-/// each cut starts `timeout` again.
+/// each cut, or one that the guest asks for, starts `timeout` again.
 fn watch(
     vm: &mut Vm,
     journal: &mut JournalReceiver,
@@ -966,11 +974,14 @@ fn watch(
         if let Some(record) = journal.next(remaining.min(interval))? {
             files.append(&record)?;
             observations.record(&record.entry);
-            if let Some(request) = scenario::request(&record.entry)
-                && let Err(err) = serve(request)
-            {
-                let reason = format!("could not {request}: {err:#}");
-                return Ok((Verdict::Failed(reason), observations));
+            if let Some(request) = scenario::request(&record.entry) {
+                if let Err(err) = serve(request) {
+                    let reason = format!("could not {request}: {err:#}");
+                    return Ok((Verdict::Failed(reason), observations));
+                }
+                if request == Request::CutPower {
+                    deadline = Instant::now() + plan.timeout;
+                }
             }
             if let Some(boot) = observations.boot_id()
                 && let Err(err) =
