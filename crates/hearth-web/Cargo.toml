@@ -1,0 +1,27 @@
+[package]
+name = "hearth-web"
+description = "Shows the web page on which a player signs in, and gives what it answers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The program itself, which needs WPE WebKit.
+webkit = ["dep:glib"]
+
+[[bin]]
+name = "hearth-web"
+path = "src/main.rs"
+required-features = ["webkit"]
+
+[dependencies]
+anyhow.workspace = true
+glib = { version = "0.22", optional = true }
+serde.workspace = true
+serde_json.workspace = true
+url = { version = "2", features = ["serde"] }
+
+[lints]
+workspace = true

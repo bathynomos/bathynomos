@@ -18,7 +18,7 @@ use crates::Graph;
 use files::{copy, files_under};
 
 /// Hearth's own programs in the image.
-const PROGRAMS: [&str; 10] = [
+const PROGRAMS: &[&str] = &[
     "hearth-app-network",
     "hearth-compositor",
     "hearth-disc",
@@ -29,10 +29,13 @@ const PROGRAMS: [&str; 10] = [
     "hearth-recovery",
     "hearth-report",
     "hearth-shell",
+    // Only the image for x86-64 offers stores.
+    #[cfg(target_arch = "x86_64")]
+    "hearth-web",
 ];
 
 /// The packages that build them.
-const PACKAGES: [&str; 10] = [
+const PACKAGES: [&str; 11] = [
     "hearth-app-network",
     "hearth-compositor",
     "hearth-emu",
@@ -43,7 +46,11 @@ const PACKAGES: [&str; 10] = [
     "hearth-recovery",
     "hearth-report",
     "hearth-shell",
+    "hearth-web",
 ];
+
+/// What they are built with besides.
+const FEATURES: [&str; 1] = ["hearth-web/webkit"];
 
 /// Where the image installs licence texts and notices.
 const LICENSES_DIR: &str = "usr/share/licenses";
@@ -79,7 +86,7 @@ pub fn run(args: &Args) -> Result<()> {
         Command::Hearth { destdir } => hearth(destdir.as_deref()),
         Command::Inputplumber { source, destdir } => {
             let texts = repo_root().join("image/inputplumber/licenses");
-            let graph = Graph::load(source, &["inputplumber"], &texts)?;
+            let graph = Graph::load(source, &["inputplumber"], &[], &texts)?;
             println!("{} crates checked", graph.crates.len());
             if let Some(destdir) = destdir {
                 graph.install(&destdir.join(LICENSES_DIR))?;
@@ -91,7 +98,7 @@ pub fn run(args: &Args) -> Result<()> {
 
 fn hearth(destdir: Option<&Path>) -> Result<()> {
     let root = repo_root();
-    let graph = Graph::load(&root, &PACKAGES, &root.join("image/licenses"))?;
+    let graph = Graph::load(&root, &PACKAGES, &FEATURES, &root.join("image/licenses"))?;
     println!("{} crates checked", graph.crates.len());
     let sources = tagged_sources(&root, &graph.own)?;
     let notices = notice::collect(&root, &sources)?;

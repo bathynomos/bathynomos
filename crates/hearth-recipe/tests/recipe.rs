@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use hearth_games::Position;
 use hearth_recipe::{
-    ArchiveFormat, Build, Content, Kind, Layer, LayerPath, Marks, Offered, Place, Recipe,
-    RecipeError, SettingValues,
+    Answer, ArchiveFormat, Build, Content, Kind, Layer, LayerPath, Marks, Offered, Place, Recipe,
+    RecipeError, SettingValues, SignIn,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -425,5 +425,46 @@ fn a_store_has_a_network_and_nothing_of_the_player() -> TestResult {
         let refused = Recipe::parse(&changed(STORE, from, to));
         assert!(matches!(refused, Err(RecipeError::Invalid(_))), "{to}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_store_names_the_page_that_signs_in() -> TestResult {
+    let expected = SignIn {
+        page: "https://accounts.example.org/sign-in?client=store".to_owned(),
+        hosts: vec!["example.org".to_owned(), "login.example.com".to_owned()],
+        answer_page: "https://example.org/signed-in".to_owned(),
+        answer: Answer::Parameter("code".to_owned()),
+    };
+    assert_eq!(Recipe::parse(STORE)?.sign_in, Some(expected));
+    let member = Recipe::parse(&changed(STORE, "parameter", "member"))?;
+    let answer = member.sign_in.map(|page| page.answer);
+    assert_eq!(answer, Some(Answer::Member("code".to_owned())));
+
+    for (from, to) in [
+        ("https://accounts", "http://accounts"),
+        ("accounts.example.org", "accounts.example.net"),
+        ("accounts.example.org", "badexample.org"),
+        ("accounts.example.org", "accounts.example.org:8443"),
+        ("\"login.example.com\"", "\"com\""),
+        ("\"login.example.com\"", "\"*.example.com\""),
+        ("\"login.example.com\"", "\"Login.example.com\""),
+        ("\"login.example.com\"", "\"192.0.2.1\""),
+        ("\"example.org\", \"login.example.com\"", ""),
+        ("/signed-in", "/signed-in?from=store"),
+        (
+            "parameter = \"code\"",
+            "parameter = \"code\", member = \"code\"",
+        ),
+        (", parameter = \"code\"", ""),
+        ("parameter = \"code\"", "parameter = \"\""),
+    ] {
+        let refused = Recipe::parse(&changed(STORE, from, to));
+        assert!(matches!(refused, Err(RecipeError::Invalid(_))), "{to}");
+    }
+    let (_, table) = STORE.split_once("[sign-in]").ok_or("no page")?;
+    let (table, _) = table.split_once("[[download]]").ok_or("no download")?;
+    let refused = Recipe::parse(&format!("{GAME}\n[sign-in]{table}"));
+    assert!(matches!(refused, Err(RecipeError::Invalid(_))));
     Ok(())
 }

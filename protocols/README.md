@@ -15,6 +15,7 @@ tests on both sides keep provider and consumers in agreement.
 | [`recipe.md`](recipe.md) | authors of recipes | `hearth-library` | `.hearth-recipe` files | Developer mode and polish |
 | [`recipe-index.md`](recipe-index.md) | publishers of recipes | `hearth-recipe` | `index.toml` files | Developer mode and polish |
 | [`store.md`](store.md) | programs of stores | `hearth-library` | JSON on standard input and output | Stores |
+| [`web.md`](web.md) | `hearth-web` | `hearth-games` | JSON on standard input and output | Stores |
 | [`engine-input.md`](engine-input.md) | InputPlumber, configured by the image; `hearth-compositor` for touch | engines | evdev, Wayland (`wl_touch`) | One game |
 
 Standard interfaces used instead of private ones:

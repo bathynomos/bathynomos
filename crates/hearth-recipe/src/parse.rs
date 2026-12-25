@@ -10,8 +10,8 @@ use serde::Deserialize;
 use crate::command::{Part, Setting, Template};
 use crate::text::line_fault;
 use crate::{
-    Action, ArchiveFormat, Build, Content, Download, Kind, Layer, LayerPath, Licence, Marks,
-    Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, Text, Words,
+    Action, Answer, ArchiveFormat, Build, Content, Download, Kind, Layer, LayerPath, Licence,
+    Marks, Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, SignIn, Text, Words,
 };
 
 /// The format this version reads, of a recipe and of an index.
@@ -38,6 +38,9 @@ pub enum RecipeError {
 
 /// Most downloads of a recipe, and most files that it asks of the player.
 const PARTS_LIMIT: usize = 32;
+
+/// Most hosts that the pages of a sign-in come from.
+const HOSTS_LIMIT: usize = 16;
 
 pub(crate) type Result<T> = std::result::Result<T, RecipeError>;
 
@@ -87,6 +90,8 @@ struct Raw {
     shared: Option<RawShared>,
     #[serde(default)]
     saves: RawSaves,
+    #[serde(rename = "sign-in")]
+    sign_in: Option<RawSignIn>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -184,6 +189,22 @@ struct RawShared {
     place: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawSignIn {
+    page: String,
+    hosts: Vec<String>,
+    answer: RawAnswer,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAnswer {
+    page: String,
+    parameter: Option<String>,
+    member: Option<String>,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawSaves {
@@ -232,6 +253,9 @@ impl Raw {
                     && self.saves.local.is_empty()),
             || "file, prepare, settings, shared and saves are not for stores".into(),
         )?;
+        need(is_store || self.sign_in.is_none(), || {
+            "sign-in is for stores".into()
+        })?;
         let downloads = numbered("download", self.download, RawDownload::check)?;
         need(!downloads.is_empty(), || "there is no download".into())?;
         let files = numbered("file", self.file, RawFile::check)?;
@@ -306,6 +330,7 @@ impl Raw {
             actions: actions(self.action)?,
             shared,
             local,
+            sign_in: self.sign_in.map(RawSignIn::check).transpose()?,
             exec,
             prepare,
             environment,
@@ -469,6 +494,70 @@ fn https(at: &str, address: String) -> Result<String> {
         format!("{at} is not an https address: {address:?}")
     })?;
     Ok(address)
+}
+
+impl RawSignIn {
+    fn check(self) -> Result<SignIn> {
+        need((1..=HOSTS_LIMIT).contains(&self.hosts.len()), || {
+            format!("sign-in.hosts has none, or over {HOSTS_LIMIT}")
+        })?;
+        for host in &self.hosts {
+            need(is_host(host), || {
+                format!("sign-in.hosts has a bad host: {host:?}")
+            })?;
+        }
+        let page = https("sign-in.page", self.page)?;
+        let answer_page = https("sign-in.answer.page", self.answer.page)?;
+        need(!answer_page.contains(['?', '#']), || {
+            "sign-in.answer.page has a query".into()
+        })?;
+        for address in [&page, &answer_page] {
+            let host = address.split('/').nth(2).unwrap_or_default();
+            let host = host.split(['?', '#']).next().unwrap_or_default();
+            need(is_among(host, &self.hosts), || {
+                format!("sign-in.hosts does not have {host:?}")
+            })?;
+        }
+        let answer = match (self.answer.parameter, self.answer.member) {
+            (Some(name), None) => Answer::Parameter(line("sign-in.answer.parameter", name)?),
+            (None, Some(name)) => Answer::Member(line("sign-in.answer.member", name)?),
+            _ => {
+                return Err(invalid(
+                    "sign-in.answer has one of parameter and member, and not both",
+                ));
+            }
+        };
+        Ok(SignIn {
+            page,
+            hosts: self.hosts,
+            answer_page,
+            answer,
+        })
+    }
+}
+
+/// Whether `host` is the name of a host on the internet, in lower case.
+fn is_host(host: &str) -> bool {
+    let is_label = |label: &str| {
+        !label.is_empty()
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    };
+    host.len() <= 253
+        && host.contains('.')
+        && host.split('.').all(is_label)
+        && !host.ends_with(|last: char| last.is_ascii_digit())
+}
+
+/// Whether `host` is one of `hosts`, or under one of them.
+fn is_among(host: &str, hosts: &[String]) -> bool {
+    hosts.iter().any(|of| {
+        host.strip_suffix(of.as_str())
+            .is_some_and(|under| under.is_empty() || under.ends_with('.'))
+    })
 }
 
 fn licence(at: &str, expression: &str) -> Result<Licence> {

@@ -13,6 +13,11 @@ exec = ["{program}/bin/store", "--data", "{home}/data"]
 [environment]
 STORE_LIBRARIES = "{program}/lib"
 
+[sign-in]
+page = "https://accounts.example.org/sign-in?client=store"
+hosts = ["example.org", "login.example.com"]
+answer = { page = "https://example.org/signed-in", parameter = "code" }
+
 [[download]]
 url = "https://example.org/store-1.0.tar.xz"
 size = 1

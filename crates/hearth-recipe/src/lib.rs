@@ -56,6 +56,8 @@ pub struct Recipe {
     pub shared: Option<Shared>,
     /// What a program keeps for one console alone, among what it writes.
     pub local: Vec<LayerPath>,
+    /// The page that signs in, for a store with one.
+    pub sign_in: Option<SignIn>,
     exec: Vec<Template>,
     prepare: Option<Vec<Template>>,
     environment: BTreeMap<String, Template>,
@@ -127,6 +129,26 @@ impl Kind {
             Self::Store => "store",
         }
     }
+}
+
+/// The page of a store that signs its player in.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct SignIn {
+    pub page: String,
+    /// The hosts that the pages come from, each with those under it.
+    pub hosts: Vec<String>,
+    /// The page that ends it, without its query.
+    pub answer_page: String,
+    pub answer: Answer,
+}
+
+/// Where the last page of a [`SignIn`] has what the program of the store signs in with.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Answer {
+    /// In a parameter of its address.
+    Parameter(String),
+    /// In a member of the JSON object that it is.
+    Member(String),
 }
 
 /// Who built the program, according to the recipe.

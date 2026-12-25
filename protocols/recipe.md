@@ -96,6 +96,26 @@ A store has no window, no player and no setting: `file`, `prepare`, `settings`,
 `shared`, `saves` and the placeholders of settings are not for it. It starts
 once for each request, and keeps what it writes [elsewhere](store.md#what-it-finds).
 
+### The page that signs in
+
+A store whose player signs in on a page of the web names it. Hearth shows the page, and gives the [program of
+the store](store.md#the-requests) what the last page answers.
+
+```toml
+[sign-in]
+page = "https://accounts.example.org/sign-in?client=store"
+hosts = ["example.org"]
+answer = { page = "https://example.org/signed-in", parameter = "code" }
+```
+
+| Key | Meaning |
+|---|---|
+| `page` | The page that opens. |
+| `hosts` | 1 to 16 names of hosts, in lower case. The page that shows is always from one of them, or from a host under one, such as `accounts.example.org` here. What a page is made of can come from elsewhere. |
+| `answer` | The `page` that ends the sign-in, an address without a query, and where the answer is in it: the `parameter` of its address, or the `member` of the JSON object that it is. |
+
+Every address is an `https` one, without a port.
+
 ## What a program finds
 
 Its processor is x86-64: the image for 64-bit ARM has no engine for recipes

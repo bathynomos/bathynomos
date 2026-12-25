@@ -101,6 +101,8 @@ jobs:
       - run: cargo clippy --package hearth-emu --test cores --test cores-ps1 --locked -- -D warnings
       # For the applications without Qt or controllers.
       - run: cargo clippy --package hearth-design --package hearth-controller --no-default-features --all-targets --locked -- -D warnings
+      # Its build needs WPE WebKit, which this system lacks.
+      - run: cargo clippy --package hearth-web --features webkit --all-targets --locked -- -D warnings
       - run: cargo xtask cores check
       - run: cargo xtask licenses hearth
       - run: cargo xtask translations check

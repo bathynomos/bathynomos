@@ -30,6 +30,13 @@ done
 # Recipes hold programs for x86-64 only.
 if [ "$ARCHITECTURE" = x86-64 ]; then
     install -D --mode=0644 image/native/engine.toml "$DESTDIR/usr/share/hearth/engines/native.toml"
+
+    # The page on which a player signs in to a store, which a recipe brings.
+    cargo build \
+        --target-dir "$BUILDDIR/target" \
+        --release --locked \
+        --package hearth-web --features webkit
+    install -D --mode=0755 "$BUILDDIR/target/release/hearth-web" "$DESTDIR/usr/bin/hearth-web"
 fi
 
 "$SRCDIR/image/third-party.sh"
