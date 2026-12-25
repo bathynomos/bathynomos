@@ -6442,6 +6442,12 @@ enum Happening {
     OpenersGone(&'static [&'static str]),
 }
 
+impl Happening {
+    fn shows_installer(&self) -> bool {
+        matches!(self, Self::Event(["installer-shown"]))
+    }
+}
+
 /// A state of the walk: the shell, the world around it and the graph's
 /// stack that follows it.
 #[derive(Clone)]
@@ -7871,10 +7877,8 @@ impl State {
 
     /// Whether the program is in front, or will be once the console wakes.
     fn plays(&self) -> bool {
-        let shown =
-            |happening: &Happening| matches!(happening, Happening::Event(["installer-shown"]));
         let hidden = |unit: &Unit| unit.is_installer() && unit.toplevel == Toplevel::Gone;
-        (self.on_stack("Playing") || self.asleep.iter().any(shown))
+        (self.on_stack("Playing") || self.asleep.iter().any(Happening::shows_installer))
             && !self.world.unit.as_ref().is_some_and(hidden)
     }
 
@@ -8658,7 +8662,14 @@ impl State {
             _ => {
                 let happening = self.feed_unit(symbol)?;
                 return Some(if asleep {
-                    self.asleep.push(happening);
+                    // Nobody saw an installer that came and went meanwhile.
+                    if matches!(happening, Happening::GameEnd(_))
+                        && self.asleep.last().is_some_and(Happening::shows_installer)
+                    {
+                        self.asleep.pop();
+                    } else {
+                        self.asleep.push(happening);
+                    }
                     Happening::Unseen
                 } else {
                     happening
