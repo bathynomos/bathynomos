@@ -89,7 +89,11 @@ fn prerequisites(text: &str) -> Vec<String> {
     names
         .replace("\\ ", "\0")
         .split_whitespace()
-        .map(|name| name.replace('\0', " ").replace("$$", "$"))
+        .map(|name| {
+            name.replace('\0', " ")
+                .replace("\\#", "#")
+                .replace("$$", "$")
+        })
         .collect()
 }
 
@@ -132,14 +136,14 @@ mod tests {
     fn the_sources_are_those_of_every_object() -> Result<()> {
         let root = tree(&[
             ("core/a.c", ""),
-            ("core/a b.h", ""),
+            ("core/a #b.h", ""),
             ("core/unused.c", ""),
             ("port/main.c", ""),
             ("port/obj/main.o", ""),
             // Compiled from `port`, with the C library's headers.
             (
                 "port/obj/main.d",
-                "obj/main.o: main.c \\\n ../core/a\\ b.h /dev/null\n\nmain.h:\n",
+                "obj/main.o: main.c \\\n ../core/a\\ \\#b.h /dev/null\n\nmain.h:\n",
             ),
             ("build/CMakeFiles/_CMakeLTOTest-C/bin/main.c.o", ""),
             ("build/CMakeFiles/core.dir/a.c.o", ""),
@@ -147,7 +151,7 @@ mod tests {
         ])?;
         assert_eq!(
             sources(root.path())?,
-            ["core/a b.h", "core/a.c", "port/main.c"].map(PathBuf::from)
+            ["core/a #b.h", "core/a.c", "port/main.c"].map(PathBuf::from)
         );
         Ok(())
     }
