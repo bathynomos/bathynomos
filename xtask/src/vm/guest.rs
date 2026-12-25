@@ -790,7 +790,7 @@ ExecStart=/usr/bin/sh -c '. /usr/lib/os-release; set -- /boot/FSCK*; if [ -e \"$
 /// System unit of the scenarios with a release online: adds the server of the harness to the hosts
 /// and its certificate to the authorities of the image, whose own files stay as they are.
 const RELEASE_SERVICE: &str = "hearth-vm-release.service";
-const RELEASE_CERTIFICATE: &str = "/run/hearth-vm-release.crt";
+const RELEASE_CERTIFICATE: &str = "/run/hearth-vm-release/release.crt";
 
 fn release_unit() -> String {
     let added = |line: &str, to: &str| {
@@ -808,6 +808,11 @@ fn release_unit() -> String {
         &format!("cat {RELEASE_CERTIFICATE}"),
         "/etc/ssl/certs/ca-certificates.crt",
     );
+    // curl reads that file, and the page of a store these directories, through p11-kit.
+    let anchors = format!(
+        "ExecStart=/usr/bin/mount --bind {} /etc/ca-certificates/trust-source/anchors\n",
+        RELEASE_CERTIFICATE.trim_end_matches("/release.crt")
+    );
     format!(
         "\
 [Unit]
@@ -819,7 +824,7 @@ Before=display-manager.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-{hosts}{authorities}"
+{hosts}{authorities}{anchors}"
     )
 }
 

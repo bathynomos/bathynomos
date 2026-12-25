@@ -12,7 +12,7 @@ use hearth_library::{
     Carrier, Game, Hold, Interrupt, Library, Transfer, TransferFailure, TransferId,
     TransferProgress,
 };
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 use crate::importer::Report;
 use crate::io_priority;
@@ -174,7 +174,9 @@ where
                 });
                 let event = match done {
                     Ok(game) => {
+                        let id = game.id;
                         report(Input::Import(Report::Imported(game)));
+                        info!(game = %id, "a transfer brought a program to the library");
                         TransferEvent::Done
                     }
                     Err(stopped) => TransferEvent::Stopped(stopped),

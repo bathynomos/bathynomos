@@ -205,15 +205,13 @@ const CATALOGUE_PICTURES: [&str; 6] = [
     "home-installed",
 ];
 
-/// Those of the scenario that installs a store.
-const STORE_PICTURES: [&str; 8] = [
+/// Those of the scenario that installs a store. The page of the store differs from that of its
+/// recipe by a few words or one tile only, and the page that signs in, once typed, by the word.
+const STORE_PICTURES: [&str; 5] = [
     "recipe",
-    "store-signed-out",
     "sign-in",
     "sign-in-page",
     "sign-in-keyboard",
-    "sign-in-typed",
-    "store-games",
     "home-installed",
 ];
 

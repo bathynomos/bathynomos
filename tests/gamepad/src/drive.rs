@@ -44,10 +44,9 @@ const ONE_GAME_WAITS: Event = Event {
 const INSTALLER_WAITS: Event = shell("an installer waits for an answer");
 const INSTALLER_SHOWN: Event = shell("installer shown");
 const GAME_INSTALLED: Event = shell("game installed");
-const PROGRAM_INSTALLED: Event = shell("a program is installed");
+const PROGRAM_INSTALLED: Event = shell("a transfer brought a program to the library");
 const SIGN_IN_SHOWN: Event = shell("sign-in page shown");
 const GAMES_LISTED: Event = shell("a store lists the games of the account");
-const STORE_GAME_INSTALLED: Event = shell("a game of a store is installed");
 const SAVE_SENT: Event = shell("a save went to its store");
 const NEWER_LIST: Event = shell("a newer list of Hearth's apps is offered");
 const CATALOGUE_OFFERED: Event = shell("a catalogue is offered");
@@ -282,8 +281,9 @@ const CATALOGUE_ADDRESS: [Key; 10] = [
 const STORE_CODE: [Key; 4] = [O, (1, 9), E, (3, 7)];
 
 /// Takes the pointer from the middle of the screen onto the button of `tests/windows/question.c`,
-/// or of `tests/store/sign-in.html`, which starts at a fifteenth of the height of the screen from there and is ten times as wide:
-/// the pointer crosses a little more than that height in a second.
+/// or of `tests/store/sign-in.html`, which starts at a fifteenth of the height of the screen from
+/// there and is ten times as wide: the pointer crosses a little more than that height in a
+/// second.
 const PUSH_TO_BUTTON: Duration = Duration::from_millis(250);
 
 /// More than a list of the settings holds, so that Down as many times ends on its last item.
@@ -689,8 +689,8 @@ impl Driver {
     /// focus.
     pub fn install_from_the_store(&mut self) -> Result<()> {
         self.controller.press(Press::A)?;
-        self.journal.wait(&[STORE_GAME_INSTALLED], IMPORT_TIMEOUT)?;
-        self.press_all(&[Press::Home, Press::Up])?;
+        self.journal.wait(&[PROGRAM_INSTALLED], IMPORT_TIMEOUT)?;
+        self.controller.press(Press::Home)?;
         self.capture("home-installed")
     }
 

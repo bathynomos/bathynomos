@@ -17,7 +17,7 @@ use hearth_library::{
     TransferProgress, TransferRequest,
 };
 use serde::{Deserialize, Serialize};
-use tracing::{error, info, warn};
+use tracing::{error, warn};
 
 use crate::importer::{Finds, Found, Place};
 use crate::state::{Input, ScanId, TransferStep, TransferStopped};
@@ -463,9 +463,7 @@ impl<R: Fn(Input) + Send + Sync + 'static> Origin for Recipes<R> {
         tell: &dyn Fn(TransferStep),
     ) -> Result<Game, TransferStopped> {
         if InStore::of(transfer).is_some() {
-            return self
-                .bring_from_a_store(transfer, interrupt, tell)
-                .inspect(|game| info!(game = %game.id, "a game of a store is installed"));
+            return self.bring_from_a_store(transfer, interrupt, tell);
         }
         let Some(subject) = Subject::of(transfer) else {
             error!("a transfer asks for nothing that can be installed");
@@ -474,17 +472,15 @@ impl<R: Fn(Input) + Send + Sync + 'static> Origin for Recipes<R> {
         if let Some(game) = self.brought(&subject) {
             return Ok(game);
         }
-        let brought = match transfer.carrier {
+        match transfer.carrier {
             Carrier::Drive => self.bring_from_a_drive(transfer, &subject, interrupt, tell),
             Carrier::Network => self.bring_from_a_network(transfer, &subject, interrupt, tell),
-        };
-        brought.inspect(|game| info!(game = %game.id, "a program is installed"))
+        }
     }
 
     fn replace(&self, transfer: &Transfer) -> Result<Game, TransferStopped> {
         self.library
             .replace_from_store(transfer)
-            .inspect(|game| info!(game = %game.id, "a game of a store is updated"))
             .map_err(|end| self.end(transfer, None, end))
     }
 }

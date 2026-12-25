@@ -1,5 +1,6 @@
-//! A release of Hearth or of its apps, or a catalogue, published in the network of the guest in place of the
-//! one on GitHub: `tests/online/release.py` serves it, with a certificate of its own.
+//! A release of Hearth or of its apps, or a catalogue, published in the network of the guest in
+//! place of the one on GitHub: `tests/online/release.py` serves it, with a certificate of its
+//! own.
 
 use std::fs;
 use std::path::Path;
