@@ -80,9 +80,9 @@
       Only an app whose recipe has [game_saves] proposes saves
       (protocols/recipe.md, docs/adr/0089-saves-for-apps.md). hearth-native
       copies them when the app says that they are ready: each is for a game
-      that the app was given, and no longer than its save. It refuses a
-      proposal with another file by itself, and keeps an empty one, without
-      a word to the shell. Whether to keep the saves is for the shell.
+      that the app was given, and no longer than its save, and they have 32 MiB
+      together at most. It refuses any other proposal by itself, and keeps an
+      empty one, without a word to the shell. Whether to keep the saves is for the shell.
     -->
     <method name="TakeProposal">
       <arg name="number" type="t" direction="out"/>
@@ -94,7 +94,7 @@
       the app: "" when all its saves are in place, or why none is: "access",
       a game that the app was not given or no longer has; "changed", a save
       that is no longer the one the app has; "size", one of another size than
-      the save it replaces; "no-space", no room left on the storage, or the
+      the save it replaces, or too much in all; "no-space", no room left on the storage, or the
       quota used up; "failed", any other cause. Any other value is refused
       with InvalidArgs. Ignored when the proposal with this number does not
       wait. An app that has closed the connection it proposed on is told

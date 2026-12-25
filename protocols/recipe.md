@@ -280,7 +280,7 @@ place of the disc in the drive.
 |---|---|
 | `access` | One is not for a game that the app has, or the player took it back. |
 | `changed` | The save of a game on the console is no longer the one that the app has. |
-| `size` | One does not have the size of the save it replaces. |
+| `size` | One does not have the size of the save it replaces, or they have more than 32 MiB together. |
 | `no-space` | The storage is full. |
 | `failed` | Any other cause, such as a link in place of a file. |
 

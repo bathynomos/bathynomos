@@ -169,6 +169,37 @@ fn what_an_app_may_not_propose_never_reaches_the_shell() -> TestResult {
 }
 
 #[test]
+fn a_proposal_has_a_limit_in_all() -> TestResult {
+    const LIMIT: usize = 32 * 1024 * 1024;
+    let editor = Editor::open()?;
+    for game in [RED, BLUE] {
+        let given = editor.console.path(format!("lent/{game}/save"));
+        fs::File::create(given)?.set_len(LIMIT as u64)?;
+    }
+    let mut app = editor.connect()?;
+    for (task, is_kept) in [
+        (format!("truncate -s 32M {RED}; printf b > {BLUE}"), false),
+        (format!("truncate -s 32M {RED}"), true),
+        (format!("truncate -s 16M {RED} {BLUE}"), true),
+    ] {
+        editor.run(&task)?;
+        app.say("propose-saves")?;
+        if is_kept {
+            let control = editor.unit.control()?;
+            eventually(|| Ok(zbus::block_on(control.proposal())? != 0))?;
+            let (number, saves) = zbus::block_on(control.take_proposal())?;
+            let size: usize = saves.iter().map(|(_, save)| save.len()).sum();
+            assert_eq!(size, LIMIT, "{task}");
+            zbus::block_on(control.answer_proposal(number, ""))?;
+            assert_eq!(app.hear()?, "saves-kept", "{task}");
+        } else {
+            assert_eq!(app.hear()?, "saves-refused size", "{task}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
 fn a_proposal_outlives_the_connection_that_made_it() -> TestResult {
     let editor = Editor::open()?;
     let control = editor.unit.control()?;

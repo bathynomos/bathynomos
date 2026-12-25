@@ -22,6 +22,9 @@ const PROPOSED: &str = "/run/hearth/proposed";
 /// The content of the save memory of a game, in its directory.
 const SAVE: &str = "save";
 
+/// The most bytes that the saves of a proposal have together.
+const SAVES_LIMIT: u64 = 32 * 1024 * 1024;
+
 /// The id of each game, and its new save.
 type Saves = Vec<(String, Vec<u8>)>;
 
@@ -98,6 +101,7 @@ impl Proposals {
         // An app that replaced the directory writes in another.
         ensure!(self.proposed.metadata()?.nlink() > 0, "{PROPOSED} is gone");
         let mut saves = Vec::new();
+        let mut left = SAVES_LIMIT;
         for name in self.names()? {
             let name = name?;
             let Some(game) = name.to_str().ok().filter(|name| is_id(name)) else {
@@ -118,11 +122,14 @@ impl Proposals {
                 file.metadata()?.is_file(),
                 "the new save of {game} is no file"
             );
+            let limit = limit.min(left);
             let mut save = Vec::new();
             file.take(limit.saturating_add(1)).read_to_end(&mut save)?;
-            if save.len() as u64 > limit {
+            let size = save.len() as u64;
+            if size > limit {
                 return Ok(Err(Refusal::Size));
             }
+            left -= size;
             saves.push((game.to_owned(), save));
         }
         Ok(Ok(saves))
