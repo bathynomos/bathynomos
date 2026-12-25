@@ -1,0 +1,31 @@
+# The decoder of the sound of a computer's game (ADR 0066): the release 1.6.1 of libopus.
+#
+# Its neural networks, which need models that are downloaded apart, are left out. The library
+# is linked again from the static one, without the version in its name.
+source = "https://github.com/xiph/opus"
+commit = "22244de5a79bd1d6d623c32e72bf1954b56235be"
+license = "BSD-3-Clause"
+build = [
+    [
+        "cmake", "-S", ".", "-B", "build",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DCMAKE_C_FLAGS=-MMD",
+        "-DCMAKE_C_VISIBILITY_PRESET=hidden",
+        "-DCMAKE_POSITION_INDEPENDENT_CODE=ON",
+        "-DBUILD_SHARED_LIBS=OFF",
+        "-DOPUS_BUILD_PROGRAMS=OFF",
+        "-DOPUS_BUILD_TESTING=OFF",
+        "-DOPUS_INSTALL_PKG_CONFIG_MODULE=OFF",
+    ],
+    ["cmake", "--build", "build", "--parallel", "{jobs}"],
+    [
+        "cc", "-shared", "-o", "libopus.so",
+        "-Wl,-soname,libopus.so", "-Wl,--no-undefined",
+        "-Wl,--whole-archive", "build/libopus.a", "-Wl,--no-whole-archive",
+        "-lm",
+    ],
+    ["strip", "--strip-unneeded", "libopus.so"],
+]
+output = "libopus.so"
+links = []
+license_files = ["COPYING"]

@@ -1,6 +1,6 @@
 [package]
 name = "hearth-decoder"
-description = "Decodes a stream of pictures, with the GPU where it can."
+description = "Decodes a stream of pictures, with the GPU where it can, and its sound."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,6 +10,14 @@ publish.workspace = true
 [dependencies]
 libloading = "0.9"
 thiserror.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+
+[[test]]
+name = "sound"
+# Needs the built library (HEARTH_LIBRARIES_DIR): run with `--test sound`.
+test = false
 
 [lints]
 workspace = true

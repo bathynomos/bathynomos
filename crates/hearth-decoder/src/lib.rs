@@ -1,11 +1,12 @@
-//! Decodes the pictures that a computer sends, one at a time and as soon as they come
-//! ([ADR 0066](../../../docs/adr/0066-games-of-a-computer.md)). A GPU leaves them in its own
-//! memory, where the engine draws them from.
+//! Decodes the pictures and the sound that a computer sends, one at a time and as soon as they
+//! come ([ADR 0066](../../../docs/adr/0066-games-of-a-computer.md)). A GPU leaves the pictures
+//! in its own memory, where the engine draws them from.
 #![allow(unsafe_code)]
 
 mod gpu;
 mod library;
 mod picture;
+pub mod sound;
 
 use std::ffi::{CStr, c_int};
 use std::ptr::{self, NonNull};
