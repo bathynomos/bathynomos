@@ -140,6 +140,7 @@ impl Library {
         self.complete_profile_removal(id);
         // Those of its saves have nothing left to replace.
         self.complete_exchanges();
+        self.forget_save_readers();
         Ok(true)
     }
 

@@ -79,6 +79,16 @@ impl Library {
         if self.awaits_exchange(profile, game)? {
             return Err(io::Error::other("the save waits for the end of an exchange").into());
         }
+        self.make_save_dir(profile, game)
+    }
+
+    /// As [`Library::create_save_dir`], for a save that waits for nothing. The caller holds
+    /// `saves_lock`.
+    pub(crate) fn make_save_dir(
+        &self,
+        profile: &ProfileId,
+        game: &GameId,
+    ) -> Result<Option<PathBuf>> {
         if !self.profiles()?.iter().any(|known| known.id == *profile) {
             return Ok(None);
         }
@@ -171,6 +181,7 @@ impl Library {
                 error!(%profile, %game, %error, "cannot delete a removed save");
             }
         }
+        self.forget_save_readers();
         Ok(is_deleted)
     }
 
@@ -253,7 +264,7 @@ impl Library {
         Ok(())
     }
 
-    fn profile_saves_dir(&self, profile: &ProfileId) -> PathBuf {
+    pub(crate) fn profile_saves_dir(&self, profile: &ProfileId) -> PathBuf {
         self.saves_dir().join(profile.to_string())
     }
 

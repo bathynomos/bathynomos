@@ -46,6 +46,7 @@ mod preparation;
 mod profiles;
 mod programs;
 mod recipe;
+mod save_readers;
 mod saves;
 mod scan;
 mod stores;

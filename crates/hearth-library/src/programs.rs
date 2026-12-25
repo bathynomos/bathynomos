@@ -1057,7 +1057,20 @@ impl Library {
     /// Refuses a recipe that this console cannot install, whatever the files.
     pub(crate) fn check_installable(&self, recipe: &Recipe) -> Result<(), NotInstalled> {
         self.check_kind(recipe)?;
+        self.check_disclosure(recipe)?;
         self.check_means(recipe)
+    }
+
+    /// Refuses a recipe that could send what an app of the same id read in the saves of games.
+    fn check_disclosure(&self, recipe: &Recipe) -> Result<(), NotInstalled> {
+        if self.would_disclose_saves(recipe)? {
+            warn!(
+                id = recipe.id,
+                "a recipe could send what an app read in saves"
+            );
+            return Err(NotInstalled::Failed(Reason::NotInstalled));
+        }
+        Ok(())
     }
 
     /// Refuses a recipe that would make an app of a game, or a game of an app, even one that
@@ -1134,6 +1147,10 @@ impl Library {
             .map(|store| store.idle(&|| stores::pace(interrupt)))
             .transpose()?;
         let _commit = lock(&self.commit_lock);
+        // Saves can have been lent to the app since the installation started.
+        let _saves = lock(&self.saves_lock);
+        self.forget_save_readers();
+        self.check_disclosure(recipe)?;
         let known = self.game(&id)?;
         if known.is_some() {
             info!(game = %id, revision = recipe.revision, "a program takes the place of another version");

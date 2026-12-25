@@ -32,6 +32,9 @@ const SCHEMA: i64 = 7;
 /// `given_games` has a row for each game whose save a profile gave to an app. A damaged row of
 /// the app or of the game takes it along: the player gives the game again.
 ///
+/// `save_readers` lists the apps that were opened with the save of a game, as long as a profile
+/// has data of them. It declares no reference: it holds although the row of the app is lost.
+///
 /// `transfers` never gives an id twice, since partial files are named after it, unless a repair
 /// lost the last rows.
 ///
@@ -120,6 +123,9 @@ CREATE TABLE IF NOT EXISTS given_games (
     game TEXT NOT NULL REFERENCES games (id),
     PRIMARY KEY (profile, app, game)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS save_readers (
+    app TEXT PRIMARY KEY
+) STRICT;
 CREATE TABLE IF NOT EXISTS transfers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
@@ -197,6 +203,10 @@ const TABLES: &[Table] = &[
     Table {
         name: "given_games",
         columns: "profile, app, game",
+    },
+    Table {
+        name: "save_readers",
+        columns: "app",
     },
     Table {
         name: "transfers",

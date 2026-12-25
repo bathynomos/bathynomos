@@ -234,7 +234,8 @@ pub struct Library {
     /// Bytes that it has still to copy.
     pub(crate) import_left: Mutex<(Place, u64)>,
     /// Held while a game directory moves into or out of `games/` with its row, so that an
-    /// import and a removal of the same game, or of a save of it, never interleave.
+    /// import and a removal of the same game, or of a save of it, never interleave. Taken
+    /// before `saves_lock`.
     pub(crate) commit_lock: Mutex<()>,
     /// Held while save directories are created, measured or deleted, so that none is
     /// created for a profile being removed.
@@ -296,6 +297,7 @@ impl Library {
         {
             let _saves = lock(&library.saves_lock);
             library.complete_exchanges();
+            library.forget_save_readers();
         }
         library.complete_arrivals()?;
         library.report_unknown_saves()?;

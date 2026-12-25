@@ -250,6 +250,9 @@ gives it, for the profile that plays, on a page that Hearth draws
 ([ADR 0089](../docs/adr/0089-saves-for-apps.md)). It is not told of the games
 that it was not given.
 
+Once it was opened with a game, Hearth installs no recipe with a `network`, nor
+one of a game, under the same `id` as long as a profile has data of the app.
+
 `{games}` has one directory for each game, named by its id, which stays the
 same from one start to the next:
 

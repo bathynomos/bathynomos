@@ -172,7 +172,7 @@ impl Library {
     /// Fills the new directory `lent` with what `app` sees of the games of `systems` that
     /// `profile` gave it, and returns the files to bind on `game/` of each: a directory, or
     /// one file on that of its name. A game whose save cannot be read whole, or whose files
-    /// are away, is left out.
+    /// are away, is left out, and so are all of them if the recipe of the app asks for none.
     pub fn lend_saves(
         &self,
         app: &GameId,
@@ -186,6 +186,11 @@ impl Library {
         fs::write(lent.join(SESSION), session)?;
         let _saves = lock(&self.saves_lock);
         self.complete_exchanges();
+        // An update may have taken its place since the caller read the recipe.
+        if !self.works_with_saves(app)? {
+            warn!(%app, "no save is lent to an app that does not work with them");
+            return Ok(Vec::new());
+        }
         let given = self.given_games(app, profile)?;
         let mut files = Vec::new();
         for game in self.games_by_title(systems)? {
@@ -200,6 +205,9 @@ impl Library {
                 warn!(game = %game.id, "a game is not given to an app without a whole save");
                 continue;
             };
+            if files.is_empty() {
+                self.add_save_reader(app, profile)?;
+            }
             let dir = lent.join(GAMES).join(game.id.to_string());
             let bound = dir.join(FILES);
             fs::create_dir_all(&bound)?;
@@ -299,6 +307,11 @@ impl Library {
             }
         }
         Ok(())
+    }
+
+    fn works_with_saves(&self, app: &GameId) -> Result<bool> {
+        let recipe = self.game(app)?.and_then(|app| self.recipe(&app));
+        Ok(recipe.is_some_and(|recipe| recipe.game_saves.is_some()))
     }
 
     /// The games that `profile` gave to `app`.

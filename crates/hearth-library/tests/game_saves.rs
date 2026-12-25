@@ -9,8 +9,9 @@ use std::time::SystemTime;
 
 use hearth_games::{GameId, ProfileId, SystemId};
 use hearth_library::{
-    BroughtBack, CatalogueAddress, ChangedTogether, DISC_READER, EarlierSave, Error, GamesDriveId,
-    Interrupt, Library, OfferedGame, Place, RecipeOrigin, Refusal, ReplacedBy, Since,
+    BroughtBack, CatalogueAddress, ChangedTogether, DISC_READER, EarlierSave, Error, FoundRecipe,
+    Game, GamesDriveId, InstallProgress, Interrupt, Library, NotInstalled, OfferedGame, Place,
+    Reason, RecipeOrigin, Refusal, ReplacedBy, Since,
 };
 use hearth_save::container::{self, Medium, Slots, Snapshot, Store};
 use sha2::{Digest as _, Sha256};
@@ -31,6 +32,28 @@ const GAMES: [&str; 5] = [
     "never.gba",
     "other.nes",
 ];
+
+/// What is installed under the id of the app.
+#[derive(Clone, Copy, Debug)]
+enum Program {
+    /// An app that works with the saves of games.
+    Editor,
+    /// One that does not.
+    Viewer,
+    NetworkedApp,
+    Game,
+}
+
+impl Program {
+    fn as_toml(self) -> &'static str {
+        match self {
+            Self::Editor => "type = \"app\"\n[game_saves]\nsystems = [\"gba\", \"gb\"]",
+            Self::Viewer => "type = \"app\"",
+            Self::NetworkedApp => "type = \"app\"\nnetwork = true",
+            Self::Game => "type = \"game\"",
+        }
+    }
+}
 
 struct Console {
     dir: TempDir,
@@ -91,7 +114,7 @@ impl Console {
             .library
             .import(&contents.games, Place::Console, &interrupt, |_| {});
         assert_eq!(report.imported.len(), GAMES.len());
-        console.install("app", 1, RecipeOrigin::Drive)?;
+        console.install(1, RecipeOrigin::Drive)?;
         for (number, game) in GAMES.iter().enumerate() {
             if *game != "never.gba" {
                 console.play(game, &save(u8::try_from(number)?))?;
@@ -106,18 +129,58 @@ impl Console {
         Ok(drive)
     }
 
-    /// Installs a version of the app from `origin`.
-    fn install(&self, kind: &str, revision: u32, origin: RecipeOrigin) -> TestResult {
-        self.install_at(Place::Console, kind, revision, origin)
+    /// Closes the library, does `work` in its data directory and opens it again.
+    fn reopen_after(self, work: impl FnOnce(&Path) -> TestResult) -> Result<Self, Boxed> {
+        let Self {
+            dir,
+            library,
+            player,
+            app,
+            sessions,
+        } = self;
+        drop(library);
+        work(dir.path())?;
+        Ok(Self {
+            library: open(dir.path())?,
+            dir,
+            player,
+            app,
+            sessions,
+        })
     }
 
-    fn install_at(
+    /// Installs a version of the app from `origin`.
+    fn install(&self, revision: u32, origin: RecipeOrigin) -> TestResult {
+        let installed = self.try_install(Place::Console, revision, Program::Editor, origin)?;
+        assert_eq!(
+            installed.map_err(|error| format!("{error:?}"))?.id,
+            self.app
+        );
+        Ok(())
+    }
+
+    /// What comes of the installation of `program` under the id of the app.
+    fn try_install(
         &self,
         place: Place,
-        kind: &str,
         revision: u32,
+        program: Program,
         origin: RecipeOrigin,
-    ) -> TestResult {
+    ) -> Result<Result<Game, NotInstalled>, Boxed> {
+        let found = self.found(revision, program, origin)?;
+        let interrupt = Interrupt::new();
+        Ok(self
+            .library
+            .install_program(&found, &BTreeMap::new(), place, &interrupt, |_| {}))
+    }
+
+    /// The recipe of `program` under the id of the app, on a drive.
+    fn found(
+        &self,
+        revision: u32,
+        program: Program,
+        origin: RecipeOrigin,
+    ) -> Result<FoundRecipe, Boxed> {
         let drive = self.dir.path().join("recipes");
         fs::create_dir_all(&drive)?;
         let digest: String = Sha256::digest(b"boxes")
@@ -128,27 +191,22 @@ impl Console {
         let recipe = format!(
             "format = 1\nid = \"example-boxes\"\nrevision = {revision}\ntitle = \"Example Boxes\"\n\
              version = \"1.0\"\nlicence = \"MIT\"\nsources = \"https://example.org/boxes\"\n\
-             build = \"official\"\nexec = [\"{{program}}/boxes\"]\ntype = \"{kind}\"\n\
+             build = \"official\"\nexec = [\"{{program}}/boxes\"]\n{}\n\
              [[download]]\nurl = \"https://example.org/boxes\"\nsize = 5\nsha256 = \"{digest}\"\n\
-             kind = \"file\"\nname = \"boxes\"\nexecutable = true\n"
+             kind = \"file\"\nname = \"boxes\"\nexecutable = true\n",
+            program.as_toml()
         );
         let mut archive = ZipWriter::new(File::create(drive.join("boxes.hearth-recipe"))?);
         archive.start_file("recipe.toml", SimpleFileOptions::default())?;
         archive.write_all(recipe.as_bytes())?;
         archive.finish()?;
-        let interrupt = Interrupt::new();
         let mut found = self
             .library
-            .scan(&[drive], &[SystemId::Native], &interrupt, |_| {})?
+            .scan(&[drive], &[SystemId::Native], &Interrupt::new(), |_| {})?
             .and_then(|mut contents| contents.recipes.pop())
             .ok_or("no recipe")?;
         found.origin = origin;
-        let installed =
-            self.library
-                .install_program(&found, &BTreeMap::new(), place, &interrupt, |_| {});
-        let installed = installed.map_err(|error| format!("{error:?}"))?;
-        assert_eq!(installed.id, self.app);
-        Ok(())
+        Ok(found)
     }
 
     /// Saves `save_ram` as the player does in `game`.
@@ -308,18 +366,18 @@ fn what_is_given_goes_with_the_profile_the_app_and_its_origin() -> TestResult {
     let console = Console::new()?;
     let zinc = vec![id_of("zinc.gba")];
     console.give(&["zinc.gba"])?;
-    console.install("app", 2, RecipeOrigin::Drive)?;
+    console.install(2, RecipeOrigin::Drive)?;
     assert_eq!(console.given()?, zinc);
     let origin = catalogue("example.org/recipes")?;
-    console.install("app", 3, origin.clone())?;
+    console.install(3, origin.clone())?;
     assert_eq!(console.given()?, []);
 
     console.give(&["zinc.gba"])?;
-    console.install("app", 4, origin.clone())?;
+    console.install(4, origin.clone())?;
     assert_eq!(console.given()?, zinc);
     console.library.remove(&console.app, |_| {})?;
     assert_eq!(console.given()?, []);
-    console.install("app", 5, origin)?;
+    console.install(5, origin)?;
     assert_eq!(console.given()?, []);
 
     // The game can leave and come back, as its save does.
@@ -342,24 +400,16 @@ fn what_is_given_goes_with_the_profile_the_app_and_its_origin() -> TestResult {
 fn what_is_given_does_not_pass_to_an_update_that_was_cut_short() -> TestResult {
     let console = Console::new()?;
     console.give(&["zinc.gba"])?;
-    let Console {
-        dir,
-        library,
-        player,
-        app,
-        ..
-    } = console;
-    drop(library);
+    let recipe = format!("library/games/{}/content/recipe.toml", console.app);
     // The new version is in place, and what tells its origin was not written.
-    let installed = dir.path().join("library/games").join(app.to_string());
-    let recipe = installed.join("content/recipe.toml");
-    let updated = fs::read_to_string(&recipe)?.replace("revision = 1", "revision = 2");
-    fs::write(&recipe, updated)?;
-    let library = open(dir.path())?;
-    let version = library.installed_program("example-boxes")?;
+    let console = console.reopen_after(|data| {
+        let recipe = data.join(recipe);
+        let updated = fs::read_to_string(&recipe)?.replace("revision = 1", "revision = 2");
+        Ok(fs::write(recipe, updated)?)
+    })?;
+    let version = console.library.installed_program("example-boxes")?;
     assert_eq!(version.map(|(_, revision)| revision), Some(2));
-    let games = library.games_for_app(&app, &player, SYSTEMS)?;
-    assert!(games.iter().all(|game| !game.given), "{games:?}");
+    assert_eq!(console.given()?, []);
     Ok(())
 }
 
@@ -373,13 +423,15 @@ fn what_is_given_goes_with_the_drive_of_the_app() -> TestResult {
     assert!(library.add_drive(&id, &File::open(&path)?, "Fast 1 TB", 1_000)?);
     assert!(library.connect_drive(&id, &path, File::open(&path)?)?);
     assert!(library.remove(&console.app, |_| {})?);
-    console.install_at(Place::Drive(id), "app", 1, RecipeOrigin::Drive)?;
+    let installed =
+        console.try_install(Place::Drive(id), 1, Program::Editor, RecipeOrigin::Drive)?;
+    installed.map_err(|error| format!("{error:?}"))?;
     console.give(&["zinc.gba"])?;
 
     library.disconnect_drive(&id);
     assert_eq!(console.given()?, [id_of("zinc.gba")]);
     assert!(library.forget_drive(&id)?);
-    console.install("app", 1, RecipeOrigin::Drive)?;
+    console.install(1, RecipeOrigin::Drive)?;
     assert_eq!(console.given()?, []);
     Ok(())
 }
@@ -388,28 +440,21 @@ fn what_is_given_goes_with_the_drive_of_the_app() -> TestResult {
 fn what_is_given_outlives_a_damaged_database() -> TestResult {
     let console = Console::new()?;
     console.give(&["zinc.gba"])?;
-    let Console {
-        dir,
-        library,
-        player,
-        app,
-        ..
-    } = console;
-    drop(library);
-    let path = dir.path().join("library/library.sqlite");
-    // An index that disagrees with its table is damage.
-    rusqlite::Connection::open(&path)?.execute_batch(
-        "PRAGMA writable_schema = ON;
-         UPDATE sqlite_schema SET sql = replace(sql, 'removed <> 0', 'removed <> 1')
-             WHERE name = 'removed_profiles';",
-    )?;
-    let library = open(dir.path())?;
-    assert!(dir.path().join("library/library.sqlite.damaged-1").exists());
-    let games = library.games_for_app(&app, &player, SYSTEMS)?;
-    assert!(
-        games.contains(&offered("zinc.gba", true, true)),
-        "{games:?}"
-    );
+    console.lend()?;
+    let console = console.reopen_after(|data| {
+        let path = data.join("library/library.sqlite");
+        // An index that disagrees with its table is damage.
+        Ok(rusqlite::Connection::open(path)?.execute_batch(
+            "PRAGMA writable_schema = ON;
+             UPDATE sqlite_schema SET sql = replace(sql, 'removed <> 0', 'removed <> 1')
+                 WHERE name = 'removed_profiles';",
+        )?)
+    })?;
+    let damaged = "library/library.sqlite.damaged-1";
+    assert!(console.dir.path().join(damaged).exists());
+    assert_eq!(console.given()?, [id_of("zinc.gba")]);
+    // Nor is it forgotten that the app was opened with it.
+    assert!(is_kept_from_others(&console, 2)?);
     Ok(())
 }
 
@@ -438,6 +483,122 @@ fn an_app_sees_only_copies_of_what_it_was_given() -> TestResult {
         .library
         .lend_saves(&console.app, &console.player, SYSTEMS, &lent);
     assert!(again.is_err());
+    Ok(())
+}
+
+/// Whether nothing that could send what the app read is installed in its place, now that
+/// `revision` is the last one.
+fn is_kept_from_others(console: &Console, revision: u32) -> Result<bool, Boxed> {
+    let mut refused = 0;
+    for program in [Program::NetworkedApp, Program::Game] {
+        match console.try_install(Place::Console, revision, program, RecipeOrigin::Drive)? {
+            Err(NotInstalled::Failed(Reason::NotInstalled)) => refused += 1,
+            // The type of a program never changes.
+            Ok(_) if matches!(program, Program::NetworkedApp) => return Ok(false),
+            installed => return Err(format!("{program:?}: {installed:?}").into()),
+        }
+    }
+    assert_eq!(refused, 2);
+    Ok(true)
+}
+
+#[test]
+fn no_update_can_send_what_an_app_read_in_saves() -> TestResult {
+    let console = Console::new()?;
+    let open_app = || {
+        console
+            .library
+            .create_save_dir(&console.player, &console.app)?
+            .ok_or("no such profile")
+            .map_err(Boxed::from)
+    };
+    // Opened without a game, it has read nothing.
+    assert_eq!(console.lend()?.1, []);
+    open_app()?;
+    assert!(!is_kept_from_others(&console, 2)?);
+    console.install(3, RecipeOrigin::Drive)?;
+
+    console.give(&["zinc.gba"])?;
+    console.lend()?;
+    assert!(is_kept_from_others(&console, 4)?);
+    let home = open_app()?.join("home");
+    fs::create_dir(&home)?;
+    fs::write(home.join("boxes"), b"what it read")?;
+    // Nor through a version that asks for no save any more, and is lent none.
+    let viewer = console.try_install(Place::Console, 5, Program::Viewer, RecipeOrigin::Drive)?;
+    viewer.map_err(|error| format!("{error:?}"))?;
+    assert_eq!(console.given()?, [id_of("zinc.gba")]);
+    assert_eq!(console.lend()?.1, []);
+    assert!(is_kept_from_others(&console, 6)?);
+
+    // Nor once it was removed, until its data is deleted.
+    let library = &console.library;
+    assert!(library.remove(&console.app, |_| {})?);
+    assert!(is_kept_from_others(&console, 7)?);
+    console.install(7, RecipeOrigin::Drive)?;
+    assert!(is_kept_from_others(&console, 8)?);
+    assert!(library.remove(&console.app, |_| {})?);
+    assert!(library.delete_save(&console.player, &console.app)?);
+    assert!(!is_kept_from_others(&console, 8)?);
+    // What this one writes was read in no save.
+    let home = open_app()?.join("home");
+    fs::create_dir(&home)?;
+    fs::write(home.join("films"), b"seen")?;
+    assert!(!is_kept_from_others(&console, 9)?);
+    Ok(())
+}
+
+#[test]
+fn an_app_opened_while_its_update_is_prepared_keeps_what_it_read() -> TestResult {
+    let console = Console::new()?;
+    console.give(&["zinc.gba"])?;
+    let found = console.found(2, Program::NetworkedApp, RecipeOrigin::Drive)?;
+    let mut lent = None;
+    let installed = console.library.install_program(
+        &found,
+        &BTreeMap::new(),
+        Place::Console,
+        &Interrupt::new(),
+        |progress| {
+            if progress == InstallProgress::Assembling {
+                lent = Some(console.lend());
+            }
+        },
+    );
+    assert_eq!(lent.ok_or("not opened")??.1.len(), 1);
+    assert!(
+        matches!(installed, Err(NotInstalled::Failed(Reason::NotInstalled))),
+        "{installed:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn what_an_app_read_in_saves_is_known_after_a_restart_and_goes_with_the_profile() -> TestResult {
+    let console = Console::new()?;
+    console.give(&["zinc.gba"])?;
+    console.lend()?;
+    let console = console.reopen_after(|_| Ok(()))?;
+    assert!(is_kept_from_others(&console, 2)?);
+    console.library.create_profile("dog")?;
+    assert!(console.library.remove_profile(&console.player)?);
+    assert!(!is_kept_from_others(&console, 2)?);
+    Ok(())
+}
+
+#[test]
+fn an_app_that_hides_its_data_leaves_none_to_what_takes_its_place() -> TestResult {
+    let console = Console::new()?;
+    console.give(&["zinc.gba"])?;
+    console.lend()?;
+    let data = console
+        .library
+        .create_save_dir(&console.player, &console.app)?
+        .ok_or("no such profile")?;
+    fs::create_dir_all(data.join("home/what it read"))?;
+    assert!(console.library.remove(&console.app, |_| {})?);
+    assert!(!is_kept_from_others(&console, 2)?);
+    assert!(!data.exists());
     Ok(())
 }
 
