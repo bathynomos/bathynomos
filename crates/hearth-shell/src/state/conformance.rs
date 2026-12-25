@@ -84,7 +84,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 109] = [
+const IMPLEMENTED: [&str; 111] = [
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -194,6 +194,8 @@ const IMPLEMENTED: [&str; 109] = [
     UPDATE_APPLYING,
     UPDATE_READY,
     UPDATE_STOPPED,
+    SIGN_IN,
+    OPENING_PAGE,
 ];
 /// Elements of the implemented nodes that the shell does not show yet: a
 /// node and the `on` value of its actions. One that shows fails the walk
