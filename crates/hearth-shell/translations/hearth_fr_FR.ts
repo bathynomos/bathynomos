@@ -3034,6 +3034,10 @@
         <translation>Wii</translation>
     </message>
     <message>
+        <source>Dreamcast</source>
+        <translation>Dreamcast</translation>
+    </message>
+    <message>
         <source>Shake</source>
         <extracomment>What a button does in place of a movement: shaking the Wii Remote.</extracomment>
         <translation>Secouer</translation>

@@ -1,0 +1,11 @@
+[package]
+name = "hearth-test-dreamcast"
+description = "Test support: a Dreamcast game written for the tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

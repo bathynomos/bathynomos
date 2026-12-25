@@ -1391,6 +1391,7 @@ dependencies = [
  "glow",
  "hearth-engine",
  "hearth-games",
+ "hearth-test-dreamcast",
  "hearth-test-gamecube-wii",
  "hearth-test-pipewire",
  "hearth-test-ps1",
@@ -1724,6 +1725,10 @@ dependencies = [
  "serde",
  "zbus 6.8.0",
 ]
+
+[[package]]
+name = "hearth-test-dreamcast"
+version = "0.0.0"
 
 [[package]]
 name = "hearth-test-gamecube-wii"
@@ -4068,6 +4073,7 @@ dependencies = [
  "hearth-library",
  "hearth-linguist",
  "hearth-test-bluez",
+ "hearth-test-dreamcast",
  "hearth-test-gamecube-wii",
  "hearth-test-inputplumber",
  "hearth-test-localed",

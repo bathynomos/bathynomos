@@ -1,0 +1,79 @@
+From c2318d410f6d547fcf41a29c07b3864864701516 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:57:49 +0000
+Subject: [PATCH 09/10] libretro: tell the frontend how a game ended
+
+One that went back to the menu of the console started again, and one whose
+console failed asked the frontend to shut down, as if it had quit. The first now
+asks for that, and the second is a crash.
+---
+ core/reios/reios.cpp        | 6 ++++++
+ core/types.h                | 7 +++++++
+ shell/libretro/libretro.cpp | 8 +++++---
+ 3 files changed, 18 insertions(+), 3 deletions(-)
+
+diff --git a/core/reios/reios.cpp b/core/reios/reios.cpp
+index 0ecde799..38fa4289 100644
+--- a/core/reios/reios.cpp
++++ b/core/reios/reios.cpp
+@@ -360,6 +360,9 @@ static void reios_sys_misc()
+ 	case 1:	// Exit to BIOS menu
+ 		{
+ 			WARN_LOG(REIOS, "SYS_MISC 1");
++#ifdef LIBRETRO
++			throw GameExitException();
++#endif
+ 			if (gdr::isLoaded()) {
+ 				// just restart the game
+ 				p_sh4rcb->cntx.pc = 0xa0000000;
+@@ -387,6 +390,9 @@ static void reios_sys_misc()
+ 
+ 	case 3: // Exit to CD menu
+ 		WARN_LOG(REIOS, "SYS_MISC 3");
++#ifdef LIBRETRO
++		throw GameExitException();
++#endif
+ 		break;
+ 
+ 	default:
+diff --git a/core/types.h b/core/types.h
+index 8446a591..a5b8501b 100644
+--- a/core/types.h
++++ b/core/types.h
+@@ -243,6 +243,13 @@ public:
+ 	FlycastException(const char *reason) : std::runtime_error(reason) {}
+ };
+ 
++// The game went back to the menu of the console.
++class GameExitException : public FlycastException
++{
++public:
++	GameExitException() : FlycastException("The game has quit") {}
++};
++
+ class LoadCancelledException : public FlycastException
+ {
+ public:
+diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
+index fac1766a..a3516f82 100644
+--- a/shell/libretro/libretro.cpp
++++ b/shell/libretro/libretro.cpp
+@@ -1324,10 +1324,12 @@ void retro_run()
+ 			startTime = sh4_sched_now64();
+ 			emu.render();
+ 		}
+-	} catch (const FlycastException& e) {
+-		ERROR_LOG(COMMON, "%s", e.what());
+-		os_notify(e.what(), 5000);
++	} catch (const GameExitException&) {
+ 		environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
++	} catch (const FlycastException& e) {
++		// The frontend would take a shutdown for the end of the game.
++		fprintf(stderr, "%s\n", e.what());
++		abort();
+ 	}
+ 
+ #if defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)
+-- 
+2.43.0
+

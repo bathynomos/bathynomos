@@ -3,7 +3,6 @@
 
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context as _, bail, ensure};
@@ -20,7 +19,7 @@ use crate::games::{BLACK, Rgb};
 use crate::machine::Machine;
 use crate::support::harness::{self, Frame, Game as Running, Launch, Session, wait_until};
 use crate::video::layout;
-use crate::{Played, SERIAL, core_library, game_loaded_field, manifest_arguments};
+use crate::{Played, SERIAL, core_library, game_loaded_field, manifest_arguments, run_alone};
 
 pub const CORE: &str = "dolphin";
 const FILE_NAME: &str = "game.iso";
@@ -522,23 +521,6 @@ fn joining_a_wii_game() -> anyhow::Result<()> {
     WII.check_joining()
 }
 
-/// Runs the test `name` in a process of its own, as each game has one: the core stays loaded
-/// in this one, with the controllers of the last game.
-fn run_alone(name: &str) -> anyhow::Result<()> {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let output = Command::new(std::env::current_exe()?)
-        .args(["--exact", "--ignored", name])
-        .output()?;
-    let report = String::from_utf8_lossy(&output.stdout);
-    ensure!(
-        output.status.success() && report.contains("1 passed"),
-        "{}\n{report}{}",
-        output.status,
-        String::from_utf8_lossy(&output.stderr)
-    );
-    Ok(())
-}
-
 #[test]
 fn gamecube_controls() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -692,7 +674,7 @@ impl TwoDiscs {
             };
             game.disc()
         });
-        let mut machine = Machine::load_set(GAMECUBE.played(), &discs, first, Vec::new())?;
+        let mut machine = Machine::load_set(GAMECUBE.played(), "iso", &discs, first, Vec::new())?;
         let changer = Changer::new(Set::default(), discs::status(&mut machine.core));
         Ok(TwoDiscs { machine, changer })
     }
@@ -742,7 +724,7 @@ fn a_gamecube_disc_that_is_gone_gives_way_to_the_one_before() -> anyhow::Result<
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let mut game = TwoDiscs::start(1)?;
     game.run_until_disc(0)?;
-    fs::remove_file(Machine::disc_of_set(game.machine.save_directory(), 2))?;
+    fs::remove_file(game.machine.save_directory().join("2.iso"))?;
     game.changer.choose(2);
     game.run_until_disc(NO_DISC)?;
     game.run_until_disc(0)?;

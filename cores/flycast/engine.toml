@@ -1,0 +1,54 @@
+systems = ["dc"]
+exec = [
+    "/usr/bin/hearth-emu",
+    "--core", "/usr/lib/libretro/flycast_libretro.so",
+    "--system", "{system}",
+    "--save-dir", "{save_dir}",
+    "--picture", "{picture}",
+    "--surround", "{surround}",
+    "--fill-screen", "{fill_screen}",
+    "--vibration", "{vibration}",
+    "--gpu-power", "{gpu_power}",
+    "--pixel-power", "150",
+    "--console-size", "640x480",
+    "--level", "1:reicast_internal_resolution=640x480",
+    "--level", "2:reicast_internal_resolution=1280x960",
+    "--level", "3:reicast_internal_resolution=1920x1440",
+    "--level", "4:reicast_internal_resolution=2560x1920",
+    "--level", "5:reicast_internal_resolution=3200x2400",
+    "--option", "reicast_hle_bios=enabled",
+    "--option", "reicast_threaded_rendering=disabled",
+    "--option", "reicast_per_content_vmus=Save folder",
+    "--option", "reicast_upnp=disabled",
+    "--option", "reicast_dcnet=disabled",
+    # Whole pictures, as on a computer's screen. The core takes a television for the games that
+    # show themselves on nothing else.
+    "--option", "reicast_cable_type=VGA",
+    "--joining-controller", "1",
+    "--option", "reicast_device_port1_slot2=Purupuru",
+    "--option", "reicast_device_port2_slot2=Purupuru",
+    "--option", "reicast_device_port3_slot2=Purupuru",
+    "--option", "reicast_device_port4_slot2=Purupuru",
+    "--button", "l1=none",
+    "--button", "r1=none",
+    "--button", "l3=none",
+    "--button", "r3=none",
+    "--button", "select=none",
+    "{content}",
+]
+
+[requires]
+opengl-es = "3.0"
+
+[saves.dc]
+media = ["memory-card"]
+resume_points = false
+
+[buttons.dc.original]
+a = "south"
+b = "east"
+x = "west"
+y = "north"
+l = "l2"
+r = "r2"
+start = "start"
