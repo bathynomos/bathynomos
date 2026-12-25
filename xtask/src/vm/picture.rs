@@ -34,8 +34,9 @@ const REGION_SHARE: usize = 90;
 const WHOLE: [usize; 2] = [0, 100];
 
 /// Smallest share of a picture, in percent, that each half of a cover on a tile of home takes.
-/// It takes over 3% of any output up to 16:9.
-const COVER_HALF_SHARE: usize = 3;
+/// The cover shows whole, twice as wide as high, across the square tile. It takes over 1.5% of any
+/// output up to 16:9, and its blurred ground has darker colours.
+const COVER_HALF_SHARE: usize = 1;
 
 /// The columns of a picture, in percent, that a 4:3 game fills on any screen up to 16:9.
 const MIDDLE: [usize; 2] = [13, 87];
@@ -712,8 +713,8 @@ mod tests {
             let tile = [([20, 30, 38, bottom], left), ([38, 30, 56, bottom], right)];
             upright(HOME, &tile)
         };
-        assert_eq!(accepted(&covered(65)), [Content::Screen, Content::Cover]);
-        assert_eq!(accepted(&covered(50)), [Content::Screen]);
+        assert_eq!(accepted(&covered(45)), [Content::Screen, Content::Cover]);
+        assert_eq!(accepted(&covered(35)), [Content::Screen]);
         assert_eq!(accepted(&quick_access()), [Content::Screen]);
         assert_eq!(accepted(&game(BAND)), [Content::Screen, Content::Game]);
         assert_eq!(
