@@ -205,6 +205,18 @@ const CATALOGUE_PICTURES: [&str; 6] = [
     "home-installed",
 ];
 
+/// Those of the scenario that installs a store.
+const STORE_PICTURES: [&str; 8] = [
+    "recipe",
+    "store-signed-out",
+    "sign-in",
+    "sign-in-page",
+    "sign-in-keyboard",
+    "sign-in-typed",
+    "store-games",
+    "home-installed",
+];
+
 /// What the compositor logs when InputPlumber announces a controller, and when it
 /// cannot take a controller's input away from games.
 const CONTROLLER_CONNECTED: &str = "controller connected";
@@ -377,6 +389,11 @@ pub enum Scenario {
     /// cable leads to. The player looks for it by its address typed with the controller, adds it
     /// from the drive, installs the app that it offers and plays.
     Catalogue,
+    /// On a console without games, the player installs a store that Hearth offers, whose server is
+    /// in the harness, and signs in on its page with the pointer and the on-screen keyboard. The
+    /// Windows game that the account owns is downloaded, played and closed, and its save goes to
+    /// the store; it is then played again.
+    Store,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on and goes to home and back.
     InputPlumberKilled,
@@ -406,6 +423,7 @@ impl Scenario {
                 | Self::NativeGame
                 | Self::HearthApp
                 | Self::Catalogue
+                | Self::Store
                 | Self::InputPlumberKilled
         )
     }
@@ -414,6 +432,7 @@ impl Scenario {
     pub fn game_starts(self) -> usize {
         match self {
             Self::Profiles | Self::NativeGame => 3,
+            Self::Store => 2,
             _ => 1,
         }
     }
@@ -422,7 +441,7 @@ impl Scenario {
     pub fn has_a_cable(self) -> bool {
         matches!(
             self,
-            Self::Wireless | Self::NativeGame | Self::HearthApp | Self::Catalogue
+            Self::Wireless | Self::NativeGame | Self::HearthApp | Self::Catalogue | Self::Store
         )
     }
 
@@ -463,6 +482,7 @@ impl Scenario {
             Self::NativeGame => &NATIVE_GAME_PICTURES,
             Self::HearthApp => &HEARTH_APP_PICTURES,
             Self::Catalogue => &CATALOGUE_PICTURES,
+            Self::Store => &STORE_PICTURES,
             _ => &[],
         }
     }
@@ -1274,6 +1294,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
         | Scenario::NativeGame
         | Scenario::HearthApp
         | Scenario::Catalogue
+        | Scenario::Store
         | Scenario::InputPlumberKilled => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));

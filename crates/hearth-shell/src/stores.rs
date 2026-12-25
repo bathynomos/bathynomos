@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use hearth_games::{GameId, Pace, ProfileId};
 use hearth_library::{InStore, Library, Place as GamesPlace, StoreError, StoreGame, Transfer};
-use tracing::{error, warn};
+use tracing::{error, info, warn};
 
 use crate::state::Input;
 
@@ -145,75 +145,81 @@ where
 
 fn answer(library: &Library, command: Command) -> Option<Input> {
     let pace = || Pace::Run;
-    let report = match command {
-        Command::Read(program) => {
-            let store = library.store_of(&program);
-            let store = store.inspect_err(|error| error!(%error, "cannot read a store"));
-            Report::Known(program, known(library, store.ok()??))
-        }
-        Command::List { store, language } => {
-            let listed = library.list_store(&store, &language, &pace);
-            let listed = listed.map(|games| offers(&store, games)).inspect_err(
-                |error| warn!(store, %error, "a store does not list the games of the account"),
-            );
-            Report::Listed(GameId::of_recipe(&store), listed)
-        }
-        Command::Bring {
-            game,
-            title,
-            cover,
-            language,
-            place,
-        } => {
-            let asked = bring(library, &game, &title, cover.as_deref(), &language, place);
-            return Some(told_of(game.id(), title, asked));
-        }
-        Command::Update { game, title } => {
-            let asked = library.ask_store_to_update(&game);
-            return Some(told_of(game, title, asked));
-        }
-        Command::SendSaves { language } => {
-            if let Err(error) = library.send_store_saves(&language, &pace) {
-                error!(%error, "cannot send the saves of the games of stores");
+    let report =
+        match command {
+            Command::Read(program) => {
+                let store = library.store_of(&program);
+                let store = store.inspect_err(|error| error!(%error, "cannot read a store"));
+                Report::Known(program, known(library, store.ok()??))
             }
-            return None;
-        }
-        Command::SignIn {
-            store,
-            code: Code(code),
-            profile,
-            language,
-        } => {
-            let program = GameId::of_recipe(&store);
-            match library.sign_in_store(&store, &code, profile, &language, &pace) {
-                Ok(_) => Report::Known(program, known(library, store)),
-                Err(error) => {
-                    warn!(store, %error, "cannot sign in to a store");
-                    Report::NotSignedIn(program, error)
+            Command::List { store, language } => {
+                let listed = library.list_store(&store, &language, &pace);
+                let listed = listed
+                .map(|games| offers(&store, games))
+                .inspect(|games| {
+                    info!(store, games = games.len(), "a store lists the games of the account");
+                })
+                .inspect_err(
+                    |error| warn!(store, %error, "a store does not list the games of the account"),
+                );
+                Report::Listed(GameId::of_recipe(&store), listed)
+            }
+            Command::Bring {
+                game,
+                title,
+                cover,
+                language,
+                place,
+            } => {
+                let asked = bring(library, &game, &title, cover.as_deref(), &language, place);
+                return Some(told_of(game.id(), title, asked));
+            }
+            Command::Update { game, title } => {
+                let asked = library.ask_store_to_update(&game);
+                return Some(told_of(game, title, asked));
+            }
+            Command::SendSaves { language } => {
+                if let Err(error) = library.send_store_saves(&language, &pace) {
+                    error!(%error, "cannot send the saves of the games of stores");
+                }
+                return None;
+            }
+            Command::SignIn {
+                store,
+                code: Code(code),
+                profile,
+                language,
+            } => {
+                let program = GameId::of_recipe(&store);
+                match library.sign_in_store(&store, &code, profile, &language, &pace) {
+                    Ok(_) => Report::Known(program, known(library, store)),
+                    Err(error) => {
+                        warn!(store, %error, "cannot sign in to a store");
+                        Report::NotSignedIn(program, error)
+                    }
                 }
             }
-        }
-        Command::SignOut { store, language } => {
-            let program = GameId::of_recipe(&store);
-            match library.sign_out_store(&store, &language, &pace) {
-                Ok(()) => Report::Known(program, known(library, store)),
-                Err(error) => {
-                    warn!(store, %error, "cannot sign out of a store");
-                    Report::NotSignedOut(program)
+            Command::SignOut { store, language } => {
+                let program = GameId::of_recipe(&store);
+                match library.sign_out_store(&store, &language, &pace) {
+                    Ok(()) => Report::Known(program, known(library, store)),
+                    Err(error) => {
+                        warn!(store, %error, "cannot sign out of a store");
+                        Report::NotSignedOut(program)
+                    }
                 }
             }
-        }
-        Command::Remove { store, language } => {
-            let program = GameId::of_recipe(&store);
-            match library.remove_store(&store, &language, &pace) {
-                Ok(_) => Report::Removed(program),
-                Err(error) => {
-                    error!(store, %error, "cannot remove a store");
-                    Report::NotRemoved(program)
+            Command::Remove { store, language } => {
+                let program = GameId::of_recipe(&store);
+                match library.remove_store(&store, &language, &pace) {
+                    Ok(_) => Report::Removed(program),
+                    Err(error) => {
+                        error!(store, %error, "cannot remove a store");
+                        Report::NotRemoved(program)
+                    }
                 }
             }
-        }
-    };
+        };
     Some(Input::Store(report))
 }
 

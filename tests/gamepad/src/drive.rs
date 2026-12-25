@@ -45,6 +45,10 @@ const INSTALLER_WAITS: Event = shell("an installer waits for an answer");
 const INSTALLER_SHOWN: Event = shell("installer shown");
 const GAME_INSTALLED: Event = shell("game installed");
 const PROGRAM_INSTALLED: Event = shell("a program is installed");
+const SIGN_IN_SHOWN: Event = shell("sign-in page shown");
+const GAMES_LISTED: Event = shell("a store lists the games of the account");
+const STORE_GAME_INSTALLED: Event = shell("a game of a store is installed");
+const SAVE_SENT: Event = shell("a save went to its store");
 const NEWER_LIST: Event = shell("a newer list of Hearth's apps is offered");
 const CATALOGUE_OFFERED: Event = shell("a catalogue is offered");
 const RECIPE_GIVEN: Event = shell("a catalogue gave a recipe");
@@ -274,8 +278,11 @@ const CATALOGUE_ADDRESS: [Key; 10] = [
     (3, 8),
 ];
 
+/// "open", the code that signs in to the store of the tests.
+const STORE_CODE: [Key; 4] = [O, (1, 9), E, (3, 7)];
+
 /// Takes the pointer from the middle of the screen onto the button of `tests/windows/question.c`,
-/// which starts at a fifteenth of the height of the screen from there and is ten times as wide:
+/// or of `tests/store/sign-in.html`, which starts at a fifteenth of the height of the screen from there and is ten times as wide:
 /// the pointer crosses a little more than that height in a second.
 const PUSH_TO_BUTTON: Duration = Duration::from_millis(250);
 
@@ -639,6 +646,58 @@ impl Driver {
         self.wait(&[RECIPE_GIVEN])?;
         // The page of the catalogue, the list, the drive and Add.
         self.install_from_its_page(4)
+    }
+
+    /// On an empty console, installs the store that is the one thing Hearth offers, and opens its
+    /// page.
+    pub fn install_store(&mut self) -> Result<()> {
+        // Hearth's own apps are under the USB drive.
+        self.press_all(&[Press::Down, Press::A, Press::Down, Press::A, Press::A])?;
+        self.capture("recipe")?;
+        // Install has the focus.
+        self.controller.press(Press::A)?;
+        self.journal.wait(&[PROGRAM_INSTALLED], IMPORT_TIMEOUT)?;
+        // On the page "Add", the store is now over Hearth's own apps.
+        self.press_all(&[Press::B, Press::Up, Press::A])?;
+        self.capture("store-signed-out")
+    }
+
+    /// From the page of the store, opens the page on which a player signs in, types the code in its
+    /// field with the on-screen keyboard and clicks its button with the pointer.
+    pub fn sign_in_to_the_store(&mut self) -> Result<()> {
+        // The dialog has the focus on Cancel.
+        self.controller.press(Press::A)?;
+        self.capture("sign-in")?;
+        self.press_all(&[Press::Right, Press::A])?;
+        self.wait(&[SIGN_IN_SHOWN, INPUT_TO_GAME])?;
+        self.capture("sign-in-page")?;
+        // The pointer is on the field, which opens the keyboard.
+        self.controller.press(Press::A)?;
+        self.wait(&[INPUT_TO_SHELL])?;
+        self.capture("sign-in-keyboard")?;
+        self.type_keys(&STORE_CODE)?;
+        self.controller.press(Press::B)?;
+        self.wait(&[INPUT_TO_GAME])?;
+        self.capture("sign-in-typed")?;
+        self.controller.push_right(PUSH_TO_BUTTON)?;
+        self.controller.press(Press::A)?;
+        self.wait(&[INPUT_TO_SHELL, GAMES_LISTED])?;
+        self.capture("store-games")
+    }
+
+    /// From the page of the store, installs its one game, and goes to home, where the game has the
+    /// focus.
+    pub fn install_from_the_store(&mut self) -> Result<()> {
+        self.controller.press(Press::A)?;
+        self.journal.wait(&[STORE_GAME_INSTALLED], IMPORT_TIMEOUT)?;
+        self.press_all(&[Press::Home, Press::Up])?;
+        self.capture("home-installed")
+    }
+
+    /// As `close_game`, for the game of the store, whose save goes there.
+    pub fn close_store_game(&mut self) -> Result<()> {
+        self.close_game()?;
+        self.wait(&[SAVE_SENT])
     }
 
     /// From the page of a recipe, installs its program and goes back to home, `depth` pages

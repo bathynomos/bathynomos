@@ -168,6 +168,7 @@ impl Content {
                     | Scenario::NativeGame
                     | Scenario::HearthApp
                     | Scenario::Catalogue
+                    | Scenario::Store
             ) {
                 Self::White
             } else {

@@ -172,6 +172,16 @@ const CATALOGUE_ADDRESS: &str = "catalogue/drive/test.hearth-source";
 const CATALOGUE_INDEX: &str = "catalogue/server/index.toml";
 const CATALOGUE_DOWNLOAD: &str = "catalogue/server/hearth-test-program.tar.gz";
 
+/// The payload of the scenario that installs a store: what stands for the list of the image, what
+/// the store downloads with the pages on which its player signs in, and its game, which the
+/// server in the harness has.
+const STORE_LIST_DIRECTORY: &str = "store/image";
+const STORE_LIST: &str = "store/image/index.toml";
+pub const STORE_RELEASE: &str = "store/release";
+const STORE_DOWNLOAD: &str = "store/release/hearth-test-store.tar.gz";
+const STORE_PAGE: &str = "store/release/sign-in.html";
+pub const STORE_GAME: &str = WINDOWS_GAME;
+
 /// Folders of the payload that hold the games to import, and those of the import, two
 /// screens, two discs, Windows game, native game and catalogue scenarios.
 const PAYLOAD_GAMES: &str = "games";
@@ -267,6 +277,15 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             CATALOGUE_INDEX,
             CATALOGUE_DOWNLOAD,
         ],
+        Scenario::Store => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            STORE_LIST,
+            STORE_DOWNLOAD,
+            STORE_PAGE,
+            STORE_GAME,
+            VULKAN_DRIVER,
+        ],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
         Scenario::Boot
         | Scenario::Services
@@ -296,10 +315,11 @@ pub fn games_folder(scenario: Scenario) -> &'static str {
     }
 }
 
-/// tmpfiles.d lines that have the shell take the list of the payload for that of the image.
-fn hearth_apps_tmpfiles() -> String {
+/// tmpfiles.d lines that have the shell take the list in `directory` of the payload for that of
+/// the image.
+fn hearth_apps_tmpfiles(directory: &str) -> String {
     let drop_in = format!(
-        "[Service]\nExecStart=\nExecStart=/usr/bin/hearth-shell --hearth-apps /run/payload/{HEARTH_APPS}\n"
+        "[Service]\nExecStart=\nExecStart=/usr/bin/hearth-shell --hearth-apps /run/payload/{directory}\n"
     );
     file(
         &format!("{RUNTIME_USER_UNITS}/{SHELL_UNIT}.d/50-vm.conf"),
@@ -467,6 +487,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::NativeGame => format!("native-game /run/payload/{PLAY_RECORDING}"),
         Scenario::HearthApp => format!("hearth-app /run/payload/{PLAY_RECORDING}"),
         Scenario::Catalogue => format!("catalogue /run/payload/{PLAY_RECORDING}"),
+        Scenario::Store => format!("store /run/payload/{PLAY_RECORDING}"),
         Scenario::TwoDiscs => "two-discs".to_owned(),
         Scenario::Profiles => format!("profiles /run/payload/{PLAY_RECORDING}"),
         Scenario::Update | Scenario::Rollback => "update --pictured".to_owned(),
@@ -1142,7 +1163,8 @@ pub fn credentials(
         | Scenario::WindowsGame
         | Scenario::NativeGame
         | Scenario::HearthApp
-        | Scenario::Catalogue => {
+        | Scenario::Catalogue
+        | Scenario::Store => {
             credentials.extend([
                 Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
                 Credential::new(
@@ -1154,27 +1176,28 @@ pub fn credentials(
                     gamepad_unit(scenario, machine),
                 ),
             ]);
-            if scenario == Scenario::NativeGame {
-                credentials.push(Credential::new("tmpfiles.extra", home_network_tmpfiles()));
+            if matches!(scenario, Scenario::NativeGame | Scenario::Store) {
+                add_tmpfiles(&mut credentials, &home_network_tmpfiles());
             }
-            if scenario == Scenario::WindowsGame {
-                credentials.extend([
-                    Credential::new(
-                        format!("systemd.extra-unit.{VULKAN_SERVICE}"),
-                        vulkan_service_unit(),
-                    ),
-                    Credential::new("tmpfiles.extra", vulkan_manifest_tmpfiles()),
-                ]);
+            if matches!(scenario, Scenario::WindowsGame | Scenario::Store) {
+                credentials.push(Credential::new(
+                    format!("systemd.extra-unit.{VULKAN_SERVICE}"),
+                    vulkan_service_unit(),
+                ));
+                add_tmpfiles(&mut credentials, &vulkan_manifest_tmpfiles());
             }
-            if scenario == Scenario::HearthApp {
-                credentials.extend([
-                    Credential::new("tmpfiles.extra", hearth_apps_tmpfiles()),
-                    // The shell finds the list there as it starts.
-                    Credential::new(
-                        "systemd.unit-dropin.hearth-session.service",
-                        "[Unit]\nRequiresMountsFor=/run/payload\n",
-                    ),
-                ]);
+            let list = match scenario {
+                Scenario::HearthApp => Some(HEARTH_APPS),
+                Scenario::Store => Some(STORE_LIST_DIRECTORY),
+                _ => None,
+            };
+            if let Some(list) = list {
+                add_tmpfiles(&mut credentials, &hearth_apps_tmpfiles(list));
+                // The shell finds the list there as it starts.
+                credentials.push(Credential::new(
+                    "systemd.unit-dropin.hearth-session.service",
+                    "[Unit]\nRequiresMountsFor=/run/payload\n",
+                ));
             }
         }
         Scenario::InitrdFailure | Scenario::SystemFailure => credentials.push(Credential::new(
@@ -1315,15 +1338,19 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, outputs: &[Output])
         | Scenario::WindowsGame
         | Scenario::NativeGame
         | Scenario::HearthApp
-        | Scenario::Catalogue => {
+        | Scenario::Catalogue
+        | Scenario::Store => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={SAVES_SERVICE} systemd.wants={GAMEPAD_UNIT}"
             );
-            if scenario == Scenario::WindowsGame {
+            if matches!(scenario, Scenario::WindowsGame | Scenario::Store) {
                 let _ = write!(cmdline, " systemd.wants={VULKAN_SERVICE}");
             }
-            if matches!(scenario, Scenario::HearthApp | Scenario::Catalogue) {
+            if matches!(
+                scenario,
+                Scenario::HearthApp | Scenario::Catalogue | Scenario::Store
+            ) {
                 let _ = write!(cmdline, " systemd.wants={RELEASE_SERVICE}");
             }
         }

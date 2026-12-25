@@ -319,7 +319,7 @@ jobs:
           install -D --mode=0644 --target-directory=out/payload/windows-installer "out/windows/Hearth Test Setup.msi" "out/windows/Hearth Asking Setup.msi"
           cargo --locked xtask test-program
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
-          cp --recursive out/program/hearth-app out/program/catalogue out/payload/
+          cp --recursive out/program/hearth-app out/program/catalogue out/program/store out/payload/
           # Direct3D needs Vulkan, for which the image has drivers for graphics processors only.
           install -D --mode=0644 /usr/lib/libvulkan_lvp.so out/payload/libvulkan_lvp.so
 
@@ -564,6 +564,10 @@ jobs:
       - name: A Windows game is installed from a USB drive with a gamepad, played, and finds its save after a restart
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario windows-game --label windows-game --payload out/payload --timeout 900
+
+      - name: A store is installed from Hearth's list, a player signs in on its page with a gamepad, and plays a game of the account
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin tv-1080p --scenario store --label store --payload out/payload --timeout 1200
 
       - name: Upload VM results
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

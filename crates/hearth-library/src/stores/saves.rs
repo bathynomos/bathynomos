@@ -408,6 +408,7 @@ impl Kept<'_> {
             .send_save(self.game, &console.directory, self.language, self.pace)?;
         if let Some(save) = sent {
             self.agree(console.digest.clone(), save)?;
+            info!(game = %self.id, "a save went to its store");
         }
         Ok(())
     }

@@ -18,7 +18,7 @@ use sha2::{Digest as _, Sha256};
 pub const ADDRESS: &str = "TEST_STORE_ADDRESS";
 
 /// The one code that signs in, and the account and the player it signs in.
-pub const CODE: &str = "let-me-in";
+pub const CODE: &str = "open";
 pub const ACCOUNT: &str = "1234";
 pub const PLAYER: &str = "Ana";
 

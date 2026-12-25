@@ -12,7 +12,7 @@ use super::ResultsDir;
 use super::guest::{Credential, PAYLOAD_MOUNT_TAG, RESULTS_MOUNT_TAG};
 use super::output::Output;
 use super::twin::Dmi;
-use super::{release, sound};
+use super::{release, sound, store};
 use crate::arch::Arch;
 use crate::run_command;
 
@@ -158,6 +158,8 @@ pub struct Config<'a> {
     /// What answers on that network in place of the server of the releases: a command, run
     /// for each connection.
     pub release: Option<&'a str>,
+    /// The same for the server of the store of the tests.
+    pub store: Option<&'a str>,
     /// Whether the machine has a keyboard.
     pub keyboard: bool,
     pub touch_screen: bool,
@@ -274,6 +276,10 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
         if let Some(command) = config.release {
             let address = release::ADDRESS;
             network += &format!(",guestfwd=tcp:{address}:443-cmd:{}", escape(command));
+        }
+        if let Some(command) = config.store {
+            let address = store::ADDRESS;
+            network += &format!(",guestfwd=tcp:{address}-cmd:{}", escape(command));
         }
         push("-netdev", network);
         push("-device", "virtio-net-pci,netdev=cable,romfile=".to_owned());
@@ -474,6 +480,7 @@ mod tests {
             bluetooth: None,
             cable: false,
             release: None,
+            store: None,
             keyboard: true,
             touch_screen: true,
             dmi: Some(&dmi),
@@ -580,6 +587,7 @@ mod tests {
             bluetooth: None,
             cable: true,
             release: Some("serve '/a,b'"),
+            store: Some("relay 1234"),
             keyboard: true,
             touch_screen: false,
             dmi: None,
@@ -600,7 +608,7 @@ mod tests {
         assert_eq!(
             option_values(&args, "-netdev"),
             [
-                "user,id=cable,restrict=on,guestfwd=tcp:10.0.2.100:80-cmd:echo reached,guestfwd=tcp:10.0.2.100:443-cmd:serve '/a,,b'"
+                "user,id=cable,restrict=on,guestfwd=tcp:10.0.2.100:80-cmd:echo reached,guestfwd=tcp:10.0.2.100:443-cmd:serve '/a,,b',guestfwd=tcp:10.0.2.101:80-cmd:relay 1234"
             ]
         );
         assert_eq!(
@@ -638,6 +646,7 @@ mod tests {
             bluetooth: None,
             cable: false,
             release: None,
+            store: None,
             keyboard: true,
             touch_screen: false,
             dmi: None,

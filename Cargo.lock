@@ -4392,6 +4392,7 @@ dependencies = [
  "hearth-test-networkmanager",
  "hearth-test-ps1",
  "hearth-test-save",
+ "hearth-test-store",
  "hearth-test-sysupdate",
  "hearth-test-timedated",
  "hearth-test-udisks",

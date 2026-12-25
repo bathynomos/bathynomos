@@ -119,6 +119,9 @@ enum Mode {
     /// Adds the catalogue whose address is on the USB drive, installs its one app on the empty
     /// console, then starts and plays it.
     Catalogue { recording: PathBuf },
+    /// Installs the store that Hearth offers on the empty console, signs in on its page, installs
+    /// its one game, plays it, closes it and plays it again.
+    Store { recording: PathBuf },
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
@@ -323,6 +326,19 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
             let mut driver = Driver::start_with_drive(handheld)?;
             driver.install_from_a_catalogue()?;
             driver.launch_first_game()?;
+            driver.replay(&recording)?;
+            driver
+        }
+        Mode::Store { recording } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start(handheld)?;
+            driver.install_store()?;
+            driver.sign_in_to_the_store()?;
+            driver.install_from_the_store()?;
+            driver.launch_first_windows_game()?;
+            driver.replay(&recording)?;
+            driver.close_store_game()?;
+            driver.launch_windows_game_again()?;
             driver.replay(&recording)?;
             driver
         }

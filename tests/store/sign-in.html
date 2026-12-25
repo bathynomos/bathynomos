@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Test store</title>
+<style>
+body { margin: 0 }
+/* The middle of the screen, where the pointer starts, is in the field, and the button starts at a
+   fifteenth of its height from there. */
+form { display: grid; grid-template-columns: calc(50vw + 100vh / 15 - 2vh) 1fr; gap: 2vh; height: 100vh }
+input, button { font-size: 8vh; min-width: 0 }
+</style>
+<form action="signed-in.html" target="_blank">
+  <input name="code" aria-label="Code" autocomplete="off">
+  <button>Sign in</button>
+</form>

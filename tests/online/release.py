@@ -5,7 +5,8 @@ download one.
 QEMU starts this program for each connection of the guest to GitHub's address, with the
 connection as its standard input. It answers one request, over TLS: the latest release
 redirects to the files of its version, as on GitHub. The files are also those of a catalogue,
-where a server without a path in its address has one.
+where a server without a path in its address has one, and the pages on which a player signs in to
+the store of the tests.
 """
 
 import argparse
@@ -43,7 +44,8 @@ class Release(BaseHTTPRequestHandler):
             return
         with file.open("rb") as content:
             self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "application/octet-stream")
+            kind = "text/html" if file.suffix == ".html" else "application/octet-stream"
+            self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(file.stat().st_size))
             self.end_headers()
             shutil.copyfileobj(content, self.wfile, 1 << 20)

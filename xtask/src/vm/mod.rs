@@ -18,6 +18,7 @@ mod report;
 mod save;
 mod scenario;
 mod sound;
+mod store;
 mod television;
 mod touch;
 mod twin;
@@ -48,6 +49,7 @@ use self::scenario::{
     Boot, CompositorRun, CoreDump, Machine, Observations, Request, Scenario, Verdict,
 };
 use self::sound::Sound;
+use self::store::Store;
 use self::television::Television;
 use self::twin::{Dmi, TWINS_DIR, Twin};
 use crate::arch::Arch;
@@ -636,11 +638,20 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         Scenario::Catalogue => payload
             .as_ref()
             .map(|payload| payload.join(guest::CATALOGUE_SERVER)),
+        Scenario::Store => payload
+            .as_ref()
+            .map(|payload| payload.join(guest::STORE_RELEASE)),
         _ => None,
     };
     let release = published
         .map(|files| Release::publish(&files, &results.release_identity()))
         .transpose()?;
+    let store = match &payload {
+        Some(payload) if args.scenario == Scenario::Store => {
+            Some(Store::open(&payload.join(guest::STORE_GAME))?)
+        }
+        _ => None,
+    };
     let mut credentials =
         guest::credentials(args.scenario, machine, journal.port(), accel == Accel::Tcg);
     if let Some(release) = &release {
@@ -668,6 +679,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         bluetooth: bluetooth.as_ref().map(|devices| devices.adapter.as_path()),
         cable: args.scenario.has_a_cable() || release.is_some(),
         release: release.as_ref().map(|release| release.command.as_str()),
+        store: store.as_ref().map(|store| store.command.as_str()),
         keyboard,
         touch_screen: touch_screen.is_some(),
         dmi: twin.as_ref().and_then(|twin| twin.dmi.as_ref()),
@@ -847,6 +859,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
                     .then(|| observations.play.check_power_off(starts))
                     .flatten()
             })
+            .or_else(|| store.as_ref()?.check().err().map(|err| format!("{err:#}")))
             .or_else(|| {
                 let drive = usb_drive.as_deref()?;
                 (args.scenario == Scenario::SelfTest)

@@ -25,7 +25,7 @@ pub const RECORDING_SECONDS: u32 = 27;
 const RECORDING_PRESSES: u32 = 42;
 
 /// Ticks of `tests/windows/game.c` and `tests/program`, which add a byte to `played` at each.
-const TICKS_PER_SECOND: u32 = 10;
+pub const TICKS_PER_SECOND: u32 = 10;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Save {
@@ -59,11 +59,12 @@ impl Save {
             .with_context(|| format!("{} holds no save of the test ROM", game.display()))
     }
 
-    /// Reads the save of the Windows test game, the one game under `saves`.
-    fn read_windows(saves: &Path) -> Result<Self> {
+    /// Reads the save of the Windows test game, the one game under `saves`, which writes beside
+    /// its program where `picture` says.
+    fn read_windows(saves: &Path, picture: fn(&Path) -> PathBuf) -> Result<Self> {
         let game = one_game(saves)?;
         Self::read_lengths(
-            &hearth_test_save::installed_windows_picture(&game),
+            &picture(&game),
             &hearth_test_save::windows_data(&game, "played"),
             &hearth_test_save::windows_data(&game, "presses"),
         )
@@ -163,6 +164,8 @@ fn played(scenario: Scenario) -> u32 {
         | Scenario::GamesDrive => 2 * RECORDING_SECONDS,
         // Twice before the console restarts, then once.
         Scenario::WindowsGame => 3 * RECORDING_SECONDS,
+        // Once before the game is closed and once after it.
+        Scenario::Store => 2 * RECORDING_SECONDS,
         _ => RECORDING_SECONDS,
     }
 }
@@ -171,7 +174,14 @@ fn played(scenario: Scenario) -> u32 {
 /// seconds the game ran.
 pub fn check(scenario: Scenario, saves: &Path) -> Result<u32> {
     let (save, starts) = match scenario {
-        Scenario::WindowsGame => (Save::read_windows(saves)?, 2),
+        Scenario::WindowsGame => (
+            Save::read_windows(saves, hearth_test_save::installed_windows_picture)?,
+            2,
+        ),
+        Scenario::Store => (
+            Save::read_windows(saves, hearth_test_save::windows_picture)?,
+            2,
+        ),
         Scenario::HearthApp | Scenario::Catalogue => (Save::read_native(&one_game(saves)?)?, 1),
         Scenario::Import | Scenario::GamesDrive => (Save::read(&one_game(saves)?)?, 2),
         _ => (Save::read(&one_game(saves)?)?, 1),

@@ -1,0 +1,19 @@
+format = 1
+id = "hearth-test-store"
+revision = 1
+type = "store"
+title = "Test store"
+version = "1"
+licence = "GPL-3.0-or-later"
+sources = "https://github.com/hearth-console/hearth"
+build = "official"
+
+exec = ["{program}/hearth-test-store"]
+
+[environment]
+TEST_STORE_ADDRESS = "10.0.2.101:80"
+
+[sign-in]
+page = "https://github.com/hearth-console/hearth/releases/download/tested/sign-in.html"
+hosts = ["github.com"]
+answer = { page = "https://github.com/hearth-console/hearth/releases/download/tested/signed-in.html", parameter = "code" }

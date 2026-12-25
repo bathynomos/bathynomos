@@ -51,9 +51,9 @@ impl Memory {
                 game: 1344,
                 ..one_screen
             },
-            // The player answers a game that installs, with the on-screen keyboard over it, a
-            // window of its own.
-            Scenario::WindowsGame => Self {
+            // The player answers a game that installs, or signs in to a store, with the on-screen
+            // keyboard over it, a window of its own.
+            Scenario::WindowsGame | Scenario::Store => Self {
                 shell: 672,
                 game: 960,
                 ..one_screen

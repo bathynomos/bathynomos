@@ -2105,7 +2105,7 @@ fn stores(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "SignInDialog", "signing in to a store");
     console.presses(&[Action::Right, Action::Accept]);
     let scene = "the page of a store, opening";
-    check.home(&mut console, "StageTemplate", scene);
+    check.home(&mut console, "HintBar", scene);
     console.input(Input::GameStarted {
         instance: instance.clone(),
     });
@@ -2121,7 +2121,7 @@ fn stores(check: &mut Check, scale: UiScale) -> Result<()> {
     console.press(Action::Quick);
     console.input(Input::GameGone(instance));
     console.input(Input::Foreground(None));
-    check.home(&mut console, "StageTemplate", "a sign-in being checked");
+    check.home(&mut console, "HintBar", "a sign-in being checked");
 
     let mut console = Console::with_store(scale)?;
     console.networks(wifi(Vec::new()));
@@ -2154,7 +2154,7 @@ fn stores(check: &mut Check, scale: UiScale) -> Result<()> {
 /// A game that asks questions before it installs: its entry, the dialog that opens it,
 /// and what names it while it is open.
 fn questions(check: &mut Check, scale: UiScale) -> Result<()> {
-    let (drive, scan) = (DriveId(1), ScanId(1));
+    let (drive, scan) = (DriveId(1), ScanId(2));
     let found = found(scan)?;
     let asks = found.contents.games.first().ok_or("no game")?;
     let dir = tempfile::tempdir()?;
