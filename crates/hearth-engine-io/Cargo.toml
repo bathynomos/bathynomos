@@ -20,6 +20,7 @@ libc = "0.2"
 pipewire = { version = "0.10", features = ["v0_3_49"] }
 rtrb = "0.4"
 rubato = "5"
+rustix = { version = "1", features = ["event"] }
 thiserror.workspace = true
 tracing.workspace = true
 wayland-backend = { version = "0.3", features = ["client_system"] }

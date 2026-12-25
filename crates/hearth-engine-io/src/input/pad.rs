@@ -84,6 +84,19 @@ pub struct Pad {
     pub left: Stick,
     /// Right analog stick.
     pub right: Stick,
+    /// How far the triggers are pulled, the left one first.
+    pub triggers: [u8; 2],
+}
+
+impl Pad {
+    /// That of a player without a gamepad.
+    pub const NEUTRAL: Pad = Pad {
+        buttons: 0,
+        held: 0,
+        left: Stick { x: 0, y: 0 },
+        right: Stick { x: 0, y: 0 },
+        triggers: [0; 2],
+    };
 }
 
 impl Pad {
@@ -110,6 +123,13 @@ impl Range {
     fn permille(self, value: i32) -> i64 {
         let span = i64::from(self.max) - i64::from(self.min);
         (i64::from(value.clamp(self.min, self.max)) - i64::from(self.min)) * 1000 / span
+    }
+
+    /// Linear map of the range onto that of [`Pad::triggers`].
+    fn pull(self, value: i32) -> u8 {
+        let span = i64::from(self.max) - i64::from(self.min);
+        let offset = i64::from(value.clamp(self.min, self.max)) - i64::from(self.min);
+        u8::try_from(offset * 255 / span).unwrap_or(u8::MAX)
     }
 
     /// Linear map of the range onto the libretro analog range.
@@ -299,11 +319,12 @@ impl Mapper {
                     return;
                 };
                 let permille = range.permille(value);
-                let (button, down) = if axis == AbsoluteAxisCode::ABS_Z {
-                    (id::L2, &mut self.l2)
+                let (trigger, button, down) = if axis == AbsoluteAxisCode::ABS_Z {
+                    (0, id::L2, &mut self.l2)
                 } else {
-                    (id::R2, &mut self.r2)
+                    (1, id::R2, &mut self.r2)
                 };
+                self.pad.triggers[trigger] = range.pull(value);
                 *down = if *down {
                     permille >= TRIGGER_RELEASE
                 } else {
@@ -529,8 +550,12 @@ mod tests {
         let mut mapper = mapper(&[(AbsoluteAxisCode::ABS_Z, SIGNED)]);
         mapper.apply(abs(AbsoluteAxisCode::ABS_Z, -32768));
         assert_eq!(mapper.pad().buttons, 0);
+        assert_eq!(mapper.pad().triggers, [0, 0]);
+        mapper.apply(abs(AbsoluteAxisCode::ABS_Z, 0));
+        assert_eq!(mapper.pad().triggers, [127, 0]);
         mapper.apply(abs(AbsoluteAxisCode::ABS_Z, 32767));
         assert_eq!(mapper.pad().buttons, 1 << id::L2);
+        assert_eq!(mapper.pad().triggers, [255, 0]);
     }
 
     #[test]
