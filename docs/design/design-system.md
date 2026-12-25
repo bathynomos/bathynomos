@@ -260,7 +260,8 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 
 | Use | Name |
 |---|---|
-| Library; Settings > Games | `squares-four` |
+| Library; BathynomOS apps; Settings > Games | `squares-four` |
+| Catalogues | `books` |
 | Add, on home | `plus` |
 | Downloads; notices of an import; "Download", among an item's actions | `download-simple` |
 | Controllers (status bar on T4, Home's bottom left, Settings section, pairing row) | `game-controller` |
@@ -288,7 +289,8 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | "Sort and filter" on a small screen, where it has no words | `arrows-down-up` |
 | The page of a game: Close, Favourite, Buttons, Move, Remove | `x`, `star`, `game-controller`, `hard-drive`, `trash` |
 | Avatar of a profile without a known picture | `user` |
-| Add a profile; "My list", among an item's actions | `plus` |
+| Add a profile, a catalogue; "My list", among an item's actions | `plus` |
+| Remove a catalogue | `trash` |
 | A profile's page: Name, Picture, Delete profile | `pencil-simple`, `user`, `trash` |
 | Settings > Language and region | `globe` |
 | Battery in five steps, charging | `battery-empty`, `battery-low`, `battery-medium`, `battery-high`, `battery-full`; `battery-charging` |

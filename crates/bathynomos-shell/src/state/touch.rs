@@ -240,7 +240,11 @@ impl Shell {
 
     /// Whether what A does is played, or used, with a controller.
     fn needs_controller(&self, accepts: Accepts) -> bool {
-        let is_by_touch = |game: usize| self.library.get(game).is_some_and(|game| game.touch);
+        let is_by_touch = |game: usize| {
+            self.library
+                .get(game)
+                .is_some_and(|game| game.is_touch_app())
+        };
         match accepts {
             Accepts::Game { game, .. } => !is_by_touch(game),
             Accepts::Profiles(ProfilesAccept::Play { who, .. }) => !is_by_touch(who.game),

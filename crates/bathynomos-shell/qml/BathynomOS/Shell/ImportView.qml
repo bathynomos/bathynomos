@@ -66,6 +66,8 @@ Item {
         switch (step) {
         case Shell.ImportSeveralDrives:
             return accept(qsTr("Choose"));
+        case Shell.ImportBathynomosApps:
+            return shell.importPrograms.length > 0 ? accept(qsTr("Choose")) : [back];
         case Shell.ImportChoose:
             if (shell.importFocus >= shell.importFound)
                 return accept(qsTr("Choose"));
@@ -109,8 +111,10 @@ Item {
             return qsTr("Choose a USB drive");
         case Shell.ImportChoose:
             if (shell.importFound === 0)
-                return qsTr("Games and apps to install");
+                return shell.importPrograms.length > 0 ? qsTr("Games and apps to install") : qsTr("Catalogues");
             return shell.importNew === 0 ? qsTr("No new games") : qsTr("%Ln new games", "", shell.importNew);
+        case Shell.ImportBathynomosApps:
+            return Strings.bathynomosApps;
         case Shell.ImportCopy:
             return qsTr("Importing games");
         case Shell.ImportDone:
@@ -149,6 +153,10 @@ Item {
                 //: %1 is a size, such as "1.3 GB".
                 return known ? choose + "\n" + qsTr("Free space after import: %1").arg(Strings.size(shell.importFreeBytes - shell.importSelectedBytes)) : choose;
             }
+        case Shell.ImportBathynomosApps:
+            if (shell.importPrograms.length === 0)
+                return qsTr("Made by BathynomOS. Connect the console to a network, then open this page again to see them.");
+            return qsTr("Made by BathynomOS. They are downloaded when you install them; you can also bring them on a USB drive.");
         case Shell.ImportCopy:
             if (shell.importsToDrive)
                 return qsTr("Keep both drives connected until the end. You can go back home and play while games are copied.");
@@ -203,6 +211,7 @@ Item {
                 case Shell.ImportSeveralDrives:
                     return drives;
                 case Shell.ImportChoose:
+                case Shell.ImportBathynomosApps:
                     return choice;
                 case Shell.ImportCopy:
                     return copy;

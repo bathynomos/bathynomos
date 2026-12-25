@@ -1,5 +1,5 @@
-//! The page of a recipe found on a drive, over Import's list: what its program
-//! is, the files that the player supplies, and the button that installs it
+//! The page of a recipe, of a drive, of BathynomOS's own apps or of a catalogue: what
+//! its program is, the files that the player supplies, and the button that installs it
 //! (`docs/design/content.md`, "The page of a recipe").
 
 use std::collections::BTreeMap;
@@ -7,14 +7,18 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bathynomos_games::GameId;
-use bathynomos_library::{FoundRecipe, FromGame, Hold, InstallSizes, Need, Prospect, TransferId};
+use bathynomos_library::{
+    FoundRecipe, FromGame, Hold, InstallSizes, Need, Offer, Prospect, RecipeOrigin, TransferId,
+};
 use bathynomos_recipe::PlayerFile;
 
 use super::add::vertical;
 use super::import::Import;
 use super::transfers;
-use super::{Act, Confirm, Dialog, Effect, NoticeKind, Screen, Shell, Subject as NoticeSubject};
-use crate::importer::Found;
+use super::{
+    Act, Confirm, Dialog, Effect, NoticeKind, ScanId, Screen, Shell, Subject as NoticeSubject,
+};
+use crate::importer::{Found, Place};
 use crate::recipes::{Command, Find, Look, NotAsked, Report, Subject};
 
 /// An element of the page.
@@ -75,6 +79,12 @@ fn from_games(games: &[FromGame]) -> impl Iterator<Item = Supply> {
     })
 }
 
+/// Whether they are of one recipe file with the same files around it. The console may have a
+/// copy of its own since, and BathynomOS another list.
+fn is_same(one: &FoundRecipe, other: &FoundRecipe) -> bool {
+    (&one.digest, &one.parts) == (&other.digest, &other.parts)
+}
+
 /// Why the program cannot be installed now.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RecipeRefusal {
@@ -93,6 +103,10 @@ pub enum RecipeRefusal {
     OtherKind,
     /// The program is open.
     Open,
+    /// BathynomOS's list has a newer version than this one, which a drive has.
+    Outdated,
+    /// BathynomOS's list has it no more.
+    Withdrawn,
     NoRoom,
 }
 
@@ -117,13 +131,13 @@ pub struct RecipePage {
     choice: Option<usize>,
     /// The program was asked for: its transfer is awaited.
     asked: bool,
-    /// Whether the list of transfers opened the page, to choose other files, rather
-    /// than the list of what the drive holds.
-    from_transfer: bool,
+    /// Whether the page "Add" opened it, from its transfers or a catalogue, rather than
+    /// a list of the Import screen.
+    from_add: bool,
 }
 
 impl RecipePage {
-    fn new(find: Find, from_transfer: bool) -> Self {
+    fn new(find: Find, from_add: bool) -> Self {
         Self {
             find,
             look: 0,
@@ -132,7 +146,7 @@ impl RecipePage {
             focus: RecipeRow::Install,
             choice: None,
             asked: false,
-            from_transfer,
+            from_add,
         }
     }
 
@@ -142,6 +156,11 @@ impl RecipePage {
 
     pub fn found(&self) -> Option<&FoundRecipe> {
         self.find.recipe()
+    }
+
+    fn shows(&self, find: &Find) -> bool {
+        let shown = self.found().zip(find.recipe());
+        shown.is_some_and(|(shown, found)| is_same(shown, found))
     }
 
     /// The focused element; none while a list of files is open.
@@ -162,6 +181,12 @@ impl RecipePage {
             Reading::Read(prospect) => Some(prospect),
             Reading::UnderWay | Reading::Failed => None,
         }
+    }
+
+    /// Whether it is one of BathynomOS's own apps, whatever brought it.
+    pub fn is_bathynomos(&self) -> bool {
+        let found = self.found();
+        found.is_some_and(|found| found.recipe.has_ids_of_bathynomos())
     }
 
     /// Whether it takes the place of a version that is installed.
@@ -207,7 +232,7 @@ impl RecipePage {
     }
 
     /// What can be supplied for a file: what the program already has first, then
-    /// the drive's and the library's, and nothing for a file that can be left out.
+    /// the drives' and the library's, and nothing for a file that can be left out.
     pub fn supplies(&self, position: usize) -> Vec<Option<Supply>> {
         let Some((found, file)) = self.found().zip(self.file(position)) else {
             return Vec::new();
@@ -216,8 +241,11 @@ impl RecipePage {
         let known = prospect
             .and_then(|prospect| prospect.known.as_ref()?.files.get(&file.id))
             .map(|path| Supply::new(path, SupplyFrom::Program));
-        let drive = found.parts.offered.get(position).into_iter().flatten();
-        let drive = drive.map(|path| Supply::new(path, SupplyFrom::Drive));
+        let on_drives = prospect.and_then(|prospect| prospect.on_drives.get(position));
+        let own = found.parts.offered.get(position).into_iter().flatten();
+        let drive = own
+            .chain(on_drives.into_iter().flatten())
+            .map(|path| Supply::new(path, SupplyFrom::Drive));
         let games = prospect.and_then(|prospect| prospect.offered.get(position));
         let games = games.map_or(&[][..], Vec::as_slice);
         let mut supplies: Vec<_> = known
@@ -287,7 +315,9 @@ impl RecipePage {
             .downloads
             .iter()
             .zip(&found.parts.downloads)
-            .find(|(_, found)| found.is_empty());
+            .find(|(_, found)| found.is_empty())
+            // Those of BathynomOS's list come over the network.
+            .filter(|_| matches!(self.find.found.place, Place::Drive(_)));
         if let Some((download, _)) = download {
             let name = download.url.rsplit('/').next().unwrap_or_default();
             return Some(RecipeRefusal::LacksDownload(name.to_owned()));
@@ -308,11 +338,15 @@ impl RecipePage {
             .is_some_and(|(known, found)| known.kind != found.recipe.kind)
     }
 
-    /// Whether the console has this version, with the files chosen.
+    /// Whether the console has this version, with the files chosen. An app of BathynomOS's never
+    /// goes back to an older one.
     fn is_installed(&self) -> bool {
         let known = self.prospect().and_then(|prospect| prospect.known.as_ref());
         known.zip(self.found()).is_some_and(|(known, found)| {
-            known.installed && known.revision == found.recipe.revision && known.files == self.files
+            let revision = found.recipe.revision;
+            known.installed
+                && (known.revision == revision && known.files == self.files
+                    || known.revision > revision && self.is_bathynomos())
         })
     }
 }
@@ -325,13 +359,14 @@ impl Import {
 
     /// The scan that the page was opened from gave way to another, or its drive
     /// went: the page stays on the same recipe, if it is there.
-    pub(super) fn follow_recipe(&mut self, found: Option<&Arc<Found>>) {
-        let Some(page) = &mut self.recipe else {
+    pub(super) fn follow_recipe(&mut self, place: Place, found: Option<&Arc<Found>>) {
+        let page = self.recipe.as_mut();
+        let Some(page) = page.filter(|page| page.find.found.place == place) else {
             return;
         };
         let position = found.zip(page.found()).and_then(|(found, shown)| {
             let mut recipes = found.contents.recipes.iter();
-            recipes.position(|found| found == shown)
+            recipes.position(|found| is_same(found, shown))
         });
         match found.zip(position) {
             Some((found, position)) => {
@@ -346,8 +381,8 @@ impl Import {
 }
 
 impl Shell {
-    pub(super) fn open_recipe(&mut self, find: Find, from_transfer: bool) -> Vec<Effect> {
-        self.import.recipe = Some(RecipePage::new(find, from_transfer));
+    pub(super) fn open_recipe(&mut self, find: Find, from_add: bool) -> Vec<Effect> {
+        self.import.recipe = Some(RecipePage::new(find, from_add));
         let look = self.look_again();
         look.into_iter().chain([Effect::ReadFreeSpace]).collect()
     }
@@ -367,6 +402,25 @@ impl Shell {
         })))
     }
 
+    /// The drives connected are others: they may have, or have had, the player's files for a
+    /// recipe that comes over the network.
+    pub(super) fn follow_drives_of_recipe(&mut self) -> Option<Effect> {
+        let page = self.import.recipe()?;
+        let is_downloaded = !matches!(page.find.found.place, Place::Drive(_));
+        let takes_files = page
+            .found()
+            .is_some_and(|found| !found.recipe.files.is_empty());
+        (is_downloaded && takes_files && !page.asked)
+            .then(|| self.look_again())
+            .flatten()
+    }
+
+    /// Opens the page of a recipe that no list of Import has.
+    pub(super) fn open_recipe_over_add(&mut self, find: Find) -> Vec<Effect> {
+        self.screen = Screen::Import { dialog: None };
+        self.open_recipe(find, true)
+    }
+
     /// Why the program of the page cannot be installed; none when it can.
     pub fn recipe_refusal(&self) -> Option<RecipeRefusal> {
         let page = self.import.recipe()?;
@@ -383,6 +437,14 @@ impl Shell {
         }
         if page.is_of_other_kind() {
             return Some(RecipeRefusal::OtherKind);
+        }
+        let refused = match page.found()?.offer {
+            Offer::Current => None,
+            Offer::Outdated => Some(RecipeRefusal::Outdated),
+            Offer::Withdrawn => Some(RecipeRefusal::Withdrawn),
+        };
+        if refused.is_some() && !page.is_installed() {
+            return refused;
         }
         if let Some(lacks) = page.lacks(self.language().code()) {
             return Some(lacks);
@@ -401,7 +463,8 @@ impl Shell {
             .iter()
             .filter(|entry| entry.program == Some(id) && entry.leaves.is_none())
             .filter(|entry| entry.transfer.hold.is_some() && entry.transfer.place == place)
-            .map(|entry| entry.transfer.progress.to_write)
+            // What they received goes, or serves again.
+            .map(|entry| entry.transfer.progress.from_the_start().to_write)
             .fold(0, u64::saturating_add);
         let free = self.free_with(place, given_back)?;
         (page.sizes().room > free).then_some(RecipeRefusal::NoRoom)
@@ -443,6 +506,26 @@ impl Shell {
             return Vec::new();
         }
         self.change_transfers(|transfers| transfers.set_open(open))
+    }
+
+    /// Tells the transfers whether the console has a network, and leaves it to a program
+    /// that uses it in front. The page of BathynomOS's own apps looks for a newer list once there
+    /// is one.
+    pub(super) fn follow_network(&mut self) -> Vec<Effect> {
+        let connected = self.connected();
+        let has_come = connected && !self.transfers.connected();
+        let taken = self.session_uses_network
+            && self.session_game().is_some()
+            && self.screen.shows_the_game();
+        let mut effects = self.change_transfers(|transfers| {
+            let mut orders = transfers.set_connected(connected);
+            orders.extend(transfers.set_network_taken(taken));
+            orders
+        });
+        if has_come && self.import.shows_bathynomos_apps() {
+            effects.push(self.look_for_bathynomos_apps());
+        }
+        effects
     }
 
     /// Whether a transfer replaces the files of `program` now, which cannot start
@@ -515,8 +598,8 @@ impl Shell {
     /// The page gives way to what opened it.
     fn leave_recipe(&mut self) {
         let page = self.import.recipe.take();
-        if page.is_some_and(|page| page.from_transfer) {
-            self.leave_import();
+        if page.is_some_and(|page| page.from_add) {
+            self.show_import_opener();
         }
     }
 
@@ -539,8 +622,13 @@ impl Shell {
     }
 
     fn replaces(&self) -> bool {
-        let prospect = self.import.recipe().and_then(RecipePage::prospect);
-        prospect.is_some_and(|prospect| prospect.known.is_some())
+        let page = self.import.recipe();
+        let shown = page.and_then(|page| page.prospect()?.known.as_ref().zip(page.found()));
+        shown.is_some_and(|(known, found)| match &known.origin {
+            // Any drive may hold a recipe of anyone's.
+            RecipeOrigin::Drive => true,
+            origin => *origin != found.origin,
+        })
     }
 
     /// The player confirmed that the program takes the place of the other.
@@ -552,16 +640,26 @@ impl Shell {
         self.ask_for_program()
     }
 
+    /// The name of the catalogue that offers the program of the page.
+    pub fn recipe_catalogue(&self) -> Option<String> {
+        match &self.import.recipe()?.found()?.origin {
+            RecipeOrigin::Catalogue(address) => Some(self.catalogue_name(address)),
+            RecipeOrigin::Drive | RecipeOrigin::BathynomosApps => None,
+        }
+    }
+
     fn ask_for_program(&mut self) -> Vec<Effect> {
         let language = self.language().code();
-        let drive = self
-            .import
-            .drive()
-            .and_then(|drive| drive.label.clone())
-            .unwrap_or_default();
         let place = self.new_games_place();
+        let label = self.import.drive().and_then(|drive| drive.label.clone());
+        let catalogue = self.recipe_catalogue();
         let Some(page) = &mut self.import.recipe else {
             return Vec::new();
+        };
+        let origin = match (page.find.found.place, catalogue) {
+            (Place::Drive(_), _) => label.unwrap_or_default(),
+            (_, Some(catalogue)) => catalogue,
+            (_, None) => "BathynomOS".to_owned(),
         };
         let Some(title) = (page.found()).map(|found| found.recipe.title.in_language(language))
         else {
@@ -571,8 +669,8 @@ impl Shell {
             title: title.to_owned(),
             find: page.find.clone(),
             files: page.files.clone(),
-            drive,
             place,
+            origin,
         };
         page.asked = true;
         vec![Effect::Recipe(ask)]
@@ -602,17 +700,45 @@ impl Shell {
         effects
     }
 
-    /// Opens the page of the recipe whose files a transfer needs again, if a
-    /// connected drive has it.
+    /// Opens the page of the recipe whose files a transfer needs again. A connected drive
+    /// may bring them with it; what came over the network was kept for the transfer.
     pub(super) fn choose_other_files(&mut self, id: TransferId) -> Option<Vec<Effect>> {
         let entry = self.transfers.get(id)?;
         if entry.transfer.hold != Some(Hold::Needs(Need::OtherFiles)) {
             return None;
         }
         let subject = Subject::of(&entry.transfer)?;
-        let (drive, find) = self.import.find_recipe(&subject)?;
-        self.show_drive(drive);
-        Some(self.open_recipe(find, true))
+        if let Some((drive, find)) = self.import.find_recipe(&subject) {
+            self.show_drive(drive);
+            return Some(self.open_recipe(find, true));
+        }
+        if subject.origin == RecipeOrigin::Drive {
+            return None;
+        }
+        let scan = self.import.next_scan();
+        self.import.reading_kept = Some((scan, id));
+        let read = Command::ReadKept {
+            transfer: entry.transfer.clone(),
+            subject,
+            scan,
+        };
+        Some(vec![Effect::Recipe(read)])
+    }
+
+    /// The recipe kept for a transfer was read. It opens no page once the player went on to
+    /// something else.
+    fn kept_recipe_read(&mut self, scan: ScanId, find: Option<Find>) -> Vec<Effect> {
+        let read = self
+            .import
+            .reading_kept
+            .take_if(|(asked, _)| *asked == scan);
+        let Some((_, id)) = read.filter(|(_, id)| self.is_on_transfer(*id)) else {
+            return Vec::new();
+        };
+        match find {
+            Some(find) => self.open_recipe_over_add(find),
+            None => self.change_transfers(|transfers| transfers.resume(id)),
+        }
     }
 
     /// The transfers that wait for the recipes of a drive that was read go on.
@@ -641,7 +767,7 @@ impl Shell {
             }
             Report::NotAsked(find, why) => {
                 if let Some(page) = &mut self.import.recipe
-                    && page.found() == find.recipe()
+                    && page.shows(&find)
                 {
                     page.asked = false;
                 }
@@ -651,6 +777,7 @@ impl Shell {
                 };
                 self.notify(NoticeKind::CannotInstall(refusal), NoticeSubject::Import);
             }
+            Report::Kept(scan, find) => return self.kept_recipe_read(scan, find),
             Report::Refused(id, said) => {
                 self.refused_files.insert(id, said);
             }

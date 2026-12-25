@@ -2277,7 +2277,13 @@ effect = "the key that ends the entry: the join goes on with the text"
 hint = ""
 [[node.action]]
 button = "event:text-entered"
-when = "not text-for-network"
+when = "text-for-catalogue"
+target = "Looking for a catalogue"
+effect = "the key that ends the entry: the console asks the server of the address"
+hint = ""
+[[node.action]]
+button = "event:text-entered"
+when = "not text-for-network, not text-for-catalogue"
 target = "pop"
 effect = "the key that ends the entry: the profile takes the text as its name, unless it is the name that shows"
 hint = ""
@@ -3188,6 +3194,227 @@ on = "row:USB drive"
 when = "not copy-running, drive-mounted, several-drives"
 target = "Import: Several drives"
 hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:BathynomOS apps"
+when = "bathynomos-apps-offered"
+target = "BathynomOS apps"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Catalogues"
+target = "Catalogues"
+hint = "Choose"
+
+[[node]]
+id = "BathynomOS apps"
+kind = "screen"
+template = "T4"
+spec = "content.md#bathynomos-apps"
+entry.fresh = "first"
+entry.return = "stable-id"
+back = "pop"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "row:recipe"
+when = "recipes-found"
+target = "Recipe"
+hint = "Choose"
+[[node.action]]
+button = "event:opener-gone"
+target = "pop"
+effect = "a newer list has no app"
+hint = ""
+
+[[node]]
+id = "Catalogues"
+kind = "screen"
+template = "T4"
+spec = "content.md#catalogues"
+entry.fresh = "chosen-source"
+entry.return = "stable-id"
+back = "pop"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "row:catalogue"
+when = "catalogues-added"
+target = "Catalogue"
+effect = "ask its server again, with a network"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:source"
+when = "source-offered, connected"
+target = "Looking for a catalogue"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:source"
+when = "source-offered, not connected"
+target = "Add catalogue"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Add a catalogue"
+target = "Text entry"
+hint = "Choose"
+
+[[node]]
+id = "Looking for a catalogue"
+kind = "layer"
+template = "T6"
+spec = "content.md#adding-a-catalogue"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "event:catalogue-found"
+target = "Add catalogue"
+hint = ""
+[[node.action]]
+button = "event:catalogue-known"
+target = "Catalogue"
+effect = "the console has it already"
+hint = ""
+[[node.action]]
+button = "event:catalogue-missing"
+target = "No catalogue found"
+hint = ""
+[[node.action]]
+button = "event:catalogue-refused"
+target = "Catalogue refused"
+hint = ""
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
+
+[[node]]
+id = "Add catalogue"
+kind = "layer"
+template = "T6"
+spec = "content.md#adding-a-catalogue"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Add"
+target = "pop-to:Catalogues"
+effect = "add the catalogue; its row is the stored focus (stable-id)"
+hint = "Add"
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
+
+[[node]]
+id = "No catalogue found"
+kind = "layer"
+template = "T6"
+spec = "content.md#adding-a-catalogue"
+entry.fresh = "first"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Try again"
+target = "Text entry"
+effect = "the address again, with the text typed"
+hint = "Try again"
+closes_layers = true
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
+
+[[node]]
+id = "Catalogue refused"
+kind = "layer"
+template = "T6"
+spec = "content.md#adding-a-catalogue"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
+
+[[node]]
+id = "Catalogue"
+kind = "screen"
+template = "T4"
+spec = "content.md#the-page-of-a-catalogue"
+entry.fresh = "first"
+entry.return = "stable-id"
+back = "pop"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "row:program"
+when = "recipes-found, program-recipe-kept"
+target = "Recipe"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:program"
+when = "recipes-found, not program-recipe-kept"
+effect = "download its recipe, then act again"
+hint = "Choose"
+[[node.action]]
+button = "event:recipe-missing"
+effect = "notice The catalogue doesn't answer, The catalogue doesn't give this one, or Needs a system update"
+hint = ""
+[[node.action]]
+button = "A"
+on = "row:Remove catalogue"
+target = "Remove catalogue"
+hint = "Choose"
+
+[[node]]
+id = "Remove catalogue"
+kind = "layer"
+template = "T6"
+spec = "content.md#the-page-of-a-catalogue"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Remove"
+target = "pop-to:Catalogues"
+effect = "forget the catalogue and remove its transfers; what it installed stays; stable focus"
+hint = "Remove"
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
 
 [[node]]
 id = "Downloads"
@@ -3484,9 +3711,14 @@ target = "Import: Unreadable"
 hint = ""
 [[node.action]]
 button = "event:drive-removed"
-when = "read-drive"
+when = "read-drive, not catalogues-on-stack"
 target = "flow-opener"
 effect = "the drive it reads is gone; notice USB drive removed"
+hint = ""
+[[node.action]]
+button = "event:drive-removed"
+when = "read-drive, catalogues-on-stack"
+effect = "the drive it reads is gone: it leaves the stack under the catalogues that it opened, which stay; notice USB drive removed"
 hint = ""
 
 [[node]]
@@ -3507,9 +3739,14 @@ target = "Import help"
 hint = "Open"
 [[node.action]]
 button = "event:drive-removed"
-when = "read-drive"
+when = "read-drive, not catalogues-on-stack"
 target = "flow-opener"
 effect = "the drive it reads is gone; notice USB drive removed"
+hint = ""
+[[node.action]]
+button = "event:drive-removed"
+when = "read-drive, catalogues-on-stack"
+effect = "the drive it reads is gone: it leaves the stack under the catalogues that it opened, which stay; notice USB drive removed"
 hint = ""
 
 [[node]]
@@ -3530,9 +3767,14 @@ target = "Import help"
 hint = "Open"
 [[node.action]]
 button = "event:drive-removed"
-when = "read-drive"
+when = "read-drive, not catalogues-on-stack"
 target = "flow-opener"
 effect = "the drive it reads is gone; notice USB drive removed"
+hint = ""
+[[node.action]]
+button = "event:drive-removed"
+when = "read-drive, catalogues-on-stack"
+effect = "the drive it reads is gone: it leaves the stack under the catalogues that it opened, which stay; notice USB drive removed"
 hint = ""
 
 [[node]]
@@ -3570,7 +3812,7 @@ template = "T4"
 flow = "Import"
 step = 1
 spec = "content.md#import"
-entry.fresh = "primary-action"
+entry.fresh = "primary-or-first"
 entry.return = "opener"
 back = "flow-opener"
 home = "clear"
@@ -3615,13 +3857,13 @@ on_return = true
 [[node.action]]
 button = "A"
 on = "row:toggle"
-when = "not toggled-on"
+when = "games-found, not toggled-on"
 effect = "include or exclude the game"
 hint = "Include"
 [[node.action]]
 button = "A"
 on = "row:toggle"
-when = "toggled-on"
+when = "games-found, toggled-on"
 effect = "include or exclude the game"
 hint = "Exclude"
 [[node.action]]
@@ -3631,10 +3873,21 @@ when = "recipes-found"
 target = "Recipe"
 hint = "Choose"
 [[node.action]]
+button = "A"
+on = "row:source"
+when = "sources-found"
+target = "Catalogues"
+hint = "Choose"
+[[node.action]]
 button = "event:drive-removed"
-when = "read-drive"
+when = "read-drive, not catalogues-on-stack"
 target = "flow-opener"
 effect = "the drive it reads is gone; notice USB drive removed"
+hint = ""
+[[node.action]]
+button = "event:drive-removed"
+when = "read-drive, catalogues-on-stack"
+effect = "the drive it reads is gone: it leaves the stack under the catalogues that it opened, which stay; notice USB drive removed"
 hint = ""
 
 [[node]]

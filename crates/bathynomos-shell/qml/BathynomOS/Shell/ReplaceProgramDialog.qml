@@ -2,7 +2,7 @@ import QtQuick
 import BathynomOS.Design
 import BathynomOS.Shell
 
-// Installing a program from a USB drive when the console has it already, or its
+// Installing a program when the console has it already, or its
 // saves, over the page of its recipe.
 QuestionDialog {
     id: root
@@ -45,7 +45,7 @@ QuestionDialog {
         wrapMode: Text.Wrap
         text: {
             if (!root.recipe.installed)
-                return root.recipe.app ? qsTr("The console kept its data from before. What this drive installs will have it.") : qsTr("The console kept its saves from before. What this drive installs will have them.");
+                return root.recipe.app ? qsTr("The console kept its data from before. This version will have it.") : qsTr("The console kept its saves from before. This version will have them.");
             const replaced = root.recipe.older ? qsTr("This version is older than the one on the console, and takes its place.") : qsTr("It takes the place of the version on the console.");
             return replaced + " " + (root.recipe.app ? qsTr("It will have its data.") : qsTr("It will have its saves."));
         }

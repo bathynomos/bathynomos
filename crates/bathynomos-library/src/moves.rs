@@ -36,7 +36,7 @@ const SYNC_EVERY: u64 = 64 << 20;
 /// How a move ended. The game is where it was unless it is moved.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum MoveEnd {
-    Moved(Game),
+    Moved(Box<Game>),
     /// The player stopped it.
     Stopped,
     /// One of the two places is a drive that is not connected.
@@ -80,7 +80,7 @@ impl Library {
         match moved {
             Ok(game) => {
                 info!(game = %id, ?place, "game moved");
-                MoveEnd::Moved(game)
+                MoveEnd::Moved(Box::new(game))
             }
             Err(Failure::End(ImportEnd::Interrupted(Interruption::Stopped), _)) => MoveEnd::Stopped,
             Err(

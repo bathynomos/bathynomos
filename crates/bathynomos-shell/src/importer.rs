@@ -17,8 +17,8 @@ use std::time::Duration;
 use async_io::Timer;
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_library::{
-    DriveContents, FoundRecipe, Game, ImportEvent, ImportReport, Interrupt, Interruption, Library,
-    Place, Transfer,
+    Carrier, DriveContents, FoundRecipe, Game, ImportEvent, ImportReport, Interrupt, Interruption,
+    Library, Place as GamesPlace, Transfer,
 };
 use futures_util::StreamExt as _;
 use futures_util::future::{self, Either};
@@ -33,24 +33,63 @@ use crate::throttle::{PROGRESS_INTERVAL, Throttle};
 /// Between two looks at the free space, which saves take too.
 const FREE_SPACE_INTERVAL: Duration = Duration::from_secs(60);
 
-/// What a scan found on a drive.
+/// Where games and apps are found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Place {
+    /// The list of BathynomOS's own apps.
+    BathynomosApps,
+    /// The catalogues that the player added.
+    Catalogue,
+    /// What was kept for a transfer over the network.
+    Transfer,
+    Drive(DriveId),
+}
+
+/// What a scan found in a place.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Found {
+    pub place: Place,
     pub scan: ScanId,
     pub contents: DriveContents,
 }
 
 impl Found {
     pub fn holds_something(&self) -> bool {
-        !self.contents.games.is_empty() || !self.contents.recipes.is_empty()
+        let contents = &self.contents;
+        !contents.games.is_empty()
+            || !contents.recipes.is_empty()
+            || !contents.catalogues.is_empty()
+    }
+
+    /// Follows the list of BathynomOS's own apps as it is now, and tells whether it changes this.
+    fn recheck(self: &mut Arc<Self>, library: &Library) -> bool {
+        let Some(contents) = library.rechecked(&self.contents) else {
+            return false;
+        };
+        *self = Arc::new(Self {
+            place: self.place,
+            scan: self.scan,
+            contents,
+        });
+        true
     }
 
     /// Whether the drive has the recipe that a transfer installs, and all that the transfer
-    /// takes from a drive.
+    /// takes from a drive, or may have the player's files that one takes before it downloads.
     pub fn has_origin_of(&self, transfer: &Transfer) -> bool {
+        let Some(subject) = Subject::of(transfer) else {
+            return false;
+        };
+        let has_files = || subject.files.values().any(|path| self.holds(path));
         let recipes = &self.contents.recipes;
-        Subject::of(transfer)
-            .is_some_and(|subject| recipes.iter().any(|found| subject.is_whole_in(found)))
+        recipes.iter().any(|found| subject.is_whole_in(found))
+            || transfer.resumable && transfer.carrier == Carrier::Drive && has_files()
+    }
+
+    /// Whether `path` is on this drive.
+    fn holds(&self, path: &Path) -> bool {
+        let mut mounts = self.contents.mounts.iter();
+        matches!(self.place, Place::Drive(_)) && mounts.any(|mount| path.starts_with(mount))
     }
 }
 
@@ -64,13 +103,17 @@ pub enum Command {
     },
     /// The drive is gone.
     Forget(DriveId),
+    /// Reads the list of BathynomOS's own apps.
+    ReadBathynomosApps(ScanId),
+    /// Looks online for a newer one and for the recipes it lacks, and reads it if it found any.
+    LookForBathynomosApps(ScanId),
     /// Imports the games of `found` at the positions `games`.
     Import {
         drive: DriveId,
         found: Arc<Found>,
         games: Vec<usize>,
         /// Where they go.
-        place: Place,
+        place: GamesPlace,
     },
     /// The drive that the import copies to went.
     PlaceGone,
@@ -96,8 +139,12 @@ pub enum Report {
         scan: ScanId,
         found: Option<Arc<Found>>,
     },
+    /// BathynomOS's own apps, those whose recipe the console has; none when their list has none.
+    BathynomosApps(Option<Arc<Found>>),
+    /// What a scan of a drive found, by another list of BathynomOS's own apps.
+    Rechecked(Arc<Found>),
     /// Bytes free in each place for games that is connected.
-    FreeSpace(Vec<(Place, i64)>),
+    FreeSpace(Vec<(GamesPlace, i64)>),
     /// The import copies its `index`th game (from 0).
     Copying {
         index: usize,
@@ -121,19 +168,19 @@ pub enum Report {
     },
 }
 
-/// The games the last scan of each connected drive found, for the thread
-/// that loads their covers: the state, which says what shows, names them by
-/// scan and position.
+/// What the last scan of each place found, for the thread that loads the
+/// covers: the state, which says what shows, names them by scan and position.
 #[derive(Debug, Clone, Default)]
-pub struct Finds(Arc<Mutex<BTreeMap<DriveId, Arc<Found>>>>);
+pub struct Finds(Arc<Mutex<BTreeMap<Place, Arc<Found>>>>);
 
 impl Finds {
     #[cfg(test)]
-    pub(crate) fn of(drives: impl IntoIterator<Item = (DriveId, Arc<Found>)>) -> Self {
-        Self(Arc::new(Mutex::new(drives.into_iter().collect())))
+    pub(crate) fn of(found: impl IntoIterator<Item = Arc<Found>>) -> Self {
+        let found = found.into_iter().map(|found| (found.place, found));
+        Self(Arc::new(Mutex::new(found.collect())))
     }
 
-    fn lock(&self) -> MutexGuard<'_, BTreeMap<DriveId, Arc<Found>>> {
+    fn lock(&self) -> MutexGuard<'_, BTreeMap<Place, Arc<Found>>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -154,6 +201,20 @@ impl Finds {
             .read_cover()
     }
 
+    /// Where the connected drives are mounted, once they were read.
+    pub fn mounts(&self) -> Vec<PathBuf> {
+        let finds = self.lock();
+        let mounts = finds.values().flat_map(|found| &found.contents.mounts);
+        mounts.cloned().collect()
+    }
+
+    /// The scan of the connected drive that `path` is on.
+    pub fn drive_with(&self, path: &Path) -> Option<ScanId> {
+        let finds = self.lock();
+        let found = finds.values().find(|found| found.holds(path))?;
+        Some(found.scan)
+    }
+
     /// Whether the drive of this scan is still connected, and was not read again.
     pub fn has(&self, scan: ScanId) -> bool {
         self.scanned(scan).is_some()
@@ -163,14 +224,22 @@ impl Finds {
     /// what it needs.
     pub fn recipe(&self, subject: &Subject) -> Option<(ScanId, FoundRecipe)> {
         let finds = self.lock();
-        let recipes = finds.values().flat_map(|found| {
+        let drives = finds
+            .values()
+            .filter(|found| matches!(found.place, Place::Drive(_)));
+        let recipes = drives.flat_map(|found| {
             let recipes = found.contents.recipes.iter();
             recipes.map(|recipe| (found.scan, recipe))
         });
         recipes
             .filter(|(_, recipe)| subject.is_in(recipe))
             .max_by_key(|(_, recipe)| recipe.brings(&subject.files))
-            .map(|(scan, recipe)| (scan, recipe.clone()))
+            .map(|(scan, recipe)| (scan, subject.asked_from(recipe.clone())))
+    }
+
+    /// Keeps what was found in a place until something else is.
+    pub(crate) fn keep(&self, found: &Arc<Found>) {
+        self.lock().insert(found.place, Arc::clone(found));
     }
 
     fn scanned(&self, scan: ScanId) -> Option<Arc<Found>> {
@@ -262,7 +331,24 @@ where
                 if let Some((_, import)) = self.import.as_ref().filter(|(from, _)| *from == drive) {
                     import.drive_removed();
                 }
-                self.finds.lock().remove(&drive);
+                self.finds.lock().remove(&Place::Drive(drive));
+            }
+            Command::ReadBathynomosApps(scan) => {
+                let read = self.bathynomos_apps(scan);
+                blocking::unblock(read).detach();
+            }
+            Command::LookForBathynomosApps(scan) => {
+                let library = Arc::clone(&self.library);
+                let read = self.bathynomos_apps(scan);
+                blocking::unblock(move || match library.look_for_bathynomos_apps(&|| false) {
+                    Ok(true) => {
+                        read();
+                        info!("a newer list of BathynomOS's apps is offered");
+                    }
+                    Ok(false) => {}
+                    Err(error) => info!(%error, "no newer list of BathynomOS's apps was read"),
+                })
+                .detach();
             }
             Command::Import {
                 drive,
@@ -310,6 +396,37 @@ where
         }
     }
 
+    /// What reads the list of BathynomOS's own apps.
+    fn bathynomos_apps(&self, scan: ScanId) -> impl FnOnce() + Send + 'static {
+        let (library, finds) = (Arc::clone(&self.library), self.finds.clone());
+        let report = self.report.clone();
+        move || {
+            let place = Place::BathynomosApps;
+            // Held so that the last one reported is the last one read.
+            let mut finds = finds.lock();
+            let found = library.found_bathynomos_apps().map(|recipes| {
+                Arc::new(Found {
+                    place,
+                    scan,
+                    contents: DriveContents {
+                        recipes,
+                        ..DriveContents::default()
+                    },
+                })
+            });
+            match &found {
+                Some(found) => finds.insert(place, Arc::clone(found)),
+                None => finds.remove(&place),
+            };
+            report(Input::Import(Report::BathynomosApps(found)));
+            for found in finds.values_mut() {
+                if found.recheck(&library) {
+                    report(Input::Import(Report::Rechecked(Arc::clone(found))));
+                }
+            }
+        }
+    }
+
     /// Scans `drive` in place of any scan of it under way.
     fn scan(&mut self, drive: DriveId, scan: ScanId, mounts: Vec<PathBuf>) {
         let interrupt = Arc::new(Interrupt::new());
@@ -330,10 +447,15 @@ where
                         report(Input::Import(Report::Checked { drive, scan, files }));
                     }
                 });
-                let found = match scanned {
+                let mut found = match scanned {
                     Ok(Some(contents)) => {
                         info!(games = contents.new_games().count(), "USB drive read");
-                        Some(Arc::new(Found { scan, contents }))
+                        let place = Place::Drive(drive);
+                        Some(Arc::new(Found {
+                            place,
+                            scan,
+                            contents,
+                        }))
                     }
                     Ok(None) => return,
                     Err(error) => {
@@ -349,8 +471,10 @@ where
                     if interrupt.get().is_some() {
                         return;
                     }
-                    if let Some(found) = &found {
-                        finds.insert(drive, Arc::clone(found));
+                    if let Some(found) = &mut found {
+                        // BathynomOS's list may be another since the scan looked at it.
+                        found.recheck(&library);
+                        finds.insert(found.place, Arc::clone(found));
                     }
                 }
                 report(Input::Import(Report::Scanned { drive, scan, found }));
@@ -365,7 +489,7 @@ where
         }
     }
 
-    fn import(&mut self, drive: DriveId, found: Arc<Found>, games: Vec<usize>, place: Place) {
+    fn import(&mut self, drive: DriveId, found: Arc<Found>, games: Vec<usize>, place: GamesPlace) {
         let interrupt = Arc::new(Interrupt::new());
         // The drive may have gone since the state asked.
         if !self.scans.contains_key(&drive) {
@@ -436,8 +560,8 @@ fn report_free_space(library: &Library, report: &impl Fn(Input)) {
         error!(%error, "cannot list the drives for games");
         Vec::new()
     });
-    let places = drives.into_iter().map(|drive| Place::Drive(drive.id));
-    let free = std::iter::once(Place::Console)
+    let places = drives.into_iter().map(|drive| GamesPlace::Drive(drive.id));
+    let free = std::iter::once(GamesPlace::Console)
         .chain(places)
         .filter_map(|place| match library.free_space(place) {
             Ok(free) => Some((place, free?)),
@@ -507,10 +631,16 @@ pub(crate) mod tests {
                 fs::write(path, game.title)?;
             }
             if on_console {
-                library.import(&scan()?.games, Place::Console, &Interrupt::new(), |_| {});
+                library.import(
+                    &scan()?.games,
+                    GamesPlace::Console,
+                    &Interrupt::new(),
+                    |_| {},
+                );
             }
         }
         Ok(Arc::new(Found {
+            place: Place::Drive(DriveId(1)),
             scan: ScanId(1),
             contents: scan()?,
         }))
@@ -616,12 +746,13 @@ pub(crate) mod tests {
                             found: Some(found), ..
                         }) => Arc::clone(found),
                         _ => Arc::new(Found {
+                            place: Place::Drive(DRIVE),
                             scan: ScanId(0),
                             contents: DriveContents::default(),
                         }),
                     },
                     games: vec![1],
-                    place: Place::Console,
+                    place: GamesPlace::Console,
                 }),
             ],
         )?;
@@ -641,7 +772,7 @@ pub(crate) mod tests {
         assert_eq!(found.contents.games.len(), 2);
         assert_eq!(game.title, "Second");
         assert_eq!(finished.imported, [game.id]);
-        assert!(finds.lock().contains_key(&DRIVE));
+        assert!(finds.lock().contains_key(&Place::Drive(DRIVE)));
         Ok(())
     }
 
@@ -659,7 +790,7 @@ pub(crate) mod tests {
         let scanned = library.scan(&drive, &[SystemId::Gba], &Interrupt::new(), |_| {})?;
         let games = scanned.ok_or("the scan was interrupted")?.games;
         let imported = library
-            .import(&games, Place::Console, &Interrupt::new(), |_| {})
+            .import(&games, GamesPlace::Console, &Interrupt::new(), |_| {})
             .imported;
         let [game] = imported[..] else {
             return Err(format!("{imported:?}").into());
@@ -689,7 +820,7 @@ pub(crate) mod tests {
             drive: DriveId(1),
             found,
             games: vec![0],
-            place: Place::Console,
+            place: GamesPlace::Console,
         }) as Box<dyn FnOnce(&[Report]) -> Command>;
         let reports = run(&Arc::new(library), &Finds::default(), [import])?;
         let Some(Report::Finished(finished)) = reports.last() else {

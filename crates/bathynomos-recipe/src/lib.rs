@@ -111,7 +111,7 @@ fn is_named_bathynomos(name: &str) -> bool {
         .contains("bathynomos")
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Kind {
     Game,
     App,

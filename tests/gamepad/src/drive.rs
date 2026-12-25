@@ -50,6 +50,9 @@ const REMOVED_GAME_IMPORTED: Event = Event {
     ..IMPORT_FINISHED
 };
 const PROGRAM_INSTALLED: Event = shell("a program is installed");
+const NEWER_LIST: Event = shell("a newer list of BathynomOS's apps is offered");
+const CATALOGUE_OFFERED: Event = shell("a catalogue is offered");
+const RECIPE_GIVEN: Event = shell("a catalogue gave a recipe");
 const UPDATE_FOUND: Event = shell("an update is on the USB drive");
 const UPDATE_ONLINE: Event = shell("an update is online");
 const UPDATE_READY: Event = shell("the update is ready");
@@ -303,6 +306,21 @@ const E: Key = (1, 2);
 const O: Key = (1, 8);
 const Z: Key = (3, 2);
 const DONE: Key = (4, 10);
+/// The one that has the focus at first.
+const G: Key = (2, 4);
+/// "github.com", the address of the catalogue of the tests.
+const CATALOGUE_ADDRESS: [Key; 10] = [
+    G,
+    (1, 7),
+    (1, 4),
+    (2, 5),
+    (1, 6),
+    (3, 6),
+    (3, 10),
+    (3, 4),
+    O,
+    (3, 8),
+];
 
 /// More than a list, a row or the tabs of the settings hold, so that as many presses
 /// end on the last item.
@@ -330,6 +348,12 @@ pub enum SceneEnd {
     Late,
     /// The console says that it does not keep up.
     SaidSlow,
+}
+
+/// The presses from one row, or one column, to another.
+fn steps(from: u8, to: u8, back: Press, on: Press) -> Vec<Press> {
+    let press = if to < from { back } else { on };
+    vec![press; from.abs_diff(to).into()]
 }
 
 pub struct Driver {
@@ -745,18 +769,64 @@ impl Driver {
         self.press_all(&[Press::Down, Press::A, Press::A])?;
         self.capture("recipes")?;
         self.controller.press(Press::A)?;
+        self.install_from_its_page(2)
+    }
+
+    /// As `install_program`, for the one app that BathynomOS offers, once its newer list came from
+    /// the server.
+    pub fn install_bathynomos_app(&mut self) -> Result<()> {
+        self.engine = Engine::Native;
+        // BathynomOS's own apps are under the USB drive.
+        self.press_all(&[Press::Down, Press::A, Press::Down, Press::A])?;
+        self.wait(&[NEWER_LIST])?;
+        self.capture("bathynomos-apps")?;
+        self.controller.press(Press::A)?;
+        self.install_from_its_page(2)
+    }
+
+    /// As `install_program`, for the one app of the catalogue whose address is the only thing on
+    /// the USB drive, once the player added that. Its address is typed first, and what is found
+    /// there is not added.
+    pub fn install_from_a_catalogue(&mut self) -> Result<()> {
+        self.engine = Engine::Native;
+        self.press_all(&[Press::Down, Press::A, Press::A])?;
+        self.capture("catalogue-on-a-drive")?;
+        // The list of the catalogues has it too, with the focus, over the row that adds another.
+        self.press_all(&[Press::A, Press::Down, Press::A])?;
+        self.type_keys(&CATALOGUE_ADDRESS)?;
+        self.capture("catalogue-address")?;
+        self.controller.press(Press::Menu)?;
+        self.wait(&[CATALOGUE_OFFERED])?;
+        // The shell leaves A alone for a moment once a dialog changes by itself.
+        thread::sleep(REST_TIME);
+        self.press_all(&[Press::B, Press::Up, Press::A])?;
+        self.wait(&[CATALOGUE_OFFERED])?;
+        self.capture("add-catalogue")?;
+        // Cancel has the focus.
+        self.press_all(&[Press::Right, Press::A, Press::A])?;
+        self.capture("catalogue")?;
+        self.controller.press(Press::A)?;
+        self.wait(&[RECIPE_GIVEN])?;
+        // The page of the catalogue, the list, the drive and Add.
+        self.install_from_its_page(4)
+    }
+
+    /// From the page of a recipe, installs its program and goes back to home, `depth` pages
+    /// below.
+    fn install_from_its_page(&mut self, depth: usize) -> Result<()> {
         self.capture("recipe")?;
-        // The one file of the drive that can be the player's is chosen.
-        self.install_recipe(&[Press::A])?;
+        // Install has the focus, with the one file of a drive that can be the player's.
+        self.install_recipe(&[Press::A], depth)?;
         self.capture("home-installed")
     }
 
     /// From a recipe, whose Install has the focus, installs its program with the presses `confirm`
-    /// and goes back to home.
-    fn install_recipe(&mut self, confirm: &[Press]) -> Result<()> {
+    /// and goes back to home, `depth` pages below.
+    fn install_recipe(&mut self, confirm: &[Press], depth: usize) -> Result<()> {
         self.press_all(confirm)?;
         self.wait_up_to(IMPORT_TIMEOUT, &[PROGRAM_INSTALLED], &[])?;
-        self.press_all(&[Press::B, Press::B, Press::Up])
+        self.press_all(&vec![Press::B; depth])?;
+        self.controller.press(Press::Up)
     }
 
     /// From home, installs the app of the one recipe of the USB drive, which holds games too, and
@@ -779,7 +849,7 @@ impl Driver {
         self.press_all(&[Press::Down; LIST_END])?;
         self.controller.press(Press::A)?;
         thread::sleep(REST_TIME);
-        self.install_recipe(confirm)?;
+        self.install_recipe(confirm, 2)?;
         // The app came first, and the focus stayed on the tile where it was.
         self.press_all(&[Press::Left; LIST_END])
     }
@@ -1023,6 +1093,18 @@ impl Driver {
         self.capture("home-after-app")?;
         self.controller.plug_in()?;
         self.wait(&[GAMEPAD_REGISTERED, INPUT_TO_SHELL])
+    }
+
+    /// Types `keys`, one column wide each, on the on-screen keyboard that just opened.
+    fn type_keys(&mut self, keys: &[Key]) -> Result<()> {
+        let mut focus = G;
+        for &key in keys {
+            let rows = steps(focus.0, key.0, Press::Up, Press::Down);
+            let columns = steps(focus.1, key.1, Press::Left, Press::Right);
+            self.press_all(&[rows, columns, vec![Press::A]].concat())?;
+            focus = key;
+        }
+        Ok(())
     }
 
     /// Has the harness press `key` of the on-screen keyboard with a finger.

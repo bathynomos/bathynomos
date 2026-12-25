@@ -1,0 +1,14 @@
+format = 1
+type = "app"
+title = "Test program"
+version = "1"
+network = true
+licence = "GPL-3.0-or-later"
+sources = "https://github.com/bathynomos/bathynomos"
+build = "official"
+
+exec = ["{program}/bathynomos-test-program", "play"]
+
+[prepare]
+exec = ["{program}/bathynomos-test-program", "prepare", "{program}/original.dat"]
+space = 1000000
