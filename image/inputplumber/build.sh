@@ -39,6 +39,10 @@
 #   report until it moves.
 # - 0012: a controller whose failed read comes before udev's removal keeps its
 #   virtual gamepad once unplugged, and the console never learns that it went.
+# - 0013: every controller and virtual device is polled at a fixed rate, which
+#   wakes the processor hundreds of times a second for each controller, touched or
+#   not. Those that evdev reads and uinput makes now wait for events; the others
+#   still are.
 # - 0014: the player order set through GamepadOrder is lost when the system
 #   sleeps, and the gamepads come back in the order they were connected in; and
 #   of several orders set in a row, the last one may not win.
