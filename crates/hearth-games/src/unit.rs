@@ -495,6 +495,8 @@ pub(crate) struct InstallationPlan<'a> {
     pub download: Option<u64>,
     /// What the program of a store has besides.
     pub store: Option<StorePlan<'a>>,
+    /// Whether it shows its window, through the unit's security context.
+    pub is_shown: bool,
     pub paths: &'a RuntimePaths,
 }
 
@@ -548,6 +550,7 @@ impl<'a> InstallationPlan<'a> {
                 input,
                 output,
             }),
+            is_shown: false,
             paths,
         }
     }
@@ -559,8 +562,8 @@ impl<'a> InstallationPlan<'a> {
         Some((updated.to_owned(), target, false, MS_REC))
     }
 
-    /// Properties for `StartTransientUnit`: the sandbox of a game, without the display, the
-    /// sound, the controllers and the GPU.
+    /// Properties for `StartTransientUnit`: the sandbox of a game, without the sound, the
+    /// controllers and the GPU, nor the display unless it shows its window.
     pub(crate) fn properties(self) -> Vec<(&'static str, Variant<'static>)> {
         let files: Vec<Bind> = self
             .files
@@ -616,6 +619,21 @@ impl<'a> InstallationPlan<'a> {
                 ("StandardOutput", Variant::from("null")),
                 ("StandardError", Variant::from("journal")),
             ]);
+        }
+        if self.is_shown {
+            let socket = self.paths.wayland_socket(self.unit);
+            properties.push(("After", Variant::from(vec![COMPOSITOR_UNIT.to_owned()])));
+            properties.push((
+                "Environment",
+                Variant::from(vec![format!("WAYLAND_DISPLAY={socket}")]),
+            ));
+            written.push(bind(&socket));
+        } else {
+            // Every unit of the session has it, and an engine shows its installer with it.
+            properties.push((
+                "UnsetEnvironment",
+                Variant::from(vec!["WAYLAND_DISPLAY".to_owned()]),
+            ));
         }
         properties.push(("BindPaths", Variant::from(written)));
         if let Some(limit) = self.download {
@@ -1194,6 +1212,7 @@ mod tests {
                 address_families: &["AF_INET"],
                 download,
                 store: None,
+                is_shown: false,
                 paths: &paths,
             }
             .properties();

@@ -116,6 +116,7 @@ impl Games {
                         address_families: &["AF_INET", "AF_INET6", "AF_NETLINK"],
                         download: Some(fetch.limit),
                         store: None,
+                        is_shown: false,
                         paths: self.paths(),
                     },
                     |_| {},
