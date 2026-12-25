@@ -97,7 +97,7 @@ A page has its small layout when it is less than 1100 units wide or 700 high ([U
 | T6 Dialog | As wide as the margins leave at most, centred between the top margin and the hints. A row of profiles holds four, with a caret on each side it can scroll to |
 | T7 Companion | The same regions, with the name in title type |
 | T8 Text entry | The field takes the width of the keyboard, until a finger needs the Cancel button. The keys that name what they do are in caption type, and hold the glyph of their button only when there is room. The line that says why Done is greyed is at the left of the hints |
-| T9 Controller | Not settled |
+| T9 Controller | The layout of the buttons is on the line of the title, at the right, by its value alone. The callouts start under it, and the drawing takes the width that they leave; those that do not fit scroll. The description, in caption type, is at the left under the drawing, short of the callouts |
 | T10 Browse | Not settled |
 | T11 Item | The cover at the left, `itemCover` wide, the name and the facts beside it, the [ActionRow](design-system.md#components) under both. It takes the place of the options and the details of a game: ≡ opens it, and the actions are the entries of the [options](content.md#game-options) but "Game details" |
 | T12 Player | Not settled |

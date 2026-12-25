@@ -10,7 +10,7 @@
 //! The view reads read-only properties and the title list model, and holds
 //! no state of its own.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -21,7 +21,7 @@ use bathynomos_design::avatars::{self, COLLECTIONS};
 use bathynomos_design::bridge::ControllerButton;
 use bathynomos_design::text_entry::{self, HardwareKey, TextEntryView, Typed};
 use bathynomos_games::{
-    ButtonLayout, ButtonMarks, ButtonPlaces, GameButton as ConsoleButton, GameId, Picture,
+    BackButton, ButtonLayout, ButtonMarks, GameButton as ConsoleButton, GameId, PadButton, Picture,
     Position, SaveError, SeenButtons, Surround, SystemId,
 };
 use bathynomos_library::{
@@ -37,16 +37,17 @@ use cxx_qt_lib::{
     ItemDataRole, QByteArray, QHash, QHashPair_i32_QByteArray, QList, QMap,
     QMapPair_QString_QVariant, QString, QStringList, QUrl, QVariant,
 };
-use tracing::{debug, error, info};
+use tracing::{debug, error, info, warn};
 
 use crate::about::About;
 use crate::audio::VolumeSender;
 use crate::backlight::BrightnessCommand;
+use crate::callouts::{Callout, Control, Side};
 use crate::clock::{self, time_zones};
 use crate::controllers_view::{ControllersView, controller_page_row};
 use crate::covers;
 use crate::devices_view::DevicesView;
-use crate::drawing::{Drawing, Tone};
+use crate::drawing::{Drawing, Line, Printed, Tone};
 use crate::drives::DriveId;
 use crate::drives_view::{DrivesView, place_position};
 use crate::first_boot_view::FirstBootView;
@@ -61,17 +62,18 @@ use crate::logind::PowerCommand;
 use crate::network_view::NetworkView;
 use crate::recipes;
 use crate::settings::{ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, UiScale};
+use crate::sheet;
 use crate::state::{
-    self, AddRow, Battery, ButtonsFocus, ButtonsPage, Charge, ChargeLimit, Configuration, Confirm,
-    Connection, ControllerEvent, ControllerTest, Copying, Dialog, Display, DisplayEvent,
-    DisplayName, Edited, Effect, Element, Entry, EyePhase, GameButtons, GameOption, GamePage,
-    Group, HomeView, Identity, ImportStep, Input, KeyboardEvent, Level, LibraryTab, Light,
-    LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice,
-    NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest, PowerRow,
-    ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen,
-    Section, SettingsRow, Shell, Side, Slot, SortingRow, SoundOutput, Speed, Step, Stop, Subject,
-    Supply, SupplyFrom, SystemButton, TestEvent, TextSubject, Touch, TransferAction, TransferOrder,
-    UpdateStep, Warning, physical_keyboards,
+    self, AddRow, Battery, ButtonsFocus, Charge, ChargeLimit, Configuration, Confirm, Connection,
+    ControllerEvent, ControllerTest, Copying, Dialog, Display, DisplayEvent, DisplayName, Edited,
+    Effect, Element, Entry, EyePhase, GameButtons, GameOption, GamePage, Group, HomeView, Identity,
+    ImportStep, Input, KeyboardEvent, Level, LibraryTab, Light, LightChange, List, Listed,
+    MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice, NoticeKind, NoticeTone, OnlineSearch,
+    Origin, Outcome, Phase, Place, PowerRequest, PowerRow, ProfileRow, ProfilesPlace, Progress,
+    Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen, Section, SettingsRow, Shell, Slot,
+    SortingRow, SoundOutput, Speed, Step, Stop, Subject, Supply, SupplyFrom, SystemButton,
+    TestEvent, TextSubject, Touch, TransferAction, TransferOrder, UpdateStep, Warning,
+    physical_keyboards,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
@@ -126,11 +128,33 @@ pub struct ShellControllerRust {
     about: About,
     /// Where the files of the pictures of profiles are.
     avatars: PathBuf,
+    /// Where the sheets of the controls of machines are.
+    controllers: PathBuf,
+    /// The machines of the sheets asked for, none for one that cannot be read:
+    /// each is read once, as players may take turns with their controllers.
+    machines: HashMap<String, Option<Arc<Drawing>>>,
     text_entry: UniquePtr<TextEntryView>,
     program_keyboard: UniquePtr<TextEntryView>,
 }
 
 impl ShellControllerRust {
+    /// The machine whose sheet has this name. Without one, the player chooses
+    /// from the drawing that the labels of the controller call for.
+    fn machine(&mut self, name: &str) -> Option<Arc<Drawing>> {
+        if name.is_empty() {
+            return None;
+        }
+        if let Some(known) = self.machines.get(name) {
+            return known.clone();
+        }
+        let machine = sheet::read(&self.controllers, name)
+            .inspect_err(|error| warn!(name, %error, "the sheet of a controller is ignored"))
+            .ok()
+            .map(Arc::new);
+        self.machines.insert(name.to_owned(), machine.clone());
+        machine
+    }
+
     fn publish_text_entry(&mut self) {
         if let Some(view) = self.text_entry.as_mut() {
             view.publish(self.shell.text_entry().map(|(_, entry)| entry));
@@ -162,8 +186,14 @@ impl cxx_qt::Constructor<(ffi::ShellSetup,)> for ShellController {
 }
 
 impl ShellController {
-    /// `avatars` is the directory of the pictures of profiles.
-    pub fn create(shell: Shell, services: Services, avatars: PathBuf) -> UniquePtr<Self> {
+    /// `avatars` is the directory of the pictures of profiles, `controllers`
+    /// that of the sheets of the controls of machines.
+    pub fn create(
+        shell: Shell,
+        services: Services,
+        avatars: PathBuf,
+        controllers: PathBuf,
+    ) -> UniquePtr<Self> {
         ffi::new_shell_controller(ffi::ShellSetup {
             state: Box::new(ShellControllerRust {
                 started: false,
@@ -175,6 +205,8 @@ impl ShellController {
                 text_entry: TextEntryView::create(),
                 program_keyboard: TextEntryView::create(),
                 avatars,
+                controllers,
+                machines: HashMap::new(),
             }),
         })
     }
@@ -438,6 +470,10 @@ impl ShellController {
             (
                 before.button_labels != after.button_labels,
                 Self::button_labels_changed,
+            ),
+            (
+                before.button_labels != after.button_labels || before.machine != after.machine,
+                Self::controller_drawing_changed,
             ),
             (
                 before.menu_over_game != after.menu_over_game,
@@ -1306,6 +1342,11 @@ impl ShellController {
         self.handle_now(Input::Marks(button_marks(labels)));
     }
 
+    pub(crate) fn controller_sheet(mut self: Pin<&mut Self>, name: &QString) {
+        let machine = self.as_mut().rust_mut().machine(&name.to_string());
+        self.handle_now(Input::Machine(machine));
+    }
+
     pub(crate) fn input_idle(self: Pin<&mut Self>, idle: bool) {
         self.handle_now(Input::InputIdle(idle));
     }
@@ -1728,11 +1769,13 @@ impl ShellController {
     }
 
     pub(crate) fn controller_drawing(&self) -> QMap<QMapPair_QString_QVariant> {
-        let drawing = Drawing::of(button_marks(self.view.button_labels));
+        let drawing = self.shell.drawing();
         let ((left, top), (right, bottom)) = drawing.bounds;
-        let (face, face_radius) = drawing.face;
-        let shapes = maps(drawing.shapes().into_iter().map(|shape| {
-            let button = shape.button.map_or(-1, |it| controller_button(it).repr);
+        // A sheet tells what is printed; the drawing for a controller not known
+        // is that of another.
+        let is_marked = self.view.button_labels != ffi::ButtonLabels::Position;
+        let shapes = maps(drawing.shapes.iter().map(|shape| {
+            let button = shape.button.map_or(-1, |it| pad_button(it).repr);
             [
                 ("button", QVariant::from(&button)),
                 ("path", QVariant::from(&QString::from(&shape.path))),
@@ -1740,14 +1783,20 @@ impl ShellController {
                 ("stroke", QVariant::from(&drawing_tone(shape.stroke).repr)),
             ]
         }));
-        let lines = maps(drawing.anchors.iter().map(|&(button, (x, y))| {
+        let number = |number: i32| QVariant::from(&number);
+        let lines = maps(drawing.lines.iter().map(|line: &Line| {
             [
-                ("button", QVariant::from(&controller_button(button).repr)),
-                ("x", QVariant::from(&x)),
-                ("y", QVariant::from(&y)),
+                ("button", number(control(line.control))),
+                ("x", number(line.end.0)),
+                ("y", number(line.end.1)),
+                ("turn", line.turn.map(number).unwrap_or_default()),
             ]
         }));
-        let number = |number: i32| QVariant::from(&number);
+        let directions = drawing
+            .callouts
+            .iter()
+            .find(|callout| callout.control == Control::Directions);
+        let directions = directions.map(|callout| map(callout_place(callout)));
         map([
             ("left", number(left)),
             ("top", number(top)),
@@ -1755,29 +1804,44 @@ impl ShellController {
             ("height", number(bottom - top)),
             ("shapes", QVariant::from(&shapes)),
             ("lines", QVariant::from(&lines)),
-            ("leftTurn", number(drawing.turns.0)),
-            ("rightTurn", number(drawing.turns.1)),
-            ("directionsX", number(drawing.directions.0)),
-            ("directionsY", number(drawing.directions.1)),
-            ("faceX", number(face.0)),
-            ("faceY", number(face.1)),
-            ("faceRadius", number(face_radius)),
-            ("faceLineX", number(drawing.face_anchor.0)),
-            ("faceLineY", number(drawing.face_anchor.1)),
+            (
+                "directions",
+                QVariant::from(&directions.unwrap_or_default()),
+            ),
+            (
+                "signs",
+                QVariant::from(&(self.shell.machine().is_some() || is_marked)),
+            ),
+            ("faceX", number(drawing.face.centre.0)),
+            ("faceY", number(drawing.face.centre.1)),
+            ("faceRadius", number(drawing.face.radius)),
+            ("faceLineX", number(drawing.face.line_end.0)),
+            ("faceLineY", number(drawing.face.line_end.1)),
         ])
     }
 
-    /// The buttons of the controller, each `{ place, mark, left }`.
+    /// The buttons of the controller, each `{ place, mark, glyph, word,
+    /// left, row, group }`.
     pub(crate) fn controller_buttons(&self) -> QList<QVariant> {
         let buttons = self.view.buttons_page.buttons.iter().map(|button| {
             let mark = button.mark.map_or(-1, |mark| mark.repr);
+            let [glyph, word] = printed(button.printed.as_ref());
+            let [left, row, group] = callout_place(button.callout);
             [
                 ("place", QVariant::from(&button.place.repr)),
                 ("mark", QVariant::from(&mark)),
-                ("left", QVariant::from(&button.left)),
+                glyph,
+                word,
+                left,
+                row,
+                group,
             ]
         });
         maps(buttons)
+    }
+
+    pub(crate) fn resets_buttons(&self) -> bool {
+        self.view.buttons_page.resets
     }
 
     pub(crate) fn buttons_focus(&self) -> i32 {
@@ -1788,13 +1852,20 @@ impl ShellController {
         self.view.buttons_page.choice_focus >= 0
     }
 
-    /// The buttons of the game's console, each `{ mark, place }`.
+    /// What the focused button can do, each `{ mark, place, glyph, word,
+    /// current }`.
     pub(crate) fn game_button_choices(&self) -> QList<QVariant> {
         let choices = self.view.buttons_page.choices.iter();
-        maps(choices.map(|(mark, place)| {
+        maps(choices.map(|choice| {
+            let mark = choice.mark.map_or(-1, |mark| mark.repr);
+            let place = choice.place.map_or(-1, |place| place.repr);
+            let [glyph, word] = printed(choice.printed.as_ref());
             [
-                ("mark", QVariant::from(&mark.repr)),
-                ("place", QVariant::from(&place.repr)),
+                ("mark", QVariant::from(&mark)),
+                ("place", QVariant::from(&place)),
+                glyph,
+                word,
+                ("current", QVariant::from(&choice.current)),
             ]
         }))
     }
@@ -2735,6 +2806,7 @@ struct View {
     option_title: Option<TitleView>,
     buttons_page: ButtonsPageView,
     button_labels: ffi::ButtonLabels,
+    machine: Option<Arc<Drawing>>,
     confirms_right: bool,
     menu_over_game: bool,
     menu_entries: Vec<ffi::MenuEntry>,
@@ -2929,12 +3001,14 @@ impl SortingRowView {
 struct ButtonsPageView {
     open: bool,
     layout: ffi::GameLayout,
+    /// Whether there is something to put back.
+    resets: bool,
     /// The buttons of the controller.
     buttons: Vec<ControllerButtonView>,
     /// The focused button; -1 for the layout.
     focus: i32,
-    /// The buttons of the game's console, each with its place.
-    choices: Vec<(ffi::GameButtonMark, ControllerButton)>,
+    /// What the focused button can do.
+    choices: Vec<ButtonChoiceView>,
     /// The focused choice; -1 while the list is closed.
     choice_focus: i32,
 }
@@ -2945,43 +3019,76 @@ struct ControllerButtonView {
     place: ControllerButton,
     /// What it does in the game, if anything.
     mark: Option<ffi::GameButtonMark>,
-    left: bool,
+    /// What is printed on it, when its labels do not tell.
+    printed: Option<Printed>,
+    callout: Callout,
+}
+
+/// What a button of the controller can do in the game.
+#[derive(Clone, PartialEq)]
+struct ButtonChoiceView {
+    /// None for nothing.
+    mark: Option<ffi::GameButtonMark>,
+    /// The button on the front that does it now.
+    place: Option<ControllerButton>,
+    /// What is printed on that button, when its labels do not tell.
+    printed: Option<Printed>,
+    /// It is what the button does now.
+    current: bool,
 }
 
 impl ButtonsPageView {
     fn of(shell: &Shell) -> Self {
         let options = shell.options();
         let page = options.and_then(|options| options.buttons_page());
+        let drawing = shell.drawing();
+        let printed = |button| drawing.printed.get(&button).cloned();
+        let focused = page.and_then(|page| match page.focus {
+            ButtonsFocus::Button(focused) => Some(focused),
+            ButtonsFocus::Layout => None,
+        });
+        let choices = focused
+            .map(|button| shell.button_choices(button))
+            .unwrap_or_default();
+        let chosen = shell
+            .button_choice()
+            .and_then(|choice| choices.iter().position(|&it| it == choice.focus));
         let places = shell.placed_buttons();
-        let focused = page.and_then(|page| {
-            ButtonsPage::positions()
-                .position(|(position, _)| page.focus == ButtonsFocus::Button(position))
-        });
-        let buttons = ButtonsPage::positions().map(|(position, side)| ControllerButtonView {
-            place: controller_button(position),
-            mark: places
-                .as_ref()
-                .and_then(|places| places.at(position))
-                .map(game_button_mark),
-            left: side == Side::Left,
-        });
-        let choices: Vec<_> = places.iter().flat_map(ButtonPlaces::iter).collect();
-        let chosen = shell.button_choice().and_then(|choice| {
-            choices
-                .iter()
-                .position(|&(button, _)| button == choice.focus)
-        });
+        let does = focused.and_then(|button| shell.does(button));
         Self {
             open: page.is_some(),
             layout: options.map_or(ffi::GameLayout::ConsoleLayout, |options| {
                 game_layout(shell.layout_choice(options.game))
             }),
-            buttons: buttons.collect(),
-            focus: optional_index(focused),
+            resets: options.is_some_and(|options| shell.resets_buttons(options.game)),
+            focus: optional_index(
+                drawing
+                    .callouts
+                    .buttons()
+                    .position(|(it, _)| Some(it) == focused),
+            ),
+            buttons: drawing
+                .callouts
+                .buttons()
+                .map(|(button, callout)| ControllerButtonView {
+                    place: pad_button(button),
+                    mark: shell.does(button).map(game_button_mark),
+                    printed: printed(button),
+                    callout,
+                })
+                .collect(),
             choice_focus: optional_index(chosen),
             choices: choices
                 .into_iter()
-                .map(|(button, place)| (game_button_mark(button), controller_button(place)))
+                .map(|choice| {
+                    let place = choice.and_then(|button| places.as_ref()?.get(button));
+                    ButtonChoiceView {
+                        mark: choice.map(game_button_mark),
+                        place: place.map(controller_button),
+                        printed: place.map(PadButton::Front).and_then(printed),
+                        current: choice == does,
+                    }
+                })
                 .collect(),
         }
     }
@@ -4188,6 +4295,7 @@ impl View {
             }),
             buttons_page: ButtonsPageView::of(shell),
             button_labels: button_labels(shell.marks()),
+            machine: shell.machine().cloned(),
             confirms_right: shell.confirms_right(),
             menu_focus: optional_index(
                 shell
@@ -4832,6 +4940,45 @@ fn drawing_tone(tone: Tone) -> ffi::DrawingTone {
     }
 }
 
+/// The glyph and the word printed on a button, for the view; both are empty
+/// when its labels tell it.
+fn printed(mark: Option<&Printed>) -> [(&'static str, QVariant); 2] {
+    let (glyph, word) = match mark {
+        Some(Printed::Glyph(name)) => (name.as_str(), ""),
+        Some(Printed::Word(word)) => ("", word.as_str()),
+        None => ("", ""),
+    };
+    [("glyph", glyph), ("word", word)]
+        .map(|(key, text)| (key, QVariant::from(&QString::from(text))))
+}
+
+/// Where a callout is beside the drawing, for the view.
+fn callout_place(callout: Callout) -> [(&'static str, QVariant); 3] {
+    [
+        ("left", QVariant::from(&(callout.side == Side::Left))),
+        ("row", QVariant::from(&index(callout.row))),
+        ("group", QVariant::from(&index(callout.group))),
+    ]
+}
+
+/// The button of a control, as the view knows it; -1 for the directions.
+fn control(control: Control) -> i32 {
+    match control {
+        Control::Button(button) => pad_button(button).repr,
+        Control::Directions => -1,
+    }
+}
+
+fn pad_button(button: PadButton) -> ControllerButton {
+    match button {
+        PadButton::Front(position) => controller_button(position),
+        PadButton::Back(BackButton::L4) => ControllerButton::L4Button,
+        PadButton::Back(BackButton::R4) => ControllerButton::R4Button,
+        PadButton::Back(BackButton::L5) => ControllerButton::L5Button,
+        PadButton::Back(BackButton::R5) => ControllerButton::R5Button,
+    }
+}
+
 fn controller_button(place: Position) -> ControllerButton {
     match place {
         Position::South => ControllerButton::BottomButton,
@@ -4852,7 +4999,7 @@ fn controller_button(place: Position) -> ControllerButton {
 /// The buttons a game sees, as the protocol numbers them.
 fn seen_values(seen: SeenButtons) -> QList<u32> {
     let mut values = QList::default();
-    for position in seen.0 {
+    for position in seen.front.into_iter().chain(seen.back) {
         values.append(position.map_or(GameButton::Nothing, game_button).repr);
     }
     values
@@ -5693,7 +5840,7 @@ mod tests {
         let changes = |before, after| changed_buttons(before, after).collect::<Vec<_>>();
         let in_place = ButtonMarks::ALL.map(|marks| (marks, SeenButtons::default()));
         let mut moved = in_place;
-        moved[1].1.0.swap(0, 1);
+        moved[1].1.front.swap(0, 1);
         assert_eq!(changes(None, Some(in_place)), in_place, "after a start");
         assert_eq!(changes(Some(in_place), Some(in_place)), []);
         assert_eq!(changes(Some(in_place), Some(moved)), [moved[1]]);

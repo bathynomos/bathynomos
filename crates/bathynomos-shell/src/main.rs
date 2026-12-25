@@ -23,7 +23,7 @@ use bathynomos_shell::language;
 use bathynomos_shell::library::Library;
 use bathynomos_shell::logind::Inhibit;
 use bathynomos_shell::moves::Moves;
-use bathynomos_shell::paths::{AVATARS_DIR, CATALOG_DIR, Paths};
+use bathynomos_shell::paths::{AVATARS_DIR, CATALOG_DIR, CONTROLLERS_DIR, Paths};
 use bathynomos_shell::profiles;
 use bathynomos_shell::recipes::{self, Recipes};
 use bathynomos_shell::settings::Settings;
@@ -56,6 +56,10 @@ struct Cli {
     /// Pictures that profiles have.
     #[arg(long, value_name = "DIR", default_value = AVATARS_DIR)]
     avatars: PathBuf,
+
+    /// Sheets of the controls of machines.
+    #[arg(long, value_name = "DIR", default_value = CONTROLLERS_DIR)]
+    controllers: PathBuf,
 
     /// The program that reads discs.
     #[arg(long, value_name = "FILE", default_value = bathynomos_library::DISC_READER)]
@@ -359,7 +363,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         bluetooth,
         network,
     };
-    let controller = ShellController::create(shell, services, avatars);
+    let controller = ShellController::create(shell, services, avatars, cli.controllers);
     let mut host = Host::bind(controller, covers)?;
     let qt_thread = host
         .qt_thread()

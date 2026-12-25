@@ -60,6 +60,7 @@ mod update;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 pub use bathynomos_design::navigation::Direction;
@@ -69,8 +70,8 @@ use bathynomos_design::text_entry::{
     self, Arrangement, Button as TextButton, Reply, Request, TextEntry, Typed,
 };
 use bathynomos_games::{
-    ButtonLayout, ButtonMarks, ButtonPlaces, ControllerHints, Exit, GameButton, GameId, Position,
-    ProfileId, ProgramSettings, SaveError, SeenButtons, SystemId,
+    BackButtons, ButtonLayout, ButtonMarks, ButtonPlaces, ControllerHints, Exit, GameButton,
+    GameId, PadButton, ProfileId, ProgramSettings, SaveError, SeenButtons, SystemId,
 };
 use bathynomos_library::{
     Game, GamesDriveId, Place as GamesPlace, Play, Profile, Transfer, TransferId,
@@ -78,6 +79,7 @@ use bathynomos_library::{
 use bathynomos_wireless::{bluetooth, network as wireless};
 
 use crate::clock::{ClockCommand, Date, Time, TimeZones};
+use crate::drawing::Drawing;
 use crate::drives::{Drive, DriveId, GamesDrives};
 use crate::importer::Report;
 use crate::installation::{self, Disk};
@@ -136,7 +138,7 @@ pub use notices::{
     Class, FAILURE_MS, INFO_MS, MAX_NOTICES, Notice, NoticeKind, NoticeTone, Notices,
     SAVE_ERROR_EVERY_MS, Subject,
 };
-pub use options::{ButtonChoice, ButtonsFocus, ButtonsPage, GameOption, GamePage, Options, Side};
+pub use options::{ButtonChoice, ButtonsFocus, ButtonsPage, GameOption, GamePage, Options};
 pub use profiles::{ProfileRow, Profiles, ProfilesPlace};
 pub use recipe::{RecipePage, RecipeRefusal, RecipeRow, Supply, SupplyFrom};
 pub use settings::{
@@ -446,6 +448,9 @@ pub enum Input {
     Language(Language),
     /// `bathynomos_shell_v1.button_labels`: the marks on the controller last used.
     Marks(ButtonMarks),
+    /// `bathynomos_shell_v1.controller_sheet`: the machine that the sheet of that
+    /// controller describes, if it has one.
+    Machine(Option<Arc<Drawing>>),
     /// `bathynomos_shell_v1.confirm_button`: whether the right button of that
     /// controller confirms, and not the bottom one.
     ConfirmsRight(bool),
@@ -1320,9 +1325,9 @@ enum Accepts {
     /// Sorts or filters the library.
     Sorting(SortingRow),
     /// Lists what the button can do.
-    ChooseFor(Position),
-    /// Has the button do that of the game's console.
-    Choose(Position, GameButton),
+    ChooseFor(PadButton),
+    /// Has the button do that of the game's console, or nothing.
+    Choose(PadButton, Option<GameButton>),
     Close {
         game: usize,
     },
@@ -1481,6 +1486,7 @@ pub struct Shell {
     /// The buttons of the games that the player set apart from the console's.
     game_layouts: BTreeMap<GameId, GameLayout>,
     marks: ButtonMarks,
+    machine: Option<Arc<Drawing>>,
     confirms_right: bool,
     screen: Screen,
     /// Over home and Settings, and under every other layer.
@@ -1617,6 +1623,7 @@ impl Shell {
             preferences: settings.preferences,
             game_layouts: settings.game_layouts,
             marks: ButtonMarks::Unknown,
+            machine: None,
             confirms_right: false,
             screen: Screen::Starting,
             asked_text: None,
@@ -1883,13 +1890,56 @@ impl Shell {
             .map(Options::without_choice)
     }
 
-    /// Where the buttons of the game's console are, on the open page of its
-    /// buttons.
+    /// Where the buttons of the game's console are on the front of the
+    /// controller, on the open page of its buttons.
     pub fn placed_buttons(&self) -> Option<ButtonPlaces> {
         let options = self.options()?;
         let page = options.buttons_page()?;
         let marks = page.choice.map_or(self.marks, |choice| choice.marks);
         self.button_places(options.game, marks)
+    }
+
+    /// What a button of the controller does in the game, on that page.
+    pub fn does(&self, button: PadButton) -> Option<GameButton> {
+        match button {
+            PadButton::Front(position) => self.placed_buttons()?.at(position),
+            PadButton::Back(button) => {
+                let game = self.options()?.game;
+                self.back_buttons(game).get(&button).copied()
+            }
+        }
+    }
+
+    /// What `button` can do in the game, on that page: nothing only when it
+    /// takes nothing from another, as on the back.
+    pub fn button_choices(&self, button: PadButton) -> Vec<Option<GameButton>> {
+        let places = self.placed_buttons();
+        let nothing = matches!(button, PadButton::Back(_)).then_some(None);
+        let buttons = places.iter().flat_map(ButtonPlaces::iter);
+        nothing
+            .into_iter()
+            .chain(buttons.map(|(button, _)| Some(button)))
+            .collect()
+    }
+
+    /// What the buttons on the back of a controller do in the game, among the
+    /// buttons of its console.
+    fn back_buttons(&self, game: usize) -> BackButtons {
+        let chosen = self.game_layout(game).map(|layout| &layout.back);
+        let console = self.library.buttons(game);
+        chosen
+            .into_iter()
+            .flatten()
+            .filter(|(_, does)| {
+                console.is_some_and(|console| console.original().any(|(it, _)| it == **does))
+            })
+            .map(|(&button, &does)| (button, does))
+            .collect()
+    }
+
+    /// Whether Y on that page has something to put back.
+    pub fn resets_buttons(&self, game: usize) -> bool {
+        self.layout_choice(game) != LayoutChoice::Console || !self.back_buttons(game).is_empty()
     }
 
     /// The layout chosen for the game; the console's when the places kept for
@@ -1928,6 +1978,19 @@ impl Shell {
 
     pub fn marks(&self) -> ButtonMarks {
         self.marks
+    }
+
+    /// The machine that has the controller last used, when a sheet describes
+    /// it.
+    pub fn machine(&self) -> Option<&Arc<Drawing>> {
+        self.machine.as_ref()
+    }
+
+    /// The drawing of the controller last used.
+    pub fn drawing(&self) -> &Drawing {
+        self.machine
+            .as_deref()
+            .unwrap_or_else(|| Drawing::of(self.marks))
     }
 
     /// Whether the right button confirms on the controller last used.
@@ -2537,11 +2600,12 @@ impl Shell {
     pub fn game_buttons(&self) -> Option<GameButtons> {
         let game = self.session_game()?;
         let console = self.library.buttons(game);
+        let back = self.back_buttons(game);
         Some(ButtonMarks::ALL.map(|marks| {
             let places = self.button_places(game, marks);
             let seen = console
                 .zip(places)
-                .map(|(console, places)| console.seen(&places));
+                .map(|(console, places)| console.seen(&places, &back));
             (marks, seen.unwrap_or_default())
         }))
     }
@@ -3380,10 +3444,16 @@ impl Shell {
             }
             Input::Marks(marks) => {
                 let changed = std::mem::replace(&mut self.marks, marks) != marks;
+                self.settle_button_focus();
                 changed
                     .then_some(Effect::TellController)
                     .into_iter()
                     .collect()
+            }
+            Input::Machine(machine) => {
+                self.machine = machine;
+                self.settle_button_focus();
+                Vec::new()
             }
             Input::ConfirmsRight(right) => {
                 let changed = std::mem::replace(&mut self.confirms_right, right) != right;
@@ -4061,10 +4131,10 @@ impl Shell {
             } => match options.focus {
                 _ if options.page.is_some() => match options.page {
                     Some(GamePage::Buttons(ButtonsPage {
-                        focus: ButtonsFocus::Button(position),
+                        focus: ButtonsFocus::Button(button),
                         choice,
-                    })) => choice.map_or(Accepts::ChooseFor(position), |choice| {
-                        Accepts::Choose(position, choice.focus)
+                    })) => choice.map_or(Accepts::ChooseFor(button), |choice| {
+                        Accepts::Choose(button, choice.focus)
                     }),
                     Some(GamePage::Details) if self.is_removable(options.game) => {
                         Accepts::RemoveGame(options.game)
@@ -5274,10 +5344,10 @@ impl Shell {
             (
                 _,
                 GamePage::Buttons(ButtonsPage {
-                    focus: ButtonsFocus::Button(position),
+                    focus: ButtonsFocus::Button(button),
                     choice: Some(choice),
                 }),
-            ) => return self.act_button_choice(position, choice, action, repeat),
+            ) => return self.act_button_choice(button, choice, action, repeat),
             (Act::Back, _) => options.page = None,
             (Act::Move(direction), GamePage::Buttons(page)) => {
                 return self.move_on_buttons(options, page, direction, repeat);
@@ -5286,19 +5356,16 @@ impl Shell {
                 return self.boundary(Some(direction), repeat);
             }
             (Act::Accept, GamePage::Buttons(page)) => {
-                let ButtonsFocus::Button(position) = page.focus else {
+                let ButtonsFocus::Button(button) = page.focus else {
                     return Vec::new();
                 };
-                let Some(places) = self.placed_buttons() else {
-                    return Vec::new();
-                };
-                let does = places.at(position);
-                let choice = does
-                    .or(places.iter().map(|(button, _)| button).next())
-                    .map(|focus| ButtonChoice {
-                        focus,
-                        marks: self.marks,
-                    });
+                let does = self.does(button);
+                let choices = self.button_choices(button);
+                let current = choices.iter().find(|&&choice| choice == does);
+                let choice = current.or(choices.first()).map(|&focus| ButtonChoice {
+                    focus,
+                    marks: self.marks,
+                });
                 options.page = Some(GamePage::Buttons(ButtonsPage { choice, ..page }));
             }
             (Act::Accept, GamePage::Details) => {
@@ -5327,7 +5394,7 @@ impl Shell {
             self.stop_repeat();
             return self.change_layout(options.game, direction == Direction::Right);
         }
-        let Some(focus) = page.focus.step(direction) else {
+        let Some(focus) = page.focus.step(direction, &self.drawing().callouts) else {
             return self.boundary(Some(direction), repeat);
         };
         options.page = Some(GamePage::Buttons(ButtonsPage { focus, ..page }));
@@ -5335,30 +5402,25 @@ impl Shell {
         Vec::new()
     }
 
-    /// The list of what the button at `position` can do.
+    /// The list of what `button` can do.
     fn act_button_choice(
         &mut self,
-        position: Position,
+        button: PadButton,
         choice: ButtonChoice,
         action: Act,
         repeat: bool,
     ) -> Vec<Effect> {
         match action {
             Act::Move(direction @ (Direction::Up | Direction::Down)) => {
-                let places = self.placed_buttons();
-                let buttons: Vec<_> = places
-                    .iter()
-                    .flat_map(ButtonPlaces::iter)
-                    .map(|(button, _)| button)
-                    .collect();
-                let Some(focus) = step_in(&buttons, Some(choice.focus), direction) else {
+                let choices = self.button_choices(button);
+                let Some(focus) = step_in(&choices, Some(choice.focus), direction) else {
                     return self.boundary(Some(direction), repeat);
                 };
                 self.set_button_choice(Some(ButtonChoice { focus, ..choice }));
                 Vec::new()
             }
             Act::Move(direction) => self.boundary(Some(direction), repeat),
-            Act::Accept => self.choose_button(position, choice.focus),
+            Act::Accept => self.choose_button(button, choice.focus),
             Act::Back => {
                 self.set_button_choice(None);
                 Vec::new()
@@ -5376,8 +5438,21 @@ impl Shell {
             &LayoutChoice::PRESETS
         };
         settings::cycle(&mut choice, choices, forward);
-        let custom = self.custom_places(game).cloned();
-        self.set_game_layout(game, GameLayout { choice, custom })
+        let layout = GameLayout {
+            choice,
+            ..self.kept_layout(game)
+        };
+        self.set_game_layout(game, layout)
+    }
+
+    /// What is kept for the game, without places that are not those of its
+    /// buttons.
+    fn kept_layout(&self, game: usize) -> GameLayout {
+        GameLayout {
+            choice: self.layout_choice(game),
+            custom: self.custom_places(game).cloned(),
+            back: self.back_buttons(game),
+        }
     }
 
     fn set_game_layout(&mut self, game: usize, layout: GameLayout) -> Vec<Effect> {
@@ -5393,7 +5468,8 @@ impl Shell {
     }
 
     /// Y on the page of the buttons of a game gives it the console's layout
-    /// again. The player's own, if any, is kept among the layouts.
+    /// again, and nothing to do to the buttons on the back. The player's own
+    /// layout, if any, is kept among the layouts.
     fn reset_buttons(&mut self) -> Vec<Effect> {
         let Screen::Home {
             options: Some(options),
@@ -5406,20 +5482,15 @@ impl Shell {
             .buttons_page()
             .is_some_and(|page| page.choice.is_none());
         let game = options.game;
-        if !on_page
-            || self.power_menu.is_some()
-            || self.layout_choice(game) == LayoutChoice::Console
-        {
+        if !on_page || self.power_menu.is_some() || !self.resets_buttons(game) {
             return Vec::new();
         }
-        let custom = self.custom_places(game).cloned();
-        self.set_game_layout(
-            game,
-            GameLayout {
-                choice: LayoutChoice::Console,
-                custom,
-            },
-        )
+        let layout = GameLayout {
+            choice: LayoutChoice::Console,
+            back: BackButtons::new(),
+            ..self.kept_layout(game)
+        };
+        self.set_game_layout(game, layout)
     }
 
     /// The list of what a button does, while it is open.
@@ -5437,27 +5508,51 @@ impl Shell {
         }
     }
 
-    /// The button at `position` does `button` of the game's console from now
-    /// on, and what it did goes to the button that did that. The layout becomes
-    /// the player's own, from the places shown; it stays as it is when nothing
-    /// changes.
-    fn choose_button(&mut self, position: Position, button: GameButton) -> Vec<Effect> {
+    /// The button does `chosen` of the game's console from now on, or nothing.
+    /// What a button on the front did goes to the one that did that, and the
+    /// layout becomes the player's own, from the places shown; one on the back
+    /// changes no other. Nothing is stored when nothing changes.
+    fn choose_button(&mut self, button: PadButton, chosen: Option<GameButton>) -> Vec<Effect> {
         let shown = self.placed_buttons();
+        let changes = self.does(button) != chosen;
         self.set_button_choice(None);
-        let Some((mut places, options)) = shown.zip(self.options()) else {
+        let Some((mut places, options)) = shown.zip(self.options()).filter(|_| changes) else {
             return Vec::new();
         };
-        if places.get(button) == Some(position) {
-            return Vec::new();
+        let mut layout = self.kept_layout(options.game);
+        match (button, chosen) {
+            (PadButton::Front(position), Some(chosen)) => {
+                places.put(chosen, position);
+                layout.choice = LayoutChoice::Custom;
+                layout.custom = Some(places);
+            }
+            (PadButton::Back(button), Some(chosen)) => {
+                layout.back.insert(button, chosen);
+            }
+            (PadButton::Back(button), None) => {
+                layout.back.remove(&button);
+            }
+            (PadButton::Front(_), None) => return Vec::new(),
         }
-        places.put(button, position);
-        self.set_game_layout(
-            options.game,
-            GameLayout {
-                choice: LayoutChoice::Custom,
-                custom: Some(places),
-            },
-        )
+        self.set_game_layout(options.game, layout)
+    }
+
+    /// The focus of the page of the buttons leaves one that the controller
+    /// taken now does not have.
+    fn settle_button_focus(&mut self) {
+        let Some(page) = self.options().and_then(|options| options.buttons_page()) else {
+            return;
+        };
+        if let ButtonsFocus::Button(focused) = page.focus
+            && !self
+                .drawing()
+                .callouts
+                .buttons()
+                .any(|(it, _)| it == focused)
+            && let Some(options) = self.options_mut()
+        {
+            options.page = Some(GamePage::Buttons(ButtonsPage::OPENED));
+        }
     }
 
     /// Opens a confirm dialog over home, and over the options panel if it is

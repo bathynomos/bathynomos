@@ -141,6 +141,16 @@
         <extracomment>Before the drawing of a button of the controller, which does this now and will do nothing.</extracomment>
         <translation>Pris à</translation>
     </message>
+    <message>
+        <source>Nothing</source>
+        <extracomment>What a button on the back of the controller does in a game: nothing.</extracomment>
+        <translation>Rien</translation>
+    </message>
+    <message>
+        <source>Also on</source>
+        <extracomment>Before the drawing of a button of the controller, which does this too and goes on doing it.</extracomment>
+        <translation>Aussi sur</translation>
+    </message>
 </context>
 <context>
     <name>Companion</name>

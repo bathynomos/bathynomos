@@ -97,6 +97,10 @@ QtObject {
     // Of the page that shows every button of a controller.
     readonly property real testGlyph: (narrow ? 32 : 48) * unit
     readonly property real testGlyphRoom: narrow ? space1 : space2
+    // A word printed on a button, whose letters are those of the glyphs.
+    readonly property int printedWordSize: Math.round(20 * unit)
+    readonly property int printedWordLine: Math.round(24 * unit)
+    readonly property int printedWordHeight: Math.round(30 * unit)
     readonly property real iconRow: 44 * unit
     readonly property real chevronSize: 36 * unit
     readonly property real iconGap: 20 * unit
@@ -110,9 +114,13 @@ QtObject {
     readonly property real overlayPanelWidth: 640 * unit
     readonly property real dialogWidth: Math.min(800 * unit, viewWidth - 2 * marginX)
     readonly property real choiceWidth: Math.min(640 * unit, viewWidth - 2 * marginX)
-    readonly property real calloutWidth: 400 * unit
+    readonly property real calloutWidth: (narrow ? 240 : 400) * unit
     readonly property real calloutHeight: 72 * unit
-    readonly property real calloutGap: 96 * unit
+    readonly property real calloutGap: (narrow ? 24 : 96) * unit
+    // Of the row beside the title, on a narrow screen.
+    readonly property real buttonLayoutWidth: 536 * unit
+    // As high as the text of a callout, inside its frame.
+    readonly property real calloutGlyph: (narrow ? 40 : 48) * unit
     readonly property real calloutLine: 2 * unit
     readonly property real calloutLineLit: 4 * unit
     readonly property real calloutDot: 14 * unit

@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use crate::input::ButtonLabels;
+use crate::input::Appearance;
 
 /// Identifies a controller from its connection until it goes. Counts the
 /// connections since the compositor started and is never reused.
@@ -31,7 +31,7 @@ pub struct ControllerInfo {
     pub path: String,
     pub name: String,
     pub connection: ConnectionType,
-    pub labels: ButtonLabels,
+    pub appearance: Appearance,
     /// The sysfs path of the device its kernel driver is bound to; empty
     /// when unknown.
     pub syspath: String,
@@ -285,14 +285,14 @@ impl Registry {
         self.active
     }
 
-    /// The labels to expect of the next input while no connected controller
-    /// has reached the shell: those of player 1.
-    pub fn expected_labels(&self) -> Option<ButtonLabels> {
+    /// The appearance to expect of the next input while no connected controller
+    /// has reached the shell: that of player 1.
+    pub fn expected_appearance(&self) -> Option<&Appearance> {
         if self.active.is_some() {
             return None;
         }
         let (first, _) = self.listing().next()?;
-        Some(self.controllers[&first].labels)
+        Some(&self.controllers[&first].appearance)
     }
 
     pub fn info(&self, id: ControllerId) -> Option<&ControllerInfo> {
@@ -437,7 +437,7 @@ mod tests {
             path: path.to_owned(),
             name: format!("Pad {path}"),
             connection: ConnectionType::Usb,
-            labels: ButtonLabels::Position,
+            appearance: Appearance::default(),
             syspath: String::new(),
             vibrates: false,
         }
@@ -1001,25 +1001,26 @@ mod tests {
     }
 
     #[test]
-    fn the_labels_of_player_1_are_expected_until_a_controller_is_used() {
+    fn the_appearance_of_player_1_is_expected_until_a_controller_is_used() {
         let mut registry = Registry::default();
-        assert_eq!(registry.expected_labels(), None);
-        let labelled = |path, labels| ControllerInfo {
-            labels,
+        assert_eq!(registry.expected_appearance(), None);
+        let described = |path: &str| ControllerInfo {
+            appearance: Appearance {
+                sheet: format!("sheet of {path}"),
+                ..Appearance::default()
+            },
             ..info(path)
         };
-        registry.update(
-            &[],
-            vec![
-                labelled("a", ButtonLabels::Nintendo),
-                labelled("b", ButtonLabels::Xbox),
-            ],
-        );
-        assert_eq!(registry.expected_labels(), Some(ButtonLabels::Nintendo));
+        let expected = |registry: &Registry| {
+            let appearance = registry.expected_appearance()?;
+            Some(appearance.sheet.clone())
+        };
+        registry.update(&[], vec![described("a"), described("b")]);
+        assert_eq!(expected(&registry).as_deref(), Some("sheet of a"));
         registry.activate("a");
-        assert_eq!(registry.expected_labels(), None);
+        assert_eq!(expected(&registry), None);
         disconnect(&mut registry, &["a"]);
-        assert_eq!(registry.expected_labels(), Some(ButtonLabels::Xbox));
+        assert_eq!(expected(&registry).as_deref(), Some("sheet of b"));
     }
 
     #[test]

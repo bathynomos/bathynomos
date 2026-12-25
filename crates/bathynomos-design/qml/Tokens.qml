@@ -31,6 +31,8 @@ QtObject {
     // Type
     readonly property string fontFamily: "Manrope"
     readonly property int fontWeight: Font.Medium
+    // A word that stands for a glyph on a button.
+    readonly property int printedWeight: Font.ExtraBold
 
     // Motion, in milliseconds
     readonly property int durationFast: 100

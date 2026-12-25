@@ -74,7 +74,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0068](0068-the-wifi-firmware-of-a-chromebook.md) | The Wi-Fi of a Snapdragon 7c Chromebook takes its firmware from ChromeOS | accepted, not tried on a machine |
 | [0069](0069-a-family-with-a-kernel-of-its-own.md) | A family of machines can have its own kernel, in an image of its own | proposed |
 | [0070](0070-one-home-of-paired-devices.md) | One home of paired devices, and one keeper for each thing they share | accepted, not built |
-| [0071](0071-the-controls-a-machine-has.md) | The controls of a machine come from a sheet of data | accepted, not built |
+| [0071](0071-the-controls-a-machine-has.md) | The controls of a machine come from a sheet of data | accepted |
 | [0072](0072-keeping-every-part-current.md) | Every part is listed, and what depends on BathynomOS is tried against it | accepted |
 | [0074](0074-the-sources-of-what-the-images-contain.md) | The sources of everything in the images are published in a container registry | accepted |
 | [0080](0080-the-open-driver-for-nvidia-cards.md) | NVIDIA's cards are drawn by the open driver, from Turing on | accepted |

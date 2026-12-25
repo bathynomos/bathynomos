@@ -1072,6 +1072,7 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, option_title, READ = option_title, NOTIFY = option_title_changed)]
         #[qproperty(bool, buttons_open, READ = buttons_open, NOTIFY = buttons_page_changed)]
         #[qproperty(GameLayout, game_layout, READ = game_layout, NOTIFY = buttons_page_changed)]
+        #[qproperty(bool, resets_buttons, READ = resets_buttons, NOTIFY = buttons_page_changed)]
         #[qproperty(QList_QVariant, controller_buttons, READ = controller_buttons, NOTIFY = buttons_page_changed)]
         #[qproperty(i32, buttons_focus, READ = buttons_focus, NOTIFY = buttons_page_changed)]
         #[qproperty(bool, choosing_button, READ = choosing_button, NOTIFY = buttons_page_changed)]
@@ -1127,7 +1128,7 @@ pub mod ffi {
         #[qproperty(QString, prompted_controller, READ = prompted_controller, NOTIFY = prompted_controller_changed)]
         #[qproperty(ButtonLabels, button_labels, READ = button_labels, NOTIFY = button_labels_changed)]
         #[qproperty(bool, confirms_right, READ = confirms_right, NOTIFY = confirms_right_changed)]
-        #[qproperty(QMap_QString_QVariant, controller_drawing, READ = controller_drawing, NOTIFY = button_labels_changed)]
+        #[qproperty(QMap_QString_QVariant, controller_drawing, READ = controller_drawing, NOTIFY = controller_drawing_changed)]
         #[qproperty(SystemButton, system_focus, READ = system_focus, NOTIFY = system_focus_changed)]
         #[qproperty(bool, first_boot_open, READ = first_boot_open, NOTIFY = first_boot_open_changed)]
         #[qproperty(FirstBootStep, first_boot_step, READ = first_boot_step, NOTIFY = first_boot_step_changed)]
@@ -1400,16 +1401,25 @@ pub mod ffi {
         /// once it has closed, the rest tells what it showed last.
         fn buttons_open(self: &ShellController) -> bool;
         fn game_layout(self: &ShellController) -> GameLayout;
+        /// Whether that game has another layout than the console's, or buttons
+        /// on the back that do something.
+        fn resets_buttons(self: &ShellController) -> bool;
         /// The buttons of the controller, each `{ place: ControllerButton, mark:
-        /// GameButtonMark, left: bool }`: what it does in the game, -1 for
-        /// nothing, and whether it is on the left of the drawing.
+        /// GameButtonMark, glyph, word: string, left: bool, row, group: int }`:
+        /// what it does in the game, -1 for nothing; the glyph or the word
+        /// printed on it, the other empty, and both when `buttonLabels` tells
+        /// it; and where it is beside the drawing,
+        /// with `row` callouts above it and `group` gaps between them.
         fn controller_buttons(self: &ShellController) -> QList_QVariant;
         /// The focused button of `controllerButtons`; -1 for the layout.
         fn buttons_focus(self: &ShellController) -> i32;
         /// Whether the list of what the focused button can do is open.
         fn choosing_button(self: &ShellController) -> bool;
-        /// That list: the buttons of the game's console, each `{ mark:
-        /// GameButtonMark, place: ControllerButton }`.
+        /// That list, each `{ mark: GameButtonMark, place: ControllerButton,
+        /// glyph, word: string, current: bool }`: a button of the game's console,
+        /// -1 for nothing; the button that does it now and what is printed on
+        /// that one, as in `controllerButtons`; and whether the focused button
+        /// does it now.
         fn game_button_choices(self: &ShellController) -> QList_QVariant;
         /// The focused one of `gameButtonChoices`; -1 while the list is closed.
         fn button_choice_focus(self: &ShellController) -> i32;
@@ -1527,14 +1537,15 @@ pub mod ffi {
         /// Whether the right button of that controller confirms, and not the
         /// bottom one.
         fn confirms_right(self: &ShellController) -> bool;
-        /// The drawing of the controller with these labels, in units of its
-        /// own: `{ left, top, width, height: int, shapes: [{ button:
-        /// ControllerButton, path: string, fill: DrawingTone, stroke:
-        /// DrawingTone }], lines: [{ button: ControllerButton, x, y: int }],
-        /// leftTurn, rightTurn, directionsX, directionsY, faceX, faceY,
-        /// faceRadius, faceLineX, faceLineY: int }`. The button of a shape is
-        /// -1 for none, `lines` tells where the line of each button ends, and
-        /// the turns where those of the select and start buttons turn down.
+        /// The drawing of that controller, in units of its own: `{ left, top,
+        /// width, height: int, shapes: [{ button: ControllerButton, path:
+        /// string, fill: DrawingTone, stroke: DrawingTone }], lines: [{ button:
+        /// ControllerButton, x, y, turn: int }], directions: { left: bool, row,
+        /// group: int }, signs: bool, faceX, faceY, faceRadius, faceLineX,
+        /// faceLineY: int }`. The button is -1 for a shape of none, and for the
+        /// line of the directions, whose place is as in `controllerButtons`. A
+        /// line ends at `x` and `y`, and leaves the level at `turn` unless
+        /// undefined. `signs` is whether those on the face buttons are true.
         fn controller_drawing(self: &ShellController) -> QMap_QString_QVariant;
         /// The focused round button of home; `NoButton` while the focus is
         /// elsewhere.
@@ -2092,6 +2103,8 @@ pub mod ffi {
         #[qsignal]
         fn button_labels_changed(self: Pin<&mut ShellController>);
         #[qsignal]
+        fn controller_drawing_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
         fn confirms_right_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn text_subject_changed(self: Pin<&mut ShellController>);
@@ -2439,6 +2452,8 @@ pub mod ffi {
         fn foreground(self: Pin<&mut ShellController>, instance: &QString);
         /// `bathynomos_shell_v1.button_labels`.
         fn set_button_labels(self: Pin<&mut ShellController>, labels: ButtonLabels);
+        /// `bathynomos_shell_v1.controller_sheet`.
+        fn controller_sheet(self: Pin<&mut ShellController>, name: &QString);
         /// `bathynomos_shell_v1.confirm_button`.
         fn set_confirms_right(self: Pin<&mut ShellController>, right: bool);
         /// `ext_idle_notification_v1`, of input alone.

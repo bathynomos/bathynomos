@@ -110,6 +110,7 @@ const QML_FILES: [&str; 123] = [
     "qml/BathynomOS/Shell/GameArt.qml",
     "qml/BathynomOS/Shell/GameButtons.qml",
     "qml/BathynomOS/Shell/ButtonCallout.qml",
+    "qml/BathynomOS/Shell/PrintedMark.qml",
     "qml/BathynomOS/Shell/CalloutLine.qml",
     "qml/BathynomOS/Shell/ControllerDrawing.qml",
     "qml/BathynomOS/Shell/ChooseButtonDialog.qml",

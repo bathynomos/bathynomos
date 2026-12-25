@@ -81,7 +81,7 @@ A television is read from a couch and a 7-inch panel at arm's length, so nothing
 | Text the player needs in order to act: rows, values, hints, tabs, notices, warnings, the reason a choice is greyed, the title of the focused tile | label, 30 |
 | Time and battery percentage in the status bar and the quick access header | `clockSize`, 40 |
 | Icons | `iconRow`, 44; the icon of the profile button when the profile has no picture, 39, three quarters of its disc; chevrons and the check of a Row and the icon of a mark on a tile or an avatar, `chevronSize`, 36; an icon inside a line of text, the size of that text |
-| Button glyphs | `glyphSize`, 48 |
+| Button glyphs, but for the callouts and the controller test on a [small screen](#small-screens) | `glyphSize`, 48 |
 
 A string that does not fit is shortened, wrapped or elided as its component says; its type is never made smaller. The secondary output during a game follows the same rule.
 
@@ -129,6 +129,7 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `buttonHeight`, `buttonMinWidth`, `buttonStackWidth`, `buttonPadding` | 80, 280, 440, 40 | Buttons: least height; minimum width; least width of buttons stacked with other buttons; horizontal padding |
 | `overlayPanelWidth`, `dialogWidth` | 640, 800 | The one panel width (quick access, game options, sort and filter) and dialogs |
 | `choiceWidth` | 640 | A dialog that holds a list to choose from |
+| `printedWordSize`, `printedWordLine`, `printedWordHeight` | 20, 24, 30 | A word printed on a button of a machine ("SELECT"), extra bold in `bgBase` on a bar as high as said, with `space2` at each end of the word. It stands for a glyph, whose letters are as large, so it is not under the [smallest sizes](#smallest-sizes) of a text |
 | `calloutWidth`, `calloutHeight`, `calloutGap` | 400, 72, 96 | T9 Controller: greatest width of a callout, at most 28 % of the width between the margins, and its greatest height, less where the rows would pass `contentBottom` at the right, or the description at the left, but never less than their text and the focus frame: a side still too long scrolls; from a callout to the drawing |
 | `calloutLine`, `calloutLineLit`, `calloutDot` | 2, 4, 14 | Line from a callout to its button, at rest and focused, and the dot at its end |
 | `panelPaddingX`, `panelPaddingY`, `panelFade` | 32, 40, 48 | Panel padding; fade under the panel header while the list scrolls |
@@ -182,6 +183,8 @@ With the [small layout](templates.md#small-screens), these sizes differ; the oth
 | `dialogPadding`, `dialogArt` | 24, 96 | Dialogs; `dialogPadding` is `space6` on the other screens |
 | `textFieldHeight`, `textFieldZone`, `keyIcon` | 72, 140, 32 | Text entry; `keyIcon`, 44 on the other screens, is the icon and the glyph of a key |
 | `scrollIndicatorGap` | 4 | The scroll indicator, which is in the margin |
+| `calloutWidth`, `calloutGap`, `calloutGlyph` | 240, 24, 40 | T9 Controller: the width of a callout, whatever the screen; from a callout to the drawing; the glyph in it, 48 on the other screens. The groups are `space3` apart in place of `space4`, and a callout keeps `space2` around its glyph and its text |
+| `buttonLayoutWidth` | 536 | The row beside the title of T9 |
 | `testGlyph`, `testGlyphRoom` | 32, 4 | The buttons in the controller test and the room around each: 48 and 8 on the other screens |
 | `dialogWidth`, `choiceWidth`, `noticeMaxWidth` | at most the width between the margins | Dialogs and notices |
 | `hintGap` | 24 | Hint bar |

@@ -22,4 +22,3 @@ A page scaled until its text can be read has 810 x 608 units at 640x480 on 3.5 i
 ## Consequences
 - A new screen of the shell is drawn at 640x480 as well, and its small layout is part of the template.
 - A panel that gives a wrong size gets a wrong scale. Nothing corrects it: no such panel is known yet.
-- The page of a game's buttons has no small layout yet: it comes with the drawings of each machine's controls.

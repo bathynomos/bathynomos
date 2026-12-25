@@ -41,6 +41,10 @@ pub mod ffi {
         DpadLeftButton,
         DpadRightButton,
         HomeButton,
+        L4Button,
+        R4Button,
+        L5Button,
+        R5Button,
     }
 
     /// The labels printed on the face buttons of a controller; `Position` when

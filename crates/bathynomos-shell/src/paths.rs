@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 pub const CATALOG_DIR: &str = "/usr/share/bathynomos/catalog";
 /// Pictures of profiles installed by the image (`bathynomos_design::avatars`).
 pub const AVATARS_DIR: &str = "/usr/share/bathynomos/avatars";
+/// Sheets of the controls of machines (`protocols/controller-sheet.md`).
+pub const CONTROLLERS_DIR: &str = "/usr/share/bathynomos/controllers";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paths {
