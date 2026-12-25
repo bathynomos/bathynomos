@@ -47,7 +47,8 @@ const ALLOWED_NAMESPACES: u64 =
     0x80 | 0x0002_0000 | 0x0400_0000 | 0x0800_0000 | 0x1000_0000 | 0x2000_0000 | 0x4000_0000;
 
 /// Name of a game unit, `hearth-game-<uuid>.service`, which is also the instance id of the
-/// game's Wayland security context, or of an installation, `hearth-install-<uuid>.service`.
+/// game's Wayland security context, or of what a shell that starts ends, an
+/// installation or a page of the web: `hearth-install-<uuid>.service`.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct UnitName(String);
 
@@ -471,9 +472,9 @@ const CPU_WEIGHT_IDLE: u64 = 0;
 /// The kernel takes an installation before a game when the memory is full.
 const INSTALLATION_OOM_SCORE: i32 = 1000;
 
-/// SIGKILL: what an installation has written is thrown away, and SIGTERM does nothing to
-/// PID 1 of a namespace that does not handle it.
-const INSTALLATION_KILL_SIGNAL: i32 = 9;
+/// SIGKILL: nothing that an installation or a page has written is kept, and SIGTERM does
+/// nothing to PID 1 of a namespace that does not handle it.
+const KILL_SIGNAL: i32 = 9;
 
 /// Everything an installation unit is started from.
 pub(crate) struct InstallationPlan<'a> {
@@ -579,7 +580,7 @@ impl<'a> InstallationPlan<'a> {
             ("ExecStartEx", exec(self.program, &self.command)),
             ("Type", Variant::from("exec")),
             ("NotifyAccess", Variant::from("main")),
-            ("KillSignal", Variant::from(INSTALLATION_KILL_SIGNAL)),
+            ("KillSignal", Variant::from(KILL_SIGNAL)),
             ("TimeoutStopUSec", Variant::from(STOP_TIMEOUT_USEC)),
             ("Slice", Variant::from(SLICE)),
             ("CPUWeight", Variant::from(CPU_WEIGHT_IDLE)),
@@ -608,17 +609,7 @@ impl<'a> InstallationPlan<'a> {
         if let Some(store) = self.store {
             written.push(bind(store.state_dir));
             written.push(bind_optional(&self.paths.network_socket()));
-            properties.extend([
-                ("StandardInputFileDescriptor", Fd::from(store.input).into()),
-                (
-                    "StandardOutputFileDescriptor",
-                    Fd::from(store.output).into(),
-                ),
-                // The errors follow an output declared like them, whatever descriptor it is
-                // given, and an output is for the journal unless it is declared.
-                ("StandardOutput", Variant::from("null")),
-                ("StandardError", Variant::from("journal")),
-            ]);
+            properties.extend(exchange(store.input, store.output));
         }
         if self.is_shown {
             let socket = self.paths.wayland_socket(self.unit);
@@ -642,6 +633,76 @@ impl<'a> InstallationPlan<'a> {
         properties.extend(confinement(
             self.address_families,
             self.download.is_some(),
+            self.paths,
+        ));
+        properties
+    }
+}
+
+/// What the program of a unit reads and what it says, whose errors go to the journal.
+fn exchange(input: OwnedFd, output: OwnedFd) -> [(&'static str, Variant<'static>); 4] {
+    [
+        ("StandardInputFileDescriptor", Fd::from(input).into()),
+        ("StandardOutputFileDescriptor", Fd::from(output).into()),
+        // The errors follow an output declared like them, whatever descriptor it is
+        // given, and an output is for the journal unless it is declared.
+        ("StandardOutput", Variant::from("null")),
+        ("StandardError", Variant::from("journal")),
+    ]
+}
+
+/// The program that shows a page of the web.
+const WEB: &str = "/usr/bin/hearth-web";
+
+/// Everything the unit of a page of the web is started from.
+pub(crate) struct PagePlan<'a> {
+    pub unit: &'a UnitName,
+    pub input: OwnedFd,
+    pub output: OwnedFd,
+    pub paths: &'a RuntimePaths,
+}
+
+impl PagePlan<'_> {
+    /// Properties for `StartTransientUnit`: the sandbox of a game, without the sound, the
+    /// controllers and the GPU. It writes in its runtime directory alone.
+    pub(crate) fn properties(self) -> Vec<(&'static str, Variant<'static>)> {
+        let socket = self.paths.wayland_socket(self.unit);
+        let unit_dir = self.paths.unit_dir(self.unit);
+        let mut properties = vec![
+            ("Description", Variant::from("Hearth page of the web")),
+            ("ExecStartEx", exec(WEB, &[WEB.to_owned()])),
+            ("Type", Variant::from("exec")),
+            ("KillSignal", Variant::from(KILL_SIGNAL)),
+            ("TimeoutStopUSec", Variant::from(STOP_TIMEOUT_USEC)),
+            ("Slice", Variant::from(SLICE)),
+            ("After", Variant::from(vec![COMPOSITOR_UNIT.to_owned()])),
+            ("AddRef", Variant::from(true)),
+            (
+                "RuntimeDirectory",
+                Variant::from(vec![self.unit.as_str().to_owned()]),
+            ),
+            (
+                "Environment",
+                Variant::from(vec![
+                    format!("WAYLAND_DISPLAY={socket}"),
+                    format!("HOME={unit_dir}"),
+                ]),
+            ),
+            ("BindReadOnlyPaths", Variant::from(vec![resolver()])),
+            (
+                "BindPaths",
+                Variant::from(vec![
+                    bind(&socket),
+                    bind(&unit_dir),
+                    bind_optional(&self.paths.network_socket()),
+                    bind_optional(JOURNAL_SOCKET),
+                ]),
+            ),
+        ];
+        properties.extend(exchange(self.input, self.output));
+        properties.extend(confinement(
+            address_families(SystemId::Native),
+            false,
             self.paths,
         ));
         properties
@@ -1277,6 +1338,33 @@ mod tests {
         );
         assert!(read.contains(&Variant::from(updated)));
         assert!(read.contains(&resolver().into()));
+        Ok(())
+    }
+
+    #[test]
+    fn a_page_has_the_display_and_can_ask_for_the_network() -> TestResult {
+        let paths = Fixture::new().paths;
+        let (reader, writer) = std::io::pipe()?;
+        let unit = UnitName::generate_installation();
+        let properties = PagePlan {
+            unit: &unit,
+            input: reader.into(),
+            output: writer.into(),
+            paths: &paths,
+        }
+        .properties();
+        assert_eq!(find(&properties, "PrivateNetwork")?, &Variant::from(true));
+        let socket = paths.wayland_socket(&unit);
+        let environment = elements(&properties, "Environment")?;
+        assert!(environment.contains(&format!("WAYLAND_DISPLAY={socket}").into()));
+        let written = elements(&properties, "BindPaths")?;
+        let expected = [
+            bind(&socket),
+            bind(&paths.unit_dir(&unit)),
+            bind_optional("/run/user/1000/hearth-app-network").into(),
+            bind_optional(JOURNAL_SOCKET).into(),
+        ];
+        assert_eq!(written, expected);
         Ok(())
     }
 

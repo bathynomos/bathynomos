@@ -13,8 +13,10 @@ mod fetch;
 mod games;
 mod id;
 mod installation;
+mod lines;
 mod manifest;
 mod names;
+mod page;
 mod profile;
 mod requirements;
 mod security_context;
@@ -39,6 +41,7 @@ pub use manifest::{
     ProgramSettings, RefusedManifest, SaveMedium, Surround, SystemId, SystemSaves, UnknownSystem,
 };
 pub use names::{TITLE_LIMIT, is_bidi_format, is_storable};
+pub use page::{OpenPage, PageOutcome};
 pub use profile::{InvalidProfileId, ProfileId};
 pub use security_context::SecurityContextError;
 pub use store::{Pace, StoreRequest};

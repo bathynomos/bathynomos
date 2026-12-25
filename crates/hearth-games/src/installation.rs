@@ -225,7 +225,7 @@ impl Games {
             .plan(&unit, &files, true, self.paths())?
             .properties();
         let context = self
-            .security_context(ProgramKind::WithPointer, installation.engine, &unit)
+            .security_context(ProgramKind::WithPointer, installation.engine.id(), &unit)
             .await?;
         let mut abandoned = AbandonedUnit::new(self, &unit);
         let started = self.start_unit(&unit, &properties, Some(context)).await;

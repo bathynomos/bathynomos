@@ -8,6 +8,8 @@ use std::rc::Rc;
 
 use anyhow::{Context, Result};
 use glib::MainLoop;
+use hearth_engine::unit::init_logging;
+use hearth_program::network;
 use hearth_web::{Failure, Judgement, Outcome, Request};
 
 use webkit::{Load, View};
@@ -46,8 +48,10 @@ impl Showing {
 }
 
 fn main() -> Result<()> {
+    init_logging();
     let request: Request = serde_json::from_reader(io::stdin().lock()).context("no request")?;
     let page = request.page.to_string();
+    let _network = network::join();
     let showing = Rc::new(Showing {
         request,
         has_shown: Cell::new(false),
@@ -56,7 +60,7 @@ fn main() -> Result<()> {
         until_ended: MainLoop::new(None, false),
     });
 
-    let view = View::open()?;
+    let view = View::open(&showing.request.language)?;
     let here = Rc::clone(&showing);
     view.connect_decide(move |address| here.decide(address));
     let here = Rc::clone(&showing);

@@ -2,6 +2,7 @@
 
 mod installation;
 mod native;
+mod page;
 mod store;
 mod windows;
 
@@ -28,6 +29,8 @@ use zbus::{Connection, proxy};
 use crate::engine::{
     CACHE_FILE, PAUSE_RECEIVED, REPORT, SETTINGS_RECEIVED, TOLD, TRACK, open_device,
 };
+
+pub use page::PAGE_ID;
 
 const ENGINE_ID: &str = "probe";
 
@@ -347,6 +350,7 @@ pub fn run(player_data: PathBuf, windows_game: Option<&Path>) -> anyhow::Result<
         run.installations().await;
         run.native_programs(windows_game.is_some()).await;
         run.stores().await;
+        run.pages().await;
         if let Some(program) = windows_game {
             run.windows_games(program).await;
         }

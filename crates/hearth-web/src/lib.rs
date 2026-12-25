@@ -14,6 +14,8 @@ pub struct Request {
     /// The page that ends it, without its query.
     pub answer_page: Url,
     pub answer: Answer,
+    /// The code of the language that the player reads, such as `fr`.
+    pub language: String,
 }
 
 /// Where the last page has its answer.
@@ -131,6 +133,7 @@ mod tests {
             hosts: vec!["example.org".to_owned()],
             answer_page: Url::parse("https://example.org/signed-in")?,
             answer,
+            language: "fr".to_owned(),
         })
     }
 

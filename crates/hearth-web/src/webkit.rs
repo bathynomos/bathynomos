@@ -4,7 +4,7 @@
 // The objects come from the library and are what its headers say.
 #![allow(unsafe_code)]
 
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CStr, CString, c_char, c_double, c_int, c_void};
 use std::ptr;
 
 use anyhow::{Context, Result};
@@ -25,12 +25,19 @@ unsafe extern "C" {
         error: *mut *mut ffi::GError,
     ) -> ffi::gboolean;
     fn wpe_view_get_toplevel(view: *mut GObject) -> *mut GObject;
+    fn wpe_view_get_height(view: *mut GObject) -> c_int;
     fn wpe_view_set_visible(view: *mut GObject, visible: ffi::gboolean);
     fn wpe_toplevel_fullscreen(toplevel: *mut GObject) -> ffi::gboolean;
 
+    fn webkit_web_context_get_default() -> *mut GObject;
+    fn webkit_web_context_set_preferred_languages(
+        context: *mut GObject,
+        languages: *const *const c_char,
+    );
     fn webkit_network_session_new_ephemeral() -> *mut GObject;
     fn webkit_web_view_get_type() -> ffi::GType;
     fn webkit_web_view_get_wpe_view(view: *mut GObject) -> *mut GObject;
+    fn webkit_web_view_set_zoom_level(view: *mut GObject, zoom: c_double);
     fn webkit_web_view_load_uri(view: *mut GObject, address: *const c_char);
     fn webkit_web_view_get_main_resource(view: *mut GObject) -> *mut GObject;
     fn webkit_web_resource_get_data(
@@ -58,6 +65,10 @@ unsafe extern "C" {
     fn webkit_uri_request_get_uri(request: *mut GObject) -> *const c_char;
 }
 
+/// The lines of the screen that a page is laid out for. It is made larger on one that has more,
+/// which is seen from as far, and never smaller.
+const LINES: c_int = 720;
+
 /// A page, with nothing kept from an earlier one and nothing left after it.
 #[derive(Clone)]
 pub struct View {
@@ -74,8 +85,15 @@ pub enum Load {
 }
 
 impl View {
-    /// An empty one, full screen.
-    pub fn open() -> Result<Self> {
+    /// An empty one, full screen, whose pages are asked for in `language`.
+    pub fn open(language: &str) -> Result<Self> {
+        let language = CString::new(language)?;
+        // SAFETY: the list ends with a null, and is copied; the context is that of the library.
+        unsafe {
+            let languages = [language.as_ptr(), ptr::null()];
+            let context = webkit_web_context_get_default();
+            webkit_web_context_set_preferred_languages(context, languages.as_ptr());
+        }
         // SAFETY: a new display is the caller's; an error, when there is one, too.
         let display: Object = unsafe {
             let display = from_glib_full(wpe_display_wayland_new());
@@ -103,6 +121,18 @@ impl View {
             wpe_toplevel_fullscreen(wpe_view_get_toplevel(window));
             Object::from_glib_none(window)
         };
+        let view = web.downgrade();
+        window.connect_local("resized", false, move |values| {
+            let window: Object = values.first()?.get().ok()?;
+            let web = view.upgrade()?;
+            // SAFETY: both views are what they are taken for.
+            unsafe {
+                let height = wpe_view_get_height(pointer(&window)).max(LINES);
+                let zoom = c_double::from(height) / c_double::from(LINES);
+                webkit_web_view_set_zoom_level(pointer(&web), zoom);
+            }
+            None
+        });
         web.connect_local("context-menu", false, |_| Some(true.to_value()));
         Ok(Self { web, window })
     }

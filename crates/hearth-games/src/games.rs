@@ -20,9 +20,9 @@ use zbus::proxy::CacheProperties;
 use zbus::{Connection, OwnedObjectPath, Variant};
 
 use crate::control::{DiscDrive, Game1Proxy, SaveError, Speed};
+use crate::lines::memory_file;
 use crate::manifest::Placeholders;
 use crate::security_context::{ProgramKind, SecurityContext, SecurityContextError};
-use crate::store::memory_file;
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};
 use crate::unit::{
     ENV_ENGINE, ENV_GAME, ENV_PROFILE, INSTALLATION_PATTERN, PATTERN, RuntimePaths, UnitName,
@@ -89,6 +89,10 @@ pub enum Error {
     LongAnswer,
     #[error("the installation failed: {0:?}")]
     InstallationFailed(Exit),
+    #[error("the page of the web failed: {0:?}")]
+    PageFailed(Exit),
+    #[error("the page of the web gave an answer of another form")]
+    PageAnswer,
     #[error("the server cannot be reached, or stopped answering")]
     Unreachable,
     #[error("the server does not have the file, or has a longer one")]
@@ -292,7 +296,7 @@ impl Games {
             Some(_) => ProgramKind::App,
             None => ProgramKind::Game,
         };
-        let security_context = self.security_context(kind, engine, &unit).await?;
+        let security_context = self.security_context(kind, engine.id(), &unit).await?;
         let properties = UnitPlan {
             unit: &unit,
             system,
@@ -364,7 +368,7 @@ impl Games {
     pub(crate) async fn security_context(
         &self,
         kind: ProgramKind,
-        engine: &Engine,
+        app_id: &str,
         unit: &UnitName,
     ) -> Result<SecurityContext> {
         let paths = &self.0.paths;
@@ -373,7 +377,7 @@ impl Games {
             .mode(0o700)
             .create(paths.wayland_dir())?;
         let socket = paths.wayland_socket(unit);
-        let app_id = engine.id().to_owned();
+        let app_id = app_id.to_owned();
         let instance_id = unit.as_str().to_owned();
         let context = blocking::unblock(move || {
             SecurityContext::create(Path::new(&socket), kind, &app_id, &instance_id)

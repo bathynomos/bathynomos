@@ -112,19 +112,17 @@ fn level2(player_data: &std::path::Path) -> anyhow::Result<bool> {
         .iter()
         .filter(|context| {
             let instance = context.instance_id.as_deref().unwrap_or_default();
-            // An installer that the player answers has a pointer.
+            // An installer that the player answers has a pointer, as a page of the web.
             let sandbox_engine = if instance.starts_with("hearth-install-") {
                 "org.hearth.pointer"
             } else {
                 "org.hearth"
             };
+            let app_id = context.app_id.as_deref().unwrap_or_default();
             !context.committed
                 || !context.closed
                 || context.sandbox_engine.as_deref() != Some(sandbox_engine)
-                || !context
-                    .app_id
-                    .as_deref()
-                    .is_some_and(|id| runner::ENGINE_IDS.contains(&id))
+                || !(runner::ENGINE_IDS.contains(&app_id) || app_id == runner::PAGE_ID)
                 || !(instance.starts_with("hearth-game-")
                     || instance.starts_with("hearth-install-"))
                 || !instance.ends_with(".service")

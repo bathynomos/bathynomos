@@ -14,12 +14,19 @@ One JSON object on standard input, up to the end:
   "page": "https://accounts.example.org/sign-in?client=store",
   "hosts": ["example.org"],
   "answer_page": "https://example.org/signed-in",
-  "answer": {"parameter": "code"}
+  "answer": {"parameter": "code"},
+  "language": "fr"
 }
 ```
 
 `answer` has a `parameter` of the address of the last page, or a `member` of the JSON
-object that this page is.
+object that this page is. `language` is the code of the language that the player reads.
+
+It runs in a unit of its own, which `hearth-games` starts: the sandbox of a
+[game](engine-manifest.md) with the display, a pointer that the controller moves
+([ADR 0056](../docs/adr/0056-a-pointer-moved-by-the-controller.md)) and the
+[network of a program](../docs/adr/0059-the-network-of-a-program.md), which it asks for
+itself. It has no sound, no controller and no file of the player.
 
 ## While it shows
 
@@ -30,6 +37,7 @@ object that this page is.
 - What would open in a window of its own opens in place of the page. There is no menu, no
   download, and nothing of the console that a page can ask for.
 - It starts with no cookie, and leaves nothing on the disk.
+- Its text grows with the lines of the screen, from 720 of them.
 - The page that has the answer does not show.
 
 ## The outcome
