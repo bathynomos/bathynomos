@@ -75,7 +75,7 @@ A key that is not below is an error, so a key added later raises `format`.
 | `cover` | Optional. The path of the cover in the file. |
 | `network` | Optional, `false` by default. Whether the program has a network: the internet and the home network, by connections that it makes itself. Nothing reaches what it listens on, and multicast does not pass. A store always has one. |
 | `drives` | Optional, for apps, `false` by default. Whether it reads the USB drives. |
-| `[game_saves]` | Optional, for apps without a `network`. `systems`, at least one: those of the player's games whose saves it works with, among `gb`, `gbc`, `gba`, `nes`, `snes`, `md`, `nds` and `ps1`. See [The saves of games](#the-saves-of-games). |
+| `[game_saves]` | Optional, for apps without a `network` or `[shared]`. `systems`, at least one: those of the player's games whose saves it works with, among `gb`, `gbc`, `gba`, `nes`, `snes`, `md`, `nds` and `ps1`. See [The saves of games](#the-saves-of-games). |
 | `keyboard` | Optional, for apps. `on-request`: the program enables `text-input-v3` only for a field the player chose, and the on-screen keyboard then opens by itself. |
 | `licence`, `sources` | The licence of the program, and the address of the sources of this build. |
 | `build` | `official`, or `rebuilt` or `modified` with `builder`, the name of who built it. |

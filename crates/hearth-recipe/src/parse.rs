@@ -250,6 +250,9 @@ impl Raw {
         need(!self.network || self.game_saves.is_none(), || {
             "game_saves is not for an app with a network".into()
         })?;
+        need(self.shared.is_none() || self.game_saves.is_none(), || {
+            "game_saves is not for an app with shared data".into()
+        })?;
         need(is_app || self.keyboard.is_none(), || {
             "keyboard is for apps".into()
         })?;

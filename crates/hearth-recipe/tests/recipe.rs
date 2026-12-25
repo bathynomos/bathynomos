@@ -221,12 +221,16 @@ fn an_app_without_a_network_works_with_the_saves_of_games() -> TestResult {
     let networked = changed(&app(all), "drives = true", "drives = true\nnetwork = true");
     let prepared = changed(&told, "/AppRun\"]\nspace", "/AppRun\", \"{games}\"]\nspace");
     let table = "[game_saves]\nsystems = [\"gb\"]";
+    let place = "[shared]\nid = \"films\"\ntitle = \"Films\"\nplace = \"home/films\"";
+    Recipe::parse(&format!("{alone}\n{place}"))?;
+    let shared = format!("{}\n{place}", app(all));
     for refused in [
         app("[]"),
         app(r#"["gb", "gb"]"#),
         app(r#"["psp"]"#),
         app(r#"["gb", "arcade"]"#),
         networked,
+        shared,
         prepared,
         changed(APP, "\"small\"", "\"{games}\""),
         format!("{GAME}\n{table}"),
