@@ -472,7 +472,7 @@ Heading "Button layout". Content: each button's [ButtonGlyph](design-system.md#c
 | Menu | "Options of the selected game" |
 | Home | "Home. Hold for the menu" |
 | L, R | "Previous and next tab" |
-| L2, R2 | "Jump by letter or by page in the library" |
+| L2, R2 | "Jump by letter or by page in a long list" |
 
 Unverified: this page restates [interaction.md](interaction.md#button-glyphs), and must change with it.
 

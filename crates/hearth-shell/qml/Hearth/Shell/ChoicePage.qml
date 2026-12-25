@@ -14,6 +14,11 @@ Item {
     property alias focusIndex: list.focusIndex
     property alias showsFocus: list.showsFocus
 
+    // Shows, over the rows, the letter that a jump reached.
+    function showLetter(letter) {
+        jump.show(letter);
+    }
+
     UiText {
         id: title
 
@@ -30,6 +35,15 @@ Item {
         y: root.metrics.headingLine + root.metrics.space4
         width: parent.width
         maxHeight: (description.text !== "" ? description.y - root.metrics.space4 : parent.height) - y
+        metrics: root.metrics
+    }
+
+    JumpLetter {
+        id: jump
+
+        y: list.y
+        width: list.width
+        height: list.height
         metrics: root.metrics
     }
 

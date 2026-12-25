@@ -35,6 +35,7 @@ mod home;
 mod idle;
 mod import;
 pub mod installer;
+mod jump;
 mod levels;
 mod lost_controllers;
 mod network;
@@ -205,7 +206,7 @@ pub enum Action {
     R1,
     /// It only types, in text entry.
     Context,
-    /// The previous letter or page of the library; it only types, in text
+    /// The previous letter or page of a long list; it only types, in text
     /// entry.
     L2,
     /// The next one.
@@ -586,7 +587,7 @@ pub enum Effect {
         game: usize,
         favourite: bool,
     },
-    /// Shows for a moment the letter that a jump in the library reached.
+    /// Shows for a moment the letter that a jump reached.
     ShowLetter(String),
     /// The library's history of every game changed, with the current profile.
     HistoryChanged,
@@ -3805,7 +3806,8 @@ impl Shell {
             return button.map_or_else(Vec::new, |input| self.type_in_program(input));
         }
         if action.direction().is_some()
-            || matches!(action, Action::L2 | Action::R2) && self.library_in_front()
+            || matches!(action, Action::L2 | Action::R2)
+                && (self.library_in_front() || self.cities_in_front())
         {
             self.held = Some(Held::new(action, self.now_ms));
         }
@@ -5671,6 +5673,15 @@ impl Shell {
             self.screen,
             Screen::FirstBoot | Screen::INSTALLER | Screen::SETTINGS
         ) && !self.system_layer_open()
+    }
+
+    /// Whether the cities of a time zone show, with no menu over them.
+    fn cities_in_front(&self) -> bool {
+        self.choices_in_front()
+            && self
+                .zone_lists
+                .as_ref()
+                .is_some_and(|lists| lists.city().is_some())
     }
 
     /// The first boot, the installer or Settings shows again once a menu over
