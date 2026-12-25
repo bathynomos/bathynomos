@@ -12,6 +12,7 @@ mod drive;
 mod gadget;
 mod journal;
 mod recording;
+mod rest;
 mod xpad;
 
 use std::fs;
@@ -76,7 +77,8 @@ enum Mode {
         /// See `recording.rs` for the format.
         recording: PathBuf,
     },
-    /// Starts the first game and plays it with a recording replayed in a loop.
+    /// Starts the first game, plays it with a recording replayed in a loop, then leaves the
+    /// gamepad alone and checks that the shell and InputPlumber are at rest.
     Play {
         recording: PathBuf,
         /// How long to play.
@@ -188,6 +190,7 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             let mut driver = Driver::start(machine)?;
             driver.launch_first_game()?;
             driver.play(&recording, seconds)?;
+            driver.check_rest()?;
             driver
         }
         Mode::TwoScreens { recording, seconds } => {
