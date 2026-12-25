@@ -8,7 +8,7 @@ use std::time::SystemTime;
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::navigation::{REPEAT_DELAY_MS, REPEAT_FAST_AFTER_MS, REPEAT_INTERVAL_MS};
 use bathynomos_design::text_entry::{Arrangement, Charset, Edit, Kind, Limit, Phase};
-use bathynomos_games::{Exit, InvalidGameId, Position, SaveError, Termination};
+use bathynomos_games::{BackButton, Exit, InvalidGameId, Position, SaveError, Termination};
 use bathynomos_library::{
     Game, GamesDrive, GamesDriveId, ImportEnd, ImportReport, Interruption, KnownProgram,
     MAX_PROFILES, NotImported, Place as GamesPlace, Prospect, STORAGE_RESERVE, Save, Usage,
@@ -26,6 +26,7 @@ use super::sleep_eye::EYE_MS;
 use super::transfers::REMAINING_AFTER_MS;
 use super::update::RETRY_MS;
 use super::*;
+use crate::callouts::{Callouts, Control, FACE_BUTTONS};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::importer::tests::{Finding, found};
 use crate::importer::{Found, Report};
@@ -38,6 +39,7 @@ use crate::recipes::{self, Find};
 use crate::settings::{
     AirplaneMode, LibrarySort, PhysicalLayout, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale,
 };
+use crate::sheet;
 use crate::storage::{self, DriveReport};
 use crate::updates::{self, Failure, Update};
 
@@ -11692,7 +11694,7 @@ fn the_open_game_sees_the_buttons_of_the_chosen_layout() -> ImportResult {
     let [unknown, (_, xbox), playstation, nintendo] =
         console.shell.game_buttons().ok_or("a game is open")?;
     assert_eq!(
-        xbox.0[..2],
+        xbox.front[..2],
         [Some(Position::East), Some(Position::South)],
         "A is on the button marked A"
     );
@@ -12575,7 +12577,7 @@ impl Console {
     }
 
     fn focused_choice(&self) -> Option<GameButton> {
-        Some(self.shell.button_choice()?.focus)
+        self.shell.button_choice()?.focus
     }
 }
 
@@ -12615,7 +12617,7 @@ const TO_SOUTH: usize = 6;
 #[test]
 fn the_focus_goes_around_the_drawing_of_the_controller() -> Result<(), Box<dyn std::error::Error>> {
     let mut console = on_the_buttons_page()?;
-    let at = |position| Some(ButtonsFocus::Button(position));
+    let at = |position| Some(ButtonsFocus::Button(PadButton::Front(position)));
     assert_eq!(
         console.press(Action::Up),
         [Effect::Boundary(Some(Direction::Up))]
@@ -12779,7 +12781,7 @@ fn an_open_game_sees_its_own_layout_at_once() -> Result<(), Box<dyn std::error::
     for (marks, seen) in seen {
         let changed: Vec<_> = Position::ALL
             .into_iter()
-            .zip(seen.0)
+            .zip(seen.front)
             .filter(|&(position, seen)| seen != Some(position))
             .collect();
         assert_eq!(
@@ -12802,10 +12804,137 @@ fn places_that_are_not_the_buttons_of_the_game_do_not_count()
         GameLayout {
             choice: LayoutChoice::Custom,
             custom: Some(toml::from_str("a = \"south\"")?),
+            back: BackButtons::from([(BackButton::L4, GameButton::Start)]),
         },
     );
     let shell = opened(library, settings);
     assert_eq!(shell.layout_choice(0), LayoutChoice::Console);
+    assert!(!shell.resets_buttons(0), "nor does Start on the back");
+    Ok(())
+}
+
+/// The page of the buttons, on a machine with buttons on its back.
+#[test]
+fn a_machine_with_its_buttons_on_one_side_is_in_reach() {
+    let callouts = Callouts {
+        left: vec![vec![Control::Directions]],
+        right: vec![FACE_BUTTONS.map(Control::front).to_vec()],
+    };
+    let first = ButtonsFocus::Button(PadButton::Front(Position::North));
+    let step = |focus: ButtonsFocus, direction| focus.step(direction, &callouts);
+    assert_eq!(step(ButtonsFocus::Layout, Direction::Down), Some(first));
+    assert_eq!(step(first, Direction::Up), Some(ButtonsFocus::Layout));
+    assert_eq!(step(first, Direction::Left), None);
+}
+
+fn on_the_buttons_page_of_a_machine() -> Result<Console, Box<dyn std::error::Error>> {
+    let mut console = on_the_buttons_page()?;
+    let machine = sheet::tests::machine()?;
+    console.input(Input::Machine(Some(Arc::new(machine))));
+    Ok(console)
+}
+
+/// How far down the left side of that machine L4 is.
+const TO_L4: usize = 4;
+
+#[test]
+fn a_button_on_the_back_takes_nothing_from_the_front() -> Result<(), Box<dyn std::error::Error>> {
+    const L4: PadButton = PadButton::Back(BackButton::L4);
+    let mut console = on_the_buttons_page_of_a_machine()?;
+    console.go_to(Action::Left, TO_L4);
+    assert_eq!(console.focused_button(), Some(ButtonsFocus::Button(L4)));
+    assert_eq!(console.shell.does(L4), None);
+
+    console.press(Action::Accept);
+    assert_eq!(console.focused_choice(), None, "it does nothing");
+    assert_eq!(
+        console.press(Action::Up),
+        [Effect::Boundary(Some(Direction::Up))],
+        "nothing is the first choice"
+    );
+    console.press(Action::Down);
+    assert_eq!(console.focused_choice(), Some(GameButton::A));
+    assert_eq!(console.press(Action::Accept), [Effect::StoreSettings]);
+    assert_eq!(console.shell.does(L4), Some(GameButton::A));
+    assert_eq!(console.places(), [Position::East, Position::South]);
+    assert_eq!(console.shell.layout_choice(0), LayoutChoice::Console);
+
+    console.presses(Action::Up, TO_L4 + 1);
+    console.press(Action::Left);
+    assert_eq!(console.shell.layout_choice(0), LayoutChoice::Matching);
+    assert_eq!(
+        console.shell.does(L4),
+        Some(GameButton::A),
+        "under any layout"
+    );
+    assert_eq!(console.press(Action::Action), [Effect::StoreSettings]);
+    assert_eq!(console.shell.does(L4), None);
+    assert_eq!(console.shell.settings().game_layouts, BTreeMap::new());
+    Ok(())
+}
+
+#[test]
+fn a_button_on_the_back_can_do_nothing_again() -> Result<(), Box<dyn std::error::Error>> {
+    let mut console = on_the_buttons_page_of_a_machine()?;
+    console.go_to(Action::Left, TO_L4);
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.press(Action::Accept);
+    assert_eq!(
+        console.focused_choice(),
+        Some(GameButton::A),
+        "what it does"
+    );
+    console.press(Action::Up);
+    assert_eq!(console.press(Action::Accept), [Effect::StoreSettings]);
+    assert_eq!(console.shell.settings().game_layouts, BTreeMap::new());
+    Ok(())
+}
+
+#[test]
+fn an_open_game_sees_what_a_button_on_the_back_repeats() -> Result<(), Box<dyn std::error::Error>> {
+    let library = library_with_buttons(1)?;
+    let game = library.get(0).ok_or("a game")?.id;
+    let mut settings = attended();
+    settings.game_layouts.insert(
+        game,
+        GameLayout {
+            back: BackButtons::from([(BackButton::R5, GameButton::B)]),
+            ..GameLayout::default()
+        },
+    );
+    let mut console = Console::with(opened(library, settings));
+    console.press(Action::Accept);
+    for (marks, seen) in console.shell.game_buttons().ok_or("a game is open")? {
+        assert_eq!(
+            seen.back,
+            [None, None, None, Some(Position::South)],
+            "{marks:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_focus_leaves_a_button_that_the_next_controller_lacks()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut console = on_the_buttons_page_of_a_machine()?;
+    console.go_to(Action::Left, TO_L4);
+    console.press(Action::Accept);
+    console.press(Action::Quick);
+    console.input(Input::Machine(None));
+    console.press(Action::Quick);
+    assert_eq!(console.focused_button(), Some(ButtonsFocus::Layout));
+    assert_eq!(console.shell.button_choice(), None);
+
+    console.press(Action::Down);
+    console.input(Input::Machine(Some(Arc::new(sheet::tests::machine()?))));
+    assert_eq!(
+        console.focused_button(),
+        Some(ButtonsFocus::Button(PadButton::Front(Position::Select))),
+        "it stays on one that both have"
+    );
     Ok(())
 }
 

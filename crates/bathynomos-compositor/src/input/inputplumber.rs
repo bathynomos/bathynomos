@@ -1356,7 +1356,10 @@ impl Bridge {
             .as_ref()
             .is_some_and(|stream| stream.device == *path);
         let buttons = match self.focus {
-            ControllerFocus::Game => self.game_buttons.get(&device.facts.labels).copied(),
+            ControllerFocus::Game => self
+                .game_buttons
+                .get(&device.facts.appearance.labels)
+                .copied(),
             ControllerFocus::Shell => None,
         };
         Setup {
@@ -2159,11 +2162,11 @@ impl Bridge {
             .find(|(_, device)| device.targets.contains(&target));
         let source = owner.map(|(path, device)| InputSource {
             device: path.to_string(),
-            labels: device.facts.labels,
+            appearance: device.facts.appearance.clone(),
         });
         let labels = source
             .as_ref()
-            .map_or_else(ButtonLabels::default, |source| source.labels);
+            .map_or_else(ButtonLabels::default, |source| source.appearance.labels);
         let confirm = self.confirm.place(labels);
         if let Some(input) = self
             .decoder
@@ -2414,7 +2417,7 @@ fn controller_info(path: &OwnedObjectPath, device: &Device, vibrates: bool) -> C
             .or_else(|| device.name.clone())
             .unwrap_or_default(),
         connection: device.facts.connection,
-        labels: device.facts.labels,
+        appearance: device.facts.appearance.clone(),
         syspath: device.facts.syspath.clone(),
         vibrates,
     }
@@ -2441,9 +2444,15 @@ fn set_sources(path: &OwnedObjectPath, device: &mut Device, sources: &[String]) 
     device.sources_generation += 1;
     device.sources_read = true;
     let facts = sources::lookup(sources);
-    let labels_changed = facts.labels != device.facts.labels;
-    if labels_changed {
-        tracing::info!(device = path.as_str(), labels = ?facts.labels, "controller labels");
+    let appearance = &facts.appearance;
+    let labels_changed = appearance.labels != device.facts.appearance.labels;
+    if *appearance != device.facts.appearance {
+        tracing::info!(
+            device = path.as_str(),
+            labels = ?appearance.labels,
+            sheet = appearance.sheet,
+            "controller labels"
+        );
     }
     device.facts = facts;
     labels_changed

@@ -271,6 +271,11 @@ const AVATARS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../bathynomos-design/assets/avatars"
 );
+/// The sheets of the controls of machines.
+pub const CONTROLLERS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../image/mkosi.extra/usr/share/bathynomos/controllers"
+);
 
 /// The device in sysfs of the controller `id`.
 fn device(id: u32) -> PathBuf {
@@ -470,7 +475,12 @@ impl Console {
             network: async_channel::unbounded().0,
         };
         let mut console = Self {
-            controller: ShellController::create(shell, services, AVATARS.into()),
+            controller: ShellController::create(
+                shell,
+                services,
+                AVATARS.into(),
+                CONTROLLERS.into(),
+            ),
             now: 10_000,
         };
         // The controllers are no longer waited for.

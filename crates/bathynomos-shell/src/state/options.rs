@@ -2,24 +2,11 @@
 //! (`docs/design/content.md`, "Game options", "Game details" and "Buttons of
 //! a game").
 
-use bathynomos_games::{ButtonMarks, GameButton, Position};
+use bathynomos_games::{ButtonMarks, GameButton, PadButton};
 use bathynomos_library::Place;
 
 use super::{Direction, step_in};
-
-/// The buttons of the controller, as the page has them on each side of its
-/// drawing, down.
-const LEFT_SIDE: [Position; 4] = [Position::Select, Position::L2, Position::L1, Position::L3];
-const RIGHT_SIDE: [Position; 8] = [
-    Position::Start,
-    Position::R2,
-    Position::R1,
-    Position::North,
-    Position::West,
-    Position::East,
-    Position::South,
-    Position::R3,
-];
+use crate::callouts::{Callouts, Side};
 
 /// An entry of the panel, in its order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -75,7 +62,8 @@ pub struct ButtonsPage {
 /// The buttons of the game's console, to choose from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ButtonChoice {
-    pub focus: GameButton,
+    /// None for nothing, which a button on the back can do.
+    pub focus: Option<GameButton>,
     /// The marks of the controller that opened the list, which the places on
     /// screen are for: the choice may come from another one.
     pub marks: ButtonMarks,
@@ -86,25 +74,28 @@ pub enum ButtonsFocus {
     /// Left and right change it.
     Layout,
     /// A button of the player's controller: A lists what it can do.
-    Button(Position),
+    Button(PadButton),
 }
 
 impl ButtonsFocus {
-    /// The next one in `direction`; none at an edge. The layout is above both
-    /// sides, and leads to the left one.
-    pub(super) fn step(self, direction: Direction) -> Option<Self> {
-        let Self::Button(position) = self else {
-            return (direction == Direction::Down).then_some(Self::Button(LEFT_SIDE[0]));
+    /// The next one in `direction` among `callouts`; none at an edge. The
+    /// layout is above both sides, and leads to the left one if it has buttons.
+    pub(super) fn step(self, direction: Direction, callouts: &Callouts) -> Option<Self> {
+        let (left, right) = (callouts.side(Side::Left), callouts.side(Side::Right));
+        let Self::Button(button) = self else {
+            let first = left.first().or(right.first());
+            let first = first.filter(|_| direction == Direction::Down);
+            return first.copied().map(Self::Button);
         };
-        let row = |side: &[Position]| side.iter().position(|&it| it == position);
-        let (side, other, across, row): (&[_], &[Position], _, _) = match row(&LEFT_SIDE) {
-            Some(row) => (&LEFT_SIDE, &RIGHT_SIDE, Direction::Right, row),
-            None => (&RIGHT_SIDE, &LEFT_SIDE, Direction::Left, row(&RIGHT_SIDE)?),
+        let row = |side: &[PadButton]| side.iter().position(|&it| it == button);
+        let (side, other, across, row) = match row(&left) {
+            Some(row) => (&left, &right, Direction::Right, row),
+            None => (&right, &left, Direction::Left, row(&right)?),
         };
         match direction {
             Direction::Up if row == 0 => Some(Self::Layout),
             Direction::Up | Direction::Down => {
-                step_in(side, Some(position), direction).map(Self::Button)
+                step_in(side, Some(button), direction).map(Self::Button)
             }
             _ if direction == across => other.get(row).or(other.last()).copied().map(Self::Button),
             _ => None,
@@ -117,20 +108,6 @@ impl ButtonsPage {
         focus: ButtonsFocus::Layout,
         choice: None,
     };
-
-    /// The buttons of the controller, those on the left of its drawing first.
-    pub fn positions() -> impl Iterator<Item = (Position, Side)> {
-        let left = LEFT_SIDE.map(|position| (position, Side::Left));
-        let right = RIGHT_SIDE.map(|position| (position, Side::Right));
-        left.into_iter().chain(right)
-    }
-}
-
-/// Where the page has a button, beside the drawing of the controller.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Side {
-    Left,
-    Right,
 }
 
 /// The panel of `game`, from its opening until it closes.

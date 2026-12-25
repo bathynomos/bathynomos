@@ -18,7 +18,7 @@ use std::time::SystemTime;
 
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
-use bathynomos_games::{Exit, GameId, SaveError, Termination};
+use bathynomos_games::{Exit, GameId, Position, SaveError, Termination};
 use bathynomos_library::{
     Carrier, DISC_READER, FromGame, Game, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport,
     InstallSizes, Interruption, KnownProgram, Library, MAX_PROFILES, Need, NotImported, Place,
@@ -32,6 +32,7 @@ use bathynomos_shell::language::Language;
 use bathynomos_shell::moves::{Move, NotMoved};
 use bathynomos_shell::recipes::{self, Find};
 use bathynomos_shell::settings::UiScale;
+use bathynomos_shell::sheet;
 use bathynomos_shell::state::{
     Action, Battery, Charge, ChargeLimit, Connection, ControllerEvent, Discs, Input, Level,
     LevelKey, PowerRequest, ScanId, SoundOutput, TestAxis, TestEvent, TextSubject, TransferEvent,
@@ -76,9 +77,11 @@ const NAMES: [&str; 11] = [
 const ROW_SLOTS: usize = 12;
 /// As many as play a game together.
 const PLAYERS: u32 = 4;
-const CONTROLLER_BUTTONS: usize = 12;
-/// Those at the left of its drawing.
-const LEFT_BUTTONS: usize = 4;
+/// The buttons at the left and at the right of the drawing of a controller.
+const CONTROLLER_BUTTONS: [usize; 2] = [4, 8];
+/// The machines that have a sheet, and how many buttons are on each side; the
+/// first one has buttons on its back.
+const MACHINES: [(&str, [usize; 2]); 2] = [("steam-deck", [6, 10]), ("rg35xx", [3, 7])];
 /// The version that an update brings.
 const VERSION: &str = "2027.12.28.1234";
 
@@ -136,10 +139,8 @@ fn fits_at(scale: UiScale) -> Result<()> {
     system_update(&mut check, scale)?;
     library(&mut check, scale)?;
     options(&mut check, scale)?;
-    // Its page has no layout for a narrow screen yet.
-    if !is_narrow() {
-        buttons(&mut check, scale)?;
-    }
+    buttons(&mut check, scale)?;
+    machines(&mut check, scale)?;
     apps(&mut check, scale)?;
     profiles(&mut check, scale)?;
     quick_access(&mut check, scale)?;
@@ -1219,6 +1220,22 @@ fn library(check: &mut Check, scale: UiScale) -> Result<()> {
     Ok(())
 }
 
+/// Goes from the layout down the left side of the drawing, then across and
+/// down the other.
+fn controller_buttons(check: &mut Check, console: &mut Console, page: &str, sides: [usize; 2]) {
+    let [left, right] = sides;
+    console.press(Action::Down);
+    for button in 0..left + right {
+        check.home(console, "GameButtons", &format!("{page}, button {button}"));
+        if button + 1 == left {
+            console.press(Action::Right);
+            console.presses(&vec![Action::Up; left - 1]);
+        } else {
+            console.press(Action::Down);
+        }
+    }
+}
+
 /// The page of a game's buttons, on each layout and each button.
 fn buttons(check: &mut Check, scale: UiScale) -> Result<()> {
     let mut console = Console::new(3, scale)?;
@@ -1234,21 +1251,7 @@ fn buttons(check: &mut Check, scale: UiScale) -> Result<()> {
         );
         console.press(Action::Right);
     }
-    // Down the left side of the drawing, then across to the same row of the other.
-    console.press(Action::Down);
-    for button in 0..CONTROLLER_BUTTONS {
-        check.home(
-            &mut console,
-            "GameButtons",
-            &format!("buttons, button {button}"),
-        );
-        if button + 1 == LEFT_BUTTONS {
-            console.press(Action::Right);
-            console.presses(&[Action::Up; LEFT_BUTTONS - 1]);
-        } else {
-            console.press(Action::Down);
-        }
-    }
+    controller_buttons(check, &mut console, "buttons", CONTROLLER_BUTTONS);
     console.press(Action::Accept);
     check.home(&mut console, "ChooseButtonDialog", "choosing a button");
     console.press(Action::Up);
@@ -1260,6 +1263,60 @@ fn buttons(check: &mut Check, scale: UiScale) -> Result<()> {
     console.press(Action::Accept);
     check.home(&mut console, "GameButtons", "buttons, a layout of its own");
     Ok(())
+}
+
+/// The page of the buttons of a machine that has a sheet.
+fn machines(check: &mut Check, scale: UiScale) -> Result<()> {
+    for (name, sides) in MACHINES {
+        let mut console = on_the_buttons_of(name, scale)?;
+        let page = format!("buttons of the {name}");
+        controller_buttons(check, &mut console, &page, sides);
+    }
+
+    // The longest name beside a word.
+    let (name, [left, _]) = MACHINES[1];
+    let mut console = on_the_buttons_of(name, scale)?;
+    console.presses(&vec![Action::Down; left]);
+    console.press(Action::Accept);
+    // From the first of the list to the one of the top.
+    console.presses(&[Action::Up; Position::ALL.len()]);
+    console.presses(&[Action::Down; 3]);
+    console.press(Action::Accept);
+    check.home(
+        &mut console,
+        "GameButtons",
+        "buttons, one with a word moved",
+    );
+
+    let (name, [left, _]) = MACHINES[0];
+    let mut console = on_the_buttons_of(name, scale)?;
+    // The last one on the left is on the back.
+    console.presses(&vec![Action::Down; left]);
+    console.press(Action::Accept);
+    check.home(
+        &mut console,
+        "ChooseButtonDialog",
+        "choosing a button on the back",
+    );
+    console.press(Action::Down);
+    check.home(
+        &mut console,
+        "ChooseButtonDialog",
+        "choosing a button to repeat",
+    );
+    console.press(Action::Accept);
+    check.home(&mut console, "GameButtons", "buttons, one on the back");
+    Ok(())
+}
+
+fn on_the_buttons_of(machine: &str, scale: UiScale) -> Result<Console> {
+    let mut console = Console::new(3, scale)?;
+    let machine = sheet::read(Path::new(console::CONTROLLERS), machine)?;
+    console.input(Input::Machine(Some(Arc::new(machine))));
+    console.open_options(1);
+    console.pass_details();
+    console.press(Action::Accept);
+    Ok(console)
 }
 
 fn options(check: &mut Check, scale: UiScale) -> Result<()> {

@@ -1,0 +1,109 @@
+# The controls of an RG35XX (protocols/controller-sheet.md). The places are
+# estimates from public pictures and dimensions: 81 mm wide, 118 mm high. The
+# screen is drawn 24 mm shorter than it is.
+
+left = [["l2", "l1"], ["directions"], ["select"]]
+right = [["r2", "r1"], ["north", "west", "east", "south"], ["start"]]
+
+[controls.l2]
+glyph = "steamdeck_button_l2"
+line = [28, -6]
+turn = 28
+
+[controls.l1]
+glyph = "steamdeck_button_l1"
+line = [5, 1]
+
+[controls.directions]
+line = [6.5, 59]
+
+[controls.select]
+word = "SELECT"
+line = [27, 82.5]
+
+[controls.r2]
+glyph = "steamdeck_button_r2"
+line = [53, -6]
+turn = 53
+
+[controls.r1]
+glyph = "steamdeck_button_r1"
+line = [76, 1]
+
+[controls.start]
+word = "START"
+line = [54, 82.5]
+
+# Behind the body: the shoulders.
+[[parts]]
+kind = "button"
+control = "l1"
+outline = { rectangle = { at = [5, -6], size = [14, 14], corner = 4 } }
+
+[[parts]]
+kind = "button"
+control = "l2"
+outline = { rectangle = { at = [21, -6], size = [14, 14], corner = 4 } }
+
+[[parts]]
+kind = "button"
+control = "r2"
+outline = { rectangle = { at = [46, -6], size = [14, 14], corner = 4 } }
+
+[[parts]]
+kind = "button"
+control = "r1"
+outline = { rectangle = { at = [62, -6], size = [14, 14], corner = 4 } }
+
+[[parts]]
+kind = "body"
+outline = { rectangle = { at = [0, 0], size = [81, 94], corner = 7 } }
+
+# The screen.
+[[parts]]
+kind = "inset"
+outline = { rectangle = { at = [6, 7], size = [69, 33], corner = 2 } }
+
+# The menu button.
+[[parts]]
+kind = "inset"
+outline = { circle = { centre = [40.5, 51], radius = 3 } }
+
+[[parts]]
+kind = "button"
+control = "directions"
+outline = { cross = { centre = [18, 59], length = 23 } }
+
+[[parts]]
+kind = "button"
+control = "select"
+outline = { rectangle = { at = [27, 80], size = [11, 5], corner = 2.5 } }
+
+[[parts]]
+kind = "button"
+control = "start"
+outline = { rectangle = { at = [43, 80], size = [11, 5], corner = 2.5 } }
+
+[[parts]]
+kind = "button"
+control = "north"
+outline = { circle = { centre = [63, 52.2], radius = 4.8 } }
+sign = "xbox_button_x_outline"
+
+[[parts]]
+kind = "button"
+control = "west"
+outline = { circle = { centre = [55.2, 60], radius = 4.8 } }
+sign = "xbox_button_y_outline"
+
+[[parts]]
+kind = "button"
+control = "east"
+outline = { circle = { centre = [70.8, 60], radius = 4.8 } }
+sign = "xbox_button_a_outline"
+
+[[parts]]
+kind = "button"
+control = "south"
+outline = { circle = { centre = [63, 67.8], radius = 4.8 } }
+sign = "xbox_button_b_outline"

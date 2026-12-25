@@ -2,8 +2,9 @@
 //! InputPlumber composite device (ADR 0012, 0023).
 //!
 //! The image's udev hwdb entries set `BATHYNOMOS_BUTTON_LABELS` on the devices
-//! of controllers whose labels are known. A composite device takes the value
-//! of the first of its source devices, or of their parents, that carries the
+//! of controllers whose labels are known, and `BATHYNOMOS_CONTROLLER_SHEET` on
+//! those that a sheet describes (ADR 0071). A composite device takes the value
+//! of the first of its source devices, or of their parents, that carries each
 //! property. Its name, connection and driver device are those of its first
 //! source. The connection follows the bus the kernel reports for that source:
 //! the `id/bustype` attribute of its input device, or the bus of the
@@ -14,12 +15,14 @@ use std::path::Path;
 
 use smithay::reexports::udev;
 
-use crate::input::ButtonLabels;
 use crate::input::controllers::ConnectionType;
 use crate::input::keyboards::{KeyDeviceFacts, KeyDeviceKind};
+use crate::input::{Appearance, ButtonLabels};
 
 /// The udev property naming a controller's labels.
 const LABELS_PROPERTY: &str = "BATHYNOMOS_BUTTON_LABELS";
+/// The udev property naming the sheet that lists a controller's controls.
+const SHEET_PROPERTY: &str = "BATHYNOMOS_CONTROLLER_SHEET";
 /// The udev property holding a HID device's name.
 const HID_NAME_PROPERTY: &str = "HID_NAME";
 /// The udev property of a HID device that starts with its bus, as the
@@ -113,7 +116,7 @@ fn is_subsystem(node: &impl Node, subsystem: &str) -> bool {
 /// What udev tells of a controller through its source devices.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Facts {
-    pub labels: ButtonLabels,
+    pub appearance: Appearance,
     /// The name the first source device reports, if it reports one.
     pub name: Option<String>,
     pub connection: ConnectionType,
@@ -158,21 +161,27 @@ fn chain(device: udev::Device) -> Vec<udev::Device> {
 /// The facts read from the chains of the source devices, each a device
 /// followed by its parents. The first chain is the first source.
 fn describe<N: Node>(chains: &[Vec<N>]) -> Facts {
-    let labels = chains
-        .iter()
-        .flatten()
-        .find_map(|node| node.property(LABELS_PROPERTY))
-        .map_or(ButtonLabels::Position, ButtonLabels::from_property);
+    let property = |name| {
+        let mut nodes = chains.iter().flatten();
+        nodes.find_map(|node| node.property(name))
+    };
+    let appearance = Appearance {
+        labels: property(LABELS_PROPERTY)
+            .map_or(ButtonLabels::Position, ButtonLabels::from_property),
+        sheet: property(SHEET_PROPERTY)
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+    };
     let Some(source) = chains.first() else {
         return Facts {
-            labels,
+            appearance,
             name: None,
             connection: ConnectionType::Unknown,
             syspath: String::new(),
         };
     };
     Facts {
-        labels,
+        appearance,
         name: name(source),
         connection: connection(source),
         syspath: driver_device(source),
@@ -385,7 +394,7 @@ mod tests {
                 }
             })
             .collect();
-        describe(&[chain]).labels
+        describe(&[chain]).appearance.labels
     }
 
     const USB_DEVICE: &str = "/sys/devices/pci0000:00/0000:00:14.0/usb1/1-2";
@@ -411,6 +420,20 @@ mod tests {
         assert_eq!(labels_of(&[Some("playstation")]), ButtonLabels::PlayStation);
         assert_eq!(labels_of(&[Some("nintendo")]), ButtonLabels::Nintendo);
         assert_eq!(labels_of(&[Some("position")]), ButtonLabels::Position);
+    }
+
+    #[test]
+    fn a_sheet_may_be_named_by_another_device_than_the_labels() {
+        let machine = TestNode::new("input", "/sys/test").property(SHEET_PROPERTY, "handheld");
+        let labelled = TestNode::new("hid", "/sys/test").property(LABELS_PROPERTY, "nintendo");
+        assert_eq!(
+            describe(&[vec![machine], vec![labelled]]).appearance,
+            Appearance {
+                labels: ButtonLabels::Nintendo,
+                sheet: "handheld".to_owned(),
+            }
+        );
+        assert_eq!(describe(&[usb_input_chain("fixed")]).appearance.sheet, "");
     }
 
     #[test]

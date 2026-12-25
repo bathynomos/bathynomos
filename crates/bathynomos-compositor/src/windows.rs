@@ -26,7 +26,7 @@ use smithay::wayland::shell::xdg::ToplevelSurface;
 
 use crate::game_protocol;
 use crate::input::{
-    ButtonLabels, ConfirmChoice, ConfirmPlace, ControllerFocus, InputSource, ShellInput, UiAction,
+    Appearance, ConfirmChoice, ConfirmPlace, ControllerFocus, InputSource, ShellInput, UiAction,
     monotonic_ms,
 };
 use crate::layout::{self, Entry, Fit, Layer, Placement, Role};
@@ -986,7 +986,7 @@ impl Bathynomos {
     /// press did. Controllers holding the same action count as one: the shell
     /// sees the first press and the last release. `source` is the controller
     /// the input comes from, when it comes from one: before an input that
-    /// reaches it, the shell is told of that controller's labels, of the
+    /// reaches it, the shell is told of what that controller looks like, of the
     /// button that confirms on it, and of the controller itself, each if it is
     /// not the one before.
     pub fn shell_input(&mut self, input: ShellInput, source: Option<InputSource>) {
@@ -1029,26 +1029,26 @@ impl Bathynomos {
         }
         let mut controller = None;
         if let Some(source) = source {
-            self.set_button_labels(source.labels);
+            self.hint_for(&source.appearance);
             controller = self.controller_used(&source.device);
         }
         shell_protocol::send_input(self, input, controller);
     }
 
-    /// The hints are now for a controller with `labels`.
-    pub fn set_button_labels(&mut self, labels: ButtonLabels) {
-        if labels == self.button_labels {
+    /// The hints are now for a controller that looks like `appearance`.
+    pub fn hint_for(&mut self, appearance: &Appearance) {
+        if *appearance == self.hinted {
             return;
         }
         let confirm = self.confirm_place();
-        self.button_labels = labels;
+        self.hinted = appearance.clone();
         self.send_confirm_place_after(confirm);
-        shell_protocol::send_button_labels(self);
+        shell_protocol::send_appearance(self);
     }
 
     /// The button that confirms on the controller the hints are for.
     pub fn confirm_place(&self) -> ConfirmPlace {
-        self.confirm.place(self.button_labels)
+        self.confirm.place(self.hinted.labels)
     }
 
     pub fn set_confirm(&mut self, choice: ConfirmChoice) {

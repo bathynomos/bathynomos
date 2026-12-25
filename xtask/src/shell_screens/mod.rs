@@ -1590,6 +1590,8 @@ impl Session<'_> {
             .arg(catalog)
             .arg("--avatars")
             .arg(repo_root().join("crates/bathynomos-design/assets/avatars"))
+            .arg("--controllers")
+            .arg(repo_root().join("image/mkosi.extra/usr/share/bathynomos/controllers"))
             .arg("--engines")
             .arg(engines)
             .arg("--updates")

@@ -42,7 +42,7 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{Key, Placed};
-use bathynomos_games::Exit;
+use bathynomos_games::{Exit, Position};
 use bathynomos_library::{
     Candidate, Carrier, DriveContents, GameFiles, GamesDrive, GamesDriveId, Hold, ImportEnd,
     ImportReport, Interruption, KnownProgram, MAX_PROFILES, Need, Place as GamesPlace, Prospect,
@@ -3486,20 +3486,15 @@ fn options_view(shell: &Shell, options: &Options) -> View {
             };
         }
         Some(GamePage::Buttons(ButtonsPage {
-            focus: ButtonsFocus::Button(position),
+            focus: ButtonsFocus::Button(button),
             choice: Some(choice),
         })) => {
-            let places = shell.placed_buttons();
-            let choices: Vec<_> = places.iter().flat_map(ButtonPlaces::iter).collect();
-            let row =
-                |&(button, place): &_| Element::listed("game-button", button, place == position);
+            let does = shell.does(button);
+            let row = |of| Element::listed("game-button", of, of == does);
             return View {
                 node: CHOOSE_BUTTON,
-                elements: choices.iter().map(row).collect(),
-                focus: choices
-                    .iter()
-                    .find(|(button, _)| *button == choice.focus)
-                    .map(row),
+                elements: shell.button_choices(button).into_iter().map(row).collect(),
+                focus: Some(row(choice.focus)),
             };
         }
         Some(GamePage::Buttons(page)) => {
@@ -3508,11 +3503,10 @@ fn options_view(shell: &Shell, options: &Options) -> View {
                     class: Some("value"),
                     ..Element::named("row", "Button layout")
                 },
-                ButtonsFocus::Button(position) => {
-                    Element::listed("controller-button", position, false)
-                }
+                ButtonsFocus::Button(button) => Element::listed("controller-button", button, false),
             };
-            let buttons = ButtonsPage::positions().map(|(it, _)| ButtonsFocus::Button(it));
+            let buttons = shell.drawing().callouts.buttons();
+            let buttons = buttons.map(|(it, _)| ButtonsFocus::Button(it));
             return View {
                 node: GAME_BUTTONS,
                 elements: std::iter::once(ButtonsFocus::Layout)
@@ -5883,6 +5877,7 @@ impl State {
             // They tell where buttons are, not where anything leads.
             game_layouts: _,
             marks: _,
+            machine: _,
             confirms_right: _,
             // The world tells what of it the screens show.
             update: _,
@@ -6054,13 +6049,10 @@ impl State {
             ..
         } = &mut screen
             && let Some(GamePage::Buttons(page)) = &mut options.page
-            && let ButtonsFocus::Button(position) = &mut page.focus
+            && let ButtonsFocus::Button(button) = &mut page.focus
         {
-            button_does_something = self
-                .shell
-                .placed_buttons()
-                .is_some_and(|places| places.at(*position).is_some());
-            *position = Position::South;
+            button_does_something = self.shell.does(*button).is_some();
+            *button = PadButton::Front(Position::South);
         }
         let mut session = session.clone();
         if let Some(session) = &mut session {
@@ -6214,7 +6206,7 @@ impl State {
             values_changed: if self.shell.sorting().is_some() {
                 self.shell.sorting_rows().contains(&SortingRow::Reset)
             } else {
-                game.is_some_and(|game| self.shell.layout_choice(game) != LayoutChoice::Console)
+                game.is_some_and(|game| self.shell.resets_buttons(game))
             },
             tab_sorted: self.shell.sorting_offered(),
             games: self.shell.library.len(),

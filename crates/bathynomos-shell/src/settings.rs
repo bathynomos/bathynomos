@@ -7,7 +7,9 @@ use std::io;
 use std::path::Path;
 
 use bathynomos_design::text_entry::Arrangement;
-use bathynomos_games::{ButtonLayout, ButtonPlaces, GameId, Picture, PictureSettings, Surround};
+use bathynomos_games::{
+    BackButtons, ButtonLayout, ButtonPlaces, GameId, Picture, PictureSettings, Surround,
+};
 use bathynomos_library::GamesDriveId;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -26,7 +28,7 @@ pub struct Settings {
     pub game_layouts: BTreeMap<GameId, GameLayout>,
 }
 
-/// Where the buttons of one game are.
+/// Where the buttons of one game are, and what repeats them.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub struct GameLayout {
     #[serde(rename = "layout")]
@@ -34,6 +36,9 @@ pub struct GameLayout {
     /// The places the player chose, kept while another layout is in use.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub custom: Option<ButtonPlaces>,
+    /// What the buttons on the back do, under any layout.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub back: BackButtons,
 }
 
 /// The values of "Button layout", for one game.
@@ -594,6 +599,8 @@ impl SleepAfterOnTv {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bathynomos_games::{BackButton, GameButton};
+
     use crate::state::Identity;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -651,6 +658,7 @@ mod tests {
                 GameLayout {
                     choice: LayoutChoice::Matching,
                     custom: None,
+                    back: BackButtons::from([(BackButton::L5, GameButton::Start)]),
                 },
             ),
             (
@@ -658,6 +666,7 @@ mod tests {
                 GameLayout {
                     choice: LayoutChoice::Custom,
                     custom: Some(custom),
+                    back: BackButtons::new(),
                 },
             ),
         ]);
@@ -779,6 +788,7 @@ layout = "original"
                 GameLayout {
                     choice: LayoutChoice::Original,
                     custom: Some(custom),
+                    back: BackButtons::new(),
                 },
             )])
         );
