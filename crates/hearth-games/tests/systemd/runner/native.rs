@@ -6,8 +6,8 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use hearth_games::{
-    App, Engine, Engines, Error, Exit, Game, GameId, Launch, PictureSettings, Preparation,
-    SystemId, Termination,
+    App, Engine, Engines, Error, Exit, Game, GameId, Launch, LentSaves, PictureSettings,
+    Preparation, SystemId, Termination,
 };
 
 use super::windows::{ENGINES_DIR, PLAY_LIMIT, START_LIMIT, wait_for};
@@ -128,6 +128,7 @@ impl Run {
             Ok(())
         };
         install().map_err(fail)?;
+        let saves = self.lent_saves().map_err(fail)?;
         let launch = Launch {
             engine,
             system: SystemId::Native,
@@ -144,12 +145,32 @@ impl Run {
             vulkan: None,
             program: &program_settings(),
             network: false,
-            app: on_image.then_some(App { drives: true }),
+            app: on_image.then_some(App {
+                drives: true,
+                saves: Some(&saves),
+            }),
             store: None,
         };
         let start = self.games.start(launch, future::pending());
         let game = within(START_LIMIT, start).await?.map_err(fail)?;
         Ok((game, save_dir))
+    }
+}
+
+impl Run {
+    /// What an app sees of one game, whose id is made of zeros.
+    fn lent_saves(&self) -> std::io::Result<LentSaves> {
+        let game = GameId::from_digest([0; 32]);
+        let directory = self.root.join("lent");
+        let files = self.root.join("lent.gb");
+        fs::create_dir_all(directory.join(format!("{game}/game")))?;
+        fs::write(directory.join(format!("{game}/game/lent.gb")), "")?;
+        fs::write(directory.join(format!("{game}/save")), "save")?;
+        fs::write(&files, "game")?;
+        Ok(LentSaves {
+            directory,
+            files: vec![(game, files)],
+        })
     }
 }
 

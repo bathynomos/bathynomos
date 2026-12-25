@@ -8,7 +8,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 
 use anyhow::Context as _;
-use hearth_engine::ControllerHints;
+use hearth_engine::{ControllerHints, Refusal};
 
 /// Where the app finds the socket.
 pub const SOCKET: &str = "/run/hearth/app.sock";
@@ -32,16 +32,17 @@ struct Connection {
     asked: bool,
     /// The pauses it was told of and has not answered.
     unanswered: u32,
+    /// It waits to hear what became of the saves it proposed.
+    proposed: bool,
 }
 
 /// What the app said.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Said {
-    Nothing,
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Said {
     /// It is ready for the last pause it was told of.
-    Ready,
-    /// This connection is closed.
-    Gone,
+    pub ready: bool,
+    /// It proposes the saves that it wrote.
+    pub proposes: bool,
 }
 
 impl Link {
@@ -72,34 +73,34 @@ impl Link {
             rest: Vec::new(),
             asked: false,
             unanswered: 0,
+            proposed: false,
         });
         self.tell_hints(self.hints, None);
         self.connection.is_some().then_some(stream)
     }
 
     /// Reads some of what the app sent on `stream`, and never more at once: an
-    /// app that does not stop writing holds up nothing else.
-    pub fn read(&mut self, stream: &Rc<UnixStream>) -> Said {
-        let Some(connection) = self
+    /// app that does not stop writing holds up nothing else. `None` once this
+    /// connection is closed, which one that proposes saves is unless it
+    /// `may_propose`.
+    pub fn read(&mut self, stream: &Rc<UnixStream>, may_propose: bool) -> Option<Said> {
+        let connection = self
             .connection
             .as_mut()
-            .filter(|connection| Rc::ptr_eq(&connection.stream, stream))
-        else {
-            return Said::Gone;
-        };
-        let said = match connection.read() {
+            .filter(|connection| Rc::ptr_eq(&connection.stream, stream))?;
+        let said = match connection.read(may_propose) {
             Ok(said) => said,
             Err(error)
                 if matches!(error.kind(), ErrorKind::Interrupted | ErrorKind::WouldBlock) =>
             {
-                Said::Nothing
+                Some(Said::default())
             }
             Err(error) => {
                 tracing::warn!("the connection of the app failed: {error}");
-                Said::Gone
+                None
             }
         };
-        if said == Said::Gone {
+        if said.is_none() {
             self.close();
         }
         said
@@ -121,6 +122,22 @@ impl Link {
         if self.asked() {
             self.tell("resume");
         }
+    }
+
+    /// Tells the app what became of the saves it proposed, unless the
+    /// connection that did is closed.
+    pub fn answer_proposal(&mut self, refusal: Option<Refusal>) {
+        let proposed = self
+            .connection
+            .as_mut()
+            .is_some_and(|connection| std::mem::take(&mut connection.proposed));
+        if !proposed {
+            return;
+        }
+        match refusal {
+            None => self.tell("saves-kept"),
+            Some(refusal) => self.tell(&format!("saves-refused {}", refusal.as_str())),
+        };
     }
 
     /// Tells the app what changed in the values it was given.
@@ -165,23 +182,26 @@ impl Link {
 }
 
 impl Connection {
-    fn read(&mut self) -> std::io::Result<Said> {
+    /// What came since the last time; `None` once the app closed its end.
+    fn read(&mut self, may_propose: bool) -> std::io::Result<Option<Said>> {
         let mut bytes = [0; LINE_LIMIT];
         let read = (&*self.stream).read(&mut bytes)?;
         if read == 0 {
-            return Ok(Said::Gone);
+            return Ok(None);
         }
         self.rest.extend_from_slice(&bytes[..read]);
-        let mut said = Said::Nothing;
+        let mut said = Said::default();
         while let Some(end) = self.rest.iter().position(|&byte| byte == b'\n') {
             let line: Vec<u8> = self.rest.drain(..=end).collect();
             match &line[..end] {
                 b"pause-notice" if !self.asked => self.asked = true,
                 b"ready" if self.unanswered > 0 => {
                     self.unanswered -= 1;
-                    if self.unanswered == 0 {
-                        said = Said::Ready;
-                    }
+                    said.ready |= self.unanswered == 0;
+                }
+                b"propose-saves" if may_propose && !self.proposed => {
+                    self.proposed = true;
+                    said.proposes = true;
                 }
                 _ => return Err(ErrorKind::InvalidData.into()),
             }
@@ -189,6 +209,6 @@ impl Connection {
         if self.rest.len() >= LINE_LIMIT {
             return Err(ErrorKind::InvalidData.into());
         }
-        Ok(said)
+        Ok(Some(said))
     }
 }

@@ -1617,6 +1617,7 @@ dependencies = [
  "calloop",
  "clap",
  "hearth-engine",
+ "hearth-games",
  "hearth-program",
  "hearth-recipe",
  "hearth-test-unit",

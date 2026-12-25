@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use calloop::channel::Sender;
 use hearth_engine::control::{Command, Control, Publisher, Request, Speed, State, Status};
 use hearth_engine::unit::{control_socket_path, notify_ready};
-use hearth_engine::{ControllerHints, DiscStatus, PictureSettings, SaveError};
+use hearth_engine::{ControllerHints, DiscStatus, PictureSettings, Proposal, SaveError};
 
 use crate::Exit;
 use crate::layers::Saves;
@@ -93,6 +93,14 @@ impl Session {
         }
     }
 
+    /// Hands over to the shell the saves that wait for its answer, or that none
+    /// do any more.
+    pub fn propose(&self, proposal: Option<Proposal>) {
+        if let Some((_, publisher)) = &self.control {
+            publisher.publish_proposal(proposal);
+        }
+    }
+
     /// Obeys a control request and answers it.
     pub fn answer(&mut self, request: Request, saves: &Saves) {
         match request.command() {
@@ -118,6 +126,8 @@ impl Session {
             Command::ConsoleBusy(busy) => self.status.console_busy = busy,
             // Refused before it gets here: there is no disc to change.
             Command::Disc(_) => {}
+            // The engine of an app does it before; no other has a proposal.
+            Command::AnswerProposal { .. } => {}
         }
         request.reply(self.status);
     }

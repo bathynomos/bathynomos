@@ -709,7 +709,7 @@ impl Run {
                 match next_event(&mut events).await? {
                     GameEvent::PlayTime(_) => play_time = true,
                     GameEvent::State(GameState::Frozen) => frozen = true,
-                    GameEvent::Save(None) => {}
+                    GameEvent::Save(None) | GameEvent::Proposal(None) => {}
                     event => return Err(format!("unexpected event {event:?} after pause")),
                 }
             }
@@ -1219,8 +1219,8 @@ async fn next_event(
     }
 }
 
-/// Skips events until `expected`; play time updates, and the initial report of a sound
-/// save, may come first.
+/// Skips events until `expected`; play time updates, and the initial reports of a sound
+/// save and of no proposal, may come first.
 async fn wait_event(
     events: &mut (impl Stream<Item = hearth_games::Result<GameEvent>> + Unpin),
     expected: GameEvent,
@@ -1228,7 +1228,7 @@ async fn wait_event(
     loop {
         match next_event(events).await? {
             event if event == expected => return Ok(()),
-            GameEvent::PlayTime(_) | GameEvent::Save(None) => {}
+            GameEvent::PlayTime(_) | GameEvent::Save(None) | GameEvent::Proposal(None) => {}
             event => return Err(format!("event {event:?} while waiting for {expected:?}")),
         }
     }

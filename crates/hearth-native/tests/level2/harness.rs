@@ -10,7 +10,7 @@ use hearth_test_unit::Unit;
 use tempfile::TempDir;
 
 /// Gives the engine what systemd does and it cannot do without: a `/run` of
-/// its own, and to be the first process of its unit. `mount` needs the
+/// its own, with the games in `$LENT`, and to be the first process of its unit. `mount` needs the
 /// privileges of the namespace, which the engine then gives up with its own.
 const SANDBOX: [&str; 10] = [
     "--user",
@@ -22,7 +22,10 @@ const SANDBOX: [&str; 10] = [
     "--kill-child",
     "sh",
     "-c",
-    r#"mount -t tmpfs tmpfs /run && exec "$0" "$@""#,
+    r#"
+        mount -t tmpfs tmpfs /run && mkdir -p /run/hearth/games &&
+        mount --bind -o ro "$LENT" /run/hearth/games && exec "$0" "$@"
+    "#,
 ];
 
 /// What stays between two starts: the program, the saves and the cache.
@@ -37,7 +40,7 @@ impl Console {
             dir: tempfile::tempdir()?,
             units: 0,
         };
-        for directory in ["cache", "saves", "game/content/home"] {
+        for directory in ["cache", "saves", "lent", "game/content/home"] {
             fs::create_dir_all(console.path(directory))?;
         }
         console.write("game/recipe.toml", include_str!("recipe.toml"))?;
@@ -108,6 +111,7 @@ impl Console {
         self.units += 1;
         let mut engine = Command::new("unshare");
         engine
+            .env("LENT", self.path("lent"))
             .args(SANDBOX)
             .arg(env!("CARGO_BIN_EXE_hearth-native"));
         arguments(self, &mut engine);

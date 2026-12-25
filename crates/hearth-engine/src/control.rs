@@ -7,8 +7,8 @@
 //! thread as [`Request`]s and the D-Bus reply waits for [`Request::reply`].
 //! A write of the current value travels too: a write before it may still be
 //! on its way, and the last one must win.
-//! Properties are read from a shared copy of the last [`Status`] the main
-//! thread reported. The main thread stores every status itself, in order,
+//! Properties, and the saves of a [`Proposal`], are read from a shared copy of
+//! the last [`Status`] and proposal the main thread reported. The main thread stores every status itself, in order,
 //! and queues what changed for every live connection; each connection has a
 //! thread of its own that announces the queued changes, so the main thread
 //! never waits for a D-Bus write and a client that stops reading stalls only
@@ -38,6 +38,7 @@ use zbus::object_server::{Interface, InterfaceRef};
 use zbus::{Connection, Guid, Variant, fdo, interface};
 
 use crate::discs::DiscStatus;
+use crate::proposal::{Proposal, Refusal};
 use crate::save_error::SaveError;
 use crate::settings::{
     ButtonLabels, ConfirmButton, ControllerHints, Picture, PictureSettings, Surround,
@@ -131,12 +132,18 @@ pub enum Command {
     Disc(u32),
     /// A write of `ConsoleBusy`.
     ConsoleBusy(bool),
+    /// `AnswerProposal()`, of a proposal that may not wait any more.
+    AnswerProposal {
+        number: u64,
+        /// None when the saves were kept.
+        refusal: Option<Refusal>,
+    },
 }
 
 /// A method call or property write waiting for the main thread.
 ///
 /// The one error the interface raises is `InvalidArgs` for a value no
-/// property takes, which never reaches the main thread. A request the main
+/// property or answer takes, which never reaches the main thread. A request the main
 /// thread drops without replying, because the engine is exiting, is never
 /// answered, and the call fails when the process exit closes the
 /// connection. A caller is never told that a pause succeeded unless it did.
@@ -188,10 +195,16 @@ impl Publisher {
     pub fn publish_speed(&self, speed: Option<Speed>) {
         self.shared.update(|stored| stored.speed = speed);
     }
+
+    /// Stores the proposal that waits for an answer, or that none does any more, announced like
+    /// the save error.
+    pub fn publish_proposal(&self, proposal: Option<Proposal>) {
+        self.shared.propose(proposal);
+    }
 }
 
 /// The properties whose value changed.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Changes {
     state: bool,
     play_time: bool,
@@ -206,6 +219,7 @@ struct Changes {
     disc_error: bool,
     speed: bool,
     console_busy: bool,
+    proposal: bool,
 }
 
 impl Changes {
@@ -224,6 +238,8 @@ impl Changes {
             disc_error: old.discs.error != new.discs.error,
             speed: old.speed != new.speed,
             console_busy: old.console_busy != new.console_busy,
+            // Not part of the status.
+            proposal: false,
         }
     }
 
@@ -241,6 +257,7 @@ impl Changes {
             || self.disc_error
             || self.speed
             || self.console_busy
+            || self.proposal
     }
 }
 
@@ -262,6 +279,8 @@ struct Shared {
 #[derive(Debug)]
 struct Inner {
     status: Status,
+    /// The one that waits for an answer.
+    proposal: Option<Arc<Proposal>>,
     /// One per connection; a connection whose announcer ended is dropped
     /// at the next change.
     queues: Vec<queue::UnboundedSender<Event>>,
@@ -292,9 +311,31 @@ impl Shared {
         let old = inner.status;
         change(&mut inner.status);
         let changes = Changes::between(old, inner.status);
+        inner.announce(changes);
+    }
+
+    fn proposal(&self) -> Option<Arc<Proposal>> {
+        lock(&self.inner).proposal.clone()
+    }
+
+    /// Changes the stored proposal, like [`Shared::update`].
+    fn propose(&self, proposal: Option<Proposal>) {
+        let mut inner = lock(&self.inner);
+        let number = |proposal: &Option<Arc<Proposal>>| proposal.as_ref().map(|it| it.number);
+        let old = number(&inner.proposal);
+        inner.proposal = proposal.map(Arc::new);
+        let changes = Changes {
+            proposal: old != number(&inner.proposal),
+            ..Changes::default()
+        };
+        inner.announce(changes);
+    }
+}
+
+impl Inner {
+    fn announce(&mut self, changes: Changes) {
         if changes.any() {
-            inner
-                .queues
+            self.queues
                 .retain(|queue| queue.unbounded_send(Event::Changed(changes)).is_ok());
         }
     }
@@ -380,6 +421,9 @@ async fn emit(connection: &Connection, changes: Changes) -> zbus::Result<()> {
     if changes.console_busy {
         property_changed(&iface, "ConsoleBusy", game.shared.status().console_busy).await?;
     }
+    if changes.proposal {
+        game.proposal_changed(iface.signal_emitter()).await?;
+    }
     Ok(())
 }
 
@@ -448,6 +492,26 @@ impl Game {
 
     async fn resume(&self) {
         self.forward(Command::Resume).await;
+    }
+
+    #[zbus(out_args("number", "saves"))]
+    async fn take_proposal(&self) -> (u64, Vec<(String, Vec<u8>)>) {
+        match self.shared.proposal() {
+            Some(proposal) => (proposal.number, proposal.saves.clone()),
+            None => (0, Vec::new()),
+        }
+    }
+
+    async fn answer_proposal(&self, number: u64, refusal: String) -> fdo::Result<()> {
+        let refusal = match refusal.as_str() {
+            "" => None,
+            value => Some(Refusal::parse(value).ok_or_else(|| {
+                fdo::Error::InvalidArgs(format!("{value:?} is not an answer to a proposal"))
+            })?),
+        };
+        self.forward(Command::AnswerProposal { number, refusal })
+            .await;
+        Ok(())
     }
 
     #[zbus(property)]
@@ -582,6 +646,11 @@ impl Game {
     async fn set_console_busy(&self, value: bool) {
         self.forward(Command::ConsoleBusy(value)).await;
     }
+
+    #[zbus(property)]
+    async fn proposal(&self) -> u64 {
+        self.shared.proposal().map_or(0, |proposal| proposal.number)
+    }
 }
 
 fn invalid(property: &str, value: &(impl fmt::Debug + ?Sized)) -> fdo::Error {
@@ -621,6 +690,7 @@ impl Control {
         let shared = Arc::new(Shared {
             inner: Mutex::new(Inner {
                 status: initial,
+                proposal: None,
                 queues: Vec::new(),
             }),
         });
@@ -753,6 +823,8 @@ mod tests {
     trait Game1 {
         fn pause(&self) -> zbus::Result<()>;
         fn resume(&self) -> zbus::Result<()>;
+        fn take_proposal(&self) -> zbus::Result<(u64, Vec<(String, Vec<u8>)>)>;
+        fn answer_proposal(&self, number: u64, refusal: &str) -> zbus::Result<()>;
         #[zbus(property)]
         fn state(&self) -> zbus::Result<String>;
         #[zbus(property)]
@@ -795,6 +867,8 @@ mod tests {
         fn console_busy(&self) -> zbus::Result<bool>;
         #[zbus(property)]
         fn set_console_busy(&self, value: bool) -> zbus::Result<()>;
+        #[zbus(property)]
+        fn proposal(&self) -> zbus::Result<u64>;
     }
 
     /// Runs `future` on a helper thread so that a hang fails the test.
@@ -853,6 +927,7 @@ mod tests {
                         }
                         Command::Disc(disc) => status.discs.disc = disc,
                         Command::ConsoleBusy(busy) => status.console_busy = busy,
+                        Command::AnswerProposal { .. } => {}
                     }
                     match behaviour {
                         Behaviour::Obey => request.reply(status),
@@ -1001,6 +1076,79 @@ mod tests {
             assert!(game.console_busy().await?);
             Ok(())
         });
+        Ok(())
+    }
+
+    #[test]
+    fn a_proposal_is_announced_and_handed_over_until_it_no_longer_waits() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (_control, publisher, path) = serve(dir.path(), Behaviour::Obey)?;
+        run(async move {
+            let game = client(&path).await?;
+            let mut heard = game.receive_proposal_changed().await;
+            let first = heard.next().await.ok_or(zbus::Error::InvalidReply)?;
+            assert_eq!(first.get().await?, 0);
+            assert_eq!(game.take_proposal().await?, (0, Vec::new()));
+
+            let saves = vec![("red".to_owned(), vec![1, 2]), ("blue".to_owned(), vec![3])];
+            publisher.publish_proposal(Some(Proposal {
+                number: 1,
+                saves: saves.clone(),
+            }));
+            let change = heard.next().await.ok_or(zbus::Error::InvalidReply)?;
+            assert_eq!(change.get().await?, 1);
+            for _ in 0..2 {
+                assert_eq!(game.take_proposal().await?, (1, saves.clone()));
+            }
+            // A status that the main thread reports leaves it as it is.
+            game.pause().await?;
+            assert_eq!(game.proposal().await?, 1);
+
+            publisher.publish_proposal(None);
+            let change = heard.next().await.ok_or(zbus::Error::InvalidReply)?;
+            assert_eq!(change.get().await?, 0);
+            assert_eq!(game.take_proposal().await?, (0, Vec::new()));
+            Ok(())
+        });
+        Ok(())
+    }
+
+    #[test]
+    fn an_answer_to_a_proposal_reaches_the_main_thread() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("game.sock");
+        let (sender, requests) = calloop::channel::channel::<Request>();
+        let _control = Control::listen(&path, initial(), sender)?;
+        let (obeyed, commands) = mpsc::channel();
+        std::thread::spawn(move || {
+            while let Ok(request) = requests.recv() {
+                let _ = obeyed.send(request.command());
+                request.reply(initial());
+            }
+        });
+        run(async move {
+            let game = client(&path).await?;
+            let refused = game.answer_proposal(3, "Changed").await;
+            assert!(
+                matches!(&refused, Err(zbus::Error::FDO(error))
+                    if matches!(**error, fdo::Error::InvalidArgs(_))),
+                "{refused:?}"
+            );
+            for answer in ["", "access", "changed", "size", "no-space", "failed"] {
+                game.answer_proposal(3, answer).await?;
+            }
+            Ok(())
+        });
+        let expected = [
+            None,
+            Some(Refusal::Access),
+            Some(Refusal::Changed),
+            Some(Refusal::Size),
+            Some(Refusal::NoSpace),
+            Some(Refusal::Failed),
+        ]
+        .map(|refusal| Command::AnswerProposal { number: 3, refusal });
+        assert_eq!(commands.try_iter().collect::<Vec<_>>(), expected);
         Ok(())
     }
 

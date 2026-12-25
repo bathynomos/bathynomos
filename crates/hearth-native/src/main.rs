@@ -14,6 +14,7 @@ mod layers;
 mod link;
 mod preparation;
 mod program;
+mod proposal;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

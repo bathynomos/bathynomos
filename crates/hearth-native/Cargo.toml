@@ -12,9 +12,10 @@ anyhow.workspace = true
 calloop = { version = "0.14", features = ["signals"] }
 clap.workspace = true
 hearth-engine = { path = "../hearth-engine" }
+hearth-games = { path = "../hearth-games" }
 hearth-program = { path = "../hearth-program" }
 hearth-recipe = { path = "../hearth-recipe" }
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["fs", "process"] }
 tracing.workspace = true
 
 [dev-dependencies]

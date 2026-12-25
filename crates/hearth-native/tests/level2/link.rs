@@ -12,13 +12,13 @@ use crate::harness::Console;
 use crate::{TestResult, play_forever};
 
 /// The app's end of its socket.
-struct App {
+pub struct App {
     stream: UnixStream,
     lines: BufReader<UnixStream>,
 }
 
 impl App {
-    fn connect(unit: &Unit) -> anyhow::Result<App> {
+    pub fn connect(unit: &Unit) -> anyhow::Result<App> {
         let socket = format!("/proc/{}/root/run/hearth/app.sock", unit.first()?);
         let stream = UnixStream::connect(socket)?;
         stream.set_read_timeout(Some(Duration::from_secs(5)))?;
@@ -26,14 +26,14 @@ impl App {
         Ok(App { stream, lines })
     }
 
-    fn say(&mut self, line: &str) -> TestResult {
+    pub fn say(&mut self, line: &str) -> TestResult {
         // In one write: the engine may close the connection as soon as it has read the line.
         Ok(self.stream.write_all(format!("{line}\n").as_bytes())?)
     }
 
     /// The next line; an empty one once the connection is closed. The kernel calls that a
     /// reset when the engine left a part of what the app said unread.
-    fn hear(&mut self) -> anyhow::Result<String> {
+    pub fn hear(&mut self) -> anyhow::Result<String> {
         let mut line = String::new();
         match self.lines.read_line(&mut line) {
             Err(error) if error.kind() != ErrorKind::ConnectionReset => Err(error.into()),
@@ -79,7 +79,14 @@ fn what_an_app_has_no_reason_to_say_closes_its_connection() -> TestResult {
     let mut console = Console::new()?;
     let unit = open_app(&mut console)?;
     let endless = "x".repeat(64);
-    for line in ["hello", "ready", "pause-notice\npause-notice", &endless] {
+    for line in [
+        "hello",
+        "ready",
+        "pause-notice\npause-notice",
+        // Its recipe has no saves of games.
+        "propose-saves",
+        &endless,
+    ] {
         let mut app = App::connect(&unit)?;
         app.hear()?;
         app.hear()?;

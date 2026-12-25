@@ -24,6 +24,9 @@
             ConfirmButton alone do not thaw a paused game: they wait for its
             resume too.
     disc:   write Disc, from the menu over the running game.
+    saves:  once Proposal is not 0, TakeProposal(); put the saves in place, or
+            refuse them; AnswerProposal(). A paused app is thawed for each of
+            the two calls, and reads the answer once resumed.
     home:   pause first, then hearth_shell_v1.show_home. A game is never
             hidden while running.
     stop:   ThawUnit if frozen; StopUnit. On SIGTERM the engine writes its
@@ -32,7 +35,7 @@
             durable before power can be lost; resume on waking.
 
   The interface raises one D-Bus error: org.freedesktop.DBus.Error.InvalidArgs,
-  for a value that a writable property does not take. An engine that cannot
+  for a value that a writable property or AnswerProposal() does not take. An engine that cannot
   obey a call exits with one of the statuses in protocols/engine-manifest.md.
 
   Rendering: the engine never blocks on frame callbacks (swap interval 0,
@@ -66,6 +69,41 @@
 
     <!-- Resumes emulation. Returns immediately when already running. -->
     <method name="Resume"/>
+
+    <!--
+      The proposal that waits for an answer: its number, that of the property
+      Proposal, and the id and the new save of each game, which is the whole
+      content of its save memory. 0 and nothing when none waits. The engine
+      keeps a proposal until its answer, so it can be taken again, as by a
+      shell that starts again.
+
+      Only an app whose recipe has [game_saves] proposes saves
+      (protocols/recipe.md, docs/adr/0089-saves-for-apps.md). hearth-native
+      copies them when the app says that they are ready: each is for a game
+      that the app was given, and no longer than its save. It refuses a
+      proposal with another file by itself, and keeps an empty one, without
+      a word to the shell. Whether to keep the saves is for the shell.
+    -->
+    <method name="TakeProposal">
+      <arg name="number" type="t" direction="out"/>
+      <arg name="saves" type="a(say)" direction="out"/>
+    </method>
+
+    <!--
+      Ends the wait of the proposal with this number, and has the engine tell
+      the app: "" when all its saves are in place, or why none is: "access",
+      a game that the app was not given or no longer has; "changed", a save
+      that is no longer the one the app has; "size", one of another size than
+      the save it replaces; "no-space", no room left on the storage, or the
+      quota used up; "failed", any other cause. Any other value is refused
+      with InvalidArgs. Ignored when the proposal with this number does not
+      wait. An app that has closed the connection it proposed on is told
+      nothing.
+    -->
+    <method name="AnswerProposal">
+      <arg name="number" type="t" direction="in"/>
+      <arg name="refusal" type="s" direction="in"/>
+    </method>
 
     <!--
       "running" or "paused". Changes are announced with PropertiesChanged.
@@ -218,5 +256,13 @@
       before Resume().
     -->
     <property name="ConsoleBusy" type="b" access="readwrite"/>
+
+    <!--
+      The number of the proposal of saves that waits for an answer
+      (TakeProposal), from 1 and growing; 0 when none does, always so for an
+      engine other than that of an app. Changes are announced with
+      PropertiesChanged.
+    -->
+    <property name="Proposal" type="t" access="read"/>
   </interface>
 </node>

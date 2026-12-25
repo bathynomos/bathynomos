@@ -23,10 +23,14 @@ const TIMEOUT: Duration = Duration::from_secs(20);
 pub trait Game1 {
     fn pause(&self) -> zbus::Result<()>;
     fn resume(&self) -> zbus::Result<()>;
+    fn take_proposal(&self) -> zbus::Result<(u64, Vec<(String, Vec<u8>)>)>;
+    fn answer_proposal(&self, number: u64, refusal: &str) -> zbus::Result<()>;
     #[zbus(property)]
     fn state(&self) -> zbus::Result<String>;
     #[zbus(property)]
     fn save_error(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn proposal(&self) -> zbus::Result<u64>;
     #[zbus(property)]
     fn set_button_labels(&self, value: &str) -> zbus::Result<()>;
     #[zbus(property)]

@@ -1002,6 +1002,7 @@ impl<R: Fn(Input)> Supervisor<R> {
                         .filter(|recipe| recipe.kind == Kind::App)
                         .map(|recipe| App {
                             drives: recipe.drives,
+                            saves: None,
                         }),
                     store: store.as_ref().map(|store| StoreStart {
                         arguments: &store.arguments,

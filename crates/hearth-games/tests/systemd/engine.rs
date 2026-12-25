@@ -560,6 +560,11 @@ impl Game1 {
     }
 
     #[zbus(property)]
+    fn proposal(&self) -> u64 {
+        0
+    }
+
+    #[zbus(property)]
     fn speed(&self) -> &str {
         ""
     }

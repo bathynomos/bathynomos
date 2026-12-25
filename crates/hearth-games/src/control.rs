@@ -2,6 +2,8 @@
 
 use zbus::proxy;
 
+use crate::GameId;
+
 /// The connection is peer-to-peer, where names mean nothing, but a proxy needs a
 /// destination: the interface name serves.
 #[proxy(
@@ -13,6 +15,10 @@ pub(crate) trait Game1 {
     fn pause(&self) -> zbus::Result<()>;
 
     fn resume(&self) -> zbus::Result<()>;
+
+    fn take_proposal(&self) -> zbus::Result<(u64, Vec<(String, Vec<u8>)>)>;
+
+    fn answer_proposal(&self, number: u64, refusal: &str) -> zbus::Result<()>;
 
     /// `running` or `paused`.
     #[zbus(property)]
@@ -59,6 +65,10 @@ pub(crate) trait Game1 {
 
     #[zbus(property)]
     fn set_console_busy(&self, value: bool) -> zbus::Result<()>;
+
+    /// 0 when none waits.
+    #[zbus(property)]
+    fn proposal(&self) -> zbus::Result<u64>;
 }
 
 /// Whether the console keeps up with a game, by the last times that it was played.
@@ -101,6 +111,31 @@ impl SaveError {
     }
 }
 
+/// The saves that an app proposes for games it was given, to be put in place together.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Proposal {
+    pub number: u64,
+    /// The new content of the save memory of each game.
+    pub saves: Vec<(GameId, Vec<u8>)>,
+}
+
+impl Proposal {
+    /// Reads what `TakeProposal` returns: `None` when none waits.
+    pub(crate) fn from_reply(
+        (number, saves): (u64, Vec<(String, Vec<u8>)>),
+    ) -> zbus::Result<Option<Self>> {
+        if number == 0 {
+            return Ok(None);
+        }
+        let saves = saves
+            .into_iter()
+            .map(|(game, save)| Ok((game.parse()?, save)))
+            .collect::<Result<_, crate::InvalidGameId>>()
+            .map_err(|error| zbus::Error::Failure(error.to_string()))?;
+        Ok(Some(Self { number, saves }))
+    }
+}
+
 /// The disc drive of the console of an open game.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DiscDrive {
@@ -121,6 +156,21 @@ mod tests {
         assert_eq!(Speed::from_property(""), None);
         assert_eq!(Speed::from_property("in-time"), Some(Speed::InTime));
         assert_eq!(Speed::from_property("slow"), Some(Speed::Slow));
+    }
+
+    #[test]
+    fn reads_a_proposal() -> Result<(), Box<dyn std::error::Error>> {
+        assert_eq!(Proposal::from_reply((0, Vec::new()))?, None);
+        let game = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(
+            Proposal::from_reply((2, vec![(game.to_owned(), vec![7])]))?,
+            Some(Proposal {
+                number: 2,
+                saves: vec![(game.parse()?, vec![7])]
+            })
+        );
+        assert!(Proposal::from_reply((2, vec![("save".to_owned(), vec![7])])).is_err());
+        Ok(())
     }
 
     #[test]

@@ -14,10 +14,15 @@ ls /proc/1/fd /proc/1/root/ > /dev/null 2>&1 && faults+=("it can look into its e
 ls "$XDG_RUNTIME_DIR"/hearth-game-*/game.sock > /dev/null 2>&1 && faults+=("it sees the control socket")
 
 # What a recipe may count on (protocols/recipe-offers.txt), on Hearth's image,
-# where it also reads the drives.
+# where it also reads the drives, and a game it was given.
 if [ -e offers ]; then
     grep -q ' /run/hearth/drives ro[, ]' /proc/self/mountinfo ||
         faults+=("it has no drives, or can write to them")
+    game=/run/hearth/games/$(printf '%064d' 0)
+    [ "$(cat "$game/save" "$game/game/lent.gb")" = savegame ] || faults+=("it lacks the game it was given")
+    for file in "$game/save" "$game/game/lent.gb"; do
+        (echo > "$file") 2> /dev/null && faults+=("it can write in $file")
+    done
     while read -r offer; do
         case $offer in
             /usr/lib/*)

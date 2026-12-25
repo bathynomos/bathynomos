@@ -19,14 +19,14 @@ use futures_util::{FutureExt, Stream, StreamExt};
 use zbus::proxy::CacheProperties;
 use zbus::{Connection, OwnedObjectPath, Variant};
 
-use crate::control::{DiscDrive, Game1Proxy, SaveError, Speed};
+use crate::control::{DiscDrive, Game1Proxy, Proposal, SaveError, Speed};
 use crate::manifest::Placeholders;
 use crate::security_context::{SecurityContext, SecurityContextError};
 use crate::store::memory_file;
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};
 use crate::unit::{
-    ENV_ENGINE, ENV_GAME, ENV_PROFILE, INSTALLATION_PATTERN, PATTERN, RuntimePaths, UnitName,
-    UnitPlan, is_apart,
+    Bind, ENV_ENGINE, ENV_GAME, ENV_PROFILE, INSTALLATION_PATTERN, PATTERN, RuntimePaths, UnitName,
+    UnitPlan, is_apart, lent, lent_files,
 };
 use crate::{
     ControllerHints, Engine, Exit, GameId, PictureSettings, ProfileId, ProgramSettings, SystemId,
@@ -135,7 +135,7 @@ pub struct Launch<'a> {
     /// Whether a program of a recipe has the console's network.
     pub network: bool,
     /// What it can do as an app; none for a game.
-    pub app: Option<App>,
+    pub app: Option<App<'a>>,
     /// How a store starts it; none for what came from elsewhere.
     pub store: Option<StoreStart<'a>>,
 }
@@ -156,9 +156,33 @@ pub struct StoreStart<'a> {
 
 /// What an app can do that no game does.
 #[derive(Clone, Copy, Debug)]
-pub struct App {
+pub struct App<'a> {
     /// Whether it reads the USB drives that are mounted, in [`DRIVES_DIR`](crate::DRIVES_DIR).
     pub drives: bool,
+    /// The games whose saves it works with, for one that does.
+    pub saves: Option<&'a LentSaves>,
+}
+
+/// What an app sees of the games that the player gave it, read-only.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LentSaves {
+    /// Absolute directory that the app sees as [`GAMES_DIR`](crate::GAMES_DIR). It holds the
+    /// mount point of each of `files`.
+    pub directory: PathBuf,
+    /// The absolute path of the files of each game: a directory, which the app sees as
+    /// `<game id>/game`, or one file, which it sees in there under its own name.
+    pub files: Vec<(GameId, PathBuf)>,
+}
+
+impl LentSaves {
+    fn binds(&self) -> Result<Vec<Bind>> {
+        let directory = lent(absolute_utf8(&self.directory)?);
+        let files = self.files.iter().map(|(game, path)| {
+            let files = absolute_utf8(path)?;
+            Ok(lent_files(*game, files, fs::metadata(path)?.is_dir()))
+        });
+        std::iter::once(Ok(directory)).chain(files).collect()
+    }
 }
 
 /// A game unit found by [`Games::recover`].
@@ -278,6 +302,10 @@ impl Games {
             memory_file(told.to_string().as_bytes()).map(OwnedFd::from)
         });
         let input = input.transpose()?;
+        let lent = match app.and_then(|app| app.saves) {
+            Some(saves) => saves.binds()?,
+            None => Vec::new(),
+        };
 
         let _exclusive = self.0.exclusive.lock().await;
         if let Some((loaded, _)) = self.loaded_units().await?.into_iter().next() {
@@ -294,8 +322,9 @@ impl Games {
             let socket = paths.wayland_socket(&unit);
             let app_id = engine.id().to_owned();
             let instance_id = unit.as_str().to_owned();
+            let is_app = app.is_some();
             blocking::unblock(move || {
-                SecurityContext::create(Path::new(&socket), app.is_some(), &app_id, &instance_id)
+                SecurityContext::create(Path::new(&socket), is_app, &app_id, &instance_id)
             })
             .await?
         };
@@ -322,6 +351,7 @@ impl Games {
             files,
             save_dir,
             drives: app.is_some_and(|app| app.drives),
+            lent,
             network,
             proof,
             input,
@@ -928,6 +958,8 @@ pub enum GameEvent {
     PlayTime(u64),
     /// Why the engine's last save failed, or `None` while saves reach the storage.
     Save(Option<SaveError>),
+    /// The number of the proposal of saves that waits for an answer; `None` once none does.
+    Proposal(Option<u64>),
     /// The unit ended; the stream ends after this event.
     Exited(Exit),
 }
@@ -952,13 +984,13 @@ struct GameInner {
     unit: UnitHandle,
     identity: Identity,
     /// Cached from the moment it connects: its property streams feed [`Game::events`],
-    /// [`Game::save_errors`], [`Game::speed`] and [`Game::disc_drive`], also while the engine
-    /// is frozen and cannot be asked.
+    /// [`Game::save_errors`], [`Game::speed`], [`Game::disc_drive`] and [`Game::proposals`],
+    /// also while the engine is frozen and cannot be asked.
     watch: Game1Proxy<'static>,
     /// Uncached: `SaveError` is read as the engine holds it when `Pause` returns, which a
     /// cache, updated from signals on another task, does not guarantee.
     control: Game1Proxy<'static>,
-    /// Pause, resume, configure, change of disc and stop each read the freezer state, then act
+    /// Pause, resume, configure, change of disc, proposals and stop each read the freezer state, then act
     /// on it.
     operation: async_lock::Mutex<()>,
 }
@@ -1095,6 +1127,28 @@ impl Game {
         Ok(self.thawed(write).await?.is_some())
     }
 
+    /// Asks the engine within 2 s for the saves that wait for an answer, which it keeps until
+    /// [`Game::answer_proposal`]. `None` when none do, or when it did not answer.
+    /// [`Error::Ended`] if the game ended instead.
+    pub async fn take_proposal(&self) -> Result<Option<Proposal>> {
+        let take = self.0.control.take_proposal();
+        let take = self.0.unit.obeyed("Taking the proposal", take);
+        match self.thawed(take).await? {
+            Some(reply) => Ok(Proposal::from_reply(reply)?),
+            None => Ok(None),
+        }
+    }
+
+    /// Has the engine tell the app within 2 s what became of the proposal `number`: kept, or
+    /// refused with one of the reasons of `AnswerProposal`. Returns whether the engine took the
+    /// answer. A paused app reads it once resumed. [`Error::Ended`] if the game ended instead.
+    pub async fn answer_proposal(&self, number: u64, refusal: Option<&str>) -> Result<bool> {
+        let control = &self.0.control;
+        let answer = control.answer_proposal(number, refusal.unwrap_or_default());
+        let answer = self.0.unit.obeyed("Answering the proposal", answer);
+        Ok(self.thawed(answer).await?.is_some())
+    }
+
     /// What `request` answers, a frozen unit being thawed for that time.
     async fn thawed<T>(&self, request: impl Future<Output = Result<T>>) -> Result<T> {
         let _operation = self.0.operation.lock().await;
@@ -1197,14 +1251,22 @@ impl Game {
         })
     }
 
-    /// The current state first, then changes of state, play time and save errors, then the
-    /// exit. Play time and the save error are each reported once as they stand when the
+    /// The number of the proposal of saves that waits for an answer, or `None` while none does:
+    /// as it stands when the stream starts, then at each change.
+    pub async fn proposals(&self) -> impl Stream<Item = zbus::Result<Option<u64>>> + Send + use<> {
+        let changes = self.0.watch.receive_proposal_changed().await;
+        changes.then(|change| async move { Ok(Some(change.get().await?).filter(|&it| it != 0)) })
+    }
+
+    /// The current state first, then changes of state, play time, save errors and proposals,
+    /// then the exit. Play time, the save error and the proposal are each reported once as they stand when the
     /// stream starts.
     pub async fn events(&self) -> Result<impl Stream<Item = Result<GameEvent>> + Send + use<>> {
         enum Change {
             Freezer,
             PlayTime(u64),
             Save(Option<SaveError>),
+            Proposal(Option<u64>),
         }
 
         let mut changes: SelectAll<BoxStream<'static, zbus::Result<Change>>> = SelectAll::new();
@@ -1229,6 +1291,12 @@ impl Game {
             self.save_errors()
                 .await
                 .map(|error| error.map(Change::Save))
+                .boxed(),
+        );
+        changes.push(
+            self.proposals()
+                .await
+                .map(|proposal| proposal.map(Change::Proposal))
                 .boxed(),
         );
         let state = self.state().await?;
@@ -1278,6 +1346,9 @@ impl Game {
                         Change::Save(error) => {
                             return Some((Ok(GameEvent::Save(error)), events));
                         }
+                        Change::Proposal(number) => {
+                            return Some((Ok(GameEvent::Proposal(number)), events));
+                        }
                         Change::Freezer => match events.game.state().await {
                             Ok(state) if state == events.state => {}
                             Ok(state) => {
@@ -1314,5 +1385,40 @@ mod tests {
         ] {
             assert!(absolute_utf8(Path::new(refused)).is_err(), "{refused}");
         }
+    }
+
+    #[test]
+    fn an_app_sees_the_files_of_a_game_in_its_directory() -> anyhow::Result<()> {
+        let console = tempfile::tempdir()?;
+        let path = |name: &str| console.path().join(name);
+        fs::write(path("Red (Europe).gb"), "")?;
+        fs::create_dir(path("card"))?;
+        let [one, several] = [[1; 32], [2; 32]].map(GameId::from_digest);
+        let saves = LentSaves {
+            directory: "/run/user/1000/lent/games".into(),
+            files: vec![(one, path("Red (Europe).gb")), (several, path("card"))],
+        };
+        let binds: Vec<_> = saves
+            .binds()?
+            .into_iter()
+            .map(|(source, target, _, _)| (PathBuf::from(source), target))
+            .collect();
+        assert_eq!(
+            binds,
+            [
+                (saves.directory.clone(), "/run/hearth/games".to_owned()),
+                (
+                    path("Red (Europe).gb"),
+                    format!("/run/hearth/games/{one}/game/Red (Europe).gb")
+                ),
+                (path("card"), format!("/run/hearth/games/{several}/game")),
+            ]
+        );
+        let gone = LentSaves {
+            files: vec![(one, path("gone"))],
+            ..saves
+        };
+        assert!(gone.binds().is_err());
+        Ok(())
     }
 }

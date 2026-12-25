@@ -7,11 +7,13 @@ pub mod control;
 mod discs;
 pub mod game_protocol;
 pub mod levels;
+mod proposal;
 mod save_error;
 mod settings;
 pub mod unit;
 
 pub use discs::DiscStatus;
+pub use proposal::{Proposal, Refusal};
 pub use save_error::SaveError;
 pub use settings::{
     ButtonLabels, ConfirmButton, ControllerHints, Picture, PictureSettings, Surround,

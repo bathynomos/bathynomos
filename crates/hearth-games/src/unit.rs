@@ -250,6 +250,8 @@ pub(crate) struct UnitPlan<'a> {
     pub save_dir: &'a str,
     /// Whether the unit has the USB drives.
     pub drives: bool,
+    /// The games that an app was given, as [`lent`] and [`lent_files`] place them.
+    pub lent: Vec<Bind>,
     /// Whether its engine can ask for the console's network.
     pub network: bool,
     /// The file that proves the ownership of a game of a store.
@@ -305,6 +307,7 @@ impl UnitPlan<'_> {
                 Variant::from(
                     std::iter::once(bind(self.files))
                         .chain(self.drives.then(drives))
+                        .chain(self.lent)
                         .chain(self.network.then(resolver))
                         .chain(self.proof.map(proof))
                         .collect::<Vec<_>>(),
@@ -369,6 +372,21 @@ fn drives() -> Bind {
 /// named by its id.
 pub const GAMES_DIR: &str = "/run/hearth/games";
 
+/// The directory of what an app sees of the games it was given.
+pub(crate) fn lent(directory: &str) -> Bind {
+    (directory.to_owned(), GAMES_DIR.to_owned(), false, MS_REC)
+}
+
+/// The files of one of these games: a directory, or one file.
+pub(crate) fn lent_files(game: GameId, files: &str, is_directory: bool) -> Bind {
+    let mut target = format!("{GAMES_DIR}/{game}/game");
+    if !is_directory {
+        let name = files.rsplit('/').next().unwrap_or(files);
+        target.extend(["/", name]);
+    }
+    (files.to_owned(), target, false, MS_REC)
+}
+
 /// Where the engine sees the proof of the ownership of a game.
 const PROOF_PLACE: &str = "/run/hearth/proof";
 
@@ -391,7 +409,7 @@ fn resolver() -> Bind {
 
 /// An entry of `BindPaths=`: its source, its place in the unit, whether it may be missing,
 /// and its flags.
-type Bind = (String, String, bool, u64);
+pub(crate) type Bind = (String, String, bool, u64);
 
 fn bind(path: &str) -> Bind {
     (path.to_owned(), path.to_owned(), false, MS_REC)
@@ -774,6 +792,7 @@ mod tests {
         content: String,
         save_dir: String,
         drives: bool,
+        lent: Vec<Bind>,
         network: bool,
         proof: Option<&'static str>,
         is_told: bool,
@@ -792,6 +811,7 @@ mod tests {
                 content: "/games/a.gba".into(),
                 save_dir: "/saves/a".into(),
                 drives: false,
+                lent: Vec::new(),
                 network: false,
                 proof: None,
                 is_told: false,
@@ -812,6 +832,7 @@ mod tests {
                 files: &self.content,
                 save_dir: &self.save_dir,
                 drives: self.drives,
+                lent: self.lent.clone(),
                 network: self.network,
                 proof: self.proof,
                 input: self
@@ -1040,6 +1061,20 @@ mod tests {
             elements(&fixture.properties()?, "BindReadOnlyPaths")?,
             [bind("/games/a.gba"), drives.into()]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn an_app_sees_the_games_it_was_given_and_writes_in_none() -> TestResult {
+        let mut fixture = Fixture::new();
+        fixture.lent = vec![
+            lent("/run/user/1000/lent/games"),
+            lent_files(GAME.parse()?, "/games/red.gb", false),
+        ];
+        let properties = fixture.properties()?;
+        let mut expected = vec![bind("/games/a.gba")];
+        expected.extend(fixture.lent.into_iter().map(Variant::from));
+        assert_eq!(elements(&properties, "BindReadOnlyPaths")?, expected);
         Ok(())
     }
 

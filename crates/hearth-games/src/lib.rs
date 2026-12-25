@@ -26,11 +26,11 @@ pub use buttons::{
     ButtonLayout, ButtonMarks, ButtonPlaces, ButtonsError, ConsoleButtons, ControllerHints,
     GameButton, Position, SeenButtons,
 };
-pub use control::{DiscDrive, SaveError, Speed};
+pub use control::{DiscDrive, Proposal, SaveError, Speed};
 pub use fetch::Fetch;
 pub use games::{
-    App, Error, Game, GameEvent, GameSettings, GameState, Games, Launch, PausedSave, Recovered,
-    Result, StoreStart,
+    App, Error, Game, GameEvent, GameSettings, GameState, Games, Launch, LentSaves, PausedSave,
+    Recovered, Result, StoreStart,
 };
 pub use id::{GameId, InvalidGameId};
 pub use installation::{Installation, Packed, Preparation, Unpacking};

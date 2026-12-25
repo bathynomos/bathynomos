@@ -598,6 +598,8 @@ impl App {
             Command::ConfirmButton(button) => self.controller.confirm_button = button,
             Command::Disc(disc) => self.console.changer.choose(disc),
             Command::ConsoleBusy(busy) => self.adjustment.set_console_busy(busy),
+            // Only an app proposes saves.
+            Command::AnswerProposal { .. } => {}
         }
         // A command that made the engine start exiting (a failed present) is
         // not answered either.

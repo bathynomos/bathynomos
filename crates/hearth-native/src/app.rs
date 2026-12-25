@@ -13,9 +13,9 @@ use calloop::generic::Generic;
 use calloop::signals::{Signal, Signals};
 use calloop::timer::{TimeoutAction, Timer};
 use calloop::{EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction, RegistrationToken};
-use hearth_engine::SaveError;
 use hearth_engine::control::{Command, Request};
 use hearth_engine::unit::{cache_directory, notify_stopping, runtime_directory};
+use hearth_engine::{Refusal, SaveError};
 use hearth_program::child::signal_all;
 use hearth_program::layers::{Mounts, Saves};
 use hearth_program::{Exit, Failure, Session, StatusContext as _, namespace, network};
@@ -25,7 +25,8 @@ use rustix::process::{self, WaitOptions, waitpid};
 
 use crate::compositor::Compositor;
 use crate::layers::{Installed, PLAYER_LAYERS, SETUP};
-use crate::link::{self, Link, Said};
+use crate::link::{self, Link};
+use crate::proposal::Proposals;
 use crate::{Run, program};
 
 /// Time an app has to be ready for a pause, within the 2 s that the shell gives
@@ -41,6 +42,8 @@ struct App {
     session: Session,
     /// The connection of an app.
     link: Option<Link>,
+    /// What an app proposes for the games of the player, if it works with them.
+    proposals: Option<Proposals>,
     /// A pause that waits for the app to be ready, and its time limit.
     pausing: Option<(Request, RegistrationToken)>,
     saves: Saves,
@@ -78,6 +81,7 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
             run.settings.controller(),
         ),
         link: None,
+        proposals: None,
         pausing: None,
         saves,
         mounts: Mounts::default(),
@@ -144,6 +148,9 @@ impl App {
         if recipe.kind == Kind::App {
             self.serve_app().status(Exit::FAILURE)?;
         }
+        if recipe.game_saves.is_some() {
+            self.proposals = Some(Proposals::open().status(Exit::FAILURE)?);
+        }
         let mut program =
             program::process(&recipe.start(installed.given(), &run.settings.values()))
                 .context("the recipe starts nothing")
@@ -180,24 +187,75 @@ impl App {
         let followed = self.handle.insert_source(
             Generic::new(stream, Interest::READ, Mode::Level),
             |_, stream, app| {
+                let may_propose = app
+                    .proposals
+                    .as_ref()
+                    .is_some_and(|proposals| !proposals.waits());
                 let said = app
                     .link
                     .as_mut()
-                    .map_or(Said::Gone, |link| link.read(stream));
-                Ok(match said {
+                    .and_then(|link| link.read(stream, may_propose));
+                let Some(said) = said else {
                     // An app that is gone may have crashed, which the end of
                     // its process tells before the pause has to be answered.
-                    Said::Gone => PostAction::Remove,
-                    Said::Nothing => PostAction::Continue,
-                    Said::Ready => {
-                        app.finish_pause();
-                        PostAction::Continue
-                    }
-                })
+                    return Ok(PostAction::Remove);
+                };
+                if said.proposes {
+                    app.propose();
+                }
+                if said.ready {
+                    app.finish_pause();
+                }
+                Ok(PostAction::Continue)
             },
         );
         if let Err(error) = followed {
             tracing::warn!(error = %error.error, "cannot listen to the app");
+        }
+    }
+
+    /// Hands over to the shell the saves that the app wrote.
+    fn propose(&mut self) {
+        let Some(proposals) = &mut self.proposals else {
+            return;
+        };
+        match proposals.take() {
+            Ok(Some(proposal)) => {
+                tracing::info!(
+                    number = proposal.number,
+                    saves = proposal.saves.len(),
+                    "the app proposes saves"
+                );
+                self.session.propose(Some(proposal));
+            }
+            Ok(None) => self.answer_app(None),
+            Err(refusal) => self.answer_app(Some(refusal)),
+        }
+    }
+
+    /// Obeys the answer of the shell to the proposal `number`.
+    fn answer_proposal(&mut self, number: u64, refusal: Option<Refusal>) {
+        if self
+            .proposals
+            .as_mut()
+            .is_some_and(|proposals| proposals.end(number))
+        {
+            self.session.propose(None);
+            self.answer_app(refusal);
+        }
+    }
+
+    /// Tells the app what became of its proposal, whose files go first: it may
+    /// write others as soon as it knows.
+    fn answer_app(&mut self, refusal: Option<Refusal>) {
+        tracing::info!(?refusal, "the app is answered");
+        if let Some(proposals) = &self.proposals
+            && let Err(error) = proposals.clear()
+        {
+            tracing::warn!("{error:#}");
+        }
+        if let Some(link) = &mut self.link {
+            link.answer_proposal(refusal);
         }
     }
 
@@ -338,6 +396,9 @@ impl App {
                 }
                 Err(error) => tracing::warn!("the pause does not wait for the app: {error:#}"),
             }
+        }
+        if let Command::AnswerProposal { number, refusal } = command {
+            self.answer_proposal(number, refusal);
         }
         self.session.answer(request, &self.saves);
         if let Some(link) = &mut self.link {
