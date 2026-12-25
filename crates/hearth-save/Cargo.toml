@@ -1,0 +1,22 @@
+[package]
+name = "hearth-save"
+description = "The saves of games as Hearth keeps them: the container that the engine writes and the library reads."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+crc32fast = "1"
+rustix = { version = "1", features = ["fs"] }
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+libc = "0.2"
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -30,7 +30,7 @@ use anyhow::Context as _;
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
 
-use super::watcher::sync_dir;
+use crate::sync_dir;
 
 const MAGIC: &[u8; 8] = b"HEARTHSV";
 const VERSION: u32 = 1;
