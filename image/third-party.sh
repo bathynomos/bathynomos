@@ -1,7 +1,7 @@
 #!/bin/bash
-# Builds the libretro cores (ADR 0022) and InputPlumber from their pinned
-# sources, and installs them into the image, with Proton on x86-64. Called by
-# mkosi.build.chroot.
+# Builds the libretro cores (ADR 0022), the libraries of the games of a computer
+# (ADR 0066) and InputPlumber from their pinned sources, and installs them into
+# the image, with Proton on x86-64. Called by mkosi.build.chroot.
 #
 # Each build stays in the build directory and is made again only when its own
 # sources change, or what they are all built with: the date of the packages, which
@@ -19,6 +19,7 @@ fi
 cargo build --locked --target-dir "$BUILDDIR/target" --package xtask
 export XTASK="$BUILDDIR/target/debug/xtask"
 "$XTASK" cores build --toolchain "$toolchain" --destdir "$DESTDIR" --build-dir "$BUILDDIR/cores"
+"$XTASK" libraries build --toolchain "$toolchain" --destdir "$DESTDIR" --build-dir "$BUILDDIR/libraries"
 
 hash=$({
     echo "$toolchain"

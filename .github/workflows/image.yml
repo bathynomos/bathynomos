@@ -42,6 +42,8 @@ on:
       - image/proton/*.sh
       - image/proton/patches/*
       - image/third-party.sh
+      - libraries/*/patches/*
+      - libraries/*/recipe.toml
       - rust-toolchain.toml
       - xtask/src/cores/*.rs
       - xtask/src/licenses/*.rs
@@ -85,9 +87,11 @@ jobs:
             ^cores/
             ^crates/hearth-compositor/src/backend/drm/
             ^crates/hearth-games/tests/systemd/
+            ^crates/hearth-(decoder|gamestream|remote)/src/
             ^crates/hearth-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
             ^crates/hearth-(machine|recovery|system)/src/
             ^image/
+            ^libraries/
             ^rust-toolchain\.toml$
             ^tests/
             ^xtask/src/(cores|licenses|vm)/
@@ -231,7 +235,8 @@ jobs:
           path: &third-party |
             out/mkosi/build/cores/built
             out/mkosi/build/inputplumber
-          key: image-third-party-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs') }}
+            out/mkosi/build/libraries/built
+          key: image-third-party-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'libraries/*/recipe.toml', 'libraries/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs') }}
           restore-keys: image-third-party-${{ env.snapshot }}-
 
       # Its publisher promises neither how long it keeps a version nor its address.

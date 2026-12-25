@@ -18,5 +18,6 @@ build = [
     ["strip", "--strip-unneeded", "build/libmoonlight-common-c.so"],
 ]
 output = "build/libmoonlight-common-c.so"
-links = ["libcrypto.so.3", "libexpat.so.1", "libssl.so.3"]
+# OpenSSL 4 in the image, 3 where the tests run.
+links = ["libcrypto.so.3", "libcrypto.so.4", "libexpat.so.1", "libssl.so.3", "libssl.so.4"]
 license_files = ["LICENSE.txt", "enet/LICENSE", "nanors/LICENSE"]
