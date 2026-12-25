@@ -310,6 +310,11 @@ protected:
         m_host.m_client.controllers(ids, names, vibrating);
     }
 
+    void hearth_shell_v1_primary_touch(std::uint32_t present) override
+    {
+        m_host.m_client.primaryTouch(present != 0);
+    }
+
     // Nothing here depends on which displays there are.
     void hearth_shell_v1_display(::hearth_display_v1 *display, std::uint32_t) override
     {

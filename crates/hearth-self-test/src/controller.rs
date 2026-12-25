@@ -19,7 +19,9 @@ use crate::bridge::controller::{
     Screen, SelfTestController, SelfTestSetup, new_self_test_controller,
 };
 use crate::outcomes;
-use crate::state::{CONTROLS, Control, Controller, Effect, Input, Radio, Scene, SelfTest, Verdict};
+use crate::state::{
+    CONTROLS, CORNERS, Control, Controller, Effect, Input, Radio, Scene, SelfTest, Verdict,
+};
 use crate::sticks::Stick;
 
 /// The longest of the sounds, and how loud its loudest sample is on one
@@ -45,6 +47,8 @@ pub struct SelfTestControllerRust {
     pub(crate) again: bool,
     pub(crate) step: i32,
     pub(crate) steps: i32,
+    pub(crate) mark_x: f64,
+    pub(crate) mark_y: f64,
     pub(crate) seconds_left: i32,
     pub(crate) not_passed: i32,
     pub(crate) button_labels: ButtonLabels,
@@ -96,6 +100,8 @@ impl SelfTestController {
                 again: false,
                 step: 0,
                 steps: 0,
+                mark_x: 0.0,
+                mark_y: 0.0,
                 seconds_left: 0,
                 not_passed: 0,
                 button_labels: ButtonLabels::Position,
@@ -138,6 +144,14 @@ impl SelfTestController {
             vibrates: vibrating.contains(&id),
         });
         self.handle(Input::Controllers(controllers.collect()));
+    }
+
+    pub(crate) fn primary_touch(self: Pin<&mut Self>, present: bool) {
+        self.handle(Input::TouchScreen(present));
+    }
+
+    pub(crate) fn touched(self: Pin<&mut Self>, x: f64, y: f64) {
+        self.handle(Input::Touched { x, y });
     }
 
     pub(crate) fn input_started(self: Pin<&mut Self>) {
@@ -224,6 +238,14 @@ impl SelfTestController {
                 Screen::Sound
             }
             Scene::Vibration => Screen::Vibration,
+            Scene::Touch(place) => {
+                self.as_mut().set_step(count(place + 1));
+                self.as_mut().set_steps(count(CORNERS.len()));
+                let (x, y) = CORNERS[place].mark();
+                self.as_mut().set_mark_x(x);
+                self.as_mut().set_mark_y(y);
+                Screen::Touch
+            }
             Scene::NoController(_) => Screen::NoController,
             Scene::Control(place) => {
                 self.as_mut().set_step(count(place + 1));

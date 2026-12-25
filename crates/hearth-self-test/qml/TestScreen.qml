@@ -50,6 +50,9 @@ Item {
         case SelfTest.Vibration:
         case SelfTest.Awake:
             return answers[controller.answer] ?? "";
+        case SelfTest.Touch:
+            //: The touch screen.
+            return qsTr("It doesn't respond");
         case SelfTest.Sleep:
             return qsTr("Sleep");
         case SelfTest.End:
@@ -62,6 +65,13 @@ Item {
     TestPattern {
         anchors.fill: parent
         visible: root.asksPicture
+        metrics: root.metrics
+    }
+
+    TouchMark {
+        anchors.fill: parent
+        visible: root.screen === SelfTest.Touch
+        controller: root.controller
         metrics: root.metrics
     }
 
@@ -137,6 +147,8 @@ Item {
                 switch (root.screen) {
                 case SelfTest.NoController:
                     return qsTr("Connect a controller");
+                case SelfTest.Touch:
+                    return qsTr("Touch the circle");
                 case SelfTest.Sleep:
                     return qsTr("Put the machine to sleep");
                 case SelfTest.Asleep:
@@ -160,17 +172,22 @@ Item {
                 switch (root.screen) {
                 case SelfTest.NoController:
                     return root.controller.anyConnected ? qsTr("Or press a button on the one to test.") : qsTr("Its buttons are tested next.");
+                case SelfTest.Touch:
+                    if (root.controller.again)
+                        return qsTr("The touch was seen elsewhere. Touch the circle again.");
+                    //: %1 is the number of this corner of the screen, %2 how many there are.
+                    return qsTr("Corner %1 of %2 of the screen.").arg(root.controller.step).arg(root.controller.steps);
                 case SelfTest.Sleep:
                     return qsTr("Once its screen is dark, wait a few seconds, then wake it with its power button. If it doesn't wake up, hold that button until it turns off: the report tells it already.");
                 case SelfTest.Asleep:
                     return qsTr("Wake the machine with its power button once its screen is dark.");
                 case SelfTest.End:
                     if (root.controller.notPassed === 0)
-                        return qsTr("The picture, the sound and the controller work. Hearth starts now. Once the machine is off, the report can be read on the drive.");
+                        return qsTr("Everything that was tested works. Hearth starts now. Once the machine is off, the report can be read on the drive.");
                     //: %1 is how many of them.
                     return qsTr("Tests that didn't pass: %1. Hearth starts now. Once the machine is off, the report can be read on the drive.").arg(root.controller.notPassed);
                 default:
-                    return qsTr("A few questions check the picture, the sound and the controller. Meanwhile, the machine looks for Wi-Fi networks and Bluetooth devices. The answers are written on the drive. Nothing on this machine is changed.");
+                    return qsTr("A few questions check the picture, the sound, the controller and the touch screen if there is one. Meanwhile, the machine looks for Wi-Fi networks and Bluetooth devices. The answers are written on the drive. Nothing on this machine is changed.");
                 }
             }
         }
@@ -193,7 +210,7 @@ Item {
     HintBar {
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
-        visible: root.asks || [SelfTest.Welcome, SelfTest.Sleep, SelfTest.End].includes(root.screen)
+        visible: root.asks || [SelfTest.Welcome, SelfTest.Touch, SelfTest.Sleep, SelfTest.End].includes(root.screen)
         metrics: root.metrics
         buttonLabels: root.controller.buttonLabels
         confirmsRight: root.controller.confirmsRight

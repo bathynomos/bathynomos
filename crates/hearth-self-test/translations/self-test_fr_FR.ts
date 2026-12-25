@@ -112,10 +112,6 @@
         <translation>Droite</translation>
     </message>
     <message>
-        <source>The picture, the sound and the controller work. Hearth starts now. Once the machine is off, the report can be read on the drive.</source>
-        <translation>L’image, le son et la manette fonctionnent. Hearth démarre maintenant. Une fois la machine éteinte, le rapport peut être lu sur la clé.</translation>
-    </message>
-    <message>
         <source>Neither</source>
         <extracomment>Neither side: no sound is heard.</extracomment>
         <translation>Aucun</translation>
@@ -136,10 +132,6 @@
     <message>
         <source>It should vibrate again every few seconds.</source>
         <translation>Elle devrait vibrer à nouveau à quelques secondes d’intervalle.</translation>
-    </message>
-    <message>
-        <source>A few questions check the picture, the sound and the controller. Meanwhile, the machine looks for Wi-Fi networks and Bluetooth devices. The answers are written on the drive. Nothing on this machine is changed.</source>
-        <translation>Quelques questions vérifient l’image, le son et la manette. Pendant ce temps, la machine cherche des réseaux Wi-Fi et des appareils Bluetooth. Les réponses sont écrites sur la clé. Rien n’est modifié sur cette machine.</translation>
     </message>
     <message>
         <source>Did the machine wake up as it was?</source>
@@ -168,6 +160,32 @@
     <message>
         <source>Wake the machine with its power button once its screen is dark.</source>
         <translation>Réveillez la machine avec son bouton d’alimentation une fois son écran éteint.</translation>
+    </message>
+    <message>
+        <source>It doesn&apos;t respond</source>
+        <extracomment>The touch screen.</extracomment>
+        <translation>Il ne réagit pas</translation>
+    </message>
+    <message>
+        <source>Touch the circle</source>
+        <translation>Touchez le cercle</translation>
+    </message>
+    <message>
+        <source>The touch was seen elsewhere. Touch the circle again.</source>
+        <translation>L’appui a été détecté ailleurs. Touchez à nouveau le cercle.</translation>
+    </message>
+    <message>
+        <source>Corner %1 of %2 of the screen.</source>
+        <extracomment>%1 is the number of this corner of the screen, %2 how many there are.</extracomment>
+        <translation>Coin %1 sur %2 de l’écran.</translation>
+    </message>
+    <message>
+        <source>Everything that was tested works. Hearth starts now. Once the machine is off, the report can be read on the drive.</source>
+        <translation>Tout ce qui a été testé fonctionne. Hearth démarre maintenant. Une fois la machine éteinte, le rapport peut être lu sur la clé.</translation>
+    </message>
+    <message>
+        <source>A few questions check the picture, the sound, the controller and the touch screen if there is one. Meanwhile, the machine looks for Wi-Fi networks and Bluetooth devices. The answers are written on the drive. Nothing on this machine is changed.</source>
+        <translation>Quelques questions vérifient l’image, le son, la manette et l’écran tactile s’il y en a un. Pendant ce temps, la machine cherche des réseaux Wi-Fi et des appareils Bluetooth. Les réponses sont écrites sur la clé. Rien n’est modifié sur cette machine.</translation>
     </message>
 </context>
 </TS>

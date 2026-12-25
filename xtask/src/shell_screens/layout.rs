@@ -799,6 +799,18 @@ impl Home {
         frame.draws_in(left, self.height / 3.0, right, self.height * 2.0 / 3.0)
     }
 
+    /// Whether the circle to touch shows there, a place in fractions of the width
+    /// and the height.
+    pub fn shows_mark(&self, frame: &Frame, (x, y): (f64, f64)) -> bool {
+        frame.is(self.width * x, self.height * y, FOCUS_FILL) == Some(true)
+    }
+
+    /// Whether the text in the middle takes more than a third of the width.
+    pub fn shows_wide_text(&self, frame: &Frame) -> bool {
+        let (top, bottom) = (self.height * 0.4, self.height * 0.65);
+        frame.draws_in(self.width / 4.0, top, self.width / 3.0, bottom)
+    }
+
     /// Whether a hint shows at the bottom right.
     pub fn shows_hint(&self, frame: &Frame) -> bool {
         let right = self.width - self.px(MARGIN_X);

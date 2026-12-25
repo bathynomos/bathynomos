@@ -57,6 +57,7 @@ pub mod ffi {
         Picture,
         Sound,
         Vibration,
+        Touch,
         NoController,
         PressControl,
         TurnStick,
@@ -85,10 +86,14 @@ pub mod ffi {
         #[qproperty(bool, any_connected)]
         // Whether the control is asked for again, since the answer was another one.
         #[qproperty(bool, again)]
-        // How many controls or sounds were asked for, this one included, and
+        // How many controls, sounds or corners were asked for, this one included, and
         // how many there are.
         #[qproperty(i32, step)]
         #[qproperty(i32, steps)]
+        // The middle of the circle to touch, in fractions of the window's width
+        // and height.
+        #[qproperty(f64, mark_x)]
+        #[qproperty(f64, mark_y)]
         // The seconds until the tests go on by themselves.
         #[qproperty(i32, seconds_left)]
         // The tests that did not pass, at the end.
@@ -96,6 +101,10 @@ pub mod ffi {
         #[qproperty(ButtonLabels, button_labels)]
         #[qproperty(bool, confirms_right)]
         type SelfTestController = super::SelfTestControllerRust;
+
+        /// A finger landed there, in fractions of the window's width and height.
+        #[qinvokable]
+        fn touched(self: Pin<&mut SelfTestController>, x: f64, y: f64);
 
         /// `Effect::Press`.
         #[qsignal]
@@ -135,6 +144,8 @@ pub mod ffi {
             names: &QStringList,
             vibrating: &QList_u32,
         );
+        #[cxx_override]
+        fn primary_touch(self: Pin<&mut SelfTestController>, present: bool);
         #[cxx_override]
         fn input_started(self: Pin<&mut SelfTestController>);
         #[cxx_override]

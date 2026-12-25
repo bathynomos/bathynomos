@@ -19,12 +19,11 @@ use hearth_test_networkmanager::{FakeNetworkManager, PSK};
 use super::layout::{Frame, Home};
 use super::logind::FakeLogind;
 use super::{
-    CONTROLLER, ENGLISH, FRENCH, GAME_MODE, MOVING, OUTPUT, Session, await_capture, press,
+    CONTROLLER, ENGLISH, FRENCH, GAME_MODE, MOVING, OUTPUT, Session, await_capture, command, press,
     qml_warnings, read_log, wait_until,
 };
 
-/// The program ignores a press this soon after a screen came, and counts time by
-/// quarters of a second.
+/// The program ignores a press this soon after a screen came.
 const READING: Duration = Duration::from_secs(1);
 
 /// What the player does for one control, by its name in the report.
@@ -67,6 +66,17 @@ const ANSWERS: [(&str, Answer); 19] = [
 /// Pressed instead of the first control: once, a slip, or each time it is asked
 /// for, as a button that acts as another.
 const OTHER: (&str, GamepadButton) = ("top", GamepadButton::North);
+/// The corners of the screen in the order they are asked for, by their names in the
+/// report, with the middle of the circle to touch as fractions of the width and the
+/// height.
+const CORNERS: [(&str, (f64, f64)); 4] = [
+    ("top-left", (0.15, 0.15)),
+    ("top-right", (0.85, 0.15)),
+    ("bottom-right", (0.85, 0.85)),
+    ("bottom-left", (0.15, 0.85)),
+];
+/// Touched instead of the first corner, as often as [`OTHER`] is pressed.
+const OTHER_CORNER: (&str, (f64, f64)) = CORNERS[1];
 /// The controls whose prompts are captured: a button and a stick.
 const CAPTURED: [&str; 2] = ["dpad-up", "left-stick"];
 
@@ -75,6 +85,7 @@ pub fn capture_all(session: &Session, plumber: &FakeInputPlumber) -> Result<Vec<
     plumber.set_debug_capabilities(capabilities());
     plumber.add_motors(CONTROLLER)?;
     let _compositor = session.start_compositor()?;
+    command(&session.control(), &format!("touchscreen {OUTPUT}"))?;
     session.localed.set_locale(ENGLISH)?;
     let manager = FakeNetworkManager::start(session.bus.address())?;
     manager.access_point("Birch Street", 90, PSK)?;
@@ -98,8 +109,8 @@ pub fn capture_all(session: &Session, plumber: &FakeInputPlumber) -> Result<Vec<
     Ok(failures)
 }
 
-/// Answers every test, the first control after this many wrong presses. The
-/// radios and sleep are to have the verdicts of `others`.
+/// Answers every test, the first corner and the first control after this many wrong
+/// touches and presses. The radios and sleep are to have the verdicts of `others`.
 fn go_through(
     session: &Session,
     plumber: &FakeInputPlumber,
@@ -145,8 +156,26 @@ fn go_through(
     plumber.wait_rumbles(CONTROLLER, rumbles + 1)?;
     thread::sleep(READING);
     press(plumber, "ui_left")?;
-    // Its release goes to the first control: the controller's input is raw by then.
-    plumber.emit_intercepted(CONTROLLER, "ui_accept", 1.0)?;
+    press(plumber, "ui_accept")?;
+
+    for (place, (name, corner)) in CORNERS.into_iter().enumerate() {
+        let shows = |layout: &Home, frame: &Frame| layout.shows_mark(frame, corner);
+        capture(&format!("touch-{name}"), &shows)?;
+        if place == 0 {
+            for _ in 0..wrong {
+                thread::sleep(READING);
+                touch(session, OTHER_CORNER.1)?;
+            }
+            if wrong > 1 {
+                continue;
+            }
+            capture("touch-again", &|layout, frame| {
+                shows(layout, frame) && layout.shows_wide_text(frame)
+            })?;
+        }
+        thread::sleep(READING);
+        touch(session, corner)?;
+    }
 
     plumber.wait_mode(CONTROLLER, GAME_MODE)?;
     for _ in 0..wrong {
@@ -199,6 +228,12 @@ fn go_through(
     )?;
     fs::remove_dir_all(&state)?;
     Ok(qml_warnings(&read_log(&log)?))
+}
+
+fn touch(session: &Session, (x, y): (f64, f64)) -> Result<()> {
+    let control = session.control();
+    command(&control, &format!("touch {OUTPUT} down 1 {x} {y}"))?;
+    command(&control, &format!("touch {OUTPUT} up 1"))
 }
 
 fn give(plumber: &FakeInputPlumber, answer: &Answer) -> Result<()> {
@@ -255,14 +290,19 @@ fn check(report: &toml::Table, wrong: usize, others: [&str; 3]) -> Result<()> {
     let mut expected = vec!["passed"; 4 + ANSWERS.len()];
     expected[4] = first;
     expected.extend(others);
+    expected.extend([first, "passed", "passed", "passed"]);
     ensure!(
         verdicts("test") == expected,
         "the verdicts are {:?}",
         verdicts("test")
     );
     ensure!(
-        each(report, "answered") == [(&toml::Value::from(vec![OTHER.0]), first)],
-        "the wrong buttons told are {:?}",
+        each(report, "answered")
+            == [OTHER.0, OTHER_CORNER.0]
+                .map(|name| toml::Value::from(vec![name]))
+                .each_ref()
+                .map(|name| (name, first)),
+        "the wrong buttons and corners told are {:?}",
         each(report, "answered")
     );
     ensure!(

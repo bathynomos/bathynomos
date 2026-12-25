@@ -21,14 +21,14 @@ const FIRST_MESSAGE: &[u8] = b"MESSAGE=Linux version ";
 const LAST_MESSAGE: &[u8] = b"MESSAGE=Stopping Hearth session";
 
 /// The tests with the player: the picture, each speaker, the vibration, the
-/// controls, the two radios and sleep.
-const TESTS: usize = 26;
+/// controls, the two radios, sleep and the corners of a touch screen.
+const TESTS: usize = 30;
 /// Seconds that they wait at least when nobody answers.
 const UNANSWERED: i64 = 100;
 
 /// Checks the reports of a drive that was started once, copied into `reports`, on a machine
-/// with this identity.
-pub fn check(reports: &Path, dmi: Option<&Dmi>) -> Result<()> {
+/// with this identity, and with a touch screen or not.
+pub fn check(reports: &Path, dmi: Option<&Dmi>, touch_screen: bool) -> Result<()> {
     let folders = fs::read_dir(reports)
         .and_then(Iterator::collect::<std::io::Result<Vec<_>>>)
         .with_context(|| format!("failed to list {}", reports.display()))?;
@@ -40,7 +40,7 @@ pub fn check(reports: &Path, dmi: Option<&Dmi>) -> Result<()> {
         fs::read(&path).with_context(|| format!("failed to read {}", path.display()))
     };
     let report = String::from_utf8(read("report.toml")?)?;
-    check_summary(&toml::from_str(&report)?, dmi)?;
+    check_summary(&toml::from_str(&report)?, dmi, touch_screen)?;
     let journal = read("journal.export")?;
     for message in [FIRST_MESSAGE, LAST_MESSAGE] {
         ensure!(
@@ -88,7 +88,7 @@ pub fn check_firmware(vars: &Path) -> Result<()> {
     Ok(())
 }
 
-fn check_summary(report: &toml::Table, dmi: Option<&Dmi>) -> Result<()> {
+fn check_summary(report: &toml::Table, dmi: Option<&Dmi>, touch_screen: bool) -> Result<()> {
     let section = |name: &str| {
         let section = report.get(name).and_then(toml::Value::as_table);
         section.with_context(|| format!("the report has no {name}"))
@@ -169,6 +169,7 @@ fn check_summary(report: &toml::Table, dmi: Option<&Dmi>) -> Result<()> {
         let text = |key: &str| outcome.get(key).and_then(toml::Value::as_str);
         let verdict = text("verdict");
         let expected = match text("test") {
+            Some("touch") if !touch_screen => verdict == Some("not-applicable"),
             Some("radio") => verdict == Some("not-applicable"),
             Some("vibration" | "sleep") => matches!(verdict, Some("blocked" | "not-applicable")),
             _ => verdict == Some("blocked"),
@@ -230,37 +231,45 @@ mod tests {
     #[test]
     fn a_whole_report_passes() -> Result<()> {
         let reports = tempfile::tempdir()?;
-        assert!(check(reports.path(), None).is_err());
+        assert!(check(reports.path(), None, true).is_err());
         let journal = "MESSAGE=Linux version 7\n\nMESSAGE=writing the report\n\n\
                        MESSAGE=Starting Hearth compositor...\n\nMESSAGE=Stopping Hearth session on tty1...\n";
         write(reports.path(), &summary(), journal)?;
-        check(reports.path(), Some(&jupiter()))?;
+        check(reports.path(), Some(&jupiter()), true)?;
         write(reports.path(), &summary(), "MESSAGE=Linux version 7\n")?;
-        assert!(check(reports.path(), None).is_err());
+        assert!(check(reports.path(), None, true).is_err());
         write(reports.path(), &summary(), journal)?;
         fs::create_dir(reports.path().join("002-jupiter"))?;
-        assert!(check(reports.path(), None).is_err());
+        assert!(check(reports.path(), None, true).is_err());
         Ok(())
     }
 
     #[test]
     fn a_shell_that_did_not_wait_for_the_tests_fails() -> Result<()> {
         let report = toml::from_str(&summary().replace("= 176", "= 21"))?;
-        assert!(check_summary(&report, None).is_err());
+        assert!(check_summary(&report, None, true).is_err());
         Ok(())
     }
 
     #[test]
     fn only_what_the_guest_lacks_can_be_not_applicable() -> Result<()> {
-        for (test, verdict, passes) in [
-            ("vibration", "not-applicable", true),
-            ("radio", "not-applicable", true),
-            ("radio", "blocked", false),
-            ("sound", "not-applicable", false),
+        for (test, verdict, touch_screen, passes) in [
+            ("vibration", "not-applicable", true, true),
+            ("radio", "not-applicable", true, true),
+            ("radio", "blocked", true, false),
+            ("touch", "not-applicable", false, true),
+            ("touch", "blocked", false, false),
+            ("touch", "blocked", true, true),
+            ("touch", "not-applicable", true, false),
+            ("sound", "not-applicable", true, false),
         ] {
             let told = format!("test = \"{test}\"\n        verdict = \"{verdict}\"");
             let report = toml::from_str(&summary().replacen("verdict = \"blocked\"", &told, 1))?;
-            assert_eq!(check_summary(&report, None).is_ok(), passes, "{told}");
+            assert_eq!(
+                check_summary(&report, None, touch_screen).is_ok(),
+                passes,
+                "{told}"
+            );
         }
         Ok(())
     }
@@ -283,7 +292,10 @@ mod tests {
             let whole = summary();
             assert!(whole.contains(gap), "{gap}");
             let report = toml::from_str(&whole.replacen(gap, "", 1))?;
-            assert!(check_summary(&report, Some(&jupiter())).is_err(), "{gap}");
+            assert!(
+                check_summary(&report, Some(&jupiter()), true).is_err(),
+                "{gap}"
+            );
         }
         Ok(())
     }

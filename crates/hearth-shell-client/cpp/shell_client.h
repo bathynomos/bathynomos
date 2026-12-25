@@ -40,6 +40,9 @@ public:
     // hearth_controller_input_v1.
     virtual void rawPress(Controller::ControllerButton) { }
     virtual void rawAxis(Axis, double) { }
+    // Whether a touch screen covers the primary output, on bind and after each
+    // change.
+    virtual void primaryTouch(bool) { }
 
 Q_SIGNALS:
     // The client has something to show, from now on.

@@ -157,6 +157,69 @@ const VIBRATION: usize = 3;
 const BEFORE_CONTROLS: usize = 4;
 const BEFORE_RADIOS: usize = BEFORE_CONTROLS + CONTROLS.len();
 const SLEEP_OUTCOME: usize = BEFORE_RADIOS + RADIOS.len();
+const BEFORE_CORNERS: usize = SLEEP_OUTCOME + 1;
+
+/// The corners of the screen to touch, clockwise.
+pub const CORNERS: [Corner; 4] = [
+    Corner {
+        right: false,
+        bottom: false,
+    },
+    Corner {
+        right: true,
+        bottom: false,
+    },
+    Corner {
+        right: true,
+        bottom: true,
+    },
+    Corner {
+        right: false,
+        bottom: true,
+    },
+];
+/// How much of the width and of the height, from a corner, belongs to its mark,
+/// which is in the middle of that.
+const CORNER: f64 = 0.3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Corner {
+    right: bool,
+    bottom: bool,
+}
+
+impl Corner {
+    /// The nearest one to a place, in fractions of the width and the height, and
+    /// whether the place belongs to its mark.
+    fn at(x: f64, y: f64) -> (Self, bool) {
+        let (right, bottom) = (x > 0.5, y > 0.5);
+        let from = |place: f64, far: bool| if far { 1.0 - place } else { place };
+        let on_mark = from(x, right).max(from(y, bottom)) <= CORNER;
+        (Self { right, bottom }, on_mark)
+    }
+
+    /// The middle of its mark, in fractions of the width and the height.
+    pub fn mark(self) -> (f64, f64) {
+        let place = |far: bool| {
+            if far {
+                1.0 - CORNER / 2.0
+            } else {
+                CORNER / 2.0
+            }
+        };
+        (place(self.right), place(self.bottom))
+    }
+
+    /// Its name in the report.
+    fn name(self) -> &'static str {
+        match (self.bottom, self.right) {
+            (false, false) => "top-left",
+            (false, true) => "top-right",
+            (true, true) => "bottom-right",
+            (true, false) => "bottom-left",
+        }
+    }
+}
 
 /// What became of one test, as the report tells it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -168,7 +231,8 @@ pub struct Outcome {
     /// The controller tested, as the kernel names it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub controller: Option<String>,
-    /// What answered instead: other controls, or where a sound was heard.
+    /// What answered instead: other controls, where a sound was heard, or the
+    /// corners where a touch was seen, "beside" near the right one.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub answered: Vec<&'static str>,
     /// The sides that a stick was pushed to, in their order, when it did not go
@@ -200,7 +264,7 @@ pub struct Report {
     /// Whether the tests came to their end.
     pub finished: bool,
     /// The picture, the left and the right speaker, the vibration, [`CONTROLS`],
-    /// the radios, then sleep.
+    /// the radios, sleep, then [`CORNERS`].
     pub outcomes: Vec<Outcome>,
 }
 
@@ -216,6 +280,7 @@ impl Default for Report {
                 .chain(controls)
                 .chain(radios)
                 .chain([Outcome::blocked("sleep", None)])
+                .chain(CORNERS.map(|corner| Outcome::blocked("touch", Some(corner.name()))))
                 .collect(),
         }
     }
@@ -240,6 +305,13 @@ pub enum Input {
     },
     /// The controllers connected.
     Controllers(Vec<Controller>),
+    /// Whether the screen of the tests is a touch screen.
+    TouchScreen(bool),
+    /// A finger landed there, in fractions of the width and the height.
+    Touched {
+        x: f64,
+        y: f64,
+    },
     /// The raw input starts, with every stick and trigger at rest.
     Started,
     RawPress(Place),
@@ -297,6 +369,8 @@ pub enum Scene {
     /// The controller used last vibrates, again and again, and whether that is
     /// felt. It stays the one tested whichever answers.
     Vibration,
+    /// This one of [`CORNERS`].
+    Touch(usize),
     /// The controller tested is not connected, to go on with this one of
     /// [`CONTROLS`].
     NoController(usize),
@@ -343,7 +417,8 @@ pub struct SelfTest {
     /// The place on the screen of the focused answer. The last one comes first:
     /// a press before the question is read passes nothing.
     pub answer: usize,
-    /// Whether the control is asked for again, since another one answered.
+    /// Whether the control, or the corner, is asked for again, since another one
+    /// answered.
     pub again: bool,
     now: Duration,
     /// When the scene came, or the control was asked for again.
@@ -371,6 +446,7 @@ pub struct SelfTest {
     /// The search with each of [`RADIOS`].
     searches: [Search; 2],
     can_sleep: bool,
+    touch_screen: bool,
     /// Whether the machine slept before it woke.
     slept: bool,
 }
@@ -402,6 +478,20 @@ impl SelfTest {
             }
             Input::Tick => self.tick(),
             Input::Controllers(controllers) => self.follow_controllers(controllers),
+            Input::TouchScreen(present) => {
+                self.touch_screen = present;
+                match self.scene {
+                    Scene::Touch(place) if !present => {
+                        let mut effects = vec![self.record_touch(place, Verdict::Blocked)];
+                        effects.extend(self.ask(0));
+                        effects
+                    }
+                    // Its driver was late: it is there, and nobody touched it.
+                    _ if present => self.set_corners(Verdict::NotApplicable, Verdict::Blocked),
+                    _ => Vec::new(),
+                }
+            }
+            Input::Touched { x, y } => self.touch(x, y),
             Input::Started => {
                 self.sticks = Sticks::default();
                 self.triggers = [Trigger::default(); 2];
@@ -462,6 +552,9 @@ impl SelfTest {
             Scene::Picture => self.judge_picture(Verdict::Blocked),
             Scene::Sound { right } => self.judge_sound(right, Verdict::Blocked, ""),
             Scene::Vibration => self.judge_vibration(Verdict::Blocked),
+            // Nobody is there to touch the others.
+            Scene::Touch(0) if self.answered.is_empty() => self.ask(0),
+            Scene::Touch(place) => self.judge_touch(place, Verdict::Blocked),
             Scene::NoController(_) => self.finish(),
             // It answered in time.
             Scene::Control(_) if self.right_answer.is_some() => Vec::new(),
@@ -595,6 +688,9 @@ impl SelfTest {
             }
             (Scene::Vibration, Button::Accept) => {
                 effects.extend(self.judge_vibration(YES_OR_NO[self.answer]));
+            }
+            (Scene::Touch(place), Button::Accept) => {
+                effects.extend(self.judge_touch(place, Verdict::Failed));
             }
             // Failed until the player tells that all is well: a machine that never
             // wakes leaves that, or one that wakes without a picture. The radios
@@ -772,7 +868,69 @@ impl SelfTest {
         outcome.verdict = verdict;
         outcome.controller = self.tested.as_ref().map(|tested| tested.name.clone());
         let mut effects = vec![Effect::Judged(VIBRATION)];
+        if self.touch_screen {
+            effects.extend(self.show(Scene::Touch(0)));
+            return effects;
+        }
+        effects.extend(self.set_corners(Verdict::Blocked, Verdict::NotApplicable));
         effects.extend(self.ask(0));
+        effects
+    }
+
+    /// Gives the corners that have the verdict `from` the verdict `to`.
+    fn set_corners(&mut self, from: Verdict, to: Verdict) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        let outcomes = self.report.outcomes.iter_mut().enumerate();
+        for (place, outcome) in outcomes.skip(BEFORE_CORNERS).take(CORNERS.len()) {
+            if outcome.verdict == from {
+                outcome.verdict = to;
+                effects.push(Effect::Judged(place));
+            }
+        }
+        effects
+    }
+
+    /// Elsewhere than on the mark, the same corner is asked for again, once.
+    fn touch(&mut self, x: f64, y: f64) -> Vec<Effect> {
+        let Scene::Touch(place) = self.scene else {
+            return Vec::new();
+        };
+        if self.settling() {
+            return Vec::new();
+        }
+        match Corner::at(x, y) {
+            (corner, true) if corner == CORNERS[place] => {
+                return self.judge_touch(place, Verdict::Passed);
+            }
+            (corner, false) if corner == CORNERS[place] => self.note("beside"),
+            (corner, _) => self.note(corner.name()),
+        }
+        if self.again {
+            return self.judge_touch(place, Verdict::Failed);
+        }
+        self.again = true;
+        self.since = self.now;
+        Vec::new()
+    }
+
+    /// A corner that was touched, elsewhere than on its mark, fails.
+    fn record_touch(&mut self, place: usize, verdict: Verdict) -> Effect {
+        let outcome = &mut self.report.outcomes[BEFORE_CORNERS + place];
+        outcome.answered = std::mem::take(&mut self.answered);
+        outcome.verdict = match verdict {
+            Verdict::Blocked if !outcome.answered.is_empty() => Verdict::Failed,
+            verdict => verdict,
+        };
+        Effect::Judged(BEFORE_CORNERS + place)
+    }
+
+    fn judge_touch(&mut self, place: usize, verdict: Verdict) -> Vec<Effect> {
+        let mut effects = vec![self.record_touch(place, verdict)];
+        effects.extend(if place + 1 < CORNERS.len() {
+            self.show(Scene::Touch(place + 1))
+        } else {
+            self.ask(0)
+        });
         effects
     }
 
@@ -791,7 +949,7 @@ impl SelfTest {
         }
         self.unanswered += 1;
         if self.unanswered >= UNANSWERED && !self.heard {
-            return self.finish();
+            return self.end_controls();
         }
         self.judge_control(place, Verdict::Blocked)
     }
@@ -828,12 +986,18 @@ impl SelfTest {
         let mut effects = vec![Effect::Judged(outcome)];
         effects.extend(if place + 1 < CONTROLS.len() {
             self.show(Scene::Control(place + 1))
-        } else if self.can_sleep {
+        } else {
+            self.end_controls()
+        });
+        effects
+    }
+
+    fn end_controls(&mut self) -> Vec<Effect> {
+        if self.can_sleep {
             self.show(Scene::Sleep)
         } else {
             self.finish()
-        });
-        effects
+        }
     }
 
     fn judge_sleep(&mut self, verdict: Verdict) -> Vec<Effect> {
@@ -937,7 +1101,7 @@ impl Scene {
             Self::Sound { .. } => LISTEN,
             Self::Vibration => FEEL,
             Self::NoController(_) => CONTROLLER,
-            Self::Control(_) => PRESS,
+            Self::Touch(_) | Self::Control(_) => PRESS,
             Self::Sleep => SLEEP,
             Self::FallingAsleep => RECORD,
             Self::Asleep => Duration::ZERO,
@@ -1110,9 +1274,29 @@ mod tests {
                 waited += 1;
                 assert!(waited < 240, "still at {:?}", run.test.scene);
             }
-            assert_eq!(run.verdicts(), [Verdict::Blocked; SLEEP_OUTCOME + 1]);
+            // Without a touch screen.
+            let mut expected = [Verdict::Blocked; BEFORE_CORNERS + CORNERS.len()];
+            expected[BEFORE_CORNERS..].fill(Verdict::NotApplicable);
+            assert_eq!(run.verdicts(), expected);
             assert!(run.test.report.finished);
         }
+    }
+
+    #[test]
+    fn a_controller_whose_raw_input_is_silent_still_leads_to_sleep() {
+        let mut run = Run::default();
+        run.handle(Input::CanSleep(true));
+        run.connect(&[PAD]);
+        let mut waited = 0;
+        while run.test.scene != Scene::Sleep {
+            run.wait(Duration::from_secs(1));
+            waited += 1;
+            assert!(waited < 240, "still at {:?}", run.test.scene);
+        }
+        assert!(!run.test.report.finished);
+        run.wait(SLEEP);
+        assert_eq!(run.test.scene, Scene::End);
+        assert_eq!(run.verdicts()[SLEEP_OUTCOME], Verdict::Blocked);
     }
 
     #[test]
@@ -1234,6 +1418,107 @@ mod tests {
         run.handle(Input::SleepRefused);
         assert_eq!(run.sleep().verdict, Verdict::Failed);
         assert_eq!(run.test.scene, Scene::End);
+    }
+
+    impl Run {
+        /// On a touch screen, at its first corner.
+        fn touching() -> Self {
+            let mut run = Run::default();
+            run.handle(Input::TouchScreen(true));
+            run.connect(&[PAD]);
+            for _ in 0..5 {
+                run.press(Button::Accept);
+            }
+            assert_eq!(run.test.scene, Scene::Touch(0));
+            run
+        }
+
+        fn touch(&mut self, x: f64, y: f64) {
+            self.wait(SETTLE);
+            self.handle(Input::Touched { x, y });
+        }
+
+        fn corners(&self) -> Vec<(Verdict, &[&str])> {
+            let corners = self.test.report.outcomes[BEFORE_CORNERS..].iter();
+            corners
+                .map(|outcome| (outcome.verdict, &outcome.answered[..]))
+                .collect()
+        }
+    }
+
+    #[test]
+    fn a_touch_screen_passes_corner_by_corner() {
+        let mut run = Run::touching();
+        for (x, y) in [(0.1, 0.1), (0.9, 0.2), (0.76, 0.99), (0.0, 1.0)] {
+            run.touch(x, y);
+        }
+        assert_eq!(run.corners(), [(Verdict::Passed, &[][..]); 4]);
+        assert_eq!(run.test.scene, Scene::Control(0));
+    }
+
+    #[test]
+    fn a_touch_screen_that_is_mirrored_or_off_fails_and_tells_where() {
+        let mut run = Run::touching();
+        run.touch(0.9, 0.1);
+        assert!(run.test.again);
+        run.touch(0.9, 0.1);
+        run.touch(0.6, 0.1);
+        // Nothing more comes.
+        run.wait(PRESS);
+        // A slip, then the mark.
+        run.touch(0.1, 0.1);
+        run.touch(0.9, 0.9);
+        // The player tells that it does not answer.
+        run.press(Button::Accept);
+        assert_eq!(
+            run.corners(),
+            [
+                (Verdict::Failed, &["top-right"][..]),
+                (Verdict::Failed, &["beside"]),
+                (Verdict::Passed, &["top-left"]),
+                (Verdict::Failed, &[]),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_touch_screen_that_nobody_touches_is_asked_for_once() {
+        let mut run = Run::touching();
+        run.wait(PRESS);
+        assert_eq!(run.corners(), [(Verdict::Blocked, &[][..]); 4]);
+        assert_eq!(run.test.scene, Scene::Control(0));
+    }
+
+    #[test]
+    fn a_touch_screen_that_goes_does_not_hold_the_tests() {
+        let mut run = Run::touching();
+        run.touch(0.9, 0.1);
+        run.handle(Input::TouchScreen(false));
+        assert_eq!(run.test.scene, Scene::Control(0));
+        let mut expected = [(Verdict::Blocked, &[][..]); 4];
+        expected[0] = (Verdict::Failed, &["top-right"]);
+        assert_eq!(run.corners(), expected);
+    }
+
+    #[test]
+    fn a_touch_screen_that_comes_late_is_told_as_there() {
+        let mut run = Run::default();
+        run.connect(&[PAD]);
+        for _ in 0..5 {
+            run.press(Button::Accept);
+        }
+        assert_eq!(run.corners(), [(Verdict::NotApplicable, &[][..]); 4]);
+        let judged = run.handle(Input::TouchScreen(true));
+        assert_eq!(judged.len(), CORNERS.len());
+        assert_eq!(run.corners(), [(Verdict::Blocked, &[][..]); 4]);
+    }
+
+    #[test]
+    fn each_mark_is_on_its_corner() {
+        for corner in CORNERS {
+            let (x, y) = corner.mark();
+            assert_eq!(Corner::at(x, y), (corner, true));
+        }
     }
 
     #[test]

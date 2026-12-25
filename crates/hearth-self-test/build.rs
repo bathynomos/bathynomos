@@ -15,6 +15,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/TestScreen.qml")
         .qml_file("qml/TestPattern.qml")
         .qml_file("qml/ControlPrompt.qml")
+        .qml_file("qml/TouchMark.qml")
         .qml_file("qml/Countdown.qml");
     CxxQtBuilder::new_qml_module(module)
         // Only the directory of the headers: cxx-qt-build watches it for changes, and
