@@ -375,7 +375,7 @@ impl NoticeKind {
             Exit::SaveFailed => Some(Self::SaveFailed),
             Exit::ContentUnreadable => Some(Self::ContentUnreadable),
             Exit::GpuFailed => Some(Self::DisplayFailed),
-            Exit::Crashed(_) => Some(Self::Crashed),
+            Exit::Computer(_) | Exit::Crashed(_) => Some(Self::Crashed),
         }
     }
 

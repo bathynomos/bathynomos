@@ -44,6 +44,7 @@ use tracing::{info, warn};
 
 use crate::catalog::{self, Catalog};
 use crate::chd::DiscReader;
+use crate::computers::ComputerId;
 use crate::cover::{ArtFormat, PARTIAL_COVER};
 use crate::database;
 use crate::discs;
@@ -109,6 +110,8 @@ pub struct Game {
     pub installed: bool,
     /// What a native program is, according to its recipe.
     pub program: Option<Kind>,
+    /// The computer that runs it, for a game of one.
+    pub computer: Option<ComputerId>,
     /// The cover image (PNG or JPEG), when the game came with one.
     pub cover: Option<PathBuf>,
     /// Size of the game's files, in bytes.
@@ -883,6 +886,7 @@ impl Library {
                 .get::<_, Option<String>>("program")?
                 .as_deref()
                 .map(kind_of),
+            computer: None,
             cover: cover.and_then(|art| match place {
                 Place::Console => Some(dir?.join(art.file_name())),
                 Place::Drive(_) => Some(self.cover_path(&id, art)),

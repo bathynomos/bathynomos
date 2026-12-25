@@ -16,6 +16,7 @@
 mod caches;
 mod catalog;
 mod chd;
+mod computers;
 mod cover;
 mod cue;
 mod database;
@@ -48,6 +49,7 @@ mod unpack;
 mod windows;
 
 pub use chd::{DISC_READER, read_disc};
+pub use computers::{ComputerId, InvalidComputerId, PairedComputer};
 pub use fetch::{FetchFailed, Fetcher};
 pub use format::{PACKAGE_EXTENSION, extensions};
 pub use hearth_apps::{HearthApps, ListError, LookError, Standing};

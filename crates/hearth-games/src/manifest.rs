@@ -33,10 +33,12 @@ pub enum SystemId {
     Pc,
     /// Native games and apps, installed from recipes.
     Native,
+    /// The games of the player's computers, which run there.
+    Remote,
 }
 
 impl SystemId {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Gba,
         Self::Gb,
         Self::Gbc,
@@ -49,6 +51,7 @@ impl SystemId {
         Self::Psp,
         Self::Pc,
         Self::Native,
+        Self::Remote,
     ];
 
     /// The id used in manifests and in the `{system}` placeholder.
@@ -66,6 +69,7 @@ impl SystemId {
             Self::Psp => "psp",
             Self::Pc => "pc",
             Self::Native => "native",
+            Self::Remote => "remote",
         }
     }
 
@@ -805,6 +809,7 @@ exec = [
     fn system_ids_round_trip() -> TestResult {
         let expected = [
             "gba", "gb", "gbc", "nes", "snes", "md", "ps1", "nds", "3ds", "psp", "pc", "native",
+            "remote",
         ];
         assert_eq!(SystemId::ALL.map(SystemId::as_str), expected);
         for system in SystemId::ALL {

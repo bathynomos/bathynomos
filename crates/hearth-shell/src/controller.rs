@@ -42,6 +42,7 @@ use crate::about::About;
 use crate::audio::VolumeSender;
 use crate::backlight::BrightnessCommand;
 use crate::clock::{self, time_zones};
+use crate::computers;
 use crate::controllers_view::{ControllersView, controller_page_row};
 use crate::covers;
 use crate::devices_view::DevicesView;
@@ -101,6 +102,7 @@ pub struct Services {
     pub storage: Sender<storage::Command>,
     pub transfers: Sender<transfers::Command>,
     pub recipes: Sender<recipes::Command>,
+    pub computers: Sender<computers::Request>,
     pub updates: Sender<updates::Command>,
     /// The name of the disk to install the system on.
     pub installer: Sender<String>,
@@ -733,7 +735,9 @@ impl ShellController {
                 return self.player_order_requested(&controllers.into());
             }
             Effect::ResumeGame => Command::Resume,
+            Effect::CloseGame => Command::Close,
             Effect::StopGame => Command::Stop,
+            Effect::CloseOtherGame => Command::CloseOther,
             Effect::KillGame => Command::Kill,
             Effect::GameShown => Command::Shown,
             Effect::Request(request) => return self.ask_logind(PowerCommand::Request(request)),
@@ -842,6 +846,7 @@ impl ShellController {
             Effect::RemoveGame(game) => {
                 return self.ask_importer(importer::Command::Remove(game));
             }
+            Effect::Computers(request) => return self.ask_computers(request),
             Effect::ReadFreeSpace => {
                 return self.ask_importer(importer::Command::ReadFreeSpace);
             }
@@ -939,6 +944,12 @@ impl ShellController {
     fn ask_importer(&self, command: importer::Command) {
         if self.services.importer.try_send(command).is_err() {
             error!("nothing reads the USB drives any more");
+        }
+    }
+
+    fn ask_computers(&self, request: computers::Request) {
+        if let Err(error) = self.services.computers.try_send(request) {
+            error!(request = ?error.into_inner(), "nothing asks the computers any more");
         }
     }
 
@@ -4152,6 +4163,7 @@ fn system(system: SystemId) -> ffi::System {
         SystemId::Psp => ffi::System::PlayStationPortable,
         SystemId::Pc => ffi::System::Pc,
         SystemId::Native => ffi::System::Native,
+        SystemId::Remote => ffi::System::Remote,
     }
 }
 

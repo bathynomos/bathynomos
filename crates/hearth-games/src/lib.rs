@@ -38,4 +38,4 @@ pub use manifest::{
 pub use names::{TITLE_LIMIT, is_bidi_format, is_storable};
 pub use profile::{InvalidProfileId, ProfileId};
 pub use security_context::SecurityContextError;
-pub use unit::{DRIVES_DIR, Exit, Termination, UnitName};
+pub use unit::{ComputerExit, DRIVES_DIR, Exit, Termination, UnitName};
