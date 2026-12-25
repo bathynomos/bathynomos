@@ -119,7 +119,10 @@ pub(crate) fn of_game(
             encryption::check(entry, folder)?;
             return Ok((kind.format(SystemId::N3ds), Vec::new()));
         }
-        System::Set => return Ok((GameFormat::SET, discs::of_list(name, folder)?)),
+        System::Set => {
+            let (system, files) = discs::of_list(name, folder)?;
+            return Ok((GameFormat::set(system), files));
+        }
         System::InDisc(image) => image,
     };
     let (system, files) = discs::of_disc(image, name, entry, folder)?;

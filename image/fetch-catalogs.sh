@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fetches the game titles into the directory given, unless it holds them: the
-# No-Intro catalogs of libretro-database (CC-BY-SA-4.0) and their licence, at a
-# pinned commit, checked against their SHA-256 sums (ADR 0018).
+# No-Intro and Redump catalogs of libretro-database (CC-BY-SA-4.0) and their
+# licence, at a pinned commit, checked against their SHA-256 sums (ADR 0018).
 set -eu
 
 directory=$1
@@ -20,6 +20,8 @@ c46a41df05343c66c0a4d40cb13570ea9806a8539318667656fcbc835ae1c568  snes.dat
 bfb004f90ce3b949a44d5750e8c7aac693b20982551d98d7f45758c3d7a4e71a  sms.dat
 002ae37c202eed0427b71755ac0f1df6c600a270c9852881a87a024d2d463276  gg.dat
 6cb477b781dceb11fdef07fb5ee11ad9ff24da342271e323aeb26f7af20e85d2  nds.dat
+eb64aa0ce2bd941350bcaa24353281a93d67a262727fc3c484bf0f5876143b16  gc.dat
+e656f684c6a359219eaaf0bf87f24ccd9f108ad2c143212bbdfbd77ec870cffd  wii.dat
 23ee78c8bae49cf08ea2f0c84945c66b987ebe4520881fb51b3dad4fb43d07c2  LICENSE
 SUMS
 }
@@ -42,5 +44,7 @@ fetch md.dat "metadat/no-intro/Sega%20-%20Mega%20Drive%20-%20Genesis.dat"
 fetch sms.dat "metadat/no-intro/Sega%20-%20Master%20System%20-%20Mark%20III.dat"
 fetch gg.dat "metadat/no-intro/Sega%20-%20Game%20Gear.dat"
 fetch nds.dat "metadat/no-intro/Nintendo%20-%20Nintendo%20DS.dat"
+fetch gc.dat "metadat/redump/Nintendo%20-%20GameCube.dat"
+fetch wii.dat "metadat/redump/Nintendo%20-%20Wii.dat"
 fetch LICENSE LICENSE
 check --quiet

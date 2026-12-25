@@ -1,0 +1,19 @@
+From d6c28ccc3178902db4d7165bbcb88956a3b09700 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 17:32:07 +0000
+Subject: [PATCH 09/10] Leave the SD card slot of a Wii empty
+
+A Wii came with a card in its slot, a file of 128 MB or more that the first
+game to look for one created.
+---
+ Source/Core/DolphinLibretro/Boot.cpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/Source/Core/DolphinLibretro/Boot.cpp b/Source/Core/DolphinLibretro/Boot.cpp
+index 78f574d..bc20015 100644
+--- a/Source/Core/DolphinLibretro/Boot.cpp
++++ b/Source/Core/DolphinLibretro/Boot.cpp
+@@ -352,2 +352,3 @@ static bool LoadGame(const struct retro_game_info* game)
+   Config::SetBase(Config::MAIN_USE_DISCORD_PRESENCE, false);
++  Config::SetBase(Config::MAIN_WII_SD_CARD, false);
+   Common::SetEnableAlert(false);

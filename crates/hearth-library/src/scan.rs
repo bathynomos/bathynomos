@@ -359,7 +359,7 @@ impl Library {
                 let cover = cover_of(images.beside(&name), At::File);
                 (path, cover)
             }));
-            if systems.contains(&discs::SYSTEM) {
+            if discs::SYSTEMS.iter().any(|one| systems.contains(one)) {
                 found.retain(|(name, _)| {
                     !is_list(name)
                         || interrupt.get().is_none()
@@ -510,7 +510,7 @@ fn is_console_disc(path: &Path, disc_reader: DiscReader<'_>) -> bool {
     let mut folder = DriveFolder::new(dir.to_owned(), disc_reader);
     is_disc(kind)
         && files::of_game(kind, &name, &found, &mut folder)
-            .is_ok_and(|(format, _)| format.system == discs::SYSTEM)
+            .is_ok_and(|(format, _)| discs::SYSTEMS.contains(&format.system))
 }
 
 /// Whether such a file is one disc.
@@ -641,7 +641,7 @@ fn join(
             games.push(Candidate {
                 size: size_of(0, &files),
                 files,
-                format: GameFormat::SET,
+                format: GameFormat::set(first.format.system),
                 cover: cover(&set.name).or_else(|| first.cover.clone()),
                 ..first.clone()
             });
@@ -724,7 +724,7 @@ fn examine(
             },
             cover: beside,
         };
-        if is_disc(kind) && format.system == discs::SYSTEM {
+        if is_disc(kind) && discs::SYSTEMS.contains(&format.system) {
             *has_disc = true;
             discs.push(Disc {
                 name,
@@ -870,7 +870,7 @@ fn examine(
                 entry,
             },
         };
-        if is_disc(kind) && format.system == discs::SYSTEM {
+        if is_disc(kind) && discs::SYSTEMS.contains(&format.system) {
             *has_disc = true;
             discs.push(Disc {
                 name,

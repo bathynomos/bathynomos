@@ -84,12 +84,24 @@ pub struct Pad {
     pub left: Stick,
     /// Right analog stick.
     pub right: Stick,
+    /// How far the RetroPad's L2 and R2 are pressed, `0..=0x7fff`.
+    pub triggers: [i16; 2],
 }
 
 impl Pad {
     /// Whether the button at `position` is held.
     pub fn holds(&self, position: Position) -> bool {
         self.held & position.mask() != 0
+    }
+
+    /// How far the RetroPad button `button` is pressed, `0..=0x7fff`.
+    pub fn travel(&self, button: u16) -> i16 {
+        match button {
+            id::L2 => self.triggers[0],
+            id::R2 => self.triggers[1],
+            0..16 if self.buttons >> button & 1 == 1 => i16::MAX,
+            _ => 0,
+        }
     }
 }
 
@@ -169,6 +181,9 @@ pub struct Mapper {
     ranges: Ranges,
     l2: bool,
     r2: bool,
+    /// How far the triggers of the player's controller are pressed,
+    /// `0..=0x7fff`.
+    travels: [i16; 2],
 }
 
 impl Mapper {
@@ -234,6 +249,21 @@ impl Mapper {
             0
         };
         self.pad.buttons = self.layout.buttons(self.pad.held) | stick;
+        self.pad.triggers = [id::L2, id::R2].map(|button| self.travel(button));
+    }
+
+    /// How far the RetroPad button `button` is pressed: a trigger as far as the
+    /// player presses it, any other button to its end.
+    fn travel(&self, button: u16) -> i16 {
+        let triggers = [id::L2, id::R2];
+        let analog = triggers
+            .into_iter()
+            .zip(self.travels)
+            .filter(|&(position, _)| self.layout.maps(position, button))
+            .map(|(_, travel)| travel);
+        let others = self.pad.held & !triggers.iter().fold(0, |mask, id| mask | 1 << id);
+        let full = self.layout.buttons(others) >> button & 1 == 1;
+        analog.chain(full.then_some(i16::MAX)).max().unwrap_or(0)
     }
 
     /// Follows a stick with the D-pad directions, when the layout asks for it.
@@ -299,11 +329,13 @@ impl Mapper {
                     return;
                 };
                 let permille = range.permille(value);
-                let (button, down) = if axis == AbsoluteAxisCode::ABS_Z {
-                    (id::L2, &mut self.l2)
+                let [left, right] = &mut self.travels;
+                let (button, down, travel) = if axis == AbsoluteAxisCode::ABS_Z {
+                    (id::L2, &mut self.l2, left)
                 } else {
-                    (id::R2, &mut self.r2)
+                    (id::R2, &mut self.r2, right)
                 };
+                *travel = (permille * i64::from(i16::MAX) / 1000) as i16;
                 *down = if *down {
                     permille >= TRIGGER_RELEASE
                 } else {
@@ -408,6 +440,30 @@ mod tests {
         assert_eq!(mapped(0x054c, KeyCode::BTN_NORTH), 1 << id::X);
         assert_eq!(mapped(0x045e, KeyCode::BTN_WEST), 1 << id::X);
         assert_eq!(mapped(0x045e, KeyCode::BTN_NORTH), 1 << id::Y);
+    }
+
+    #[test]
+    fn a_trigger_tells_how_far_it_is_pressed() -> Result<(), String> {
+        const TRIGGERS: [(AbsoluteAxisCode, (i32, i32)); 2] = [
+            (AbsoluteAxisCode::ABS_Z, (0, 1000)),
+            (AbsoluteAxisCode::ABS_RZ, (0, 1000)),
+        ];
+        let mut plain = mapper(&TRIGGERS);
+        plain.apply(abs(AbsoluteAxisCode::ABS_Z, 100));
+        assert_eq!(plain.pad().travel(id::L2), 3276);
+        assert_eq!(plain.pad().buttons, 0, "not pressed far enough");
+        plain.apply(abs(AbsoluteAxisCode::ABS_Z, 1000));
+        assert_eq!(plain.pad().travel(id::L2), i16::MAX);
+        assert_eq!(plain.pad().travel(id::R2), 0);
+
+        let layout = Layout::new(&["r2=b".parse()?, "west=r2".parse()?], None);
+        let mut moved = mapper_with(layout, &TRIGGERS);
+        moved.apply(abs(AbsoluteAxisCode::ABS_RZ, 1000));
+        assert_eq!(moved.pad().travel(id::R2), 0);
+        assert_eq!(moved.pad().travel(id::B), i16::MAX);
+        moved.apply(key(KeyCode::BTN_NORTH, 1));
+        assert_eq!(moved.pad().travel(id::R2), i16::MAX);
+        Ok(())
     }
 
     #[test]

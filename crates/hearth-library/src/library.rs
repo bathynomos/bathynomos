@@ -507,22 +507,21 @@ impl Library {
         write_source(&self.db(), id, (name, size))
     }
 
-    /// The digests of the data files of every game on discs that was ever on the console,
+    /// The digests of the data files of every game of `system` that was ever on the console,
     /// but for the games whose record of them is lost or damaged. A game of one disc needs
     /// none when it has one data file, whose digest is its id.
-    pub(crate) fn disc_games(&self) -> Result<Vec<(GameId, HashSet<[u8; 32]>)>> {
+    pub(crate) fn disc_games(&self, system: SystemId) -> Result<Vec<(GameId, HashSet<[u8; 32]>)>> {
         let db = self.db();
         let mut statement = db.prepare(
             "SELECT id, digests FROM games LEFT JOIN disc_files ON game = id
              WHERE system = ?1 AND (digests IS NOT NULL OR extension <> ?2)",
         )?;
-        let rows =
-            statement.query_map([discs::SYSTEM.as_str(), GameFormat::SET.extension], |row| {
-                decoded(row.get::<_, String>(0).and_then(|id| {
-                    let digests: Option<Vec<u8>> = row.get(1)?;
-                    Ok((id, digests))
-                }))
-            })?;
+        let rows = statement.query_map([system.as_str(), discs::LIST_EXTENSION], |row| {
+            decoded(row.get::<_, String>(0).and_then(|id| {
+                let digests: Option<Vec<u8>> = row.get(1)?;
+                Ok((id, digests))
+            }))
+        })?;
         let mut games = Vec::new();
         for row in rows {
             let Some((id, digests)) = row? else {

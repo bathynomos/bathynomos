@@ -1,0 +1,303 @@
+From e2e221829c6e5ae519ac230ac1d4b085b0dddfa2 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 17:22:59 +0000
+Subject: [PATCH 04/10] Call the frontend from its own thread
+
+The console's processor has a thread of its own, on which the core played
+sound, asked for the controllers, set their motors and told the frontend to
+stop. The libretro interface is only for the thread that runs a frame: it now
+does all of this, before and after each one.
+---
+ Source/Core/Core/Core.cpp                     |  6 +-
+ Source/Core/Core/IOS/ES/ES.cpp                |  3 +-
+ Source/Core/Core/IOS/ES/Views.cpp             |  3 +-
+ Source/Core/DolphinLibretro/Audio.cpp         | 17 +++-
+ Source/Core/DolphinLibretro/Audio.h           |  4 +
+ .../Core/DolphinLibretro/Common/Globals.cpp   |  1 +
+ Source/Core/DolphinLibretro/Common/Globals.h  |  3 +
+ Source/Core/DolphinLibretro/Input.cpp         | 96 +++++++++++++------
+ Source/Core/DolphinLibretro/Input.h           |  2 +
+ Source/Core/DolphinLibretro/Main.cpp          |  5 +
+ 10 files changed, 102 insertions(+), 38 deletions(-)
+
+diff --git a/Source/Core/Core/Core.cpp b/Source/Core/Core/Core.cpp
+index 4f70022..4736897 100644
+--- a/Source/Core/Core/Core.cpp
++++ b/Source/Core/Core/Core.cpp
+@@ -1004,8 +1004,6 @@ void Callback_NewField(Core::System& system)
+ #ifdef __LIBRETRO__
+-  if (system.IsDualCoreMode())
+-    system.GetFifo().StopGpuLoop();
+-  // frontend waiting on audio here holds the thread while
+-  // the frame is presented.
+   if (SoundStream* sound_stream = system.GetSoundStream())
+     sound_stream->NewField();
++  if (system.IsDualCoreMode())
++    system.GetFifo().StopGpuLoop();
+ #endif
+diff --git a/Source/Core/Core/IOS/ES/ES.cpp b/Source/Core/Core/IOS/ES/ES.cpp
+index 9e23be3..563b8a3 100644
+--- a/Source/Core/Core/IOS/ES/ES.cpp
++++ b/Source/Core/Core/IOS/ES/ES.cpp
+@@ -440,4 +440,3 @@ bool ESDevice::LaunchPPCTitle(u64 title_id)
+     // frontend to close the game instead, as a real Wii returns to its menu.
+-    if (Libretro::environ_cb)
+-      Libretro::environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
++    Libretro::g_shutdown_requested.store(true);
+ #endif
+diff --git a/Source/Core/Core/IOS/ES/Views.cpp b/Source/Core/Core/IOS/ES/Views.cpp
+index d6d4ec3..db0f68c 100644
+--- a/Source/Core/Core/IOS/ES/Views.cpp
++++ b/Source/Core/Core/IOS/ES/Views.cpp
+@@ -72,4 +72,3 @@ IPCReply ESDevice::GetTicketViewCount(const IOCtlVRequest& request)
+     NOTICE_LOG_FMT(IOS_ES, "GetViewCount: the Wii Menu is not installed; asking the frontend to close the game");
+-    if (Libretro::environ_cb)
+-      Libretro::environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
++    Libretro::g_shutdown_requested.store(true);
+   }
+diff --git a/Source/Core/DolphinLibretro/Audio.cpp b/Source/Core/DolphinLibretro/Audio.cpp
+index 04deefa..464e8af 100644
+--- a/Source/Core/DolphinLibretro/Audio.cpp
++++ b/Source/Core/DolphinLibretro/Audio.cpp
+@@ -140,2 +140,8 @@ inline unsigned GetSamplesForFrame(unsigned sample_rate)
+ 
++void PushNewFields()
++{
++  if (auto* stream = dynamic_cast<Stream*>(Core::System::GetInstance().GetSoundStream()))
++    stream->PushNewFields();
++}
++
+ bool Stream::Init()
+@@ -225,6 +231,13 @@ void Stream::MixAndPush(unsigned int num_samples)
+ 
+-// Per frame sync: each field's samples go to the frontend from the CPU thread as the field ends,
++// Per frame sync: each field's samples go to the frontend at the end of the retro_run in which
++// the field ended. The CPU thread, which calls this, may not call the frontend.
+ void Stream::NewField()
+ {
+-  PushAudioForFrame();
++  m_new_fields.fetch_add(1);
++}
++
++void Stream::PushNewFields()
++{
++  for (unsigned fields = m_new_fields.exchange(0); fields != 0; --fields)
++    PushAudioForFrame();
+ }
+diff --git a/Source/Core/DolphinLibretro/Audio.h b/Source/Core/DolphinLibretro/Audio.h
+index 4aa4f14..7bef663 100644
+--- a/Source/Core/DolphinLibretro/Audio.h
++++ b/Source/Core/DolphinLibretro/Audio.h
+@@ -24,2 +24,4 @@ unsigned int GetRetroSampleRate();
+ unsigned int GetActiveSampleRate();
++// Gives the frontend the sound of the fields that ended, from its own thread.
++void PushNewFields();
+ 
+@@ -42,2 +44,3 @@ public:
+   void NewField() override;
++  void PushNewFields();
+ 
+@@ -46,2 +49,3 @@ private:
+   std::atomic<bool> m_callback_received{false};
++  std::atomic<unsigned> m_new_fields{0};
+   unsigned m_sample_rate{DEFAULT_SAMPLE_RATE};
+diff --git a/Source/Core/DolphinLibretro/Common/Globals.cpp b/Source/Core/DolphinLibretro/Common/Globals.cpp
+index cc2d246..0fe8a30 100644
+--- a/Source/Core/DolphinLibretro/Common/Globals.cpp
++++ b/Source/Core/DolphinLibretro/Common/Globals.cpp
+@@ -6,2 +6,3 @@ retro_environment_t environ_cb = nullptr;
+ bool g_emuthread_launched = false;
++std::atomic<bool> g_shutdown_requested{false};
+ std::size_t g_serialize_size = 0;
+diff --git a/Source/Core/DolphinLibretro/Common/Globals.h b/Source/Core/DolphinLibretro/Common/Globals.h
+index 355e18c..276881a 100644
+--- a/Source/Core/DolphinLibretro/Common/Globals.h
++++ b/Source/Core/DolphinLibretro/Common/Globals.h
+@@ -2,2 +2,3 @@
+ 
++#include <atomic>
+ #include <cstddef>
+@@ -18,2 +19,4 @@ extern retro_environment_t environ_cb;
+ extern bool g_emuthread_launched;
++// Set by the emulated console to have the frontend close the game after the current frame.
++extern std::atomic<bool> g_shutdown_requested;
+ extern std::size_t g_serialize_size;
+diff --git a/Source/Core/DolphinLibretro/Input.cpp b/Source/Core/DolphinLibretro/Input.cpp
+index 3a6fc26..62be121 100644
+--- a/Source/Core/DolphinLibretro/Input.cpp
++++ b/Source/Core/DolphinLibretro/Input.cpp
+@@ -2,2 +2,3 @@
+ #include <array>
++#include <atomic>
+ #include <cassert>
+@@ -5,2 +6,3 @@
+ #include <utility>
++#include <vector>
+ #include <libretro.h>
+@@ -117,2 +119,4 @@ static retro_input_state_t input_cb = nullptr;
+ static struct retro_rumble_interface rumble{};
++// How strongly each controller vibrates, which the CPU thread sets.
++static std::array<std::atomic<u16>, NUM_CONTROLLERS_FOR_SENSORS> s_rumble{};
+ static unsigned input_types[8];
+@@ -317,6 +321,8 @@ class Device : public ciface::Core::Device
+ private:
+-  class Button : public ciface::Core::Device::Input
++  // What the frontend says of an input. The emulated console reads it from the CPU thread, which
++  // may not call the frontend, so it is kept from the start of the retro_run.
++  class FrontendInput : public ciface::Core::Device::Input
+   {
+   public:
+-    Button(unsigned port, unsigned device, unsigned index, unsigned id, const char* name)
++    FrontendInput(unsigned port, unsigned device, unsigned index, unsigned id, const char* name)
+         : m_port(port), m_device(device), m_index(index), m_id(id), m_name(name)
+@@ -325,3 +331,6 @@ private:
+     std::string GetName() const override { return m_name; }
+-    ControlState GetState() const override { return input_cb(m_port, m_device, m_index, m_id); }
++    void Poll() { m_value.store(input_cb(m_port, m_device, m_index, m_id)); }
++
++  protected:
++    std::atomic<s16> m_value{0};
+ 
+@@ -335,3 +344,10 @@ private:
+ 
+-  class Axis : public ciface::Core::Device::Input
++  class Button : public FrontendInput
++  {
++  public:
++    using FrontendInput::FrontendInput;
++    ControlState GetState() const override { return m_value.load(); }
++  };
++
++  class Axis : public FrontendInput
+   {
+@@ -339,18 +355,9 @@ private:
+     Axis(unsigned port, unsigned device, unsigned index, unsigned id, s16 range, const char* name)
+-        : m_port(port), m_device(device), m_index(index), m_id(id), m_range(range), m_name(name)
++        : FrontendInput(port, device, index, id, name), m_range(range)
+     {
+     }
+-    std::string GetName() const override { return m_name; }
+-    ControlState GetState() const override
+-    {
+-      return std::max(0.0, input_cb(m_port, m_device, m_index, m_id) / m_range);
+-    }
++    ControlState GetState() const override { return std::max(0.0, m_value.load() / m_range); }
+ 
+   private:
+-    const unsigned m_port;
+-    const unsigned m_device;
+-    const unsigned m_index;
+-    const unsigned m_id;
+     const ControlState m_range;
+-    const char* m_name;
+   };
+@@ -364,9 +371,3 @@ private:
+     {
+-      u16 str = std::min(std::max(0.0, state), 1.0) * 0xFFFF;
+-
+-      if (rumble.set_rumble_state)
+-      {
+-        rumble.set_rumble_state(m_port, RETRO_RUMBLE_WEAK, str);
+-        rumble.set_rumble_state(m_port, RETRO_RUMBLE_STRONG, str);
+-      }
++      s_rumble[m_port].store(std::min(std::max(0.0, state), 1.0) * 0xFFFF);
+     }
+@@ -378,3 +379,3 @@ private:
+   {
+-    AddInput(new Button(m_port, m_device, index, id, name));
++    AddFrontendInput(new Button(m_port, m_device, index, id, name));
+   }
+@@ -382,3 +383,8 @@ private:
+   {
+-    AddInput(new Axis(m_port, m_device, index, id, range, name));
++    AddFrontendInput(new Axis(m_port, m_device, index, id, range, name));
++  }
++  void AddFrontendInput(FrontendInput* input)
++  {
++    AddInput(input);
++    m_frontend_inputs.push_back(input);
+   }
+@@ -403,2 +409,7 @@ public:
+   unsigned int GetPort() const { return m_port; }
++  void Poll()
++  {
++    for (FrontendInput* input : m_frontend_inputs)
++      input->Poll();
++  }
+ 
+@@ -407,4 +418,7 @@ private:
+   unsigned m_port;
++  std::vector<FrontendInput*> m_frontend_inputs;
+ };
+ 
++static std::vector<std::shared_ptr<Device>> s_devices;
++
+ Device::Device(unsigned device, unsigned p) : m_device(device), m_port(p)
+@@ -504,6 +518,8 @@ static void AddDevicesForPort(unsigned port)
+ {
+-  g_controller_interface.AddDevice(std::make_shared<Device>(RETRO_DEVICE_JOYPAD, port));
+-  g_controller_interface.AddDevice(std::make_shared<Device>(RETRO_DEVICE_ANALOG, port));
+-  g_controller_interface.AddDevice(std::make_shared<Device>(RETRO_DEVICE_MOUSE, port));
+-  g_controller_interface.AddDevice(std::make_shared<Device>(RETRO_DEVICE_POINTER, port));
++  for (const unsigned device :
++       {RETRO_DEVICE_JOYPAD, RETRO_DEVICE_ANALOG, RETRO_DEVICE_MOUSE, RETRO_DEVICE_POINTER})
++  {
++    s_devices.push_back(std::make_shared<Device>(device, port));
++    g_controller_interface.AddDevice(s_devices.back());
++  }
+ }
+@@ -787,3 +803,5 @@ void Shutdown()
+   g_controller_interface.Shutdown();
++  s_devices.clear();
+ 
++  UpdateRumble();
+   rumble.set_rumble_state = nullptr;
+@@ -949,2 +967,5 @@ void Update()
+ 
++  for (const auto& device : s_devices)
++    device->Poll();
++
+   for (int i = 0; i < port_max; ++i)
+@@ -979,2 +1000,21 @@ void Update()
+ 
++void UpdateRumble()
++{
++  static std::array<u16, NUM_CONTROLLERS_FOR_SENSORS> passed_on{};
++
++  if (!rumble.set_rumble_state)
++    return;
++
++  for (unsigned port = 0; port < s_rumble.size(); ++port)
++  {
++    const u16 strength = s_rumble[port].load();
++    if (strength == passed_on[port])
++      continue;
++
++    rumble.set_rumble_state(port, RETRO_RUMBLE_WEAK, strength);
++    rumble.set_rumble_state(port, RETRO_RUMBLE_STRONG, strength);
++    passed_on[port] = strength;
++  }
++}
++
+ static std::string GetQualifiedNameSensor(unsigned port, unsigned subdevice)
+diff --git a/Source/Core/DolphinLibretro/Input.h b/Source/Core/DolphinLibretro/Input.h
+index 174bcff..129d75f 100644
+--- a/Source/Core/DolphinLibretro/Input.h
++++ b/Source/Core/DolphinLibretro/Input.h
+@@ -73,2 +73,4 @@ void UpdateGyro(unsigned port);
+ void Update();
++// Passes on to the frontend how strongly the controllers now vibrate.
++void UpdateRumble();
+ void Shutdown();
+diff --git a/Source/Core/DolphinLibretro/Main.cpp b/Source/Core/DolphinLibretro/Main.cpp
+index 437c3c1..19436c5 100644
+--- a/Source/Core/DolphinLibretro/Main.cpp
++++ b/Source/Core/DolphinLibretro/Main.cpp
+@@ -554,2 +554,7 @@ void retro_run(void)
+ 
++  Libretro::Audio::PushNewFields();
++  Libretro::Input::UpdateRumble();
++  if (Libretro::g_shutdown_requested.exchange(false))
++    Libretro::environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
++
+   RETRO_PERFORMANCE_STOP(dolphin_main_func);

@@ -17,10 +17,10 @@ use crate::machine::Machine;
 use crate::multitap::Multitaps;
 use crate::touch::Stylus;
 use crate::{
-    BLASTEM, Core, GEARSYSTEM, GEARSYSTEM_GAME_GEAR, MELONDS_DS, MESEN, MESEN_S, MGBA, SAMEBOY,
-    SAMEBOY_COLOR, SERIAL, core_directory, manifest, manifest_values,
+    BLASTEM, Core, GEARSYSTEM, GEARSYSTEM_GAME_GEAR, MELONDS_DS, MESEN, MESEN_S, MGBA, Played,
+    SAMEBOY, SAMEBOY_COLOR, SERIAL, core_directory, manifest, manifest_values,
 };
-use crate::{n3ds, nds, psp};
+use crate::{dolphin, n3ds, nds, psp};
 
 /// Frames for the game to start, its sound included. A Game Boy first shows the
 /// logo of the cartridge for about two seconds.
@@ -574,18 +574,19 @@ impl Running {
 
 /// A controller with the layout of the core's engine manifest, in which the
 /// buttons of the stylus press nothing.
-pub fn controller(name: &str) -> anyhow::Result<Mapper> {
-    let mut buttons = manifest_values(name, "--button")?
+pub fn controller<'a>(played: impl Into<Played<'a>>) -> anyhow::Result<Mapper> {
+    let played = played.into();
+    let mut buttons = manifest_values(played, "--button")?
         .iter()
         .map(|button| button.parse::<Button>())
         .collect::<Result<Vec<_>, _>>()
         .map_err(anyhow::Error::msg)?;
-    let shares_stick = manifest_values(name, "--stylus-shares-stick")? == ["true"];
-    for position in manifest_values(name, "--stylus")? {
+    let shares_stick = manifest_values(played, "--stylus-shares-stick")? == ["true"];
+    for position in manifest_values(played, "--stylus")? {
         let position = position.parse().map_err(anyhow::Error::msg)?;
         buttons.extend(Stylus::buttons(position, shares_stick));
     }
-    let stick = manifest_values(name, "--dpad-stick")?
+    let stick = manifest_values(played, "--dpad-stick")?
         .first()
         .map(|side| Side::from_str(side, false))
         .transpose()
@@ -750,6 +751,14 @@ fn manifests_name_the_buttons_where_games_read_them() -> anyhow::Result<()> {
             console.core.system,
             console.marks,
             console.controls,
+        )?;
+    }
+    for console in dolphin::buttons() {
+        check_marks(
+            dolphin::CORE,
+            console.system,
+            console.marks,
+            &console.controls,
         )?;
     }
     let psp = psp::CONTROLS.map(|(control, buttons, _)| (control, buttons.into()));

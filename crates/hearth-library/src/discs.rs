@@ -1,10 +1,11 @@
 //! Games on discs: one disc, or a set of several
 //! ([ADR 0031](../../../docs/adr/0031-games-of-several-files.md)).
 //!
-//! A disc is a `.cue` sheet with its tracks, or an image in one file, with the `.sbi` file
-//! of the same name when there is one. A set is a `.m3u` that lists its discs, or discs of
-//! one folder whose names differ only by "(Disc 1)", "(Disc 2)". Either way the import
-//! writes the list the engine opens, so that it always reads the same plain one.
+//! A disc is a `.cue` sheet with its tracks, an image in one file, or a `.wbfs` cut into parts;
+//! a `.sbi` file of the same name comes with a disc of the PlayStation when there is one. A set is
+//! a `.m3u` that lists its discs, or discs of one folder whose names differ only by "(Disc 1)",
+//! "(Disc 2)". Either way the import writes the list the engine opens, so that it always reads
+//! the same plain one.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -14,13 +15,13 @@ use std::path::Path;
 use hearth_games::SystemId;
 
 use crate::cue;
-use crate::disc::{self, Image};
+use crate::disc::{self, Container, Image};
 use crate::files::{self, At, Folder, Found, GameFile};
 use crate::format::{self, System};
 use crate::package::PackageError;
 
-/// The console whose engine changes discs.
-pub(crate) const SYSTEM: SystemId = SystemId::Ps1;
+/// The consoles that have games of several discs, whose engines change them.
+pub(crate) const SYSTEMS: [SystemId; 2] = [SystemId::Ps1, SystemId::Gc];
 
 /// The extension of a list of discs.
 pub(crate) const LIST_EXTENSION: &str = "m3u";
@@ -44,7 +45,7 @@ pub(crate) fn of_disc(
 ) -> Result<(SystemId, Vec<GameFile>), PackageError> {
     let mut files = match image {
         Image::Cue => cue::files(path, folder)?,
-        Image::Iso | Image::Cso | Image::Chd => vec![GameFile {
+        Image::Iso | Image::Cso | Image::Chd | Image::Nintendo(_) => vec![GameFile {
             path: path.to_owned(),
             found: entry.clone(),
             data: true,
@@ -53,7 +54,10 @@ pub(crate) fn of_disc(
     let system = disc::system(image, entry, &files, folder)?
         .filter(|system| image.systems().contains(system))
         .ok_or(PackageError::NotRecognised)?;
-    if system == SYSTEM
+    if image == Image::Nintendo(Container::Wbfs) {
+        files.extend(parts(path, entry, folder)?);
+    }
+    if system == SystemId::Ps1
         && let Some((name, _)) = path.rsplit_once('.')
     {
         // The engine looks for the lowercase extension.
@@ -69,26 +73,62 @@ pub(crate) fn of_disc(
     Ok((system, files))
 }
 
-/// The files of the set that the list `name` gives.
-pub(crate) fn of_list(name: &str, folder: &mut dyn Folder) -> Result<Vec<GameFile>, PackageError> {
+/// The parts that follow the `.wbfs` file `entry`, at `path`: `.wbf1`, `.wbf2` and so on,
+/// into which a disc is cut for a drive that holds no file of 4 GB. The first one tells the
+/// size of the whole.
+fn parts(
+    path: &str,
+    entry: &Found,
+    folder: &mut dyn Folder,
+) -> Result<Vec<GameFile>, PackageError> {
+    let mut parts = Vec::new();
+    for number in 1..=9 {
+        // The engine looks for the name of the first with another last letter.
+        let path = format!("{}{number}", &path[..path.len() - 1]);
+        let Some(found) = folder.find(&path)? else {
+            break;
+        };
+        parts.push(GameFile {
+            path,
+            found,
+            data: true,
+        });
+    }
+    // An archive can give its files any size.
+    let size = parts
+        .iter()
+        .try_fold(entry.size, |sum, part| sum.checked_add(part.found.size));
+    if size.is_none() || disc::size_of_wbfs(entry, folder)? != size {
+        return Err(PackageError::Damaged);
+    }
+    Ok(parts)
+}
+
+/// The console and the files of the set that the list `name` gives.
+pub(crate) fn of_list(
+    name: &str,
+    folder: &mut dyn Folder,
+) -> Result<(SystemId, Vec<GameFile>), PackageError> {
     let names = listed(name, folder)?;
     let distinct: HashSet<_> = names.iter().collect();
     if names.len() > DISC_LIMIT || distinct.len() < names.len() {
         return Err(PackageError::NotRecognised);
     }
     let mut discs = Vec::new();
+    let mut console = None;
     for disc in names {
         let Some(System::InDisc(image)) = format::file_type(&disc).map(|kind| kind.system) else {
             return Err(PackageError::NotRecognised);
         };
         let entry = files::locate(folder, &disc)?;
         let (system, files) = of_disc(image, &disc, &entry, folder)?;
-        if system != SYSTEM {
+        if !SYSTEMS.contains(&system) || *console.get_or_insert(system) != system {
             return Err(PackageError::NotRecognised);
         }
         discs.push(files);
     }
-    gather(name, discs)
+    let console = console.ok_or(PackageError::NotRecognised)?;
+    Ok((console, gather(name, discs)?))
 }
 
 /// The files of a set that came without a list, from those of each disc in order.
@@ -238,6 +278,52 @@ fn numbered(name: &str) -> Option<(String, u32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A disc in two parts, whose first one starts with these bytes.
+    struct Cut<'a> {
+        start: &'a [u8],
+        second: u64,
+    }
+
+    impl Folder for Cut<'_> {
+        fn find(&mut self, path: &str) -> Result<Option<Found>, PackageError> {
+            Ok((path == "game.wbf1").then(|| entry(1, self.second)))
+        }
+
+        fn read_at(&mut self, _: &Found, at: u64, limit: u64) -> Result<Vec<u8>, PackageError> {
+            let rest = self.start.get(at as usize..).unwrap_or_default();
+            Ok(rest[..rest.len().min(limit as usize)].to_vec())
+        }
+
+        fn system_of_chd(&mut self, _: &Found) -> Result<Option<SystemId>, PackageError> {
+            Ok(None)
+        }
+    }
+
+    fn entry(index: usize, size: u64) -> Found {
+        Found {
+            at: At::Entry(index),
+            size,
+            version: 0,
+        }
+    }
+
+    #[test]
+    fn the_parts_of_a_disc_add_up_to_its_size() {
+        let two_sectors = b"WBFS\0\0\0\x02\x09";
+        for (sizes, whole) in [
+            ([1000, 24], true),
+            ([1000, 25], false),
+            ([u64::MAX, 1025], false),
+        ] {
+            let mut folder = Cut {
+                start: two_sectors,
+                second: sizes[1],
+            };
+            let parts = parts("game.wbfs", &entry(0, sizes[0]), &mut folder);
+            assert_eq!(parts.is_ok(), whole, "{sizes:?}");
+        }
+    }
 
     #[test]
     fn numbered_discs_of_a_folder_are_one_set() {

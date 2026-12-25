@@ -33,9 +33,9 @@ pub struct Recipe {
     pub output: PathBuf,
     /// Licence files installed beside the library, relative to the source directory.
     pub license_files: Vec<PathBuf>,
-    /// The files of its own the core reads while it runs: each file's path in
-    /// the source, and its path in the directory the game host gives the core
-    /// as its system directory.
+    /// The files of its own the core reads while it runs: the path in the
+    /// source of each file or directory of files, and its path in the
+    /// directory the game host gives the core as its system directory.
     #[serde(default)]
     pub data: BTreeMap<PathBuf, PathBuf>,
     /// Files compiled in whose licence could not be checked, relative to the

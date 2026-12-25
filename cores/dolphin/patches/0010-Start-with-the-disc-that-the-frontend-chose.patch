@@ -1,0 +1,83 @@
+From a40093913755d08349282489be343a8c61573f31 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 17:40:12 +0000
+Subject: [PATCH 10/10] Start with the disc that the frontend chose
+
+The choice was made before the game's list of discs was read, and forgotten.
+A disc that cannot be read leaves the lid open, and the frontend told.
+---
+ Source/Core/DolphinLibretro/Boot.cpp         | 31 +++++++++++++++-----
+ Source/Core/DolphinLibretro/Common/Globals.h |  1 +
+ Source/Core/DolphinLibretro/Main.cpp         |  1 +
+ 3 files changed, 26 insertions(+), 7 deletions(-)
+
+diff --git a/Source/Core/DolphinLibretro/Boot.cpp b/Source/Core/DolphinLibretro/Boot.cpp
+index bc20015..0af5a6a 100644
+--- a/Source/Core/DolphinLibretro/Boot.cpp
++++ b/Source/Core/DolphinLibretro/Boot.cpp
+@@ -56,4 +56,6 @@ extern retro_environment_t environ_cb;
+ // Disk swapping
+-static void InitDiskControlInterface();
+ static unsigned disk_index = 0;
++// The disc that the next game starts with, chosen before it loads.
++static unsigned initial_disk_index = 0;
++static std::string initial_disk_path;
+ static bool eject_state;
+@@ -288,3 +290,2 @@ static bool LoadGame(const struct retro_game_info* game)
+   Libretro::environ_cb(RETRO_ENVIRONMENT_GET_CORE_ASSETS_DIRECTORY, &core_assets_dir);
+-  Libretro::InitDiskControlInterface();
+ 
+@@ -800,2 +801,13 @@ static bool LoadGame(const struct retro_game_info* game)
+ 
++  if (Libretro::initial_disk_index < Libretro::disk_paths.size() &&
++      Libretro::disk_paths[Libretro::initial_disk_index] == Libretro::initial_disk_path &&
++      DiscIO::CreateDisc(normalized_game_paths[Libretro::initial_disk_index]))
++  {
++    Libretro::disk_index = Libretro::initial_disk_index;
++    std::rotate(normalized_game_paths.begin(),
++                normalized_game_paths.begin() + Libretro::disk_index, normalized_game_paths.end());
++  }
++  Libretro::initial_disk_index = 0;
++  Libretro::initial_disk_path.clear();
++
+   Libretro::Input::Init(wsi);
+@@ -961,2 +973,9 @@ static bool retro_set_eject_state(bool ejected)
+ 
++  // The lid stays open over a disc that cannot be read.
++  if (!ejected && disk_index < disk_paths.size() &&
++      !DiscIO::CreateDisc(VFile::NormalizePath(disk_paths[disk_index])))
++  {
++    return false;
++  }
++
+   eject_state = ejected;
+@@ -1030,6 +1049,4 @@ static bool RETRO_CALLCONV retro_set_initial_image(unsigned index, const char* p
+ {
+-  if (index >= disk_paths.size())
+-    index = 0;
+-
+-  disk_index = index;
++  initial_disk_index = index;
++  initial_disk_path = path;
+ 
+@@ -1061,3 +1078,3 @@ static bool RETRO_CALLCONV retro_get_image_label(unsigned index, char* label, si
+ 
+-static void InitDiskControlInterface()
++void InitDiskControlInterface()
+ {
+diff --git a/Source/Core/DolphinLibretro/Common/Globals.h b/Source/Core/DolphinLibretro/Common/Globals.h
+index 276881a..a63c8f8 100644
+--- a/Source/Core/DolphinLibretro/Common/Globals.h
++++ b/Source/Core/DolphinLibretro/Common/Globals.h
+@@ -22,2 +22,3 @@ extern std::atomic<bool> g_shutdown_requested;
+ extern std::size_t g_serialize_size;
++void InitDiskControlInterface();
+ extern std::vector<Gecko::GeckoCode> g_gecko_codes;
+diff --git a/Source/Core/DolphinLibretro/Main.cpp b/Source/Core/DolphinLibretro/Main.cpp
+index 1261575..64247a7 100644
+--- a/Source/Core/DolphinLibretro/Main.cpp
++++ b/Source/Core/DolphinLibretro/Main.cpp
+@@ -154,2 +154,3 @@ void retro_init(void)
+   Libretro::environ_cb(RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS, &serialization_quirks);
++  Libretro::InitDiskControlInterface();
+ 

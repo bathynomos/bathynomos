@@ -102,7 +102,7 @@ fn keep(recipe: &Recipe, source: &Path, built: &Path, inputs: &[u8]) -> Result<(
         copy(&source.join(file), &built.join(LICENSES).join(file), 0o644)?;
     }
     for (from, to) in &recipe.data {
-        copy(&source.join(from), &built.join(DATA).join(to), 0o644)?;
+        copy_tree(&source.join(from), &built.join(DATA).join(to))?;
     }
     let notices = notice::collect(source, &compiled::sources(source)?)?;
     let path = built.join(LICENSES).join(NOTICES);
@@ -196,18 +196,35 @@ fn apply(patches: &[PathBuf], source: &Path) -> Result<()> {
 /// build may fetch dependencies of its own, pinned by the recipe's commands,
 /// and their licence files with them.
 fn check_files(recipe: &Recipe, source: &Path) -> Result<()> {
-    for file in recipe
-        .license_files
-        .iter()
-        .chain(&recipe.unverified)
-        .chain(recipe.data.keys())
-    {
-        ensure!(
-            source.join(file).is_file(),
-            "the recipe names {}, which the built source at {} does not have",
-            file.display(),
-            recipe.commit
-        );
+    for file in recipe.license_files.iter().chain(&recipe.unverified) {
+        ensure_in_source(recipe, file, source.join(file).is_file())?;
+    }
+    for path in recipe.data.keys() {
+        ensure_in_source(recipe, path, source.join(path).exists())?;
+    }
+    Ok(())
+}
+
+fn ensure_in_source(recipe: &Recipe, path: &Path, is_there: bool) -> Result<()> {
+    ensure!(
+        is_there,
+        "the recipe names {}, which the built source at {} does not have",
+        path.display(),
+        recipe.commit
+    );
+    Ok(())
+}
+
+/// Copies the file `from`, or the directory `from` with all it holds, to `to`.
+fn copy_tree(from: &Path, to: &Path) -> Result<()> {
+    if !from.is_dir() {
+        return copy(from, to, 0o644);
+    }
+    let entries =
+        fs::read_dir(from).with_context(|| format!("failed to read {}", from.display()))?;
+    for entry in entries {
+        let entry = entry.with_context(|| format!("failed to read {}", from.display()))?;
+        copy_tree(&entry.path(), &to.join(entry.file_name()))?;
     }
     Ok(())
 }
@@ -292,8 +309,8 @@ fn install(core: &Core, built: &Path, destdir: &Path) -> Result<()> {
     let data = destdir
         .join(DATA_DIR.trim_start_matches('/'))
         .join(&core.name);
-    for file in core.recipe.data.values() {
-        copy(&built.join(DATA).join(file), &data.join(file), 0o644)?;
+    for path in core.recipe.data.values() {
+        copy_tree(&built.join(DATA).join(path), &data.join(path))?;
     }
     if let Some(multitaps) = &core.multitaps {
         let to = destdir.join(MULTITAPS_DIR.trim_start_matches('/'));
@@ -323,6 +340,19 @@ mod tests {
             .map(|(name, value)| (OsString::from(name), OsString::from(value)))
             .collect::<Vec<_>>()
             .into_iter()
+    }
+
+    #[test]
+    fn a_directory_of_data_is_copied_with_what_is_in_it() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let (from, to) = (directory.path().join("from"), directory.path().join("to"));
+        fs::create_dir_all(from.join("fonts"))?;
+        fs::write(from.join("table.bin"), "table")?;
+        fs::write(from.join("fonts/font.bin"), "font")?;
+        copy_tree(&from, &to)?;
+        assert_eq!(fs::read(to.join("table.bin"))?, b"table");
+        assert_eq!(fs::read(to.join("fonts/font.bin"))?, b"font");
+        Ok(())
     }
 
     #[test]

@@ -1,0 +1,35 @@
+From 12d487c86c992420378793c43f0ac545c8e850bb Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 17:32:07 +0000
+Subject: [PATCH 08/10] Keep settings, caches and logs outside the saves
+
+The core wrote them under the save directory, where they would be kept, copied
+and restored with the player's saves. They go to the cache directory that
+systemd gives to the service, when there is one.
+---
+ Source/Core/DolphinLibretro/Boot.cpp | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/Source/Core/DolphinLibretro/Boot.cpp b/Source/Core/DolphinLibretro/Boot.cpp
+index 6e1639c..78f574d 100644
+--- a/Source/Core/DolphinLibretro/Boot.cpp
++++ b/Source/Core/DolphinLibretro/Boot.cpp
+@@ -1,2 +1,3 @@
+ #include <cstdio>
++#include <cstdlib>
+ #include <libretro.h>
+@@ -315,3 +316,13 @@ static bool LoadGame(const struct retro_game_info* game)
+ 
+-  UICommon::SetUserDirectory(user_dir);
++  // Only the memories of the consoles are saves: settings, caches and logs go elsewhere.
++  if (const char* cache_dir = std::getenv("CACHE_DIRECTORY"))
++  {
++    UICommon::SetUserDirectory(std::string(cache_dir) + DIR_SEP "dolphin-emu");
++    File::SetUserPath(D_GCUSER_IDX, user_dir + DIR_SEP GC_USER_DIR DIR_SEP);
++    File::SetUserPath(D_WIIROOT_IDX, user_dir + DIR_SEP WII_USER_DIR DIR_SEP);
++  }
++  else
++  {
++    UICommon::SetUserDirectory(user_dir);
++  }
+   UICommon::CreateDirectories();

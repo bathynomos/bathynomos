@@ -33,6 +33,9 @@ pub enum SystemId {
     Nds,
     N3ds,
     Psp,
+    /// GameCube.
+    Gc,
+    Wii,
     /// Windows games.
     Pc,
     /// Native games and apps, installed from recipes.
@@ -40,7 +43,7 @@ pub enum SystemId {
 }
 
 impl SystemId {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 16] = [
         Self::Gba,
         Self::Gb,
         Self::Gbc,
@@ -53,6 +56,8 @@ impl SystemId {
         Self::Nds,
         Self::N3ds,
         Self::Psp,
+        Self::Gc,
+        Self::Wii,
         Self::Pc,
         Self::Native,
     ];
@@ -72,6 +77,8 @@ impl SystemId {
             Self::Nds => "nds",
             Self::N3ds => "3ds",
             Self::Psp => "psp",
+            Self::Gc => "gc",
+            Self::Wii => "wii",
             Self::Pc => "pc",
             Self::Native => "native",
         }
@@ -319,6 +326,8 @@ pub struct Engine {
     program: String,
     /// `exec[1..]`.
     args: Vec<Arg>,
+    /// What follows `args` for the games of one system.
+    system_args: HashMap<SystemId, Vec<Arg>>,
     /// The program that installs games, by its absolute path, and its arguments.
     install: Option<(String, Vec<InstallArg>)>,
 }
@@ -331,6 +340,8 @@ impl Engine {
         struct Raw {
             systems: Vec<String>,
             exec: Vec<String>,
+            #[serde(default)]
+            arguments: HashMap<String, Vec<String>>,
             install: Option<Vec<String>>,
             #[serde(default)]
             saves: HashMap<String, SystemSaves>,
@@ -379,6 +390,15 @@ impl Engine {
             buttons.insert(system, console);
         }
         let (program, args) = command_line(raw.exec, Arg::parse)?;
+        let mut system_args = HashMap::with_capacity(raw.arguments.len());
+        for (system, args) in raw.arguments {
+            let system: SystemId = system.parse().map_err(ManifestError::UnknownSystem)?;
+            if !systems.contains(&system) {
+                return Err(ManifestError::ArgumentsOfUnlistedSystem(system));
+            }
+            let args = args.into_iter().map(Arg::parse).collect::<Result<_, _>>()?;
+            system_args.insert(system, args);
+        }
         let install = raw
             .install
             .map(|install| command_line(install, InstallArg::parse))
@@ -391,6 +411,7 @@ impl Engine {
             requirements: raw.requires,
             program,
             args,
+            system_args,
             install,
         })
     }
@@ -414,24 +435,32 @@ impl Engine {
         self.buttons.get(&system)
     }
 
+    /// The arguments of the engine for a game of `system`.
+    fn args(&self, system: SystemId) -> impl Iterator<Item = &Arg> {
+        let own = self.system_args.get(&system).into_iter().flatten();
+        self.args.iter().chain(own)
+    }
+
     /// The fixed values that follow each occurrence of `flag` in the engine's
-    /// arguments: `--option k=v` gives `k=v`. An occurrence followed by a
-    /// placeholder gives none.
-    pub fn flag_values(&self, flag: &str) -> Vec<&str> {
-        self.fixed_flags()
+    /// arguments for `system`: `--option k=v` gives `k=v`. An occurrence
+    /// followed by a placeholder gives none.
+    pub fn flag_values(&self, system: SystemId, flag: &str) -> Vec<&str> {
+        self.fixed_flags(system)
             .filter_map(|(name, value)| (name == flag).then_some(value))
             .collect()
     }
 
-    /// The flags (`--<name>`) of the engine's arguments that a fixed value
-    /// follows, with that value, in order.
-    pub fn fixed_flags(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.args.windows(2).filter_map(|pair| match pair {
-            [Arg::Literal(name), Arg::Literal(value)] if name.starts_with("--") => {
-                Some((name.as_str(), value.as_str()))
-            }
-            _ => None,
-        })
+    /// The flags (`--<name>`) of the engine's arguments for `system` that a
+    /// fixed value follows, with that value, in order.
+    pub fn fixed_flags(&self, system: SystemId) -> impl Iterator<Item = (&str, &str)> {
+        self.args(system)
+            .zip(self.args(system).skip(1))
+            .filter_map(|pair| match pair {
+                (Arg::Literal(name), Arg::Literal(value)) if name.starts_with("--") => {
+                    Some((name.as_str(), value.as_str()))
+                }
+                _ => None,
+            })
     }
 
     /// Whether the engine runs installers.
@@ -467,7 +496,7 @@ impl Engine {
 
     /// The command line for one game, program first, placeholders replaced.
     pub(crate) fn command(&self, values: &Placeholders<'_>) -> Vec<String> {
-        let args = self.args.iter().map(|arg| match arg {
+        let args = self.args(values.system).map(|arg| match arg {
             Arg::Literal(arg) => arg.clone(),
             Arg::Content => values.content.to_owned(),
             Arg::ContentDir => values.files.to_owned(),
@@ -548,6 +577,8 @@ pub enum ManifestError {
         system: SystemId,
         error: ButtonsError,
     },
+    #[error("arguments for system {0}, which is not listed")]
+    ArgumentsOfUnlistedSystem(SystemId),
     #[error("unknown placeholder {0}")]
     UnknownPlaceholder(String),
     #[error("a command line is empty")]
@@ -745,12 +776,18 @@ exec = [
 ]
 "#,
         )?;
-        assert_eq!(engine.flag_values("--option"), ["a=1", "b=2"]);
-        assert_eq!(engine.flag_values("--core"), ["/usr/lib/core.so"]);
-        assert!(engine.flag_values("--system").is_empty());
-        assert!(engine.flag_values("--absent").is_empty());
         assert_eq!(
-            engine.fixed_flags().collect::<Vec<_>>(),
+            engine.flag_values(SystemId::Nes, "--option"),
+            ["a=1", "b=2"]
+        );
+        assert_eq!(
+            engine.flag_values(SystemId::Nes, "--core"),
+            ["/usr/lib/core.so"]
+        );
+        assert!(engine.flag_values(SystemId::Nes, "--system").is_empty());
+        assert!(engine.flag_values(SystemId::Nes, "--absent").is_empty());
+        assert_eq!(
+            engine.fixed_flags(SystemId::Nes).collect::<Vec<_>>(),
             [
                 ("--core", "/usr/lib/core.so"),
                 ("--option", "a=1"),
@@ -763,8 +800,8 @@ exec = [
     #[test]
     fn system_ids_round_trip() -> TestResult {
         let expected = [
-            "gba", "gb", "gbc", "nes", "snes", "md", "sms", "gg", "ps1", "nds", "3ds", "psp", "pc",
-            "native",
+            "gba", "gb", "gbc", "nes", "snes", "md", "sms", "gg", "ps1", "nds", "3ds", "psp", "gc",
+            "wii", "pc", "native",
         ];
         assert_eq!(SystemId::ALL.map(SystemId::as_str), expected);
         for system in SystemId::ALL {
@@ -988,6 +1025,48 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
         let engine = Engine::parse("e", &placed)?;
         assert!(engine.buttons(SystemId::Gba).is_some());
         assert_eq!(engine.buttons(SystemId::Nes), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_system_has_arguments_of_its_own_after_those_of_the_engine() -> TestResult {
+        let engine = Engine::parse(
+            "e",
+            r#"
+systems = ["gb", "gba"]
+exec = ["/usr/bin/e", "--option", "a=1", "{content}"]
+
+[arguments]
+gba = ["--option", "b=2"]
+"#,
+        )?;
+        assert_eq!(engine.flag_values(SystemId::Gb, "--option"), ["a=1"]);
+        assert_eq!(
+            engine.flag_values(SystemId::Gba, "--option"),
+            ["a=1", "b=2"]
+        );
+        let command = engine.command(&Placeholders {
+            system: SystemId::Gba,
+            content: "/game",
+            files: "/game",
+            installed: false,
+            save_dir: "/saves",
+            picture: PictureSettings::default(),
+            vibration: true,
+            gpu: None,
+            gpu_power: None,
+            vulkan: None,
+            program: &program(),
+        });
+        assert_eq!(
+            command.join(" "),
+            "/usr/bin/e --option a=1 /game --option b=2"
+        );
+        let of_nes = format!("{}[arguments]\nnes = []\n", manifest("\"gba\""));
+        assert_eq!(
+            Engine::parse("e", &of_nes),
+            Err(ManifestError::ArgumentsOfUnlistedSystem(SystemId::Nes))
+        );
         Ok(())
     }
 

@@ -1,0 +1,53 @@
+From ac178e23d9ca6e6f56555b195d303a45d77f3629 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 17:29:44 +0000
+Subject: [PATCH 06/10] Clean up after a game that does not start
+
+What the core had started for a file that it cannot play was left to the end
+of the process, where it used memory that was already freed.
+---
+ Source/Core/DolphinLibretro/Boot.cpp | 29 ++++++++++++++++++++++------
+ 1 file changed, 23 insertions(+), 6 deletions(-)
+
+diff --git a/Source/Core/DolphinLibretro/Boot.cpp b/Source/Core/DolphinLibretro/Boot.cpp
+index 1940d4a..6e1639c 100644
+--- a/Source/Core/DolphinLibretro/Boot.cpp
++++ b/Source/Core/DolphinLibretro/Boot.cpp
+@@ -211,3 +211,13 @@ static void SetRegionFreeFallback(const BootParameters& boot_params)
+ 
+-bool retro_load_game(const struct retro_game_info* game)
++// What a game that did not start leaves too.
++static void Shutdown()
++{
++  Libretro::Input::Shutdown();
++  Libretro::VR::Shutdown();
++  Libretro::Log::Shutdown();
++  UICommon::ShutdownControllers();
++  UICommon::Shutdown();
++}
++
++static bool LoadGame(const struct retro_game_info* game)
+ {
+@@ -842,2 +852,13 @@ bool retro_load_game(const struct retro_game_info* game)
+ 
++bool retro_load_game(const struct retro_game_info* game)
++{
++  if (LoadGame(game))
++    return true;
++
++  // The frontend unloads only a game that was loaded.
++  Shutdown();
++  Libretro::ResetDiskControlState();
++  return false;
++}
++
+ bool retro_load_game_special(unsigned game_type, const struct retro_game_info* info, size_t num_info)
+@@ -905,7 +926,3 @@ void retro_unload_game(void)
+   g_context_status.MarkUnitialized();
+-  Libretro::Input::Shutdown();
+-  Libretro::VR::Shutdown();
+-  Libretro::Log::Shutdown();
+-  UICommon::ShutdownControllers();
+-  UICommon::Shutdown();
++  Shutdown();
+ 

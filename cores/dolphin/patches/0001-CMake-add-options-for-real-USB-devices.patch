@@ -1,0 +1,31 @@
+From 84c59927ff168d3e857123f794dbae0e12b81d9f Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 17:09:06 +0000
+Subject: [PATCH 01/10] CMake: add options for real USB devices
+
+The core always built the backends for real Wii Remotes, GameCube adapters and
+other USB devices, with libusb, hidapi and libudev. ENABLE_LIBUSB and
+ENABLE_HIDAPI leave them out.
+---
+ CMakeLists.txt | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 06c3f5b..d98173e 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -128,2 +128,4 @@ option(USE_RETRO_ACHIEVEMENTS "Enables integration with retroachievements.org" O
+ option(ENABLE_CCACHE "Enables CCache compiler cache" OFF)
++option(ENABLE_LIBUSB "Enables access to real USB devices" ON)
++option(ENABLE_HIDAPI "Enables real controllers through hidapi" ON)
+ option(LIBRETRO "Build as a libretro library" OFF)
+@@ -801,3 +803,3 @@ endif()
+ 
+-if(NOT ANDROID AND NOT IOS AND NOT WEBOS AND NOT NINTENDO_SWITCH2)
++if(ENABLE_LIBUSB AND NOT ANDROID AND NOT IOS AND NOT WEBOS AND NOT NINTENDO_SWITCH2)
+   dolphin_find_optional_system_library(LibUSB Externals/libusb)
+@@ -822,3 +824,3 @@ dolphin_find_optional_system_library(CURL Externals/curl)
+ 
+-if(NOT ANDROID AND NOT IOS AND NOT NINTENDO_SWITCH2)
++if(ENABLE_HIDAPI AND NOT ANDROID AND NOT IOS AND NOT NINTENDO_SWITCH2)
+   dolphin_find_optional_system_library(HIDAPI Externals/hidapi)
