@@ -11,7 +11,10 @@
 //! The firmware of some laptops starts UEFI programs but gives no device tree: the kernel image
 //! holds theirs (ADR 0096). These are the machines that systemd recognizes, and the command
 //! writes the lists of their device trees and of the firmware that these ask for.
+//!
+//! With U-Boot's source, it also lists the boards that it can give a boot loader (ADR 0095).
 
+mod boards;
 mod kernel;
 mod sound;
 pub mod tree;
@@ -25,6 +28,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
 
+use self::boards::Board;
 use self::kernel::{Driver, Kernel};
 use self::sound::{Card, Sound};
 use self::tree::Tree;
@@ -54,6 +58,9 @@ pub struct Args {
     /// and of systemd are unpacked.
     #[arg(long)]
     packages: PathBuf,
+    /// U-Boot's source, as `image/arm64/fetch-u-boot.sh` fetches it.
+    #[arg(long)]
+    u_boot: PathBuf,
     /// Only check that the written files are those of this kernel.
     #[arg(long)]
     check: bool,
@@ -62,10 +69,13 @@ pub struct Args {
 pub fn run(args: &Args) -> Result<()> {
     let root = crate::repo_root();
     let machines = Machines::read(&args.packages, &profiles(&args.packages, &root)?)?;
+    let processors = boards::processors(&root)?;
+    let boards = boards::find(&args.u_boot, &processors, machines.covered())?;
     let mut stale = Vec::new();
     for (file, content) in [
         (MODULES, modules(&machines)),
-        (REPORT, report(&machines)),
+        (REPORT, report(&machines, &boards)),
+        (boards::TABLE, boards::table(&boards)),
         (DEVICE_TREES, trees(&machines)?),
         (FIRMWARE, firmware(&machines)),
     ] {
@@ -83,9 +93,10 @@ pub fn run(args: &Args) -> Result<()> {
     }
     if !stale.is_empty() {
         bail!(
-            "{} are not those of these packages: run `cargo xtask machines --packages {}`",
+            "{} are not those of these packages and this U-Boot: run `cargo xtask machines --packages {} --u-boot {}`",
             stale.join(" and "),
-            args.packages.display()
+            args.packages.display(),
+            args.u_boot.display()
         );
     }
     Ok(())
@@ -126,7 +137,8 @@ impl Machines {
             let blob =
                 fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
             let tree = Tree::parse(&blob).with_context(|| path.display().to_string())?;
-            match Machine::read(&tree, &kernel, profiles) {
+            let name = path.strip_prefix(&trees)?.with_extension("");
+            match Machine::read(&tree, &name, &kernel, profiles) {
                 Ok(mut machine) => {
                     let id = tree.compatible(0).first().copied().unwrap_or_default();
                     if recognized.contains(id) {
@@ -346,6 +358,10 @@ impl Needs {
 /// A machine that has every part, with a GPU that Hearth can draw with.
 struct Machine {
     model: String,
+    /// The path of its device tree in the kernel, without the extension.
+    tree: PathBuf,
+    /// Its own identifier.
+    name: String,
     /// The identifier of its processor.
     processor: String,
     modules: BTreeSet<String>,
@@ -367,7 +383,12 @@ struct Laptop {
 }
 
 impl Machine {
-    fn read(tree: &Tree, kernel: &Kernel, profiles: &Profiles) -> Result<Self, LeftOut> {
+    fn read(
+        tree: &Tree,
+        path: &Path,
+        kernel: &Kernel,
+        profiles: &Profiles,
+    ) -> Result<Self, LeftOut> {
         let devices: Vec<_> = tree
             .devices()
             .filter_map(|node| Some((node, Role::of(tree, node)?)))
@@ -410,9 +431,12 @@ impl Machine {
             }
             needs.add(gpu);
         }
-        let processor = tree.compatible(0).last().copied().unwrap_or_default();
+        let compatible = tree.compatible(0);
+        let processor = compatible.last().copied().unwrap_or_default();
         Ok(Self {
             model: tree.model(),
+            tree: path.to_owned(),
+            name: compatible.first().copied().unwrap_or_default().to_owned(),
             processor: processor.to_owned(),
             modules: needs.modules,
             missing: needs.missing,
@@ -466,7 +490,7 @@ fn lines(items: impl Iterator<Item = impl Into<String>>) -> String {
     items.into_iter().map(|item| item + "\n").collect()
 }
 
-fn report(machines: &Machines) -> String {
+fn report(machines: &Machines, boards: &[Board]) -> String {
     let mut by_processor: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
     for machine in machines.covered() {
         let models = by_processor.entry(&machine.processor).or_default();
@@ -515,6 +539,19 @@ Their own firmware starts Hearth but gives no device tree: the kernel image hold
 ",
         laptops.join("; ")
     );
+    file.push_str(
+        "
+## With a boot loader of Hearth
+
+Of those, the single-board computers for which `image/arm64/single-board` has a boot loader to build ([ADR 0095](adr/0095-boot-loaders-of-single-board-computers.md), which says which ones were), and the name of the file.
+
+| Machine | File |
+|---|---|
+",
+    );
+    for board in boards {
+        let _ = writeln!(file, "| {} | `{}.img` |", board.model, board.name);
+    }
     file.push_str(
         "
 ## One step away
@@ -783,7 +820,7 @@ mod tests {
         assert!(modules(&machines).ends_with(
             "=\n        gpio-shared\n        gpu-drm\n        gpu-power\n        panel-thin\n"
         ));
-        let report = report(&machines);
+        let report = report(&machines, &[]);
         assert!(report.contains("all four for 1 of them"));
         assert!(report.contains("| `maker,chip` | Tablet |\n"));
         Ok(())
@@ -795,7 +832,7 @@ mod tests {
         let packages = packages(&blob)?;
         let machines = Machines::read(packages.path(), &profiles()?)?;
         assert_eq!(firmware(&machines), "maker/gpu.mbn\nmaker/sound.mbn\n");
-        assert!(report(&machines).contains("\n\nTablet.\n"));
+        assert!(report(&machines, &[]).contains("\n\nTablet.\n"));
         // Alone, or with another that has the same identifier, it cannot be chosen.
         assert!(trees(&machines).is_err());
         let boards = packages.path().join("boot/dtbs/maker");
@@ -819,8 +856,8 @@ mod tests {
         let blob = blob(b"other,panel\0", b"maker,gpu\0", b"okay\0")?;
         let packages = packages(&blob)?;
         let machines = Machines::read(packages.path(), &profiles()?)?;
-        assert!(report(&machines).contains("all four for 0 of them"));
-        assert!(report(&machines).contains("| `other,panel` | 1 |\n"));
+        assert!(report(&machines, &[]).contains("all four for 0 of them"));
+        assert!(report(&machines, &[]).contains("| `other,panel` | 1 |\n"));
         assert!(modules(&machines).ends_with("KernelInitrdModules=\n"));
 
         fs::remove_file(packages.path().join("usr/lib/firmware/maker/gpu.mbn.zst"))?;
@@ -846,7 +883,12 @@ mod tests {
         ] {
             let blob = blob(b"maker,panel\0", gpu, panel)?;
             let kernel = Kernel::read(packages(&blob)?.path())?;
-            let machine = Machine::read(&Tree::parse(&blob)?, &kernel, &profiles()?);
+            let machine = Machine::read(
+                &Tree::parse(&blob)?,
+                Path::new("maker/tablet"),
+                &kernel,
+                &profiles()?,
+            );
             assert_eq!(machine.err(), Some(expected));
         }
         Ok(())

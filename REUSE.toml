@@ -140,6 +140,13 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2019 Google LLC", "2026 The Hearth Authors"]
 SPDX-License-Identifier = "GPL-2.0-or-later OR MIT"
 
+# A change to Trusted Firmware-A, whose licence it takes.
+[[annotations]]
+path = "image/arm64/single-board/patches/0001-*"
+precedence = "override"
+SPDX-FileCopyrightText = ["2016 ARM Limited and Contributors", "2026 The Hearth Authors"]
+SPDX-License-Identifier = "BSD-3-Clause"
+
 [[annotations]]
 path = "image/arm64/chromebook/patches/0004-*"
 precedence = "override"

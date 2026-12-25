@@ -5,7 +5,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use memchr::memmem;
 
 use crate::{run_command, spawn_error};
@@ -18,6 +18,9 @@ pub const DATA_PARTITION: &str = "EBD0A0A2-B9E5-4433-87C0-68B6B72699C7";
 
 const MIB: u64 = 1 << 20;
 const SECTOR: u64 = 512;
+
+/// Where every boot loader of `image/arm64/single-board` starts on a disk.
+const BOOT_LOADER_START: u64 = 32 << 10;
 
 /// The boot loader's configuration in the image.
 const LOADER_CONF: &str = include_str!("../../image/mkosi.extra/usr/lib/hearth/loader.conf");
@@ -96,6 +99,26 @@ pub fn copy_to_start(image: &Path, medium: &Path, profile: &str) -> Result<()> {
         bail!("`mcopy` failed with {status}");
     }
     renew_first_partition_uuid(medium)
+}
+
+/// Writes `loader`, the boot loader of a single-board computer, to its place in the disk image
+/// `medium`: after the partition table, before the first partition (ADR 0095).
+pub fn write_boot_loader(medium: &Path, loader: &Path) -> Result<()> {
+    let code = fs::read(loader).with_context(|| format!("cannot read {}", loader.display()))?;
+    let end = partition_offset(medium, BOOT_PARTITION)?;
+    ensure!(
+        BOOT_LOADER_START + code.len() as u64 <= end,
+        "{} does not fit before the first partition",
+        loader.display()
+    );
+    let context = || format!("failed to write to {}", medium.display());
+    let mut file = File::options()
+        .write(true)
+        .open(medium)
+        .with_context(context)?;
+    file.seek(SeekFrom::Start(BOOT_LOADER_START))
+        .and_then(|_| file.write_all(&code))
+        .with_context(context)
 }
 
 /// Adds to the disk image `image` a FAT partition `name` of `size` bytes, a file system named
@@ -178,6 +201,19 @@ mod tests {
 
     use super::*;
 
+    fn make_table(image: &Path, table: &str) -> Result<()> {
+        let mut sfdisk = Command::new("sfdisk")
+            .arg("--quiet")
+            .arg(image)
+            .stdin(Stdio::piped())
+            .spawn()?;
+        if let Some(mut stdin) = sfdisk.stdin.take() {
+            stdin.write_all(table.as_bytes())?;
+        }
+        ensure!(sfdisk.wait()?.success(), "`sfdisk` failed");
+        Ok(())
+    }
+
     #[test]
     fn finds_bytes_across_chunks_from_an_offset() -> Result<()> {
         let mut image = tempfile::NamedTempFile::new()?;
@@ -196,15 +232,7 @@ mod tests {
         let image = tempfile::NamedTempFile::new()?;
         image.as_file().set_len(12 * MIB)?;
         let table = "label: gpt\nsize=2MiB, type=uefi\nsize=8MiB, type=linux\n";
-        let mut sfdisk = Command::new("sfdisk")
-            .arg("--quiet")
-            .arg(image.path())
-            .stdin(Stdio::piped())
-            .spawn()?;
-        if let Some(mut stdin) = sfdisk.stdin.take() {
-            stdin.write_all(table.as_bytes())?;
-        }
-        assert!(sfdisk.wait()?.success());
+        make_table(image.path(), table)?;
 
         append_fat_partition(image.path(), "files", "FILES", 40 * MIB)?;
         let start = partition_offset(image.path(), DATA_PARTITION)?;
@@ -224,5 +252,25 @@ mod tests {
         assert_eq!(offset_in_table(table, BOOT_PARTITION), Some(2048 * 512));
         assert_eq!(offset_in_table(table, OTHER), Some(2_361_344 * 512));
         assert_eq!(offset_in_table(b"{}", OTHER), None);
+    }
+
+    #[test]
+    fn a_boot_loader_lies_between_the_table_and_the_first_partition() -> Result<()> {
+        let medium = tempfile::NamedTempFile::new()?;
+        medium.as_file().set_len(12 * MIB)?;
+        let table = "label: gpt\nsize=2MiB, type=uefi\n";
+        make_table(medium.path(), table)?;
+
+        let mut loader = tempfile::NamedTempFile::new()?;
+        loader.write_all(&vec![7; (MIB - BOOT_LOADER_START) as usize])?;
+        write_boot_loader(medium.path(), loader.path())?;
+        assert_eq!(partition_offset(medium.path(), BOOT_PARTITION)?, MIB);
+        let content = fs::read(medium.path())?;
+        assert_eq!(find(medium.path(), 0, &[7; 512])?, BOOT_LOADER_START);
+        assert_eq!(content[MIB as usize - 1..][..2], [7, 0]);
+
+        loader.write_all(&[7])?;
+        assert!(write_boot_loader(medium.path(), loader.path()).is_err());
+        Ok(())
     }
 }

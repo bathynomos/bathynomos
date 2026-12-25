@@ -68,4 +68,4 @@ done
 "$XTASK" licenses u-boot --source "$work/u-boot" --trees hearth \
     --machines h700 --destdir "$output/notices"
 "$XTASK" licenses trusted-firmware --source "$work/trusted-firmware" \
-    --destdir "$output/notices"
+    --platform sun50i_h616 --destdir "$output/notices"
