@@ -5,9 +5,11 @@ no ROM file is checked in. The PlayStation games shared by several
 tests are written in Rust, in
 [`hearth-test-ps1`](../../crates/hearth-test-ps1/src/lib.rs), those of the
 Master System and the Game Gear in
-[`hearth-test-sega-8-bit`](../../crates/hearth-test-sega-8-bit/src/lib.rs), and
+[`hearth-test-sega-8-bit`](../../crates/hearth-test-sega-8-bit/src/lib.rs),
 those of the GameCube and the Wii in
-[`hearth-test-gamecube-wii`](../../crates/hearth-test-gamecube-wii/src/lib.rs).
+[`hearth-test-gamecube-wii`](../../crates/hearth-test-gamecube-wii/src/lib.rs),
+and those of the Dreamcast in
+[`hearth-test-dreamcast`](../../crates/hearth-test-dreamcast/src/lib.rs).
 
 - `hearth-test/`: a Game Boy Advance program for the game scenarios. A band at
   the top of the screen changes colour every frame, a row of squares lights up

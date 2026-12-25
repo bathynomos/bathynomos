@@ -148,6 +148,7 @@ const DAMAGED_PACKAGE: &str = "import/damaged.hearth";
 const TWO_SCREEN_TEST_ROM: &str = "two-screens/hearth-test.nds";
 const FIRST_TEST_DISC: &str = "two-discs/hearth-test (Disc 1).chd";
 const SECOND_TEST_DISC: &str = "two-discs/hearth-test (Disc 2).chd";
+const DREAMCAST_DISC: &str = "several-consoles/Dreamcast.chd";
 const GAME_GEAR_ROM: &str = "several-consoles/Game Gear.gg";
 const GAMECUBE_DISC: &str = "several-consoles/GameCube.iso";
 const MASTER_SYSTEM_ROM: &str = "several-consoles/Master System.sms";
@@ -228,6 +229,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
         Scenario::SeveralConsoles => &[
             GAMEPAD_BINARY,
+            DREAMCAST_DISC,
             GAME_GEAR_ROM,
             GAMECUBE_DISC,
             MASTER_SYSTEM_ROM,
@@ -1493,6 +1495,7 @@ mod tests {
             (Scenario::TwoScreens, TWO_SCREEN_TEST_ROM),
             (Scenario::TwoDiscs, FIRST_TEST_DISC),
             (Scenario::TwoDiscs, SECOND_TEST_DISC),
+            (Scenario::SeveralConsoles, DREAMCAST_DISC),
             (Scenario::SeveralConsoles, GAME_GEAR_ROM),
             (Scenario::SeveralConsoles, GAMECUBE_DISC),
             (Scenario::SeveralConsoles, MASTER_SYSTEM_ROM),
