@@ -4,6 +4,7 @@ use std::time::{Duration, Instant};
 
 use calloop::channel::Sender;
 use hearth_engine::control::{Command, Control, Publisher, Request, Speed, State, Status};
+use hearth_engine::media::{MediaRequest, MediaStatus};
 use hearth_engine::unit::{control_socket_path, notify_ready};
 use hearth_engine::{ControllerHints, DiscStatus, PictureSettings, SaveError};
 
@@ -55,16 +56,19 @@ impl Session {
         }
     }
 
-    /// Listens to the shell.
-    pub fn listen(&mut self) -> anyhow::Result<()> {
+    /// Listens to the shell, and serves `org.hearth.Media1` when `media` takes its requests.
+    pub fn listen(&mut self, media: Option<Sender<MediaRequest>>) -> anyhow::Result<()> {
         let path = control_socket_path()?;
-        self.control = Some(Control::listen(
-            &path,
-            self.status,
-            self.requests.clone(),
-            None,
-        )?);
+        let requests = self.requests.clone();
+        self.control = Some(Control::listen(&path, self.status, requests, media)?);
         Ok(())
+    }
+
+    /// Tells the shell what the app says it plays, once the session listens.
+    pub fn set_media(&self, media: MediaStatus) {
+        if let Some((_, publisher)) = &self.control {
+            publisher.publish_media(media);
+        }
     }
 
     /// Tells the shell that the program was started, once the session listens.

@@ -5,16 +5,17 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
-use calloop::channel::Channel;
+use calloop::channel::{Channel, Sender};
 use calloop::generic::Generic;
 use calloop::signals::{Signal, Signals};
 use calloop::timer::{TimeoutAction, Timer};
 use calloop::{EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction, RegistrationToken};
 use hearth_engine::SaveError;
 use hearth_engine::control::{Command, Request};
+use hearth_engine::media::{MediaError, MediaReply, MediaRequest, MediaStatus};
 use hearth_engine::unit::{cache_directory, notify_stopping, runtime_directory};
 use hearth_program::child::signal_all;
 use hearth_program::layers::{Mounts, Saves};
@@ -26,11 +27,14 @@ use rustix::process::{self, WaitOptions, waitpid};
 use crate::compositor::Compositor;
 use crate::layers::{Installed, PLAYER_LAYERS, SETUP};
 use crate::link::{self, Link, Said};
-use crate::{Run, network, program};
+use crate::{Run, controllers, cover, network, program};
 
 /// Time an app has to be ready for a pause, within the 2 s that the shell gives
 /// `Pause()`.
 const APP_PATIENCE: Duration = Duration::from_secs(1);
+
+/// How often the engine looks whether an app has let go of the controllers.
+const CONTROLLERS_INTERVAL: Duration = Duration::from_millis(50);
 
 struct App {
     /// The process the engine started, whose status is the program's, until it
@@ -43,6 +47,9 @@ struct App {
     link: Option<Link>,
     /// A pause that waits for the app to be ready, and its time limit.
     pausing: Option<(Request, RegistrationToken)>,
+    /// A write of `InFront` that waits for the app to let go of the controllers, and what
+    /// looks whether it has.
+    leaving: Option<(MediaReply<()>, RegistrationToken)>,
     saves: Saves,
     mounts: Mounts,
     signal: LoopSignal,
@@ -72,6 +79,8 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
     let installed = Installed::open(&run.content_dir, &[SETUP, "files"]).status(Exit::CONTENT)?;
 
     let (requests, receiver) = calloop::channel::channel();
+    let (media, media_receiver) = calloop::channel::channel();
+    let media = recipe.background.then_some(media);
     let mut app = App {
         first: None,
         exit: None,
@@ -83,14 +92,15 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
         ),
         link: None,
         pausing: None,
+        leaving: None,
         saves,
         mounts: Mounts::default(),
         signal: event_loop.get_signal(),
         handle: event_loop.handle(),
     };
     let played = app
-        .start(run, &recipe, &installed)
-        .and_then(|()| app.watch(signals, receiver, compositor))
+        .start(run, &recipe, &installed, media)
+        .and_then(|()| app.watch(signals, receiver, media_receiver, compositor))
         .and_then(|()| {
             // A program that ended before the loop watched for it.
             if !app.reap() {
@@ -120,10 +130,16 @@ fn cache() -> anyhow::Result<(PathBuf, PathBuf)> {
 
 impl App {
     /// Mounts what the program sees and starts it.
-    fn start(&mut self, run: &Run, recipe: &Recipe, installed: &Installed) -> Result<(), Failure> {
+    fn start(
+        &mut self,
+        run: &Run,
+        recipe: &Recipe,
+        installed: &Installed,
+        media: Option<Sender<MediaRequest>>,
+    ) -> Result<(), Failure> {
         let (cache, own) = cache().status(Exit::FAILURE)?;
         let runtime = runtime_directory().status(Exit::FAILURE)?;
-        self.session.listen().status(Exit::FAILURE)?;
+        self.session.listen(media).status(Exit::FAILURE)?;
         installed
             .mount(&mut self.mounts, &self.saves, &own)
             .and_then(|()| {
@@ -146,7 +162,7 @@ impl App {
                 error,
             })?;
         if recipe.kind == Kind::App {
-            self.serve_app().status(Exit::FAILURE)?;
+            self.serve_app(recipe.background).status(Exit::FAILURE)?;
         }
         let mut program =
             program::process(&recipe.start(installed.given(), &run.settings.values()))
@@ -162,8 +178,8 @@ impl App {
     }
 
     /// Listens to the app.
-    fn serve_app(&mut self) -> anyhow::Result<()> {
-        let (link, listener) = Link::listen(self.session.controller())?;
+    fn serve_app(&mut self, background: bool) -> anyhow::Result<()> {
+        let (link, listener) = Link::listen(self.session.controller(), background)?;
         self.link = Some(link);
         self.handle
             .insert_source(
@@ -172,6 +188,7 @@ impl App {
                     if let Some(stream) = app.link.as_mut().and_then(|link| link.accept(listener)) {
                         app.follow_app(stream);
                     }
+                    app.tell_media();
                     Ok(PostAction::Continue)
                 },
             )
@@ -188,6 +205,7 @@ impl App {
                     .link
                     .as_mut()
                     .map_or(Said::Gone, |link| link.read(stream));
+                app.tell_media();
                 Ok(match said {
                     // An app that is gone may have crashed, which the end of
                     // its process tells before the pause has to be answered.
@@ -210,6 +228,7 @@ impl App {
         &self,
         signals: Signals,
         requests: Channel<Request>,
+        media: Channel<MediaRequest>,
         compositor: Compositor,
     ) -> Result<(), Failure> {
         self.handle
@@ -228,6 +247,14 @@ impl App {
             .insert_source(requests, |event, (), app| {
                 if let calloop::channel::Event::Msg(request) = event {
                     app.control(request);
+                }
+            })
+            .map_err(|e| e.error)
+            .status(Exit::FAILURE)?;
+        self.handle
+            .insert_source(media, |event, (), app| {
+                if let calloop::channel::Event::Msg(request) = event {
+                    app.control_media(request);
                 }
             })
             .map_err(|e| e.error)
@@ -376,6 +403,120 @@ impl App {
         }
     }
 
+    /// Obeys a request about the music of the app. Once the engine is exiting, none is
+    /// answered, as for the other requests.
+    fn control_media(&mut self, request: MediaRequest) {
+        let Some(link) = self.link.as_mut().filter(|_| self.exit.is_none()) else {
+            return;
+        };
+        match request {
+            MediaRequest::InFront(true, reply) => {
+                self.come_back();
+                self.tell_media();
+                reply.send(Ok(()));
+            }
+            MediaRequest::InFront(false, reply) => self.go_behind(reply),
+            MediaRequest::Order(order, reply) => {
+                let told = link.order(order);
+                self.tell_media();
+                reply.send(told.then_some(()).ok_or_else(not_controllable));
+            }
+            MediaRequest::OpenCover(reply) => reply.send(match link.cover() {
+                Some(path) => cover::open_cover(path).map_err(|error| {
+                    MediaError::NoCover(format!("cannot open {}: {error}", path.display()))
+                }),
+                None => Err(MediaError::NoCover("the app gives none".to_owned())),
+            }),
+        }
+    }
+
+    /// Hides the controllers from the app and tells it that its window has left the screen.
+    /// Answers once it has let go of those it held.
+    fn go_behind(&mut self, reply: MediaReply<()>) {
+        if self.leaving.is_some() {
+            self.come_back();
+        }
+        let Some(link) = &mut self.link else { return };
+        if !link.is_controllable() {
+            return reply.send(Err(not_controllable()));
+        }
+        if link.is_behind() {
+            return reply.send(Ok(()));
+        }
+        let hidden = match Path::new(controllers::DEVICES).try_exists() {
+            Ok(true) => self.mounts.hide(Path::new(controllers::DEVICES)),
+            Ok(false) => Ok(()),
+            Err(error) => Err(error.into()),
+        };
+        if let Err(error) = hidden {
+            tracing::error!("{error:#}");
+            return reply.send(Err(holds_controllers()));
+        }
+        link.set_behind(true);
+        let deadline = Instant::now() + APP_PATIENCE;
+        let looks = self
+            .handle
+            .insert_source(Timer::immediate(), move |_, (), app| {
+                app.look_for_controllers(deadline)
+            });
+        match looks {
+            Ok(timer) => self.leaving = Some((reply, timer)),
+            Err(error) => {
+                tracing::error!("cannot wait for the app: {}", error.error);
+                self.come_back();
+                reply.send(Err(holds_controllers()));
+            }
+        }
+    }
+
+    fn look_for_controllers(&mut self, deadline: Instant) -> TimeoutAction {
+        if self.exit.is_some() {
+            return TimeoutAction::Drop;
+        }
+        let held = controllers::are_held().unwrap_or_else(|error| {
+            tracing::error!("{error:#}");
+            true
+        });
+        if !held {
+            if let Some((reply, _)) = self.leaving.take() {
+                self.tell_media();
+                reply.send(Ok(()));
+            }
+        } else if Instant::now() < deadline {
+            return TimeoutAction::ToDuration(CONTROLLERS_INTERVAL);
+        } else {
+            tracing::warn!("the app keeps the controllers");
+            self.come_back();
+        }
+        TimeoutAction::Drop
+    }
+
+    /// Shows the app the controllers again, and tells it that its window is back. One that was
+    /// still to let go of them did not go behind.
+    fn come_back(&mut self) {
+        let Some(link) = self.link.as_mut().filter(|link| link.is_behind()) else {
+            return;
+        };
+        if let Err(error) = self.mounts.show(Path::new(controllers::DEVICES)) {
+            tracing::error!("{error:#}");
+        }
+        link.set_behind(false);
+        if let Some((reply, timer)) = self.leaving.take() {
+            self.handle.remove(timer);
+            reply.send(Err(holds_controllers()));
+        }
+    }
+
+    /// Tells the shell what the app plays, and whether it is in front.
+    fn tell_media(&self) {
+        if let Some(link) = &self.link {
+            self.session.set_media(MediaStatus {
+                playback: link.playback(),
+                in_front: !link.is_behind() || self.leaving.is_some(),
+            });
+        }
+    }
+
     /// Leaves what the program wrote on the storage, and nothing of the
     /// engine's beside it.
     fn close(&mut self) {
@@ -388,4 +529,12 @@ impl App {
             tracing::warn!("{error:#}");
         }
     }
+}
+
+fn not_controllable() -> MediaError {
+    MediaError::NotControllable("the app has not sent media-control".to_owned())
+}
+
+fn holds_controllers() -> MediaError {
+    MediaError::HoldsControllers("the app holds a controller".to_owned())
 }

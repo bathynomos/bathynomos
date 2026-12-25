@@ -231,17 +231,29 @@ impl Mounts {
         Ok(())
     }
 
+    /// Shows again a directory that [`Mounts::hide`] covered, if it did.
+    pub fn show(&mut self, directory: &Path) -> anyhow::Result<()> {
+        match self.0.iter().rposition(|mount| mount == directory) {
+            Some(cover) => detach(&self.0.remove(cover)),
+            None => Ok(()),
+        }
+    }
+
     /// Takes the mounts apart. The kernel then syncs the whole file system of
     /// each upper directory, with what the rest of the console has pending on
     /// it.
     pub fn unmount(&mut self) -> anyhow::Result<()> {
         while let Some(mount) = self.0.pop() {
-            unmount(&mount, UnmountFlags::DETACH)
-                .map_err(io::Error::from)
-                .with_context(|| format!("cannot unmount {}", mount.display()))?;
+            detach(&mount)?;
         }
         Ok(())
     }
+}
+
+fn detach(mount: &Path) -> anyhow::Result<()> {
+    unmount(mount, UnmountFlags::DETACH)
+        .map_err(io::Error::from)
+        .with_context(|| format!("cannot unmount {}", mount.display()))
 }
 
 fn create(file_system: &OwnedFd, attributes: MountAttrFlags) -> rustix::io::Result<OwnedFd> {

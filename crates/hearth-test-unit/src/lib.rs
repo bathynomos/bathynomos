@@ -9,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, bail, ensure};
+use zbus::Connection;
 use zbus::connection::Builder;
 use zbus::proxy;
 use zbus::proxy::CacheProperties;
@@ -31,6 +32,33 @@ pub trait Game1 {
     fn set_button_labels(&self, value: &str) -> zbus::Result<()>;
     #[zbus(property)]
     fn set_confirm_button(&self, value: &str) -> zbus::Result<()>;
+}
+
+#[proxy(
+    interface = "org.hearth.Media1",
+    default_service = "org.hearth.Media1",
+    default_path = "/org/hearth/Media1"
+)]
+pub trait Media1 {
+    fn play(&self) -> zbus::Result<()>;
+    fn pause(&self) -> zbus::Result<()>;
+    fn next(&self) -> zbus::Result<()>;
+    fn previous(&self) -> zbus::Result<()>;
+    fn open_cover(&self) -> zbus::Result<zbus::OwnedFd>;
+    #[zbus(property)]
+    fn in_front(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_in_front(&self, value: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn controllable(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn state(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn title(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn artist(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn cover_revision(&self) -> zbus::Result<u32>;
 }
 
 /// A compositor that says nothing, and closes the engine's connection when it
@@ -116,15 +144,22 @@ impl<C> Unit<C> {
     }
 
     pub fn control(&self) -> anyhow::Result<Game1Proxy<'static>> {
+        let connection = self.connect()?;
+        let proxy = Game1Proxy::builder(&connection).cache_properties(CacheProperties::No);
+        Ok(zbus::block_on(proxy.build())?)
+    }
+
+    /// The music of an app, on a connection of its own.
+    pub fn media(&self) -> anyhow::Result<Media1Proxy<'static>> {
+        let connection = self.connect()?;
+        let proxy = Media1Proxy::builder(&connection).cache_properties(CacheProperties::No);
+        Ok(zbus::block_on(proxy.build())?)
+    }
+
+    fn connect(&self) -> anyhow::Result<Connection> {
         let stream = UnixStream::connect(self.runtime.join("game.sock"))?;
-        zbus::block_on(async {
-            let connection = Builder::unix_stream(stream).p2p().build().await?;
-            Game1Proxy::builder(&connection)
-                .cache_properties(CacheProperties::No)
-                .build()
-                .await
-        })
-        .context("cannot connect to the engine")
+        zbus::block_on(Builder::unix_stream(stream).p2p().build())
+            .context("cannot connect to the engine")
     }
 
     pub fn signal(&self, signal: &str) -> anyhow::Result<()> {

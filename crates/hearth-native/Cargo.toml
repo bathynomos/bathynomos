@@ -14,10 +14,11 @@ clap.workspace = true
 hearth-engine = { path = "../hearth-engine" }
 hearth-program = { path = "../hearth-program" }
 hearth-recipe = { path = "../hearth-recipe" }
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["fs", "process"] }
 tracing.workspace = true
 
 [dev-dependencies]
+evdev = "0.13"
 hearth-test-unit = { path = "../hearth-test-unit" }
 tempfile.workspace = true
 zbus = { version = "6", features = ["p2p"] }

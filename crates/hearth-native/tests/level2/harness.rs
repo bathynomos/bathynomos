@@ -9,8 +9,9 @@ use std::process::Command;
 use hearth_test_unit::Unit;
 use tempfile::TempDir;
 
-/// Gives the engine what systemd does and it cannot do without: a `/run` of
-/// its own, and to be the first process of its unit. `mount` needs the
+/// Gives the engine what systemd does and it cannot do without: a `/run`, a
+/// `/proc` and a `/dev` of its own, whose input devices are those of
+/// `$DEVICES`, and to be the first process of its unit. `mount` needs the
 /// privileges of the namespace, which the engine then gives up with its own.
 const SANDBOX: [&str; 10] = [
     "--user",
@@ -22,22 +23,34 @@ const SANDBOX: [&str; 10] = [
     "--kill-child",
     "sh",
     "-c",
-    r#"mount -t tmpfs tmpfs /run && exec "$0" "$@""#,
+    r#"set -e
+    mount -t tmpfs tmpfs /run
+    mount -t proc proc /proc
+    mkdir -p /run/dev/input
+    : > /run/dev/null
+    mount --bind /dev/null /run/dev/null
+    mount --bind "$DEVICES" /run/dev/input
+    mount --rbind /run/dev /dev
+    exec "$0" "$@""#,
 ];
 
 /// What stays between two starts: the program, the saves and the cache.
 pub struct Console {
     dir: TempDir,
     units: u32,
+    /// The directory that programs see as `/dev/input`.
+    pub devices: PathBuf,
 }
 
 impl Console {
     pub fn new() -> anyhow::Result<Console> {
+        let dir = tempfile::tempdir()?;
         let console = Console {
-            dir: tempfile::tempdir()?,
+            devices: dir.path().join("devices"),
+            dir,
             units: 0,
         };
-        for directory in ["cache", "saves", "game/content/home"] {
+        for directory in ["cache", "saves", "devices", "game/content/home"] {
             fs::create_dir_all(console.path(directory))?;
         }
         console.write("game/recipe.toml", include_str!("recipe.toml"))?;
@@ -108,6 +121,7 @@ impl Console {
         self.units += 1;
         let mut engine = Command::new("unshare");
         engine
+            .env("DEVICES", &self.devices)
             .args(SANDBOX)
             .arg(env!("CARGO_BIN_EXE_hearth-native"));
         arguments(self, &mut engine);

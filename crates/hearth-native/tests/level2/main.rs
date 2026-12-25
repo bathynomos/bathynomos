@@ -6,6 +6,7 @@
 
 mod harness;
 mod link;
+mod media;
 
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt as _;

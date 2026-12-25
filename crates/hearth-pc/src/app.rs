@@ -293,7 +293,7 @@ impl Game {
 impl App {
     /// The game's program was started.
     fn started(&mut self) -> anyhow::Result<()> {
-        self.session.listen()?;
+        self.session.listen(None)?;
         if let Some(display) = &mut self.display {
             display.started();
         }

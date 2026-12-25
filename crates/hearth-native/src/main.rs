@@ -9,6 +9,8 @@
 
 mod app;
 mod compositor;
+mod controllers;
+mod cover;
 mod layers;
 mod link;
 mod network;
