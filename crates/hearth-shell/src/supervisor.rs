@@ -806,6 +806,7 @@ impl<R: Fn(Input)> Supervisor<R> {
                     content_dir: files.content_dir.as_deref(),
                     installed: title.installed,
                     save_dir: &save_dir,
+                    system_software: None,
                     picture: self.settings.preferences.picture,
                     vibration: self.settings.preferences.vibration,
                     gpu: machine.gpu.as_deref(),

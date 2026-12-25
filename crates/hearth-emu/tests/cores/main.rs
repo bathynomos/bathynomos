@@ -19,6 +19,7 @@ mod flycast;
 mod game_boy;
 mod games;
 mod graphics;
+mod lrps2;
 #[path = "../../src/libretro/mod.rs"]
 #[allow(
     dead_code,
@@ -36,6 +37,7 @@ mod nds;
 mod players;
 mod psp;
 mod saves;
+mod two_discs;
 #[path = "../../src/touch.rs"]
 #[allow(
     dead_code,

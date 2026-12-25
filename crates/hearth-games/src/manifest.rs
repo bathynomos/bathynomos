@@ -38,6 +38,8 @@ pub enum SystemId {
     Wii,
     /// Dreamcast.
     Dc,
+    /// PlayStation 2.
+    Ps2,
     /// Windows games.
     Pc,
     /// Native games and apps, installed from recipes.
@@ -45,7 +47,7 @@ pub enum SystemId {
 }
 
 impl SystemId {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Gba,
         Self::Gb,
         Self::Gbc,
@@ -61,6 +63,7 @@ impl SystemId {
         Self::Gc,
         Self::Wii,
         Self::Dc,
+        Self::Ps2,
         Self::Pc,
         Self::Native,
     ];
@@ -83,6 +86,7 @@ impl SystemId {
             Self::Gc => "gc",
             Self::Wii => "wii",
             Self::Dc => "dc",
+            Self::Ps2 => "ps2",
             Self::Pc => "pc",
             Self::Native => "native",
         }
@@ -118,6 +122,7 @@ pub(crate) enum Arg {
     ContentDir,
     System,
     SaveDir,
+    SystemSoftware,
     Picture,
     Surround,
     FillScreen,
@@ -186,6 +191,7 @@ impl Arg {
             "{content_dir}" => Self::ContentDir,
             "{system}" => Self::System,
             "{save_dir}" => Self::SaveDir,
+            "{system_software}" => Self::SystemSoftware,
             "{picture}" => Self::Picture,
             "{surround}" => Self::Surround,
             "{fill_screen}" => Self::FillScreen,
@@ -215,6 +221,8 @@ pub(crate) struct Placeholders<'a> {
     /// Whether an installer wrote that directory.
     pub installed: bool,
     pub save_dir: &'a str,
+    /// The system software of the console, for an engine that needs it.
+    pub system_software: Option<&'a str>,
     pub picture: PictureSettings,
     pub vibration: bool,
     /// In billions of operations a second, if it is known.
@@ -467,6 +475,12 @@ impl Engine {
             })
     }
 
+    /// Whether the engine plays the games of `system` with the system software of a console,
+    /// which the player brings.
+    pub fn needs_system_software(&self, system: SystemId) -> bool {
+        self.args(system).any(|arg| *arg == Arg::SystemSoftware)
+    }
+
     /// Whether the engine runs installers.
     pub fn installs(&self) -> bool {
         self.install.is_some()
@@ -506,6 +520,7 @@ impl Engine {
             Arg::ContentDir => values.files.to_owned(),
             Arg::System => values.system.as_str().to_owned(),
             Arg::SaveDir => values.save_dir.to_owned(),
+            Arg::SystemSoftware => values.system_software.unwrap_or_default().to_owned(),
             Arg::Picture => values.picture.picture.as_str().to_owned(),
             Arg::Surround => values.picture.surround.as_str().to_owned(),
             Arg::FillScreen => values.picture.fill_screen.to_string(),
@@ -750,6 +765,7 @@ resume_points = false
             files: "/games/a",
             installed: false,
             save_dir: "/saves/a",
+            system_software: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
@@ -805,7 +821,7 @@ exec = [
     fn system_ids_round_trip() -> TestResult {
         let expected = [
             "gba", "gb", "gbc", "nes", "snes", "md", "sms", "gg", "ps1", "nds", "3ds", "psp", "gc",
-            "wii", "dc", "pc", "native",
+            "wii", "dc", "ps2", "pc", "native",
         ];
         assert_eq!(SystemId::ALL.map(SystemId::as_str), expected);
         for system in SystemId::ALL {
@@ -826,6 +842,7 @@ exec = [
             files: "/games/a",
             installed: true,
             save_dir: "/saves/a",
+            system_software: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
@@ -909,6 +926,7 @@ exec = [
             files: "/games/a.gba",
             installed: false,
             save_dir: "/saves/a",
+            system_software: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
@@ -949,6 +967,7 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
             files: "/g.nes",
             installed: false,
             save_dir: "/s",
+            system_software: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
@@ -1055,6 +1074,7 @@ gba = ["--option", "b=2"]
             files: "/game",
             installed: false,
             save_dir: "/saves",
+            system_software: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
@@ -1206,6 +1226,7 @@ gba = ["--option", "b=2"]
             files: "/g.gba",
             installed: false,
             save_dir: "/s",
+            system_software: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
@@ -1229,6 +1250,7 @@ gba = ["--option", "b=2"]
             files: "/games/a",
             installed: false,
             save_dir: "/saves/x",
+            system_software: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
@@ -1255,6 +1277,7 @@ gba = ["--option", "b=2"]
             files: "/g",
             installed: false,
             save_dir: "/s",
+            system_software: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
@@ -1274,6 +1297,7 @@ gba = ["--option", "b=2"]
             files: "/g",
             installed: false,
             save_dir: "/s",
+            system_software: None,
             picture: chosen,
             vibration: true,
             gpu: None,
@@ -1306,6 +1330,7 @@ gba = ["--option", "b=2"]
                 files: "/g",
                 installed: false,
                 save_dir: "/s",
+                system_software: None,
                 picture: PictureSettings::default(),
                 vibration: true,
                 gpu,
@@ -1330,6 +1355,7 @@ gba = ["--option", "b=2"]
             files: "/g",
             installed: false,
             save_dir: "/s",
+            system_software: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
@@ -1344,6 +1370,7 @@ gba = ["--option", "b=2"]
             files: "/g",
             installed: false,
             save_dir: "/s",
+            system_software: None,
             picture: PictureSettings::default(),
             vibration: false,
             gpu: None,

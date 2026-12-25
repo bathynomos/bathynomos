@@ -236,6 +236,8 @@ pub(crate) struct UnitPlan<'a> {
     pub engine: &'a str,
     /// The game's file, or the directory of its files.
     pub files: &'a str,
+    /// The system software of the console, for an engine that needs it.
+    pub system_software: Option<&'a str>,
     pub save_dir: &'a str,
     pub paths: &'a RuntimePaths,
 }
@@ -281,7 +283,15 @@ impl UnitPlan<'_> {
                     format!("{ENV_ENGINE}={}", self.engine),
                 ]),
             ),
-            ("BindReadOnlyPaths", Variant::from(vec![bind(self.files)])),
+            (
+                "BindReadOnlyPaths",
+                Variant::from(
+                    std::iter::once(self.files)
+                        .chain(self.system_software)
+                        .map(bind)
+                        .collect::<Vec<_>>(),
+                ),
+            ),
             (
                 "BindPaths",
                 Variant::from(
@@ -595,6 +605,7 @@ mod tests {
         system: SystemId,
         paths: RuntimePaths,
         content: String,
+        system_software: Option<&'static str>,
         save_dir: String,
     }
 
@@ -609,6 +620,7 @@ mod tests {
                     "/var/lib/hearth".into(),
                 ),
                 content: "/games/a.gba".into(),
+                system_software: None,
                 save_dir: "/saves/a".into(),
             }
         }
@@ -625,6 +637,7 @@ mod tests {
                 profile: PROFILE.parse()?,
                 engine: "hearth-emu",
                 files: &self.content,
+                system_software: self.system_software,
                 save_dir: &self.save_dir,
                 paths: &self.paths,
             };
@@ -798,6 +811,20 @@ mod tests {
             [bind("/games/a.gba")]
         );
         assert!(!elements(&properties, "BindPaths")?.contains(&bind("/games/a.gba")));
+        Ok(())
+    }
+
+    #[test]
+    fn system_software_is_bound_read_only_beside_the_content() -> TestResult {
+        let fixture = Fixture {
+            system_software: Some("/system-software/ps2/europe"),
+            ..Fixture::new()
+        };
+        let properties = fixture.properties()?;
+        assert_eq!(
+            elements(&properties, "BindReadOnlyPaths")?,
+            [bind("/games/a.gba"), bind("/system-software/ps2/europe")]
+        );
         Ok(())
     }
 
