@@ -183,7 +183,12 @@ impl Library {
     fn delete_profile_rows(&self, id: &ProfileId) -> Result<()> {
         let mut db = self.db();
         let transaction = db.transaction()?;
-        transaction.execute("DELETE FROM plays WHERE profile = ?1", [id.to_string()])?;
+        for table in ["plays", "given_games"] {
+            transaction.execute(
+                &format!("DELETE FROM {table} WHERE profile = ?1"),
+                [id.to_string()],
+            )?;
+        }
         transaction.execute("DELETE FROM profiles WHERE id = ?1", [id.to_string()])?;
         transaction.commit()?;
         Ok(())

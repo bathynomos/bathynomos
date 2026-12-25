@@ -30,6 +30,7 @@ mod exchange;
 mod fetch;
 mod files;
 mod format;
+mod game_saves;
 mod hearth_apps;
 mod import;
 mod installers;
@@ -64,6 +65,7 @@ pub use earlier_saves::{
 };
 pub use fetch::{FetchFailed, Fetcher};
 pub use format::{PACKAGE_EXTENSION, extensions};
+pub use game_saves::OfferedGame;
 pub use hearth_apps::{HearthApps, ListError, LookError, Standing};
 pub use import::{ImportEnd, ImportEvent, ImportReport, STORAGE_RESERVE};
 pub use installers::{InstallerFailed, InstallerRun, InstallerRunner};

@@ -246,11 +246,11 @@ impl Library {
     /// `catalog` is the directory of catalog files
     /// ([ADR 0018](../../../docs/adr/0018-game-library.md)), and `disc_reader` the program
     /// that runs [`read_disc`](crate::read_disc). Reconciles the database with
-    /// the game files, completes the removal of profiles and saves and the exchanges of saves,
-    /// and recovers the profiles of saves without a record. What a crash left of an import or a removal
-    /// waits for [`Library::clear_leftovers`]. Needs no free space when the library exists.
-    /// Only one `Library` at a time can have a data directory open. Blocks on file I/O:
-    /// call it off the UI thread.
+    /// the game files, completes the removal of profiles and saves and the exchanges of
+    /// saves, and recovers the profiles of saves without a record. What a crash left of an
+    /// import or a removal waits for [`Library::clear_leftovers`]. Needs no free space when
+    /// the library exists. Only one `Library` at a time can have a data directory open.
+    /// Blocks on file I/O: call it off the UI thread.
     pub fn open(data: &Path, catalog: &Path, disc_reader: &Path) -> Result<Self> {
         let root = data.join("library");
         let saves = data.join("saves");
@@ -1074,7 +1074,8 @@ fn place_of_row(row: &Row<'_>) -> rusqlite::Result<Option<Place>> {
     Ok(drive.and_then(|id| id.parse().ok()).map(Place::Drive))
 }
 
-/// Writes where a game is: in one place, or in none.
+/// Writes where a game is: in one place, or in none, and then what was given to it, if it is an
+/// app, is no longer.
 fn write_place(db: &Connection, id: &GameId, place: Option<Place>) -> Result<()> {
     let id = id.to_string();
     db.execute("DELETE FROM drive_games WHERE game = ?1", [&id])?;
@@ -1082,17 +1083,24 @@ fn write_place(db: &Connection, id: &GameId, place: Option<Place>) -> Result<()>
         "UPDATE games SET installed = ?2 WHERE id = ?1",
         params![id, place == Some(Place::Console)],
     )?;
-    if let Some(Place::Drive(drive)) = place {
-        db.execute(
-            "INSERT INTO drive_games (game, drive) VALUES (?1, ?2)",
-            params![id, drive.to_string()],
-        )?;
+    match place {
+        Some(Place::Console) => {}
+        Some(Place::Drive(drive)) => {
+            db.execute(
+                "INSERT INTO drive_games (game, drive) VALUES (?1, ?2)",
+                params![id, drive.to_string()],
+            )?;
+        }
+        None => {
+            db.execute("DELETE FROM given_games WHERE app = ?1", [&id])?;
+        }
     }
     Ok(())
 }
 
 /// Writes the row of a game, installed if it was, whether an installer wrote its files, and
-/// the digests of its disc files.
+/// the digests of its disc files. What was given to an app stays while its recipes come from
+/// the same origin.
 fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
     let id = game.id.to_string();
     db.execute(
@@ -1116,6 +1124,15 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
     if game.is_setup {
         db.execute("INSERT INTO setups (game) VALUES (?1)", [&id])?;
     }
+    let origin = game
+        .program
+        .as_ref()
+        .map(|program| String::from(program.origin.clone()));
+    db.execute(
+        "DELETE FROM given_games WHERE app = ?1
+             AND NOT EXISTS (SELECT 1 FROM programs WHERE game = ?1 AND origin = ?2)",
+        params![id, origin],
+    )?;
     db.execute("DELETE FROM programs WHERE game = ?1", [&id])?;
     if let Some(program) = &game.program {
         db.execute(
@@ -1123,7 +1140,7 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
             params![
                 id,
                 program.kind.as_str(),
-                String::from(program.origin.clone()),
+                origin,
                 program.revision.cast_signed()
             ],
         )?;

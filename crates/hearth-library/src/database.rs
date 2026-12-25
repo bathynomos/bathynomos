@@ -16,7 +16,7 @@ use crate::library::{Result, sync_dir};
 /// Version of the database schema this version writes. Schema changes are additive (new
 /// tables, new columns with defaults) and in SQL the SQLite of the previous version parses,
 /// so that a version rolled back to reads and writes a database a newer version created.
-const SCHEMA: i64 = 6;
+const SCHEMA: i64 = 7;
 
 /// `disc_files` keeps the SHA-256 of the data files of a game on discs in one value, so that
 /// damage never leaves a part of them, which another set would complete.
@@ -28,6 +28,9 @@ const SCHEMA: i64 = 6;
 ///
 /// `installed` is about the console's own storage. A game on a drive is in `drive_games`
 /// instead, and a version that knows no drive sees one that was removed.
+///
+/// `given_games` has a row for each game whose save a profile gave to an app. A damaged row of
+/// the app or of the game takes it along: the player gives the game again.
 ///
 /// `transfers` never gives an id twice, since partial files are named after it, unless a repair
 /// lost the last rows.
@@ -111,6 +114,12 @@ CREATE TABLE IF NOT EXISTS plays (
     last_played INTEGER,
     PRIMARY KEY (profile, game)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS given_games (
+    profile TEXT NOT NULL,
+    app TEXT NOT NULL REFERENCES games (id),
+    game TEXT NOT NULL REFERENCES games (id),
+    PRIMARY KEY (profile, app, game)
+) STRICT;
 CREATE TABLE IF NOT EXISTS transfers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
@@ -184,6 +193,10 @@ const TABLES: &[Table] = &[
     Table {
         name: "plays",
         columns: "profile, game, favourite, play_seconds, last_played",
+    },
+    Table {
+        name: "given_games",
+        columns: "profile, app, game",
     },
     Table {
         name: "transfers",
