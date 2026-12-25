@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use hearth_games::DRIVES_DIR;
+use hearth_games::{DRIVES_DIR, GAMES_DIR};
 
 use crate::{Kind, Recipe};
 
@@ -112,6 +112,7 @@ pub(crate) enum Part {
     Program,
     Home,
     Drives,
+    Games,
     /// The player's file with this id.
     File(String),
     Setting(Setting),
@@ -134,6 +135,7 @@ impl Template {
                 "program" => Part::Program,
                 "home" => Part::Home,
                 "drives" => Part::Drives,
+                "games" => Part::Games,
                 _ => match (name.strip_prefix("file:"), Setting::parse(name)) {
                     (Some(id), _) => Part::File(id.to_owned()),
                     (None, Some(setting)) => Part::Setting(setting),
@@ -160,7 +162,7 @@ impl Template {
     fn is_personal(&self) -> bool {
         self.0
             .iter()
-            .any(|part| matches!(part, Part::Setting(_) | Part::Drives))
+            .any(|part| matches!(part, Part::Setting(_) | Part::Drives | Part::Games))
     }
 }
 
@@ -252,6 +254,7 @@ impl Recipe {
                 Part::Program => text.push_str(PROGRAM),
                 Part::Home => text.push_str(HOME),
                 Part::Drives => text.push_str(DRIVES_DIR),
+                Part::Games => text.push_str(GAMES_DIR),
                 Part::File(id) => {
                     text.extend([FILES, "/", id]);
                     if let Some(extension) = files.get(id)? {

@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use hearth_games::Position;
+use hearth_games::{Position, SystemId};
 use hearth_recipe::{
-    Answer, ArchiveFormat, Build, Content, Kind, Layer, LayerPath, Marks, Offered, Place, Recipe,
-    RecipeError, SettingValues, SignIn,
+    Answer, ArchiveFormat, Build, Content, GameSaves, Kind, Layer, LayerPath, Marks, Offered,
+    Place, Recipe, RecipeError, SettingValues, SignIn,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -187,6 +187,57 @@ fn an_app_reads_the_drives_and_follows_the_buttons() -> TestResult {
         )
     );
     assert_eq!(recipe.claim_to_be_hearths(), None);
+    Ok(())
+}
+
+#[test]
+fn an_app_without_a_network_works_with_the_saves_of_games() -> TestResult {
+    assert_eq!(Recipe::parse(APP)?.game_saves, None);
+    let alone = changed(APP, "network = true\n", "");
+    let app = |systems: &str| {
+        let table = format!("[game_saves]\nsystems = {systems}\n\n[environment]");
+        changed(&alone, "[environment]", &table)
+    };
+    let told = changed(&app(r#"["gb", "nds"]"#), "\"small\"", "\"{games}/cache\"");
+    let told = changed(
+        &told,
+        "[[download]]",
+        "[prepare]\nexec = [\"{program}/AppRun\"]\nspace = 1\n\n[[download]]",
+    );
+    let recipe = Recipe::parse(&told)?;
+    assert_eq!(
+        recipe.game_saves,
+        Some(GameSaves {
+            systems: vec![SystemId::Gb, SystemId::Nds]
+        })
+    );
+    let start = recipe.start(&BTreeMap::new(), &settings());
+    assert_eq!(start.environment["FILMS_CACHE"], "/run/hearth/games/cache");
+    let preparation = recipe.preparation(&BTreeMap::new()).ok_or("no command")?;
+    assert!(!preparation.environment.contains_key("FILMS_CACHE"));
+    let all = r#"["gb", "gbc", "gba", "nes", "snes", "md", "nds", "ps1"]"#;
+    Recipe::parse(&app(all))?;
+
+    let networked = changed(&app(all), "drives = true", "drives = true\nnetwork = true");
+    let prepared = changed(&told, "/AppRun\"]\nspace", "/AppRun\", \"{games}\"]\nspace");
+    let table = "[game_saves]\nsystems = [\"gb\"]";
+    for refused in [
+        app("[]"),
+        app(r#"["gb", "gb"]"#),
+        app(r#"["psp"]"#),
+        app(r#"["gb", "arcade"]"#),
+        networked,
+        prepared,
+        changed(APP, "\"small\"", "\"{games}\""),
+        format!("{GAME}\n{table}"),
+        format!("{STORE}\n{table}"),
+    ] {
+        let refusal = Recipe::parse(&refused);
+        assert!(
+            matches!(refusal, Err(RecipeError::Invalid(_))),
+            "{refused}: {refusal:?}"
+        );
+    }
     Ok(())
 }
 

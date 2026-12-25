@@ -42,4 +42,4 @@ pub use names::{TITLE_LIMIT, is_bidi_format, is_storable};
 pub use profile::{InvalidProfileId, ProfileId};
 pub use security_context::SecurityContextError;
 pub use store::{Pace, StoreRequest};
-pub use unit::{DRIVES_DIR, Exit, PROOF, Termination, UnitName};
+pub use unit::{DRIVES_DIR, Exit, GAMES_DIR, PROOF, Termination, UnitName};

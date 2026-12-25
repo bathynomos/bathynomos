@@ -75,6 +75,7 @@ A key that is not below is an error, so a key added later raises `format`.
 | `cover` | Optional. The path of the cover in the file. |
 | `network` | Optional, `false` by default. Whether the program has a network: the internet and the home network, by connections that it makes itself. Nothing reaches what it listens on, and multicast does not pass. A store always has one. |
 | `drives` | Optional, for apps, `false` by default. Whether it reads the USB drives. |
+| `[game_saves]` | Optional, for apps without a `network`. `systems`, at least one: those of the player's games whose saves it works with, among `gb`, `gbc`, `gba`, `nes`, `snes`, `md`, `nds` and `ps1`. See [The saves of games](#the-saves-of-games). |
 | `keyboard` | Optional, for apps. `on-request`: the program enables `text-input-v3` only for a field the player chose, and the on-screen keyboard then opens by itself. |
 | `licence`, `sources` | The licence of the program, and the address of the sources of this build. |
 | `build` | `official`, or `rebuilt` or `modified` with `builder`, the name of who built it. |
@@ -175,7 +176,7 @@ One optional `[[file]]` for each thing the player supplies, 32 at most. No two h
 | `place` | Optional. Where the program looks for it: `home/<path>` or `program/<path>`. One that ends with `/` goes with `names`, and keeps the name as the recipe spells it. |
 
 `[prepare]`, optional, has the `exec` of a command that runs once after the
-installation, without display, sound, devices, drives or network, and `space`,
+installation, without display, sound, devices, drives, games or network, and `space`,
 the bytes it writes at most. Status 0 is success. A line `progress <0 to 1>`
 in its output, standard error included, moves the bar. After another status
 the player sees the last 20 lines of that output, and can choose other files. It writes 65,535 files, directories and links at most, and its cache
@@ -190,6 +191,7 @@ In any argument or variable, any number of times. A brace has no other use.
 | `{program}`, `{home}` | `/run/hearth/program`, `/run/hearth/home` |
 | `{file:<id>}` | A file without a `place`: `/run/hearth/files/<id>`, with the extension of what the player chose. An argument or a variable that names one the player went without is left out. |
 | `{drives}` | `/run/hearth/drives`, for an app with `drives` |
+| `{games}` | `/run/hearth/games`, for an app with `[game_saves]` |
 | `{language}` | A code such as `fr` |
 | `{interface_size}` | `standard`, `large` or `larger`: 1, 1.15 and 1.3 times |
 | `{reduced_motion}`, `{fill_screen}`, `{vibration}` | `true` or `false` |
@@ -198,7 +200,7 @@ In any argument or variable, any number of times. A brace has no other use.
 | `{confirm_button}` | Apps: `bottom` or `right` |
 | `{player}` | The name of the profile. An argument that has it starts with something other than a setting, since the player may have typed an option. |
 
-The settings, and `{drives}`, are not for `prepare`, which also lacks the
+The settings, `{drives}` and `{games}` are not for `prepare`, which also lacks the
 variables that use them. They have the values of when the program starts.
 
 `[settings.<name>]`, optional, for any of them but `player`, gives the
@@ -227,16 +229,77 @@ send, or an app that stops reading, closes the connection.
 | `confirm_button <value>` | The same for `{confirm_button}` |
 | `pause` | For an app that sent `pause-notice`: it is about to be frozen, for HOME, sleep or any other cause. |
 | `resume` | For the same app: it runs again. |
+| `saves-kept` | For an app that sent `propose-saves`: the saves are in place. |
+| `saves-refused <reason>` | For the same app: nothing has changed. The reasons are [below](#proposing-saves). |
 
 | From the app | Meaning |
 |---|---|
 | `pause-notice` | It wants to know of each pause before it comes. Sent once. |
 | `ready` | It is done with what a `pause` asks of it: one for each, even late. Hearth waits one second at most for this. |
+| `propose-saves` | For an app with `[game_saves]`: the saves it wrote are ready. One at a time, until its answer. |
 
 An app that plays a film says so with the Wayland protocol
 `idle-inhibit-unstable-v1`, on a surface it shows. Otherwise the console dims
 and goes to sleep once the player has pressed nothing for a while, in the middle
 of the film too. After four hours without a press, it does in any case.
+
+## The saves of games
+
+An app with `[game_saves]` works with the saves of the games that the player
+gives it, for the profile that plays, on a page that Hearth draws
+([ADR 0089](../docs/adr/0089-saves-for-apps.md)). It is not told of the games
+that it was not given.
+
+`{games}` has one directory for each game, named by its id, which stays the
+same from one start to the next:
+
+| Path | Holds |
+|---|---|
+| `about.toml` | `title`, and `system`, one of the recipe's |
+| `game/` | the files of the game |
+| `save` | a copy of the content of its save memory, as most emulators and tools read it |
+
+All of it is read-only, and is what it was when the app started. Then a `save`
+only changes when Hearth keeps one that the app proposes, and goes when the
+player takes the game back. The clock of a cartridge is not there, nor the
+place of the disc in the drive.
+
+### Proposing saves
+
+1. The app writes the new save of each game that it changes, whole, in
+   `/run/hearth/proposed/<game id>`. The directory is there when the app starts;
+   it may hold nothing but these files, and may not be replaced.
+2. It sends `propose-saves` on [`HEARTH_APP`](#what-an-app-can-be-told), and
+   changes nothing in that directory until the answer.
+3. Hearth puts all the saves in place, or none: a power cut in the middle
+   changes nothing of this. The copies in `{games}` are then the new saves.
+4. The files are deleted, and the app gets `saves-kept` or `saves-refused` with
+   a reason. A proposal without a file is kept.
+
+| Reason | Meaning |
+|---|---|
+| `access` | One is not for a game that the app has, or the player took it back. |
+| `changed` | The save of a game on the console is no longer the one that the app has. |
+| `size` | One does not have the size of the save it replaces. |
+| `no-space` | The storage is full. |
+| `failed` | Any other cause, such as a link in place of a file. |
+
+A later Hearth may add reasons: one that the app does not know is a refusal like
+`failed`.
+
+The answer goes to the connection that made the proposal. One that closes
+meanwhile does not withdraw it, and a new connection is not told what became of
+it; a proposal it makes before then closes it.
+
+### Advice
+
+- Write both sides of an exchange in one proposal. Two proposals are two
+  changes, and the second may be refused.
+- An app that keeps data of its own about these saves writes it first, then
+  proposes, and compares it with `{games}` at each start: it may have been
+  closed before the answer, and the player can bring back an earlier save.
+- Hearth cannot tell a good save from a bad one. It keeps those that were
+  replaced, and the player can bring them back.
 
 ## For authors
 

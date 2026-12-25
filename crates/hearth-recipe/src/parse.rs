@@ -4,14 +4,15 @@
 use std::collections::{BTreeMap, HashSet};
 use std::num::NonZeroU64;
 
-use hearth_games::{Position, is_storable};
+use hearth_games::{Position, SystemId, is_storable};
 use serde::Deserialize;
 
 use crate::command::{Part, Setting, Template};
 use crate::text::line_fault;
 use crate::{
-    Action, Answer, ArchiveFormat, Build, Content, Download, Kind, Layer, LayerPath, Licence,
-    Marks, Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, SignIn, Text, Words,
+    Action, Answer, ArchiveFormat, Build, Content, Download, GameSaves, Kind, Layer, LayerPath,
+    Licence, Marks, Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, SignIn, Text,
+    Words,
 };
 
 /// The format this version reads, of a recipe and of an index.
@@ -70,6 +71,7 @@ struct Raw {
     network: bool,
     #[serde(default)]
     drives: bool,
+    game_saves: Option<RawGameSaves>,
     keyboard: Option<RawKeyboard>,
     licence: String,
     sources: String,
@@ -205,6 +207,12 @@ struct RawAnswer {
     member: Option<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawGameSaves {
+    systems: Vec<String>,
+}
+
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawSaves {
@@ -236,6 +244,12 @@ impl Raw {
         let kind = self.kind.into();
         let is_app = kind == Kind::App;
         need(is_app || !self.drives, || "drives is for apps".into())?;
+        need(is_app || self.game_saves.is_none(), || {
+            "game_saves is for apps".into()
+        })?;
+        need(!self.network || self.game_saves.is_none(), || {
+            "game_saves is not for an app with a network".into()
+        })?;
         need(is_app || self.keyboard.is_none(), || {
             "keyboard is for apps".into()
         })?;
@@ -280,6 +294,7 @@ impl Raw {
             files: &files,
             is_app,
             drives: self.drives,
+            game_saves: self.game_saves.is_some(),
         };
         let exec = scope.exec("exec", self.exec, !is_store)?;
         let (prepare, preparation_space) = match self.prepare {
@@ -319,6 +334,7 @@ impl Raw {
             cover: self.cover.map(|name| path("cover", name)).transpose()?,
             network: self.network || is_store,
             drives: self.drives,
+            game_saves: self.game_saves.map(RawGameSaves::check).transpose()?,
             keyboard_on_request: self.keyboard.is_some(),
             licence: licence("licence", &self.licence)?,
             sources: https("sources", self.sources)?,
@@ -558,6 +574,46 @@ fn is_among(host: &str, hosts: &[String]) -> bool {
         host.strip_suffix(of.as_str())
             .is_some_and(|under| under.is_empty() || under.ends_with('.'))
     })
+}
+
+impl RawGameSaves {
+    fn check(self) -> Result<GameSaves> {
+        need(!self.systems.is_empty(), || {
+            "game_saves.systems has none".into()
+        })?;
+        unique(&self.systems, "game_saves.systems has twice")?;
+        let systems = self
+            .systems
+            .iter()
+            .map(|name| {
+                name.parse()
+                    .ok()
+                    .filter(|&system| has_save_memory(system))
+                    .ok_or_else(|| {
+                        invalid(format!(
+                            "game_saves.systems has {name:?}, whose saves no app is given"
+                        ))
+                    })
+            })
+            .collect::<Result<_>>()?;
+        Ok(GameSaves { systems })
+    }
+}
+
+/// Whether an engine of Hearth's keeps the save of a game as the memory of a cartridge or of a
+/// card, rather than as files.
+fn has_save_memory(system: SystemId) -> bool {
+    match system {
+        SystemId::Gba
+        | SystemId::Gb
+        | SystemId::Gbc
+        | SystemId::Nes
+        | SystemId::Snes
+        | SystemId::Md
+        | SystemId::Ps1
+        | SystemId::Nds => true,
+        SystemId::N3ds | SystemId::Psp | SystemId::Pc | SystemId::Native => false,
+    }
 }
 
 fn licence(at: &str, expression: &str) -> Result<Licence> {
@@ -821,6 +877,7 @@ struct Scope<'a> {
     files: &'a [PlayerFile],
     is_app: bool,
     drives: bool,
+    game_saves: bool,
 }
 
 impl Scope<'_> {
@@ -858,6 +915,9 @@ impl Scope<'_> {
                 Part::Text(_) | Part::Program | Part::Home => {}
                 Part::Drives => need(starts && self.drives, || {
                     format!("{at} has {{drives}}, which it is not given")
+                })?,
+                Part::Games => need(starts && self.game_saves, || {
+                    format!("{at} has {{games}}, which it is not given")
                 })?,
                 Part::File(id) => {
                     let known = self.files.iter().find(|file| file.id == *id);

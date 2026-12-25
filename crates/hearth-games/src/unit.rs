@@ -365,6 +365,10 @@ fn drives() -> Bind {
     (MOUNTS_DIR.to_owned(), DRIVES_DIR.to_owned(), false, MS_REC)
 }
 
+/// Where an app that works with the saves of games sees those it was given: a directory for each,
+/// named by its id.
+pub const GAMES_DIR: &str = "/run/hearth/games";
+
 /// Where the engine sees the proof of the ownership of a game.
 const PROOF_PLACE: &str = "/run/hearth/proof";
 

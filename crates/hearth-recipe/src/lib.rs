@@ -13,7 +13,7 @@ mod text;
 
 use std::collections::BTreeMap;
 
-use hearth_games::Position;
+use hearth_games::{Position, SystemId};
 
 pub use command::{Command, FILES, HOME, PROGRAM, SettingValues};
 use command::{Setting, Template};
@@ -39,6 +39,8 @@ pub struct Recipe {
     pub cover: Option<String>,
     pub network: bool,
     pub drives: bool,
+    /// The games of the player whose saves an app works with.
+    pub game_saves: Option<GameSaves>,
     /// Whether the program opens the on-screen keyboard itself.
     pub keyboard_on_request: bool,
     pub licence: Licence,
@@ -129,6 +131,13 @@ impl Kind {
             Self::Store => "store",
         }
     }
+}
+
+/// What an app that works with the saves of games says of them.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct GameSaves {
+    /// The systems of the games it can be given, at least one.
+    pub systems: Vec<SystemId>,
 }
 
 /// The page of a store that signs its player in.
