@@ -1698,6 +1698,7 @@ dependencies = [
  "hearth-engine-io",
  "hearth-gamestream",
  "hearth-test-engine",
+ "hearth-test-pipewire",
  "hearth-test-sunshine",
  "khronos-egl",
  "rustix 1.1.6",

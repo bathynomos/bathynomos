@@ -1,7 +1,7 @@
 //! The main loop: the window, the sound, the gamepads and `org.hearth.Game1`.
 
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
@@ -31,7 +31,7 @@ use crate::exit::{Exit, ExitContext as _, Failure};
 use crate::gamestream::GameStream;
 use crate::link::{Answer, Command, Links};
 use crate::plan::{self, Plan};
-use crate::reception::{Decoding, News, Reception};
+use crate::reception::{Decoding, News, Reception, lock};
 use crate::screen::Screen;
 use crate::source::{CONTROLLERS, Opening};
 
@@ -85,7 +85,8 @@ struct Decoders {
 
 struct App {
     screen: Screen,
-    audio: Audio,
+    /// The thread that brings the sound plays it.
+    audio: Arc<Mutex<Audio>>,
     gamepads: Gamepads,
     wayland: Wayland<App>,
     handle: LoopHandle<'static, App>,
@@ -198,7 +199,7 @@ pub fn run(cli: &Cli) -> Result<Exit, Failure> {
 
     let mut app = App {
         screen,
-        audio,
+        audio: Arc::new(Mutex::new(audio)),
         gamepads,
         wayland,
         handle: handle.clone(),
@@ -405,7 +406,7 @@ impl App {
         self.arm();
         self.drop_link();
         self.bit_rate.left();
-        if let Err(error) = self.audio.pause() {
+        if let Err(error) = lock(&self.audio).pause() {
             tracing::error!("cannot pause the sound: {error:#}");
         }
     }
@@ -416,7 +417,7 @@ impl App {
         }
         self.state = State::Running;
         self.running_since = Some(Instant::now());
-        if let Err(error) = self.audio.resume() {
+        if let Err(error) = lock(&self.audio).resume() {
             tracing::error!("cannot resume the sound: {error:#}");
         }
         self.bit_rate.back();
@@ -508,6 +509,7 @@ impl App {
             library: &self.decoders.library,
             gpu: gpu.map(|gpu| (Arc::clone(gpu), plan.on_gpu)),
             sound: &self.decoders.libraries.join(hearth_decoder::sound::FILE),
+            audio: &self.audio,
         };
         let reception = match Reception::new(number, decoding, self.events.clone()) {
             Ok(reception) => Arc::new(reception),
@@ -584,7 +586,6 @@ impl App {
         match news {
             News::Picture if self.callback_pending => {}
             News::Picture => self.show_newest(),
-            News::Sound(samples) => self.audio.push(&samples),
             News::Vibrate {
                 controller,
                 low,

@@ -3,8 +3,8 @@
 //!
 //! One process plays one game of a paired computer. What the computer sends is decoded on the
 //! threads that bring it, a thread of its own asks the computer for what takes time, and the
-//! main loop shows the newest picture, plays the sound, reads the gamepads and answers
-//! `org.hearth.Game1`, without ever waiting for the network.
+//! main loop shows the newest picture, reads the gamepads and answers `org.hearth.Game1`,
+//! without ever waiting for the network.
 
 mod app;
 mod bit_rate;

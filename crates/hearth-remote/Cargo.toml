@@ -24,6 +24,7 @@ wayland-client = "0.31"
 
 [dev-dependencies]
 hearth-test-engine = { path = "../hearth-test-engine" }
+hearth-test-pipewire = { path = "../hearth-test-pipewire" }
 hearth-test-sunshine = { path = "../hearth-test-sunshine" }
 rustix = { version = "1", features = ["process"] }
 tempfile.workspace = true
