@@ -16,6 +16,8 @@ use base64::prelude::BASE64_STANDARD;
 use crate::hex::bytes_of_hex;
 use crate::{Error, Result};
 
+/// The name of its file.
+pub const FILE: &str = "libmoonlight-common-c.so";
 /// Where the image has it.
 pub const PATH: &str = "/usr/lib/hearth/libmoonlight-common-c.so";
 

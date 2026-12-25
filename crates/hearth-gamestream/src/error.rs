@@ -32,6 +32,8 @@ pub enum Error {
     /// It has this one open, and only one at a time.
     #[error("the computer has another game open, number {0}")]
     OtherGame(u32),
+    #[error("the computer has no game open")]
+    NothingOpen,
     /// The step of the library's that failed, and its code.
     #[error("the stream did not start: {stage} failed with {code}")]
     Stream { stage: String, code: i32 },
