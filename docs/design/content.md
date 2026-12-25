@@ -13,6 +13,8 @@ Shared rules:
 
 ## Game options
 
+On a [small screen](templates.md#small-screens), the page of the game takes the place of this panel and of [Game details](#game-details).
+
 T5 Panel from the left (`overlayPanelWidth`), opened with ≡ on a game tile in the recent row or the library grid; not on the Library tile. The screen under it stays visible; its hint bar is hidden and the panel's hints show inside the panel, bottom left.
 
 Header: art (`panelArt`), title in heading type, then two caption lines (`captionLine` high, `textSecondary`), play time first: "Played <duration>" and "Last played: <date>" ("Played 31 h 05 min", "Last played: 28 November"), or the single line "Never played". No platform.
@@ -191,7 +193,7 @@ A row has the cover (`rowArt`), the title ("<n> games" for an import of several)
 
 Where both parts of a line do not fit, the first one shows alone.
 
-**Right column, the focused entry**, from the top: its cover (`libraryTile`) with its title and its origin ("USB drive “<label>”" for a drive); the percentage in heading type with the time left at the right, over a ProgressBar; while it copies, its speed, "Last minute", and the graph of its speed ([SpeedGraph](design-system.md#components)); then the rows "Downloaded" ("Copied" from a drive), "28.4 GB of 45.8 GB", and "Size on the console" when that differs. Where the interface is large, the cover is half as wide, and the graph takes the height that is left, or goes. What copies from a drive says under its bar "Keep the USB drive connected until the end." A finished one keeps its cover, its title and its size.
+**Right column, the focused entry**, from the top: its cover (`libraryTile`) with its title and its origin ("USB drive “<label>”" for a drive); the percentage in heading type with the time left at the right, over a ProgressBar; while it copies, its speed, "Last minute", and the graph of its speed ([SpeedGraph](design-system.md#components)); then the rows "Downloaded" ("Copied" from a drive), "28.4 GB of 45.8 GB", and "Size on the console" when that differs. Where the interface is large, the cover is half as wide, and the graph takes the height that is left, or goes. What copies from a drive says under its bar "Keep the USB drive connected until the end." A finished one keeps its cover, its title and its size. On a [small screen](templates.md#small-screens) the list is alone: under it, in label type, `textSecondary`, is what the focused entry [needs from the player](#a-download), and [the options](#a-download) have its origin and its size.
 
 **A** does the likeliest thing at once, and its hint says which: Pause, Resume, Continue, Try again, Free up space or Do this one first, or Options where none applies. On the import it opens Import's Copy, where it is stopped, and on a finished entry it plays, as on home, which then shows that game focused. **≡** opens [the options](#a-download) of a download. Hints: ≡ Options, B Back, then A. B returns to what opened the page.
 

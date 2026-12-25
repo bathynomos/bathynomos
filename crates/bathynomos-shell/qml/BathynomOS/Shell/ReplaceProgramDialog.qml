@@ -8,14 +8,23 @@ QuestionDialog {
     id: root
 
     readonly property var recipe: shell.recipe
-    readonly property string title: recipe.title ?? ""
 
     shown: shell.homeDialog === Shell.ReplaceProgramDialog
     focusIndex: shell.homeDialogFocus
     //: A button: installs a newer version of a program, in place of the one on the console.
     confirmation: recipe.updates ? qsTr("Update") : qsTr("Install")
 
+    NameInText {
+        id: nameInQuestion
+
+        metrics: root.metrics
+        paragraph: asked
+        text: root.recipe.title ?? ""
+    }
+
     UiText {
+        id: asked
+
         width: parent.width
         metrics: root.metrics
         textStyle: UiText.Title
@@ -23,9 +32,9 @@ QuestionDialog {
         text: {
             //: %1 is the title of a game or an app.
             if (root.recipe.updates)
-                return qsTr("Update %1?").arg(root.title);
+                return qsTr("Update %1?").arg(nameInQuestion.elidedText);
             //: %1 is the title of a game or an app.
-            return qsTr("Install %1?").arg(root.title);
+            return qsTr("Install %1?").arg(nameInQuestion.elidedText);
         }
     }
 

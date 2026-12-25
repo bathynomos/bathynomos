@@ -89,12 +89,21 @@ Item {
 
         function followFocus() {
             const focus = root.shell.importFocus;
-            const top = focus <= 0 ? 0 : root.rowTop(focus - 1);
-            const bottom = focus < 0 ? 0 : Math.min(root.contentLength, root.rowTop(focus + 1) + rowHeight);
+            if (focus < 0) {
+                target = root.shell.importStorageFocused ? Math.max(0, manage.y + (manage.height - height) / 2) : 0;
+                return;
+            }
+            const row = root.rowTop(focus);
+            const before = focus === 0 ? 0 : root.rowTop(focus - 1);
+            const after = Math.min(root.contentLength, root.rowTop(focus + 1) + rowHeight);
+            // Where the row and its context do not fit, the row is in the middle.
+            const middle = row + (rowHeight - height) / 2;
+            const top = row + rowHeight - before <= height ? before : middle;
+            const bottom = after - row <= height ? after : middle + height;
             target = Math.max(0, Math.min(Math.max(target, bottom - height), top, root.contentLength - height));
         }
 
-        anchors.verticalCenter: parent.verticalCenter
+        y: root.metrics.stageControlY(parent.height, height)
         width: parent.width
         height: Math.min(parent.height, root.contentLength)
         clip: true
@@ -114,8 +123,9 @@ Item {
             PillButton {
                 id: button
 
+                x: root.metrics.stageControlInset
                 minWidth: root.metrics.buttonStackWidth
-                width: Math.min(implicitWidth, parent.width)
+                width: Math.min(implicitWidth, parent.width - 2 * x)
                 metrics: root.metrics
                 held: root.refusal !== ""
                 focused: root.showsFocus && root.shell.importFocus < 0 && !root.shell.importStorageFocused
@@ -261,7 +271,7 @@ Item {
 
     ScrollIndicator {
         anchors.left: list.right
-        anchors.leftMargin: root.metrics.space4
+        anchors.leftMargin: root.metrics.scrollIndicatorGap
         y: list.y
         height: list.height
         metrics: root.metrics

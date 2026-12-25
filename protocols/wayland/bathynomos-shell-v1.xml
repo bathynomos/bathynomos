@@ -655,7 +655,7 @@
     <event name="connector">
       <description summary="where the display is connected">
         Sent once, first. built_in tells the machine's own panel: an eDP,
-        LVDS or DSI connector, unless the udev property BATHYNOMOS_BUILT_IN of
+        LVDS, DSI or DPI connector, unless the udev property BATHYNOMOS_BUILT_IN of
         the connector's device says otherwise (ADR 0009).
       </description>
       <arg name="name" type="string" summary="the kernel's connector name, such as HDMI-A-1"/>

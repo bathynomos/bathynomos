@@ -73,7 +73,8 @@ Item {
         // The focus of the first one.
         property int firstFocus: 0
 
-        width: parent.width
+        x: root.metrics.stageControlInset
+        width: parent.width - 2 * x
         metrics: root.metrics
         focusIndex: root.showsFocus && root.shell.installerStep === stage ? root.shell.installerFocus - firstFocus : -1
         held: root.shell.requestPending
@@ -92,9 +93,9 @@ Item {
         body: qsTr("Choose the language of the console.")
 
         ChoiceList {
-            anchors.verticalCenter: parent.verticalCenter
+            y: root.metrics.stageControlY(parent.height, height)
             width: parent.width
-            maxHeight: root.metrics.contentBottom - root.metrics.contentTop
+            maxHeight: parent.height
             metrics: root.metrics
             showsFocus: root.showsFocus
             focusIndex: root.shell.installerStep === Shell.InstallerLanguage ? root.shell.installerFocus : -1
@@ -111,7 +112,9 @@ Item {
         body: qsTr("BathynomOS will be installed on this console's internal storage. Everything on it will be erased, including any other system.")
 
         Column {
-            anchors.verticalCenter: parent.verticalCenter
+            id: diskChoice
+
+            y: root.metrics.stageControlY(parent.height, height)
             width: parent.width
             spacing: root.metrics.space5
 
@@ -119,7 +122,7 @@ Item {
                 id: disks
 
                 width: parent.width
-                maxHeight: root.metrics.contentBottom - root.metrics.contentTop - install.height - parent.spacing
+                maxHeight: diskChoice.parent.height - install.height - parent.spacing
                 metrics: root.metrics
                 showsFocus: root.showsFocus
                 focusIndex: root.shell.installerStep === Shell.InstallerDisk && root.shell.installerFocus < rows.length ? root.shell.installerFocus : -1
@@ -152,7 +155,7 @@ Item {
         body: qsTr("No internal storage large enough was found. BathynomOS needs at least 32\u00a0GB.")
 
         Buttons {
-            anchors.verticalCenter: parent.verticalCenter
+            y: root.metrics.stageControlY(parent.height, height)
             stage: Shell.InstallerNoDisk
             labels: [qsTr("Power off")]
         }
@@ -165,8 +168,9 @@ Item {
         body: qsTr("Keep the USB drive connected and the console turned on.")
 
         Column {
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width
+            x: root.metrics.stageControlInset
+            y: root.metrics.stageControlY(parent.height, height)
+            width: parent.width - 2 * x
             spacing: root.metrics.space3
 
             ProgressBar {
@@ -194,7 +198,7 @@ Item {
         body: qsTr("Power off the console, remove the USB drive, then turn the console on.")
 
         Buttons {
-            anchors.verticalCenter: parent.verticalCenter
+            y: root.metrics.stageControlY(parent.height, height)
             stage: Shell.InstallerDone
             labels: [qsTr("Power off")]
         }
@@ -208,7 +212,7 @@ Item {
         body: qsTr("The system couldn't be copied. The USB drive or the internal storage may be damaged.")
 
         InstallButtons {
-            anchors.verticalCenter: parent.verticalCenter
+            y: root.metrics.stageControlY(parent.height, height)
             stage: Shell.InstallerFailed
             labels: [qsTr("Try again"), qsTr("Power off")]
         }

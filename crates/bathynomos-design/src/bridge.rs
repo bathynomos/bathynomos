@@ -1,8 +1,8 @@
 //! The QML singletons that serve the vendored art, `Icons`, `Glyphs` and
 //! `Logo` the path data of the icons (`crate::icons`), the button glyphs
 //! (`crate::glyphs`) and the logo (`crate::logo`), the enums of a controller,
-//! `Controller`. The crate's unsafe code is here, in `crate::text_entry_bridge` and in
-//! `init`.
+//! `Controller`. The crate's unsafe code is here, in `crate::panels_bridge`,
+//! `crate::text_entry_bridge` and in `init`.
 
 #![allow(unsafe_code)]
 

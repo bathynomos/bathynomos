@@ -156,7 +156,9 @@ Item {
     Metrics {
         id: metrics
 
+        viewWidth: 1920
         viewHeight: 1080
+        panelHeight: 0
         uiScale: 1
     }
 

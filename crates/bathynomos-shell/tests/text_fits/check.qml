@@ -27,10 +27,12 @@ Window {
     property int at: 0
 
     function sizeAt(place) {
-        const [width, height] = sizes[place].split("x").map(Number);
+        const [pixels, millimetres] = sizes[place].split("@");
+        const [width, height] = pixels.split("x").map(Number);
         return {
             width: width,
-            height: height
+            height: height,
+            panelHeight: Number(millimetres?.split("x")[1] ?? 0)
         };
     }
 
@@ -88,6 +90,16 @@ Window {
 
     function meet(a, b) {
         return a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    }
+
+    // What a list leaves of a text: the rest is under its edge.
+    function seen(text) {
+        return text.clip.scrolls ? {
+            left: text.at.left,
+            right: text.at.right,
+            top: Math.max(text.at.top, text.clip.top),
+            bottom: Math.min(text.at.bottom, text.clip.bottom)
+        } : text.at;
     }
 
     // What is left of a frame inside its edge, which focus draws on those that
@@ -219,7 +231,7 @@ Window {
         }
         all.forEach((text, i) => {
             for (const other of all.slice(i + 1)) {
-                if (other.around[0] === text.around[0] && meet(text.at, other.at))
+                if (other.around[0] === text.around[0] && meet(seen(text), seen(other)))
                     report(text, `runs over “${other.item.text}”`);
             }
         });
