@@ -2,6 +2,7 @@
 
 mod arch;
 mod boot_key;
+mod chromebook_fit;
 mod cores;
 mod cover;
 mod disk;
@@ -60,6 +61,8 @@ enum Task {
     Machines(machines::Args),
     /// List, check and watch the parts that Hearth is made of.
     Parts(parts::Args),
+    /// Describe the image that the firmware of a Chromebook starts, for `mkimage`.
+    ChromebookFit(chromebook_fit::Args),
     /// Build the Game Boy Advance test ROM.
     TestRom,
     /// Build the native test game, and the USB drive that installs it.
@@ -92,6 +95,7 @@ fn main() -> ExitCode {
         Task::Licenses(args) => licenses::run(&args),
         Task::Machines(args) => machines::run(&args),
         Task::Parts(args) => parts::run(&args),
+        Task::ChromebookFit(args) => chromebook_fit::run(&args),
         Task::TestRom => test_rom::run(),
         Task::TestProgram => test_program::run(),
         Task::TestWindowsGame => test_windows_game::run(),

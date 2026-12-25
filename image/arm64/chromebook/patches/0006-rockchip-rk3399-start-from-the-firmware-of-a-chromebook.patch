@@ -1,0 +1,87 @@
+From: The Hearth Authors
+Subject: [PATCH] rockchip: rk3399: start from the firmware of a Chromebook
+
+One U-Boot for Bob, Kevin and Scarlet. The firmware has set up the DRAM and
+TF-A, so neither SPL nor the driver of the DRAM controller is built. The core
+supplies made by a PWM are left alone: the firmware has set them. No buffer
+keeps the first messages of the console: it has a fixed address, where the
+firmware may have put U-Boot.
+---
+diff --git a/arch/arm/mach-rockchip/Kconfig b/arch/arm/mach-rockchip/Kconfig
+index 1a2e7847..439ba29c 100644
+--- a/arch/arm/mach-rockchip/Kconfig
++++ b/arch/arm/mach-rockchip/Kconfig
+@@ -255,21 +255,21 @@ config ROCKCHIP_RK3399
+ 	select ARM64
+ 	select SUPPORT_SPL
+ 	select SUPPORT_TPL
+-	select SPL
+-	select SPL_ATF
++	select SPL if !CHROMEBOOK_CHAINLOAD
++	select SPL_ATF if SPL
+ 	select SPL_BOARD_INIT if SPL
+-	select SPL_LOAD_FIT
++	select SPL_LOAD_FIT if SPL
+ 	select SPL_CLK if SPL
+ 	select SPL_PINCTRL if SPL
+ 	select SPL_RAM if SPL
+ 	select SPL_REGMAP if SPL
+ 	select SPL_SYSCON if SPL
+ 	select TPL_HAVE_INIT_STACK if TPL
+-	select SPL_SEPARATE_BSS
++	select SPL_SEPARATE_BSS if SPL
+ 	select CLK
+ 	select FIT
+ 	select PINCTRL
+-	select RAM
++	select RAM if !CHROMEBOOK_CHAINLOAD
+ 	select REGMAP
+ 	select SYSCON
+ 	select DM_PMIC
+diff --git a/configs/chromebook_rk3399_defconfig b/configs/chromebook_rk3399_defconfig
+new file mode 100644
+index 00000000..789ec9a5
+--- /dev/null
++++ b/configs/chromebook_rk3399_defconfig
+@@ -0,0 +1,41 @@
++CONFIG_ARM=y
++CONFIG_CHROMEBOOK_CHAINLOAD=y
++CONFIG_COUNTER_FREQUENCY=24000000
++CONFIG_ARCH_ROCKCHIP=y
++CONFIG_NR_DRAM_BANKS=16
++CONFIG_ROCKCHIP_RK3399=y
++CONFIG_ROCKCHIP_BOOT_MODE_REG=0
++CONFIG_TARGET_EVB_RK3399=y
++CONFIG_SYS_LOAD_ADDR=0x02000000
++# CONFIG_DEBUG_UART_BOARD_INIT is not set
++# CONFIG_PRE_CONSOLE_BUFFER is not set
++# CONFIG_DISPLAY_CPUINFO is not set
++# CONFIG_MISC_INIT_R is not set
++CONFIG_BOOTSTD_FULL=y
++CONFIG_CMD_GPIO=y
++CONFIG_CMD_GPT=y
++CONFIG_CMD_MMC=y
++CONFIG_CMD_USB=y
++# CONFIG_REQUIRE_SERIAL_CONSOLE is not set
++CONFIG_ENV_IS_NOWHERE=y
++CONFIG_ROCKCHIP_GPIO=y
++CONFIG_MMC_DW=y
++CONFIG_MMC_DW_ROCKCHIP=y
++CONFIG_MMC_SDHCI=y
++CONFIG_MMC_SDHCI_SDMA=y
++CONFIG_MMC_SDHCI_ROCKCHIP=y
++CONFIG_PHY_ROCKCHIP_INNO_USB2=y
++CONFIG_PHY_ROCKCHIP_TYPEC=y
++CONFIG_DM_REGULATOR_GPIO=y
++CONFIG_SYS_NS16550_MEM32=y
++CONFIG_SYSRESET=y
++CONFIG_SYSRESET_PSCI=y
++CONFIG_USB=y
++CONFIG_USB_XHCI_HCD=y
++CONFIG_USB_EHCI_HCD=y
++CONFIG_USB_EHCI_GENERIC=y
++CONFIG_USB_OHCI_HCD=y
++CONFIG_USB_OHCI_GENERIC=y
++CONFIG_USB_DWC3=y
++CONFIG_USB_DWC3_GENERIC=y
++CONFIG_ERRNO_STR=y

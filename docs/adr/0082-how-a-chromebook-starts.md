@@ -1,6 +1,6 @@
 # 0082: A Chromebook with a Snapdragon 7c starts through U-Boot
 
-Status: accepted (2026-12-24). Completes [0050](0050-an-image-for-64-bit-arm.md) for its first family. Not tried on a machine.
+Status: accepted (2026-12-24). Completes [0050](0050-an-image-for-64-bit-arm.md) for its first family. Completed by [0097](0097-one-partition-for-several-chromebooks.md): the same partition starts other processors. Not tried on a machine.
 
 ## Context
 The firmware of a Chromebook starts neither UEFI programs nor files: it looks for a partition of the type "ChromeOS kernel", checks the image in it, and starts it with the device tree that fits the machine. [#237](https://github.com/hearth-console/hearth/issues/237) left two ways open: U-Boot in that partition, which then gives UEFI, or Hearth's own kernel there, with the partition's counters doing the work of systemd-boot.
@@ -8,7 +8,7 @@ The firmware of a Chromebook starts neither UEFI programs nor files: it looks fo
 U-Boot was missing the drivers when the issue was written. Since August 2026 its main branch has most of those of the Snapdragon 7c (`sc7180`).
 
 ## Decision
-**U-Boot goes in a ChromeOS kernel partition**, after the boot partition of the medium and of an installed disk: 16 MiB, about 6 MiB used. Everything after it is what 0050 describes, the same on every machine: systemd-boot, one kernel image per version, two slots, three attempts. Other machines ignore the partition, so there is still one image.
+**U-Boot goes in a ChromeOS kernel partition**, after the boot partition of the medium and of an installed disk: 16 MiB, about 10 MiB used with the processors of [0097](0097-one-partition-for-several-chromebooks.md). Everything after it is what 0050 describes, the same on every machine: systemd-boot, one kernel image per version, two slots, three attempts. Other machines ignore the partition, so there is still one image.
 
 - **`image/arm64/chromebook/build.sh` builds it** from pinned commits of U-Boot and of ChromeOS's `futility`, which packs it. It is signed with the public keys of that repository.
 - **Four patches of U-Boot**: the place in memory that its header asks for, which the firmware would refuse; the clock of the internal storage, without which it is not found; a check in the driver of the power domains, which read past the end of an empty table; and the supply of the USB hub, which the device tree now keeps on. Linux switches it off after 30 seconds unless it has a driver that the kernel of Arch Linux ARM leaves out, and every port is behind that hub. They are to be sent to U-Boot, and go once a release has them.

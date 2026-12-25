@@ -7,7 +7,7 @@
 //! lacks. That a driver exists does not prove that it works.
 
 mod kernel;
-mod tree;
+pub mod tree;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
