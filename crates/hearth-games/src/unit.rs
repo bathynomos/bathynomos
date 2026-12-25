@@ -525,8 +525,28 @@ pub enum Exit {
     DisplayLost,
     /// Status 7: the game ended with its save unwritten.
     SaveFailed,
+    /// Statuses 8 to 13: the computer that runs the game no longer shows it.
+    Computer(ComputerExit),
     /// Any other status, or a signal.
     Crashed(Termination),
+}
+
+/// Why the engine of the games of a computer ended
+/// ([ADR 0066](../../../docs/adr/0066-games-of-a-computer.md)).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ComputerExit {
+    /// Status 8: it does not answer.
+    Unreachable,
+    /// Status 9: it no longer knows the console.
+    NotPaired,
+    /// Status 10: it cannot show the game, or could not start it.
+    CannotShow,
+    /// Status 11: the connection was lost for good. The game is still open there.
+    ConnectionLost,
+    /// Status 12: on the return from home, the game was no longer open there.
+    ClosedThere,
+    /// Status 13: another game is open there.
+    OtherOpen,
 }
 
 /// How the main process of a crashed unit terminated.
@@ -552,6 +572,12 @@ impl Exit {
             (CLD_EXITED, 4) => Self::GpuFailed,
             (CLD_EXITED, 6) => Self::DisplayLost,
             (CLD_EXITED, 7) => Self::SaveFailed,
+            (CLD_EXITED, 8) => Self::Computer(ComputerExit::Unreachable),
+            (CLD_EXITED, 9) => Self::Computer(ComputerExit::NotPaired),
+            (CLD_EXITED, 10) => Self::Computer(ComputerExit::CannotShow),
+            (CLD_EXITED, 11) => Self::Computer(ComputerExit::ConnectionLost),
+            (CLD_EXITED, 12) => Self::Computer(ComputerExit::ClosedThere),
+            (CLD_EXITED, 13) => Self::Computer(ComputerExit::OtherOpen),
             (CLD_EXITED, status) => Self::Crashed(Termination::Status(status)),
             (CLD_KILLED | CLD_DUMPED, signal) => Self::Crashed(Termination::Signal(signal)),
             _ => Self::Crashed(Termination::Unknown),
@@ -609,11 +635,24 @@ mod tests {
         assert_eq!(Exit::of_main_process(CLD_EXITED, 4), Exit::GpuFailed);
         assert_eq!(Exit::of_main_process(CLD_EXITED, 6), Exit::DisplayLost);
         assert_eq!(Exit::of_main_process(CLD_EXITED, 7), Exit::SaveFailed);
+        for (status, exit) in [
+            (8, ComputerExit::Unreachable),
+            (9, ComputerExit::NotPaired),
+            (10, ComputerExit::CannotShow),
+            (11, ComputerExit::ConnectionLost),
+            (12, ComputerExit::ClosedThere),
+            (13, ComputerExit::OtherOpen),
+        ] {
+            assert_eq!(
+                Exit::of_main_process(CLD_EXITED, status),
+                Exit::Computer(exit)
+            );
+        }
     }
 
     #[test]
     fn other_statuses_are_crashes() {
-        for status in [1, 3, 5, 8, 127, 255] {
+        for status in [1, 3, 5, 14, 127, 255] {
             assert_eq!(
                 Exit::of_main_process(CLD_EXITED, status),
                 Exit::Crashed(Termination::Status(status))

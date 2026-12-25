@@ -5,6 +5,7 @@ pub mod audio;
 pub mod backlight;
 pub mod bridge;
 pub mod clock;
+pub mod computers;
 pub mod controller;
 mod controllers_view;
 pub mod covers;

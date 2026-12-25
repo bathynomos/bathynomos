@@ -124,6 +124,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (storage, storage_commands) = async_channel::unbounded();
     let (transfers, orders) = async_channel::unbounded();
     let (recipes, recipe_commands) = async_channel::unbounded();
+    let (computers, _) = async_channel::unbounded();
     let (updates, update_commands) = async_channel::unbounded();
     let (installer, disks) = async_channel::unbounded();
     let under_way = installer.clone();
@@ -347,6 +348,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         clock,
         importer,
         recipes,
+        computers,
         storage,
         transfers,
         updates,

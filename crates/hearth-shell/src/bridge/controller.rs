@@ -550,6 +550,7 @@ pub mod ffi {
         PlayStationPortable,
         Pc,
         Native,
+        Remote,
     }
 
     /// The rows of the power menu.

@@ -32,7 +32,7 @@ const ARTICLES: &[(&str, &str)] = &[
 /// `title` with control characters turned into spaces, without bidirectional formatting
 /// characters (which would reorder the text around it), runs of white space or
 /// characters beyond [`TITLE_LIMIT`].
-pub(crate) fn sanitize(title: &str) -> String {
+pub fn sanitize(title: &str) -> String {
     let words = title
         .chars()
         .filter(|&c| !is_bidi_format(c))

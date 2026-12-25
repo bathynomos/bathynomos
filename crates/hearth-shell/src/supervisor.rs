@@ -64,7 +64,12 @@ pub enum Command {
     },
     Pause,
     Resume,
+    /// Closes the game for the player, on its computer too if it runs on one.
+    Close,
+    /// Stops the game. One that runs on a computer stays open there.
     Stop,
+    /// The player accepts that the game open on the computer closes, for the one that starts.
+    CloseOther,
     /// Kills the unit of a game whose stop failed.
     Kill,
     /// The game came to the front: its session counts as play.
@@ -507,7 +512,8 @@ impl<R: Fn(Input)> Supervisor<R> {
                 self.kill().await;
                 false
             }
-            Command::Stop => {
+            Command::CloseOther => false,
+            Command::Close | Command::Stop => {
                 let Some(game) = &self.current else {
                     return false;
                 };
@@ -907,7 +913,7 @@ fn asks_for_keyboard(recipe: Option<&Recipe>) -> Input {
 async fn stop_asked(commands: &async_channel::Receiver<Command>, waiting: &mut VecDeque<Command>) {
     while let Ok(command) = commands.recv().await {
         match command {
-            Command::Stop => return,
+            Command::Close | Command::Stop => return,
             command => waiting.push_back(command),
         }
     }

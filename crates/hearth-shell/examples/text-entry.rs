@@ -132,6 +132,7 @@ fn main() -> anyhow::Result<()> {
         storage,
         transfers,
         recipes: async_channel::unbounded().0,
+        computers: async_channel::unbounded().0,
         updates,
         installer,
         bluetooth,

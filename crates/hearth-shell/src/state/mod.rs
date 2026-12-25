@@ -74,6 +74,7 @@ use hearth_library::{Game, GamesDriveId, Play, Profile, Transfer, TransferId};
 use hearth_wireless::{bluetooth, network as wireless};
 
 use crate::clock::{ClockCommand, Date, Time, TimeZones};
+use crate::computers::{self, StartStep};
 use crate::drives::{Drive, DriveId, GamesDrives};
 use crate::importer::Report;
 use crate::installation::{self, Disk};
@@ -386,6 +387,11 @@ pub enum Input {
     DiscNotTaken,
     /// A `StartGame` failed; the exit status when the unit ran.
     GameStartFailed(Option<Exit>),
+    /// How far the start of a game of a computer is before its engine runs.
+    ComputerStart(StartStep),
+    /// A `CloseGame` could not close a game on its computer, where it may still be open.
+    /// Comes before its end.
+    GameLeftOpen,
     /// A `PauseGame`, a `ResumeGame`, a `ChangeDisc` or the settings of a
     /// `StoreSettings` failed: the game's state is unknown.
     GameEffectFailed,
@@ -501,6 +507,8 @@ pub enum Input {
     Installation(installation::Report),
     /// The importer reported a scan or an import.
     Import(Report),
+    /// The paired computers, those of the network, or what one offers.
+    Computers(computers::Event),
     /// The transfers that the library kept, once at startup.
     Transfers(Vec<Transfer>),
     /// The library accepted a transfer that the player asked for.
@@ -534,6 +542,8 @@ impl Input {
                 | Self::Slow { .. }
                 | Self::DiscNotTaken
                 | Self::GameStartFailed(_)
+                | Self::ComputerStart(_)
+                | Self::GameLeftOpen
                 | Self::GameEffectFailed
                 | Self::GameStopFailed
                 | Self::GameEnding
@@ -567,7 +577,15 @@ pub enum Effect {
     SetPlayerOrder(Vec<u32>),
     /// Thaw, then `Resume()`.
     ResumeGame,
+    /// The player closes the open game: one that runs on a computer is closed there first,
+    /// for 5 s at most, or `Input::GameLeftOpen` comes. Then as `StopGame`.
+    CloseGame,
+    /// Stops the unit of the open game, or gives up its start. One that runs on a computer
+    /// stays open there.
     StopGame,
+    /// The player accepts that the game open on the computer closes, which
+    /// [`StartStep::OtherOpen`] asks.
+    CloseOtherGame,
     /// Has systemd kill the unit of a game that has nothing to resume and
     /// whose stop failed; its end is reported as any other.
     KillGame,
@@ -678,6 +696,8 @@ pub enum Effect {
     /// Deletes a game from the console, but for its saves and its history.
     /// `Report::Removed` answers it.
     RemoveGame(GameId),
+    /// Answered by [`Input::Computers`].
+    Computers(computers::Request),
     /// `Report::FreeSpace` answers it.
     ReadFreeSpace,
     /// `Input::Storage` answers it.
@@ -2576,6 +2596,7 @@ impl Shell {
                     | Input::Drives(_)
                     | Input::GamesDrives(_)
                     | Input::Import(_)
+                    | Input::Computers(_)
                     | Input::Storage(_)
                     | Input::Transfer(..)
                     | Input::TransferAdded(_)
@@ -3161,6 +3182,8 @@ impl Shell {
                 Vec::new()
             }
             Input::GameStartFailed(exit) => self.start_failed(exit),
+            Input::ComputerStart(StartStep::Failed(_)) => self.start_failed(None),
+            Input::ComputerStart(_) | Input::GameLeftOpen | Input::Computers(_) => Vec::new(),
             Input::GameEffectFailed => self.control_failed(),
             Input::GameFrozen => vec![Effect::StopVibration],
             Input::GameStopFailed => self.stop_failed(),
