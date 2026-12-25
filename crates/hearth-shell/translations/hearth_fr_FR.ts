@@ -348,6 +348,32 @@
     </message>
 </context>
 <context>
+    <name>ChooseSaveDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>You played on this console and elsewhere. What you don&apos;t choose is kept for a while.</source>
+        <extracomment>Under &quot;Which save do you want to use?&quot;, above the saves of a game to choose from.</extracomment>
+        <translation>Vous avez joué sur cette console et ailleurs. Ce que vous ne choisissez pas est gardé un certain temps.</translation>
+    </message>
+    <message>
+        <source>This console</source>
+        <extracomment>The save that this console holds, among those to choose from.</extracomment>
+        <translation>Cette console</translation>
+    </message>
+    <message>
+        <source>Date unknown</source>
+        <extracomment>In place of when a save was written.</extracomment>
+        <translation>Date inconnue</translation>
+    </message>
+    <message>
+        <source>Which save do you want to use?</source>
+        <translation>Quelle sauvegarde utiliser&#xa0;?</translation>
+    </message>
+</context>
+<context>
     <name>Companion</name>
     <message>
         <source>Now playing: %1</source>
@@ -882,11 +908,6 @@
     <message>
         <source>Last opened</source>
         <translation>Dernière ouverture</translation>
-    </message>
-    <message>
-        <source>%1, %2</source>
-        <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 July 2026&quot;, and %2 a time, such as &quot;20:15&quot;.</extracomment>
-        <translation>%1, %2</translation>
     </message>
     <message>
         <source>Added</source>
@@ -3134,6 +3155,11 @@ Leaves out a file that a program can do without.</extracomment>
         <source>No longer offered</source>
         <extracomment>The makers of the console took back an app that a USB drive or a download brings.</extracomment>
         <translation>N’est plus proposée</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 July 2026&quot;, and %2 a time, such as &quot;20:15&quot;.</extracomment>
+        <translation>%1, %2</translation>
     </message>
     <message numerus="yes">
         <source>%Ln catalogues to add</source>

@@ -62,7 +62,7 @@ none.
 | `list` | `installed`, the games that are on the console | `games`, those of the account |
 | `install` | `game`, `directory`, `record` | [What was installed](#installing) |
 | `token` | `token`, as the `install` gave it, and `proof`, the path of a file to write for a game that wants a proof | `arguments`, what a start with the network adds |
-| `save-state` | `game` | `save`, a name for the save that the store holds, or null |
+| `save-state` | `game` | `save`, a name for the save that the store holds, or null, and optionally `written`, when it was, in seconds since 1970 |
 | `fetch-save` | `game`, `save`, `directory`, which is empty | `save`, the name of what was written there |
 | `send-save` | `game`, `directory` | `save`, the name of what the store holds from now on, or null when there was nothing to send |
 
@@ -137,6 +137,7 @@ In the `directory` of a save there is one folder for each name in `saves`. A nam
 that `save-state` gives says what the save holds: the same name, the same save.
 `fetch-save` fails with `changed` when the store no longer holds the one it is
 asked for. A folder that is empty, or not there, deletes nothing at the store.
+`written` is only shown to the player who has to choose between two saves.
 
 ## Failures
 

@@ -337,6 +337,8 @@ GAME_ENDS = [
           effect="the game cannot go on, though its unit may still run: a pause or resume failed, its picture is gone, "
                  "the supervisor lost it, or home came to the front unasked. The shell makes sure that the unit ends; "
                  "notice")]
+SAVES_DIFFER = event("saves-differ", "Choose a save",
+                     effect="the screen that launched the game shows again, its tile focused, and asks")
 LAUNCH_SLEEP = event("prepare-for-sleep", ASLEEP, closes_layers=True,
                      effect="the launch is cancelled and Asleep replaces it: waking shows the screen that launched "
                             "the game, tile focused")
@@ -418,11 +420,13 @@ HOME = [
            back_reason="A stray press must not cancel a quick launch, which takes under a second.",
            actions=[GAME_MAPPED,
                     event("one-second", "Launching (spinner)"),
-                    LAUNCH_FAILED, LAUNCH_STOP_FAILED, LAUNCH_SLEEP]),
+                    LAUNCH_FAILED, LAUNCH_STOP_FAILED, SAVES_DIFFER, LAUNCH_SLEEP]),
     screen("Launching (spinner)", None, "experience.md#start-a-game", "fixed:game", "fresh",
            back_hint="Cancel", home="launch",
            actions=[GAME_MAPPED, LAUNCH_FAILED,
-                    LAUNCH_STOP_FAILED, LAUNCH_SLEEP]),
+                    LAUNCH_STOP_FAILED, SAVES_DIFFER, LAUNCH_SLEEP]),
+    layer("Choose a save", "T6", "experience.md#start-a-game", back_hint="Cancel",
+          actions=[accept("row:save", "Choose", "Launching", closes_layers=True), DRIVE_GONE]),
     screen(PLAYING, "none", "experience.md#states-and-transitions", "none", "fresh", back="none",
            back_reason="The game receives B.",
            actions=GAME_ENDS),

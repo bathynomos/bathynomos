@@ -585,6 +585,12 @@ WindowContent {
         active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
     }
 
+    ChooseSaveDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    }
+
     RemoveStoreDialog {
         shell: root.shell
         metrics: metrics

@@ -73,7 +73,9 @@ use hearth_games::{
     ButtonLayout, ButtonMarks, ButtonPlaces, ControllerHints, Exit, GameButton, GameId, Position,
     ProfileId, ProgramSettings, SaveError, SeenButtons, SystemId,
 };
-use hearth_library::{Game, GamesDriveId, Play, Profile, Transfer, TransferId};
+use hearth_library::{
+    ChosenSave, DifferentSaves, Game, GamesDriveId, Play, Profile, Transfer, TransferId,
+};
 use hearth_wireless::{bluetooth, network as wireless};
 
 use crate::clock::{ClockCommand, Date, Time, TimeZones};
@@ -394,6 +396,8 @@ pub enum Input {
     DiscNotTaken,
     /// A `StartGame` failed; the exit status when the unit ran.
     GameStartFailed(Option<Exit>),
+    /// A `StartGame` waits for the player to choose between two saves.
+    SavesDiffer(DifferentSaves),
     /// A `PauseGame`, a `ResumeGame`, a `ChangeDisc` or the settings of a
     /// `StoreSettings` failed: the game's state is unknown.
     GameEffectFailed,
@@ -540,6 +544,7 @@ impl Input {
                 | Self::Slow { .. }
                 | Self::DiscNotTaken
                 | Self::GameStartFailed(_)
+                | Self::SavesDiffer(_)
                 | Self::GameEffectFailed
                 | Self::GameStopFailed
                 | Self::GameExited(_)
@@ -784,6 +789,9 @@ pub enum PowerRequest {
 pub enum Confirm {
     /// Close the suspended game to play `to`; over home.
     Switch { to: usize },
+    /// Choose the save to play `game` with, that of the console or that of its
+    /// store; over home.
+    ChooseSave { game: usize },
     /// Close the open game; over quick access or its options panel.
     Close,
     /// Remove a game from the console; over its options panel or its details.
@@ -839,7 +847,14 @@ pub enum Confirm {
 }
 
 impl Confirm {
-    /// The buttons of its dialog, in their order; the first has the focus when
+    /// Whether `direction` goes along the buttons of its dialog, which are side by side, or
+    /// along its rows.
+    fn is_along(self, direction: Direction) -> bool {
+        let has_rows = matches!(self, Self::ChooseSave { .. });
+        has_rows == matches!(direction, Direction::Up | Direction::Down)
+    }
+
+    /// The buttons of its dialog, or its rows, in their order; the first has the focus when
     /// it opens.
     pub fn buttons(self) -> &'static [DialogButton] {
         match self {
@@ -866,6 +881,10 @@ impl Confirm {
                 &[DialogButton::Cancel]
             }
             Self::JoinFailed | Self::NoCatalogue => &[DialogButton::Confirm, DialogButton::Cancel],
+            Self::ChooseSave { .. } => &[
+                DialogButton::Save(SaveOf::Console),
+                DialogButton::Save(SaveOf::Store),
+            ],
         }
     }
 
@@ -890,6 +909,15 @@ pub enum DialogButton {
     /// The one that changes nothing.
     Cancel,
     Confirm,
+    /// A row of [`Confirm::ChooseSave`].
+    Save(SaveOf),
+}
+
+/// Who holds a save.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SaveOf {
+    Console,
+    Store,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1168,6 +1196,8 @@ struct Session {
     /// Whether the launch is over: the game has a picture, in front or behind
     /// home.
     launched: bool,
+    /// The save that the player chose for it to start with.
+    chosen_save: Option<ChosenSave>,
     /// Whether the game leads the recent row. It takes that place once it
     /// hides home, which the player still sees during the cross-fade, or once
     /// home shows again.
@@ -1191,6 +1221,7 @@ impl Session {
             stop_at: None,
             failed: None,
             launched: false,
+            chosen_save: None,
             shown: false,
             leads: false,
             length: Duration::ZERO,
@@ -1457,6 +1488,10 @@ pub struct Shell {
     drives: Drives,
     catalogues: Catalogues,
     stores: Stores,
+    /// Those of the last question about a save.
+    different_saves: Option<DifferentSaves>,
+    /// Saves may have to go to their stores.
+    saves_to_send: bool,
     app_updates: AppUpdates,
     profiles: Profiles,
     /// "Who's playing?", under the switch dialog or quick access or not.
@@ -1595,6 +1630,8 @@ impl Shell {
             drives: Drives::default(),
             catalogues: Catalogues::default(),
             stores: Stores::default(),
+            different_saves: None,
+            saves_to_send: true,
             app_updates: AppUpdates::default(),
             profiles: Profiles::default(),
             who_plays: None,
@@ -2648,6 +2685,7 @@ impl Shell {
         effects.extend(self.follow_network());
         effects.extend(self.follow_catalogues());
         effects.extend(self.follow_store());
+        effects.extend(self.send_saves());
         self.settle_critical_dialog();
         self.settle_power_menu();
         effects.extend(self.follow_controllers());
@@ -3218,10 +3256,14 @@ impl Shell {
                 Vec::new()
             }
             Input::GameStartFailed(exit) => self.start_failed(exit),
+            Input::SavesDiffer(saves) => self.ask_for_save(saves),
             Input::GameEffectFailed => self.control_failed(),
             Input::GameFrozen => vec![Effect::StopVibration],
             Input::GameStopFailed => self.stop_failed(),
-            Input::GameExited(exit) => self.ended(Some(exit)),
+            Input::GameExited(exit) => {
+                self.saves_to_send |= exit == Exit::Normal;
+                self.ended(Some(exit))
+            }
             Input::GoingToSleep => self.going_to_sleep(),
             Input::Woke => self.woke(),
             Input::SleepAvailable(available) => {
@@ -3493,8 +3535,12 @@ impl Shell {
         self.who_plays.take_if(|who| who.game == game);
         let about = |dialog: &mut Option<Dialog>| {
             dialog.take_if(|dialog| {
-                [Confirm::RemoveGame { game }, Confirm::Switch { to: game }]
-                    .contains(&dialog.confirm)
+                [
+                    Confirm::RemoveGame { game },
+                    Confirm::Switch { to: game },
+                    Confirm::ChooseSave { game },
+                ]
+                .contains(&dialog.confirm)
             });
         };
         if let Screen::Home { dialog, .. }
@@ -3518,7 +3564,10 @@ impl Shell {
         } = &mut self.screen
         {
             let about = options.is_some_and(|options| options.game == game)
-                || dialog.is_some_and(|dialog| dialog.confirm == Confirm::Switch { to: game });
+                || dialog.is_some_and(|dialog| {
+                    [Confirm::Switch { to: game }, Confirm::ChooseSave { game }]
+                        .contains(&dialog.confirm)
+                });
             if about {
                 (*options, *dialog) = (None, None);
             }
@@ -6126,7 +6175,7 @@ impl Shell {
         };
         let confirm = dialog.confirm;
         match (action, dialog.focus) {
-            (Act::Move(direction @ (Direction::Left | Direction::Right)), focus) => {
+            (Act::Move(direction), focus) if confirm.is_along(direction) => {
                 match step_in(confirm.buttons(), Some(focus), direction) {
                     Some(button) => {
                         dialog.focus = button;
@@ -6136,6 +6185,7 @@ impl Shell {
                 }
             }
             (Act::Accept, DialogButton::Confirm) => self.confirm(confirm),
+            (Act::Accept, DialogButton::Save(of)) => self.choose_save(confirm, of),
             (Act::Accept, DialogButton::Cancel) | (Act::Back, _) => {
                 self.dismiss_dialog();
                 Vec::new()
@@ -6184,7 +6234,8 @@ impl Shell {
                 Confirm::Joining
                 | Confirm::TypeCode
                 | Confirm::AskingCatalogue
-                | Confirm::CatalogueRefused,
+                | Confirm::CatalogueRefused
+                | Confirm::ChooseSave { .. },
                 _,
             ) => Vec::new(),
             (Confirm::ForgetDevice, _) => self.forget_device(),
@@ -6824,6 +6875,61 @@ impl Shell {
                 Vec::new()
             }
         }
+    }
+
+    /// The start of a game waits for the player to choose a save: home asks,
+    /// once quick access is closed.
+    fn ask_for_save(&mut self, saves: DifferentSaves) -> Vec<Effect> {
+        let launching = self
+            .session
+            .as_ref()
+            .filter(|session| session.stopping.is_none() && self.is_launching(session.game))
+            .map(|session| session.game);
+        let Some(game) = launching else {
+            return self.start_failed(None);
+        };
+        self.session = None;
+        self.leave_launch();
+        self.different_saves = Some(saves);
+        if let Screen::Home { dialog, .. }
+        | Screen::QuickAccess {
+            over: MenuOver::Home { dialog, .. },
+            ..
+        } = &mut self.screen
+        {
+            *dialog = Some(Dialog::new(Confirm::ChooseSave { game }));
+        }
+        Vec::new()
+    }
+
+    /// Starts the game that waited for a save, with the one chosen.
+    fn choose_save(&mut self, confirm: Confirm, of: SaveOf) -> Vec<Effect> {
+        let (Confirm::ChooseSave { game }, Some(saves)) = (confirm, self.different_saves.take())
+        else {
+            return Vec::new();
+        };
+        if self.awaits_its_files(game) {
+            self.dismiss_dialog();
+            return Vec::new();
+        }
+        let effects = self.start(game);
+        if let Some(session) = &mut self.session {
+            session.chosen_save = Some(match of {
+                SaveOf::Console => ChosenSave::Console(saves),
+                SaveOf::Store => ChosenSave::Store(saves),
+            });
+        }
+        effects
+    }
+
+    /// The two saves between which the player has to choose.
+    pub fn different_saves(&self) -> Option<&DifferentSaves> {
+        self.different_saves.as_ref()
+    }
+
+    /// The save that the player chose for the game that starts.
+    pub fn chosen_save(&self) -> Option<&ChosenSave> {
+        self.session.as_ref()?.chosen_save.as_ref()
     }
 
     /// Whether `game` is launching, under quick access or not.

@@ -337,9 +337,11 @@ Each profile has its own save directory for a game,
 nothing of profiles, and keeps there everything a game keeps for a player.
 The directory's content belongs to the engine; the library creates the
 directory and reads the sizes and dates of the files in it, never their
-contents. The name `.revision` in it is reserved for the library
-([ADR 0046](../docs/adr/0046-saves-and-profiles-across-consoles.md)): an engine
-neither writes nor removes it. `hearth-emu` keeps there one container
+contents, but for the folders of a store's game that the store keeps too. The
+names `.revision`
+([ADR 0046](../docs/adr/0046-saves-and-profiles-across-consoles.md)) and
+`.store.json` ([ADR 0063](../docs/adr/0063-stores-installed-apart.md)) in it are
+reserved for the library: an engine neither writes nor removes them. `hearth-emu` keeps there one container
 per game and a `core/` directory for files a core writes itself
 ([ADR 0013](../docs/adr/0013-game-saves.md)). A save the core exposes as
 memory is durable within 5 seconds of the game writing it; a file the core

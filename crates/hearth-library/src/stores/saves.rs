@@ -24,7 +24,7 @@ use sha2::{Digest as _, Sha256};
 use tracing::{info, warn};
 
 use super::answers::{SaveFolder, SaveRoot, StoreSave};
-use super::{InStore, Store, StoreError, emptied, turn};
+use super::{Store, StoreError, emptied, turn};
 use crate::library::{Game, Library, Result, lock, sync_dir, unix_seconds};
 use crate::saves::{delete_dir, directory_name, entries};
 use crate::whole::{hexadecimal, read_whole};
@@ -65,7 +65,7 @@ pub enum StoreSaves {
 }
 
 /// Two saves of which neither is the newer.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct DifferentSaves {
     /// When a file of the console's was last written.
     pub console: SystemTime,
@@ -74,7 +74,7 @@ pub struct DifferentSaves {
 }
 
 /// The save that the player chose. The other one goes to the history.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub enum ChosenSave {
     Console(DifferentSaves),
     Store(DifferentSaves),
@@ -565,14 +565,12 @@ impl Library {
 
     /// Notes that `game`, which its store may keep a save of, ended as it should for `profile`,
     /// or that it starts: what it saves is sent only once it ended so.
-    pub fn mark_store_save(&self, game: &Game, profile: &ProfileId, ended: bool) -> Result<()> {
-        let keeps = |of: &InStore| {
-            let account = self.store_account(&of.store);
-            account.is_some_and(|account| account.profile == *profile)
-        };
+    pub fn mark_store_save(&self, game: &GameId, profile: &ProfileId, ended: bool) -> Result<()> {
+        let of = self.game(game)?.and_then(|game| game.store);
+        let account = of.and_then(|of| self.store_account(&of.game.store));
         let _saves = lock(&self.saves_lock);
-        let save_dir = self.save_dir(profile, &game.id);
-        if !game.store.as_ref().is_some_and(|of| keeps(&of.game)) || !save_dir.is_dir() {
+        let save_dir = self.save_dir(profile, game);
+        if account.is_none_or(|account| account.profile != *profile) || !save_dir.is_dir() {
             return Ok(());
         }
         let record = read_record(&save_dir);
@@ -589,18 +587,12 @@ impl Library {
         Ok(())
     }
 
-    /// Sends to their stores the saves of the games that ended since, but for `open`, a game
-    /// that runs. One that cannot be sent waits for the next call.
-    pub fn send_store_saves(
-        &self,
-        open: Option<&GameId>,
-        language: &str,
-        pace: &dyn Fn() -> Pace,
-    ) -> Result<()> {
+    /// Sends to their stores the saves of the games that ended since the last call. One that
+    /// cannot be sent waits for the next.
+    pub fn send_store_saves(&self, language: &str, pace: &dyn Fn() -> Pace) -> Result<()> {
         for game in self.games()? {
-            let Some(account) = (game.store.as_ref())
-                .filter(|_| open != Some(&game.id))
-                .and_then(|of| self.store_account(&of.game.store))
+            let Some(account) =
+                (game.store.as_ref()).and_then(|of| self.store_account(&of.game.store))
             else {
                 continue;
             };

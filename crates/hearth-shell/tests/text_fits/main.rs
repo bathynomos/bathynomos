@@ -25,11 +25,11 @@ use hearth_design::avatars::COLLECTIONS;
 use hearth_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
 use hearth_games::{Exit, GameId, SaveError, Termination};
 use hearth_library::{
-    Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents, FromGame, Game,
-    GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InStore, InstallSizes, Interruption,
-    KnownProgram, Library, MAX_PROFILES, Need, NotImported, Place as GamesPlace, Prospect,
-    RecipeOrigin, STORAGE_RESERVE, Save, StoreError, StoreGame, Transfer, TransferFailure,
-    TransferProgress, TransferRequest,
+    Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DifferentSaves, DriveContents,
+    FromGame, Game, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InStore, InstallSizes,
+    Interruption, KnownProgram, Library, MAX_PROFILES, Need, NotImported, Place as GamesPlace,
+    Prospect, RecipeOrigin, STORAGE_RESERVE, Save, StoreError, StoreGame, StoreSave, Transfer,
+    TransferFailure, TransferProgress, TransferRequest,
 };
 use hearth_shell::catalogues::{self, NoCatalogue};
 use hearth_shell::controller::ShellController;
@@ -2061,6 +2061,20 @@ fn stores(check: &mut Check, scale: UiScale) -> Result<()> {
     );
     console.press(Action::R1);
     check.home(&mut console, "StoreView", "a store, its updates");
+
+    for written in [Some(SystemTime::UNIX_EPOCH), None] {
+        let mut console = Console::with_store(scale)?;
+        console.press(Action::Accept);
+        console.input(Input::SavesDiffer(DifferentSaves {
+            console: SystemTime::UNIX_EPOCH,
+            store: StoreSave {
+                name: "2".to_owned(),
+                written,
+            },
+        }));
+        let scene = format!("a save to choose, written {written:?}");
+        check.home(&mut console, "ChooseSaveDialog", &scene);
+    }
 
     let mut console = open(signed_in(Some(Arc::clone(&offers))), false)?;
     console.press(Action::Accept);

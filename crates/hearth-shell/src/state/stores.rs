@@ -461,6 +461,23 @@ impl Shell {
         self.ask_for_games(&id)
     }
 
+    /// The saves of the games of stores go there once a game has ended, or once the console is
+    /// connected again.
+    pub(super) fn send_saves(&mut self) -> Option<Effect> {
+        if !self.connected() {
+            self.saves_to_send = true;
+            return None;
+        }
+        let waits = !self.saves_to_send || self.session.is_some();
+        if waits || self.games_of_stores().is_empty() {
+            return None;
+        }
+        self.saves_to_send = false;
+        Some(Effect::Store(Command::SendSaves {
+            language: self.language().code().to_owned(),
+        }))
+    }
+
     /// Asks the store `id` for the games of the account, unless it is being asked.
     pub(super) fn ask_for_games(&mut self, id: &GameId) -> Option<Effect> {
         let language = self.language().code().to_owned();
@@ -773,7 +790,9 @@ fn read(store: GameId) -> Effect {
 
 #[cfg(test)]
 pub(super) mod tests {
-    use hearth_library::{FromStore, StoreGame};
+    use std::time::SystemTime;
+
+    use hearth_library::{DifferentSaves, FromStore, StoreGame, StoreSave};
 
     use super::*;
     use crate::library::Library;
@@ -835,6 +854,17 @@ pub(super) mod tests {
             r#"{{"store":"{}","game":"{}","language":"en"}}"#,
             game.store, game.game
         )
+    }
+
+    /// Saves of the game that is on the console.
+    pub(in crate::state) fn different_saves() -> DifferentSaves {
+        DifferentSaves {
+            console: SystemTime::UNIX_EPOCH,
+            store: StoreSave {
+                name: "2".to_owned(),
+                written: None,
+            },
+        }
     }
 
     /// The store, and the first of its games.

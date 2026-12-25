@@ -10,7 +10,7 @@ use hearth_design::navigation::{REPEAT_DELAY_MS, REPEAT_FAST_AFTER_MS, REPEAT_IN
 use hearth_design::text_entry::{Arrangement, Charset, Edit, Kind, Limit, Phase};
 use hearth_games::{Exit, InvalidGameId, Position, SaveError, Termination};
 use hearth_library::{
-    Answer, Catalogue, CatalogueAddress, DriveContents, FoundRecipe, Game, GamesDrive,
+    Answer, Catalogue, CatalogueAddress, ChosenSave, DriveContents, FoundRecipe, Game, GamesDrive,
     GamesDriveId, Hold, ImportEnd, ImportReport, InstalledProgram, Interruption, KnownProgram,
     MAX_PROFILES, NotImported, Offer, Place as GamesPlace, Prospect, RecipeOrigin, STORAGE_RESERVE,
     Save, StoreError, Usage,
@@ -18193,6 +18193,96 @@ fn on_store() -> std::result::Result<Console, InvalidGameId> {
     Ok(console)
 }
 
+/// A console with a game of a store, launching.
+fn launching_from_a_store() -> std::result::Result<Console, InvalidGameId> {
+    let mut console = Console::with(ready(
+        Shell::new(attended()),
+        stores::tests::library()?,
+        players(1),
+    ));
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::StartGame { game: 0 }]
+    );
+    assert_eq!(console.shell.chosen_save(), None);
+    Ok(console)
+}
+
+#[test]
+fn a_launch_asks_which_of_two_saves_to_go_on_with() -> ImportResult {
+    let saves = stores::tests::different_saves();
+    let choices: [(&[Action], ChosenSave); 2] = [
+        (&[], ChosenSave::Console(saves.clone())),
+        (&[Action::Down], ChosenSave::Store(saves.clone())),
+    ];
+    for (moves, chosen) in choices {
+        let mut console = launching_from_a_store()?;
+        assert_eq!(console.input(Input::SavesDiffer(saves.clone())), []);
+        assert_eq!(console.shell.session_game(), None);
+        assert_eq!(console.notices(), []);
+        assert_eq!(console.shell.different_saves(), Some(&saves));
+        console.settle();
+        for &direction in moves {
+            console.press(direction);
+        }
+        let started = console.press(Action::Accept);
+        assert_eq!(started, [Effect::StartGame { game: 0 }]);
+        assert_eq!(console.shell.chosen_save(), Some(&chosen));
+        assert_eq!(console.shell.different_saves(), None);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_launch_without_an_answer_about_its_saves_leaves_them() -> ImportResult {
+    let mut console = launching_from_a_store()?;
+    console.input(Input::SavesDiffer(stores::tests::different_saves()));
+    console.settle();
+    assert_eq!(console.press(Action::Back), []);
+    assert_eq!(console.screen(), &home());
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::StartGame { game: 0 }]
+    );
+    assert_eq!(console.shell.chosen_save(), None, "the launch asks again");
+
+    console.wait(SPINNER_AFTER_MS);
+    console.press(Action::Back);
+    console.input(Input::SavesDiffer(stores::tests::different_saves()));
+    assert_eq!(console.screen(), &home(), "nobody waits for the game");
+    assert_eq!(console.notices(), []);
+    Ok(())
+}
+
+#[test]
+fn the_saves_go_to_the_store_once_a_game_has_ended_and_a_network_is_there() -> ImportResult {
+    let send = Effect::Store(StoreCommand::SendSaves {
+        language: Language::default().code().to_owned(),
+    });
+    let mut console = launching_from_a_store()?;
+    console.input(Input::GameStarted {
+        instance: UNIT.into(),
+    });
+    console.input(Input::GameMapped(UNIT.into()));
+    assert!(!console.end(Exit::Normal).contains(&send), "no network");
+    assert!(console.cable(true).contains(&send));
+    assert!(!console.wait(1_000).contains(&send), "once");
+    console.cable(false);
+    assert!(
+        console.cable(true).contains(&send),
+        "what failed goes again"
+    );
+
+    console.settle();
+    console.press(Action::Accept);
+    console.input(Input::GameStarted {
+        instance: UNIT.into(),
+    });
+    console.input(Input::GameMapped(UNIT.into()));
+    assert!(console.end(Exit::Normal).contains(&send));
+    Ok(())
+}
+
 #[test]
 fn a_game_of_a_store_is_asked_once_and_again_after_a_failure() -> ImportResult {
     let mut console = on_store()?;
@@ -18284,7 +18374,13 @@ fn a_store_is_asked_again_once_the_network_is_back() -> ImportResult {
     );
     let effects = console.cable(true);
     assert!(
-        matches!(effects[..], [Effect::Store(StoreCommand::List { .. })]),
+        matches!(
+            effects[..],
+            [
+                Effect::Store(StoreCommand::List { .. }),
+                Effect::Store(StoreCommand::SendSaves { .. })
+            ]
+        ),
         "{effects:?}"
     );
     Ok(())

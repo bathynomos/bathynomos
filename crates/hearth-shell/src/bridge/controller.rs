@@ -601,6 +601,7 @@ pub mod ffi {
         CatalogueRefusedDialog,
         RemoveCatalogueDialog,
         RemoveStoreDialog,
+        ChooseSaveDialog,
         SwitchProfileDialog,
         RemoveProfileDialog,
         EraseDialog,
@@ -1240,6 +1241,7 @@ pub mod ffi {
         #[qproperty(QList_QVariant, store_games, READ = store_games, NOTIFY = store_games_changed)]
         #[qproperty(QMap_QString_QVariant, store_marks, READ = store_marks, NOTIFY = store_marks_changed)]
         #[qproperty(i32, store_focus, READ = store_focus, NOTIFY = store_focus_changed)]
+        #[qproperty(QList_QVariant, saves_to_choose, READ = saves_to_choose, NOTIFY = saves_to_choose_changed)]
         #[qproperty(bool, store_options_open, READ = store_options_open, NOTIFY = store_changed)]
         #[qproperty(QString, store_options_name, READ = store_options_name, NOTIFY = store_changed)]
         #[qproperty(QString, store_options_player, READ = store_options_player, NOTIFY = store_changed)]
@@ -1702,6 +1704,9 @@ pub mod ffi {
         fn store_marks(self: &ShellController) -> QMap_QString_QVariant;
         /// A position among the games; -1 without one.
         fn store_focus(self: &ShellController) -> i32;
+        /// {store: string, written: int}, the time in milliseconds since the Unix epoch. Without
+        /// `store`, the console holds it; without `written`, nobody says when it was.
+        fn saves_to_choose(self: &ShellController) -> QList_QVariant;
         fn store_options_open(self: &ShellController) -> bool;
         /// The store whose options are open.
         fn store_options_name(self: &ShellController) -> QString;
@@ -2183,6 +2188,8 @@ pub mod ffi {
         fn catalogue_offers_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn store_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn saves_to_choose_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn store_games_changed(self: Pin<&mut ShellController>);
         #[qsignal]

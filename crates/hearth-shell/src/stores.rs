@@ -35,6 +35,10 @@ pub enum Command {
         game: GameId,
         title: String,
     },
+    /// Sends the saves of the games that ended since the last time.
+    SendSaves {
+        language: String,
+    },
     SignOut {
         store: String,
         language: String,
@@ -148,6 +152,12 @@ fn answer(library: &Library, command: Command) -> Option<Input> {
         Command::Update { game, title } => {
             let asked = library.ask_store_to_update(&game);
             return Some(told_of(game, title, asked));
+        }
+        Command::SendSaves { language } => {
+            if let Err(error) = library.send_store_saves(&language, &pace) {
+                error!(%error, "cannot send the saves of the games of stores");
+            }
+            return None;
         }
         Command::SignOut { store, language } => {
             let program = GameId::of_recipe(&store);

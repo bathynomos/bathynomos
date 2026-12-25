@@ -76,7 +76,7 @@ use crate::state::{
 };
 use crate::storage;
 use crate::storage_view::StorageView;
-use crate::store_view::{self, StoreView};
+use crate::store_view::{self, SaveToChooseView, StoreView};
 use crate::stores;
 use crate::supervisor::Command;
 use crate::transfers;
@@ -642,6 +642,10 @@ impl ShellController {
                 before.store.focus != after.store.focus,
                 Self::store_focus_changed,
             ),
+            (
+                before.saves_to_choose != after.saves_to_choose,
+                Self::saves_to_choose_changed,
+            ),
             (before.import != after.import, Self::import_changed),
             (
                 before.settings_place != after.settings_place,
@@ -744,6 +748,7 @@ impl ShellController {
                     game: Box::new(title.clone()),
                     program: self.shell.program_settings(),
                     has_network: self.shell.connected(),
+                    chosen_save: self.shell.chosen_save().cloned(),
                 }
             }
             Effect::SetFavourite { game, favourite } => {
@@ -2155,6 +2160,14 @@ impl ShellController {
         self.view.store.focus
     }
 
+    pub(crate) fn saves_to_choose(&self) -> QList<QVariant> {
+        let mut saves = QList::default();
+        for save in &self.view.saves_to_choose {
+            saves.append(QVariant::from(&save.to_qt()));
+        }
+        saves
+    }
+
     pub(crate) fn store_options_open(&self) -> bool {
         self.view.store.options.is_open
     }
@@ -2746,6 +2759,7 @@ struct View {
     add: AddView,
     catalogues: CataloguesView,
     store: StoreView,
+    saves_to_choose: Vec<SaveToChooseView>,
     import: ImportView,
     profiles: ProfilesView,
     update: UpdateView,
@@ -3988,7 +4002,11 @@ impl View {
             menu_dialog: dialog_kind(menu_dialog),
             menu_dialog_focus: dialog_focus(menu_dialog),
             dialog_target: match home_dialog.map(|dialog| dialog.confirm) {
-                Some(Confirm::Switch { to: game } | Confirm::RemoveGame { game }) => index(game),
+                Some(
+                    Confirm::Switch { to: game }
+                    | Confirm::RemoveGame { game }
+                    | Confirm::ChooseSave { game },
+                ) => index(game),
                 _ => optional_index(shell.who_plays().map(|(game, _)| game)),
             },
             options_open: options.is_some(),
@@ -4093,6 +4111,12 @@ impl View {
             add: AddView::of(shell),
             catalogues: CataloguesView::of(shell),
             store: StoreView::of(shell),
+            saves_to_choose: match home_dialog.map(|dialog| dialog.confirm) {
+                Some(Confirm::ChooseSave { game }) => {
+                    SaveToChooseView::all(shell, game).unwrap_or_default()
+                }
+                _ => Vec::new(),
+            },
             import: ImportView::of(shell),
             profiles: ProfilesView::of(shell, home_dialog),
             update: UpdateView::of(shell),
@@ -4147,6 +4171,9 @@ impl View {
             self.dialog_target = before.dialog_target;
         }
         self.text_subject = self.text_subject.or(before.text_subject);
+        if self.saves_to_choose.is_empty() {
+            self.saves_to_choose.clone_from(&before.saves_to_choose);
+        }
         self.profiles = self.profiles.after(&before.profiles);
         if self.screen != ffi::Screen::QuickAccess {
             self.menu_entries.clone_from(&before.menu_entries);
@@ -4272,6 +4299,7 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
     match dialog.map(|dialog| dialog.confirm) {
         None => ffi::Dialog::NoDialog,
         Some(Confirm::Switch { .. }) => ffi::Dialog::SwitchDialog,
+        Some(Confirm::ChooseSave { .. }) => ffi::Dialog::ChooseSaveDialog,
         Some(Confirm::Close) => ffi::Dialog::CloseDialog,
         Some(Confirm::RemoveGame { .. }) => ffi::Dialog::RemoveGameDialog,
         Some(Confirm::DeleteSave) => ffi::Dialog::DeleteSaveDialog,
@@ -4886,7 +4914,7 @@ fn ffi_direction(direction: Option<state::Direction>) -> ffi::Direction {
 
 /// Milliseconds since the Unix epoch, as `QDateTime` counts them; 0 for a
 /// time before it.
-fn unix_ms(time: SystemTime) -> i64 {
+pub fn unix_ms(time: SystemTime) -> i64 {
     time.duration_since(SystemTime::UNIX_EPOCH)
         .ok()
         .and_then(|since| i64::try_from(since.as_millis()).ok())

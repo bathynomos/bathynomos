@@ -82,7 +82,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 107] = [
+const IMPLEMENTED: [&str; 108] = [
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -120,6 +120,7 @@ const IMPLEMENTED: [&str; 107] = [
     BOOT,
     CHANGE_DISC,
     CHOOSE_BUTTON,
+    CHOOSE_SAVE,
     CONFIRM_CLOSE,
     CONFIRM_SWITCH,
     CONFIRM_SWITCH_PROFILE,
@@ -367,6 +368,11 @@ const PLANS: [Plan; 56] = [
             Start {
                 path: &STORE_GAME_ASKED,
                 node: STORE,
+                game_open: false,
+            },
+            Start {
+                path: &SAVES_DIFFER,
+                node: CHOOSE_SAVE,
                 game_open: false,
             },
             Start {
@@ -2653,6 +2659,8 @@ const STORE_GAME_ASKED: [Symbol; STORE_OPEN.len() + 4] = then(
         Symbol::StoreGameAdded,
     ],
 );
+/// The game of the store asks which save to go on with.
+const SAVES_DIFFER: [Symbol; 2] = [Symbol::A, Symbol::SavesDiffer];
 /// The dialog that removes the store.
 const STORE_REMOVED: [Symbol; STORE_OPEN.len() + 3] = then(
     STORE_OPEN,
@@ -2851,6 +2859,7 @@ const HOME_LIBRARY: &str = "Home Library";
 const LAUNCHING: &str = "Launching";
 const LAUNCHING_SPINNER: &str = "Launching (spinner)";
 const CONFIRM_SWITCH: &str = "Confirm (switch)";
+const CHOOSE_SAVE: &str = "Choose a save";
 const CONFIRM_CLOSE: &str = "Confirm (close)";
 const CHANGE_DISC: &str = "Change disc";
 const POWER_MENU: &str = "Power menu";
@@ -2900,8 +2909,9 @@ const OPENED_BY_LIBRARY_TILE: [&str; 1] = [HOME_LIBRARY];
 const OPENED_BY_GAMES: [&str; 1] = [STORAGE_GAMES];
 const OPENED_BY_SAVES: [&str; 1] = [STORAGE_SAVES];
 /// The dialogs about what a drive for games holds, or what it is.
-const ABOUT_DRIVES: [&str; 5] = [
+const ABOUT_DRIVES: [&str; 6] = [
     REMOVE_GAME,
+    CHOOSE_SAVE,
     CONFIRM_SWITCH,
     WHO_PLAYS,
     FORGET_DRIVE,
@@ -3538,6 +3548,7 @@ fn view(shell: &Shell) -> View {
     let dialog = |dialog: &Dialog| {
         let (node, confirm) = match dialog.confirm {
             Confirm::Switch { .. } => (CONFIRM_SWITCH, "Close and play"),
+            Confirm::ChooseSave { .. } => (CHOOSE_SAVE, ""),
             Confirm::Close => (CONFIRM_CLOSE, "Close game"),
             Confirm::RemoveGame { .. } => (REMOVE_GAME, "Remove"),
             Confirm::DeleteSave => (DELETE_SAVE, "Delete"),
@@ -3565,6 +3576,7 @@ fn view(shell: &Shell) -> View {
         };
         let button = |button: &DialogButton| {
             let name = match button {
+                DialogButton::Save(of) => return Element::listed("save", of, false),
                 DialogButton::Confirm => confirm,
                 DialogButton::Cancel if dialog.confirm == Confirm::JoinFailed => "Cancel",
                 DialogButton::Cancel => "Cancel",
@@ -5907,7 +5919,7 @@ impl World {
                     self.opening = Some((*scan, listed.id.clone()));
                 }
                 Effect::Store(command) => match command {
-                    crate::stores::Command::Read(_) => {}
+                    crate::stores::Command::Read(_) | crate::stores::Command::SendSaves { .. } => {}
                     crate::stores::Command::List { .. } => self.listing = true,
                     crate::stores::Command::Bring { game, .. } => self.brought = Some(game.clone()),
                     crate::stores::Command::Update { .. } => {
@@ -5968,6 +5980,8 @@ enum Symbol {
     Started,
     Mapped,
     StartFailed,
+    /// The console and the store of a game each have a newer save of it.
+    SavesDiffer,
     Exited,
     /// The game's toplevel goes while its unit runs.
     ToplevelGone,
@@ -6083,7 +6097,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 79] = [
+const SYMBOLS: [Symbol; 80] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -6104,6 +6118,7 @@ const SYMBOLS: [Symbol; 79] = [
     Symbol::Started,
     Symbol::Mapped,
     Symbol::StartFailed,
+    Symbol::SavesDiffer,
     Symbol::Exited,
     Symbol::ToplevelGone,
     Symbol::HomeUnasked,
@@ -6369,6 +6384,10 @@ impl State {
             storage,
             // The world keeps what they are.
             drives: _,
+            // Those of the open dialog.
+            different_saves: _,
+            // Leads nowhere.
+            saves_to_send: _,
         } = &self.shell;
         let mut hasher = DefaultHasher::new();
         radios.hash(&mut hasher);
@@ -8386,6 +8405,18 @@ impl State {
                 self.handle(Input::GameStartFailed(None));
                 Some(unless_closing(failed))
             }
+            Symbol::SavesDiffer
+                if !unit.started
+                    && unit.toplevel == Toplevel::Unmapped
+                    && self.shell.session_game().is_some_and(|game| {
+                        let game = self.shell.library().get(game);
+                        game.is_some_and(|game| game.store.is_some())
+                    }) =>
+            {
+                self.world.unit = None;
+                self.handle(Input::SavesDiffer(stores::tests::different_saves()));
+                Some(unless_closing(Happening::Event(&["saves-differ"])))
+            }
             Symbol::Exited if unit.started => {
                 let happening = ended(exited);
                 self.unit_ended(unit, Input::GameExited(Exit::Normal));
@@ -9060,6 +9091,7 @@ fn asks_about_drives(shell: &Shell) -> bool {
         Some(
             Confirm::RemoveGame { .. }
                 | Confirm::Switch { .. }
+                | Confirm::ChooseSave { .. }
                 | Confirm::ForgetDrive { .. }
                 | Confirm::PrepareDrive
         )

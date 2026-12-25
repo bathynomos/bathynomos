@@ -863,6 +863,11 @@ target = "pop"
 effect = "the suspended game that had to close first is still open: return to the screen that launched the game, tile focused; notice"
 hint = ""
 [[node.action]]
+button = "event:saves-differ"
+target = "Choose a save"
+effect = "the screen that launched the game shows again, its tile focused, and asks"
+hint = ""
+[[node.action]]
 button = "event:prepare-for-sleep"
 target = "Asleep"
 effect = "the launch is cancelled and Asleep replaces it: waking shows the screen that launched the game, tile focused"
@@ -896,11 +901,39 @@ target = "pop"
 effect = "the suspended game that had to close first is still open: return to the screen that launched the game, tile focused; notice"
 hint = ""
 [[node.action]]
+button = "event:saves-differ"
+target = "Choose a save"
+effect = "the screen that launched the game shows again, its tile focused, and asks"
+hint = ""
+[[node.action]]
 button = "event:prepare-for-sleep"
 target = "Asleep"
 effect = "the launch is cancelled and Asleep replaces it: waking shows the screen that launched the game, tile focused"
 hint = ""
 closes_layers = true
+
+[[node]]
+id = "Choose a save"
+kind = "layer"
+template = "T6"
+spec = "experience.md#start-a-game"
+entry.fresh = "first"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "row:save"
+target = "Launching"
+hint = "Choose"
+closes_layers = true
+[[node.action]]
+button = "event:opener-gone"
+target = "pop"
+effect = "the drive of the game was removed: the dialog closes without acting"
+hint = ""
 
 [[node]]
 id = "Playing"

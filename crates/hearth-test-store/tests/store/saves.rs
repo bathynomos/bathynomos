@@ -82,11 +82,11 @@ impl Console {
     fn mark(&self, ended: bool) -> TestResult {
         Ok(self
             .library
-            .mark_store_save(&self.game, &self.player, ended)?)
+            .mark_store_save(&self.game.id, &self.player, ended)?)
     }
 
     fn send(&self) -> TestResult {
-        Ok(self.library.send_store_saves(None, "en", RUN)?)
+        Ok(self.library.send_store_saves("en", RUN)?)
     }
 
     fn level(&self) -> Result<String> {
@@ -148,9 +148,6 @@ fn only_what_a_game_left_as_it_ended_is_sent() -> TestResult {
     assert_eq!(console.level_at_store(), None, "it crashed");
 
     console.mark(true)?;
-    let open = Some(&console.game.id);
-    console.library.send_store_saves(open, "en", RUN)?;
-    assert_eq!(console.level_at_store(), None, "it is open");
     console.send()?;
     assert_eq!(console.level_at_store().as_deref(), Some("1"));
 
@@ -212,7 +209,7 @@ fn the_account_serves_the_player_who_signed_in() -> TestResult {
     let ready = library.prepare_store_save(game, &other, None, "en", RUN)?;
     assert_eq!(ready, StoreSaves::Ready);
     assert_eq!(fs::read_dir(console.save_dir(&other)?)?.count(), 0);
-    library.mark_store_save(game, &other, true)?;
+    library.mark_store_save(&game.id, &other, true)?;
     assert_eq!(fs::read_dir(console.save_dir(&other)?)?.count(), 0);
     Ok(())
 }

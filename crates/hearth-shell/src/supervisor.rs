@@ -5,7 +5,8 @@
 //! The supervisor runs on its own thread with its own executor, so a slow D-Bus
 //! call never blocks the UI thread. Commands arrive in the order the state
 //! machine issued them, so the inhibitor goes after the pause or the stop
-//! issued before. A start is answered by `GameStarted` or `GameStartFailed`; a
+//! issued before. A start is answered by `GameStarted`, by `SavesDiffer` when the
+//! player has to choose a save first, or by `GameStartFailed`; a
 //! stop that comes before its answer cancels it, and it is then answered once
 //! the unit has ended. A pause is answered by the length of its session; a stop
 //! by the game's exit, or by `GameStopFailed`. A kill is answered by the game's
@@ -30,6 +31,7 @@
 //! leaves the game alone.
 
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -42,6 +44,7 @@ use hearth_games::{
     PROOF, Pace, PausedSave, ProfileId, ProgramSettings, Recovered, SaveError, Speed, StoreStart,
     SystemId,
 };
+use hearth_library::{ChosenSave, DifferentSaves, StoreError, StorePlayer, StoreSaves};
 use hearth_machine_report::Machine;
 use hearth_recipe::{Kind, Recipe};
 use tracing::{error, info, warn};
@@ -64,6 +67,8 @@ pub enum Command {
         program: ProgramSettings,
         /// Whether the console is connected, for a game whose store then has a say.
         has_network: bool,
+        /// The save that the player chose, when the one of its store was another.
+        chosen_save: Option<ChosenSave>,
     },
     Pause,
     Resume,
@@ -108,6 +113,9 @@ fn uses_network(title: &hearth_library::Game, recipe: Option<&Recipe>) -> bool {
 /// network.
 const STORE_PATIENCE: Duration = Duration::from_secs(5);
 
+/// How long it waits for the save that the player chose, without which it does not start.
+const CHOSEN_SAVE_PATIENCE: Duration = Duration::from_secs(60);
+
 #[derive(Debug, thiserror::Error)]
 enum StartError {
     #[error("a game is already running")]
@@ -120,6 +128,62 @@ enum StartError {
     Library(#[from] hearth_library::Error),
     #[error(transparent)]
     Games(#[from] hearth_games::Error),
+    #[error("the save that the player chose cannot be prepared: {0}")]
+    Save(#[from] StoreError),
+    #[error("the player has to choose a save")]
+    SavesDiffer(DifferentSaves),
+}
+
+/// What a start needs of the library.
+struct Prepared {
+    /// None when the console has no such profile.
+    save_dir: Option<PathBuf>,
+    recipe: Option<Recipe>,
+    store: Option<hearth_library::StoreStart>,
+}
+
+/// Reads what the library has of `game` for a start, and asks its store, while `is_wanted`.
+fn prepare(
+    library: &hearth_library::Library,
+    game: &hearth_library::Game,
+    profile: ProfileId,
+    program: &ProgramSettings,
+    has_network: bool,
+    chosen_save: Option<&ChosenSave>,
+    is_wanted: &dyn Fn() -> bool,
+) -> Result<Prepared, StartError> {
+    let within = |patience: Duration| {
+        let deadline = Instant::now() + patience;
+        move || {
+            if Instant::now() < deadline && is_wanted() {
+                Pace::Run
+            } else {
+                Pace::Stop
+            }
+        }
+    };
+    if has_network {
+        let patience = chosen_save.map_or(STORE_PATIENCE, |_| CHOSEN_SAVE_PATIENCE);
+        let language = program.language;
+        match library.prepare_store_save(game, &profile, chosen_save, language, &within(patience)) {
+            Ok(StoreSaves::Ready) => {}
+            Ok(StoreSaves::Differ(saves)) => return Err(StartError::SavesDiffer(saves)),
+            Err(error) if chosen_save.is_some() => return Err(error.into()),
+            Err(error) => warn!(game = %game.id, %error, "it starts with the save of the console"),
+        }
+    }
+    let save_dir = library.create_save_dir(&profile, &game.id)?;
+    library.mark_store_save(&game.id, &profile, false)?;
+    let player = StorePlayer {
+        profile,
+        name: &program.player,
+        language: program.language,
+    };
+    Ok(Prepared {
+        save_dir,
+        recipe: library.recipe(game),
+        store: library.store_start(game, player, PROOF, has_network, &within(STORE_PATIENCE)),
+    })
 }
 
 /// What happens to the current game by itself.
@@ -296,6 +360,9 @@ impl<R: Fn(Input)> Supervisor<R> {
                             exit,
                         } => {
                             info!(%game, %profile, engine, ?exit, "a game ended while no shell ran");
+                            if exit == Exit::Normal {
+                                self.ended_well(profile, game).await;
+                            }
                             if let Some(game) = games.position(&game) {
                                 (self.report)(Input::EndedUnwatched { game, exit });
                             }
@@ -433,6 +500,7 @@ impl<R: Fn(Input)> Supervisor<R> {
                 game: title,
                 program,
                 has_network,
+                chosen_save,
             } => {
                 self.controller = program.controller;
                 let input = match self
@@ -441,6 +509,7 @@ impl<R: Fn(Input)> Supervisor<R> {
                         &title,
                         &program,
                         has_network,
+                        chosen_save,
                         stop_asked(commands, waiting),
                     )
                     .await
@@ -455,6 +524,7 @@ impl<R: Fn(Input)> Supervisor<R> {
                     Err(StartError::Games(hearth_games::Error::StartFailed(exit))) => {
                         Input::GameStartFailed(Some(exit))
                     }
+                    Err(StartError::SavesDiffer(saves)) => Input::SavesDiffer(saves),
                     Err(StartError::Games(hearth_games::Error::Cancelled)) => {
                         Input::GameStartFailed(None)
                     }
@@ -771,8 +841,19 @@ impl<R: Fn(Input)> Supervisor<R> {
     async fn ended(&mut self, input: Input) {
         self.current = None;
         self.record_play().await;
-        self.session = None;
+        if let (Some(session), Input::GameExited(Exit::Normal)) = (self.session.take(), &input) {
+            self.ended_well(session.profile, session.game).await;
+        }
         (self.report)(input);
+    }
+
+    /// The save that a game left can go to its store, which the state then asks for.
+    async fn ended_well(&self, profile: ProfileId, game: GameId) {
+        let library = Arc::clone(&self.library);
+        let marked = blocking::unblock(move || library.mark_store_save(&game, &profile, true));
+        if let Err(error) = marked.await {
+            error!(%game, %error, "a save is not sent to its store");
+        }
     }
 
     /// The current game stopped running: records what it was played since
@@ -851,6 +932,7 @@ impl<R: Fn(Input)> Supervisor<R> {
         title: &hearth_library::Game,
         program: &ProgramSettings,
         has_network: bool,
+        chosen_save: Option<ChosenSave>,
         cancelled: impl Future<Output = ()>,
     ) -> Result<Game, StartError> {
         if self.current.is_some() {
@@ -867,31 +949,26 @@ impl<R: Fn(Input)> Supervisor<R> {
         let wanted = Arc::new(());
         let is_wanted = Arc::downgrade(&wanted);
         let prepared = blocking::unblock(move || {
-            let save_dir = library.create_save_dir(&profile, &game.id)?;
-            let deadline = Instant::now() + STORE_PATIENCE;
-            let pace = || {
-                if Instant::now() < deadline && is_wanted.strong_count() > 0 {
-                    Pace::Run
-                } else {
-                    Pace::Stop
-                }
-            };
-            let store = library.store_start(
+            prepare(
+                &library,
                 &game,
-                &told.player,
-                told.language,
-                PROOF,
+                profile,
+                &told,
                 has_network,
-                &pace,
-            );
-            Ok::<_, StartError>((save_dir, library.recipe(&game), store))
+                chosen_save.as_ref(),
+                &|| is_wanted.strong_count() > 0,
+            )
         });
-        let (save_dir, recipe, store) = match future::select(prepared, cancelled.as_mut()).await {
+        let Prepared {
+            save_dir,
+            recipe,
+            store,
+        } = match future::select(prepared, cancelled.as_mut()).await {
             Either::Left((prepared, _)) => prepared?,
             Either::Right(((), prepared)) => {
                 drop(wanted);
                 // The next start asks the store in the same place.
-                prepared.await?;
+                drop(prepared.await);
                 return Err(hearth_games::Error::Cancelled.into());
             }
         };

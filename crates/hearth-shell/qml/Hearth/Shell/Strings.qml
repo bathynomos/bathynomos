@@ -65,6 +65,12 @@ QtObject {
         return profile.number > 0 ? defaultName.arg(profile.number) : profile.name;
     }
 
+    // The day and the time of `unixMs`: "Today, 20:15".
+    function moment(unixMs) {
+        //: %1 is a day, such as "Today" or "18 July 2026", and %2 a time, such as "20:15".
+        return qsTr("%1, %2").arg(WallClock.day(unixMs, WallClock.today)).arg(WallClock.timeOf(unixMs));
+    }
+
     // Hours and minutes: "12 h 40 min", "1 h 02 min", "47 min".
     function duration(seconds) {
         const hours = Math.floor(seconds / 3600);

@@ -556,7 +556,7 @@ impl StoreProgram {
 }
 
 /// A save that a store holds.
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct StoreSave {
     /// The same name for the same save.
     pub name: String,
