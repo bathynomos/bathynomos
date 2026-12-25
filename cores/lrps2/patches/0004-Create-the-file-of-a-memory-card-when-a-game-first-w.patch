@@ -1,0 +1,165 @@
+From b36d27b7ddfb9bc733cd53bce4f7beb6b298c513 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 22:36:29 +0000
+Subject: [PATCH 4/4] Create the file of a memory card when a game first writes
+ to it
+
+---
+ pcsx2/MemoryCardFile.cpp | 83 +++++++++++++++++++++++++++-------------
+ 1 file changed, 56 insertions(+), 27 deletions(-)
+
+diff --git a/pcsx2/MemoryCardFile.cpp b/pcsx2/MemoryCardFile.cpp
+index bf6f665f..4c067586 100644
+--- a/pcsx2/MemoryCardFile.cpp
++++ b/pcsx2/MemoryCardFile.cpp
+@@ -38,6 +38,8 @@
+ 
+ #define MC2_ERASE_SIZE 8448 /* 528 * 16 */
+ 
++#define NEW_CARD_MB 8
++
+ static bool FileMcd_Open = false;
+ 
+ // --------------------------------------------------------------------------------------
+@@ -78,6 +80,7 @@ public:
+ protected:
+ 	bool Seek(RFILE* f, u32 adr);
+ 	bool Create(const char* mcdFile, uint sizeInMB);
++	bool Store(uint slot, u32 adr, int size);
+ };
+ 
+ uint FileMcd_GetMtapPort(uint slot)
+@@ -195,13 +198,28 @@ void FileMemoryCard::Open()
+ 		if (cont)
+ 			continue;
+ 
+-		if (path_get_size(fname) <= 0)
++		const bool missing = path_get_size(fname) <= 0;
++		if (missing && !StringView::EndsWith(fname, ".bin"))
++		{
++			/* A blank card, held in RAM: its file is created when the game
++			 * first writes to it. */
++			m_filenames[slot] = fname;
++			m_fileSize[slot]  = NEW_CARD_MB * MC2_MBSIZE;
++			m_cardSize[slot]  = static_cast<size_t>(m_fileSize[slot]);
++			m_cardData[slot]  = new u8[m_cardSize[slot]];
++			memset(m_cardData[slot], 0xff, m_cardSize[slot]);
++			m_ispsx[slot]     = false;
++			m_chkaddr = 0x210;
++			memset(&m_chksum[slot], 0xff, sizeof(m_chksum[slot]));
++			continue;
++		}
++		if (missing)
+ 		{
+ 			// FIXME : Ideally this should prompt the user for the size of the
+ 			// memory card file they would like to create, instead of trying to
+ 			// create one automatically.
+ 
+-			if (!Create(fname, 8))
++			if (!Create(fname, NEW_CARD_MB))
+ 				log_cb(RETRO_LOG_ERROR, "Could not create a memory card: \n\n%s\n\n\n",
+ 					fname);
+ 		}
+@@ -272,21 +290,21 @@ void FileMemoryCard::Close()
+ {
+ 	for (int slot = 0; slot < 8; ++slot)
+ 	{
+-		if (!m_file[slot])
+-			continue;
+-
+-		// Store checksum
+-		if (!m_ispsx[slot] && filestream_seek(m_file[slot], m_chkaddr, RETRO_VFS_SEEK_POSITION_START) == 0)
+-			filestream_write(m_file[slot], &m_chksum[slot], sizeof(m_chksum[slot]));
++		if (m_file[slot])
++		{
++			// Store checksum
++			if (!m_ispsx[slot] && filestream_seek(m_file[slot], m_chkaddr, RETRO_VFS_SEEK_POSITION_START) == 0)
++				filestream_write(m_file[slot], &m_chksum[slot], sizeof(m_chksum[slot]));
+ 
+-		filestream_close(m_file[slot]);
+-		m_file[slot] = nullptr;
++			filestream_close(m_file[slot]);
++			m_file[slot] = nullptr;
+ 
+-		if (StringView::EndsWith(m_filenames[slot], ".bin"))
+-		{
+-			const std::string name_in(m_filenames[slot] + 'x');
+-			if (memcard_raw_to_noecc(name_in.c_str(), m_filenames[slot].c_str()))
+-				filestream_delete(name_in.c_str());
++			if (StringView::EndsWith(m_filenames[slot], ".bin"))
++			{
++				const std::string name_in(m_filenames[slot] + 'x');
++				if (memcard_raw_to_noecc(name_in.c_str(), m_filenames[slot].c_str()))
++					filestream_delete(name_in.c_str());
++			}
+ 		}
+ 
+ 		/* Release the RAM card image (also freed in the destructor; NULL
+@@ -342,7 +360,7 @@ bool FileMemoryCard::Create(const char* mcdFile, uint sizeInMB)
+ 
+ s32 FileMemoryCard::IsPresent(uint slot)
+ {
+-	return m_file[slot] != nullptr;
++	return m_cardData[slot] != nullptr;
+ }
+ 
+ void FileMemoryCard::GetSizeInfo(uint slot, McdSizeInfo& outways)
+@@ -351,7 +369,7 @@ void FileMemoryCard::GetSizeInfo(uint slot, McdSizeInfo& outways)
+ 	outways.EraseBlockSizeInSectors = 16; // 0x0010
+ 	outways.Xor = 18;                     // 0x12, XOR 02 00 00 10
+ 
+-	if (m_file[slot])
++	if (m_cardData[slot])
+ 		outways.McdSizeInSectors = static_cast<u32>(m_fileSize[slot]) / (outways.SectorSize + outways.EraseBlockSizeInSectors);
+ 	else
+ 		outways.McdSizeInSectors = 0x4000;
+@@ -414,13 +432,26 @@ s32 FileMemoryCard::Save(uint slot, const u8* src, u32 adr, int size)
+ 
+ 	/* Persist just the changed region immediately (one write, durability
+ 	 * unchanged from the old per-operation fwrite). */
+-	if (!Seek(m_file[slot], adr))
+-		return 0;
+-
+-	if (filestream_write(m_file[slot], dst, size) == (int64_t)(size))
+-		return 1;
++	return Store(slot, adr, size);
++}
+ 
+-	return 0;
++/* Writes a region of the RAM image to the card's file, which a new card does
++ * not have yet. */
++bool FileMemoryCard::Store(uint slot, u32 adr, int size)
++{
++	if (!m_file[slot])
++	{
++		const char* fname = m_filenames[slot].c_str();
++		if (Create(fname, NEW_CARD_MB))
++			m_file[slot] = filestream_open(fname, RETRO_VFS_FILE_ACCESS_READ_WRITE | RETRO_VFS_FILE_ACCESS_UPDATE_EXISTING, RETRO_VFS_FILE_ACCESS_HINT_NONE);
++		if (!m_file[slot])
++		{
++			log_cb(RETRO_LOG_ERROR, "Could not create a memory card: %s\n", fname);
++			return false;
++		}
++	}
++	return Seek(m_file[slot], adr) &&
++		filestream_write(m_file[slot], m_cardData[slot] + adr, size) == (int64_t)(size);
+ }
+ 
+ s32 FileMemoryCard::EraseBlock(uint slot, u32 adr)
+@@ -435,14 +466,12 @@ s32 FileMemoryCard::EraseBlock(uint slot, u32 adr)
+ 	 * would return stale (pre-erase) bytes. */
+ 	memset(m_cardData[slot] + adr, 0xff, MC2_ERASE_SIZE);
+ 
+-	if (!Seek(m_file[slot], adr))
+-		return 0;
+-	return filestream_write(m_file[slot], m_cardData[slot] + adr, MC2_ERASE_SIZE) == (int64_t)(MC2_ERASE_SIZE);
++	return Store(slot, adr, MC2_ERASE_SIZE);
+ }
+ 
+ u64 FileMemoryCard::GetCRC(uint slot)
+ {
+-	if (!m_file[slot])
++	if (!m_cardData[slot])
+ 		return 0;
+ 	if (m_ispsx[slot])
+ 	{

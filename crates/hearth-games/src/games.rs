@@ -63,6 +63,8 @@ pub enum Error {
     Busy(UnitName),
     #[error("engine {engine} does not run system {system}")]
     UnsupportedSystem { engine: String, system: SystemId },
+    #[error("engine {engine} needs the system software of {system}")]
+    NoSystemSoftware { engine: String, system: SystemId },
     #[error("{0} is not an absolute UTF-8 path")]
     InvalidPath(PathBuf),
     #[error(transparent)]
@@ -118,6 +120,9 @@ pub struct Launch<'a> {
     pub installed: bool,
     /// Absolute directory for the profile's saves of the game, which must exist.
     pub save_dir: &'a Path,
+    /// Absolute path of the system software of the console, if the player brought it. The game
+    /// sees it when the engine needs it.
+    pub system_software: Option<&'a Path>,
     /// The shell's picture settings, which the engine starts with.
     pub picture: PictureSettings,
     /// Whether the game may make controllers vibrate.
@@ -226,6 +231,7 @@ impl Games {
             content_dir,
             installed,
             save_dir,
+            system_software,
             picture,
             vibration,
             gpu,
@@ -248,6 +254,15 @@ impl Games {
         let files = absolute_utf8(files)?;
         let content = absolute_utf8(content)?;
         let save_dir = absolute_utf8(save_dir)?;
+        let system_software = if engine.needs_system_software(system) {
+            let software = system_software.ok_or_else(|| Error::NoSystemSoftware {
+                engine: engine.id().to_owned(),
+                system,
+            })?;
+            Some(absolute_utf8(software)?)
+        } else {
+            None
+        };
 
         let _exclusive = self.0.exclusive.lock().await;
         if let Some((loaded, _)) = self.loaded_units().await?.into_iter().next() {
@@ -279,6 +294,7 @@ impl Games {
                 files,
                 installed,
                 save_dir,
+                system_software,
                 picture,
                 vibration,
                 gpu,
@@ -290,6 +306,7 @@ impl Games {
             profile,
             engine: engine.id(),
             files,
+            system_software,
             save_dir,
             drives: app.is_some_and(|app| app.drives),
             network,
