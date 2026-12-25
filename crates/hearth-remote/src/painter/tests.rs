@@ -2,6 +2,7 @@ use std::ffi::c_void;
 use std::fs::File;
 use std::io::Write as _;
 use std::os::fd::AsFd as _;
+use std::rc::Rc;
 
 use anyhow::{Context as _, Result};
 use glow::HasContext as _;
@@ -83,7 +84,7 @@ impl Window {
                 egl.get_proc_address(name)
                     .map_or(std::ptr::null(), |function| function as *const c_void)
             });
-            Painter::new(gl, display)?
+            Painter::new(Rc::new(gl), display)?
         };
         Ok(Self {
             painter: Some(painter),

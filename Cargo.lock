@@ -1506,6 +1506,7 @@ dependencies = [
  "clap",
  "curl",
  "hearth-decoder",
+ "hearth-test-sunshine",
  "if-addrs",
  "libloading 0.9.1",
  "roxmltree",
@@ -1689,10 +1690,22 @@ name = "hearth-remote"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "calloop",
+ "clap",
  "glow",
  "hearth-decoder",
+ "hearth-engine",
+ "hearth-engine-io",
+ "hearth-gamestream",
+ "hearth-test-engine",
+ "hearth-test-sunshine",
  "khronos-egl",
+ "rustix 1.1.6",
+ "serde",
  "tempfile",
+ "toml",
+ "tracing",
+ "wayland-client",
 ]
 
 [[package]]
@@ -1894,6 +1907,16 @@ dependencies = [
 [[package]]
 name = "hearth-test-save"
 version = "0.0.0"
+
+[[package]]
+name = "hearth-test-sunshine"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "rustix 1.1.6",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "hearth-test-sysupdate"

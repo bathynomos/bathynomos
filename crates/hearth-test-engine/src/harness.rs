@@ -308,6 +308,12 @@ impl Game {
         fs::read_to_string(&self.log).unwrap_or_default()
     }
 
+    /// Waits until the engine has logged `words`.
+    pub fn wait_log(&self, words: &str) -> anyhow::Result<()> {
+        wait_until(|| self.log().contains(words), words)
+            .with_context(|| format!("the log:\n{}", self.log()))
+    }
+
     pub fn signal(&self, signal: Signal) -> anyhow::Result<()> {
         let pid = Pid::from_raw(i32::try_from(self.child.id())?).context("invalid pid")?;
         kill_process(pid, signal)?;

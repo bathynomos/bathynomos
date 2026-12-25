@@ -7,8 +7,8 @@ use std::ptr::{self, NonNull};
 use crate::library::functions;
 use crate::{Error, Result};
 
-/// Where the image has the library.
-pub const PATH: &str = "/usr/lib/hearth/libopus.so";
+/// The name of the library's file.
+pub const FILE: &str = "libopus.so";
 
 /// Samples in a second, for each channel.
 pub const RATE: u32 = 48_000;

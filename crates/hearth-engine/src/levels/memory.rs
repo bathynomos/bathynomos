@@ -20,7 +20,7 @@ const DIRECTORY: &str = "levels";
 #[serde(deny_unknown_fields)]
 pub struct Machine {
     pub system: String,
-    /// What the GPU and its driver say they are.
+    /// What the GPU and its driver say they are, or what else a level weighs on.
     pub gpu: String,
     /// Which build of the core, or of what else runs the game, draws.
     pub build: String,

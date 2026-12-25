@@ -1,0 +1,268 @@
+//! The engine with a real Sunshine, on the real compositor: what the player sees of a game of
+//! a computer, from its start to its end.
+//!
+//! They need `sunshine` installed, a display for it, `hearth-compositor` built, and the built
+//! libraries in `HEARTH_LIBRARIES_DIR`.
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::Arc;
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, ensure};
+use hearth_gamestream::computer::Computer as Kept;
+use hearth_gamestream::host::Host;
+use hearth_gamestream::library::{FILE, Library};
+use hearth_gamestream::pairing;
+use hearth_test_engine::harness::{Frame, Game, OUTPUT_SIZE, Session};
+use hearth_test_sunshine::Computer;
+use rustix::process::Signal;
+use tempfile::TempDir;
+
+const RED: [u8; 3] = [0xc0, 0x30, 0x20];
+const GREEN: [u8; 3] = [0x20, 0xa0, 0x40];
+const BLACK: [u8; 3] = [0; 3];
+
+/// Longest time that `Pause()` and `Quit()` may take.
+const ANSWER: Duration = Duration::from_secs(5);
+
+const ENDED: i32 = 0;
+const CONTENT: i32 = 2;
+const UNREACHABLE: i32 = 8;
+const NOT_PAIRED: i32 = 9;
+const NOT_SHOWN: i32 = 10;
+const LOST: i32 = 11;
+const CLOSED_MEANWHILE: i32 = 12;
+const OTHER_GAME: i32 = 13;
+
+fn libraries() -> Result<PathBuf> {
+    let directory = std::env::var_os("HEARTH_LIBRARIES_DIR").context("HEARTH_LIBRARIES_DIR")?;
+    Ok(directory.into())
+}
+
+/// A console, and the computer that it is paired with.
+struct Console {
+    session: Session,
+    computer: Computer,
+    kept: TempDir,
+    library: Arc<Library>,
+}
+
+impl Console {
+    fn paired_with(name: &'static str, port: u16) -> Result<Self> {
+        let session = Session::start()?;
+        let computer = Computer::start(name, port)?;
+        let library = Arc::new(Library::load(&libraries()?.join(FILE))?);
+        let kept = tempfile::tempdir()?;
+        let address = computer.address().parse()?;
+        thread::scope(|scope| -> Result<()> {
+            let (show, shown) = mpsc::channel::<String>();
+            let computer = &computer;
+            let player = scope.spawn(move || computer.type_digits(&shown.recv()?));
+            pairing::pair(&library, address, "Living room", kept.path(), |digits| {
+                // The player waits for them until the pairing ends.
+                let _ = show.send(digits.to_owned());
+                Ok(())
+            })?;
+            player.join().ok().context("the player panicked")?
+        })?;
+        Ok(Self {
+            session,
+            computer,
+            kept,
+            library,
+        })
+    }
+
+    fn number(&self, title: &str) -> Result<u32> {
+        self.ask(|host| {
+            let games = host.games()?;
+            let game = games.iter().find(|game| game.title == title);
+            Ok(game.context("not listed")?.number)
+        })
+    }
+
+    fn open(&self) -> Result<Option<u32>> {
+        self.ask(|host| Ok(host.info()?.open))
+    }
+
+    fn close(&self, number: u32) -> Result<()> {
+        self.ask(|host| Ok(host.close(number)?))
+    }
+
+    fn ask<T>(&self, question: impl FnOnce(&Host<'_>) -> Result<T>) -> Result<T> {
+        let kept = Kept::load(self.kept.path())?;
+        question(&Host::new(&self.library, &kept)?)
+    }
+
+    fn play(&self, title: &str) -> Result<Game> {
+        self.play_content(&format!(
+            "computer = \"a1\"\nnumber = {}\ntitle = \"{title}\"\n",
+            self.number(title)?
+        ))
+    }
+
+    fn play_content(&self, content: &str) -> Result<Game> {
+        self.session.start_engine("remote", |directory| {
+            let path = directory.join("game.toml");
+            fs::write(&path, content)?;
+            let mut command = Command::new(env!("CARGO_BIN_EXE_hearth-remote"));
+            command
+                .arg("--computer")
+                .arg(self.kept.path())
+                .args(["--vibration", "true", "--libraries"])
+                .arg(libraries()?)
+                .arg("--content")
+                .arg(path)
+                .env("HEARTH_GAME", "game")
+                .env_remove("CACHE_DIRECTORY");
+            Ok(command)
+        })
+    }
+
+    fn paint(&self, [red, green, blue]: [u8; 3]) -> Result<()> {
+        self.computer
+            .paint(&format!("#{red:02x}{green:02x}{blue:02x}"))
+    }
+
+    /// Waits until the console shows what the computer does.
+    fn sees(&self, colour: [u8; 3]) -> Result<()> {
+        self.session
+            .capture_until(|frame| shows(frame, colour))
+            .map(drop)
+            .with_context(|| format!("{colour:?} was never seen"))
+    }
+}
+
+/// Whether a frame has the picture of the computer, all of one colour but for its pointer,
+/// between black bars.
+fn shows(frame: &Frame, colour: [u8; 3]) -> bool {
+    let (width, height) = OUTPUT_SIZE;
+    let is = |x, y, colour: [u8; 3]| {
+        let pixel = frame.pixel(x, y);
+        pixel
+            .iter()
+            .zip(colour)
+            .all(|(&is, was)| is.abs_diff(was) <= 6)
+    };
+    is(width / 4, height / 4, colour)
+        && is(width - 5, height - 45, colour)
+        && is(width / 2, 5, BLACK)
+        && is(width / 2, height - 5, BLACK)
+}
+
+/// Checks that `action` does not keep the shell waiting.
+fn soon<T>(action: impl FnOnce() -> Result<T>) -> Result<T> {
+    let start = Instant::now();
+    let done = action()?;
+    ensure!(start.elapsed() < ANSWER, "took {:?}", start.elapsed());
+    Ok(done)
+}
+
+#[test]
+fn a_game_is_left_found_again_and_closed_for_good() -> Result<()> {
+    let console = Console::paired_with("Played", 30_000)?;
+    let tower = console.number("Tower & Sons")?;
+    console.paint(RED)?;
+    let mut game = console.play("Tower & Sons")?;
+    let client = game.connect()?;
+    console.sees(RED)?;
+    assert_eq!(client.state()?, "running");
+    assert_eq!(console.open()?, Some(tower));
+
+    soon(|| client.pause())?;
+    assert_eq!(client.state()?, "paused");
+    assert_eq!(console.open()?, Some(tower), "home closed the game");
+    console.paint(GREEN)?;
+    console.sees(RED).context("the last picture stays")?;
+
+    soon(|| client.resume())?;
+    console.sees(GREEN)?;
+    assert_eq!(client.state()?, "running");
+
+    assert!(soon(|| client.quit())?, "the game may still be open");
+    assert_eq!(console.open()?, None);
+    game.signal(Signal::TERM)?;
+    assert_eq!(game.exit_code()?, ENDED);
+    Ok(())
+}
+
+#[test]
+fn a_game_whose_unit_stops_stays_open_and_is_found_by_its_title() -> Result<()> {
+    let console = Console::paired_with("Stopped", 31_000)?;
+    let tower = console.number("Tower & Sons")?;
+    let mut game = console.play("Tower & Sons")?;
+    game.connect()?;
+    game.signal(Signal::TERM)?;
+    assert_eq!(game.exit_code()?, ENDED);
+    assert_eq!(console.open()?, Some(tower));
+
+    let mut other = console.play("Short")?;
+    assert_eq!(other.wait_own_exit()?.code(), Some(OTHER_GAME));
+
+    // The player changed its cover since it was added.
+    let game = "computer = \"a1\"\nnumber = 1\ntitle = \"Tower & Sons\"\n";
+    let mut game = console.play_content(game)?;
+    let client = game.connect()?;
+    assert_eq!(console.open()?, Some(tower));
+
+    // Someone closes it at the computer while the player is home.
+    client.pause()?;
+    console.close(tower)?;
+    client.resume()?;
+    assert_eq!(game.wait_own_exit()?.code(), Some(CLOSED_MEANWHILE));
+    Ok(())
+}
+
+#[test]
+fn a_game_that_ends_by_itself_ends_the_engine() -> Result<()> {
+    let console = Console::paired_with("Ending", 32_000)?;
+    let mut game = console.play("Short")?;
+    let _client = game.connect()?;
+    assert_eq!(game.wait_own_exit()?.code(), Some(ENDED));
+    assert_eq!(console.open()?, None);
+    Ok(())
+}
+
+#[test]
+fn a_computer_that_is_lost_is_waited_for_ten_seconds() -> Result<()> {
+    let mut console = Console::paired_with("Lost", 33_000)?;
+    let mut game = console.play("Tower & Sons")?;
+    let client = game.connect()?;
+    console.computer.stop()?;
+    // The library tells that the computer is silent after ten seconds of its own.
+    assert_eq!(game.wait_own_exit()?.code(), Some(LOST));
+    drop(client);
+
+    let mut game = console.play_content("computer = \"a1\"\nnumber = 1\ntitle = \"Any\"\n")?;
+    assert_eq!(game.wait_own_exit()?.code(), Some(UNREACHABLE));
+    Ok(())
+}
+
+#[test]
+fn a_computer_that_comes_back_in_time_shows_the_game_again() -> Result<()> {
+    let console = Console::paired_with("Silent", 35_000)?;
+    let game = console.play("Tower & Sons")?;
+    let _client = game.connect()?;
+    console.computer.signal(Signal::STOP)?;
+    game.wait_log("the link ended")?;
+    console.computer.signal(Signal::CONT)?;
+    game.wait_log("the link is back")?;
+    Ok(())
+}
+
+#[test]
+fn a_game_that_cannot_start_says_why() -> Result<()> {
+    let console = Console::paired_with("Refusing", 34_000)?;
+    let mut game = console.play_content("computer = \"a1\"\nnumber = 1\ntitle = \"Gone\"\n")?;
+    assert_eq!(game.wait_own_exit()?.code(), Some(NOT_SHOWN));
+    let mut game = console.play_content("title = \"Nothing\"\n")?;
+    assert_eq!(game.wait_own_exit()?.code(), Some(CONTENT));
+    console.computer.forget_consoles()?;
+    let mut game = console.play_content("computer = \"a1\"\nnumber = 1\ntitle = \"Any\"\n")?;
+    assert_eq!(game.wait_own_exit()?.code(), Some(NOT_PAIRED));
+    Ok(())
+}
