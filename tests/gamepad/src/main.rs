@@ -315,6 +315,7 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
             driver.install_hearths_app()?;
             driver.launch_first_game()?;
             driver.replay(&recording)?;
+            driver
         }
         Mode::Catalogue { recording } => {
             let recording = read(&recording)?;
@@ -322,6 +323,7 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
             driver.install_from_a_catalogue()?;
             driver.launch_first_game()?;
             driver.replay(&recording)?;
+            driver
         }
         Mode::KillInputPlumber { recording } => {
             let recording = read(&recording)?;
