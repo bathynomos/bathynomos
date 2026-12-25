@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 anyhow.workspace = true
+hearth-test-mips = { path = "../hearth-test-mips" }
 
 [lints]
 workspace = true

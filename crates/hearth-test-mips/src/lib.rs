@@ -1,7 +1,7 @@
-//! An assembler for the few MIPS I instructions the PlayStation test game
-//! uses. The game never needs speed, so a load, a branch and a jump are each
-//! followed by a `nop`: neither the load delay nor the branch delay slot of
-//! the R3000A is ever visible to the code that calls these methods.
+//! Test support: an assembler for the few MIPS I instructions that the test games of the
+//! PlayStation and the Nintendo 64 use. The games never need speed, so a load, a branch and a
+//! jump are each followed by a `nop`: neither the load delay nor the branch delay slot is ever
+//! visible to the code that calls these methods.
 
 use anyhow::Context as _;
 
@@ -42,7 +42,15 @@ enum Reference {
     Address,
 }
 
+/// The order of the bytes of a word in the console's memory.
+#[derive(Clone, Copy)]
+pub enum Endian {
+    Little,
+    Big,
+}
+
 pub struct Assembler {
+    endian: Endian,
     /// Address the program is loaded at.
     base: u32,
     words: Vec<u32>,
@@ -52,8 +60,9 @@ pub struct Assembler {
 }
 
 impl Assembler {
-    pub fn new(base: u32) -> Assembler {
+    pub fn new(endian: Endian, base: u32) -> Assembler {
         Assembler {
+            endian,
             base,
             words: Vec::new(),
             labels: Vec::new(),
@@ -84,7 +93,10 @@ impl Assembler {
         for chunk in data.chunks(4) {
             let mut word = [0; 4];
             word[..chunk.len()].copy_from_slice(chunk);
-            self.words.push(u32::from_le_bytes(word));
+            self.words.push(match self.endian {
+                Endian::Little => u32::from_le_bytes(word),
+                Endian::Big => u32::from_be_bytes(word),
+            });
         }
         label
     }
@@ -107,7 +119,11 @@ impl Assembler {
                 }
             }
         }
-        Ok(self.words.iter().flat_map(|w| w.to_le_bytes()).collect())
+        let bytes = match self.endian {
+            Endian::Little => u32::to_le_bytes,
+            Endian::Big => u32::to_be_bytes,
+        };
+        Ok(self.words.into_iter().flat_map(bytes).collect())
     }
 
     fn immediate(&mut self, opcode: u32, rs: Reg, rt: Reg, value: u16) {
@@ -232,12 +248,9 @@ impl Assembler {
         self.nop();
     }
 
-    /// Calls function `function` of the BIOS table at `table` (0xA0 or
-    /// 0xB0), arguments in `A0` to `A3` and result in `V0`.
-    pub fn bios(&mut self, table: u32, function: u32) {
-        self.li(T2, table);
-        self.li(T1, function);
-        self.register(0x09, T2, ZERO, RA, 0);
+    /// Calls the routine whose address is in `rs`.
+    pub fn jalr(&mut self, rs: Reg) {
+        self.register(0x09, rs, ZERO, RA, 0);
         self.nop();
     }
 }

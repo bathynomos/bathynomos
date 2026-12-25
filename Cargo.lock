@@ -1896,6 +1896,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-test-mips"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+]
+
+[[package]]
 name = "hearth-test-networkmanager"
 version = "0.0.0"
 dependencies = [
@@ -1932,6 +1939,7 @@ name = "hearth-test-ps1"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "hearth-test-mips",
 ]
 
 [[package]]

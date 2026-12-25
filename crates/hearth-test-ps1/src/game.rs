@@ -7,7 +7,9 @@
 //! shows forever the buttons it reads.
 
 use crate::disc::{Disc, LOAD_ADDRESS};
-use crate::mips::{A0, A1, A2, A3, Assembler, Label, S0, S1, S2, S3, S4, T0, T1, T2, V0, ZERO};
+use crate::mips::{
+    A0, A1, A2, A3, Assembler, Endian, Label, S0, S1, S2, S3, S4, T0, T1, T2, V0, ZERO,
+};
 
 /// The bytes the game keeps in its file on the memory card.
 pub const SIGNATURE: &[u8; 4] = b"HRTH";
@@ -155,7 +157,7 @@ pub fn pair(x: u32, y: u32) -> u32 {
 /// The program; the registers `S0` to `S4` keep their value across calls
 /// to the BIOS and to `rectangle`.
 fn program(television: Television) -> anyhow::Result<Vec<u8>> {
-    let mut a = Assembler::new(LOAD_ADDRESS);
+    let mut a = Assembler::new(Endian::Little, LOAD_ADDRESS);
     let main = a.label();
     a.j(main);
 
@@ -227,8 +229,11 @@ pub fn set_up_picture(a: &mut Assembler, television: Television) {
     }
 }
 
+/// Calls a function of the BIOS, arguments in `A0` to `A3` and result in `V0`.
 fn call(a: &mut Assembler, (table, function): (u32, u32)) {
-    a.bios(table, function);
+    a.li(T2, table);
+    a.li(T1, function);
+    a.jalr(T2);
 }
 
 /// Starts the BIOS's controller and memory card drivers.
