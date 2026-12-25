@@ -911,7 +911,6 @@ pub(super) mod tests {
                 version: Some("2".to_owned()),
                 cover: None,
                 is_playable: true,
-                plays_offline: true,
                 other_store: None,
                 add_ons: Vec::new(),
             },
