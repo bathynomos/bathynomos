@@ -278,6 +278,7 @@ impl Shell {
         }));
         match action {
             TransferAction::Open => self.resume_from_home(),
+            TransferAction::GoOn if self.open_store_of(id) => Vec::new(),
             TransferAction::GoOn => match self.choose_other_files(id) {
                 Some(effects) => effects,
                 None => self.change_transfers(|transfers| transfers.resume(id)),
@@ -722,6 +723,10 @@ impl Shell {
         {
             *dialog = None;
         }
+    }
+
+    pub(super) fn close_transfers(&mut self) {
+        self.set_list(None);
     }
 
     pub(super) fn close_transfer_options(&mut self) {

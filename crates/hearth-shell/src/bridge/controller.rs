@@ -609,6 +609,7 @@ pub mod ffi {
         CatalogueRefusedDialog,
         RemoveCatalogueDialog,
         RemoveStoreDialog,
+        SignInDialog,
         ChooseSaveDialog,
         OpenInstallerDialog,
         SwitchProfileDialog,
@@ -680,6 +681,10 @@ pub mod ffi {
         StoreGames,
         /// The games of the account are on their way for the first time.
         StoreWaiting,
+        /// The page to sign in opens, which B gives up.
+        StorePageOpening,
+        /// The store checks what that page gave.
+        StoreSigningIn,
         StoreSignedOut,
         /// They were never listed, and wait for a network.
         StoreNotConnected,
@@ -893,6 +898,8 @@ pub mod ffi {
         StoreGameNoRoom,
         StoreGameNotBrought,
         StoreGameNeedsOther,
+        StoreNoAnswer,
+        StoreNotSignedIn,
         StoreNotSignedOut,
         StoreNotRemoved,
         NothingToSupply,
@@ -1116,6 +1123,7 @@ pub mod ffi {
         #[qproperty(i32, suspended_game, READ = suspended_game, NOTIFY = suspended_game_changed)]
         #[qproperty(i32, session_game, READ = session_game, NOTIFY = session_game_changed)]
         #[qproperty(QMap_QString_QVariant, session_installer, READ = session_installer, NOTIFY = session_installer_changed)]
+        #[qproperty(QString, signing_in_to, READ = signing_in_to, NOTIFY = signing_in_to_changed)]
         #[qproperty(SaveError, save_error, READ = save_error, NOTIFY = save_error_changed)]
         #[qproperty(i32, launched_game, READ = launched_game, NOTIFY = launched_game_changed)]
         #[qproperty(i32, spinner_game, READ = spinner_game, NOTIFY = spinner_game_changed)]
@@ -1418,6 +1426,8 @@ pub mod ffi {
         /// The transfer whose questions the player answers, as in `transfers`; empty
         /// for none.
         fn session_installer(self: &ShellController) -> QMap_QString_QVariant;
+        /// The name of the store whose page to sign in is in front; empty for none.
+        fn signing_in_to(self: &ShellController) -> QString;
         fn save_error(self: &ShellController) -> SaveError;
         /// The game that home has given way to: launching, in front, or under
         /// quick access; -1 for none.
@@ -2044,6 +2054,8 @@ pub mod ffi {
         fn session_game_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn session_installer_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn signing_in_to_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn save_error_changed(self: Pin<&mut ShellController>);
         #[qsignal]

@@ -28,6 +28,8 @@ Item {
     readonly property int game: shell.suspendedGame
     // The transfer of the open installer, or empty.
     readonly property var installer: shell.sessionInstaller
+    // The store whose page to sign in is in front, or empty.
+    readonly property string signingInTo: shell.signingInTo
 
     signal dismissed
 
@@ -67,6 +69,9 @@ Item {
         case Shell.CloseGame:
             if (installer.title !== undefined)
                 return Strings.stopInstalling;
+            if (signingInTo !== "")
+                //: Closes the page on which the player signs in to a store.
+                return qsTr("Cancel sign-in");
             return shell.titleIsApp(game) ? qsTr("Close app") : qsTr("Close game");
         case Shell.ScreenRow:
             //: Which screens are on.
@@ -315,6 +320,15 @@ Item {
                 metrics: metrics
                 transfer: root.installer
                 captions: [qsTr("Installing")]
+            }
+
+            PanelHeader {
+                visible: root.signingInTo !== ""
+                width: parent.width
+                metrics: metrics
+                name: root.signingInTo
+                //: What the page of a store in front of the player is for.
+                captions: [qsTr("Signing in")]
             }
 
             PanelGameHeader {

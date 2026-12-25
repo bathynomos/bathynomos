@@ -57,7 +57,8 @@ use hearth_wireless::network::{
 
 use super::catalogues::{CatalogueRow, ShelfRow, offered};
 use super::settings::CLOCK_ROWS;
-use super::stores::{OfferStanding, StoreAccept, StoreOption};
+use super::sign_in::SignInStep;
+use super::stores::{OfferStanding, StoreAccept, StoreContent, StoreOption};
 use super::tests::{KEYBOARD, opening_for};
 use super::transfers::{Order, Phase};
 use super::*;
@@ -385,6 +386,16 @@ const PLANS: [Plan; 57] = [
                 path: &STORE_REMOVED,
                 node: REMOVE_STORE,
                 game_open: false,
+            },
+            Start {
+                path: &SIGNING_IN,
+                node: OPENING_PAGE,
+                game_open: false,
+            },
+            Start {
+                path: &PAGE_SHOWN,
+                node: "Playing",
+                game_open: true,
             },
         ],
         depth: 5,
@@ -2746,6 +2757,20 @@ const STORE_REMOVED: [Symbol; STORE_OPEN.len() + 3] = then(
     STORE_OPEN,
     [Symbol::Options, Symbol::Move(Direction::Down), Symbol::A],
 );
+/// The player signed out, then asks to sign in, and the page opens.
+const SIGNING_IN: [Symbol; STORE_OPEN.len() + 5] = then(
+    STORE_OPEN,
+    [
+        Symbol::Options,
+        Symbol::A,
+        Symbol::A,
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+    ],
+);
+/// The page is in front.
+const PAGE_SHOWN: [Symbol; SIGNING_IN.len() + 2] =
+    then(SIGNING_IN, [Symbol::Started, Symbol::Mapped]);
 /// The page of a drive that holds nothing but the address of a catalogue.
 const SOURCE_FOUND: [Symbol; IMPORT_OPEN.len() + 2] =
     then(IMPORT_OPEN, [Symbol::Plug, Symbol::Scanned(Scanned::Games)]);
@@ -3071,6 +3096,8 @@ const REMOVE_CATALOGUE: &str = "Remove catalogue";
 const STORE: &str = "Store";
 const STORE_OPTIONS: &str = "Store options";
 const REMOVE_STORE: &str = "Remove store";
+const SIGN_IN: &str = "Sign in";
+const OPENING_PAGE: &str = "Opening the page";
 const TRANSFERS: &str = "Transfers";
 const TRANSFER_OPTIONS: &str = "Transfer options";
 const REMOVE_TRANSFER: &str = "Remove transfer";
@@ -3676,6 +3703,7 @@ fn view(shell: &Shell) -> View {
             Confirm::CatalogueRefused => (CATALOGUE_REFUSED, ""),
             Confirm::RemoveCatalogue => (REMOVE_CATALOGUE, "Remove"),
             Confirm::RemoveStore => (REMOVE_STORE, "Remove"),
+            Confirm::SignIn => (SIGN_IN, "Sign in"),
             Confirm::OpenInstaller => (OPEN_INSTALLER, "Install"),
             Confirm::SwitchProfile { .. } => (CONFIRM_SWITCH_PROFILE, "Close and switch"),
             Confirm::RemoveProfile => (REMOVE_PROFILE, "Delete"),
@@ -3854,6 +3882,9 @@ fn view(shell: &Shell) -> View {
                 },
                 MenuEntry::Keyboard => Element::named("entry", "Keyboard"),
                 MenuEntry::ChangeDisc => Element::named("entry", "Change disc"),
+                MenuEntry::CloseGame if shell.sign_in_is_shown() => {
+                    Element::named("entry", "Cancel sign-in")
+                }
                 MenuEntry::CloseGame => Element::named("entry", "Close game"),
                 MenuEntry::Sleep => Element::named("entry", "Sleep"),
                 MenuEntry::Power => Element::named("entry", "Power"),
@@ -4501,12 +4532,24 @@ fn store_options_view(shell: &Shell, focus: StoreOption) -> View {
 }
 
 fn store_view(shell: &Shell) -> View {
-    if shell.store_accept() == Accepts::Store(StoreAccept::TryAgain) {
-        let again = Element::named("button", "Try again");
+    let button = match shell.store_accept() {
+        Accepts::Store(StoreAccept::TryAgain) => Some("Try again"),
+        Accepts::Store(StoreAccept::SignIn) => Some("Sign in"),
+        _ => None,
+    };
+    if let Some(button) = button {
+        let button = Element::named("button", button);
         return View {
             node: STORE,
-            elements: vec![again.clone()],
-            focus: Some(again),
+            elements: vec![button.clone()],
+            focus: Some(button),
+        };
+    }
+    if shell.store_content() == Some(StoreContent::SigningIn(SignInStep::Opening)) {
+        return View {
+            node: OPENING_PAGE,
+            elements: Vec::new(),
+            focus: None,
         };
     }
     let games = shell.store_games().into_iter();
@@ -4926,6 +4969,10 @@ struct StoreConditions {
     signed_in: bool,
     /// Whether the store did not answer, and never told the games before.
     silent: bool,
+    /// Whether the player can sign in.
+    signed_out: bool,
+    /// Whether it checks what its page gave.
+    checking: bool,
     /// What the console has of the focused game.
     standing: Option<OfferStanding>,
 }
@@ -5025,6 +5072,11 @@ impl Expect<'_> {
         matches!(self.open, Some(Program::Installer(_)))
     }
 
+    /// Whether it is the page on which the player signs in to a store.
+    fn page_open(&self) -> bool {
+        matches!(self.open, Some(Program::Page(_)))
+    }
+
     /// Whether the conditions of a `when` hold.
     fn holds(&self, when: &[Condition]) -> Result<bool, String> {
         for condition in when {
@@ -5068,6 +5120,8 @@ impl Expect<'_> {
             "download-pausable" => self.downloads.pausable,
             "download-paused" => self.downloads.paused,
             "download-needs-player" => self.downloads.needs_player,
+            // No plan has a store and a transfer that waits for it.
+            "download-needs-sign-in" => false,
             "recipe-connected" => self.downloads.recipe_connected,
             "games-found" => self.recipe.games_found,
             "recipes-found" => self.recipe.recipes_found,
@@ -5075,6 +5129,8 @@ impl Expect<'_> {
             "stores-installed" => self.store.installed,
             "store-signed-in" => self.store.signed_in,
             "store-silent" => self.store.silent,
+            "store-signed-out" => self.store.signed_out,
+            "store-checking" => self.store.checking,
             "offers-listed" => self.store.standing.is_some(),
             "offer-older" => matches!(self.store.standing, Some(OfferStanding::Older(_))),
             "offer-here" => matches!(self.store.standing, Some(OfferStanding::Here(_))),
@@ -5122,6 +5178,7 @@ impl Expect<'_> {
             "playing" => self.top() == self.graph.playing,
             "game-open" => self.open.is_some(),
             "game-in-front" => self.open.is_some() && self.on_stack(&self.graph.playing),
+            "page-in-front" => self.page_open() && self.on_stack(&self.graph.playing),
             "game-suspended" => self.open.is_some() && self.open == self.game.map(Program::Game),
             "other-game-suspended" => {
                 self.open.is_some() && self.open != self.game.map(Program::Game)
@@ -5134,8 +5191,8 @@ impl Expect<'_> {
             "tab-sorted" => self.tab_sorted,
             "screen-choice" => self.external,
             "several-discs" => self.discs,
-            "takes-keyboard" => self.programs || self.installer_open(),
-            "asks-for-keyboard" => self.programs,
+            "takes-keyboard" => self.programs || self.installer_open() || self.page_open(),
+            "asks-for-keyboard" => self.programs || self.page_open(),
             "program-keyboard-open" => self.program_keyboard,
             "disc-in-drive" => self.focus.is_some_and(|focus| focus.current),
             "toggled-on" => self.toggled,
@@ -5889,6 +5946,8 @@ struct World {
     /// Whether the store is told to sign out, and to go.
     signing_out: bool,
     store_leaving: bool,
+    /// Whether it checks what its page gave.
+    signing_in: bool,
     /// On a console with a drive for games.
     places: Option<Places>,
 }
@@ -5992,9 +6051,25 @@ impl Unit {
         matches!(self.program, Program::Installer(_))
     }
 
+    fn is_page(&self) -> bool {
+        matches!(self.program, Program::Page(_))
+    }
+
+    /// What tells the end of the unit, which is not a game's or is `exited`.
+    fn end(&self, exited: Input) -> Input {
+        match self.program {
+            Program::Game(_) => exited,
+            Program::Installer(_) => Input::InstallerEnded,
+            Program::Page(_) => Input::PageEnded(Some(PageOutcome::Answer("code".to_owned()))),
+        }
+    }
+
     /// Whether a failed stop leaves a game to resume: one the player closed.
     fn resumable(&self) -> bool {
-        !self.is_installer() && self.launched && !self.failed && self.toplevel == Toplevel::Mapped
+        matches!(self.program, Program::Game(_))
+            && self.launched
+            && !self.failed
+            && self.toplevel == Toplevel::Mapped
     }
 }
 
@@ -6028,6 +6103,7 @@ impl World {
             match effect {
                 Effect::StartGame { game } => self.start(Program::Game(*game)),
                 Effect::Transfer(Order::Open(id)) => self.start(Program::Installer(*id)),
+                Effect::OpenPage(store) => self.start(Program::Page(*store)),
                 Effect::StopGame => {
                     if let Some(unit) = &mut self.unit {
                         unit.stop_requested = true;
@@ -6094,6 +6170,7 @@ impl World {
                         self.brought = Some(stores::tests::installed());
                     }
                     crate::stores::Command::SignOut { .. } => self.signing_out = true,
+                    crate::stores::Command::SignIn { .. } => self.signing_in = true,
                     crate::stores::Command::Remove { .. } => self.store_leaving = true,
                 },
                 Effect::ReadTimeZones => self.question = Some(Question::TimeZones),
@@ -6829,6 +6906,9 @@ impl State {
                 installed: !self.shell.library.stores().is_empty(),
                 signed_in: self.shell.store_options().contains(&StoreOption::SignOut),
                 silent: self.shell.store_accept() == Accepts::Store(StoreAccept::TryAgain),
+                signed_out: self.shell.store_accept() == Accepts::Store(StoreAccept::SignIn),
+                checking: self.shell.store_content()
+                    == Some(StoreContent::SigningIn(SignInStep::Checking)),
                 standing: self.shell.store_game().map(|(_, standing)| standing),
             },
             update_found: self.world.updates
@@ -7756,11 +7836,15 @@ impl State {
                 Happening::Unseen
             };
         }
-        if self.launching() && self.world.open().is_some() {
+        if (self.launching() || self.on_stack(OPENING_PAGE)) && self.world.open().is_some() {
             if let Some(unit) = &mut self.world.unit {
                 unit.launched = true;
             }
-            Happening::Event(&["game-mapped"])
+            Happening::Event(if self.on_stack(OPENING_PAGE) {
+                &["page-shown"]
+            } else {
+                &["game-mapped"]
+            })
         } else {
             Happening::Unseen
         }
@@ -7799,6 +7883,13 @@ impl State {
     fn game_end(&self, in_front: &'static str) -> Happening {
         if self.launching() {
             Happening::GameEnd("game-failed")
+        } else if let Some(page) = self.world.unit.as_ref().filter(|unit| unit.is_page()) {
+            let another_opens = page.launched && self.on_stack(OPENING_PAGE);
+            if page.toplevel == Toplevel::Gone || another_opens {
+                Happening::Unseen
+            } else {
+                Happening::GameEnd("page-ended")
+            }
         } else if self.plays() {
             Happening::GameEnd(in_front)
         } else if self.shell.screen == Screen::ShuttingDown {
@@ -8348,6 +8439,15 @@ impl State {
                 return Some(Happening::Event(event));
             }
             Symbol::StoreAnswers | Symbol::StoreSilent => {
+                if std::mem::take(&mut self.world.signing_in) {
+                    let id = stores::tests::id();
+                    self.handle(Input::Store(if symbol == Symbol::StoreAnswers {
+                        stores::tests::known(Some(None))
+                    } else {
+                        crate::stores::Report::NotSignedIn(id, StoreError::Network)
+                    }));
+                    return Some(Happening::Unseen);
+                }
                 if !std::mem::take(&mut self.world.listing) {
                     return None;
                 }
@@ -8597,7 +8697,11 @@ impl State {
             .is_some_and(|session| {
                 matches!(session.stopping, Some(AfterStop::Start { by, .. }) if by <= now_ms)
             })
-            .then_some(&["game-failed"])
+            .then_some(if self.on_stack(OPENING_PAGE) {
+                &["page-ended"]
+            } else {
+                &["game-failed"]
+            })
     }
 
     /// A battery still critical opens its dialog again after what `Asleep` or
@@ -8689,11 +8793,7 @@ impl State {
             }
             Symbol::Exited if unit.started => {
                 let happening = ended(exited);
-                let report = if unit.is_installer() {
-                    Input::InstallerEnded
-                } else {
-                    Input::GameExited(Exit::Normal)
-                };
+                let report = unit.end(Input::GameExited(Exit::Normal));
                 self.unit_ended(unit, report);
                 Some(happening)
             }
@@ -8714,11 +8814,7 @@ impl State {
             }
             Symbol::Lost if unit.started => {
                 let happening = ended(failed);
-                let report = if unit.is_installer() {
-                    Input::InstallerEnded
-                } else {
-                    Input::GameLost
-                };
+                let report = unit.end(Input::GameLost);
                 self.unit_ended(unit, report);
                 Some(happening)
             }

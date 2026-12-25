@@ -14,12 +14,14 @@ SystemDialog {
     readonly property bool sleeps: shell.criticalRequest === Shell.Sleep
     readonly property bool overApp: shell.criticalOverGame && shell.titleIsApp(shell.suspendedGame)
     readonly property bool overInstaller: shell.criticalOverGame && shell.sessionInstaller.title !== undefined
+    // Over a program that keeps something of the player open. A page to sign in does not.
+    readonly property bool overOpen: shell.criticalOverGame && shell.signingInTo === ""
     readonly property list<string> buttons: {
         if (writes)
             //: A button: closes the dialog of a battery almost empty.
             return [qsTr("OK")];
         //: A button: goes back to the game paused under the dialog.
-        const dismiss = shell.criticalOverGame && !overApp && !overInstaller ? qsTr("Keep playing") : Strings.cancel;
+        const dismiss = overOpen && !overApp && !overInstaller ? qsTr("Keep playing") : Strings.cancel;
         return sleeps ? [qsTr("Sleep"), dismiss] : [dismiss, qsTr("Power off")];
     }
 
@@ -30,7 +32,7 @@ SystemDialog {
         if (sleeps && overApp)
             //: %1 is a number of seconds, which counts down from 60.
             return qsTr("The app is paused. Connect the charger, or the console will sleep in %1 s.").arg(seconds);
-        if (sleeps && shell.criticalOverGame)
+        if (sleeps && overOpen)
             //: %1 is a number of seconds, which counts down from 60.
             return qsTr("The game is paused. Connect the charger, or the console will sleep in %1 s.").arg(seconds);
         if (sleeps)
@@ -42,7 +44,7 @@ SystemDialog {
         if (overInstaller)
             //: %1 is a number of seconds, which counts down from 60.
             return qsTr("The game is still being installed. Connect the charger, or the console will power off in %1 s.").arg(seconds);
-        if (shell.criticalOverGame)
+        if (overOpen)
             //: %1 is a number of seconds, which counts down from 60.
             return qsTr("The game is paused. Connect the charger, or the console will power off in %1 s. Progress since the game's last save will be lost.").arg(seconds);
         //: %1 is a number of seconds, which counts down from 60.

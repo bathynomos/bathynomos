@@ -2,9 +2,10 @@
 //! for the transfer of one, and removes them
 //! ([ADR 0063](../../../docs/adr/0063-stores-installed-apart.md)).
 
+use std::fmt;
 use std::sync::Arc;
 
-use hearth_games::{GameId, Pace};
+use hearth_games::{GameId, Pace, ProfileId};
 use hearth_library::{InStore, Library, Place as GamesPlace, StoreError, StoreGame, Transfer};
 use tracing::{error, warn};
 
@@ -39,6 +40,13 @@ pub enum Command {
     SendSaves {
         language: String,
     },
+    /// Signs in with what the page of the store gave.
+    SignIn {
+        store: String,
+        code: Code,
+        profile: ProfileId,
+        language: String,
+    },
     SignOut {
         store: String,
         language: String,
@@ -50,6 +58,10 @@ pub enum Command {
     },
 }
 
+/// What the page of a store gave. It signs in: it stays out of what is printed.
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct Code(pub String);
+
 /// A store is told by the id of its program, a game by the one it has in the library.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Report {
@@ -57,6 +69,7 @@ pub enum Report {
     Listed(GameId, Result<Arc<[Offer]>, StoreError>),
     /// The game, and its title.
     NotBrought(GameId, String, NotBrought),
+    NotSignedIn(GameId, StoreError),
     /// The account stays.
     NotSignedOut(GameId),
     Removed(GameId),
@@ -85,6 +98,12 @@ pub struct Offer {
     /// The one it has in the library, once it is there.
     pub id: GameId,
     pub game: StoreGame,
+}
+
+impl fmt::Debug for Code {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Code(..)")
+    }
 }
 
 /// Why a game is not in the list of transfers.
@@ -158,6 +177,21 @@ fn answer(library: &Library, command: Command) -> Option<Input> {
                 error!(%error, "cannot send the saves of the games of stores");
             }
             return None;
+        }
+        Command::SignIn {
+            store,
+            code: Code(code),
+            profile,
+            language,
+        } => {
+            let program = GameId::of_recipe(&store);
+            match library.sign_in_store(&store, &code, profile, &language, &pace) {
+                Ok(_) => Report::Known(program, known(library, store)),
+                Err(error) => {
+                    warn!(store, %error, "cannot sign in to a store");
+                    Report::NotSignedIn(program, error)
+                }
+            }
         }
         Command::SignOut { store, language } => {
             let program = GameId::of_recipe(&store);

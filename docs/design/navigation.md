@@ -366,8 +366,9 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `other-game-suspended` | Another game than that one is suspended |
 | `playing` | The node is Playing: a game is in the foreground, with nothing over it |
 | `several-discs` | The open game comes on several discs |
-| `takes-keyboard` | The open game is a PC game, or comes from a recipe: it reads a keyboard |
-| `asks-for-keyboard` | It is an app whose recipe says that it opens the on-screen keyboard itself |
+| `page-in-front` | What is in the foreground is no game but the page of a store on which the player signs in ([content.md](content.md#signing-in-to-a-store)) |
+| `takes-keyboard` | What is open is a PC game, comes from a recipe, or is the page of a store: it reads a keyboard |
+| `asks-for-keyboard` | It is an app whose recipe says that it opens the on-screen keyboard itself, or the page of a store |
 | `program-keyboard-open` | The on-screen keyboard is open over it ([keyboard.md](keyboard.md#over-a-program)) |
 | `disc-in-drive` | The disc of the focused row is in the drive of the game's console, or going in, and the last change did not fail |
 | `two-screens-one-output` | Both screens of the open two-screen game share one output |
@@ -388,6 +389,7 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `download-pausable` | The focused transfer comes over a network, and can be paused and resumed |
 | `download-paused` | The player paused the focused transfer |
 | `download-needs-player` | The focused transfer waits for other files or for its drive |
+| `download-needs-sign-in` | That player has to sign in to the store of its game, which the console has, and the console is connected |
 | `download-asks` | The focused transfer waits for answers of the player, and its drive is connected |
 | `download-not-installed` | The game of the focused transfer could not be installed without the player, and its drive is connected |
 | `download-installing` | The game of the focused transfer is being installed, or about to show what it asks |
@@ -463,6 +465,8 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `connected` | The console is connected to a network |
 | `program-recipe-kept` | The console has the recipe of the focused program of the catalogue |
 | `stores-installed` | The console has a store |
+| `store-signed-out` | Nobody is signed in to the store of the page, or the store ended the session, and nothing of a sign-in is under way |
+| `store-checking` | The store of the page checks what its page to sign in gave |
 | `store-signed-in` | A player is signed in to the store whose options are open |
 | `store-silent` | The store of the page never told the games of the account, and did not answer or failed |
 | `offers-listed` | The page of the store shows games of the account |

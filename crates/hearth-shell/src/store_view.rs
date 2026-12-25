@@ -10,7 +10,7 @@ use crate::bridge::controller::ffi;
 use crate::controller::{index, map, maps, optional_index, unix_ms};
 use crate::covers;
 use crate::state::{
-    Entry, NotListed, OfferStanding, Phase, Shell, StoreContent, StoreOption, StoreTab,
+    Entry, NotListed, OfferStanding, Phase, Shell, SignInStep, StoreContent, StoreOption, StoreTab,
 };
 use crate::stores::Offer;
 
@@ -265,6 +265,8 @@ fn share(received: u64, size: u64) -> f64 {
 fn content(content: Option<StoreContent>) -> ffi::StoreContent {
     match content {
         None | Some(StoreContent::Waiting) => ffi::StoreContent::StoreWaiting,
+        Some(StoreContent::SigningIn(SignInStep::Opening)) => ffi::StoreContent::StorePageOpening,
+        Some(StoreContent::SigningIn(SignInStep::Checking)) => ffi::StoreContent::StoreSigningIn,
         Some(StoreContent::SignedOut) => ffi::StoreContent::StoreSignedOut,
         Some(StoreContent::Games) => ffi::StoreContent::StoreGames,
         Some(StoreContent::NoGames(why)) => match why {

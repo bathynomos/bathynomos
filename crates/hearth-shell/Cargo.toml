@@ -23,6 +23,7 @@ hearth-library = { path = "../hearth-library" }
 hearth-machine-report = { path = "../hearth-machine-report" }
 hearth-recipe = { path = "../hearth-recipe" }
 hearth-system = { path = "../hearth-system" }
+hearth-web = { path = "../hearth-web" }
 hearth-wireless = { path = "../hearth-wireless" }
 inotify = { version = "0.11", default-features = false }
 libc = "0.2"
@@ -37,6 +38,7 @@ thiserror.workspace = true
 toml.workspace = true
 tracing.workspace = true
 unicode-normalization = "0.1.25"
+url = "2"
 zbus = "6"
 
 [build-dependencies]

@@ -374,6 +374,19 @@
     </message>
 </context>
 <context>
+    <name>ClosesFirst</name>
+    <message>
+        <source>The installation of %1 stops first.</source>
+        <extracomment>%1 is the title of a game being installed.</extracomment>
+        <translation>L’installation de %1 s’arrête d’abord.</translation>
+    </message>
+    <message>
+        <source>%1 closes first.</source>
+        <extracomment>%1 is the title of the open game or app.</extracomment>
+        <translation>%1 se ferme d’abord.</translation>
+    </message>
+</context>
+<context>
     <name>Companion</name>
     <message>
         <source>Now playing: %1</source>
@@ -1767,26 +1780,6 @@
         <source>It starts again from the beginning. Keep the USB drive connected. The left stick moves a pointer, and the menu, when you hold HOME, has a keyboard.</source>
         <translation>L’installation reprend depuis le début. Laissez la clé USB branchée. Le stick gauche déplace un pointeur, et le menu, ouvert en maintenant HOME, propose un clavier.</translation>
     </message>
-    <message>
-        <source>Click, or drag while held</source>
-        <extracomment>What a button of the controller does to a pointer, as the left button of a mouse.</extracomment>
-        <translation>Cliquer, ou glisser en maintenant</translation>
-    </message>
-    <message>
-        <source>Right click</source>
-        <extracomment>What a button of the controller does to a pointer, as the right button of a mouse.</extracomment>
-        <translation>Clic droit</translation>
-    </message>
-    <message>
-        <source>The installation of %1 stops first.</source>
-        <extracomment>%1 is the title of a game being installed.</extracomment>
-        <translation>L’installation de %1 s’arrête d’abord.</translation>
-    </message>
-    <message>
-        <source>%1 closes first.</source>
-        <extracomment>%1 is the title of the open game or app.</extracomment>
-        <translation>%1 se ferme d’abord.</translation>
-    </message>
 </context>
 <context>
     <name>PairingStage</name>
@@ -1867,6 +1860,19 @@
         <source>Player %L1</source>
         <extracomment>%1 is the number of a player, from 1.</extracomment>
         <translation>Joueur %L1</translation>
+    </message>
+</context>
+<context>
+    <name>PointerButtons</name>
+    <message>
+        <source>Click, or drag while held</source>
+        <extracomment>What a button of the controller does to a pointer, as the left button of a mouse.</extracomment>
+        <translation>Cliquer, ou glisser en maintenant</translation>
+    </message>
+    <message>
+        <source>Right click</source>
+        <extracomment>What a button of the controller does to a pointer, as the right button of a mouse.</extracomment>
+        <translation>Clic droit</translation>
     </message>
 </context>
 <context>
@@ -2008,6 +2014,11 @@
         <translation>Changer de disque</translation>
     </message>
     <message>
+        <source>Cancel sign-in</source>
+        <extracomment>Closes the page on which the player signs in to a store.</extracomment>
+        <translation>Annuler la connexion</translation>
+    </message>
+    <message>
         <source>Close game</source>
         <translation>Fermer le jeu</translation>
     </message>
@@ -2038,6 +2049,11 @@
     <message>
         <source>Choose</source>
         <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Signing in</source>
+        <extracomment>What the page of a store in front of the player is for.</extracomment>
+        <translation>Connexion en cours</translation>
     </message>
     <message>
         <source>Played %1</source>
@@ -2862,6 +2878,19 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
 </context>
 <context>
+    <name>SignInDialog</name>
+    <message>
+        <source>Sign in to %1?</source>
+        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.</extracomment>
+        <translation>Se connecter à %1&#x202f;?</translation>
+    </message>
+    <message>
+        <source>The page of %1 opens. The left stick moves a pointer, and the keyboard opens when you choose a field.</source>
+        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.</extracomment>
+        <translation>La page de %1 s’ouvre. Le stick gauche déplace un pointeur, et le clavier s’ouvre quand vous choisissez un champ.</translation>
+    </message>
+</context>
+<context>
     <name>SortingPanel</name>
     <message>
         <source>Choose</source>
@@ -3014,11 +3043,6 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Your games couldn&apos;t be listed</source>
         <translation>Impossible d’afficher vos jeux</translation>
-    </message>
-    <message>
-        <source>%1 doesn&apos;t answer</source>
-        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.</extracomment>
-        <translation>%1 ne répond pas</translation>
     </message>
     <message>
         <source>The games that you own on %1 show here.</source>
@@ -3226,6 +3250,16 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>N’est plus proposée</translation>
     </message>
     <message>
+        <source>Sign in</source>
+        <extracomment>What a button does: opens the page on which the player signs in to a store.</extracomment>
+        <translation>Se connecter</translation>
+    </message>
+    <message>
+        <source>Signing in to %1</source>
+        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.</extracomment>
+        <translation>Connexion à %1</translation>
+    </message>
+    <message>
         <source>%1, %2</source>
         <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 July 2026&quot;, and %2 a time, such as &quot;20:15&quot;.</extracomment>
         <translation>%1, %2</translation>
@@ -3251,6 +3285,11 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Address of the catalogue</source>
         <extracomment>The title of the screen where the player types where a list of games and apps is, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Adresse du catalogue</translation>
+    </message>
+    <message>
+        <source>%1 doesn&apos;t answer</source>
+        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.</extracomment>
+        <translation>%1 ne répond pas</translation>
     </message>
     <message>
         <source>The console couldn&apos;t download the catalogue of %1.</source>
@@ -3289,6 +3328,11 @@ Leaves out a file that a program can do without.</extracomment>
         <source>%1 needs the program of another store</source>
         <extracomment>%1 is the title of a game, which one store sells and the program of another starts.</extracomment>
         <translation>%1 a besoin du programme d’une autre boutique</translation>
+    </message>
+    <message>
+        <source>The console couldn&apos;t sign in to %1</source>
+        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.</extracomment>
+        <translation>Impossible de se connecter à %1</translation>
     </message>
     <message>
         <source>The console couldn&apos;t sign out of %1</source>

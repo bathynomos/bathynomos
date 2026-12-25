@@ -203,11 +203,11 @@ Without a game to show, the page is a T4 Stage:
 
 | State | Icon | Title | Body | Button |
 |---|---|---|---|---|
-| Nobody is signed in | `user` | "You're not signed in" | "Sign in to <store> to download the games that you own there." | None until the milestone's web page |
-| The store ended the session, and never told the games | `user` | "Sign in again" | "<store> asks who you are again, as it does from time to time." | The same |
-| The games are on their way | None | A [Spinner](design-system.md#components), after 500 ms | | |
+| Nobody is signed in | `user` | "You're not signed in" | "Sign in to <store> to download the games that you own there." | Sign in, which opens [its page](#signing-in-to-a-store) |
+| The store ended the session | `user` | "Sign in again" | "<store> asks who you are again, as it does from time to time." | The same |
+| The page to sign in opens, the store checks what it gave, or the games are on their way | None | A [Spinner](design-system.md#components), after 500 ms | | |
 | The account has none | `game-controller` | "No games yet" | "The games that you own on <store> show here." | None |
-| No network, and the games were never listed | `network` | "Not connected" | "Connect the console to a network to see your games." | None: it asks by itself once connected |
+| No network, and nobody is signed in or the games were never listed | `network` | "Not connected" | "Connect the console to a network to see your games." | None: it asks by itself once connected |
 | The store does not answer | `network` | "<store> doesn't answer" | "Try again in a moment." | Try again |
 | Its program fails | `warning-circle` | "Your games couldn't be listed" | "Try again in a moment." | Try again |
 
@@ -215,7 +215,20 @@ Without a game to show, the page is a T4 Stage:
 - **Remove store** opens a T6 dialog: "Remove <store>?", "Its games stay on the console, without updates. Those still being downloaded won't be added.", buttons Cancel (focused), Remove. Its transfers go, with what they received, and Add shows.
 - **Notices**, Warning, 6 s: "Not enough space to download it", "<title> couldn't be downloaded", "<title> needs the program of another store", "The console couldn't sign out of <store>", "<store> couldn't be removed", after which its row is back.
 
-Hints: B Back, A as in the table; ≡ Options without games. ≡ on a game does nothing until the milestone brings the page of a game here. L1 and R1 change tab, L2 and R2 jump from letter to letter.
+Hints: B Back, or Cancel while the page to sign in opens; A as in the table; ≡ Options without games, but not while the player is being signed in. ≡ on a game does nothing until the milestone brings the page of a game here. L1 and R1 change tab, L2 and R2 jump from letter to letter.
+
+### Signing in to a store
+
+A store signs its player in on a page of its own, on the web, which the console shows without anything of a browser: no address, no tabs, no history. Nothing else of the web can be reached from there: a link to another site does nothing.
+
+- **Before it**, a T6 dialog on "Sign in": "Sign in to <store>?", "The page of <store> opens. The left stick moves a pointer, and the keyboard opens when you choose a field.", the two buttons of the pointer as for [the questions of a game](#a-game-that-asks-questions), and, while a game, an app or an installation is open, what closes first and what that loses. Buttons Cancel (focused), Sign in.
+- **While it opens**, the page of the store shows a Spinner; B, HOME or sleep gives it up.
+- **The page** is in front as a game is, with the [pointer](../adr/0056-a-pointer-moved-by-the-controller.md) and the [on-screen keyboard](keyboard.md#over-a-program), which opens by itself on a field. Quick access has the name of the store, "Signing in", and "Cancel sign-in" `x` in place of "Close game", which acts at once and leads back to the page of the store.
+- **HOME leaves it for good**: the page closes, since what is typed there does not wait behind Home. A sleep only pauses it: the player may be reading a code on a phone.
+- **Once the store has what it needs**, the page closes by itself and the page of the store shows a Spinner, then the games of the account. The transfers that waited for the player to sign in go on.
+- **Notices**, Warning, 6 s: "<store> doesn't answer" when its page or the store cannot be reached, "The console couldn't sign in to <store>" for anything else.
+
+What the player types goes to the store alone: Hearth sees neither the name nor the password, only the code that the store gives at the end.
 
 ## Catalogues
 

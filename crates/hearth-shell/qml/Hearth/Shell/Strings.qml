@@ -40,6 +40,14 @@ QtObject {
     //: Closes the questions that a game asks before it installs, which gives up installing it.
     readonly property string stopInstalling: qsTr("Stop installing")
 
+    //: What a button does: opens the page on which the player signs in to a store.
+    readonly property string signIn: qsTr("Sign in")
+
+    function signingIn(store) {
+        //: %1 is the name of a store, such as "GOG".
+        return qsTr("Signing in to %1").arg(store);
+    }
+
     function gameCount(count) {
         return qsTr("%Ln games", "", count);
     }
@@ -652,6 +660,11 @@ QtObject {
         }
     }
 
+    function noAnswer(store) {
+        //: %1 is the name of a store, such as "GOG".
+        return qsTr("%1 doesn't answer").arg(store);
+    }
+
     function catalogueNotDownloaded(address) {
         //: %1 is the address of a catalogue of games and apps, such as "example.org/games".
         return qsTr("The console couldn't download the catalogue of %1.").arg(address);
@@ -760,6 +773,11 @@ QtObject {
         case Shell.StoreGameNeedsOther:
             //: %1 is the title of a game, which one store sells and the program of another starts.
             return qsTr("%1 needs the program of another store").arg(name);
+        case Shell.StoreNoAnswer:
+            return noAnswer(name);
+        case Shell.StoreNotSignedIn:
+            //: %1 is the name of a store, such as "GOG".
+            return qsTr("The console couldn't sign in to %1").arg(name);
         case Shell.StoreNotSignedOut:
             //: %1 is the name of a store, such as "GOG".
             return qsTr("The console couldn't sign out of %1").arg(name);

@@ -45,6 +45,7 @@ impl Shell {
         self.program_keyboard.entry.is_none()
             && self.screen.shows_the_game()
             && (self.session_installer().is_some()
+                || self.session_page().is_some()
                 || self
                     .session_game()
                     .and_then(|game| self.library.get(game))

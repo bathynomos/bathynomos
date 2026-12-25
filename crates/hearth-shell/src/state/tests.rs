@@ -15,6 +15,7 @@ use hearth_library::{
     MAX_PROFILES, NotImported, Offer, Place as GamesPlace, Prospect, RecipeOrigin, STORAGE_RESERVE,
     Save, StoreError, Usage,
 };
+use hearth_web as web;
 use hearth_wireless::bluetooth::{self, DeviceId};
 use hearth_wireless::network::{
     Command, JoinFailure, Link, Network, NetworkId, Passphrase, Refusal, Security, Signal, Ssid,
@@ -25,6 +26,7 @@ use super::battery::CRITICAL_COUNT_MS;
 use super::catalogues::{Adding, CatalogueRow, NotAdded, ShelfRow, name_of, offered};
 use super::devices::NOTHING_FOUND_MS;
 use super::recipe::{RecipePage, RecipeRefusal};
+use super::sign_in::SignInStep;
 use super::stores::{NotListed, OfferStanding, StoreContent, StoreNotice, StoreOption, StoreTab};
 use super::update::RETRY_MS;
 use super::*;
@@ -18791,5 +18793,308 @@ fn a_game_that_installs_without_a_window_can_be_stopped() -> ImportResult {
     console.press(Action::Quick);
     let entries = console.shell.menu_entries();
     assert!(entries.contains(&MenuEntry::CloseGame), "{entries:?}");
+    Ok(())
+}
+
+const PAGE: &str = "hearth-page.service";
+
+/// A console on the page of a store where nobody is signed in.
+fn signed_out() -> std::result::Result<Console, InvalidGameId> {
+    let mut console = on_store()?;
+    console.store(stores::tests::known(None));
+    assert_eq!(console.shell.store_content(), Some(StoreContent::SignedOut));
+    Ok(console)
+}
+
+impl Console {
+    /// Asks to sign in to the store of the page, and confirms it.
+    fn sign_in(&mut self) -> Vec<Effect> {
+        self.settle();
+        self.press(Action::Accept);
+        assert_eq!(self.dialog(), Some(Confirm::SignIn));
+        self.press(Action::Right);
+        self.press(Action::Accept)
+    }
+
+    /// The page to sign in shows.
+    fn page_shows(&mut self) {
+        let instance = PAGE.to_owned();
+        self.input(Input::GameStarted { instance });
+        self.input(Input::GameMapped(PAGE.into()));
+        self.input(Input::Foreground(Some(PAGE.into())));
+        self.settle();
+        assert_eq!(*self.screen(), Screen::Playing);
+        assert!(self.shell.signing_in_to().is_some());
+    }
+
+    /// Its window goes, then it ends.
+    fn page_ends(&mut self, outcome: PageOutcome) -> Vec<Effect> {
+        self.input(Input::GameGone(PAGE.into()));
+        self.input(Input::Foreground(None));
+        assert_eq!(*self.screen(), Screen::Add { dialog: None });
+        let checking = StoreContent::SigningIn(SignInStep::Checking);
+        assert_eq!(self.shell.store_content(), Some(checking));
+        self.input(Input::PageEnded(Some(outcome)))
+    }
+}
+
+#[test]
+fn a_player_signs_in_on_the_page_of_a_store_and_comes_back_to_its_games() -> ImportResult {
+    let mut console = signed_out()?;
+    let id = stores::tests::id();
+    assert_eq!(console.sign_in(), [Effect::OpenPage(id)]);
+    let opening = StoreContent::SigningIn(SignInStep::Opening);
+    assert_eq!(console.shell.store_content(), Some(opening));
+    console.press(Action::Option);
+    assert_eq!(console.shell.store_option(), None);
+
+    console.page_shows();
+    let effects = console.page_ends(PageOutcome::Answer("code".to_owned()));
+    let [Effect::Store(command @ StoreCommand::SignIn { code, profile, .. })] = &effects[..] else {
+        return Err(format!("{effects:?}").into());
+    };
+    assert_eq!(code.0, "code");
+    assert_eq!(Some(*profile), console.shell.profiles().current());
+    assert!(!format!("{command:?}").contains("\"code\""));
+    let checking = StoreContent::SigningIn(SignInStep::Checking);
+    assert_eq!(console.shell.store_content(), Some(checking));
+
+    let effects = console.store(stores::tests::known(Some(None)));
+    assert!(matches!(
+        effects[..],
+        [Effect::Store(StoreCommand::List { .. })]
+    ));
+    console.store(StoreReport::Listed(id, Ok(stores::tests::offers())));
+    assert_eq!(console.shell.store_content(), Some(StoreContent::Games));
+    assert_eq!(console.kinds(), []);
+    Ok(())
+}
+
+#[test]
+fn a_sign_in_that_fails_says_why() -> ImportResult {
+    let mut console = signed_out()?;
+    let id = stores::tests::id();
+    for (outcome, is_silent) in [
+        (web::Failure::Unreachable, true),
+        (web::Failure::Unexpected, false),
+    ] {
+        console.sign_in();
+        console.page_shows();
+        console.page_ends(PageOutcome::Failed(outcome));
+        assert_eq!(console.shell.store_content(), Some(StoreContent::SignedOut));
+        let said = console.kinds();
+        let said = said.first().ok_or("nothing is said")?;
+        let NoticeKind::Store(said) = said else {
+            return Err(format!("{said:?}").into());
+        };
+        assert_eq!(matches!(said, StoreNotice::NoAnswer(_)), is_silent);
+        assert_eq!(matches!(said, StoreNotice::NotSignedIn(_)), !is_silent);
+    }
+
+    console.sign_in();
+    console.page_shows();
+    console.page_ends(PageOutcome::Answer("code".to_owned()));
+    console.store(StoreReport::NotSignedIn(id, StoreError::Refused));
+    assert_eq!(console.shell.store_content(), Some(StoreContent::SignedOut));
+
+    console.sign_in();
+    console.input(Input::GameStartFailed(None));
+    assert_eq!(console.shell.store_content(), Some(StoreContent::SignedOut));
+    Ok(())
+}
+
+#[test]
+fn a_page_that_opens_is_given_up_by_the_player_who_leaves_the_store() -> ImportResult {
+    for (leave, screen) in [
+        (Action::Back, Screen::Add { dialog: None }),
+        (Action::Guide, home()),
+    ] {
+        let mut console = signed_out()?;
+        console.sign_in();
+        let effects = console.press(leave);
+        assert_eq!(effects, [Effect::StopGame], "{leave:?}");
+        assert_eq!(*console.screen(), screen);
+        assert_eq!(console.shell.store_open(), leave == Action::Back);
+
+        let instance = PAGE.to_owned();
+        console.input(Input::GameStarted { instance });
+        console.input(Input::GameMapped(PAGE.into()));
+        console.input(Input::PageEnded(None));
+        assert_eq!(*console.screen(), screen, "it never comes to the front");
+        assert_eq!(console.kinds(), []);
+    }
+
+    let mut console = signed_out()?;
+    console.sign_in();
+    let effects = console.input(Input::GoingToSleep);
+    assert!(effects.contains(&Effect::StopGame), "{effects:?}");
+    Ok(())
+}
+
+#[test]
+fn home_ends_the_page_and_quick_access_leads_back_to_the_store() -> ImportResult {
+    let mut console = signed_out()?;
+    console.sign_in();
+    console.page_shows();
+    let effects = console.press(Action::Guide);
+    assert_eq!(effects, [Effect::PauseGame, Effect::ShowHome]);
+    assert_eq!(*console.screen(), home());
+    assert_eq!(
+        console.input(Input::Foreground(None)),
+        [Effect::StopGame],
+        "home hides it first"
+    );
+    console.input(Input::PageEnded(None));
+    assert!(!console.shell.store_open());
+
+    let mut console = signed_out()?;
+    console.sign_in();
+    console.page_shows();
+    console.input(Input::Pressed(Action::Quick));
+    console.choose(MenuEntry::CloseGame);
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
+    assert!(console.shell.store_open());
+    assert_eq!(
+        console.input(Input::Foreground(None)),
+        [Effect::StopGame, Effect::UnmapMenu]
+    );
+    console.input(Input::PageEnded(None));
+    assert_eq!(console.shell.store_content(), Some(StoreContent::SignedOut));
+    assert_eq!(console.kinds(), []);
+    Ok(())
+}
+
+#[test]
+fn the_keyboard_opens_on_a_field_of_the_page() -> ImportResult {
+    let mut console = signed_out()?;
+    console.sign_in();
+    console.input(Input::AsksForKeyboard(true));
+    console.page_shows();
+    console.input(Input::ProgramField(true));
+    assert!(console.shell.program_keyboard().is_some());
+    console.page_ends(PageOutcome::Answer("code".to_owned()));
+    assert!(console.shell.program_keyboard().is_none());
+    Ok(())
+}
+
+#[test]
+fn a_session_that_the_store_ended_is_opened_again() -> ImportResult {
+    let mut console = on_store()?;
+    let id = stores::tests::id();
+    console.press(Action::Back);
+    console.press(Action::Accept);
+    console.store(StoreReport::Listed(id, Err(StoreError::SignedOut)));
+    let ended = StoreContent::NoGames(NotListed::SessionEnded);
+    assert_eq!(console.shell.store_content(), Some(ended));
+    assert_eq!(console.sign_in(), [Effect::OpenPage(id)]);
+    Ok(())
+}
+
+/// A transfer of the store that waits for the player to sign in there.
+fn waits_for_sign_in() -> Result<hearth_library::Transfer, Box<dyn std::error::Error>> {
+    let mut asked = transfers::tests::asked(&[hearth_library::Carrier::Network])?;
+    Ok(hearth_library::Transfer {
+        subject: stores::tests::subject(&stores::tests::installed()),
+        hold: Some(Hold::Needs(hearth_library::Need::SignIn)),
+        ..asked.pop().ok_or("no transfer")?
+    })
+}
+
+#[test]
+fn a_transfer_that_waits_for_a_sign_in_leads_to_it_and_goes_on_after_it() -> ImportResult {
+    let mut console = signed_out()?;
+    let transfer = waits_for_sign_in()?;
+    let id = transfer.id;
+    console.input(Input::Transfers(vec![transfer]));
+    let hold = |console: &Console| {
+        let entry = console.shell.transfers().get(id);
+        entry.and_then(|entry| entry.transfer.hold)
+    };
+    console.press(Action::Back);
+    console.press(Action::Up);
+    console.press(Action::Up);
+    console.settle();
+    console.press(Action::Accept);
+    console.settle();
+    console.press(Action::Accept);
+    assert_eq!(console.transfer_option(), Some(TransferAction::GoOn));
+    console.press(Action::Accept);
+    assert!(!console.shell.transfers_open());
+    assert_eq!(console.shell.store_content(), Some(StoreContent::SignedOut));
+    assert!(hold(&console).is_some());
+
+    console.sign_in();
+    console.page_shows();
+    console.page_ends(PageOutcome::Answer("code".to_owned()));
+    console.store(stores::tests::known(Some(None)));
+    assert_eq!(hold(&console), None);
+    Ok(())
+}
+
+#[test]
+fn signing_in_closes_the_open_game_first() -> ImportResult {
+    let mut console = signed_out()?;
+    console.press(Action::Guide);
+    console.settle();
+    let started = console.press(Action::Accept);
+    assert_eq!(started, [Effect::StartGame { game: 0 }]);
+    let instance = UNIT.to_owned();
+    console.input(Input::GameStarted { instance });
+    console.input(Input::GameMapped(UNIT.into()));
+    console.input(Input::Foreground(Some(UNIT.into())));
+    console.press(Action::Guide);
+    console.input(Input::Foreground(None));
+    console.press(Action::Down);
+    console.settle();
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.settle();
+    assert!(console.shell.store_open());
+    assert_eq!(console.sign_in(), [Effect::StopGame]);
+    let opening = StoreContent::SigningIn(SignInStep::Opening);
+    assert_eq!(console.shell.store_content(), Some(opening));
+    let effects = console.input(Input::GameExited(Exit::Normal));
+    let page = Effect::OpenPage(stores::tests::id());
+    assert!(effects.contains(&page), "{effects:?}");
+    Ok(())
+}
+
+#[test]
+fn a_game_started_as_the_page_of_a_store_ends_waits_for_it_and_the_sign_in_goes_on() -> ImportResult
+{
+    let mut console = signed_out()?;
+    console.sign_in();
+    console.page_shows();
+    console.input(Input::GameGone(PAGE.into()));
+    console.input(Input::Foreground(None));
+    console.press(Action::Guide);
+    console.settle();
+    assert_eq!(console.press(Action::Accept), []);
+    assert!(matches!(console.screen(), Screen::Launching(_)));
+    let effects = console.input(Input::PageEnded(Some(PageOutcome::Answer(
+        "code".to_owned(),
+    ))));
+    assert!(matches!(
+        effects[..],
+        [Effect::Store(_), Effect::StartGame { game: 0 }]
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_page_cancelled_and_asked_again_opens_once_the_first_one_has_ended() -> ImportResult {
+    let mut console = signed_out()?;
+    let id = stores::tests::id();
+    console.sign_in();
+    console.page_shows();
+    console.input(Input::Pressed(Action::Quick));
+    console.choose(MenuEntry::CloseGame);
+    assert_eq!(console.sign_in(), []);
+    let opening = StoreContent::SigningIn(SignInStep::Opening);
+    assert_eq!(console.shell.store_content(), Some(opening));
+    let ended = Input::PageEnded(Some(PageOutcome::Answer("code".to_owned())));
+    assert_eq!(console.input(ended), [Effect::OpenPage(id)]);
+    assert_eq!(console.shell.store_content(), Some(opening));
     Ok(())
 }

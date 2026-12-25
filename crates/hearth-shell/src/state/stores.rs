@@ -6,16 +6,17 @@ use std::sync::Arc;
 
 use hearth_design::sounds::Sound;
 use hearth_games::GameId;
-use hearth_library::{Game, InStore, StoreError, TransferId};
+use hearth_library::{Game, Hold, InStore, Need, StoreError, TransferId};
 
 use super::add::{AddRow, vertical};
 use super::app_updates::UpdateSource;
 use super::home::step_in_grid;
+use super::sign_in::SignInStep;
 use super::{
     Accepts, Act, Confirm, Dialog, Direction, Effect, LibraryTab, NoticeKind, Screen, Shell,
     Subject,
 };
-use crate::stores::{Account, Command, Known, NotBrought, Offer, Report};
+use crate::stores::{Account, Code, Command, Known, NotBrought, Offer, Report};
 
 /// A tab of the page. The second one shows while the console has a game of the account, the third
 /// while the store has a newer version of one.
@@ -32,6 +33,7 @@ pub enum StoreTab {
 pub enum StoreContent {
     /// Nobody is signed in.
     SignedOut,
+    SigningIn(SignInStep),
     /// The games were never listed, and are on their way.
     Waiting,
     /// They were never listed, and cannot be.
@@ -75,6 +77,7 @@ pub enum StoreOption {
 pub enum StoreAccept {
     Game(GameId, OfferStanding),
     TryAgain,
+    SignIn,
     Option(StoreOption),
 }
 
@@ -87,6 +90,8 @@ pub enum StoreNotice {
     /// The game of this title needs the program of another store.
     NeedsOtherStore(String),
     /// The store of this name.
+    NoAnswer(String),
+    NotSignedIn(String),
     NotSignedOut(String),
     NotRemoved(String),
 }
@@ -108,6 +113,8 @@ pub(super) struct Stores {
 struct Kept {
     known: Known,
     listing: Listing,
+    /// Whether it checks what its page gave.
+    signing_in: bool,
 }
 
 /// Whether the store lists what the account has now.
@@ -205,16 +212,18 @@ impl Shell {
     }
 
     pub fn store_content(&self) -> Option<StoreContent> {
-        self.stores.page?;
+        if let Some(step) = self.sign_in_step(&self.stores.page?.store) {
+            return Some(StoreContent::SigningIn(step));
+        }
         let Some(kept) = self.store_kept() else {
             return Some(StoreContent::Waiting);
         };
-        Some(match &kept.known.account {
-            None => StoreContent::SignedOut,
-            Some(account) if account.games.is_some() => StoreContent::Games,
-            Some(_) => self
-                .store_not_listed()
-                .map_or(StoreContent::Waiting, StoreContent::NoGames),
+        Some(match (&kept.known.account, self.store_not_listed()) {
+            (Some(_), Some(ended @ NotListed::SessionEnded)) => StoreContent::NoGames(ended),
+            (Some(account), _) if account.games.is_some() => StoreContent::Games,
+            (None, None) => StoreContent::SignedOut,
+            (Some(_), None) => StoreContent::Waiting,
+            (_, Some(why)) => StoreContent::NoGames(why),
         })
     }
 
@@ -497,13 +506,20 @@ impl Shell {
             Some(StoreContent::NoGames(why)) if why.is_tried_again() => {
                 Some(Accepts::Store(StoreAccept::TryAgain))
             }
+            Some(StoreContent::SignedOut | StoreContent::NoGames(NotListed::SessionEnded)) => {
+                Some(Accepts::Store(StoreAccept::SignIn))
+            }
             _ => None,
         }
         .unwrap_or(Accepts::Nothing)
     }
 
     pub(super) fn act_store(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
+        let opening = StoreContent::SigningIn(SignInStep::Opening);
         match (action, self.store_accept()) {
+            (Act::Back, _) if self.store_content() == Some(opening) => {
+                self.give_up_page().into_iter().collect()
+            }
             (Act::Back, _) => {
                 self.close_store();
                 Vec::new()
@@ -515,6 +531,10 @@ impl Shell {
                 {
                     kept.listing = Listing::NotAsked;
                 }
+                Vec::new()
+            }
+            (Act::Accept, Accepts::Store(StoreAccept::SignIn)) => {
+                self.ask_to_sign_in();
                 Vec::new()
             }
             (Act::Accept, _) => Vec::new(),
@@ -664,6 +684,7 @@ impl Shell {
     pub(super) fn toggle_store_options(&mut self) {
         let store = match self.stores.options {
             Some(_) => None,
+            None if matches!(self.store_content(), Some(StoreContent::SigningIn(_))) => None,
             None if self.store_is_shown() && self.store_game().is_none() => {
                 self.stores.page.map(|page| page.store)
             }
@@ -725,8 +746,15 @@ impl Shell {
             Report::Known(id, known) => {
                 // It may have been removed meanwhile.
                 if self.library.store(&id).is_some() {
-                    let listing = Listing::NotAsked;
-                    self.stores.known.insert(id, Kept { known, listing });
+                    let kept = Kept {
+                        known,
+                        listing: Listing::NotAsked,
+                        signing_in: false,
+                    };
+                    let before = self.stores.known.insert(id, kept);
+                    if before.is_some_and(|before| before.signing_in) {
+                        return self.go_on_signed_in(&id);
+                    }
                 }
             }
             Report::Listed(id, listed) => {
@@ -736,15 +764,16 @@ impl Shell {
                 let Some(account) = &mut kept.known.account else {
                     return Vec::new();
                 };
-                kept.listing = match listed {
+                match listed {
                     Ok(games) => {
                         account.games = Some(games);
+                        kept.listing = Listing::Answered;
                         self.app_updates.answered(&UpdateSource::Store(id));
                         self.app_updates.list_came();
-                        Listing::Answered
+                        return self.go_on_signed_in(&id);
                     }
-                    Err(error) => Listing::Failed(NotListed::of(error)),
-                };
+                    Err(error) => kept.listing = Listing::Failed(NotListed::of(error)),
+                }
             }
             Report::NotBrought(id, title, why) => {
                 self.store_game_comes(&id);
@@ -753,11 +782,16 @@ impl Shell {
                     NotBrought::Failed => StoreNotice::NotBrought(title),
                 });
             }
-            Report::NotSignedOut(id) => {
-                if let Some(store) = self.library.store(&id) {
-                    self.tell_store(StoreNotice::NotSignedOut(store.title.clone()));
+            Report::NotSignedIn(id, error) => {
+                if let Some(kept) = self.stores.known.get_mut(&id) {
+                    kept.signing_in = false;
+                }
+                match error {
+                    StoreError::Network => self.tell_of_store(&id, StoreNotice::NoAnswer),
+                    _ => self.tell_not_signed_in(&id),
                 }
             }
+            Report::NotSignedOut(id) => self.tell_of_store(&id, StoreNotice::NotSignedOut),
             Report::Removed(id) => self.stores.leaving.retain(|store| store.id != id),
             Report::NotRemoved(id) => {
                 let mut leaving = self.stores.leaving.iter();
@@ -771,6 +805,48 @@ impl Shell {
         Vec::new()
     }
 
+    /// Whether the store `id` checks what its page gave.
+    pub(super) fn sign_in_is_checked(&self, id: &GameId) -> bool {
+        let kept = self.stores.known.get(id);
+        kept.is_some_and(|kept| kept.signing_in)
+    }
+
+    /// The page of the store `id` gave what signs the player in there.
+    pub(super) fn send_code(&mut self, id: &GameId, code: String) -> Option<Effect> {
+        let profile = self.profiles.current()?;
+        let language = self.language().code().to_owned();
+        let kept = self.stores.known.get_mut(id)?;
+        kept.signing_in = true;
+        Some(Effect::Store(Command::SignIn {
+            store: kept.known.store.clone(),
+            code: Code(code),
+            profile,
+            language,
+        }))
+    }
+
+    /// The store `id` knows the player: the transfers that waited for that go on.
+    fn go_on_signed_in(&mut self, id: &GameId) -> Vec<Effect> {
+        let of_store = self.transfers_of_store(id);
+        self.change_transfers(|transfers| {
+            let mut orders = Vec::new();
+            for id in of_store {
+                let entry = transfers.get(id);
+                if entry.is_some_and(|of| of.transfer.hold == Some(Hold::Needs(Need::SignIn))) {
+                    orders.extend(transfers.resume(id));
+                }
+            }
+            orders
+        })
+    }
+
+    /// Says something of the store `id`, by its name.
+    pub(super) fn tell_of_store(&mut self, id: &GameId, notice: impl Fn(String) -> StoreNotice) {
+        if let Some(store) = self.library.store(id) {
+            self.tell_store(notice(store.title.clone()));
+        }
+    }
+
     fn tell_store(&mut self, notice: StoreNotice) {
         self.notify(NoticeKind::Store(notice), Subject::Store);
     }
@@ -778,7 +854,7 @@ impl Shell {
 
 impl NotListed {
     /// Whether the player can ask again. The console does it by itself once it is connected,
-    /// and nothing but a new session changes the third.
+    /// and nothing but signing in changes the third.
     pub fn is_tried_again(self) -> bool {
         matches!(self, Self::Unanswered | Self::Failed)
     }

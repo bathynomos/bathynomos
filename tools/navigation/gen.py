@@ -340,6 +340,7 @@ GAME_ENDS = [
 SAVES_DIFFER = event("saves-differ", "Choose a save",
                      effect="the screen that launched the game shows again, its tile focused, and asks")
 INSTALLER_HIDDEN = event("installer-hidden", ROOT, clears_stack=True, effect="the installer goes on without a window")
+PAGE_ENDED = "page-ended"
 LAUNCH_SLEEP = event("prepare-for-sleep", ASLEEP, closes_layers=True,
                      effect="the launch is cancelled and Asleep replaces it: waking shows the screen that launched "
                             "the game, tile focused")
@@ -433,12 +434,15 @@ HOME = [
           actions=[accept("row:save", "Choose", "Launching", closes_layers=True), DRIVE_GONE]),
     screen(PLAYING, "none", "experience.md#states-and-transitions", "none", "fresh", back="none",
            back_reason="The game receives B.",
-           actions=[*GAME_ENDS, INSTALLER_HIDDEN]),
+           actions=[*GAME_ENDS, INSTALLER_HIDDEN,
+                    event(PAGE_ENDED, "pop",
+                          effect="the store then checks what its page gave; notice when it gave nothing")]),
     screen(PROGRAM_KEYBOARD, "none", "keyboard.md#over-a-program", "fixed:key:G", back_hint="Close",
            back_inner="Over the accented forms of a letter, B closes them.",
            actions=[press("A", "Type", effect="press the focused key: the program gets what it types"),
                     event("field-enabled", effect="nothing: the keyboard is open"),
-                    event("field-disabled", "pop"), *GAME_ENDS, INSTALLER_HIDDEN]),
+                    event("field-disabled", "pop"), *GAME_ENDS, INSTALLER_HIDDEN,
+                    event(PAGE_ENDED, "pop-to:Store")]),
     layer(QUICK_ACCESS, "T5", "experience.md#quick-access", "fixed:row:Volume", "opener",
           menu="close", phase=SETUP,
           actions=[*held(
@@ -446,7 +450,8 @@ HOME = [
               accept("entry:Keyboard", "Choose", PROGRAM_KEYBOARD, closes_layers=True,
                      when="game-in-front, takes-keyboard, not program-keyboard-open"),
               accept("entry:Change disc", "Choose", "Change disc", when="game-in-front, several-discs"),
-              accept("entry:Close game", "Choose", "Confirm (close)", when="game-open"),
+              accept("entry:Close game", "Choose", "Confirm (close)", when="game-open, not page-in-front"),
+              accept("entry:Cancel sign-in", "Choose", "pop-to:Store", when="page-in-front", effect="close the page"),
               accept("entry:Power", "Choose", "Power menu", when="not write-in-progress"),
               *toggle("Turn on", "Turn off", when="airplane-mode-offered", effect="switch airplane mode"),
               press("left-right", "Adjust", on="row:Screen", when="screen-choice",
@@ -778,6 +783,7 @@ CATALOGUES_SPEC = "content.md#catalogues"
 ADDING_SPEC = "content.md#adding-a-catalogue"
 CATALOGUE_SPEC = "content.md#the-page-of-a-catalogue"
 STORE_SPEC = "content.md#the-page-of-a-store"
+SIGN_IN_SPEC = "content.md#signing-in-to-a-store"
 
 
 def import_state(name, *actions, step=None, fresh="primary-action", **kw):
@@ -828,15 +834,24 @@ IMPORT = [
     screen("Store", "T2", STORE_SPEC,
            actions=[*OFFER_ACTIONS,
                     accept("button:Try again", "Try again", when="store-silent", effect="ask the store again"),
+                    accept("button:Sign in", "Sign in", "Sign in", when="store-signed-out"),
                     press("L1", "", effect="previous tab; focus on its first game", hint_in="header"),
                     press("R1", "", effect="next tab; focus on its first game", hint_in="header"),
                     *letter_jump(),
-                    press("option", "Options", "Store options", when="not offers-listed")]),
+                    press("option", "Options", "Store options", when="not offers-listed, not store-checking")]),
     layer("Store options", "T5", STORE_SPEC,
           actions=[accept("entry:Sign out", "Choose", "pop", when="store-signed-in",
                           effect="forget the account; its games on the console stay"),
                    accept("entry:Remove", "Choose", "Remove store"),
                    press("option", "", "pop")]),
+    dialog("Sign in", SIGN_IN_SPEC,
+           accept("button:Sign in", "Sign in", "Opening the page", closes_layers=True,
+                  effect="close the open game, then open the page of the store")),
+    screen("Opening the page", None, SIGN_IN_SPEC, "none", "fresh", back_hint="Cancel",
+           actions=[event("page-shown", PLAYING),
+                    event(PAGE_ENDED, "pop", effect="it could not open; notice"),
+                    event("prepare-for-sleep", ASLEEP, closes_layers=True,
+                          effect="the page is given up and Asleep replaces it: waking shows the store")]),
     dialog("Remove store", STORE_SPEC,
            accept("button:Remove", "Remove", "pop-to:Add",
                   effect="remove the store, its account and its transfers; its games stay; stable focus")),
@@ -853,10 +868,13 @@ IMPORT = [
           actions=[accept("entry:Pause", "Choose", "pop", when="download-pausable", effect="pause the transfer"),
                    accept("entry:Resume", "Choose", "pop", when="download-paused",
                           effect="the transfer goes on once it has its turn"),
-                   accept("entry:Continue", "Choose", "pop", when="download-needs-player, not recipe-connected",
+                   accept("entry:Continue", "Choose", "pop", when="download-needs-player, not recipe-connected, not download-needs-sign-in",
                           effect="the transfer goes on once it has its turn"),
-                   accept("entry:Continue", "Choose", "Recipe", when="download-needs-player, recipe-connected",
+                   accept("entry:Continue", "Choose", "Recipe", when="download-needs-player, recipe-connected, "
+                          "not download-needs-sign-in",
                           closes_layers=True),
+                   accept("entry:Continue", "Choose", "Store", when="download-needs-sign-in", closes_layers=True,
+                          effect="the page of the store, where the player signs in, takes the place of the list"),
                    accept("entry:Try again", "Choose", "pop", when="download-failed",
                           effect="the transfer goes on once it has its turn"),
                    accept("entry:Answer", "Choose", "Open installer", when="download-asks"),

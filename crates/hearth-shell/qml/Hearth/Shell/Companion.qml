@@ -101,11 +101,14 @@ WindowContent {
             property string title
             property bool app: false
             property bool installs: false
+            property bool signsIn: false
             readonly property string installing: root.shell.sessionInstaller.title ?? ""
+            readonly property string signingInTo: root.shell.signingInTo
+            readonly property bool known: root.shell.sessionGame >= 0 || installing !== "" || signingInTo !== ""
 
             Binding on title {
-                when: root.playing && (root.shell.sessionGame >= 0 || played.installing !== "")
-                value: played.installing || root.shell.titleName(root.shell.sessionGame)
+                when: root.playing && played.known
+                value: played.installing || played.signingInTo || root.shell.titleName(root.shell.sessionGame)
                 restoreMode: Binding.RestoreNone
             }
 
@@ -116,8 +119,14 @@ WindowContent {
             }
 
             Binding on installs {
-                when: root.playing && (root.shell.sessionGame >= 0 || played.installing !== "")
+                when: root.playing && played.known
                 value: played.installing !== ""
+                restoreMode: Binding.RestoreNone
+            }
+
+            Binding on signsIn {
+                when: root.playing && played.known
+                value: played.signingInTo !== ""
                 restoreMode: Binding.RestoreNone
             }
 
@@ -130,6 +139,8 @@ WindowContent {
                 if (installs)
                     //: %1 is the title of a game.
                     return qsTr("Installing: %1").arg(title);
+                if (signsIn)
+                    return Strings.signingIn(title);
                 //: %1 is the title of a game.
                 return app ? title : qsTr("Now playing: %1").arg(title);
             }

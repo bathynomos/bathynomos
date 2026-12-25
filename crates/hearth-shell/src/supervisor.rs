@@ -25,7 +25,8 @@
 //! An installer that the player answers takes the place of a game: `GameStarted`
 //! and what follows a pause, a resume or a stop answer for it too, but for its
 //! end, `InstallerEnded`. The library then finishes the installation, and tells
-//! what comes of its transfer.
+//! what comes of its transfer. The page that signs in to a store does too, and its end,
+//! `PageEnded`, has what the page gave.
 //!
 //! A change of the profiles is answered by its
 //! [`profiles::Report`](crate::profiles::Report). It keeps its turn among the
@@ -42,21 +43,23 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use futures_util::future::{self, Either};
+use futures_util::future::{self, BoxFuture, Either, Shared};
 use futures_util::stream::{self, BoxStream, Fuse};
 use futures_util::{FutureExt, StreamExt};
 use hearth_games::{
     App, ControllerHints, DiscDrive, Engines, Exit, Game, GameId, GameSettings, Games, Launch,
-    OpenInstaller, PROOF, Pace, PausedSave, ProfileId, ProgramSettings, Recovered, SaveError,
-    Speed, StoreStart, SystemId,
+    OpenInstaller, OpenPage, PROOF, Pace, PausedSave, ProfileId, ProgramSettings, Recovered,
+    SaveError, Speed, StoreStart, SystemId,
 };
 use hearth_library::{
     Candidate, ChosenSave, DifferentSaves, Interrupt, Place, StoreError, StorePlayer, StoreSaves,
     TransferId,
 };
 use hearth_machine_report::Machine;
-use hearth_recipe::{Kind, Recipe};
+use hearth_recipe::{Kind, Recipe, SignIn};
+use hearth_web::{Answer, Failure, Outcome, Request};
 use tracing::{error, info, warn};
+use url::Url;
 
 use crate::first_boot::{self, Step};
 use crate::importer::{Report, clear_caches};
@@ -86,6 +89,11 @@ pub enum Command {
         run: TransferRun,
         candidate: Candidate,
         place: Place,
+    },
+    /// Opens the page that signs in to the store of this program.
+    OpenPage {
+        store: Box<hearth_library::Game>,
+        language: String,
     },
     Pause,
     Resume,
@@ -214,6 +222,7 @@ enum Event {
     Ended(hearth_games::Result<Exit>),
     /// The installer that the player answers.
     InstallerEnded(hearth_games::Result<()>),
+    PageEnded(PageEnd),
 }
 
 /// The play time of the current game's session, recorded in the library
@@ -309,6 +318,9 @@ impl Owed {
     }
 }
 
+/// How the page of a store ended: with nothing if its window was closed.
+type PageEnd = Result<Option<Outcome>, Arc<hearth_games::Error>>;
+
 /// What has a unit that the shell shows.
 enum Open {
     Game(Game),
@@ -316,6 +328,11 @@ enum Open {
     Installer {
         installer: OpenInstaller,
         interrupt: Arc<Interrupt>,
+    },
+    /// The page that signs in to a store.
+    Page {
+        page: OpenPage,
+        end: Shared<BoxFuture<'static, PageEnd>>,
     },
 }
 
@@ -505,6 +522,14 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                     self.ended(Input::InstallerEnded).await;
                     events = self.watch().await;
                 }
+                Either::Right(Event::PageEnded(end)) => {
+                    let error = end.as_ref().err().map(|error| &**error);
+                    if matches!(error, Some(hearth_games::Error::ManagerGone)) {
+                        self.end_lost().await;
+                    }
+                    self.ended(Input::PageEnded(outcome(end))).await;
+                    events = self.watch().await;
+                }
             }
         }
     }
@@ -516,6 +541,10 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             Some(Open::Installer { installer, .. }) => {
                 let installer = installer.clone();
                 let ended = async move { Event::InstallerEnded(installer.ended().await) };
+                return ended.into_stream().boxed().fuse();
+            }
+            Some(Open::Page { end, .. }) => {
+                let ended = end.clone().map(Event::PageEnded);
                 return ended.into_stream().boxed().fuse();
             }
             None => return stream::pending().boxed().fuse(),
@@ -597,6 +626,16 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 });
                 self.current.is_some()
             }
+            Command::OpenPage { store, language } => {
+                let opened = self.open_page(&store, &language).await;
+                (self.report)(match &opened {
+                    Some(page) => Input::GameStarted {
+                        instance: page.unit().to_string(),
+                    },
+                    None => Input::GameStartFailed(None),
+                });
+                opened.is_some()
+            }
             Command::Shown => {
                 if let Some(session) = &mut self.session {
                     session.shown = true;
@@ -662,6 +701,14 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                         interrupt.stop();
                         close(installer).await.map(|()| Input::InstallerEnded)
                     }
+                    Some(Open::Page { page, end }) => match page.close().await {
+                        Ok(()) => {
+                            // What it gave before it was closed is no longer wanted.
+                            drop(end.clone().await);
+                            Ok(Input::PageEnded(None))
+                        }
+                        Err(error) => Err(error),
+                    },
                     None => return false,
                 };
                 match stopped {
@@ -851,6 +898,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             info!(?exit, "the game ended instead of answering");
             let input = match self.current {
                 Some(Open::Installer { .. }) => Input::InstallerEnded,
+                Some(Open::Page { .. }) => Input::PageEnded(Some(UNEXPECTED)),
                 _ => Input::GameExited(exit),
             };
             self.ended(input).await;
@@ -867,6 +915,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let killed = match &self.current {
             Some(Open::Game(game)) => game.kill().await,
             Some(Open::Installer { installer, .. }) => installer.close().await,
+            Some(Open::Page { page, .. }) => page.close().await,
             None => return,
         };
         if let Err(error) = killed {
@@ -882,6 +931,12 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             Some(Open::Installer { installer, .. }) => {
                 if let Err(error) = installer.close().await {
                     error!(%error, "cannot tell whether the installer lost track of has ended");
+                }
+                return;
+            }
+            Some(Open::Page { page, .. }) => {
+                if let Err(error) = page.close().await {
+                    error!(%error, "cannot close the page lost track of");
                 }
                 return;
             }
@@ -980,6 +1035,12 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 Err(error) => self.out_of_control(error).await,
             };
         }
+        if let Some(Open::Page { page, .. }) = &self.current {
+            return match page.pause().await {
+                Ok(()) => false,
+                Err(error) => self.out_of_control(error).await,
+            };
+        }
         let Some(game) = self.game() else {
             return false;
         };
@@ -1004,6 +1065,12 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 Err(error) => self.out_of_control(error).await,
             };
         }
+        if let Some(Open::Page { page, .. }) = &self.current {
+            return match page.resume().await {
+                Ok(()) => false,
+                Err(error) => self.out_of_control(error).await,
+            };
+        }
         let Some(game) = self.game() else {
             return false;
         };
@@ -1023,7 +1090,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     fn game(&self) -> Option<&Game> {
         match &self.current {
             Some(Open::Game(game)) => Some(game),
-            Some(Open::Installer { .. }) | None => None,
+            Some(Open::Installer { .. } | Open::Page { .. }) | None => None,
         }
     }
 
@@ -1093,6 +1160,40 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             installer,
             interrupt,
         })
+    }
+
+    /// Shows the page of a store, unless something is open.
+    async fn open_page(
+        &mut self,
+        store: &hearth_library::Game,
+        language: &str,
+    ) -> Option<OpenPage> {
+        if self.current.is_some() {
+            return None;
+        }
+        let (library, program) = (Arc::clone(&self.library), store.clone());
+        let recipe = blocking::unblock(move || library.recipe(&program)).await;
+        let sign_in = recipe.and_then(|recipe| recipe.sign_in);
+        let Some(request) = sign_in.and_then(|page| sign_in_request(page, language)) else {
+            error!(store = %store.id, "the store has no page to sign in");
+            return None;
+        };
+        // WebKit tells the compositor of its fields.
+        (self.report)(Input::AsksForKeyboard(true));
+        match self.games.open_page(&request).await {
+            Ok((page, end)) => {
+                let end = end.wait().map(|end| end.map_err(Arc::new));
+                self.current = Some(Open::Page {
+                    page: page.clone(),
+                    end: end.boxed().shared(),
+                });
+                Some(page)
+            }
+            Err(error) => {
+                error!(store = %store.id, %error, "cannot open the page to sign in");
+                None
+            }
+        }
     }
 
     async fn start(
@@ -1191,6 +1292,30 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         ));
         (self.report)(Input::UsesNetwork(uses_network(title, recipe)));
     }
+}
+
+/// What to show for a page of a store; none for an address that is not one.
+fn sign_in_request(page: SignIn, language: &str) -> Option<Request> {
+    Some(Request {
+        page: Url::parse(&page.page).ok()?,
+        hosts: page.hosts,
+        answer_page: Url::parse(&page.answer_page).ok()?,
+        answer: match page.answer {
+            hearth_recipe::Answer::Parameter(name) => Answer::Parameter(name),
+            hearth_recipe::Answer::Member(name) => Answer::Member(name),
+        },
+        language: language.to_owned(),
+    })
+}
+
+const UNEXPECTED: Outcome = Outcome::Failed(Failure::Unexpected);
+
+/// What a page that ended by itself gave.
+fn outcome(end: PageEnd) -> Option<Outcome> {
+    end.unwrap_or_else(|error| {
+        error!(%error, "the page to sign in failed");
+        Some(UNEXPECTED)
+    })
 }
 
 /// Ends an installer, whatever it installed.

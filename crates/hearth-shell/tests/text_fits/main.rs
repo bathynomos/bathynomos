@@ -2099,11 +2099,49 @@ fn stores(check: &mut Check, scale: UiScale) -> Result<()> {
         check.home(&mut console, "StageTemplate", &scene);
     }
 
+    let instance = "page".to_owned();
+    let mut console = open(known(None), true)?;
+    console.presses(&[Action::Accept, Action::Accept]);
+    check.home(&mut console, "SignInDialog", "signing in to a store");
+    console.presses(&[Action::Right, Action::Accept]);
+    let scene = "the page of a store, opening";
+    check.home(&mut console, "StageTemplate", scene);
+    console.input(Input::GameStarted {
+        instance: instance.clone(),
+    });
+    console.input(Input::GameMapped(instance.clone()));
+    console.input(Input::Foreground(Some(instance.clone())));
+    check.companion(&mut console, "companion over the page of a store");
+    console.press(Action::Quick);
+    check.menu(
+        &mut console,
+        "RowList",
+        "Quick access over the page of a store",
+    );
+    console.press(Action::Quick);
+    console.input(Input::GameGone(instance));
+    console.input(Input::Foreground(None));
+    check.home(&mut console, "StageTemplate", "a sign-in being checked");
+
+    let mut console = Console::with_store(scale)?;
+    console.networks(wifi(Vec::new()));
+    console.input(Input::Store(known(None)));
+    console.suspend();
+    console.presses(&[Action::Down, Action::Accept, Action::Down]);
+    console.presses(&[Action::Accept, Action::Accept]);
+    check.home(
+        &mut console,
+        "SignInDialog",
+        "signing in to a store, over a game",
+    );
+
     let game = offers[0].id;
     for report in [
         stores::Report::NotBrought(game, GAME.to_owned(), NotBrought::NoRoom),
         stores::Report::NotBrought(game, GAME.to_owned(), NotBrought::Failed),
         stores::Report::NotSignedOut(store),
+        stores::Report::NotSignedIn(store, StoreError::Network),
+        stores::Report::NotSignedIn(store, StoreError::Failed),
     ] {
         let scene = format!("notice of a store, {report:?}");
         let mut console = Console::with_store(scale)?;

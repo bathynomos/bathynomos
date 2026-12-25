@@ -48,6 +48,7 @@ mod profiles;
 mod program_keyboard;
 mod recipe;
 mod settings;
+mod sign_in;
 mod sorting;
 mod sound;
 mod sound_output;
@@ -76,6 +77,7 @@ use hearth_games::{
 use hearth_library::{
     ChosenSave, DifferentSaves, Game, GamesDriveId, Play, Profile, Transfer, TransferId,
 };
+use hearth_web::Outcome as PageOutcome;
 use hearth_wireless::{bluetooth, network as wireless};
 
 use crate::clock::{ClockCommand, Date, Time, TimeZones};
@@ -145,6 +147,7 @@ pub use recipe::{RecipePage, RecipeRefusal, RecipeRow, Supply, SupplyFrom};
 pub use settings::{
     ControllerRow, NetworkRow, Place, ResetButton, RowKind, Section, SettingsRow, SettingsScreen,
 };
+pub use sign_in::SignInStep;
 pub use sorting::{Filter, SortingRow};
 pub use sound_output::{SETTLE_MS, SoundOutput};
 pub use storage::Room;
@@ -410,6 +413,9 @@ pub enum Input {
     GameExited(Exit),
     /// The installer that the player answers ended, by itself or after `StopGame`.
     InstallerEnded,
+    /// The page that signs in to a store ended: with nothing if its window was closed, or after
+    /// `StopGame`.
+    PageEnded(Option<PageOutcome>),
     /// The supervisor can no longer watch the game unit, which it stopped
     /// or killed.
     GameLost,
@@ -552,6 +558,7 @@ impl Input {
                 | Self::GameExited(_)
                 | Self::GameLost
                 | Self::InstallerEnded
+                | Self::PageEnded(_)
                 | Self::Profile(_)
         )
     }
@@ -563,6 +570,8 @@ pub enum Effect {
     StartGame {
         game: usize,
     },
+    /// Opens the page that signs in to the store of this program.
+    OpenPage(GameId),
     /// `Pause()`, then `FreezeUnit`.
     PauseGame,
     /// Turns off the motors of every controller, which a frozen game may have
@@ -756,6 +765,8 @@ pub enum Milestone {
     GameResumed { game: usize },
     /// An installer that the player answers comes to the front.
     InstallerShown,
+    /// The page that signs in to a store does.
+    SignInShown,
 }
 
 /// An entry of quick access. Each one shows only where it applies
@@ -828,6 +839,8 @@ pub enum Confirm {
     RemoveCatalogue,
     /// Remove the store whose page is open; over it.
     RemoveStore,
+    /// Sign in to the store whose page is open, in place of the open game; over it.
+    SignIn,
     /// Open the installer of the focused transfer, in place of the open game; over the
     /// list.
     OpenInstaller,
@@ -880,6 +893,7 @@ impl Confirm {
             | Self::AddCatalogue
             | Self::RemoveCatalogue
             | Self::RemoveStore
+            | Self::SignIn
             | Self::OpenInstaller
             | Self::Erase
             | Self::Install
@@ -1194,13 +1208,15 @@ pub enum Program {
     Game(usize),
     /// An installer that the player answers, by its transfer.
     Installer(TransferId),
+    /// The page that signs in to a store, by the id of its program.
+    Page(GameId),
 }
 
 impl Program {
     fn game(self) -> Option<usize> {
         match self {
             Self::Game(game) => Some(game),
-            Self::Installer(_) => None,
+            Self::Installer(_) | Self::Page(_) => None,
         }
     }
 }
@@ -2148,7 +2164,8 @@ impl Shell {
             return Vec::new();
         }
         let installs = matches!(self.open_program(), Some(Program::Installer(_)));
-        let program_open = installs || self.suspended_program().is_some();
+        let program_open =
+            installs || self.sign_in_is_shown() || self.suspended_program().is_some();
         [
             (MenuEntry::Volume, true),
             (MenuEntry::Screen, self.displays.mode().is_some()),
@@ -2527,7 +2544,7 @@ impl Shell {
     pub fn session_installer(&self) -> Option<TransferId> {
         match self.session.as_ref()?.program {
             Program::Installer(id) => Some(id),
-            Program::Game(_) => None,
+            Program::Game(_) | Program::Page(_) => None,
         }
     }
 
@@ -2743,6 +2760,7 @@ impl Shell {
         self.settle_lost_dialog();
         effects.extend(self.pause_under_layers());
         effects.extend(self.resume_if_due());
+        effects.extend(self.follow_page());
         if (self.sleep_offered() && !sleep_offered) || self.displays.picture_on_panel() != on_panel
         {
             self.idle.restart_sleep(now_ms);
@@ -2841,7 +2859,7 @@ impl Shell {
             if !self.catalogues_open() {
                 self.import.close();
             }
-            if !self.add_open() {
+            if !self.add_open() && !self.sign_in_is_shown() {
                 self.add = None;
                 self.import.close();
                 self.close_catalogues();
@@ -3321,6 +3339,7 @@ impl Shell {
                 self.ended(Some(exit))
             }
             Input::InstallerEnded => self.installer_ended(),
+            Input::PageEnded(outcome) => self.page_ended(outcome),
             Input::GoingToSleep => self.going_to_sleep(),
             Input::Woke => self.woke(),
             Input::SleepAvailable(available) => {
@@ -4775,6 +4794,7 @@ impl Shell {
                     self.leave_launch();
                 }
                 Program::Installer(id) => self.tell_installer_waits(id),
+                Program::Page(store) => self.tell_not_signed_in(&store),
             }
             self.swallow_accept();
         }
@@ -4921,8 +4941,13 @@ impl Shell {
     /// suspended first in it. Over the game, quick access leaves once home
     /// is in front.
     fn go_home(&mut self) -> Vec<Effect> {
-        let in_front = self.screen.shows_the_game();
         let mut effects = self.answer_text(None);
+        if self.sign_in_is_shown() {
+            self.enter_home();
+            effects.extend(self.leave_page(Screen::HOME));
+            return effects;
+        }
+        let in_front = self.screen.shows_the_game();
         if in_front {
             effects.extend(self.pause());
         }
@@ -6295,6 +6320,7 @@ impl Shell {
             (Confirm::NoCatalogue, _) => self.retry_catalogue(),
             (Confirm::RemoveCatalogue, _) => self.remove_catalogue(),
             (Confirm::RemoveStore, _) => self.remove_store(),
+            (Confirm::SignIn, _) => self.sign_in(),
             (Confirm::OpenInstaller, _) => self.open_installer(),
             (Confirm::Install, _) => self.install(),
             (Confirm::SwitchProfile { to }, _) => self.close_and_switch(to),
@@ -6400,6 +6426,9 @@ impl Shell {
                     self.close_menu(over);
                     self.open_program_keyboard();
                     Vec::new()
+                }
+                Some(MenuEntry::CloseGame) if self.sign_in_is_shown() => {
+                    self.leave_page(Screen::Add { dialog: None })
                 }
                 Some(MenuEntry::CloseGame) => {
                     self.screen = Screen::QuickAccess {
@@ -6602,7 +6631,7 @@ impl Shell {
             effects.push(Effect::Milestone(Milestone::HomeShown));
         }
         effects.extend(self.adopt());
-        if foreground.is_some() && self.screen.shows_the_game() {
+        if foreground.is_some() && self.screen.shows_the_game() && !self.sign_in_is_shown() {
             self.arrange_home();
         }
         match self
@@ -6635,6 +6664,12 @@ impl Shell {
         if self.session_installer().is_some() {
             if had_window {
                 self.installer_hidden();
+            }
+            return Vec::new();
+        }
+        if self.session_page().is_some() {
+            if had_window {
+                self.page_gone();
             }
             return Vec::new();
         }
@@ -6671,8 +6706,8 @@ impl Shell {
 
     /// Leaves a game that ended, or that the shell stops because it failed.
     /// From a launch (`launching`), the screen that launched it shows again;
-    /// from the game, home, its row first focused, and quick access over
-    /// the game stays over home, without the game's entries. Elsewhere the
+    /// from the game, home, its row first focused, or the page of the store that the
+    /// player signs in to, and quick access stays over it, without the game's entries. Elsewhere the
     /// screen stays, and a dialog about the game closes.
     fn leave_game(&mut self, launching: bool) {
         // Nothing waits for a game that is left.
@@ -6683,12 +6718,21 @@ impl Shell {
         if launching {
             self.leave_launch();
         } else if self.screen.shows_the_game() {
-            self.arrange_home();
+            // Only the page that signs in to a store keeps it open.
+            let over_add = self.add.is_some();
+            if !over_add {
+                self.arrange_home();
+            }
             self.screen = match self.screen {
                 Screen::QuickAccess { .. } => Screen::QuickAccess {
-                    over: MenuOver::HOME,
+                    over: if over_add {
+                        MenuOver::Add { dialog: None }
+                    } else {
+                        MenuOver::HOME
+                    },
                     dialog: None,
                 },
+                _ if over_add => Screen::Add { dialog: None },
                 _ => Screen::HOME,
             };
         }
@@ -6790,6 +6834,9 @@ impl Shell {
         if self.session_installer().is_some() {
             return self.installer_opened();
         }
+        if self.session_page().is_some() {
+            return self.page_opened();
+        }
         let Some(launch) = self.current_launch() else {
             return Vec::new();
         };
@@ -6842,6 +6889,7 @@ impl Shell {
                         Effect::Milestone(Milestone::GameLaunched { game }),
                     ],
                     Program::Installer(_) => vec![Effect::Milestone(Milestone::InstallerShown)],
+                    Program::Page(_) => vec![Effect::Milestone(Milestone::SignInShown)],
                 }
             }
             _ => Vec::new(),
@@ -6951,12 +6999,17 @@ impl Shell {
         let Some(session) = self.session.take() else {
             return Vec::new();
         };
-        if session.stopping.is_none()
-            && let Program::Game(game) = session.program
-        {
-            self.notify(NoticeKind::of_start(exit), Subject::Game(game));
-            if self.is_launching(session.program) {
-                self.leave_launch();
+        if session.stopping.is_none() {
+            match session.program {
+                Program::Game(game) => {
+                    self.notify(NoticeKind::of_start(exit), Subject::Game(game));
+                    if self.is_launching(session.program) {
+                        self.leave_launch();
+                    }
+                }
+                Program::Page(store) => self.tell_not_signed_in(&store),
+                // Its transfer tells it.
+                Program::Installer(_) => {}
             }
         }
         self.follow_stop(session.stopping)
@@ -6973,6 +7026,10 @@ impl Shell {
                 program: Program::Installer(id),
                 ..
             }) => self.begin_installer(id),
+            Some(AfterStop::Start {
+                program: Program::Page(store),
+                ..
+            }) => self.begin_page(store),
             Some(AfterStop::Home) | None => self.change_profile(),
         }
     }

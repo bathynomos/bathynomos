@@ -24,7 +24,20 @@ Item {
     readonly property var marks: shell.storeMarks
     readonly property bool listed: store.content === Shell.StoreGames
     readonly property bool showsGames: listed && games.length > 0
-    readonly property bool triesAgain: store.content === Shell.StoreSilent || store.content === Shell.StoreFailed
+    // What the button of the page does, when it has no games to show.
+    readonly property string choice: {
+        switch (store.content) {
+        case Shell.StoreSignedOut:
+        case Shell.StoreSessionEnded:
+            return Strings.signIn;
+        case Shell.StoreSilent:
+        case Shell.StoreFailed:
+            return qsTr("Try again");
+        default:
+            return "";
+        }
+    }
+    readonly property bool waits: store.content === Shell.StoreWaiting || store.content === Shell.StoreSigningIn || store.content === Shell.StorePageOpening
     readonly property var hints: {
         const back = {
             button: HintBar.Back,
@@ -41,7 +54,16 @@ Item {
                     label: action(marks[shell.storeFocus])
                 }
             ];
-        if (triesAgain)
+        if (store.content === Shell.StorePageOpening)
+            return [
+                {
+                    button: HintBar.Back,
+                    label: Strings.cancel
+                }
+            ];
+        if (store.content === Shell.StoreSigningIn)
+            return [back];
+        if (choice !== "")
             return [options, back,
                 {
                     button: HintBar.Accept,
@@ -95,8 +117,7 @@ Item {
         case Shell.StoreFailed:
             return qsTr("Your games couldn't be listed");
         default:
-            //: %1 is the name of a store, such as "GOG".
-            return qsTr("%1 doesn't answer").arg(store.name);
+            return Strings.noAnswer(store.name);
         }
     }
 
@@ -200,7 +221,7 @@ Item {
 
     StageTemplate {
         anchors.fill: parent
-        visible: !root.showsGames && root.store.content !== Shell.StoreWaiting
+        visible: !root.showsGames && !root.waits
         shell: root.shell
         metrics: root.metrics
         active: root.active && visible
@@ -219,7 +240,7 @@ Item {
         }
         title: root.title()
         body: root.body()
-        action: root.triesAgain ? qsTr("Try again") : ""
+        action: root.choice
         actionFocused: root.showsFocus
     }
 
@@ -227,7 +248,7 @@ Item {
         id: spinner
 
         anchors.centerIn: parent
-        visible: root.store.content === Shell.StoreWaiting && root.visible && late.finished
+        visible: root.waits && root.visible && late.finished
         metrics: root.metrics
         color: Tokens.textPrimary
     }
@@ -239,7 +260,7 @@ Item {
         property bool finished: false
 
         interval: 500
-        running: root.visible && root.store.content === Shell.StoreWaiting
+        running: root.visible && root.waits
         onRunningChanged: if (running)
             finished = false
         onTriggered: finished = true

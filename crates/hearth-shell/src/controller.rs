@@ -343,6 +343,10 @@ impl ShellController {
                 Self::session_installer_changed,
             ),
             (
+                before.signing_in_to != after.signing_in_to,
+                Self::signing_in_to_changed,
+            ),
+            (
                 before.save_error != after.save_error,
                 Self::save_error_changed,
             ),
@@ -775,6 +779,16 @@ impl ShellController {
                 return self.player_order_requested(&controllers.into());
             }
             Effect::ResumeGame => Command::Resume,
+            Effect::OpenPage(store) => {
+                let Some(store) = self.shell.library().store(&store) else {
+                    error!(%store, "no such store to sign in to");
+                    return;
+                };
+                Command::OpenPage {
+                    store: Box::new(store.clone()),
+                    language: self.shell.language().code().to_owned(),
+                }
+            }
             Effect::StopGame => Command::Stop,
             Effect::KillGame => Command::Kill,
             Effect::GameShown => Command::Shown,
@@ -1063,6 +1077,10 @@ impl ShellController {
             }
             Milestone::InstallerShown => {
                 info!("installer shown");
+                return;
+            }
+            Milestone::SignInShown => {
+                info!("sign-in page shown");
                 return;
             }
             Milestone::GameLaunched { game } => ("game launched", game),
@@ -1641,6 +1659,10 @@ impl ShellController {
             .session_installer
             .as_ref()
             .map_or_else(QMap::default, TransferView::to_qt)
+    }
+
+    pub(crate) fn signing_in_to(&self) -> QString {
+        QString::from(&self.view.signing_in_to)
     }
 
     pub(crate) fn save_error(&self) -> ffi::SaveError {
@@ -2731,6 +2753,7 @@ struct View {
     suspended_game: i32,
     session_game: i32,
     session_installer: Option<TransferView>,
+    signing_in_to: String,
     save_error: ffi::SaveError,
     launched_game: i32,
     spinner_game: i32,
@@ -3894,6 +3917,8 @@ impl NoticeView {
                 NoticeKind::Store(
                     StoreNotice::NotBrought(name)
                     | StoreNotice::NeedsOtherStore(name)
+                    | StoreNotice::NoAnswer(name)
+                    | StoreNotice::NotSignedIn(name)
                     | StoreNotice::NotSignedOut(name)
                     | StoreNotice::NotRemoved(name),
                 ),
@@ -4054,6 +4079,8 @@ impl View {
             session_installer: shell
                 .session_installer()
                 .and_then(|id| TransferView::of(shell, Listed::Transfer(id))),
+            signing_in_to: (shell.signing_in_to())
+                .map_or_else(String::new, |store| store.title.clone()),
             save_error: save_error(shell.save_error()),
             launched_game: optional_index(shell.launched_game()),
             spinner_game: optional_index(shell.spinner_game()),
@@ -4375,6 +4402,7 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::CatalogueRefused) => ffi::Dialog::CatalogueRefusedDialog,
         Some(Confirm::RemoveCatalogue) => ffi::Dialog::RemoveCatalogueDialog,
         Some(Confirm::RemoveStore) => ffi::Dialog::RemoveStoreDialog,
+        Some(Confirm::SignIn) => ffi::Dialog::SignInDialog,
         Some(Confirm::OpenInstaller) => ffi::Dialog::OpenInstallerDialog,
         Some(Confirm::SwitchProfile { .. }) => ffi::Dialog::SwitchProfileDialog,
         Some(Confirm::RemoveProfile) => ffi::Dialog::RemoveProfileDialog,
@@ -4835,6 +4863,8 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
             StoreNotice::NoRoom => ffi::NoticeKind::StoreGameNoRoom,
             StoreNotice::NotBrought(_) => ffi::NoticeKind::StoreGameNotBrought,
             StoreNotice::NeedsOtherStore(_) => ffi::NoticeKind::StoreGameNeedsOther,
+            StoreNotice::NoAnswer(_) => ffi::NoticeKind::StoreNoAnswer,
+            StoreNotice::NotSignedIn(_) => ffi::NoticeKind::StoreNotSignedIn,
             StoreNotice::NotSignedOut(_) => ffi::NoticeKind::StoreNotSignedOut,
             StoreNotice::NotRemoved(_) => ffi::NoticeKind::StoreNotRemoved,
         },
