@@ -10,8 +10,9 @@ use hearth_test_unit::Unit;
 use tempfile::TempDir;
 
 /// Gives the engine what systemd does and it cannot do without: a `/run` of
-/// its own, with the games in `$LENT`, and to be the first process of its unit. `mount` needs the
-/// privileges of the namespace, which the engine then gives up with its own.
+/// its own, with the games in `$LENT`, and to be the first process of its unit.
+/// `mount` needs the privileges of the namespace, which the engine then gives up
+/// with its own.
 const SANDBOX: [&str; 10] = [
     "--user",
     "--map-current-user",

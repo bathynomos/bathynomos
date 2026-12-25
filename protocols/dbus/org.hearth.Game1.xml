@@ -35,8 +35,9 @@
             durable before power can be lost; resume on waking.
 
   The interface raises one D-Bus error: org.freedesktop.DBus.Error.InvalidArgs,
-  for a value that a writable property or AnswerProposal() does not take. An engine that cannot
-  obey a call exits with one of the statuses in protocols/engine-manifest.md.
+  for a value that a writable property or AnswerProposal() does not take. An
+  engine that cannot obey a call exits with one of the statuses in
+  protocols/engine-manifest.md.
 
   Rendering: the engine never blocks on frame callbacks (swap interval 0,
   loop driven by wl_surface.frame).

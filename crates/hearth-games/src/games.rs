@@ -990,8 +990,8 @@ struct GameInner {
     /// Uncached: `SaveError` is read as the engine holds it when `Pause` returns, which a
     /// cache, updated from signals on another task, does not guarantee.
     control: Game1Proxy<'static>,
-    /// Pause, resume, configure, change of disc, proposals and stop each read the freezer state, then act
-    /// on it.
+    /// Pause, resume, configure, change of disc, proposals and stop each read the freezer
+    /// state, then act on it.
     operation: async_lock::Mutex<()>,
 }
 
@@ -1259,8 +1259,8 @@ impl Game {
     }
 
     /// The current state first, then changes of state, play time, save errors and proposals,
-    /// then the exit. Play time, the save error and the proposal are each reported once as they stand when the
-    /// stream starts.
+    /// then the exit. Play time, the save error and the proposal are each reported once as
+    /// they stand when the stream starts.
     pub async fn events(&self) -> Result<impl Stream<Item = Result<GameEvent>> + Send + use<>> {
         enum Change {
             Freezer,

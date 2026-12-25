@@ -8,11 +8,11 @@
 //! A write of the current value travels too: a write before it may still be
 //! on its way, and the last one must win.
 //! Properties, and the saves of a [`Proposal`], are read from a shared copy of
-//! the last [`Status`] and proposal the main thread reported. The main thread stores every status itself, in order,
-//! and queues what changed for every live connection; each connection has a
-//! thread of its own that announces the queued changes, so the main thread
-//! never waits for a D-Bus write and a client that stops reading stalls only
-//! its own connection. Every property change is announced that way and only
+//! the last [`Status`] and proposal the main thread reported. The main thread
+//! stores every one itself, in order, and queues what changed for every live
+//! connection; each connection has a thread of its own that announces the
+//! queued changes, so the main thread never waits for a D-Bus write and a
+//! client that stops reading stalls only its own connection. Every property change is announced that way and only
 //! that way: the picture setters leave the announcement to the queue.
 
 use std::borrow::Cow;
@@ -143,9 +143,9 @@ pub enum Command {
 /// A method call or property write waiting for the main thread.
 ///
 /// The one error the interface raises is `InvalidArgs` for a value no
-/// property or answer takes, which never reaches the main thread. A request the main
-/// thread drops without replying, because the engine is exiting, is never
-/// answered, and the call fails when the process exit closes the
+/// property or answer takes, which never reaches the main thread. A request
+/// the main thread drops without replying, because the engine is exiting, is
+/// never answered, and the call fails when the process exit closes the
 /// connection. A caller is never told that a pause succeeded unless it did.
 #[derive(Debug)]
 pub struct Request {
