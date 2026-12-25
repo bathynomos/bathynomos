@@ -3728,7 +3728,7 @@ impl NoticeView {
                 | NoticeKind::TransferFailed(title),
                 _,
             ) => title.clone(),
-            (NoticeKind::ProgramFound(title), _) => title.clone(),
+            (NoticeKind::ProgramFound(title) | NoticeKind::AppUpdate(title), _) => title.clone(),
             (NoticeKind::CannotInstall(refusal), _) => refused_name(refusal).to_owned(),
             (_, Subject::Game(game)) => library
                 .get(game)
@@ -3743,7 +3743,8 @@ impl NoticeView {
         let (count, others) = match notice.kind {
             NoticeKind::GamesToImport(count)
             | NoticeKind::ProgramsToInstall(count)
-            | NoticeKind::CataloguesToAdd(count) => (count, 0),
+            | NoticeKind::CataloguesToAdd(count)
+            | NoticeKind::AppUpdates(count) => (count, 0),
             NoticeKind::RemovedDuringImport { imported, games } => (imported, games),
             NoticeKind::ImportFinished {
                 imported,
@@ -3767,9 +3768,10 @@ impl NoticeView {
                 Subject::Sound => -9,
                 Subject::GamesDrives => -10,
                 Subject::Catalogue => -11,
-                Subject::Drive(DriveId(drive)) => numbered_subject(drive, -12),
-                Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -13),
-                Subject::Transfer(id) => numbered_subject(id.number(), -14),
+                Subject::AppUpdates => -12,
+                Subject::Drive(DriveId(drive)) => numbered_subject(drive, -13),
+                Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -14),
+                Subject::Transfer(id) => numbered_subject(id.number(), -15),
                 // From the other end of the range than the drives and the transfers.
                 Subject::Controller(number) => i32::MIN.saturating_add_unsigned(number),
             },
@@ -4647,6 +4649,8 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::ConnectToInstall => ffi::NoticeKind::ConnectToInstall,
         NoticeKind::UpdateFound(_) => ffi::NoticeKind::UpdateFound,
         NoticeKind::UpdateOnline(_) => ffi::NoticeKind::UpdateOnline,
+        NoticeKind::AppUpdate(_) => ffi::NoticeKind::AppUpdate,
+        NoticeKind::AppUpdates(_) => ffi::NoticeKind::AppUpdates,
         NoticeKind::UpdateDamaged => ffi::NoticeKind::UpdateDamaged,
         NoticeKind::UpdateReady => ffi::NoticeKind::UpdateReady,
         NoticeKind::UpdateStopped => ffi::NoticeKind::UpdateStopped,

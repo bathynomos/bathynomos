@@ -6157,6 +6157,8 @@ impl State {
             first_screen: _,
             resume_due,
             now_ms: _,
+            // They lead to requests and a notice alone.
+            app_updates: _,
             // Leads nowhere.
             sound_output: _,
             sound: _,

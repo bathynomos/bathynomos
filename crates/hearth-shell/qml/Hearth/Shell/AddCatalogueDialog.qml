@@ -49,6 +49,9 @@ QuestionDialog {
         metrics: root.metrics
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
-        text: qsTr("Hearth doesn't check what this catalogue offers: whoever publishes it answers for it. What you install from it is kept apart from the rest of the console.")
+        text: {
+            const unchecked = qsTr("Hearth doesn't check what this catalogue offers: whoever publishes it answers for it. What you install from it is kept apart from the rest of the console.");
+            return root.shell.lookForUpdates ? `${unchecked} ${qsTr("The console will look there for updates.")}` : unchecked;
+        }
     }
 }

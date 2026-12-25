@@ -344,6 +344,9 @@ impl Shell {
         let held = hold(self);
         let now_ms = self.now_ms;
         let effects = self.change_transfers(|transfers| transfers.event(id, event, now_ms));
+        if event == Event::Done {
+            self.app_updates.installed();
+        }
         let notice = title.and_then(|title| match hold(self) {
             _ if event == Event::Done => Some(NoticeKind::TransferAdded(title)),
             // It came too late.

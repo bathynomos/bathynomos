@@ -115,6 +115,8 @@ pub enum Report {
     },
     /// Hearth's own apps, those whose recipe the console has; none when their list has none.
     HearthApps(Option<Arc<Found>>),
+    /// The server of that list answered. [`Report::HearthApps`] follows if it is a newer one.
+    HearthAppsAnswered,
     /// What a scan of a drive found, by another list of Hearth's own apps.
     Rechecked(Arc<Found>),
     /// Bytes free in each place for games that is connected.
@@ -295,12 +297,15 @@ where
             Command::LookForHearthApps(scan) => {
                 let library = Arc::clone(&self.library);
                 let read = self.hearth_apps(scan);
+                let report = self.report.clone();
                 blocking::unblock(move || match library.look_for_hearth_apps(&|| false) {
-                    Ok(true) => {
-                        read();
-                        info!("a newer list of Hearth's apps is offered");
+                    Ok(is_newer) => {
+                        report(Input::Import(Report::HearthAppsAnswered));
+                        if is_newer {
+                            read();
+                            info!("a newer list of Hearth's apps is offered");
+                        }
                     }
-                    Ok(false) => {}
                     Err(error) => info!(%error, "no newer list of Hearth's apps was read"),
                 })
                 .detach();

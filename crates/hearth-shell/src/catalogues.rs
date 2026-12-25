@@ -2,7 +2,7 @@
 //! those that the player adds and downloads the recipes chosen
 //! ([ADR 0053](../../../docs/adr/0053-catalogues-for-every-player.md)).
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -42,6 +42,9 @@ pub enum Report {
     /// The catalogues that the console now has.
     All(Vec<Catalogue>),
     Answered(CatalogueAddress, Result<Arc<Answer>, NoCatalogue>),
+    /// The server of a catalogue of the console answered. [`Report::All`] follows if it offers
+    /// something else.
+    Renewed(CatalogueAddress),
     /// What a catalogue of the console offers stays as it was.
     NotRenewed(CatalogueAddress, NoCatalogue),
     /// The console could not keep a catalogue that the player added.
@@ -151,8 +154,9 @@ struct Shelf<F> {
     catalogues: Catalogues,
     fetcher: F,
     finds: Finds,
-    /// The catalogues whose servers are asked, once at a time each.
-    renewing: Mutex<BTreeSet<CatalogueAddress>>,
+    /// The catalogues whose servers are asked, once at a time each, with whether they were to
+    /// be asked again meanwhile.
+    renewing: Mutex<BTreeMap<CatalogueAddress, bool>>,
     /// Held so that the last catalogues reported are the last ones read.
     last: Mutex<()>,
 }
@@ -177,12 +181,14 @@ impl<F: Fetcher> Shelf<F> {
                 added.map(|()| true)
             }
             Command::Renew(address) => {
-                if !self.renewing().insert(address.clone()) {
+                let mut renewing = self.renewing();
+                if let Some(is_asked_again) = renewing.get_mut(&address) {
+                    *is_asked_again = true;
                     return;
                 }
-                let renewed = self.renew(&address, report);
-                self.renewing().remove(&address);
-                renewed
+                renewing.insert(address.clone(), false);
+                drop(renewing);
+                self.renew(&address, report)
             }
             Command::Remove(address) => self.catalogues.remove(&address).map(|()| true),
             Command::Open {
@@ -205,14 +211,27 @@ impl<F: Fetcher> Shelf<F> {
         }
     }
 
-    fn renewing(&self) -> MutexGuard<'_, BTreeSet<CatalogueAddress>> {
+    fn renewing(&self) -> MutexGuard<'_, BTreeMap<CatalogueAddress, bool>> {
         (self.renewing.lock()).unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Whether the catalogue now offers something else.
+    /// Whether the catalogue now offers something else. A server that failed is asked once more
+    /// when the player, or a network that came back, asked for it meanwhile.
     fn renew(&self, address: &CatalogueAddress, report: &dyn Fn(Report)) -> io::Result<bool> {
-        match (self.catalogues).ask(address, &self.fetcher, &|| false) {
-            Ok(answer) => self.catalogues.take(address, &answer),
+        let answer = loop {
+            let answer = (self.catalogues).ask(address, &self.fetcher, &|| false);
+            let mut renewing = self.renewing();
+            if answer.is_ok() || renewing.get(address) != Some(&true) {
+                renewing.remove(address);
+                break answer;
+            }
+            renewing.insert(address.clone(), false);
+        };
+        match answer {
+            Ok(answer) => {
+                report(Report::Renewed(address.clone()));
+                self.catalogues.take(address, &answer)
+            }
             Err(error) => {
                 warn!(%address, %error, "a catalogue stays as it was");
                 let why = NoCatalogue::of(&error);
@@ -267,5 +286,82 @@ impl<F: Fetcher> Shelf<F> {
         self.finds.keep(&found);
         info!(%address, id = listed.id, "a catalogue gave a recipe");
         Ok(found)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::sync::mpsc;
+    use std::thread;
+
+    use super::*;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    /// Stands for a server that cannot be reached, and says so when told to.
+    struct Lost {
+        asked: mpsc::Sender<()>,
+        go_on: Mutex<mpsc::Receiver<()>>,
+    }
+
+    impl Fetcher for Lost {
+        fn fetch(
+            &self,
+            _url: &str,
+            _file: &Path,
+            _limit: u64,
+            _progress: &mut dyn FnMut(u64),
+            _is_stopped: &dyn Fn() -> bool,
+        ) -> Result<(), FetchFailed> {
+            let go_on = self.go_on.lock().map_err(|_| FetchFailed::Failed)?;
+            self.asked.send(()).map_err(|_| FetchFailed::Failed)?;
+            go_on.recv().map_err(|_| FetchFailed::Failed)?;
+            Err(FetchFailed::Unreachable)
+        }
+    }
+
+    #[test]
+    fn a_catalogue_asked_again_while_its_server_fails_is_asked_once_more() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let (asked, asks) = mpsc::channel();
+        let (go_on, goes_on) = mpsc::channel();
+        let shelf = Shelf {
+            catalogues: Catalogues::open(dir.path())?,
+            fetcher: Lost {
+                asked,
+                go_on: Mutex::new(goes_on),
+            },
+            finds: Finds::default(),
+            renewing: Mutex::default(),
+            last: Mutex::new(()),
+        };
+        let address = CatalogueAddress::parse("example.org").ok_or("no address")?;
+        let renew = || {
+            let told = Mutex::new(Vec::new());
+            let report = |report| {
+                let mut told = told.lock().unwrap_or_else(PoisonError::into_inner);
+                told.push(report);
+            };
+            let command = Command::Renew(address.clone());
+            shelf.execute(command, &Interrupt::new(), &report);
+            told.into_inner().unwrap_or_else(PoisonError::into_inner)
+        };
+        let failed = [Report::NotRenewed(address.clone(), NoCatalogue::Unanswered)];
+        thread::scope(|scope| {
+            let first = scope.spawn(renew);
+            asks.recv()?;
+            assert_eq!(renew(), []);
+            go_on.send(())?;
+            asks.recv()?;
+            go_on.send(())?;
+            assert_eq!(first.join().map_err(|_| "panicked")?, failed);
+
+            go_on.send(())?;
+            assert_eq!(renew(), failed);
+            asks.recv()?;
+            assert!(asks.try_recv().is_err(), "once each time");
+            Ok(())
+        })
     }
 }

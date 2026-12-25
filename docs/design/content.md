@@ -194,7 +194,7 @@ T6 Dialogs over Catalogues. `https://` is not needed, and an address with anothe
 | State | Title | Body | Buttons |
 |---|---|---|---|
 | Its server is asked | "Looking for the catalogue" | A [Spinner](design-system.md#components) | Cancel (focused) |
-| It answered | "Add “<name>”?" | "From <address>." or, when that leads to another server, "From <address>, which leads to <server>."; then "Hearth doesn't check what this catalogue offers: whoever publishes it answers for it. What you install from it is kept apart from the rest of the console." | Cancel (focused), Add |
+| It answered | "Add “<name>”?" | "From <address>." or, when that leads to another server, "From <address>, which leads to <server>."; then "Hearth doesn't check what this catalogue offers: whoever publishes it answers for it. What you install from it is kept apart from the rest of the console.", and, while the console [looks for updates](lifecycle.md#update), "The console will look there for updates." | Cancel (focused), Add |
 | It is on a drive, and the console has no network | "Add this catalogue?" | "From <address>. Its name and what it offers show once the console is connected to a network."; then the same warning | Cancel (focused), Add |
 | The console has it already | None: its page opens | | |
 | No catalogue is there, or what is there cannot be read | "No catalogue found" | "Nothing at <address> is a catalogue. Check the address." | Try again (focused), Cancel |

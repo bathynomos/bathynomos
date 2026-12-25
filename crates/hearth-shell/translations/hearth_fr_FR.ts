@@ -56,6 +56,10 @@
         <translation>Hearth ne vérifie pas ce que propose ce catalogue&#xa0;: la responsabilité en revient à la personne qui le publie. Ce que vous en installez reste isolé du reste de la console.</translation>
     </message>
     <message>
+        <source>The console will look there for updates.</source>
+        <translation>La console y cherchera les mises à jour.</translation>
+    </message>
+    <message>
         <source>From %1, which leads to %2.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;, and %2 the name of a server, such as &quot;example.net&quot;.</extracomment>
         <translation>À l’adresse %1, qui mène à %2.</translation>
@@ -3010,6 +3014,19 @@ Leaves out a file that a program can do without.</extracomment>
         <source>%1 is being updated</source>
         <extracomment>%1 is the title of a game or an app.</extracomment>
         <translation>%1 est en cours de mise à jour</translation>
+    </message>
+    <message>
+        <source>Update available for %1 on the page “Add”</source>
+        <extracomment>%1 is the title of a game or an app. “Add” is the title of the page that brings games to the console.</extracomment>
+        <translation>Mise à jour disponible pour %1 sur la page «&#xa0;Ajouter&#xa0;»</translation>
+    </message>
+    <message numerus="yes">
+        <source>Updates available for %Ln games and apps on the page “Add”</source>
+        <extracomment>“Add” is the title of the page that brings games to the console.</extracomment>
+        <translation>
+            <numerusform>Mise à jour disponible pour %Ln&#xa0;jeu ou appli sur la page «&#xa0;Ajouter&#xa0;»</numerusform>
+            <numerusform>Mises à jour disponibles pour %Ln&#xa0;jeux et applis sur la page «&#xa0;Ajouter&#xa0;»</numerusform>
+        </translation>
     </message>
     <message>
         <source>%1 stopped unexpectedly, and your last save is safe</source>

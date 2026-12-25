@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use hearth_games::GameId;
 use hearth_library::{
-    Candidate, CatalogueAddress, ImportEnd, ImportReport, Interruption, NotImported, Offer,
-    Place as GamesPlace, TransferId,
+    Candidate, CatalogueAddress, FoundRecipe, ImportEnd, ImportReport, Interruption, NotImported,
+    Offer, Place as GamesPlace, RecipeOrigin, TransferId,
 };
 use hearth_recipe::Recipe;
 
@@ -703,6 +703,17 @@ impl Import {
         self.hearth_apps.is_some()
     }
 
+    /// Hearth's own apps in the list that the console has.
+    pub(super) fn hearth_apps(&self) -> &[FoundRecipe] {
+        let found = self.hearth_apps.as_ref();
+        found.map_or(&[], |found| &found.contents.recipes)
+    }
+
+    /// Whether the step is their list.
+    pub(super) fn shows_hearth_apps(&self) -> bool {
+        matches!(self.step, Some(Step::HearthApps { .. }))
+    }
+
     pub(super) fn set_visible_lines(&mut self, lines: usize) {
         self.visible_lines = lines;
         if let Some(Step::Ended(outcome)) = &mut self.step {
@@ -769,9 +780,13 @@ impl Shell {
         self.screen = Screen::Import { dialog: None };
         let mut effects = vec![Effect::ReadFreeSpace];
         if self.connected() {
-            effects.push(Effect::LookForHearthApps(self.import.next_scan()));
+            effects.push(self.look_for_hearth_apps());
         }
         effects
+    }
+
+    pub(super) fn look_for_hearth_apps(&mut self) -> Effect {
+        Effect::LookForHearthApps(self.import.next_scan())
     }
 
     /// Reads the list of Hearth's own apps.
@@ -781,6 +796,7 @@ impl Shell {
 
     /// Hearth's own apps are now those of `found`: what shows follows.
     fn hearth_apps_read(&mut self, found: Option<Arc<Found>>) {
+        self.app_updates.list_came();
         let before = std::mem::replace(&mut self.import.hearth_apps, found);
         let now = self.import.hearth_apps.clone();
         self.follow_add_rows();
@@ -1214,6 +1230,7 @@ impl Shell {
             }
             Report::FreeSpace(free) => self.drives.set_free(free),
             Report::HearthApps(found) => self.hearth_apps_read(found),
+            Report::HearthAppsAnswered => self.app_updates.answered(&RecipeOrigin::HearthApps),
             Report::Rechecked(found) => self.rechecked(found),
             Report::Copying { index } => {
                 if let Some(copying) = &mut self.import.copying {

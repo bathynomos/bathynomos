@@ -6,7 +6,8 @@ use std::fs;
 use std::io::{Cursor, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Mutex, mpsc};
+use std::thread;
 
 use hearth_games::SystemId;
 use hearth_library::{
@@ -570,6 +571,59 @@ fn a_drive_has_hearths_apps_only_by_a_list_of_hearths() -> TestResult {
         library.install_program(films, &BTreeMap::new(), Place::Console, &interrupt, |_| {});
     assert!(matches!(installed, Err(NotInstalled::Withdrawn)));
     Ok(())
+}
+
+/// Stands for a server that is lost while it is asked for the first time.
+struct Lost {
+    asked: mpsc::Sender<()>,
+    go_on: Mutex<mpsc::Receiver<()>>,
+}
+
+impl Fetcher for Lost {
+    fn fetch(
+        &self,
+        _url: &str,
+        _file: &Path,
+        _limit: u64,
+        _progress: &mut dyn FnMut(u64),
+        _is_stopped: &dyn Fn() -> bool,
+    ) -> std::result::Result<(), FetchFailed> {
+        let go_on = self.go_on.lock().map_err(|_| FetchFailed::Failed)?;
+        self.asked.send(()).map_err(|_| FetchFailed::Failed)?;
+        go_on.recv().map_err(|_| FetchFailed::Failed)?;
+        Err(FetchFailed::Unreachable)
+    }
+}
+
+#[test]
+fn a_look_asked_for_during_one_that_fails_is_made_after_it() -> TestResult {
+    let bench = Bench::new()?;
+    bench.publish("image", 3, "three", "key")?;
+    fs::write(bench.path("image/address"), format!("{ADDRESS}\n"))?;
+    let (asked, asks) = mpsc::channel();
+    let (go_on, goes_on) = mpsc::channel();
+    let library = Library::open(&bench.path("data"), Path::new("catalog"), Path::new("disc"))?
+        .with_hearth_apps(bench.open()?)
+        .with_fetcher(Lost {
+            asked,
+            go_on: Mutex::new(goes_on),
+        });
+    let look = || library.look_for_hearth_apps(&|| false);
+    thread::scope(|scope| {
+        let first = scope.spawn(look);
+        asks.recv()?;
+        assert!(matches!(look(), Err(LookError::UnderWay)));
+        go_on.send(())?;
+        asks.recv()?;
+        go_on.send(())?;
+        let failed = first.join().map_err(|_| "panicked")?;
+        assert!(matches!(
+            failed,
+            Err(LookError::Fetch(FetchFailed::Unreachable))
+        ));
+        assert!(asks.try_recv().is_err(), "once more only");
+        Ok(())
+    })
 }
 
 #[test]

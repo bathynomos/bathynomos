@@ -744,6 +744,12 @@ QtObject {
         case Shell.UpdateOnline:
             //: %1 is the version of the system that the update brings.
             return qsTr("Version %1 is available, ready to download from Settings\u00a0›\u00a0System").arg(name);
+        case Shell.AppUpdate:
+            //: %1 is the title of a game or an app. “Add” is the title of the page that brings games to the console.
+            return qsTr("Update available for %1 on the page “Add”").arg(name);
+        case Shell.AppUpdates:
+            //: “Add” is the title of the page that brings games to the console.
+            return qsTr("Updates available for %Ln games and apps on the page “Add”", "", count);
         case Shell.UpdateDamaged:
             return qsTr("The update on this USB drive is damaged");
         case Shell.UpdateReady:

@@ -247,7 +247,7 @@ impl Shell {
     }
 
     /// Asks the server at `address`, with a network.
-    fn renew_catalogue(&mut self, address: CatalogueAddress) -> Option<Effect> {
+    pub(super) fn renew_catalogue(&mut self, address: CatalogueAddress) -> Option<Effect> {
         if !self.connected() {
             return None;
         }
@@ -560,7 +560,14 @@ impl Shell {
         match report {
             Report::All(all) => self.catalogues_are(all),
             Report::Answered(address, answer) => self.catalogue_answered(address, answer),
+            Report::Renewed(address) => {
+                (self.app_updates).answered(&RecipeOrigin::Catalogue(address));
+            }
             Report::NotRenewed(address, why) => {
+                if why != NoCatalogue::Unanswered {
+                    let origin = RecipeOrigin::Catalogue(address.clone());
+                    self.app_updates.answered(&origin);
+                }
                 let mut all = self.catalogues.all.iter();
                 // What another answered before stays.
                 if all.any(|one| one.address == address && one.index.is_none()) {
@@ -576,6 +583,7 @@ impl Shell {
     /// The console now has the catalogues `all`: focus stays on the same, or goes to the one
     /// that took its place.
     fn catalogues_are(&mut self, mut all: Vec<Catalogue>) {
+        self.app_updates.list_came();
         all.sort_by_cached_key(|one| (name_of(one).to_lowercase(), one.address.clone()));
         let before = std::mem::replace(&mut self.catalogues.all, all);
         let page_before = self.catalogue_place(&before);
@@ -682,11 +690,7 @@ impl Shell {
         let Some(catalogue) = self.catalogue() else {
             return false;
         };
-        let game = self.library.position(&GameId::of_recipe(&program.id));
-        let installed = game.and_then(|game| self.library.get(game)?.program.as_ref());
-        installed.is_some_and(|installed| {
-            installed.origin == RecipeOrigin::Catalogue(catalogue.address.clone())
-                && installed.revision < program.revision
-        })
+        let origin = RecipeOrigin::Catalogue(catalogue.address.clone());
+        self.has_older(&GameId::of_recipe(&program.id), &origin, program.revision)
     }
 }

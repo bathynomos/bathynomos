@@ -243,21 +243,39 @@ impl Catalogues {
         Ok(())
     }
 
+    /// The address of the catalogue in `place`; none when that is not its place, or when it is
+    /// damaged.
+    fn address_in(&self, place: &Path) -> io::Result<Option<CatalogueAddress>> {
+        let address = match fs::read_to_string(place.join(ADDRESS)) {
+            Ok(address) => CatalogueAddress::parse(&address),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::InvalidData
+                ) =>
+            {
+                None
+            }
+            Err(error) => return Err(error),
+        };
+        Ok(address.filter(|address| self.place(address) == place))
+    }
+
     /// Those that the player added, by their addresses.
     pub fn all(&self) -> io::Result<Vec<Catalogue>> {
         let mut catalogues = Vec::new();
         for entry in fs::read_dir(self.dir.join(ADDED_DIR))? {
             let place = entry?.path();
-            let address = match fs::read_to_string(place.join(ADDRESS)) {
-                Ok(address) => CatalogueAddress::parse(&address),
+            let address = match self.address_in(&place) {
+                Ok(Some(address)) => address,
+                Ok(None) => {
+                    warn!(place = %place.display(), "a catalogue has no address");
+                    continue;
+                }
                 Err(error) => {
                     warn!(%error, place = %place.display(), "cannot read the address of a catalogue");
                     continue;
                 }
-            };
-            let Some(address) = address.filter(|address| self.place(address) == place) else {
-                warn!(place = %place.display(), "a catalogue has no address");
-                continue;
             };
             let index = self.index(&address);
             catalogues.push(Catalogue { address, index });
@@ -287,7 +305,9 @@ impl Catalogues {
     /// that is there already takes the answer.
     pub fn add(&self, address: &CatalogueAddress, answer: Option<&Answer>) -> io::Result<()> {
         let place = self.place(address);
-        if !place.try_exists()? {
+        if self.address_in(&place)?.as_ref() != Some(address) {
+            // What a damaged one left.
+            remove_dir(&place)?;
             let incoming = self.incoming()?;
             write_new(&incoming.0.join(ADDRESS), address.as_str().as_bytes())?;
             if let Some(answer) = answer {

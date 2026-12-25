@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 
 use cxx::UniquePtr;
 use hearth_design::avatars;
-use hearth_games::{ButtonMarks, Engines, SystemId};
+use hearth_games::{ButtonMarks, Engines, GameId, SystemId};
 use hearth_library::{
     CatalogueAddress, DriveContents, FoundRecipe, Game, GameFiles, InstalledProgram, Interrupt,
     Offer, Parts, Place as GamesPlace, Play, Profile, ProfileName, RecipeOrigin, Save, Usage,
@@ -143,17 +143,22 @@ pub fn longest_address() -> String {
     server + &path
 }
 
-/// The same as [`game`], an app of a catalogue that was removed.
+/// The recipes of the first apps.
+pub const APPS: [&str; 2] = ["example-quest", "example-films"];
+
+/// The same as [`game`], an app of a catalogue.
 fn app(index: usize) -> Result<Game, Box<dyn Error>> {
     let address = CatalogueAddress::parse(&longest_address()).ok_or("no address")?;
+    let known = game(index)?;
     Ok(Game {
+        id: APPS.get(index).map_or(known.id, |id| GameId::of_recipe(id)),
         system: SystemId::Native,
         program: Some(InstalledProgram {
             kind: Kind::App,
             origin: RecipeOrigin::Catalogue(address),
             revision: 1,
         }),
-        ..game(index)?
+        ..known
     })
 }
 

@@ -266,6 +266,8 @@ Item {
                 case Shell.WaitForInstallation:
                 case Shell.UpdateFound:
                 case Shell.UpdateOnline:
+                case Shell.AppUpdate:
+                case Shell.AppUpdates:
                 case Shell.UpdateReady:
                     return "download-simple";
                 case Shell.ConnectToUpdate:

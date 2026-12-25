@@ -122,7 +122,7 @@ impl Source {
 
 /// How long after a look for an update online the console looks again by
 /// itself.
-const LOOK_AGAIN_MS: u64 = 24 * 60 * 60 * 1000;
+pub(super) const LOOK_AGAIN_MS: u64 = 24 * 60 * 60 * 1000;
 /// The same after a look without an answer.
 pub(super) const RETRY_MS: u64 = 15 * 60 * 1000;
 
@@ -415,7 +415,7 @@ impl Shell {
     }
 
     /// Whether home shows, over a paused game or not.
-    fn at_home(&self) -> bool {
+    pub(super) fn at_home(&self) -> bool {
         matches!(self.screen, Screen::Home { .. }) && self.sleep != Sleep::Asleep
     }
 

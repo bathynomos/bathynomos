@@ -326,6 +326,7 @@ impl Console {
                 | Subject::Drive(_)
                 | Subject::Update
                 | Subject::UpdateOnline
+                | Subject::AppUpdates
                 | Subject::Installation
                 | Subject::UpdateOn(_)
                 | Subject::Controller(_)
@@ -6982,6 +6983,19 @@ fn a_recipe_that_comes_late_opens_nothing() -> ImportResult {
     Ok(())
 }
 
+/// The program `id` of the console, at revision 1, from `origin`.
+fn installed(at: usize, id: &str, origin: &RecipeOrigin) -> Result<Game, InvalidGameId> {
+    Ok(Game {
+        id: GameId::of_recipe(id),
+        program: Some(InstalledProgram {
+            kind: hearth_recipe::Kind::App,
+            origin: origin.clone(),
+            revision: 1,
+        }),
+        ..game(at)?
+    })
+}
+
 #[test]
 fn a_catalogue_offers_an_update_of_what_came_from_it() -> ImportResult {
     let films = catalogue("example.org", "Films", &["example-films"])?;
@@ -6994,12 +7008,10 @@ fn a_catalogue_offers_an_update_of_what_came_from_it() -> ImportResult {
         (elsewhere, 1, false),
         (RecipeOrigin::Drive, 1, false),
     ] {
-        let mut app = game(0)?;
-        app.id = GameId::of_recipe(&offer.id);
-        app.program = Some(InstalledProgram {
-            kind: offer.kind,
-            origin,
+        let mut app = installed(0, &offer.id, &origin)?;
+        app.program = app.program.map(|program| InstalledProgram {
             revision,
+            ..program
         });
         let library = Library::new(vec![app], HashMap::new());
         let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
@@ -7007,6 +7019,198 @@ fn a_catalogue_offers_an_update_of_what_came_from_it() -> ImportResult {
         console.press(Action::Accept);
         assert_eq!(console.shell.is_update(offer), is_update);
     }
+    Ok(())
+}
+
+#[test]
+fn the_console_reads_the_lists_that_something_came_from() -> ImportResult {
+    let films = catalogue("example.org", "Films", &["example-films"])?;
+    let books = catalogue("example.net", "Books", &["example-books"])?;
+    let gone = RecipeOrigin::Catalogue(address_of("example.com")?);
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let library = Library::new(
+        vec![
+            installed(0, "example-films", &there)?,
+            installed(1, "example-comics", &gone)?,
+            installed(2, "example-quest", &RecipeOrigin::Drive)?,
+        ],
+        HashMap::new(),
+    );
+    let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
+    console.shell.preferences.look_for_updates = false;
+    console.import(Report::HearthApps(Some(hearth_apps()?)));
+    console.catalogues(catalogues::Report::All(vec![films.clone(), books]));
+    assert_eq!(console.cable(true), []);
+    assert_eq!(console.kinds(), [], "the switch is off");
+
+    console.shell.preferences.look_for_updates = true;
+    let effects = console.input(Input::Tick);
+    let [
+        Effect::LookForUpdateOnline,
+        Effect::LookForHearthApps(_),
+        Effect::Catalogue(renew),
+        Effect::MapNotices,
+    ] = effects.as_slice()
+    else {
+        return Err(format!("{effects:?}").into());
+    };
+    let films = Effect::Catalogue(catalogues::Command::Renew(films.address));
+    assert_eq!(Effect::Catalogue(renew.clone()), films);
+
+    console.answer_online(updates::Online::Unanswered);
+    let again = console.wait(RETRY_MS);
+    assert!(again.contains(&Effect::LookForUpdateOnline));
+    assert!(!again.contains(&films), "others' servers are left alone");
+    assert!(console.wait(24 * HOUR_MS).contains(&films));
+    Ok(())
+}
+
+#[test]
+fn a_list_is_read_once_known_and_again_when_the_connection_was_lost() -> ImportResult {
+    let films = catalogue("example.org", "Films", &["example-films"])?;
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let library = Library::new(vec![installed(0, "example-films", &there)?], HashMap::new());
+    let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
+    let renew = Effect::Catalogue(catalogues::Command::Renew(films.address.clone()));
+    let looks_for_apps = |effects: &[Effect]| {
+        (effects.iter()).any(|one| matches!(one, Effect::LookForHearthApps(_)))
+    };
+
+    assert!(!console.cable(true).contains(&renew));
+    let all = catalogues::Report::All(vec![films.clone()]);
+    assert!(console.catalogues(all).contains(&renew), "known late");
+    assert!(looks_for_apps(
+        &console.import(Report::HearthApps(Some(hearth_apps()?)))
+    ));
+
+    console.import(Report::HearthAppsAnswered);
+    console.cable(false);
+    let unanswered = NoCatalogue::Unanswered;
+    console.catalogues(catalogues::Report::NotRenewed(
+        films.address.clone(),
+        unanswered,
+    ));
+    let back = console.cable(true);
+    assert!(back.contains(&renew));
+    assert!(!looks_for_apps(&back), "it answered");
+
+    console.catalogues(catalogues::Report::Renewed(films.address));
+    console.cable(false);
+    assert!(!console.cable(true).contains(&renew));
+    Ok(())
+}
+
+#[test]
+fn a_version_that_comes_while_an_older_one_installs_is_told_after_it() -> ImportResult {
+    let mut films = catalogue("example.org", "Films", &["example-films"])?;
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let mut app = installed(0, "example-films", &there)?;
+    let library = Library::new(vec![app.clone()], HashMap::new());
+    let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
+    let mut transfers = transfers::tests::asked(&[hearth_library::Carrier::Network])?;
+    let mut transfer = transfers.pop().ok_or("no transfer")?;
+    transfer.subject = serde_json::to_string(&recipes::Subject {
+        id: "example-films".to_owned(),
+        revision: 2,
+        digest: [0; 32],
+        origin: there,
+        files: BTreeMap::new(),
+        replaces: None,
+    })?;
+    let id = transfer.id;
+    console.input(Input::Transfers(vec![transfer]));
+    let index = films.index.as_mut().ok_or("no index")?;
+    index.recipes[0].revision = 3;
+    console.catalogues(catalogues::Report::All(vec![films]));
+    assert_eq!(console.kinds(), []);
+
+    let title = app.title.clone();
+    app.program.as_mut().ok_or("no program")?.revision = 2;
+    console.import(Report::Imported(app));
+    console.transfer(id, Event::Done);
+    assert!(console.kinds().contains(&NoticeKind::AppUpdate(title)));
+    Ok(())
+}
+
+#[test]
+fn lists_that_answer_apart_share_a_notice() -> ImportResult {
+    let films = catalogue("example.org", "Films", &["example-films"])?;
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let library = Library::new(
+        vec![
+            installed(0, "example-films", &there)?,
+            installed(1, "hearth-films", &RecipeOrigin::HearthApps)?,
+        ],
+        HashMap::new(),
+    );
+    let title = game(0)?.title;
+    let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
+    console.catalogues(catalogues::Report::All(vec![films]));
+    assert_eq!(console.kinds(), [NoticeKind::AppUpdate(title)]);
+    let mut contents = hearth_apps()?.contents.clone();
+    contents.recipes[0].recipe.revision = 2;
+    let newer = Found {
+        place: importer::Place::HearthApps,
+        scan: ScanId(0),
+        contents,
+    };
+    console.import(Report::HearthApps(Some(Arc::new(newer))));
+    assert_eq!(console.kinds(), [NoticeKind::AppUpdates(2)]);
+    Ok(())
+}
+
+#[test]
+fn the_updates_of_apps_are_told_once_at_home() -> ImportResult {
+    let films = catalogue("example.org", "Films", &["example-films", "example-series"])?;
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let apps = vec![
+        installed(18, "example-films", &there)?,
+        installed(19, "example-series", &there)?,
+    ];
+    let title = apps[0].title.clone();
+    let games = (0..18).map(game).collect::<Result<Vec<_>, _>>()?;
+    let console_with = |apps: &[Game]| {
+        let library = Library::new([&games, apps].concat(), HashMap::new());
+        Console::with(ready(Shell::new(attended()), library, players(1)))
+    };
+    let all = || catalogues::Report::All(vec![films.clone()]);
+
+    let mut console = console_with(&apps[..1]);
+    console.play(0, "one");
+    console.catalogues(all());
+    assert_eq!(console.kinds(), [], "never over a game");
+    console.press(Action::Guide);
+    console.input(Input::Released(Action::Guide));
+    console.settle();
+    assert_eq!(console.kinds(), [NoticeKind::AppUpdate(title)]);
+    console.press(Action::Accept);
+    assert_eq!(console.kinds(), [], "it goes with home");
+
+    let mut console = console_with(&apps);
+    console.catalogues(all());
+    assert_eq!(console.kinds(), [NoticeKind::AppUpdates(2)]);
+    console.wait(MINUTE_MS);
+    console.catalogues(all());
+    assert_eq!(console.kinds(), [], "told already");
+
+    let mut console = console_with(&apps);
+    console.open_catalogues(Vec::new());
+    console.catalogues(all());
+    console.presses(Action::Up, 1);
+    console.press(Action::Accept);
+    assert!(console.shell.catalogue().is_some());
+    while *console.screen() != home() {
+        console.press(Action::Back);
+    }
+    assert_eq!(console.kinds(), [], "the page of the catalogue shows them");
+
+    let mut console = console_with(&apps);
+    console.shell.preferences.look_for_updates = false;
+    console.catalogues(all());
+    assert_eq!(console.kinds(), []);
+    console.shell.preferences.look_for_updates = true;
+    console.input(Input::Tick);
+    assert_eq!(console.kinds(), [NoticeKind::AppUpdates(2)]);
     Ok(())
 }
 

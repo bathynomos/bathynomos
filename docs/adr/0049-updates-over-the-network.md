@@ -14,7 +14,7 @@ Status: accepted (2026-12-24), extends [0028](0028-updates-and-installation-by-s
 
 **Looked for by the console itself, as other consoles do, and by System update.** While the switch "Look for updates" is on, a connected console looks once it has started or woken and then every day, or after a quarter of an hour if nothing answered. It only looks while home shows, so never during play. A small notice tells of a new version, once, on home; never of one that failed its trial, which System update still offers. Nothing is downloaded before the player accepts. The switch is on at first; the project owner asked for the switch, which can be off, and for the notice. With it off, only System update looks: it does each time it opens, if no drive offers an update. Without a network the stage is as it was: it does not speak of one.
 
-The switch is named for updates in general, and one schedule in the shell's state says when to look: updates of installed apps can join it.
+The switch is named for updates in general, and updates of installed apps share it, with times of their own ([0052](0052-hearths-own-apps.md#looking-for-updates)).
 
 **A drive comes before the network.** An update on a drive needs no download, and the player has just plugged it in: it takes the place of the one online in the stage, and a look online under way gives way to it.
 

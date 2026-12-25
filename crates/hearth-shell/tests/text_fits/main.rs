@@ -52,8 +52,8 @@ use hearth_wireless::bluetooth::{self, Code, Device, DeviceId, Event, Failure};
 use hearth_wireless::network::{self, Link, NetworkId, Security, Signal, Wifi};
 
 use console::{
-    ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, NETWORK, OTHER_GAME,
-    PLATFORMS, PROFILE, found, longest_address, network, wifi, with_recipe,
+    APPS, ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, NETWORK,
+    OTHER_GAME, PLATFORMS, PROFILE, found, longest_address, network, wifi, with_recipe,
 };
 
 const CHECK: &str = include_str!("check.qml");
@@ -1816,8 +1816,8 @@ fn answer(other_server: Option<&str>) -> Result<Answer> {
         )
     };
     let programs = [
-        program("example-quest", GAME, "game"),
-        program("example-films", OTHER_GAME, "app"),
+        program(APPS[0], GAME, "game"),
+        program(APPS[1], OTHER_GAME, "app"),
     ];
     let index = format!("format = 1\nname = \"{GAME}\"\n{}", programs.concat());
     Ok(Answer::new(
@@ -2230,6 +2230,20 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
     console.input(Input::Update(updates::Report::Online(newer)));
     console.input(Input::Tick);
     notice(&mut console, "notice of an update online");
+    let mut index = answer(None)?.index.clone();
+    for program in &mut index.recipes {
+        program.revision = 2;
+    }
+    let catalogue = Catalogue {
+        address: CatalogueAddress::parse(&longest_address()).ok_or("no address")?,
+        index: Some(index),
+    };
+    for apps in [1, 2] {
+        let mut console = Console::with_apps(apps, 0, 1, scale)?;
+        let all = catalogues::Report::All(vec![catalogue.clone()]);
+        console.input(Input::Catalogue(all));
+        notice(&mut console, &format!("notice of updates of {apps} apps"));
+    }
     for security in [Security::Enterprise, Security::Outdated] {
         let mut console = Console::new(1, scale)?;
         console.networks(wifi(vec![network(security, Some(Signal::Good), false)?]));
