@@ -145,9 +145,9 @@ precedence = "override"
 SPDX-FileCopyrightText = ["2021 MediaTek Inc.", "2021 BayLibre, SAS", "2026 The Hearth Authors"]
 SPDX-License-Identifier = "GPL-2.0-only"
 
-# A change to alsa-ucm-conf, whose licence it takes.
+# Changes to alsa-ucm-conf, whose licence they take.
 [[annotations]]
-path = "image/arm64/alsa-ucm-conf/0001-sc7180-headphones.patch"
+path = ["image/arm64/alsa-ucm-conf/**"]
 precedence = "override"
 SPDX-FileCopyrightText = ["2019 Advanced Linux Sound Architecture (ALSA) project", "2026 The Hearth Authors"]
 SPDX-License-Identifier = "BSD-3-Clause"

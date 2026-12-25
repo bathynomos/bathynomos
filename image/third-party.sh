@@ -43,7 +43,7 @@ case $ARCHITECTURE in
     x86-64) image/proton/install.sh ;;
     arm64)
         image/arm64/chromebook/build.sh
-        image/arm64/chromebook/sound-profile.sh
+        image/arm64/sound-profiles.sh
         image/arm64/raspberry-pi/build.sh
         image/arm64/rmtfs.sh
         ;;
