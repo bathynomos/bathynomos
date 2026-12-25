@@ -149,7 +149,9 @@ const TWO_SCREEN_TEST_ROM: &str = "two-screens/hearth-test.nds";
 const FIRST_TEST_DISC: &str = "two-discs/hearth-test (Disc 1).chd";
 const SECOND_TEST_DISC: &str = "two-discs/hearth-test (Disc 2).chd";
 const GAME_GEAR_ROM: &str = "several-consoles/Game Gear.gg";
+const GAMECUBE_DISC: &str = "several-consoles/GameCube.iso";
 const MASTER_SYSTEM_ROM: &str = "several-consoles/Master System.sms";
+const WII_DISC: &str = "several-consoles/Wii.iso";
 
 /// Folders of the payload that hold the games to import, and those of the import, two
 /// screens, two discs, several consoles and Windows game scenarios.
@@ -224,7 +226,13 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             VULKAN_DRIVER,
         ],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
-        Scenario::SeveralConsoles => &[GAMEPAD_BINARY, GAME_GEAR_ROM, MASTER_SYSTEM_ROM],
+        Scenario::SeveralConsoles => &[
+            GAMEPAD_BINARY,
+            GAME_GEAR_ROM,
+            GAMECUBE_DISC,
+            MASTER_SYSTEM_ROM,
+            WII_DISC,
+        ],
         Scenario::Boot
         | Scenario::Services
         | Scenario::Crash
@@ -1486,7 +1494,9 @@ mod tests {
             (Scenario::TwoDiscs, FIRST_TEST_DISC),
             (Scenario::TwoDiscs, SECOND_TEST_DISC),
             (Scenario::SeveralConsoles, GAME_GEAR_ROM),
+            (Scenario::SeveralConsoles, GAMECUBE_DISC),
             (Scenario::SeveralConsoles, MASTER_SYSTEM_ROM),
+            (Scenario::SeveralConsoles, WII_DISC),
             (Scenario::WindowsGame, WINDOWS_INSTALLER),
         ] {
             assert!(payload_files(scenario).contains(&game));

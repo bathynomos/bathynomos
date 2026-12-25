@@ -16,7 +16,7 @@ use crate::cover;
 use super::output::{Output, PanelOrientation, expected_primary, lit_by_shell};
 use super::scenario::{
     CONSOLES, FIRST_DISC_PICTURE, GAME_PICTURE, HOME_IMPORTED_PICTURE, PANEL_ALONE_PICTURE,
-    SECOND_DISC_PICTURE, Scenario,
+    PICTURE_LINES, SECOND_DISC_PICTURE, Scenario,
 };
 
 /// Percentage of the pixels from which one colour makes a picture flat. The commonest
@@ -123,10 +123,10 @@ pub enum Content {
     },
     /// Both screens of the two-screen test game side by side, upright, with a button held.
     BothScreens,
-    /// A test game that fills its picture with this colour: that of two discs, which takes it
-    /// from the one in the drive, or one of several consoles, which tells whether it found its
-    /// save.
-    Filled(Colour),
+    /// A test game that fills its picture, between these lines in percent, with a colour: that
+    /// of two discs, which takes it from the one in the drive, or one of several consoles, which
+    /// tells whether it found its save.
+    Filled(Colour, [usize; 2]),
 }
 
 impl Content {
@@ -155,15 +155,15 @@ impl Content {
         } else if !lit_by_shell(outputs, output) {
             Self::Off
         } else if scenario == Scenario::TwoDiscs && name == Some(FIRST_DISC_PICTURE) {
-            Self::Filled(two_discs::COLOURS[0])
+            Self::Filled(two_discs::COLOURS[0], PICTURE_LINES)
         } else if scenario == Scenario::TwoDiscs
             && name.is_none_or(|name| name == SECOND_DISC_PICTURE)
         {
-            Self::Filled(two_discs::COLOURS[1])
+            Self::Filled(two_discs::COLOURS[1], PICTURE_LINES)
         } else if scenario == Scenario::SeveralConsoles
-            && let Some(colour) = console_colour(name)
+            && let Some((colour, lines)) = console_colour(name)
         {
-            Self::Filled(colour)
+            Self::Filled(colour, lines)
         } else if scenario.plays()
             && name.is_none_or(|name| name == GAME_PICTURE)
             && expected_primary(outputs) == Some(output)
@@ -181,16 +181,17 @@ impl Content {
     }
 }
 
-/// What the game of several consoles shows in the picture `name`, or at the end of the scenario.
-fn console_colour(name: Option<&str>) -> Option<Colour> {
+/// The colour of the game of several consoles, and its lines, in the picture `name` or at the
+/// end of the scenario.
+fn console_colour(name: Option<&str>) -> Option<(Colour, [usize; 2])> {
     let [.., last] = &CONSOLES;
     let name = name.unwrap_or(last.again_picture);
     CONSOLES.iter().find_map(|console| {
         let [first, again] = console.colours;
         if name == console.first_picture {
-            Some(first)
+            Some((first, console.lines))
         } else if name == console.again_picture {
-            Some(again)
+            Some((again, console.lines))
         } else {
             None
         }
@@ -357,8 +358,8 @@ impl Picture {
                 self.shows_both_screens(),
                 "it does not show both screens of the test game side by side, with a button held",
             ),
-            Content::Filled(colour) => (
-                self.mostly(MIDDLE, [2, 98], |pixel| !differ(pixel, colour)),
+            Content::Filled(colour, lines) => (
+                self.mostly(MIDDLE, lines, |pixel| !differ(pixel, colour)),
                 "it does not show the test game in the right colour",
             ),
         };
@@ -635,6 +636,10 @@ mod tests {
         .collect()
     }
 
+    fn filled(colour: Colour) -> Content {
+        Content::Filled(colour, PICTURE_LINES)
+    }
+
     #[test]
     fn tells_what_a_picture_shows() {
         assert_eq!(accepted(&placeholder()), [Content::Off]);
@@ -787,8 +792,8 @@ mod tests {
         let [first, second] = two_discs::COLOURS;
         // The picture is 4:3, between black sides.
         let shown = upright(BLACK, &[([14, 0, 146, 100], first)]);
-        assert!(shown.check(Content::Filled(first)).is_ok());
-        assert!(shown.check(Content::Filled(second)).is_err());
+        assert!(shown.check(filled(first)).is_ok());
+        assert!(shown.check(filled(second)).is_err());
     }
 
     #[test]
@@ -864,7 +869,7 @@ mod tests {
             contents(Scenario::TwoScreens, &docked, Some(PANEL_ALONE_PICTURE)),
             [Content::BothScreens, Content::Off]
         );
-        let [first, second] = two_discs::COLOURS.map(Content::Filled);
+        let [first, second] = two_discs::COLOURS.map(filled);
         for (name, content) in [
             (Some(FIRST_DISC_PICTURE), first),
             (Some("disc-menu"), Content::Screen),
@@ -873,12 +878,13 @@ mod tests {
         ] {
             assert_eq!(contents(Scenario::TwoDiscs, &docked[1..], name), [content]);
         }
-        let [red, green] = System::MasterSystem.colours().map(Content::Filled);
+        let [.., last] = &CONSOLES;
+        let [red, green] = System::MasterSystem.colours().map(filled);
         for (name, content) in [
             (Some("import"), Content::Screen),
             (Some("master-system"), red),
             (Some("master-system-again"), green),
-            (None, green),
+            (None, Content::Filled(last.colours[1], last.lines)),
         ] {
             assert_eq!(
                 contents(Scenario::SeveralConsoles, &docked[1..], name),

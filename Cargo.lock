@@ -4068,6 +4068,7 @@ dependencies = [
  "hearth-library",
  "hearth-linguist",
  "hearth-test-bluez",
+ "hearth-test-gamecube-wii",
  "hearth-test-inputplumber",
  "hearth-test-localed",
  "hearth-test-networkmanager",
