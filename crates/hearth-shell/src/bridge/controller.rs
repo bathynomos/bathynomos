@@ -731,6 +731,7 @@ pub mod ffi {
         /// other way.
         RecipeOtherKind,
         RecipeOpen,
+        RecipeNoRoom,
         NothingToSupply,
         BeingInstalled,
         WaitForImport,
