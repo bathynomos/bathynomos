@@ -11,7 +11,6 @@ mod app;
 mod compositor;
 mod layers;
 mod link;
-mod network;
 mod preparation;
 mod program;
 

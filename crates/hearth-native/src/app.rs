@@ -15,6 +15,7 @@ use calloop::timer::{TimeoutAction, Timer};
 use calloop::{EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction, RegistrationToken};
 use hearth_engine::SaveError;
 use hearth_engine::control::{Command, Request};
+use hearth_engine::network;
 use hearth_engine::unit::{cache_directory, notify_stopping, runtime_directory};
 use hearth_program::child::signal_all;
 use hearth_program::layers::{Mounts, Saves};
@@ -26,7 +27,7 @@ use rustix::process::{self, WaitOptions, waitpid};
 use crate::compositor::Compositor;
 use crate::layers::{Installed, PLAYER_LAYERS, SETUP};
 use crate::link::{self, Link, Said};
-use crate::{Run, network, program};
+use crate::{Run, program};
 
 /// Time an app has to be ready for a pause, within the 2 s that the shell gives
 /// `Pause()`.

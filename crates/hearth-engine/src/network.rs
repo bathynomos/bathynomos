@@ -1,5 +1,6 @@
-//! The network of a program whose recipe has one: `hearth-app-network` joins
-//! the unit's own to the console's.
+//! The network of a game unit that has one: `hearth-app-network` joins the
+//! unit's own to the console's
+//! ([ADR 0083](../../../docs/adr/0083-the-network-of-a-program.md)).
 
 use std::io::Read as _;
 use std::os::unix::net::UnixStream;
@@ -8,7 +9,7 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 
-/// Time the network has to be ready. After it, the program starts without one.
+/// Time the network has to be ready. After it, the engine starts without one.
 const PATIENCE: Duration = Duration::from_secs(5);
 
 /// Where the engine asks, and the program must not.
