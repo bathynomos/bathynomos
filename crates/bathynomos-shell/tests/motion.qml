@@ -115,14 +115,18 @@ Item {
     Metrics {
         id: unsized
 
+        viewWidth: 0
         viewHeight: 0
+        panelHeight: 0
         uiScale: 1
     }
 
     Metrics {
         id: metrics
 
+        viewWidth: 1920
         viewHeight: 1080
+        panelHeight: 0
         uiScale: 1
     }
 

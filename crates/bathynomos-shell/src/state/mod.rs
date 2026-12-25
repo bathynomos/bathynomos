@@ -328,6 +328,10 @@ pub enum Input {
         /// Those that show in full.
         rows: usize,
     },
+    /// Whether the interface has the layout of a narrow screen: the options of a
+    /// game and the buttons of quick access are on a line, and the sections of
+    /// Settings are tabs.
+    Narrow(bool),
     /// The platforms of games in the order of their names.
     PlatformOrder(Vec<SystemId>),
     /// The number of columns the view gives the pictures of profiles.
@@ -775,6 +779,13 @@ pub enum MenuEntry {
     Sleep,
     /// Opens the power menu.
     Power,
+}
+
+impl MenuEntry {
+    /// Whether left and right change it, and A does nothing on it.
+    pub fn is_adjusted(self) -> bool {
+        matches!(self, Self::Volume | Self::Screen | Self::Brightness)
+    }
 }
 
 /// What the console asks of logind.
@@ -1419,6 +1430,8 @@ pub struct Shell {
     /// The platforms of games in the order of their names, in the language of
     /// the interface.
     platform_order: Vec<SystemId>,
+    /// See [`Input::Narrow`].
+    narrow: bool,
     home: Home,
     settings_screen: SettingsScreen,
     networks: Networks,
@@ -1573,6 +1586,7 @@ impl Shell {
         Self {
             library: Library::default(),
             platform_order: Vec::new(),
+            narrow: false,
             home: Home::default(),
             settings_screen: SettingsScreen::default(),
             networks: Networks::default(),
@@ -1844,6 +1858,7 @@ impl Shell {
                 && !self.library.get(game).is_some_and(Game::is_app),
             has_buttons: self.library.buttons(game).is_some(),
             moves_to: self.places_to_move(game),
+            details_apart: !self.narrow,
         }
     }
 
@@ -2403,6 +2418,11 @@ impl Shell {
             }
     }
 
+    /// The connectors of the panels of the machine.
+    pub fn built_in_panels(&self) -> impl Iterator<Item = &str> {
+        self.displays.panels()
+    }
+
     /// The mode the Screen rows show, which applies once it has rested; none
     /// while there is no choice of screens.
     pub fn screen_choice(&self) -> Option<Mode> {
@@ -2890,7 +2910,11 @@ impl Shell {
         // shows again.
         let settings_in_front = self.screen == Screen::SETTINGS && !self.system_layer_open();
         if settings_in_front && self.sleep != Sleep::Asleep {
-            self.settings_screen.settle_row(self.conditions());
+            let conditions = self.conditions();
+            if self.narrow {
+                self.settings_screen.enter_rows(conditions);
+            }
+            self.settings_screen.settle_row(conditions);
         }
         if self.can_idle() {
             self.idle.run(self.now_ms);
@@ -3219,6 +3243,10 @@ impl Shell {
             Input::LibraryGrid { columns, rows } => {
                 self.home.columns = columns.max(1);
                 self.home.rows = rows.max(1);
+                Vec::new()
+            }
+            Input::Narrow(narrow) => {
+                self.narrow = narrow;
                 Vec::new()
             }
             Input::PlatformOrder(platforms) => {
@@ -4208,6 +4236,9 @@ impl Shell {
 
     /// L1 and R1 show the tab on the side `direction`.
     fn change_tab(&mut self, direction: Direction) -> Vec<Effect> {
+        if self.section_tabs_in_front() {
+            return self.change_section(direction);
+        }
         if !self.library_in_front() {
             return self.change_avatar_tab(direction);
         }
@@ -4226,6 +4257,28 @@ impl Shell {
             self.sound = Some(Sound::Boundary);
             self.boundary(Some(direction), false)
         }
+    }
+
+    /// Whether L1 and R1 change the section of Settings.
+    fn section_tabs_in_front(&self) -> bool {
+        self.narrow
+            && self.screen == Screen::SETTINGS
+            && matches!(self.settings_screen.place(), Place::Sections | Place::Rows)
+            && self.zone_lists.is_none()
+            && !self.system_layer_open()
+    }
+
+    /// Shows the section on the side `direction`, with its row in focus.
+    fn change_section(&mut self, direction: Direction) -> Vec<Effect> {
+        let conditions = self.conditions();
+        if !self.settings_screen.move_section(direction, conditions) {
+            self.sound = Some(Sound::Boundary);
+            return self.boundary(Some(direction), false);
+        }
+        self.settings_screen.place = Place::Sections;
+        self.stop_repeat();
+        self.sound = self.move_sound(false);
+        Vec::new()
     }
 
     /// Whether A comes just after what it does has changed.
@@ -5186,7 +5239,7 @@ impl Shell {
                 self.screen = Screen::HOME;
                 Vec::new()
             }
-            Act::Move(direction @ (Direction::Up | Direction::Down)) => {
+            Act::Move(direction) if self.narrow == direction.is_across() => {
                 if options.move_focus(direction, &self.game_conditions(options.game)) {
                     self.screen = Screen::home(Some(options));
                     Vec::new()
@@ -5496,7 +5549,8 @@ impl Shell {
     }
 
     /// B goes up one place: from a page to the row that opened it, from the
-    /// rows to the sections, and from there to home.
+    /// rows to the sections, and from there to home. On a narrow screen, where
+    /// the sections are tabs, it goes from the rows to home.
     fn act_settings(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
         if self.editor.is_some() {
             return self.act_editor(action, repeat);
@@ -5509,7 +5563,9 @@ impl Shell {
                 self.screen = Screen::HOME;
                 Vec::new()
             }
-            (Place::Sections, Act::Move(direction @ (Direction::Up | Direction::Down))) => {
+            (Place::Sections, Act::Move(direction @ (Direction::Up | Direction::Down)))
+                if !self.narrow =>
+            {
                 let conditions = self.conditions();
                 if self.settings_screen.move_section(direction, conditions) {
                     Vec::new()
@@ -5518,7 +5574,7 @@ impl Shell {
                 }
             }
             (Place::Sections, Act::Accept | Act::Move(Direction::Right))
-                if self.settings_row().is_some() =>
+                if !self.narrow && self.settings_row().is_some() =>
             {
                 self.settings_screen.place = Place::Rows;
                 self.stop_repeat();
@@ -5713,13 +5769,17 @@ impl Shell {
                 Some(SettingsRow::Disk(row)) => self.act_disk(row),
                 _ => Vec::new(),
             },
-            (Act::Back | Act::Move(Direction::Left), _) => {
+            (Act::Back, _) if self.narrow => {
+                self.screen = Screen::HOME;
+                Vec::new()
+            }
+            (Act::Back | Act::Move(Direction::Left), _) if !self.narrow => {
                 self.settings_screen.place = Place::Sections;
                 self.stop_repeat();
                 Vec::new()
             }
             (Act::Move(direction), _) => self.boundary(Some(direction), repeat),
-            (Act::Accept, _) => Vec::new(),
+            (Act::Accept | Act::Back, _) => Vec::new(),
         }
     }
 
@@ -6435,6 +6495,7 @@ impl Shell {
     fn act_menu(&mut self, over: MenuOver, action: Act, repeat: bool) -> Vec<Effect> {
         let focused = self.menu_entry();
         match action {
+            Act::Move(direction) if self.narrow => self.move_on_sheet(focused, direction, repeat),
             Act::Move(direction @ (Direction::Up | Direction::Down)) => {
                 match step_in(&self.menu_entries(), focused, direction) {
                     Some(entry) => {
@@ -6482,6 +6543,38 @@ impl Shell {
                     Vec::new()
                 }
             },
+        }
+    }
+
+    /// Quick access on a narrow screen: rows that left and right change, over
+    /// a line of buttons.
+    fn move_on_sheet(
+        &mut self,
+        focused: Option<MenuEntry>,
+        direction: Direction,
+        repeat: bool,
+    ) -> Vec<Effect> {
+        let (rows, buttons): (Vec<_>, Vec<_>) = self
+            .menu_entries()
+            .into_iter()
+            .partition(|entry| entry.is_adjusted());
+        let on_row = focused.is_some_and(MenuEntry::is_adjusted);
+        let next = match direction {
+            _ if on_row && direction.is_across() => return self.adjust(focused, direction, repeat),
+            Direction::Down if on_row => {
+                step_in(&rows, focused, direction).or(buttons.first().copied())
+            }
+            Direction::Up if on_row => step_in(&rows, focused, direction),
+            Direction::Up => rows.last().copied(),
+            Direction::Down => None,
+            Direction::Left | Direction::Right => step_in(&buttons, focused, direction),
+        };
+        match next {
+            Some(entry) => {
+                self.menu_entry = Some(entry);
+                Vec::new()
+            }
+            None => self.boundary(Some(direction), repeat),
         }
     }
 

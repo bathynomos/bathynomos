@@ -28,6 +28,7 @@ pub enum GameOption {
     Play,
     /// Shows for a game while the library shows.
     Favourite,
+    /// Shows on a wide screen.
     Details,
     /// Shows for a game whose engine places the buttons of its console.
     Buttons,
@@ -50,6 +51,9 @@ pub(super) struct GameConditions {
     pub(super) markable: bool,
     pub(super) has_buttons: bool,
     pub(super) moves_to: Vec<Place>,
+    /// The details have a page of their own: on a narrow screen, the options are
+    /// on the page that tells them.
+    pub(super) details_apart: bool,
 }
 
 /// A page over the panel.
@@ -157,7 +161,7 @@ impl Options {
         let first = [
             (GameOption::Play, conditions.runs || conditions.suspended),
             (GameOption::Favourite, conditions.markable),
-            (GameOption::Details, true),
+            (GameOption::Details, conditions.details_apart),
             (GameOption::Buttons, conditions.has_buttons),
         ];
         let last = [
@@ -169,18 +173,26 @@ impl Options {
             .collect()
     }
 
-    /// Moves up or down the panel; false at an end.
+    /// Moves to the entry before or after; false at an end.
     pub(super) fn move_focus(&mut self, direction: Direction, conditions: &GameConditions) -> bool {
         step_in(&Self::entries(conditions), Some(self.focus), direction)
             .inspect(|&entry| self.focus = entry)
             .is_some()
     }
 
-    /// Focus leaves an entry that went for Game details, and not for Remove
-    /// game, which may have come in its place.
+    /// Focus leaves an entry that went for Game details, or else for the first
+    /// one, and not for Remove game, which may have come in its place.
     pub(super) fn settle(&mut self, conditions: &GameConditions) {
-        if !Self::entries(conditions).contains(&self.focus) {
-            self.focus = GameOption::Details;
+        let entries = Self::entries(conditions);
+        if !conditions.details_apart && self.page == Some(GamePage::Details) {
+            self.page = None;
+        }
+        if !entries.contains(&self.focus) {
+            self.focus = if entries.contains(&GameOption::Details) {
+                GameOption::Details
+            } else {
+                entries.first().copied().unwrap_or(self.focus)
+            };
         }
     }
 

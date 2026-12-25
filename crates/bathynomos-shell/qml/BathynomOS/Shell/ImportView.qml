@@ -237,8 +237,9 @@ Item {
 
         Item {
             Column {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width
+                x: root.metrics.stageControlInset
+                y: root.metrics.stageControlY(parent.height, height)
+                width: parent.width - 2 * x
                 spacing: root.metrics.space3
 
                 ProgressBar {
@@ -266,7 +267,7 @@ Item {
 
         Item {
             Column {
-                anchors.verticalCenter: parent.verticalCenter
+                y: root.metrics.stageControlY(parent.height, height)
                 width: parent.width
 
                 Repeater {
@@ -304,8 +305,9 @@ Item {
 
         Item {
             Column {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width
+                x: root.metrics.stageControlInset
+                y: root.metrics.stageControlY(parent.height, height)
+                width: parent.width - 2 * x
                 spacing: root.metrics.space3
 
                 Row {
@@ -417,7 +419,7 @@ Item {
 
         Item {
             Column {
-                anchors.verticalCenter: parent.verticalCenter
+                y: root.metrics.stageControlY(parent.height, height)
                 width: parent.width
                 spacing: root.metrics.space4
 
@@ -430,8 +432,9 @@ Item {
                 }
 
                 PillButton {
+                    x: root.metrics.stageControlInset
                     minWidth: root.metrics.buttonStackWidth
-                    width: Math.min(implicitWidth, parent.width)
+                    width: Math.min(implicitWidth, parent.width - 2 * x)
                     metrics: root.metrics
                     focused: root.showsFocus && !root.shell.importStorageFocused
                     text: root.finish
@@ -479,15 +482,16 @@ Item {
             }
 
             Item {
-                anchors.verticalCenter: parent.verticalCenter
+                y: root.metrics.stageControlY(parent.height, height)
                 width: parent.width
                 height: summary.aboveList + list.height
 
                 PillButton {
                     id: home
 
+                    x: root.metrics.stageControlInset
                     minWidth: root.metrics.buttonStackWidth
-                    width: Math.min(implicitWidth, parent.width)
+                    width: Math.min(implicitWidth, parent.width - 2 * x)
                     metrics: root.metrics
                     focused: root.showsFocus
                     text: root.finish
@@ -544,7 +548,7 @@ Item {
 
                 ScrollIndicator {
                     anchors.left: list.right
-                    anchors.leftMargin: root.metrics.space4
+                    anchors.leftMargin: root.metrics.scrollIndicatorGap
                     y: list.y
                     height: list.height
                     metrics: root.metrics
