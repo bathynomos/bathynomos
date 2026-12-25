@@ -92,7 +92,7 @@ pub fn chd(region: Region, number: u8, program: &[u8]) -> Vec<u8> {
 
     let image = image(region, number, program);
     let mut sectors = vec![0; 2 * SHORT * UNIT];
-    for sector in image.chunks_exact(SECTOR) {
+    for sector in image.as_chunks::<SECTOR>().0 {
         sectors.extend(sector);
         sectors.resize(sectors.len().next_multiple_of(UNIT), 0);
     }

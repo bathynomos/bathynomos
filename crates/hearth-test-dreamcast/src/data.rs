@@ -55,9 +55,9 @@ pub fn with_program(game: Game) -> Vec<u8> {
     assert!(image.len() <= DATA);
     image.resize(DATA + SIZE, 0);
     let mut put = |at: usize, words: &[u32]| {
-        for (place, word) in image[DATA + at..].chunks_exact_mut(4).zip(words) {
-            assert_eq!(place, [0; 4], "{at:#x}");
-            place.copy_from_slice(&word.to_le_bytes());
+        for (place, word) in image[DATA + at..].as_chunks_mut().0.iter_mut().zip(words) {
+            assert_eq!(*place, [0; 4], "{at:#x}");
+            *place = word.to_le_bytes();
         }
     };
     put(STEP, &[game.step]);

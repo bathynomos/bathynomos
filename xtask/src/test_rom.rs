@@ -51,6 +51,7 @@ pub fn run() -> Result<()> {
     write_sega_8_bit_games(&build_dir)?;
     write_gamecube_and_wii_games(&build_dir)?;
     write_games_for_a_machine(&build_dir)?;
+    write_dreamcast_game(&build_dir)?;
     let cover = build_dir.join("hearth-test.png");
     cover::write(&cover)?;
     println!("test cover: {}", cover.display());
@@ -137,6 +138,14 @@ fn write_games_for_a_machine(build_dir: &Path) -> Result<()> {
         fs::write(&path, game).with_context(|| format!("failed to write {}", path.display()))?;
         println!("test game: {}", path.display());
     }
+    Ok(())
+}
+
+fn write_dreamcast_game(build_dir: &Path) -> Result<()> {
+    let path = build_dir.join("dreamcast.chd");
+    fs::write(&path, hearth_test_dreamcast::Game::new().disc())
+        .with_context(|| format!("failed to write {}", path.display()))?;
+    println!("test disc: {}", path.display());
     Ok(())
 }
 
