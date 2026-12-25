@@ -11,13 +11,10 @@ mod buttons;
 mod control;
 mod fetch;
 mod games;
-mod id;
 mod installation;
 mod lines;
 mod manifest;
-mod names;
 mod page;
-mod profile;
 mod requirements;
 mod security_context;
 mod store;
@@ -34,15 +31,15 @@ pub use games::{
     App, Error, Game, GameEvent, GameSettings, GameState, Games, Launch, PausedSave, Recovered,
     Result, StoreStart,
 };
-pub use id::{GameId, InvalidGameId};
+pub use hearth_id::{
+    GameId, InvalidGameId, InvalidProfileId, ProfileId, TITLE_LIMIT, is_bidi_format, is_storable,
+};
 pub use installation::{Installation, OpenInstaller, Packed, Preparation, Unpacking};
 pub use manifest::{
     ENGINES_DIR, Engine, Engines, InstallerKind, ManifestError, Picture, PictureSettings,
     ProgramSettings, RefusedManifest, SaveMedium, Surround, SystemId, SystemSaves, UnknownSystem,
 };
-pub use names::{TITLE_LIMIT, is_bidi_format, is_storable};
 pub use page::{OpenPage, PageOutcome};
-pub use profile::{InvalidProfileId, ProfileId};
 pub use security_context::SecurityContextError;
 pub use store::{Pace, StoreRequest};
 pub use unit::{DRIVES_DIR, Exit, PROOF, Termination, UnitName};

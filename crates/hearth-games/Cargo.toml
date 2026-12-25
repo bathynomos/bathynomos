@@ -13,6 +13,7 @@ async-io = "2"
 async-lock = "3"
 blocking = "1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+hearth-id = { path = "../hearth-id" }
 hearth-machine-report = { path = "../hearth-machine-report" }
 hearth-web = { path = "../hearth-web" }
 rustix = { version = "1", features = ["fs", "pipe"] }
