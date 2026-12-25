@@ -474,7 +474,8 @@ The shell drives game units through the `hearth-games` library.
    it stops tracking the game, then deletes the socket.
 2. It calls `Manager.Subscribe`, then starts a transient user unit with
    `org.freedesktop.systemd1.Manager.StartTransientUnit`, named
-   `hearth-game-<uuid>.service`, mode `fail`, and waits for `JobRemoved` of
+   `hearth-game-<uuid>.service`, or `hearth-game-background-<uuid>.service`
+   for an app whose recipe has `background`, mode `fail`, and waits for `JobRemoved` of
    the returned job. Unit properties:
    - `ExecStartEx`: the manifest command, placeholders replaced, with the
      `no-env-expand` flag, so a `$` in a content path reaches the engine
@@ -494,11 +495,17 @@ The shell drives game units through the `hearth-games` library.
    - `Environment`: `WAYLAND_DISPLAY=<absolute path of the security context
      socket>`, `HEARTH_GAME=<game id>`, `HEARTH_PROFILE=<profile id>`,
      `HEARTH_ENGINE=<engine id>`;
+   - for an app with `background`, `MemoryMax=1G` and `OOMScoreAdjust=1000`, so
+     that the kernel takes it before a game, and `MemoryHigh=512M` while it is
+     behind another program, set with `SetUnitProperties`;
    - the sandbox below.
 3. The engine listens on `$RUNTIME_DIRECTORY/game.sock`, then sends `READY=1`
    through `NOTIFY_SOCKET`. The start job therefore completes once the control
    socket accepts connections, and the shell connects to it within 2 s. A
    start that fails, or that the shell abandons, stops the unit.
+
+One unit of an app with `background` can be loaded beside one of any other
+program, and no other two are.
 
 The engine is PID 1 of its own PID namespace: it installs a SIGTERM handler,
 since the default action does not apply to PID 1, and reaps any process it
@@ -560,7 +567,7 @@ properties passed to `StartTransientUnit`, so the shell substitutes
 | `/run/media`, the mounted USB drives | none, but for an app whose recipe has `drives`: read-only, in `/run/hearth/drives` (`BindReadOnlyPaths=`). A drive plugged in later comes there too, with the options of its mount, which are read-only |
 | `$CACHE_DIRECTORY` | a cache the engine may lose at any time; shared by every game of that engine, never with another engine. What an engine keeps there for one game and one player alone goes in `programs/$HEARTH_GAME/$HEARTH_PROFILE`, which Hearth deletes once the game or the player is gone. It is read-write (`CacheDirectory=` and `BindPaths=`), and the directory of every engine's cache is empty (`TemporaryFileSystem=`) but for this one, wherever the user manager's cache root (`$XDG_CACHE_HOME`, else `$HOME/.cache`) lies |
 | `$XDG_RUNTIME_DIR` | empty, with these entries bound in, and one more for a program with a network (see Network): the security context socket, the service manager's notification socket `systemd/notify`, the unit's runtime directory and, if present, `pipewire-0`, which is the socket that the image keeps for games. A client of that socket plays on the outputs, which it sees; it can neither record from a microphone, nor see another client, nor change the volume of an output. Its nodes are streams: WirePlumber removes one that would be an output, a microphone or a filter for the console, or that asks for an output for itself alone. It can record what an output plays. A bound socket is bound by inode: a game started before a PipeWire restart keeps the old socket and loses sound until it restarts. |
-| `/dev` | pseudo-devices (`PrivateDevices=yes`) with an empty `/dev/shm` (`TemporaryFileSystem=`), plus, if present, `/dev/input` and the GPUs' render nodes, `/dev/dri/renderD*`, as they are at launch (`BindPaths=` and `DeviceAllow=`; GPU and controller access from the sandbox unverified until level 3). The primary nodes, `/dev/dri/card*`, are left out: a game that opened one while the compositor is away would take the screen. Mesa's Wayland EGL needs only the render node, which the compositor names as the main device of its dmabuf feedback. On a GPU without a render node, games are drawn in software |
+| `/dev` | pseudo-devices (`PrivateDevices=yes`) with an empty `/dev/shm` (`TemporaryFileSystem=`), plus, if present, `/dev/input`, which `hearth-native` covers with an empty directory while an app is behind another program, and the GPUs' render nodes, `/dev/dri/renderD*`, as they are at launch (`BindPaths=` and `DeviceAllow=`; GPU and controller access from the sandbox unverified until level 3). The primary nodes, `/dev/dri/card*`, are left out: a game that opened one while the compositor is away would take the screen. Mesa's Wayland EGL needs only the render node, which the compositor names as the main device of its dmabuf feedback. On a GPU without a render node, games are drawn in software |
 | Network | none (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`). A game of `pc` or `native` may also create `AF_NETLINK` sockets, without which Proton and SDL see no controller, and `AF_INET` and `AF_INET6` ones, which reach only the local address of its own network: Windows programs talk to each other through it. For a recipe with `network`, `$XDG_RUNTIME_DIR` also has the socket `hearth-app-network`. An engine that connects to it gets one byte once its network is joined to the console's, for as long as the connection is open, and must do so before it enters a user namespace of its own. The internet and the home network are then in reach, by connections made from the sandbox; the loopback addresses and the abstract sockets of the console are not ([ADR 0083](../docs/adr/0083-the-network-of-a-program.md)). `/run/systemd/resolve/stub-resolv.conf`, where `/etc/resolv.conf` leads, then names the resolver |
 | Home directory | none (`ProtectHome=tmpfs`) |
 | Player data, `/var/lib/hearth` | empty (`TemporaryFileSystem=`): other games' saves and the library are hidden; only the content file, or the directory of a game of several files, and `{save_dir}` are bound back in; the content is read-only ([ADR 0020](../docs/adr/0020-offline-first-and-player-engines.md)) |
