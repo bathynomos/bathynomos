@@ -100,6 +100,21 @@ pub enum NotInstalled {
     Library(Error),
 }
 
+impl NotInstalled {
+    /// Whether it may come from a drive that went, that of the files or that of `place`,
+    /// which is told a little later.
+    fn may_be_a_removal(&self, place: Place) -> bool {
+        match self {
+            Self::Failed(Reason::Unreadable) => true,
+            // The programs that write there fail in their own way.
+            Self::Failed(Reason::NotInstalled) | Self::Refused(_) | Self::Library(_) => {
+                place != Place::Console
+            }
+            _ => false,
+        }
+    }
+}
+
 impl From<Failure> for NotInstalled {
     fn from(failure: Failure) -> Self {
         match failure {
@@ -471,29 +486,17 @@ impl Library {
             .root_for(&found.recipe, place)
             .map_err(NotInstalled::from)
             .and_then(|root| {
-                let installed = self.assemble(found, supplied, &root, interrupt, &mut progress);
-                match installed {
-                    // A write that fails does not tell a damaged drive from one that went.
-                    Err(NotInstalled::Library(error)) if root.place != Place::Console => {
-                        Err(match interrupt.wait(REMOVAL_REPORTED_WITHIN) {
-                            Some(interruption) => NotInstalled::Interrupted(interruption),
-                            None => NotInstalled::Library(error),
-                        })
-                    }
-                    installed => installed,
-                }
+                self.assemble(found, supplied, &root, interrupt, &mut progress)
+                    .map_err(|failure| {
+                        if !failure.may_be_a_removal(root.place) {
+                            return failure;
+                        }
+                        let interruption = interrupt.wait(REMOVAL_REPORTED_WITHIN);
+                        interruption.map_or(failure, NotInstalled::Interrupted)
+                    })
             });
         self.importing.store(false, Ordering::Relaxed);
-        match installed {
-            // A read that fails does not tell a damaged file from a drive that went.
-            Err(NotInstalled::Failed(Reason::Unreadable)) => {
-                Err(match interrupt.wait(REMOVAL_REPORTED_WITHIN) {
-                    Some(interruption) => NotInstalled::Interrupted(interruption),
-                    None => NotInstalled::Failed(Reason::Unreadable),
-                })
-            }
-            installed => installed,
-        }
+        installed
     }
 
     /// The recipe of an installed program; `None` for another game, or one that is damaged.
@@ -637,7 +640,14 @@ impl Library {
         (copying.progress)(InstallProgress::Assembling);
         let mut entries = ENTRIES_LIMIT;
         for (download, file) in recipe.downloads.iter().zip(&downloads) {
-            self.bring(download, file, &program, &mut entries, interrupt)?;
+            self.bring(
+                download,
+                file,
+                root.place,
+                &program,
+                &mut entries,
+                interrupt,
+            )?;
         }
         write_own_files(&mut archive, &content, &work)?;
         let cover = write_cover(&mut archive, staging.path())?;
@@ -653,6 +663,7 @@ impl Library {
             preparation::prepare(
                 preparer.as_ref(),
                 &content.join(hearth_recipe::RECIPE),
+                root.place,
                 &content,
                 space,
                 interrupt,
@@ -668,6 +679,7 @@ impl Library {
         &self,
         download: &Download,
         file: &Path,
+        place: Place,
         program: &Path,
         entries: &mut u64,
         interrupt: &Interrupt,
@@ -688,6 +700,7 @@ impl Library {
             unpacker.as_ref(),
             file,
             &download.content,
+            place,
             &directory,
             entries,
             interrupt,

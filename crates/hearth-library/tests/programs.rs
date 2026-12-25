@@ -6,6 +6,7 @@ use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -97,6 +98,24 @@ impl Unpacker for Fills {
             fs::write(unpacking.directory.join(name.to_string()), "more")
                 .map_err(|_| UnpackFailed)?;
         }
+        Err(UnpackFailed)
+    }
+}
+
+/// Fails because the drive that it writes to went, which is told a little later.
+struct Unplugs(Arc<Interrupt>);
+
+impl Unpacker for Unplugs {
+    fn unpack(
+        &self,
+        _unpacking: Unpacking<'_>,
+        _is_stopped: &dyn Fn() -> bool,
+    ) -> Result<(), UnpackFailed> {
+        let interrupt = Arc::clone(&self.0);
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            interrupt.drive_removed();
+        });
         Err(UnpackFailed)
     }
 }
@@ -680,6 +699,33 @@ fn an_update_cut_short_is_recorded_at_the_next_start() -> TestResult {
         assert_eq!(updated.added, game.added);
         assert_eq!(updated.program, Some(Kind::Game));
     }
+    Ok(())
+}
+
+#[test]
+fn a_drive_for_games_that_goes_while_its_program_is_unpacked_is_told() -> TestResult {
+    let interrupt = Arc::new(Interrupt::new());
+    let place = Place::with_unpacker(Unplugs(Arc::clone(&interrupt)))?;
+    place.write(&[quest()?], "type = \"game\"", &[])?;
+    let (id, root) = (
+        GamesDriveId::from_bytes([7; 16]),
+        place.dir.path().join("games-drive"),
+    );
+    fs::create_dir(&root)?;
+    let library = &place.library;
+    library.add_drive(&id, &File::open(&root)?, "Fast", 1_000)?;
+    library.connect_drive(&id, &root, File::open(&root)?)?;
+    let installed = library.install_program(
+        &place.found()?,
+        &BTreeMap::new(),
+        hearth_library::Place::Drive(id),
+        &interrupt,
+        |_| {},
+    );
+    assert!(matches!(
+        installed,
+        Err(NotInstalled::Interrupted(Interruption::DriveRemoved))
+    ));
     Ok(())
 }
 

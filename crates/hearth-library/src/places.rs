@@ -18,7 +18,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use hearth_games::GameId;
+use hearth_games::{GameId, SystemId};
 use rusqlite::{OptionalExtension, params};
 use tracing::{info, warn};
 
@@ -310,7 +310,8 @@ impl Library {
                 self.delete_cover(&game);
                 continue;
             }
-            let program = self.game(&game)?.filter(|game| game.program.is_some());
+            let program = self.game(&game)?;
+            let program = program.filter(|game| game.system == SystemId::Native);
             if let Some(program) = program
                 && let Err(error) = self.record_version(&program, root)
             {
