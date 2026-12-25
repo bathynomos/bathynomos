@@ -655,6 +655,11 @@ impl Library {
             origin: known.map_or(program.origin, |known| known.origin),
             ..program
         });
+        // The recipe can be of another origin than the one that is recorded.
+        self.db().execute(
+            "DELETE FROM given_games WHERE app = ?1",
+            [game.id.to_string()],
+        )?;
         let content = root.game_dir(&game.id).join(CONTENT_DIR);
         self.record(&Installed {
             size: tree::measure(&content, Unreadable::Fail)?.bytes,

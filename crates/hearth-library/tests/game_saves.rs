@@ -339,6 +339,31 @@ fn what_is_given_goes_with_the_profile_the_app_and_its_origin() -> TestResult {
 }
 
 #[test]
+fn what_is_given_does_not_pass_to_an_update_that_was_cut_short() -> TestResult {
+    let console = Console::new()?;
+    console.give(&["zinc.gba"])?;
+    let Console {
+        dir,
+        library,
+        player,
+        app,
+        ..
+    } = console;
+    drop(library);
+    // The new version is in place, and what tells its origin was not written.
+    let installed = dir.path().join("library/games").join(app.to_string());
+    let recipe = installed.join("content/recipe.toml");
+    let updated = fs::read_to_string(&recipe)?.replace("revision = 1", "revision = 2");
+    fs::write(&recipe, updated)?;
+    let library = open(dir.path())?;
+    let version = library.installed_program("example-boxes")?;
+    assert_eq!(version.map(|(_, revision)| revision), Some(2));
+    let games = library.games_for_app(&app, &player, SYSTEMS)?;
+    assert!(games.iter().all(|game| !game.given), "{games:?}");
+    Ok(())
+}
+
+#[test]
 fn what_is_given_goes_with_the_drive_of_the_app() -> TestResult {
     let console = Console::new()?;
     let library = &console.library;
