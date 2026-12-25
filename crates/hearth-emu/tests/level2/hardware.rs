@@ -7,7 +7,7 @@ use std::time::Duration;
 use anyhow::{Context as _, ensure};
 use rustix::process::Signal;
 
-use crate::support::harness::{Game, Session};
+use crate::support::harness::{Game, GameHost as _, Session};
 use crate::test_core::{GPU_CONTENT, LARGE_GPU_CONTENT, OFF_FRAME, TestGames as _};
 use crate::{BLUE, GREEN, RED, SERIAL, WHITE, frame_count, saved_frame, source};
 

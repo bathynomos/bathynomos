@@ -27,9 +27,9 @@ use anyhow::{Context, ensure};
 use inotify::{EventMask, Inotify, WatchMask};
 use rustix::process::Signal;
 
-use crate::support::game_client::GameClient;
-use crate::support::harness::{self, EXTERNAL, Frame, Game, Session, wait_until};
+use crate::support::harness::{self, EXTERNAL, Frame, Game, GameHost as _, Session, wait_until};
 use crate::test_core::TestGames as _;
+use hearth_test_engine::game_client::GameClient;
 use hearth_test_pipewire::{dominant_frequency, rms};
 
 /// Scenarios share a few CPU cores with software rendering and real-time

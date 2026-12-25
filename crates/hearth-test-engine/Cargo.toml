@@ -1,0 +1,24 @@
+[package]
+name = "hearth-test-engine"
+description = "Test support: an engine that draws its game, on the real compositor and a private PipeWire graph"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+futures-util = { version = "0.3", default-features = false }
+hearth-test-pipewire = { path = "../hearth-test-pipewire" }
+png = "0.18"
+rustix = { version = "1", features = ["event", "process"] }
+tempfile.workspace = true
+wayland-backend = "0.3"
+wayland-client = "0.31"
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+wayland-scanner = "0.31"
+zbus = { version = "6", features = ["p2p"] }
+
+[lints]
+workspace = true

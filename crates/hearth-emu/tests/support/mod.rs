@@ -1,7 +1,3 @@
-//! What the level 2 and cores test targets share: the real `hearth-compositor`
-//! headless engine, a private PipeWire graph, the shell's side of the
-//! protocols and a client of `org.hearth.Game1`, around the real `hearth-emu`.
+//! The real `hearth-emu`, with a core, on the harness of the engines.
 
-pub mod game_client;
 pub mod harness;
-pub mod shell;

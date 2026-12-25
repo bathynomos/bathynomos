@@ -50,10 +50,6 @@ mod video {
     pub mod timer;
 }
 #[path = "../support/mod.rs"]
-#[allow(
-    dead_code,
-    reason = "the level 2 target uses all of the harness, this one its game, picture and save parts"
-)]
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -64,7 +60,9 @@ use hearth_games::Engine;
 use rustix::process::Signal;
 
 use crate::games::{BLACK, Game, Rgb};
-use crate::support::harness::{self, Frame, Game as Running, Launch, Session, wait_until};
+use crate::support::harness::{
+    self, Frame, Game as Running, GameHost as _, Launch, Session, wait_until,
+};
 use crate::video::layout::{self, Rect};
 
 /// One core at a time: they share a few CPU cores with software rendering

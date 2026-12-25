@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 
 use anyhow::{Context, ensure};
 
-use crate::support::harness::{Game, Launch, Session};
+use crate::support::harness::{Game, GameHost as _, Launch, Session};
 
 /// Contents the test core accepts.
 pub const CONTENT: &[u8] = b"HEARTH-TEST content";
