@@ -269,7 +269,7 @@ Item {
                 metrics: root.metrics
                 name: cell.name
                 cover: cell.cover
-                titleStyle: UiText.Label
+                titleStyle: root.metrics.narrow ? UiText.Label : UiText.Heading
                 paused: cell.game === root.shell.suspendedGame && cell.game !== root.shell.launchedGame
                 away: root.shell.awayGames.includes(cell.game)
                 spinner: cell.game === root.shell.spinnerGame
