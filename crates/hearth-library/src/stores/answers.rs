@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use hearth_games::{is_bidi_format, is_storable};
 use serde::de::DeserializeOwned;
@@ -201,12 +202,24 @@ impl Answers {
 
     /// The name of a save. A store has to say when it has none.
     pub fn save(self) -> Result<Option<String>> {
+        Ok(self.save_state()?.map(|save| save.name))
+    }
+
+    /// The save that a store holds. A store has to say when it has none.
+    pub fn save_state(self) -> Result<Option<StoreSave>> {
         let mut done: Map<String, Value> = self.done()?;
         let save = done
             .remove("save")
             .ok_or_else(|| Wrong("there is no word of a save".to_owned()))?;
-        let save: Option<String> = decoded(save)?;
-        save.map(|save| name("save", save)).transpose()
+        let Some(save) = decoded(save)? else {
+            return Ok(None);
+        };
+        let written: Option<u64> = done.remove("written").map(decoded).transpose()?.flatten();
+        Ok(Some(StoreSave {
+            name: name("save", save)?,
+            written: written
+                .and_then(|written| UNIX_EPOCH.checked_add(Duration::from_secs(written))),
+        }))
     }
 }
 
@@ -540,6 +553,15 @@ impl StoreProgram {
             arguments: arguments(texts)?,
         })
     }
+}
+
+/// A save that a store holds.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct StoreSave {
+    /// The same name for the same save.
+    pub name: String,
+    /// When it was written, if the store says so. Only the player makes something of it.
+    pub written: Option<SystemTime>,
 }
 
 /// A folder of the saves of a game.

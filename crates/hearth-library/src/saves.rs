@@ -3,6 +3,8 @@
 //! ```text
 //! <data>/saves/<profile id>/<game id>/     the engine's, for one profile and game
 //! <data>/saves/.removed/                   saves being deleted, emptied when the library opens
+//! <data>/saves/.arriving/                  saves that a store sent, to complete then
+//! <data>/history/<profile id>/<game id>/   earlier saves that others replaced
 //! ```
 //!
 //! The library creates, measures and deletes these directories. What is inside belongs to
@@ -22,6 +24,7 @@ use tracing::{error, warn};
 
 use crate::import::space;
 use crate::library::{IN_LIBRARY, Library, Result, decoded, lock, sync_dir};
+use crate::stores::{ARRIVING, STORE_RECORD};
 
 /// Directory of the saves being deleted, under the saves; no profile id has this form.
 const REMOVED: &str = ".removed";
@@ -150,7 +153,8 @@ impl Library {
         let Some(removed) = self.set_aside(&profile_dir, &game.to_string(), &name)? else {
             return Ok(false);
         };
-        if let Err(error) = removed.delete() {
+        let deleted = removed.delete();
+        if let Err(error) = deleted.and_then(|()| delete_dir(&self.history_dir(profile, game))) {
             error!(%profile, %game, %error, "cannot delete a removed save");
         }
         Ok(true)
@@ -216,7 +220,7 @@ impl Library {
     pub(crate) fn report_unknown_saves(&self) -> Result<()> {
         for profile in entries(self.saves_dir())? {
             let name = profile.file_name();
-            if name == REMOVED {
+            if name == REMOVED || name == ARRIVING {
                 continue;
             }
             if directory_name::<ProfileId>(&profile).is_none() {
@@ -238,6 +242,19 @@ impl Library {
     fn profile_saves_dir(&self, profile: &ProfileId) -> PathBuf {
         self.saves_dir().join(profile.to_string())
     }
+
+    pub(crate) fn save_dir(&self, profile: &ProfileId, game: &GameId) -> PathBuf {
+        self.profile_saves_dir(profile).join(game.to_string())
+    }
+
+    /// Where the saves of `profile` that others replaced are.
+    pub(crate) fn profile_history_dir(&self, profile: &ProfileId) -> PathBuf {
+        self.history.join(profile.to_string())
+    }
+
+    pub(crate) fn history_dir(&self, profile: &ProfileId, game: &GameId) -> PathBuf {
+        self.profile_history_dir(profile).join(game.to_string())
+    }
 }
 
 /// The game whose save directory `entry` is.
@@ -246,7 +263,7 @@ fn game_of(entry: &fs::DirEntry) -> Option<GameId> {
 }
 
 /// The id that names `entry`, if it is a directory.
-fn directory_name<Id: FromStr>(entry: &fs::DirEntry) -> Option<Id> {
+pub(crate) fn directory_name<Id: FromStr>(entry: &fs::DirEntry) -> Option<Id> {
     if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
         return None;
     }
@@ -254,7 +271,7 @@ fn directory_name<Id: FromStr>(entry: &fs::DirEntry) -> Option<Id> {
 }
 
 /// The entries of a directory; none when it does not exist.
-fn entries(dir: &Path) -> io::Result<Vec<fs::DirEntry>> {
+pub(crate) fn entries(dir: &Path) -> io::Result<Vec<fs::DirEntry>> {
     match fs::read_dir(dir) {
         Ok(entries) => entries.collect(),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -263,7 +280,7 @@ fn entries(dir: &Path) -> io::Result<Vec<fs::DirEntry>> {
 }
 
 /// Deletes a directory with its content, if it exists.
-fn delete_dir(dir: &Path) -> io::Result<()> {
+pub(crate) fn delete_dir(dir: &Path) -> io::Result<()> {
     let deleted = match fs::remove_dir_all(dir) {
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
             open_up(dir)?;
@@ -302,6 +319,10 @@ fn measure(dir: &Path) -> io::Result<Option<(u64, SystemTime)>> {
             listed => listed?,
         };
         for entry in listed {
+            // Of the library, and no save.
+            if entry.file_name() == STORE_RECORD {
+                continue;
+            }
             let metadata = match entry.metadata() {
                 Ok(metadata) => metadata,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,

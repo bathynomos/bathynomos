@@ -6,9 +6,12 @@ use std::fs;
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, UNIX_EPOCH};
 
 use hearth_games::Pace;
-use hearth_library::{Place, Store, StoreDestination, StoreError, StoreProgress, StoreWork};
+use hearth_library::{
+    Place, Store, StoreDestination, StoreError, StoreProgress, StoreSave, StoreWork,
+};
 use hearth_test_store::{ACCOUNT, CODE, PLAYER, Server};
 use serde_json::json;
 use tempfile::TempDir;
@@ -490,7 +493,12 @@ fn a_save_goes_to_the_store_and_comes_back() -> TestResult {
     let sent = store
         .send_save("quest", &mine, "en", RUN)?
         .ok_or("nothing sent")?;
-    assert_eq!(store.save_state("quest", "en", RUN)?, Some(sent.clone()));
+    let held = store.save_state("quest", "en", RUN)?;
+    let expected = StoreSave {
+        name: sent.clone(),
+        written: Some(UNIX_EPOCH + Duration::from_secs(1_700_000_000)),
+    };
+    assert_eq!(held, Some(expected));
 
     let other = bench.directory("other")?;
     store.fetch_save("quest", &sent, &other, "en", RUN)?;

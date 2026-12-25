@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use hearth_games::{GameId, Pace, ProfileId, SystemId};
 use hearth_library::{
     FetchFailed, Fetcher, Game, HearthApps, InStore, Interrupt, Interruption, Library,
-    NotInstalled, Place, StoreError, StoreStart, Transfer,
+    NotInstalled, Place, StoreError, StorePlayer, StoreStart, Transfer,
 };
 use hearth_test_store::{CODE, Server, digest};
 use serde_json::json;
@@ -23,18 +23,18 @@ use zip::write::SimpleFileOptions;
 
 use crate::runner::Runner;
 
-type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
-type TestResult = Result<()>;
+pub type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
+pub type TestResult = Result<()>;
 
-const STORE: &str = "hearth-test-store";
-const RUN: &dyn Fn() -> Pace = &|| Pace::Run;
+pub const STORE: &str = "hearth-test-store";
+pub const RUN: &dyn Fn() -> Pace = &|| Pace::Run;
 
 /// The headers of a 64 by 64 PNG image, all the library reads of a cover.
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x40\0\0\0\x40\x08\x06\0\0\0\0\0\0\0\
 \0\0\0\0IDAT\0\0\0\0";
 
 /// The parts of a Windows program that tell it from another file.
-fn program() -> Vec<u8> {
+pub fn program() -> Vec<u8> {
     let mut program = vec![0; 512];
     program[..2].copy_from_slice(b"MZ");
     program[0x3c] = 0x80;
@@ -45,13 +45,13 @@ fn program() -> Vec<u8> {
 }
 
 /// A console, the drive that has the store, and the server of that store.
-struct Bench {
+pub struct Bench {
     dir: TempDir,
-    server: Server,
+    pub server: Server,
 }
 
 impl Bench {
-    fn new() -> Result<Self> {
+    pub fn new() -> Result<Self> {
         let bench = Self {
             dir: tempfile::tempdir()?,
             server: Server::start()?,
@@ -60,7 +60,7 @@ impl Bench {
         Ok(bench)
     }
 
-    fn path(&self, name: &str) -> PathBuf {
+    pub fn path(&self, name: &str) -> PathBuf {
         self.dir.path().join(name)
     }
 
@@ -124,7 +124,7 @@ impl Bench {
         gpg(&["--detach-sign", list], &at.join("index.toml.gpg"))
     }
 
-    fn library(&self) -> Result<Library> {
+    pub fn library(&self) -> Result<Library> {
         let apps = HearthApps::open(
             &self.path("drive"),
             &self.path("keyring.pgp"),
@@ -138,7 +138,7 @@ impl Bench {
     }
 
     /// Installs the store from the drive.
-    fn install_store(&self, library: &Library) -> Result<Game> {
+    pub fn install_store(&self, library: &Library) -> Result<Game> {
         let interrupt = Interrupt::new();
         let drive = [self.path("drive")];
         let scan = library.scan(&drive, &[SystemId::Native], &interrupt, |_| {})?;
@@ -192,7 +192,7 @@ impl Fetcher for &'static Covers {
 }
 
 /// Asks the library for a game of the store, on the console.
-fn ask(library: &Library, game: &str) -> Result<Transfer> {
+pub fn ask(library: &Library, game: &str) -> Result<Transfer> {
     let game = InStore {
         store: STORE.into(),
         game: game.into(),
@@ -203,7 +203,7 @@ fn ask(library: &Library, game: &str) -> Result<Transfer> {
 }
 
 /// Brings a game that the console lacks.
-fn bring(library: &Library, transfer: &Transfer) -> Result<Game, NotInstalled> {
+pub fn bring(library: &Library, transfer: &Transfer) -> Result<Game, NotInstalled> {
     let game = library.install_from_store(transfer, &Interrupt::new(), |_| {})?;
     game.ok_or(NotInstalled::Library(hearth_library::Error::DriveAway))
 }
@@ -310,8 +310,13 @@ fn a_store_has_a_say_in_the_start_of_its_game_only_with_a_network() -> TestResul
     let transfer = ask(&library, "quest")?;
     let game = bring(&library, &transfer).map_err(|error| format!("{error:?}"))?;
 
+    let player = StorePlayer {
+        profile: profile()?,
+        name: "Ana",
+        language: "en",
+    };
     let start = |has_network, pace: &dyn Fn() -> Pace| {
-        let start = library.store_start(&game, "Ana", "en", r"Z:\proof", has_network, pace);
+        let start = library.store_start(&game, player, r"Z:\proof", has_network, pace);
         start.ok_or("not of a store")
     };
     let offline = StoreStart {
@@ -321,6 +326,14 @@ fn a_store_has_a_say_in_the_start_of_its_game_only_with_a_network() -> TestResul
     };
     assert_eq!(start(false, RUN)?, offline);
     assert_eq!(start(true, &|| Pace::Stop)?, offline);
+
+    // The account is that of one profile.
+    let other = StorePlayer {
+        profile: ProfileId::generate(),
+        ..player
+    };
+    let start_of_other = library.store_start(&game, other, "", true, RUN);
+    assert_eq!(start_of_other.as_ref(), Some(&offline));
 
     let online = start(true, RUN)?;
     assert_eq!(
@@ -336,7 +349,7 @@ fn a_store_has_a_say_in_the_start_of_its_game_only_with_a_network() -> TestResul
         store: None,
         ..game.clone()
     };
-    let start = library.store_start(&elsewhere, "Ana", "en", "", true, RUN);
+    let start = library.store_start(&elsewhere, player, "", true, RUN);
     assert_eq!(start, None);
     Ok(())
 }

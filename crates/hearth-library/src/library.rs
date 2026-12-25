@@ -207,6 +207,8 @@ pub struct InstalledProgram {
 pub struct Library {
     root: PathBuf,
     saves: PathBuf,
+    /// The saves that others replaced.
+    pub(crate) history: PathBuf,
     /// What the stores keep.
     pub(crate) stores_dir: PathBuf,
     catalog: PathBuf,
@@ -266,6 +268,7 @@ impl Library {
         let library = Self {
             root,
             saves,
+            history: data.join("history"),
             stores_dir,
             catalog: catalog.to_owned(),
             disc_reader: disc_reader.to_owned(),
@@ -290,6 +293,7 @@ impl Library {
         library.empty_removed_saves()?;
         library.complete_profile_removals()?;
         library.recover_profiles()?;
+        library.complete_arrivals()?;
         library.report_unknown_saves()?;
         Ok(library)
     }

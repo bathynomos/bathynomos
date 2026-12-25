@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use hearth_games::{GameId, Pace, SystemId};
+use hearth_games::{GameId, Pace, ProfileId, SystemId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tracing::{error, info, warn};
@@ -82,6 +82,15 @@ pub struct FromStore {
     pub game: InStore,
     /// The store's name for that version.
     pub version: String,
+}
+
+/// Who plays a game of a store.
+#[derive(Clone, Copy, Debug)]
+pub struct StorePlayer<'a> {
+    pub profile: ProfileId,
+    /// The name of that profile.
+    pub name: &'a str,
+    pub language: &'a str,
 }
 
 /// How a store starts one of its games.
@@ -560,26 +569,29 @@ impl Library {
         Some(Record::read(&game.id, &directory)?.1)
     }
 
-    /// How the store of `game` starts it for the profile named `player`, in a language; `None`
-    /// for a game that no store installed. With a network the store is asked, which `pace` can
-    /// end: the game then starts as without one. It sees the file that proves its ownership at
+    /// How the store of `game` starts it for `player`; `None` for a game that no store installed. With a network the store is asked,
+    /// for the profile that signed in there, which `pace` can end: the game then starts as
+    /// without one. It sees the file that proves its ownership at
     /// `proof`.
     pub fn store_start(
         &self,
         game: &Game,
-        player: &str,
-        language: &str,
+        player: StorePlayer<'_>,
         proof: &str,
         has_network: bool,
         pace: &dyn Fn() -> Pace,
     ) -> Option<StoreStart> {
         let of = &game.store.as_ref()?.game;
         let install = self.store_install(game)?;
-        let told = install.token.as_ref().filter(|_| has_network);
+        let is_asked = || {
+            let account = self.store_account(&of.store);
+            has_network && account.is_some_and(|account| account.profile == player.profile)
+        };
+        let told = install.token.as_ref().filter(|_| is_asked());
         let told = told.and_then(|token| {
             let asked = || {
                 let store = self.store(&of.store)?.ok_or(StoreError::Missing)?;
-                store.token(token, language, pace)
+                store.token(token, player.language, pace)
             };
             asked()
                 .inspect_err(|error| warn!(game = %game.id, %error, "it starts without its store"))
@@ -589,7 +601,7 @@ impl Library {
         let (program, working_directory) = (install.program, install.working_directory);
         let mut arguments = program.map_or_else(Vec::new, |program| program.arguments);
         let added = added.iter();
-        arguments.extend(added.map(|argument| argument.fill(player, language, proof)));
+        arguments.extend(added.map(|argument| argument.fill(player.name, player.language, proof)));
         Some(StoreStart {
             arguments,
             working_directory,

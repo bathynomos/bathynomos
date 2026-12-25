@@ -69,7 +69,10 @@ fn answer() -> Result<Value> {
             Path::new(text("record")?),
         )?,
         "token" => store.token(&request["token"], Path::new(text("proof")?))?,
-        "save-state" => json!({ "save": store.held(text("game")?)?.map(|save| name_of(&save)) }),
+        "save-state" => {
+            let save = store.held(text("game")?)?.map(|save| name_of(&save));
+            json!({ "save": save, "written": 1_700_000_000 })
+        }
         "fetch-save" => {
             store.fetch_save(text("game")?, text("save")?, Path::new(text("directory")?))?
         }

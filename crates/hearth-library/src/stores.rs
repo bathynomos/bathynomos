@@ -7,6 +7,7 @@
 mod account;
 mod answers;
 mod library;
+mod saves;
 
 use std::cell::{Cell, RefCell};
 use std::fs;
@@ -25,10 +26,12 @@ pub use account::SignedIn;
 use answers::{Answers, Refusal};
 pub use answers::{
     ArgumentTemplate, SaveFolder, SaveRoot, StoreAccount, StoreAddOn, StoreGame, StoreInstall,
-    StoreProgram, StoreToken,
+    StoreProgram, StoreSave, StoreToken,
 };
 pub(crate) use library::pace;
-pub use library::{FromStore, InStore, StoreStart, StoreTransferProgress};
+pub use library::{FromStore, InStore, StorePlayer, StoreStart, StoreTransferProgress};
+pub(crate) use saves::{ARRIVING, STORE_RECORD};
+pub use saves::{ChosenSave, DifferentSaves, StoreSaves};
 
 use crate::library::{Error, remove_tree};
 use crate::limits;
@@ -178,6 +181,8 @@ pub struct Store {
     directory: PathBuf,
     installing: Mutex<()>,
     short: Mutex<()>,
+    /// Held while a save of the console is compared with that of the store.
+    saving: Mutex<()>,
     /// Whether the storage of a directory has no space left but its reserve.
     is_full: fn(Place, &Path) -> bool,
 }
@@ -198,6 +203,7 @@ impl Store {
             directory: directory.to_owned(),
             installing: Mutex::new(()),
             short: Mutex::new(()),
+            saving: Mutex::new(()),
             is_full: limits::is_full,
         };
         fs::create_dir_all(store.state_dir())?;
@@ -354,17 +360,17 @@ impl Store {
         Ok((arguments, has_proof.then_some(proof)))
     }
 
-    /// The name of the save that the store holds, if there is one.
+    /// The save that the store holds, if there is one.
     pub fn save_state(
         &self,
         game: &str,
         language: &str,
         pace: &dyn Fn() -> Pace,
-    ) -> Result<Option<String>, StoreError> {
+    ) -> Result<Option<StoreSave>, StoreError> {
         let request = Request::new("save-state", language, json!({ "game": game }));
         Ok(self
             .ask_short(&request, || self.empty_dir(), pace)?
-            .save()?)
+            .save_state()?)
     }
 
     /// Writes the save that the store holds, which is `save`, in the directory `request_dir`,

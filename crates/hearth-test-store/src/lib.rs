@@ -117,6 +117,20 @@ impl Server {
         lock(&self.shelves).games.insert(id.to_owned(), game);
     }
 
+    /// The save that the server holds of a game: the text of each file.
+    pub fn save(&self, id: &str) -> Option<BTreeMap<String, String>> {
+        serde_json::from_str(lock(&self.shelves).saves.get(id)?).ok()
+    }
+
+    /// Holds this save of a game, as if another machine had sent it.
+    pub fn hold_save(&self, id: &str, files: &[(&str, &str)]) {
+        let files: BTreeMap<_, _> = files.iter().copied().collect();
+        let mut shelves = lock(&self.shelves);
+        shelves
+            .saves
+            .insert(id.to_owned(), json!(files).to_string());
+    }
+
     /// Ends the session, which can still be renewed.
     pub fn end_session(&self) {
         lock(&self.shelves).session.access.clear();
