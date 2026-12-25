@@ -242,6 +242,8 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Quick access: Sleep | `moon` |
 | Quick access: Power | `power` |
 | Power menu: Sleep, Restart, Power off | `moon`, `arrow-clockwise`, `power` |
+| What the console has of a game of a store: on it, on its way, paused, held back | `check`, `download-simple`, `pause`, `warning` |
+| Options of a store: Sign out, Remove store | `user`, `trash` |
 | Options of a transfer: Pause, Resume and Continue, Try again, Remove | `pause`, `play`, `arrow-clockwise`, `trash` |
 | Power menu: Home, to build | `house` |
 | Game options: Favourite, Game details, Buttons, Remove game | `star`, `info`, `game-controller`, `trash` |

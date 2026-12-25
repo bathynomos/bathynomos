@@ -11,8 +11,9 @@ use cxx::UniquePtr;
 use hearth_design::avatars;
 use hearth_games::{ButtonMarks, Engines, GameId, SystemId};
 use hearth_library::{
-    CatalogueAddress, DriveContents, FoundRecipe, Game, GameFiles, InstalledProgram, Interrupt,
-    Offer, Parts, Place as GamesPlace, Play, Profile, ProfileName, RecipeOrigin, Save, Usage,
+    CatalogueAddress, DriveContents, FoundRecipe, Game, GameFiles, InStore, InstalledProgram,
+    Interrupt, Offer, Parts, Place as GamesPlace, Play, Profile, ProfileName, RecipeOrigin, Save,
+    Usage,
 };
 use hearth_recipe::{Kind, Recipe};
 use hearth_shell::audio;
@@ -36,6 +37,9 @@ use hearth_wireless::network::{
     Event, InvalidSsid, Network, NetworkId, Security, Signal, Ssid, State, Wifi, Wired, WiredLink,
 };
 
+/// The id of the recipe of a store, and the name of the store.
+pub const STORE: &str = "org.example.store";
+pub const STORE_NAME: &str = "Example Games Store";
 /// The names the console is given, as long as they come.
 pub const GAME: &str = "The Extraordinary Voyage of the Lantern Bearers: Return to the Drowned Kingdom of Aldermoor – Definitive Edition";
 pub const OTHER_GAME: &str =
@@ -335,6 +339,30 @@ impl Console {
         Self::started(titles(games, apps)?, profiles, scale, None, |_| {})
     }
 
+    /// A console with the store [`STORE`] and one game, which came from there.
+    pub fn with_store(scale: UiScale) -> Result<Self, Box<dyn Error>> {
+        let program = Game {
+            id: GameId::of_recipe(STORE),
+            title: STORE_NAME.to_owned(),
+            program: Some(InstalledProgram {
+                kind: Kind::Store,
+                origin: RecipeOrigin::HearthApps,
+                revision: 1,
+            }),
+            ..game(0)?
+        };
+        let brought = InStore {
+            store: STORE.to_owned(),
+            game: GAME.to_owned(),
+        };
+        let brought = Game {
+            id: brought.id(),
+            store: Some(brought),
+            ..game(0)?
+        };
+        Self::started(vec![program, brought], 1, scale, None, |_| {})
+    }
+
     /// The same as [`Console::new`], with a game of each of [`PLATFORMS`] first,
     /// and every game a favourite.
     pub fn with_platforms(games: usize, scale: UiScale) -> Result<Self, Box<dyn Error>> {
@@ -392,7 +420,13 @@ impl Console {
         settings.preferences.ui_scale = scale;
         // Lists are at their place at once.
         settings.preferences.reduced_motion = true;
-        let library = Library::playable(games, history, &engines()?);
+        let is_store = |game: &Game| {
+            (game.program)
+                .as_ref()
+                .is_some_and(|program| program.kind == Kind::Store)
+        };
+        let (stores, games) = games.into_iter().partition(is_store);
+        let library = Library::playable(games, history, &engines()?).with_stores(stores);
         let mut shell = Shell::new(settings);
         shell.handle(0, Input::Language(language()));
         if let Some(setup) = setup {
@@ -444,6 +478,7 @@ impl Console {
             language: async_channel::unbounded().0,
             clock: async_channel::unbounded().0,
             catalogues: async_channel::unbounded().0,
+            stores: async_channel::unbounded().0,
             importer: async_channel::unbounded().0,
             storage: async_channel::unbounded().0,
             transfers: async_channel::unbounded().0,

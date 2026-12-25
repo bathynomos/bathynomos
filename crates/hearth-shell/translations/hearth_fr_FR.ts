@@ -99,6 +99,10 @@
         <translation>Clé USB</translation>
     </message>
     <message>
+        <source>Not signed in</source>
+        <translation>Non connecté</translation>
+    </message>
+    <message>
         <source>No new games</source>
         <translation>Aucun nouveau jeu</translation>
     </message>
@@ -1028,6 +1032,11 @@
     <message>
         <source>Open</source>
         <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Not up to date</source>
+        <extracomment>Beside a number of games: the store could not tell which ones the player has now.</extracomment>
+        <translation>Pas à jour</translation>
     </message>
     <message>
         <source>Back</source>
@@ -2164,6 +2173,23 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
 </context>
 <context>
+    <name>RemoveStoreDialog</name>
+    <message>
+        <source>Remove</source>
+        <translation>Supprimer</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.</extracomment>
+        <translation>Supprimer %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Its games stay on the console, without updates. Those still being downloaded won&apos;t be added.</source>
+        <extracomment>What becomes of the games of a store that is being removed.</extracomment>
+        <translation>Ses jeux restent sur la console, sans mises à jour. Ceux qui sont encore en téléchargement ne seront pas ajoutés.</translation>
+    </message>
+</context>
+<context>
     <name>RemoveTransferDialog</name>
     <message>
         <source>Remove</source>
@@ -2819,6 +2845,112 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
 </context>
 <context>
+    <name>StoreOptions</name>
+    <message>
+        <source>Remove store</source>
+        <extracomment>Removes a store, such as GOG, from the console.</extracomment>
+        <translation>Supprimer la boutique</translation>
+    </message>
+    <message>
+        <source>Sign out</source>
+        <extracomment>Of the player&apos;s account at a store.</extracomment>
+        <translation>Se déconnecter</translation>
+    </message>
+</context>
+<context>
+    <name>StoreView</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Options</source>
+        <translation>Options</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Télécharger</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Jouer</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Reprendre</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <extracomment>What a button does, on a game being downloaded: shows how far the download of the focused game is.</extracomment>
+        <translation>Voir</translation>
+    </message>
+    <message>
+        <source>No games yet</source>
+        <translation>Aucun jeu pour l’instant</translation>
+    </message>
+    <message>
+        <source>You&apos;re not signed in</source>
+        <translation>Vous n’êtes pas connecté</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>Reconnectez-vous</translation>
+    </message>
+    <message>
+        <source>Not connected</source>
+        <translation>Pas de réseau</translation>
+    </message>
+    <message>
+        <source>Your games couldn&apos;t be listed</source>
+        <translation>Impossible d’afficher vos jeux</translation>
+    </message>
+    <message>
+        <source>%1 doesn&apos;t answer</source>
+        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.</extracomment>
+        <translation>%1 ne répond pas</translation>
+    </message>
+    <message>
+        <source>The games that you own on %1 show here.</source>
+        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.</extracomment>
+        <translation>Les jeux que vous possédez sur %1 s’affichent ici.</translation>
+    </message>
+    <message>
+        <source>Sign in to %1 to download the games that you own there.</source>
+        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.</extracomment>
+        <translation>Connectez-vous à %1 pour télécharger les jeux que vous y possédez.</translation>
+    </message>
+    <message>
+        <source>%1 asks who you are again, as it does from time to time.</source>
+        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.</extracomment>
+        <translation>%1 vous demande de temps en temps de vous identifier à nouveau.</translation>
+    </message>
+    <message>
+        <source>Connect the console to a network to see your games.</source>
+        <translation>Connectez la console à un réseau pour voir vos jeux.</translation>
+    </message>
+    <message>
+        <source>Try again in a moment.</source>
+        <translation>Réessayez dans un instant.</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>games</comment>
+        <translation>Tous</translation>
+    </message>
+    <message>
+        <source>On this console</source>
+        <translation>Sur cette console</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+</context>
+<context>
     <name>Strings</name>
     <message>
         <source>Muted</source>
@@ -3025,6 +3157,26 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The catalogue couldn&apos;t be added</source>
         <translation>Le catalogue n’a pas pu être ajouté</translation>
+    </message>
+    <message>
+        <source>Not enough space to download it</source>
+        <extracomment>About a game that the player wants to download from a store.</extracomment>
+        <translation>Pas assez d’espace pour le télécharger</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t be downloaded</source>
+        <extracomment>%1 is the title of a game of a store.</extracomment>
+        <translation>Impossible de télécharger %1</translation>
+    </message>
+    <message>
+        <source>%1 needs the program of another store</source>
+        <extracomment>%1 is the title of a game, which one store sells and the program of another starts.</extracomment>
+        <translation>%1 a besoin du programme d’une autre boutique</translation>
+    </message>
+    <message>
+        <source>The console couldn&apos;t sign out of %1</source>
+        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.</extracomment>
+        <translation>Impossible de se déconnecter de %1</translation>
     </message>
     <message>
         <source>There is no such file on the USB drive or the console</source>
@@ -3875,7 +4027,9 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>%1 couldn&apos;t be removed</source>
-        <extracomment>%1 is the title of a game.</extracomment>
+        <extracomment>%1 is the name of a store, such as &quot;GOG&quot;.
+----------
+%1 is the title of a game.</extracomment>
         <translation>Impossible de supprimer %1</translation>
     </message>
     <message>

@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Hearth.Design
 
-// What a panel is about: its picture, its title and caption lines.
+// What a panel is about: its picture, if it has one, its title and caption lines.
 Row {
     id: root
 
@@ -17,13 +17,14 @@ Row {
     Item {
         id: art
 
+        visible: children.length > 0
         width: root.metrics.panelArt
         height: width
     }
 
     Column {
         anchors.verticalCenter: parent.verticalCenter
-        width: root.width - root.metrics.panelArt - root.spacing
+        width: root.width - (art.visible ? root.metrics.panelArt + root.spacing : 0)
 
         Item {
             width: parent.width

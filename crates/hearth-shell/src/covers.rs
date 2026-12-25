@@ -1,6 +1,8 @@
 //! The covers of games that are not in the library: those found on USB drives
-//! and those being transferred. The views name them by their address.
+//! those being transferred, and those of the games of stores, which come over the network the
+//! first time. The views name them by their address.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use hearth_library::{Library, TransferId};
@@ -19,6 +21,16 @@ pub fn of_recipe(scan: ScanId, position: usize) -> String {
     format!("image://cover/recipe/{}/{position}", scan.0)
 }
 
+/// Where they find that at `address`, of a game of the store of the recipe `store`. The address
+/// is in hexadecimal: Qt would read it as a part of its own.
+pub fn of_store(store: &str, address: &str) -> String {
+    let mut id = format!("image://cover/store/{store}/");
+    for byte in address.bytes() {
+        id += &format!("{byte:02x}");
+    }
+    id
+}
+
 /// Where they find that of a transfer.
 pub fn of_transfer(id: TransferId) -> String {
     format!("image://cover/transfer/{id}")
@@ -28,6 +40,7 @@ pub fn of_transfer(id: TransferId) -> String {
 pub struct Covers {
     finds: Finds,
     library: Arc<OnceLock<Arc<Library>>>,
+    is_closing: Arc<AtomicBool>,
 }
 
 impl Covers {
@@ -35,12 +48,18 @@ impl Covers {
         Self {
             finds,
             library: Arc::default(),
+            is_closing: Arc::default(),
         }
     }
 
     /// The library is open: the transfers it keeps have their covers.
     pub fn open(&self, library: Arc<Library>) {
         self.library.get_or_init(|| library);
+    }
+
+    /// The console stops: no cover is waited for any more.
+    pub fn close(&self) {
+        self.is_closing.store(true, Ordering::Relaxed);
     }
 
     /// The image file of the cover `id`, the address without its scheme; empty
@@ -67,9 +86,22 @@ impl Covers {
                 .transfer_cover(id.parse().ok()?)
                 .inspect_err(|error| error!(%error, "cannot read the cover of a transfer"))
                 .ok()?,
+            ("store", store) => {
+                let address = text_of(parts.next()?)?;
+                let is_closing = || self.is_closing.load(Ordering::Relaxed);
+                let library = self.library.get()?;
+                library.store_cover(store, &address, &is_closing).ok()?
+            }
             _ => None,
         }
     }
+}
+
+/// What `digits`, pairs of hexadecimal ones, write.
+fn text_of(digits: &str) -> Option<String> {
+    let bytes = (0..digits.len()).step_by(2);
+    let byte = |at| u8::from_str_radix(digits.get(at..at + 2)?, 16).ok();
+    String::from_utf8(bytes.map(byte).collect::<Option<_>>()?).ok()
 }
 
 #[cfg(test)]
@@ -115,5 +147,17 @@ mod tests {
         assert!(covers.file("drive/1/0").is_empty());
         assert!(covers.file("transfer").is_empty());
         Ok(())
+    }
+
+    #[test]
+    fn an_address_comes_back_from_its_digits() {
+        let address = "https://example.org/é/a.png?b=c";
+        let id = of_store("example-store", address);
+        assert_eq!(
+            id.rsplit('/').next().and_then(text_of).as_deref(),
+            Some(address)
+        );
+        assert_eq!(text_of("6"), None);
+        assert_eq!(text_of("zz"), None);
     }
 }

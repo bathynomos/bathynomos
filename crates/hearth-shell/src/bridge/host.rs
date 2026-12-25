@@ -41,6 +41,8 @@ mod ffi {
 
         /// The image file of the cover `id`; empty without one.
         fn file(self: &Covers, id: &str) -> Vec<u8>;
+        /// The console stops: no cover is waited for any more.
+        fn close(self: &Covers);
 
         /// On each tick of the watchdog timer.
         #[cxx_name = "notifyWatchdog"]

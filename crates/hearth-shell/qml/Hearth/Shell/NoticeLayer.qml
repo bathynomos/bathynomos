@@ -253,6 +253,11 @@ Item {
                 case Shell.RecipeTooRecent:
                 case Shell.RecipeNotDownloaded:
                 case Shell.CatalogueNotAdded:
+                case Shell.StoreGameNoRoom:
+                case Shell.StoreGameNotBrought:
+                case Shell.StoreGameNeedsOther:
+                case Shell.StoreNotSignedOut:
+                case Shell.StoreNotRemoved:
                 case Shell.BeingInstalled:
                 case Shell.NoGamesFound:
                 case Shell.DriveRemoved:

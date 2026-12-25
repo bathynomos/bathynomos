@@ -183,6 +183,16 @@ impl Shell {
     /// L2 and R2: the first game of the letter before or after, by name, and
     /// otherwise a page of the grid.
     pub(super) fn jump(&mut self, forward: bool, repeat: bool) -> Vec<Effect> {
+        if self.store_grid_in_front() {
+            let games = self.store_games().into_iter();
+            let letters: Vec<_> = games.map(|offer| initial(&offer.game.title)).collect();
+            let reached = jump_by_letter(letters, self.store_focus().unwrap_or(0), forward);
+            if let Some((place, _)) = &reached {
+                self.focus_store_game(*place);
+            }
+            let letter = reached.map(|(_, letter)| letter);
+            return self.jumped(letter.is_some(), letter, forward, repeat);
+        }
         if !self.library_in_front() {
             return Vec::new();
         }
@@ -198,18 +208,25 @@ impl Shell {
                         .and_then(|title| initial(&title.title))
                 })
                 .collect();
-            let place = first_of_next(&letters, self.home.library_focus, forward);
-            if let Some(place) = place {
-                self.home.library_focus = place;
+            let reached = jump_by_letter(letters, self.home.library_focus, forward);
+            if let Some((place, _)) = &reached {
+                self.home.library_focus = *place;
             }
-            let letter = place.map(|place| match letters.into_iter().nth(place).flatten() {
-                Some(letter) => letter,
-                None => "#".to_owned(),
-            });
-            (place.is_some(), letter)
+            (reached.is_some(), reached.map(|(_, letter)| letter))
         } else {
             (self.home.turn_page(forward, titles.len()), None)
         };
+        self.jumped(moved, letter, forward, repeat)
+    }
+
+    /// Answers a jump that moved the focus or not, and shows the letter that it reached.
+    fn jumped(
+        &mut self,
+        moved: bool,
+        letter: Option<String>,
+        forward: bool,
+        repeat: bool,
+    ) -> Vec<Effect> {
         if moved {
             self.sound = self.move_sound(repeat);
             letter.map(Effect::ShowLetter).into_iter().collect()
@@ -223,6 +240,18 @@ impl Shell {
             self.boundary(Some(direction), repeat)
         }
     }
+}
+
+/// The first place of the letter after the one that holds `from`, or before it, and that
+/// letter; none past the last one.
+fn jump_by_letter(
+    letters: Vec<Option<String>>,
+    from: usize,
+    forward: bool,
+) -> Option<(usize, String)> {
+    let place = first_of_next(&letters, from, forward)?;
+    let letter = letters.into_iter().nth(place).flatten();
+    Some((place, letter.unwrap_or_else(|| "#".to_owned())))
 }
 
 /// The first place of the run of equal elements after the one that holds

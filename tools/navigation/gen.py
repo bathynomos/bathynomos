@@ -312,6 +312,17 @@ GAME_ACTIONS = [
     accept("game", "Resume", PLAYING, when="game-suspended", clears_stack=True),
     press("option", "Options", "Game options", on="game"),
 ]
+# On a game of the page of a store: one that the console has opens from home.
+OFFER_ACTIONS = [
+    accept("offer", "Download", when="not offer-here, not offer-coming",
+           effect="ask for its transfer; notice when there is no room, or when it needs the program of another store"),
+    accept("offer", "Show", "Transfers", when="not offer-here, offer-coming", effect="focus on its transfer"),
+    *(replace(action, when="offer-here, " + action.when, clears_stack=action.target is not None)
+      for action in [*play("offer", "Play"),
+                     accept("offer", "Play", when="not game-suspended, not game-runs",
+                            effect="notice This console can't run this game"),
+                     accept("offer", "Resume", PLAYING, when="game-suspended")]),
+]
 GAME_MAPPED = event("game-mapped", PLAYING, clears_stack=True,
                     effect="after HOME during the launch, Home shows instead, the game suspended behind it")
 LAUNCH_FAILED = event("game-failed", "pop", effect="return to the screen that launched the game, tile focused; notice")
@@ -756,6 +767,7 @@ RECIPE_SPEC = "content.md#the-page-of-a-recipe"
 CATALOGUES_SPEC = "content.md#catalogues"
 ADDING_SPEC = "content.md#adding-a-catalogue"
 CATALOGUE_SPEC = "content.md#the-page-of-a-catalogue"
+STORE_SPEC = "content.md#the-page-of-a-store"
 
 
 def import_state(name, *actions, step=None, fresh="primary-action", **kw):
@@ -767,6 +779,7 @@ IMPORT = [
     screen("Add", "T4", "content.md#add", "usb-drive-if-new-games", "opener",
            actions=[accept("row:Transfers", "Choose", "Transfers", when="transfers-listed"),
                     *import_entry("row:USB drive", "Choose"),
+                    accept("row:store", "Choose", "Store", when="stores-installed"),
                     accept("row:Hearth apps", "Choose", "Hearth apps", when="hearth-apps-offered"),
                     accept("row:Catalogues", "Choose", "Catalogues")]),
     screen("Hearth apps", "T4", "content.md#hearth-apps", ret="stable-id",
@@ -801,6 +814,21 @@ IMPORT = [
     dialog("Remove catalogue", CATALOGUE_SPEC,
            accept("button:Remove", "Remove", "pop-to:Catalogues",
                   effect="forget the catalogue and remove its transfers; what it installed stays; stable focus")),
+    screen("Store", "T2", STORE_SPEC,
+           actions=[*OFFER_ACTIONS,
+                    accept("button:Try again", "Try again", when="store-silent", effect="ask the store again"),
+                    press("L1", "", effect="previous tab; focus on its first game", hint_in="header"),
+                    press("R1", "", effect="next tab; focus on its first game", hint_in="header"),
+                    *letter_jump(),
+                    press("option", "Options", "Store options")]),
+    layer("Store options", "T5", STORE_SPEC,
+          actions=[accept("entry:Sign out", "Choose", "pop", when="store-signed-in",
+                          effect="forget the account; its games on the console stay"),
+                   accept("entry:Remove", "Choose", "Remove store"),
+                   press("option", "", "pop")]),
+    dialog("Remove store", STORE_SPEC,
+           accept("button:Remove", "Remove", "pop-to:Add",
+                  effect="remove the store, its account and its transfers; its games stay; stable focus")),
     screen("Transfers", "T4", "content.md#transfers", ret="stable-id",
            actions=[accept("row:transfer", "Choose", "Import: Copy", when="copy-running"),
                     accept("row:download", "Choose", "Transfer options", when="downloads-listed"),

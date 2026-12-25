@@ -729,6 +729,21 @@ QtObject {
             return notDownloaded;
         case Shell.CatalogueNotAdded:
             return qsTr("The catalogue couldn't be added");
+        case Shell.StoreGameNoRoom:
+            //: About a game that the player wants to download from a store.
+            return qsTr("Not enough space to download it");
+        case Shell.StoreGameNotBrought:
+            //: %1 is the title of a game of a store.
+            return qsTr("%1 couldn't be downloaded").arg(name);
+        case Shell.StoreGameNeedsOther:
+            //: %1 is the title of a game, which one store sells and the program of another starts.
+            return qsTr("%1 needs the program of another store").arg(name);
+        case Shell.StoreNotSignedOut:
+            //: %1 is the name of a store, such as "GOG".
+            return qsTr("The console couldn't sign out of %1").arg(name);
+        case Shell.StoreNotRemoved:
+            //: %1 is the name of a store, such as "GOG".
+            return qsTr("%1 couldn't be removed").arg(name);
         case Shell.NothingToSupply:
             return qsTr("There is no such file on the USB drive or the console");
         case Shell.BeingInstalled:

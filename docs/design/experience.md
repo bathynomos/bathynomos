@@ -218,6 +218,11 @@ This table is the target of the state machine in `hearth-shell`, which implement
 | Add | A on Transfers | Transfers | |
 | Add | A on Hearth apps | Hearth apps | look for a newer list, with a network |
 | Hearth apps | A on an app | its page ([content.md](content.md#the-page-of-a-recipe)) | |
+| Add | A on a store | [its page](content.md#the-page-of-a-store) | ask it for the games of the account, with a network |
+| Store | A on a game that the console lacks | Store | ask for its transfer |
+| Store | A on a game being downloaded | Transfers, on it | |
+| Store | A on a game of the console | as Home Recent, over Home | |
+| Store | ≡, then Remove store | Confirm (remove), then Add | remove the store; its games stay |
 | Add | A on Catalogues | Catalogues | |
 | Catalogues | A on a catalogue | its page | ask its server again, with a network |
 | Catalogues | A on Add a catalogue | Text entry on its address, then Looking for a catalogue | ask its server |

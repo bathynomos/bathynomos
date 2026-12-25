@@ -22,7 +22,7 @@ WindowContent {
         if (shell.installerOpen)
             return `installer, step ${shell.installerStep}`;
         if (shell.addOpen)
-            return shell.catalogueOpen ? "catalogue" : shell.cataloguesOpen ? "catalogues" : shell.transfersOpen ? "transfers" : "add";
+            return shell.catalogueOpen ? "catalogue" : shell.cataloguesOpen ? "catalogues" : shell.transfersOpen ? "transfers" : shell.storeOpen ? "store" : "add";
         if (shell.importOpen)
             return `import, step ${shell.importStep}`;
         if (shell.profilesOpen)
@@ -45,6 +45,7 @@ WindowContent {
     readonly property bool takesFocus: [Shell.Home, Shell.SettingsScreen, Shell.InstallerScreen, Shell.FirstBoot, Shell.AddScreen, Shell.ImportScreen, Shell.ProfilesScreen].includes(shell.screen) && showsFocus
     readonly property bool recentOpen: !shell.libraryOpen && !shell.settingsOpen && !setupOpen && !shell.addOpen && !shell.importOpen && !shell.profilesOpen && !gamePageOpen
     readonly property bool libraryOpen: shell.libraryOpen && !gamePageOpen
+    readonly property bool storeOpen: shell.addOpen && shell.storeOpen
     // Whether a page of the options panel is open over home.
     readonly property bool gamePageOpen: shell.detailsOpen || shell.buttonsOpen
     // The stages of Settings take its place.
@@ -57,7 +58,7 @@ WindowContent {
     readonly property bool setupOpen: shell.firstBootOpen || shell.installerOpen
     // Whether no layer is over home, so that it shows its focus. A launch is
     // not a layer: the chosen tile stays focused.
-    readonly property bool showsFocus: !layered && !shell.optionsOpen && shell.sortingFocus < 0 && !shell.transferOptionsOpen && !shell.textEntry.open
+    readonly property bool showsFocus: !layered && !shell.optionsOpen && shell.sortingFocus < 0 && !shell.transferOptionsOpen && !shell.storeOptionsOpen && !shell.textEntry.open
     // Whether a dialog or quick access is over what the window shows.
     readonly property bool layered: shell.screen === Shell.QuickAccess || shell.homeDialog !== Shell.NoDialog || shell.whoPlaysFocus >= 0 || shell.systemLayerOpen
 
@@ -223,7 +224,19 @@ WindowContent {
                 metrics: metrics
                 active: root.takesFocus && visible
                 showsFocus: root.showsFocus
-                visible: root.shell.addOpen && !root.shell.cataloguesOpen
+                visible: root.shell.addOpen && !root.shell.cataloguesOpen && !root.shell.storeOpen
+            }
+
+            StoreView {
+                id: store
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                hintsLeft: hintBar.x
+                active: root.takesFocus && visible
+                showsFocus: root.showsFocus
+                visible: root.storeOpen
             }
 
             CataloguesView {
@@ -293,10 +306,12 @@ WindowContent {
                 }
 
                 UiText {
-                    visible: !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
+                    visible: !root.recentOpen && !root.stageOpen && (!root.shell.addOpen || root.storeOpen) && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
                     metrics: metrics
                     textStyle: UiText.Title
                     text: {
+                        if (root.storeOpen)
+                            return root.shell.store.name;
                         if (root.shell.profilesOpen || firstBoot.picturesOpen)
                             return profiles.title;
                         if (root.shell.detailsOpen)
@@ -310,11 +325,16 @@ WindowContent {
 
                 UiText {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.libraryOpen
+                    visible: root.libraryOpen || root.storeOpen && store.listed
                     metrics: metrics
                     textStyle: UiText.Label
                     color: Tokens.textTertiary
                     text: {
+                        if (root.storeOpen) {
+                            const count = Strings.gameCount(root.shell.storeGames.length);
+                            //: Beside a number of games: the store could not tell which ones the player has now.
+                            return root.shell.store.behind ? `${count} · ${qsTr("Not up to date")}` : count;
+                        }
                         const total = root.shell.libraryTotal;
                         if (root.shell.libraryTab === Shell.AppsTab)
                             return Strings.titleCount(0, total);
@@ -394,7 +414,7 @@ WindowContent {
                     if (root.settingsOpen)
                         return settings.hints;
                     if (root.shell.addOpen)
-                        return root.shell.cataloguesOpen ? catalogues.hints : addView.hints;
+                        return root.storeOpen ? store.hints : root.shell.cataloguesOpen ? catalogues.hints : addView.hints;
                     if (root.shell.importOpen)
                         return importView.hints;
                     if (root.shell.profilesOpen)
@@ -431,6 +451,14 @@ WindowContent {
                 shell: root.shell
                 metrics: metrics
                 open: root.shell.transferOptionsOpen
+                showsFocus: !root.layered
+            }
+
+            StoreOptions {
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                open: root.shell.storeOptionsOpen
                 showsFocus: !root.layered
             }
         }
@@ -555,6 +583,14 @@ WindowContent {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    RemoveStoreDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        panelWidth: metrics.overlayPanelWidth
+        panelAtLeft: true
     }
 
     ReplaceProgramDialog {

@@ -19,18 +19,6 @@ Item {
     property bool active: false
     required property FirstFinger finger
 
-    readonly property int columns: metrics.libraryColumns(width)
-    readonly property real tile: metrics.libraryTileWidth(width)
-    readonly property real cellWidth: tile + metrics.libraryGap
-    readonly property real cellHeight: tile + metrics.libraryGap
-    // The focus ring stays inside the clipped grid, around a tile grown.
-    readonly property real ringRoom: (metrics.focusGap + metrics.focusRingWidth) * Tokens.launchScale + tile * (Tokens.launchScale - 1) / 2
-    // From the top of the first row to the bottom of the last, with the room
-    // for their rings.
-    readonly property real gridLength: Math.ceil(grid.count / columns) * cellHeight - metrics.libraryGap + 2 * ringRoom
-    readonly property real lastScroll: Math.max(0, gridLength - grid.height)
-    // The rows that show in full.
-    readonly property int fullRows: Math.floor((grid.height - 2 * ringRoom + metrics.libraryGap) / cellHeight)
     readonly property var platforms: shell.systems().filter(system => Strings.platform(system) !== "").sort((one, other) => Strings.platform(one).localeCompare(Strings.platform(other)))
     readonly property bool tabbed: shell.libraryTabs.length > 1
     // What stays behind fades while a game takes the screen.
@@ -54,29 +42,9 @@ Item {
     }
 
     function reportGrid() {
-        shell.setLibraryGrid(columns, fullRows);
+        shell.setLibraryGrid(grid.columns, grid.fullRows);
     }
 
-    // The focused row stays fully visible, with part of the next row
-    // showing below it when there is one.
-    function followFocus() {
-        if (shell.focusHidden)
-            return;
-        const top = Math.floor(shell.libraryFocus / columns) * cellHeight;
-        const bottom = top + tile + 2 * ringRoom;
-        const peek = metrics.libraryGap + tile / 2;
-        let target = grid.scroll;
-        if (bottom + peek - target > grid.height)
-            target = bottom + peek - grid.height;
-        if (top - target < 0)
-            target = top;
-        grid.scroll = Math.min(target, lastScroll);
-    }
-
-    // A game imported before the focused one may add a grid row.
-    onLastScrollChanged: Qt.callLater(followFocus)
-    onColumnsChanged: reportGrid()
-    onFullRowsChanged: reportGrid()
     onPlatformsChanged: shell.setPlatformOrder(platforms)
     Component.onCompleted: {
         reportGrid();
@@ -86,23 +54,8 @@ Item {
     Connections {
         target: root.shell
 
-        function onLibraryFocusChanged() {
-            root.followFocus();
-        }
-
-        // A press shows the focus again; a scroll that ends stays there.
-        function onFocusHiddenChanged() {
-            if (!root.shell.touchActs)
-                root.followFocus();
-        }
-
         function onLibraryTabChanged() {
-            root.followFocus();
-        }
-
-        function onLetterReached(letter) {
-            jump.letter = letter;
-            jumpEnd.restart();
+            grid.followFocus();
         }
     }
 
@@ -165,73 +118,36 @@ Item {
     UiText {
         visible: grid.count === 0
         x: root.metrics.marginX
-        y: grid.y + root.ringRoom
+        y: grid.contentTop
         width: parent.width - 2 * x
         metrics: root.metrics
         wrapMode: Text.Wrap
         text: qsTr("No games match these filters.")
     }
 
-    GridView {
+    TileGrid {
         id: grid
 
-        property real scroll: 0
-        readonly property real shownScroll: contentY + topMargin
-        property bool scrolled: false
-
-        // The finger moves the grid from where it is, and leaves it there.
-        function keepScroll() {
-            scrolled = true;
-            scroll = shownScroll;
-            scrolled = false;
-        }
-
-        y: (root.tabbed ? root.metrics.tabbedContentTop : root.metrics.marginTop + root.metrics.statusBarHeight + root.metrics.space6) - root.ringRoom
-        height: root.metrics.contentBottom - y
-        anchors.left: parent.left
-        anchors.leftMargin: root.metrics.marginX - root.ringRoom
-        width: root.columns * root.cellWidth + 2 * root.ringRoom
-        leftMargin: root.ringRoom
-        topMargin: root.ringRoom
-        bottomMargin: root.ringRoom - root.metrics.libraryGap
-        clip: true
-        interactive: root.active && root.finger.scrolls(grid)
-        boundsBehavior: Flickable.StopAtBounds
-        onInteractiveChanged: if (!interactive)
-            cancelFlick()
-        onMovementStarted: {
-            keepScroll();
-            root.shell.touchScrolled(Shell.LibraryGrid, false);
-        }
-        onMovementEnded: {
-            keepScroll();
-            if (!root.shell.touchActs)
-                return;
-            const top = Math.floor(root.shell.libraryFocus / root.columns) * root.cellHeight;
-            root.shell.touchScrolled(Shell.LibraryGrid, top >= scroll && top + root.tile + 2 * root.ringRoom <= scroll + height);
+        anchors.fill: parent
+        shell: root.shell
+        metrics: root.metrics
+        hintsLeft: root.hintsLeft
+        focusIndex: root.shell.libraryFocus
+        name: root.shell.libraryOpen ? root.shell.titleName(root.shell.libraryGame) : ""
+        tabbed: root.tabbed
+        active: root.active
+        takesTouch: root.active && isMovedBy(root.finger)
+        restOpacity: root.restOpacity
+        onColumnsChanged: root.reportGrid()
+        onFullRowsChanged: root.reportGrid()
+        onScrollStarted: root.shell.touchScrolled(Shell.LibraryGrid, false)
+        onScrollEnded: showsFocused => {
+            if (root.shell.touchActs)
+                root.shell.touchScrolled(Shell.LibraryGrid, showsFocused);
         }
         model: LibraryTab {
             sourceModel: root.shell
             order: root.shell.libraryOrder
-        }
-        cellWidth: root.cellWidth
-        cellHeight: root.cellHeight
-        currentIndex: root.shell.libraryFocus
-        highlightFollowsCurrentItem: false
-        contentY: scroll - topMargin
-        transform: Nudge {
-            id: nudge
-
-            metrics: root.metrics
-        }
-
-        Behavior on scroll {
-            enabled: !Motion.reduced && !grid.scrolled
-
-            SpringAnimation {
-                spring: Tokens.scrollSpring
-                damping: Tokens.scrollDamping
-            }
         }
 
         delegate: Item {
@@ -245,8 +161,8 @@ Item {
 
             z: tile.focused || launched ? 1 : 0
             opacity: launched ? 1 : root.restOpacity
-            width: root.cellWidth
-            height: root.cellHeight
+            width: grid.cellWidth
+            height: grid.cellHeight
 
             Behavior on opacity {
                 NumberAnimation {
@@ -258,8 +174,8 @@ Item {
             GameTile {
                 id: tile
 
-                width: root.tile
-                height: root.tile
+                width: grid.tile
+                height: grid.tile
                 metrics: root.metrics
                 name: cell.name
                 cover: cell.cover
@@ -284,99 +200,6 @@ Item {
                     launched: cell.launched
                     focusScale: Tokens.tileFocusScale
                 }
-            }
-        }
-    }
-
-    Connections {
-        target: root.shell
-        enabled: root.active
-
-        function onBoundaryReached(direction) {
-            nudge.play(direction);
-        }
-    }
-
-    Rectangle {
-        anchors.bottom: grid.bottom
-        width: parent.width
-        height: root.metrics.hintFade
-        visible: grid.shownScroll < root.lastScroll - 1
-        gradient: Gradient {
-            GradientStop {
-                position: 0
-                color: Qt.alpha(Tokens.bgBase, 0)
-            }
-            GradientStop {
-                position: 1
-                color: Tokens.bgBase
-            }
-        }
-    }
-
-    // The letter that a jump reached, for a moment over the grid.
-    Item {
-        id: jump
-
-        property string letter: ""
-
-        x: 0
-        y: grid.y
-        width: parent.width
-        height: grid.height
-        visible: jumpEnd.running
-
-        Timer {
-            id: jumpEnd
-
-            interval: Tokens.jumpLetterDuration
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            color: Qt.alpha(Tokens.bgBase, 0.4)
-        }
-
-        Rectangle {
-            anchors.centerIn: parent
-            width: root.metrics.jumpLetter
-            height: width
-            radius: root.metrics.radiusLarge
-            color: Tokens.bgOverlay
-
-            UiText {
-                anchors.centerIn: parent
-                metrics: root.metrics
-                textStyle: UiText.Display
-                text: jump.letter
-            }
-        }
-    }
-
-    ScrollIndicator {
-        x: root.width - root.metrics.marginX + root.metrics.space4
-        y: grid.y
-        height: grid.height
-        metrics: root.metrics
-        total: root.gridLength
-        shown: grid.height
-        from: grid.shownScroll
-    }
-
-    UiText {
-        x: root.metrics.marginX
-        y: root.height - root.metrics.marginBottom - (root.metrics.glyphSize + height) / 2
-        width: root.hintsLeft - root.metrics.space5 - x
-        metrics: root.metrics
-        textStyle: UiText.Label
-        elide: Text.ElideRight
-        text: root.shell.libraryOpen ? root.shell.titleName(root.shell.libraryGame) : ""
-        opacity: root.restOpacity
-
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Tokens.durationSlow
-                easing.type: Tokens.easingMove
             }
         }
     }

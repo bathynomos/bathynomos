@@ -32,6 +32,7 @@ pub(super) struct Scene {
     editor: Option<Editor>,
     add: Option<Add>,
     catalogues: super::catalogues::Scene,
+    store: super::stores::Scene,
     import: ImportScene,
     profiles: ProfilesScene,
     who_plays: Option<(usize, usize)>,
@@ -110,6 +111,7 @@ impl Scene {
             || self.editor != before.editor
             || self.add != before.add
             || self.catalogues != before.catalogues
+            || self.store != before.store
             || self.import != before.import
             || self.profiles != before.profiles
             || self.who_plays != before.who_plays
@@ -149,6 +151,7 @@ impl Shell {
             editor: self.editor,
             add: self.add,
             catalogues: self.catalogues_scene(),
+            store: self.store_scene(),
             import: ImportScene {
                 step: self.import.step(),
                 drive: self.import.focused_drive(),

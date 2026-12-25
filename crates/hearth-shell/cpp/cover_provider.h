@@ -2,21 +2,26 @@
 
 #include "hearth-shell/src/bridge/host.cxx.h"
 
+#include <QtCore/QThreadPool>
 #include <QtQuick/QQuickImageProvider>
 
 namespace hearth {
 
 // The covers that are not files of the library, as "image://cover/<id>", which
-// `Covers` reads. An asynchronous Image has them read off the event loop.
-class CoverProvider : public QQuickImageProvider
+// `Covers` reads. Some come over the network: each is read on a thread of its own, so that
+// none keeps the others waiting.
+class CoverProvider : public QQuickAsyncImageProvider
 {
 public:
     explicit CoverProvider(::rust::Box<Covers> covers);
+    ~CoverProvider() override;
 
-    QImage requestImage(const QString &id, QSize *size, const QSize &requestedSize) override;
+    QQuickImageResponse *requestImageResponse(const QString &id,
+                                              const QSize &requestedSize) override;
 
 private:
     ::rust::Box<Covers> m_covers;
+    QThreadPool m_threads;
 };
 
 } // namespace hearth

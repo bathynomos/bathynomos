@@ -52,6 +52,7 @@ mod sorting;
 mod sound;
 mod sound_output;
 mod storage;
+mod stores;
 #[cfg(test)]
 pub(crate) mod tests;
 mod touch;
@@ -108,6 +109,7 @@ use program_keyboard::ProgramKeyboard;
 use settings::Conditions;
 use sound_output::OutputChange;
 use storage::Storage;
+use stores::Stores;
 use touch::Touched;
 use transfers::{Event, Order, Run, RunId, Transfers};
 
@@ -144,6 +146,9 @@ pub use settings::{
 pub use sorting::{Filter, SortingRow};
 pub use sound_output::{SETTLE_MS, SoundOutput};
 pub use storage::Room;
+pub use stores::{
+    NotListed, OfferStanding, StoreAccept, StoreContent, StoreNotice, StoreOption, StoreTab,
+};
 pub use touch::{Element, List, Touch};
 pub use transfers::{
     Entry, Event as TransferEvent, Order as TransferOrder, Phase, REMAINING_AFTER_MS,
@@ -506,6 +511,8 @@ pub enum Input {
     Recipe(recipes::Report),
     /// What becomes of the catalogues.
     Catalogue(crate::catalogues::Report),
+    /// What becomes of a store.
+    Store(crate::stores::Report),
     /// What a run of a transfer tells of it.
     Transfer(TransferId, RunId, Event),
     /// The origin of a transfer is there again, or the drive that it needs.
@@ -678,6 +685,8 @@ pub enum Effect {
     Recipe(recipes::Command),
     /// Answered by [`Input::Catalogue`].
     Catalogue(crate::catalogues::Command),
+    /// Answered by [`Input::Store`], or by [`Input::TransferAdded`].
+    Store(crate::stores::Command),
     /// Deletes a game from the console, but for its saves and its history.
     /// `Report::Removed` answers it.
     RemoveGame(GameId),
@@ -804,6 +813,8 @@ pub enum Confirm {
     CatalogueRefused,
     /// Remove the catalogue whose page shows; over it.
     RemoveCatalogue,
+    /// Remove the store whose page is open; over it.
+    RemoveStore,
     /// Close the open game for `to` to become the current profile; over
     /// Profiles.
     SwitchProfile { to: ProfileId },
@@ -845,6 +856,7 @@ impl Confirm {
             | Self::RemoveTransfer
             | Self::AddCatalogue
             | Self::RemoveCatalogue
+            | Self::RemoveStore
             | Self::Erase
             | Self::Install
             | Self::ForgetNetwork
@@ -1330,6 +1342,7 @@ enum Accepts {
     AddRow(AddRow),
     Shelf(ShelfRow),
     Catalogue(CatalogueRow),
+    Store(StoreAccept),
     /// Shows the import, or what can be done with the focused transfer.
     Listed(Listed),
     TransferAction(TransferAction),
@@ -1443,6 +1456,7 @@ pub struct Shell {
     storage: Storage,
     drives: Drives,
     catalogues: Catalogues,
+    stores: Stores,
     app_updates: AppUpdates,
     profiles: Profiles,
     /// "Who's playing?", under the switch dialog or quick access or not.
@@ -1580,6 +1594,7 @@ impl Shell {
             storage: Storage::default(),
             drives: Drives::default(),
             catalogues: Catalogues::default(),
+            stores: Stores::default(),
             app_updates: AppUpdates::default(),
             profiles: Profiles::default(),
             who_plays: None,
@@ -2604,6 +2619,7 @@ impl Shell {
                     | Input::TransferAdded(_)
                     | Input::Recipe(_)
                     | Input::Catalogue(_)
+                    | Input::Store(_)
                     | Input::TransferOriginBack(_)
                     | Input::Bluetooth(_)
                     | Input::Network(_)
@@ -2631,6 +2647,7 @@ impl Shell {
         effects.extend(self.follow_open_programs());
         effects.extend(self.follow_network());
         effects.extend(self.follow_catalogues());
+        effects.extend(self.follow_store());
         self.settle_critical_dialog();
         self.settle_power_menu();
         effects.extend(self.follow_controllers());
@@ -2738,6 +2755,7 @@ impl Shell {
                 self.add = None;
                 self.import.close();
                 self.close_catalogues();
+                self.close_store();
             }
         }
         let menu_wanted = matches!(self.screen, Screen::QuickAccess { .. })
@@ -2934,7 +2952,7 @@ impl Shell {
     /// quick access, a dialog over it, the options of a transfer, the power
     /// menu, the no-controller layer, the dialog about lost controllers, and
     /// that of a critical battery.
-    fn layers(&self) -> [bool; 14] {
+    fn layers(&self) -> [bool; 15] {
         let options = self.options();
         let (over_home, menu, over_menu) = match self.screen {
             Screen::Home { dialog, .. }
@@ -2969,6 +2987,7 @@ impl Shell {
             menu,
             over_menu,
             self.transfer_options().is_some(),
+            self.store_option().is_some(),
             self.disc_menu.is_some(),
             self.power_menu.is_some(),
             self.no_controller.is_open(),
@@ -3099,11 +3118,13 @@ impl Shell {
             } => {
                 self.library = library;
                 self.profiles.load(profiles, current);
-                vec![
+                let mut effects = vec![
                     Effect::LoadScreens,
                     self.read_hearth_apps(),
                     Effect::Catalogue(crate::catalogues::Command::Read),
-                ]
+                ];
+                effects.extend(self.read_stores());
+                effects
             }
             Input::Beyond(systems) => {
                 self.library.set_beyond(systems);
@@ -3374,6 +3395,7 @@ impl Shell {
             Input::Storage(report) => self.storage_reported(report),
             Input::Recipe(report) => self.recipe_reported(report),
             Input::Catalogue(report) => self.catalogue_reported(report),
+            Input::Store(report) => self.store_reported(report),
             Input::Transfers(kept) => self.keep_transfers(kept),
             Input::TransferAdded(transfer) => self.add_transfer(transfer),
             Input::Transfer(id, run, event) => self.transfer_reported(id, run, event),
@@ -3758,7 +3780,8 @@ impl Shell {
             return button.map_or_else(Vec::new, |input| self.type_in_program(input));
         }
         if action.direction().is_some()
-            || matches!(action, Action::L2 | Action::R2) && self.library_in_front()
+            || matches!(action, Action::L2 | Action::R2)
+                && (self.library_in_front() || self.store_grid_in_front())
         {
             self.held = Some(Held::new(action, self.now_ms));
         }
@@ -4061,6 +4084,9 @@ impl Shell {
 
     /// L1 and R1 show the tab on the side `direction`.
     fn change_tab(&mut self, direction: Direction) -> Vec<Effect> {
+        if self.store_grid_in_front() {
+            return self.change_store_tab(direction);
+        }
         if !self.library_in_front() {
             return self.change_avatar_tab(direction);
         }
@@ -4366,6 +4392,7 @@ impl Shell {
             } => {
                 self.screen = Screen::Add { dialog: None };
                 self.close_transfer_options();
+                self.close_store_options();
                 Vec::new()
             }
             Screen::Import { .. }
@@ -4962,6 +4989,9 @@ impl Shell {
 
     /// ≡ opens the options panel of the focused game, and closes it.
     fn toggle_options(&mut self) {
+        if self.toggle_store_options() {
+            return;
+        }
         if let Screen::Home {
             options,
             dialog: None,
@@ -5888,18 +5918,28 @@ impl Shell {
     /// shell left running may still be adopted: nothing starts until
     /// recovery is done.
     fn activate(&mut self, game: usize) -> Vec<Effect> {
-        if self.recovering {
+        if self.recovering || self.is_out_of_reach(game) {
             Vec::new()
         } else if self.open_game() == Some(game) {
             self.resume_from_home()
-        } else if !self.runs(game) {
-            self.notify(NoticeKind::GameBeyondConsole, Subject::Game(game));
-            Vec::new()
-        } else if self.asks_for_drive(game) || self.ask_who_plays(game) {
+        } else if self.ask_who_plays(game) {
             Vec::new()
         } else {
             self.play(game)
         }
+    }
+
+    /// Whether `game` cannot open: the console cannot run it, or its drive is away. The player
+    /// is told.
+    fn is_out_of_reach(&mut self, game: usize) -> bool {
+        if self.open_game() == Some(game) {
+            return false;
+        }
+        if !self.runs(game) {
+            self.notify(NoticeKind::GameBeyondConsole, Subject::Game(game));
+            return true;
+        }
+        self.asks_for_drive(game)
     }
 
     /// Tells to connect the drive of `game`, if it is away.
@@ -6131,6 +6171,7 @@ impl Shell {
             (Confirm::AddCatalogue, _) => self.add_catalogue(),
             (Confirm::NoCatalogue, _) => self.retry_catalogue(),
             (Confirm::RemoveCatalogue, _) => self.remove_catalogue(),
+            (Confirm::RemoveStore, _) => self.remove_store(),
             (Confirm::Install, _) => self.install(),
             (Confirm::SwitchProfile { to }, _) => self.close_and_switch(to),
             (Confirm::RemoveProfile, _) => self.remove_profile(),

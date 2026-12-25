@@ -119,6 +119,7 @@ pub mod ffi {
     enum AddRow {
         TransfersRow,
         UsbDriveRow,
+        StoreRow,
         HearthAppsRow,
         CataloguesRow,
     }
@@ -599,6 +600,7 @@ pub mod ffi {
         NoCatalogueDialog,
         CatalogueRefusedDialog,
         RemoveCatalogueDialog,
+        RemoveStoreDialog,
         SwitchProfileDialog,
         RemoveProfileDialog,
         EraseDialog,
@@ -659,6 +661,46 @@ pub mod ffi {
         /// The console has an older version, from the same catalogue.
         OfferUpdate,
         OfferOnConsole,
+    }
+
+    /// What the page of a store shows.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum StoreContent {
+        StoreGames,
+        /// The games of the account are on their way for the first time.
+        StoreWaiting,
+        StoreSignedOut,
+        /// They were never listed, and wait for a network.
+        StoreNotConnected,
+        /// The same: the store does not answer.
+        StoreSilent,
+        /// The same: the player has to sign in again.
+        StoreSessionEnded,
+        StoreFailed,
+    }
+
+    /// What the console has of a game of the account.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum StoreStanding {
+        StoreGameHere,
+        /// It is open, behind what shows.
+        StoreGameOpen,
+        /// Its download waits for its turn, or for a network.
+        StoreGameWaiting,
+        StoreGameComing,
+        StoreGamePaused,
+        /// It waits for the player, or failed.
+        StoreGameStopped,
+    }
+
+    /// An entry of the options of a store.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum StoreOption {
+        SignOutOfStore,
+        RemoveStore,
     }
 
     /// What the console knows of a catalogue.
@@ -836,6 +878,11 @@ pub mod ffi {
         RecipeNotDownloaded,
         /// The console could not keep the catalogue that the player added.
         CatalogueNotAdded,
+        StoreGameNoRoom,
+        StoreGameNotBrought,
+        StoreGameNeedsOther,
+        StoreNotSignedOut,
+        StoreNotRemoved,
         NothingToSupply,
         BeingInstalled,
         WaitForImport,
@@ -1185,6 +1232,15 @@ pub mod ffi {
         #[qproperty(QList_QVariant, catalogue_offers, READ = catalogue_offers, NOTIFY = catalogue_offers_changed)]
         #[qproperty(i32, catalogue_focus, READ = catalogue_focus, NOTIFY = catalogues_changed)]
         #[qproperty(QMap_QString_QVariant, added_catalogue, READ = added_catalogue, NOTIFY = catalogues_changed)]
+        #[qproperty(QList_QVariant, add_stores, READ = add_stores, NOTIFY = add_changed)]
+        #[qproperty(bool, store_open, READ = store_open, NOTIFY = store_changed)]
+        #[qproperty(QMap_QString_QVariant, store, READ = store, NOTIFY = store_changed)]
+        #[qproperty(QList_QVariant, store_games, READ = store_games, NOTIFY = store_games_changed)]
+        #[qproperty(QMap_QString_QVariant, store_marks, READ = store_marks, NOTIFY = store_marks_changed)]
+        #[qproperty(i32, store_focus, READ = store_focus, NOTIFY = store_focus_changed)]
+        #[qproperty(bool, store_options_open, READ = store_options_open, NOTIFY = store_changed)]
+        #[qproperty(QList_i32, store_options, READ = store_options, NOTIFY = store_changed)]
+        #[qproperty(i32, store_option_focus, READ = store_option_focus, NOTIFY = store_changed)]
         #[qproperty(bool, import_open, READ = import_open, NOTIFY = import_changed)]
         #[qproperty(ImportStep, import_step, READ = import_step, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, import_drives, READ = import_drives, NOTIFY = import_changed)]
@@ -1624,6 +1680,28 @@ pub mod ffi {
         /// string, server: string, failure: CatalogueFailure }`: `name` is empty until its
         /// server answered, and `server` unless the address leads to another.
         fn added_catalogue(self: &ShellController) -> QMap_QString_QVariant;
+        /// The stores of the rows `StoreRow`, in their order, each `{ name: string, signedIn:
+        /// bool, player: string }`: `player` is empty for an account without a name.
+        fn add_stores(self: &ShellController) -> QList_QVariant;
+        /// Whether the page of a store shows in place of the rows of the page "Add".
+        fn store_open(self: &ShellController) -> bool;
+        /// That store, or the one that showed last, `{ name: string, player: string, content:
+        /// StoreContent, behind: bool, tabbed: bool, onConsole: bool }`: `behind` tells that
+        /// the games are not those that the account has now, `tabbed` that some are on the
+        /// console, and `onConsole` that the tab of those shows.
+        fn store(self: &ShellController) -> QMap_QString_QVariant;
+        /// The games of the tab, each `{ name: string, cover: string }`.
+        fn store_games(self: &ShellController) -> QList_QVariant;
+        /// By their positions, what the console has of those it has something of,
+        /// `{ standing: StoreStanding, share: real }`.
+        fn store_marks(self: &ShellController) -> QMap_QString_QVariant;
+        /// A position among the games; -1 without one.
+        fn store_focus(self: &ShellController) -> i32;
+        fn store_options_open(self: &ShellController) -> bool;
+        /// The entries of the options, as `StoreOption`.
+        fn store_options(self: &ShellController) -> QList_i32;
+        /// A position among these entries.
+        fn store_option_focus(self: &ShellController) -> i32;
         fn import_open(self: &ShellController) -> bool;
         fn import_step(self: &ShellController) -> ImportStep;
         fn import_drives(self: &ShellController) -> QList_QVariant;
@@ -2094,6 +2172,14 @@ pub mod ffi {
         fn catalogues_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn catalogue_offers_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn store_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn store_games_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn store_marks_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn store_focus_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn import_changed(self: Pin<&mut ShellController>);
         #[qsignal]

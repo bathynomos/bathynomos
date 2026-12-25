@@ -38,6 +38,8 @@ pub mod sounds;
 pub mod state;
 pub mod storage;
 mod storage_view;
+mod store_view;
+pub mod stores;
 pub mod supervisor;
 mod throttle;
 pub mod transfers;

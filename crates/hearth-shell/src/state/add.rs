@@ -1,7 +1,8 @@
 //! The page "Add": the places games come from, and the list of the transfers
 //! under way (`docs/design/content.md`, "Add").
 
-use hearth_library::{Hold, Transfer, TransferId};
+use hearth_games::GameId;
+use hearth_library::{Hold, InStore, Transfer, TransferId};
 
 use super::transfers::{Entry, Event, Order, Phase, Rate, Run, RunId, Transfers};
 use super::{
@@ -18,6 +19,8 @@ pub enum AddRow {
     UsbDrive,
     /// Opens the list of Hearth's own apps, while there is one.
     HearthApps,
+    /// Opens the page of this store of the console, by the id of its program.
+    Store(GameId),
     /// Opens the list of the catalogues that the player added.
     Catalogues,
 }
@@ -96,19 +99,16 @@ impl Shell {
     }
 
     pub fn add_rows(&self) -> Vec<AddRow> {
-        let is_shown = |row: &AddRow| match row {
-            AddRow::Transfers => !self.listed().is_empty(),
-            AddRow::UsbDrive | AddRow::Catalogues => true,
-            AddRow::HearthApps => self.import.has_hearth_apps(),
-        };
-        let mut rows = vec![
-            AddRow::Transfers,
-            AddRow::UsbDrive,
-            AddRow::HearthApps,
-            AddRow::Catalogues,
-        ];
-        rows.retain(is_shown);
-        rows
+        let transfers = (!self.listed().is_empty()).then_some(AddRow::Transfers);
+        let apps = (self.import.has_hearth_apps()).then_some(AddRow::HearthApps);
+        let stores = self.library.stores().iter();
+        transfers
+            .into_iter()
+            .chain([AddRow::UsbDrive])
+            .chain(stores.map(|store| AddRow::Store(store.id)))
+            .chain(apps)
+            .chain([AddRow::Catalogues])
+            .collect()
     }
 
     /// The focus on a row that went moves to the USB drive's.
@@ -124,7 +124,7 @@ impl Shell {
     /// The focused row; none while the page is closed or shows a list.
     pub fn add_focus(&self) -> Option<AddRow> {
         self.add
-            .filter(|add| add.list.is_none() && !self.catalogues_open())
+            .filter(|add| add.list.is_none() && !self.catalogues_open() && !self.store_open())
             .map(|add| add.focus)
     }
 
@@ -149,6 +149,9 @@ impl Shell {
         if let Some(accepts) = self.catalogues_accept() {
             return accepts;
         }
+        if self.store_is_shown() {
+            return self.store_accept();
+        }
         match self.add {
             None => Accepts::Nothing,
             Some(Add { focus, list: None }) => Accepts::AddRow(focus),
@@ -163,6 +166,9 @@ impl Shell {
     pub(super) fn act_add(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
         if self.catalogues_open() {
             return self.act_catalogues(action, repeat);
+        }
+        if self.store_is_shown() {
+            return self.act_store(action, repeat);
         }
         let Some(add) = self.add else {
             return Vec::new();
@@ -184,6 +190,7 @@ impl Shell {
                 }
                 AddRow::UsbDrive => self.open_import(),
                 AddRow::HearthApps => self.open_hearth_apps(),
+                AddRow::Store(store) => self.open_store(store),
                 AddRow::Catalogues => {
                     let all = self.catalogues().iter().map(|one| &one.address);
                     let first = all.chain(self.offered_catalogues()).next().cloned();
@@ -292,9 +299,21 @@ impl Shell {
 
     pub(super) fn add_transfer(&mut self, transfer: Transfer) -> Vec<Effect> {
         let id = transfer.id;
+        let game = InStore::of(&transfer).map(|game| game.id());
         let mut effects = self.change_transfers(|transfers| transfers.add(transfer));
+        if let Some(game) = game {
+            self.store_game_comes(&game);
+        }
         effects.extend(self.program_asked(id));
         effects
+    }
+
+    /// Opens the list on a transfer.
+    pub(super) fn show_transfer(&mut self, id: TransferId) {
+        self.set_list(Some(List {
+            focus: Listed::Transfer(id),
+            options: None,
+        }));
     }
 
     /// Moves the focus of the list, if it is open, to a transfer.

@@ -158,6 +158,7 @@ Entry point: Home > Add (system row). Title "Add", body "Choose where your games
 |---|---|---|---|
 | Transfers, icon `download-simple` `caret-right` | While the list holds a transfer | The share of all the transfers that is done ("42 %") | [Transfers](#transfers) |
 | USB drive, icon `usb` `caret-right` | Always | "<n> new games" once the drives are read, those that cannot be read aside, "<n> to install" when they hold no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks, "<n> catalogues to add" when they hold neither, otherwise "No new games"; nothing without a readable drive, nor while a copy runs | [Import](#import), in the state the drives lead to |
+| One per installed [store](../adr/0063-stores-installed-apart.md), its name, icon `game-controller` `caret-right` | While the console has it | The name of the player there, or "Not signed in" | [The page of the store](#the-page-of-a-store) |
 | Hearth apps, icon `squares-four` `caret-right` | While the list of [Hearth's own apps](../adr/0052-hearths-own-apps.md) holds one | None | [Hearth apps](#hearth-apps) |
 | Catalogues, icon `books` `caret-right` | Always | None | [Catalogues](#catalogues) |
 
@@ -172,6 +173,46 @@ Title "Hearth apps", body "Made by Hearth. They are downloaded when you install 
 The list shows at once what the console has, without a network. When it has one, opening the page looks for a newer list and for the recipes that the console lacks. They take the place of what is on screen, with the focus on the same app; nothing tells of a look that fails. A drive that is read can bring a newer list too. An app whose recipe the console lacks is left out. If a newer list has no app, the page closes and Add shows. An import that ends meanwhile gives its notice, as when Import is closed.
 
 Hints: B Back, A Choose.
+
+## Stores
+
+Milestone: Stores. A store, such as GOG, is a program that the player installs from [Hearth apps](#hearth-apps) ([ADR 0063](../adr/0063-stores-installed-apart.md)). It then has a row on [Add](#add), and the games brought from it are in the library as any other.
+
+### The page of a store
+
+T2 Grid. Title: the name of the store, with "<n> games" at the right, those of the tab; "<n> games · Not up to date" while the store could not list what the account has now.
+
+One tile per game of the account that has a version for Windows, in the order of their titles: its cover, or its title when it has none or the cover cannot be read. Two tabs, "All" and "On this console", show once a game of the account is on the console. What the console has of a game shows on its tile:
+
+| The game | Its tile | A |
+|---|---|---|
+| Is not on the console | Nothing | Download: its transfer joins the list, on the drive where new games go ([Drives for games](#games-drives)), and the page stays |
+| Waits for its turn or a network | `download-simple`, as a mark at the top left | Show: opens [Transfers](#transfers) on it |
+| Is being downloaded | The same mark, and a bar at the bottom with what was received | The same |
+| Is paused | The mark `pause`, and the bar | The same |
+| Needs the player, or failed | The mark `warning`, in `warning`, and the bar | The same |
+| Is on the console | The mark `check` | Play, as from Home, where the game is left to |
+| Is open | "Paused", as in the library | Resume |
+
+What the console knows shows at once, without a network. With one, opening the page asks the store for the games of the account; they take the place of what is on screen, with the focus on the same game.
+
+Without a game to show, the page is a T4 Stage:
+
+| State | Icon | Title | Body | Button |
+|---|---|---|---|---|
+| Nobody is signed in | `user` | "You're not signed in" | "Sign in to <store> to download the games that you own there." | None until the milestone's web page |
+| The store ended the session, and never told the games | `user` | "Sign in again" | "<store> asks who you are again, as it does from time to time." | The same |
+| The games are on their way | None | A [Spinner](design-system.md#components), after 500 ms | | |
+| The account has none | `game-controller` | "No games yet" | "The games that you own on <store> show here." | None |
+| No network, and the games were never listed | `network` | "Not connected" | "Connect the console to a network to see your games." | None: it asks by itself once connected |
+| The store does not answer | `network` | "<store> doesn't answer" | "Try again in a moment." | Try again |
+| Its program fails | `warning-circle` | "Your games couldn't be listed" | "Try again in a moment." | Try again |
+
+- **Options**, on ≡: a T5 Panel from the left with the name of the store and of the player, "Sign out" `user` while someone is signed in, and "Remove store" `trash`. Signing out acts at once; the games on the console stay.
+- **Remove store** opens a T6 dialog: "Remove <store>?", "Its games stay on the console, without updates. Those still being downloaded won't be added.", buttons Cancel (focused), Remove. Its transfers go, with what they received, and Add shows.
+- **Notices**, Warning, 6 s: "Not enough space to download it", "<title> couldn't be downloaded", "<title> needs the program of another store", "The console couldn't sign out of <store>", "<store> couldn't be removed", after which its row is back.
+
+Hints: ≡ Options, B Back, A as in the table. L1 and R1 change tab, L2 and R2 jump from letter to letter.
 
 ## Catalogues
 

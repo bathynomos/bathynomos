@@ -13,7 +13,7 @@ use hearth_library::{
     Answer, Catalogue, CatalogueAddress, DriveContents, FoundRecipe, Game, GamesDrive,
     GamesDriveId, Hold, ImportEnd, ImportReport, InstalledProgram, Interruption, KnownProgram,
     MAX_PROFILES, NotImported, Offer, Place as GamesPlace, Prospect, RecipeOrigin, STORAGE_RESERVE,
-    Save, Usage,
+    Save, StoreError, Usage,
 };
 use hearth_wireless::bluetooth::{self, DeviceId};
 use hearth_wireless::network::{
@@ -25,6 +25,7 @@ use super::battery::CRITICAL_COUNT_MS;
 use super::catalogues::{Adding, CatalogueRow, NotAdded, ShelfRow, name_of, offered};
 use super::devices::NOTHING_FOUND_MS;
 use super::recipe::{RecipePage, RecipeRefusal};
+use super::stores::{NotListed, OfferStanding, StoreContent, StoreNotice};
 use super::update::RETRY_MS;
 use super::*;
 use crate::catalogues::{self, NoCatalogue, NoRecipe};
@@ -38,6 +39,7 @@ use crate::profiles::tests::{players, profile};
 use crate::recipes::{self, Find};
 use crate::settings::{AirplaneMode, LibrarySort, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale};
 use crate::storage::{self, DriveReport};
+use crate::stores::{Command as StoreCommand, NotBrought, Report as StoreReport};
 use crate::updates::{self, Failure, Update};
 
 const UNIT: &str = "hearth-game-1.service";
@@ -323,6 +325,7 @@ impl Console {
                 | Subject::Transfer(_)
                 | Subject::Profiles
                 | Subject::Catalogue
+                | Subject::Store
                 | Subject::Drive(_)
                 | Subject::Update
                 | Subject::UpdateOnline
@@ -18155,5 +18158,130 @@ fn the_keyboard_moves_to_the_other_side_and_stays_there() -> TestResult {
     console.press(Action::Back);
     console.open_program_keyboard();
     assert!(console.shell.program_keyboard_at_top());
+    Ok(())
+}
+
+impl Console {
+    fn store(&mut self, report: StoreReport) -> Vec<Effect> {
+        self.input(Input::Store(report))
+    }
+}
+
+/// A console with a store and one of its games, on a network, on the page of the store with
+/// both games of the account.
+fn on_store() -> std::result::Result<Console, InvalidGameId> {
+    let mut console = Console::with(ready(
+        Shell::new(attended()),
+        stores::tests::library()?,
+        players(1),
+    ));
+    console.cable(true);
+    let all = Some(stores::tests::offers());
+    console.input(Input::Store(stores::tests::known(Some(all))));
+    console.press(Action::Down);
+    console.settle();
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    let list = [Effect::Store(StoreCommand::List {
+        store: stores::tests::STORE.to_owned(),
+        language: Language::default().code().to_owned(),
+    })];
+    assert_eq!(console.press(Action::Accept), list);
+    console.settle();
+    Ok(console)
+}
+
+#[test]
+fn a_game_of_a_store_is_asked_once_and_again_after_a_failure() -> ImportResult {
+    let mut console = on_store()?;
+    let game = stores::tests::offers()[1].clone();
+    console.press(Action::Right);
+    let asked = |effects: &[Effect]| {
+        effects.iter().any(|effect| match effect {
+            Effect::Store(StoreCommand::Bring { title, .. }) => *title == game.game.title,
+            _ => false,
+        })
+    };
+    assert!(asked(&console.press(Action::Accept)));
+    assert_eq!(console.shell.offer_standing(&game.id), OfferStanding::Asked);
+    assert_eq!(console.press(Action::Accept), [], "it is on its way");
+
+    let failed = NotBrought::NoRoom;
+    let report = StoreReport::NotBrought(game.id, game.game.title.clone(), failed);
+    console.store(report);
+    assert_eq!(console.kinds(), [NoticeKind::Store(StoreNotice::NoRoom)]);
+    console.settle();
+    assert!(asked(&console.press(Action::Accept)));
+    Ok(())
+}
+
+#[test]
+fn the_games_known_before_stay_while_the_store_does_not_answer() -> ImportResult {
+    let mut console = on_store()?;
+    console.press(Action::Right);
+    let id = stores::tests::id();
+    let silent = StoreReport::Listed(id, Err(StoreError::Network));
+    console.store(silent);
+    assert_eq!(console.shell.store_content(), Some(StoreContent::Games));
+    assert_eq!(
+        console.shell.store_not_listed(),
+        Some(NotListed::Unanswered)
+    );
+
+    // The one that had the focus is no longer in the account.
+    let left = stores::tests::offers()[..1].into();
+    console.store(StoreReport::Listed(id, Ok(left)));
+    assert_eq!(console.shell.store_not_listed(), None);
+    assert_eq!(console.shell.store_focus(), Some(0));
+    Ok(())
+}
+
+#[test]
+fn a_store_is_asked_again_once_the_network_is_back() -> ImportResult {
+    let mut console = on_store()?;
+    let id = stores::tests::id();
+    let silent = StoreReport::Listed(id, Err(StoreError::Network));
+    console.store(silent);
+    assert_eq!(console.cable(false), []);
+    assert_eq!(
+        console.shell.store_not_listed(),
+        Some(NotListed::NotConnected)
+    );
+    let effects = console.cable(true);
+    assert!(
+        matches!(effects[..], [Effect::Store(StoreCommand::List { .. })]),
+        "{effects:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_store_removed_leaves_its_games_and_comes_back_when_it_could_not_be() -> ImportResult {
+    let mut console = on_store()?;
+    console.press(Action::Option);
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    assert_eq!(console.dialog(), Some(Confirm::RemoveStore));
+    console.press(Action::Right);
+    let effects = console.press(Action::Accept);
+    assert!(
+        matches!(effects[..], [Effect::Store(StoreCommand::Remove { .. })]),
+        "{effects:?}"
+    );
+    assert!(!console.shell.store_open());
+    assert_eq!(
+        console.shell.add_rows(),
+        [AddRow::UsbDrive, AddRow::Catalogues]
+    );
+    assert_eq!(console.shell.library.len(), 1);
+
+    let id = stores::tests::id();
+    let read = console.store(StoreReport::NotRemoved(id));
+    assert!(read.contains(&Effect::Store(StoreCommand::Read(id))));
+    assert!(console.shell.add_rows().contains(&AddRow::Store(id)));
+    assert!(matches!(
+        console.kinds()[..],
+        [NoticeKind::Store(StoreNotice::NotRemoved(_))]
+    ));
     Ok(())
 }

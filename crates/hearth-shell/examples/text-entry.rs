@@ -127,6 +127,7 @@ fn main() -> anyhow::Result<()> {
         language,
         clock,
         catalogues: async_channel::unbounded().0,
+        stores: async_channel::unbounded().0,
         importer,
         storage,
         transfers,

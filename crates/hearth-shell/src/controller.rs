@@ -71,11 +71,13 @@ use crate::state::{
     Milestone, Mode, NetworkRow, Notice, NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome,
     Phase, Place, PowerRequest, ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal,
     RecipeRow, ResetButton, Screen, Section, SettingsRow, Shell, Side, SortingRow, SoundOutput,
-    Step, Stop, Subject, Supply, SupplyFrom, SystemButton, TestEvent, TextSubject, Touch,
-    TransferAction, TransferOrder, UpdateStep, Warning,
+    Step, Stop, StoreNotice, Subject, Supply, SupplyFrom, SystemButton, TestEvent, TextSubject,
+    Touch, TransferAction, TransferOrder, UpdateStep, Warning,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
+use crate::store_view::{self, StoreView};
+use crate::stores;
 use crate::supervisor::Command;
 use crate::transfers;
 use crate::updates::{self, Failure};
@@ -102,6 +104,7 @@ pub struct Services {
     pub transfers: Sender<transfers::Command>,
     pub recipes: Sender<recipes::Command>,
     pub catalogues: Sender<catalogues::Command>,
+    pub stores: Sender<stores::Command>,
     pub updates: Sender<updates::Command>,
     /// The name of the disk to install the system on.
     pub installer: Sender<String>,
@@ -614,6 +617,31 @@ impl ShellController {
                 before.catalogues.offers != after.catalogues.offers,
                 Self::catalogue_offers_changed,
             ),
+            // The games first: the rest is about them.
+            (
+                before.store.games != after.store.games,
+                Self::store_games_changed,
+            ),
+            (
+                before.store.marks != after.store.marks,
+                Self::store_marks_changed,
+            ),
+            (
+                (
+                    before.store.is_shown,
+                    &before.store.store,
+                    &before.store.options,
+                ) != (
+                    after.store.is_shown,
+                    &after.store.store,
+                    &after.store.options,
+                ),
+                Self::store_changed,
+            ),
+            (
+                before.store.focus != after.store.focus,
+                Self::store_focus_changed,
+            ),
             (before.import != after.import, Self::import_changed),
             (
                 before.settings_place != after.settings_place,
@@ -847,6 +875,12 @@ impl ShellController {
             Effect::Catalogue(command) => {
                 if self.services.catalogues.try_send(command).is_err() {
                     error!("nothing reads the catalogues any more");
+                }
+                return;
+            }
+            Effect::Store(command) => {
+                if self.services.stores.try_send(command).is_err() {
+                    error!("nothing asks the stores any more");
                 }
                 return;
             }
@@ -2092,6 +2126,50 @@ impl ShellController {
         self.view.catalogues.added.to_qt()
     }
 
+    pub(crate) fn add_stores(&self) -> QList<QVariant> {
+        maps(self.view.add.stores.iter().map(|(name, player)| {
+            let player_name = player.as_deref().unwrap_or_default();
+            [
+                ("name", QVariant::from(&QString::from(name))),
+                ("signedIn", QVariant::from(&player.is_some())),
+                ("player", QVariant::from(&QString::from(player_name))),
+            ]
+        }))
+    }
+
+    pub(crate) fn store_open(&self) -> bool {
+        self.view.store.is_shown
+    }
+
+    pub(crate) fn store(&self) -> QMap<QMapPair_QString_QVariant> {
+        self.view.store.store.to_qt()
+    }
+
+    pub(crate) fn store_games(&self) -> QList<QVariant> {
+        self.view.store.games.to_qt()
+    }
+
+    pub(crate) fn store_marks(&self) -> QMap<QMapPair_QString_QVariant> {
+        self.view.store.marks_to_qt()
+    }
+
+    pub(crate) fn store_focus(&self) -> i32 {
+        self.view.store.focus
+    }
+
+    pub(crate) fn store_options_open(&self) -> bool {
+        self.view.store.options.is_open
+    }
+
+    pub(crate) fn store_options(&self) -> QList<i32> {
+        let entries = self.view.store.options.entries.iter();
+        entries.map(|entry| entry.repr).collect()
+    }
+
+    pub(crate) fn store_option_focus(&self) -> i32 {
+        self.view.store.options.focus
+    }
+
     pub(crate) fn import_open(&self) -> bool {
         self.view.import.open
     }
@@ -2661,6 +2739,7 @@ struct View {
     network_sets_clock: bool,
     add: AddView,
     catalogues: CataloguesView,
+    store: StoreView,
     import: ImportView,
     profiles: ProfilesView,
     update: UpdateView,
@@ -2863,6 +2942,8 @@ struct AddView {
     /// Whether the list shows in place of the rows.
     list: bool,
     rows: Vec<ffi::AddRow>,
+    /// The names of the stores among them, each with that of the player who is signed in.
+    stores: Vec<(String, Option<String>)>,
     /// A position among the rows; -1 while the list shows.
     focus: i32,
     /// -1 while it is not known.
@@ -2883,6 +2964,7 @@ impl AddView {
             open: shell.add_open(),
             list: shell.transfers_open(),
             rows: rows.iter().copied().map(add_row).collect(),
+            stores: store_view::rows(shell),
             focus: optional_index(rows.iter().position(|&row| Some(row) == focus)),
             new_games: optional_index(shell.import().counted_new_games()),
             programs: index(shell.programs_on_drives()),
@@ -3735,6 +3817,15 @@ impl NoticeView {
                 _,
             ) => title.clone(),
             (NoticeKind::ProgramFound(title) | NoticeKind::AppUpdate(title), _) => title.clone(),
+            (
+                NoticeKind::Store(
+                    StoreNotice::NotBrought(name)
+                    | StoreNotice::NeedsOtherStore(name)
+                    | StoreNotice::NotSignedOut(name)
+                    | StoreNotice::NotRemoved(name),
+                ),
+                _,
+            ) => name.clone(),
             (NoticeKind::CannotInstall(refusal), _) => refused_name(refusal).to_owned(),
             (_, Subject::Game(game)) => library
                 .get(game)
@@ -3775,9 +3866,10 @@ impl NoticeView {
                 Subject::GamesDrives => -10,
                 Subject::Catalogue => -11,
                 Subject::AppUpdates => -12,
-                Subject::Drive(DriveId(drive)) => numbered_subject(drive, -13),
-                Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -14),
-                Subject::Transfer(id) => numbered_subject(id.number(), -15),
+                Subject::Store => -13,
+                Subject::Drive(DriveId(drive)) => numbered_subject(drive, -14),
+                Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -15),
+                Subject::Transfer(id) => numbered_subject(id.number(), -16),
                 // From the other end of the range than the drives and the transfers.
                 Subject::Controller(number) => i32::MIN.saturating_add_unsigned(number),
             },
@@ -3994,6 +4086,7 @@ impl View {
             network_sets_clock: shell.network_sets_clock(),
             add: AddView::of(shell),
             catalogues: CataloguesView::of(shell),
+            store: StoreView::of(shell),
             import: ImportView::of(shell),
             profiles: ProfilesView::of(shell, home_dialog),
             update: UpdateView::of(shell),
@@ -4068,6 +4161,7 @@ impl View {
         self.network = self.network.after(&before.network);
         self.add = self.add.after(&before.add);
         self.catalogues = self.catalogues.after(&before.catalogues);
+        self.store = self.store.after(&before.store);
         self.import = self.import.after(&before.import);
         self.storage = self.storage.after(&before.storage);
         self.drives = self.drives.after(&before.drives);
@@ -4185,6 +4279,7 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::NoCatalogue) => ffi::Dialog::NoCatalogueDialog,
         Some(Confirm::CatalogueRefused) => ffi::Dialog::CatalogueRefusedDialog,
         Some(Confirm::RemoveCatalogue) => ffi::Dialog::RemoveCatalogueDialog,
+        Some(Confirm::RemoveStore) => ffi::Dialog::RemoveStoreDialog,
         Some(Confirm::SwitchProfile { .. }) => ffi::Dialog::SwitchProfileDialog,
         Some(Confirm::RemoveProfile) => ffi::Dialog::RemoveProfileDialog,
         Some(Confirm::Erase) => ffi::Dialog::EraseDialog,
@@ -4284,6 +4379,7 @@ fn add_row(row: AddRow) -> ffi::AddRow {
     match row {
         AddRow::Transfers => ffi::AddRow::TransfersRow,
         AddRow::UsbDrive => ffi::AddRow::UsbDriveRow,
+        AddRow::Store(_) => ffi::AddRow::StoreRow,
         AddRow::HearthApps => ffi::AddRow::HearthAppsRow,
         AddRow::Catalogues => ffi::AddRow::CataloguesRow,
     }
@@ -4639,6 +4735,13 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::NoRecipe(NoRecipe::NeedsNewerHearth) => ffi::NoticeKind::RecipeTooRecent,
         NoticeKind::NoRecipe(NoRecipe::NotDownloaded) => ffi::NoticeKind::RecipeNotDownloaded,
         NoticeKind::CatalogueNotAdded => ffi::NoticeKind::CatalogueNotAdded,
+        NoticeKind::Store(notice) => match notice {
+            StoreNotice::NoRoom => ffi::NoticeKind::StoreGameNoRoom,
+            StoreNotice::NotBrought(_) => ffi::NoticeKind::StoreGameNotBrought,
+            StoreNotice::NeedsOtherStore(_) => ffi::NoticeKind::StoreGameNeedsOther,
+            StoreNotice::NotSignedOut(_) => ffi::NoticeKind::StoreNotSignedOut,
+            StoreNotice::NotRemoved(_) => ffi::NoticeKind::StoreNotRemoved,
+        },
         NoticeKind::NothingToSupply => ffi::NoticeKind::NothingToSupply,
         NoticeKind::BeingInstalled => ffi::NoticeKind::BeingInstalled,
         NoticeKind::WaitForImport => ffi::NoticeKind::WaitForImport,

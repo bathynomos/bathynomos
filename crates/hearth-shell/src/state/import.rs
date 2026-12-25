@@ -1252,8 +1252,7 @@ impl Shell {
             Report::Imported(game) if self.import.removing.contains(&game.id) => {}
             Report::Imported(mut game) => {
                 if game.is_store() {
-                    self.library.put_store(game);
-                    return Vec::new();
+                    return self.store_installed(game);
                 }
                 let id = game.id;
                 if let GamesPlace::Drive(drive) = game.place

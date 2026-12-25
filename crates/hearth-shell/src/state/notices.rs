@@ -10,6 +10,7 @@ use hearth_library::TransferId;
 use super::displays::DisplayName;
 use super::recipe::RecipeRefusal;
 use super::sound_output::SoundOutput;
+use super::stores::StoreNotice;
 use crate::catalogues::NoRecipe;
 use crate::drives::DriveId;
 
@@ -144,6 +145,8 @@ pub enum NoticeKind {
     NoRecipe(NoRecipe),
     /// The console could not keep the catalogue that the player added.
     CatalogueNotAdded,
+    /// Something was not done at a store.
+    Store(StoreNotice),
     /// Neither the drive nor the library has what the recipe asks for.
     NothingToSupply,
     /// The game does not open while another version takes its place.
@@ -255,6 +258,7 @@ impl NoticeKind {
             | Self::CannotInstall(_)
             | Self::NoRecipe(_)
             | Self::CatalogueNotAdded
+            | Self::Store(_)
             | Self::NothingToSupply
             | Self::BeingInstalled
             | Self::WaitForImport
@@ -355,6 +359,7 @@ impl NoticeKind {
             | Self::CannotInstall(_)
             | Self::NoRecipe(_)
             | Self::CatalogueNotAdded
+            | Self::Store(_)
             | Self::NothingToSupply
             | Self::BeingInstalled
             | Self::WaitForImport
@@ -416,6 +421,8 @@ pub enum Subject {
     Transfer(TransferId),
     /// The catalogues.
     Catalogue,
+    /// The stores.
+    Store,
     /// The players.
     Profiles,
     /// The update of the system.

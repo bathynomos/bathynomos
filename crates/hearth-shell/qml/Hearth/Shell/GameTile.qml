@@ -86,7 +86,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: root.metrics.space4
-        visible: root.showsTitle && root.cover.toString() === ""
+        visible: root.showsTitle && (root.cover.toString() === "" || art.status === Image.Error)
         metrics: root.metrics
         textStyle: root.titleStyle
         text: root.name

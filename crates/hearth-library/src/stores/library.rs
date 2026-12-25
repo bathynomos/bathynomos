@@ -27,7 +27,7 @@ use std::time::SystemTime;
 use hearth_games::{GameId, Pace, SystemId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use super::account::clear_covers;
 use super::answers::StoreInstall;
@@ -39,6 +39,7 @@ use crate::interrupt::{Interrupt, Interruption};
 use crate::library::{CONTENT_DIR, Error, Game, Installed, Library, Result, lock, remove_tree};
 use crate::places::{Place, Root};
 use crate::programs::NotInstalled;
+use crate::recipe::read_recipe;
 use crate::scan::Reason;
 use crate::transfers::{Carrier, Transfer, TransferProgress, TransferRequest};
 use crate::tree::{self, Unreadable};
@@ -198,6 +199,20 @@ impl Library {
         let store = Arc::new(store);
         stores.insert(id, Arc::clone(&store));
         Ok(Some(store))
+    }
+
+    /// The id of the recipe of the store whose program is `id`; `None` when it is not on the
+    /// console.
+    pub fn store_of(&self, id: &GameId) -> Result<Option<String>> {
+        let program = self.game(id)?.filter(Game::is_store);
+        let Some(files) = program.and_then(|game| game.files) else {
+            return Ok(None);
+        };
+        let recipe = read_recipe(&files.content);
+        Ok(recipe
+            .inspect_err(|error| error!(store = %id, %error, "cannot read the recipe of a store"))
+            .map(|recipe| recipe.id)
+            .ok())
     }
 
     /// The store whose program is `id`, if it was asked something since the library opened.

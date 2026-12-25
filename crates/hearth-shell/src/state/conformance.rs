@@ -45,9 +45,9 @@ use hearth_design::text_entry::{Key, Placed};
 use hearth_games::Exit;
 use hearth_library::{
     Answer, Candidate, Carrier, Catalogue, CatalogueAddress, DriveContents, FoundRecipe, GameFiles,
-    GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, Interruption, KnownProgram,
+    GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InStore, Interruption, KnownProgram,
     MAX_PROFILES, Need, Place as GamesPlace, Prospect, RecipeOrigin, STORAGE_RESERVE, Save,
-    Transfer, TransferFailure, TransferProgress, Usage,
+    StoreError, Transfer, TransferFailure, TransferProgress, Usage,
 };
 use hearth_wireless::bluetooth::{Adapter, DeviceId, Kind};
 use hearth_wireless::network::{
@@ -57,6 +57,7 @@ use hearth_wireless::network::{
 
 use super::catalogues::{CatalogueRow, ShelfRow, offered};
 use super::settings::CLOCK_ROWS;
+use super::stores::{OfferStanding, StoreAccept, StoreOption};
 use super::tests::{KEYBOARD, opening_for};
 use super::transfers::Phase;
 use super::*;
@@ -81,7 +82,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 104] = [
+const IMPLEMENTED: [&str; 107] = [
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -104,6 +105,9 @@ const IMPLEMENTED: [&str; 104] = [
     CATALOGUE_REFUSED,
     CATALOGUE,
     REMOVE_CATALOGUE,
+    STORE,
+    STORE_OPTIONS,
+    REMOVE_STORE,
     TRANSFERS,
     TRANSFER_OPTIONS,
     REMOVE_TRANSFER,
@@ -304,6 +308,9 @@ struct Plan {
     /// Whether it has a catalogue, and a network that leads to others, or drives with the
     /// address of one.
     catalogues: bool,
+    /// Whether it has a store, with an account whose games were never listed. Its only game
+    /// comes from there.
+    store: bool,
 }
 
 const INSTALLER: Plan = Plan {
@@ -336,6 +343,7 @@ const INSTALLER: Plan = Plan {
     sorting: false,
     hearth_apps: false,
     catalogues: false,
+    store: false,
     downloads: false,
     recipes: false,
     updates: false,
@@ -346,7 +354,34 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 55] = [
+const PLANS: [Plan; 56] = [
+    Plan {
+        games: 1,
+        installer: None,
+        starts: &[
+            Start {
+                path: &STORE_OPEN,
+                node: STORE,
+                game_open: false,
+            },
+            Start {
+                path: &STORE_GAME_ASKED,
+                node: STORE,
+                game_open: false,
+            },
+            Start {
+                path: &STORE_REMOVED,
+                node: REMOVE_STORE,
+                game_open: false,
+            },
+        ],
+        depth: 5,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        store: true,
+        ..INSTALLER
+    },
     Plan {
         games: 1,
         installer: None,
@@ -504,6 +539,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: ROW_SLOTS + 1,
@@ -554,6 +590,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 1,
@@ -594,6 +631,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // The power key opens the power menu instead.
     Plan {
@@ -635,6 +673,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // The power key held opens it where a press asks for sleep.
     Plan {
@@ -676,6 +715,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 1,
@@ -720,6 +760,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 1,
@@ -757,6 +798,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 1,
@@ -801,6 +843,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -842,6 +885,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -886,6 +930,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -929,6 +974,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 1,
@@ -988,6 +1034,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // Over an update online, beside those of the drives.
     Plan {
@@ -1036,6 +1083,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
         programs: false,
         sorting: false,
     },
@@ -1087,6 +1135,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -1148,6 +1197,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // The console left alone, where it can sleep and where it cannot.
     Plan {
@@ -1182,6 +1232,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 1,
@@ -1215,6 +1266,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // Asleep before its screen turns off.
     Plan {
@@ -1249,6 +1301,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 1,
@@ -1293,6 +1346,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 0,
@@ -1330,6 +1384,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // A name to type, and the pictures.
     Plan {
@@ -1368,6 +1423,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // Resumed: the steps before were not shown in this boot.
     Plan {
@@ -1406,6 +1462,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // The only controller goes and comes back, where the console can sleep and
     // where it cannot.
@@ -1441,6 +1498,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 1,
@@ -1474,6 +1532,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // A critical battery: where the console can sleep, where it cannot, during
     // a write, and in the first boot.
@@ -1516,6 +1575,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 1,
@@ -1556,6 +1616,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 1,
@@ -1593,6 +1654,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 1,
@@ -1630,6 +1692,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 1,
@@ -1667,6 +1730,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // One too low for an update and for an installation.
     Plan {
@@ -1699,6 +1763,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
         updates: true,
         timers: ATTENDED,
         controllers: false,
@@ -1745,6 +1810,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // The discs of the game in front.
     Plan {
@@ -1783,6 +1849,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // An app that asks for the keyboard.
     Plan {
@@ -1815,6 +1882,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
         downloads: false,
         recipes: false,
         network_time: false,
@@ -1865,6 +1933,7 @@ const PLANS: [Plan; 55] = [
         sorting: true,
         hearth_apps: false,
         catalogues: false,
+        store: false,
         games_drive: false,
     },
     // On a console that lacks what its games need.
@@ -1907,6 +1976,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // Over the networks, one to join, one known and one the console cannot
     // join, beside one that does not show its name.
@@ -1943,6 +2013,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -1989,6 +2060,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
         bluetooth: true,
         programs: false,
         sorting: false,
@@ -2034,6 +2106,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -2075,6 +2148,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // Over the clock, which the network's time sets.
     Plan {
@@ -2113,6 +2187,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 0,
@@ -2150,6 +2225,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // Over airplane mode, with both radios.
     Plan {
@@ -2188,6 +2264,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // Over what fills the storage, with a game open and without one.
     Plan {
@@ -2233,6 +2310,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // Drives for games, one of which comes and goes with a game open or without,
     // from its row in Settings, then from the tile of its game.
@@ -2279,6 +2357,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     Plan {
         games: 2,
@@ -2319,6 +2398,7 @@ const PLANS: [Plan; 55] = [
         sorting: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
     },
     // Profiles, a change of profile that waits and "Who's playing?", left
     // alone.
@@ -2366,6 +2446,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         hearth_apps: false,
         catalogues: false,
+        store: false,
         timers: DEFAULT_TIMERS,
         controllers: false,
         players: false,
@@ -2559,6 +2640,23 @@ const CATALOGUE_REMOVED: [Symbol; CATALOGUES_OPEN.len() + 4] = then(
         Symbol::Move(Direction::Down),
         Symbol::A,
     ],
+);
+/// The page of the store, opened from the page "Add".
+const STORE_OPEN: [Symbol; 4] = HEARTH_APPS_OPEN;
+/// The game that the console lacks is in the list of transfers.
+const STORE_GAME_ASKED: [Symbol; STORE_OPEN.len() + 4] = then(
+    STORE_OPEN,
+    [
+        Symbol::StoreAnswers,
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+        Symbol::StoreGameAdded,
+    ],
+);
+/// The dialog that removes the store.
+const STORE_REMOVED: [Symbol; STORE_OPEN.len() + 3] = then(
+    STORE_OPEN,
+    [Symbol::Options, Symbol::Move(Direction::Down), Symbol::A],
 );
 /// The page of a drive that holds nothing but the address of a catalogue.
 const SOURCE_FOUND: [Symbol; IMPORT_OPEN.len() + 2] =
@@ -2848,6 +2946,9 @@ const NO_CATALOGUE: &str = "No catalogue found";
 const CATALOGUE_REFUSED: &str = "Catalogue refused";
 const CATALOGUE: &str = "Catalogue";
 const REMOVE_CATALOGUE: &str = "Remove catalogue";
+const STORE: &str = "Store";
+const STORE_OPTIONS: &str = "Store options";
+const REMOVE_STORE: &str = "Remove store";
 const TRANSFERS: &str = "Transfers";
 const TRANSFER_OPTIONS: &str = "Transfer options";
 const REMOVE_TRANSFER: &str = "Remove transfer";
@@ -3450,6 +3551,7 @@ fn view(shell: &Shell) -> View {
             Confirm::NoCatalogue => (NO_CATALOGUE, "Try again"),
             Confirm::CatalogueRefused => (CATALOGUE_REFUSED, ""),
             Confirm::RemoveCatalogue => (REMOVE_CATALOGUE, "Remove"),
+            Confirm::RemoveStore => (REMOVE_STORE, "Remove"),
             Confirm::SwitchProfile { .. } => (CONFIRM_SWITCH_PROFILE, "Close and switch"),
             Confirm::RemoveProfile => (REMOVE_PROFILE, "Delete"),
             Confirm::Erase => (CONFIRM_RESET, "Erase"),
@@ -4223,8 +4325,12 @@ fn add_view(shell: &Shell) -> View {
     if shell.catalogues_open() {
         return catalogues_view(shell);
     }
+    if shell.store_open() {
+        return store_view(shell);
+    }
     let row = |row: &AddRow| match row {
         AddRow::Transfers => Element::named("row", "Transfers"),
+        AddRow::Store(id) => Element::listed("store", id, false),
         AddRow::HearthApps => Element::named("row", "Hearth apps"),
         AddRow::Catalogues => Element::named("row", "Catalogues"),
         AddRow::UsbDrive => Element {
@@ -4236,6 +4342,42 @@ fn add_view(shell: &Shell) -> View {
         node: ADD,
         elements: shell.add_rows().iter().map(row).collect(),
         focus: shell.add_focus().as_ref().map(row),
+    }
+}
+
+fn store_view(shell: &Shell) -> View {
+    if let Some(focus) = shell.store_option() {
+        let option = |option: &StoreOption| {
+            Element::named(
+                "entry",
+                match option {
+                    StoreOption::SignOut => "Sign out",
+                    StoreOption::Remove => "Remove",
+                },
+            )
+        };
+        return View {
+            node: STORE_OPTIONS,
+            elements: shell.store_options().iter().map(option).collect(),
+            focus: Some(option(&focus)),
+        };
+    }
+    if shell.store_accept() == Accepts::Store(StoreAccept::TryAgain) {
+        let again = Element::named("button", "Try again");
+        return View {
+            node: STORE,
+            elements: vec![again.clone()],
+            focus: Some(again),
+        };
+    }
+    let games = shell.store_games().into_iter();
+    let elements: Vec<_> = games
+        .map(|offer| Element::unnamed("offer", offer.id))
+        .collect();
+    View {
+        node: STORE,
+        focus: shell.store_focus().map(|focus| elements[focus].clone()),
+        elements,
     }
 }
 
@@ -4569,6 +4711,7 @@ struct Expect<'a> {
     hearth_apps_offered: bool,
     downloads: DownloadConditions,
     recipe: RecipeConditions,
+    store: StoreConditions,
     /// Whether a connected drive holds an update.
     update_found: bool,
     updating: bool,
@@ -4629,6 +4772,17 @@ struct RecipeConditions {
     known: bool,
     asks: bool,
     offered: bool,
+}
+
+/// What it asks of the page of a store.
+#[derive(Clone, Copy)]
+struct StoreConditions {
+    installed: bool,
+    signed_in: bool,
+    /// Whether the store did not answer, and never told the games before.
+    silent: bool,
+    /// What the console has of the focused game.
+    standing: Option<OfferStanding>,
 }
 
 /// What the graph asks of the controllers.
@@ -4768,6 +4922,11 @@ impl Expect<'_> {
             "games-found" => self.recipe.games_found,
             "recipes-found" => self.recipe.recipes_found,
             "sources-found" => self.recipe.sources_found,
+            "stores-installed" => self.store.installed,
+            "store-signed-in" => self.store.signed_in,
+            "store-silent" => self.store.silent,
+            "offer-here" => matches!(self.store.standing, Some(OfferStanding::Here(_))),
+            "offer-coming" => matches!(self.store.standing, Some(OfferStanding::Coming(_))),
             "recipe-installable" => self.recipe.installable,
             "program-known" => self.recipe.known,
             "files-asked" => self.recipe.asks,
@@ -5560,6 +5719,13 @@ struct World {
     asking: Option<CatalogueAddress>,
     /// The program of a catalogue whose recipe is on its way, by its id.
     opening: Option<(ScanId, String)>,
+    /// Whether the store is asked for the games of the account.
+    listing: bool,
+    /// The game of the store that was asked for, until its transfer is added.
+    brought: Option<InStore>,
+    /// Whether the store is told to sign out, and to go.
+    signing_out: bool,
+    store_leaving: bool,
     /// On a console with a drive for games.
     places: Option<Places>,
 }
@@ -5734,6 +5900,13 @@ impl World {
                 Effect::Catalogue(catalogues::Command::Open { listed, scan, .. }) => {
                     self.opening = Some((*scan, listed.id.clone()));
                 }
+                Effect::Store(command) => match command {
+                    crate::stores::Command::Read(_) => {}
+                    crate::stores::Command::List { .. } => self.listing = true,
+                    crate::stores::Command::Bring { game, .. } => self.brought = Some(game.clone()),
+                    crate::stores::Command::SignOut { .. } => self.signing_out = true,
+                    crate::stores::Command::Remove { .. } => self.store_leaving = true,
+                },
                 Effect::ReadTimeZones => self.question = Some(Question::TimeZones),
                 Effect::ReadClock => self.question = Some(Question::Clock),
                 Effect::SetClock(ClockCommand::SetTimeZone(id)) => {
@@ -5870,6 +6043,11 @@ enum Symbol {
     CatalogueFound,
     CatalogueMissing,
     CatalogueRefused,
+    /// What the store says of the games of the account, or that it does not answer.
+    StoreAnswers,
+    StoreSilent,
+    /// The transfer of the game asked of the store is added.
+    StoreGameAdded,
     /// The recipe of the program chosen comes, or not.
     RecipeGiven,
     RecipeMissing,
@@ -5896,7 +6074,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 76] = [
+const SYMBOLS: [Symbol; 79] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -5971,6 +6149,9 @@ const SYMBOLS: [Symbol; 76] = [
     Symbol::CatalogueFound,
     Symbol::CatalogueMissing,
     Symbol::CatalogueRefused,
+    Symbol::StoreAnswers,
+    Symbol::StoreSilent,
+    Symbol::StoreGameAdded,
     Symbol::RecipeGiven,
     Symbol::RecipeMissing,
 ];
@@ -6089,6 +6270,7 @@ impl State {
             add,
             // Their focus is read below.
             catalogues: _,
+            stores: _,
             transfers,
             // No program is installed.
             refused_files: _,
@@ -6351,6 +6533,10 @@ impl State {
         let adding = self.shell.adding().map(std::mem::discriminant);
         (self.shell.catalogues_open(), adding).hash(&mut hasher);
         (self.shell.shelf_row(), self.shell.catalogue_focus()).hash(&mut hasher);
+        (self.shell.store_open(), self.shell.store_tab()).hash(&mut hasher);
+        (self.shell.store_focus(), self.shell.store_option()).hash(&mut hasher);
+        (self.shell.store_content(), self.shell.store_not_listed()).hash(&mut hasher);
+        self.shell.store_standings().hash(&mut hasher);
         transfers.hash(&mut hasher);
         // The world tells the rest of the import.
         let read = self.read_drive().and_then(|drive| self.place(drive));
@@ -6386,6 +6572,10 @@ impl State {
                     ..
                 },
             ) if self.shell.settings_open() => Some(game),
+            _ if self.shell.store_open() => match self.shell.store_game() {
+                Some((_, OfferStanding::Here(game))) => Some(game),
+                _ => None,
+            },
             _ => self.shell.focused_game(),
         };
         Expect {
@@ -6445,6 +6635,12 @@ impl State {
             hearth_apps_offered: import.has_hearth_apps(),
             downloads: self.download_conditions(),
             recipe: self.recipe_conditions(),
+            store: StoreConditions {
+                installed: !self.shell.library.stores().is_empty(),
+                signed_in: self.shell.store_options().contains(&StoreOption::SignOut),
+                silent: self.shell.store_accept() == Accepts::Store(StoreAccept::TryAgain),
+                standing: self.shell.store_game().map(|(_, standing)| standing),
+            },
             update_found: self.world.updates
                 && self
                     .world
@@ -6718,6 +6914,14 @@ impl State {
                     directory: PathBuf::new(),
                 }));
             }
+        }
+        if std::mem::take(&mut self.world.signing_out) {
+            let known = stores::tests::known(None);
+            self.handle(Input::Store(known));
+        }
+        if std::mem::take(&mut self.world.store_leaving) {
+            let removed = crate::stores::Report::Removed(stores::tests::id());
+            self.handle(Input::Store(removed));
         }
         if self.shell.import().recipe().is_none() {
             self.world.looking = None;
@@ -7528,7 +7732,11 @@ impl State {
                 self.handle(Input::Released(Action::Guide));
             }
             Symbol::Quick => self.press(Action::Quick),
-            Symbol::Options if !self.world.options => return None,
+            Symbol::Options
+                if !self.world.options && ![STORE, STORE_OPTIONS, REMOVE_STORE].contains(&node) =>
+            {
+                return None;
+            }
             Symbol::Options => self.press(Action::Option),
             // They multiply the states: one plan has them.
             Symbol::Y | Symbol::L2 | Symbol::R2 if node == HOME_LIBRARY && !self.world.sorting => {
@@ -7854,6 +8062,28 @@ impl State {
                 let report = catalogues::Report::Answered(address, answer);
                 self.handle(Input::Catalogue(report));
                 return Some(Happening::Event(event));
+            }
+            Symbol::StoreAnswers | Symbol::StoreSilent => {
+                if !std::mem::take(&mut self.world.listing) {
+                    return None;
+                }
+                let listed = if symbol == Symbol::StoreAnswers {
+                    Ok(stores::tests::offers())
+                } else {
+                    Err(StoreError::Network)
+                };
+                let id = stores::tests::id();
+                self.handle(Input::Store(crate::stores::Report::Listed(id, listed)));
+                return Some(Happening::Unseen);
+            }
+            Symbol::StoreGameAdded => {
+                let game = self.world.brought.take()?;
+                let transfer = Transfer {
+                    subject: stores::tests::subject(&game),
+                    ..self.asked.first()?.clone()
+                };
+                self.handle(Input::TransferAdded(transfer));
+                return Some(Happening::Unseen);
             }
             Symbol::RecipeGiven | Symbol::RecipeMissing => {
                 let (scan, id) = self.world.opening.take()?;
@@ -8441,6 +8671,8 @@ fn walk(
         library_with_buttons(plan.games).map_err(|error| error.to_string())?
     } else if plan.sorting {
         library_of_two_platforms(plan.games).map_err(|error| error.to_string())?
+    } else if plan.store {
+        stores::tests::library().map_err(|error| error.to_string())?
     } else if plan.programs {
         library_of_apps(plan.games).map_err(|error| error.to_string())?
     } else {
@@ -8563,7 +8795,7 @@ fn walk(
     } else {
         Vec::new()
     };
-    let asked = if plan.recipes || plan.hearth_apps || plan.catalogues {
+    let asked = if plan.recipes || plan.hearth_apps || plan.catalogues || plan.store {
         // One for each recipe, and one more to take the place of either.
         transfers::tests::asked(&[Carrier::Drive; 3]).map_err(|error| error.to_string())?
     } else {
@@ -8610,6 +8842,17 @@ fn walk(
         };
         let all = catalogues::Report::All(vec![added]);
         shell.handle(0, Input::Catalogue(all));
+    }
+    if plan.store {
+        let connected = wireless::State {
+            wifi: None,
+            wired: Some(Wired {
+                enabled: true,
+                link: WiredLink::Connected,
+            }),
+        };
+        shell.handle(0, Input::Network(wireless::Event::State(Some(connected))));
+        shell.handle(0, Input::Store(stores::tests::known(Some(None))));
     }
     // The first A is no longer swallowed, and no controller is waited for.
     let now = shell.accept_from_ms.unwrap_or_default() + GRACE_MS;

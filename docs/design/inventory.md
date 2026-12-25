@@ -45,6 +45,7 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Profiles: choose, add, edit, picture, remove; closing a game to change profile | T2 Grid, T3 List, T6 Dialog | [content.md](content.md#profiles) | Profiles, keyboard and touch |
 | Who's playing? | T6 Dialog | [experience.md](experience.md#whos-playing) | Profiles, keyboard and touch |
 | Add: the origins of games and apps; Hearth's own apps; the transfers | T4 Stage | [content.md](content.md#add) | Developer mode and polish |
+| Stores: the games of the account, options, removing one | T2 Grid, T4 Stage, T5 Panel, T6 Dialog | [content.md](content.md#stores) | Stores |
 | Catalogues: the list, one of them, adding and removing one | T4 Stage, text entry, T6 Dialog | [content.md](content.md#catalogues) | Developer mode and polish |
 | Import from USB: detect, choose, copy, done, rejected files | T4 Stage, notice | [content.md](content.md#import) | Library and import |
 | Remove a game | T6 Dialog | [content.md](content.md#remove-a-game) | Library and import |

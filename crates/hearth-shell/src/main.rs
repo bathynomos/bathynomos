@@ -32,6 +32,7 @@ use hearth_shell::profiles;
 use hearth_shell::recipes::{self, Recipes};
 use hearth_shell::settings::Settings;
 use hearth_shell::state::{Input, Shell};
+use hearth_shell::stores;
 use hearth_shell::supervisor::{Command, Supervisor};
 use hearth_shell::transfers::Transfers;
 use hearth_shell::{
@@ -130,6 +131,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (transfers, orders) = async_channel::unbounded();
     let (recipes, recipe_commands) = async_channel::unbounded();
     let (catalogues, catalogue_commands) = async_channel::unbounded();
+    let (stores, store_commands) = async_channel::unbounded();
     let (updates, update_commands) = async_channel::unbounded();
     let (installer, disks) = async_channel::unbounded();
     let under_way = installer.clone();
@@ -246,6 +248,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 let recipe_store = Arc::clone(&store);
                 let recipe_report = report.clone();
                 let catalogue_report = report.clone();
+                let account_store = Arc::clone(&store);
+                let account_report = report.clone();
                 let fetchers = Fetchers(games.clone());
                 let language_report = report.clone();
                 let language_answer = report.clone();
@@ -301,7 +305,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                             async {
                                 // An installation of a shell before this one may still write.
                                 let _ = recovery.recv().await;
-                                future::join4(
+                                future::join5(
                                     importer.serve(imports),
                                     carried.serve(orders),
                                     recipes::serve(
@@ -322,6 +326,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                                             .await;
                                         }
                                     },
+                                    stores::serve(account_store, store_commands, account_report),
                                 )
                                 .await;
                             },
@@ -376,6 +381,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         storage,
         transfers,
         catalogues,
+        stores,
         updates,
         installer,
         bluetooth,

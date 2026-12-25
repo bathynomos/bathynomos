@@ -26,10 +26,10 @@ use hearth_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
 use hearth_games::{Exit, GameId, SaveError, Termination};
 use hearth_library::{
     Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents, FromGame, Game,
-    GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InstallSizes, Interruption,
+    GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InStore, InstallSizes, Interruption,
     KnownProgram, Library, MAX_PROFILES, Need, NotImported, Place as GamesPlace, Prospect,
-    RecipeOrigin, STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress,
-    TransferRequest,
+    RecipeOrigin, STORAGE_RESERVE, Save, StoreError, StoreGame, Transfer, TransferFailure,
+    TransferProgress, TransferRequest,
 };
 use hearth_shell::catalogues::{self, NoCatalogue};
 use hearth_shell::controller::ShellController;
@@ -46,6 +46,7 @@ use hearth_shell::state::{
     TransferRun, TransferStep, TransferStopped, Warning,
 };
 use hearth_shell::storage::{self, DriveReport};
+use hearth_shell::stores::{self, Account, Known, NotBrought, Offer};
 use hearth_shell::updates;
 
 use hearth_wireless::bluetooth::{self, Code, Device, DeviceId, Event, Failure};
@@ -53,7 +54,8 @@ use hearth_wireless::network::{self, Link, NetworkId, Security, Signal, Wifi};
 
 use console::{
     APPS, ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, NETWORK,
-    OTHER_GAME, PLATFORMS, PROFILE, found, longest_address, network, wifi, with_recipe,
+    OTHER_GAME, PLATFORMS, PROFILE, STORE, STORE_NAME, found, longest_address, network, wifi,
+    with_recipe,
 };
 
 const CHECK: &str = include_str!("check.qml");
@@ -70,9 +72,9 @@ const SIZES: [&str; 5] = [
 /// The model of a disk, in place of a name.
 const DISK: &str = "Western Digital WD_BLACK SN850X NVMe Solid State Drive";
 /// What a text may be cut short in: names that the interface does not choose.
-const NAMES: [&str; 12] = [
+const NAMES: [&str; 13] = [
     GAME, OTHER_GAME, CONTROLLER, HEADPHONES, DISPLAY, DRIVE, FILE, ARCHIVE, DISK, NETWORK,
-    PROFILE, ADDRESS,
+    PROFILE, ADDRESS, STORE_NAME,
 ];
 /// The most slots before the Library tile.
 const ROW_SLOTS: usize = 12;
@@ -147,6 +149,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     recipes(&mut check, scale)?;
     catalogues(&mut check, scale)?;
     downloads(&mut check, scale)?;
+    stores(&mut check, scale)?;
     installer(&mut check, scale)?;
     first_boots(&mut check, scale)?;
     text(&mut check, scale)?;
@@ -1926,6 +1929,167 @@ fn downloads(check: &mut Check, scale: UiScale) -> Result<()> {
             "NoticeLayer",
             &format!("notice of a download, {event:?}"),
         );
+    }
+    Ok(())
+}
+
+/// The page of a store, with all that the console can have of a game and all that keeps the
+/// games from it.
+fn stores(check: &mut Check, scale: UiScale) -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let library = Library::open(
+        &dir.path().join("library"),
+        &dir.path().join("catalog"),
+        Path::new(DISC_READER),
+    )?;
+    let store = GameId::of_recipe(STORE);
+    let offer = |title: &str| {
+        let game = InStore {
+            store: STORE.to_owned(),
+            game: title.to_owned(),
+        };
+        Offer {
+            id: game.id(),
+            game: StoreGame {
+                id: title.to_owned(),
+                title: title.to_owned(),
+                version: None,
+                cover: None,
+                is_playable: true,
+                plays_offline: true,
+                other_store: None,
+                add_ons: Vec::new(),
+            },
+        }
+    };
+    let coming = |title: &str, hold| -> Result<Transfer> {
+        let subject = format!(r#"{{"store":"{STORE}","game":"{title}","language":"en"}}"#);
+        let transfer = library.add_transfer(
+            &TransferRequest {
+                title: title.to_owned(),
+                cover: None,
+                origin: STORE_NAME.to_owned(),
+                subject,
+                carrier: Carrier::Network,
+                resumable: true,
+                place: GamesPlace::Console,
+                size: 1000,
+                room: 1000,
+            },
+            &[],
+        )?;
+        let transfer = transfer.ok_or("no room for a transfer")?;
+        Ok(Transfer {
+            progress: TransferProgress {
+                received: 420,
+                to_write: 1,
+            },
+            hold,
+            ..transfer
+        })
+    };
+    let titles = [
+        GAME,
+        OTHER_GAME,
+        "Copper Tide",
+        "Lantern Bay",
+        "Quiet Orbit",
+    ];
+    let offers: Arc<[_]> = titles.map(offer).into();
+    let transfers = [
+        coming(titles[1], None)?,
+        coming(titles[2], Some(Hold::Paused))?,
+        coming(titles[3], Some(Hold::Needs(Need::SignIn)))?,
+    ];
+    let known = |account| {
+        stores::Report::Known(
+            store,
+            Known {
+                store: STORE.to_owned(),
+                account,
+            },
+        )
+    };
+    let signed_in = |games| {
+        known(Some(Account {
+            name: PROFILE.to_owned(),
+            games,
+        }))
+    };
+    let open = |report, connected: bool| -> Result<Console> {
+        let mut console = Console::with_store(scale)?;
+        if connected {
+            console.networks(wifi(Vec::new()));
+        }
+        console.input(Input::Store(report));
+        console.presses(&[Action::Down, Action::Accept, Action::Down]);
+        Ok(console)
+    };
+
+    let mut console = open(known(None), false)?;
+    check.home(&mut console, "AddView", "a store without an account");
+    console.press(Action::Accept);
+    check.home(
+        &mut console,
+        "StageTemplate",
+        "the page of a store signed out",
+    );
+    console.press(Action::Option);
+    check.home(
+        &mut console,
+        "StoreOptions",
+        "options of a store signed out",
+    );
+
+    let mut console = open(signed_in(Some(Arc::clone(&offers))), true)?;
+    check.home(&mut console, "AddView", "a store with an account");
+    console.press(Action::Accept);
+    console.input(Input::Transfers(transfers.to_vec()));
+    for title in titles {
+        check.home(&mut console, "StoreView", &format!("a store, on {title}"));
+        console.press(Action::Right);
+    }
+    console.press(Action::R1);
+    check.home(
+        &mut console,
+        "StoreView",
+        "a store, its games on the console",
+    );
+    console.press(Action::Option);
+    check.home(&mut console, "StoreOptions", "options of a store");
+    console.presses(&[Action::Down, Action::Accept]);
+    check.home(&mut console, "RemoveStoreDialog", "a store being removed");
+
+    let mut console = open(signed_in(Some(Arc::clone(&offers))), false)?;
+    console.press(Action::Accept);
+    check.home(&mut console, "StoreView", "a store without a network");
+    let mut console = open(signed_in(None), false)?;
+    console.press(Action::Accept);
+    let scene = "a store never listed, without a network";
+    check.home(&mut console, "StageTemplate", scene);
+    for listed in [
+        Ok(Arc::from([])),
+        Err(StoreError::Network),
+        Err(StoreError::SignedOut),
+        Err(StoreError::Failed),
+    ] {
+        let scene = format!("a store without games: {:?}", listed.as_ref().err());
+        let mut console = open(signed_in(None), true)?;
+        console.press(Action::Accept);
+        console.input(Input::Store(stores::Report::Listed(store, listed)));
+        check.home(&mut console, "StageTemplate", &scene);
+    }
+
+    let game = offers[0].id;
+    for report in [
+        stores::Report::NotBrought(game, GAME.to_owned(), NotBrought::NoRoom),
+        stores::Report::NotBrought(game, GAME.to_owned(), NotBrought::Failed),
+        stores::Report::NotSignedOut(store),
+    ] {
+        let scene = format!("notice of a store, {report:?}");
+        let mut console = Console::with_store(scale)?;
+        console.input(Input::Store(report));
+        check.view(&mut console, "NoticeLayer", "NoticeLayer", &scene);
     }
     Ok(())
 }

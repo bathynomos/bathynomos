@@ -42,11 +42,14 @@ Item {
         return qsTr("You can go back home and play while games are added.");
     }
 
-    function label(row: int): string {
+    // Those of the stores need which one it is.
+    function label(row: int, store: int): string {
         switch (row) {
         case Shell.TransfersRow:
             //: A row of the page "Add": opens the list of what is being copied to the console.
             return qsTr("Transfers");
+        case Shell.StoreRow:
+            return shell.addStores[store].name;
         case Shell.HearthAppsRow:
             return Strings.hearthApps;
         case Shell.CataloguesRow:
@@ -61,6 +64,8 @@ Item {
         switch (row) {
         case Shell.TransfersRow:
             return "download-simple";
+        case Shell.StoreRow:
+            return "game-controller";
         case Shell.HearthAppsRow:
             return "squares-four";
         case Shell.CataloguesRow:
@@ -70,7 +75,14 @@ Item {
         }
     }
 
-    function value(row: int): string {
+    function value(row: int, store: int): string {
+        if (row === Shell.StoreRow) {
+            const {
+                signedIn,
+                player
+            } = shell.addStores[store];
+            return signedIn ? player : qsTr("Not signed in");
+        }
         if (row === Shell.TransfersRow)
             return Strings.share(sum("copied"), sum("total"));
         if (row !== Shell.UsbDriveRow)
@@ -118,12 +130,14 @@ Item {
                 delegate: MenuRow {
                     required property int index
                     required property int modelData
+                    // Among the stores, whose rows follow each other.
+                    readonly property int store: index - root.shell.addRows.indexOf(Shell.StoreRow)
 
                     width: stage.controlWidth
                     metrics: root.metrics
                     icon: root.icon(modelData)
-                    text: root.label(modelData)
-                    value: root.value(modelData)
+                    text: root.label(modelData, store)
+                    value: root.value(modelData, store)
                     opensPage: true
                     focused: root.showsFocus && index === root.shell.addFocus
                 }

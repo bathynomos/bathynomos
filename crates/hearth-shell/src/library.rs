@@ -111,6 +111,16 @@ impl Library {
         self.stores.iter().find(|store| store.id == *id)
     }
 
+    pub fn stores(&self) -> &[Game] {
+        &self.stores
+    }
+
+    /// The store `id` leaves the console.
+    pub fn take_store(&mut self, id: &GameId) -> Option<Game> {
+        let at = self.stores.iter().position(|store| store.id == *id)?;
+        Some(self.stores.remove(at))
+    }
+
     /// The console has the store `program`, new or in place of an older version.
     pub fn put_store(&mut self, program: Game) {
         match self.stores.iter_mut().find(|store| store.id == program.id) {
