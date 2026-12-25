@@ -6010,7 +6010,7 @@ fn the_options_of_a_transfer_close_when_the_console_sleeps() -> ImportResult {
 }
 
 #[test]
-fn the_time_left_of_a_transfer_counts_from_its_last_start() -> ImportResult {
+fn the_speed_of_a_transfer_counts_from_its_last_start() -> ImportResult {
     let (mut console, ids) = downloads(1)?;
     let received = |received| {
         Event::Step(TransferStep::Progress(hearth_library::TransferProgress {
@@ -6026,9 +6026,10 @@ fn the_time_left_of_a_transfer_counts_from_its_last_start() -> ImportResult {
     assert_eq!(console.shell.transfer_remaining(ids[0]), None);
     console.press(Action::Accept);
     console.press(Action::Accept);
-    console.now += 2 * REMAINING_AFTER_MS;
-    console.transfer(ids[0], received(6));
-    assert_eq!(console.shell.transfer_remaining(ids[0]), Some(40));
+    console.now += 2000;
+    console.transfer(ids[0], received(9));
+    let speed = console.shell.transfer_speed(ids[0]).ok_or("it stopped")?;
+    assert_eq!(speed.samples().collect::<Vec<_>>(), [2, 2]);
     Ok(())
 }
 

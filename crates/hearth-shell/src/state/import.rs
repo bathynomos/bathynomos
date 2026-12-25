@@ -14,7 +14,7 @@ use hearth_recipe::Recipe;
 use super::games_drives::DriveFocus;
 use super::recipe::{RecipePage, RecipeRow};
 use super::settings::{Place, SettingsScreen};
-use super::transfers::Rate;
+use super::transfers::Speed;
 use super::{
     Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Shell, Subject,
     step_in,
@@ -115,10 +115,8 @@ pub struct Copying {
     place: GamesPlace,
     index: usize,
     copied: u64,
-    /// Bytes of `copied` that were there when the import started.
-    kept: u64,
     total: u64,
-    started_ms: u64,
+    speed: Speed,
     /// The player stopped it: it is about to end.
     stopping: bool,
     /// The drive that the games go to went.
@@ -167,13 +165,8 @@ impl Copying {
         (self.copied, self.total)
     }
 
-    /// The seconds left at the rate so far; none until it is steady.
-    fn remaining_seconds(&self, now_ms: u64) -> Option<u64> {
-        let rate = Rate {
-            since_ms: self.started_ms,
-            from: self.kept,
-        };
-        rate.remaining_seconds(now_ms, self.copied, self.total)
+    pub fn speed(&self) -> &Speed {
+        &self.speed
     }
 }
 
@@ -871,7 +864,9 @@ impl Shell {
 
     /// The seconds the copy still takes; none until its rate is steady.
     pub fn import_remaining(&self) -> Option<u64> {
-        self.import.copying()?.remaining_seconds(self.now_ms)
+        let copying = self.import.copying()?;
+        let left = copying.total.saturating_sub(copying.copied);
+        copying.speed.remaining_seconds(left)
     }
 
     pub(super) fn open_import(&mut self) -> Vec<Effect> {
@@ -978,9 +973,8 @@ impl Shell {
             place: self.new_games_place(),
             index: 0,
             copied: 0,
-            kept: 0,
             total,
-            started_ms: self.now_ms,
+            speed: Speed::new(self.now_ms, 0),
             stopping: false,
             place_gone: false,
             last_before_removal: None,
@@ -1229,8 +1223,11 @@ impl Shell {
             } => {
                 if let Some(copying) = &mut self.import.copying {
                     copying.copied = copied;
-                    copying.kept = kept;
                     copying.total = total;
+                    // What was there already took no time.
+                    copying
+                        .speed
+                        .follow(self.now_ms, copied.saturating_sub(kept));
                 }
             }
             // Its removal has yet to come: it goes again.

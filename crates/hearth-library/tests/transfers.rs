@@ -79,6 +79,35 @@ fn a_restart_keeps_the_list_in_the_order_it_was_asked() -> TestResult {
 }
 
 #[test]
+fn the_transfer_put_first_last_leads_the_list_after_a_restart() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let library = open(dir.path())?;
+    let mut ids = Vec::new();
+    for title in ["One", "Two", "Three", "Four"] {
+        let transfer = library.add_transfer(&request(title, 0), &[])?;
+        ids.push(transfer.ok_or("no room")?.id);
+    }
+    let [one, two, three, four] = ids[..] else {
+        return Err("a transfer is missing".into());
+    };
+    for id in [three, four, three] {
+        assert!(library.put_transfer_first(id)?);
+    }
+    drop(library);
+
+    let library = open(dir.path())?;
+    let listed = || -> hearth_library::Result<Vec<_>> {
+        let transfers = library.transfers()?.into_iter();
+        Ok(transfers.map(|transfer| transfer.id).collect())
+    };
+    assert_eq!(listed()?, [three, four, one, two]);
+    assert!(library.remove_transfer(three)?);
+    assert_eq!(listed()?, [four, one, two]);
+    assert!(!library.put_transfer_first(three)?);
+    Ok(())
+}
+
+#[test]
 fn a_removed_transfer_never_gives_its_id_to_another() -> TestResult {
     let dir = tempfile::tempdir()?;
     let library = open(dir.path())?;

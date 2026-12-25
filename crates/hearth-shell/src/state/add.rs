@@ -3,7 +3,7 @@
 
 use hearth_library::{Hold, Need, Place, Transfer, TransferId};
 
-use super::transfers::{Entry, Event, Order, Phase, Rate, Run, RunId, Stopped, Transfers};
+use super::transfers::{Entry, Event, Order, Phase, Run, RunId, Speed, Step, Stopped, Transfers};
 use super::{
     Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Shell, Subject,
     step_in,
@@ -300,6 +300,11 @@ impl Shell {
                 Event::Step(_) | Event::Stopped(Stopped::Carrier(_) | Stopped::OriginGone) => None,
             }
         });
+        if let Event::Step(Step::Progress(progress)) = event
+            && let Some(run) = self.transfer_runs.get_mut(&id)
+        {
+            run.speed.follow(self.now_ms, progress.received);
+        }
         let mut effects = self.change_transfers(|transfers| transfers.event(id, event));
         let goes_on = event != Event::Done
             && (self.transfers.get(id)).is_some_and(|entry| entry.transfer.hold.is_none());
@@ -317,18 +322,18 @@ impl Shell {
         effects
     }
 
-    /// The seconds that a transfer still takes; none until its rate is steady.
+    /// How fast a transfer that copies goes.
+    pub fn transfer_speed(&self, id: TransferId) -> Option<&Speed> {
+        let copies = self.transfers.get(id)?.phase == Phase::Copying;
+        let run = self.transfer_runs.get(&id).filter(|_| copies)?;
+        Some(&run.speed)
+    }
+
+    /// The seconds that a transfer still takes; none until its speed is steady.
     pub fn transfer_remaining(&self, id: TransferId) -> Option<u64> {
-        let entry = self.transfers.get(id)?;
-        let run = self
-            .transfer_runs
-            .get(&id)
-            .filter(|_| entry.phase == Phase::Copying)?;
-        run.rate.remaining_seconds(
-            self.now_ms,
-            entry.transfer.progress.received,
-            entry.transfer.size,
-        )
+        let transfer = &self.transfers.get(id)?.transfer;
+        let left = transfer.size.saturating_sub(transfer.progress.received);
+        self.transfer_speed(id)?.remaining_seconds(left)
     }
 
     /// Changes the transfers, which the list then follows.
@@ -346,13 +351,10 @@ impl Shell {
                         .transfers
                         .get(id)
                         .filter(|entry| entry.transfer.resumable);
-                    let rate = Rate {
-                        since_ms: self.now_ms,
-                        from: resumed.map_or(0, |entry| entry.transfer.progress.received),
-                    };
+                    let received = resumed.map_or(0, |entry| entry.transfer.progress.received);
                     let run = Run {
                         id: self.next_run,
-                        rate,
+                        speed: Speed::new(self.now_ms, received),
                     };
                     self.next_run = self.next_run.next();
                     self.transfer_runs.insert(id, run);
@@ -364,7 +366,7 @@ impl Shell {
                     self.transfer_runs.remove(&id);
                     self.refused_files.remove(&id);
                 }
-                Order::Record(_) => {}
+                Order::Record(_) | Order::PutFirst(_) => {}
             }
         }
         orders.into_iter().map(Effect::Transfer).collect()

@@ -30,7 +30,8 @@ const SCHEMA: i64 = 6;
 /// instead, and a version that knows no drive sees one that was removed.
 ///
 /// `transfers` never gives an id twice, since partial files are named after it, unless a repair
-/// lost the last rows.
+/// lost the last rows. `transfers_first` holds those that the player put before the others, the
+/// last one put there first.
 ///
 /// `plays` declares no reference, so that a history outlives a damaged row of its profile or
 /// game, which the library writes anew. The index of removed profiles is there for
@@ -122,6 +123,10 @@ CREATE TABLE IF NOT EXISTS transfers (
     hold TEXT,
     drive TEXT
 ) STRICT;
+CREATE TABLE IF NOT EXISTS transfers_first (
+    rank INTEGER PRIMARY KEY AUTOINCREMENT,
+    transfer INTEGER NOT NULL UNIQUE REFERENCES transfers (id) ON DELETE CASCADE
+) STRICT;
 ";
 
 /// A table as this version reads it.
@@ -186,6 +191,10 @@ const TABLES: &[Table] = &[
         name: "transfers",
         columns: "id, title, cover, origin, subject, carrier, resumable, size, received, \
                   to_write, hold, drive",
+    },
+    Table {
+        name: "transfers_first",
+        columns: "rank, transfer",
     },
 ];
 

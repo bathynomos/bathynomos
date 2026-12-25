@@ -936,6 +936,7 @@ impl ShellController {
                 None => return,
             },
             TransferOrder::Interrupt(id) => transfers::Command::Interrupt(id),
+            TransferOrder::PutFirst(id) => transfers::Command::PutFirst(id),
             TransferOrder::Remove(id) => transfers::Command::Remove(id),
             TransferOrder::Record(id) => match self.shell.transfers().get(id) {
                 Some(entry) => transfers::Command::Record {
