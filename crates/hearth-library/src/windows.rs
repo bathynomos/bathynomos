@@ -15,6 +15,7 @@ use crate::interrupt::Interrupt;
 use crate::package::{self, PackageError};
 
 pub(crate) const FORMAT: GameFormat = GameFormat {
+    region: None,
     system: SystemId::Pc,
     extension: PROGRAM_EXTENSION,
 };

@@ -4734,12 +4734,10 @@ fn three_games() -> Result<Arc<Found>, Box<dyn std::error::Error>> {
 
 fn report_of(end: ImportEnd, imported: usize) -> Result<ImportReport, InvalidGameId> {
     Ok(ImportReport {
-        end,
         imported: (0..imported)
             .map(|index| Ok(game(index)?.id))
             .collect::<Result<_, InvalidGameId>>()?,
-        already_on_console: 0,
-        not_imported: Vec::new(),
+        ..ImportReport::of(end)
     })
 }
 

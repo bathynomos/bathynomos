@@ -10,9 +10,11 @@
 //! <data>/library/games/<game id>/setup/  what the installer of a game wrote, instead
 //! <data>/library/games/<game id>/cover.<png|jpg>
 //! <data>/library/games/<game id>/sha1  SHA-1 of a game file the catalog did not know
+//! <data>/library/games/<game id>/region  where a game that needs system software was sold
 //! <data>/library/covers/<game id>.<png|jpg>  of a game on a drive
 //! <data>/library/incoming/       imports in progress and removals
 //! <data>/saves/                  the saves, as `crate::saves` describes
+//! <data>/system-software/        as `crate::system_software` describes
 //! ```
 //!
 //! A directory under `games/` is always a whole game. An import writes the game's row,
@@ -162,6 +164,7 @@ pub(crate) struct Installed<'a> {
 pub struct Library {
     root: PathBuf,
     saves: PathBuf,
+    system_software: PathBuf,
     catalog: PathBuf,
     /// The program that reads CHD files.
     pub(crate) disc_reader: PathBuf,
@@ -204,6 +207,7 @@ impl Library {
         let library = Self {
             root,
             saves,
+            system_software: data.join("system-software"),
             catalog: catalog.to_owned(),
             disc_reader: disc_reader.to_owned(),
             installers: None,
@@ -395,6 +399,10 @@ impl Library {
 
     pub(crate) fn saves_dir(&self) -> &Path {
         &self.saves
+    }
+
+    pub(crate) fn system_software_dir(&self) -> &Path {
+        &self.system_software
     }
 
     pub(crate) fn catalog_dir(&self) -> &Path {

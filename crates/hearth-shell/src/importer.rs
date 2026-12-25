@@ -15,7 +15,8 @@ use std::time::{Duration, Instant};
 
 use hearth_games::{GameId, SystemId};
 use hearth_library::{
-    DriveContents, Game, ImportEvent, ImportReport, Interrupt, Interruption, Library, Place,
+    DriveContents, Game, ImportEnd, ImportEvent, ImportReport, Interrupt, Interruption, Library,
+    Place,
 };
 use tracing::{error, info, warn};
 
@@ -358,12 +359,9 @@ where
         });
         if let Err(error) = spawned {
             error!(%error, "cannot start to import games");
-            failed(Input::Import(Report::Finished(ImportReport {
-                end: hearth_library::ImportEnd::Interrupted(Interruption::Stopped),
-                imported: Vec::new(),
-                already_on_console: 0,
-                not_imported: Vec::new(),
-            })));
+            failed(Input::Import(Report::Finished(ImportReport::of(
+                ImportEnd::Interrupted(Interruption::Stopped),
+            ))));
         }
     }
 }

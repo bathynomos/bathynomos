@@ -1483,6 +1483,7 @@ dependencies = [
  "flate2",
  "hearth-games",
  "hearth-recipe",
+ "hearth-test-playstation2",
  "libc",
  "rusqlite",
  "rustix 1.1.6",

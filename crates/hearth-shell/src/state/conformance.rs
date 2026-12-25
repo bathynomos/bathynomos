@@ -6185,12 +6185,7 @@ impl State {
     /// The copy ends as `end`.
     fn copy_ends(&mut self, end: ImportEnd) {
         self.world.copying = None;
-        self.handle(Input::Import(Report::Finished(ImportReport {
-            end,
-            imported: Vec::new(),
-            already_on_console: 0,
-            not_imported: Vec::new(),
-        })));
+        self.handle(Input::Import(Report::Finished(ImportReport::of(end))));
     }
 
     /// The update ends as `report`.

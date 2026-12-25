@@ -2,8 +2,9 @@
 
 use hearth_games::SystemId;
 
-use crate::disc::{Container, Image};
+use crate::disc::{Console, Container, Image};
 use crate::discs;
+use crate::region::Region;
 
 /// File extensions of raw game files, lowercase, and what says the system of such a game.
 /// Extensions that say neither the system nor how the file is laid out (`bin`) are not
@@ -99,6 +100,7 @@ impl FileType {
         GameFormat {
             system,
             extension: self.extension,
+            region: None,
         }
     }
 }
@@ -114,14 +116,17 @@ pub(crate) const ZIP_EXTENSION: &str = "zip";
 pub(crate) struct GameFormat {
     pub system: SystemId,
     pub extension: &'static str,
+    /// Where the game was sold, when its disc tells it.
+    pub region: Option<Region>,
 }
 
 impl GameFormat {
-    /// A set of discs for `system`, whose entry file is their list.
-    pub(crate) fn set(system: SystemId) -> Self {
+    /// A set of discs for `console`, whose entry file is their list.
+    pub(crate) fn set(console: Console) -> Self {
         Self {
-            system,
+            system: console.system,
             extension: discs::LIST_EXTENSION,
+            region: console.region,
         }
     }
 
@@ -259,5 +264,9 @@ mod tests {
             ["iso", "gcm", "ciso", "wbfs", "gcz", "wia", "rvz", "m3u"]
         );
         assert_eq!(extensions(&[SystemId::Psp]), ["chd", "cso", "iso"]);
+        assert_eq!(
+            extensions(&[SystemId::Ps2]),
+            ["chd", "cue", "cso", "iso", "m3u"]
+        );
     }
 }

@@ -26,6 +26,7 @@ use crate::installers;
 use crate::interrupt::{Interrupt, REMOVAL_REPORTED_WITHIN};
 use crate::library::{Library, Result};
 use crate::package::{self, Archive, Entry, Package, PackageError};
+use crate::system_software::{self, SystemSoftware};
 use crate::title;
 use crate::windows;
 
@@ -238,6 +239,8 @@ pub struct DriveContents {
     /// New games by title, then games already on the console by title. Files of the same
     /// name and size are listed once.
     pub games: Vec<Candidate>,
+    /// System software, one for each console that needs it.
+    pub system_software: Vec<SystemSoftware>,
     /// Packages, game files and folders of Windows games that cannot be imported.
     pub refused: Vec<NotImported>,
 }
@@ -247,11 +250,23 @@ impl DriveContents {
     pub fn new_games(&self) -> impl Iterator<Item = &Candidate> {
         self.games.iter().filter(|game| !game.already_on_console)
     }
+
+    /// The system software not yet on the console.
+    pub fn new_system_software(&self) -> impl Iterator<Item = &SystemSoftware> {
+        self.system_software
+            .iter()
+            .filter(|software| !software.already_on_console())
+    }
+
+    /// Whether the drive has nothing that can be imported.
+    pub fn is_empty(&self) -> bool {
+        self.games.is_empty() && self.system_software.is_empty()
+    }
 }
 
 impl Library {
     /// Lists the games on the drive whose file systems are mounted at `mounts` that
-    /// `systems` run, calling `checked` with the number of game files, packages and ZIP
+    /// `systems` run, and the system software that they need, calling `checked` with the number of game files, packages and ZIP
     /// archives examined so far. `None` when `interrupt` was set. Fails only when none of
     /// the mounts can be read; unreadable folders below them are logged and skipped.
     /// Blocks on the drive: call it off the UI thread.
@@ -265,6 +280,8 @@ impl Library {
         let mut examined: Vec<Examined> = Vec::new();
         let mut windows_games = Vec::new();
         let mut programs = Vec::new();
+        let mut software = Vec::new();
+        let needs_software = system_software::is_looked_for(systems);
         let installs = self.installers.is_some() && systems.contains(&SystemId::Pc);
         let mut files = 0;
         let mut pending: Vec<_> = mounts
@@ -348,6 +365,14 @@ impl Library {
                     }
                     if may_hold_games(&name) {
                         found.push((name, entry.path()));
+                    } else if needs_software {
+                        match system_software::in_file(&name, &entry.path()) {
+                            Ok(copy) => software.extend(copy),
+                            Err(error) => {
+                                warn!(path = %entry.path().display(), %error, "cannot read a file");
+                                unread |= error == PackageError::Unreadable;
+                            }
+                        }
                     }
                 }
             }
@@ -381,6 +406,7 @@ impl Library {
                     &images,
                     interrupt,
                     &mut discs,
+                    &mut software,
                 );
                 examined.push(file);
                 checked(files);
@@ -448,7 +474,10 @@ impl Library {
             return Ok(None);
         }
 
-        let mut contents = DriveContents::default();
+        let mut contents = DriveContents {
+            system_software: self.offered_software(software),
+            ..DriveContents::default()
+        };
         for mut found in examined {
             contents.games.append(&mut found.contents.games);
             contents.refused.append(&mut found.contents.refused);
@@ -641,7 +670,10 @@ fn join(
             games.push(Candidate {
                 size: size_of(0, &files),
                 files,
-                format: GameFormat::set(first.format.system),
+                format: GameFormat {
+                    extension: discs::LIST_EXTENSION,
+                    ..first.format
+                },
                 cover: cover(&set.name).or_else(|| first.cover.clone()),
                 ..first.clone()
             });
@@ -659,7 +691,8 @@ fn join(
 }
 
 /// Adds what the file `examined` holds to it, or to `discs` when it is a disc that may be
-/// one of a set; false when the drive failed a read. `images` are those of its `folder`.
+/// one of a set, and the system software of an archive to `software`; false when the drive
+/// failed a read. `images` are those of its `folder`.
 /// Ends early once `interrupt` is set.
 fn examine(
     examined: &mut Examined,
@@ -668,6 +701,7 @@ fn examine(
     images: &Images<PathBuf>,
     interrupt: &Interrupt,
     discs: &mut Vec<Disc>,
+    software: &mut Vec<system_software::SoftwareFile>,
 ) -> bool {
     let Examined {
         path,
@@ -787,6 +821,11 @@ fn examine(
     let (mut entries, images, mut read) = package::games(&mut archive, systems);
     if !read {
         warn!(path = %path.display(), "cannot read all of a ZIP archive");
+    }
+    if system_software::is_looked_for(systems) {
+        let (copies, whole) = system_software::in_archive(path, &mut archive, interrupt);
+        software.extend(copies);
+        read &= whole;
     }
     for entry in &mut entries {
         entry.name = entry.name.replace('\\', "/");
