@@ -949,10 +949,10 @@ const EMULATED_GPU_LIMIT: &str = "[Unit]\nJobRunningTimeoutSec=200\n";
 /// The same for the first screen of a version on trial.
 const EMULATED_CONFIRMATION_LIMIT: &str = "[Unit]\nJobTimeoutSec=1200\n";
 
-/// The same for the shell, which shows the boot scene before logind powers off.
+/// The same for how long logind waits for the shell before it powers off.
 const EMULATED_INHIBITOR_LIMIT: &str = "[Login]\nInhibitDelayMaxSec=50\n";
 
-/// Where logind reads what comes over the image's settings.
+/// Settings of logind, which apply after the image's when their file name sorts after its own.
 const LOGIND_DROP_INS: &str = "/run/systemd/logind.conf.d";
 
 /// tmpfiles.d lines that give the watched units [`EMULATED_LIMITS`], and logind
@@ -1560,6 +1560,12 @@ mod tests {
             "f~ /run/systemd/user/hearth-shell.service.d/50-vm-emulated.conf 0644 root root - ";
         let content = lines.lines().find_map(|line| line.strip_prefix(shell));
         assert_eq!(content.map(decode).as_deref(), Some(EMULATED_LIMITS));
+        let logind = "f~ /run/systemd/logind.conf.d/60-vm-emulated.conf 0644 root root - ";
+        let content = lines.lines().find_map(|line| line.strip_prefix(logind));
+        assert_eq!(
+            content.map(decode).as_deref(),
+            Some(EMULATED_INHIBITOR_LIMIT)
+        );
     }
 
     #[test]
