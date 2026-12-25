@@ -16,7 +16,7 @@ Hearth's code, its shell and its cores are compiled and tested on ARM, but there
 
 | Family | How it starts | Play |
 |---|---|---|
-| Machines with UEFI | As a PC | What their graphics allow |
+| Machines with UEFI | As a PC. The kernel image holds the device trees of laptops ([0096](0096-arm-laptops-with-uefi.md), not tried on a machine) | What their graphics allow |
 | Chromebooks with a Snapdragon 7c (`trogdor`) | ChromeOS firmware in developer mode, then U-Boot in a ChromeOS kernel partition ([0082](0082-how-a-chromebook-starts.md), not tried on a machine) | Every core: OpenGL ES 3.2 |
 | Chromebooks with a Rockchip RK3399 or a MediaTek MT8183 | The same partition, with a U-Boot for each processor ([0097](0097-one-partition-for-several-chromebooks.md), not tried on a machine). Those with a MediaTek MT8186 are to follow | What their graphics allow |
 | Raspberry Pi 4, 400 and Compute Module 4 | U-Boot, as a file of the boot partition ([0067](0067-how-a-raspberry-pi-4-starts.md), not tried on a machine) | All but the Nintendo 3DS: OpenGL ES 3.1 |

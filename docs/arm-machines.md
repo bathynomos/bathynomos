@@ -33,6 +33,12 @@ Written by `cargo xtask machines` from the kernel of the image ([ADR 0059](adr/0
 | `rockchip,rk3588` | ArmSoM Sige7; ArmSoM W3; CoolPi CM5 GenBook; EmbedFire LubanCat 5IO; Firefly ITX-3588J; Firefly ROC-RK3588-RT; FriendlyElec CM3588 NAS; FriendlyElec NanoPC-T6; FriendlyElec NanoPC-T6 LTS; H96 Max V58 TV Box; MNT Reform 2 with RCORE RK3588 Module; RK3588 CoolPi CM5 EVB; Radxa ROCK 5 ITX; Radxa ROCK 5B; Radxa ROCK 5B+; Radxa ROCK 5T; Rockchip RK3588 EVB1 V10 Board; Rockchip RK3588 EVB2 V10 Board; Theobroma Systems RK3588-Q7 SoM on Haikou devkit; Theobroma Systems RK3588-SBC Jaguar; Vicharak Axon; Xunlong Orange Pi 5 Max; Xunlong Orange Pi 5 Plus; Xunlong Orange Pi 5 Ultra; Youyeetoo YY3588 |
 | `rockchip,rk3588s` | EmbedFire LubanCat-4; Firefly Station M3; FriendlyElec NanoPi M6; FriendlyElec NanoPi R6C; FriendlyElec NanoPi R6S; Hardkernel ODROID-M2; Indiedroid Nova; Khadas Edge2; RK3588S CoolPi 4 Model B; Radxa Compute Module 5 (CM5) IO Board; Radxa ROCK 5A; Radxa ROCK 5C; Xunlong Orange Pi 5; Xunlong Orange Pi 5 Pro; Xunlong Orange Pi 5B; Xunlong Orange Pi CM5 Base |
 
+## Recognized by their firmware
+
+Their own firmware starts Hearth but gives no device tree: the kernel image holds it, and systemd chooses it ([ADR 0096](adr/0096-arm-laptops-with-uefi.md)).
+
+Dell XPS 13 9345; Lenovo ThinkPad T14s Gen 6 (LCD); Lenovo ThinkPad T14s Gen 6 (OLED); Lenovo ThinkPad X13s; Lenovo Yoga Slim 7x; Qualcomm Technologies, Inc. X1E80100 CRD.
+
 ## One step away
 
 Machines that lack a single driver, or a single file of firmware for their GPU.

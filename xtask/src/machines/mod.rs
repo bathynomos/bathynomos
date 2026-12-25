@@ -7,13 +7,17 @@
 //! lacks. That a driver exists does not prove that it works.
 //!
 //! Of the machines it finds, it also reports the sound: none is left out for want of it.
+//!
+//! The firmware of some laptops starts UEFI programs but gives no device tree: the kernel image
+//! holds theirs (ADR 0096). These are the machines that systemd recognizes, and the command
+//! writes the lists of their device trees and of the firmware that these ask for.
 
 mod kernel;
 mod sound;
 pub mod tree;
 mod ucm;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -29,6 +33,8 @@ use self::ucm::Profiles;
 /// What the image is configured with, and what is read.
 const MODULES: &str = "image/mkosi.conf.d/arm64/mkosi.conf.d/machines.conf";
 const REPORT: &str = "docs/arm-machines.md";
+const DEVICE_TREES: &str = "image/arm64/laptops/device-trees";
+const FIRMWARE: &str = "image/arm64/laptops/firmware";
 
 /// What installs the sound profiles in the image, or those of the packages it is given.
 const SOUND_PROFILES: &str = "image/arm64/sound-profiles.sh";
@@ -44,8 +50,8 @@ const OLD_GPUS: [&str; 5] = [
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// The directory where the packages of the kernel, of its firmware and of the sound
-    /// profiles are unpacked.
+    /// The directory where the packages of the kernel, of its firmware, of the sound profiles
+    /// and of systemd are unpacked.
     #[arg(long)]
     packages: PathBuf,
     /// Only check that the written files are those of this kernel.
@@ -57,7 +63,12 @@ pub fn run(args: &Args) -> Result<()> {
     let root = crate::repo_root();
     let machines = Machines::read(&args.packages, &profiles(&args.packages, &root)?)?;
     let mut stale = Vec::new();
-    for (file, content) in [(MODULES, modules(&machines)), (REPORT, report(&machines))] {
+    for (file, content) in [
+        (MODULES, modules(&machines)),
+        (REPORT, report(&machines)),
+        (DEVICE_TREES, trees(&machines)?),
+        (FIRMWARE, firmware(&machines)),
+    ] {
         let path = root.join(file);
         if args.check {
             let written = path.exists().then(|| fs::read_to_string(&path)).transpose();
@@ -72,7 +83,7 @@ pub fn run(args: &Args) -> Result<()> {
     }
     if !stale.is_empty() {
         bail!(
-            "{} are not those of this kernel: run `cargo xtask machines --packages {}`",
+            "{} are not those of these packages: run `cargo xtask machines --packages {}`",
             stale.join(" and "),
             args.packages.display()
         );
@@ -105,6 +116,7 @@ struct Machines {
 impl Machines {
     fn read(packages: &Path, profiles: &Profiles) -> Result<Self> {
         let kernel = Kernel::read(packages)?;
+        let recognized = recognized(packages)?;
         let trees = packages.join("boot/dtbs");
         let mut machines = Self {
             complete: Vec::new(),
@@ -115,7 +127,22 @@ impl Machines {
                 fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
             let tree = Tree::parse(&blob).with_context(|| path.display().to_string())?;
             match Machine::read(&tree, &kernel, profiles) {
-                Ok(machine) => machines.complete.push(machine),
+                Ok(mut machine) => {
+                    let id = tree.compatible(0).first().copied().unwrap_or_default();
+                    if recognized.contains(id) {
+                        machine.laptop = Some(Laptop {
+                            id: id.to_owned(),
+                            tree: path.strip_prefix(&trees)?.to_owned(),
+                            firmware: tree
+                                .all_firmware()
+                                .into_iter()
+                                .filter(|name| kernel.has_firmware(name))
+                                .map(str::to_owned)
+                                .collect(),
+                        });
+                    }
+                    machines.complete.push(machine);
+                }
                 Err(reason) => *machines.left_out.entry(reason).or_default() += 1,
             }
         }
@@ -131,6 +158,28 @@ impl Machines {
         let complete = self.complete.iter();
         complete.filter(|machine| machine.missing.is_empty())
     }
+
+    fn laptops(&self) -> impl Iterator<Item = &Laptop> {
+        self.covered().filter_map(|machine| machine.laptop.as_ref())
+    }
+}
+
+/// The first identifiers of the machines that systemd recognizes by what their firmware says
+/// of them, and whose device tree the kernel image therefore can give.
+fn recognized(packages: &Path) -> Result<HashSet<String>> {
+    let dir = packages.join("usr/lib/systemd/boot/hwids/aa64");
+    let mut ids = HashSet::new();
+    for entry in fs::read_dir(&dir).with_context(|| format!("cannot list {}", dir.display()))? {
+        let path = entry?.path();
+        let text = fs::read(&path).with_context(|| format!("cannot read {}", path.display()))?;
+        let machine: serde_json::Value =
+            serde_json::from_slice(&text).with_context(|| path.display().to_string())?;
+        // The others are for an update of the firmware itself.
+        if let Some(id) = machine["compatible"].as_str() {
+            ids.insert(id.to_owned());
+        }
+    }
+    Ok(ids)
 }
 
 /// The device trees in `dir`, but for the `-el2` ones, for systems that replace the
@@ -303,6 +352,18 @@ struct Machine {
     missing: BTreeSet<String>,
     /// Its best sound card.
     card: Option<Card>,
+    /// What the image gives it, if its firmware gives no device tree.
+    laptop: Option<Laptop>,
+}
+
+/// What a machine that systemd recognizes needs from the image.
+struct Laptop {
+    /// The identifier by which systemd-stub chooses the device tree.
+    id: String,
+    /// Its device tree, in the directory of all of them.
+    tree: PathBuf,
+    /// The firmware that all its devices ask for and that the packages have.
+    firmware: BTreeSet<String>,
 }
 
 impl Machine {
@@ -356,6 +417,7 @@ impl Machine {
             modules: needs.modules,
             missing: needs.missing,
             card: sound::best_card(tree, kernel, profiles),
+            laptop: None,
         })
     }
 }
@@ -378,6 +440,30 @@ KernelInitrdModules=
         let _ = writeln!(file, "        {module}");
     }
     file
+}
+
+/// The device trees that the kernel image holds, one per line.
+fn trees(machines: &Machines) -> Result<String> {
+    let mut trees = BTreeMap::new();
+    for laptop in machines.laptops() {
+        let tree = laptop.tree.to_str().context("a name that is not text")?;
+        if let Some(other) = trees.insert(&laptop.id, tree) {
+            bail!("{other} and {tree} are both for {}", laptop.id);
+        }
+    }
+    // mkosi gives a device tree that is alone to every machine.
+    ensure!(trees.len() != 1, "a single device tree cannot be chosen");
+    Ok(lines(trees.into_values()))
+}
+
+/// The firmware that these device trees ask for, one file per line.
+fn firmware(machines: &Machines) -> String {
+    lines(machines.laptops().flat_map(|laptop| &laptop.firmware))
+}
+
+fn lines(items: impl Iterator<Item = impl Into<String>>) -> String {
+    let items: BTreeSet<String> = items.map(Into::into).collect();
+    items.into_iter().map(|item| item + "\n").collect()
 }
 
 fn report(machines: &Machines) -> String {
@@ -412,6 +498,23 @@ Written by `cargo xtask machines` from the kernel of the image ([ADR 0059](adr/0
         let models: Vec<_> = models.into_iter().collect();
         let _ = writeln!(file, "| `{processor}` | {} |", models.join("; "));
     }
+    let laptops: BTreeSet<_> = machines
+        .covered()
+        .filter(|machine| machine.laptop.is_some())
+        .map(|machine| machine.model.as_str())
+        .collect();
+    let laptops: Vec<_> = laptops.into_iter().collect();
+    let _ = write!(
+        file,
+        "
+## Recognized by their firmware
+
+Their own firmware starts Hearth but gives no device tree: the kernel image holds it, and systemd chooses it ([ADR 0096](adr/0096-arm-laptops-with-uefi.md)).
+
+{}.
+",
+        laptops.join("; ")
+    );
     file.push_str(
         "
 ## One step away
@@ -581,6 +684,13 @@ mod tests {
             node("usb@4", &[("compatible", b"other,usb\0")])?,
             node("usb@6", &[("compatible", b"maker,usb\0")])?,
             node(
+                "remoteproc@7",
+                &[
+                    ("compatible", b"maker,sound\0"),
+                    ("firmware-name", b"maker/sound.mbn\0maker/lacking.mbn\0"),
+                ],
+            )?,
+            node(
                 "display-controller@5",
                 &[("compatible", b"maker,display\0")],
             )?
@@ -645,6 +755,15 @@ mod tests {
             ("usr/lib/modules/7/kernel/gpu-power.ko", b"\x7fELF\0"),
             ("usr/lib/modules/7/kernel/panel-thin.ko", b"\x7fELF\0"),
             ("usr/lib/firmware/maker/gpu.mbn.zst", b""),
+            ("usr/lib/firmware/maker/sound.mbn.zst", b""),
+            (
+                "usr/lib/systemd/boot/hwids/aa64/tablet.json",
+                br#"{"type": "devicetree", "compatible": "maker,tablet"}"#,
+            ),
+            (
+                "usr/lib/systemd/boot/hwids/aa64/update.json",
+                br#"{"type": "uefi-fw", "fwid": "maker,tablet-2"}"#,
+            ),
         ] {
             let path = packages.path().join(path);
             fs::create_dir_all(path.parent().context("no parent")?)?;
@@ -667,6 +786,31 @@ mod tests {
         let report = report(&machines);
         assert!(report.contains("all four for 1 of them"));
         assert!(report.contains("| `maker,chip` | Tablet |\n"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_machine_that_systemd_recognizes_gets_its_device_tree() -> Result<()> {
+        let blob = blob(b"maker,panel\0", b"maker,gpu\0", b"okay\0")?;
+        let packages = packages(&blob)?;
+        let machines = Machines::read(packages.path(), &profiles()?)?;
+        assert_eq!(firmware(&machines), "maker/gpu.mbn\nmaker/sound.mbn\n");
+        assert!(report(&machines).contains("\n\nTablet.\n"));
+        // Alone, or with another that has the same identifier, it cannot be chosen.
+        assert!(trees(&machines).is_err());
+        let boards = packages.path().join("boot/dtbs/maker");
+        fs::copy(boards.join("tablet.dtb"), boards.join("twin.dtb"))?;
+        assert!(trees(&Machines::read(packages.path(), &profiles()?)?).is_err());
+
+        fs::remove_file(boards.join("twin.dtb"))?;
+        fs::remove_file(
+            packages
+                .path()
+                .join("usr/lib/systemd/boot/hwids/aa64/tablet.json"),
+        )?;
+        let machines = Machines::read(packages.path(), &profiles()?)?;
+        assert_eq!(trees(&machines)?, "");
+        assert_eq!(firmware(&machines), "");
         Ok(())
     }
 
