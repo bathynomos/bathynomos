@@ -59,7 +59,7 @@ pub enum Command {
     /// Starts a game for the profile that plays it.
     Start {
         profile: ProfileId,
-        game: hearth_library::Game,
+        game: Box<hearth_library::Game>,
         program: ProgramSettings,
     },
     Pause,
@@ -325,7 +325,7 @@ impl<R: Fn(Input)> Supervisor<R> {
         let library = Arc::clone(&self.library);
         let title = games.get(index).cloned();
         let recipe = blocking::unblock(move || library.recipe(&title?)).await;
-        (self.report)(asks_for_keyboard(recipe.as_ref()));
+        self.tell_needs(recipe.as_ref());
         self.session = Some(Session::new(game.profile(), game.id(), !paused));
         self.current = Some(game);
         self.owed = Owed::Settings;
@@ -845,7 +845,7 @@ impl<R: Fn(Input)> Supervisor<R> {
         })
         .await?;
         let save_dir = save_dir.ok_or(StartError::NoProfile(profile))?;
-        (self.report)(asks_for_keyboard(recipe.as_ref()));
+        self.tell_needs(recipe.as_ref());
         // Read at each start: it is written again when the compositor starts again.
         let machine = Machine::read().unwrap_or_else(|error| {
             warn!(%error, "nothing is known of the machine");
@@ -881,10 +881,15 @@ impl<R: Fn(Input)> Supervisor<R> {
             .await?;
         Ok(game)
     }
-}
 
-fn asks_for_keyboard(recipe: Option<&Recipe>) -> Input {
-    Input::AsksForKeyboard(recipe.is_some_and(|recipe| recipe.keyboard_on_request))
+    /// Tells what the program that runs, that of `recipe` if it has one, needs of the shell.
+    fn tell_needs(&self, recipe: Option<&Recipe>) {
+        let needs = |need: fn(&Recipe) -> bool| recipe.is_some_and(need);
+        (self.report)(Input::AsksForKeyboard(needs(|recipe| {
+            recipe.keyboard_on_request
+        })));
+        (self.report)(Input::UsesNetwork(needs(|recipe| recipe.network)));
+    }
 }
 
 /// Resolves when a stop comes; the other commands until then are left in

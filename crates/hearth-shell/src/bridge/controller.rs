@@ -119,6 +119,8 @@ pub mod ffi {
     enum AddRow {
         TransfersRow,
         UsbDriveRow,
+        HearthAppsRow,
+        CataloguesRow,
     }
 
     /// What becomes of a transfer. From `TransferNeedsFiles` on, it waits for
@@ -138,6 +140,9 @@ pub mod ffi {
         TransferTooLarge,
         TransferTooRecent,
         TransferDriveUnreadable,
+        TransferNotDownloaded,
+        TransferOutdated,
+        TransferWithdrawn,
         TransferNotPrepared,
     }
 
@@ -587,6 +592,11 @@ pub mod ffi {
         StopImportDialog,
         ReplaceProgramDialog,
         RemoveTransferDialog,
+        AskingCatalogueDialog,
+        AddCatalogueDialog,
+        NoCatalogueDialog,
+        CatalogueRefusedDialog,
+        RemoveCatalogueDialog,
         SwitchProfileDialog,
         RemoveProfileDialog,
         EraseDialog,
@@ -609,6 +619,7 @@ pub mod ffi {
         ImportNothingFound,
         ImportSeveralDrives,
         ImportChoose,
+        ImportHearthApps,
         ImportCopy,
         ImportDone,
         ImportDriveRemoved,
@@ -628,6 +639,61 @@ pub mod ffi {
         /// It is in the list of transfers.
         ProgramUnderWay,
         ProgramOnConsole,
+        /// Hearth's list has a newer version than the drive.
+        ProgramOutdated,
+        /// Hearth's list has it no more.
+        ProgramWithdrawn,
+    }
+
+    /// What the console has of a program that a catalogue offers.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum OfferStanding {
+        Offered,
+        /// Its recipe is on its way.
+        OfferOpening,
+        /// It is in the list of transfers.
+        OfferUnderWay,
+        /// The console has an older version, from the same catalogue.
+        OfferUpdate,
+        OfferOnConsole,
+    }
+
+    /// What the console knows of a catalogue.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum CatalogueStanding {
+        CatalogueAnswered,
+        /// Its server never answered, and waits for a network to be asked.
+        CatalogueWaits,
+        /// The same, while it is asked.
+        CatalogueAsked,
+        /// The same, once it was asked.
+        CatalogueSilent,
+        /// Its server has none.
+        CatalogueNotFound,
+        /// The console could not download it.
+        CatalogueNotDownloaded,
+        /// It needs a newer Hearth.
+        CatalogueTooRecent,
+        /// It passes itself off as Hearth's, and offers nothing.
+        CatalogueNotHearths,
+        /// The console lacks it: a connected drive has its address.
+        CatalogueOnDrive,
+    }
+
+    /// Why no catalogue was found at an address.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum CatalogueFailure {
+        NoCatalogueThere,
+        CatalogueNotAnswering,
+        /// The console could not download it.
+        CatalogueNotBrought,
+        ConsoleNotConnected,
+        /// It passes itself off as Hearth's.
+        CatalogueOfAnother,
+        CatalogueForNewerHearth,
     }
 
     /// Who built a program, according to its recipe.
@@ -731,6 +797,7 @@ pub mod ffi {
         /// The program named can be installed from a drive.
         ProgramFound,
         ProgramsToInstall,
+        CataloguesToAdd,
         NoGamesFound,
         DriveUnreadable,
         DriveRemoved,
@@ -756,6 +823,17 @@ pub mod ffi {
         RecipeOtherKind,
         RecipeOpen,
         RecipeNoRoom,
+        RecipeOutdated,
+        RecipeWithdrawn,
+        /// The server of a catalogue does not answer.
+        CatalogueUnanswered,
+        /// It does not have the recipe that its index lists.
+        RecipeNotGiven,
+        RecipeTooRecent,
+        /// The console could not download it.
+        RecipeNotDownloaded,
+        /// The console could not keep the catalogue that the player added.
+        CatalogueNotAdded,
         NothingToSupply,
         BeingInstalled,
         WaitForImport,
@@ -942,6 +1020,7 @@ pub mod ffi {
         WrongPasswordText,
         /// The name of a network that does not show it.
         NetworkNameText,
+        CatalogueAddressText,
     }
 
     // SAFETY: the declarations below are generated into C++ by cxx-qt and
@@ -1094,6 +1173,14 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, option_transfer, READ = option_transfer, NOTIFY = add_changed)]
         #[qproperty(QList_i32, transfer_options, READ = transfer_options, NOTIFY = add_changed)]
         #[qproperty(i32, transfer_option_focus, READ = transfer_option_focus, NOTIFY = add_changed)]
+        #[qproperty(bool, catalogues_open, READ = catalogues_open, NOTIFY = catalogues_changed)]
+        #[qproperty(QList_QVariant, catalogues, READ = catalogues, NOTIFY = catalogues_changed)]
+        #[qproperty(i32, catalogues_focus, READ = catalogues_focus, NOTIFY = catalogues_changed)]
+        #[qproperty(bool, catalogue_open, READ = catalogue_open, NOTIFY = catalogues_changed)]
+        #[qproperty(QMap_QString_QVariant, catalogue, READ = catalogue, NOTIFY = catalogues_changed)]
+        #[qproperty(QList_QVariant, catalogue_offers, READ = catalogue_offers, NOTIFY = catalogue_offers_changed)]
+        #[qproperty(i32, catalogue_focus, READ = catalogue_focus, NOTIFY = catalogues_changed)]
+        #[qproperty(QMap_QString_QVariant, added_catalogue, READ = added_catalogue, NOTIFY = catalogues_changed)]
         #[qproperty(bool, import_open, READ = import_open, NOTIFY = import_changed)]
         #[qproperty(ImportStep, import_step, READ = import_step, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, import_drives, READ = import_drives, NOTIFY = import_changed)]
@@ -1121,6 +1208,7 @@ pub mod ffi {
         #[qproperty(i32, import_failures, READ = import_failures, NOTIFY = import_changed)]
         #[qproperty(i32, import_first_line, READ = import_first_line, NOTIFY = import_changed)]
         #[qproperty(QList_i32, import_programs, READ = import_programs, NOTIFY = import_changed)]
+        #[qproperty(QList_QVariant, import_catalogues, READ = import_catalogues, NOTIFY = import_changed)]
         #[qproperty(QMap_QString_QVariant, recipe, READ = recipe, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, recipe_files, READ = recipe_files, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, recipe_supplies, READ = recipe_supplies, NOTIFY = import_changed)]
@@ -1282,9 +1370,10 @@ pub mod ffi {
         fn option_focus(self: &ShellController) -> i32;
         /// What the panel and the details page tell of the game: `{ system:
         /// System, size: int, added: int, playSeconds: int, lastPlayed: int,
-        /// favourite: bool }`,
-        /// sizes in bytes and moments in milliseconds since the Unix epoch,
-        /// without `lastPlayed` for a game never played.
+        /// favourite: bool, program: bool, hearths: bool, catalogue: string }`, sizes in bytes and moments
+        /// in milliseconds since the Unix epoch, without `lastPlayed` for a game never
+        /// played. `program` tells one that a recipe installed, which `hearths` and
+        /// `catalogue` describe as in `recipe`; the others have none of the three.
         fn option_title(self: &ShellController) -> QMap_QString_QVariant;
         /// Whether the page of the buttons of that game is open over the panel;
         /// once it has closed, the rest tells what it showed last.
@@ -1507,6 +1596,30 @@ pub mod ffi {
         fn transfer_options(self: &ShellController) -> QList_i32;
         /// A position among these entries.
         fn transfer_option_focus(self: &ShellController) -> i32;
+        /// Whether the list of the catalogues, or the page of one, shows in place of
+        /// the rows of the page "Add".
+        fn catalogues_open(self: &ShellController) -> bool;
+        /// The catalogues, then those that the drives give the address of, each `{ name:
+        /// string, address: string, standing: CatalogueStanding, offers: int, brought:
+        /// bool }`: `name` is the address until its server answered, and `brought` tells
+        /// that some of what it offers is in the list of transfers.
+        fn catalogues(self: &ShellController) -> QList_QVariant;
+        /// A position among them, or their count for the row that adds one; -1 while the
+        /// list does not show.
+        fn catalogues_focus(self: &ShellController) -> i32;
+        /// Whether the page of a catalogue shows.
+        fn catalogue_open(self: &ShellController) -> bool;
+        /// The catalogue whose page shows, or showed last, as in `catalogues`.
+        fn catalogue(self: &ShellController) -> QMap_QString_QVariant;
+        /// What it offers, each `{ title: string, app: bool, standing: OfferStanding }`.
+        fn catalogue_offers(self: &ShellController) -> QList_QVariant;
+        /// A position among them, or their count for the row that removes the catalogue;
+        /// -1 while the page does not show.
+        fn catalogue_focus(self: &ShellController) -> i32;
+        /// The catalogue that the player adds, or added last, `{ name: string, address:
+        /// string, server: string, failure: CatalogueFailure }`: `name` is empty until its
+        /// server answered, and `server` unless the address leads to another.
+        fn added_catalogue(self: &ShellController) -> QMap_QString_QVariant;
         fn import_open(self: &ShellController) -> bool;
         fn import_step(self: &ShellController) -> ImportStep;
         fn import_drives(self: &ShellController) -> QList_QVariant;
@@ -1533,16 +1646,21 @@ pub mod ffi {
         fn import_already(self: &ShellController) -> i32;
         fn import_failures(self: &ShellController) -> i32;
         fn import_first_line(self: &ShellController) -> i32;
-        /// What the console has of the program of each recipe found on the drive, as
+        /// What the console has of the program of each recipe listed, as
         /// `ProgramStanding`.
         fn import_programs(self: &ShellController) -> QList_i32;
+        /// The catalogues that the drive gives the address of, each `{ address: string, added:
+        /// bool }`.
+        fn import_catalogues(self: &ShellController) -> QList_QVariant;
         /// The recipe whose page is open, or was last: `{ title: string, app: bool,
-        /// version: string, licence: string, build: ProgramBuild, builder: string,
-        /// publishers: string, network: bool, drives: bool, playerName: bool, bytes:
-        /// real, installed: bool, updates: bool, older: bool, refusal: NoticeKind,
-        /// refusalName: string, said: string, choosing: string }`. `licence` is empty
-        /// for several, `refusal` is -1 when the program can be installed, and
-        /// `choosing` is the label of the file whose list is open.
+        /// hearths: bool, catalogue: string, version: string, licence: string, build: ProgramBuild,
+        /// builder: string, publishers: string, network: bool, drives: bool,
+        /// playerName: bool, bytes: real, installed: bool, updates: bool, older: bool,
+        /// refusal: NoticeKind, refusalName: string, said: string, choosing: string }`.
+        /// `hearths` tells one of Hearth's own apps, `catalogue` is the name of the one
+        /// that offers it, empty for another origin, `licence` is empty for several,
+        /// `refusal` is -1 when the program can be installed, and `choosing` is the
+        /// label of the file whose list is open.
         fn recipe(self: &ShellController) -> QMap_QString_QVariant;
         /// The files that the player supplies: `{ label: string, name: string,
         /// optional: bool, offered: bool }`. `name` is empty until one is chosen, and
@@ -1968,6 +2086,10 @@ pub mod ffi {
         fn settings_open_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn add_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn catalogues_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn catalogue_offers_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn import_changed(self: Pin<&mut ShellController>);
         #[qsignal]

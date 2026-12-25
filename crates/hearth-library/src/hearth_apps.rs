@@ -15,26 +15,31 @@
 //! one with a lower number: a kept list is deleted for a newer one, never for a check that
 //! fails.
 
-use std::fs::{self, File};
-use std::io::{self, Read as _, Write as _};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
 use hearth_recipe::{INDEX, INDEX_LIMIT, Index, Listed, RecipeError};
-use sha2::{Digest as _, Sha256};
 use tracing::{info, warn};
 
 use crate::fetch::{self, FetchFailed, Fetcher};
 use crate::kept::remove_dir;
 use crate::library::{lock, sync_dir};
+use crate::programs::{FoundRecipe, Offer};
 use crate::recipe::{FILE_LIMIT, RECIPE_EXTENSION};
+use crate::whole::{digest, hexadecimal, is_recipe, read_whole, write_new};
 
 /// The detached signature of the list, beside it.
 const SIGNATURE: &str = "index.toml.gpg";
 /// Enough for a signature by a key of any kind; more could unpack to gigabytes, which the
 /// check would read.
 const SIGNATURE_LIMIT: u64 = 1024;
+
+/// Beside the list that the image ships: the `https` address of the directory where a newer
+/// one is, without which nothing is looked for online.
+const ADDRESS: &str = "address";
 
 const LISTS_DIR: &str = "lists";
 const RECIPES_DIR: &str = "recipes";
@@ -90,6 +95,14 @@ impl List {
     fn has(&self, sha256: &[u8; 32]) -> bool {
         self.apps.iter().any(|app| app.sha256 == *sha256)
     }
+
+    /// Whether `found` is the recipe of an app of the list, and what the list says it is.
+    fn offers(&self, found: &FoundRecipe) -> bool {
+        let recipe = &found.recipe;
+        self.apps
+            .iter()
+            .any(|app| app.sha256 == found.digest && app.describes(recipe))
+    }
 }
 
 /// Hearth's own apps, by the newest list the console has seen. Blocks on file I/O and on the
@@ -99,6 +112,7 @@ pub struct HearthApps {
     /// The directory of the image with its list and the recipes in it.
     shipped: PathBuf,
     shipped_apps: Vec<Listed>,
+    address: Option<String>,
     dir: PathBuf,
     list: List,
 }
@@ -116,6 +130,7 @@ impl HearthApps {
             keyring: keyring.to_owned(),
             shipped: shipped.to_owned(),
             shipped_apps: shipped_list.apps.clone(),
+            address: read_address(shipped)?,
             dir: dir.to_owned(),
             list: shipped_list,
         };
@@ -165,10 +180,39 @@ impl HearthApps {
         Some(self.shipped.join(&shipped.file)).filter(|path| path.exists())
     }
 
-    /// Goes by the list in `directory` from now on, if it is newer, and says whether it is.
-    /// Keeps the recipes beside it that are in the list the console goes by.
+    /// What installs each app of the list whose recipe the console has and takes. Nothing
+    /// that they download was looked for.
+    pub(crate) fn found(&self) -> Vec<FoundRecipe> {
+        let read = |app: &Listed| {
+            FoundRecipe::read(&self.recipe(app)?)
+                .inspect_err(
+                    |error| warn!(app = app.id, %error, "cannot take a recipe of Hearth's"),
+                )
+                .ok()
+                .filter(|found| self.offers(found))
+        };
+        self.apps().iter().filter_map(read).collect()
+    }
+
+    /// Whether `found` is the recipe of an app of the list, and what the list says it is.
+    pub(crate) fn offers(&self, found: &FoundRecipe) -> bool {
+        self.list.offers(found)
+    }
+
+    pub(crate) fn offer_of(&self, found: &FoundRecipe) -> Offer {
+        if self.offers(found) {
+            Offer::Current
+        } else if self.apps().iter().any(|app| app.id == found.recipe.id) {
+            Offer::Outdated
+        } else {
+            Offer::Withdrawn
+        }
+    }
+
+    /// Goes by the list in `directory` from now on, if it is newer. Keeps the recipes beside
+    /// it that are in the list the console goes by. Says whether any of this changed something.
     pub fn take_list(&mut self, directory: &Path) -> Result<bool, ListError> {
-        let is_newer = self.check_list(directory)?.1;
+        let mut has_changed = self.check_list(directory)?.1;
         for app in &self.list.apps {
             if self.recipe(app).is_some() {
                 continue;
@@ -177,24 +221,33 @@ impl HearthApps {
             if let Ok(recipe) = read_whole(&directory.join(&app.file), FILE_LIMIT)
                 && digest(&recipe) == app.sha256
             {
-                self.keep_one(app, &recipe);
+                match self.keep_recipe(&recipe, &app.sha256) {
+                    Ok(_) => has_changed = true,
+                    // The list holds without it.
+                    Err(error) => warn!(app = app.id, %error, "cannot keep a recipe"),
+                }
             }
         }
-        Ok(is_newer)
+        Ok(has_changed)
     }
 
-    /// Looks for a newer list at `address`, the directory of one on a web server, goes by it
-    /// from then on, and says whether there was one. Also downloads the recipes of the list
-    /// that the console lacks; one that does not come is tried again the next time. The apps
-    /// stay free during the downloads. One look at a time.
+    /// Looks for a newer list at the address that the image gives, and for the recipes that
+    /// the console lacks, and says whether it found any. The newer list is gone by once its
+    /// recipes are there: those that the server does not give are tried again the next time.
+    /// The apps stay free during the downloads. One look at a time.
     pub fn look_online(
         apps: &Mutex<Self>,
-        address: &str,
         fetcher: &dyn Fetcher,
         is_stopped: &dyn Fn() -> bool,
     ) -> Result<bool, LookError> {
-        let online = lock(apps).dir.join(ONLINE_DIR);
-        let looked = Self::look_from(apps, address, fetcher, is_stopped, &online);
+        let (address, online) = {
+            let apps = lock(apps);
+            (apps.address.clone(), apps.dir.join(ONLINE_DIR))
+        };
+        let Some(address) = address else {
+            return Ok(false);
+        };
+        let looked = Self::look_from(apps, &address, fetcher, is_stopped, &online);
         if let Err(error) = remove_dir(&online) {
             warn!(%error, "cannot delete what was downloaded");
         }
@@ -214,47 +267,32 @@ impl HearthApps {
             .map_err(ListError::Io)?;
         for (name, limit) in [(INDEX, INDEX_LIMIT), (SIGNATURE, SIGNATURE_LIMIT)] {
             let url = fetch::address_of(address, name);
-            fetcher.fetch(&url, &online.join(name), limit, is_stopped)?;
+            fetcher.fetch(&url, &online.join(name), limit, &mut |_| {}, is_stopped)?;
         }
-        let is_newer = lock(apps).take_list(online)?;
-
         let lacking: Vec<_> = {
             let apps = lock(apps);
-            let lacking = apps.apps().iter().filter(|app| apps.recipe(app).is_none());
+            let list = read_list(online, &apps.keyring)?;
+            let is_newer = list.number > apps.list.number;
+            let list = if is_newer { &list } else { &apps.list };
+            let lacking = list.apps.iter().filter(|app| apps.recipe(app).is_none());
             lacking.cloned().collect()
         };
-        for (place, app) in lacking.iter().enumerate() {
-            let file = online.join(place.to_string());
+        for app in &lacking {
+            let file = online.join(&app.file);
+            if let Some(directory) = file.parent() {
+                fs::create_dir_all(directory).map_err(ListError::Io)?;
+            }
             let url = fetch::address_of(address, &app.file);
-            match fetcher.fetch(&url, &file, app.size.min(FILE_LIMIT), is_stopped) {
-                Ok(()) => lock(apps).keep_downloaded(app, &file),
-                Err(FetchFailed::Stopped) => break,
+            let limit = app.size.min(FILE_LIMIT);
+            match fetcher.fetch(&url, &file, limit, &mut |_| {}, is_stopped) {
+                Err(error @ (FetchFailed::Stopped | FetchFailed::Unreachable)) => {
+                    return Err(error.into());
+                }
                 Err(error) => warn!(app = app.id, %error, "a recipe was not downloaded"),
+                Ok(()) => {}
             }
         }
-        Ok(is_newer)
-    }
-
-    /// Keeps the recipe of `app` that was downloaded, if it is the right one.
-    fn keep_downloaded(&self, app: &Listed, file: &Path) {
-        match read_whole(file, FILE_LIMIT) {
-            // Another list may have come meanwhile.
-            Ok(recipe) if digest(&recipe) == app.sha256 && self.list.has(&app.sha256) => {
-                self.keep_one(app, &recipe);
-            }
-            Ok(_) => warn!(
-                app = app.id,
-                "the recipe downloaded is not that of the list"
-            ),
-            Err(error) => warn!(app = app.id, %error, "cannot read a recipe downloaded"),
-        }
-    }
-
-    /// Keeps a recipe of the list. The list holds without it.
-    fn keep_one(&self, app: &Listed, recipe: &[u8]) {
-        if let Err(error) = self.keep_recipe(recipe, &app.sha256) {
-            warn!(app = app.id, %error, "cannot keep a recipe");
-        }
+        Ok(lock(apps).take_list(online)?)
     }
 
     /// What the recipe file at `path` is to the list, or to a newer one beside it, which the
@@ -321,10 +359,8 @@ impl HearthApps {
     }
 
     fn kept_recipe(&self, sha256: &[u8; 32]) -> PathBuf {
-        let name: String = sha256.iter().map(|byte| format!("{byte:02x}")).collect();
-        self.dir
-            .join(RECIPES_DIR)
-            .join(format!("{name}.{RECIPE_EXTENSION}"))
+        let name = format!("{}.{RECIPE_EXTENSION}", hexadecimal(sha256));
+        self.dir.join(RECIPES_DIR).join(name)
     }
 
     fn empty_incoming(&self) -> io::Result<PathBuf> {
@@ -408,30 +444,10 @@ fn read_list(directory: &Path, keyring: &Path) -> Result<List, ListError> {
     })
 }
 
-/// The content of the plain file at `path`, unless it is over `limit` bytes.
-fn read_whole(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
-    if !fs::metadata(path)?.is_file() {
-        return Err(io::ErrorKind::InvalidInput.into());
+fn read_address(shipped: &Path) -> io::Result<Option<String>> {
+    match fs::read_to_string(shipped.join(ADDRESS)) {
+        Ok(address) => Ok(Some(address.trim_end().to_owned())),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
-    let mut bytes = Vec::new();
-    File::open(path)?.take(limit + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > limit {
-        return Err(io::ErrorKind::FileTooLarge.into());
-    }
-    Ok(bytes)
-}
-
-/// Whether the file at `path` is the recipe with this SHA-256.
-fn is_recipe(path: &Path, sha256: &[u8; 32]) -> bool {
-    read_whole(path, FILE_LIMIT).is_ok_and(|recipe| digest(&recipe) == *sha256)
-}
-
-fn digest(bytes: &[u8]) -> [u8; 32] {
-    Sha256::digest(bytes).into()
-}
-
-fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = File::create_new(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
 }

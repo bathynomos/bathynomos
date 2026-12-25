@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 const ENGLISH: &str = "en";
 
 /// A text a recipe gives in one language, or in several by their codes.
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize, Serialize, Hash)]
 #[serde(untagged, expecting = "a text, or a table of texts by language")]
 pub enum Text {
     One(String),

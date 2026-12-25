@@ -70,7 +70,8 @@ Two columns. The left column runs from `marginX` to the horizontal centre and ho
 
 | Row | Value | Absent when |
 |---|---|---|
-| Original platform | The platform name, as in the filter | never |
+| Origin | "Hearth", "USB drive" or the name of the [catalogue](#catalogues), its address until its server has answered or once it was removed | not a program that a recipe installed |
+| Original platform | The platform name, as in the filter | a program that a recipe installed |
 | Play time | "31 h 05 min" | "Never played" instead |
 | Last played | relative date and time | never played |
 | Added | date | never |
@@ -151,14 +152,73 @@ Hints: Y Reset, unless the layout is Same as Settings, which it goes back to; B 
 
 T4 Stage. Milestone: Developer mode and polish. Every place a game can come from, in one list ([ADR 0051](../adr/0051-one-place-to-add-games-and-apps.md)). A row shows once something is behind it, so the page grows with the milestones.
 
-Entry point: Home > Add (system row). Title "Add", body "Choose where your games come from." Focus is on "USB drive" when a drive holds new games and none is being copied from, otherwise on the first row, then on the row that opened the page above it.
+Entry point: Home > Add (system row). Title "Add", body "Choose where your games and apps come from." Focus is on "USB drive" when a drive holds new games and none is being copied from, otherwise on the first row, then on the row that opened the page above it.
 
 | Row | Shown | Value | Opens |
 |---|---|---|---|
 | Transfers, icon `download-simple` `caret-right` | While the list holds a transfer | The share of all the transfers that is done ("42 %") | [Transfers](#transfers) |
-| USB drive, icon `usb` `caret-right` | Always | "<n> new games" once the drives are read, those that cannot be read aside, "<n> to install" when they hold no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks, otherwise "No new games"; nothing without a readable drive, nor while a copy runs | [Import](#import), in the state the drives lead to |
+| USB drive, icon `usb` `caret-right` | Always | "<n> new games" once the drives are read, those that cannot be read aside, "<n> to install" when they hold no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks, "<n> catalogues to add" when they hold neither, otherwise "No new games"; nothing without a readable drive, nor while a copy runs | [Import](#import), in the state the drives lead to |
+| Hearth apps, icon `squares-four` `caret-right` | While the list of [Hearth's own apps](../adr/0052-hearths-own-apps.md) holds one | None | [Hearth apps](#hearth-apps) |
+| Catalogues, icon `books` `caret-right` | Always | None | [Catalogues](#catalogues) |
 
-Hints: B Back, A Choose. When the copy ends while the page shows, the row Transfers goes, and the focus on it moves to USB drive.
+Hints: B Back, A Choose. When a row goes while the page shows, such as Transfers at the end of a copy, the focus on it moves to USB drive.
+
+## Hearth apps
+
+T4 Stage. Milestone: Developer mode and polish. The apps that Hearth makes for the console, from their signed list ([ADR 0052](../adr/0052-hearths-own-apps.md)).
+
+Title "Hearth apps", body "Made by Hearth. They are downloaded when you install them; you can also bring them on a USB drive.", or "Made by Hearth. Connect the console to a network, then open this page again to see them." while the console has the list and none of its recipes. Control group: one row per app, as the [recipes on a drive](#recipes-on-a-drive) have theirs, in the order of the list. A on it opens [its page](#the-page-of-a-recipe).
+
+The list shows at once what the console has, without a network. When it has one, opening the page looks for a newer list and for the recipes that the console lacks. They take the place of what is on screen, with the focus on the same app; nothing tells of a look that fails. A drive that is read can bring a newer list too. An app whose recipe the console lacks is left out. If a newer list has no app, the page closes and Add shows. An import that ends meanwhile gives its notice, as when Import is closed.
+
+Hints: B Back, A Choose.
+
+## Catalogues
+
+T4 Stage. Milestone: Developer mode and polish. The lists of games and apps that the player added, which other people publish ([ADR 0053](../adr/0053-catalogues-for-every-player.md)). Hearth ships, names and suggests none.
+
+Title "Catalogues", body "Lists of games and apps that other people publish. Hearth doesn't check what they offer." Control group: one row per catalogue, in the order of their names: icon `books`, its name, or its address until its server has answered, a value and `caret-right`; then one row per catalogue whose [address is on a connected drive](#recipes-on-a-drive) and that the console lacks: icon `usb`, its address, the value "On the USB drive" and `caret-right`; then "Add a catalogue", icon `plus`. The value is "<n> games and apps" or, for one added without a network whose server has given nothing yet, "Waiting for a network" without one, nothing while the server is asked, then "No answer", "Not found", "Couldn't be downloaded" when the console is at fault, "Needs a newer Hearth", or "Not shown" when it passes itself off as Hearth's. Player engines are neither listed nor counted while developer mode is off. The servers that never answered are asked when the page opens, and when a network comes while it shows.
+
+With a network, opening the list asks the servers that have never answered. The focus is on the first row, or on the catalogue chosen on the page of a drive.
+
+- **A catalogue's row** opens [its page](#the-page-of-a-catalogue).
+- **The row of one on a drive** looks for it ([Adding a catalogue](#adding-a-catalogue)). Without a network it can be added by its address alone.
+- **Add a catalogue** opens the [text entry](keyboard.md#text-entry) for its address: title "Address of the catalogue", kind Address, printable ASCII without the space, 1 to 100 characters, empty at first. Its text is looked for ([Adding a catalogue](#adding-a-catalogue)).
+
+Hints: B Back, A Choose.
+
+### Adding a catalogue
+
+T6 Dialogs over Catalogues. `https://` is not needed, and an address with another scheme is no catalogue.
+
+| State | Title | Body | Buttons |
+|---|---|---|---|
+| Its server is asked | "Looking for the catalogue" | A [Spinner](design-system.md#components) | Cancel (focused) |
+| It answered | "Add “<name>”?" | "From <address>." or, when that leads to another server, "From <address>, which leads to <server>."; then "Hearth doesn't check what this catalogue offers: whoever publishes it answers for it. What you install from it is kept apart from the rest of the console." | Cancel (focused), Add |
+| It is on a drive, and the console has no network | "Add this catalogue?" | "From <address>. Its name and what it offers show once the console is connected to a network."; then the same warning | Cancel (focused), Add |
+| The console has it already | None: its page opens | | |
+| No catalogue is there, or what is there cannot be read | "No catalogue found" | "Nothing at <address> is a catalogue. Check the address." | Try again (focused), Cancel |
+| The console fails to download it | "No catalogue found" | "The console couldn't download the catalogue of <address>." | Try again (focused), Cancel |
+| It has the name or the number of Hearth's own list | "This catalogue can't be added" | "It passes itself off as Hearth's." | Cancel (focused) |
+| It is made for a later version of Hearth | "This catalogue can't be added" | "It needs a newer Hearth." | Cancel (focused) |
+| Its server does not answer | "No catalogue found" | "The server of <address> doesn't answer." | Try again (focused), Cancel |
+| The console has no network | "No catalogue found" | "The console isn't connected to a network." | Try again (focused), Cancel |
+
+- **Try again** opens the text entry with the address just typed.
+- **Add** closes the dialog with the focus on the new catalogue's row. Its order by name can put it anywhere in the list.
+- Cancel, B, HOME and sleep end the look, and nothing of it is kept.
+- When the console cannot keep the catalogue added, its row goes and a notice says "The catalogue couldn't be added".
+
+### The page of a catalogue
+
+T4 Stage. Title: its name. Body: "From <address>. Not checked by Hearth." For one added without a network whose server has given nothing yet: "<address> has not answered yet. Connect the console to a network, then open this page again." without one, "<address> has not answered yet." while the server is asked, then "The server of <address> doesn't answer.", "Nothing at <address> is a catalogue.", "The console couldn't download the catalogue of <address>.", "<address> needs a newer Hearth." or "<address> passes itself off as Hearth's: what it offers isn't shown." Control group: one row per game or app, in the order of the catalogue: icon `game-controller` or `squares-four`, its title, a value and `caret-right`; then "Remove catalogue", icon `trash`. The value is "Being added" while it is in the list of [transfers](#transfers), "Already on the console", "Update" when the console has an older version that came from this catalogue, otherwise "Game" or "App". The index of a catalogue has no covers: an icon stands for them.
+
+The page shows at once what the catalogue offered the last time. With a network, opening it asks the server again; a newer index takes the place of what is on screen, with the focus on the same program, and nothing tells of a server that does not answer when the console knows what it offered before.
+
+- **A program's row** opens [the page of its recipe](#the-page-of-a-recipe), which the console downloads the first time: a [Spinner](design-system.md#components) takes the place of the row's value, and A does nothing meanwhile. When it does not come, a notice says why: "The catalogue doesn't answer", or "The catalogue doesn't give this one" for a file that is missing or is not the one of the index, "Couldn't be downloaded" when the console is at fault, or "Needs a newer Hearth".
+- **Remove catalogue** opens a T6 dialog: "Remove “<name>”?", "What you installed from it stays on the console, without updates.", then "What is still being added from it won't be." when the list of [transfers](#transfers) has some of it, buttons Cancel (focused), Remove. These transfers go, with what they received. Both the dialog and the page close; focus follows [stable focus](navigation.md#navigation-stack).
+
+Hints: B Back, A Choose.
 
 ## Transfers
 
@@ -180,10 +240,11 @@ A transfer that comes over a network, or from a recipe, has a row of the same sh
 | Paused | "Paused · <percent> %" | Resume, Remove |
 | Installing | "Installing" | Remove |
 | Needs the player, in `warning` | "Needs other files", or "Needs the drive it was asked from" | Continue, Remove |
-| Failed, in `warning` | "Damaged file", "Not enough space", "Needs a newer Hearth", "The drive can't be read" or "Couldn't be prepared" | Try again, Remove |
+| Failed, in `warning` | "Damaged file", "Not enough space", "Needs a newer Hearth", "The drive can't be read", "Couldn't be downloaded", "A newer version is needed", "No longer offered" or "Couldn't be prepared" | Try again, Remove |
 
 - **Options.** A on the row opens a T5 Panel from the left, under the cover, the title, the origin and the size, with these entries: Pause `pause`, Resume and Continue `play`, Try again `arrow-clockwise`, Remove `trash`. Focus is on the first one. An action closes the panel; an entry that no longer applies leaves it, by stable focus. The panel closes when its transfer ends.
-- **Continue** on a transfer that needs other files opens [the page of its recipe](#the-page-of-a-recipe) when a connected drive has it. A transfer that needs its drive, or waits for it, goes on by itself once the drive is back, or another with the same recipe file.
+- **Continue** on a transfer that needs other files opens [the page of its recipe](#the-page-of-a-recipe) when a connected drive has it, or when it came over the network: the console keeps it with the transfer. A transfer that needs its drive, or waits for it, goes on by itself once the drive is back, or another with the same recipe file.
+- **Network.** A download waits while the console has no network, and goes on from where it was once it has one. When its server does not answer, it asks again after 10 s, 1, 5 and 15 min, and fails if nothing came in between. One that starts, or goes on, with a drive that has the same recipe file and all that it downloads takes them from the drive, without a network; it downloads them if the drive goes or gives a damaged one.
 - **Remove** takes the transfer off the list at once while nothing was received. Otherwise it asks first, in a T6 dialog: "Stop adding <title>?", "What was downloaded is deleted.", buttons Cancel (focused), Remove.
 - **Body.** The sentence about the USB drive shows only while a transfer copies from one. Otherwise the body is "You can go back home and play while games are added."
 - **Room.** What does not fit, with what the others and a running import have still to write, is refused where it is asked, with the text of [Import](#import)'s Choose.
@@ -202,6 +263,7 @@ Entry points: Home > Add > USB drive, a transfer from a drive in [Transfers](#tr
 |---|---|---|
 | Drive inserted, games found | "USB drive connected · <n> games to import" ("· no new games" when all are on the console) | 6 s |
 | Drive inserted, no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks | "USB drive connected · <title>", "USB drive connected · <n> to install" for several | 6 s |
+| Drive inserted, neither of these but addresses of [catalogues](#catalogues) that the console lacks | "USB drive connected · <n> catalogues to add" | 6 s |
 | Drive inserted, nothing importable and no update; not shown over an app that [reads the drives](../adr/0041-recipes.md#the-drives-an-app-reads) | "USB drive connected · no games found" | 6 s |
 | Drive inserted, update newer than the running version found | "Version <v> is on the USB drive, ready to install from Settings > System" ([update](lifecycle.md#update)) | 6 s |
 | Drive inserted, update that its signature does not match | "The update on this USB drive is damaged" (Warning class, `warning` icon) | 6 s |
@@ -256,17 +318,19 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 
 ### Recipes on a drive
 
-A drive can also hold [recipes](../adr/0041-recipes.md), each of which installs a game or an app. In Choose they come after the games, under the section "Games and apps to install": one row per recipe, its cover at the start as for a game, its title, a value and `caret-right`. The value is the size of its downloads, "Being added" while it is in the list of [transfers](#transfers), or "Already on the console". A on the row opens [the page of a recipe](#the-page-of-a-recipe).
+A drive can also hold [recipes](../adr/0041-recipes.md), each of which installs a game or an app. In Choose they come after the games, under the section "Games and apps to install": one row per recipe, its cover at the start as for a game, its title, a value and `caret-right`. The value is the size of its downloads, "Being added" while it is in the list of [transfers](#transfers), "Already on the console", or "A newer version is needed" for one of Hearth's own apps whose recipe is no longer the one in their list, and "No longer offered" for one that the list has no more. A on the row opens [the page of a recipe](#the-page-of-a-recipe).
 
 A drive with recipes and no game shows Choose too, without the button and the section of the games, and without the step indicator: its title is "Games and apps to install", its body "On the USB drive “<label>”. Choose what to add to the console." ("Choose what to add to the console from the USB drive." without a label), and the first recipe has the focus.
 
-The notice of a drive that brings programs the console lacks and no new game reads "USB drive connected · <title>" for one, "USB drive connected · <n> to install" for several. The row USB drive of [Add](#add) then has the value "<n> to install".
+A drive can hold the addresses of [catalogues](#catalogues) too, each in a `.hearth-source` file with nothing else in it. Their rows come last, under the section "Catalogues": icon `books`, the address, the value "Already on the console" for one that was added, and `caret-right`. A on the row opens [Catalogues](#catalogues) over Import, with the focus on that one; B there returns to the drive, or to what opened Import once the drive is gone. A drive with nothing else has the title "Catalogues". A file that holds no address is "Not a recognised game" among the files not imported.
+
+The notice of a drive that brings programs the console lacks and no new game reads "USB drive connected · <title>" for one, "USB drive connected · <n> to install" for several. The row USB drive of [Add](#add) then has the value "<n> to install". With none of these but catalogues that the console lacks, the notice reads "USB drive connected · <n> catalogues to add", and the row has the value "<n> catalogues to add".
 
 ### The page of a recipe
 
-T4 Stage. Developer mode and polish. What a recipe installs, and the files that the player supplies for it.
+T4 Stage. Developer mode and polish. What a recipe installs, and the files that the player supplies for it. It opens from the list of a drive, from [Hearth apps](#hearth-apps) or from [a catalogue](#the-page-of-a-catalogue).
 
-Title: the title of the program, on three lines at most. Body: "Game · version <v>" or "App · version <v>", then, on the lines under it, "The console has a newer version." when it does; "Uses the network."; for an app, "Can read everything on the USB drives you connect."; "Receives the name of your profile." when the recipe passes it on. Under them, in `warning` with the `warning` icon, what the program said when it refused the files chosen before, until the console restarts.
+Title: the title of the program, on three lines at most. Body: "Game · version <v>" or "App · version <v>", then, on the lines under it, "The console has a newer version." when it does; "Made by Hearth." for one of Hearth's own apps, "From <catalogue>, not checked by Hearth.", or "From a USB drive, not checked by Hearth."; "Uses the network."; for an app, "Can read everything on the USB drives you connect."; "Receives the name of your profile." when the recipe passes it on. Under them, in `warning` with the `warning` icon, what the program said when it refused the files chosen before, until the console restarts.
 
 Control group: the button "Install · <size>", focused, or "Update · <size>" for a newer version than the one on the console; then the section "Your files", one row per file of the recipe: its label, what is chosen as the list of its files names it, and `caret-right`. Without a choice the value is "To choose", "None" for a file that can be left out, or "Not found" when neither the drive nor the console has one. `space4` under the last row, in caption type in `textSecondary`, one line each, shown whole once the last row has the focus: "Licence: <licence>", or "Several licences"; who built the program when its project did not, "Built by <name>, not by the project that makes it." or "Changed and built by <name>, not by the project that makes it."; "Some of its parts are published by <names>." A file that the program already has, or that is the only one offered, is chosen at first.
 
@@ -274,17 +338,18 @@ The button is greyed ([Unavailable elements](navigation.md#within-a-screen)) whi
 
 | Reason | Text |
 |---|---|
-| What the console has is being read, or the program was just asked for | "The USB drive is being read" |
-| That cannot be read | "The USB drive can't be read" |
+| What the console has is being read, or the program was just asked for | "Wait a moment" |
+| That cannot be read | "It can't be read" |
 | The program is in the list of transfers, not held back | "Already in the transfers" |
 | The console has, or had, an app of the same id and the recipe is of a game, or the other way | "It can't replace what the console has under the same name" |
+| A drive has one of Hearth's own apps whose recipe is no longer the one in their list, and the console does not have this version | "A newer version is needed", or "No longer offered" when the list has the app no more |
 | The drive lacks a download of the recipe | "The USB drive lacks the file <name>" |
 | A file that is needed is not chosen | "A file is missing: <label>" |
-| The console has this version, with these files | "Already on the console" |
+| The console has this version, with these files, or a newer one of Hearth's own apps | "Already on the console" |
 | The program is open | "Close it before you replace it" |
 | It does not fit, with what the transfers have still to write, but for one held back that it takes the place of | "Not enough space on the console" |
 
-- **Install** asks for the program: it joins the list of [transfers](#transfers), in place of one held back for the same program, and the page closes on what opened it. When the console has another version of the program, or kept its saves, a T6 dialog asks first: "Install <title>?" or "Update <title>?", then "It takes the place of the version on the console. It will have its saves." ("This version is older than the one on the console, and takes its place. …"; "The console kept its saves from before. What this drive installs will have them." when the program was removed; "data" instead of "saves" for an app), buttons Cancel (focused), Install or Update.
+- **Install** asks for the program: it joins the list of [transfers](#transfers), in place of one held back for the same program, and the page closes on what opened it. One of Hearth's own apps is downloaded when it comes from their list, and asks nothing; neither does a program of a catalogue that takes the place of a version from the same catalogue. For any other, when the console has another version of the program, or kept its saves, a T6 dialog asks first: "Install <title>?" or "Update <title>?", then "It takes the place of the version on the console. It will have its saves." ("This version is older than the one on the console, and takes its place. …"; "The console kept its saves from before. This version will have them." when the program was removed; "data" instead of "saves" for an app), buttons Cancel (focused), Install or Update.
 - **A file's row** opens the list of what matches it, a T4 page with the label as its title and "Choose what <title> will use." as its body: one row per file: its name, with the drive under it; "The one already used" for the one that the program has; the title of its game for one of the library, followed by the name of the file when that game has several; "On the console" under both; "None" last, for a file that can be left out; a check on the one chosen, which has the focus. A chooses and goes back. With nothing to list, A on the file's row shows the notice "There is no such file on the USB drive or the console".
 - **While the program is installed** over another version, its game or app cannot be opened: the notice "<title> is being updated" says so. It can while the transfer waits for its turn or its drive. A transfer waits, in its turn, for the program it replaces to be closed.
 

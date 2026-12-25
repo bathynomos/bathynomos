@@ -172,6 +172,7 @@ fn played(scenario: Scenario) -> u32 {
 pub fn check(scenario: Scenario, saves: &Path) -> Result<u32> {
     let (save, starts) = match scenario {
         Scenario::WindowsGame => (Save::read_windows(saves)?, 2),
+        Scenario::HearthApp | Scenario::Catalogue => (Save::read_native(&one_game(saves)?)?, 1),
         Scenario::Import | Scenario::GamesDrive => (Save::read(&one_game(saves)?)?, 2),
         _ => (Save::read(&one_game(saves)?)?, 1),
     };

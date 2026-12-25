@@ -31,6 +31,42 @@
     </message>
 </context>
 <context>
+    <name>AddCatalogueDialog</name>
+    <message>
+        <source>Add</source>
+        <extracomment>A button: adds a catalogue of games and apps.</extracomment>
+        <translation>Ajouter</translation>
+    </message>
+    <message>
+        <source>Add “%1”?</source>
+        <extracomment>%1 is the name of a catalogue of games and apps.</extracomment>
+        <translation>Ajouter «&#xa0;%1&#xa0;»&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Add this catalogue?</source>
+        <translation>Ajouter ce catalogue&#xa0;?</translation>
+    </message>
+    <message>
+        <source>From %1. Its name and what it offers show once the console is connected to a network.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>À l’adresse %1. Son nom et ce qu’il propose s’affichent dès que la console est connectée à un réseau.</translation>
+    </message>
+    <message>
+        <source>Hearth doesn&apos;t check what this catalogue offers: whoever publishes it answers for it. What you install from it is kept apart from the rest of the console.</source>
+        <translation>Hearth ne vérifie pas ce que propose ce catalogue&#xa0;: la responsabilité en revient à la personne qui le publie. Ce que vous en installez reste isolé du reste de la console.</translation>
+    </message>
+    <message>
+        <source>From %1, which leads to %2.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;, and %2 the name of a server, such as &quot;example.net&quot;.</extracomment>
+        <translation>À l’adresse %1, qui mène à %2.</translation>
+    </message>
+    <message>
+        <source>From %1.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>À l’adresse %1.</translation>
+    </message>
+</context>
+<context>
     <name>AddView</name>
     <message>
         <source>Back</source>
@@ -44,6 +80,15 @@
         <source>Transfers</source>
         <extracomment>A row of the page &quot;Add&quot;: opens the list of what is being copied to the console.</extracomment>
         <translation>Transferts</translation>
+    </message>
+    <message>
+        <source>Choose where your games and apps come from.</source>
+        <translation>Choisissez d’où viennent vos jeux et vos applis.</translation>
+    </message>
+    <message>
+        <source>Catalogues</source>
+        <extracomment>A row of the page &quot;Add&quot;: opens the lists of games and apps that other people publish.</extracomment>
+        <translation>Catalogues</translation>
     </message>
     <message>
         <source>USB drive</source>
@@ -70,12 +115,15 @@
         <translation>Laissez la clé USB branchée jusqu’à la fin. Vous pouvez revenir à l’accueil et jouer pendant la copie.</translation>
     </message>
     <message>
-        <source>Choose where your games come from.</source>
-        <translation>Choisissez d’où viennent vos jeux.</translation>
-    </message>
-    <message>
         <source>You can go back home and play while games are added.</source>
         <translation>Vous pouvez revenir à l’accueil et jouer pendant l’ajout des jeux.</translation>
+    </message>
+</context>
+<context>
+    <name>AskingCatalogueDialog</name>
+    <message>
+        <source>Looking for the catalogue</source>
+        <translation>Recherche du catalogue</translation>
     </message>
 </context>
 <context>
@@ -122,6 +170,130 @@
         <source>%1 %</source>
         <extracomment>The charge of the battery: %1 is a percentage.</extracomment>
         <translation>%1&#xa0;%</translation>
+    </message>
+</context>
+<context>
+    <name>CatalogueRefusedDialog</name>
+    <message>
+        <source>This catalogue can&apos;t be added</source>
+        <translation>Ce catalogue ne peut pas être ajouté</translation>
+    </message>
+    <message>
+        <source>It passes itself off as Hearth&apos;s.</source>
+        <translation>Il se fait passer pour celui de Hearth.</translation>
+    </message>
+    <message>
+        <source>It needs a newer Hearth.</source>
+        <translation>Il nécessite une version plus récente de Hearth.</translation>
+    </message>
+</context>
+<context>
+    <name>CataloguesView</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Lists of games and apps that other people publish. Hearth doesn&apos;t check what they offer.</source>
+        <translation>Des listes de jeux et d’applis que d’autres personnes publient. Hearth ne vérifie pas ce qu’elles proposent.</translation>
+    </message>
+    <message>
+        <source>%1 has not answered yet. Connect the console to a network, then open this page again.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>%1 n’a pas encore répondu. Connectez la console à un réseau, puis rouvrez cette page.</translation>
+    </message>
+    <message>
+        <source>From %1. Not checked by Hearth.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>À l’adresse %1. Non vérifié par Hearth.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games and apps</source>
+        <translation>
+            <numerusform>%Ln jeu ou appli</numerusform>
+            <numerusform>%Ln jeux et applis</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Waiting for a network</source>
+        <translation>En attente d’un réseau</translation>
+    </message>
+    <message>
+        <source>%1 has not answered yet.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>%1 n’a pas encore répondu.</translation>
+    </message>
+    <message>
+        <source>Nothing at %1 is a catalogue.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>Il n’y a pas de catalogue à l’adresse %1.</translation>
+    </message>
+    <message>
+        <source>%1 needs a newer Hearth.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>%1 nécessite une version plus récente de Hearth.</translation>
+    </message>
+    <message>
+        <source>%1 passes itself off as Hearth&apos;s: what it offers isn&apos;t shown.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>%1 se fait passer pour Hearth&#xa0;: ce qu’il propose n’est pas affiché.</translation>
+    </message>
+    <message>
+        <source>On the USB drive</source>
+        <translation>Sur la clé USB</translation>
+    </message>
+    <message>
+        <source>No answer</source>
+        <extracomment>The server of a catalogue of games and apps does not answer.</extracomment>
+        <translation>Pas de réponse</translation>
+    </message>
+    <message>
+        <source>Not found</source>
+        <extracomment>No catalogue of games and apps is at the address.</extracomment>
+        <translation>Introuvable</translation>
+    </message>
+    <message>
+        <source>Not shown</source>
+        <extracomment>What a catalogue of games and apps offers is hidden.</extracomment>
+        <translation>Non affiché</translation>
+    </message>
+    <message>
+        <source>Being added</source>
+        <translation>En cours d’ajout</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <extracomment>The console has an older version of a game or an app that a catalogue offers.</extracomment>
+        <translation>Mise à jour</translation>
+    </message>
+    <message>
+        <source>Already on the console</source>
+        <translation>Déjà sur la console</translation>
+    </message>
+    <message>
+        <source>App</source>
+        <translation>Appli</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>Jeu</translation>
+    </message>
+    <message>
+        <source>Catalogues</source>
+        <extracomment>The title of the page that lists the catalogues of games and apps that the player added.</extracomment>
+        <translation>Catalogues</translation>
+    </message>
+    <message>
+        <source>Add a catalogue</source>
+        <translation>Nouveau catalogue</translation>
+    </message>
+    <message>
+        <source>Remove catalogue</source>
+        <translation>Retirer le catalogue</translation>
     </message>
 </context>
 <context>
@@ -723,6 +895,15 @@
         <translation>Choisir</translation>
     </message>
     <message>
+        <source>USB drive</source>
+        <translation>Clé USB</translation>
+    </message>
+    <message>
+        <source>Origin</source>
+        <extracomment>Above who offers a game or an app: &quot;Hearth&quot;, &quot;USB drive&quot;, or the name of a catalogue.</extracomment>
+        <translation>Provenance</translation>
+    </message>
+    <message>
         <source>Remove game</source>
         <translation>Supprimer le jeu</translation>
     </message>
@@ -883,7 +1064,7 @@
     </message>
     <message>
         <source>Being added</source>
-        <extracomment>The state of a program in the list of a drive: its installation has begun, or waits for its turn.</extracomment>
+        <extracomment>The state of a program in the list of a drive or of Hearth&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
         <translation>En cours d’ajout</translation>
     </message>
     <message numerus="yes">
@@ -906,6 +1087,10 @@
         <source>Games and apps to install</source>
         <extracomment>Over the games and apps that a USB drive brings and that are installed one by one.</extracomment>
         <translation>Jeux et applis à installer</translation>
+    </message>
+    <message>
+        <source>Catalogues</source>
+        <translation>Catalogues</translation>
     </message>
     <message>
         <source>Already on the console</source>
@@ -1007,6 +1192,10 @@
         <translation>Jeux et applis à installer</translation>
     </message>
     <message>
+        <source>Catalogues</source>
+        <translation>Catalogues</translation>
+    </message>
+    <message>
         <source>No new games</source>
         <translation>Aucun nouveau jeu</translation>
     </message>
@@ -1073,6 +1262,14 @@
         <source>Free space after import: %1</source>
         <extracomment>%1 is a size, such as &quot;1.3 GB&quot;.</extracomment>
         <translation>Espace libre après l’importation&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Made by Hearth. Connect the console to a network, then open this page again to see them.</source>
+        <translation>Créées par Hearth. Pour les voir, connectez la console à un réseau, puis rouvrez cette page.</translation>
+    </message>
+    <message>
+        <source>Made by Hearth. They are downloaded when you install them; you can also bring them on a USB drive.</source>
+        <translation>Créées par Hearth. Elles se téléchargent quand vous les installez&#xa0;; vous pouvez aussi les apporter sur une clé USB.</translation>
     </message>
     <message>
         <source>Keep the USB drive connected until the end. You can go back home and play while games are copied.</source>
@@ -1408,6 +1605,26 @@
     <message>
         <source>The console stays off this network until you connect again.</source>
         <translation>La console n’utilise plus ce réseau jusqu’à ce que vous vous y reconnectiez.</translation>
+    </message>
+</context>
+<context>
+    <name>NoCatalogueDialog</name>
+    <message>
+        <source>The console isn&apos;t connected to a network.</source>
+        <translation>La console n’est pas connectée à un réseau.</translation>
+    </message>
+    <message>
+        <source>Nothing at %1 is a catalogue. Check the address.</source>
+        <extracomment>%1 is what the player typed as an address, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>Il n’y a pas de catalogue à l’adresse %1. Vérifiez-la.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>No catalogue found</source>
+        <translation>Aucun catalogue trouvé</translation>
     </message>
 </context>
 <context>
@@ -1777,6 +1994,19 @@
         <translation>La console a une version plus récente.</translation>
     </message>
     <message>
+        <source>Made by Hearth.</source>
+        <translation>Créée par Hearth.</translation>
+    </message>
+    <message>
+        <source>From %1, not checked by Hearth.</source>
+        <extracomment>%1 is the name of a catalogue of games and apps, or its address.</extracomment>
+        <translation>Du catalogue %1, non vérifié par Hearth.</translation>
+    </message>
+    <message>
+        <source>From a USB drive, not checked by Hearth.</source>
+        <translation>D’une clé USB, non vérifié par Hearth.</translation>
+    </message>
+    <message>
         <source>Uses the network.</source>
         <translation>Utilise le réseau.</translation>
     </message>
@@ -1850,6 +2080,27 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Your files</source>
         <extracomment>Over the files that a program needs and that the player owns.</extracomment>
         <translation>Vos fichiers</translation>
+    </message>
+</context>
+<context>
+    <name>RemoveCatalogueDialog</name>
+    <message>
+        <source>Remove</source>
+        <translation>Retirer</translation>
+    </message>
+    <message>
+        <source>Remove “%1”?</source>
+        <extracomment>%1 is the name of a catalogue of games and apps, or its address.</extracomment>
+        <translation>Retirer «&#xa0;%1&#xa0;»&#xa0;?</translation>
+    </message>
+    <message>
+        <source>What you installed from it stays on the console, without updates.</source>
+        <translation>Ce que vous en avez installé reste sur la console, sans mises à jour.</translation>
+    </message>
+    <message>
+        <source>What is still being added from it won&apos;t be.</source>
+        <extracomment>What is in the list of transfers from the catalogue that is being removed.</extracomment>
+        <translation>Ce qui est en cours d’ajout depuis ce catalogue sera abandonné.</translation>
     </message>
 </context>
 <context>
@@ -1936,12 +2187,12 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Installer %1&#xa0;?</translation>
     </message>
     <message>
-        <source>The console kept its data from before. What this drive installs will have it.</source>
-        <translation>La console a gardé ses anciennes données. Ce que cette clé installe les utilisera.</translation>
+        <source>The console kept its data from before. This version will have it.</source>
+        <translation>La console a gardé ses anciennes données. Cette version les utilisera.</translation>
     </message>
     <message>
-        <source>The console kept its saves from before. What this drive installs will have them.</source>
-        <translation>La console a gardé ses anciennes sauvegardes. Ce que cette clé installe les utilisera.</translation>
+        <source>The console kept its saves from before. This version will have them.</source>
+        <translation>La console a gardé ses anciennes sauvegardes. Cette version les utilisera.</translation>
     </message>
     <message>
         <source>This version is older than the one on the console, and takes its place.</source>
@@ -2669,16 +2920,10 @@ Leaves out a file that a program can do without.</extracomment>
         <source>USB drive connected · %1</source>
         <extracomment>%1 is the title of a game or an app that the USB drive installs.
 ----------
-%1 counts games and apps, such as &quot;3 to install&quot;.</extracomment>
+%1 counts games and apps, such as &quot;3 to install&quot;.
+----------
+%1 counts lists of games and apps, such as &quot;2 catalogues to add&quot;.</extracomment>
         <translation>Clé USB branchée · %1</translation>
-    </message>
-    <message>
-        <source>The USB drive is being read</source>
-        <translation>La clé USB est en cours de lecture</translation>
-    </message>
-    <message>
-        <source>The USB drive can&apos;t be read</source>
-        <translation>La clé USB est illisible</translation>
     </message>
     <message>
         <source>The USB drive lacks the file %1</source>
@@ -2711,6 +2956,51 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Not enough space to install it</source>
         <extracomment>About a game or an app that the player wants to install.</extracomment>
         <translation>Pas assez d’espace pour l’installer</translation>
+    </message>
+    <message>
+        <source>A newer version is needed</source>
+        <extracomment>The version of an app that a USB drive or a download brings is no longer the one offered.</extracomment>
+        <translation>Une version plus récente est nécessaire</translation>
+    </message>
+    <message>
+        <source>No longer offered</source>
+        <extracomment>The makers of the console took back an app that a USB drive or a download brings.</extracomment>
+        <translation>N’est plus proposée</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln catalogues to add</source>
+        <translation>
+            <numerusform>%Ln catalogue à ajouter</numerusform>
+            <numerusform>%Ln catalogues à ajouter</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Address of the catalogue</source>
+        <extracomment>The title of the screen where the player types where a list of games and apps is, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>Adresse du catalogue</translation>
+    </message>
+    <message>
+        <source>The console couldn&apos;t download the catalogue of %1.</source>
+        <extracomment>%1 is the address of a catalogue of games and apps, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>La console n’a pas pu télécharger le catalogue de %1.</translation>
+    </message>
+    <message>
+        <source>The server of %1 doesn&apos;t answer.</source>
+        <extracomment>%1 is the address of a catalogue of games and apps, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>Le serveur de %1 ne répond pas.</translation>
+    </message>
+    <message>
+        <source>The catalogue doesn&apos;t answer</source>
+        <translation>Le catalogue ne répond pas</translation>
+    </message>
+    <message>
+        <source>The catalogue doesn&apos;t give this one</source>
+        <extracomment>The server of a catalogue lacks a game or an app that the catalogue lists.</extracomment>
+        <translation>Le catalogue ne fournit pas celui-ci</translation>
+    </message>
+    <message>
+        <source>The catalogue couldn&apos;t be added</source>
+        <translation>Le catalogue n’a pas pu être ajouté</translation>
     </message>
     <message>
         <source>There is no such file on the USB drive or the console</source>
@@ -2911,8 +3201,17 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Annuler</translation>
     </message>
     <message>
+        <source>Hearth apps</source>
+        <extracomment>The apps that the makers of the console make for it.</extracomment>
+        <translation>Applis de Hearth</translation>
+    </message>
+    <message>
         <source>Enter a name</source>
         <translation>Entrez un nom</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t be downloaded</source>
+        <translation>Téléchargement impossible</translation>
     </message>
     <message>
         <source>Password</source>
@@ -3027,6 +3326,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Needs a newer Hearth</source>
+        <extracomment>A file or a catalogue is made for a later version of the system of the console.</extracomment>
         <translation>Nécessite une version plus récente de Hearth</translation>
     </message>
     <message>
@@ -3113,6 +3413,16 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Include a game to import it</source>
         <translation>Incluez un jeu pour l’importer</translation>
+    </message>
+    <message>
+        <source>Wait a moment</source>
+        <extracomment>A button cannot install a game or an app yet.</extracomment>
+        <translation>Patientez un instant</translation>
+    </message>
+    <message>
+        <source>It can&apos;t be read</source>
+        <extracomment>What installs a game or an app, on a USB drive or on the console.</extracomment>
+        <translation>Lecture impossible</translation>
     </message>
     <message>
         <source>Wait until the import finishes</source>

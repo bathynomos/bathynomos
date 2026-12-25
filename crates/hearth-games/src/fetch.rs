@@ -27,11 +27,14 @@ pub struct Fetch<'a> {
     pub file: &'a Path,
     /// Most bytes that the file may have.
     pub limit: u64,
+    /// The absolute path, in the same directory, where the address that gave the file is
+    /// written: another than `url` after a redirection. It is under the same limit.
+    pub origin: Option<&'a Path>,
 }
 
 impl Fetch<'_> {
     /// The command line, program first, when `present` bytes are there already.
-    fn command(&self, file: &str, present: u64) -> Vec<String> {
+    fn command(&self, file: &str, origin: Option<&str>, present: u64) -> Vec<String> {
         let mut command: Vec<_> = [
             CURL,
             // No settings but these.
@@ -59,6 +62,10 @@ impl Fetch<'_> {
         if present > 0 {
             command.extend(["--continue-at".to_owned(), present.to_string()]);
         }
+        if let Some(origin) = origin {
+            let written = format!("%output{{{origin}}}%{{url_effective}}");
+            command.extend(["--write-out".to_owned(), written]);
+        }
         command.extend(["--output", file, "--url", self.url].map(str::to_owned));
         command
     }
@@ -84,6 +91,7 @@ impl Games {
             .parent()
             .ok_or_else(|| Error::InvalidPath(fetch.file.to_owned()))?;
         let directory = absolute_utf8(directory)?;
+        let origin = fetch.origin.map(absolute_utf8).transpose()?;
         let mut cancelled = std::pin::pin!(cancelled);
         loop {
             let mut present = fetch.present()?;
@@ -100,7 +108,7 @@ impl Games {
                     InstallationPlan {
                         unit: &UnitName::generate_installation(),
                         program: CURL,
-                        command: fetch.command(file, present),
+                        command: fetch.command(file, origin, present),
                         engine: None,
                         files: &[],
                         content_dir: None,
@@ -228,16 +236,27 @@ mod tests {
                 url: &url,
                 file: &file,
                 limit,
+                origin: None,
             };
-            let command = fetch.command(absolute_utf8(&file)?, present.len() as u64);
+            let status = self.run(&fetch, present.len() as u64)?;
+            Ok((status, fs::read_to_string(file)?))
+        }
+
+        fn run(
+            &self,
+            fetch: &Fetch<'_>,
+            present: u64,
+        ) -> Result<Option<i32>, Box<dyn std::error::Error>> {
+            let origin = fetch.origin.map(absolute_utf8).transpose()?;
+            let command = fetch.command(absolute_utf8(fetch.file)?, origin, present);
             let status = Command::new("prlimit")
-                .arg(format!("--fsize={limit}"))
+                .arg(format!("--fsize={}", fetch.limit))
                 .args(command)
                 .env("CURL_CA_BUNDLE", self.dir.path().join("certificate.pem"))
                 .env("NO_PROXY", "localhost")
                 .stderr(Stdio::null())
                 .status()?;
-            Ok((status.code(), fs::read_to_string(file)?))
+            Ok(status.code())
         }
     }
 
@@ -249,6 +268,25 @@ mod tests {
         assert!(whole(bench.fetch("/moved", 9, "")?));
         assert!(whole(bench.fetch("/quest", 9, "the ")?));
         assert_eq!(bench.fetch("/whole", 9, "the ")?.0, Some(NO_RANGES));
+        Ok(())
+    }
+
+    #[test]
+    fn the_address_that_gave_a_file_is_told() -> TestResult {
+        let bench = Bench::new()?;
+        let [file, origin] = ["file", "origin"].map(|name| bench.dir.path().join(name));
+        for path in ["/quest", "/moved"] {
+            let url = format!("{}{path}", bench.address);
+            let fetch = Fetch {
+                url: &url,
+                file: &file,
+                limit: 1024,
+                origin: Some(&origin),
+            };
+            assert_eq!(bench.run(&fetch, 0)?, Some(0));
+            let given = format!("{}/quest", bench.address);
+            assert_eq!(fs::read_to_string(&origin)?, given, "{path}");
+        }
         Ok(())
     }
 

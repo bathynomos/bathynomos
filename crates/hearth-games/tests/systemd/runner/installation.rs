@@ -103,6 +103,7 @@ impl Run {
                 url: &format!("https://{}/quest", server.local_addr().map_err(fail)?),
                 file: &file,
                 limit: 9,
+                origin: None,
             };
             let reached = blocking::unblock(move || server.accept());
             let mut client = None;

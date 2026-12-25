@@ -47,14 +47,16 @@ use crate::chd::DiscReader;
 use crate::cover::{ArtFormat, PARTIAL_COVER};
 use crate::database;
 use crate::discs;
+use crate::fetch::Fetcher;
 use crate::files::{self, DriveFolder, Found};
 use crate::format::{self, GameFormat};
+use crate::hearth_apps::{HearthApps, LookError};
 use crate::installers::InstallerRunner;
 use crate::interrupt::Interrupt;
 use crate::places::{GamesDriveId, Mounted, Place, Root};
 use crate::preparation::Preparer;
 use crate::profiles::{MAX_PROFILE_NAME, MAX_PROFILES};
-use crate::programs;
+use crate::programs::{self, FoundRecipe, RecipeOrigin};
 use crate::tree::{self, Unreadable};
 use crate::unpack::Unpacker;
 
@@ -67,8 +69,10 @@ pub(crate) const SETUP_DIR: &str = "setup";
 const GAME_COLUMNS: &str = "id, system, title, extension, entry, cover, size, added,
     EXISTS (SELECT 1 FROM setups WHERE game = id) AS is_setup,
     EXISTS (SELECT 1 FROM slow_games WHERE game = id) AS is_slow,
-    installed, (SELECT drive FROM drive_games WHERE game = id) AS drive,
-    (SELECT kind FROM programs WHERE game = id) AS program";
+    installed, (SELECT drive FROM drive_games WHERE game = id) AS drive, kind, origin, revision";
+
+/// The games, with what each is if a recipe installed it.
+const GAMES: &str = "games LEFT JOIN programs ON programs.game = id";
 
 /// Whether the game of a row of `games` is on the console or on a drive.
 pub(crate) const IN_LIBRARY: &str =
@@ -107,8 +111,8 @@ pub struct Game {
     pub files: Option<GameFiles>,
     /// Whether an installer wrote them.
     pub installed: bool,
-    /// What a native program is, according to its recipe.
-    pub program: Option<Kind>,
+    /// For a native program, what its recipe is.
+    pub program: Option<InstalledProgram>,
     /// The cover image (PNG or JPEG), when the game came with one.
     pub cover: Option<PathBuf>,
     /// Size of the game's files, in bytes.
@@ -125,7 +129,8 @@ impl Game {
     }
 
     pub fn is_app(&self) -> bool {
-        self.program == Some(Kind::App)
+        let program = self.program.as_ref();
+        program.is_some_and(|program| program.kind == Kind::App)
     }
 }
 
@@ -171,15 +176,14 @@ pub(crate) struct Installed<'a> {
     /// For a game on discs, the digests of its data files.
     pub disc_files: &'a [[u8; 32]],
     /// For what a recipe installed.
-    pub program: Option<ProgramRecord>,
+    pub program: Option<InstalledProgram>,
 }
 
 /// What the library keeps of a recipe that it installed.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) struct ProgramRecord {
+pub struct InstalledProgram {
     pub kind: Kind,
-    /// Where the recipe came from.
-    pub origin: String,
+    pub origin: RecipeOrigin,
     pub revision: u64,
 }
 
@@ -194,6 +198,10 @@ pub struct Library {
     pub(crate) installers: Option<Box<dyn InstallerRunner>>,
     pub(crate) unpacker: Option<Box<dyn Unpacker>>,
     pub(crate) preparer: Option<Box<dyn Preparer>>,
+    pub(crate) fetcher: Option<Box<dyn Fetcher>>,
+    hearth_apps: Option<Mutex<HearthApps>>,
+    /// Held while a newer list of them is looked for.
+    look_lock: Mutex<()>,
     db: Mutex<Connection>,
     /// Where each drive for games is mounted, of those that are connected.
     pub(crate) drives: Mutex<HashMap<GamesDriveId, Mounted>>,
@@ -228,7 +236,9 @@ impl Library {
         fs::create_dir_all(root.join("covers"))?;
         fs::create_dir_all(&saves)?;
         sync_dir(data)?;
-        fs::create_dir_all(root.join("incoming"))?;
+        for name in ["incoming", "transfers"] {
+            fs::create_dir_all(root.join(name))?;
+        }
 
         let db = database::open(&root.join("library.sqlite"))?;
         let library = Self {
@@ -239,6 +249,9 @@ impl Library {
             installers: None,
             unpacker: None,
             preparer: None,
+            fetcher: None,
+            hearth_apps: None,
+            look_lock: Mutex::new(()),
             db: Mutex::new(db),
             drives: Mutex::default(),
             import_lock: Mutex::new(()),
@@ -282,12 +295,52 @@ impl Library {
         }
     }
 
+    /// The library with the list of Hearth's own apps. Without one it takes no recipe for
+    /// Hearth's.
+    pub fn with_hearth_apps(self, apps: HearthApps) -> Self {
+        Self {
+            hearth_apps: Some(Mutex::new(apps)),
+            ..self
+        }
+    }
+
+    /// The library with a way to download files. Without one it downloads nothing.
+    pub fn with_fetcher(self, fetcher: impl Fetcher + 'static) -> Self {
+        Self {
+            fetcher: Some(Box::new(fetcher)),
+            ..self
+        }
+    }
+
+    pub(crate) fn hearth_apps(&self) -> Option<&Mutex<HearthApps>> {
+        self.hearth_apps.as_ref()
+    }
+
+    /// What installs each of Hearth's own apps, but for one whose recipe the console lacks or
+    /// cannot take. `None` without a list. Reads the recipes: call it off the UI thread.
+    pub fn found_hearth_apps(&self) -> Option<Vec<FoundRecipe>> {
+        let apps = lock(self.hearth_apps()?);
+        (!apps.apps().is_empty()).then(|| apps.found())
+    }
+
+    /// Looks for a newer list of Hearth's own apps online, unless another look runs, and says
+    /// whether there was one. Blocks on the network: call it off the UI thread.
+    pub fn look_for_hearth_apps(&self, is_stopped: &dyn Fn() -> bool) -> Result<bool, LookError> {
+        let (Some(apps), Some(fetcher)) = (&self.hearth_apps, &self.fetcher) else {
+            return Ok(false);
+        };
+        let Ok(_look) = self.look_lock.try_lock() else {
+            return Ok(false);
+        };
+        HearthApps::look_online(apps, fetcher.as_ref(), is_stopped)
+    }
+
     /// The games of the library, those of a drive that is away included, in no particular
     /// order.
     pub fn games(&self) -> Result<Vec<Game>> {
         let db = self.db();
         let mut statement = db.prepare(&format!(
-            "SELECT {GAME_COLUMNS} FROM games WHERE {IN_LIBRARY}"
+            "SELECT {GAME_COLUMNS} FROM {GAMES} WHERE {IN_LIBRARY}"
         ))?;
         let rows = statement.query_map([], |row| decoded(self.game_of_row(row)))?;
         let mut games = Vec::new();
@@ -302,7 +355,7 @@ impl Library {
         Ok(self
             .db()
             .query_row(
-                &format!("SELECT {GAME_COLUMNS} FROM games WHERE id = ?1 AND {IN_LIBRARY}"),
+                &format!("SELECT {GAME_COLUMNS} FROM {GAMES} WHERE id = ?1 AND {IN_LIBRARY}"),
                 [id.to_string()],
                 |row| decoded(self.game_of_row(row)),
             )
@@ -490,7 +543,7 @@ impl Library {
         Ok(self
             .db()
             .query_row(
-                &format!("SELECT {GAME_COLUMNS} FROM games WHERE id = ?1"),
+                &format!("SELECT {GAME_COLUMNS} FROM {GAMES} WHERE id = ?1"),
                 [id.to_string()],
                 |row| decoded(place_of_row(row)),
             )
@@ -500,14 +553,8 @@ impl Library {
     }
 
     /// What the recipe of a program was, whether it is still installed or not.
-    pub(crate) fn program_record(&self, id: &GameId) -> Result<Option<ProgramRecord>> {
-        let record = |row: &Row<'_>| {
-            Ok(ProgramRecord {
-                kind: kind_of(&row.get::<_, String>("kind")?),
-                origin: row.get("origin")?,
-                revision: row.get::<_, i64>("revision")?.cast_unsigned(),
-            })
-        };
+    pub(crate) fn program_record(&self, id: &GameId) -> Result<Option<InstalledProgram>> {
+        let record = |row: &Row<'_>| program_of_row(&row.get::<_, String>("kind")?, row);
         Ok(self
             .db()
             .query_row(
@@ -537,7 +584,7 @@ impl Library {
             return Ok(());
         }
         info!(game = %game.id, revision = recipe.revision, "recording a program again");
-        let program = installed.program.map(|program| ProgramRecord {
+        let program = installed.program.map(|program| InstalledProgram {
             origin: known.map_or(program.origin, |known| known.origin),
             ..program
         });
@@ -562,7 +609,7 @@ impl Library {
         let Some(files) = self
             .db()
             .query_row(
-                &format!("SELECT {GAME_COLUMNS} FROM games WHERE id = ?1"),
+                &format!("SELECT {GAME_COLUMNS} FROM {GAMES} WHERE id = ?1"),
                 [id.to_string()],
                 |row| decoded(files_of_row(row, &root.game_dir(id))),
             )
@@ -738,7 +785,7 @@ impl Library {
         let mut moved = Vec::new();
         {
             let db = self.db();
-            let mut statement = db.prepare(&format!("SELECT {GAME_COLUMNS} FROM games"))?;
+            let mut statement = db.prepare(&format!("SELECT {GAME_COLUMNS} FROM {GAMES}"))?;
             let mut rows = statement.query([])?;
             while let Some(row) = rows.next()? {
                 let Some(game) = decoded(self.game_of_row(row))? else {
@@ -880,9 +927,9 @@ impl Library {
             },
             installed: row.get("is_setup")?,
             program: row
-                .get::<_, Option<String>>("program")?
-                .as_deref()
-                .map(kind_of),
+                .get::<_, Option<String>>("kind")?
+                .map(|kind| program_of_row(&kind, row))
+                .transpose()?,
             cover: cover.and_then(|art| match place {
                 Place::Console => Some(dir?.join(art.file_name())),
                 Place::Drive(_) => Some(self.cover_path(&id, art)),
@@ -892,6 +939,20 @@ impl Library {
             slow: row.get("is_slow")?,
         }))
     }
+}
+
+/// What the row of a program in the table `programs` tells.
+fn program_of_row(kind: &str, row: &Row<'_>) -> rusqlite::Result<InstalledProgram> {
+    let origin: String = row.get("origin")?;
+    Ok(InstalledProgram {
+        kind: kind_of(kind),
+        // Nothing updates one of a drive without a question.
+        origin: origin.try_into().unwrap_or_else(|error| {
+            warn!(%error, "a program is taken for that of a drive");
+            RecipeOrigin::Drive
+        }),
+        revision: row.get::<_, i64>("revision")?.cast_unsigned(),
+    })
 }
 
 /// The kind of a program by its name in the table `programs`.
@@ -982,7 +1043,7 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
             params![
                 id,
                 program.kind.as_str(),
-                program.origin,
+                String::from(program.origin.clone()),
                 program.revision.cast_signed()
             ],
         )?;

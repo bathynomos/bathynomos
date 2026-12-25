@@ -12,8 +12,10 @@ use std::time::{Duration, SystemTime};
 
 use hearth_games::{GameId, Packed, SystemId, Unpacking};
 use hearth_library::{
-    DriveContents, FoundRecipe, Game, GamesDriveId, InstallProgress, Interrupt, Interruption,
-    Library, NotInstalled, PreparationFailed, Preparer, Reason, UnpackFailed, Unpacker,
+    Carrier, CatalogueAddress, DriveContents, FetchFailed, Fetcher, FoundRecipe, Game,
+    GamesDriveId, InstallProgress, Interrupt, Interruption, Library, NotInstalled,
+    PreparationFailed, Preparer, Reason, RecipeOrigin, Transfer, TransferId, TransferRequest,
+    UnpackFailed, Unpacker,
 };
 use hearth_recipe::Kind;
 use sha2::{Digest, Sha256};
@@ -117,6 +119,40 @@ impl Unpacker for Unplugs {
             interrupt.drive_removed();
         });
         Err(UnpackFailed)
+    }
+}
+
+/// Serves the files of a directory, and loses the connection after [`CUT`] bytes of one.
+struct Server(PathBuf);
+
+const CUT: usize = 10_000;
+
+impl Fetcher for Server {
+    fn fetch(
+        &self,
+        url: &str,
+        file: &Path,
+        limit: u64,
+        progress: &mut dyn FnMut(u64),
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<(), FetchFailed> {
+        if is_stopped() {
+            return Err(FetchFailed::Stopped);
+        }
+        let name = url
+            .strip_prefix("https://example.org/")
+            .ok_or(FetchFailed::Unreachable)?;
+        let served = fs::read(self.0.join(name)).map_err(|_| FetchFailed::NotGiven)?;
+        assert_eq!(served.len() as u64, limit);
+        let present = fs::read(file).unwrap_or_default();
+        let end = served.len().min(present.len() + CUT);
+        fs::write(file, [&present, &served[present.len()..end]].concat())
+            .map_err(|_| FetchFailed::Failed)?;
+        progress(end as u64);
+        if end < served.len() {
+            return Err(FetchFailed::Unreachable);
+        }
+        Ok(())
     }
 }
 
@@ -224,6 +260,72 @@ impl Place {
         Ok(installed)
     }
 
+    /// Asks for the program of the recipe from a network, to go in `place`.
+    fn ask(&self, place: hearth_library::Place) -> Result<Transfer, Boxed> {
+        let transfer = self.ask_for(&self.found()?, place, &[])?;
+        let transfer = transfer.map_err(|error| format!("{error:?}"))?;
+        Ok(transfer.ok_or("no room")?)
+    }
+
+    /// The same, once a server has what the drive had.
+    fn ask_a_server(&self, place: hearth_library::Place) -> Result<Transfer, Boxed> {
+        let notes = Part {
+            name: "notes",
+            bytes: b"notes".to_vec(),
+            keys: "kind = \"file\"\nname = \"notes\"",
+        };
+        self.write(&[quest()?, notes], "type = \"game\"", &[])?;
+        let transfer = self.ask(place)?;
+        let server = self.dir.path().join("server");
+        fs::rename(self.drive(), server)?;
+        Ok(transfer)
+    }
+
+    fn ask_for(
+        &self,
+        found: &FoundRecipe,
+        place: hearth_library::Place,
+        replaced: &[TransferId],
+    ) -> Result<Result<Option<Transfer>, NotInstalled>, Boxed> {
+        let (place, sizes) = self
+            .library
+            .install_sizes(&found.recipe, &BTreeMap::new(), place)
+            .map_err(|error| format!("{error:?}"))?;
+        let request = TransferRequest {
+            title: "Example Quest".to_owned(),
+            cover: None,
+            origin: "A server".to_owned(),
+            subject: String::new(),
+            carrier: Carrier::Network,
+            resumable: true,
+            size: sizes.copied,
+            room: sizes.room,
+            place,
+        };
+        Ok(self.library.add_download(&request, replaced, found))
+    }
+
+    /// Runs the transfer. Gives what the run told of the bytes there.
+    fn run(&self, transfer: &Transfer) -> Result<(Result<Game, NotInstalled>, Vec<u64>), Boxed> {
+        let kept = self.library.kept_recipe(transfer);
+        let mut found = kept.map_err(|error| format!("{error:?}"))?;
+        let mut told = Vec::new();
+        let interrupt = Interrupt::new();
+        let downloaded = self
+            .library
+            .download(transfer, &mut found, &interrupt, |there| told.push(there));
+        let installed = downloaded.and_then(|()| {
+            self.library.install_program(
+                &found,
+                &BTreeMap::new(),
+                transfer.place,
+                &interrupt,
+                |_| {},
+            )
+        });
+        Ok((installed, told))
+    }
+
     fn refusal(&self) -> Result<Option<Reason>, Boxed> {
         match self.install(&[])? {
             Err(NotInstalled::Failed(reason)) => Ok(Some(reason)),
@@ -252,7 +354,8 @@ fn rename_in(path: &Path) -> io::Result<()> {
 
 fn open(data: &Path, unpacker: impl Unpacker + 'static) -> Result<Library, Boxed> {
     let library = Library::open(data, &data.join("catalog"), Path::new("disc"))?;
-    Ok(library.with_unpacker(unpacker))
+    let server = Server(data.join("server"));
+    Ok(library.with_unpacker(unpacker).with_fetcher(server))
 }
 
 /// A tar archive of what `fill` puts in a directory.
@@ -364,7 +467,7 @@ optional = true
         .map_err(|error| format!("{error:?}"))?;
     assert_eq!(game.id, GameId::of_recipe("example-quest"));
     assert_eq!(game.system, SystemId::Native);
-    assert_eq!(game.program, Some(Kind::App));
+    assert!(game.is_app());
     assert_eq!(game.title, "Example Quest");
     let content = content_of(&game)?;
     assert_eq!(recipe_of(&game)?, content.join("recipe.toml"));
@@ -707,6 +810,36 @@ fn an_update_takes_the_player_s_files_of_the_other_version() -> TestResult {
 }
 
 #[test]
+fn a_program_keeps_where_it_came_from() -> TestResult {
+    let place = Place::new()?;
+    place.write(&[quest()?], "type = \"game\"", &[])?;
+    let address = CatalogueAddress::parse("example.org/recipes").ok_or("no address")?;
+    let found = FoundRecipe {
+        origin: RecipeOrigin::Catalogue(address),
+        ..place.found()?
+    };
+    place
+        .library
+        .install_program(
+            &found,
+            &BTreeMap::new(),
+            hearth_library::Place::Console,
+            &Interrupt::new(),
+            |_| {},
+        )
+        .map_err(|error| format!("{error:?}"))?;
+    let known = || -> Result<_, Boxed> {
+        let known = place.library.known_program(&found.recipe)?;
+        Ok(known.map(|known| known.origin))
+    };
+    assert_eq!(known()?.as_ref(), Some(&found.origin));
+
+    place.install(&[])?.map_err(|error| format!("{error:?}"))?;
+    assert_eq!(known()?, Some(RecipeOrigin::Drive));
+    Ok(())
+}
+
+#[test]
 fn an_update_cannot_make_a_game_an_app() -> TestResult {
     let place = Place::new()?;
     place.write(&[quest()?], "type = \"game\"", &[])?;
@@ -749,7 +882,10 @@ fn an_update_cut_short_is_recorded_at_the_next_start() -> TestResult {
         let updated = open(dir.path(), Tar)?.game(&game.id)?.ok_or("no program")?;
         assert_eq!(updated.title, "Example Quest II");
         assert_eq!(updated.added, game.added);
-        assert_eq!(updated.program, Some(Kind::Game));
+        assert_eq!(
+            updated.program.map(|program| program.kind),
+            Some(Kind::Game)
+        );
     }
     Ok(())
 }
@@ -923,6 +1059,11 @@ fn an_installation_stops_and_tells_how_far_it_is() -> TestResult {
     let found = place.found()?;
     let none = BTreeMap::new();
 
+    let copying = |copied| InstallProgress::Copying {
+        copied,
+        total: size,
+    };
+    let start = copying(0);
     let mut steps = Vec::new();
     let interrupt = Interrupt::new();
     let stopped = place.library.install_program(
@@ -931,19 +1072,17 @@ fn an_installation_stops_and_tells_how_far_it_is() -> TestResult {
         hearth_library::Place::Console,
         &interrupt,
         |step| {
+            if step != start {
+                interrupt.stop();
+            }
             steps.push(step);
-            interrupt.stop();
         },
     );
     assert!(matches!(
         stopped,
         Err(NotInstalled::Interrupted(Interruption::Stopped))
     ));
-    let copied = InstallProgress::Copying {
-        copied: size,
-        total: size,
-    };
-    assert_eq!(steps, [copied]);
+    assert_eq!(steps, [start, copying(size)]);
     assert!(place.library.games()?.is_empty());
     Ok(())
 }
@@ -997,7 +1136,7 @@ fn a_program_without_a_record_is_recorded_again() -> TestResult {
     drop(library);
     fs::remove_file(dir.path().join("library/library.sqlite"))?;
     let again = open(dir.path(), Tar)?.game(&game.id)?.ok_or("no program")?;
-    assert_eq!(again.program, Some(Kind::App));
+    assert_eq!(again.program.map(|program| program.kind), Some(Kind::App));
     assert_eq!(again.title, game.title);
     assert_eq!(again.size, game.size);
     Ok(())
@@ -1104,5 +1243,196 @@ fn what_the_console_has_for_a_recipe_is_told_before_it_is_installed() -> TestRes
     let installed = place.library.installed_program(&recipe.id)?;
     assert_eq!(installed.map(|(_, revision)| revision), Some(1));
     assert!(known.files.contains_key("original"));
+    Ok(())
+}
+
+/// A console, a recipe of two downloads that only a server has, and the transfer of it.
+fn asked_from_a_server() -> Result<(Place, Transfer), Boxed> {
+    let place = Place::new()?;
+    let transfer = place.ask_a_server(hearth_library::Place::Console)?;
+    Ok((place, transfer))
+}
+
+#[test]
+fn a_transfer_that_cannot_be_asked_for_replaces_none() -> TestResult {
+    let place = Place::new()?;
+    place.write(&[quest()?], "type = \"game\"", &[])?;
+    let transfer = place.ask(hearth_library::Place::Console)?;
+    let mut other = place.found()?;
+    other.digest = [9; 32];
+    let asked = place.ask_for(&other, hearth_library::Place::Console, &[transfer.id])?;
+    assert!(matches!(asked, Err(NotInstalled::Failed(Reason::Damaged))));
+    let listed: Vec<_> = place.library.transfers()?.iter().map(|it| it.id).collect();
+    assert_eq!(listed, [transfer.id]);
+    assert!(place.library.kept_recipe(&transfer).is_ok());
+    let kept = fs::read_dir(place.dir.path().join("library/transfers"))?.count();
+    assert_eq!(kept, 1);
+    Ok(())
+}
+
+#[test]
+fn an_installation_stops_while_it_waits_for_another() -> TestResult {
+    let place = Place::new()?;
+    place.write(&[quest()?], "type = \"game\"", &[])?;
+    let found = place.found()?;
+    let none = BTreeMap::new();
+    let mut other = None;
+    let installed = place.library.install_program(
+        &found,
+        &none,
+        hearth_library::Place::Console,
+        &Interrupt::new(),
+        |_| {
+            other.get_or_insert_with(|| {
+                let interrupt = Interrupt::new();
+                interrupt.stop();
+                let library = &place.library;
+                library.install_program(
+                    &found,
+                    &none,
+                    hearth_library::Place::Console,
+                    &interrupt,
+                    |_| {},
+                )
+            });
+        },
+    );
+    assert!(installed.is_ok());
+    assert!(matches!(
+        other,
+        Some(Err(NotInstalled::Interrupted(Interruption::Stopped)))
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_program_comes_from_a_network_and_goes_on_from_where_it_was_cut() -> TestResult {
+    let (place, transfer) = asked_from_a_server()?;
+    let kept = place
+        .dir
+        .path()
+        .join(format!("library/transfers/{}", transfer.id));
+    let size = fs::metadata(place.dir.path().join("server/quest.tar"))?.len();
+
+    let (cut, told) = place.run(&transfer)?;
+    let unreachable = FetchFailed::Unreachable;
+    assert!(matches!(cut, Err(NotInstalled::NotDownloaded(error)) if error == unreachable));
+    assert_eq!(told, [CUT as u64]);
+    place.library.clear_leftovers()?;
+    assert_eq!(fs::metadata(kept.join("0/download"))?.len(), CUT as u64);
+
+    let (installed, told) = place.run(&transfer)?;
+    let game = installed.map_err(|error| format!("{error:?}"))?;
+    assert_eq!(told, [size, size, size + 5, size + 5]);
+    let content = content_of(&game)?;
+    assert_eq!(read(&content, "content/program/notes")?, "notes");
+    assert_eq!(read(&content, "content/program/bin/quest")?, "download");
+
+    assert!(place.library.remove_transfer(transfer.id)?);
+    assert!(!kept.exists());
+    assert_eq!(read(&content, "content/program/notes")?, "notes");
+    Ok(())
+}
+
+/// What it downloads is there too, waits while the drive is away, and goes with a transfer
+/// that was removed meanwhile.
+#[test]
+fn a_program_for_a_drive_is_downloaded_there() -> TestResult {
+    let place = Place::new()?;
+    let (id, root) = (
+        GamesDriveId::from_bytes([7; 16]),
+        place.dir.path().join("games-drive"),
+    );
+    fs::create_dir(&root)?;
+    let library = &place.library;
+    let connect = || library.connect_drive(&id, &root, File::open(&root)?);
+    library.add_drive(&id, &File::open(&root)?, "Fast", 1_000)?;
+    connect()?;
+    let transfer = place.ask_a_server(hearth_library::Place::Drive(id))?;
+    let kept = root.join(format!("transfers/{}", transfer.id));
+    assert!(place.run(&transfer)?.0.is_err());
+    assert_eq!(fs::metadata(kept.join("0/download"))?.len(), CUT as u64);
+
+    library.disconnect_drive(&id);
+    assert!(matches!(
+        library.kept_recipe(&transfer),
+        Err(NotInstalled::Interrupted(Interruption::DriveRemoved))
+    ));
+    connect()?;
+    let game = place.run(&transfer)?.0;
+    let game = game.map_err(|error| format!("{error:?}"))?;
+    assert!(content_of(&game)?.starts_with(&root));
+
+    library.disconnect_drive(&id);
+    library.remove_transfer(transfer.id)?;
+    assert!(kept.exists());
+    connect()?;
+    assert!(!kept.exists());
+    Ok(())
+}
+
+#[test]
+fn a_file_that_is_not_the_right_one_is_downloaded_again() -> TestResult {
+    let (place, transfer) = asked_from_a_server()?;
+    let served = place.dir.path().join("server/notes");
+    fs::write(&served, "other")?;
+    assert!(place.run(&transfer)?.0.is_err());
+    let damaged = place.run(&transfer)?.0;
+    assert!(matches!(
+        damaged,
+        Err(NotInstalled::Failed(Reason::Damaged))
+    ));
+    fs::write(&served, "notes")?;
+    assert!(place.run(&transfer)?.0.is_ok());
+    Ok(())
+}
+
+#[test]
+fn what_a_transfer_left_goes_with_it() -> TestResult {
+    let (place, transfer) = asked_from_a_server()?;
+    let transfers = place.dir.path().join("library/transfers");
+    fs::create_dir(transfers.join("99"))?;
+    fs::write(transfers.join("99/recipe"), "")?;
+    place.library.clear_leftovers()?;
+    let left: Vec<_> = fs::read_dir(&transfers)?.collect::<io::Result<_>>()?;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].path(), transfers.join(transfer.id.to_string()));
+
+    place.library.remove_transfer(transfer.id)?;
+    assert_eq!(fs::read_dir(&transfers)?.count(), 0);
+    assert!(place.library.kept_recipe(&transfer).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_drive_gives_the_addresses_of_catalogues() -> TestResult {
+    let place = Place::new()?;
+    let write = |name: &str, text: &[u8]| fs::write(place.drive().join(name), text);
+    write("games.hearth-source", b"https://Example.org/games\n")?;
+    write("same.HEARTH-SOURCE", b"example.org/games")?;
+    write("other.hearth-source", b"\xef\xbb\xbfexample.com\r\n")?;
+    write("wrong.hearth-source", b"example.com\nexample.net")?;
+    write("long.hearth-source", &[b'a'; 1 << 20])?;
+    let found = place.scan()?;
+    let addresses: Vec<_> = found
+        .catalogues
+        .iter()
+        .map(CatalogueAddress::as_str)
+        .collect();
+    assert_eq!(addresses, ["example.com", "example.org/games"]);
+    let mut refused: Vec<_> = found
+        .refused
+        .iter()
+        .map(|refused| (refused.file.file.as_str(), refused.reason))
+        .collect();
+    refused.sort_unstable_by_key(|(name, _)| *name);
+    assert_eq!(
+        refused,
+        [
+            ("long.hearth-source", Reason::NotRecognised),
+            ("wrong.hearth-source", Reason::NotRecognised),
+        ]
+    );
+    assert!(place.scan_for(&[SystemId::Gba])?.catalogues.is_empty());
     Ok(())
 }

@@ -109,7 +109,7 @@ fn is_named_hearth(name: &str) -> bool {
         .contains("hearth")
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub enum Kind {
     Game,
     App,

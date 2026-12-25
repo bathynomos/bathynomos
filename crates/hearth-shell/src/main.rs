@@ -4,7 +4,7 @@
 //! lives; the game supervisor runs on its own thread and reports back
 //! through the Qt event loop.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -15,18 +15,19 @@ use cxx_qt::CxxQtThread;
 use cxx_qt_lib::QGuiApplication;
 use futures_util::future::{self, Either};
 use hearth_games::{Engines, Games, ProfileId};
-use hearth_library::Profile;
+use hearth_library::{Catalogues, HearthApps, Profile};
 use hearth_shell::bridge::host::Host;
+use hearth_shell::catalogues;
 use hearth_shell::controller::{Services, ShellController};
 use hearth_shell::covers::Covers;
 use hearth_shell::first_boot::Step;
 use hearth_shell::importer::{Finds, Importer};
 use hearth_shell::installation::Found;
-use hearth_shell::installers::{Installers, Preparers, Unpackers};
+use hearth_shell::installers::{Fetchers, Installers, Preparers, Unpackers};
 use hearth_shell::language;
 use hearth_shell::library::Library;
 use hearth_shell::logind::Inhibit;
-use hearth_shell::paths::{AVATARS_DIR, CATALOG_DIR, Paths};
+use hearth_shell::paths::{AVATARS_DIR, CATALOG_DIR, HEARTH_APPS_DIR, Paths};
 use hearth_shell::profiles;
 use hearth_shell::recipes::{self, Recipes};
 use hearth_shell::settings::Settings;
@@ -59,6 +60,10 @@ struct Cli {
     /// The program that reads discs.
     #[arg(long, value_name = "FILE", default_value = hearth_library::DISC_READER)]
     disc_reader: PathBuf,
+
+    /// The list of Hearth's own apps, with its keys.
+    #[arg(long, value_name = "DIR", default_value = HEARTH_APPS_DIR)]
+    hearth_apps: PathBuf,
 
     /// Engine manifests.
     #[arg(long, value_name = "DIR", default_value = hearth_games::ENGINES_DIR)]
@@ -98,6 +103,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         cli.engines,
         cli.catalog,
         cli.disc_reader,
+        cli.hearth_apps,
         cli.avatars,
         &cli.data_dir,
     );
@@ -123,6 +129,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (storage, storage_commands) = async_channel::unbounded();
     let (transfers, orders) = async_channel::unbounded();
     let (recipes, recipe_commands) = async_channel::unbounded();
+    let (catalogues, catalogue_commands) = async_channel::unbounded();
     let (updates, update_commands) = async_channel::unbounded();
     let (installer, disks) = async_channel::unbounded();
     let under_way = installer.clone();
@@ -155,6 +162,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     engines,
                     games,
                     store,
+                    catalogues,
                     library,
                     profiles,
                     player,
@@ -227,6 +235,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     report.clone(),
                     stay_awake,
                 );
+                let catalogue_finds = finds.clone();
+                let recipe_finds = finds.clone();
                 let carried = Transfers::new(
                     Arc::clone(&store),
                     Recipes::new(Arc::clone(&store), finds, report.clone()),
@@ -235,6 +245,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 );
                 let recipe_store = Arc::clone(&store);
                 let recipe_report = report.clone();
+                let catalogue_report = report.clone();
+                let fetchers = Fetchers(games.clone());
                 let language_report = report.clone();
                 let language_answer = report.clone();
                 let language_games = games.clone();
@@ -289,10 +301,27 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                             async {
                                 // An installation of a shell before this one may still write.
                                 let _ = recovery.recv().await;
-                                future::join3(
+                                future::join4(
                                     importer.serve(imports),
                                     carried.serve(orders),
-                                    recipes::serve(recipe_store, recipe_commands, recipe_report),
+                                    recipes::serve(
+                                        recipe_store,
+                                        recipe_finds,
+                                        recipe_commands,
+                                        recipe_report,
+                                    ),
+                                    async {
+                                        if let Some(kept) = catalogues {
+                                            catalogues::serve(
+                                                kept,
+                                                fetchers,
+                                                catalogue_finds,
+                                                catalogue_commands,
+                                                catalogue_report,
+                                            )
+                                            .await;
+                                        }
+                                    },
                                 )
                                 .await;
                             },
@@ -346,6 +375,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         recipes,
         storage,
         transfers,
+        catalogues,
         updates,
         installer,
         bluetooth,
@@ -381,6 +411,8 @@ struct Opened {
     engines: Engines,
     games: Games,
     store: Arc<hearth_library::Library>,
+    /// The console does without them if they cannot be read.
+    catalogues: Option<Catalogues>,
     library: Library,
     profiles: Vec<Profile>,
     player: ProfileId,
@@ -395,14 +427,22 @@ async fn open(paths: &Paths) -> anyhow::Result<Opened> {
         .with_context(|| format!("cannot load the engines in {}", paths.engines.display()))?;
     let (data, catalog) = (paths.data.clone(), paths.catalog.clone());
     let disc_reader = paths.disc_reader.clone();
-    let store =
-        blocking::unblock(move || hearth_library::Library::open(&data, &catalog, &disc_reader))
-            .await
-            .with_context(|| format!("cannot open the library in {}", paths.data.display()))?;
+    let hearth_apps = paths.hearth_apps.clone();
+    let store = blocking::unblock(move || {
+        let store = hearth_library::Library::open(&data, &catalog, &disc_reader)?;
+        Ok::<_, hearth_library::Error>(match open_hearth_apps(&hearth_apps, &data) {
+            Some(apps) => store.with_hearth_apps(apps),
+            None => store,
+        })
+    })
+    .await
+    .with_context(|| format!("cannot open the library in {}", paths.data.display()))?;
     let games = Games::connect(&paths.data)
         .await
         .context("cannot reach systemd")?;
-    let store = store.with_unpacker(Unpackers(games.clone()));
+    let store = store
+        .with_fetcher(Fetchers(games.clone()))
+        .with_unpacker(Unpackers(games.clone()));
     let store = match Preparers::new(games.clone(), &engines) {
         Some(preparers) => store.with_preparer(preparers),
         None => store,
@@ -412,6 +452,11 @@ async fn open(paths: &Paths) -> anyhow::Result<Opened> {
         None => store,
     });
     let reader = Arc::clone(&store);
+    let shelf = paths.data.join("catalogues");
+    let catalogues = blocking::unblock(move || Catalogues::open(&shelf))
+        .await
+        .inspect_err(|error| error!(%error, "cannot open the catalogues"))
+        .ok();
     let ((profiles, player), titles) = blocking::unblock(move || {
         let profiles = profiles::open(&reader)?;
         Ok::<_, hearth_library::Error>((profiles, reader.games()?))
@@ -425,6 +470,16 @@ async fn open(paths: &Paths) -> anyhow::Result<Opened> {
         engines,
         games,
         store,
+        catalogues,
         first_step: first_boot::first_step(&paths.first_boot),
     })
+}
+
+/// Hearth's own apps by the list of the image in `shipped`, or a newer one kept
+/// with the player's `data`; none without one. The console does without them.
+fn open_hearth_apps(shipped: &Path, data: &Path) -> Option<HearthApps> {
+    let keyring = shipped.join("keyring.pgp");
+    HearthApps::open(shipped, &keyring, &data.join("hearth-apps"))
+        .inspect_err(|error| error!(%error, "cannot open the list of Hearth's apps"))
+        .ok()?
 }

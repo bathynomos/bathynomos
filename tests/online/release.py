@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""The latest release of Hearth as GitHub serves it, for the online update scenario.
+"""The latest release of Hearth as GitHub serves it, or a catalogue, for the scenarios that
+download one.
 
 QEMU starts this program for each connection of the guest to GitHub's address, with the
 connection as its standard input. It answers one request, over TLS: the latest release
-redirects to the files of its version, as on GitHub.
+redirects to the files of its version, as on GitHub. The files are also those of a catalogue,
+where a server without a path in its address has one.
 """
 
 import argparse
@@ -18,6 +20,7 @@ from urllib.parse import urlsplit
 RELEASES = "/hearth-console/hearth/releases"
 LATEST = f"{RELEASES}/latest/download/"
 FILES = f"{RELEASES}/download/tested/"
+CATALOGUE = "/.well-known/hearth/"
 
 
 class Release(BaseHTTPRequestHandler):
@@ -33,8 +36,9 @@ class Release(BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        file = self.directory / path.removeprefix(FILES)
-        if not path.startswith(FILES) or file.parent != self.directory or not file.is_file():
+        served = next((place for place in (FILES, CATALOGUE) if path.startswith(place)), None)
+        file = self.directory / path.removeprefix(served or "/")
+        if served is None or file.parent != self.directory or not file.is_file():
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         with file.open("rb") as content:

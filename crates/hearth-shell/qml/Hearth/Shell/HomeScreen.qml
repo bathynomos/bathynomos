@@ -22,7 +22,7 @@ WindowContent {
         if (shell.installerOpen)
             return `installer, step ${shell.installerStep}`;
         if (shell.addOpen)
-            return shell.transfersOpen ? "transfers" : "add";
+            return shell.catalogueOpen ? "catalogue" : shell.cataloguesOpen ? "catalogues" : shell.transfersOpen ? "transfers" : "add";
         if (shell.importOpen)
             return `import, step ${shell.importStep}`;
         if (shell.profilesOpen)
@@ -221,9 +221,20 @@ WindowContent {
                 anchors.fill: parent
                 shell: root.shell
                 metrics: metrics
-                active: root.takesFocus && root.shell.addOpen
+                active: root.takesFocus && visible
                 showsFocus: root.showsFocus
-                visible: root.shell.addOpen
+                visible: root.shell.addOpen && !root.shell.cataloguesOpen
+            }
+
+            CataloguesView {
+                id: catalogues
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.takesFocus && visible
+                showsFocus: root.showsFocus
+                visible: root.shell.addOpen && root.shell.cataloguesOpen
             }
 
             ImportView {
@@ -383,7 +394,7 @@ WindowContent {
                     if (root.settingsOpen)
                         return settings.hints;
                     if (root.shell.addOpen)
-                        return addView.hints;
+                        return root.shell.cataloguesOpen ? catalogues.hints : addView.hints;
                     if (root.shell.importOpen)
                         return importView.hints;
                     if (root.shell.profilesOpen)
@@ -511,6 +522,36 @@ WindowContent {
     }
 
     RemoveTransferDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    AskingCatalogueDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    AddCatalogueDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    NoCatalogueDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    CatalogueRefusedDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    RemoveCatalogueDialog {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0

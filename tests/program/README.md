@@ -22,4 +22,13 @@ if PipeWire shows it anything but the outputs and what a stream needs, lets it
 change them, or lets it be an output itself. It also ends if its network does not lead
 to the server of the harness and the resolver, or leads to a loopback address of the console.
 
+The same command writes in `out/program/hearth-app` what offers the program as one of
+[Hearth's own apps](../../docs/adr/0052-hearths-own-apps.md), by the recipe `app.toml`,
+for the `hearth-app` scenario: a list for the image, and a release with a newer one, its recipe
+and what that downloads. The key that signs both lists is made for the run and thrown away.
+
+In `out/program/catalogue` are, for the `catalogue` scenario, the files of the server of a
+[catalogue](../../docs/adr/0053-catalogues-for-every-player.md) that offers the program by the same
+recipe, and the USB drive with the address of that catalogue.
+
 Of the image, it uses only what [recipes can count on](../../protocols/recipe-offers.txt).

@@ -31,6 +31,7 @@ pub(super) struct Scene {
     zones: Option<(usize, Option<usize>)>,
     editor: Option<Editor>,
     add: Option<Add>,
+    catalogues: super::catalogues::Scene,
     import: ImportScene,
     profiles: ProfilesScene,
     who_plays: Option<(usize, usize)>,
@@ -108,6 +109,7 @@ impl Scene {
             || self.zones != before.zones
             || self.editor != before.editor
             || self.add != before.add
+            || self.catalogues != before.catalogues
             || self.import != before.import
             || self.profiles != before.profiles
             || self.who_plays != before.who_plays
@@ -146,6 +148,7 @@ impl Shell {
                 .map(|lists| (lists.region(), lists.city())),
             editor: self.editor,
             add: self.add,
+            catalogues: self.catalogues_scene(),
             import: ImportScene {
                 step: self.import.step(),
                 drive: self.import.focused_drive(),

@@ -11,8 +11,8 @@ use cxx::UniquePtr;
 use hearth_design::avatars;
 use hearth_games::{ButtonMarks, Engines, SystemId};
 use hearth_library::{
-    DriveContents, FoundRecipe, Game, GameFiles, Interrupt, Parts, Place, Play, Profile,
-    ProfileName, Save, Usage,
+    CatalogueAddress, DriveContents, FoundRecipe, Game, GameFiles, InstalledProgram, Interrupt,
+    Offer, Parts, Place as GamesPlace, Play, Profile, ProfileName, RecipeOrigin, Save, Usage,
 };
 use hearth_recipe::{Kind, Recipe};
 use hearth_shell::audio;
@@ -20,7 +20,7 @@ use hearth_shell::clock::{self, Date, Time};
 use hearth_shell::controller::{Services, ShellController};
 use hearth_shell::drives::{Drive, DriveId};
 use hearth_shell::first_boot::Step;
-use hearth_shell::importer::{Found, Report};
+use hearth_shell::importer::{Found, Place, Report};
 use hearth_shell::installation::Found as Installation;
 use hearth_shell::language::Language;
 use hearth_shell::library::Library;
@@ -122,7 +122,7 @@ pub fn game(index: usize) -> Result<Game, Box<dyn Error>> {
         // The console whose controller has the most buttons.
         system: SystemId::Ps1,
         title,
-        place: Place::Console,
+        place: GamesPlace::Console,
         files: Some(GameFiles {
             content: PathBuf::from(format!("/library/games/{index}/game.chd")),
             content_dir: None,
@@ -136,11 +136,23 @@ pub fn game(index: usize) -> Result<Game, Box<dyn Error>> {
     })
 }
 
-/// The same as [`game`], an app.
+/// The longest address of a catalogue, with the longest name of a server.
+pub fn longest_address() -> String {
+    let server = format!("{}.org/", "m".repeat(63));
+    let path = "m".repeat(CatalogueAddress::LIMIT - server.len());
+    server + &path
+}
+
+/// The same as [`game`], an app of a catalogue that was removed.
 fn app(index: usize) -> Result<Game, Box<dyn Error>> {
+    let address = CatalogueAddress::parse(&longest_address()).ok_or("no address")?;
     Ok(Game {
         system: SystemId::Native,
-        program: Some(Kind::App),
+        program: Some(InstalledProgram {
+            kind: Kind::App,
+            origin: RecipeOrigin::Catalogue(address),
+            revision: 1,
+        }),
         ..game(index)?
     })
 }
@@ -181,7 +193,12 @@ pub fn found(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
         Ok(contents.ok_or("the scan was interrupted")?)
     };
     fs::write(drive[0].join(format!("{OTHER_GAME}.gba")), "known")?;
-    library.import(&read()?.games, Place::Console, &Interrupt::new(), |_| {});
+    library.import(
+        &read()?.games,
+        GamesPlace::Console,
+        &Interrupt::new(),
+        |_| {},
+    );
     for title in [GAME, "Copper Tide", "Moss Hollow", "Opal Ridge", "Quartz"] {
         fs::write(drive[0].join(format!("{title}.gba")), title)?;
     }
@@ -190,6 +207,7 @@ pub fn found(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
         fs::write(drive[0].join(name), "not a package")?;
     }
     Ok(Arc::new(Found {
+        place: Place::Drive(DriveId(1)),
         scan,
         contents: read()?,
     }))
@@ -242,12 +260,15 @@ optional = true
         path: drive.join("quest.hearth-recipe"),
         digest: [0; 32],
         recipe: Recipe::parse(&recipe)?,
+        origin: RecipeOrigin::Drive,
         parts: Parts {
             downloads: vec![vec![drive.join("quest.tar")]],
             offered: vec![copies, Vec::new()],
         },
+        offer: Offer::Current,
     };
     Ok(Arc::new(Found {
+        place: Place::Drive(DriveId(1)),
         scan,
         contents: DriveContents {
             recipes: vec![found],
@@ -416,6 +437,7 @@ impl Console {
             brightness: async_channel::unbounded().0,
             language: async_channel::unbounded().0,
             clock: async_channel::unbounded().0,
+            catalogues: async_channel::unbounded().0,
             importer: async_channel::unbounded().0,
             storage: async_channel::unbounded().0,
             transfers: async_channel::unbounded().0,

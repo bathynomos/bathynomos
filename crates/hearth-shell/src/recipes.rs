@@ -1,6 +1,7 @@
-//! Installs the programs of the recipes on the USB drives: what the console has
-//! for one, the transfer that asks for it, and the installation, once the
-//! transfer has its turn ([ADR 0041](../../../docs/adr/0041-recipes.md)).
+//! Installs the programs of the recipes on the USB drives and of Hearth's own
+//! apps: what the console has for one, the transfer that asks for it, and the
+//! installation, once the transfer has its turn
+//! ([ADR 0041](../../../docs/adr/0041-recipes.md)).
 
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
@@ -9,14 +10,14 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use hearth_library::{
-    Carrier, Error, FoundRecipe, Game, InstallProgress, Interrupt, Library, Need, NotInstalled,
-    Place, Prospect, Reason, Transfer, TransferFailure, TransferId, TransferProgress,
-    TransferRequest,
+    Carrier, DriveContents, Error, FetchFailed, FoundRecipe, Game, InstallProgress, Interrupt,
+    Interruption, Library, Need, NotInstalled, Place as GamesPlace, Prospect, Reason, RecipeOrigin,
+    Transfer, TransferFailure, TransferId, TransferProgress, TransferRequest,
 };
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
 
-use crate::importer::{Finds, Found};
+use crate::importer::{Finds, Found, Place};
 use crate::state::{Input, ScanId, TransferStep, TransferStopped};
 use crate::transfers::Origin;
 
@@ -53,7 +54,7 @@ impl Hash for Find {
 pub struct Look {
     pub find: Find,
     /// Where its program is to go.
-    pub place: Place,
+    pub place: GamesPlace,
     /// It tells its answer from that of an earlier one, which may come later.
     pub number: u64,
 }
@@ -67,10 +68,16 @@ pub enum Command {
         /// What the player supplies, by the ids of the recipe.
         files: BTreeMap<String, PathBuf>,
         title: String,
-        /// The label of the drive; empty without one.
-        drive: String,
+        /// The label of the drive, empty without one, or who offers the recipe.
+        origin: String,
         /// Where new programs go.
-        place: Place,
+        place: GamesPlace,
+    },
+    /// Reads the recipe that was kept for a transfer, found as the scan `scan`.
+    ReadKept {
+        transfer: Transfer,
+        subject: Subject,
+        scan: ScanId,
     },
 }
 
@@ -79,6 +86,8 @@ pub enum Report {
     /// What the console has for the recipe; none when it cannot be read.
     Prospect(Look, Option<Prospect>),
     NotAsked(Find, NotAsked),
+    /// The recipe that was asked for as this scan; none when it cannot be read.
+    Kept(ScanId, Option<Find>),
     /// Its program refused the files of the player, and said why.
     Refused(TransferId, String),
 }
@@ -92,7 +101,7 @@ pub enum NotAsked {
 }
 
 /// An installed version of a program.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Version {
     pub revision: u64,
     /// When it was installed, which tells it from the same revision with other files.
@@ -100,13 +109,14 @@ pub struct Version {
 }
 
 /// What the transfer of a program asks for, as the library keeps it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Subject {
     /// The id of the recipe.
     pub id: String,
     pub revision: u64,
     /// The SHA-256 of the recipe file.
     pub digest: [u8; 32],
+    pub origin: RecipeOrigin,
     /// What the player supplies.
     pub files: BTreeMap<String, PathBuf>,
     /// The version that was installed when it was asked for.
@@ -119,23 +129,36 @@ impl Subject {
         serde_json::from_str(&transfer.subject).ok()
     }
 
+    /// `found`, which is its recipe, from where the player asked for it and not from what
+    /// carries it.
+    pub fn asked_from(&self, found: FoundRecipe) -> FoundRecipe {
+        FoundRecipe {
+            origin: self.origin.clone(),
+            ..found
+        }
+    }
+
     pub fn is_in(&self, found: &FoundRecipe) -> bool {
         found.digest == self.digest
     }
 }
 
 /// Serves commands until the channel closes.
-pub async fn serve<R>(library: Arc<Library>, commands: async_channel::Receiver<Command>, report: R)
-where
+pub async fn serve<R>(
+    library: Arc<Library>,
+    finds: Finds,
+    commands: async_channel::Receiver<Command>,
+    report: R,
+) where
     R: Fn(Input) + Clone + Send + 'static,
 {
     while let Ok(command) = commands.recv().await {
-        let (library, report) = (Arc::clone(&library), report.clone());
-        blocking::unblock(move || report(answer(&library, command))).detach();
+        let (library, finds, report) = (Arc::clone(&library), finds.clone(), report.clone());
+        blocking::unblock(move || report(answer(&library, &finds, command))).detach();
     }
 }
 
-fn answer(library: &Library, command: Command) -> Input {
+fn answer(library: &Library, finds: &Finds, command: Command) -> Input {
     match command {
         Command::Look(look) => {
             let found = look.find.recipe();
@@ -151,15 +174,41 @@ fn answer(library: &Library, command: Command) -> Input {
             find,
             files,
             title,
-            drive,
+            origin,
             place,
-        } => match ask(library, &find, files, title, drive, place) {
+        } => match ask(library, &find, files, title, origin, place) {
             Ok(Some(transfer)) => Input::TransferAdded(transfer),
             Ok(None) => Input::Recipe(Report::NotAsked(find, NotAsked::NoRoom)),
             Err(error) => {
                 error!(?error, "cannot ask for a program");
                 Input::Recipe(Report::NotAsked(find, NotAsked::Unreadable))
             }
+        },
+        Command::ReadKept {
+            transfer,
+            subject,
+            scan,
+        } => {
+            let kept = library.kept_recipe(&transfer);
+            let kept = kept.inspect_err(|error| warn!(?error, "no recipe is kept for a transfer"));
+            let find = kept.ok().map(|kept| {
+                let found = Arc::new(kept_as(scan, subject.asked_from(kept)));
+                finds.keep(&found);
+                Find { found, position: 0 }
+            });
+            Input::Recipe(Report::Kept(scan, find))
+        }
+    }
+}
+
+/// The recipe of a transfer, as if it was just found.
+fn kept_as(scan: ScanId, recipe: FoundRecipe) -> Found {
+    Found {
+        place: Place::Transfer,
+        scan,
+        contents: DriveContents {
+            recipes: vec![recipe],
+            ..DriveContents::default()
         },
     }
 }
@@ -170,8 +219,8 @@ fn ask(
     find: &Find,
     files: BTreeMap<String, PathBuf>,
     title: String,
-    drive: String,
-    place: Place,
+    origin: String,
+    place: GamesPlace,
 ) -> Result<Option<Transfer>, NotInstalled> {
     let found = find
         .recipe()
@@ -190,27 +239,35 @@ fn ask(
         id: found.recipe.id.clone(),
         revision: found.recipe.revision,
         digest: found.digest,
+        origin: found.origin.clone(),
         files,
         replaces: installed.map(|(game, revision)| Version {
             revision,
             added: game.added,
         }),
     };
+    let carrier = match find.found.place {
+        Place::Drive(_) => Carrier::Drive,
+        Place::HearthApps | Place::Catalogue | Place::Transfer => Carrier::Network,
+    };
     let request = TransferRequest {
         title,
         cover: found.read_cover(),
-        origin: drive,
+        origin,
         subject: serde_json::to_string(&subject).map_err(|error| Error::Io(error.into()))?,
-        carrier: Carrier::Drive,
-        resumable: false,
+        carrier,
+        resumable: carrier == Carrier::Network,
         place,
         size: sizes.copied,
         room: sizes.room,
     };
-    Ok(library.add_transfer(&request, &before)?)
+    match carrier {
+        Carrier::Drive => Ok(library.add_transfer(&request, &before)?),
+        Carrier::Network => library.add_download(&request, &before, found),
+    }
 }
 
-/// Installs programs from the recipes of the connected drives.
+/// Installs programs from the recipes of the connected drives and over the network.
 pub struct Recipes<R> {
     library: Arc<Library>,
     finds: Finds,
@@ -237,19 +294,107 @@ impl<R: Fn(Input)> Recipes<R> {
         (is_new && revision == subject.revision).then_some(game)
     }
 
-    fn is_away(&self, place: Place) -> bool {
+    fn is_away(&self, place: GamesPlace) -> bool {
         matches!(self.library.free_space(place), Ok(None))
     }
 
-    /// What stops a transfer whose installation from the drive of `scan` ended without its
-    /// program.
-    fn end(&self, transfer: &Transfer, scan: ScanId, end: NotInstalled) -> TransferStopped {
+    fn bring_from_a_drive(
+        &self,
+        transfer: &Transfer,
+        subject: &Subject,
+        interrupt: &Interrupt,
+        tell: &dyn Fn(TransferStep),
+    ) -> Result<Game, TransferStopped> {
+        let Some((scan, found)) = self.finds.recipe(subject) else {
+            return Err(TransferStopped::OriginGone);
+        };
+        self.install(transfer, subject, &found, interrupt, tell)
+            .map_err(|end| self.end(transfer, Some(scan), end))
+    }
+
+    /// Installs the program from what a drive has.
+    fn install(
+        &self,
+        transfer: &Transfer,
+        subject: &Subject,
+        found: &FoundRecipe,
+        interrupt: &Interrupt,
+        tell: &dyn Fn(TransferStep),
+    ) -> Result<Game, NotInstalled> {
+        let tell = |progress| match progress {
+            InstallProgress::Copying { copied, .. } => tell(received(transfer, copied)),
+            InstallProgress::Assembling => tell(TransferStep::Installing),
+            InstallProgress::Preparing(_) => {}
+        };
+        self.library
+            .install_program(found, &subject.files, transfer.place, interrupt, tell)
+    }
+
+    fn bring_from_a_network(
+        &self,
+        transfer: &Transfer,
+        subject: &Subject,
+        interrupt: &Interrupt,
+        tell: &dyn Fn(TransferStep),
+    ) -> Result<Game, TransferStopped> {
+        // A drive that has everything is faster, and needs no network.
+        let on_a_drive = self.finds.recipe(subject).filter(|(_, found)| {
+            let mut downloads = found.parts.downloads.iter();
+            downloads.all(|files| !files.is_empty())
+        });
+        if let Some((_, found)) = on_a_drive {
+            match self.install(transfer, subject, &found, interrupt, tell) {
+                Err(
+                    NotInstalled::Failed(Reason::Unreadable | Reason::Damaged)
+                    | NotInstalled::LacksDownload(_)
+                    | NotInstalled::Interrupted(Interruption::DriveRemoved),
+                ) => {
+                    warn!(id = %transfer.id.number(), "a drive does not give what it has");
+                }
+                installed => return installed.map_err(|end| self.end(transfer, None, end)),
+            }
+        }
+        let kept = self.library.kept_recipe(transfer);
+        let kept = kept.map_err(|end| self.end(transfer, None, end))?;
+        let mut found = Some(kept)
+            .filter(|kept| subject.is_in(kept))
+            .map(|kept| subject.asked_from(kept))
+            .ok_or(TransferStopped::Failed(TransferFailure::CannotPrepare))?;
+        let progress = |bytes| tell(received(transfer, bytes));
+        self.library
+            .download(transfer, &mut found, interrupt, progress)
+            .and_then(|()| {
+                let installing = |_| tell(TransferStep::Installing);
+                let library = &self.library;
+                library.install_program(
+                    &found,
+                    &subject.files,
+                    transfer.place,
+                    interrupt,
+                    installing,
+                )
+            })
+            .map_err(|end| self.end(transfer, None, end))
+    }
+
+    /// What stops a transfer whose installation, from the drive of `scan` if it was from one,
+    /// ended without its program.
+    fn end(&self, transfer: &Transfer, scan: Option<ScanId>, end: NotInstalled) -> TransferStopped {
         warn!(id = %transfer.id.number(), ?end, "a program is not installed");
         if self.is_away(transfer.place) {
             return TransferStopped::Needs(Need::GamesDrive);
         }
+        let drive_went = scan.is_some_and(|scan| !self.finds.has(scan));
         match end {
-            NotInstalled::LacksDownload(_) | NotInstalled::DriveLacksFile(_) => {
+            NotInstalled::NotDownloaded(FetchFailed::Unreachable) => TransferStopped::OriginGone,
+            NotInstalled::NotDownloaded(_) => {
+                TransferStopped::Failed(TransferFailure::NotDownloaded)
+            }
+            NotInstalled::Outdated => TransferStopped::Failed(TransferFailure::Outdated),
+            NotInstalled::Withdrawn => TransferStopped::Failed(TransferFailure::Withdrawn),
+            NotInstalled::LacksDownload(_)
+            | NotInstalled::DriveLacksFile(_)
+            | NotInstalled::Interrupted(Interruption::DriveRemoved) => {
                 TransferStopped::Needs(Need::Drive)
             }
             NotInstalled::LacksFile(_) => TransferStopped::Needs(Need::OtherFiles),
@@ -257,7 +402,7 @@ impl<R: Fn(Input)> Recipes<R> {
                 (self.report)(Input::Recipe(Report::Refused(transfer.id, said)));
                 TransferStopped::Needs(Need::OtherFiles)
             }
-            NotInstalled::Failed(Reason::Unreadable | Reason::Damaged) if !self.finds.has(scan) => {
+            NotInstalled::Failed(Reason::Unreadable | Reason::Damaged) if drive_went => {
                 TransferStopped::Needs(Need::Drive)
             }
             NotInstalled::Failed(reason) => TransferStopped::Failed(match reason {
@@ -288,33 +433,21 @@ impl<R: Fn(Input) + Send + Sync + 'static> Origin for Recipes<R> {
         if let Some(game) = self.brought(&subject) {
             return Ok(game);
         }
-        let Some((scan, found)) = self.finds.recipe(&subject) else {
-            return Err(TransferStopped::OriginGone);
+        let brought = match transfer.carrier {
+            Carrier::Drive => self.bring_from_a_drive(transfer, &subject, interrupt, tell),
+            Carrier::Network => self.bring_from_a_network(transfer, &subject, interrupt, tell),
         };
-        let room = transfer.progress.received + transfer.progress.to_write;
-        let installed = self.library.install_program(
-            &found,
-            &subject.files,
-            transfer.place,
-            interrupt,
-            |progress| match progress {
-                InstallProgress::Copying { copied, .. } => {
-                    tell(TransferStep::Progress(TransferProgress {
-                        received: copied,
-                        to_write: room.saturating_sub(copied),
-                    }));
-                }
-                InstallProgress::Assembling => tell(TransferStep::Installing),
-                InstallProgress::Preparing(_) => {}
-            },
-        );
-        installed
-            .inspect(|game| info!(game = %game.id, "a program is installed"))
-            .map_err(|end| self.end(transfer, scan, end))
+        brought.inspect(|game| info!(game = %game.id, "a program is installed"))
     }
+}
 
-    /// The installation deletes what it wrote when it ends.
-    fn discard(&self, _: &Transfer) {}
+/// How far `transfer` is once `bytes` are there.
+fn received(transfer: &Transfer, bytes: u64) -> TransferStep {
+    let room = transfer.progress.received + transfer.progress.to_write;
+    TransferStep::Progress(TransferProgress {
+        received: bytes,
+        to_write: room.saturating_sub(bytes),
+    })
 }
 
 #[cfg(test)]
@@ -323,9 +456,10 @@ pub(crate) mod tests {
     use std::io::Write as _;
     use std::path::Path;
     use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use hearth_games::SystemId;
-    use hearth_library::{DISC_READER, DriveContents, Hold, Parts};
+    use hearth_library::{DISC_READER, Fetcher, GamesDriveId, Hold, Offer, Parts};
     use hearth_recipe::Recipe;
     use tempfile::TempDir;
     use zip::ZipWriter;
@@ -384,14 +518,17 @@ optional = true
                 path: drive.join("quest.hearth-recipe"),
                 digest: [position; 32],
                 recipe: Recipe::parse(text)?,
+                origin: RecipeOrigin::Drive,
                 parts: Parts {
                     downloads: vec![vec![drive.join("quest.tar")]],
                     offered,
                 },
+                offer: Offer::Current,
             })
         };
         let copies = vec![drive.join("Quest.exa"), drive.join("Quest 2.exa")];
         Ok(Arc::new(Found {
+            place: found.place,
             scan: found.scan,
             contents: DriveContents {
                 recipes: vec![
@@ -404,19 +541,44 @@ optional = true
     }
     /// A library, and drives with the recipe `example-notes`, whose only download is the
     /// file "notes".
-    struct Place {
+    struct Bench {
         dir: TempDir,
         library: Arc<Library>,
     }
 
-    impl Place {
+    /// Downloads the file "notes", while there is a network.
+    struct Notes(Arc<AtomicBool>);
+
+    impl Fetcher for Notes {
+        fn fetch(
+            &self,
+            url: &str,
+            file: &Path,
+            limit: u64,
+            _: &mut dyn FnMut(u64),
+            _: &dyn Fn() -> bool,
+        ) -> std::result::Result<(), FetchFailed> {
+            assert_eq!((url, limit), ("https://notes.example/notes", 5));
+            if !self.0.load(Ordering::Relaxed) {
+                return Err(FetchFailed::Unreachable);
+            }
+            fs::write(file, "quest").map_err(|_| FetchFailed::Failed)
+        }
+    }
+
+    impl Bench {
         fn new() -> Result<Self> {
+            Self::with_network(Arc::default())
+        }
+
+        fn with_network(connected: Arc<AtomicBool>) -> Result<Self> {
             let dir = tempfile::tempdir()?;
             let library = Library::open(
                 &dir.path().join("library"),
                 &dir.path().join("catalog"),
                 Path::new(DISC_READER),
-            )?;
+            )?
+            .with_fetcher(Notes(connected));
             Ok(Self {
                 dir,
                 library: Arc::new(library),
@@ -472,17 +634,26 @@ optional = true
                 .ok_or("interrupted")?;
             assert_eq!(contents.recipes.len(), 1);
             Ok(Arc::new(Found {
+                place: Place::Drive(DriveId(0)),
                 scan: ScanId(0),
                 contents,
             }))
         }
 
         fn ask(&self, found: &Arc<Found>, patch: &str) -> Result<Transfer> {
+            let patch = self.drive().join(patch);
+            self.ask_with(found, BTreeMap::from([("patch".to_owned(), patch)]))
+        }
+
+        fn ask_with(
+            &self,
+            found: &Arc<Found>,
+            files: BTreeMap<String, PathBuf>,
+        ) -> Result<Transfer> {
             let find = Find {
                 found: Arc::clone(found),
                 position: 0,
             };
-            let files = BTreeMap::from([("patch".to_owned(), self.drive().join(patch))]);
             let asked = ask(
                 &self.library,
                 &find,
@@ -500,8 +671,8 @@ optional = true
             transfer: &Transfer,
             drives: &[&Arc<Found>],
         ) -> std::result::Result<Game, TransferStopped> {
-            let drives = (0..).map(DriveId).zip(drives.iter().copied().cloned());
-            let recipes = Recipes::new(Arc::clone(&self.library), Finds::of(drives), |_| {});
+            let finds = Finds::of(drives.iter().copied().cloned());
+            let recipes = Recipes::new(Arc::clone(&self.library), finds, |_| {});
             recipes.bring(transfer, &Interrupt::new(), &|_| {})
         }
 
@@ -518,102 +689,188 @@ optional = true
 
     #[test]
     fn a_run_cut_after_its_program_was_installed_needs_no_drive() -> Result {
-        let place = Place::new()?;
-        let found = place.found("1.0")?;
-        let first = place.ask(&found, "one.pat")?;
-        assert_eq!(place.bring(&first, &[]), Err(TransferStopped::OriginGone));
-        let game = place
+        let bench = Bench::new()?;
+        let found = bench.found("1.0")?;
+        let first = bench.ask(&found, "one.pat")?;
+        assert_eq!(bench.bring(&first, &[]), Err(TransferStopped::OriginGone));
+        let game = bench
             .bring(&first, &[&found])
             .map_err(|stopped| format!("{stopped:?}"))?;
-        assert_eq!(place.bring(&first, &[]), Ok(game));
+        assert_eq!(bench.bring(&first, &[]), Ok(game));
         Ok(())
     }
 
     #[test]
     fn the_same_revision_is_installed_again_with_other_files() -> Result {
-        let place = Place::new()?;
-        let found = place.found("1.0")?;
-        let first = place.ask(&found, "one.pat")?;
-        assert!(place.bring(&first, &[&found]).is_ok());
-        assert_eq!(place.patch()?, "one");
+        let bench = Bench::new()?;
+        let found = bench.found("1.0")?;
+        let first = bench.ask(&found, "one.pat")?;
+        assert!(bench.bring(&first, &[&found]).is_ok());
+        assert_eq!(bench.patch()?, "one");
 
-        let second = place.ask(&found, "two.pat")?;
-        assert_eq!(place.bring(&second, &[]), Err(TransferStopped::OriginGone));
-        assert!(place.bring(&second, &[&found]).is_ok());
-        assert_eq!(place.patch()?, "two");
+        let second = bench.ask(&found, "two.pat")?;
+        assert_eq!(bench.bring(&second, &[]), Err(TransferStopped::OriginGone));
+        assert!(bench.bring(&second, &[&found]).is_ok());
+        assert_eq!(bench.patch()?, "two");
         Ok(())
     }
 
     #[test]
     fn only_the_recipe_that_was_asked_for_is_installed() -> Result {
-        let place = Place::new()?;
-        let asked = place.found("1.0")?;
-        let transfer = place.ask(&asked, "one.pat")?;
-        let other = place.found("1.1")?;
+        let bench = Bench::new()?;
+        let asked = bench.found("1.0")?;
+        let transfer = bench.ask(&asked, "one.pat")?;
+        let other = bench.found("1.1")?;
         let gone = Err(TransferStopped::OriginGone);
-        assert_eq!(place.bring(&transfer, &[&other]), gone);
+        assert_eq!(bench.bring(&transfer, &[&other]), gone);
+        Ok(())
+    }
+
+    #[test]
+    fn an_app_of_a_list_is_downloaded_once_there_is_a_network() -> Result {
+        let connected = Arc::default();
+        let bench = Bench::with_network(Arc::clone(&connected))?;
+        let mut contents = bench.found("1.0")?.contents.clone();
+        contents.recipes[0].parts.downloads = vec![Vec::new()];
+        let list = Arc::new(Found {
+            place: Place::HearthApps,
+            scan: ScanId(1),
+            contents,
+        });
+        let transfer = bench.ask_with(&list, BTreeMap::new())?;
+        assert_eq!(transfer.carrier, Carrier::Network);
+        assert!(transfer.resumable);
+        // A newer list may take the place of the recipe meanwhile.
+        fs::remove_file(bench.drive().join("notes.hearth-recipe"))?;
+        let kept = Command::ReadKept {
+            transfer: transfer.clone(),
+            subject: Subject::of(&transfer).ok_or("no subject")?,
+            scan: ScanId(7),
+        };
+        let finds = Finds::default();
+        let Input::Recipe(Report::Kept(ScanId(7), Some(find))) =
+            answer(&bench.library, &finds, kept)
+        else {
+            return Err("no recipe was kept".into());
+        };
+        let subject = Subject::of(&transfer).ok_or("no subject")?;
+        assert!(find.recipe().is_some_and(|found| subject.is_in(found)));
+        assert!(finds.has(ScanId(7)));
+        assert_eq!(
+            bench.bring(&transfer, &[]),
+            Err(TransferStopped::OriginGone)
+        );
+        connected.store(true, Ordering::Relaxed);
+        let drive = GamesPlace::Drive(GamesDriveId::from_bytes([7; 16]));
+        let to_a_drive = Transfer {
+            place: drive,
+            ..transfer.clone()
+        };
+        assert_eq!(
+            bench.bring(&to_a_drive, &[]),
+            Err(TransferStopped::Needs(Need::GamesDrive))
+        );
+        let game = bench
+            .bring(&transfer, &[])
+            .map_err(|stopped| format!("{stopped:?}"))?;
+        assert_eq!(game.title, "Example Notes");
+        Ok(())
+    }
+
+    #[test]
+    fn a_download_takes_what_a_drive_has_and_the_rest_from_the_network() -> Result {
+        let connected = Arc::default();
+        let bench = Bench::with_network(Arc::clone(&connected))?;
+        let drive = bench.found("1.0")?;
+        let list = Arc::new(Found {
+            place: Place::HearthApps,
+            scan: ScanId(1),
+            contents: drive.contents.clone(),
+        });
+        let ask = || bench.ask_with(&list, BTreeMap::new());
+        assert!(
+            bench.bring(&ask()?, &[&drive]).is_ok(),
+            "no network is needed"
+        );
+
+        let bench = Bench::with_network(Arc::clone(&connected))?;
+        let drive = bench.found("1.0")?;
+        let transfer = bench.ask_with(&list, BTreeMap::new())?;
+        let file = bench.drive().join("notes");
+        fs::write(&file, "wrong")?;
+        let gone = Err(TransferStopped::OriginGone);
+        assert_eq!(bench.bring(&transfer, &[&drive]), gone);
+        fs::remove_file(&file)?;
+        assert_eq!(bench.bring(&transfer, &[&drive]), gone);
+        connected.store(true, Ordering::Relaxed);
+        assert!(bench.bring(&transfer, &[&drive]).is_ok());
         Ok(())
     }
 
     #[test]
     fn a_drive_with_all_that_a_program_needs_comes_first() -> Result {
-        let place = Place::new()?;
-        let whole = place.found("1.0")?;
-        let transfer = place.ask(&whole, "one.pat")?;
+        let bench = Bench::new()?;
+        let whole = bench.found("1.0")?;
+        let transfer = bench.ask(&whole, "one.pat")?;
         let mut contents = whole.contents.clone();
         contents.recipes[0].parts.downloads = vec![Vec::new()];
         let lacking = Arc::new(Found {
+            place: Place::Drive(DriveId(1)),
             scan: ScanId(1),
             contents,
         });
         let needs = Err(TransferStopped::Needs(Need::Drive));
-        assert_eq!(place.bring(&transfer, &[&lacking]), needs);
-        assert!(place.bring(&transfer, &[&lacking, &whole]).is_ok());
+        assert_eq!(bench.bring(&transfer, &[&lacking]), needs);
+        assert!(bench.bring(&transfer, &[&lacking, &whole]).is_ok());
         Ok(())
     }
 
     #[test]
     fn a_file_chosen_from_a_drive_that_is_not_there_waits_for_it() -> Result {
-        let place = Place::new()?;
-        let whole = place.found("1.0")?;
-        let transfer = place.ask(&whole, "one.pat")?;
+        let bench = Bench::new()?;
+        let whole = bench.found("1.0")?;
+        let transfer = bench.ask(&whole, "one.pat")?;
         let mut contents = whole.contents.clone();
         contents.recipes[0].parts.offered = vec![Vec::new()];
         let scan = ScanId(1);
-        let lacking = Arc::new(Found { scan, contents });
+        let lacking = Arc::new(Found {
+            place: Place::Drive(DriveId(1)),
+            scan,
+            contents,
+        });
         let needs = Err(TransferStopped::Needs(Need::Drive));
-        assert_eq!(place.bring(&transfer, &[&lacking]), needs);
+        assert_eq!(bench.bring(&transfer, &[&lacking]), needs);
         Ok(())
     }
 
     #[test]
     fn a_program_asked_for_again_replaces_what_the_player_held_back() -> Result {
-        let place = Place::new()?;
-        let found = place.found("1.0")?;
-        let held = place.ask(&found, "one.pat")?;
+        let bench = Bench::new()?;
+        let found = bench.found("1.0")?;
+        let held = bench.ask(&found, "one.pat")?;
         let hold = Some(Hold::Needs(Need::OtherFiles));
-        place
+        bench
             .library
             .record_transfer(held.id, Carrier::Drive, hold)?;
-        let again = place.ask(&found, "two.pat")?;
-        assert_eq!(place.library.transfers()?, [again]);
+        let again = bench.ask(&found, "two.pat")?;
+        assert_eq!(bench.library.transfers()?, [again]);
         Ok(())
     }
 
     #[test]
     fn what_the_program_says_of_the_files_it_refuses_is_told() -> Result {
-        let place = Place::new()?;
-        let found = place.found("1.0")?;
-        let transfer = place.ask(&found, "one.pat")?;
+        let bench = Bench::new()?;
+        let found = bench.found("1.0")?;
+        let transfer = bench.ask(&found, "one.pat")?;
         let told = Mutex::new(Vec::new());
         let report = |input| {
             if let Ok(mut told) = told.lock() {
                 told.push(input);
             }
         };
-        let drives = [(DriveId(0), Arc::clone(&found))];
-        let recipes = Recipes::new(Arc::clone(&place.library), Finds::of(drives), report);
-        let end = |end| recipes.end(&transfer, found.scan, end);
+        let finds = Finds::of([Arc::clone(&found)]);
+        let recipes = Recipes::new(Arc::clone(&bench.library), finds, report);
+        let end = |end| recipes.end(&transfer, Some(found.scan), end);
 
         let refused = NotInstalled::Refused("Not this copy".to_owned());
         let other_files = TransferStopped::Needs(Need::OtherFiles);
@@ -623,9 +880,11 @@ optional = true
         let unreadable = NotInstalled::Failed(Reason::Unreadable);
         let failure = TransferFailure::UnreadableDrive;
         assert_eq!(end(unreadable), TransferStopped::Failed(failure));
+        let removed = NotInstalled::Interrupted(Interruption::DriveRemoved);
+        assert_eq!(end(removed), TransferStopped::Needs(Need::Drive));
         let unreadable = NotInstalled::Failed(Reason::Unreadable);
         assert_eq!(
-            recipes.end(&transfer, ScanId(7), unreadable),
+            recipes.end(&transfer, Some(ScanId(7)), unreadable),
             TransferStopped::Needs(Need::Drive),
             "another drive took its place"
         );

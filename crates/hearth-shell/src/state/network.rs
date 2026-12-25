@@ -282,7 +282,7 @@ impl Shell {
     }
 
     /// Whether the console is on a network, by cable or Wi-Fi.
-    pub(super) fn connected(&self) -> bool {
+    pub fn connected(&self) -> bool {
         self.wifi_connected() || self.wired().1
     }
 

@@ -16,8 +16,8 @@ use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::MutexGuard;
 use std::sync::atomic::Ordering;
+use std::sync::{MutexGuard, TryLockError};
 use std::time::SystemTime;
 
 use hearth_games::GameId;
@@ -318,6 +318,20 @@ impl Library {
             warn!(%error, "the record of a copy that ended stays until the next start");
         }
         Ok(game?.map(|game| (game, commit)))
+    }
+
+    /// Checks that `size` bytes can be written under `root` beside an import that may run, and
+    /// gives up a copy kept if they need it.
+    pub(crate) fn make_room_beside_import(&self, root: &Root, size: u64) -> Result<(), Failure> {
+        let import = self.import_lock.try_lock();
+        if !matches!(import, Err(TryLockError::WouldBlock)) {
+            return self.make_room(root, size);
+        }
+        // It may be going on with that copy.
+        if self.space_beside_import(root)? < size.saturating_add(root.place.reserve()) {
+            return Err(Failure::Skip(Reason::NotEnoughSpace));
+        }
+        Ok(())
     }
 
     /// Checks that `size` bytes can be written under `root`, and gives up a copy kept if they need it.

@@ -4,6 +4,7 @@
 //! ```text
 //! <drive>/games/<game id>/   as on the console, but for the cover
 //! <drive>/incoming/          copies in progress and removals
+//! <drive>/transfers/         what is downloaded for it
 //! ```
 //!
 //! A drive holds games and nothing else: the records, the covers and the saves of its games
@@ -116,6 +117,10 @@ impl Root {
     pub(crate) fn incoming_dir(&self) -> PathBuf {
         self.path.join("incoming")
     }
+
+    pub(crate) fn transfers_dir(&self) -> PathBuf {
+        self.path.join("transfers")
+    }
 }
 
 /// A drive that is connected.
@@ -215,9 +220,11 @@ impl Library {
         let incoming = dirs.incoming_dir();
         fs::create_dir_all(&incoming)?;
         fs::create_dir_all(dirs.games_dir())?;
+        fs::create_dir_all(dirs.transfers_dir())?;
         for entry in fs::read_dir(&incoming)? {
             remove_tree(&entry?.path())?;
         }
+        self.clear_downloads(&dirs)?;
         self.reconcile_drive(id, &dirs)?;
         let path = path.to_owned();
         lock(&self.drives).insert(*id, Mounted { path, root });

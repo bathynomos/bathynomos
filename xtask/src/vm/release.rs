@@ -1,4 +1,4 @@
-//! The latest release of Hearth, published in the network of the guest in place of the
+//! A release of Hearth or of its apps, or a catalogue, published in the network of the guest in place of the
 //! one on GitHub: `tests/online/release.py` serves it, with a certificate of its own.
 
 use std::fs;
@@ -22,9 +22,9 @@ pub struct Release {
 }
 
 impl Release {
-    /// Publishes the files in `update`; `identity` is where the certificate and the key of
+    /// Publishes `files`, a directory; `identity` is where the certificate and the key of
     /// the server go.
-    pub fn publish(update: &Path, identity: &Path) -> Result<Self> {
+    pub fn publish(files: &Path, identity: &Path) -> Result<Self> {
         run_command(
             Command::new("openssl")
                 .args(["req", "-x509", "-noenc", "-days", "2"])
@@ -42,11 +42,11 @@ impl Release {
         fs::write(identity, format!("{certificate}{key}"))
             .with_context(|| format!("failed to write {}", identity.display()))?;
         let server = repo_root().join("tests/online/release.py");
-        let update = std::path::absolute(update).context("invalid update path")?;
+        let files = std::path::absolute(files).context("invalid path of the release")?;
         let command = format!(
             "python3 '{}' '{}' '{}'",
             server.display(),
-            update.display(),
+            files.display(),
             identity.display()
         );
         Ok(Self {

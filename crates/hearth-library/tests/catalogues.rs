@@ -1,0 +1,292 @@
+//! Catalogues that a player adds, from a server that this test stands for.
+
+use std::fs;
+use std::io::{Cursor, Write as _};
+use std::path::{Path, PathBuf};
+use std::slice;
+
+use hearth_library::{
+    Catalogue, CatalogueAddress, CatalogueError, Catalogues, FetchFailed, Fetcher,
+};
+use hearth_recipe::Index;
+use sha2::{Digest as _, Sha256};
+use tempfile::TempDir;
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
+
+type Result<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+/// Stands for the server of `example.org`, which has the files of a directory. It cannot be
+/// reached while there is none.
+struct Server(PathBuf);
+
+impl Fetcher for Server {
+    fn fetch(
+        &self,
+        url: &str,
+        file: &Path,
+        limit: u64,
+        _progress: &mut dyn FnMut(u64),
+        _is_stopped: &dyn Fn() -> bool,
+    ) -> std::result::Result<(), FetchFailed> {
+        let path = url.strip_prefix("https://example.org/");
+        let path = path.filter(|_| self.0.exists());
+        let served = fs::read(self.0.join(path.ok_or(FetchFailed::Unreachable)?));
+        let served = served.map_err(|_| FetchFailed::NotGiven)?;
+        if served.len() as u64 > limit {
+            return Err(FetchFailed::NotGiven);
+        }
+        fs::write(file, served).map_err(|_| FetchFailed::Failed)
+    }
+
+    fn fetch_index(
+        &self,
+        url: &str,
+        file: &Path,
+        limit: u64,
+        is_stopped: &dyn Fn() -> bool,
+    ) -> std::result::Result<String, FetchFailed> {
+        self.fetch(url, file, limit, &mut |_| {}, is_stopped)?;
+        // Where the address leads to.
+        let origin = fs::read_to_string(self.0.join("origin"));
+        Ok(origin.unwrap_or_else(|_| url.to_owned()))
+    }
+}
+
+struct Bench {
+    dir: TempDir,
+    server: Server,
+    address: CatalogueAddress,
+}
+
+const WELL_KNOWN: &str = ".well-known/hearth";
+
+impl Bench {
+    fn new() -> Result<Self> {
+        let dir = tempfile::tempdir()?;
+        let server = Server(dir.path().join("server"));
+        fs::create_dir_all(server.0.join(WELL_KNOWN))?;
+        Ok(Self {
+            dir,
+            server,
+            address: CatalogueAddress::parse("example.org").ok_or("no address")?,
+        })
+    }
+
+    fn open(&self) -> Result<Catalogues> {
+        Ok(Catalogues::open(&self.dir.path().join("catalogues"))?)
+    }
+
+    /// Publishes this file of the catalogue.
+    fn publish(&self, name: &str, content: impl AsRef<[u8]>) -> Result {
+        Ok(fs::write(
+            self.server.0.join(WELL_KNOWN).join(name),
+            content,
+        )?)
+    }
+
+    /// Publishes the revision `revision` of a recipe, under an index that says so.
+    fn publish_quest(&self, revision: u64) -> Result<Vec<u8>> {
+        let recipe = recipe("example-quest", revision)?;
+        self.publish("quest.hearth-recipe", &recipe)?;
+        self.publish("index.toml", index(revision, &recipe))?;
+        Ok(recipe)
+    }
+
+    fn ask(&self, catalogues: &Catalogues) -> std::result::Result<Index, CatalogueError> {
+        let answer = catalogues.ask(&self.address, &self.server, &|| false)?;
+        catalogues.add(&self.address, Some(&answer))?;
+        Ok(answer.index)
+    }
+}
+
+fn recipe(id: &str, revision: u64) -> Result<Vec<u8>> {
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+    archive.start_file("recipe.toml", SimpleFileOptions::default())?;
+    write!(
+        archive,
+        "format = 1\nid = \"{id}\"\nrevision = {revision}\ntype = \"game\"\ntitle = \"Quest\"\n\
+         version = \"1.0\"\nlicence = \"MIT\"\nsources = \"https://example.org/quest\"\n\
+         build = \"official\"\nexec = [\"{{program}}/quest\"]\n\n[[download]]\n\
+         url = \"https://example.org/quest\"\nsize = 5\nsha256 = \"{}\"\n\
+         kind = \"file\"\nname = \"quest\"\n",
+        "0".repeat(64)
+    )?;
+    Ok(archive.finish()?.into_inner())
+}
+
+/// An index that offers `recipe` as this revision of the quest.
+fn index(revision: u64, recipe: &[u8]) -> String {
+    let digest = Sha256::digest(recipe);
+    let digest: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!(
+        "format = 1\nname = \"Example recipes\"\n\n[[recipe]]\nid = \"example-quest\"\n\
+         title = \"Quest\"\ntype = \"game\"\nrevision = {revision}\n\
+         file = \"quest.hearth-recipe\"\nsize = {}\nsha256 = \"{digest}\"\n",
+        recipe.len()
+    )
+}
+
+#[test]
+fn a_catalogue_is_asked_for_before_it_is_added_and_stays_without_a_network() -> Result {
+    let bench = Bench::new()?;
+    bench.publish_quest(1)?;
+    let catalogues = bench.open()?;
+    let answer = catalogues.ask(&bench.address, &bench.server, &|| false)?;
+    assert_eq!(answer.index.name, "Example recipes");
+    assert_eq!(catalogues.all()?, []);
+
+    catalogues.add(&bench.address, Some(&answer))?;
+    fs::remove_dir_all(&bench.server.0)?;
+    let added = Catalogue {
+        address: bench.address.clone(),
+        index: Some(answer.index),
+    };
+    let catalogues = bench.open()?;
+    assert_eq!(catalogues.all()?, [added]);
+
+    catalogues.remove(&bench.address)?;
+    catalogues.remove(&bench.address)?;
+    assert_eq!(bench.open()?.all()?, []);
+    Ok(())
+}
+
+#[test]
+fn another_server_than_the_one_of_the_address_is_told() -> Result {
+    let bench = Bench::new()?;
+    bench.publish_quest(1)?;
+    let catalogues = bench.open()?;
+    let other = |origin: &str| -> Result<Option<String>> {
+        fs::write(bench.server.0.join("origin"), origin)?;
+        let answer = catalogues.ask(&bench.address, &bench.server, &|| false)?;
+        Ok(answer.other_server)
+    };
+    assert_eq!(other("https://EXAMPLE.org/elsewhere/index.toml")?, None);
+    for (origin, server) in [
+        ("https://files.example.net/index.toml", "files.example.net"),
+        ("https://example.org:8443/index.toml", "example.org:8443"),
+        (
+            "https://example.org@files.example.net?a",
+            "files.example.net",
+        ),
+    ] {
+        assert_eq!(other(origin)?.as_deref(), Some(server), "{origin}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_catalogue_of_a_drive_waits_for_its_server() -> Result {
+    let bench = Bench::new()?;
+    bench.publish_quest(1)?;
+    let catalogues = bench.open()?;
+    catalogues.add(&bench.address, None)?;
+    let waiting = Catalogue {
+        address: bench.address.clone(),
+        index: None,
+    };
+    assert_eq!(catalogues.all()?, [waiting]);
+
+    let answer = catalogues.ask(&bench.address, &bench.server, &|| false)?;
+    assert!(catalogues.take(&bench.address, &answer)?);
+    assert!(!catalogues.take(&bench.address, &answer)?);
+    catalogues.add(&bench.address, None)?;
+    assert_eq!(catalogues.all()?[0].index, Some(answer.index.clone()));
+
+    catalogues.remove(&bench.address)?;
+    assert!(!catalogues.take(&bench.address, &answer)?, "it was removed");
+    assert_eq!(catalogues.all()?, []);
+    Ok(())
+}
+
+#[test]
+fn a_damaged_catalogue_leaves_the_others() -> Result {
+    let bench = Bench::new()?;
+    let catalogues = bench.open()?;
+    catalogues.add(&bench.address, None)?;
+    let added = bench.dir.path().join("catalogues/added");
+    fs::create_dir(added.join("empty"))?;
+    fs::create_dir(added.join("moved"))?;
+    fs::write(added.join("moved/address"), "example.net")?;
+    let kept = bench.open()?.all()?;
+    let addresses: Vec<_> = kept.into_iter().map(|one| one.address).collect();
+    assert_eq!(addresses, slice::from_ref(&bench.address));
+    Ok(())
+}
+
+#[test]
+fn a_recipe_is_the_one_of_the_index_and_is_kept_until_another_takes_its_place() -> Result {
+    let bench = Bench::new()?;
+    bench.publish_quest(1)?;
+    let catalogues = bench.open()?;
+    let first = bench.ask(&catalogues)?.recipes.remove(0);
+    let recipe = |listed| catalogues.recipe(&bench.address, listed, &bench.server, &|| false);
+
+    bench.publish("quest.hearth-recipe", "changed")?;
+    assert!(matches!(
+        recipe(&first),
+        Err(CatalogueError::Fetch(_) | CatalogueError::OtherRecipe)
+    ));
+    bench.publish_quest(1)?;
+    let kept = recipe(&first)?.path;
+    bench.publish("quest.hearth-recipe", "changed")?;
+    assert_eq!(recipe(&first)?.recipe.revision, 1);
+
+    bench.publish_quest(2)?;
+    let second = bench.ask(&catalogues)?.recipes.remove(0);
+    assert!(kept.exists(), "its page may be open");
+    assert_eq!(recipe(&second)?.recipe.revision, 2);
+
+    let catalogues = bench.open()?;
+    assert!(!kept.exists());
+    fs::remove_dir_all(&bench.server.0)?;
+    let second = catalogues.recipe(&bench.address, &second, &bench.server, &|| false)?;
+    assert_eq!(second.recipe.revision, 2);
+    Ok(())
+}
+
+#[test]
+fn an_index_does_not_pass_a_recipe_off_as_another() -> Result {
+    let bench = Bench::new()?;
+    let catalogues = bench.open()?;
+    for (offered, id) in [
+        (2, "example-quest"),
+        (1, "example-other"),
+        (1, "hearth-quest"),
+    ] {
+        let recipe = recipe(id, 1)?;
+        bench.publish("quest.hearth-recipe", &recipe)?;
+        bench.publish("index.toml", index(offered, &recipe))?;
+        let listed = bench.ask(&catalogues)?.recipes.remove(0);
+        let taken = catalogues.recipe(&bench.address, &listed, &bench.server, &|| false);
+        assert!(matches!(taken, Err(CatalogueError::OtherRecipe)), "{id}");
+    }
+    Ok(())
+}
+
+#[test]
+fn what_is_no_catalogue_is_not_offered() -> Result {
+    let bench = Bench::new()?;
+    let catalogues = bench.open()?;
+    let missing = bench.ask(&catalogues);
+    assert!(matches!(
+        missing,
+        Err(CatalogueError::Fetch(FetchFailed::NotGiven))
+    ));
+    bench.publish("index.toml", b"\xff")?;
+    assert!(matches!(bench.ask(&catalogues), Err(CatalogueError::Text)));
+    bench.publish("index.toml", "<html>")?;
+    assert!(matches!(
+        bench.ask(&catalogues),
+        Err(CatalogueError::Index(_))
+    ));
+    for name in ["Hearth\"\nnumber = 1", "Hearth apps\""] {
+        bench.publish("index.toml", format!("format = 1\nname = \"{name}\n"))?;
+        let passed_off = bench.ask(&catalogues);
+        assert!(matches!(passed_off, Err(CatalogueError::NotHearths(_))));
+    }
+    assert_eq!(catalogues.all()?, []);
+    let left = bench.dir.path().join("catalogues/incoming");
+    assert_eq!(fs::read_dir(left)?.count(), 0);
+    Ok(())
+}

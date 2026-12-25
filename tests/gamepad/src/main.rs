@@ -113,6 +113,12 @@ enum Mode {
     /// Installs the program of the recipe on the USB drive on the empty console, then goes on as
     /// `profiles` does, and types into the program.
     NativeGame { recording: PathBuf },
+    /// Installs the program that Hearth offers as an app on the empty console, by the list of a
+    /// server, then starts and plays it.
+    HearthApp { recording: PathBuf },
+    /// Adds the catalogue whose address is on the USB drive, installs its one app on the empty
+    /// console, then starts and plays it.
+    Catalogue { recording: PathBuf },
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
@@ -302,6 +308,20 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
             play_in_turn(&mut driver, &recording)?;
             driver.type_into_the_program()?;
             driver
+        }
+        Mode::HearthApp { recording } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start(handheld)?;
+            driver.install_hearths_app()?;
+            driver.launch_first_game()?;
+            driver.replay(&recording)?;
+        }
+        Mode::Catalogue { recording } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start_with_drive(handheld)?;
+            driver.install_from_a_catalogue()?;
+            driver.launch_first_game()?;
+            driver.replay(&recording)?;
         }
         Mode::KillInputPlumber { recording } => {
             let recording = read(&recording)?;

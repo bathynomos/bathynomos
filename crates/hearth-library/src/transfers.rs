@@ -96,6 +96,12 @@ pub enum TransferFailure {
     NotEnoughSpace,
     NeedsNewerHearth,
     UnreadableDrive,
+    /// The server does not answer a console that has a network, or lacks the file.
+    NotDownloaded,
+    /// Another took the place of the recipe in the list of Hearth's own apps.
+    Outdated,
+    /// The list of Hearth's own apps has it no more.
+    Withdrawn,
     CannotPrepare,
 }
 
@@ -108,7 +114,7 @@ pub enum Hold {
 }
 
 impl Hold {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 12] = [
         Self::Paused,
         Self::Needs(Need::OtherFiles),
         Self::Needs(Need::Drive),
@@ -117,6 +123,9 @@ impl Hold {
         Self::Failed(TransferFailure::NotEnoughSpace),
         Self::Failed(TransferFailure::NeedsNewerHearth),
         Self::Failed(TransferFailure::UnreadableDrive),
+        Self::Failed(TransferFailure::NotDownloaded),
+        Self::Failed(TransferFailure::Outdated),
+        Self::Failed(TransferFailure::Withdrawn),
         Self::Failed(TransferFailure::CannotPrepare),
     ];
 
@@ -130,6 +139,9 @@ impl Hold {
             Self::Failed(TransferFailure::NotEnoughSpace) => "not-enough-space",
             Self::Failed(TransferFailure::NeedsNewerHearth) => "needs-newer-hearth",
             Self::Failed(TransferFailure::UnreadableDrive) => "unreadable-drive",
+            Self::Failed(TransferFailure::NotDownloaded) => "not-downloaded",
+            Self::Failed(TransferFailure::Outdated) => "outdated",
+            Self::Failed(TransferFailure::Withdrawn) => "withdrawn",
             Self::Failed(TransferFailure::CannotPrepare) => "cannot-prepare",
         }
     }
@@ -188,50 +200,80 @@ impl Library {
     /// Adds a transfer at the end of the list. `None` when it does not fit where it goes,
     /// with what the others and an import that runs have still to write there and what games
     /// leave free. Otherwise it takes the place of the transfers `replaced`, whose
-    /// room it can use and whose origin keeps nothing of them between two runs.
+    /// room it can use and whose downloads are deleted.
     pub fn add_transfer(
         &self,
         request: &TransferRequest,
         replaced: &[TransferId],
     ) -> Result<Option<Transfer>> {
+        self.add_transfer_with(request, replaced, |_| Ok(()))
+    }
+
+    /// Adds a transfer that is in the list only if `prepare` can do what it needs.
+    pub(crate) fn add_transfer_with<E: From<Error>>(
+        &self,
+        request: &TransferRequest,
+        replaced: &[TransferId],
+        prepare: impl FnOnce(TransferId) -> std::result::Result<(), E>,
+    ) -> std::result::Result<Option<Transfer>, E> {
+        let added = self.insert_transfer(request, replaced, prepare)?;
+        if added.is_some() {
+            for id in replaced {
+                self.delete_downloads(*id);
+            }
+        }
+        Ok(added)
+    }
+
+    fn insert_transfer<E: From<Error>>(
+        &self,
+        request: &TransferRequest,
+        replaced: &[TransferId],
+        prepare: impl FnOnce(TransferId) -> std::result::Result<(), E>,
+    ) -> std::result::Result<Option<Transfer>, E> {
         let root = self.root_of(request.place).ok_or(Error::DriveAway)?;
         let free = self.space_beside_import(&root)?;
         let mut db = self.db();
-        let transaction = db.transaction()?;
+        let transaction = db.transaction().map_err(Error::from)?;
         for id in replaced {
-            transaction.execute("DELETE FROM transfers WHERE id = ?1", [id.0])?;
+            transaction
+                .execute("DELETE FROM transfers WHERE id = ?1", [id.0])
+                .map_err(Error::from)?;
         }
         let needed = request
             .room
-            .saturating_add(to_write(&transaction, request.place)?)
+            .saturating_add(to_write(&transaction, request.place).map_err(Error::from)?)
             .saturating_add(request.place.reserve());
         if needed > free {
             return Ok(None);
         }
-        let transfer = transaction.query_row(
-            &format!(
-                "INSERT INTO transfers
+        let transfer = transaction
+            .query_row(
+                &format!(
+                    "INSERT INTO transfers
                      (title, cover, origin, subject, carrier, resumable, size, to_write, drive)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
                  RETURNING {COLUMNS}"
-            ),
-            params![
-                request.title,
-                request.cover,
-                request.origin,
-                request.subject,
-                request.carrier.name(),
-                request.resumable,
-                sql_size(request.size),
-                sql_size(request.room),
-                match request.place {
-                    Place::Console => None,
-                    Place::Drive(id) => Some(id.to_string()),
-                },
-            ],
-            transfer_of_row,
-        )?;
-        transaction.commit()?;
+                ),
+                params![
+                    request.title,
+                    request.cover,
+                    request.origin,
+                    request.subject,
+                    request.carrier.name(),
+                    request.resumable,
+                    sql_size(request.size),
+                    sql_size(request.room),
+                    match request.place {
+                        Place::Console => None,
+                        Place::Drive(id) => Some(id.to_string()),
+                    },
+                ],
+                transfer_of_row,
+            )
+            .map_err(Error::from)?;
+        prepare(transfer.id)?;
+        transaction.commit().map_err(Error::from)?;
         Ok(Some(transfer))
     }
 
@@ -263,11 +305,13 @@ impl Library {
         Ok(changed == 1)
     }
 
-    /// Takes a transfer off the list. False when the list has no such transfer.
+    /// Takes a transfer that no longer runs off the list, with what it downloaded. False
+    /// when the list has no such transfer.
     pub fn remove_transfer(&self, id: TransferId) -> Result<bool> {
         let removed = self
             .db()
             .execute("DELETE FROM transfers WHERE id = ?1", [id.0])?;
+        self.delete_downloads(id);
         Ok(removed == 1)
     }
 

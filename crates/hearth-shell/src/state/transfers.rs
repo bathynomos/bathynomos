@@ -38,6 +38,10 @@ pub struct Entry {
     pub program: Option<GameId>,
     /// Its origin, or a drive that it needs, was told to be back since its run started.
     origin_came: bool,
+    /// How many times in a row its server did not answer.
+    unanswered: usize,
+    /// When it asks its server again.
+    retry_at_ms: Option<u64>,
 }
 
 /// How fast a transfer goes since it started, or went on.
@@ -124,10 +128,16 @@ pub enum Order {
     Remove(TransferId),
 }
 
+/// How long a transfer waits, each time, before it asks again a server that does not answer.
+/// Past the last, it fails.
+const RETRY_AFTER_MS: [u64; 4] = [10_000, 60_000, 300_000, 900_000];
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct Transfers {
     /// In the order they were asked.
     entries: Vec<Entry>,
+    /// The console is connected to a network.
+    connected: bool,
     /// A program that uses the network is in front.
     network_taken: bool,
     /// An import copies.
@@ -202,8 +212,30 @@ impl Transfers {
         self.then_turns(removed.collect())
     }
 
+    /// Transfers that wait for the network go on once the console is connected.
+    pub fn set_connected(&mut self, connected: bool) -> Vec<Order> {
+        if std::mem::replace(&mut self.connected, connected) == connected || !connected {
+            return Vec::new();
+        }
+        let entries = self.entries.iter_mut();
+        let waiting: Vec<_> = entries
+            .filter(|entry| entry.transfer.carrier == Carrier::Network)
+            .map(|entry| {
+                entry.unanswered = 0;
+                entry.transfer.id
+            })
+            .collect();
+        waiting
+            .into_iter()
+            .flat_map(|id| self.origin_back(id))
+            .collect()
+    }
+
     /// Transfers over the network wait while a program that uses it is in front.
     pub fn set_network_taken(&mut self, taken: bool) -> Vec<Order> {
+        if taken == self.network_taken {
+            return Vec::new();
+        }
         self.network_taken = taken;
         let mut orders = Vec::new();
         if taken {
@@ -261,8 +293,27 @@ impl Transfers {
             .any(|entry| entry.phase.has_turn() && entry.transfer.place == place)
     }
 
+    /// When the next transfer asks its server again.
+    pub fn next_deadline_ms(&self) -> Option<u64> {
+        self.entries
+            .iter()
+            .filter_map(|entry| entry.retry_at_ms)
+            .min()
+    }
+
+    /// The transfers whose time has come ask their servers again.
+    pub fn tick(&mut self, now_ms: u64) -> Vec<Order> {
+        let is_due = |entry: &&Entry| entry.retry_at_ms.is_some_and(|at| at <= now_ms);
+        let due = self.entries.iter().filter(is_due);
+        let due: Vec<_> = due.map(|entry| entry.transfer.id).collect();
+        due.into_iter()
+            .flat_map(|id| self.origin_back(id))
+            .collect()
+    }
+
     /// An event that crossed an interruption or a removal is dropped.
-    pub fn event(&mut self, id: TransferId, event: Event) -> Vec<Order> {
+    pub fn event(&mut self, id: TransferId, event: Event, now_ms: u64) -> Vec<Order> {
+        let connected = self.connected;
         let Some(entry) = self.entry(id) else {
             return Vec::new();
         };
@@ -282,6 +333,9 @@ impl Transfers {
                 Vec::new()
             }
             Event::Step(Step::Progress(progress)) => {
+                if progress.received > entry.transfer.progress.received {
+                    entry.unanswered = 0;
+                }
                 entry.transfer.progress = progress;
                 return Vec::new();
             }
@@ -294,6 +348,19 @@ impl Transfers {
                 entry.transfer.carrier = carrier;
                 entry.phase = Phase::Waiting;
                 vec![Order::Record(id)]
+            }
+            // Nothing would tell when a server is back.
+            Event::Stopped(Stopped::OriginGone)
+                if connected && entry.transfer.carrier == Carrier::Network =>
+            {
+                let Some(after) = RETRY_AFTER_MS.get(entry.unanswered) else {
+                    let failed = entry.hold(Hold::Failed(TransferFailure::NotDownloaded));
+                    return self.then_turns(failed);
+                };
+                entry.unanswered += 1;
+                entry.retry_at_ms = Some(now_ms + after);
+                entry.phase = Phase::WaitingForOrigin;
+                Vec::new()
             }
             Event::Stopped(Stopped::OriginGone) => {
                 entry.phase = Phase::WaitingForOrigin;
@@ -385,12 +452,14 @@ impl Entry {
         }
         if self.phase == Phase::WaitingForOrigin && need == Need::Drive {
             self.phase = Phase::Waiting;
+            self.retry_at_ms = None;
         }
         None
     }
 
     fn hold(&mut self, hold: Hold) -> Vec<Order> {
         self.transfer.hold = Some(hold);
+        self.unanswered = 0;
         self.phase = Phase::Waiting;
         vec![Order::Record(self.transfer.id)]
     }
@@ -403,6 +472,8 @@ fn waiting(transfer: Transfer) -> Entry {
         phase: Phase::Waiting,
         program: subject.map(|subject| GameId::of_recipe(&subject.id)),
         origin_came: false,
+        unanswered: 0,
+        retry_at_ms: None,
     }
 }
 
@@ -461,7 +532,7 @@ pub(super) mod tests {
         assert_eq!(orders, [Order::Start(c), Order::Start(a)]);
         assert!(transfers.blocks_power());
         assert_eq!(
-            transfers.event(c, Event::Done),
+            transfers.event(c, Event::Done, 0),
             [Order::Remove(c), Order::Start(d)]
         );
         assert_eq!(
@@ -481,22 +552,23 @@ pub(super) mod tests {
             [Order::Interrupt(a), Order::Record(a), Order::Start(b)]
         );
         let late = Event::Stopped(Stopped::Failed(TransferFailure::DamagedFile));
-        assert_eq!(transfers.event(a, late), [], "it was interrupted");
+        assert_eq!(transfers.event(a, late, 0), [], "it was interrupted");
         assert_eq!(transfers.resume(a), [Order::Record(a)], "b has the turn");
         assert_eq!(
-            transfers.event(b, Event::Stopped(Stopped::OriginGone)),
+            transfers.event(b, Event::Stopped(Stopped::OriginGone), 0),
             [Order::Start(a)]
         );
         assert_eq!(transfers.origin_back(b), []);
         assert_eq!(
             transfers.event(
                 a,
-                Event::Stopped(Stopped::Failed(TransferFailure::DamagedFile))
+                Event::Stopped(Stopped::Failed(TransferFailure::DamagedFile)),
+                0
             ),
             [Order::Record(a), Order::Start(b)]
         );
         assert_eq!(
-            transfers.event(b, Event::Stopped(Stopped::Needs(Need::OtherFiles))),
+            transfers.event(b, Event::Stopped(Stopped::Needs(Need::OtherFiles)), 0),
             [Order::Record(b)]
         );
         assert_eq!(transfers.resume(a), [Order::Record(a), Order::Start(a)]);
@@ -509,12 +581,12 @@ pub(super) mod tests {
         assert!(!Transfers::can_pause(&transfers.entries()[1]));
         assert_eq!(transfers.pause(b), []);
         assert_eq!(
-            transfers.event(b, Event::Stopped(Stopped::Carrier(Carrier::Network))),
+            transfers.event(b, Event::Stopped(Stopped::Carrier(Carrier::Network)), 0),
             [Order::Record(b)]
         );
         assert!(!transfers.blocks_power());
         assert_eq!(
-            transfers.event(a, Event::Done),
+            transfers.event(a, Event::Done, 0),
             [Order::Remove(a), Order::Start(b)]
         );
         Ok(())
@@ -524,14 +596,14 @@ pub(super) mod tests {
     fn a_transfer_goes_on_once_the_drive_it_needs_is_there() -> TestResult {
         let (mut transfers, [a], _) = list([Carrier::Drive])?;
         assert_eq!(
-            transfers.event(a, Event::Stopped(Stopped::Needs(Need::Drive))),
+            transfers.event(a, Event::Stopped(Stopped::Needs(Need::Drive)), 0),
             [Order::Record(a)]
         );
         assert_eq!(
             transfers.origin_back(a),
             [Order::Record(a), Order::Start(a)]
         );
-        transfers.event(a, Event::Stopped(Stopped::Needs(Need::OtherFiles)));
+        transfers.event(a, Event::Stopped(Stopped::Needs(Need::OtherFiles)), 0);
         assert_eq!(transfers.origin_back(a), []);
         Ok(())
     }
@@ -540,9 +612,9 @@ pub(super) mod tests {
     fn a_program_that_uses_the_network_comes_first() -> TestResult {
         let (mut transfers, [a, b], _) = list([Carrier::Network, Carrier::Drive])?;
         assert_eq!(transfers.set_network_taken(true), [Order::Interrupt(a)]);
-        assert_eq!(transfers.event(b, Event::Done), [Order::Remove(b)]);
+        assert_eq!(transfers.event(b, Event::Done, 0), [Order::Remove(b)]);
         assert_eq!(transfers.set_network_taken(false), [Order::Start(a)]);
-        transfers.event(a, Event::Step(Step::Installing));
+        transfers.event(a, Event::Step(Step::Installing), 0);
         assert_eq!(transfers.set_network_taken(true), [], "nothing is received");
         assert!(transfers.holds_sleep_timer(true));
         Ok(())
@@ -552,7 +624,7 @@ pub(super) mod tests {
     fn a_transfer_from_a_drive_waits_for_the_import() -> TestResult {
         let (mut transfers, [a, b], _) = list([Carrier::Drive; 2])?;
         assert_eq!(transfers.set_drive_taken(true), []);
-        assert_eq!(transfers.event(a, Event::Done), [Order::Remove(a)]);
+        assert_eq!(transfers.event(a, Event::Done, 0), [Order::Remove(a)]);
         assert_eq!(transfers.set_drive_taken(false), [Order::Start(b)]);
         Ok(())
     }
@@ -568,8 +640,8 @@ pub(super) mod tests {
             received: 9,
             to_write: 1,
         };
-        transfers.event(id, Event::Step(Step::Progress(most)));
-        transfers.event(id, Event::Stopped(Stopped::OriginGone));
+        transfers.event(id, Event::Step(Step::Progress(most)), 0);
+        transfers.event(id, Event::Stopped(Stopped::OriginGone), 0);
         assert_eq!(transfers.entries()[0].transfer.progress, whole);
         Ok(())
     }
@@ -579,8 +651,12 @@ pub(super) mod tests {
         let (mut transfers, [a], _) = list([Carrier::Drive])?;
         let gone = Event::Stopped(Stopped::OriginGone);
         assert_eq!(transfers.origin_back(a), []);
-        assert_eq!(transfers.event(a, gone), [Order::Start(a)]);
-        assert_eq!(transfers.event(a, gone), [], "once for each time it comes");
+        assert_eq!(transfers.event(a, gone, 0), [Order::Start(a)]);
+        assert_eq!(
+            transfers.event(a, gone, 0),
+            [],
+            "once for each time it comes"
+        );
         assert_eq!(transfers.origin_back(a), [Order::Start(a)]);
 
         let needs = Event::Stopped(Stopped::Needs(Need::Drive));
@@ -589,9 +665,9 @@ pub(super) mod tests {
             received: 1,
             to_write: 9,
         };
-        transfers.event(a, Event::Step(Step::Progress(begun)));
-        assert_eq!(transfers.event(a, needs), [Order::Start(a)]);
-        assert_eq!(transfers.event(a, needs), [Order::Record(a)]);
+        transfers.event(a, Event::Step(Step::Progress(begun)), 0);
+        assert_eq!(transfers.event(a, needs, 0), [Order::Start(a)]);
+        assert_eq!(transfers.event(a, needs, 0), [Order::Record(a)]);
         Ok(())
     }
 
@@ -599,7 +675,7 @@ pub(super) mod tests {
     fn a_transfer_that_keeps_its_carrier_goes_on() -> TestResult {
         let (mut transfers, [a], _) = list([Carrier::Network])?;
         assert_eq!(
-            transfers.event(a, Event::Stopped(Stopped::Carrier(Carrier::Network))),
+            transfers.event(a, Event::Stopped(Stopped::Carrier(Carrier::Network)), 0),
             [Order::Record(a), Order::Start(a)]
         );
         Ok(())

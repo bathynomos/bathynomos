@@ -1,0 +1,271 @@
+//! Serves the pages of the catalogues, off the UI thread: asks their servers, keeps
+//! those that the player adds and downloads the recipes chosen
+//! ([ADR 0053](../../../docs/adr/0053-catalogues-for-every-player.md)).
+
+use std::collections::BTreeSet;
+use std::io;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use hearth_library::{
+    Answer, Catalogue, CatalogueAddress, CatalogueError, Catalogues, DriveContents, FetchFailed,
+    Fetcher, Interrupt, RecipeFileError,
+};
+use hearth_recipe::{Listed, RecipeError};
+use tracing::{error, info, warn};
+
+use crate::importer::{Finds, Found, Place};
+use crate::state::{Input, ScanId};
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Command {
+    /// Reads those that the console has.
+    Read,
+    /// Asks the server at an address, for the player to add its catalogue or not.
+    Ask(CatalogueAddress),
+    /// The player no longer waits for the answer.
+    StopAsking,
+    /// With what its server answered, if it was asked.
+    Add(CatalogueAddress, Option<Arc<Answer>>),
+    /// Asks the server of a catalogue whether it offers something else.
+    Renew(CatalogueAddress),
+    Remove(CatalogueAddress),
+    /// Brings the recipe of a program that a catalogue offers, found as the scan `scan`.
+    Open {
+        address: CatalogueAddress,
+        listed: Listed,
+        scan: ScanId,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Report {
+    /// The catalogues that the console now has.
+    All(Vec<Catalogue>),
+    Answered(CatalogueAddress, Result<Arc<Answer>, NoCatalogue>),
+    /// What a catalogue of the console offers stays as it was.
+    NotRenewed(CatalogueAddress, NoCatalogue),
+    /// The console could not keep a catalogue that the player added.
+    NotAdded,
+    /// The recipe asked for as `scan`.
+    Opened(ScanId, Result<Arc<Found>, NoRecipe>),
+}
+
+/// Why there is no catalogue at an address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NoCatalogue {
+    /// The server does not answer.
+    Unanswered,
+    /// It has none, or one that cannot be read.
+    Missing,
+    /// It passes itself off as Hearth's.
+    NotHearths,
+    NeedsNewerHearth,
+    /// The console could not download it.
+    NotDownloaded,
+}
+
+impl NoCatalogue {
+    fn of(error: &CatalogueError) -> Self {
+        match error {
+            CatalogueError::NotHearths(_) => Self::NotHearths,
+            CatalogueError::Index(RecipeError::NewerFormat(_)) => Self::NeedsNewerHearth,
+            CatalogueError::Fetch(FetchFailed::NotGiven)
+            | CatalogueError::Index(_)
+            | CatalogueError::Text
+            | CatalogueError::Recipe(_)
+            | CatalogueError::OtherRecipe => Self::Missing,
+            CatalogueError::Fetch(FetchFailed::Unreachable) => Self::Unanswered,
+            CatalogueError::Fetch(FetchFailed::Stopped | FetchFailed::Failed)
+            | CatalogueError::Io(_) => Self::NotDownloaded,
+        }
+    }
+}
+
+/// Why the recipe of a catalogue does not come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NoRecipe {
+    Unanswered,
+    /// The server does not have it, or has another in its place.
+    NotGiven,
+    NeedsNewerHearth,
+    /// The console could not download it.
+    NotDownloaded,
+}
+
+impl NoRecipe {
+    fn of(error: &CatalogueError) -> Self {
+        match error {
+            CatalogueError::Fetch(FetchFailed::Unreachable) => Self::Unanswered,
+            CatalogueError::Recipe(RecipeFileError::Recipe(RecipeError::NewerFormat(_))) => {
+                Self::NeedsNewerHearth
+            }
+            CatalogueError::Fetch(FetchFailed::Stopped | FetchFailed::Failed)
+            | CatalogueError::Io(_) => Self::NotDownloaded,
+            CatalogueError::Fetch(FetchFailed::NotGiven)
+            | CatalogueError::Recipe(_)
+            | CatalogueError::OtherRecipe
+            | CatalogueError::Index(_)
+            | CatalogueError::Text
+            | CatalogueError::NotHearths(_) => Self::NotGiven,
+        }
+    }
+}
+
+/// Serves commands until the channel closes.
+pub async fn serve<R>(
+    catalogues: Catalogues,
+    fetcher: impl Fetcher + 'static,
+    finds: Finds,
+    commands: async_channel::Receiver<Command>,
+    report: R,
+) where
+    R: Fn(Input) + Clone + Send + 'static,
+{
+    let shelf = Arc::new(Shelf {
+        catalogues,
+        fetcher,
+        finds,
+        renewing: Mutex::default(),
+        last: Mutex::new(()),
+    });
+    let mut asking = Arc::new(Interrupt::new());
+    let mut opening = Arc::new(Interrupt::new());
+    while let Ok(command) = commands.recv().await {
+        // The player waits for the last answer and the last recipe alone.
+        let last = match command {
+            Command::Ask(_) | Command::StopAsking => &mut asking,
+            Command::Open { .. } => &mut opening,
+            _ => &mut Arc::new(Interrupt::new()),
+        };
+        last.stop();
+        *last = Arc::new(Interrupt::new());
+        let (shelf, report, interrupt) = (Arc::clone(&shelf), report.clone(), Arc::clone(last));
+        blocking::unblock(move || {
+            shelf.execute(command, &interrupt, &|told| report(Input::Catalogue(told)));
+        })
+        .detach();
+    }
+}
+
+struct Shelf<F> {
+    catalogues: Catalogues,
+    fetcher: F,
+    finds: Finds,
+    /// The catalogues whose servers are asked, once at a time each.
+    renewing: Mutex<BTreeSet<CatalogueAddress>>,
+    /// Held so that the last catalogues reported are the last ones read.
+    last: Mutex<()>,
+}
+
+impl<F: Fetcher> Shelf<F> {
+    fn execute(&self, command: Command, interrupt: &Interrupt, report: &dyn Fn(Report)) {
+        let changed = match command {
+            Command::Read => Ok(true),
+            Command::StopAsking => Ok(false),
+            Command::Ask(address) => {
+                let answer = self.ask(&address, interrupt);
+                if !interrupt.is_stopped() {
+                    report(Report::Answered(address, answer));
+                }
+                Ok(false)
+            }
+            Command::Add(address, answer) => {
+                let added = self.catalogues.add(&address, answer.as_deref());
+                if added.is_err() {
+                    report(Report::NotAdded);
+                }
+                added.map(|()| true)
+            }
+            Command::Renew(address) => {
+                if !self.renewing().insert(address.clone()) {
+                    return;
+                }
+                let renewed = self.renew(&address, report);
+                self.renewing().remove(&address);
+                renewed
+            }
+            Command::Remove(address) => self.catalogues.remove(&address).map(|()| true),
+            Command::Open {
+                address,
+                listed,
+                scan,
+            } => {
+                let opened = self.open(&address, &listed, scan, interrupt);
+                report(Report::Opened(scan, opened));
+                Ok(false)
+            }
+        };
+        match changed {
+            Ok(false) => {}
+            Ok(true) => self.report_all(report),
+            Err(error) => {
+                error!(%error, "cannot change the catalogues");
+                self.report_all(report);
+            }
+        }
+    }
+
+    fn renewing(&self) -> MutexGuard<'_, BTreeSet<CatalogueAddress>> {
+        (self.renewing.lock()).unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether the catalogue now offers something else.
+    fn renew(&self, address: &CatalogueAddress, report: &dyn Fn(Report)) -> io::Result<bool> {
+        match (self.catalogues).ask(address, &self.fetcher, &|| false) {
+            Ok(answer) => self.catalogues.take(address, &answer),
+            Err(error) => {
+                warn!(%address, %error, "a catalogue stays as it was");
+                let why = NoCatalogue::of(&error);
+                report(Report::NotRenewed(address.clone(), why));
+                Ok(false)
+            }
+        }
+    }
+
+    fn report_all(&self, report: &dyn Fn(Report)) {
+        let _last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        match self.catalogues.all() {
+            Ok(catalogues) => report(Report::All(catalogues)),
+            Err(error) => error!(%error, "cannot read the catalogues"),
+        }
+    }
+
+    fn ask(
+        &self,
+        address: &CatalogueAddress,
+        asking: &Interrupt,
+    ) -> Result<Arc<Answer>, NoCatalogue> {
+        let answer = (self.catalogues).ask(address, &self.fetcher, &|| asking.is_stopped());
+        let answer = answer.inspect(|_| info!(%address, "a catalogue is offered"));
+        answer.map(Arc::new).map_err(|error| {
+            warn!(%address, %error, "no catalogue");
+            NoCatalogue::of(&error)
+        })
+    }
+
+    fn open(
+        &self,
+        address: &CatalogueAddress,
+        listed: &Listed,
+        scan: ScanId,
+        opening: &Interrupt,
+    ) -> Result<Arc<Found>, NoRecipe> {
+        let is_stopped = || opening.is_stopped();
+        let recipe = (self.catalogues).recipe(address, listed, &self.fetcher, &is_stopped);
+        let recipe = recipe.map_err(|error| {
+            warn!(%address, id = listed.id, %error, "no recipe");
+            NoRecipe::of(&error)
+        })?;
+        let found = Arc::new(Found {
+            place: Place::Catalogue,
+            scan,
+            contents: DriveContents {
+                recipes: vec![recipe],
+                ..DriveContents::default()
+            },
+        });
+        self.finds.keep(&found);
+        info!(%address, id = listed.id, "a catalogue gave a recipe");
+        Ok(found)
+    }
+}

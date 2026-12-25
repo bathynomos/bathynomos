@@ -35,6 +35,13 @@ Item {
         ] : [back];
     }
 
+    // Where the recipe of a program came from.
+    function origin(): string {
+        if (title.hearths)
+            return "Hearth";
+        return title.catalogue === "" ? qsTr("USB drive") : title.catalogue;
+    }
+
     transform: Nudge {
         id: nudge
 
@@ -81,7 +88,11 @@ Item {
 
             Repeater {
                 model: root.game < 0 ? [] : [
-                    {
+                    root.title.program ? {
+                        //: Above who offers a game or an app: "Hearth", "USB drive", or the name of a catalogue.
+                        label: qsTr("Origin"),
+                        value: root.origin()
+                    } : {
                         label: qsTr("Original platform"),
                         value: Strings.platform(root.title.system)
                     },
@@ -113,6 +124,8 @@ Item {
                     metrics: root.metrics
                     text: modelData.label
                     value: modelData.value
+                    // The name of a catalogue can be longer than the page has room for.
+                    valueLines: 1
                 }
             }
         }

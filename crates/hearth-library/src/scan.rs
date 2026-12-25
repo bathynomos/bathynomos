@@ -9,25 +9,27 @@
 //! refused from its headers, before the player chooses it. Covers are found by name, as
 //! [`crate::cover`] describes, and read only when shown.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use hearth_games::{InstallerKind, SystemId};
 use tracing::{debug, warn};
 
+use crate::catalogues::{self, CatalogueAddress, SOURCE_EXTENSION};
 use crate::chd::DiscReader;
 use crate::cover::{ArtFormat, Cover, Images};
 use crate::disc::Image;
 use crate::discs;
 use crate::files::{self, ArchiveFolder, At, DriveFolder, Found, GameFile, Names};
 use crate::format::{self, FileType, GameFormat, PACKAGE_EXTENSION, System, ZIP_EXTENSION};
+use crate::hearth_apps::{ListError, Standing};
 use crate::installers;
 use crate::interrupt::{Interrupt, REMOVAL_REPORTED_WITHIN};
-use crate::library::{Library, Result};
+use crate::library::{Library, Result, lock};
 use crate::package::{self, Archive, Entry, Package, PackageError};
-use crate::programs::{self, FoundRecipe};
-use crate::recipe::{self, RECIPE_EXTENSION};
+use crate::programs::{self, FoundRecipe, Offer};
+use crate::recipe::RECIPE_EXTENSION;
 use crate::title;
 use crate::windows;
 
@@ -36,6 +38,9 @@ pub(crate) const MAX_DEPTH: usize = 16;
 
 /// Most recipes taken from a drive.
 const RECIPES_LIMIT: usize = 500;
+
+/// Most addresses of catalogues taken from a drive.
+const CATALOGUES_LIMIT: usize = 100;
 
 /// Most files listed for the games of several files of one archive, whose sheets may each
 /// name the same ones.
@@ -246,7 +251,9 @@ pub struct DriveContents {
     pub games: Vec<Candidate>,
     /// The recipes, by title.
     pub recipes: Vec<FoundRecipe>,
-    /// Packages, game files, folders of Windows games and recipes that Hearth cannot take.
+    /// The addresses of catalogues to add, in their order.
+    pub catalogues: BTreeSet<CatalogueAddress>,
+    /// Packages, game files, folders of Windows games, recipes and addresses that Hearth cannot take.
     pub refused: Vec<NotImported>,
 }
 
@@ -274,6 +281,7 @@ impl Library {
         let mut windows_games = Vec::new();
         let mut programs = Vec::new();
         let mut recipes = Vec::new();
+        let mut sources = Vec::new();
         let installs = self.installers.is_some() && systems.contains(&SystemId::Pc);
         let mut files = 0;
         let mut pending: Vec<_> = mounts
@@ -355,10 +363,12 @@ impl Library {
                     if installs && installers::may_be_installer(&name) {
                         beside.push((name.clone(), entry.path()));
                     }
-                    if systems.contains(&SystemId::Native)
-                        && format::extension_of(&name).as_deref() == Some(RECIPE_EXTENSION)
-                    {
-                        recipes.push(entry.path());
+                    if systems.contains(&SystemId::Native) {
+                        match format::extension_of(&name).as_deref() {
+                            Some(RECIPE_EXTENSION) => recipes.push(entry.path()),
+                            Some(SOURCE_EXTENSION) => sources.push(entry.path()),
+                            _ => {}
+                        }
                     }
                     if may_hold_games(&name) {
                         found.push((name, entry.path()));
@@ -463,17 +473,9 @@ impl Library {
                 warn!("the drive has too many recipes: the others are left out");
                 break;
             }
-            match recipe::read_with_digest(&path) {
-                Ok((recipe, _)) if recipe.claim_to_be_hearths().is_some() => {
-                    contents.refused.push(NotImported {
-                        file: FileName::of(&path),
-                        reason: Reason::NotRecognised,
-                    });
-                }
-                Ok((recipe, digest)) => read.push((path, recipe, digest)),
-                Err(error) => {
-                    warn!(path = %path.display(), %error, "cannot take a recipe");
-                    let reason = Reason::from(error);
+            match self.read_recipe(&path) {
+                Ok(found) => read.push(found),
+                Err(reason) => {
                     unread |= reason == Reason::Unreadable;
                     contents.refused.push(NotImported {
                         file: FileName::of(&path),
@@ -482,19 +484,43 @@ impl Library {
                 }
             }
         }
-        let recipes: Vec<_> = read.iter().map(|(_, recipe, _)| recipe).collect();
+        for path in sources {
+            if interrupt.get().is_some() {
+                return Ok(None);
+            }
+            if contents.catalogues.len() == CATALOGUES_LIMIT {
+                warn!("the drive has too many catalogues: the others are left out");
+                break;
+            }
+            let reason = match catalogues::read_source(&path) {
+                Ok(Some(address)) => {
+                    contents.catalogues.insert(address);
+                    continue;
+                }
+                Ok(None) => Reason::NotRecognised,
+                Err(error) => {
+                    warn!(path = %path.display(), %error, "cannot read the address of a catalogue");
+                    unread = true;
+                    Reason::Unreadable
+                }
+            };
+            contents.refused.push(NotImported {
+                file: FileName::of(&path),
+                reason,
+            });
+        }
+        // The list beside one may be newer than the list beside another.
+        for found in &mut read {
+            found.offer = self.offer_of(found);
+        }
+        let recipes: Vec<_> = read.iter().map(|found| &found.recipe).collect();
         let Some(parts) = programs::find_parts(&recipes, mounts, interrupt) else {
             return Ok(None);
         };
         contents.recipes = read
             .into_iter()
             .zip(parts)
-            .map(|((path, recipe, digest), parts)| FoundRecipe {
-                path,
-                digest,
-                recipe,
-                parts,
-            })
+            .map(|(found, parts)| FoundRecipe { parts, ..found })
             .collect();
         let brought: HashSet<_> = contents
             .recipes
@@ -533,6 +559,70 @@ impl Library {
             .recipes
             .sort_by_cached_key(|found| found.recipe.title.in_language("en").to_lowercase());
         Ok(Some(contents))
+    }
+
+    /// Reads a recipe of the drive. One with the ids of Hearth's own apps is only taken if it
+    /// is, or was, in their list.
+    fn read_recipe(&self, path: &Path) -> Result<FoundRecipe, Reason> {
+        let read = |path: &Path| {
+            FoundRecipe::read(path).map_err(|error| {
+                warn!(path = %path.display(), %error, "cannot take a recipe");
+                Reason::from(error)
+            })
+        };
+        let found = read(path)?;
+        if found.recipe.claim_to_be_hearths().is_none() {
+            return Ok(found);
+        }
+        let Some(apps) = self.hearth_apps() else {
+            return Err(Reason::NotRecognised);
+        };
+        let mut apps = lock(apps);
+        let standing = apps.look_at(path).map_err(|error| {
+            warn!(path = %path.display(), %error, "cannot look a recipe up in Hearth's list");
+            match error {
+                ListError::Io(_) => Reason::NotCopied,
+                _ => Reason::Unreadable,
+            }
+        })?;
+        match standing {
+            // The drive may answer one read otherwise than the next.
+            Standing::Listed(kept) => {
+                let kept = read(&kept)?;
+                if !apps.offers(&kept) {
+                    return Err(Reason::NotRecognised);
+                }
+                Ok(FoundRecipe {
+                    path: path.to_owned(),
+                    ..kept
+                })
+            }
+            Standing::Outdated => Ok(found),
+            Standing::NotHearths => Err(Reason::NotRecognised),
+        }
+    }
+
+    /// What a scan found, by the list of Hearth's own apps as it is now; none when that changes
+    /// nothing.
+    pub fn rechecked(&self, contents: &DriveContents) -> Option<DriveContents> {
+        let is_stale = |found: &FoundRecipe| found.offer != self.offer_of(found);
+        if !contents.recipes.iter().any(is_stale) {
+            return None;
+        }
+        let mut contents = contents.clone();
+        for found in &mut contents.recipes {
+            found.offer = self.offer_of(found);
+        }
+        Some(contents)
+    }
+
+    /// What the list of Hearth's own apps says of a recipe now.
+    pub(crate) fn offer_of(&self, found: &FoundRecipe) -> Offer {
+        if !found.recipe.has_ids_of_hearth() {
+            return Offer::Current;
+        }
+        let apps = self.hearth_apps();
+        apps.map_or(Offer::Withdrawn, |apps| lock(apps).offer_of(found))
     }
 }
 

@@ -216,6 +216,15 @@ This table is the target of the state machine in `hearth-shell`, which implement
 | Home Recent | A on Add | Add ([content.md](content.md#add)) | |
 | Add | A on USB drive | the Import state the drives lead to ([content.md](content.md#import)) | |
 | Add | A on Transfers | Transfers | |
+| Add | A on Hearth apps | Hearth apps | look for a newer list, with a network |
+| Hearth apps | A on an app | its page ([content.md](content.md#the-page-of-a-recipe)) | |
+| Add | A on Catalogues | Catalogues | |
+| Catalogues | A on a catalogue | its page | ask its server again, with a network |
+| Catalogues | A on Add a catalogue | Text entry on its address, then Looking for a catalogue | ask its server |
+| Looking for a catalogue | its server answers | Confirm (add), which leads back to Catalogues | |
+| Looking for a catalogue | nothing is found | No catalogue found; Try again opens Text entry with the address typed | |
+| Catalogue | A on a game or an app | its page ([content.md](content.md#the-page-of-a-recipe)), once its recipe is there | download its recipe |
+| Catalogue | A on Remove catalogue | Confirm (remove), then Catalogues | forget it |
 | Transfers | A on a transfer | Import: Copy | |
 | Transfers | the last transfer ends | Add | |
 | Home Recent | A on Settings | Settings | |

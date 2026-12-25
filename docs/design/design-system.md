@@ -221,7 +221,8 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 
 | Use | Name |
 |---|---|
-| Library; Settings > Games | `squares-four` |
+| Library; Hearth apps; Settings > Games | `squares-four` |
+| Catalogues | `books` |
 | Add, on home | `plus` |
 | Transfers; notices of an import | `download-simple` |
 | Controllers (status bar on T4, Home's bottom left, Settings section, pairing row) | `game-controller` |
@@ -245,7 +246,8 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Power menu: Home, to build | `house` |
 | Game options: Favourite, Game details, Buttons, Remove game | `star`, `info`, `game-controller`, `trash` |
 | Avatar of a profile without a known picture | `user` |
-| Add a profile | `plus` |
+| Add a profile, a catalogue | `plus` |
+| Remove a catalogue | `trash` |
 | A profile's page: Name, Picture, Delete profile | `pencil-simple`, `user`, `trash` |
 | Settings > Language and region | `globe` |
 | Battery in five steps, charging | `battery-empty`, `battery-low`, `battery-medium`, `battery-high`, `battery-full`; `battery-charging` |

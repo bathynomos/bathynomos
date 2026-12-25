@@ -5,7 +5,7 @@ import Hearth.Design
 // left and right cycle unless told otherwise, a toggle, or the caret of the
 // page it opens. An icon that marks the row and the caret may follow a value.
 // A value too long to stand beside its label goes under it, smaller, on as
-// many lines as it takes.
+// many lines as it takes, or `valueLines` of them.
 RowFrame {
     id: root
 
@@ -14,6 +14,7 @@ RowFrame {
     // Empty for a row without a value.
     property string value: ""
     property real valueMaxWidth: Infinity
+    property alias valueLines: valueText.maximumLineCount
     property bool toggles: false
     // Whether the toggle is on.
     property bool on: false

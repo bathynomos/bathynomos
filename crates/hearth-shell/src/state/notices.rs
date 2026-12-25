@@ -10,6 +10,7 @@ use hearth_library::TransferId;
 use super::displays::DisplayName;
 use super::recipe::RecipeRefusal;
 use super::sound_output::SoundOutput;
+use crate::catalogues::NoRecipe;
 use crate::drives::DriveId;
 
 /// How long an info notice of one part shows.
@@ -116,6 +117,9 @@ pub enum NoticeKind {
     ProgramFound(String),
     /// It holds none, but this many programs that recipes install.
     ProgramsToInstall(usize),
+    /// It holds none of these, but the addresses of this many catalogues that the console
+    /// lacks.
+    CataloguesToAdd(usize),
     /// A USB drive connected holds no game.
     NoGamesFound,
     DriveUnreadable,
@@ -136,6 +140,10 @@ pub enum NoticeKind {
     NothingSelected,
     /// The program of a recipe cannot be installed.
     CannotInstall(RecipeRefusal),
+    /// The recipe of a program that a catalogue offers did not come.
+    NoRecipe(NoRecipe),
+    /// The console could not keep the catalogue that the player added.
+    CatalogueNotAdded,
     /// Neither the drive nor the library has what the recipe asks for.
     NothingToSupply,
     /// The game does not open while another version takes its place.
@@ -232,6 +240,7 @@ impl NoticeKind {
             | Self::GamesToImport(_)
             | Self::ProgramFound(_)
             | Self::ProgramsToInstall(_)
+            | Self::CataloguesToAdd(_)
             | Self::NoGamesFound
             | Self::DriveRemoved
             | Self::RemovedDuringImport { .. }
@@ -240,6 +249,8 @@ impl NoticeKind {
             | Self::NotEnoughSpace
             | Self::NothingSelected
             | Self::CannotInstall(_)
+            | Self::NoRecipe(_)
+            | Self::CatalogueNotAdded
             | Self::NothingToSupply
             | Self::BeingInstalled
             | Self::WaitForImport
@@ -336,6 +347,8 @@ impl NoticeKind {
             | Self::NothingSelected
             | Self::GameBeyondConsole
             | Self::CannotInstall(_)
+            | Self::NoRecipe(_)
+            | Self::CatalogueNotAdded
             | Self::NothingToSupply
             | Self::BeingInstalled
             | Self::WaitForImport
@@ -395,6 +408,8 @@ pub enum Subject {
     /// The drives that keep games.
     GamesDrives,
     Transfer(TransferId),
+    /// The catalogues.
+    Catalogue,
     /// The players.
     Profiles,
     /// The update of the system.

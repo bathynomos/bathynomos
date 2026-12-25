@@ -1,14 +1,22 @@
 //! The list of Hearth's own apps: signed with a key made for the test, as the image ships it
 //! and as a drive or the network brings a newer one.
 
+use std::collections::BTreeMap;
 use std::fs;
+use std::io::{Cursor, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Mutex;
 
-use hearth_library::{FetchFailed, Fetcher, HearthApps, ListError, LookError, Standing};
+use hearth_games::SystemId;
+use hearth_library::{
+    DriveContents, FetchFailed, Fetcher, HearthApps, Interrupt, Library, ListError, LookError,
+    NotInstalled, Offer, Place, Reason, Standing,
+};
 use sha2::{Digest as _, Sha256};
 use tempfile::TempDir;
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 type Result<T, E = Box<dyn std::error::Error>> = std::result::Result<T, E>;
@@ -60,7 +68,14 @@ impl Bench {
 
     /// Publishes in the directory `at` the list `number`, signed with `key`, of the app
     /// `hearth-films` whose recipe has this content. Gives the file of the recipe.
-    fn publish(&self, at: &str, number: u64, recipe: &str, key: &str) -> Result<PathBuf> {
+    fn publish(
+        &self,
+        at: &str,
+        number: u64,
+        recipe: impl AsRef<[u8]>,
+        key: &str,
+    ) -> Result<PathBuf> {
+        let recipe = recipe.as_ref();
         let dir = self.path(at);
         if dir.exists() {
             fs::remove_dir_all(&dir)?;
@@ -144,8 +159,9 @@ fn the_newest_list_stays_after_a_restart_until_the_image_has_a_newer_one() -> Te
     assert!(apps.take_list(&bench.path("drive"))?);
     assert_eq!(offered(&apps)?, (5, None));
     fs::rename(&elsewhere, &recipe)?;
-    assert!(!apps.take_list(&bench.path("drive"))?);
+    assert!(apps.take_list(&bench.path("drive"))?, "it has the recipe");
     assert_eq!(offered(&apps)?, has(5, "five"));
+    assert!(!apps.take_list(&bench.path("drive"))?);
     let Standing::Listed(kept) = apps.look_at(&recipe)? else {
         return Err("a recipe of the list".into());
     };
@@ -352,7 +368,8 @@ fn a_recipe_beside_something_else_than_a_list_is_not_hearths() -> TestResult {
     Ok(())
 }
 
-/// Stands for a web server that has the files of a directory.
+/// Stands for a web server that has the files of a directory. It goes after the last of them
+/// while that directory has a file "gone".
 struct Server(PathBuf);
 
 const ADDRESS: &str = "https://example.org/latest";
@@ -363,6 +380,7 @@ impl Fetcher for Server {
         url: &str,
         file: &Path,
         limit: u64,
+        _progress: &mut dyn FnMut(u64),
         is_stopped: &dyn Fn() -> bool,
     ) -> std::result::Result<(), FetchFailed> {
         if is_stopped() {
@@ -370,7 +388,10 @@ impl Fetcher for Server {
         }
         let name = url.strip_prefix(ADDRESS).ok_or(FetchFailed::Unreachable)?;
         let served = fs::read(self.0.join(name.trim_start_matches('/')));
-        let served = served.map_err(|_| FetchFailed::NotGiven)?;
+        let served = served.map_err(|_| match self.0.join("gone").exists() {
+            true => FetchFailed::Unreachable,
+            false => FetchFailed::NotGiven,
+        })?;
         if served.len() as u64 > limit {
             return Err(FetchFailed::NotGiven);
         }
@@ -382,22 +403,34 @@ impl Fetcher for Server {
 fn a_newer_list_comes_from_a_server_with_its_recipes() -> TestResult {
     let bench = Bench::new()?;
     bench.publish("image", 3, "three", "key")?;
+    fs::write(bench.path("image/address"), format!("{ADDRESS}\n"))?;
     let recipe = bench.publish("server", 5, "five", "key")?;
     let server = Server(bench.path("server"));
     let apps = Mutex::new(bench.open()?);
-    let look = || HearthApps::look_online(&apps, ADDRESS, &server, &|| false);
+    let look = || HearthApps::look_online(&apps, &server, &|| false);
     let now = || offered(&*apps.lock().map_err(|_| "poisoned")?);
 
-    let stopped = HearthApps::look_online(&apps, ADDRESS, &server, &|| true);
+    let stopped = HearthApps::look_online(&apps, &server, &|| true);
     assert!(matches!(
         stopped,
         Err(LookError::Fetch(FetchFailed::Stopped))
     ));
 
+    // The network goes before the recipe came: the list of before still offers its own.
+    fs::remove_file(&recipe)?;
+    fs::write(bench.path("server/gone"), "")?;
+    assert!(matches!(
+        look(),
+        Err(LookError::Fetch(FetchFailed::Unreachable))
+    ));
+    assert_eq!(now()?, has(3, "three"));
+
+    fs::remove_file(bench.path("server/gone"))?;
     fs::write(&recipe, "fake")?;
     assert!(look()?);
     assert_eq!(now()?, (5, None));
     fs::write(&recipe, "five")?;
+    assert!(look()?, "it brought the recipe");
     assert!(!look()?);
     assert_eq!(now()?, has(5, "five"));
 
@@ -411,5 +444,143 @@ fn a_newer_list_comes_from_a_server_with_its_recipes() -> TestResult {
     ));
     assert!(!bench.path("console/online").exists());
     assert_eq!(offered(&bench.open()?)?, has(5, "five"));
+    Ok(())
+}
+
+/// The SHA-256 of what a recipe downloads, the text "films".
+const FILMS: &str = "db944067d6c7762bee2cd7cc3c55e9f35ccea4e885fa17930856aefe784a1b52";
+
+/// The file of a recipe with this id.
+fn recipe(id: &str, revision: u64) -> Result<Vec<u8>> {
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+    archive.start_file("recipe.toml", SimpleFileOptions::default())?;
+    write!(
+        archive,
+        "format = 1\nid = \"{id}\"\nrevision = {revision}\ntype = \"app\"\ntitle = \"Films\"\n\
+         version = \"1.0\"\nlicence = \"MIT\"\nsources = \"https://example.org/films\"\n\
+         build = \"official\"\nexec = [\"{{program}}/films\"]\n\n[[download]]\n\
+         url = \"https://example.org/films\"\nsize = 5\nsha256 = \"{}\"\n\
+         kind = \"file\"\nname = \"films\"\n",
+        FILMS
+    )?;
+    Ok(archive.finish()?.into_inner())
+}
+
+/// The id and the revision of a recipe.
+type Version = (String, u64);
+
+/// The recipes that a scan of the directory `drive` takes, but for those outdated, and why it
+/// refuses the others.
+fn scanned(library: &Library, drive: PathBuf) -> Result<(Vec<Version>, Vec<Reason>)> {
+    let scan = library.scan(&[drive], &[SystemId::Native], &Interrupt::new(), |_| {})?;
+    let DriveContents {
+        recipes, refused, ..
+    } = scan.ok_or("interrupted")?;
+    let current = recipes
+        .into_iter()
+        .filter(|found| found.offer == Offer::Current);
+    let recipes = current.map(|found| found.recipe);
+    Ok((
+        recipes.map(|recipe| (recipe.id, recipe.revision)).collect(),
+        refused.into_iter().map(|refused| refused.reason).collect(),
+    ))
+}
+
+#[test]
+fn a_drive_has_hearths_apps_only_by_a_list_of_hearths() -> TestResult {
+    let bench = Bench::new()?;
+    bench.publish("image", 3, recipe("hearth-films", 3)?, "key")?;
+    fs::create_dir(bench.path("drive"))?;
+    let open = || Library::open(&bench.path("data"), Path::new("catalog"), Path::new("disc"));
+    let scan = |library: &Library| scanned(library, bench.path("drive"));
+    let films = |revision| ("hearth-films".to_owned(), revision);
+
+    let third = bench.publish("drive/three", 3, recipe("hearth-films", 3)?, "key")?;
+    fs::write(
+        bench.path("drive/other.hearth-recipe"),
+        recipe("other-films", 1)?,
+    )?;
+    fs::write(
+        bench.path("drive/fake.hearth-recipe"),
+        recipe("hearth-films", 9)?,
+    )?;
+    let other = ("other-films".to_owned(), 1);
+    let unknown = Reason::NotRecognised;
+    assert_eq!(scan(&open()?)?, (vec![other.clone()], vec![unknown; 2]));
+
+    let library = open()?.with_hearth_apps(bench.open()?);
+    let (mut taken, refused) = scan(&library)?;
+    taken.sort();
+    assert_eq!((taken, refused), (vec![films(3), other], vec![unknown]));
+
+    fs::remove_file(bench.path("drive/other.hearth-recipe"))?;
+    fs::remove_file(bench.path("drive/fake.hearth-recipe"))?;
+    bench.publish("drive/five", 5, recipe("hearth-films", 5)?, "key")?;
+    for _ in 0..2 {
+        assert_eq!(scan(&library)?, (vec![films(5)], vec![]));
+    }
+    let interrupt = Interrupt::new();
+    let drive = [bench.path("drive")];
+    let scan = library.scan(&drive, &[SystemId::Native], &interrupt, |_| {})?;
+    let recipes = scan.ok_or("interrupted")?.recipes;
+    let old = recipes
+        .iter()
+        .find(|found| found.path == third)
+        .ok_or("no app")?;
+    assert_eq!(old.offer, Offer::Outdated);
+    let installed =
+        library.install_program(old, &BTreeMap::new(), Place::Console, &interrupt, |_| {});
+    assert!(matches!(installed, Err(NotInstalled::Outdated)));
+
+    let found = library.found_hearth_apps().ok_or("no list")?;
+    let [found] = found.as_slice() else {
+        return Err("one app".into());
+    };
+    assert_eq!(found.recipe.revision, 5);
+    assert_eq!(found.parts.downloads, [Vec::<PathBuf>::new()]);
+
+    fs::write(bench.path("drive/films"), "films")?;
+    let scan = library.scan(&drive, &[SystemId::Native], &interrupt, |_| {})?;
+    let recipes = scan.ok_or("interrupted")?.recipes;
+    let current = recipes.iter().find(|found| found.offer == Offer::Current);
+    let installed = library.install_program(
+        current.ok_or("no app")?,
+        &BTreeMap::new(),
+        Place::Console,
+        &interrupt,
+        |_| {},
+    );
+    installed.map_err(|error| format!("{error:?}"))?;
+    let (_, revision) = library.installed_program("hearth-films")?.ok_or("no app")?;
+    assert_eq!(revision, 5);
+
+    bench.publish("drive/six", 6, recipe("hearth-books", 6)?, "key")?;
+    let list = bench.path("drive/six/index.toml");
+    let books = fs::read_to_string(&list)?.replace("hearth-films", "hearth-books");
+    fs::write(&list, books)?;
+    bench.sign("drive/six", "key")?;
+    let scan = library.scan(&drive, &[SystemId::Native], &interrupt, |_| {})?;
+    let recipes = scan.ok_or("interrupted")?.recipes;
+    let films = recipes
+        .iter()
+        .find(|found| found.recipe.revision == 5)
+        .ok_or("no app")?;
+    assert_eq!(films.offer, Offer::Withdrawn);
+    let installed =
+        library.install_program(films, &BTreeMap::new(), Place::Console, &interrupt, |_| {});
+    assert!(matches!(installed, Err(NotInstalled::Withdrawn)));
+    Ok(())
+}
+
+#[test]
+fn a_recipe_is_what_the_list_says_or_is_not_offered() -> TestResult {
+    let bench = Bench::new()?;
+    bench.publish("image", 3, recipe("hearth-films", 2)?, "key")?;
+    bench.publish("drive", 3, recipe("hearth-films", 2)?, "key")?;
+    let library = Library::open(&bench.path("data"), Path::new("catalog"), Path::new("disc"))?
+        .with_hearth_apps(bench.open()?);
+    assert_eq!(library.found_hearth_apps(), Some(Vec::new()));
+    let refused = vec![Reason::NotRecognised];
+    assert_eq!(scanned(&library, bench.path("drive"))?, (vec![], refused));
     Ok(())
 }

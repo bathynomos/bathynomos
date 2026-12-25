@@ -36,24 +36,52 @@ Item {
 
     function body(): string {
         if (!shell.transfersOpen)
-            return qsTr("Choose where your games come from.");
+            return qsTr("Choose where your games and apps come from.");
         if (shell.transfers.some(transfer => transfer.fromDrive && transfer.state === Shell.TransferCopying))
             return qsTr("Keep the USB drive connected until the end. You can go back home and play while games are copied.");
         return qsTr("You can go back home and play while games are added.");
     }
 
     function label(row: int): string {
-        //: A row of the page "Add": opens the list of what is being copied to the console.
-        return row === Shell.TransfersRow ? qsTr("Transfers") : qsTr("USB drive");
+        switch (row) {
+        case Shell.TransfersRow:
+            //: A row of the page "Add": opens the list of what is being copied to the console.
+            return qsTr("Transfers");
+        case Shell.HearthAppsRow:
+            return Strings.hearthApps;
+        case Shell.CataloguesRow:
+            //: A row of the page "Add": opens the lists of games and apps that other people publish.
+            return qsTr("Catalogues");
+        default:
+            return qsTr("USB drive");
+        }
+    }
+
+    function icon(row: int): string {
+        switch (row) {
+        case Shell.TransfersRow:
+            return "download-simple";
+        case Shell.HearthAppsRow:
+            return "squares-four";
+        case Shell.CataloguesRow:
+            return "books";
+        default:
+            return "usb";
+        }
     }
 
     function value(row: int): string {
         if (row === Shell.TransfersRow)
             return Strings.share(sum("copied"), sum("total"));
+        if (row !== Shell.UsbDriveRow)
+            return "";
         if (shell.addNewGames < 0)
             return "";
         if (shell.addNewGames === 0 && shell.addPrograms > 0)
             return Strings.toInstall(shell.addPrograms);
+        const catalogues = shell.catalogues.filter(catalogue => catalogue.standing === Shell.CatalogueOnDrive).length;
+        if (shell.addNewGames === 0 && catalogues > 0)
+            return Strings.toAdd(catalogues);
         return shell.addNewGames === 0 ? qsTr("No new games") : qsTr("%Ln new games", "", shell.addNewGames);
     }
 
@@ -93,7 +121,7 @@ Item {
 
                     width: stage.controlWidth
                     metrics: root.metrics
-                    icon: modelData === Shell.TransfersRow ? "download-simple" : "usb"
+                    icon: root.icon(modelData)
                     text: root.label(modelData)
                     value: root.value(modelData)
                     opensPage: true

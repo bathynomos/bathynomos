@@ -5,9 +5,10 @@ import Hearth.Design
 import Hearth.Shell
 
 // The games found on a drive, each with a toggle, under the button that
-// copies those chosen, then the programs that its recipes install, each with
-// the caret of its page. The list scrolls by whole rows, the focused one with
-// one row of context on each side.
+// copies those chosen, then the programs that its recipes install and the
+// catalogues that it gives the address of, each with the caret of its page.
+// Hearth's own apps are listed as such programs. The list scrolls by whole
+// rows, the focused one with one row of context on each side.
 Item {
     id: root
 
@@ -19,20 +20,32 @@ Item {
     readonly property real headerHeight: header.height
     readonly property int games: shell.importFound
     readonly property int programs: shell.importPrograms.length
-    readonly property int count: games + programs
-    readonly property real programsHeight: programs > 0 ? programsHeader.height : 0
-    readonly property real contentLength: headerHeight + programsHeight + count * ruler.implicitHeight
+    readonly property int catalogues: shell.importCatalogues.length
+    readonly property int count: games + programs + catalogues
+    // Hearth's own apps are alone in their list.
+    readonly property bool headsPrograms: programs > 0 && shell.importStep === Shell.ImportChoose
+    readonly property real programsHeight: headsPrograms ? programsHeader.height : 0
+    readonly property real cataloguesHeight: catalogues > 0 ? cataloguesHeader.height : 0
+    readonly property real contentLength: headerHeight + programsHeight + cataloguesHeight + count * ruler.implicitHeight
 
     // Once the heights it depends on have all changed.
     onContentLengthChanged: Qt.callLater(list.followFocus)
 
     // Where a row starts.
     function rowTop(row: int): real {
-        return headerHeight + row * ruler.implicitHeight + (row >= games ? programsHeight : 0);
+        return headerHeight + row * ruler.implicitHeight + (row >= games ? programsHeight : 0) + (row >= games + programs ? cataloguesHeight : 0);
     }
 
-    // What a row shows of a game found by a scan, or of a program after them.
+    // What a row shows of a game found by a scan, or of a program after them, or
+    // of a catalogue after those.
     function entry(scan, index) {
+        if (index >= games + programs) {
+            const catalogue = shell.importCatalogues[index - games - programs];
+            return {
+                text: catalogue.address,
+                value: catalogue.added ? qsTr("Already on the console") : ""
+            };
+        }
         if (index >= games) {
             const program = index - games;
             return {
@@ -49,10 +62,14 @@ Item {
     function standing(program: int): string {
         switch (shell.importPrograms[program]) {
         case Shell.ProgramUnderWay:
-            //: The state of a program in the list of a drive: its installation has begun, or waits for its turn.
+            //: The state of a program in the list of a drive or of Hearth's apps: its installation has begun, or waits for its turn.
             return qsTr("Being added");
         case Shell.ProgramOnConsole:
             return qsTr("Already on the console");
+        case Shell.ProgramOutdated:
+            return Strings.newerNeeded;
+        case Shell.ProgramWithdrawn:
+            return Strings.withdrawn;
         default:
             return Strings.size(shell.programBytes(program));
         }
@@ -85,7 +102,7 @@ Item {
         readonly property real rowHeight: ruler.implicitHeight
         // Rows for what shows alone: a drive may hold thousands of games.
         readonly property int rows: Math.min(root.count, Math.ceil(height / rowHeight) + 1)
-        readonly property int firstRow: Math.max(0, Math.min(root.count - rows, Math.floor((scroll - root.headerHeight - root.programsHeight) / rowHeight)))
+        readonly property int firstRow: Math.max(0, Math.min(root.count - rows, Math.floor((scroll - root.headerHeight - root.programsHeight - root.cataloguesHeight) / rowHeight)))
 
         function followFocus() {
             const focus = root.shell.importFocus;
@@ -154,7 +171,7 @@ Item {
             y: root.headerHeight + root.games * list.rowHeight
             width: list.width
             height: (root.games > 0 ? root.metrics.space4 : 0) + programsSection.height + root.metrics.space2
-            visible: root.programs > 0
+            visible: root.headsPrograms
 
             UiText {
                 id: programsSection
@@ -167,6 +184,27 @@ Item {
                 color: Tokens.textTertiary
                 //: Over the games and apps that a USB drive brings and that are installed one by one.
                 text: qsTr("Games and apps to install")
+            }
+        }
+
+        Item {
+            id: cataloguesHeader
+
+            y: root.rowTop(root.games + root.programs) - height
+            width: list.width
+            height: (root.games + root.programs > 0 ? root.metrics.space4 : 0) + cataloguesSection.height + root.metrics.space2
+            visible: root.catalogues > 0
+
+            UiText {
+                id: cataloguesSection
+
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: root.metrics.space2
+                x: root.metrics.rowPadding
+                metrics: root.metrics
+                textStyle: UiText.Caption
+                color: Tokens.textTertiary
+                text: qsTr("Catalogues")
             }
         }
 
@@ -187,11 +225,12 @@ Item {
 
                 required property int index
                 // Each row keeps what it shows while that does: a game, or a
-                // program after them.
+                // program after them, or a catalogue after those.
                 readonly property int place: list.firstRow + ((index - list.firstRow) % list.rows + list.rows) % list.rows
                 // Read again when another scan replaces this one.
                 readonly property int scan: root.shell.importScan
                 readonly property int program: place - root.games
+                readonly property bool isCatalogue: program >= root.programs
                 readonly property var entry: root.entry(scan, place)
 
                 y: root.rowTop(place)
@@ -199,6 +238,7 @@ Item {
                 height: list.rowHeight
                 metrics: root.metrics
                 leadingWidth: root.metrics.rowArt
+                icon: isCatalogue ? "books" : ""
                 text: entry.text
                 value: entry.value
                 toggles: program < 0
@@ -207,6 +247,7 @@ Item {
                 focused: root.showsFocus && place === root.shell.importFocus
 
                 GameTile {
+                    visible: !row.isCatalogue
                     x: root.metrics.rowPadding
                     anchors.verticalCenter: parent.verticalCenter
                     width: root.metrics.rowArt
@@ -215,7 +256,7 @@ Item {
                     metrics: root.metrics
                     name: row.text
                     cover: {
-                        if (row.scan <= 0)
+                        if (row.scan <= 0 || row.isCatalogue)
                             return "";
                         if (row.program >= 0)
                             return root.shell.programCover(row.program);

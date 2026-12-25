@@ -15,12 +15,14 @@
 
 mod caches;
 mod catalog;
+mod catalogues;
 mod chd;
 mod cover;
 mod cue;
 mod database;
 mod disc;
 mod discs;
+mod downloads;
 mod encryption;
 mod fetch;
 mod files;
@@ -45,8 +47,12 @@ mod title;
 mod transfers;
 mod tree;
 mod unpack;
+mod whole;
 mod windows;
 
+pub use catalogues::{
+    Answer, Catalogue, CatalogueAddress, CatalogueError, Catalogues, SOURCE_EXTENSION,
+};
 pub use chd::{DISC_READER, read_disc};
 pub use fetch::{FetchFailed, Fetcher};
 pub use format::{PACKAGE_EXTENSION, extensions};
@@ -54,13 +60,13 @@ pub use hearth_apps::{HearthApps, ListError, LookError, Standing};
 pub use import::{ImportEnd, ImportEvent, ImportReport, STORAGE_RESERVE};
 pub use installers::{InstallerFailed, InstallerRun, InstallerRunner};
 pub use interrupt::{Interrupt, Interruption};
-pub use library::{Error, Game, GameFiles, Library, Play, Result};
+pub use library::{Error, Game, GameFiles, InstalledProgram, Library, Play, Result};
 pub use places::{GamesDrive, GamesDriveId, InvalidDriveId, Place};
 pub use preparation::{PreparationFailed, Preparer};
 pub use profiles::{MAX_PROFILE_NAME, MAX_PROFILES, Profile, ProfileName};
 pub use programs::{
-    FoundRecipe, FromGame, InstallProgress, InstallSizes, KnownProgram, NotInstalled, Parts,
-    Prospect, find_parts,
+    FoundRecipe, FromGame, InstallProgress, InstallSizes, KnownProgram, NotInstalled, Offer, Parts,
+    Prospect, RecipeOrigin, UnknownOrigin, find_parts,
 };
 pub use recipe::{RECIPE_EXTENSION, RecipeFileError, read_recipe};
 pub use saves::{Save, Usage};

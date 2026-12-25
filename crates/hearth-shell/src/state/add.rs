@@ -3,10 +3,10 @@
 
 use hearth_library::{Hold, Transfer, TransferId};
 
-use super::transfers::{Entry, Event, Order, Phase, Rate, Run, RunId, Stopped, Transfers};
+use super::transfers::{Entry, Event, Order, Phase, Rate, Run, RunId, Transfers};
 use super::{
-    Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Shell, Subject,
-    step_in,
+    Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Shell, Sleep,
+    Subject, step_in,
 };
 
 /// A row of the page.
@@ -16,6 +16,10 @@ pub enum AddRow {
     Transfers,
     /// Opens Import.
     UsbDrive,
+    /// Opens the list of Hearth's own apps, while there is one.
+    HearthApps,
+    /// Opens the list of the catalogues that the player added.
+    Catalogues,
 }
 
 /// An entry of the list.
@@ -91,18 +95,36 @@ impl Shell {
         Some((self.listed_transfer(list.focus)?, list.options?))
     }
 
-    pub fn add_rows(&self) -> &'static [AddRow] {
-        if self.import.copying().is_some() || !self.transfers.entries().is_empty() {
-            &[AddRow::Transfers, AddRow::UsbDrive]
-        } else {
-            &[AddRow::UsbDrive]
+    pub fn add_rows(&self) -> Vec<AddRow> {
+        let is_shown = |row: &AddRow| match row {
+            AddRow::Transfers => !self.listed().is_empty(),
+            AddRow::UsbDrive | AddRow::Catalogues => true,
+            AddRow::HearthApps => self.import.has_hearth_apps(),
+        };
+        let mut rows = vec![
+            AddRow::Transfers,
+            AddRow::UsbDrive,
+            AddRow::HearthApps,
+            AddRow::Catalogues,
+        ];
+        rows.retain(is_shown);
+        rows
+    }
+
+    /// The focus on a row that went moves to the USB drive's.
+    pub(super) fn follow_add_rows(&mut self) {
+        let rows = self.add_rows();
+        if let Some(add) = &mut self.add
+            && !rows.contains(&add.focus)
+        {
+            add.focus = AddRow::UsbDrive;
         }
     }
 
-    /// The focused row; none while the page is closed or shows its list.
+    /// The focused row; none while the page is closed or shows a list.
     pub fn add_focus(&self) -> Option<AddRow> {
         self.add
-            .filter(|add| add.list.is_none())
+            .filter(|add| add.list.is_none() && !self.catalogues_open())
             .map(|add| add.focus)
     }
 
@@ -115,7 +137,7 @@ impl Shell {
 
     pub(super) fn open_add(&mut self) {
         let from_drive = self.import.copying().is_none() && self.import.new_games() > 0;
-        let focus = match self.add_rows() {
+        let focus = match self.add_rows().as_slice() {
             [first, ..] if !from_drive => *first,
             _ => AddRow::UsbDrive,
         };
@@ -124,6 +146,9 @@ impl Shell {
     }
 
     pub(super) fn add_accepts(&self) -> Accepts {
+        if let Some(accepts) = self.catalogues_accept() {
+            return accepts;
+        }
         match self.add {
             None => Accepts::Nothing,
             Some(Add { focus, list: None }) => Accepts::AddRow(focus),
@@ -136,6 +161,9 @@ impl Shell {
     }
 
     pub(super) fn act_add(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
+        if self.catalogues_open() {
+            return self.act_catalogues(action, repeat);
+        }
         let Some(add) = self.add else {
             return Vec::new();
         };
@@ -155,14 +183,22 @@ impl Shell {
                     Vec::new()
                 }
                 AddRow::UsbDrive => self.open_import(),
-            },
-            (None, Act::Move(direction)) => match vertical(self.add_rows(), add.focus, direction) {
-                Some(focus) => {
-                    self.add = Some(Add { focus, ..add });
-                    Vec::new()
+                AddRow::HearthApps => self.open_hearth_apps(),
+                AddRow::Catalogues => {
+                    let all = self.catalogues().iter().map(|one| &one.address);
+                    let first = all.chain(self.offered_catalogues()).next().cloned();
+                    self.open_catalogues(first)
                 }
-                None => self.boundary(Some(direction), repeat),
             },
+            (None, Act::Move(direction)) => {
+                match vertical(&self.add_rows(), add.focus, direction) {
+                    Some(focus) => {
+                        self.add = Some(Add { focus, ..add });
+                        Vec::new()
+                    }
+                    None => self.boundary(Some(direction), repeat),
+                }
+            }
         }
     }
 
@@ -227,6 +263,21 @@ impl Shell {
         })
     }
 
+    /// Whether the list of the transfers takes the presses, on `id`.
+    pub(super) fn is_on_transfer(&self, id: TransferId) -> bool {
+        let list = self.add.and_then(|add| add.list);
+        self.add_is_in_front()
+            && list.is_some_and(|list| list.focus == Listed::Transfer(id) && list.options.is_none())
+    }
+
+    /// Whether nothing shows over the page, which the player sees.
+    pub(super) fn add_is_in_front(&self) -> bool {
+        self.screen == Screen::Add { dialog: None }
+            && !self.system_layer_open()
+            && !self.no_controller.is_open()
+            && self.sleep != Sleep::Asleep
+    }
+
     /// The player confirmed the removal of the focused transfer.
     pub(super) fn remove_transfer(&mut self) -> Vec<Effect> {
         match self.listed_focus() {
@@ -280,19 +331,29 @@ impl Shell {
         if event != Event::Done && self.transfer_run(id) != Some(run) {
             return Vec::new();
         }
-        let notice = self.transfers.get(id).and_then(|entry| {
-            let title = entry.transfer.title.clone();
-            match event {
-                Event::Done => Some(NoticeKind::TransferAdded(title)),
-                Event::Stopped(Stopped::Needs(_)) => Some(NoticeKind::TransferNeedsPlayer(title)),
-                Event::Stopped(Stopped::Failed(_)) => Some(NoticeKind::TransferFailed(title)),
-                Event::Step(_) | Event::Stopped(Stopped::Carrier(_) | Stopped::OriginGone) => None,
-            }
+        let hold = |shell: &Self| {
+            shell
+                .transfers
+                .get(id)
+                .and_then(|entry| entry.transfer.hold)
+        };
+        let title = self
+            .transfers
+            .get(id)
+            .map(|entry| entry.transfer.title.clone());
+        let held = hold(self);
+        let now_ms = self.now_ms;
+        let effects = self.change_transfers(|transfers| transfers.event(id, event, now_ms));
+        let notice = title.and_then(|title| match hold(self) {
+            _ if event == Event::Done => Some(NoticeKind::TransferAdded(title)),
+            // It came too late.
+            hold if hold == held => None,
+            Some(Hold::Needs(_)) => Some(NoticeKind::TransferNeedsPlayer(title)),
+            Some(Hold::Failed(_)) => Some(NoticeKind::TransferFailed(title)),
+            Some(Hold::Paused) | None => None,
         });
-        let effects = self.change_transfers(|transfers| transfers.event(id, event));
-        // None for an event that came too late, nor while the list tells it.
+        // None while the list tells it.
         if let Some(notice) = notice
-            && !effects.is_empty()
             && !(self.add_open() && self.transfers_open())
         {
             self.notify(notice, Subject::Transfer(id));
@@ -359,12 +420,10 @@ impl Shell {
     /// row goes.
     pub(super) fn follow_list(&mut self, listed: &[Listed]) {
         let now = self.listed();
+        self.follow_add_rows();
         let Some(add) = &mut self.add else {
             return;
         };
-        if now.is_empty() {
-            add.focus = AddRow::UsbDrive;
-        }
         let Some(list) = add.list else {
             return;
         };

@@ -162,7 +162,13 @@ impl Content {
             && name.is_none_or(|name| name == GAME_PICTURE)
             && expected_primary(outputs) == Some(output)
         {
-            if matches!(scenario, Scenario::WindowsGame | Scenario::NativeGame) {
+            if matches!(
+                scenario,
+                Scenario::WindowsGame
+                    | Scenario::NativeGame
+                    | Scenario::HearthApp
+                    | Scenario::Catalogue
+            ) {
                 Self::White
             } else {
                 Self::Game
