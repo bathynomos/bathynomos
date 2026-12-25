@@ -14,7 +14,7 @@ use bathynomos_test_ps1::game::{
     self, BLACK, GPU_DISPLAY_ON, IO, Rgb, Television, WHITE, bgr, gpu_control, pair,
 };
 use bathynomos_test_ps1::mips::{
-    A0, A1, A2, Assembler, Label, S0, S1, S2, S3, S4, S5, T0, T1, T2, V0, ZERO,
+    A0, A1, A2, Assembler, Endian, Label, S0, S1, S2, S3, S4, S5, T0, T1, T2, V0, ZERO,
 };
 
 /// What the game knows of the console's controllers.
@@ -89,7 +89,7 @@ fn offset(byte: usize) -> i16 {
 }
 
 fn program(knows: Knows) -> anyhow::Result<Vec<u8>> {
-    let mut a = Assembler::new(LOAD_ADDRESS);
+    let mut a = Assembler::new(Endian::Little, LOAD_ADDRESS);
     let main = a.label();
     a.j(main);
     let configuration = CONFIGURATION.map(|command| bytes(&mut a, command));

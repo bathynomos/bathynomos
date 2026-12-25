@@ -5,7 +5,7 @@ use anyhow::ensure;
 
 use crate::disc::{DATA, Disc, EXECUTABLE, LOAD_ADDRESS};
 use crate::game::{self, Rgb, Television};
-use crate::mips::{A0, A1, A2, Assembler, Label, S0, S2, T0, T1, V0, ZERO};
+use crate::mips::{A0, A1, A2, Assembler, Endian, Label, S0, S2, T0, T1, V0, ZERO};
 
 /// The colours of the discs, and the one of the open lid.
 pub const COLOURS: [Rgb; 2] = [game::FIRST, game::AGAIN];
@@ -54,7 +54,7 @@ fn disc(name: &str, colour: Rgb) -> anyhow::Result<Disc> {
 }
 
 fn program() -> anyhow::Result<Vec<u8>> {
-    let mut a = Assembler::new(LOAD_ADDRESS);
+    let mut a = Assembler::new(Endian::Little, LOAD_ADDRESS);
     let main = a.label();
     a.j(main);
     let colour = a.data(&[0; 4]);

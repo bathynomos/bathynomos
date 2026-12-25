@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 anyhow.workspace = true
+bathynomos-test-mips = { path = "../bathynomos-test-mips" }
 
 [lints]
 workspace = true

@@ -1,0 +1,14 @@
+[package]
+name = "bathynomos-test-mips"
+description = "Test support: an assembler for the test games of the consoles with a MIPS processor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+
+[lints]
+workspace = true
