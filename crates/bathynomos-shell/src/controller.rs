@@ -66,7 +66,7 @@ use crate::sheet;
 use crate::state::{
     self, AddRow, Battery, ButtonsFocus, Charge, ChargeLimit, Configuration, Confirm, Connection,
     ControllerEvent, ControllerTest, Copying, Dialog, Display, DisplayEvent, DisplayName, Edited,
-    Effect, Element, Entry, EyePhase, GameButtons, GameOption, GamePage, Group, HomeView, Identity,
+    Effect, Element, Entry, EyePhase, GameButtons, GameOption, Group, HomeView, Identity,
     ImportStep, Input, KeyboardEvent, Level, LibraryTab, Light, LightChange, List, Listed,
     MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice, NoticeKind, NoticeTone, OnlineSearch,
     Origin, Outcome, Phase, Place, PowerRequest, PowerRow, ProfileRow, ProfilesPlace, Progress,
@@ -445,10 +445,6 @@ impl ShellController {
             (
                 before.options_open != after.options_open,
                 Self::options_open_changed,
-            ),
-            (
-                before.details_open != after.details_open,
-                Self::details_open_changed,
             ),
             (
                 before.options_game != after.options_game,
@@ -1733,10 +1729,6 @@ impl ShellController {
         self.view.options_open
     }
 
-    pub(crate) fn details_open(&self) -> bool {
-        self.view.details_open
-    }
-
     pub(crate) fn options_game(&self) -> i32 {
         self.view.options_game
     }
@@ -2820,7 +2812,6 @@ struct View {
     menu_dialog_focus: i32,
     dialog_target: i32,
     options_open: bool,
-    details_open: bool,
     options_game: i32,
     option_entries: Vec<ffi::GameOption>,
     option_places: Vec<i32>,
@@ -3974,7 +3965,7 @@ impl ProfilesView {
     }
 }
 
-/// What the options panel and the details page tell of a game.
+/// What the page of a game tells of it.
 #[derive(Clone, PartialEq)]
 struct TitleView {
     /// The console runs it.
@@ -4292,7 +4283,6 @@ impl View {
                 _ => optional_index(shell.who_plays().map(|(game, _)| game)),
             },
             options_open: options.is_some(),
-            details_open: options.is_some_and(|options| options.page == Some(GamePage::Details)),
             options_game: optional_index(options.map(|options| options.game)),
             option_focus: optional_index(options.and_then(|options| {
                 option_entries
@@ -4459,7 +4449,7 @@ impl View {
         }
     }
 
-    /// This view as it follows `before`: what a menu, an options panel, a
+    /// This view as it follows `before`: what a menu, the page of a game, a
     /// dialog, a profile's page, the page "Add", the Import screen, the critical
     /// battery dialog, the no-controller layer or the level indicator shows
     /// stands from its end until the next one, since it is still fading out; and
@@ -4643,7 +4633,6 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
     match entry {
         GameOption::Play => ffi::GameOption::PlayOption,
         GameOption::Favourite => ffi::GameOption::FavouriteOption,
-        GameOption::Details => ffi::GameOption::DetailsOption,
         GameOption::Buttons => ffi::GameOption::ButtonsOption,
         GameOption::Move(_) => ffi::GameOption::MoveOption,
         GameOption::Close => ffi::GameOption::CloseOption,
@@ -5698,21 +5687,16 @@ mod tests {
             play_time: Duration::from_secs(90),
             ..played(20)
         };
-        for details in [false, true] {
-            for (number, history, told) in [
-                (1, HashMap::from([(game(0)?.id, play)]), (90, Some(20_000))),
-                (0, HashMap::new(), (0, None)),
-            ] {
-                let player = Player {
-                    profile: profile(number).id,
-                    history,
-                };
-                shell.handle(0, Input::Profile(ProfileReport::MadeCurrent(player)));
-                assert_eq!(title(&shell), Some(told));
-                assert_eq!(View::of(&shell).details_open, details);
-            }
-            press(&mut shell, Action::Down);
-            press(&mut shell, Action::Accept);
+        for (number, history, told) in [
+            (1, HashMap::from([(game(0)?.id, play)]), (90, Some(20_000))),
+            (0, HashMap::new(), (0, None)),
+        ] {
+            let player = Player {
+                profile: profile(number).id,
+                history,
+            };
+            shell.handle(0, Input::Profile(ProfileReport::MadeCurrent(player)));
+            assert_eq!(title(&shell), Some(told));
         }
         Ok(())
     }

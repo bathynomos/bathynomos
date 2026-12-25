@@ -2,8 +2,7 @@ import QtQuick
 import BathynomOS.Design
 import BathynomOS.Shell
 
-// What can be done with one game or app: the pictures and the names of the
-// options.
+// The icon and the name of each thing that can be done with one game or app.
 QtObject {
     id: root
 
@@ -19,8 +18,6 @@ QtObject {
         switch (entry) {
         case Shell.FavouriteOption:
             return "star";
-        case Shell.DetailsOption:
-            return "info";
         case Shell.ButtonsOption:
             return "game-controller";
         case Shell.MoveOption:
@@ -34,31 +31,15 @@ QtObject {
         }
     }
 
-    // `index` is the place of a MoveOption in `optionEntries`, which may have several.
-    function label(entry, index) {
+    // One or two words: that of a round button is under it.
+    function label(entry) {
         switch (entry) {
         case Shell.FavouriteOption:
-            //: A row that is on for a game that the player marked as a favourite.
+            //: On for a game that the player marked as a favourite.
             return qsTr("Favourite");
-        case Shell.DetailsOption:
-            return app ? qsTr("App details") : qsTr("Game details");
         case Shell.ButtonsOption:
             //: Where the buttons of a game are on the controller.
             return qsTr("Buttons");
-        case Shell.MoveOption:
-            return Strings.moveTo(shell, shell.optionPlaces[index - shell.optionEntries.indexOf(Shell.MoveOption)]);
-        case Shell.CloseOption:
-            return app ? qsTr("Close app") : qsTr("Close game");
-        case Shell.RemoveOption:
-            return app ? qsTr("Remove app") : qsTr("Remove game");
-        default:
-            return game === shell.suspendedGame ? qsTr("Resume") : app ? qsTr("Open") : qsTr("Play");
-        }
-    }
-
-    // One word, under a round button on the page of the game.
-    function shortLabel(entry) {
-        switch (entry) {
         case Shell.MoveOption:
             //: Moves the game or the app whose page is open to another drive.
             return qsTr("Move");
@@ -69,14 +50,22 @@ QtObject {
             //: Removes the game or the app whose page is open from the console.
             return qsTr("Remove");
         default:
-            return label(entry);
+            return game === shell.suspendedGame ? qsTr("Resume") : app ? qsTr("Open") : qsTr("Play");
         }
     }
 
-    // What A does on an entry.
-    function hint(entry) {
-        if (entry !== Shell.FavouriteOption)
+    // What A does on the entry at this place of `optionEntries`.
+    function hint(index) {
+        const entries = shell.optionEntries;
+        switch (entries[index]) {
+        case Shell.PlayOption:
+            return label(Shell.PlayOption);
+        case Shell.FavouriteOption:
+            return favourite ? qsTr("Remove from favourites") : qsTr("Add to favourites");
+        case Shell.MoveOption:
+            return Strings.moveTo(shell, shell.optionPlaces[index - entries.indexOf(Shell.MoveOption)]);
+        default:
             return qsTr("Choose");
-        return favourite ? qsTr("Remove from favourites") : qsTr("Add to favourites");
+        }
     }
 }

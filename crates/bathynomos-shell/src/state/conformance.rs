@@ -79,7 +79,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 97] = [
+const IMPLEMENTED: [&str; 96] = [
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -120,8 +120,7 @@ const IMPLEMENTED: [&str; 97] = [
     FIRST_BOOT_PROFILE,
     FIRST_BOOT_GAMES,
     GAME_BUTTONS,
-    GAME_DETAILS,
-    GAME_OPTIONS,
+    GAME_PAGE,
     "Quick access",
     HOME_LIBRARY,
     HOME_RECENT,
@@ -934,22 +933,22 @@ const PLANS: [Plan; 52] = [
         starts: &[
             Start {
                 path: &OPTIONS,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: false,
             },
             Start {
                 path: &OPTIONS_SUSPENDED,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
             Start {
                 path: &OPTIONS_OTHER_SUSPENDED,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
             Start {
                 path: &LIBRARY_OPTIONS_SUSPENDED,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
         ],
@@ -988,22 +987,22 @@ const PLANS: [Plan; 52] = [
         starts: &[
             Start {
                 path: &OPTIONS,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: false,
             },
             Start {
                 path: &OPTIONS_SUSPENDED_BY_ONE,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
             Start {
                 path: &OPTIONS_OTHER_SUSPENDED_BY_ONE,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
             Start {
                 path: &OPTIONS_PROFILE_WAITING,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: false,
             },
         ],
@@ -2523,9 +2522,8 @@ const BOOT: &str = "Boot";
 const SHUTTING_DOWN: &str = "Shutting down";
 const NO_CONTROLLER: &str = "No-controller state";
 const SETTINGS: &str = "Settings";
-const GAME_OPTIONS: &str = "Game options";
+const GAME_PAGE: &str = "Game page";
 const SORTING: &str = "Sort and filter";
-const GAME_DETAILS: &str = "Game details";
 const REMOVE_GAME: &str = "Remove game";
 const STORAGE_GAMES: &str = "Storage games";
 const STORAGE_SAVES: &str = "Storage saves";
@@ -3409,19 +3407,9 @@ fn critical_view(shell: &Shell, dialog: CriticalDialog) -> View {
     }
 }
 
-/// The options panel, or a page over it.
+/// The page of a game, or one over it.
 fn options_view(shell: &Shell, options: &Options) -> View {
     match options.page {
-        Some(GamePage::Details) => {
-            let remove = shell
-                .is_removable(options.game)
-                .then(|| Element::named("row", "Remove game"));
-            return View {
-                node: GAME_DETAILS,
-                elements: remove.iter().cloned().collect(),
-                focus: remove,
-            };
-        }
         Some(GamePage::Buttons(ButtonsPage {
             focus: ButtonsFocus::Button(button),
             choice: Some(choice),
@@ -3457,15 +3445,16 @@ fn options_view(shell: &Shell, options: &Options) -> View {
     }
     let entry = |entry| {
         let name = match entry {
-            GameOption::Play if shell.suspended_game() == Some(options.game) => "Resume",
-            GameOption::Play => "Play",
+            GameOption::Play if shell.suspended_game() == Some(options.game) => {
+                return Element::named("button", "Resume");
+            }
+            GameOption::Play => return Element::named("button", "Play"),
             GameOption::Favourite => {
                 return Element {
                     class: Some("toggle"),
                     ..Element::named("row", "Favourite")
                 };
             }
-            GameOption::Details => "Game details",
             GameOption::Buttons => "Buttons",
             GameOption::Move(_) => "Move",
             GameOption::Close => "Close game",
@@ -3474,7 +3463,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
         Element::named("entry", name)
     };
     View {
-        node: GAME_OPTIONS,
+        node: GAME_PAGE,
         elements: shell.option_entries().into_iter().map(entry).collect(),
         focus: Some(entry(options.focus)),
     }
@@ -4249,7 +4238,7 @@ struct Expect<'a> {
     behind_home: bool,
     /// The focused element.
     focus: Option<&'a Element>,
-    /// The game of the options panel or of the focused tile.
+    /// The game of the page or of the focused tile.
     game: Option<usize>,
     /// The game open, playing or suspended.
     open: Option<usize>,
@@ -7173,7 +7162,7 @@ impl State {
             Symbol::A
                 if !self.world.sorting
                     && self.shell.options().is_some_and(|it| {
-                        node == GAME_OPTIONS && it.focus == GameOption::Favourite
+                        node == GAME_PAGE && it.focus == GameOption::Favourite
                     }) =>
             {
                 return None;

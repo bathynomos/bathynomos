@@ -304,7 +304,7 @@ const O: Key = (1, 8);
 const Z: Key = (3, 2);
 const DONE: Key = (4, 10);
 
-/// More than a list, the recent row or the tabs of the settings hold, so that as many presses
+/// More than a list, a row or the tabs of the settings hold, so that as many presses
 /// end on the last item.
 const LIST_END: usize = 10;
 /// Longer than the delay after which a new console turns its screens off.
@@ -568,9 +568,9 @@ impl Driver {
 
     /// From home, opens the dialog that removes the game in focus, on the button that does.
     fn ask_to_remove(&mut self) -> Result<()> {
-        // Remove game is the last of the options, and the dialog has the focus on Cancel.
+        // Remove is the last action of the game's page, and the dialog has the focus on Cancel.
         self.controller.press(Press::Menu)?;
-        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Right; LIST_END])?;
         self.press_all(&[Press::A, Press::Right])
     }
 
@@ -636,12 +636,11 @@ impl Driver {
         self.controller.set(Press::Y, false)
     }
 
-    /// From home, takes a picture of the details of the focused game under `name`.
-    pub fn capture_details(&mut self, name: &str) -> Result<()> {
-        // Under Play, in the options of the game.
-        self.press_all(&[Press::Menu, Press::Down, Press::A])?;
+    /// From home, takes a picture of the page of the focused game under `name`.
+    pub fn capture_game_page(&mut self, name: &str) -> Result<()> {
+        self.controller.press(Press::Menu)?;
         self.capture(name)?;
-        self.press_all(&[Press::B, Press::B])
+        self.controller.press(Press::B)
     }
 
     fn import(&mut self, choose: &[Press], finished: &[Event]) -> Result<()> {
@@ -726,10 +725,10 @@ impl Driver {
     /// Moves the first game of home's row from its drive to the console, and has the harness
     /// unplug the drive.
     pub fn move_first_game_to_the_console(&mut self) -> Result<()> {
-        // Move to this console is over Remove game, the last of the options.
+        // Move is before Remove, the last on the line of the page.
         self.controller.press(Press::Menu)?;
-        self.press_all(&[Press::Down; LIST_END])?;
-        self.controller.press(Press::Up)?;
+        self.press_all(&[Press::Right; LIST_END])?;
+        self.controller.press(Press::Left)?;
         self.capture("game-to-move")?;
         self.controller.press(Press::A)?;
         self.wait(&[GAME_MOVED])?;

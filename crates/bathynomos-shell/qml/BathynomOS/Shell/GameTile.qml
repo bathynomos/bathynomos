@@ -23,8 +23,6 @@ Rectangle {
     property bool away: false
     property bool spinner: false
     property bool showsTitle: true
-    // Width over height of the cover; 1 without one.
-    readonly property real coverRatio: art.drawn ? art.implicitWidth / Math.max(1, art.implicitHeight) : 1
     property int titleStyle: UiText.Heading
     // Whether the tile has a cover, or will once it is read.
     readonly property bool covered: cover.toString() !== "" && art.status !== Image.Error
