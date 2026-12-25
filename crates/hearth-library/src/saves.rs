@@ -3,13 +3,17 @@
 //! ```text
 //! <data>/saves/<profile id>/<game id>/     the engine's, for one profile and game
 //! <data>/saves/.removed/                   saves being deleted, emptied when the library opens
-//! <data>/saves/.arriving/                  saves that a store sent, to complete then
+//! <data>/saves/.arriving/                  saves that take the place of others
 //! <data>/history/<profile id>/<game id>/   earlier saves that others replaced
 //! ```
 //!
 //! The library creates, measures and deletes these directories. What is inside belongs to
 //! the engine ([engine manifest](../../../protocols/engine-manifest.md#saves)): only sizes
 //! and dates are read there.
+
+mod arrival;
+mod content;
+mod history;
 
 use std::fs;
 use std::io;
@@ -24,7 +28,9 @@ use tracing::{error, warn};
 
 use crate::import::space;
 use crate::library::{IN_LIBRARY, Library, Result, decoded, lock, sync_dir};
-use crate::stores::{ARRIVING, STORE_RECORD};
+use crate::stores::STORE_RECORD;
+use arrival::ARRIVING;
+pub(crate) use content::{Copy, Places, emptied, write_json};
 
 /// Directory of the saves being deleted, under the saves; no profile id has this form.
 const REMOVED: &str = ".removed";
@@ -39,7 +45,7 @@ pub struct Save {
     pub title: Option<String>,
     /// Whether the game is in the library, on the console or on a drive.
     pub installed: bool,
-    /// Size of the files, in bytes.
+    /// Size of the files, in bytes, with those of the earlier saves that the history keeps.
     pub size: u64,
     /// When a file was last written.
     pub written: SystemTime,
@@ -68,7 +74,8 @@ impl Removed {
 
 impl Library {
     /// The directory where `profile` saves `game`, created durably if needed. `None` when
-    /// the console has no such profile.
+    /// the console has no such profile. A save that was about to take the place of another is
+    /// there first: when it cannot be, the game must not start with a part of each.
     pub fn create_save_dir(&self, profile: &ProfileId, game: &GameId) -> Result<Option<PathBuf>> {
         let _saves = lock(&self.saves_lock);
         if !self.profiles()?.iter().any(|known| known.id == *profile) {
@@ -79,6 +86,7 @@ impl Library {
         fs::create_dir_all(&save_dir)?;
         sync_dir(&profile_dir)?;
         sync_dir(self.saves_dir())?;
+        self.complete_arrival(profile, game)?;
         Ok(Some(save_dir))
     }
 
@@ -97,7 +105,10 @@ impl Library {
                 let Some(game) = game_of(&entry) else {
                     continue;
                 };
-                let (size, written) = match measure(&entry.path()) {
+                let history = self.history_dir(&profile.id, &game);
+                let measured =
+                    measure(&entry.path()).and_then(|save| Ok(joined(save, measure(&history)?)));
+                let (size, written) = match measured {
                     Ok(Some(measured)) => measured,
                     Ok(None) => continue,
                     Err(error) => {
@@ -153,8 +164,11 @@ impl Library {
         let Some(removed) = self.set_aside(&profile_dir, &game.to_string(), &name)? else {
             return Ok(false);
         };
-        let deleted = removed.delete();
-        if let Err(error) = deleted.and_then(|()| delete_dir(&self.history_dir(profile, game))) {
+        let deleted = removed
+            .delete()
+            .and_then(|()| delete_dir(&self.arriving_dir(profile, game)))
+            .and_then(|()| delete_dir(&self.history_dir(profile, game)));
+        if let Err(error) = deleted {
             error!(%profile, %game, %error, "cannot delete a removed save");
         }
         Ok(true)
@@ -305,6 +319,20 @@ fn open_up(dir: &Path) -> io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// The size of a save with that of its history, and when the save was written, or the last of
+/// the history when it alone is left.
+fn joined(
+    save: Option<(u64, SystemTime)>,
+    history: Option<(u64, SystemTime)>,
+) -> Option<(u64, SystemTime)> {
+    match (save, history) {
+        (Some((size, written)), Some((earlier, _))) => {
+            Some((size.saturating_add(earlier), written))
+        }
+        (save, history) => save.or(history),
+    }
 }
 
 /// The size of the files under `dir` and the time the last one was written; `None` without

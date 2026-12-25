@@ -13,40 +13,28 @@
 //! the player chooses. A save arrives whole, and one that is replaced is in the history first.
 
 use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::{self, BufRead as _, BufReader};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use hearth_games::{GameId, Pace, ProfileId};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest as _, Sha256};
 use tracing::{info, warn};
 
 use super::answers::{SaveFolder, SaveRoot, StoreSave};
-use super::{Store, StoreError, emptied, turn};
-use crate::library::{Game, Library, Result, lock, sync_dir, unix_seconds};
-use crate::saves::{delete_dir, directory_name, entries};
-use crate::whole::{hexadecimal, read_whole};
+use super::{Store, StoreError, turn};
+use crate::library::{Game, Library, Result, lock};
+use crate::saves::{Copy, Places, delete_dir, emptied, entries, write_json};
+use crate::tree::find;
+use crate::whole::read_whole;
 
 /// What the console and the store last agreed on, in a save directory.
 pub(crate) const STORE_RECORD: &str = ".store.json";
 
-/// Saves that are about to take the place of others, under the saves; no profile id has this
-/// form.
-pub(crate) const ARRIVING: &str = ".arriving";
-
-/// What makes a save that arrives complete, written last.
-const ARRIVAL: &str = "arrival.json";
-
-/// What says where a save in the history comes from.
-const REPLACED: &str = "replaced.json";
-
-/// The folders of a save that arrives, or that is in the history.
-const FOLDERS: &str = "folders";
-
-/// How many replaced saves the history keeps of a game, for a profile.
-const HISTORY_LENGTH: usize = 10;
+/// Where a save in the history comes from.
+const OF_CONSOLE: &str = "console";
+const OF_STORE: &str = "store";
 
 const RECORD_LIMIT: u64 = 1024 * 1024;
 
@@ -88,152 +76,38 @@ impl ChosenSave {
     }
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct Record {
     agreed: Option<Agreed>,
-    /// Whether the game has ended since the store was last told of its save.
+    /// Whether the game has ended since the store was last told of its save, and does not run.
     #[serde(default)]
     unsent: bool,
+    /// How many times it has ended, which tells whether it ran during a request.
+    #[serde(default)]
+    ends: u64,
 }
 
 /// One save, by the names that the console and the store give it.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Agreed {
+    /// Whose save it is at the store: another account agreed on nothing.
+    account: String,
     digest: String,
     save: String,
 }
 
-/// A save that arrived whole.
-#[derive(Serialize, Deserialize)]
-struct Arrival {
-    /// Where each folder goes in the save directory.
-    places: BTreeMap<String, String>,
-    record: Record,
-}
-
-/// Where a save in the history comes from.
-#[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Origin {
-    Console,
-    Store,
-}
-
-#[derive(Serialize)]
-struct Replaced<'a> {
-    from: Origin,
-    /// When it was replaced, by the clock of the console.
-    replaced: i64,
-    /// Where each folder was in the save directory.
-    places: &'a BTreeMap<String, String>,
-}
-
-/// A copy of a save, a folder for each of those that its game has.
-struct Copy {
-    directory: PathBuf,
-    /// Of its files; `None` without any.
-    digest: Option<String>,
-    written: SystemTime,
-}
-
-impl Copy {
-    /// Looks at a save that is in `directory`.
-    fn read(directory: PathBuf) -> io::Result<Self> {
-        let mut files = Vec::new();
-        list(&directory, "", &mut files)?;
-        files.sort();
-        let mut hasher = Sha256::new();
-        let mut written = SystemTime::UNIX_EPOCH;
-        for path in &files {
-            let file = File::open(directory.join(path))?;
-            let metadata = file.metadata()?;
-            written = written.max(metadata.modified()?);
-            for part in [path.len() as u64, metadata.len()] {
-                hasher.update(part.to_le_bytes());
-            }
-            hasher.update(path);
-            let mut file = BufReader::new(file);
-            loop {
-                let part = file.fill_buf()?;
-                if part.is_empty() {
-                    break;
-                }
-                hasher.update(part);
-                let read = part.len();
-                file.consume(read);
-            }
-        }
-        Ok(Self {
-            directory,
-            digest: (!files.is_empty()).then(|| hexadecimal(&hasher.finalize().into())),
-            written,
-        })
-    }
-}
-
-/// Adds the paths of the files below `path` of `directory`.
-fn list(directory: &Path, path: &str, files: &mut Vec<String>) -> io::Result<()> {
-    for entry in fs::read_dir(directory.join(path))? {
-        let entry = entry?;
-        let name = entry.file_name();
-        let name = name
-            .to_str()
-            .ok_or_else(|| io::Error::other("a save has a file whose name is not text"))?;
-        let path = match path {
-            "" => name.to_owned(),
-            path => format!("{path}/{name}"),
-        };
-        if entry.file_type()?.is_dir() {
-            list(directory, &path, files)?;
-        } else {
-            files.push(path);
-        }
-    }
-    Ok(())
-}
-
-/// What a game finds in the directory at `path` of a layer; nothing when an overlay hides it.
-fn entries_seen(path: &Path) -> io::Result<Vec<fs::DirEntry>> {
-    match entries(path) {
-        Err(error) if error.kind() == io::ErrorKind::NotADirectory => Ok(Vec::new()),
-        entries => entries,
-    }
-}
-
-/// Copies the files of `from`, if it is there, to the new directory `to`. Links, and what an
-/// overlay leaves to hide a file of the game, are no part of a save.
-fn copy_files(from: &Path, to: &Path) -> io::Result<()> {
-    fs::create_dir_all(to)?;
-    for entry in entries_seen(from)? {
-        let (path, target) = (entry.path(), to.join(entry.file_name()));
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            copy_files(&path, &target)?;
-        } else if kind.is_file() {
-            fs::copy(&path, &target)?;
-            let written = fs::metadata(&path)?.modified()?;
-            File::options()
-                .append(true)
-                .open(&target)?
-                .set_modified(written)?;
-        }
-    }
-    Ok(())
-}
-
-/// Syncs all of the file system of `directory`.
-fn sync_all(directory: &Path) -> io::Result<()> {
-    Ok(rustix::fs::syncfs(File::open(directory)?)?)
-}
-
-/// `path` below the first of `roots`, with the names that its directories have there or in
-/// the others: a Windows game finds them whatever their case.
-fn spelled(roots: [&Path; 2], path: &str) -> io::Result<String> {
+/// `path` below the first of `roots`, a directory and the path of one in it, with the names
+/// that its directories have there or in the others: a Windows game finds them whatever their
+/// case.
+fn spelled(roots: [(&Path, &str); 2], path: &str) -> io::Result<String> {
     let mut spelled = String::new();
     for name in path.split('/').filter(|name| *name != ".") {
         let mut found = None;
-        for root in roots {
-            for entry in entries_seen(&root.join(&spelled))? {
+        for (root, below) in roots {
+            let Some(directory) = find(root, &format!("{below}/{spelled}")) else {
+                continue;
+            };
+            for entry in entries(&directory)? {
                 let there = entry.file_name();
                 let Some(there) = there.to_str() else {
                     continue;
@@ -259,17 +133,13 @@ fn places(
     folders: &BTreeMap<String, SaveFolder>,
     save_dir: &Path,
     content_dir: &Path,
-) -> io::Result<BTreeMap<String, String>> {
+) -> io::Result<Places> {
     let place = |folder: &SaveFolder| -> io::Result<String> {
-        let layer = match folder.root {
-            SaveRoot::Game => GAME_LAYER,
-            SaveRoot::User => USER_LAYER,
+        let (layer, below) = match folder.root {
+            SaveRoot::Game => (GAME_LAYER, (content_dir, "")),
+            SaveRoot::User => (USER_LAYER, (save_dir, USER_LAYER)),
         };
-        let below = match folder.root {
-            SaveRoot::Game => content_dir.to_owned(),
-            SaveRoot::User => save_dir.join(layer),
-        };
-        let path = spelled([&save_dir.join(layer), &below], &folder.path)?;
+        let path = spelled([(save_dir, layer), below], &folder.path)?;
         Ok(match path.as_str() {
             "" => layer.to_owned(),
             path => format!("{layer}/{path}"),
@@ -287,8 +157,10 @@ struct Kept<'a> {
     store: &'a Store,
     game: &'a str,
     id: GameId,
+    /// The account, by the store's name for it, and the profile that it serves.
+    account: String,
     profile: ProfileId,
-    places: BTreeMap<String, String>,
+    places: Places,
     save_dir: PathBuf,
     language: &'a str,
     pace: &'a dyn Fn() -> Pace,
@@ -296,37 +168,63 @@ struct Kept<'a> {
 
 impl Kept<'_> {
     fn record(&self) -> Record {
+        let _saves = lock(&self.library.saves_lock);
         read_record(&self.save_dir)
     }
 
-    fn write(&self, record: &Record) -> Result<()> {
-        let _saves = lock(&self.library.saves_lock);
-        write_json(&self.save_dir, STORE_RECORD, record)?;
-        Ok(())
+    /// What was last agreed on with this account.
+    fn agreed(&self, record: &Record) -> Option<Agreed> {
+        let agreed = record.agreed.clone();
+        agreed.filter(|agreed| agreed.account == self.account)
     }
 
-    fn agree(&self, digest: Option<String>, save: String) -> Result<()> {
-        self.write(&Record {
-            agreed: digest.map(|digest| Agreed { digest, save }),
-            unsent: false,
-        })
+    /// Notes what was agreed on, and that the store knows all that the game had saved when the
+    /// record was `seen`.
+    fn agree(&self, agreed: Option<Agreed>, seen: &Record) -> Result<()> {
+        let _saves = lock(&self.library.saves_lock);
+        let now = read_record(&self.save_dir);
+        let record = Record {
+            agreed,
+            unsent: now.unsent && now.ends != seen.ends,
+            ..now
+        };
+        Ok(write_json(&self.save_dir, STORE_RECORD, &record)?)
+    }
+
+    fn agreement(&self, digest: &str, save: String) -> Agreed {
+        Agreed {
+            account: self.account.clone(),
+            digest: digest.to_owned(),
+            save,
+        }
     }
 
     /// A copy of the save of the console.
     fn console(&self) -> io::Result<Copy> {
         let directory = emptied(&self.store.saves_dir()?.join("console"))?;
-        for (name, place) in &self.places {
-            copy_files(&self.save_dir.join(place), &directory.join(name))?;
-        }
-        Copy::read(directory)
+        Copy::take(&self.save_dir, &self.places, &directory)
     }
 
-    /// The save that the store holds.
-    fn fetched(&self, save: &str) -> Result<Copy, StoreError> {
+    /// The save that the store holds, which has something in the folders of the game alone.
+    fn fetched(&self, save: &str) -> Result<Brought, StoreError> {
         let directory = self.store.saves_dir()?.join("store");
         self.store
             .fetch_save(self.game, save, &directory, self.language, self.pace)?;
-        Ok(Copy::read(directory)?)
+        let of_the_game = |entry: &fs::DirEntry| {
+            let name = entry.file_name();
+            name.to_str()
+                .is_some_and(|name| self.places.contains_key(name))
+        };
+        let is_of_the_game = entries(&directory)?.iter().all(of_the_game);
+        let copy = Copy::read(directory)?;
+        let Some(digest) = copy.digest.clone().filter(|_| is_of_the_game) else {
+            warn!(game = %self.id, "the store sent what is no save of the game");
+            return Err(StoreError::Damaged);
+        };
+        Ok(Brought {
+            copy,
+            agreed: self.agreement(&digest, save.to_owned()),
+        })
     }
 
     fn state(&self) -> Result<Option<StoreSave>, StoreError> {
@@ -341,34 +239,34 @@ impl Kept<'_> {
         let record = self.record();
         let console = self.console()?;
         let Some(digest) = &console.digest else {
-            self.bring(self.fetched(&held.name)?, &held.name)?;
+            self.bring(self.fetched(&held.name)?, &record)?;
             return Ok(StoreSaves::Ready);
         };
-        if let Some(agreed) = &record.agreed {
+        if let Some(agreed) = self.agreed(&record) {
             if agreed.save == held.name {
                 return Ok(StoreSaves::Ready);
             }
             if agreed.digest == *digest {
                 let brought = self.fetched(&held.name)?;
-                self.keep(&console.directory, Origin::Console)?;
-                self.bring(brought, &held.name)?;
+                self.keep(&console, OF_CONSOLE)?;
+                self.bring(brought, &record)?;
                 return Ok(StoreSaves::Ready);
             }
         }
         let brought = self.fetched(&held.name)?;
-        if brought.digest == console.digest {
-            self.agree(console.digest, held.name)?;
+        if brought.agreed.digest == *digest {
+            self.agree(Some(brought.agreed), &record)?;
             return Ok(StoreSaves::Ready);
         }
         // A choice between saves that are no longer the same is none.
         match chosen.filter(|chosen| chosen.seen().store.name == held.name) {
             Some(ChosenSave::Store(_)) => {
-                self.keep(&console.directory, Origin::Console)?;
-                self.bring(brought, &held.name)?;
+                self.keep(&console, OF_CONSOLE)?;
+                self.bring(brought, &record)?;
             }
             Some(ChosenSave::Console(_)) => {
-                self.keep(&brought.directory, Origin::Store)?;
-                self.send(&console)?;
+                self.keep(&brought.copy, OF_STORE)?;
+                self.send(&console, digest, &record)?;
             }
             None => {
                 return Ok(StoreSaves::Differ(DifferentSaves {
@@ -382,139 +280,66 @@ impl Kept<'_> {
 
     /// Sends the save of the console, if it alone has changed.
     fn send_newer(&self) -> Result<(), StoreError> {
-        let record = self.record();
+        let seen = self.record();
         let console = self.console()?;
-        let agreed = record.agreed.as_ref();
-        // A save that is missing deletes nothing at the store.
-        let is_known = agreed.map(|agreed| &agreed.digest) == console.digest.as_ref();
-        if is_known || console.digest.is_none() {
-            self.write(&Record {
-                unsent: false,
-                ..record
-            })?;
+        let now = self.record();
+        if !now.unsent || now.ends != seen.ends {
+            info!(game = %self.id, "a game started again before its save was copied");
             return Ok(());
         }
+        let agreed = self.agreed(&seen);
+        // A save that is missing deletes nothing at the store.
+        let Some(digest) = &console.digest else {
+            return Ok(self.agree(agreed, &seen)?);
+        };
+        if agreed
+            .as_ref()
+            .is_some_and(|agreed| agreed.digest == *digest)
+        {
+            return Ok(self.agree(agreed, &seen)?);
+        }
         let held = self.state()?.map(|held| held.name);
-        if held.is_some() && held.as_ref() != agreed.map(|agreed| &agreed.save) {
+        if held.is_some() && held != agreed.map(|agreed| agreed.save) {
             info!(game = %self.id, "the store holds another save, which the next start brings");
             return Ok(());
         }
-        self.send(&console)
+        self.send(&console, digest, &seen)
     }
 
-    fn send(&self, console: &Copy) -> Result<(), StoreError> {
+    fn send(&self, console: &Copy, digest: &str, seen: &Record) -> Result<(), StoreError> {
         let sent = self
             .store
             .send_save(self.game, &console.directory, self.language, self.pace)?;
         if let Some(save) = sent {
-            self.agree(console.digest.clone(), save)?;
+            self.agree(Some(self.agreement(digest, save)), seen)?;
             info!(game = %self.id, "a save went to its store");
         }
         Ok(())
     }
 
-    /// Moves a copy that is about to be replaced to the history.
-    fn keep(&self, copy: &Path, from: Origin) -> Result<()> {
-        let history = self.library.history_dir(&self.profile, &self.id);
-        fs::create_dir_all(&history)?;
-        let replaced = Replaced {
-            from,
-            replaced: unix_seconds(SystemTime::now()),
-            places: &self.places,
-        };
-        let new = emptied(&history.join("new"))?;
-        fs::rename(copy, new.join(FOLDERS))?;
-        write_json(&new, REPLACED, &replaced)?;
-        sync_all(&new)?;
-        let mut numbers: Vec<u64> = entries(&history)?
-            .iter()
-            .filter_map(directory_name)
-            .collect();
-        numbers.sort_unstable();
-        let number = numbers.last().map_or(1, |last| last + 1);
-        fs::rename(&new, history.join(number.to_string()))?;
-        sync_dir(&history)?;
-        numbers.push(number);
-        let older = numbers.len().saturating_sub(HISTORY_LENGTH);
-        for number in &numbers[..older] {
-            delete_dir(&history.join(number.to_string()))?;
-        }
-        Ok(())
+    fn keep(&self, copy: &Copy, from: &str) -> Result<()> {
+        self.library
+            .keep_replaced_save(&self.profile, &self.id, copy, &self.places, from)
     }
 
-    /// Puts the save `copy` of the store, named `save`, in the place of that of the console.
-    fn bring(&self, copy: Copy, save: &str) -> Result<()> {
-        let _saves = lock(&self.library.saves_lock);
-        let arrivals = self.library.saves_dir().join(ARRIVING);
-        fs::create_dir_all(&arrivals)?;
-        let arriving = emptied(&arrivals.join(format!("{}-{}", self.profile, self.id)))?;
-        let folders = arriving.join(FOLDERS);
-        fs::rename(&copy.directory, &folders)?;
-        // A folder that the store does not have is empty in its save.
-        for name in self.places.keys() {
-            fs::create_dir_all(folders.join(name))?;
-        }
-        sync_all(&arriving)?;
-        let arrival = Arrival {
-            places: self.places.clone(),
-            record: Record {
-                agreed: copy.digest.map(|digest| Agreed {
-                    digest,
-                    save: save.to_owned(),
-                }),
-                unsent: false,
-            },
+    /// Puts the save that the store holds in the place of that of the console.
+    fn bring(&self, brought: Brought, seen: &Record) -> Result<()> {
+        let record = Record {
+            agreed: Some(brought.agreed),
+            unsent: false,
+            ends: seen.ends,
         };
-        write_json(&arriving, ARRIVAL, &arrival)?;
-        complete(&arriving, &self.save_dir)?;
-        Ok(())
+        let record = serde_json::to_value(record).map_err(io::Error::from)?;
+        let records = BTreeMap::from([(STORE_RECORD.to_owned(), record)]);
+        let (library, copy) = (self.library, &brought.copy);
+        library.replace_save(&self.profile, &self.id, copy, &self.places, records)
     }
 }
 
-/// Moves what arrived whole in `arriving` to the save directory `save_dir`. It can be done
-/// again after a power cut at any step, and a save that did not arrive whole is deleted.
-fn complete(arriving: &Path, save_dir: &Path) -> io::Result<()> {
-    let arrival = match read_whole(&arriving.join(ARRIVAL), RECORD_LIMIT) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return delete_dir(arriving),
-        arrival => serde_json::from_slice::<Arrival>(&arrival?)?,
-    };
-    // A folder can be in another, which is then replaced before it.
-    let mut places: Vec<_> = arrival.places.iter().collect();
-    places.sort_by_key(|(_, place)| place.len());
-    for (name, place) in places {
-        let arrived = arriving.join(FOLDERS).join(name);
-        if !arrived.try_exists()? {
-            continue;
-        }
-        fs::rename(&arrived, make_way(save_dir, place)?)?;
-    }
-    write_json(save_dir, STORE_RECORD, &arrival.record)?;
-    sync_all(save_dir)?;
-    delete_dir(arriving)
-}
-
-/// Clears `path` of the save directory `save_dir`, whose directories are created. What an
-/// overlay left there to hide a directory of the game goes too.
-fn make_way(save_dir: &Path, path: &str) -> io::Result<PathBuf> {
-    let mut place = save_dir.to_owned();
-    let mut names = path.split('/').peekable();
-    while let Some(name) = names.next() {
-        place.push(name);
-        let is_directory = match fs::symlink_metadata(&place) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => None,
-            found => Some(found?.is_dir()),
-        };
-        match (is_directory, names.peek().is_some()) {
-            (Some(true), true) => continue,
-            (Some(true), false) => delete_dir(&place)?,
-            (Some(false), _) => fs::remove_file(&place)?,
-            (None, _) => {}
-        }
-        if names.peek().is_some() {
-            fs::create_dir(&place)?;
-        }
-    }
-    Ok(place)
+/// A save that came from the store, and what it makes the console and the store agree on.
+struct Brought {
+    copy: Copy,
+    agreed: Agreed,
 }
 
 fn read_record(save_dir: &Path) -> Record {
@@ -527,15 +352,6 @@ fn read_record(save_dir: &Path) -> Record {
         warn!(path = %save_dir.display(), %error, "nothing is known of what a store last held");
         Record::default()
     })
-}
-
-/// Writes the file `name` of `directory` whole or not at all.
-fn write_json(directory: &Path, name: &str, value: &impl Serialize) -> io::Result<()> {
-    let beside = directory.join(format!("{name}.new"));
-    fs::write(&beside, serde_json::to_vec(value)?)?;
-    File::open(&beside)?.sync_all()?;
-    fs::rename(&beside, directory.join(name))?;
-    sync_dir(directory)
 }
 
 impl Store {
@@ -574,16 +390,14 @@ impl Library {
         if account.is_none_or(|account| account.profile != *profile) || !save_dir.is_dir() {
             return Ok(());
         }
-        let record = read_record(&save_dir);
-        if record.unsent != ended {
-            write_json(
-                &save_dir,
-                STORE_RECORD,
-                &Record {
-                    unsent: ended,
-                    ..record
-                },
-            )?;
+        let before = read_record(&save_dir);
+        let record = Record {
+            unsent: ended,
+            ends: before.ends + u64::from(ended),
+            ..before.clone()
+        };
+        if record != before {
+            write_json(&save_dir, STORE_RECORD, &record)?;
         }
         Ok(())
     }
@@ -622,9 +436,9 @@ impl Library {
             return Ok(None);
         };
         let account = self.store_account(&of.store);
-        if account.is_none_or(|account| account.profile != *profile) {
+        let Some(account) = account.filter(|account| account.profile == *profile) else {
             return Ok(None);
-        }
+        };
         let (Some(install), Some(store)) = (self.store_install(game), self.store(&of.store)?)
         else {
             return Ok(None);
@@ -645,38 +459,17 @@ impl Library {
             store: &store,
             game: &of.game,
             id: game.id,
+            account: account.account.id,
             profile: *profile,
             places: places(&install.saves, &save_dir, content_dir)?,
             save_dir,
             language,
             pace,
         };
-        work(&kept).map(Some)
-    }
-
-    /// Completes the saves that were about to take the place of others.
-    pub(crate) fn complete_arrivals(&self) -> Result<()> {
-        for entry in entries(&self.saves_dir().join(ARRIVING))? {
-            let name = entry.file_name();
-            let ids = name.to_str().and_then(|name| {
-                let (profile, game) = name.split_once('-')?;
-                Some((profile.parse().ok()?, game.parse().ok()?))
-            });
-            let ids: Option<(ProfileId, GameId)> = ids;
-            let Some((profile, game)) = ids else {
-                warn!(?name, "not a save that arrives; left in place");
-                continue;
-            };
-            let save_dir = self.save_dir(&profile, &game);
-            // The profile was removed meanwhile, or the save.
-            let completed = match save_dir.is_dir() {
-                true => complete(&entry.path(), &save_dir),
-                false => delete_dir(&entry.path()),
-            };
-            if let Err(error) = completed {
-                warn!(%profile, %game, %error, "cannot put a save in its place");
-            }
+        let done = work(&kept);
+        if let Err(error) = store.saves_dir().and_then(|copies| delete_dir(&copies)) {
+            warn!(game = %game.id, %error, "copies of its saves stay for now");
         }
-        Ok(())
+        done.map(Some)
     }
 }

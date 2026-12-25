@@ -30,7 +30,7 @@ pub use answers::{
 };
 pub(crate) use library::pace;
 pub use library::{FromStore, InStore, StorePlayer, StoreStart, StoreTransferProgress};
-pub(crate) use saves::{ARRIVING, STORE_RECORD};
+pub(crate) use saves::STORE_RECORD;
 pub use saves::{ChosenSave, DifferentSaves, StoreSaves};
 
 use crate::library::{Error, remove_tree};

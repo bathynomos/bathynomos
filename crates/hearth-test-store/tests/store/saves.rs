@@ -256,7 +256,7 @@ fn a_save_that_was_arriving_is_put_in_its_place_or_deleted() -> TestResult {
     write(&arriving.join("folders/saves"), "2")?;
     let arrival = json!({
         "places": { "saves": PLACE },
-        "record": { "agreed": { "digest": "2", "save": "two" } },
+        "records": { ".store.json": { "agreed": null } },
     });
     fs::write(arriving.join("arrival.json"), arrival.to_string())?;
     drop(library);
