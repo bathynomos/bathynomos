@@ -1533,8 +1533,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-test-mips"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+]
+
+[[package]]
 name = "bathynomos-test-n3ds"
 version = "0.0.0"
+
+[[package]]
+name = "bathynomos-test-n64"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-test-mips",
+]
 
 [[package]]
 name = "bathynomos-test-networkmanager"
@@ -1575,6 +1590,7 @@ name = "bathynomos-test-ps1"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "bathynomos-test-mips",
 ]
 
 [[package]]
