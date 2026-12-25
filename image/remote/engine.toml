@@ -1,0 +1,7 @@
+systems = ["remote"]
+exec = [
+    "/usr/lib/hearth/hearth-remote",
+    "--computer", "{computer}",
+    "--vibration", "{vibration}",
+    "--content", "{content}",
+]

@@ -17,30 +17,37 @@ use crate::repo_root;
 use crates::Graph;
 use files::{copy, files_under};
 
+/// Where the image installs them.
+const PROGRAM_DIRS: [&str; 2] = ["usr/bin", "usr/lib/hearth"];
+
 /// Hearth's own programs in the image.
-const PROGRAMS: [&str; 10] = [
+const PROGRAMS: [&str; 12] = [
     "hearth-app-network",
     "hearth-compositor",
+    "hearth-computer",
     "hearth-disc",
     "hearth-emu",
     "hearth-machine",
     "hearth-native",
     "hearth-pc",
     "hearth-recovery",
+    "hearth-remote",
     "hearth-report",
     "hearth-shell",
 ];
 
 /// The packages that build them.
-const PACKAGES: [&str; 10] = [
+const PACKAGES: [&str; 12] = [
     "hearth-app-network",
     "hearth-compositor",
     "hearth-emu",
+    "hearth-gamestream",
     "hearth-library",
     "hearth-machine",
     "hearth-native",
     "hearth-pc",
     "hearth-recovery",
+    "hearth-remote",
     "hearth-report",
     "hearth-shell",
 ];
@@ -59,7 +66,7 @@ enum Command {
     /// The crates of Hearth's programs, the code from other projects in its own
     /// sources, and Rust's standard library.
     Hearth {
-        /// The image's tree, with the programs already in `usr/bin` [default: only check].
+        /// The image's tree, with the programs already in it [default: only check].
         #[arg(long, value_name = "DIR")]
         destdir: Option<PathBuf>,
     },
@@ -105,7 +112,7 @@ fn hearth(destdir: Option<&Path>) -> Result<()> {
     let Some(destdir) = destdir else {
         return Ok(());
     };
-    check_programs(&destdir.join("usr/bin"))?;
+    check_programs(destdir)?;
     let licenses = destdir.join(LICENSES_DIR);
     graph.install(&licenses)?;
 
@@ -127,13 +134,20 @@ fn hearth(destdir: Option<&Path>) -> Result<()> {
     )
 }
 
-/// Fails unless [`PROGRAMS`] are the programs of Hearth in `bin`.
-fn check_programs(bin: &Path) -> Result<()> {
-    let installed: BTreeSet<_> = files_under(bin)?
-        .into_iter()
-        .map(|file| file.display().to_string())
-        .filter(|name| name.starts_with("hearth-"))
-        .collect();
+/// Fails unless [`PROGRAMS`] are the programs of Hearth in the tree of the image.
+fn check_programs(destdir: &Path) -> Result<()> {
+    let mut installed = BTreeSet::new();
+    for dir in PROGRAM_DIRS {
+        let dir = destdir.join(dir);
+        let entries =
+            fs::read_dir(&dir).with_context(|| format!("failed to list {}", dir.display()))?;
+        for entry in entries {
+            let name = entry?.file_name().to_string_lossy().into_owned();
+            if name.starts_with("hearth-") {
+                installed.insert(name);
+            }
+        }
+    }
     ensure!(
         installed.iter().eq(PROGRAMS.iter()),
         "the image has the programs {installed:?} of Hearth, and the notices cover {PROGRAMS:?}"
@@ -168,13 +182,17 @@ mod tests {
 
     #[test]
     fn the_notices_cover_exactly_the_programs_of_the_image() -> Result<()> {
-        let bin = tempfile::tempdir()?;
+        let image = tempfile::tempdir()?;
+        let [bin, own] = PROGRAM_DIRS.map(|dir| image.path().join(dir));
+        fs::create_dir_all(&bin)?;
+        fs::create_dir_all(own.join("proton"))?;
         for name in PROGRAMS.iter().chain(&["inputplumber"]) {
-            fs::write(bin.path().join(name), "")?;
+            fs::write(bin.join(name), "")?;
         }
-        check_programs(bin.path())?;
-        fs::write(bin.path().join("hearth-new"), "")?;
-        assert!(check_programs(bin.path()).is_err());
+        fs::rename(bin.join("hearth-remote"), own.join("hearth-remote"))?;
+        check_programs(image.path())?;
+        fs::write(own.join("hearth-new"), "")?;
+        assert!(check_programs(image.path()).is_err());
         Ok(())
     }
 

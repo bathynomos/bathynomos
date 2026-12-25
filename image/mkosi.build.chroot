@@ -15,17 +15,24 @@ cargo build \
     --package hearth-app-network \
     --package hearth-compositor \
     --package hearth-emu \
+    --package hearth-gamestream \
     --package hearth-library \
     --package hearth-machine \
     --package hearth-native \
     --package hearth-pc \
     --package hearth-recovery \
+    --package hearth-remote \
     --package hearth-report \
     --package hearth-shell
 
 for binary in hearth-app-network hearth-compositor hearth-disc hearth-emu hearth-machine hearth-native hearth-pc hearth-recovery hearth-report hearth-shell; do
     install -D --mode=0755 "$BUILDDIR/target/release/$binary" "$DESTDIR/usr/bin/$binary"
 done
+# The games of a computer.
+for binary in hearth-computer hearth-remote; do
+    install -D --mode=0755 "$BUILDDIR/target/release/$binary" "$DESTDIR/usr/lib/hearth/$binary"
+done
+install -D --mode=0644 image/remote/engine.toml "$DESTDIR/usr/share/hearth/engines/remote.toml"
 
 # Recipes hold programs for x86-64 only.
 if [ "$ARCHITECTURE" = x86-64 ]; then
