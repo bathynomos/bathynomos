@@ -18,7 +18,7 @@ Hearth's code, its shell and its cores are compiled and tested on ARM, but there
 |---|---|---|
 | Machines with UEFI | As a PC | What their graphics allow |
 | Chromebooks with a Snapdragon 7c (`trogdor`) | ChromeOS firmware in developer mode, then U-Boot in a ChromeOS kernel partition ([0082](0082-how-a-chromebook-starts.md), not tried on a machine) | Every core: OpenGL ES 3.2 |
-| Raspberry Pi 4 | U-Boot, as a file of the boot partition | All but the Nintendo 3DS: OpenGL ES 3.1 |
+| Raspberry Pi 4, 400 and Compute Module 4 | U-Boot, as a file of the boot partition ([0067](0067-how-a-raspberry-pi-4-starts.md), not tried on a machine) | All but the Nintendo 3DS: OpenGL ES 3.1 |
 | Anbernic with an Allwinner H700 | U-Boot, 256 KiB into the card | All but the Nintendo 3DS. Its screen stays dark with the official kernel: the device trees of 7.4 still describe neither the display engine nor the panel ([#259](https://github.com/hearth-console/hearth/issues/259)) |
 
 - **The Raspberry Pi 3 is not one of them.** Its graphics stop at [OpenGL ES 2.0](https://docs.mesa3d.org/drivers/vc4.html), and the game host needs 3.0: the interface may start, no game would. It can serve to try the start and the memory use on a small machine.
