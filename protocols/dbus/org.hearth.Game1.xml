@@ -25,7 +25,8 @@
             resume too.
     disc:   write Disc, from the menu over the running game.
     home:   pause first, then hearth_shell_v1.show_home. A game is never
-            hidden while running.
+            hidden while running, but for an app that goes on behind
+            another program (protocols/dbus/org.hearth.Media1.xml).
     stop:   ThawUnit if frozen; StopUnit. On SIGTERM the engine writes its
             save and exits with status 0 (TimeoutStopSec=5, which the
             engine extends while it writes).

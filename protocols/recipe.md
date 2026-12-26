@@ -66,7 +66,7 @@ A key that is not below is an error, so a key added later raises `format`.
 
 | Key | Meaning |
 |---|---|
-| `format` | `1`. A larger number needs a newer Hearth. |
+| `format` | `1`, or `2` for a recipe with `background`, which an older Hearth cannot install. A larger number needs a newer Hearth. |
 | `id` | Names the game or app for good: its saves are kept under it. |
 | `revision` | From 1; grows with each change of the recipe. |
 | `type` | `game` or `app`. |
@@ -75,6 +75,7 @@ A key that is not below is an error, so a key added later raises `format`.
 | `cover` | Optional. The path of the cover in the file. |
 | `network` | Optional, `false` by default. Whether the program has a network: the internet and the home network, by connections that it makes itself. Nothing reaches what it listens on, and multicast does not pass. |
 | `drives` | Optional, for apps, `false` by default. Whether it reads the USB drives. |
+| `background` | Optional, for apps, `false` by default, from `format = 2`. Whether its sound goes on [behind another program](#an-app-that-goes-on-behind-another-program). |
 | `keyboard` | Optional, for apps. `on-request`: the program enables `text-input-v3` only for a field the player chose, and the on-screen keyboard then opens by itself. |
 | `licence`, `sources` | The licence of the program, and the address of the sources of this build. |
 | `build` | `official`, or `rebuilt` or `modified` with `builder`, the name of who built it. |
@@ -195,7 +196,7 @@ An app finds in `HEARTH_APP` the path of a Unix stream socket. It has one
 connection at a time: a new one closes the one before, and starts afresh, with
 `pause-notice` to send again. Each message is a line of UTF-8. The app ignores a line
 it does not know: a later Hearth may add some. A line the app has no reason to
-send, or an app that stops reading, closes the connection.
+send, one of over 4,160 bytes, or an app that stops reading, closes the connection.
 
 | From Hearth | Meaning |
 |---|---|
@@ -208,6 +209,43 @@ send, or an app that stops reading, closes the connection.
 |---|---|
 | `pause-notice` | It wants to know of each pause before it comes. Sent once. |
 | `ready` | It is done with what a `pause` asks of it: one for each, even late. Hearth waits one second at most for this. |
+
+### An app that goes on behind another program
+
+With `background = true`, an app that has sent `media-control` goes on without
+its window when the player presses HOME or opens a game, for as long as it
+plays ([ADR 0062](../docs/adr/0062-music-behind-a-game.md)). Quick access shows
+what it says it plays, and passes on what the player asks. Without that line
+HOME freezes it, as any app.
+
+| From the app | Meaning |
+|---|---|
+| `media-control` | It takes the orders below. Sent once for each connection, before the lines that follow. |
+| `media-state <state>` | What it does: `playing`, `paused` or `stopped`, its state until it says otherwise. |
+| `media-title <text>`, `media-artist <text>` | What plays. Shown as one line, without control or bidirectional characters, cut at 200 characters. |
+| `media-cover <path>` | Its picture: the absolute path of a regular file below `/run/hearth`, such as one in `XDG_CACHE_HOME`, reached through no absolute link and none that leads out of there. Sent again when the file changes, and without a path for no picture. |
+
+| From Hearth | Meaning |
+|---|---|
+| `media play`, `media pause`, `media next`, `media previous` | What the player asks. |
+| `background` | Its window has left the screen. It stops drawing, and closes every device of `/dev/input` within one second. |
+| `foreground` | Its window is back, and it can open them again. |
+
+- **Behind another program, `/dev/input` is empty.** Hearth looks into the
+  processes of the app. When one still holds an input device after that second,
+  the app gets `foreground` and is frozen, as any app. So is one whose processes
+  cannot be looked into, because they are not dumpable (`PR_SET_DUMPABLE`) or
+  come from a file that cannot be read.
+- **With SDL**, the app ends the subsystem of gamepads at `background`
+  (`SDL_QuitSubSystem`) and starts it at `foreground`, not before. SDL would
+  otherwise miss the controllers that were connected meanwhile.
+- **A `pause` can come behind too**, once the music is paused. After `resume`, the
+  app is still behind until it gets `foreground`.
+- **Its memory is bounded**: 1 GiB at most, and 512 MiB behind another program,
+  above which it is slowed down. When the console runs out of memory, the app is
+  closed before a game.
+
+### Dimming and sleep
 
 An app that plays a film says so with the Wayland protocol
 `idle-inhibit-unstable-v1`, on a surface it shows. Otherwise the console dims

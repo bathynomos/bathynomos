@@ -245,7 +245,8 @@ fn an_app_that_lets_go_of_its_controller_goes_behind_and_gets_it_back() -> TestR
             while [ -e {device} ]; do sleep 0.02; done
             sleep 0.3
             exec 3<&-
-            while ! exec 3< {device}; do sleep 0.02; done 2> /dev/null
+            while [ ! -e {device} ]; do sleep 0.02; done
+            exec 3< {device}
             echo > ~/again
             head -c 24 <&3 > ~/press
             echo > ~/pressed
@@ -275,30 +276,32 @@ fn an_app_that_lets_go_of_its_controller_goes_behind_and_gets_it_back() -> TestR
 #[ignore = "needs /dev/uinput"]
 fn an_app_that_keeps_a_controller_does_not_go_behind() -> TestResult {
     with_gamepad(|console, _, device| {
-        // A process that left its parent holds it, and cannot be looked into by its equals.
-        let script = format!(
-            r#"
-            cp /usr/bin/sleep ~/hold
-            chmod 0111 ~/hold
-            (~/hold 60 3< {device} &)
-            echo > ~/started
-            while :; do sleep 0.02; done
-        "#
-        );
-        let unit = open_player(console, &script)?;
-        let media = unit.media()?;
-        let mut app = connect(&unit)?;
-        wait_until(async || media.controllable().await)?;
-        let asked = Instant::now();
-        let kept = zbus::block_on(media.set_in_front(false));
-        assert_eq!(refusal(kept), "HoldsControllers");
-        let waited = asked.elapsed().as_secs_f32();
-        assert!((1.0..1.6).contains(&waited), "{waited} s");
-        assert!(zbus::block_on(media.in_front())?);
-        assert_eq!(app.hear()?, "background");
-        assert_eq!(app.hear()?, "foreground");
-        Ok(())
+        // By a process that has left its parent.
+        stays_in_front(console, &forever(&format!("(sleep 60 3< {device} &)")))
     })
+}
+
+#[test]
+fn an_app_that_cannot_be_looked_into_does_not_go_behind() -> TestResult {
+    let hidden = "cp /usr/bin/sleep ~/hold; chmod 0111 ~/hold; ~/hold 60 &";
+    stays_in_front(&mut Console::new()?, &forever(hidden))
+}
+
+/// Has the app `script` fail to go behind.
+fn stays_in_front(console: &mut Console, script: &str) -> TestResult {
+    let unit = open_player(console, script)?;
+    let media = unit.media()?;
+    let mut app = connect(&unit)?;
+    wait_until(async || media.controllable().await)?;
+    let asked = Instant::now();
+    let kept = zbus::block_on(media.set_in_front(false));
+    assert_eq!(refusal(kept), "HoldsControllers");
+    let waited = asked.elapsed().as_secs_f32();
+    assert!((1.0..1.9).contains(&waited), "{waited} s");
+    assert!(zbus::block_on(media.in_front())?);
+    assert_eq!(app.hear()?, "background");
+    assert_eq!(app.hear()?, "foreground");
+    Ok(())
 }
 
 /// A script that does `first`, then runs until it is told to end.

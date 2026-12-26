@@ -1,6 +1,6 @@
 # 0062: Music goes on behind a game, from an app without a window
 
-Status: accepted, not built. Amends [0041](0041-recipes.md), under which one program is open at a time, HOME pauses every app and nothing plays behind home.
+Status: accepted, amended (2026-12-25: [what the implementation settled](#what-the-implementation-settled)). Built but for the shell. Amends [0041](0041-recipes.md), under which one program is open at a time, HOME pauses every app and nothing plays behind home.
 
 ## Context
 
@@ -20,7 +20,7 @@ A recipe of `type = "app"` can have `background = true`: its sound is worth hear
 
 - **HOME hides such an app instead of pausing it, while it plays.** Its window leaves the screen and its unit is not frozen. Its tile has the badge "Playing" in place of "Paused".
 - **When it does not play, it is frozen**, by HOME as any app is, or 30 s after its music was paused behind something else. Music that is paused costs nothing to a game. "Play" in quick access thaws it.
-- **It lets go of the controllers.** A game reads the controllers directly, and so does an app: one that is not frozen would act on the presses meant for the game. The app closes them when it is told `background`, and Hearth makes sure of it (see [Risks](#risks)).
+- **It lets go of the controllers.** A game reads the controllers directly, and so does an app: one that is not frozen would act on the presses meant for the game. The app closes them when it is told `background`, and Hearth [makes sure of it](#what-the-implementation-settled).
 - **It opens beside a game or another app**, and they open beside it. The player leaves a game with HOME, opens the music, chooses, and goes back to the game, which stayed paused. No dialog asks to close either. For any two other programs the rule of 0041 stands.
 - **One such app at most.** Opening another such app closes the first, which has no progress to lose, without a question.
 - **It belongs to the current profile**, as every open program does ([0029](0029-player-profiles.md)): changing profile closes it, with the confirmation of any close.
@@ -71,9 +71,19 @@ Quick access has it over a game and on home, and not over the app itself, which 
 - **The idle timers of the screen run**, and the screen turns off as usual while music plays on home.
 - **Music that plays delays sleep**, for four hours without a press at most, the bound of 0041 for a film. Once it stops, the delay of sleep starts anew. "Sleep" and the power key act at once, and the app gets its notice of a pause first. After a wake the music stays paused.
 
+### What the implementation settled
+
+- **The controllers are not revoked: an app that keeps one does not go behind.** `hearth-native`, the first process of the unit, covers `/dev/input` with an empty directory in the namespace of the app, tells it `background`, then looks in `/proc/<pid>/task/<tid>/fd` of every process for input devices. It answers once there is none. After a second it uncovers the directory, tells the app `foreground` and refuses, and the shell freezes the app as any other.
+  - It has the right to look: it is in the same user namespace as the app, with the capabilities that the app lost when it was executed. The exception is a process that is not dumpable, whose files belong to nobody it knows. That one counts as holding a controller.
+  - SDL keeps watching the real directory under the cover. It loses no controller it knew, but cannot open one connected meanwhile, and does not look again. So the app starts its subsystem of gamepads anew at `foreground` ([recipe](../../protocols/recipe.md#an-app-that-goes-on-behind-another-program)).
+  - What it does not catch: an app that hides a device on purpose, in a message between two sockets or in a mount namespace made before the cover. It would hear the presses of a game, which it hears anyway when it is in front.
+- **An app that has not sent `media-control` does not go behind either**: nothing could tell it to let go.
+- **The memory**: `MemoryMax=1G`, `MemoryHigh=512M` while it is behind, `OOMScoreAdjust=1000`. No music app exists to be measured yet. They are estimates, to be set again with the one of the project.
+- **A cover is opened below `/run/hearth` only**, when the shell asks, with `openat2` and through no link that leaves it. That holds everything the app has of its own, and the drives.
+
 ## Risks
 
-- **The controllers.** A program keeps a device that it has opened, even once it may not open it again. Unverified: how Hearth takes the controllers back from an app that ignores `background`. The kernel can revoke a descriptor (`EVIOCREVOKE`), as logind does for a compositor, which needs Hearth to open the device for the app. This is settled first, and the scenario checks that a press in the game changes nothing in the music.
+- **The controllers.** The scenario checks that a press in the game changes nothing in the music.
 - **The level depends on the app.** An app that ignores it leaves the player the level of the console. Unverified: whether PipeWire can tell the streams of a unit apart well enough for the shell to set their level itself, which would be better. The implementation tries that first.
 - **Two musics at once.** Hearth cannot silence the music of a game alone. Some games can in their own settings.
 - **A game that needs all the memory** is only protected by the bounds above. Unverified on a machine with 4 GB.

@@ -473,21 +473,22 @@ impl App {
         if self.exit.is_some() {
             return TimeoutAction::Drop;
         }
-        let held = controllers::are_held().unwrap_or_else(|error| {
-            tracing::error!("{error:#}");
-            true
-        });
-        if !held {
-            if let Some((reply, _)) = self.leaving.take() {
-                self.tell_media();
-                reply.send(Ok(()));
+        match controllers::are_held() {
+            Ok(false) => {
+                if let Some((reply, _)) = self.leaving.take() {
+                    self.tell_media();
+                    reply.send(Ok(()));
+                }
+                return TimeoutAction::Drop;
             }
-        } else if Instant::now() < deadline {
-            return TimeoutAction::ToDuration(CONTROLLERS_INTERVAL);
-        } else {
-            tracing::warn!("the app keeps the controllers");
-            self.come_back();
+            // A process that is starting cannot be looked into for a moment.
+            _ if Instant::now() < deadline => {
+                return TimeoutAction::ToDuration(CONTROLLERS_INTERVAL);
+            }
+            Ok(true) => tracing::warn!("the app keeps the controllers"),
+            Err(error) => tracing::warn!("the app may keep the controllers: {error:#}"),
         }
+        self.come_back();
         TimeoutAction::Drop
     }
 

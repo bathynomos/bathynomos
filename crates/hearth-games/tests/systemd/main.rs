@@ -12,6 +12,7 @@
 mod compositor;
 mod engine;
 mod installer;
+mod player;
 mod runner;
 
 use std::path::PathBuf;
@@ -59,6 +60,8 @@ enum Mode {
     Install(installer::Options),
     /// A child of the probe engine that ignores SIGTERM.
     StubbornChild,
+    /// An app that can go on behind a game, run by `hearth-native`.
+    Player,
 }
 
 fn main() -> ExitCode {
@@ -76,6 +79,7 @@ fn main() -> ExitCode {
         Mode::Engine(options) => engine::run(options).map(|()| true),
         Mode::Install(options) => installer::run(&options).map(|()| true),
         Mode::StubbornChild => engine::stubborn_child().map(|()| true),
+        Mode::Player => player::run().map(|()| true),
     };
     match outcome {
         Ok(true) => ExitCode::SUCCESS,
@@ -113,7 +117,10 @@ fn level2(player_data: &std::path::Path) -> anyhow::Result<bool> {
         .filter(|context| {
             !context.committed
                 || !context.closed
-                || context.sandbox_engine.as_deref() != Some("org.hearth")
+                || !matches!(
+                    context.sandbox_engine.as_deref(),
+                    Some("org.hearth" | "org.hearth.app")
+                )
                 || !context
                     .app_id
                     .as_deref()
