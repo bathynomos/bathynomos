@@ -891,13 +891,28 @@ const EMULATED_LIMITS: &str =
 /// The same for the graphics card, which the session waits for.
 const EMULATED_GPU_LIMIT: &str = "[Unit]\nJobRunningTimeoutSec=200\n";
 
-/// tmpfiles.d lines that give the watched units [`EMULATED_LIMITS`].
+/// The same for the time that logind leaves the shell to show the boot scene before a
+/// power off, after the settings of the image (`50-hearth.conf`).
+const EMULATED_LOGIND: &str = "[Login]\nInhibitDelayMaxSec=50\n";
+const LOGIND_DROP_INS: &str = "/run/systemd/logind.conf.d";
+
+/// tmpfiles.d lines that give the watched units [`EMULATED_LIMITS`], and logind
+/// [`EMULATED_LOGIND`].
 fn emulated_limits_tmpfiles() -> String {
     let drop_ins = WATCHED_UNITS.map(|unit| {
         let drop_ins = format!("{RUNTIME_USER_UNITS}/{unit}.d");
         directory(&drop_ins) + &file(&format!("{drop_ins}/50-vm-emulated.conf"), EMULATED_LIMITS)
     });
-    directory(RUNTIME_USER_UNITS) + &drop_ins.concat()
+    [
+        directory(RUNTIME_USER_UNITS),
+        drop_ins.concat(),
+        directory(LOGIND_DROP_INS),
+        file(
+            &format!("{LOGIND_DROP_INS}/60-vm-emulated.conf"),
+            EMULATED_LOGIND,
+        ),
+    ]
+    .concat()
 }
 
 /// All credentials needed to run `scenario` on `outputs`, with the journal forwarded to the host
