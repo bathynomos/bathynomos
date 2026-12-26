@@ -8,11 +8,13 @@ mod disk;
 mod image;
 mod installer;
 mod licenses;
+mod machines;
 mod parts;
 mod release;
 mod self_test;
 mod shell_screens;
 mod sources;
+mod test_program;
 mod test_rom;
 mod test_windows_game;
 mod text_entry;
@@ -54,10 +56,14 @@ enum Task {
     Sources(sources::Args),
     /// Check the licences of the crates in the image, and install their notices.
     Licenses(licenses::Args),
+    /// List the ARM machines that the image has the drivers for, and the modules they start with.
+    Machines(machines::Args),
     /// List, check and watch the parts that Hearth is made of.
     Parts(parts::Args),
     /// Build the Game Boy Advance test ROM.
     TestRom,
+    /// Build the native test game, and the USB drive that installs it.
+    TestProgram,
     /// Build the Windows test game.
     TestWindowsGame,
     /// Boot the disk image in QEMU and check that a scenario passes.
@@ -84,8 +90,10 @@ fn main() -> ExitCode {
         Task::SelfTest(args) => self_test::run(&args),
         Task::Sources(args) => sources::run(&args),
         Task::Licenses(args) => licenses::run(&args),
+        Task::Machines(args) => machines::run(&args),
         Task::Parts(args) => parts::run(&args),
         Task::TestRom => test_rom::run(),
+        Task::TestProgram => test_program::run(),
         Task::TestWindowsGame => test_windows_game::run(),
         Task::Vm(args) => vm::run(&args),
         Task::ShellScreens(args) => shell_screens::run(&args),
