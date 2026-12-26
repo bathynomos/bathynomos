@@ -19,6 +19,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 evdev = "0.13"
+futures-util = { version = "0.3", default-features = false }
 hearth-test-unit = { path = "../hearth-test-unit" }
 tempfile.workspace = true
 zbus = { version = "6", features = ["p2p"] }

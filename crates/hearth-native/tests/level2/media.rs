@@ -2,12 +2,16 @@
 
 use std::fs;
 use std::io::Read as _;
+use std::sync::mpsc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 use evdev::uinput::VirtualDevice;
 use evdev::{AttributeSet, EventType, InputEvent, KeyCode};
+use futures_util::StreamExt as _;
 use hearth_test_unit::{Unit, wait_for};
+use zbus::MessageStream;
 
 use crate::harness::Console;
 use crate::link::App;
@@ -88,6 +92,45 @@ fn the_shell_reads_what_an_app_plays_and_passes_orders_on() -> TestResult {
     wait_until(async || Ok(!media.controllable().await?))?;
     assert_eq!(zbus::block_on(media.state())?, "stopped");
     assert_eq!(zbus::block_on(media.title())?, "");
+    Ok(())
+}
+
+#[test]
+fn an_app_that_does_not_stop_talking_is_heard_at_a_pace() -> TestResult {
+    const LAST: &str = "The last song";
+    let mut console = Console::new()?;
+    let unit = open_player(&mut console, &forever(""))?;
+    let media = unit.media()?;
+    let mut app = connect(&unit)?;
+    wait_until(async || media.controllable().await)?;
+
+    let mut signals = MessageStream::from(media.inner().connection());
+    let (heard, titles) = mpsc::channel();
+    thread::spawn(move || {
+        while let Some(Ok(signal)) = zbus::block_on(signals.next()) {
+            let mut texts = signal.data().windows(LAST.len());
+            // The test may have ended.
+            let _ = heard.send(texts.any(|text| text == LAST.as_bytes()));
+        }
+    });
+    let asked = Instant::now();
+    let mut songs = 0;
+    while asked.elapsed() < Duration::from_secs(1) {
+        app.say(&format!(
+            "media-title {songs}\nmedia-cover /run/hearth/{songs}"
+        ))?;
+        songs += 1;
+    }
+    app.say(&format!("media-title {LAST}"))?;
+
+    let mut told = 1;
+    while !titles.recv_timeout(TIMEOUT)? {
+        told += 1;
+    }
+    let most = asked.elapsed().as_millis() / 100 + 2;
+    assert!(told <= most, "{songs} songs were told {told} times");
+    assert!(songs > 100 * told, "{songs} songs");
+    assert_eq!(zbus::block_on(media.title())?, LAST);
     Ok(())
 }
 

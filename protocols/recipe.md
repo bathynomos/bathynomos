@@ -225,6 +225,9 @@ HOME freezes it, as any app.
 | `media-title <text>`, `media-artist <text>` | What plays. Shown as one line, without control or bidirectional characters, cut at 200 characters. |
 | `media-cover <path>` | Its picture: the absolute path of a regular file below `/run/hearth`, such as one in `XDG_CACHE_HOME`, reached through no absolute link and none that leads out of there. Sent again when the file changes, and without a path for no picture. |
 
+Hearth passes these on ten times a second at most, and skips what the app has
+replaced meanwhile.
+
 | From Hearth | Meaning |
 |---|---|
 | `media play`, `media pause`, `media next`, `media previous` | What the player asks. |

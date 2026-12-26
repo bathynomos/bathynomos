@@ -25,7 +25,8 @@
 
   Changes of the properties are announced with PropertiesChanged on every
   connection, those that come together in one signal, before the call that
-  made them returns. Once the engine is exiting, no call is answered.
+  made them returns. What the app says is announced at once, then every 100 ms
+  at most, as it is then. Once the engine is exiting, no call is answered.
 -->
 <node>
   <interface name="org.hearth.Media1">

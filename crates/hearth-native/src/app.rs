@@ -36,6 +36,10 @@ const APP_PATIENCE: Duration = Duration::from_secs(1);
 /// How often the engine looks whether an app has let go of the controllers.
 const CONTROLLERS_INTERVAL: Duration = Duration::from_millis(50);
 
+/// How long the engine waits after it has passed on what the app says before it passes on
+/// what it said since: an app can say more than the shell has time for.
+const MEDIA_INTERVAL: Duration = Duration::from_millis(100);
+
 struct App {
     /// The process the engine started, whose status is the program's, until it
     /// ends.
@@ -50,6 +54,8 @@ struct App {
     /// A write of `InFront` that waits for the app to let go of the controllers, and what
     /// looks whether it has.
     leaving: Option<(MediaReply<()>, RegistrationToken)>,
+    /// Within [`MEDIA_INTERVAL`], whether the app said something that is still to be passed on.
+    unheard: Option<bool>,
     saves: Saves,
     mounts: Mounts,
     signal: LoopSignal,
@@ -93,6 +99,7 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
         link: None,
         pausing: None,
         leaving: None,
+        unheard: None,
         saves,
         mounts: Mounts::default(),
         signal: event_loop.get_signal(),
@@ -188,7 +195,7 @@ impl App {
                     if let Some(stream) = app.link.as_mut().and_then(|link| link.accept(listener)) {
                         app.follow_app(stream);
                     }
-                    app.tell_media();
+                    app.pass_on_media();
                     Ok(PostAction::Continue)
                 },
             )
@@ -205,7 +212,7 @@ impl App {
                     .link
                     .as_mut()
                     .map_or(Said::Gone, |link| link.read(stream));
-                app.tell_media();
+                app.pass_on_media();
                 Ok(match said {
                     // An app that is gone may have crashed, which the end of
                     // its process tells before the pause has to be answered.
@@ -505,6 +512,31 @@ impl App {
         if let Some((reply, timer)) = self.leaving.take() {
             self.handle.remove(timer);
             reply.send(Err(holds_controllers()));
+        }
+    }
+
+    /// Tells the shell what the app says it plays, at once, then every [`MEDIA_INTERVAL`] at
+    /// most.
+    fn pass_on_media(&mut self) {
+        if let Some(unheard) = &mut self.unheard {
+            *unheard = true;
+            return;
+        }
+        self.tell_media();
+        let wait = Timer::from_duration(MEDIA_INTERVAL);
+        let waits = self.handle.insert_source(wait, |_, (), app| {
+            if app.unheard == Some(true) {
+                app.tell_media();
+                app.unheard = Some(false);
+                TimeoutAction::ToDuration(MEDIA_INTERVAL)
+            } else {
+                app.unheard = None;
+                TimeoutAction::Drop
+            }
+        });
+        match waits {
+            Ok(_) => self.unheard = Some(false),
+            Err(error) => tracing::warn!("cannot wait to hear the app: {}", error.error),
         }
     }
 
