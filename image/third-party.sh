@@ -44,5 +44,6 @@ case $ARCHITECTURE in
     arm64)
         image/arm64/chromebook/build.sh
         image/arm64/sound-profiles.sh
+        image/arm64/raspberry-pi/build.sh
         ;;
 esac

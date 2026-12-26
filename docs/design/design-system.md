@@ -1,6 +1,6 @@
 # Design system
 
-Hearth draws no art of its own: the typeface, icons, avatars, button glyphs and sounds are existing works under free licences, listed with their sources in [assets.md](assets.md). The only shapes the shell draws are interface primitives (rectangles, rounded rectangles, rings, bars).
+But for its logo, Hearth draws no art of its own: the typeface, icons, avatars, button glyphs and sounds are existing works under free licences, listed with their sources in [assets.md](assets.md). The only shapes the shell draws are interface primitives (rectangles, rounded rectangles, rings, bars).
 
 The QML module `Hearth.Design`, in the `hearth-design` crate shared by the shell, the recovery client and applications ([ADR 0015](../adr/0015-text-is-a-client-surface.md)), implements this document: `Tokens`, a singleton for colour, type families and motion, and `Metrics`, one per window, for every size. It also holds the components that another program uses ([ADR 0042](../adr/0042-a-shared-interface-library.md)). It owns the values; the token names are given here so the two can be compared, and a disagreement is a defect. A size named here that the module lacks belongs to a component that is not built; it joins the module with the component. QML elsewhere uses these names and never a literal colour, size or duration, which `tools/design/check.py` checks. Input timing (navigation repeat) and the spinner's timing are state, owned by the Rust side of each program ([interaction.md](interaction.md#navigation-repeat), [Spinner](#components)).
 
@@ -101,7 +101,7 @@ Spacing, margins and radii are in [Sizes](#sizes); buttons and pills are fully r
 
 ## Sizes
 
-Every size in `Metrics`, in units of the 1080-line design space. Type sizes and `clockSize`, `wordmarkSize` and `companionClockSize` are rounded to whole pixels, and so are the column of a profile and its gap, so that the discs and the icons on them stay sharp.
+Every size in `Metrics`, in units of the 1080-line design space. Type sizes and `clockSize`, `wordmarkSize`, `bootLogoSize` and `companionClockSize` are rounded to whole pixels, and so are the column of a profile and its gap, so that the discs and the icons on them stay sharp.
 
 | Names | Units | Use |
 |---|---|---|
@@ -155,7 +155,7 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `boundaryNudge`, `panelSlide`, `noticeDrop` | 15, 110, 66 | Edge feedback; distance a panel and a notice travel as they fade in |
 | `travelEpsilon` | 0.1 | How near its end a travel on a spring stops |
 | `burnInShift` | 24 | Largest offset of static content on idle screens |
-| `wordmarkSize` | 72 | Wordmark |
+| `wordmarkSize`, `bootLogoSize` | 52, 150 | Height of the H of the Wordmark; that of the [boot scene](lifecycle.md#boot) |
 | `companionArt`, `companionClockSize` | 420, 120 | Companion screen |
 
 ### Room for text
@@ -172,7 +172,7 @@ Sizes are `Metrics` names; colours are `Tokens` names.
 
 | Component | Specification |
 |---|---|
-| **GameTile** | Square; art cropped to fill; radius `radiusLarge`; focused, it grows in its slot ([Motion](#motion)) and nothing around it moves. Home: 12 slots in the recent row, games first, then empty slots, and past 12 games the Library tile ([Home](experience.md#home)); `homeTile`, `homeTileGap` apart, bottom-aligned `homeRowGap` above the system row. Library: at least `libraryTile` wide ([Sizes](#sizes)), `libraryGap` apart, the grid left-aligned at `marginX`; the title of the focused one is on the line of the hints ([Library](experience.md#library)). Badge ("Paused") top left: `accent` rectangle with `textOnAccent` text, radius `radiusSmall`, caption type. The Library tile is `bgRaised`, with the `squares-four` icon at its top left and the game count in heading type at its bottom left. A game without art gets a plain tile, in `stroke`, with its title at the bottom left, in heading type on Home and in label type in the library, whose tiles are smaller, `space4` from its edges; nothing else is drawn. |
+| **GameTile** | Square; art cropped to fill; radius `radiusLarge`; focused, it grows in its slot ([Motion](#motion)) and nothing around it moves. Home: 12 slots in the recent row, games first, then empty slots, and past 12 games the Library tile ([Home](experience.md#home)); `homeTile`, `homeTileGap` apart, bottom-aligned `homeRowGap` above the system row. Library: at least `libraryTile` wide ([Sizes](#sizes)), `libraryGap` apart, the grid left-aligned at `marginX`; the title of the focused one is on the line of the hints ([Library](experience.md#library)). Badge ("Paused") top left: `accent` rectangle with `textOnAccent` text, radius `radiusSmall`, caption type. The Library tile is `bgRaised`, with the `squares-four` icon at its top left and the count of games and apps in heading type at its bottom left, on two lines at most. A game without art gets a plain tile, in `stroke`, with its title at the bottom left, in heading type on Home and in label type in the library, whose tiles are smaller, `space4` from its edges; nothing else is drawn. |
 | **TileMark** | What is told about a tile, one mark at most in a corner so that they never collide: at the top left, its state ("Paused", on this device); at the top right, the rest (seen, how many are left to read, its device is off). `space3` from the edges, `playerDot` high, radius `radiusSmall`, `bgElevated`, with an icon at `chevronSize` or caption text in `textPrimary`; "Paused" alone is in `accent`. What is under way (a download, a film, a book) has a ProgressBar `sliderTrack` high at the bottom, `space3` from the edges. |
 | **EmptySlot** | A slot of the home recent row with no game: `homeTile` square, radius `radiusLarge`, flat `bgRaised`, nothing drawn in it. Focusable, with the [FocusRing](#components) of a tile; nothing acts on it ([Home](experience.md#home)). |
 | **FocusRing** | Around tiles, empty slots, system buttons and avatars: `focusGap` in the colour of the surface (`bgBase`; `bgElevated` in a dialog), then `focusRingWidth` in `focusRing`. It grows with what it surrounds. No glow and no breathing: once settled, focus is a still ring. |
@@ -204,7 +204,7 @@ Sizes are `Metrics` names; colours are `Tokens` names.
 | **ScrollIndicator** | A bar `scrollIndicatorWidth` wide, radius `scrollIndicatorRadius`: track `stroke`, thumb `textTertiary`, thumb length proportional to the visible part of the list. Shown only when a list overflows, `space4` to the right of the list it scrolls; in the library grid (T2), the import list (T4) and a list in a dialog (T6), where it is `space3` away. Beside the callouts of T9, it is on the outer side of each. |
 | **Jump letter** | `jumpLetter` square, `bgOverlay`, display type, centred on the grid. While it shows (600 ms), a `bgBase` scrim at 40 % covers the grid under it. |
 | **StepDots** | First boot and import steps: `stepDot` circles in `strokeStrong`, the current one a pill `stepDotActive` wide in `accent`. |
-| **Wordmark** | The word "Hearth" in the interface typeface, `wordmarkSize`, `textPrimary`. It is the only brand element: Hearth has no logo. |
+| **Wordmark** | Hearth's [logo](assets.md#the-logo): the name, whose H is an arch with a flame in it. The letters are in `textPrimary`, the flame in the logo's own colour, which is not a token and which nothing else has. It is a picture, not text, and the only brand element. Its H is `wordmarkSize` high, and its strokes are heavier as it gets smaller: `large` from 96 pixels, `medium` from 40, `small` below. The H is also the sign, so it never stands beside the name. |
 
 Column and disc of a ProfileTile, computed from the formula above with the room around the disc rounded up to a whole pixel, in units:
 
@@ -249,6 +249,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Quick access: Power | `power` |
 | Mark of a tile whose device is off | `power` |
 | Power menu: Sleep, Restart, Power off | `moon`, `arrow-clockwise`, `power` |
+| Options of a transfer: Pause, Resume and Continue, Try again, Remove | `pause`, `play`, `arrow-clockwise`, `trash` |
 | Power menu: Home, to build | `house` |
 | Game options: Favourite, Game details, Buttons, Remove game | `star`, `info`, `game-controller`, `trash` |
 | Avatar of a profile without a known picture | `user` |
@@ -365,6 +366,8 @@ A spring is a pair of `SpringAnimation` values. Its stiffness is 62.5 times `spr
 | `launchScale`, `launchDimLevel` | 1.1, 0.4 |
 | `dialogScale`, `knobScale` | 0.94, 1.22 |
 | `liftEpsilon` | 0.0005, how near its end a change of size stops |
+
+The flame of the [boot scene](lifecycle.md#boot) follows a timeline of its own, in `BootScene`, and shares none of these values; around a [sleep](lifecycle.md#sleep-and-wake), it moves by the durations above.
 
 Reduced motion (Settings > Display): nothing changes size, travels or springs. Fades and changes of colour remain, and the ring, the frame and the inverted fill still show the focus.
 

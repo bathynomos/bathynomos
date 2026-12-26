@@ -102,6 +102,15 @@ follow = { nothing = "the commit that Proton records; the build fails when it is
 test = "The scenario `windows-game`"
 
 [[part]]
+name = "Recipe of Proton"
+source = "https://github.com/CachyOS/CachyOS-PKGBUILDS"
+version = { files = ["image/proton/install.sh"], text = " version={}" }
+commit = { files = ["image/proton/install.sh"], text = "recipe_commit={}" }
+images = ["x86-64"]
+follow = { nothing = "the one that the package of Proton was built with" }
+test = "`cargo xtask sources publish`, which fails when it is of another version"
+
+[[part]]
 name = "Game titles of libretro-database"
 source = "https://github.com/libretro/libretro-database"
 version = { files = ["image/fetch-catalogs.sh"], text = "libretro-database/{}" }
@@ -211,6 +220,20 @@ follow = { nothing = "it writes a format that the firmware of machines already s
 test = "The build of the ARM image"
 
 [[part]]
+name = "Firmware of the Raspberry Pi 4"
+source = "https://github.com/raspberrypi/firmware"
+version = { files = ["image/arm64/raspberry-pi/build.sh"], text = "# {}. Broadcom's licence" }
+commit = { files = ["image/arm64/raspberry-pi/build.sh"], text = "raspberrypi/firmware/{}/boot" }
+digests = { "image/arm64/raspberry-pi/build.sh" = [
+    "{} start4.elf",
+    "{} fixup4.dat",
+    "{} LICENCE.broadcom",
+] }
+images = ["arm64"]
+follow = { releases = "{}" }
+test = "A Raspberry Pi 4"
+
+[[part]]
 name = "First packages of the ARM container"
 version = { files = ["image/arm64/Containerfile"], text = "FROM ubuntu:{}@" }
 digests = { "image/arm64/Containerfile" = [
@@ -232,7 +255,8 @@ test = "The workflow `arm64-packages`"
 
 [[part]]
 name = "Arch Linux container"
-version = { files = [".github/workflows/image.yml", ".github/workflows/release.yml"], text = "image: archlinux:base-{}" }
+version = { files = [".github/workflows/image.yml", ".github/workflows/release.yml", ".github/workflows/sources.yml"], text = "image: archlinux:base-{}@" }
+digests = { ".github/workflows/image.yml" = ["archlinux:base-20261213.0.638843@sha256:{}"], ".github/workflows/release.yml" = ["archlinux:base-20261213.0.638843@sha256:{}"], ".github/workflows/sources.yml" = ["archlinux:base-20261213.0.638843@sha256:{}"] }
 follow = { nothing = "it only starts pacman, and every tool comes from the snapshot of the packages" }
 test = "The workflow `image`"
 

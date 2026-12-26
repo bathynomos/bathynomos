@@ -14,6 +14,8 @@ mod parts;
 mod release;
 mod self_test;
 mod shell_screens;
+mod sources;
+mod test_program;
 mod test_rom;
 mod test_windows_game;
 mod text_entry;
@@ -23,7 +25,7 @@ mod vm;
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -53,6 +55,8 @@ enum Task {
     Release(release::Args),
     /// Make the drive that tests a machine from the disk image.
     SelfTest(self_test::Args),
+    /// Publish the sources of what the images contain.
+    Sources(sources::Args),
     /// Check the licences of the crates in the image, and install their notices.
     Licenses(licenses::Args),
     /// List the ARM machines that the image has the drivers for, and the modules they start with.
@@ -61,6 +65,8 @@ enum Task {
     Parts(parts::Args),
     /// Build the Game Boy Advance test ROM.
     TestRom,
+    /// Build the native test game, and the USB drive that installs it.
+    TestProgram,
     /// Build the Windows test game.
     TestWindowsGame,
     /// Boot the disk image in QEMU and check that a scenario passes.
@@ -86,10 +92,12 @@ fn main() -> ExitCode {
         Task::Card(args) => family::card(&args),
         Task::Release(args) => release::run(&args),
         Task::SelfTest(args) => self_test::run(&args),
+        Task::Sources(args) => sources::run(&args),
         Task::Licenses(args) => licenses::run(&args),
         Task::Machines(args) => machines::run(&args),
         Task::Parts(args) => parts::run(&args),
         Task::TestRom => test_rom::run(),
+        Task::TestProgram => test_program::run(),
         Task::TestWindowsGame => test_windows_game::run(),
         Task::Vm(args) => vm::run(&args),
         Task::ShellScreens(args) => shell_screens::run(&args),
@@ -121,6 +129,19 @@ fn run_command(command: &mut Command) -> Result<()> {
         bail!("`{program}` failed with {status}");
     }
     Ok(())
+}
+
+/// Runs a command and returns what it prints. Fails on a non-zero exit status.
+fn output(command: &mut Command) -> Result<Vec<u8>> {
+    let program = command.get_program().to_string_lossy().into_owned();
+    let output = command
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|err| spawn_error(&program, err))?;
+    if !output.status.success() {
+        bail!("`{program}` failed with {}", output.status);
+    }
+    Ok(output.stdout)
 }
 
 /// Turns a spawn failure into an error that names the missing program.

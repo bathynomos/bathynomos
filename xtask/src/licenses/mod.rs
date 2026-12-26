@@ -80,18 +80,21 @@ enum Command {
         /// What the names of those device trees start with.
         #[arg(long, value_name = "PREFIX")]
         trees: String,
-        /// Where the notices go.
+        /// The machines it is built for: the notices of each build have their own file.
+        #[arg(long, value_name = "NAME")]
+        machines: String,
+        /// The image's tree.
         #[arg(long, value_name = "DIR")]
-        output: PathBuf,
+        destdir: PathBuf,
     },
     /// Trusted Firmware-A, which starts U-Boot.
     TrustedFirmware {
         /// Its source, where it was built.
         #[arg(long, value_name = "DIR")]
         source: PathBuf,
-        /// Where the notices go.
+        /// The image's tree.
         #[arg(long, value_name = "DIR")]
-        output: PathBuf,
+        destdir: PathBuf,
     },
 }
 
@@ -110,20 +113,25 @@ pub fn run(args: &Args) -> Result<()> {
         Command::UBoot {
             source,
             trees,
-            output,
+            machines,
+            destdir,
         } => {
-            install_texts(&source.join("Licenses"), output)?;
-            write_notices(source, &kbuild::sources(source, trees)?, output)
+            let licenses = destdir.join(LICENSES_DIR).join("u-boot");
+            install_texts(&source.join("Licenses"), &licenses)?;
+            let notices = licenses.join(format!("NOTICES-{machines}"));
+            write_notices(source, &kbuild::sources(source, trees)?, &notices)
         }
-        Command::TrustedFirmware { source, output } => {
-            install_texts(&source.join("licenses"), output)?;
+        Command::TrustedFirmware { source, destdir } => {
+            let licenses = destdir.join(LICENSES_DIR).join("trusted-firmware-a");
+            install_texts(&source.join("licenses"), &licenses)?;
             // The text of its own licence, and which files have another.
             copy(
                 &source.join("docs/license.rst"),
-                &output.join("license.rst"),
+                &licenses.join("license.rst"),
                 0o644,
             )?;
-            write_notices(source, &compiled::sources(source)?, output)
+            let notices = licenses.join("NOTICES");
+            write_notices(source, &compiled::sources(source)?, &notices)
         }
     }
 }
@@ -136,11 +144,10 @@ fn install_texts(texts: &Path, output: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Writes in `output` the notices of `sources`, files of the directory `source`.
-fn write_notices(source: &Path, sources: &[PathBuf], output: &Path) -> Result<()> {
+/// Writes in `path` the notices of `sources`, files of the directory `source`.
+fn write_notices(source: &Path, sources: &[PathBuf], path: &Path) -> Result<()> {
     let notices = notice::collect(source, sources)?;
-    let path = output.join("NOTICES");
-    fs::write(&path, notices).with_context(|| format!("failed to write {}", path.display()))
+    fs::write(path, notices).with_context(|| format!("failed to write {}", path.display()))
 }
 
 fn hearth(destdir: Option<&Path>) -> Result<()> {

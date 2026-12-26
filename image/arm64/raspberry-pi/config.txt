@@ -1,0 +1,5 @@
+# What the firmware of a Raspberry Pi 4 starts (ADR 0067).
+kernel=u-boot.bin
+# Linux's own names of the device trees.
+upstream_kernel=1
+disable_splash=1

@@ -4,8 +4,8 @@ import QtQuick
 import Hearth.Design
 import Hearth.Shell
 
-// Home's library: every game, as a grid under the status bar, with the title
-// of the focused one on the line of the hints.
+// Home's library: the games or the apps, as a grid under the status bar and
+// the tabs, with the title of the focused one on the line of the hints.
 Item {
     id: root
 
@@ -29,13 +29,15 @@ Item {
     // for their rings.
     readonly property real gridLength: Math.ceil(grid.count / columns) * cellHeight - metrics.libraryGap + 2 * ringRoom
     readonly property real lastScroll: Math.max(0, gridLength - grid.height)
+    readonly property bool tabbed: shell.libraryTabs.length > 1
     // What stays behind fades while a game takes the screen.
     readonly property real restOpacity: shell.launchedGame >= 0 ? Tokens.launchDimLevel : 1
 
     // The focused row stays fully visible, with part of the next row
     // showing below it when there is one.
     function followFocus() {
-        if (shell.focusHidden)
+        // There is no row to scroll to while the window has no size yet.
+        if (shell.focusHidden || !isFinite(lastScroll))
             return;
         const top = Math.floor(shell.libraryFocus / columns) * cellHeight;
         const bottom = top + tile + 2 * ringRoom;
@@ -65,6 +67,31 @@ Item {
             if (!root.shell.touchActs)
                 root.followFocus();
         }
+
+        function onLibraryTabChanged() {
+            root.followFocus();
+        }
+    }
+
+    Tabs {
+        visible: root.tabbed
+        x: root.metrics.marginX
+        y: root.metrics.tabBarTop
+        width: parent.width - 2 * x
+        opacity: root.restOpacity
+        shell: root.shell
+        metrics: root.metrics
+        labels: root.shell.libraryTabs.map(tab => tab === Shell.AppsTab ? qsTr("Apps") : qsTr("Games"))
+        current: Math.max(0, root.shell.libraryTabs.indexOf(root.shell.libraryTab))
+        takesTouch: root.active
+        onTapped: (finger, index) => root.shell.touchTapped(finger, Shell.LibraryTabs, index)
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Tokens.durationSlow
+                easing.type: Tokens.easingMove
+            }
+        }
     }
 
     GridView {
@@ -81,7 +108,7 @@ Item {
             scrolled = false;
         }
 
-        y: root.metrics.marginTop + root.metrics.statusBarHeight + root.metrics.space6 - root.ringRoom
+        y: (root.tabbed ? root.metrics.tabbedContentTop : root.metrics.marginTop + root.metrics.statusBarHeight + root.metrics.space6) - root.ringRoom
         height: root.metrics.contentBottom - y
         anchors.left: parent.left
         anchors.leftMargin: root.metrics.marginX - root.ringRoom
@@ -105,7 +132,10 @@ Item {
             const top = Math.floor(root.shell.libraryFocus / root.columns) * root.cellHeight;
             root.shell.touchScrolled(Shell.LibraryGrid, top >= scroll && top + root.tile + 2 * root.ringRoom <= scroll + height);
         }
-        model: root.shell
+        model: LibraryTab {
+            sourceModel: root.shell
+            apps: root.shell.libraryTab === Shell.AppsTab
+        }
         cellWidth: root.cellWidth
         cellHeight: root.cellHeight
         currentIndex: root.shell.libraryFocus

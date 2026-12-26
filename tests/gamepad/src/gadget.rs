@@ -21,7 +21,8 @@ use std::{
     time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
+use rustix::event::{PollFd, PollFlags, Timespec, poll};
 use rustix::io::Errno;
 use rustix::mount::{MountFlags, mount};
 
@@ -167,7 +168,14 @@ impl Gadget {
     /// Plugs the gadget into the host controller and waits until the host has configured it.
     pub fn plug_in(&mut self) -> Result<()> {
         wire()?;
-        wait_enabled(&mut self.control)?;
+        while !is_enabled(&mut self.control)? {
+            // `usbip-vudc` starts with the answers that it had not sent when it was last unplugged.
+            // The host controller does not know their requests and cuts the wire.
+            if is_unwired()? {
+                eprintln!("the kernel cut the wire of the gamepad, wiring it again");
+                wire()?;
+            }
+        }
         let mut output = open(
             &Path::new(FUNCTIONFS).join("ep2"),
             OpenOptions::new().read(true),
@@ -178,16 +186,6 @@ impl Gadget {
             let mut command = [0; 64];
             while output.read(&mut command).is_ok() {}
         });
-        Ok(())
-    }
-
-    pub fn unplug(&mut self) -> Result<()> {
-        write(Path::new(DEVICE_SOCKET), "-1")?;
-        let deadline = Instant::now() + UNPLUG_TIMEOUT;
-        while !is_unwired()? {
-            ensure!(Instant::now() < deadline, "the gamepad is still plugged in");
-            thread::sleep(POLL_INTERVAL);
-        }
         Ok(())
     }
 
@@ -222,6 +220,31 @@ impl Gadget {
     }
 }
 
+impl Drop for Gadget {
+    fn drop(&mut self) {
+        if let Err(err) = unplug() {
+            eprintln!("cannot unplug the gamepad: {err:#}");
+        }
+    }
+}
+
+/// Cuts the wire, if there is one, and waits until both controllers have let go of it. To be
+/// called before the process that made the gadget ends: `usbip-vudc` tells the function of a
+/// wired gadget that the host is gone even if the function has just been removed, and crashes
+/// the kernel.
+pub fn unplug() -> Result<()> {
+    if is_unwired()? {
+        return Ok(());
+    }
+    write(Path::new(DEVICE_SOCKET), "-1")?;
+    let deadline = Instant::now() + UNPLUG_TIMEOUT;
+    while !is_unwired()? {
+        ensure!(Instant::now() < deadline, "the gamepad is still plugged in");
+        thread::sleep(POLL_INTERVAL);
+    }
+    Ok(())
+}
+
 /// Wires the device controller to the first port of the host controller. The kernel keeps
 /// both sockets.
 fn wire() -> Result<()> {
@@ -245,25 +268,26 @@ fn is_unwired() -> Result<bool> {
     Ok(read(DEVICE_STATUS)?.trim() == DEVICE_FREE && port == Some(PORT_FREE))
 }
 
-/// Reads FunctionFS events until the host has configured the gadget.
-fn wait_enabled(control: &mut File) -> Result<()> {
-    let mut events = [0; EVENT_LEN * 4];
-    loop {
-        let len = match control.read(&mut events) {
-            // Unplugging it cancelled a request of the driver, which the first read tells.
-            Err(err) if Errno::from_io_error(&err) == Some(Errno::IDRM) => continue,
-            len => len.context("reading FunctionFS events")?,
-        };
-        if len == 0 {
-            bail!("FunctionFS closed before the host configured the gadget");
-        }
-        if events[..len]
-            .chunks_exact(EVENT_LEN)
-            .any(|event| event[8] == EVENT_ENABLE)
-        {
-            return Ok(());
-        }
+/// Whether FunctionFS says, within [`POLL_INTERVAL`], that the host has configured the gadget.
+fn is_enabled(control: &mut File) -> Result<bool> {
+    let mut ready = [PollFd::new(control, PollFlags::IN)];
+    let interval = Timespec::try_from(POLL_INTERVAL).context("a poll that long")?;
+    if poll(&mut ready, Some(&interval)).context("waiting for FunctionFS events")? == 0 {
+        return Ok(false);
     }
+    let mut events = [0; EVENT_LEN * 4];
+    let len = match control.read(&mut events) {
+        // Unplugging it cancelled a request of the driver, which the first read tells.
+        Err(err) if Errno::from_io_error(&err) == Some(Errno::IDRM) => return Ok(false),
+        len => len.context("reading FunctionFS events")?,
+    };
+    ensure!(
+        len > 0,
+        "FunctionFS closed before the host configured the gadget"
+    );
+    Ok(events[..len]
+        .chunks_exact(EVENT_LEN)
+        .any(|event| event[8] == EVENT_ENABLE))
 }
 
 fn create_dir(path: &Path) -> Result<()> {

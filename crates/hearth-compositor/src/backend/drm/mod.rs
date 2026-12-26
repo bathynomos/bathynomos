@@ -602,7 +602,7 @@ impl DisplayDriver for Drm {
 }
 
 /// The node of the GPU that `renderer` draws with. It is not always that of the card that drives
-/// the displays: on many ARM chips they are two devices, and only the first can render.
+/// the displays: on many ARM chips they are two devices, and only the GPU can render.
 fn render_node(renderer: &GlesRenderer) -> Option<DrmNode> {
     EGLDevice::device_for_display(renderer.egl_context().display())
         .and_then(|device| device.try_get_render_node())

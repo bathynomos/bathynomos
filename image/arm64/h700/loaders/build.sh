@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds what each machine of the file `machines` starts from its card, into
 # <output>/<machine>.bin: Trusted Firmware-A (BSD-3-Clause) and U-Boot (GPL-2.0),
-# which write.sh puts on the card (ADR 0069), with their notices in <output>/licenses.
+# which write.sh puts on the card (ADR 0069), with their notices in <output>/notices.
 # Called by `cargo xtask image` with a new directory to work in, and with XTASK, the
 # program to call for the notices: build.sh <work> <output>
 #
@@ -65,6 +65,7 @@ done
 
 # The profile of the image takes them from here. The Chromebooks' U-Boot, which every ARM
 # image holds, is not built from the same files.
-"$XTASK" licenses u-boot --source "$work/u-boot" --trees hearth --output "$output/licenses/u-boot-h700"
+"$XTASK" licenses u-boot --source "$work/u-boot" --trees hearth \
+    --machines h700 --destdir "$output/notices"
 "$XTASK" licenses trusted-firmware --source "$work/trusted-firmware" \
-    --output "$output/licenses/trusted-firmware-a"
+    --destdir "$output/notices"

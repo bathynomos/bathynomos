@@ -22,9 +22,10 @@ Rules that hold for every moment below:
 | Element | Value |
 |---|---|
 | Background | `bgBase`, full output, every output |
-| Wordmark | The [Wordmark](design-system.md#components) (the word "Hearth", `wordmarkSize`, `textPrimary`), centred horizontally and vertically on each output, after panel orientation is applied |
+| Wordmark | The [Wordmark](design-system.md#components), its H `bootLogoSize` high, centred horizontally and vertically on each output, after panel orientation is applied |
+| Movement | The flame catches in the arch of the H, alone and larger in the middle, and rises; its light shows the H, which takes its place in the name, then the letters. It lasts 2.2 s, after which the flame burns gently until the first screen. With reduced motion, the whole logo shows at once, still |
 | Anything else | Nothing: no version, no tagline, no spinner, no progress, no text |
-| Minimum time | None. A shell whose first screen is ready when its first frame is due shows that screen instead, and the wordmark is never held |
+| Minimum time | None. A shell whose first screen is ready when its first frame is due shows that screen instead, and neither the wordmark nor its movement is ever held |
 | Exit | The shell cross-fades the first screen over it in `durationSlow`, on each output separately |
 | Sound | `boot` (677 ms) starts with the first frame of the first screen, whichever screen it is (home, first boot, installer), only on the first screen after power on; never after a shell restart or a wake. It follows the system volume and the interface sounds setting |
 
@@ -102,14 +103,16 @@ Details:
 **Going to sleep**, on `PrepareForSleep(true)`:
 
 1. The layers close as [Closing layers](navigation.md#navigation-stack) states, whatever asked for sleep. If a game is in the foreground, under quick access or not: `Pause()`, then `FreezeUnit` (2 s at most). If a game is launching: stop it, as a cancelled launch.
-2. Every output fades to black in `durationSlow` and turns off (compositor). Notices are withdrawn.
-3. The shell releases its delay inhibitor; the system suspends. logind's `InhibitDelayMaxSec` (5 s) bounds the whole sequence.
+2. Notices are withdrawn. The H of the logo fades in over the picture of the primary output, on `bgBase`, and its flame falls to its embers, in half a second.
+3. Every output fades to black in `durationSlow` and turns off (compositor), and the shell releases its delay inhibitor: the system suspends. logind's `InhibitDelayMaxSec` (5 s) bounds the whole sequence.
 
 **Waking**, on `PrepareForSleep(false)`:
 
-1. Every output turns on and fades from black in `durationSlow`, showing what step 1 of going to sleep left, with the stack as it was ([Closing layers](navigation.md#navigation-stack)). A game in the foreground thaws and resumes as soon as a controller or a keyboard is connected, or [where touch is enough](feedback.md#no-controller), to build, at once: the player is back where they were. A game suspended behind another screen stays suspended.
-2. The first action received in the first 500 ms after waking is swallowed, so the press that woke the console does not also act. Over a game the shell receives HOME, `quick` and the keys of the console only: another press goes to the game, if the hardware delivers the one that woke the console at all (unverified).
+1. Every output turns on and fades from black in `durationSlow`. On the primary one, the flame of the H rises for half a second, then fades out in `durationSlow` over what step 1 of going to sleep left, with the stack as it was ([Closing layers](navigation.md#navigation-stack)). As the flame leaves, a game in the foreground thaws and resumes as soon as a controller or a keyboard is connected, or [where touch is enough](feedback.md#no-controller), to build, at once: the player is back where they were. A game suspended behind another screen stays suspended.
+2. Every action is swallowed while the flame covers the picture, and without it the first one received in the first 500 ms after waking, so the press that woke the console does not also act and nothing acts unseen. Over a game the shell receives HOME, `quick` and the keys of the console only: another press goes to the game, if the hardware delivers the one that woke the console at all (unverified).
 3. Time, battery and controllers refresh; controllers that reconnect raise their usual notices ([feedback.md](feedback.md#controllers)).
+
+**The flame.** It is worth the half second that it takes, twice: the project owner chose it. It never holds a sleep that nobody sees, with the screen dimmed or off or the lid closed over the only picture, and shows only its embers then; it rises at every wake. With reduced motion there is none, nor over the boot scene: the outputs fade at once, and the game resumes at once.
 
 **Failure.** If logind refuses, the node that asked stays as it is; if the kernel returns at once, the outputs fade back in. Either way the notice "The console couldn't go to sleep" shows (Failure class: tone `danger`, 6 s, `error` sound). While a write is in progress ([System events](navigation.md#system-events)), the power key shows "Wait until <operation> finishes" ("Wait until the update finishes", "Wait until the installation finishes" and "Wait until the import finishes"; Info class, 6 s) and does nothing else.
 
@@ -142,7 +145,7 @@ A notice that appears while dimmed or off does not wake the screen; a gamepad fo
 
 ## Power menu
 
-**Trigger.** A on Home's [power button](experience.md#home) or on Power in [quick access](experience.md#quick-access); the power key held for 3 s, and its short press where sleep is unavailable (it opens over the current screen, a game included). It never opens while a write is in progress ([System events](navigation.md#system-events)). With the quick access Sleep entry and the power key's short press, these are the only places where a player chooses a power action unprompted; dialogs that ask for one in context (critical battery, the installer, the end of an update or a factory reset) are not settings and keep their own buttons.
+**Trigger.** A on Home's [power button](experience.md#home) or on Power in [quick access](experience.md#quick-access); the power key held for 3 s, and its short press where sleep is unavailable (it opens over the current screen, a game included). It never opens while a write is in progress ([System events](navigation.md#system-events)), and closes with the same notice when one starts under it, such as a copy that waited for its turn. With the quick access Sleep entry and the power key's short press, these are the only places where a player chooses a power action unprompted; dialogs that ask for one in context (critical battery, the installer, the end of an update or a factory reset) are not settings and keep their own buttons.
 
 **Template.** T6 Dialog over the current screen, on the primary output; from quick access, it opens over the menu, which keeps Power as its focused entry and draws it unfocused. No art. The body is a vertical list of Rows at `rowHeight`, each with an icon, and there is no button row.
 
@@ -173,8 +176,8 @@ Focus starts on Sleep, which keeps everything, including the game. Where Sleep i
 **Sequence**, on `PrepareForShutdown(true)`:
 
 1. If a game is open: `Pause()` (writes its save; 2 s at most), then stop its unit.
-2. Every output cross-fades to the boot scene in `durationSlow` (shell). Notices are withdrawn; no hint shows.
-3. The shell releases its delay inhibitor. The boot scene stays, drawn by the compositor, until the session stops. No component takes over after the compositor ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md)).
+2. Every output cross-fades to the boot scene in `durationSlow` (shell). Notices are withdrawn; no hint shows. The H of the logo shows alone, in the middle, once the name has left if the scene showed already: its flame falls to its embers, leaps once and goes out, 0.65 s after logind's signal; then all is `bgBase`. With reduced motion, and in the recovery client, which reads no setting, the logo stays, still.
+3. The shell releases its delay inhibitor as soon as the scene covers every output, without waiting for the flame. logind takes the display from the compositor as the session closes, 0.7 to 0.8 s after its signal in the test machine: the flame is out before, and where a machine stops faster, the screen goes dark over embers. The boot scene stays, drawn by the compositor, until the session stops. No component takes over after the compositor ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md)).
 4. The session stops and the kernel's screen shows: dark, or where the driver reused the firmware's framebuffer, possibly the firmware's logo (unverified). Power off: the machine powers off. Restart: the screen stays so until the firmware takes over, then [Boot](#boot) runs.
 
 **Given up**, on `PrepareForShutdown(false)`: the shell takes its delay inhibitor again and Home shows, or the step of a [first boot](#first-boot) that is not done. A game that was not stopped yet is suspended.
@@ -279,9 +282,9 @@ The erase at boot recreates a partition rather than overwriting it, so the stand
 | Confirm | T6 Dialog: "Erase <model> · <size>?" | "Everything on it will be erased. This can't be undone." | "Cancel" (focused), "Erase and install"; if the battery got low meanwhile, "Erase and install" leads back to Choose with the notice "Connect the charger to install" | B Cancel |
 | Installing | "Installing" | "Keep the USB drive connected and the console turned on." | Progress bar and percentage | none |
 | Done | "Installation complete" | "Power off the console, remove the USB drive, then turn the console on." | Button "Power off" (focused) | A Power off |
-| Failed | "Installation failed" | "The internal storage couldn't be written." | Buttons "Try again" (focused), "Power off"; with the battery low, "Try again" is greyed as "Install" in Choose | B Back, A Try again |
+| Failed | "Installation failed" | "The system couldn't be copied. The USB drive or the internal storage may be damaged." | Buttons "Try again" (focused), "Power off"; with the battery low, "Try again" is greyed as "Install" in Choose | B Back, A Try again |
 
-**Mechanism.** Install starts `hearth-install@<disk>.service`, in which systemd-repart copies the running version onto the chosen disk, authorized by polkit ([ADR 0028](../adr/0028-updates-and-installation-by-systemd.md)). The chosen language is copied to the new `/var` with first boot's step-1 record, so first boot on the internal storage starts at step 2 ([First boot](#first-boot)). Progress comes from the service; without it the bar cannot be shown ([technical-needs.md](technical-needs.md#installation-service)). A shell that restarts meanwhile asks systemd for that service, and shows Installing or Done again.
+**Mechanism.** Install starts `hearth-install@<disk>.service`, in which the running version is checked, the bar still at 0 %, then copied by systemd-repart onto the chosen disk, authorized by polkit ([ADR 0028](../adr/0028-updates-and-installation-by-systemd.md)). The chosen language is copied to the new `/var` with first boot's step-1 record, so first boot on the internal storage starts at step 2 ([First boot](#first-boot)). Progress comes from the service; without it the bar cannot be shown ([technical-needs.md](technical-needs.md#installation-service)). A shell that restarts meanwhile asks systemd for that service, and shows Installing or Done again.
 
 The installer ends with Power off rather than Restart because the running system lives on the USB drive and the firmware may boot it again.
 
@@ -320,4 +323,4 @@ The wordmark moves up by half the text block's height so wordmark and text toget
 
 The screens here use the Wordmark, ProgressBar and StepDots components ([design-system.md](design-system.md#components)). Their sizes (`wordmarkSize`, `bootMessageWidth`, `meterHeight`, `stepDot`, `stepDotActive`) are in [Sizes](design-system.md#sizes); `idleDimLevel` is a `Tokens` value. This document adds no token.
 
-The 500 ms wake swallow, the 30 s dim lead and the 120 s trial limit are constants of the Rust state, like the other input timings.
+The 500 ms wake swallow, the 500 ms of the flame around a sleep, the 30 s dim lead and the 120 s trial limit are constants of the Rust state, like the other input timings.

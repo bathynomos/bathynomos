@@ -821,7 +821,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         }))
     };
     vm.kill();
-    let filmed = film.map_or(Ok(()), Film::check);
+    let filmed = film.map_or(Ok(()), |film| film.check(machine.emulated));
     for record in journal.finish() {
         journal_files.append(&record)?;
         observations.record(&record.entry);
@@ -1102,7 +1102,7 @@ fn check_played(
     sound: &Result<Sound>,
 ) -> Result<()> {
     let ran = match scenario {
-        Scenario::Profiles => players::check(&results.guest())?,
+        Scenario::Profiles | Scenario::NativeGame => players::check(scenario, &results.guest())?,
         _ => save::check(scenario, &results.guest_saves())?,
     };
     match sound {
