@@ -130,6 +130,9 @@ struct Asked {
     #[serde(flatten)]
     game: InStore,
     language: String,
+    /// The address of its cover.
+    #[serde(default)]
+    cover: Option<String>,
     /// Whether it brings a newer version of a game that the console has.
     #[serde(default)]
     updates: bool,
@@ -376,21 +379,25 @@ impl Library {
     }
 
     /// Asks for the transfer that brings `game`, which its store calls `title`, to `place`.
-    /// `None` when nothing fits there.
+    /// `None` when nothing fits there. `cover` is the address of its cover, which comes with
+    /// the game unless the page of the store showed it before.
     pub fn ask_store_for(
         &self,
         game: &InStore,
         title: &str,
-        cover: Option<Vec<u8>>,
+        cover: Option<&str>,
         language: &str,
         place: Place,
     ) -> Result<Option<Transfer>> {
         let asked = Asked {
             game: game.clone(),
             language: language.to_owned(),
+            cover: cover.map(str::to_owned),
             updates: false,
         };
-        self.add_store_transfer(&asked, title, cover, place)
+        let kept = cover.map(|address| self.kept_store_cover(&game.store, address));
+        let kept = kept.transpose()?.flatten();
+        self.add_store_transfer(&asked, title, kept, place)
     }
 
     /// Asks for the transfer that brings the version that its store has now of the game `id`.
@@ -553,7 +560,7 @@ impl Library {
         let whole = whole_dir(transfer, root);
         remove_if_there(&whole)?;
         fs::create_dir(&whole)?;
-        if let Some(image) = self.transfer_cover(transfer.id)?
+        if let Some(image) = self.cover_from_store(transfer, &asked, interrupt)?
             && let Some(art) = ArtFormat::of(&image)
         {
             fs::write(whole.join(art.file_name()), image)?;
@@ -572,6 +579,25 @@ impl Library {
             return Err(NotInstalled::Interrupted(Interruption::Stopped));
         }
         Ok(fs::rename(&game_dir, whole.join(CONTENT_DIR))?)
+    }
+
+    /// The cover of the game that `transfer` brings, asked now if it had not come before.
+    fn cover_from_store(
+        &self,
+        transfer: &Transfer,
+        asked: &Asked,
+        interrupt: &Interrupt,
+    ) -> Result<Option<Vec<u8>>> {
+        let kept = self.transfer_cover(transfer.id)?;
+        let (None, Some(address)) = (&kept, &asked.cover) else {
+            return Ok(kept);
+        };
+        let is_stopped = || interrupt.is_stopped();
+        let cover = self.store_cover(&asked.game.store, address, &is_stopped);
+        Ok(cover.unwrap_or_else(|error| {
+            warn!(%error, "a game of a store comes without its cover");
+            None
+        }))
     }
 
     /// Puts in the library the game that is whole in the directory of the transfer.

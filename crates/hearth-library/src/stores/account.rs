@@ -105,6 +105,15 @@ impl Kept {
         self.0.join(COVERS_DIR).join(name)
     }
 
+    /// The cover at `address`, empty when the store has none that can be shown; `None` before
+    /// it came.
+    fn read_cover(&self, address: &str) -> io::Result<Option<Vec<u8>>> {
+        match read_whole(&self.cover(address), COVER_LIMIT) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            image => image.map(Some),
+        }
+    }
+
     /// Deletes the covers of games that are not in `games`.
     fn tidy_covers(&self, games: &[StoreGame]) -> io::Result<()> {
         let addresses = games.iter().filter_map(|game| game.cover.as_deref());
@@ -257,6 +266,16 @@ impl Library {
         Ok(games)
     }
 
+    /// The cover at `address` of a game of the store of the recipe `store`, if it came before.
+    pub(super) fn kept_store_cover(
+        &self,
+        store: &str,
+        address: &str,
+    ) -> io::Result<Option<Vec<u8>>> {
+        let image = self.kept_of(store).read_cover(address)?;
+        Ok(image.filter(|image| !image.is_empty()))
+    }
+
     /// The cover at `address`, that of a game of the store of the recipe `store`, downloaded
     /// the first time; `None` when the store has none that can be shown.
     pub fn store_cover(
@@ -269,12 +288,11 @@ impl Library {
             warn!(%error, "cannot keep the cover of a game of a store");
             FetchFailed::Failed
         };
-        let cover = self.kept_of(store).cover(address);
-        match read_whole(&cover, COVER_LIMIT) {
-            Ok(image) => return Ok(Some(image).filter(|image| !image.is_empty())),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(failed(error)),
+        let kept = self.kept_of(store);
+        if let Some(image) = kept.read_cover(address).map_err(failed)? {
+            return Ok(Some(image).filter(|image| !image.is_empty()));
         }
+        let cover = kept.cover(address);
         let fetcher = self.fetcher.as_ref().ok_or(FetchFailed::Failed)?;
         // What downloads a file can write in the whole of its directory.
         let number = COVERS_COMING.fetch_add(1, Ordering::Relaxed);

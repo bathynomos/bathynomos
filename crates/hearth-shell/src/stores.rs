@@ -173,7 +173,8 @@ fn answer(library: &Library, command: Command) -> Option<Input> {
                 language,
                 place,
             } => {
-                let asked = bring(library, &game, &title, cover.as_deref(), &language, place);
+                let cover = cover.as_deref();
+                let asked = library.ask_store_for(&game, &title, cover, &language, place);
                 return Some(told_of(game.id(), title, asked));
             }
             Command::Update { game, title } => {
@@ -244,24 +245,4 @@ fn known(library: &Library, store: String) -> Known {
         games: (library.known_store_games(&store)).map(|games| offers(&store, games)),
     });
     Known { store, account }
-}
-
-/// None when nothing fits at `place`.
-fn bring(
-    library: &Library,
-    game: &InStore,
-    title: &str,
-    cover: Option<&str>,
-    language: &str,
-    place: GamesPlace,
-) -> hearth_library::Result<Option<Transfer>> {
-    // Only the one that its page showed: nothing waits for another server.
-    let cover = cover.and_then(|address| {
-        let cover = library.store_cover(&game.store, address, &|| true);
-        cover.unwrap_or_else(|error| {
-            warn!(%error, "a game of a store comes without its cover");
-            None
-        })
-    });
-    library.ask_store_for(game, title, cover, language, place)
 }

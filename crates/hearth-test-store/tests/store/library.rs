@@ -48,6 +48,7 @@ pub fn program() -> Vec<u8> {
 pub struct Bench {
     dir: TempDir,
     pub server: Server,
+    covers: &'static Covers,
 }
 
 impl Bench {
@@ -55,6 +56,10 @@ impl Bench {
         let bench = Self {
             dir: tempfile::tempdir()?,
             server: Server::start()?,
+            covers: Box::leak(Box::new(Covers {
+                is_connected: AtomicBool::new(true),
+                asked: AtomicUsize::new(0),
+            })),
         };
         bench.publish_store("drive", 1)?;
         Ok(bench)
@@ -133,7 +138,8 @@ impl Bench {
         Ok(
             Library::open(&self.path("data"), Path::new("catalog"), Path::new("disc"))?
                 .with_hearth_apps(apps.ok_or("no list")?)
-                .with_stores(Runner::new(&self.server, None)),
+                .with_stores(Runner::new(&self.server, None))
+                .with_fetcher(self.covers),
         )
     }
 
@@ -197,7 +203,7 @@ pub fn ask(library: &Library, game: &str) -> Result<Transfer> {
         store: STORE.into(),
         game: game.into(),
     };
-    let cover = Some(PNG.to_vec());
+    let cover = Some("https://example.org/quest.png");
     let asked = library.ask_store_for(&game, "The Quest", cover, "en", Place::Console)?;
     Ok(asked.ok_or("no room")?)
 }
@@ -249,12 +255,10 @@ fn a_store_is_no_game_and_goes_with_what_it_keeps() -> TestResult {
 
 #[test]
 fn the_games_of_the_account_show_without_the_network() -> TestResult {
-    let covers: &'static Covers = Box::leak(Box::new(Covers {
-        is_connected: AtomicBool::new(false),
-        asked: AtomicUsize::new(0),
-    }));
     let bench = Bench::new()?;
-    let library = bench.signed_in()?.with_fetcher(covers);
+    let library = bench.signed_in()?;
+    let covers = bench.covers;
+    covers.is_connected.store(false, Ordering::Relaxed);
     assert_eq!(library.known_store_games(STORE), None);
     bench.server.publish("quest", "The Quest", &[], json!({}));
     let listed = library.list_store(STORE, "en", RUN)?;
@@ -414,6 +418,35 @@ fn a_game_of_a_store_is_a_game_and_outlives_it() -> TestResult {
     assert_eq!(found, Game { added, ..game });
     assert!(library.remove(&found.id, |_| {})?);
     assert_eq!(library.games()?, []);
+    Ok(())
+}
+
+#[test]
+fn a_cover_comes_with_its_game_at_the_latest() -> TestResult {
+    let bench = Bench::new()?;
+    let library = bench.signed_in()?;
+    let program = program();
+    let files = [("quest.exe", &program[..])];
+    let answer = json!({ "program": "quest.exe" });
+    bench.server.publish("quest", "The Quest", &files, answer);
+    let covers = bench.covers;
+    // The cover of the transfer when it was asked for, and that of the game.
+    let install = |is_connected: bool| -> Result<_> {
+        covers.asked.store(0, Ordering::Relaxed);
+        let transfer = ask(&library, "quest")?;
+        assert_eq!(covers.asked.load(Ordering::Relaxed), 0, "nothing waits");
+        covers.is_connected.store(is_connected, Ordering::Relaxed);
+        let game = bring(&library, &transfer).map_err(|error| format!("{error:?}"))?;
+        let shown = library.transfer_cover(transfer.id)?;
+        library.remove_transfer(transfer.id)?;
+        let cover = game.cover.as_ref().map(fs::read).transpose()?;
+        assert!(library.remove(&game.id, |_| {})?);
+        Ok((shown, cover))
+    };
+    let cover = Some(PNG.to_vec());
+    assert_eq!(install(false)?, (None, None), "the game comes all the same");
+    assert_eq!(install(true)?, (None, cover.clone()));
+    assert_eq!(install(false)?, (cover.clone(), cover), "it is kept");
     Ok(())
 }
 
