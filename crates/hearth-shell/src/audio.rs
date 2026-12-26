@@ -25,6 +25,7 @@ use pw::metadata::{Metadata, MetadataListener};
 use pw::node::{Node, NodeChangeMask, NodeListener};
 use pw::registry::{GlobalObject, RegistryRc};
 use pw::spa;
+use pw::spa::support::system::IoFlags;
 use pw::types::ObjectType;
 use spa::param::ParamType;
 use spa::pod::deserialize::PodDeserializer;
@@ -79,7 +80,10 @@ pub fn follow(
     report: impl Fn(Event) + Send + 'static,
 ) -> std::io::Result<()> {
     thread::Builder::new().name("audio".into()).spawn(move || {
-        let mixer = Mixer::shared(PathBuf::from("/proc"), report);
+        let mixer = match Mixer::shared(PathBuf::from("/proc"), report) {
+            Ok(mixer) => mixer,
+            Err(error) => return error!(%error, "cannot follow the sound output"),
+        };
         let mut reached = true;
         loop {
             let (receiver, result) = serve(None, requests, &mixer);
@@ -162,6 +166,12 @@ fn connect(
             move |id| Mixer::update(&mixer, |mixer| mixer.remove(id))
         })
         .register();
+    let _music_timer = main_loop
+        .loop_()
+        .add_io(mixer.borrow().music.timer(), IoFlags::IN, {
+            let mixer = Rc::downgrade(mixer);
+            move |_| Mixer::update(&mixer, |mixer| mixer.music.interval_ended())
+        });
     main_loop.run();
     // What is bound goes before the connection it belongs to.
     Mixer::update(&Rc::downgrade(mixer), Mixer::clear);
@@ -266,13 +276,15 @@ struct Mixer {
     sinks: HashMap<u32, Sink>,
     cards: HashMap<u32, Card>,
     music: Music,
-    music_heard: bool,
 }
 
 impl Mixer {
     /// The kernel tells of the processes in the directory `processes`.
-    fn shared(processes: PathBuf, report: impl Fn(Event) + 'static) -> Rc<RefCell<Self>> {
-        Rc::new(RefCell::new(Self {
+    fn shared(
+        processes: PathBuf,
+        report: impl Fn(Event) + 'static,
+    ) -> std::io::Result<Rc<RefCell<Self>>> {
+        Ok(Rc::new(RefCell::new(Self {
             report: Box::new(report),
             volume: None,
             output: None,
@@ -280,9 +292,8 @@ impl Mixer {
             default_sink: None,
             sinks: HashMap::new(),
             cards: HashMap::new(),
-            music: Music::new(processes),
-            music_heard: false,
-        }))
+            music: Music::new(processes)?,
+        })))
     }
 
     /// Applies `change`, then reports what it made different.
@@ -303,9 +314,7 @@ impl Mixer {
             mixer.output = Some(output.clone());
             (mixer.report)(Event::Output(output));
         }
-        let heard = mixer.music.is_heard();
-        if heard != mixer.music_heard {
-            mixer.music_heard = heard;
+        if let Some(heard) = mixer.music.report() {
             (mixer.report)(Event::Music(heard));
         }
     }
@@ -360,12 +369,8 @@ impl Mixer {
                     proxy: node,
                 };
                 node.proxy.subscribe_params(&[ParamType::Props]);
-                let stream = Stream {
-                    node,
-                    client: client.and_then(|client| client.parse().ok()),
-                    runs: false,
-                    gain: None,
-                };
+                let client = client.and_then(|client| client.parse().ok());
+                let stream = Stream::new(node, client);
                 Self::update(mixer, |mixer| mixer.music.add_stream(id, stream));
             }
             ObjectType::Device if class == Some(CARD_CLASS) => {
@@ -711,6 +716,7 @@ fn linear(percent: u8) -> f32 {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::path::Path;
     use std::process::{Child, Command};
     use std::sync::mpsc;
@@ -837,7 +843,7 @@ mod tests {
                     // The test may have ended.
                     let _ = report.send(volume);
                 }
-            });
+            })?;
             serve(socket.to_str(), requests, &mixer).1
         });
         assert_eq!(reports.recv_timeout(TIMEOUT)?, Some(heard(100)));
@@ -869,7 +875,7 @@ mod tests {
         let (report, reports) = mpsc::channel();
         let (output_report, outputs) = mpsc::channel();
         let processes = first_dir.path().to_owned();
-        thread::spawn(move || {
+        thread::spawn(move || -> Result<()> {
             let mixer = Mixer::shared(processes, move |event| {
                 // The test may have ended.
                 let _ = match event {
@@ -877,10 +883,11 @@ mod tests {
                     Event::Output(output) => output_report.send(output).is_ok(),
                     Event::Music(_) => true,
                 };
-            });
+            })?;
             for socket in sockets {
                 (requests, _) = serve(socket.to_str(), requests, &mixer);
             }
+            Ok(())
         });
         assert_eq!(reports.recv_timeout(TIMEOUT)?, Some(heard(100)));
         let ask = |asked| {
@@ -955,12 +962,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_music_has_a_level_of_its_own_which_it_cannot_change() -> Result<()> {
-        const UNIT: &str = "hearth-game-background-1.service";
-        let dir = tempfile::tempdir()?;
-        let graph = PipeWire::start(dir.path())?;
-        let sound = dir.path().join("sound.wav");
+    const UNIT: &str = "hearth-game-background-1.service";
+
+    /// A minute of sound, in a file of `dir`.
+    fn sound(dir: &Path) -> Result<PathBuf> {
+        let sound = dir.join("sound.wav");
         let mut writer = hound::WavWriter::create(
             &sound,
             hound::WavSpec {
@@ -974,27 +980,44 @@ mod tests {
             writer.write_sample(1000_i16)?;
         }
         writer.finalize()?;
+        Ok(sound)
+    }
 
-        let socket = dir.path().join("pipewire-0");
+    /// Follows the music of the graph in `dir`: what asks for its level, and whether
+    /// it is heard.
+    fn follow_music(dir: &Path) -> (impl Fn(Option<u8>) -> Result<()>, mpsc::Receiver<bool>) {
+        let socket = dir.join("pipewire-0");
         let (asked, requests) = channel();
         let (report, reports) = mpsc::channel();
-        let processes = dir.path().to_owned();
+        let processes = dir.to_owned();
         thread::spawn(move || {
             let mixer = Mixer::shared(processes, move |event| {
                 if let Event::Music(heard) = event {
                     // The test may have ended.
                     let _ = report.send(heard);
                 }
-            });
+            })?;
             serve(socket.to_str(), requests, &mixer).1
         });
-        let level = |level| {
-            let unit = UNIT.to_owned();
+        let level = move |level: Option<u8>| {
+            let sound = level.map(|level| MusicSound {
+                unit: UNIT.to_owned(),
+                level,
+            });
             asked
-                .send(Request::Music(Some(MusicSound { unit, level })))
+                .send(Request::Music(sound))
                 .map_err(|_| anyhow!("the audio thread ended"))
         };
-        level(50)?;
+        (level, reports)
+    }
+
+    #[test]
+    fn the_music_has_a_level_of_its_own_which_it_cannot_change() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let graph = PipeWire::start(dir.path())?;
+        let sound = sound(dir.path())?;
+        let (level, reports) = follow_music(dir.path());
+        level(Some(50))?;
         let mut game = play(dir.path(), &sound, "game", "hearth-game-1.service")?;
         wait_for_gain(&graph, "game", 1.0)?;
         let mut music = play(dir.path(), &sound, "music", UNIT)?;
@@ -1008,9 +1031,9 @@ mod tests {
         ensure!(changed.status.success(), "pw-cli failed");
         thread::sleep(Duration::from_millis(300));
         wait_for_gain(&graph, "music", 0.125)?;
-        level(100)?;
+        level(Some(100))?;
         wait_for_gain(&graph, "music", 1.0)?;
-        level(0)?;
+        level(Some(0))?;
         wait_for_gain(&graph, "music", 0.0)?;
         wait_for_gain(&graph, "game", 1.0)?;
 
@@ -1019,6 +1042,101 @@ mod tests {
         assert!(!reports.recv_timeout(TIMEOUT)?, "it is heard no more");
         game.kill()?;
         game.wait()?;
+        Ok(())
+    }
+
+    /// Puts the stream `name` back at its full level each time that it is told of
+    /// another, for `time`, and returns how often that was.
+    fn insist(socket: &Path, name: &'static str, time: Duration) -> Result<u128> {
+        pw::init();
+        let main_loop = pw::main_loop::MainLoopRc::new(None)?;
+        let context = pw::context::ContextRc::new(&main_loop, None)?;
+        let remote = socket.to_str().context("no path")?;
+        let core = context.connect_rc(Some(pw::properties::properties! {
+            *pw::keys::REMOTE_NAME => remote
+        }))?;
+        let registry = core.get_registry_rc()?;
+        let changes = Rc::new(Cell::new(0));
+        let bound = Rc::new(RefCell::new(None));
+        let _listener = registry
+            .add_listener_local()
+            .global({
+                let (registry, changes) = (registry.clone(), Rc::clone(&changes));
+                let bound = Rc::clone(&bound);
+                move |global| {
+                    let found = global.props.and_then(|props| props.get("node.name"));
+                    if found != Some(name) {
+                        return;
+                    }
+                    let Ok(node) = registry.bind::<Node, _>(global) else {
+                        return;
+                    };
+                    let node = Rc::new(node);
+                    let (told, changes) = (Rc::downgrade(&node), Rc::clone(&changes));
+                    let listener = node
+                        .add_listener_local()
+                        .param(move |_, _, _, _, pod| {
+                            let gain = pod.and_then(object).as_ref().and_then(music::gain_of);
+                            let Some(node) = told.upgrade().filter(|_| gain != Some(1.0)) else {
+                                return;
+                            };
+                            changes.set(changes.get() + 1);
+                            if let Ok(bytes) = bytes(music::gain_object(1.0))
+                                && let Some(pod) = Pod::from_bytes(&bytes)
+                            {
+                                node.set_param(ParamType::Props, 0, pod);
+                            }
+                        })
+                        .register();
+                    node.subscribe_params(&[ParamType::Props]);
+                    *bound.borrow_mut() = Some((listener, node));
+                }
+            })
+            .register();
+        let quit = main_loop.clone();
+        let timer = main_loop.loop_().add_timer(move |_| quit.quit());
+        timer.update_timer(Some(time), None).into_result()?;
+        main_loop.run();
+        bound.take();
+        Ok(changes.get())
+    }
+
+    #[test]
+    fn a_program_that_never_stops_changing_its_sound_is_followed_at_a_pace() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let graph = PipeWire::start(dir.path())?;
+        let sound = sound(dir.path())?;
+        let (level, reports) = follow_music(dir.path());
+        level(Some(50))?;
+        let mut music = play(dir.path(), &sound, "music", UNIT)?;
+        wait_for_gain(&graph, "music", 0.125)?;
+        assert!(reports.recv_timeout(TIMEOUT)?, "it is heard");
+
+        let time = Duration::from_secs(1);
+        let most = |since: Instant| since.elapsed().as_millis() / 100 + 2;
+        let started = Instant::now();
+        let changes = insist(&dir.path().join("pipewire-0"), "music", time)?;
+        assert!(
+            changes >= 2 && changes <= most(started),
+            "{changes} changes"
+        );
+        wait_for_gain(&graph, "music", 0.125)?;
+
+        // As when its streams stop and start.
+        let started = Instant::now();
+        while started.elapsed() < time {
+            level(None)?;
+            level(Some(50))?;
+        }
+        let mut told = Vec::new();
+        while let Ok(heard) = reports.recv_timeout(Duration::from_millis(500)) {
+            told.push(heard);
+        }
+        assert!(told.len() >= 2 && told.len() as u128 <= most(started));
+        assert_eq!(told.last(), Some(&true));
+
+        music.kill()?;
+        music.wait()?;
         Ok(())
     }
 }
