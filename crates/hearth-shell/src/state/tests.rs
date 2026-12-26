@@ -4132,18 +4132,17 @@ fn a_menu_that_loses_its_focused_entry_with_the_game_shows_afresh() -> TestResul
 }
 
 #[test]
-fn a_shutdown_waits_for_the_boot_scene_a_bounded_time() -> TestResult {
+fn a_shutdown_waits_for_the_boot_scene() -> TestResult {
     let mut console = Console::new(3)?;
     assert_eq!(console.input(Input::ShuttingDown), []);
-    assert_eq!(console.wait(SCENE_WAIT_MS - 1), []);
-    assert_eq!(console.wait(1), [Effect::ReleaseInhibitor]);
-    assert_eq!(console.input(Input::SceneShown), []);
     assert_eq!(console.shell.next_deadline_ms(), None);
+    assert_eq!(console.wait(REQUEST_TIMEOUT_MS), []);
+    assert_eq!(console.input(Input::SceneShown), [Effect::ReleaseInhibitor]);
 
     let mut console = Console::new(3)?;
     console.input(Input::ShuttingDown);
     console.input(Input::ShutdownCancelled);
-    assert_eq!(console.wait(SCENE_WAIT_MS), [], "it was given up");
+    assert_eq!(console.input(Input::SceneShown), [], "it was given up");
     Ok(())
 }
 
