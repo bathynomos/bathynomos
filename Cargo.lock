@@ -1680,6 +1680,7 @@ dependencies = [
  "hearth-test-inputplumber",
  "hearth-test-localed",
  "hearth-test-pipewire",
+ "hearth-test-playstation2",
  "hearth-test-sysupdate",
  "hearth-test-timedated",
  "hearth-test-udisks",

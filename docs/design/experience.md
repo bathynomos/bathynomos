@@ -2,9 +2,10 @@
 
 ## Principles
 
-1. **The player forgets the games are emulated.** A game in Hearth behaves like a native game on a console or a PC. The interface never names a platform, a format or an emulation concept: no system names, codes or logos on tiles, in quick access or in notices; none of the words ROM, core, BIOS, emulator, save state, shader, dump, or region applied to a game. The import help is the one place that names the file types Hearth accepts, because the player prepares those files. The original platform appears in two places only: the game's details and the library's platform filter. Saving is the game's own; closing a game is closing a game. Deliberate exceptions, where technical names appear because they belong to the player or the law:
+1. **The player forgets the games are emulated.** A game in Hearth behaves like a native game on a console or a PC. The interface never names a platform, a format or an emulation concept: no system names, codes or logos on tiles, in quick access or in notices; none of the words ROM, core, BIOS, emulator, save state, shader, dump, or region applied to a game. The import help is the one place that names the file types Hearth accepts, because the player prepares those files. The original platform of a game appears in two places only: the game's details and the library's platform filter. Saving is the game's own; closing a game is closing a game. Deliberate exceptions, where technical names appear because they belong to the player or the law:
    - the import summary shows the names of the files it could not import, which are the player's own files ([content.md](content.md#import));
    - the open-source licence list names each emulator core, a legal requirement ([content.md](content.md#about));
+   - the [system software](content.md#system-software) that the player copies from a console of their own is named with that console, never as a BIOS or a firmware, where the player has to know which one: the import, its help and Settings > Storage ([ADR 0084](../adr/0084-the-system-software-of-the-players-console.md));
    - controller names, display names and [network names](content.md#the-network-list) are shown as the devices report them, which includes Bluetooth pairing ([feedback.md](feedback.md#bluetooth-pairing), [feedback.md](feedback.md#displays), [content.md](content.md#controllers)).
 2. **Content first.** Game art carries the colour; the interface is a neutral, dark frame around it. The one other colour is a player's own [avatar](design-system.md#components).
 3. **One obvious action.** Every screen has at most one focused element, and A does the expected thing to it ([Focus on entry](navigation.md#focus-on-entry)).
@@ -209,6 +210,7 @@ This table is the target of the state machine in `hearth-shell`, which implement
 |---|---|---|---|
 | Home Recent | A on a game, nothing suspended, one profile | Launching | start game |
 | Home Recent | A on a game that is not suspended, two profiles or more | Who's playing, the current profile focused, or the one chosen while a change of profile waits | |
+| Home Recent | A on a game that needs the [system software](content.md#system-software) of its console, not suspended | Game details | |
 | Home Recent | A on the suspended game | Playing | `show_game`; on `foreground`: thaw, `Resume()` |
 | Home Recent | A on another game, one suspended, one profile | Confirm (switch) | |
 | Home Recent | A on the profile button | Profiles, the current profile focused | |

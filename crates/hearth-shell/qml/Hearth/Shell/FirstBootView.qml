@@ -42,7 +42,9 @@ Item {
                     hint: label
                 });
         const home = go(qsTr("Go to home"));
-        return shell.firstBootGames > 0 ? [prepare, go(qsTr("Import %Ln games", "", shell.firstBootGames)), home] : [prepare, home];
+        if (!shell.firstBootImportable)
+            return [prepare, home];
+        return [prepare, go(shell.firstBootGames > 0 ? qsTr("Import %Ln games", "", shell.firstBootGames) : Strings.importSoftware), home];
     }
     readonly property real bandHeight: metrics.contentBottom - metrics.contentTop
     readonly property var hints: {

@@ -5,7 +5,9 @@ use cxx_qt_lib::{QList, QString, QVariant};
 use hearth_library::Save;
 
 use crate::bridge::controller::ffi;
-use crate::controller::{ProfileView, QVariantMap, ShellController, bytes, index, list, map, maps};
+use crate::controller::{
+    ProfileView, QVariantMap, ShellController, bytes, index, list, map, maps, system,
+};
 use crate::state::{Room, Shell};
 
 #[derive(Clone, PartialEq)]
@@ -21,6 +23,12 @@ pub struct StorageView {
     kept_saves: Vec<SaveView>,
     /// The one that a dialog asks to delete.
     asked: Option<SaveView>,
+    /// The consoles whose system software is there, and its bytes.
+    software: Vec<(ffi::System, u64)>,
+    /// The one whose software a dialog asks to remove.
+    asked_software: Option<ffi::System>,
+    /// The games that wait for the system software of their console.
+    lacking_games: Vec<i32>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -71,15 +79,30 @@ impl StorageView {
                 .map(|save| SaveView::of(save, shell))
                 .collect(),
             asked: shell.save_asked().map(|save| SaveView::of(save, shell)),
+            software: shell
+                .library()
+                .system_software()
+                .iter()
+                .map(|software| (system(software.system), software.size))
+                .collect(),
+            asked_software: shell.software_asked().map(system),
+            lacking_games: shell
+                .library()
+                .rows()
+                .iter()
+                .copied()
+                .filter(|&game| shell.lacks_software(game))
+                .map(index)
+                .collect(),
         }
     }
 
-    /// As it follows `before`: the dialog about a save keeps what it says while
-    /// it fades out.
+    /// As it follows `before`: a dialog keeps what it says while it fades out.
     pub fn after(mut self, before: &Self) -> Self {
         if self.asked.is_none() {
             self.asked.clone_from(&before.asked);
         }
+        self.asked_software = self.asked_software.or(before.asked_software);
         self
     }
 
@@ -142,6 +165,25 @@ impl ShellController {
 
     pub(crate) fn kept_saves(&self) -> QList<QVariant> {
         maps(self.storage_view().kept_saves.iter().map(SaveView::entries))
+    }
+
+    pub(crate) fn system_software(&self) -> QList<QVariant> {
+        maps(self.storage_view().software.iter().map(|(system, size)| {
+            [
+                ("system", QVariant::from(&system.repr)),
+                ("size", QVariant::from(&bytes(*size))),
+            ]
+        }))
+    }
+
+    pub(crate) fn asked_software(&self) -> ffi::System {
+        self.storage_view()
+            .asked_software
+            .unwrap_or(ffi::System::Native)
+    }
+
+    pub(crate) fn lacking_games(&self) -> QList<i32> {
+        list(self.storage_view().lacking_games.iter().copied())
     }
 
     pub(crate) fn asked_save(&self) -> QVariantMap {

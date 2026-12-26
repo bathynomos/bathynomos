@@ -11,7 +11,7 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use hearth_games::{ConsoleButtons, Engines, GameId, SystemId};
-use hearth_library::{Game, Place, Play};
+use hearth_library::{Game, InstalledSoftware, Place, Play};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Library {
@@ -28,6 +28,10 @@ pub struct Library {
     history: HashMap<GameId, Play>,
     /// The buttons of each system whose engine places them.
     buttons: HashMap<SystemId, ConsoleButtons>,
+    /// The systems whose games need the system software of the player's console.
+    needs_software: Vec<SystemId>,
+    /// The system software on the console.
+    software: Vec<InstalledSoftware>,
 }
 
 fn title_order(game: &Game) -> (String, GameId) {
@@ -46,6 +50,8 @@ impl Library {
             beyond: Vec::new(),
             history,
             buttons: HashMap::new(),
+            needs_software: Vec::new(),
+            software: Vec::new(),
         }
     }
 
@@ -67,9 +73,18 @@ impl Library {
                 Some((system, buttons.clone()))
             })
             .collect();
+        let needs_software = systems
+            .iter()
+            .copied()
+            .filter(|&system| {
+                let engine = engines.for_system(system);
+                engine.is_some_and(|engine| engine.needs_system_software(system))
+            })
+            .collect();
         Self {
             systems,
             buttons,
+            needs_software,
             ..Self::new(games, history)
         }
     }
@@ -104,6 +119,28 @@ impl Library {
     /// Whether this machine runs the games of `system`, as far as is known.
     pub fn runs(&self, system: SystemId) -> bool {
         !self.beyond.contains(&system)
+    }
+
+    /// The systems that this machine runs whose games need the system software of the
+    /// player's console.
+    pub fn needing_software(&self) -> impl Iterator<Item = SystemId> {
+        let systems = self.needs_software.iter().copied();
+        systems.filter(|&system| self.runs(system))
+    }
+
+    /// The system software on the console.
+    pub fn system_software(&self) -> &[InstalledSoftware] {
+        &self.software
+    }
+
+    pub fn set_system_software(&mut self, software: Vec<InstalledSoftware>) {
+        self.software = software;
+    }
+
+    /// Whether the games of `system` wait for its system software.
+    pub fn lacks_software(&self, system: SystemId) -> bool {
+        self.needs_software.contains(&system)
+            && !self.software.iter().any(|there| there.system == system)
     }
 
     /// The current profile's history of the game at `index`.
@@ -255,6 +292,36 @@ pub(crate) mod tests {
         Ok(Library::new(
             (0..len).map(game).collect::<Result<_, _>>()?,
             HashMap::new(),
+        ))
+    }
+
+    /// The system software of a PlayStation 2 on the console.
+    pub(crate) const SOFTWARE: InstalledSoftware = InstalledSoftware {
+        system: SystemId::Ps2,
+        size: 4 << 20,
+    };
+
+    /// A library of `len` PlayStation 2 games, which lack its system software.
+    pub(crate) fn library_without_software(
+        len: usize,
+    ) -> Result<Library, Box<dyn std::error::Error>> {
+        let engines = tempfile::tempdir()?;
+        std::fs::write(
+            engines.path().join("hearth-emu.toml"),
+            "systems = [\"ps2\"]\n\
+             exec = [\"/usr/bin/hearth-emu\", \"{system_software}\", \"{content}\"]\n",
+        )?;
+        let on_ps2 = |index| {
+            Ok::<_, InvalidGameId>(Game {
+                system: SystemId::Ps2,
+                ..game(index)?
+            })
+        };
+        let games = (0..len).map(on_ps2).collect::<Result<_, _>>()?;
+        Ok(Library::playable(
+            games,
+            HashMap::new(),
+            &Engines::load(engines.path())?,
         ))
     }
 
@@ -442,6 +509,20 @@ pub(crate) mod tests {
                 "titles that differ only in case go by id, however listed"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_console_whose_games_need_its_system_software_lacks_it_until_it_is_there()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut library = library_without_software(1)?;
+        assert!(library.lacks_software(SystemId::Ps2));
+        assert!(!library.lacks_software(SystemId::Gba));
+        assert!(library.needing_software().eq([SystemId::Ps2]));
+        library.set_system_software(vec![SOFTWARE]);
+        assert!(!library.lacks_software(SystemId::Ps2));
+        library.set_beyond(vec![SystemId::Ps2]);
+        assert_eq!(library.needing_software().count(), 0);
         Ok(())
     }
 }

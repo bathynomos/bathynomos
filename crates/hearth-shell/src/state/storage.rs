@@ -1,8 +1,8 @@
 //! The Storage section of Settings: what fills the console's storage, the games
-//! to remove, and the saves of the games that are not there any more
-//! (`docs/design/content.md`, "Storage").
+//! and the system software to remove, and the saves of the games that are not there
+//! any more (`docs/design/content.md`, "Storage").
 
-use hearth_games::GameId;
+use hearth_games::{GameId, SystemId};
 use hearth_library::{Place as GamesPlace, STORAGE_RESERVE, Save, Usage};
 
 use super::games_drives::DriveFocus;
@@ -24,7 +24,7 @@ pub enum Room {
 #[derive(Debug, Clone, Default)]
 pub(super) struct Storage {
     usage: Option<Usage>,
-    /// The bytes that neither games nor saves took when it was measured.
+    /// The bytes that neither games, saves nor system software took when it was measured.
     other: u64,
     /// How many commands have yet to be answered: only the answer to the last one
     /// counts, since those before it may not know of a save deleted since.
@@ -71,7 +71,7 @@ impl Shell {
         }
     }
 
-    /// The bytes taken by neither games nor saves, once measured. What goes or comes
+    /// The bytes taken by none of the other rows, once measured. What goes or comes
     /// since changes the sums of those at once, and the free space only later.
     pub fn storage_other(&self) -> u64 {
         self.storage.other
@@ -136,6 +136,14 @@ impl Shell {
                 self.notify(NoticeKind::SaveNotDeleted, Subject::Console);
                 Vec::new()
             }
+            Report::SoftwareNotRemoved => {
+                self.notify(NoticeKind::SoftwareNotRemoved, Subject::Console);
+                Vec::new()
+            }
+            Report::SystemSoftware(software) => {
+                self.library.set_system_software(software);
+                self.import_software_removed()
+            }
             Report::Measured(usage) => {
                 self.storage.unanswered = self.storage.unanswered.saturating_sub(1);
                 // A game that leaves may still be on the disk: its end measures again.
@@ -146,9 +154,11 @@ impl Shell {
                     let games = self.storage_games().into_iter();
                     let games = games.filter_map(|game| self.library.get(game));
                     let saves = usage.saves.iter().map(|save| save.size);
+                    let software = self.library.system_software().iter();
                     self.storage.other = games
                         .map(|game| game.size)
                         .chain(saves)
+                        .chain(software.map(|software| software.size))
                         .fold(usage.total.saturating_sub(usage.free), u64::saturating_sub);
                     self.storage_measured(usage);
                 }
@@ -241,6 +251,24 @@ impl Shell {
                     next(self.storage_games()).map_or(Place::Rows, Place::StorageGames);
             }
         }
+    }
+
+    /// The system software that a dialog asks to remove, whether a menu is over it or not.
+    pub fn software_asked(&self) -> Option<SystemId> {
+        match self.settings_dialog()? {
+            Confirm::RemoveSystemSoftware { system } => Some(system),
+            _ => None,
+        }
+    }
+
+    /// The player confirmed that the system software of `system` goes: its row does at
+    /// once.
+    pub(super) fn remove_system_software(&mut self, system: SystemId) -> Vec<Effect> {
+        self.dismiss_dialog();
+        let mut software = self.library.system_software().to_vec();
+        software.retain(|there| there.system != system);
+        self.library.set_system_software(software);
+        self.storage.ask(Command::RemoveSystemSoftware(system))
     }
 
     /// The player confirmed that the focused save goes: its row does at once.

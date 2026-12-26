@@ -23,7 +23,7 @@ const RIGHT_SIDE: [Position; 8] = [
 /// An entry of the panel, in its order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum GameOption {
-    /// Resumes the game when it is the suspended one. Shows for a game that the console runs.
+    /// Resumes the game when it is the suspended one. Shows for a game that can start.
     Play,
     Details,
     /// Shows for a game whose engine places the buttons of its console.
@@ -38,8 +38,8 @@ pub enum GameOption {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct GameConditions {
     pub(super) suspended: bool,
-    /// The machine runs its system.
-    pub(super) runs: bool,
+    /// The machine runs its system, whose system software is there if it needs one.
+    pub(super) can_start: bool,
     pub(super) removable: bool,
     pub(super) has_buttons: bool,
 }
@@ -47,8 +47,18 @@ pub(super) struct GameConditions {
 /// A page over the panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GamePage {
-    Details,
+    /// With the row focused last.
+    Details(DetailsRow),
     Buttons(ButtonsPage),
+}
+
+/// A row of the details of a game that takes the focus, down the page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DetailsRow {
+    /// Opens the import. Shows while the game lacks its system software.
+    Import,
+    /// Shows while the game has no unit.
+    Remove,
 }
 
 /// The page of the buttons of a game.
@@ -127,6 +137,8 @@ pub struct Options {
     pub game: usize,
     pub focus: GameOption,
     pub page: Option<GamePage>,
+    /// The page was opened from the tile of the game, and gives home back.
+    pub from_tile: bool,
 }
 
 impl Options {
@@ -135,14 +147,28 @@ impl Options {
             game,
             focus: GameOption::Play,
             page: None,
+            from_tile: false,
         };
         options.settle(conditions);
         options
     }
 
+    /// The details of `game`, opened from its tile.
+    pub(super) fn details(game: usize) -> Self {
+        Self {
+            game,
+            focus: GameOption::Details,
+            page: Some(GamePage::Details(DetailsRow::Import)),
+            from_tile: true,
+        }
+    }
+
     pub(super) fn entries(conditions: GameConditions) -> Vec<GameOption> {
         [
-            (GameOption::Play, conditions.runs || conditions.suspended),
+            (
+                GameOption::Play,
+                conditions.can_start || conditions.suspended,
+            ),
             (GameOption::Details, true),
             (GameOption::Buttons, conditions.has_buttons),
             (GameOption::Close, conditions.suspended),

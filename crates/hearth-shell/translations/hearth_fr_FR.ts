@@ -681,13 +681,17 @@
         <source>Remove game</source>
         <translation>Supprimer le jeu</translation>
     </message>
+    <message>
+        <source>Import</source>
+        <translation>Importer</translation>
+    </message>
+    <message>
+        <source>USB drive</source>
+        <translation>Clé USB</translation>
+    </message>
 </context>
 <context>
     <name>GameOptions</name>
-    <message>
-        <source>Game details</source>
-        <translation>Détails du jeu</translation>
-    </message>
     <message>
         <source>Close game</source>
         <translation>Fermer le jeu</translation>
@@ -774,10 +778,6 @@
         <translation>Annuler</translation>
     </message>
     <message>
-        <source>Game details</source>
-        <translation>Détails du jeu</translation>
-    </message>
-    <message>
         <source>Options</source>
         <extracomment>What a button does: opens the options of the focused game.</extracomment>
         <translation>Options</translation>
@@ -790,10 +790,6 @@
 </context>
 <context>
     <name>ImportChoice</name>
-    <message>
-        <source>No game is included</source>
-        <translation>Aucun jeu n’est inclus</translation>
-    </message>
     <message>
         <source>Not enough space</source>
         <translation>Pas assez d’espace</translation>
@@ -815,12 +811,12 @@
         <translation>Sur la clé</translation>
     </message>
     <message>
-        <source>Already on the console</source>
-        <translation>Déjà sur la console</translation>
-    </message>
-    <message>
         <source>Can&apos;t run on this console</source>
         <translation>Ne fonctionne pas sur cette console</translation>
+    </message>
+    <message>
+        <source>Nothing is included</source>
+        <translation>Rien n’est inclus</translation>
     </message>
 </context>
 <context>
@@ -882,7 +878,7 @@
     </message>
     <message>
         <source>Exclude</source>
-        <extracomment>Whether the focused game is among those to import.</extracomment>
+        <extracomment>Whether the focused row is among those to import.</extracomment>
         <translation>Exclure</translation>
     </message>
     <message>
@@ -1007,10 +1003,6 @@
         <translation>%L1&#xa0;% · %2 sur %3</translation>
     </message>
     <message>
-        <source>Already on the console</source>
-        <translation>Déjà sur la console</translation>
-    </message>
-    <message>
         <source>Not imported</source>
         <translation>Non importés</translation>
     </message>
@@ -1033,15 +1025,6 @@
         <translation>Le disque de jeux est plein</translation>
     </message>
     <message>
-        <source>On the USB drive “%1”. Choose the games to import.</source>
-        <extracomment>%1 is the name of the USB drive.</extracomment>
-        <translation>Sur la clé USB «&#xa0;%1&#xa0;». Choisissez les jeux à importer.</translation>
-    </message>
-    <message>
-        <source>Choose the games to import from the USB drive.</source>
-        <translation>Choisissez les jeux à importer depuis la clé USB.</translation>
-    </message>
-    <message>
         <source>Keep both drives connected until the end. You can go back home and play while games are copied.</source>
         <translation>Laissez la clé USB et le disque de jeux branchés jusqu’à la fin. Vous pouvez revenir à l’accueil et jouer pendant la copie.</translation>
     </message>
@@ -1059,6 +1042,36 @@
     <message>
         <source>You can unplug the USB drive.</source>
         <translation>Vous pouvez débrancher la clé.</translation>
+    </message>
+    <message>
+        <source>The system software wasn&apos;t imported.</source>
+        <translation>Le logiciel système n’a pas été importé.</translation>
+    </message>
+    <message>
+        <source>System software found</source>
+        <translation>Logiciel système trouvé</translation>
+    </message>
+    <message>
+        <source>Importing the system software</source>
+        <translation>Importation du logiciel système</translation>
+    </message>
+    <message>
+        <source>On the USB drive “%1”. Choose what to import.</source>
+        <extracomment>%1 is the name of the USB drive.</extracomment>
+        <translation>Sur la clé USB «&#xa0;%1&#xa0;». Choisissez ce que vous voulez importer.</translation>
+    </message>
+    <message>
+        <source>Choose what to import from the USB drive.</source>
+        <translation>Choisissez ce que vous voulez importer depuis la clé USB.</translation>
+    </message>
+    <message>
+        <source>Keep the USB drive connected until the end.</source>
+        <translation>Laissez la clé USB branchée jusqu’à la fin.</translation>
+    </message>
+    <message>
+        <source>Not enough space: %1 needed, %2 free.</source>
+        <extracomment>%1 and %2 are sizes, such as &quot;1.3 GB&quot;.</extracomment>
+        <translation>Pas assez d’espace&#xa0;: %1 nécessaires, %2 libres.</translation>
     </message>
 </context>
 <context>
@@ -1618,6 +1631,18 @@
         <source>Delete %1?</source>
         <extracomment>%1 is the name of a profile.</extracomment>
         <translation>Supprimer %1&#xa0;?</translation>
+    </message>
+</context>
+<context>
+    <name>RemoveSoftwareDialog</name>
+    <message>
+        <source>Remove</source>
+        <extracomment>A button: removes the system software from the console.</extracomment>
+        <translation>Supprimer</translation>
+    </message>
+    <message>
+        <source>Its games stay, but won&apos;t start until you import it again.</source>
+        <translation>Ses jeux restent sur la console, mais ne démarreront plus tant que vous ne l’aurez pas importé de nouveau.</translation>
     </message>
 </context>
 <context>
@@ -2532,10 +2557,6 @@
         </translation>
     </message>
     <message>
-        <source>Include a game to import it</source>
-        <translation>Incluez un jeu pour l’importer</translation>
-    </message>
-    <message>
         <source>Wait until the import finishes</source>
         <translation>Attendez la fin de l’importation</translation>
     </message>
@@ -3022,10 +3043,6 @@
         <translation>Attendez que le disque soit prêt</translation>
     </message>
     <message>
-        <source>Not enough space for these games</source>
-        <translation>Pas assez d’espace pour ces jeux</translation>
-    </message>
-    <message>
         <source>GameCube</source>
         <translation>GameCube</translation>
     </message>
@@ -3046,6 +3063,70 @@
         <source>Shake Nunchuk</source>
         <extracomment>What a button does in place of a movement: shaking the Nunchuk of the Wii.</extracomment>
         <translation>Secouer le Nunchuk</translation>
+    </message>
+    <message>
+        <source>PlayStation 2</source>
+        <translation>PlayStation&#xa0;2</translation>
+    </message>
+    <message>
+        <source>Game details</source>
+        <translation>Détails du jeu</translation>
+    </message>
+    <message>
+        <source>Already on the console</source>
+        <translation>Déjà sur la console</translation>
+    </message>
+    <message>
+        <source>Needs the system software</source>
+        <extracomment>Said of a game whose console starts none without a file copied from it.</extracomment>
+        <translation>Nécessite le logiciel système</translation>
+    </message>
+    <message>
+        <source>System software</source>
+        <extracomment>What the player copies from their own console for its games to start.</extracomment>
+        <translation>Logiciel système</translation>
+    </message>
+    <message>
+        <source>Import the system software</source>
+        <translation>Importer le logiciel système</translation>
+    </message>
+    <message>
+        <source>System software imported</source>
+        <translation>Logiciel système importé</translation>
+    </message>
+    <message>
+        <source>The system software wasn&apos;t imported</source>
+        <translation>Le logiciel système n’a pas été importé</translation>
+    </message>
+    <message>
+        <source>This game needs the system software of a PlayStation 2, copied from your own console.</source>
+        <extracomment>&quot;Your own console&quot; is the PlayStation 2 of the player.</extracomment>
+        <translation>Ce jeu nécessite le logiciel système d’une PlayStation&#xa0;2, copié depuis votre propre console.</translation>
+    </message>
+    <message>
+        <source>Remove the system software of a PlayStation 2?</source>
+        <translation>Supprimer le logiciel système d’une PlayStation&#xa0;2&#xa0;?</translation>
+    </message>
+    <message>
+        <source>USB drive connected · system software to import</source>
+        <translation>Clé USB branchée · logiciel système à importer</translation>
+    </message>
+    <message>
+        <source>Not enough space for what is included</source>
+        <translation>Pas assez d’espace pour ce qui est inclus</translation>
+    </message>
+    <message>
+        <source>Include something to import</source>
+        <translation>Incluez au moins un élément à importer</translation>
+    </message>
+    <message>
+        <source>The system software couldn&apos;t be removed</source>
+        <translation>Impossible de supprimer le logiciel système</translation>
+    </message>
+    <message>
+        <source>For PlayStation 2 games, add the system software copied from your own console.</source>
+        <extracomment>&quot;Your own console&quot; is the PlayStation 2 of the player.</extracomment>
+        <translation>Pour les jeux PlayStation&#xa0;2, ajoutez le logiciel système copié depuis votre propre console.</translation>
     </message>
 </context>
 <context>

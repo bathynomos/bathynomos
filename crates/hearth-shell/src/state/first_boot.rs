@@ -26,15 +26,15 @@ impl ProfileElement {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GamesButton {
     PrepareDrive,
-    /// Shown while the drives hold new games.
+    /// Shown while the drives hold something to import.
     Import,
     Home,
 }
 
 impl GamesButton {
-    /// Those that show with `games` new games on the drives.
-    pub fn shown(games: usize) -> &'static [Self] {
-        if games > 0 {
+    /// Those that show; `importable` tells whether the drives hold something to import.
+    pub fn shown(importable: bool) -> &'static [Self] {
+        if importable {
             &[Self::PrepareDrive, Self::Import, Self::Home]
         } else {
             &[Self::PrepareDrive, Self::Home]
@@ -104,13 +104,13 @@ impl FirstBoot {
         self.profile_element
     }
 
-    /// The focused button of the last step, with `games` new games on the
-    /// drives.
-    pub fn games_button(&self, games: usize) -> GamesButton {
-        let shown = GamesButton::shown(games);
+    /// The focused button of the last step; `importable` tells whether the drives
+    /// hold something to import.
+    pub fn games_button(&self, importable: bool) -> GamesButton {
+        let shown = GamesButton::shown(importable);
         self.games_button
             .filter(|button| shown.contains(button))
-            .unwrap_or(if games > 0 {
+            .unwrap_or(if importable {
                 GamesButton::Import
             } else {
                 GamesButton::Home
@@ -178,13 +178,14 @@ impl FirstBoot {
         self.ui_scale = ui_scale;
     }
 
-    /// Up or down the rows of the step, with `games` new games on the drives;
+    /// Up or down the rows of the step, `importable` telling whether the drives hold
+    /// something to import;
     /// false at an end.
     pub(super) fn move_focus(
         &mut self,
         direction: Direction,
         controllers: &Controllers,
-        games: usize,
+        importable: bool,
     ) -> bool {
         match self.step {
             Step::Language => {
@@ -209,8 +210,8 @@ impl FirstBoot {
                 .inspect(|&element| self.profile_element = element)
                 .is_some(),
             Step::Games => {
-                let shown = GamesButton::shown(games);
-                step_in(shown, Some(self.games_button(games)), direction)
+                let shown = GamesButton::shown(importable);
+                step_in(shown, Some(self.games_button(importable)), direction)
                     .inspect(|&button| self.games_button = Some(button))
                     .is_some()
             }

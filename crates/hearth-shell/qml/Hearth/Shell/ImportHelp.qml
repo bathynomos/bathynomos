@@ -49,5 +49,19 @@ StageTemplate {
                 }
             }
         }
+
+        Repeater {
+            model: root.shell.softwareSystems
+
+            delegate: UiText {
+                required property int modelData
+
+                width: parent?.width ?? 0
+                metrics: root.metrics
+                color: Tokens.textSecondary
+                wrapMode: Text.Wrap
+                text: Strings.bringsSoftware(modelData)
+            }
+        }
     }
 }

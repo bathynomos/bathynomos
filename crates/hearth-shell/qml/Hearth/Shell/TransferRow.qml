@@ -21,6 +21,7 @@ RowFrame {
         radius: root.metrics.radiusSmall
         metrics: root.metrics
         name: title.text
+        icon: root.transfer.games === 0 ? "gear-six" : ""
         cover: root.transfer.cover
         coverSize: width
         showsTitle: false
@@ -35,18 +36,20 @@ RowFrame {
         UiText {
             id: title
 
-            anchors.right: size.left
+            anchors.right: size.visible ? size.left : parent.right
             anchors.left: parent.left
-            anchors.rightMargin: root.metrics.space4
+            anchors.rightMargin: size.visible ? root.metrics.space4 : 0
             metrics: root.metrics
             elide: Text.ElideRight
             color: root.tint
-            text: root.transfer.title !== "" ? root.transfer.title : Strings.gameCount(root.transfer.games)
+            text: root.transfer.games === 0 ? Strings.systemSoftware : root.transfer.title !== "" ? root.transfer.title : Strings.gameCount(root.transfer.games)
         }
 
         UiText {
             id: size
 
+            // System software takes next to nothing.
+            visible: root.transfer.games > 0
             anchors.right: parent.right
             metrics: root.metrics
             color: root.focused ? root.tint : Tokens.textSecondary

@@ -94,6 +94,20 @@ impl ImportReport {
             not_imported: Vec::new(),
         }
     }
+
+    /// That of an import in two parts, whose second one ended with `next`.
+    #[must_use]
+    pub fn then(mut self, next: Self) -> Self {
+        self.imported.extend(next.imported);
+        self.not_imported.extend(next.not_imported);
+        Self {
+            end: next.end,
+            already_on_console: self.already_on_console + next.already_on_console,
+            system_software: self.system_software + next.system_software,
+            system_software_there: self.system_software_there + next.system_software_there,
+            ..self
+        }
+    }
 }
 
 /// Why one candidate's copy stopped.

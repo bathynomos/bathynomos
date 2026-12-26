@@ -24,10 +24,12 @@ use super::devices::NOTHING_FOUND_MS;
 use super::update::RETRY_MS;
 use super::*;
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
-use crate::importer::tests::{Finding, found};
+use crate::importer::tests::{Finding, found, found_with_software};
 use crate::importer::{Found, Report};
 use crate::library::Library;
-use crate::library::tests::{added, game, library, library_with_buttons, played};
+use crate::library::tests::{
+    SOFTWARE, added, game, library, library_with_buttons, library_without_software, played,
+};
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::settings::{AirplaneMode, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale};
@@ -79,7 +81,7 @@ fn ready(mut shell: Shell, library: Library, profiles: Vec<Profile>) -> Shell {
 fn panel(game: usize) -> Options {
     let conditions = GameConditions {
         suspended: false,
-        runs: true,
+        can_start: true,
         removable: true,
         has_buttons: false,
     };
@@ -4456,7 +4458,8 @@ fn the_details_of_a_game_lead_back_to_its_options() -> TestResult {
     let details = Some(Options {
         game: 0,
         focus: GameOption::Details,
-        page: Some(GamePage::Details),
+        page: Some(GamePage::Details(DetailsRow::Import)),
+        from_tile: false,
     });
     assert_eq!(console.shell.options(), details);
     console.press(Action::Option);
@@ -4471,7 +4474,8 @@ fn the_details_of_a_game_lead_back_to_its_options() -> TestResult {
         &Screen::home(Some(Options {
             game: 0,
             focus: GameOption::Details,
-            page: None
+            page: None,
+            from_tile: false,
         }))
     );
     console.press(Action::Back);
@@ -4572,6 +4576,115 @@ fn the_options_stay_when_their_game_ends_by_itself() -> TestResult {
         console.shell.options().map(|options| options.page),
         Some(None),
         "a press meant for Close game does nothing"
+    );
+    Ok(())
+}
+
+/// A console whose PlayStation 2 games lack its system software.
+fn lacking(len: usize) -> Result<Console, Box<dyn std::error::Error>> {
+    let library = library_without_software(len)?;
+    Ok(Console::with(opened(library, attended())))
+}
+
+#[test]
+fn a_game_that_lacks_its_system_software_opens_its_details() -> ImportResult {
+    let mut console = lacking(3)?;
+    assert!(console.shell.lacks_software(0));
+    assert_eq!(console.press(Action::Accept), []);
+    let details = |focused| {
+        Screen::home(Some(Options {
+            page: Some(GamePage::Details(focused)),
+            ..Options::details(0)
+        }))
+    };
+    assert_eq!(*console.screen(), details(DetailsRow::Import));
+    assert_eq!(console.kinds(), [], "the page tells what it needs");
+    assert_eq!(
+        console.press(Action::Up),
+        [Effect::Boundary(Some(Direction::Up))]
+    );
+    console.press(Action::Down);
+    assert_eq!(*console.screen(), details(DetailsRow::Remove));
+    assert_eq!(
+        console.press(Action::Down),
+        [Effect::Boundary(Some(Direction::Down))]
+    );
+    console.press(Action::Accept);
+    assert_eq!(
+        home_dialog(&console),
+        Some(Dialog::new(Confirm::RemoveGame { game: 0 }))
+    );
+    console.press(Action::Back);
+    console.press(Action::Back);
+    assert_eq!(*console.screen(), home(), "they were opened from the tile");
+    Ok(())
+}
+
+#[test]
+fn the_options_of_a_game_that_lacks_its_system_software_have_no_play() -> ImportResult {
+    let mut console = lacking(3)?;
+    console.press(Action::Option);
+    assert_eq!(
+        console.shell.option_entries(),
+        [GameOption::Details, GameOption::Remove]
+    );
+    console.press(Action::Accept);
+    assert_eq!(console.shell.details_row(), Some(DetailsRow::Import));
+    console.press(Action::Back);
+    let options = console.shell.options().ok_or("the options closed")?;
+    assert_eq!((options.focus, options.page), (GameOption::Details, None));
+    Ok(())
+}
+
+#[test]
+fn a_suspended_game_resumes_without_its_system_software() -> ImportResult {
+    let mut library = library_without_software(20)?;
+    library.set_system_software(vec![SOFTWARE]);
+    let mut console = Console::with(opened(library, attended()));
+    console.suspend(0, UNIT);
+    console.input(Input::Storage(storage::Report::SystemSoftware(vec![])));
+    assert!(console.shell.lacks_software(0));
+    console.press(Action::Option);
+    assert_eq!(
+        console.shell.option_entries(),
+        [GameOption::Play, GameOption::Details, GameOption::Close]
+    );
+    console.press(Action::Back);
+    assert!(matches!(
+        console.press(Action::Accept)[..],
+        [Effect::ShowGame { .. }]
+    ));
+    Ok(())
+}
+
+#[test]
+fn the_import_opened_from_the_details_of_a_game_leads_back_to_them() -> ImportResult {
+    let mut console = lacking(1)?;
+    console.press(Action::Accept);
+    let details = *console.screen();
+    assert_eq!(console.press(Action::Accept), [Effect::ReadFreeSpace]);
+    assert_eq!(console.step(), Some(ImportStep::NoDrive));
+    console.press(Action::Back);
+    assert_eq!(*console.screen(), details);
+
+    console.press(Action::Accept);
+    console.drives(&[1]);
+    console.scanned(1, Some(&found_with_software(&[])?));
+    assert_eq!(console.press(Action::Accept), [Effect::StartImport]);
+    console.import(Report::SystemSoftware(vec![SOFTWARE]));
+    console.import(Report::Finished(ImportReport {
+        system_software: 1,
+        ..ImportReport::of(ImportEnd::Completed)
+    }));
+    assert_eq!(console.step(), Some(ImportStep::Done));
+    console.settle();
+    console.press(Action::Accept);
+    assert_eq!(*console.screen(), details);
+    assert_eq!(console.shell.details_row(), Some(DetailsRow::Remove));
+    console.press(Action::Back);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::StartGame { game: 0 }]
     );
     Ok(())
 }
@@ -4843,7 +4956,7 @@ fn a_drive_leads_from_its_scan_to_the_choice_of_its_new_games() -> ImportResult 
         (0..3).filter(|&game| import.is_included(game)).collect()
     };
     assert_eq!(included(&console), [0, 1], "those not on the console");
-    assert_eq!(console.shell.import().focused_game(), None, "the button");
+    assert_eq!(console.shell.import().focused_row(), None, "the button");
     assert_eq!(console.kinds(), [], "the screen shows it all");
 
     console.presses(Action::Down, 2);
@@ -4857,7 +4970,89 @@ fn a_drive_leads_from_its_scan_to_the_choice_of_its_new_games() -> ImportResult 
     console.presses(Action::Up, 3);
     assert_eq!(console.press(Action::Accept), [Effect::StartImport]);
     let copying = console.shell.import().copying().ok_or("no copy")?;
-    assert_eq!(copying.games(), [0]);
+    assert_eq!(copying.rows(), [0]);
+    Ok(())
+}
+
+#[test]
+fn system_software_comes_first_and_is_chosen_with_the_new_games() -> ImportResult {
+    let mut console = lacking(0)?;
+    let found = found_with_software(&[Finding::new("New")])?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&found));
+    let import = console.shell.import();
+    assert!((0..2).all(|row| import.is_included(row)));
+    assert!(import.includes_software(SystemId::Ps2));
+    let selection = import.selection();
+    assert_eq!((selection.software, selection.games), (1, 1));
+    assert_eq!(
+        selection.bytes,
+        SOFTWARE.size + found.contents.games[0].size()
+    );
+
+    console.press(Action::Down);
+    assert_eq!(console.shell.import().focused_row(), Some(0));
+    console.press(Action::Accept);
+    assert!(!console.shell.import().includes_software(SystemId::Ps2));
+    console.press(Action::Accept);
+    console.press(Action::Up);
+    assert_eq!(console.press(Action::Accept), [Effect::StartImport]);
+    let copying = console.shell.import().copying().ok_or("no copy")?;
+    assert_eq!(copying.rows(), [0, 1]);
+    assert_eq!(copying.games(), 1);
+    console.import(Report::Copying { index: 1 });
+    let copying = console.shell.import().copying().ok_or("no copy")?;
+    assert_eq!((copying.row(), copying.game_index()), (Some(1), 0));
+    Ok(())
+}
+
+#[test]
+fn a_drive_with_system_software_alone_is_announced_and_its_end_told() -> ImportResult {
+    let software = found_with_software(&[])?;
+    let mut console = lacking(1)?;
+    console.drives(&[1]);
+    console.scanned(1, Some(&software));
+    assert_eq!(console.kinds(), [NoticeKind::SoftwareToImport]);
+
+    let end = |imported| -> ImportResult {
+        let mut console = lacking(1)?;
+        console.copy(&software);
+        console.leave_import();
+        console.import(Report::Finished(ImportReport {
+            system_software: imported,
+            ..ImportReport::of(ImportEnd::Completed)
+        }));
+        let kind = match imported {
+            0 => NoticeKind::SoftwareNotImported,
+            _ => NoticeKind::SoftwareImported,
+        };
+        assert_eq!(console.kinds(), [kind]);
+        Ok(())
+    };
+    end(1)?;
+    end(0)
+}
+
+#[test]
+fn system_software_goes_to_the_console_wherever_the_games_go() -> ImportResult {
+    let mut settings = attended();
+    settings.preferences.new_games_drive = Some(DRIVE);
+    let mut console = Console::with(opened(library_without_software(1)?, settings));
+    console.connect_drive(true)?;
+    console.open_import();
+    console.drives(&[1]);
+    let found = found_with_software(&[Finding::new("New")])?;
+    console.scanned(1, Some(&found));
+    assert_eq!(
+        console.shell.selected_bytes(),
+        found.contents.games[0].size()
+    );
+    assert!(console.shell.imports_to_drive());
+    console.presses(Action::Down, 2);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.selected_bytes(), 0);
+    assert!(!console.shell.imports_to_drive(), "the software alone");
     Ok(())
 }
 
@@ -4982,7 +5177,10 @@ fn the_transfers_show_while_games_are_copied() -> ImportResult {
 fn the_new_games_are_counted_once_no_drive_is_being_read() -> ImportResult {
     let games = found(&[Finding::new("One"), Finding::new("Two")])?;
     let mut console = Console::new(0)?;
-    let counted = |console: &Console| console.shell.import().counted_new_games();
+    let counted = |console: &Console| {
+        let import = console.shell.import();
+        import.is_counted().then(|| import.new_games())
+    };
     assert_eq!(counted(&console), None);
     console.drives(&[1, 2]);
     console.scanned(2, None);
@@ -5127,6 +5325,64 @@ impl Console {
         let saves = self.shell.kept_saves().iter();
         saves.map(|save| save.title.as_deref()).collect()
     }
+}
+
+#[test]
+fn system_software_leaves_the_console_only_once_confirmed() -> ImportResult {
+    let mut library = library_without_software(1)?;
+    library.set_system_software(vec![SOFTWARE]);
+    let mut console = Console::with(opened(library, attended()));
+    console.drives(&[1]);
+    console.scanned(1, None);
+    console.open_storage(&[]);
+    let row = SettingsRow::SystemSoftware(0);
+    console.focus_storage_row(row);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.software_asked(), Some(SystemId::Ps2));
+    console.press(Action::Accept);
+    assert_eq!(console.shell.software_asked(), None, "Cancel has the focus");
+    assert_eq!(console.shell.settings_row(), Some(row));
+
+    console.press(Action::Accept);
+    console.press(Action::Right);
+    let removal = storage::Command::RemoveSystemSoftware(SystemId::Ps2);
+    assert_eq!(console.press(Action::Accept), [Effect::Storage(removal)]);
+    assert_ne!(
+        console.shell.settings_row(),
+        Some(row),
+        "its row goes at once"
+    );
+    assert!(console.shell.lacks_software(0));
+
+    let reports = |console: &mut Console, software| {
+        let report = storage::Report::SystemSoftware(software);
+        console.input(Input::Storage(report))
+    };
+    let effects = reports(&mut console, Vec::new());
+    assert!(
+        matches!(effects[..], [Effect::ScanDrive { .. }]),
+        "the drives may hold it: {effects:?}"
+    );
+
+    console.input(Input::Storage(storage::Report::SoftwareNotRemoved));
+    reports(&mut console, vec![SOFTWARE]);
+    assert_eq!(console.shell.library().system_software(), [SOFTWARE]);
+    assert!(console.kinds().contains(&NoticeKind::SoftwareNotRemoved));
+    Ok(())
+}
+
+#[test]
+fn system_software_is_not_other_data() -> ImportResult {
+    let mut library = library_without_software(0)?;
+    let other = |library| {
+        let mut console = Console::with(opened(library, attended()));
+        console.open_storage(&[]);
+        console.shell.storage_other()
+    };
+    let without = other(library.clone());
+    library.set_system_software(vec![SOFTWARE]);
+    assert_eq!(other(library), without.saturating_sub(SOFTWARE.size));
+    Ok(())
 }
 
 /// A library of games of these sizes, in bytes.
@@ -5847,7 +6103,7 @@ fn the_first_boot_offers_to_import_the_games_of_a_drive() -> ImportResult {
     let button = |console: &Console| {
         let games = console.shell.import().new_games();
         let first_boot = console.shell.first_boot();
-        first_boot.map(|first_boot| (first_boot.games_button(games), games))
+        first_boot.map(|first_boot| (first_boot.games_button(games > 0), games))
     };
     assert_eq!(button(&console), Some((GamesButton::Home, 0)));
     console.drives(&[1]);
@@ -5883,6 +6139,21 @@ fn the_first_boot_offers_to_import_the_games_of_a_drive() -> ImportResult {
 }
 
 #[test]
+fn the_first_boot_offers_to_import_system_software() -> ImportResult {
+    let library = library_without_software(0)?;
+    let mut console = Console::with(opened_at(Step::Games, library, attended()));
+    console.drives(&[1]);
+    console.scanned(1, Some(&found_with_software(&[])?));
+    assert_eq!(console.kinds(), [], "the button shows it");
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::RecordFirstBoot(Step::Games), Effect::ReadFreeSpace]
+    );
+    assert_eq!(console.step(), Some(ImportStep::Choose));
+    Ok(())
+}
+
+#[test]
 fn the_games_of_a_drive_are_announced_on_the_other_steps() -> ImportResult {
     let mut console = first_boot(Step::InterfaceSize)?;
     console.drives(&[1]);
@@ -5910,7 +6181,7 @@ fn the_help_on_drives_leads_back_to_the_last_step() -> TestResult {
         console
             .shell
             .first_boot()
-            .map(|first_boot| first_boot.games_button(0)),
+            .map(|first_boot| first_boot.games_button(false)),
         Some(GamesButton::PrepareDrive)
     );
     Ok(())

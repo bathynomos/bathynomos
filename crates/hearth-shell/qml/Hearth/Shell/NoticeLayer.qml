@@ -231,6 +231,9 @@ Item {
                 case Shell.WaitForDrive:
                     return "hard-drive";
                 case Shell.GamesToImport:
+                case Shell.SoftwareToImport:
+                case Shell.SoftwareImported:
+                case Shell.SoftwareNotImported:
                 case Shell.NoGamesFound:
                 case Shell.DriveRemoved:
                 case Shell.RemovedDuringImport:

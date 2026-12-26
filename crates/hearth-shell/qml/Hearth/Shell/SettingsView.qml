@@ -64,7 +64,7 @@ Item {
             return Strings.clockHints(shell.editedField !== Shell.NoField);
         if (inSections && shell.settingsFocus < 0)
             return [back];
-        if (inSections || inZones || inLanguages || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
+        if (inSections || inZones || inLanguages || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.SystemSoftwareRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
             return [back,
                 {
                     button: HintBar.Accept,
@@ -78,7 +78,7 @@ Item {
                     label: Strings.switches(isOn(focusedRow))
                 }
             ];
-        if (value(focusedRow, network, device, null, null) !== "")
+        if (value(focusedRow, network, device, null, null, null) !== "")
             return [back,
                 {
                     button: HintBar.LeftRight,
@@ -117,6 +117,11 @@ Item {
         default:
             return null;
         }
+    }
+
+    // The system software of the row at `index`; null for another row.
+    function softwareAt(index) {
+        return shell.settingsRows[index] === Shell.SystemSoftwareRow ? shell.systemSoftware[index - shell.settingsRows.indexOf(Shell.SystemSoftwareRow)] ?? null : null;
     }
 
     // The controller of the row at `index`; null for another row.
@@ -201,7 +206,7 @@ Item {
         }
     }
 
-    function label(row, network, device, controller, drive) {
+    function label(row, network, device, controller, drive, software) {
         switch (row) {
         case Shell.ControllerRow:
             return Strings.controllerNumber(controller?.player ?? 0);
@@ -234,6 +239,8 @@ Item {
         case Shell.KeptSavesRow:
             //: The saves of the games that were removed from the console.
             return qsTr("Saves without a game");
+        case Shell.SystemSoftwareRow:
+            return Strings.systemSoftware;
         case Shell.SystemDataRow:
             return qsTr("System and other data");
         case Shell.FreeSpaceRow:
@@ -415,7 +422,7 @@ Item {
         }
     }
 
-    function value(row, network, device, controller, drive) {
+    function value(row, network, device, controller, drive, software) {
         switch (row) {
         case Shell.ControllerRow:
             return controller ? Strings.connectedController(controller) : "";
@@ -445,6 +452,8 @@ Item {
             return qsTr("%Ln saves · %1", "", shell.keptSaves.length).arg(Strings.size(shell.keptSaves.reduce((sum, save) => sum + save.size, 0)));
         case Shell.SavesRow:
             return measured(shell.storageSaves);
+        case Shell.SystemSoftwareRow:
+            return software ? Strings.platform(software.system) + " · " + Strings.size(software.size) : "";
         case Shell.SystemDataRow:
             return measured(shell.storageOther);
         case Shell.FreeSpaceRow:
@@ -683,6 +692,7 @@ Item {
                             readonly property var device: root.deviceAt(index)
                             readonly property var controller: root.controllerAt(index)
                             readonly property var drive: root.driveAt(index)
+                            readonly property var software: root.softwareAt(index)
                             // Whether the search stands in the place of the networks.
                             readonly property bool searches: index === root.firstNetwork && root.shell.networkSearch !== Shell.NoSearch
 
@@ -696,10 +706,10 @@ Item {
                                     return Strings.deviceIcon(device);
                                 return network ? root.signalIcon(network) : "";
                             }
-                            text: root.label(modelData, network, device, controller, drive)
+                            text: root.label(modelData, network, device, controller, drive, software)
                             textElide: Text.ElideRight
-                            value: root.value(modelData, network, device, controller, drive)
-                            cycles: value !== "" && !toggles && !opensPage && !network && !drive && !root.isReadOnly(modelData)
+                            value: root.value(modelData, network, device, controller, drive, software)
+                            cycles: value !== "" && !toggles && !opensPage && !network && !drive && !software && !root.isReadOnly(modelData)
                             aligned: network !== null
                             mark: network?.secured ? "lock-simple" : ""
                             held: root.isGreyed(modelData, network)

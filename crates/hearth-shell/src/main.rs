@@ -383,14 +383,16 @@ async fn open(paths: &Paths) -> anyhow::Result<Opened> {
         None => store,
     });
     let reader = Arc::clone(&store);
-    let ((profiles, player), titles) = blocking::unblock(move || {
+    let ((profiles, player), titles, software) = blocking::unblock(move || {
         let profiles = profiles::open(&reader)?;
-        Ok::<_, hearth_library::Error>((profiles, reader.games()?))
+        Ok::<_, hearth_library::Error>((profiles, reader.games()?, reader.system_software()?))
     })
     .await
     .context("cannot read the library")?;
+    let mut library = Library::playable(titles, player.history, &engines);
+    library.set_system_software(software);
     Ok(Opened {
-        library: Library::playable(titles, player.history, &engines),
+        library,
         profiles,
         player: player.profile,
         engines,

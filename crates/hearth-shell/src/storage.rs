@@ -1,5 +1,5 @@
-//! Measures what fills the console's storage, deletes saves, and looks after the
-//! drives that keep games, off the UI thread.
+//! Measures what fills the console's storage, deletes saves and system software, and
+//! looks after the drives that keep games, off the UI thread.
 
 use std::fs::File;
 use std::io;
@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use async_channel::{Receiver, Sender};
 use hearth_games::{GameId, ProfileId, SystemId};
-use hearth_library::{Game, GamesDrive, GamesDriveId, Library, Place, Usage};
+use hearth_library::{Game, GamesDrive, GamesDriveId, InstalledSoftware, Library, Place, Usage};
 use hearth_system::{bus, system_units};
 use tracing::{error, info};
 
@@ -23,6 +23,9 @@ pub enum Command {
     /// Deletes what a profile saved of a game that is not on the console.
     /// [`Report::Measured`] answers it.
     DeleteSave { profile: ProfileId, game: GameId },
+    /// Removes the system software of a console. [`Report::SystemSoftware`] then
+    /// [`Report::Measured`] answer it.
+    RemoveSystemSoftware(SystemId),
     /// Erases a disk to keep games on it.
     Prepare(Disk),
     /// Records a drive prepared and mounted, unless it holds games.
@@ -45,6 +48,9 @@ pub enum Command {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Report {
     SaveNotDeleted,
+    SoftwareNotRemoved,
+    /// What the console has after a removal.
+    SystemSoftware(Vec<InstalledSoftware>),
     /// `None` when the storage could not be read.
     Measured(Option<Usage>),
     Drive(DriveReport),
@@ -105,6 +111,12 @@ where
         Command::DeleteSave { profile, game } => {
             off_thread(library, report, move |library, report| {
                 delete_save(library, profile, game, report);
+            })
+            .await;
+        }
+        Command::RemoveSystemSoftware(system) => {
+            off_thread(library, report, move |library, report| {
+                remove_system_software(library, system, report);
             })
             .await;
         }
@@ -212,6 +224,21 @@ fn delete_save(library: &Library, profile: ProfileId, game: GameId, report: &imp
     report_usage(library, report);
 }
 
+fn remove_system_software(library: &Library, system: SystemId, report: &impl Fn(Report)) {
+    match library.remove_system_software(system) {
+        Ok(()) => info!(%system, "system software removed"),
+        Err(error) => {
+            error!(%system, %error, "cannot remove system software");
+            report(Report::SoftwareNotRemoved);
+        }
+    }
+    match library.system_software() {
+        Ok(software) => report(Report::SystemSoftware(software)),
+        Err(error) => error!(%error, "cannot read the system software"),
+    }
+    report_usage(library, report);
+}
+
 fn connect(
     library: &Library,
     open: OpenDrive,
@@ -274,8 +301,11 @@ mod tests {
     use std::sync::mpsc;
 
     use async_io::block_on;
+    use hearth_library::Interrupt;
+    use hearth_test_playstation2::system_software;
 
     use super::*;
+    use crate::library::tests::SOFTWARE;
 
     type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -321,6 +351,27 @@ mod tests {
                 .saves
                 .is_empty()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn system_software_is_removed_and_what_stays_reported() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let storage = storage(dir.path())?;
+        let drive = tempfile::tempdir()?;
+        fs::write(drive.path().join("software"), system_software())?;
+        let interrupt = Interrupt::new();
+        let library = &storage.library;
+        let contents = library
+            .scan(&[drive.path().into()], &[SystemId::Ps2], &interrupt, |_| {})?
+            .ok_or("the scan was interrupted")?;
+        library.import_system_software(&contents.system_software[0], &interrupt, |_| {});
+        assert_eq!(library.system_software()?, [SOFTWARE]);
+        let removal = Command::RemoveSystemSoftware(SystemId::Ps2);
+        assert!(matches!(
+            run(&storage, removal).as_slice(),
+            [Report::SystemSoftware(left), Report::Measured(Some(_))] if left.is_empty()
+        ));
         Ok(())
     }
 

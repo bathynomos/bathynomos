@@ -35,7 +35,7 @@ Item {
     function label(entry) {
         switch (entry) {
         case Shell.DetailsOption:
-            return qsTr("Game details");
+            return Strings.gameDetails;
         case Shell.ButtonsOption:
             //: Where the buttons of a game are on the controller.
             return qsTr("Buttons");
@@ -99,12 +99,21 @@ Item {
             shell: root.shell
             metrics: root.metrics
             game: root.game
-            captions: root.title.runs === false && root.game !== root.shell.suspendedGame ? [qsTr("Can't run on this console")] : root.title.lastPlayed === undefined ? [qsTr("Never played")] : [
-                //: %1 is the total time a game has been played, such as "12 h 40 min".
-                qsTr("Played %1").arg(Strings.duration(root.title.playSeconds)),
-                //: %1 is a day, such as "Today" or "18 July 2026".
-                qsTr("Last played: %1").arg(WallClock.day(root.title.lastPlayed, WallClock.today))
-            ]
+            captions: {
+                const suspended = root.game === root.shell.suspendedGame;
+                if (root.title.runs === false && !suspended)
+                    return [qsTr("Can't run on this console")];
+                if (root.shell.lackingGames.includes(root.game) && !suspended)
+                    return [Strings.lacksSoftware];
+                if (root.title.lastPlayed === undefined)
+                    return [qsTr("Never played")];
+                return [
+                    //: %1 is the total time a game has been played, such as "12 h 40 min".
+                    qsTr("Played %1").arg(Strings.duration(root.title.playSeconds)),
+                    //: %1 is a day, such as "Today" or "18 July 2026".
+                    qsTr("Last played: %1").arg(WallClock.day(root.title.lastPlayed, WallClock.today))
+                ];
+            }
         }
 
         RowList {

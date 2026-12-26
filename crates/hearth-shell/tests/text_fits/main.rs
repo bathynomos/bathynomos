@@ -22,10 +22,10 @@ use cxx_qt_lib::{
 };
 use hearth_design::avatars::COLLECTIONS;
 use hearth_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
-use hearth_games::{Exit, GameId, SaveError, Termination};
+use hearth_games::{Exit, GameId, SaveError, SystemId, Termination};
 use hearth_library::{
-    Game, GamesDrive, GamesDriveId, ImportEnd, ImportReport, Interruption, MAX_PROFILES,
-    NotImported, Place, STORAGE_RESERVE, Save,
+    Game, GamesDrive, GamesDriveId, ImportEnd, ImportReport, InstalledSoftware, Interruption,
+    MAX_PROFILES, NotImported, Place, STORAGE_RESERVE, Save,
 };
 use hearth_shell::controller::ShellController;
 use hearth_shell::drives::{DriveId, GamesDrives, GamesPartition};
@@ -46,7 +46,7 @@ use hearth_wireless::network::{self, Link, NetworkId, Security, Signal, Wifi};
 
 use console::{
     ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, GAME, HEADPHONES, NETWORK, OTHER_GAME, PROFILE,
-    found, network, wifi,
+    found, found_software, network, wifi,
 };
 
 const CHECK: &str = include_str!("check.qml");
@@ -131,6 +131,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     profiles(&mut check, scale)?;
     quick_access(&mut check, scale)?;
     importing(&mut check, scale)?;
+    system_software(&mut check, scale)?;
     installer(&mut check, scale)?;
     first_boots(&mut check, scale)?;
     text(&mut check, scale)?;
@@ -1357,6 +1358,122 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
     Ok(())
 }
 
+/// The system software of the player's console: a game that lacks it, its import and its
+/// removal.
+fn system_software(check: &mut Check, scale: UiScale) -> Result<()> {
+    let mut console = Console::lacking(scale)?;
+    check.home(&mut console, "RecentView", "a game without system software");
+    console.press(Action::Option);
+    check.home(
+        &mut console,
+        "GameOptions",
+        "options of a game without system software",
+    );
+    console.presses(&[Action::Back, Action::Accept]);
+    for row in ["the import", "the removal"] {
+        check.home(
+            &mut console,
+            "GameDetails",
+            &format!("details of a game without system software, on {row}"),
+        );
+        console.press(Action::Down);
+    }
+
+    let (drive, scan) = (DriveId(1), ScanId(1));
+    let choose = |with_game| -> Result<Console> {
+        let mut console = Console::lacking(scale)?;
+        console.presses(&[Action::Accept, Action::Accept]);
+        console.plug(1);
+        let found = Some(found_software(scan, with_game)?);
+        console.import(Report::Scanned { drive, scan, found });
+        Ok(console)
+    };
+    for (with_game, scene) in [(true, "with a game"), (false, "alone")] {
+        let mut console = choose(with_game)?;
+        check.home(
+            &mut console,
+            "ImportChoice",
+            &format!("import of system software {scene}"),
+        );
+        console.import(Report::FreeSpace(vec![(Place::Console, STORAGE_RESERVE)]));
+        check.home(
+            &mut console,
+            "ImportChoice",
+            &format!("import of system software {scene}, without room"),
+        );
+        console.presses(&[Action::Down, Action::Accept]);
+        check.home(
+            &mut console,
+            "ImportChoice",
+            &format!("import of system software {scene}, excluded"),
+        );
+        for (end, imported) in [
+            (ImportEnd::Completed, 1),
+            (ImportEnd::Completed, 0),
+            (ImportEnd::Interrupted(Interruption::DriveRemoved), 0),
+            (ImportEnd::StorageFull, 0),
+        ] {
+            let mut console = choose(with_game)?;
+            console.press(Action::Accept);
+            console.import(Report::Copying { index: 0 });
+            check.home(
+                &mut console,
+                "ImportView",
+                &format!("copying system software {scene}"),
+            );
+            console.import(Report::Finished(ImportReport {
+                system_software: imported,
+                system_software_there: 1 - imported,
+                ..ImportReport::of(end)
+            }));
+            check.home(
+                &mut console,
+                "ImportView",
+                &format!("import of system software {scene}, {end:?}, {imported} imported"),
+            );
+        }
+    }
+    let mut console = choose(false)?;
+    console.press(Action::Accept);
+    console.press(Action::Accept);
+    check.home(
+        &mut console,
+        "StopImportDialog",
+        "import of system software alone stopping",
+    );
+
+    let mut console = Console::new(0, scale)?;
+    console.presses(&[Action::Down, Action::Accept]);
+    console.plug(1);
+    let found = Some(found_software(scan, false)?);
+    console.import(Report::Scanned { drive, scan, found });
+    check.home(
+        &mut console,
+        "AddView",
+        "the origins of games with system software",
+    );
+    console.presses(&[Action::Accept, Action::Accept, Action::Back, Action::Up]);
+    console.press(Action::Accept);
+    check.home(&mut console, "AddView", "the transfer of system software");
+
+    let mut console = Console::lacking(scale)?;
+    let there = InstalledSoftware {
+        system: SystemId::Ps2,
+        size: 4 << 20,
+    };
+    console.import(Report::SystemSoftware(vec![there]));
+    console.open_storage(Vec::new(), 300_000_000_000);
+    console.presses(&[Action::Right, Action::Down]);
+    check.home(&mut console, "SettingsView", "settings, system software");
+    console.press(Action::Accept);
+    check.home(
+        &mut console,
+        "RemoveSoftwareDialog",
+        "removing system software",
+    );
+    Ok(())
+}
+
 fn first_boots(check: &mut Check, scale: UiScale) -> Result<()> {
     let at = |step| Console::first_boot(step, scale);
 
@@ -1431,6 +1548,18 @@ fn first_boots(check: &mut Check, scale: UiScale) -> Result<()> {
         found: Some(found(ScanId(1))?),
     });
     check.home(&mut console, "FirstBootView", "first boot, games to import");
+    let mut console = at(Step::Games)?;
+    console.plug(1);
+    console.import(Report::Scanned {
+        drive: DriveId(1),
+        scan: ScanId(1),
+        found: Some(found_software(ScanId(1), false)?),
+    });
+    check.home(
+        &mut console,
+        "FirstBootView",
+        "first boot, system software to import",
+    );
     Ok(())
 }
 
@@ -1720,6 +1849,37 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
         found: Some(found(ScanId(1))?),
     });
     notice(&mut console, "notices of a display and a drive");
+
+    let mut console = Console::new(3, scale)?;
+    console.plug(1);
+    console.import(Report::Scanned {
+        drive: DriveId(1),
+        scan: ScanId(1),
+        found: Some(found_software(ScanId(1), false)?),
+    });
+    notice(&mut console, "notice of system software to import");
+    for imported in [1, 0] {
+        let mut console = Console::new(3, scale)?;
+        console.presses(&[Action::Down, Action::Accept]);
+        console.plug(1);
+        console.import(Report::Scanned {
+            drive: DriveId(1),
+            scan: ScanId(1),
+            found: Some(found_software(ScanId(1), false)?),
+        });
+        console.presses(&[Action::Accept, Action::Accept, Action::Guide]);
+        console.import(Report::Finished(ImportReport {
+            system_software: imported,
+            ..ImportReport::of(ImportEnd::Completed)
+        }));
+        notice(
+            &mut console,
+            &format!("notice of the end of an import, {imported} system software"),
+        );
+    }
+    let mut console = Console::new(3, scale)?;
+    console.input(Input::Storage(storage::Report::SoftwareNotRemoved));
+    notice(&mut console, "notice of system software not removed");
 
     let mut console = Console::new(3, scale)?;
     console.input(Input::LevelKey {

@@ -232,7 +232,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Signal of a network, from none to strong | `wifi-none`, `wifi-low`, `wifi-medium`, `wifi-high` |
 | Network that asks for a password | `lock-simple` |
 | Display mode: External, This screen, Both | `monitor`, `device-tablet`, `devices` |
-| Settings; Settings > System | `gear-six` |
+| Settings; Settings > System; the [system software](content.md#system-software) of a console, in place of a cover | `gear-six` |
 | Game options: Play, Resume | `play` |
 | Quick access: Screen | `monitor` |
 | Quick access: Layout | `columns` |

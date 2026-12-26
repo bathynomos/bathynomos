@@ -29,6 +29,7 @@ use hearth_shell::state::{
     Identity, Input, ScanId, Shell, Volume,
 };
 use hearth_shell::storage;
+use hearth_test_playstation2::system_software;
 use hearth_wireless::bluetooth::{self, Device};
 use hearth_wireless::network::{
     Event, InvalidSsid, Network, NetworkId, Security, Signal, Ssid, State, Wifi, Wired, WiredLink,
@@ -137,6 +138,29 @@ fn play(index: usize) -> Play {
     }
 }
 
+/// What the scan of a drive finds that holds the system software of a PlayStation 2, with a
+/// game for it or not.
+pub fn found_software(scan: ScanId, with_game: bool) -> Result<Arc<Found>, Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let library = hearth_library::Library::open(
+        &dir.path().join("library"),
+        &dir.path().join("catalog"),
+        Path::new(hearth_library::DISC_READER),
+    )?;
+    let drive = [dir.path().join("drive")];
+    fs::create_dir(&drive[0])?;
+    fs::write(drive[0].join("software"), system_software())?;
+    if with_game {
+        let disc = hearth_test_playstation2::Game::new().disc();
+        fs::write(drive[0].join(format!("{GAME}.iso")), disc)?;
+    }
+    let contents = library.scan(&drive, &[SystemId::Ps2], &Interrupt::new(), |_| {})?;
+    Ok(Arc::new(Found {
+        scan,
+        contents: contents.ok_or("the scan was interrupted")?,
+    }))
+}
+
 /// What the scan of a drive with long file names finds: games, one of them on the
 /// console already, then files that are none.
 pub fn found(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
@@ -188,6 +212,16 @@ impl Console {
     /// A console with `games` games and two controllers, at home.
     pub fn new(games: usize, scale: UiScale) -> Result<Self, Box<dyn Error>> {
         Self::prepared(games, scale, |_| {})
+    }
+
+    /// A console with one game, which lacks the system software of its console.
+    pub fn lacking(scale: UiScale) -> Result<Self, Box<dyn Error>> {
+        let mut console = Self::new(0, scale)?;
+        console.import(Report::Imported(Game {
+            system: SystemId::Ps2,
+            ..game(0)?
+        }));
+        Ok(console)
     }
 
     /// A console without games, at `step` of the first boot.

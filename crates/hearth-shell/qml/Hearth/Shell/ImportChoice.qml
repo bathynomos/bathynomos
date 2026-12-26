@@ -4,9 +4,9 @@ import QtQuick
 import Hearth.Design
 import Hearth.Shell
 
-// The games found on a drive, each with a toggle, under the button that
-// copies those chosen. The list scrolls by whole rows, the focused one with
-// one row of context on each side.
+// What was found on a drive, the system software then the games, each with a
+// toggle, under the button that copies what is chosen. The list scrolls by
+// whole rows, the focused one with one row of context on each side.
 Item {
     id: root
 
@@ -14,19 +14,37 @@ Item {
     required property ShellController shell
     required property bool showsFocus
 
-    readonly property string refusal: shell.importSelected === 0 ? qsTr("No game is included") : shell.importFits ? "" : qsTr("Not enough space")
+    readonly property string refusal: shell.importSelected === 0 && !shell.importSelectedSoftware ? qsTr("Nothing is included") : shell.importFits ? "" : qsTr("Not enough space")
     readonly property real headerHeight: header.height
     readonly property real contentLength: headerHeight + shell.importFound * ruler.implicitHeight
 
     // Once the heights it depends on have all changed.
     onContentLengthChanged: Qt.callLater(list.followFocus)
 
-    // What a row shows of a game found by a scan.
-    function entry(scan, index) {
+    // What a row shows of what a scan found, with the rows `included`.
+    function entry(scan, included, index) {
+        if (scan <= 0)
+            return {
+                text: "",
+                value: ""
+            };
+        if (shell.foundSoftware(index))
+            return {
+                text: Strings.platform(shell.foundSystem(index)),
+                value: Strings.systemSoftware + " · " + value(index)
+            };
         return {
-            text: scan > 0 ? shell.foundTitle(index) : "",
-            value: scan <= 0 ? "" : shell.foundOnConsole(index) ? qsTr("Already on the console") : !shell.foundRuns(index) ? qsTr("Can't run on this console") : Strings.size(shell.foundBytes(index))
+            text: shell.foundTitle(index),
+            value: value(index)
         };
+    }
+
+    function value(index) {
+        if (shell.foundOnConsole(index))
+            return Strings.alreadyThere;
+        if (!shell.foundRuns(index))
+            return qsTr("Can't run on this console");
+        return shell.foundLacksSoftware(index) ? Strings.lacksSoftware : Strings.size(shell.foundBytes(index));
     }
 
     MenuRuler {
@@ -42,7 +60,7 @@ Item {
         readonly property int scan: root.shell.importScan
 
         function entry(index: int): var {
-            return root.entry(scan, index);
+            return root.entry(scan, root.shell.importIncluded, index);
         }
     }
 
@@ -90,7 +108,7 @@ Item {
                 held: root.refusal !== ""
                 focused: root.showsFocus && root.shell.importFocus < 0
                 //: %1 is the size of the games, such as "1.3 GB".
-                text: root.shell.importSelected > 0 ? qsTr("Import %Ln games · %1", "", root.shell.importSelected).arg(Strings.size(root.shell.importSelectedBytes)) : qsTr("Import games")
+                text: root.shell.importSelected > 0 ? qsTr("Import %Ln games · %1", "", root.shell.importSelected).arg(Strings.size(root.shell.importSelectedBytes)) : root.shell.importSelectedSoftware ? Strings.importSoftware : qsTr("Import games")
             }
 
             UiText {
@@ -134,13 +152,13 @@ Item {
                 id: row
 
                 required property int index
-                // Each row keeps its game while that shows.
-                readonly property int game: list.firstRow + ((index - list.firstRow) % list.rows + list.rows) % list.rows
+                // Each delegate keeps what it shows while that shows.
+                readonly property int found: list.firstRow + ((index - list.firstRow) % list.rows + list.rows) % list.rows
                 // Read again when another scan replaces this one.
                 readonly property int scan: root.shell.importScan
-                readonly property var entry: root.entry(scan, game)
+                readonly property var entry: root.entry(scan, root.shell.importIncluded, found)
 
-                y: root.headerHeight + game * height
+                y: root.headerHeight + found * height
                 width: list.width
                 height: list.rowHeight
                 metrics: root.metrics
@@ -148,8 +166,8 @@ Item {
                 text: entry.text
                 value: entry.value
                 toggles: true
-                on: root.shell.importIncluded[game] ?? false
-                focused: root.showsFocus && game === root.shell.importFocus
+                on: root.shell.importIncluded[found] ?? false
+                focused: root.showsFocus && found === root.shell.importFocus
 
                 GameTile {
                     x: root.metrics.rowPadding
@@ -159,7 +177,8 @@ Item {
                     radius: root.metrics.radiusSmall
                     metrics: root.metrics
                     name: row.text
-                    cover: row.scan > 0 && root.shell.foundHasCover(row.game) ? `image://drive/${row.scan}/${row.game}` : ""
+                    icon: row.scan > 0 && root.shell.foundSoftware(row.found) ? "gear-six" : ""
+                    cover: row.scan > 0 && root.shell.foundHasCover(row.found) ? `image://drive/${row.scan}/${row.found}` : ""
                     // A cover on a drive is read to fill this size, not to fit in it.
                     coverSize: width
                     showsTitle: false

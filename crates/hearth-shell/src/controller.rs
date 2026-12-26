@@ -44,7 +44,7 @@ use crate::drives::DriveId;
 use crate::drives_view::DrivesView;
 use crate::first_boot_view::FirstBootView;
 use crate::hid::Link;
-use crate::importer::{self, Found};
+use crate::importer::{self, Found, Item};
 use crate::input::{self, DisplayInfo, GameButton, RawAxis, RawButton, ShellAction, SystemKey};
 use crate::installer_view::InstallerView;
 use crate::language::Language;
@@ -55,13 +55,13 @@ use crate::settings::{ConfirmButton, LayoutChoice, UiScale};
 use crate::sounds::SoundSender;
 use crate::state::{
     self, AddRow, Battery, ButtonsFocus, ButtonsPage, Charge, Configuration, Confirm, Connection,
-    ControllerEvent, ControllerTest, Copying, Dialog, Display, DisplayEvent, DisplayName, Edited,
-    Effect, Element, GameButtons, GameOption, GamePage, HomeView, Identity, ImportStep, Input,
-    KeyboardEvent, Level, Light, LightChange, List, MenuEntry, MenuOver, Milestone, Mode,
-    NetworkRow, Notice, NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Place, PowerRequest,
-    ProfileRow, ProfilesPlace, Progress, Prompt, ResetButton, Screen, Section, SettingsRow, Shell,
-    Side, SoundOutput, Step, Stop, Subject, SystemButton, TestEvent, TextSubject, Touch,
-    UpdateStep, Warning,
+    ControllerEvent, ControllerTest, Copying, DetailsRow, Dialog, Display, DisplayEvent,
+    DisplayName, Edited, Effect, Element, GameButtons, GameOption, GamePage, HomeView, Identity,
+    ImportStep, Input, KeyboardEvent, Level, Light, LightChange, List, MenuEntry, MenuOver,
+    Milestone, Mode, NetworkRow, Notice, NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome,
+    Place, PowerRequest, ProfileRow, ProfilesPlace, Progress, Prompt, ResetButton, Screen, Section,
+    SettingsRow, Shell, Side, SoundOutput, Step, Stop, Subject, SystemButton, TestEvent,
+    TextSubject, Touch, UpdateStep, Warning,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
@@ -333,6 +333,10 @@ impl ShellController {
                 Self::details_open_changed,
             ),
             (
+                before.details_focus != after.details_focus,
+                Self::details_focus_changed,
+            ),
+            (
                 before.options_game != after.options_game,
                 Self::options_game_changed,
             ),
@@ -501,7 +505,8 @@ impl ShellController {
                 Self::first_boot_focus_changed,
             ),
             (
-                before.first_boot.games != after.first_boot.games,
+                (before.first_boot.games, before.first_boot.importable)
+                    != (after.first_boot.games, after.first_boot.importable),
                 Self::first_boot_games_changed,
             ),
             (
@@ -746,7 +751,7 @@ impl ShellController {
                     self.ask_importer(importer::Command::Import {
                         drive: copying.drive(),
                         found: Arc::clone(copying.found()),
-                        games: copying.games().to_vec(),
+                        rows: copying.rows().to_vec(),
                         place: copying.place(),
                     });
                 }
@@ -1393,6 +1398,10 @@ impl ShellController {
         self.view.details_open
     }
 
+    pub(crate) fn details_focus(&self) -> ffi::DetailsRow {
+        self.view.details_focus
+    }
+
     pub(crate) fn options_game(&self) -> i32 {
         self.view.options_game
     }
@@ -1798,6 +1807,10 @@ impl ShellController {
         self.view.add.new_games
     }
 
+    pub(crate) fn add_new_software(&self) -> bool {
+        self.view.add.new_software
+    }
+
     pub(crate) fn transfers(&self) -> QList<QVariant> {
         let transfers = self.view.add.transfers.iter();
         transfers.map(TransferView::to_qt).collect()
@@ -1831,6 +1844,10 @@ impl ShellController {
         self.view.import.selected
     }
 
+    pub(crate) fn import_selected_software(&self) -> bool {
+        self.view.import.selected_software
+    }
+
     pub(crate) fn import_selected_bytes(&self) -> f64 {
         self.view.import.selected_bytes
     }
@@ -1847,7 +1864,7 @@ impl ShellController {
         self.view.import.games
     }
 
-    /// The game being copied, among those found; negative when none is.
+    /// The row being copied, among those found; negative when none is.
     pub(crate) fn import_copying(&self) -> i32 {
         self.view.import.copying
     }
@@ -1884,6 +1901,14 @@ impl ShellController {
         self.view.import.already
     }
 
+    pub(crate) fn import_imported_software(&self) -> bool {
+        self.view.import.imported_software
+    }
+
+    pub(crate) fn import_had_software(&self) -> bool {
+        self.view.import.had_software
+    }
+
     pub(crate) fn import_failures(&self) -> i32 {
         index(self.view.import.failures.len())
     }
@@ -1914,52 +1939,77 @@ impl ShellController {
             .unwrap_or_default()
     }
 
-    /// How many games the scan found.
+    /// How many rows the scan found.
     pub(crate) fn import_found(&self) -> i32 {
-        index(self.found_games().len())
+        index(self.view.import.included.len())
     }
 
-    /// How many of them are not on the console.
+    /// How many games among them are not on the console.
     pub(crate) fn import_new(&self) -> i32 {
-        let new = self
-            .found_games()
-            .iter()
-            .filter(|game| !game.already_on_console());
-        index(new.count())
-    }
-
-    fn found_games(&self) -> &[Candidate] {
         let found = self.view.import.found.as_ref();
-        found.map_or(&[], |found| &found.contents.games)
+        index(found.map_or(0, |found| found.contents.new_games().count()))
     }
 
-    fn found_game(&self, found: i32) -> Option<&Candidate> {
-        self.found_games().get(usize::try_from(found).ok()?)
+    pub(crate) fn import_new_software(&self) -> bool {
+        let found = self.view.import.found.as_ref();
+        found.is_some_and(|found| found.contents.new_system_software().next().is_some())
     }
 
-    pub(crate) fn found_title(&self, found: i32) -> QString {
-        self.found_game(found)
+    pub(crate) fn software_systems(&self) -> QList<i32> {
+        list(
+            self.view
+                .import
+                .software_systems
+                .iter()
+                .map(|system| system.repr),
+        )
+    }
+
+    fn found_item(&self, row: i32) -> Option<Item<'_>> {
+        let found = self.view.import.found.as_ref()?;
+        found.item(usize::try_from(row).ok()?)
+    }
+
+    fn found_game(&self, row: i32) -> Option<&Candidate> {
+        let found = self.view.import.found.as_ref()?;
+        found.game(usize::try_from(row).ok()?)
+    }
+
+    pub(crate) fn found_title(&self, row: i32) -> QString {
+        self.found_game(row)
             .map(|game| QString::from(game.title()))
             .unwrap_or_default()
     }
 
-    pub(crate) fn found_bytes(&self, found: i32) -> f64 {
-        self.found_game(found)
-            .map_or(0.0, |game| bytes(game.size()))
+    pub(crate) fn found_software(&self, row: i32) -> bool {
+        self.found_item(row).is_some_and(Item::is_software)
     }
 
-    pub(crate) fn found_on_console(&self, found: i32) -> bool {
-        self.found_game(found)
-            .is_some_and(Candidate::already_on_console)
+    pub(crate) fn found_system(&self, row: i32) -> ffi::System {
+        self.found_item(row)
+            .map_or(ffi::System::Native, |item| system(item.system()))
     }
 
-    pub(crate) fn found_runs(&self, found: i32) -> bool {
-        self.found_game(found)
-            .is_none_or(|game| !self.view.import.beyond.contains(&game.system()))
+    pub(crate) fn found_bytes(&self, row: i32) -> f64 {
+        self.found_item(row).map_or(0.0, |item| bytes(item.size()))
     }
 
-    pub(crate) fn found_has_cover(&self, found: i32) -> bool {
-        self.found_game(found).is_some_and(Candidate::has_cover)
+    pub(crate) fn found_on_console(&self, row: i32) -> bool {
+        self.found_item(row).is_some_and(Item::already_on_console)
+    }
+
+    pub(crate) fn found_runs(&self, row: i32) -> bool {
+        self.found_item(row)
+            .is_none_or(|item| !self.view.import.beyond.contains(&item.system()))
+    }
+
+    pub(crate) fn found_lacks_software(&self, row: i32) -> bool {
+        self.found_game(row)
+            .is_some_and(|game| self.view.import.lacking.contains(&game.system()))
+    }
+
+    pub(crate) fn found_has_cover(&self, row: i32) -> bool {
+        self.found_game(row).is_some_and(Candidate::has_cover)
     }
 
     fn failure(&self, failure: i32) -> Option<&NotImported> {
@@ -2228,6 +2278,7 @@ struct View {
     dialog_target: i32,
     options_open: bool,
     details_open: bool,
+    details_focus: ffi::DetailsRow,
     options_game: i32,
     option_entries: Vec<ffi::GameOption>,
     option_focus: i32,
@@ -2417,6 +2468,8 @@ struct AddView {
     focus: i32,
     /// -1 while it is not known.
     new_games: i32,
+    /// Whether the drives hold system software that is not on the console.
+    new_software: bool,
     transfers: Vec<TransferView>,
 }
 
@@ -2424,12 +2477,14 @@ impl AddView {
     fn of(shell: &Shell) -> Self {
         let rows = shell.add_rows();
         let focus = shell.add_focus();
+        let import = shell.import();
         Self {
             open: shell.add_open(),
             list: shell.transfers_open(),
             rows: rows.iter().copied().map(add_row).collect(),
             focus: optional_index(rows.iter().position(|&row| Some(row) == focus)),
-            new_games: optional_index(shell.import().counted_new_games()),
+            new_games: optional_index(import.is_counted().then(|| import.new_games())),
+            new_software: import.has_new_software(),
             transfers: TransferView::of_import(shell).into_iter().collect(),
         }
     }
@@ -2438,8 +2493,9 @@ impl AddView {
 /// An entry of the list of transfers.
 #[derive(Clone, PartialEq)]
 struct TransferView {
-    /// The title of the only game; empty for several.
+    /// The title of the only game; empty for several, and for system software alone.
     title: String,
+    /// 0 for system software alone.
     games: i32,
     /// The scan that found the game being copied, and its position there if the
     /// drive holds a cover for it.
@@ -2455,18 +2511,21 @@ impl TransferView {
     fn of_import(shell: &Shell) -> Option<Self> {
         let copying = shell.import().copying()?;
         let found = copying.found();
-        let game = |game: usize| found.contents.games.get(game);
         let (copied, total) = copying.progress();
         Some(Self {
             title: match copying.games() {
-                &[only] => game(only).map_or_else(String::new, |game| game.title().into()),
+                1 => copying
+                    .rows()
+                    .iter()
+                    .find_map(|&row| found.game(row))
+                    .map_or_else(String::new, |game| game.title().into()),
                 _ => String::new(),
             },
-            games: index(copying.games().len()),
+            games: index(copying.games()),
             cover: copying
-                .game()
-                .filter(|&at| game(at).is_some_and(Candidate::has_cover))
-                .map(|at| (found.scan.0, at)),
+                .row()
+                .filter(|&row| found.game(row).is_some_and(Candidate::has_cover))
+                .map(|row| (found.scan.0, row)),
             drive: copying.label().unwrap_or_default().into(),
             copied_bytes: bytes(copied),
             total_bytes: bytes(total),
@@ -2516,20 +2575,28 @@ struct ImportView {
     found: Option<Arc<Found>>,
     /// The systems whose games the console cannot run.
     beyond: Vec<SystemId>,
-    /// Whether each game found is chosen.
+    /// Those whose system software is neither on the console nor chosen.
+    lacking: Vec<SystemId>,
+    /// Those whose games need it.
+    software_systems: Vec<ffi::System>,
+    /// Whether each row found is chosen.
     included: Vec<bool>,
-    /// The focused drive or game found; -1 for the button.
+    /// The focused drive or row found; -1 for the button.
     focus: i32,
+    /// The games chosen.
     selected: i32,
+    /// Whether system software is chosen.
+    selected_software: bool,
+    /// What is chosen that goes where the games go.
     selected_bytes: f64,
     /// What games may still take on the console; negative while unknown.
     free_bytes: f64,
     fits: bool,
     /// The games of the import that copies or ended.
     games: i32,
-    /// The game being copied, a position among those found; -1 for none.
+    /// The row being copied, among those found; -1 for none.
     copying: i32,
-    /// Its position among the games of the import.
+    /// The position of the game being copied among those of the import.
     index: i32,
     copied_bytes: f64,
     total_bytes: f64,
@@ -2537,6 +2604,9 @@ struct ImportView {
     remaining_seconds: i32,
     imported: i32,
     already: i32,
+    imported_software: bool,
+    /// Whether the console had the same system software.
+    had_software: bool,
     failures: Arc<[NotImported]>,
     first_line: i32,
     /// Whether the games go to a drive.
@@ -2551,8 +2621,9 @@ impl ImportView {
         let copying = import.copying();
         let outcome = import.outcome();
         let found = import.found().or(copying.map(Copying::found)).cloned();
-        let games = found.as_ref().map_or(0, |found| found.contents.games.len());
-        let (selected, selected_bytes) = import.selection();
+        let rows = found.as_ref().map_or(0, |found| found.items().count());
+        let selection = import.selection();
+        let library = shell.library();
         let (copied, total) = copying.map_or((0, 0), Copying::progress);
         Self {
             open: shell.import_open(),
@@ -2566,27 +2637,37 @@ impl ImportView {
                 .and_then(|drive| drive.label.clone())
                 .unwrap_or_default(),
             checked: i32::try_from(import.files_checked()).unwrap_or(i32::MAX),
-            beyond: shell.library().beyond().to_vec(),
-            included: (0..games).map(|game| import.is_included(game)).collect(),
+            beyond: library.beyond().to_vec(),
+            lacking: library
+                .needing_software()
+                .filter(|&system| {
+                    library.lacks_software(system) && !import.includes_software(system)
+                })
+                .collect(),
+            software_systems: library.needing_software().map(system).collect(),
+            included: (0..rows).map(|row| import.is_included(row)).collect(),
             found,
-            focus: optional_index(import.focused_drive().or(import.focused_game())),
-            selected: index(selected),
-            selected_bytes: bytes(selected_bytes),
+            focus: optional_index(import.focused_drive().or(import.focused_row())),
+            selected: index(selection.games),
+            selected_software: selection.software > 0,
+            selected_bytes: bytes(shell.selected_bytes()),
             free_bytes: shell.free_for_games().map_or(-1.0, bytes),
             fits: shell.selection_fits(),
             games: index(
                 copying
-                    .map(|copying| copying.games().len())
+                    .map(Copying::games)
                     .or(outcome.map(Outcome::games))
                     .unwrap_or_default(),
             ),
-            copying: optional_index(copying.and_then(Copying::game)),
-            index: index(copying.map_or(0, Copying::index)),
+            copying: optional_index(copying.and_then(Copying::row)),
+            index: index(copying.map_or(0, Copying::game_index)),
             copied_bytes: bytes(copied),
             total_bytes: bytes(total),
             remaining_seconds: import_remaining(shell),
             imported: index(outcome.map_or(0, Outcome::imported)),
             already: index(outcome.map_or(0, Outcome::already_on_console)),
+            imported_software: outcome.is_some_and(Outcome::imported_software),
+            had_software: outcome.is_some_and(Outcome::had_software),
             failures: outcome.map_or_else(
                 || Arc::from([]),
                 |outcome| Arc::clone(outcome.not_imported()),
@@ -2995,7 +3076,13 @@ impl View {
                 _ => optional_index(shell.who_plays().map(|(game, _)| game)),
             },
             options_open: options.is_some(),
-            details_open: options.is_some_and(|options| options.page == Some(GamePage::Details)),
+            details_open: options
+                .is_some_and(|options| matches!(options.page, Some(GamePage::Details(_)))),
+            details_focus: match shell.details_row() {
+                Some(DetailsRow::Import) => ffi::DetailsRow::DetailsImport,
+                Some(DetailsRow::Remove) => ffi::DetailsRow::DetailsRemove,
+                None => ffi::DetailsRow::NoDetailsRow,
+            },
             options_game: optional_index(options.map(|options| options.game)),
             option_focus: optional_index(options.and_then(|options| {
                 option_entries
@@ -3279,6 +3366,7 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::Close) => ffi::Dialog::CloseDialog,
         Some(Confirm::RemoveGame { .. }) => ffi::Dialog::RemoveGameDialog,
         Some(Confirm::DeleteSave) => ffi::Dialog::DeleteSaveDialog,
+        Some(Confirm::RemoveSystemSoftware { .. }) => ffi::Dialog::RemoveSoftwareDialog,
         Some(Confirm::ForgetDrive { .. }) => ffi::Dialog::ForgetDriveDialog,
         Some(Confirm::PrepareDrive) => ffi::Dialog::PrepareDriveDialog,
         Some(Confirm::StopImport) => ffi::Dialog::StopImportDialog,
@@ -3327,7 +3415,7 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
     }
 }
 
-fn system(system: SystemId) -> ffi::System {
+pub fn system(system: SystemId) -> ffi::System {
     match system {
         SystemId::Gba => ffi::System::GameBoyAdvance,
         SystemId::Gb => ffi::System::FirstGameBoy,
@@ -3479,6 +3567,7 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::GamesOnConsole => ffi::SettingsRow::StorageGamesRow,
         SettingsRow::Saves => ffi::SettingsRow::SavesRow,
         SettingsRow::KeptSaves => ffi::SettingsRow::KeptSavesRow,
+        SettingsRow::SystemSoftware(_) => ffi::SettingsRow::SystemSoftwareRow,
         SettingsRow::SystemData => ffi::SettingsRow::SystemDataRow,
         SettingsRow::FreeSpace => ffi::SettingsRow::FreeSpaceRow,
         SettingsRow::NewGamesPlace => ffi::SettingsRow::NewGamesPlaceRow,
@@ -3697,6 +3786,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::CloseFailed => ffi::NoticeKind::CloseFailed,
         NoticeKind::NotRemoved => ffi::NoticeKind::NotRemoved,
         NoticeKind::SaveNotDeleted => ffi::NoticeKind::SaveNotDeleted,
+        NoticeKind::SoftwareNotRemoved => ffi::NoticeKind::SoftwareNotRemoved,
         NoticeKind::DriveRemovedInGame => ffi::NoticeKind::DriveRemovedInGame,
         NoticeKind::ConnectDrive(_) => ffi::NoticeKind::ConnectDrive,
         NoticeKind::DriveReady => ffi::NoticeKind::DriveReady,
@@ -3724,6 +3814,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::LanguageFailed => ffi::NoticeKind::LanguageFailed,
         NoticeKind::SwitchFailed => ffi::NoticeKind::SwitchFailed,
         NoticeKind::GamesToImport(_) => ffi::NoticeKind::GamesToImport,
+        NoticeKind::SoftwareToImport => ffi::NoticeKind::SoftwareToImport,
         NoticeKind::NoGamesFound => ffi::NoticeKind::NoGamesFound,
         NoticeKind::DriveUnreadable => ffi::NoticeKind::DriveUnreadable,
         NoticeKind::DriveRemoved => ffi::NoticeKind::DriveRemoved,
@@ -3731,6 +3822,8 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::ImportFinished { .. } => ffi::NoticeKind::ImportFinished,
         NoticeKind::NotEnoughSpace => ffi::NoticeKind::NotEnoughSpace,
         NoticeKind::NothingSelected => ffi::NoticeKind::NothingSelected,
+        NoticeKind::SoftwareImported => ffi::NoticeKind::SoftwareImported,
+        NoticeKind::SoftwareNotImported => ffi::NoticeKind::SoftwareNotImported,
         NoticeKind::GameBeyondConsole => ffi::NoticeKind::GameBeyondConsole,
         NoticeKind::WaitForImport => ffi::NoticeKind::WaitForImport,
         NoticeKind::ProfileNotAdded => ffi::NoticeKind::ProfileNotAdded,

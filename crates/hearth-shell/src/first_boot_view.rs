@@ -23,6 +23,7 @@ pub struct FirstBootView {
     pub step: ffi::FirstBootStep,
     pub focus: i32,
     pub games: i32,
+    pub importable: bool,
     pub help: bool,
     pub controllers: Vec<ControllerView>,
     pub time_zone: String,
@@ -56,6 +57,7 @@ impl FirstBootView {
             }),
             focus: first_boot.map_or(-1, |first_boot| focus(shell, first_boot)),
             games: index(shell.import().new_games()),
+            importable: shell.import().offers_something(),
             help: first_boot.is_some_and(FirstBoot::help),
             controllers: shell
                 .controllers()
@@ -101,6 +103,7 @@ impl FirstBootView {
         if !self.open {
             self.step = before.step;
             self.games = before.games;
+            self.importable = before.importable;
         }
         if self.zone_region < 0 {
             self.zone_regions.clone_from(&before.zone_regions);
@@ -148,10 +151,10 @@ fn focus(shell: &Shell, first_boot: &FirstBoot) -> i32 {
                 .position(|&element| element == first_boot.profile_element()),
         ),
         Step::Games => {
-            let games = shell.import().new_games();
-            let focused = first_boot.games_button(games);
+            let importable = shell.import().offers_something();
+            let focused = first_boot.games_button(importable);
             optional_index(
-                GamesButton::shown(games)
+                GamesButton::shown(importable)
                     .iter()
                     .position(|&button| button == focused),
             )
@@ -221,6 +224,10 @@ impl ShellController {
 
     pub(crate) fn first_boot_games(&self) -> i32 {
         self.first_boot_view().games
+    }
+
+    pub(crate) fn first_boot_importable(&self) -> bool {
+        self.first_boot_view().importable
     }
 
     pub(crate) fn first_boot_help(&self) -> bool {

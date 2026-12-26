@@ -294,8 +294,8 @@ REMOVABLE = "not game-suspended, not game-closing, not game-drive-away"
 def play(on, hint, **kw):
     """Play on a game that is not the suspended one: with two profiles or more it asks who plays first, and that
     dialog leads on as Play does here with one. `kw` is what starting the launch adds."""
-    here = "game-runs, not game-drive-away, "
-    return [accept(on, hint, when="game-runs, not game-suspended, game-drive-away",
+    here = "game-runs, not game-lacks-software, not game-drive-away, "
+    return [accept(on, hint, when="game-runs, not game-lacks-software, not game-suspended, game-drive-away",
                    effect="notice Connect the drive <name> to play this game"),
             accept(on, hint, "Launching", when=here + NO_GAME_SUSPENDED + ", not several-profiles", **kw),
             accept(on, hint, "Confirm (switch)", when=here + OTHER_GAME_SUSPENDED + ", not several-profiles"),
@@ -305,6 +305,7 @@ def play(on, hint, **kw):
 GAME_ACTIONS = [
     *play("game", "Play"),
     accept("game", "Play", when="not game-suspended, not game-runs", effect="notice This console can't run this game"),
+    accept("game", "Game details", "Game details", when="game-runs, not game-suspended, game-lacks-software"),
     accept("game", "Resume", PLAYING, when="game-suspended", clears_stack=True),
     press("option", "Options", "Game options", on="game"),
 ]
@@ -360,7 +361,8 @@ HOME = [
                           effect="restore the default sort and filter; the row hides and stable focus applies"),
                    press("Y", "", "pop")]),
     screen("Game details", "T3", "content.md#game-details", ret="opener",
-           actions=[accept("row:Remove game", "Choose", "Remove game", when=REMOVABLE)]),
+           actions=[*import_entry("row:Import", "Choose", when="game-lacks-software"),
+                    accept("row:Remove game", "Choose", "Remove game", when=REMOVABLE)]),
     screen("Game buttons", "T9", "content.md#buttons-of-a-game", ret="opener",
            actions=[press("left-right", "Adjust", on="row:value", effect="change the layout of the buttons"),
                     press("Y", "Reset", when="values-changed", effect="follow the layout of Settings again"),
@@ -581,6 +583,7 @@ SETTINGS = [
                       for state, when in UPDATE_STEPS.items()),
                     accept("row:Games on the console", "Choose", "Storage games", when="not own-storage-empty"),
                     accept("row:Saves without a game", "Choose", "Storage saves", when="orphan-saves"),
+                    accept("row:system-software", "Choose", "Remove system software", when="system-software-there"),
                     accept("row:games-drive", "Choose", "Games drive", when="games-drive-known"),
                     accept("row:disk", "Choose", "Erase drive", when="disk-to-prepare, not write-in-progress"),
                     accept("row:disk", "Choose", when="disk-to-prepare, write-in-progress", effect=WAIT_NOTICE),
@@ -669,6 +672,8 @@ SETTINGS = [
          OPENER_GONE),
     page("Storage saves", "content.md#storage", accept("row:save", "Choose", "Delete save"), OPENER_GONE),
     dialog("Delete save", "content.md#storage", accept("button:Delete", "Delete", "pop", effect="delete the save")),
+    dialog("Remove system software", "content.md#storage",
+           accept("button:Remove", "Remove", "pop", effect="remove the system software of the console; stable focus")),
     page("Games drive", "content.md#games-drives",
          accept("row:Eject", "Choose", when="games-drive-connected",
                 effect="eject the drive, or notice Close <title> first while its game is open"),
@@ -761,11 +766,11 @@ IMPORT = [
                  accept("button:Import <k> games", "Import <k> games", "Import: Copy",
                         when="selection-fits, not nothing-selected"),
                  accept("button:Import <k> games", "Import <k> games", when="not selection-fits",
-                        effect="greyed: notice Not enough space for these games"),
+                        effect="greyed: notice Not enough space for what is included"),
                  accept("button:Import <k> games", "Import <k> games", when="selection-fits, nothing-selected",
-                        effect="greyed: notice Include a game to import it"),
+                        effect="greyed: notice Include something to import"),
                  accept(MANAGE_STORAGE, "Choose", "Storage games", when=MANAGE_WHEN),
-                 *toggle("Include", "Exclude", effect="include or exclude the game"),
+                 *toggle("Include", "Exclude", effect="include or exclude what the row shows"),
                  DRIVE_REMOVED, step=1),
     import_state("Copy", accept("button:Stop importing", "Stop importing", "Stop importing"),
                  event("copy-done", "Import: Done",

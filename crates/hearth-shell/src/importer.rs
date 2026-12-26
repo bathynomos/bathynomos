@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 
 use hearth_games::{GameId, SystemId};
 use hearth_library::{
-    DriveContents, Game, ImportEnd, ImportEvent, ImportReport, Interrupt, Interruption, Library,
-    Place,
+    Candidate, DriveContents, Game, ImportEnd, ImportEvent, ImportReport, InstalledSoftware,
+    Interrupt, Interruption, Library, Place, SystemSoftware,
 };
 use tracing::{error, info, warn};
 
@@ -34,6 +34,63 @@ pub struct Found {
     pub contents: DriveContents,
 }
 
+/// A row of the list of what a drive holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Item<'a> {
+    Software(&'a SystemSoftware),
+    Game(&'a Candidate),
+}
+
+impl Item<'_> {
+    pub fn system(self) -> SystemId {
+        match self {
+            Self::Software(software) => software.system(),
+            Self::Game(game) => game.system(),
+        }
+    }
+
+    pub fn size(self) -> u64 {
+        match self {
+            Self::Software(software) => software.size(),
+            Self::Game(game) => game.size(),
+        }
+    }
+
+    pub fn already_on_console(self) -> bool {
+        match self {
+            Self::Software(software) => software.already_on_console(),
+            Self::Game(game) => game.already_on_console(),
+        }
+    }
+
+    pub fn is_software(self) -> bool {
+        matches!(self, Self::Software(_))
+    }
+}
+
+impl Found {
+    /// The rows of its list: the system software, which is copied first, then the games.
+    pub fn items(&self) -> impl Iterator<Item = Item<'_>> {
+        let software = self.contents.system_software.iter().map(Item::Software);
+        software.chain(self.contents.games.iter().map(Item::Game))
+    }
+
+    pub fn item(&self, row: usize) -> Option<Item<'_>> {
+        let software = &self.contents.system_software;
+        match row.checked_sub(software.len()) {
+            Some(game) => self.contents.games.get(game).map(Item::Game),
+            None => software.get(row).map(Item::Software),
+        }
+    }
+
+    pub fn game(&self, row: usize) -> Option<&Candidate> {
+        match self.item(row)? {
+            Item::Game(game) => Some(game),
+            Item::Software(_) => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Command {
     /// Scans the drive, whose file systems are at `mounts`.
@@ -44,12 +101,12 @@ pub enum Command {
     },
     /// The drive is gone.
     Forget(DriveId),
-    /// Imports the games of `found` at the positions `games`.
+    /// Imports the `rows` of `found`, in order.
     Import {
         drive: DriveId,
         found: Arc<Found>,
-        games: Vec<usize>,
-        /// Where they go.
+        rows: Vec<usize>,
+        /// Where its games go.
         place: Place,
     },
     /// The drive that the import copies to went.
@@ -78,7 +135,7 @@ pub enum Report {
     },
     /// Bytes free in each place for games that is connected.
     FreeSpace(Vec<(Place, u64)>),
-    /// The import copies its `index`th game (from 0).
+    /// The import copies its `index`th row (from 0).
     Copying {
         index: usize,
     },
@@ -89,6 +146,8 @@ pub enum Report {
         kept: u64,
         total: u64,
     },
+    /// The system software on the console, once the import copied some.
+    SystemSoftware(Vec<InstalledSoftware>),
     /// A game is in the library.
     Imported(Game),
     Finished(ImportReport),
@@ -112,16 +171,16 @@ impl Finds {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The image file of the cover of the game at `index` in the scan
+    /// The image file of the cover of the game at `row` in the scan
     /// `scan`; none without one, or once another scan replaced that one.
     /// Reads the drive.
-    pub fn cover(&self, scan: ScanId, index: usize) -> Option<Vec<u8>> {
+    pub fn cover(&self, scan: ScanId, row: usize) -> Option<Vec<u8>> {
         let found = self
             .lock()
             .values()
             .find(|found| found.scan == scan)
             .cloned()?;
-        found.contents.games.get(index)?.read_cover()
+        found.game(row)?.read_cover()
     }
 }
 
@@ -216,9 +275,9 @@ where
             Command::Import {
                 drive,
                 found,
-                games,
+                rows,
                 place,
-            } => self.import(drive, found, games, place),
+            } => self.import(drive, found, rows, place),
             Command::PlaceGone => {
                 if let Some((_, import)) = &self.import {
                     import.drive_removed();
@@ -312,7 +371,7 @@ where
         }
     }
 
-    fn import(&mut self, drive: DriveId, found: Arc<Found>, games: Vec<usize>, place: Place) {
+    fn import(&mut self, drive: DriveId, found: Arc<Found>, rows: Vec<usize>, place: Place) {
         let interrupt = Arc::new(Interrupt::new());
         // The drive may have gone since the state asked.
         if !self.scans.contains_key(&drive) {
@@ -328,30 +387,8 @@ where
                 warn!(%error, "the import runs at the normal I/O priority");
             }
             let awake = stay_awake();
-            let candidates: Vec<_> = games
-                .into_iter()
-                .filter_map(|game| found.contents.games.get(game).cloned())
-                .collect();
-            let mut throttle = Throttle::default();
-            let finished = library.import(&candidates, place, &interrupt, |event| {
-                let event = match event {
-                    ImportEvent::Copying { index, .. } => Report::Copying { index },
-                    ImportEvent::Progress {
-                        copied,
-                        kept,
-                        total,
-                    } => {
-                        if copied < total && !throttle.ready() {
-                            return;
-                        }
-                        Report::Progress {
-                            copied,
-                            kept,
-                            total,
-                        }
-                    }
-                    ImportEvent::Imported(game) => Report::Imported(game.clone()),
-                };
+            let rows = rows.into_iter().filter_map(|row| found.item(row));
+            let finished = copy(&library, rows, place, &interrupt, &|event| {
                 report(Input::Import(event));
             });
             drop(awake);
@@ -364,6 +401,68 @@ where
             ))));
         }
     }
+}
+
+/// Imports `rows`: the system software first, for its games to start once they are there.
+fn copy<'a>(
+    library: &Library,
+    rows: impl Iterator<Item = Item<'a>>,
+    place: Place,
+    interrupt: &Interrupt,
+    report: &impl Fn(Report),
+) -> ImportReport {
+    let (mut software, mut games) = (Vec::new(), Vec::new());
+    for row in rows {
+        match row {
+            Item::Software(found) => software.push(found),
+            Item::Game(game) => games.push(game.clone()),
+        }
+    }
+    let mut throttle = Throttle::default();
+    let mut progress = |copied, kept, total| {
+        if copied == total || throttle.ready() {
+            report(Report::Progress {
+                copied,
+                kept,
+                total,
+            });
+        }
+    };
+    let ahead = software.iter().map(|software| software.size()).sum::<u64>();
+    let total = games
+        .iter()
+        .map(Candidate::size)
+        .fold(ahead, u64::saturating_add);
+    let mut finished = ImportReport::of(ImportEnd::Completed);
+    let mut before = 0;
+    for (index, software) in software.iter().enumerate() {
+        report(Report::Copying { index });
+        let copied = library.import_system_software(software, interrupt, |bytes| {
+            progress(before + bytes, 0, total);
+        });
+        before += software.size();
+        let there = library.system_software();
+        match there {
+            Ok(there) => report(Report::SystemSoftware(there)),
+            Err(error) => error!(%error, "cannot read the system software"),
+        }
+        finished = finished.then(copied);
+        if finished.end != ImportEnd::Completed {
+            return finished;
+        }
+    }
+    if games.is_empty() {
+        return finished;
+    }
+    finished.then(
+        library.import(&games, place, interrupt, |event| match event {
+            ImportEvent::Copying { index, .. } => report(Report::Copying {
+                index: software.len() + index,
+            }),
+            ImportEvent::Progress { copied, kept, .. } => progress(ahead + copied, kept, total),
+            ImportEvent::Imported(game) => report(Report::Imported(game.clone())),
+        }),
+    )
 }
 
 fn report_free_space(library: &Library, report: &impl Fn(Input)) {
@@ -392,9 +491,12 @@ pub(crate) mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc;
 
-    use hearth_library::ImportEnd;
+    use hearth_test_playstation2::system_software;
 
     use super::*;
+    use crate::library::tests::SOFTWARE;
+
+    const SYSTEMS: [SystemId; 2] = [SystemId::Gba, SystemId::Ps2];
 
     type Error = Box<dyn std::error::Error>;
 
@@ -422,6 +524,15 @@ pub(crate) mod tests {
 
     /// What the scan of a drive that holds `games` finds.
     pub(crate) fn found(games: &[Finding]) -> Result<Arc<Found>, Error> {
+        found_with(games, false)
+    }
+
+    /// As [`found`], with the system software of a PlayStation 2 on the drive too.
+    pub(crate) fn found_with_software(games: &[Finding]) -> Result<Arc<Found>, Error> {
+        found_with(games, true)
+    }
+
+    fn found_with(games: &[Finding], software: bool) -> Result<Arc<Found>, Error> {
         let dir = tempfile::tempdir()?;
         let library = Library::open(
             dir.path(),
@@ -430,9 +541,12 @@ pub(crate) mod tests {
         )?;
         let drive = [dir.path().join("drive")];
         fs::create_dir(&drive[0])?;
+        if software {
+            fs::write(drive[0].join("software"), system_software())?;
+        }
         let scan = || {
             let interrupt = Interrupt::new();
-            let scanned = library.scan(&drive, &[SystemId::Gba], &interrupt, |_| {})?;
+            let scanned = library.scan(&drive, &SYSTEMS, &interrupt, |_| {})?;
             Ok::<_, Error>(scanned.ok_or("the scan was interrupted")?)
         };
         for on_console in [true, false] {
@@ -483,7 +597,10 @@ pub(crate) mod tests {
             if let Input::Import(report) = input {
                 let copies = matches!(
                     report,
-                    Report::Copying { .. } | Report::Progress { .. } | Report::Imported(_)
+                    Report::Copying { .. }
+                        | Report::Progress { .. }
+                        | Report::SystemSoftware(_)
+                        | Report::Imported(_)
                 );
                 assert_eq!(awake.load(Ordering::SeqCst), copies, "{report:?}");
                 // The test may have ended.
@@ -492,7 +609,7 @@ pub(crate) mod tests {
         };
         let mut importer = Importer::new(
             Arc::clone(library),
-            vec![SystemId::Gba],
+            SYSTEMS.to_vec(),
             finds.clone(),
             report,
             stay_awake,
@@ -518,7 +635,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_drive_is_scanned_then_its_chosen_games_imported() -> Result<(), Error> {
+    fn a_drive_is_scanned_then_what_is_chosen_imported() -> Result<(), Error> {
         const DRIVE: DriveId = DriveId(1);
         let dir = tempfile::tempdir()?;
         let library = Library::open(
@@ -531,6 +648,7 @@ pub(crate) mod tests {
         fs::create_dir(&drive)?;
         fs::write(drive.join("First.gba"), "first")?;
         fs::write(drive.join("Second.gba"), "second")?;
+        fs::write(drive.join("software"), system_software())?;
         let finds = Finds::default();
         let mounts = vec![drive];
         let reports = run(
@@ -553,7 +671,7 @@ pub(crate) mod tests {
                             contents: DriveContents::default(),
                         }),
                     },
-                    games: vec![1],
+                    rows: vec![0, 2],
                     place: Place::Console,
                 }),
             ],
@@ -564,6 +682,8 @@ pub(crate) mod tests {
                 found: Some(found), ..
             },
             Report::Copying { index: 0 },
+            Report::SystemSoftware(software),
+            Report::Copying { index: 1 },
             Report::Imported(game),
             Report::Finished(finished),
         ] = reports.as_slice()
@@ -573,6 +693,9 @@ pub(crate) mod tests {
         assert_eq!(found.contents.games.len(), 2);
         assert_eq!(game.title, "Second");
         assert_eq!(finished.imported, [game.id]);
+        assert_eq!(finished.system_software, 1);
+        assert_eq!(software[..], [SOFTWARE]);
+        assert_eq!(finds.cover(ScanId(1), 0), None, "it is no game");
         assert!(finds.lock().contains_key(&DRIVE));
         Ok(())
     }
@@ -620,7 +743,7 @@ pub(crate) mod tests {
         let import = Box::new(move |_: &[Report]| Command::Import {
             drive: DriveId(1),
             found,
-            games: vec![0],
+            rows: vec![0],
             place: Place::Console,
         }) as Box<dyn FnOnce(&[Report]) -> Command>;
         let reports = run(&Arc::new(library), &Finds::default(), [import])?;
@@ -631,6 +754,44 @@ pub(crate) mod tests {
             finished.end,
             ImportEnd::Interrupted(Interruption::DriveRemoved)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn the_progress_of_an_import_counts_the_software_and_the_games() -> Result<(), Error> {
+        let dir = tempfile::tempdir()?;
+        let library = Library::open(
+            dir.path(),
+            &dir.path().join("catalog"),
+            Path::new(hearth_library::DISC_READER),
+        )?;
+        let drive = dir.path().join("drive");
+        fs::create_dir(&drive)?;
+        fs::write(drive.join("Game.gba"), "game")?;
+        fs::write(drive.join("software"), system_software())?;
+        let scanned = library.scan(&[drive], &SYSTEMS, &Interrupt::new(), |_| {})?;
+        let found = Found {
+            scan: ScanId(1),
+            contents: scanned.ok_or("the scan was interrupted")?,
+        };
+        let size: u64 = found.items().map(Item::size).sum();
+        let last = Mutex::new(None);
+        let report = |report| {
+            if let Report::Progress { copied, total, .. } = report {
+                assert!(copied <= total);
+                *last.lock().unwrap_or_else(PoisonError::into_inner) = Some((copied, total));
+            }
+        };
+        let finished = copy(
+            &library,
+            found.items(),
+            Place::Console,
+            &Interrupt::new(),
+            &report,
+        );
+        assert_eq!((finished.system_software, finished.imported.len()), (1, 1));
+        let last = last.into_inner().unwrap_or_else(PoisonError::into_inner);
+        assert_eq!(last, Some((size, size)));
         Ok(())
     }
 }

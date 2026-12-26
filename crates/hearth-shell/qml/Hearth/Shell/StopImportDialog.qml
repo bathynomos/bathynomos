@@ -20,6 +20,7 @@ QuestionDialog {
     }
 
     UiText {
+        visible: root.shell.importGames > 0
         width: parent.width
         metrics: root.metrics
         color: Tokens.textSecondary

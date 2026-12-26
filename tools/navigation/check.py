@@ -49,8 +49,8 @@ ON_KINDS = {"game", "tile", "slot", "button", "entry", "row", "key"}
 NAMELESS = {"game", "slot"}
 ROW_ROLES = {"value", "toggle", "section", "field", "choice"}
 ROW_FAMILIES = {"controller", "controller-button", "disk", "drive", "game", "game-button", "games-drive", "save",
-                "language", "region", "city", "component", "size", "output", "network", "device-with-display",
-                "keyboard", "gamepad", "audio-device", "transfer"}
+                "system-software", "language", "region", "city", "component", "size", "output", "network",
+                "device-with-display", "keyboard", "gamepad", "audio-device", "transfer"}
 LABEL = re.compile(r"^[A-Z]")
 TARGET_KEYWORDS = {"pop", "flow-opener", "pop-layers"}
 FIRST_INCOMPLETE = "first-incomplete-step:"
@@ -89,7 +89,7 @@ TYPES = {"meta": "a table", "global_event": "a list of tables", "node": "a list 
 # labels (state off, state on), and whether every node names the state (a controller row has a state only
 # where a node names it); the hints of a field being edited.
 TOGGLE_VERBS = {"Turn on": "Turn off", "Include": "Exclude", "Add to favourites": "Remove from favourites"}
-STATE_HINTS = {"game": ("game-suspended", {"Play": "Resume"}, True),
+STATE_HINTS = {"game": ("game-suspended", {"Play": "Resume", "Game details": "Resume"}, True),
                "row:toggle": ("toggled-on", TOGGLE_VERBS, True),
                "row:controller": ("focused-row-confirmed", {"Check": "Next"}, False)}
 ROLE_HINTS = {"tile": {"Open"}, "entry": {"Choose"}, "row": {"Choose"}, "row:field": {"Edit"}}

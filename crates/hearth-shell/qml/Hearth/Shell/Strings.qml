@@ -126,6 +126,8 @@ QtObject {
             return qsTr("Game Gear");
         case Shell.FirstPlayStation:
             return qsTr("PlayStation");
+        case Shell.PlayStation2:
+            return qsTr("PlayStation 2");
         case Shell.NintendoDs:
             return qsTr("Nintendo DS");
         case Shell.Nintendo3ds:
@@ -140,6 +142,47 @@ QtObject {
             return qsTr("Dreamcast");
         case Shell.Pc:
             return qsTr("PC");
+        default:
+            return "";
+        }
+    }
+
+    readonly property string gameDetails: qsTr("Game details")
+    readonly property string alreadyThere: qsTr("Already on the console")
+    //: Said of a game whose console starts none without a file copied from it.
+    readonly property string lacksSoftware: qsTr("Needs the system software")
+    //: What the player copies from their own console for its games to start.
+    readonly property string systemSoftware: qsTr("System software")
+    readonly property string importSoftware: qsTr("Import the system software")
+    readonly property string softwareImported: qsTr("System software imported")
+    readonly property string softwareNotImported: qsTr("The system software wasn't imported")
+
+    // Tells that a game waits for the system software of its console.
+    function needsSoftware(system) {
+        switch (system) {
+        case Shell.PlayStation2:
+            //: "Your own console" is the PlayStation 2 of the player.
+            return qsTr("This game needs the system software of a PlayStation 2, copied from your own console.");
+        default:
+            return "";
+        }
+    }
+
+    // Tells what to put on the drive with the games of a console.
+    function bringsSoftware(system) {
+        switch (system) {
+        case Shell.PlayStation2:
+            //: "Your own console" is the PlayStation 2 of the player.
+            return qsTr("For PlayStation 2 games, add the system software copied from your own console.");
+        default:
+            return "";
+        }
+    }
+
+    function removesSoftware(system) {
+        switch (system) {
+        case Shell.PlayStation2:
+            return qsTr("Remove the system software of a PlayStation 2?");
         default:
             return "";
         }
@@ -548,6 +591,8 @@ QtObject {
         switch (kind) {
         case Shell.GamesToImport:
             return count > 0 ? qsTr("USB drive connected · %Ln games to import", "", count) : qsTr("USB drive connected · no new games");
+        case Shell.SoftwareToImport:
+            return qsTr("USB drive connected · system software to import");
         case Shell.NoGamesFound:
             return qsTr("USB drive connected · no games found");
         case Shell.DriveUnreadable:
@@ -564,10 +609,14 @@ QtObject {
                 return qsTr("%Ln games not imported", "", others);
             //: %Ln games are on the console; %L1 others are not.
             return qsTr("%Ln games imported · %L1 not imported", "", count).arg(others);
+        case Shell.SoftwareImported:
+            return softwareImported;
+        case Shell.SoftwareNotImported:
+            return softwareNotImported;
         case Shell.NotEnoughSpace:
-            return qsTr("Not enough space for these games");
+            return qsTr("Not enough space for what is included");
         case Shell.NothingSelected:
-            return qsTr("Include a game to import it");
+            return qsTr("Include something to import");
         case Shell.GameBeyondConsole:
             return qsTr("This console can't run this game");
         case Shell.WaitForImport:
@@ -642,6 +691,8 @@ QtObject {
             return qsTr("%1 couldn't be removed").arg(name);
         case Shell.SaveNotDeleted:
             return qsTr("The save couldn't be deleted");
+        case Shell.SoftwareNotRemoved:
+            return qsTr("The system software couldn't be removed");
         case Shell.DriveRemovedInGame:
             //: %1 is the title of a game.
             return qsTr("%1 was closed because its drive was removed").arg(name);

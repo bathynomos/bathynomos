@@ -123,7 +123,9 @@ pub use notices::{
     Class, FAILURE_MS, INFO_MS, MAX_NOTICES, Notice, NoticeKind, NoticeTone, Notices,
     SAVE_ERROR_EVERY_MS, Subject,
 };
-pub use options::{ButtonChoice, ButtonsFocus, ButtonsPage, GameOption, GamePage, Options, Side};
+pub use options::{
+    ButtonChoice, ButtonsFocus, ButtonsPage, DetailsRow, GameOption, GamePage, Options, Side,
+};
 pub use profiles::{ProfileRow, Profiles, ProfilesPlace};
 pub use settings::{
     ControllerRow, NetworkRow, Place, ResetButton, RowKind, Section, SettingsRow, SettingsScreen,
@@ -701,6 +703,8 @@ pub enum Confirm {
     /// Delete the focused save, whose game is not on the console; over the list
     /// of them.
     DeleteSave,
+    /// Remove the system software of a console; over Settings.
+    RemoveSystemSoftware { system: SystemId },
     /// Stop the import that copies; over its screen.
     StopImport,
     /// Close the open game for `to` to become the current profile; over
@@ -737,6 +741,7 @@ impl Confirm {
             | Self::Close
             | Self::RemoveGame { .. }
             | Self::DeleteSave
+            | Self::RemoveSystemSoftware { .. }
             | Self::ForgetDrive { .. }
             | Self::PrepareDrive
             | Self::StopImport
@@ -1184,6 +1189,8 @@ enum Accepts {
     ChooseFor(Position),
     /// Has the button do that of the game's console.
     Choose(Position, GameButton),
+    /// Opens the import for the system software that the game lacks.
+    ImportSoftware,
     Close {
         game: usize,
     },
@@ -1666,7 +1673,7 @@ impl Shell {
     fn game_conditions(&self, game: usize) -> GameConditions {
         GameConditions {
             suspended: self.suspended_game() == Some(game),
-            runs: self.runs(game),
+            can_start: self.runs(game) && !self.lacks_software(game),
             removable: self.is_removable(game),
             has_buttons: self.library.buttons(game).is_some(),
         }
@@ -1677,6 +1684,34 @@ impl Shell {
         self.library
             .get(game)
             .is_none_or(|title| self.library.runs(title.system))
+    }
+
+    /// Whether `game` waits for the system software of the player's console.
+    pub fn lacks_software(&self, game: usize) -> bool {
+        self.library.row(game).is_some()
+            && self.library.get(game).is_some_and(|title| {
+                self.library.runs(title.system) && self.library.lacks_software(title.system)
+            })
+    }
+
+    /// The rows of the details of `game` that take the focus.
+    fn details_rows(&self, game: usize) -> Vec<DetailsRow> {
+        let import = self.lacks_software(game).then_some(DetailsRow::Import);
+        let remove = self.is_removable(game).then_some(DetailsRow::Remove);
+        import.into_iter().chain(remove).collect()
+    }
+
+    /// The focused row of the details of a game, while they show.
+    pub fn details_row(&self) -> Option<DetailsRow> {
+        let options = self.options()?;
+        let Some(GamePage::Details(focused)) = options.page else {
+            return None;
+        };
+        let rows = self.details_rows(options.game);
+        rows.iter()
+            .find(|&&row| row == focused)
+            .or(rows.first())
+            .copied()
     }
 
     /// Whether the game can leave the console: its files are within reach, it has no
@@ -1831,6 +1866,7 @@ impl Shell {
             players: self.can_order_players(),
             games: !self.storage_games().is_empty(),
             kept_saves: !self.kept_saves().is_empty(),
+            software: self.library.system_software().len(),
             places: self.has_places(),
             drives: self.games_drives().len(),
             disks: self.preparable_disks().len(),
@@ -3585,9 +3621,11 @@ impl Shell {
                     })) => choice.map_or(Accepts::ChooseFor(position), |choice| {
                         Accepts::Choose(position, choice.focus)
                     }),
-                    Some(GamePage::Details) if self.is_removable(options.game) => {
-                        Accepts::RemoveGame(options.game)
-                    }
+                    Some(GamePage::Details(_)) => match self.details_row() {
+                        Some(DetailsRow::Import) => Accepts::ImportSoftware,
+                        Some(DetailsRow::Remove) => Accepts::RemoveGame(options.game),
+                        None => Accepts::Nothing,
+                    },
                     _ => Accepts::Nothing,
                 },
                 GameOption::Play => Accepts::Game {
@@ -3610,6 +3648,11 @@ impl Shell {
                     };
                 }
                 match self.focused_slot() {
+                    Some(Slot::Game(game))
+                        if self.lacks_software(game) && self.suspended_game() != Some(game) =>
+                    {
+                        Accepts::GamePage(GameOption::Details)
+                    }
                     Some(Slot::Game(game)) => Accepts::Game {
                         game,
                         open: self.suspended_game(),
@@ -4589,7 +4632,7 @@ impl Shell {
             Act::Accept => match options.focus {
                 GameOption::Play => self.activate(options.game),
                 GameOption::Details => {
-                    options.page = Some(GamePage::Details);
+                    options.page = Some(GamePage::Details(DetailsRow::Import));
                     self.screen = Screen::home(Some(options));
                     Vec::new()
                 }
@@ -4626,12 +4669,23 @@ impl Shell {
                     choice: Some(choice),
                 }),
             ) => return self.act_button_choice(position, choice, action, repeat),
+            (Act::Back, _) if options.from_tile => {
+                self.screen = Screen::HOME;
+                return Vec::new();
+            }
             (Act::Back, _) => options.page = None,
             (Act::Move(direction), GamePage::Buttons(page)) => {
                 return self.move_on_buttons(options, page, direction, repeat);
             }
-            (Act::Move(direction), GamePage::Details) => {
-                return self.boundary(Some(direction), repeat);
+            (Act::Move(direction), GamePage::Details(_)) => {
+                let rows = self.details_rows(options.game);
+                let next = matches!(direction, Direction::Up | Direction::Down)
+                    .then(|| step_in(&rows, self.details_row(), direction))
+                    .flatten();
+                match next {
+                    Some(row) => options.page = Some(GamePage::Details(row)),
+                    None => return self.boundary(Some(direction), repeat),
+                }
             }
             (Act::Accept, GamePage::Buttons(page)) => {
                 let ButtonsFocus::Button(position) = page.focus else {
@@ -4649,11 +4703,18 @@ impl Shell {
                     });
                 options.page = Some(GamePage::Buttons(ButtonsPage { choice, ..page }));
             }
-            (Act::Accept, GamePage::Details) => {
-                if self.is_removable(options.game) {
-                    self.ask(Confirm::RemoveGame { game: options.game });
-                }
-                return Vec::new();
+            (Act::Accept, GamePage::Details(_)) => {
+                return match self.details_row() {
+                    Some(DetailsRow::Import) => {
+                        self.import.opened_from = Some(options);
+                        self.open_import()
+                    }
+                    Some(DetailsRow::Remove) => {
+                        self.ask(Confirm::RemoveGame { game: options.game });
+                        Vec::new()
+                    }
+                    None => Vec::new(),
+                };
             }
         }
         self.screen = Screen::home(Some(options));
@@ -5076,6 +5137,15 @@ impl Shell {
                 self.stop_repeat();
                 Vec::new()
             }
+            (Act::Accept, Some(RowKind::SystemSoftware)) => {
+                if let Some(SettingsRow::SystemSoftware(row)) = row
+                    && let Some(software) = self.library.system_software().get(row)
+                {
+                    let system = software.system;
+                    self.show_settings_dialog(Some(Confirm::RemoveSystemSoftware { system }));
+                }
+                Vec::new()
+            }
             (Act::Accept, Some(RowKind::GamesDrive)) => {
                 if let Some(SettingsRow::GamesDrive(row)) = row {
                     self.open_drive_page(row);
@@ -5227,7 +5297,7 @@ impl Shell {
             .first_boot
             .as_ref()
             .filter(|first_boot| first_boot.step() == Step::Games && !first_boot.help())?;
-        Some(first_boot.games_button(self.import.new_games()))
+        Some(first_boot.games_button(self.import.offers_something()))
     }
 
     /// Whether the pictures show over the step of the profile.
@@ -5263,7 +5333,7 @@ impl Shell {
         if self.first_boot_pictures() {
             return self.act_profiles(action, repeat);
         }
-        let games = self.import.new_games();
+        let importable = self.import.offers_something();
         let clock_row = self.focused_clock_row();
         let language = self.language();
         let Some(first_boot) = &mut self.first_boot else {
@@ -5271,7 +5341,7 @@ impl Shell {
         };
         match action {
             Act::Move(direction @ (Direction::Up | Direction::Down)) => {
-                if first_boot.move_focus(direction, &self.controllers, games) {
+                if first_boot.move_focus(direction, &self.controllers, importable) {
                     Vec::new()
                 } else {
                     self.boundary(Some(direction), repeat)
@@ -5472,6 +5542,10 @@ impl Shell {
             self.resume_from_home()
         } else if !self.runs(game) {
             self.notify(NoticeKind::GameBeyondConsole, Subject::Game(game));
+            Vec::new()
+        } else if self.lacks_software(game) {
+            self.screen = Screen::home(Some(Options::details(game)));
+            self.stop_repeat();
             Vec::new()
         } else if self.asks_for_drive(game) || self.ask_who_plays(game) {
             Vec::new()
@@ -5687,6 +5761,7 @@ impl Shell {
             (Confirm::Close, _) => self.close_suspended(),
             (Confirm::RemoveGame { game }, _) => self.remove_game(game),
             (Confirm::DeleteSave, _) => self.delete_save(),
+            (Confirm::RemoveSystemSoftware { system }, _) => self.remove_system_software(system),
             (Confirm::ForgetDrive { id }, _) => self.forget_drive(id),
             (Confirm::PrepareDrive, _) => self.prepare_drive(),
             (Confirm::StopImport, _) => self.stop_import(),

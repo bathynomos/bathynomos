@@ -789,6 +789,12 @@ impl<R: Fn(Input)> Supervisor<R> {
         let save_dir = blocking::unblock(move || library.create_save_dir(&profile, &game))
             .await?
             .ok_or(StartError::NoProfile(profile))?;
+        let system_software = if engine.needs_system_software(title.system) {
+            let (library, title) = (Arc::clone(&self.library), title.clone());
+            blocking::unblock(move || library.system_software_of(&title)).await?
+        } else {
+            None
+        };
         // Read at each start: it is written again when the compositor starts again.
         let machine = Machine::read().unwrap_or_else(|error| {
             warn!(%error, "nothing is known of the machine");
@@ -806,7 +812,7 @@ impl<R: Fn(Input)> Supervisor<R> {
                     content_dir: files.content_dir.as_deref(),
                     installed: title.installed,
                     save_dir: &save_dir,
-                    system_software: None,
+                    system_software: system_software.as_deref(),
                     picture: self.settings.preferences.picture,
                     vibration: self.settings.preferences.vibration,
                     gpu: machine.gpu.as_deref(),

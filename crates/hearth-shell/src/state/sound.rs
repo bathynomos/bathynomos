@@ -48,7 +48,7 @@ pub(super) struct Scene {
 struct ImportScene {
     step: Option<ImportStep>,
     drive: Option<usize>,
-    game: Option<usize>,
+    row: Option<usize>,
     /// The first line shown of the games not imported.
     line: Option<usize>,
 }
@@ -68,13 +68,14 @@ impl Scene {
         matches!(self.screen, Screen::QuickAccess { .. })
     }
 
+    /// Whether the options panel of a game is open, or a page over it.
     fn options(&self) -> bool {
         matches!(
             self.screen,
             Screen::Home {
-                options: Some(_),
+                options: Some(options),
                 ..
-            }
+            } if !options.from_tile
         )
     }
 
@@ -147,7 +148,7 @@ impl Shell {
             import: ImportScene {
                 step: self.import.step(),
                 drive: self.import.focused_drive(),
-                game: self.import.focused_game(),
+                row: self.import.focused_row(),
                 line: self.import.outcome().map(Outcome::first_line),
             },
             profiles: ProfilesScene {

@@ -44,7 +44,9 @@ Item {
             return shell.transfers.length > 0 ? Strings.share(shell.transfers[0].copied, shell.transfers[0].total) : "";
         if (shell.addNewGames < 0)
             return "";
-        return shell.addNewGames === 0 ? qsTr("No new games") : qsTr("%Ln new games", "", shell.addNewGames);
+        if (shell.addNewGames > 0)
+            return qsTr("%Ln new games", "", shell.addNewGames);
+        return shell.addNewSoftware ? Strings.systemSoftware : qsTr("No new games");
     }
 
     StageTemplate {

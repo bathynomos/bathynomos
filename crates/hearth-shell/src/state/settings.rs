@@ -50,6 +50,8 @@ pub(super) struct Conditions {
     pub(super) games: bool,
     /// Whether there are saves of games that are not on the console.
     pub(super) kept_saves: bool,
+    /// How many consoles have their system software here.
+    pub(super) software: usize,
     /// Whether new games can go elsewhere than on the console.
     pub(super) places: bool,
     /// How many drives keep games.
@@ -98,6 +100,7 @@ impl Section {
         let controllers = (0..conditions.controllers).map(SettingsRow::Controller);
         let devices = (0..conditions.devices).map(SettingsRow::Device);
         let headphones = (0..conditions.headphones).map(SettingsRow::Headphones);
+        let software = (0..conditions.software).map(SettingsRow::SystemSoftware);
         let drives = (0..conditions.drives).map(SettingsRow::GamesDrive);
         let disks = (0..conditions.disks).map(SettingsRow::Disk);
         let mut rows: Vec<_> = SettingsRow::ALL
@@ -106,6 +109,7 @@ impl Section {
             .chain(controllers)
             .chain(devices)
             .chain(headphones)
+            .chain(software)
             .chain(drives)
             .chain(disks)
             .filter(|row| row.section() == self)
@@ -195,6 +199,8 @@ pub enum SettingsRow {
     Saves,
     /// Those of the games that are not on the console; shows while there are any.
     KeptSaves,
+    /// The system software of one of the player's consoles, by its place.
+    SystemSoftware(usize),
     SystemData,
     FreeSpace,
     /// Shows while a drive for games is connected.
@@ -243,6 +249,8 @@ pub enum RowKind {
     StorageGames,
     /// A opens the list of the saves without a game.
     KeptSaves,
+    /// A asks to remove it.
+    SystemSoftware,
     /// A opens the page of a drive for games.
     GamesDrive,
     /// A asks to erase the disk for games.
@@ -264,8 +272,8 @@ pub enum Page {
 }
 
 impl SettingsRow {
-    /// But for the networks, the controllers, the devices, the headphones, the drives and the
-    /// disks.
+    /// But for the networks, the controllers, the devices, the headphones, the system software,
+    /// the drives and the disks.
     const ALL: [Self; 37] = [
         Self::InterfaceSize,
         Self::ReducedMotion,
@@ -336,6 +344,7 @@ impl SettingsRow {
             Self::GamesOnConsole
             | Self::Saves
             | Self::KeptSaves
+            | Self::SystemSoftware(_)
             | Self::SystemData
             | Self::FreeSpace
             | Self::NewGamesPlace
@@ -383,6 +392,7 @@ impl SettingsRow {
             Self::OtherNetwork => RowKind::OtherNetwork,
             Self::GamesOnConsole => RowKind::StorageGames,
             Self::KeptSaves => RowKind::KeptSaves,
+            Self::SystemSoftware(_) => RowKind::SystemSoftware,
             Self::GamesDrive(_) => RowKind::GamesDrive,
             Self::Disk(_) => RowKind::Disk,
             Self::Saves | Self::SystemData | Self::FreeSpace => RowKind::ReadOnly,
@@ -453,6 +463,7 @@ impl Preferences {
             | SettingsRow::GamesOnConsole
             | SettingsRow::Saves
             | SettingsRow::KeptSaves
+            | SettingsRow::SystemSoftware(_)
             | SettingsRow::SystemData
             | SettingsRow::FreeSpace
             | SettingsRow::NewGamesPlace
@@ -763,6 +774,7 @@ mod tests {
         headphones: 0,
         games: true,
         kept_saves: true,
+        software: 0,
         places: true,
         drives: 0,
         disks: 0,
@@ -785,6 +797,7 @@ mod tests {
         headphones: 0,
         games: false,
         kept_saves: false,
+        software: 0,
         places: false,
         drives: 0,
         disks: 0,

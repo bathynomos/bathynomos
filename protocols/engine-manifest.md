@@ -45,6 +45,7 @@ there, one per core, and the image installs each as
 |---|---|
 | `{content}` | Absolute path of the game file; for a game of several files, of the one to open, in the directory that holds them all. |
 | `{content_dir}` | Absolute path of the directory that holds the files of the game, which is all that the game sees of the console's games; `{content}` for a game of one file. |
+| `{system_software}` | Absolute path of the system software of the game's console, copied by the player from their own, which the game's unit sees read-only ([ADR 0084](../docs/adr/0084-the-system-software-of-the-players-console.md)). A system whose command line has it needs it: its games do not start without. |
 | `{installed}` | `true` when an installer wrote that directory, `false` when it holds the files the player brought. |
 | `{system}` | System id, from the table below. |
 | `{save_dir}` | Absolute directory for the playing profile's saves of the game, created by the library; its content belongs to the engine. |
@@ -265,6 +266,7 @@ and reads controllers as described in [engine input](engine-input.md).
 | `gc` | GameCube | 1 | More consoles |
 | `wii` | Wii | 1 | More consoles |
 | `dc` | Dreamcast | 1 | More consoles |
+| `ps2` | PlayStation 2 | 1 | More consoles |
 | `pc` | PC (Windows) | 1 | PC games, offline |
 | `native` | Native games and apps, from [recipes](recipe.md) | 1 | Developer mode and polish |
 
@@ -344,7 +346,7 @@ resume_points = false
 
 | Key | Values | Meaning |
 |---|---|---|
-| `media` | array of `battery-ram`, `command-chip`, `memory-card`, `system-storage` | The save media the system's games use; each game uses one or more of them. Battery RAM is written byte by byte (NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, GBA SRAM games); a chip is written by commands (GBA flash and EEPROM games, a few NES, Game Gear and Game Boy Color games, N64, DS); a memory card (PlayStation, GameCube, Dreamcast); the console's own storage (Nintendo 3DS, PSP, Wii). |
+| `media` | array of `battery-ram`, `command-chip`, `memory-card`, `system-storage` | The save media the system's games use; each game uses one or more of them. Battery RAM is written byte by byte (NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, GBA SRAM games); a chip is written by commands (GBA flash and EEPROM games, a few NES, Game Gear and Game Boy Color games, N64, DS); a memory card (PlayStation, GameCube, Dreamcast, PlayStation 2); the console's own storage (Nintendo 3DS, PSP, Wii). |
 | `resume_points` | boolean | Whether the engine can save a resume point for the system. `false` for every system in v1. |
 
 Each profile has its own save directory for a game,

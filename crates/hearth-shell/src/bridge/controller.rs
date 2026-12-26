@@ -237,6 +237,7 @@ pub mod ffi {
         SavesRow,
         /// The saves of the games that are not on the console.
         KeptSavesRow,
+        SystemSoftwareRow,
         SystemDataRow,
         FreeSpaceRow,
         NewGamesPlaceRow,
@@ -538,6 +539,7 @@ pub mod ffi {
         CloseDialog,
         RemoveGameDialog,
         DeleteSaveDialog,
+        RemoveSoftwareDialog,
         ForgetDriveDialog,
         PrepareDriveDialog,
         StopImportDialog,
@@ -551,6 +553,15 @@ pub mod ffi {
         ForgetDeviceDialog,
         CompareCodeDialog,
         TypeCodeDialog,
+    }
+
+    /// The focused row of the details of a game.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum DetailsRow {
+        NoDetailsRow,
+        DetailsImport,
+        DetailsRemove,
     }
 
     /// What the Import screen shows.
@@ -614,6 +625,7 @@ pub mod ffi {
         CloseFailed,
         NotRemoved,
         SaveNotDeleted,
+        SoftwareNotRemoved,
         DriveRemovedInGame,
         /// The game is on the drive named, which is not connected.
         ConnectDrive,
@@ -647,6 +659,7 @@ pub mod ffi {
         ClockFailed,
         LanguageFailed,
         GamesToImport,
+        SoftwareToImport,
         NoGamesFound,
         DriveUnreadable,
         DriveRemoved,
@@ -654,6 +667,8 @@ pub mod ffi {
         ImportFinished,
         NotEnoughSpace,
         NothingSelected,
+        SoftwareImported,
+        SoftwareNotImported,
         GameBeyondConsole,
         WaitForImport,
         ProfileNotAdded,
@@ -872,6 +887,7 @@ pub mod ffi {
         #[qproperty(i32, dialog_target, READ = dialog_target, NOTIFY = dialog_target_changed)]
         #[qproperty(bool, options_open, READ = options_open, NOTIFY = options_open_changed)]
         #[qproperty(bool, details_open, READ = details_open, NOTIFY = details_open_changed)]
+        #[qproperty(DetailsRow, details_focus, READ = details_focus, NOTIFY = details_focus_changed)]
         #[qproperty(i32, options_game, READ = options_game, NOTIFY = options_game_changed)]
         #[qproperty(QList_i32, option_entries, READ = option_entries, NOTIFY = option_entries_changed)]
         #[qproperty(i32, option_focus, READ = option_focus, NOTIFY = option_focus_changed)]
@@ -933,6 +949,7 @@ pub mod ffi {
         #[qproperty(FirstBootStep, first_boot_step, READ = first_boot_step, NOTIFY = first_boot_step_changed)]
         #[qproperty(i32, first_boot_focus, READ = first_boot_focus, NOTIFY = first_boot_focus_changed)]
         #[qproperty(i32, first_boot_games, READ = first_boot_games, NOTIFY = first_boot_games_changed)]
+        #[qproperty(bool, first_boot_importable, READ = first_boot_importable, NOTIFY = first_boot_games_changed)]
         #[qproperty(bool, first_boot_help, READ = first_boot_help, NOTIFY = first_boot_help_changed)]
         #[qproperty(i32, first_boot_steps, READ = first_boot_steps, CONSTANT)]
         #[qproperty(QList_i32, interface_sizes, READ = interface_sizes, CONSTANT)]
@@ -975,6 +992,7 @@ pub mod ffi {
         #[qproperty(QList_i32, add_rows, READ = add_rows, NOTIFY = add_changed)]
         #[qproperty(i32, add_focus, READ = add_focus, NOTIFY = add_changed)]
         #[qproperty(i32, add_new_games, READ = add_new_games, NOTIFY = add_changed)]
+        #[qproperty(bool, add_new_software, READ = add_new_software, NOTIFY = add_changed)]
         #[qproperty(QList_QVariant, transfers, READ = transfers, NOTIFY = add_changed)]
         #[qproperty(bool, import_open, READ = import_open, NOTIFY = import_changed)]
         #[qproperty(ImportStep, import_step, READ = import_step, NOTIFY = import_changed)]
@@ -984,9 +1002,12 @@ pub mod ffi {
         #[qproperty(i32, import_scan, READ = import_scan, NOTIFY = import_changed)]
         #[qproperty(i32, import_found, READ = import_found, NOTIFY = import_changed)]
         #[qproperty(i32, import_new, READ = import_new, NOTIFY = import_changed)]
+        #[qproperty(bool, import_new_software, READ = import_new_software, NOTIFY = import_changed)]
+        #[qproperty(QList_i32, software_systems, READ = software_systems, NOTIFY = import_changed)]
         #[qproperty(QList_bool, import_included, READ = import_included, NOTIFY = import_changed)]
         #[qproperty(i32, import_focus, READ = import_focus, NOTIFY = import_changed)]
         #[qproperty(i32, import_selected, READ = import_selected, NOTIFY = import_changed)]
+        #[qproperty(bool, import_selected_software, READ = import_selected_software, NOTIFY = import_changed)]
         #[qproperty(f64, import_selected_bytes, READ = import_selected_bytes, NOTIFY = import_changed)]
         #[qproperty(f64, import_free_bytes, READ = import_free_bytes, NOTIFY = import_changed)]
         #[qproperty(bool, import_fits, READ = import_fits, NOTIFY = import_changed)]
@@ -1000,6 +1021,8 @@ pub mod ffi {
         #[qproperty(bool, import_lost_drive, READ = import_lost_drive, NOTIFY = import_changed)]
         #[qproperty(i32, import_imported, READ = import_imported, NOTIFY = import_changed)]
         #[qproperty(i32, import_already, READ = import_already, NOTIFY = import_changed)]
+        #[qproperty(bool, import_imported_software, READ = import_imported_software, NOTIFY = import_changed)]
+        #[qproperty(bool, import_had_software, READ = import_had_software, NOTIFY = import_changed)]
         #[qproperty(i32, import_failures, READ = import_failures, NOTIFY = import_changed)]
         #[qproperty(i32, import_first_line, READ = import_first_line, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, profiles, READ = profiles, NOTIFY = profiles_changed)]
@@ -1054,6 +1077,9 @@ pub mod ffi {
         #[qproperty(StorageRoom, storage_room, READ = storage_room, NOTIFY = storage_changed)]
         #[qproperty(QList_QVariant, kept_saves, READ = kept_saves, NOTIFY = storage_changed)]
         #[qproperty(QMap_QString_QVariant, asked_save, READ = asked_save, NOTIFY = storage_changed)]
+        #[qproperty(QList_QVariant, system_software, READ = system_software, NOTIFY = storage_changed)]
+        #[qproperty(System, asked_software, READ = asked_software, NOTIFY = storage_changed)]
+        #[qproperty(QList_i32, lacking_games, READ = lacking_games, NOTIFY = storage_changed)]
         #[qproperty(QList_i32, away_games, READ = away_games, NOTIFY = drives_changed)]
         #[qproperty(QList_QVariant, games_drives, READ = games_drives, NOTIFY = drives_changed)]
         #[qproperty(i32, page_drive, READ = page_drive, NOTIFY = drives_changed)]
@@ -1131,6 +1157,7 @@ pub mod ffi {
         fn options_open(self: &ShellController) -> bool;
         /// Whether the details page of that game is open over the panel.
         fn details_open(self: &ShellController) -> bool;
+        fn details_focus(self: &ShellController) -> DetailsRow;
         /// The game of the panel; once it has closed, the last one.
         fn options_game(self: &ShellController) -> i32;
         /// The entries of the panel, as `GameOption` values.
@@ -1277,9 +1304,10 @@ pub mod ffi {
         fn first_boot_step(self: &ShellController) -> FirstBootStep;
         /// The focused element of the step, from the top. On the date and time step, a `ClockRow`.
         fn first_boot_focus(self: &ShellController) -> i32;
-        /// How many new games the USB drives hold; the last step offers to import
-        /// them while there are any.
+        /// How many new games the USB drives hold.
         fn first_boot_games(self: &ShellController) -> i32;
+        /// Whether the last step offers to import what the USB drives hold.
+        fn first_boot_importable(self: &ShellController) -> bool;
         /// Whether the help on preparing a drive shows over the last step.
         fn first_boot_help(self: &ShellController) -> bool;
         fn first_boot_steps(self: &ShellController) -> i32;
@@ -1346,9 +1374,11 @@ pub mod ffi {
         fn add_focus(self: &ShellController) -> i32;
         /// How many new games the USB drives hold; -1 while it is not known.
         fn add_new_games(self: &ShellController) -> i32;
+        /// Whether they hold system software that is not on the console.
+        fn add_new_software(self: &ShellController) -> bool;
         /// The transfers, each `{ title: string, games: int, cover: string, drive:
         /// string, copied: real, total: real, remaining: int }`: `title` is empty
-        /// for several games, `drive` for a drive without a label, and `remaining`
+        /// for several games, and for system software, which has no `games`; `drive` for a drive without a label, and `remaining`
         /// is in seconds, -1 while it is not known.
         fn transfers(self: &ShellController) -> QList_QVariant;
         fn import_open(self: &ShellController) -> bool;
@@ -1359,9 +1389,13 @@ pub mod ffi {
         fn import_scan(self: &ShellController) -> i32;
         fn import_found(self: &ShellController) -> i32;
         fn import_new(self: &ShellController) -> i32;
+        fn import_new_software(self: &ShellController) -> bool;
+        /// The consoles whose games need their system software, as `System`.
+        fn software_systems(self: &ShellController) -> QList_i32;
         fn import_included(self: &ShellController) -> QList_bool;
         fn import_focus(self: &ShellController) -> i32;
         fn import_selected(self: &ShellController) -> i32;
+        fn import_selected_software(self: &ShellController) -> bool;
         fn import_selected_bytes(self: &ShellController) -> f64;
         fn import_free_bytes(self: &ShellController) -> f64;
         fn import_fits(self: &ShellController) -> bool;
@@ -1375,6 +1409,9 @@ pub mod ffi {
         fn import_lost_drive(self: &ShellController) -> bool;
         fn import_imported(self: &ShellController) -> i32;
         fn import_already(self: &ShellController) -> i32;
+        fn import_imported_software(self: &ShellController) -> bool;
+        /// Whether the console had the same system software.
+        fn import_had_software(self: &ShellController) -> bool;
         fn import_failures(self: &ShellController) -> i32;
         fn import_first_line(self: &ShellController) -> i32;
         /// The profiles, oldest first, each `{ number: int, name: string, avatar:
@@ -1516,6 +1553,14 @@ pub mod ffi {
         /// The one that `DeleteSaveDialog` is about; it stands while that fades
         /// out.
         fn asked_save(self: &ShellController) -> QMap_QString_QVariant;
+        /// The system software on the console, as maps: `system`, a `System`, and
+        /// `size`.
+        fn system_software(self: &ShellController) -> QList_QVariant;
+        /// The console whose software `RemoveSoftwareDialog` is about, as
+        /// `askedSave`.
+        fn asked_software(self: &ShellController) -> System;
+        /// The games that wait for the system software of their console.
+        fn lacking_games(self: &ShellController) -> QList_i32;
         /// The games whose drive is not connected.
         fn away_games(self: &ShellController) -> QList_i32;
         /// The drives that keep games, as maps: `name`, empty when it is not known,
@@ -1636,6 +1681,8 @@ pub mod ffi {
         fn options_open_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn details_open_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn details_focus_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn options_game_changed(self: Pin<&mut ShellController>);
         #[qsignal]
@@ -1932,21 +1979,31 @@ pub mod ffi {
         /// number.
         #[qinvokable]
         fn set_default_name(self: Pin<&mut ShellController>, wording: &QString);
+        /// Whether a row found on the drive is system software, and not a game.
+        #[qinvokable]
+        fn found_software(self: &ShellController, row: i32) -> bool;
+        /// The console that a row found on the drive is for.
+        #[qinvokable]
+        fn found_system(self: &ShellController, row: i32) -> System;
         /// The title of a game found on the drive.
         #[qinvokable]
-        fn found_title(self: &ShellController, found: i32) -> QString;
-        /// The bytes of a game found on the drive.
+        fn found_title(self: &ShellController, row: i32) -> QString;
+        /// The bytes of a row found on the drive.
         #[qinvokable]
-        fn found_bytes(self: &ShellController, found: i32) -> f64;
-        /// Whether a game found on the drive is on the console already.
+        fn found_bytes(self: &ShellController, row: i32) -> f64;
+        /// Whether a row found on the drive is on the console already.
         #[qinvokable]
-        fn found_on_console(self: &ShellController, found: i32) -> bool;
+        fn found_on_console(self: &ShellController, row: i32) -> bool;
         /// Whether the console runs a game found on the drive, as far as is known.
         #[qinvokable]
-        fn found_runs(self: &ShellController, found: i32) -> bool;
+        fn found_runs(self: &ShellController, row: i32) -> bool;
+        /// Whether a game found on the drive needs system software that is neither
+        /// on the console nor chosen with it.
+        #[qinvokable]
+        fn found_lacks_software(self: &ShellController, row: i32) -> bool;
         /// Whether the drive holds a cover for a game found on it.
         #[qinvokable]
-        fn found_has_cover(self: &ShellController, found: i32) -> bool;
+        fn found_has_cover(self: &ShellController, row: i32) -> bool;
         /// The name of a file that was not imported.
         #[qinvokable]
         fn failure_name(self: &ShellController, failure: i32) -> QString;

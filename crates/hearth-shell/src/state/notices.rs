@@ -70,6 +70,8 @@ pub enum NoticeKind {
     NotRemoved,
     /// A save could not be deleted.
     SaveNotDeleted,
+    /// The system software of a console could not be removed.
+    SoftwareNotRemoved,
     /// The game was closed because its drive was removed.
     DriveRemovedInGame,
     /// The game is on the drive of this model, which is not connected.
@@ -110,7 +112,9 @@ pub enum NoticeKind {
     /// A USB drive connected holds this many games that are not on the
     /// console.
     GamesToImport(usize),
-    /// A USB drive connected holds no game.
+    /// It holds system software that is not on the console, and no such game.
+    SoftwareToImport,
+    /// A USB drive connected holds nothing to import.
     NoGamesFound,
     DriveUnreadable,
     /// The USB drive that the Import screen read went.
@@ -124,9 +128,12 @@ pub enum NoticeKind {
         imported: usize,
         not_imported: usize,
     },
-    /// The games chosen do not fit on the console.
+    /// An import of system software alone ended.
+    SoftwareImported,
+    SoftwareNotImported,
+    /// What is chosen does not fit on the console.
     NotEnoughSpace,
-    /// No game is chosen.
+    /// Nothing is chosen.
     NothingSelected,
     /// The console cannot sleep or power off while an import copies.
     WaitForImport,
@@ -204,7 +211,10 @@ impl NoticeKind {
     fn is_import_result(&self) -> bool {
         matches!(
             self,
-            Self::ImportFinished { .. } | Self::RemovedDuringImport { .. }
+            Self::ImportFinished { .. }
+                | Self::RemovedDuringImport { .. }
+                | Self::SoftwareImported
+                | Self::SoftwareNotImported
         )
     }
 
@@ -213,10 +223,13 @@ impl NoticeKind {
             Self::NowShowing(_)
             | Self::SoundOn(_)
             | Self::GamesToImport(_)
+            | Self::SoftwareToImport
             | Self::NoGamesFound
             | Self::DriveRemoved
             | Self::RemovedDuringImport { .. }
             | Self::ImportFinished { .. }
+            | Self::SoftwareImported
+            | Self::SoftwareNotImported
             | Self::NotEnoughSpace
             | Self::NothingSelected
             | Self::WaitForImport
@@ -268,6 +281,7 @@ impl NoticeKind {
             | Self::CloseFailed
             | Self::NotRemoved
             | Self::SaveNotDeleted
+            | Self::SoftwareNotRemoved
             | Self::DriveRemovedInGame
             | Self::DriveNotPrepared
             | Self::DriveNotEjected
@@ -307,6 +321,8 @@ impl NoticeKind {
             Self::NowShowing(_)
             | Self::SoundOn(_)
             | Self::DriveRemoved
+            | Self::SoftwareImported
+            | Self::SoftwareNotImported
             | Self::NotEnoughSpace
             | Self::NothingSelected
             | Self::GameBeyondConsole

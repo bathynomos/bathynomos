@@ -61,11 +61,11 @@ WindowContent {
     // Whether a dialog or quick access is over what the window shows.
     readonly property bool layered: shell.screen === Shell.QuickAccess || shell.homeDialog !== Shell.NoDialog || shell.whoPlaysFocus >= 0 || shell.systemLayerOpen
 
-    // The primary hint on a game.
+    // The primary hint on a game: one that lacks its system software opens its details.
     function playHint(game) {
         return {
             button: HintBar.Accept,
-            label: game === shell.suspendedGame ? qsTr("Resume") : qsTr("Play")
+            label: game === shell.suspendedGame ? qsTr("Resume") : shell.lackingGames.includes(game) ? Strings.gameDetails : qsTr("Play")
         };
     }
 
@@ -289,7 +289,7 @@ WindowContent {
                         if (root.shell.profilesOpen || firstBoot.picturesOpen)
                             return profiles.title;
                         if (root.shell.detailsOpen)
-                            return qsTr("Game details");
+                            return Strings.gameDetails;
                         if (root.shell.buttonsOpen)
                             //: Where the buttons of a game are on the controller.
                             return qsTr("Buttons");
@@ -459,6 +459,12 @@ WindowContent {
     }
 
     DeleteSaveDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    RemoveSoftwareDialog {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0

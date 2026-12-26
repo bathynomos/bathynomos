@@ -12,6 +12,8 @@ Rectangle {
     required property string name
     // Empty for a game without a cover.
     property url cover
+    // A Phosphor name, for what is no game; empty for a game.
+    property string icon: ""
     // The longest side a larger cover is read at. The same for every tile of
     // a window by default, so that they share one reading of a cover: at twice
     // the side of home's tiles, a cover up to twice as long as wide is still
@@ -93,6 +95,14 @@ Rectangle {
         wrapMode: Text.Wrap
         maximumLineCount: 3
         elide: Text.ElideRight
+    }
+
+    Icon {
+        anchors.centerIn: parent
+        visible: root.icon !== ""
+        name: root.icon
+        size: root.width / 2
+        color: Tokens.textSecondary
     }
 
     Rectangle {
