@@ -7,7 +7,7 @@ use hearth_games::GameId;
 use hearth_library::Hold;
 
 use crate::bridge::controller::ffi;
-use crate::controller::{index, map, maps, optional_index, unix_ms};
+use crate::controller::{index, map, maps, optional_index};
 use crate::covers;
 use crate::state::{
     Entry, NotListed, OfferStanding, Phase, Shell, SignInStep, StoreContent, StoreOption, StoreTab,
@@ -53,15 +53,6 @@ pub struct MarkView {
     standing: ffi::StoreStanding,
     /// Of its transfer, from 0 to 1.
     share: f64,
-}
-
-/// One of the saves of a game between which the player chooses.
-#[derive(Clone, PartialEq)]
-pub struct SaveToChooseView {
-    /// The name of the store that holds it, unless the console does.
-    store: Option<String>,
-    /// When it was written, in milliseconds since the Unix epoch, if the store says so.
-    written: Option<i64>,
 }
 
 /// The options of a store, over its page or its row on "Add". They stay as they were while they
@@ -151,36 +142,6 @@ impl OptionsView {
             entries: entries.clone().map(|&shown| option(shown)).collect(),
             focus: optional_index(entries.clone().position(|&entry| Some(entry) == focus)),
         }
-    }
-}
-
-impl SaveToChooseView {
-    /// Those of the game at the place `game` of the library, as the rows of the dialog.
-    pub fn all(shell: &Shell, game: usize) -> Option<Vec<Self>> {
-        let saves = shell.different_saves()?;
-        let store = &shell.library().get(game)?.store.as_ref()?.game.store;
-        let store = shell.library().store(&GameId::of_recipe(store))?;
-        let console = Self {
-            store: None,
-            written: Some(unix_ms(saves.console)),
-        };
-        let store = Self {
-            store: Some(store.title.clone()),
-            written: saves.store.written.map(unix_ms),
-        };
-        Some(vec![console, store])
-    }
-
-    pub fn to_qt(&self) -> QMap<QMapPair_QString_QVariant> {
-        let mut save = QMap::default();
-        if let Some(store) = &self.store {
-            let store = QVariant::from(&QString::from(store));
-            save.insert(QString::from("store"), store);
-        }
-        if let Some(written) = &self.written {
-            save.insert(QString::from("written"), QVariant::from(written));
-        }
-        save
     }
 }
 

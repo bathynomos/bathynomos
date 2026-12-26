@@ -227,6 +227,11 @@ pub mod ffi {
         AtControllerTest,
         AtPlayerOrder,
         AtPairing,
+        AtMyDevices,
+        AtHomeDevice,
+        AtRemovingDevice,
+        AtAddingDevice,
+        AtUnknownPlayer,
         AtStorageGames,
         AtKeptSaves,
         AtGamesDrive,
@@ -281,6 +286,7 @@ pub mod ffi {
         /// One for each of `networks`.
         NetworkRow,
         OtherNetworkRow,
+        MyDevicesRow,
         StorageGamesRow,
         SavesRow,
         /// The saves of the games that are not on the console.
@@ -611,6 +617,7 @@ pub mod ffi {
         RemoveStoreDialog,
         SignInDialog,
         ChooseSaveDialog,
+        WentFurtherDialog,
         OpenInstallerDialog,
         SwitchProfileDialog,
         RemoveProfileDialog,
@@ -620,6 +627,8 @@ pub mod ffi {
         JoiningDialog,
         JoinFailedDialog,
         ForgetDeviceDialog,
+        RemoveDeviceDialog,
+        LeaveDevicesDialog,
         CompareCodeDialog,
         TypeCodeDialog,
     }
@@ -718,6 +727,79 @@ pub mod ffi {
     enum StoreOption {
         SignOutOfStore,
         RemoveStore,
+    }
+
+    /// A row of "My devices".
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum HomeRow {
+        UnknownPlayerRow,
+        HomeDeviceRow,
+        AddHomeDeviceRow,
+        FriendConsoleRow,
+        ConsoleNameRow,
+        ShowGamesRow,
+        LeaveHomeRow,
+    }
+
+    /// A row of the page of a device of the home.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum HomeDeviceAction {
+        NameHomeDevice,
+        KeepHomeDevice,
+        RemoveHomeDevice,
+    }
+
+    /// How far the stage that adds a device is.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum AddingDeviceStep {
+        LookingForDevices,
+        MeetingDevice,
+        ComparingDigits,
+        WaitingForOtherDevice,
+        /// The player says what it is added as.
+        AskingDeviceKind,
+        KeepingDevice,
+        DeviceNotAdded,
+    }
+
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum AddingDeviceChoice {
+        FoundDevice,
+        TypeDeviceAddress,
+        DigitsAreTheSame,
+        DigitsDiffer,
+        AddToHome,
+        AddAsFriend,
+        LookAgain,
+    }
+
+    /// Why a device was not added.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum AddingDeviceFailure {
+        DeviceDigitsDiffer,
+        DeviceRefused,
+        /// Both are copies of the same console.
+        DeviceIsThisConsole,
+        DeviceLost,
+        /// Nothing answers at the address typed.
+        NoDeviceThere,
+        DeviceInAnotherHome,
+        /// The console could not keep it.
+        DeviceNotKept,
+    }
+
+    /// Who a player that nobody recognised is.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum UnknownPlayerAnswer {
+        SamePlayer,
+        AddPlayer,
+        KeepPlayerApart,
     }
 
     /// What the console knows of a catalogue.
@@ -902,6 +984,14 @@ pub mod ffi {
         StoreNotSignedIn,
         StoreNotSignedOut,
         StoreNotRemoved,
+        HomeDeviceAdded,
+        HomeDeviceRemoved,
+        /// Another device took this console out of the home.
+        TakenOutOfHome,
+        HomeNotChanged,
+        /// A newer save has no room beside the one that it replaces.
+        NoRoomForSave,
+        SaveOnItsWay,
         NothingToSupply,
         BeingInstalled,
         WaitForImport,
@@ -1091,6 +1181,9 @@ pub mod ffi {
         /// The name of a network that does not show it.
         NetworkNameText,
         CatalogueAddressText,
+        ConsoleNameText,
+        DeviceNameText,
+        DeviceAddressText,
     }
 
     // SAFETY: the declarations below are generated into C++ by cxx-qt and
@@ -1259,12 +1352,26 @@ pub mod ffi {
         #[qproperty(QList_QVariant, store_games, READ = store_games, NOTIFY = store_games_changed)]
         #[qproperty(QMap_QString_QVariant, store_marks, READ = store_marks, NOTIFY = store_marks_changed)]
         #[qproperty(i32, store_focus, READ = store_focus, NOTIFY = store_focus_changed)]
+        /// Whether A starts the game that launches with the save that is here, while a newer one
+        /// is on its way.
+        #[qproperty(bool, starts_without_save, READ = starts_without_save, NOTIFY = starts_without_save_changed)]
+        /// The console where the player went further with the open game; empty without one.
+        #[qproperty(QString, further_console, READ = further_console, NOTIFY = further_console_changed)]
         #[qproperty(QList_QVariant, saves_to_choose, READ = saves_to_choose, NOTIFY = saves_to_choose_changed)]
         #[qproperty(bool, store_options_open, READ = store_options_open, NOTIFY = store_changed)]
         #[qproperty(QString, store_options_name, READ = store_options_name, NOTIFY = store_changed)]
         #[qproperty(QString, store_options_player, READ = store_options_player, NOTIFY = store_changed)]
         #[qproperty(QList_i32, store_options, READ = store_options, NOTIFY = store_changed)]
         #[qproperty(i32, store_option_focus, READ = store_option_focus, NOTIFY = store_changed)]
+        #[qproperty(QList_QVariant, my_devices, READ = my_devices, NOTIFY = my_devices_changed)]
+        #[qproperty(QList_QVariant, removed_devices, READ = removed_devices, NOTIFY = my_devices_changed)]
+        #[qproperty(QMap_QString_QVariant, home_device, READ = home_device, NOTIFY = my_devices_changed)]
+        #[qproperty(QList_i32, home_device_rows, READ = home_device_rows, NOTIFY = my_devices_changed)]
+        #[qproperty(QList_QVariant, added_devices, READ = added_devices, NOTIFY = my_devices_changed)]
+        #[qproperty(QMap_QString_QVariant, adding_device, READ = adding_device, NOTIFY = my_devices_changed)]
+        #[qproperty(QList_QVariant, adding_choices, READ = adding_choices, NOTIFY = my_devices_changed)]
+        #[qproperty(QMap_QString_QVariant, unknown_player, READ = unknown_player, NOTIFY = my_devices_changed)]
+        #[qproperty(QList_QVariant, player_answers, READ = player_answers, NOTIFY = my_devices_changed)]
         #[qproperty(bool, import_open, READ = import_open, NOTIFY = import_changed)]
         #[qproperty(ImportStep, import_step, READ = import_step, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, import_drives, READ = import_drives, NOTIFY = import_changed)]
@@ -1731,6 +1838,8 @@ pub mod ffi {
         /// {store: string, written: int}, the time in milliseconds since the Unix epoch. Without
         /// `store`, the console holds it; without `written`, nobody says when it was.
         fn saves_to_choose(self: &ShellController) -> QList_QVariant;
+        fn starts_without_save(self: &ShellController) -> bool;
+        fn further_console(self: &ShellController) -> QString;
         fn store_options_open(self: &ShellController) -> bool;
         /// The store whose options are open.
         fn store_options_name(self: &ShellController) -> QString;
@@ -1740,6 +1849,32 @@ pub mod ffi {
         fn store_options(self: &ShellController) -> QList_i32;
         /// A position among these entries.
         fn store_option_focus(self: &ShellController) -> i32;
+        /// The rows of "My devices", each `{ row: HomeRow, device: map, player: map, on:
+        /// bool }`: `device` as `homeDevice`, `player` as `unknownPlayer`, each empty but for the
+        /// rows that they are for. The name of this console is that of the device of its row.
+        fn my_devices(self: &ShellController) -> QList_QVariant;
+        /// The devices taken out that some still accept, each `{ name: string, acceptedBy:
+        /// list<string> }`.
+        fn removed_devices(self: &ShellController) -> QList_QVariant;
+        /// The device of the page open, or that of the last one, `{ name: string, seen: real,
+        /// server: bool, undecided: bool, friend: bool, addedBy: string }`: `seen` is in
+        /// milliseconds since the Unix epoch, 0 for now and -1 for never.
+        fn home_device(self: &ShellController) -> QMap_QString_QVariant;
+        /// The rows of its page, as `HomeDeviceAction`.
+        fn home_device_rows(self: &ShellController) -> QList_i32;
+        /// The devices that it had added, each `{ device: map, stays: bool }`.
+        fn added_devices(self: &ShellController) -> QList_QVariant;
+        /// How far the stage that adds a device is, `{ step: AddingDeviceStep, name: string,
+        /// server: bool, digits: string, failure: AddingDeviceFailure }`.
+        fn adding_device(self: &ShellController) -> QMap_QString_QVariant;
+        /// What the player chooses from on it, each `{ choice: AddingDeviceChoice, name: string
+        /// }`.
+        fn adding_choices(self: &ShellController) -> QList_QVariant;
+        /// The player that the page open asks about, `{ profile: map, playsOn: string }`:
+        /// `playsOn` is empty for this console.
+        fn unknown_player(self: &ShellController) -> QMap_QString_QVariant;
+        /// Who they may be, each `{ answer: UnknownPlayerAnswer, profile: map }`.
+        fn player_answers(self: &ShellController) -> QList_QVariant;
         fn import_open(self: &ShellController) -> bool;
         fn import_step(self: &ShellController) -> ImportStep;
         fn import_drives(self: &ShellController) -> QList_QVariant;
@@ -2221,11 +2356,17 @@ pub mod ffi {
         #[qsignal]
         fn saves_to_choose_changed(self: Pin<&mut ShellController>);
         #[qsignal]
+        fn starts_without_save_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn further_console_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
         fn store_games_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn store_marks_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn store_focus_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn my_devices_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn import_changed(self: Pin<&mut ShellController>);
         #[qsignal]

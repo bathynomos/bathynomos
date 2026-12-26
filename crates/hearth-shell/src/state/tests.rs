@@ -45,6 +45,9 @@ use crate::storage::{self, DriveReport};
 use crate::stores::{Command as StoreCommand, NotBrought, Report as StoreReport};
 use crate::updates::{self, Failure, Update};
 
+mod home_saves;
+pub(super) mod my_devices;
+
 const UNIT: &str = "hearth-game-1.service";
 const OTHER_UNIT: &str = "hearth-game-2.service";
 const COLUMNS: usize = 6;
@@ -329,6 +332,8 @@ impl Console {
                 | Subject::Profiles
                 | Subject::Catalogue
                 | Subject::Store
+                | Subject::HomeDevices
+                | Subject::HomeDevice(_)
                 | Subject::Drive(_)
                 | Subject::Update
                 | Subject::UpdateOnline
@@ -18223,7 +18228,10 @@ fn a_launch_asks_which_of_two_saves_to_go_on_with() -> ImportResult {
         assert_eq!(console.input(Input::SavesDiffer(saves.clone())), []);
         assert_eq!(console.shell.session_game(), None);
         assert_eq!(console.notices(), []);
-        assert_eq!(console.shell.different_saves(), Some(&saves));
+        assert_eq!(
+            console.shell.saves_to_choose(),
+            Some(&SavesToChoose::Store(saves.clone()))
+        );
         console.settle();
         for &direction in moves {
             console.press(direction);
@@ -18231,7 +18239,7 @@ fn a_launch_asks_which_of_two_saves_to_go_on_with() -> ImportResult {
         let started = console.press(Action::Accept);
         assert_eq!(started, [Effect::StartGame { game: 0 }]);
         assert_eq!(console.shell.chosen_save(), Some(&chosen));
-        assert_eq!(console.shell.different_saves(), None);
+        assert_eq!(console.shell.saves_to_choose(), None);
     }
     Ok(())
 }

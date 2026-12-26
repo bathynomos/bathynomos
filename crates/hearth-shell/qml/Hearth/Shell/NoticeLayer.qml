@@ -217,6 +217,12 @@ Item {
                 case Shell.GameBeyondConsole:
                 case Shell.ControllerDisconnected:
                     return "game-controller";
+                case Shell.HomeDeviceAdded:
+                case Shell.HomeDeviceRemoved:
+                case Shell.TakenOutOfHome:
+                case Shell.HomeNotChanged:
+                case Shell.SaveOnItsWay:
+                    return "devices";
                 case Shell.NetworkNeedsAccount:
                 case Shell.NetworkTooOld:
                 case Shell.WifiBlocked:

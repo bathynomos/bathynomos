@@ -128,6 +128,7 @@ fn main() -> anyhow::Result<()> {
         clock,
         catalogues: async_channel::unbounded().0,
         stores: async_channel::unbounded().0,
+        home_devices: async_channel::unbounded().0,
         importer,
         storage,
         transfers,

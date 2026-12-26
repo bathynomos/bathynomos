@@ -51,7 +51,8 @@ ROW_ROLES = {"value", "toggle", "section", "field", "choice"}
 ROW_FAMILIES = {"controller", "controller-button", "disk", "drive", "game", "game-button", "games-drive", "save",
                 "language", "region", "city", "component", "size", "output", "network", "device-with-display",
                 "keyboard", "gamepad", "audio-device", "transfer", "download", "recipe", "file", "supply",
-                "catalogue", "program", "source", "store"}
+                "catalogue", "program", "source", "store", "home-device", "friend-console",
+                "found-device", "unknown-player"}
 LABEL = re.compile(r"^[A-Z]")
 TARGET_KEYWORDS = {"pop", "flow-opener", "pop-layers"}
 FIRST_INCOMPLETE = "first-incomplete-step:"

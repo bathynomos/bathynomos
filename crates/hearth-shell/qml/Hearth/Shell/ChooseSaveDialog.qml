@@ -4,8 +4,8 @@ import QtQuick
 import Hearth.Design
 import Hearth.Shell
 
-// A game whose saves went on in several places since they were last the same: the player says
-// which one to go on with, before it starts.
+// A game whose saves went on in several places since they were last the same, on consoles or at
+// a store: the player says which one to go on with, before it starts.
 DialogTemplate {
     id: root
 
@@ -24,9 +24,11 @@ DialogTemplate {
     ]
 
     DialogHeader {
+        id: header
+
         width: parent.width
         metrics: root.metrics
-        title: qsTr("Which save do you want to use?")
+        title: qsTr("Which save do you want to continue?")
         subtitle: root.game >= 0 ? root.shell.titleName(root.game) : ""
 
         GamePicture {
@@ -39,38 +41,56 @@ DialogTemplate {
     }
 
     UiText {
+        id: explanation
+
         width: parent.width
         metrics: root.metrics
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
-        //: Under "Which save do you want to use?", above the saves of a game to choose from.
-        text: qsTr("You played on this console and elsewhere. What you don't choose is kept for a while.")
+        //: Under "Which save do you want to continue?". "Earlier saves" is the name of a page of a game.
+        text: qsTr("What you don't choose is kept in Earlier saves.")
     }
 
-    RowList {
-        id: list
+    Item {
+        readonly property real room: root.maxContentHeight - header.height - explanation.height - 2 * root.spacing
+        readonly property real rowHeight: list.items[0]?.height ?? root.metrics.rowHeight
 
         width: parent.width
-        height: contentHeight
-        metrics: root.metrics
-        focusIndex: root.shell.homeDialogFocus
+        height: Math.min(list.contentHeight, Math.floor(room / rowHeight) * rowHeight)
 
-        Repeater {
-            model: root.shell.savesToChoose
+        RowList {
+            id: list
 
-            delegate: ChoiceRow {
-                required property int index
-                required property var modelData
+            anchors.fill: parent
+            metrics: root.metrics
+            focusIndex: root.shell.homeDialogFocus
 
-                y: list.places[index]?.top ?? 0
-                width: list.width
-                metrics: root.metrics
-                //: The save that this console holds, among those to choose from.
-                text: modelData.store ?? qsTr("This console")
-                //: In place of when a save was written.
-                value: modelData.written === undefined ? qsTr("Date unknown") : Strings.moment(modelData.written)
-                focused: index === root.shell.homeDialogFocus && root.active
+            Repeater {
+                model: root.shell.savesToChoose
+
+                delegate: ChoiceRow {
+                    required property int index
+                    required property var modelData
+
+                    y: list.places[index]?.top ?? 0
+                    width: list.width
+                    metrics: root.metrics
+                    //: The save that this console holds, among those to choose from.
+                    text: modelData.holder === "" ? qsTr("This console") : modelData.holder
+                    value: Strings.saveFacts(modelData)
+                    focused: index === root.shell.homeDialogFocus && root.active
+                }
             }
+        }
+
+        ScrollIndicator {
+            anchors.left: parent.right
+            anchors.leftMargin: root.metrics.space3
+            height: parent.height
+            metrics: root.metrics
+            total: list.contentHeight
+            shown: list.height
+            from: list.scroll
         }
     }
 }

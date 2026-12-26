@@ -258,6 +258,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Bluetooth | `bluetooth` |
 | Headphones; USB drive, in a row or as the subject of a failure | `headphones`; `usb` |
 | Display; Settings > Display | `monitor` |
+| Consoles of a home, a change to them; its server | `device-tablet`, `devices`; `hard-drive` |
 | Storage, the subject of a failed write included; Settings > Storage | `hard-drive` |
 | Information, warning, failure, success | `info`, `warning`, `warning-circle`, `check` |
 | Spinner | `circle-notch` |

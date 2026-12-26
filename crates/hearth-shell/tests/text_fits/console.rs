@@ -482,6 +482,7 @@ impl Console {
             clock: async_channel::unbounded().0,
             catalogues: async_channel::unbounded().0,
             stores: async_channel::unbounded().0,
+            home_devices: async_channel::unbounded().0,
             importer: async_channel::unbounded().0,
             storage: async_channel::unbounded().0,
             transfers: async_channel::unbounded().0,

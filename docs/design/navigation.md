@@ -338,7 +338,7 @@ Values of `back`:
 | Key | Content |
 |---|---|
 | `button` | Required. `A`, `Y`, `option`, `L1`, `R1`, `L2`, `R2`, `left-right`, `up-down` or `event:<name>` for a transition the system causes (lowercase words joined by hyphens), whose node target replaces this node on the stack under the layers that stay ([Events of a node](#navigation-stack)). B is the node's `back`, HOME its `home` and `menu` |
-| `on` | The focused element the action needs, as `kind` or `kind:name`, `kind` one of `game`, `offer`, `tile`, `slot`, `button`, `entry`, `row`, `key`; absent when any focus accepts it. A `kind` alone accepts every element of that kind; `game` takes no name (the game's state is a condition), nor does `offer`, a game on [the page of a store](content.md#the-page-of-a-store). `slot` is an empty slot of Home's row: focusable, it takes no name and no action names it. `name` is the element's label, from a capital letter (`button:Go to home`, `row:Volume`), or, on a row, a role or a list family. Roles: `value` (a value that left and right change), `toggle` (a row that A switches), `section` (a section of the Settings navigation column), `field` (an editable value field), `choice` (a row of a single choice in a panel, or an element of one laid out in a row or a grid: a profile, a picture). List families, one row per item: `controller`, `controller-button` (the buttons of the player's controller), `disk` (a drive that can be erased to keep games), `drive`, `games-drive` (one that keeps games), `game`, `game-button` (the buttons of a game's own console), `save`, `language`, `region`, `city`, `component`, `size`, `output`, `network`, the devices of the pairing list, `device-with-display`, `keyboard`, `gamepad`, `audio-device` (paired headphones and speakers, which pair without a question), `transfer` (the import in the list of transfers), `download` (any other entry of that list), `recipe`, `file` (what the player supplies for a recipe), `supply` (what can be supplied for it), `catalogue` and `program` (what a catalogue offers), `source` (a catalogue whose address is on a drive), `store` |
+| `on` | The focused element the action needs, as `kind` or `kind:name`, `kind` one of `game`, `offer`, `tile`, `slot`, `button`, `entry`, `row`, `key`; absent when any focus accepts it. A `kind` alone accepts every element of that kind; `game` takes no name (the game's state is a condition), nor does `offer`, a game on [the page of a store](content.md#the-page-of-a-store). `slot` is an empty slot of Home's row: focusable, it takes no name and no action names it. `name` is the element's label, from a capital letter (`button:Go to home`, `row:Volume`), or, on a row, a role or a list family. Roles: `value` (a value that left and right change), `toggle` (a row that A switches), `section` (a section of the Settings navigation column), `field` (an editable value field), `choice` (a row of a single choice in a panel, or an element of one laid out in a row or a grid: a profile, a picture). List families, one row per item: `controller`, `controller-button` (the buttons of the player's controller), `disk` (a drive that can be erased to keep games), `drive`, `games-drive` (one that keeps games), `game`, `game-button` (the buttons of a game's own console), `save`, `language`, `region`, `city`, `component`, `size`, `output`, `network`, `home-device`, `friend-console` and `found-device` ([the consoles of a home](content.md#my-devices)), `unknown-player` (one that they have not matched), the devices of the pairing list, `device-with-display`, `keyboard`, `gamepad`, `audio-device` (paired headphones and speakers, which pair without a question), `transfer` (the import in the list of transfers), `download` (any other entry of that list), `recipe`, `file` (what the player supplies for a recipe), `supply` (what can be supplied for it), `catalogue` and `program` (what a catalogue offers), `source` (a catalogue whose address is on a drive), `store` |
 | `when` | A condition, see below; absent when the action is always available |
 | `target` | The node the action leads to: an id; `pop`, `flow-opener` (as for `back`); `pop-to:<id>`, or several ids joined by `\|` (pops until one of these nodes is on top; it takes focus by its return rule); `pop-layers` (a layer: pops every layer, and the screen under them takes focus by its return rule); or `first-incomplete-step:<flow>` (the state that opens the first step of the flow not completed: a state of step 1, or one that a state of the step before leads to) |
 | `clears_stack` | `true` when the action clears the stack to Home before it opens its target (quick access > Home, Go to home, Import games after first boot, a profile chosen in Profiles, a game that comes to the foreground), so Home, not the node it leaves, is the opener of the target |
@@ -363,6 +363,8 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `game-closing` | The game of the focused tile, row, panel or page (on a page about no game, any game) is being closed, by the player or by the shell: its unit has not ended ([End of a game](#end-of-a-game)). It is then neither open nor suspended |
 | `game-in-front` | A game is in the foreground, alone or under the layers on the stack |
 | `game-suspended` | The game of the focused tile, row, panel or page is the suspended one |
+| `went-further` | The player went on with the suspended game on another console, and was not asked about it yet |
+| `save-on-its-way` | The launch waits for a newer save, which comes from another console |
 | `other-game-suspended` | Another game than that one is suspended |
 | `playing` | The node is Playing: a game is in the foreground, with nothing over it |
 | `several-discs` | The open game comes on several discs |
@@ -460,6 +462,7 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `network-name-missing` | The name typed in "Other network" was not found |
 | `text-for-network` | The text entry asks for the password or the name of a network |
 | `text-for-catalogue` | The text entry asks for the address of a catalogue |
+| `text-for-device-address` | The text entry asks where another console is |
 | `catalogues-added` | The player added a catalogue |
 | `source-offered` | A connected drive holds the address of a catalogue that the console lacks |
 | `connected` | The console is connected to a network |
@@ -469,6 +472,17 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `store-checking` | The store of the page checks what its page to sign in gave |
 | `store-signed-in` | A player is signed in to the store whose options are open |
 | `store-silent` | The store of the page never told the games of the account, and did not answer or failed |
+| `home-devices` | The console keeps a list of the devices of its home |
+| `home-devices-listed` | There is a device in it beside this console |
+| `friends-listed` | A friend's console was added |
+| `players-unknown` | A player of the devices was not matched yet; once a question is answered, one that is left |
+| `device-undecided` | The device of the page waits for the player to say whether it stays |
+| `device-is-friend` | It is a friend's console |
+| `device-added-others` | It had added devices that are still there |
+| `devices-found` | Another console looks for this one |
+| `digits-shown` | The digits to compare show |
+| `device-kind-asked` | The digits were the same on both, and the player says what the device is |
+| `device-not-added` | Nothing was added, and the stage says why |
 | `offers-listed` | The page of the store shows games of the account |
 | `offer-here` | The focused game of the store is on the console, on another tab than "Updates" |
 | `offer-coming` | The focused game of the store is in the list of transfers, and the tab does not play an older version |

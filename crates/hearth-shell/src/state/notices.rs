@@ -13,6 +13,7 @@ use super::sound_output::SoundOutput;
 use super::stores::StoreNotice;
 use crate::catalogues::NoRecipe;
 use crate::drives::DriveId;
+use crate::home_devices::{DeviceId, News};
 
 /// How long an info notice of one part shows.
 pub const INFO_MS: u64 = 3000;
@@ -147,6 +148,10 @@ pub enum NoticeKind {
     CatalogueNotAdded,
     /// Something was not done at a store.
     Store(StoreNotice),
+    /// Something happened to the devices of the home.
+    HomeDevices(News),
+    /// The launch waits for a save that comes from the console of this name.
+    SaveOnItsWay(String),
     /// Neither the drive nor the library has what the recipe asks for.
     NothingToSupply,
     /// The game does not open while another version takes its place.
@@ -259,6 +264,8 @@ impl NoticeKind {
             | Self::NoRecipe(_)
             | Self::CatalogueNotAdded
             | Self::Store(_)
+            | Self::HomeDevices(_)
+            | Self::SaveOnItsWay(_)
             | Self::NothingToSupply
             | Self::BeingInstalled
             | Self::WaitForImport
@@ -423,6 +430,10 @@ pub enum Subject {
     Catalogue,
     /// The stores.
     Store,
+    /// The devices of the home.
+    HomeDevices,
+    /// One of them.
+    HomeDevice(DeviceId),
     /// The players.
     Profiles,
     /// The update of the system.

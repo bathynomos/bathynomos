@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `Hearth.Shell` QML module.
-const QML_FILES: [&str; 127] = [
+const QML_FILES: [&str; 133] = [
     "qml/Hearth/Shell/ShellWindow.qml",
     "qml/Hearth/Shell/WindowContent.qml",
     "qml/Hearth/Shell/HomeScreen.qml",
@@ -55,6 +55,7 @@ const QML_FILES: [&str; 127] = [
     "qml/Hearth/Shell/StoreOptions.qml",
     "qml/Hearth/Shell/RemoveStoreDialog.qml",
     "qml/Hearth/Shell/ChooseSaveDialog.qml",
+    "qml/Hearth/Shell/WentFurtherDialog.qml",
     "qml/Hearth/Shell/TileGrid.qml",
     "qml/Hearth/Shell/TileMark.qml",
     "qml/Hearth/Shell/TransferRow.qml",
@@ -102,6 +103,11 @@ const QML_FILES: [&str; 127] = [
     "qml/Hearth/Shell/ControllerTestPage.qml",
     "qml/Hearth/Shell/PlayerOrderStage.qml",
     "qml/Hearth/Shell/ForgetDeviceDialog.qml",
+    "qml/Hearth/Shell/RowsPage.qml",
+    "qml/Hearth/Shell/MyDevicesPages.qml",
+    "qml/Hearth/Shell/AddDeviceStage.qml",
+    "qml/Hearth/Shell/RemoveDeviceDialog.qml",
+    "qml/Hearth/Shell/LeaveDevicesDialog.qml",
     "qml/Hearth/Shell/ForgetDriveDialog.qml",
     "qml/Hearth/Shell/PairingStage.qml",
     "qml/Hearth/Shell/CompareCodeDialog.qml",

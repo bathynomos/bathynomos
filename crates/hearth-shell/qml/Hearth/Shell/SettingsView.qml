@@ -28,6 +28,7 @@ Item {
     readonly property bool inDrive: shell.settingsPlace === Shell.AtGamesDrive
     readonly property bool inController: shell.settingsPlace === Shell.AtController
     readonly property bool inControllerTest: shell.settingsPlace === Shell.AtControllerTest
+    readonly property bool inMyDevices: myDevices.isOpen
     readonly property int firstController: shell.settingsRows.indexOf(Shell.ControllerRow)
     // The place of the first row of the list of networks, with "Other
     // network" at its end.
@@ -64,6 +65,13 @@ Item {
             return Strings.clockHints(shell.editedField !== Shell.NoField);
         if (inSections && shell.settingsFocus < 0)
             return [back];
+        if (inMyDevices)
+            return [back,
+                {
+                    button: HintBar.Accept,
+                    label: myDevices.choice
+                }
+            ];
         if (inSections || inZones || inLanguages || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
             return [back,
                 {
@@ -226,6 +234,8 @@ Item {
             return network?.name ?? "";
         case Shell.OtherNetworkRow:
             return qsTr("Other network");
+        case Shell.MyDevicesRow:
+            return Strings.myDevices;
         case Shell.StorageGamesRow:
             return qsTr("Games on the console");
         case Shell.SavesRow:
@@ -331,6 +341,8 @@ Item {
             return qsTr("The console works without a network.");
         case Shell.OtherNetworkRow:
             return qsTr("Joins a network that doesn't show its name.");
+        case Shell.MyDevicesRow:
+            return qsTr("The consoles that share games and saves with this one.");
         case Shell.DateAndTimeRow:
             return qsTr("Set here by hand, or by the network while the console is connected.");
         case Shell.DiskRow:
@@ -435,6 +447,10 @@ Item {
             return shell.wifiBlocked ? Strings.wifiBlocked : "";
         case Shell.NetworkRow:
             return network ? standing(network) : "";
+        case Shell.MyDevicesRow:
+            if (shell.myDevices.some(entry => entry.row === Shell.UnknownPlayerRow || entry.device.undecided))
+                return Strings.waitsForAnswer;
+            return qsTr("%Ln devices", "", shell.myDevices.filter(entry => entry.row === Shell.HomeDeviceRow).length);
         case Shell.StorageGamesRow:
             if (shell.storageGames.length === 0)
                 return Strings.gameCount(0);
@@ -561,7 +577,7 @@ Item {
             return drive !== null && (drive.action !== Shell.NoDriveAction || drive.games.length > 0);
         if (row === Shell.StorageGamesRow)
             return shell.storageGames.length > 0;
-        return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.KeptSavesRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow,
+        return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.KeptSavesRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow, Shell.MyDevicesRow,
             Shell.LanguageRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.FactoryResetRow].includes(row);
     }
 
@@ -784,6 +800,18 @@ Item {
                 network: root.network
                 focusIndex: root.inNetwork && root.showsFocus ? root.shell.settingsPageFocus : -1
                 visible: root.inNetwork
+            }
+
+            MyDevicesPages {
+                id: myDevices
+
+                y: root.metrics.contentTop
+                width: parent.width
+                height: root.contentBottom - y
+                shell: root.shell
+                metrics: root.metrics
+                showsFocus: root.showsFocus
+                visible: isOpen
             }
 
             ControllerPage {

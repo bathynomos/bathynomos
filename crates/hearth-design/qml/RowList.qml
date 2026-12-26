@@ -42,6 +42,8 @@ Flickable {
         const below = focusIndex < last ? places[focusIndex + 1].bottom : listEnd();
         const above = places[Math.max(0, focusIndex - 1)].stop;
         scroll = Math.min(Math.max(scroll, stopFor(below)), stopFor(listEnd()), above);
+        // Rows that were made anew left the content short for a moment, which pulls it back.
+        contentY = Qt.binding(() => scroll);
     }
 
     onFocusIndexChanged: followFocus()

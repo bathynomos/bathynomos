@@ -126,6 +126,13 @@
 <context>
     <name>SettingsView</name>
     <message numerus="yes">
+        <source>%Ln devices</source>
+        <translation>
+            <numerusform>%Ln device</numerusform>
+            <numerusform>%Ln devices</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%1 · %Ln games</source>
         <extracomment>%1 is the size of the games, such as &quot;42 GB&quot;.</extracomment>
         <translation>
