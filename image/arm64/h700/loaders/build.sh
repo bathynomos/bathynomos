@@ -63,8 +63,8 @@ DTS
     cp u-boot-sunxi-with-spl.bin "$output/$machine.bin"
 done
 
-# The profile of the image takes them from here. The Chromebooks' U-Boot, which every ARM
-# image holds, is not built from the same files.
+# The profile of the image takes them from here. Every ARM image also holds the U-Boots of
+# other machines, which are not built from the same files.
 "$XTASK" licenses u-boot --source "$work/u-boot" --trees hearth \
     --machines h700 --destdir "$output/notices"
 "$XTASK" licenses trusted-firmware --source "$work/trusted-firmware" \
