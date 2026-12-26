@@ -25,9 +25,9 @@ on:
   # Only the runs of main save the caches that the others use.
   schedule:
     - cron: "17 3,15 * * *"
-  # What the keys of the packages, the third-party software, Proton and the game
-  # titles are made from. Until these are saved again, every other run gets or
-  # compiles them anew.
+  # What the keys of the packages, the third-party software, Proton, the game titles
+  # and the test computer are made from. Until these are saved again, every other run
+  # gets or compiles them anew.
   push:
     branches: [main]
     paths:
@@ -45,8 +45,11 @@ on:
       - libraries/*/patches/*
       - libraries/*/recipe.toml
       - rust-toolchain.toml
+      - tests/computer/**
       - xtask/src/cores/*.rs
+      - xtask/src/cover.rs
       - xtask/src/licenses/*.rs
+      - xtask/src/test_computer.rs
 
 concurrency:
   group: image-${{ inputs.version }}${{ github.ref }}
@@ -475,7 +478,7 @@ jobs:
     name: ${{ github.event.pull_request.draft && 'Not run on a draft' || 'Ready to merge' }}
     # A cancelled run leaves the check out, which holds the merge just as well.
     if: ${{ !cancelled() }}
-    needs: [scope, shell-screens, build, faults, update-faults, play]
+    needs: [scope, shell-screens, build, faults, update-faults, play, computer]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -637,10 +640,56 @@ jobs:
           path: *results
           retention-days: 14
 
+  computer:
+    name: "VM: ten minutes of a computer's game"
+    if: ${{ !cancelled() && needs.build.outputs.vm-inputs }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    container: *arch
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - id: setup
+        uses: ./.github/actions/vm-setup
+        with:
+          # They build the computer: Ubuntu, with Sunshine from the image of its publisher.
+          packages: mkosi apt dpkg ubuntu-keyring skopeo e2fsprogs kmod zstd
+
+      - name: Restore the computer
+        id: computer
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: &computer out/computer
+          key: test-computer-${{ hashFiles('tests/computer/**', 'xtask/src/test_computer.rs', 'xtask/src/cover.rs') }}
+
+      - name: Build the computer
+        if: ${{ steps.computer.outputs.cache-hit != 'true' }}
+        # The container's overlay root cannot host mkosi's overlay mounts.
+        run: target/debug/xtask test-computer --workspace-dir "$RUNNER_TEMP/mkosi"
+
+      - name: Save the computer
+        if: ${{ github.ref == 'refs/heads/main' && steps.computer.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: *computer
+          key: ${{ steps.computer.outputs.cache-primary-key }}
+
+      - name: A computer is paired with a gamepad, and a game of it added, played, left for home, found again and closed
+        run: target/debug/xtask vm --twin tv-1080p --scenario computer --label computer --payload out/payload --timeout 1200
+
+      - name: Upload VM results
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: vm-results-computer
+          path: *results
+          retention-days: 14
+
   publish:
     name: Publish the tested image
     if: ${{ github.ref == 'refs/heads/main' && !inputs.version }}
-    needs: [shell-screens, build, faults, update-faults, play]
+    needs: [shell-screens, build, faults, update-faults, play, computer]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -666,7 +715,7 @@ jobs:
   report:
     name: Report the state of main
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.version }}
-    needs: [shell-screens, build, faults, update-faults, play, publish]
+    needs: [shell-screens, build, faults, update-faults, play, computer, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
