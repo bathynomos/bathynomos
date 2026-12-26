@@ -93,8 +93,8 @@ fn fill(stream: &pw::stream::Stream, played: &mut usize) {
             } else {
                 -LOUDNESS
             };
-            for channel in frame.chunks_exact_mut(size_of::<f32>()) {
-                channel.copy_from_slice(&sample.to_le_bytes());
+            for channel in frame.as_chunks_mut::<{ size_of::<f32>() }>().0 {
+                *channel = sample.to_le_bytes();
             }
             *played += 1;
             written += BYTES_PER_FRAME;
