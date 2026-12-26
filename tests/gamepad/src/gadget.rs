@@ -227,7 +227,9 @@ fn wait_enabled(control: &mut File) -> Result<()> {
             bail!("FunctionFS closed before the host configured the gadget");
         }
         if events[..len]
-            .chunks_exact(EVENT_LEN)
+            .as_chunks::<EVENT_LEN>()
+            .0
+            .iter()
             .any(|event| event[8] == EVENT_ENABLE)
         {
             return Ok(());

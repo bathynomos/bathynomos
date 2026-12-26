@@ -50,15 +50,10 @@ pub struct Launch<'a> {
     pub cache: Option<&'a Path>,
 }
 
-/// `hearth-compositor`, built next to this test by `cargo test --workspace`,
+/// `hearth-compositor`, built next to `hearth-emu` by `cargo test --workspace`,
 /// or by `cargo build -p hearth-compositor`.
 fn compositor_binary() -> anyhow::Result<PathBuf> {
-    let test = std::env::current_exe()?;
-    let profile = test
-        .parent()
-        .and_then(Path::parent)
-        .context("the test binary is not in a Cargo target directory")?;
-    let binary = profile.join("hearth-compositor");
+    let binary = Path::new(env!("CARGO_BIN_EXE_hearth-emu")).with_file_name("hearth-compositor");
     ensure!(
         binary.exists(),
         "{} is missing: build it with `cargo build -p hearth-compositor`",

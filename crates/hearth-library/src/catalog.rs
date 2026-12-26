@@ -144,7 +144,7 @@ fn parse_sha1(hex: &str) -> Option<Sha1> {
         return None;
     }
     let mut sha1 = [0; 20];
-    for (byte, pair) in sha1.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {
+    for (byte, pair) in sha1.iter_mut().zip(hex.as_bytes().as_chunks::<2>().0) {
         let digit = |c: u8| (c as char).to_digit(16);
         *byte = u8::try_from(digit(pair[0])? << 4 | digit(pair[1])?).ok()?;
     }

@@ -38,7 +38,7 @@ fn cso(image: &[u8]) -> Result<Vec<u8>, std::io::Error> {
     header.extend([1, 0, 0, 0]);
     let mut body = Vec::new();
     let start = header.len() + 4 * (blocks + 1);
-    for (index, block) in padded.chunks_exact(BLOCK).enumerate() {
+    for (index, block) in padded.as_chunks::<BLOCK>().0.iter().enumerate() {
         let stored = if index == 0 { 1 << 31 } else { 0 };
         header.extend(((start + body.len()) as u32 | stored).to_le_bytes());
         if index == 0 {
@@ -104,7 +104,9 @@ fn the_disc_of_a_sheet_is_told_in_every_size_of_sector() -> TestResult {
     let playstation = playstation();
     let raw = raw(&playstation, 2);
     let short: Vec<u8> = raw
-        .chunks_exact(RAW_SECTOR)
+        .as_chunks::<RAW_SECTOR>()
+        .0
+        .iter()
         .flat_map(|sector| &sector[16..])
         .copied()
         .collect();

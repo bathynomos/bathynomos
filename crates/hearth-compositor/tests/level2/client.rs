@@ -1807,9 +1807,11 @@ impl Dispatch<xdg_toplevel::XdgToplevel, usize> for ClientState {
         {
             info.size = (width, height);
             info.states = states
-                .chunks_exact(4)
-                .filter_map(|c| {
-                    let value = u32::from_ne_bytes([c[0], c[1], c[2], c[3]]);
+                .as_chunks()
+                .0
+                .iter()
+                .filter_map(|bytes| {
+                    let value = u32::from_ne_bytes(*bytes);
                     xdg_toplevel::State::try_from(value).ok()
                 })
                 .collect();
@@ -1866,8 +1868,10 @@ impl Dispatch<hearth_shell_v1::HearthShellV1, ()> for ClientState {
             } => ShellEvent::OutputConfiguration {
                 serial,
                 enabled: enabled
-                    .chunks_exact(4)
-                    .filter_map(|c| state.connector(u32::from_ne_bytes([c[0], c[1], c[2], c[3]])))
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .filter_map(|bytes| state.connector(u32::from_ne_bytes(*bytes)))
                     .collect(),
                 primary: state.connector(primary),
             },

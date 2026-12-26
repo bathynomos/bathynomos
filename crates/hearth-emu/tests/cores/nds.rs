@@ -530,8 +530,8 @@ fn rom(arm9: &[u32], arm7: &[u32]) -> Vec<u8> {
 }
 
 fn write_words(target: &mut [u8], words: &[u32]) {
-    for (word, bytes) in words.iter().zip(target.chunks_exact_mut(4)) {
-        bytes.copy_from_slice(&word.to_le_bytes());
+    for (word, bytes) in words.iter().zip(target.as_chunks_mut().0) {
+        *bytes = word.to_le_bytes();
     }
 }
 
@@ -550,7 +550,7 @@ fn check_picture(machine: &Machine, expected: Picture) -> anyhow::Result<()> {
         "a picture of {} bytes",
         picture.len()
     );
-    for (i, pixel) in (0..).zip(picture.chunks_exact(4)) {
+    for (i, pixel) in (0..).zip(picture.as_chunks::<4>().0) {
         let (x, y) = (i % width, i / width);
         let colour = if y < height {
             expected.upper(y)

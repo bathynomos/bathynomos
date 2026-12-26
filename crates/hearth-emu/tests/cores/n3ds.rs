@@ -640,8 +640,8 @@ fn write_long(target: &mut [u8], value: u64) {
 }
 
 fn write_words(target: &mut [u8], words: &[u32]) {
-    for (word, bytes) in words.iter().zip(target.chunks_exact_mut(4)) {
-        bytes.copy_from_slice(&word.to_le_bytes());
+    for (word, bytes) in words.iter().zip(target.as_chunks_mut().0) {
+        *bytes = word.to_le_bytes();
     }
 }
 
