@@ -15,9 +15,10 @@ constexpr auto queuedOnce =
 constexpr auto directOnce =
     static_cast<Qt::ConnectionType>(Qt::DirectConnection | Qt::SingleShotConnection);
 
-// In milliseconds. The fade to the boot scene lasts 240 ms: with frames longer
-// than this, it has fewer than four pictures.
-constexpr qint64 slowFrame = 60;
+// In milliseconds. Half of the fade to the boot scene, which has one picture at
+// most with longer frames. It is also more than the 100 ms that Qt waits for the
+// compositor in a swap, which a window hidden by a game waits in full.
+constexpr qint64 slowFrame = 120;
 
 } // namespace
 
