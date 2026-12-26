@@ -29,6 +29,7 @@ pub mod logind;
 pub mod machine;
 mod music_view;
 mod network_view;
+mod now_playing;
 pub mod paths;
 pub mod profiles;
 pub mod recipes;

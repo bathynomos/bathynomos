@@ -23,8 +23,8 @@
 //!
 //! An app that goes on behind other programs is open beside a game: its commands
 //! come in [`Command::Background`], and what is told of it in
-//! `Input::Background`. `Media` reports what it says of its music, once its cover
-//! is there to show. A window that leaves the screen is answered by
+//! `Input::Background`. `Media` reports what it says of its music, as
+//! [`now_playing`] tells it: its cover is read apart, and holds up no command. A window that leaves the screen is answered by
 //! `StaysInFront` when the app does not go on without it.
 //!
 //! A change of the profiles is answered by its
@@ -45,18 +45,19 @@ use futures_util::stream::{self, BoxStream, Fuse};
 use futures_util::{FutureExt, StreamExt};
 use hearth_games::{
     App, ControllerHints, DiscDrive, Engines, Exit, Game, GameEvent, GameId, GameSettings, Games,
-    Launch, MediaOrder, MediaStatus, PausedSave, ProfileId, ProgramSettings, Recovered, SaveError,
-    Speed, SystemId,
+    Launch, Media, MediaOrder, MediaStatus, PausedSave, ProfileId, ProgramSettings, Recovered,
+    SaveError, Speed, SystemId,
 };
 use hearth_machine_report::Machine;
 use hearth_recipe::{Kind, Recipe};
 use tracing::{error, info, warn};
 
-use crate::covers::MusicCover;
+use crate::covers::{self, MusicCover};
 use crate::first_boot::{self, Step};
 use crate::importer::clear_caches;
 use crate::library::Library;
 use crate::logind::{self, Inhibit};
+use crate::now_playing;
 use crate::paths::Paths;
 use crate::profiles;
 use crate::settings::Settings;
@@ -133,7 +134,7 @@ enum Event {
     /// Whether the console keeps up with it, if its engine can tell.
     Speed(zbus::Result<Option<Speed>>),
     /// What an app that goes on behind other programs says of its music.
-    Media(hearth_games::Result<MediaStatus>),
+    Media(MediaStatus),
     /// It has begun to end by itself, and may still write its save.
     Ending(hearth_games::Result<()>),
     Ended(hearth_games::Result<Exit>),
@@ -452,8 +453,7 @@ impl<R: Fn(Input)> Supervisor<R> {
             Event::Speed(Err(error)) => {
                 warn!(%error, "cannot read whether the console keeps up with the game");
             }
-            Event::Media(Ok(status)) => self.report_media(status).await,
-            Event::Media(Err(error)) => warn!(%error, "cannot read what the app plays"),
+            Event::Media(status) => (self.report)(Input::Media(status)),
             Event::Ending(Ok(())) => self.tell(background, Input::GameEnding),
             Event::Ending(Err(error)) => warn!(%error, "cannot tell whether the game is ending"),
             Event::Ended(result) => {
@@ -472,9 +472,8 @@ impl<R: Fn(Input)> Supervisor<R> {
 
     /// Follows what happens to the open game by itself; nothing without one.
     async fn watch(&mut self, background: bool) {
-        let slot = self.slot_mut(background);
-        slot.events = match slot.current.clone() {
-            Some(game) => events(game).await,
+        self.slot_mut(background).events = match self.slot(background).current.clone() {
+            Some(game) => events(game, self.music_cover.clone()).await,
             None => stream::pending().boxed().fuse(),
         };
     }
@@ -615,26 +614,6 @@ impl<R: Fn(Input)> Supervisor<R> {
             }
             Err(error) => self.out_of_control(error, true).await,
         }
-    }
-
-    /// Reports what the app plays, once its cover is there to show under a number
-    /// that no other one had.
-    async fn report_media(&mut self, mut status: MediaStatus) {
-        let media = self.app.current.as_ref().and_then(Game::media);
-        let revision = status.cover_revision;
-        if !self.music_cover.is(revision) {
-            let cover = match media {
-                Some(media) if revision != 0 => media.cover().await.unwrap_or_else(|error| {
-                    warn!(%error, "cannot open the cover of what plays");
-                    None
-                }),
-                _ => None,
-            };
-            let music_cover = self.music_cover.clone();
-            blocking::unblock(move || music_cover.keep(revision, cover)).await;
-        }
-        status.cover_revision = self.music_cover.number();
-        (self.report)(Input::Media(status));
     }
 
     async fn change_profiles(&self, request: profiles::Request) {
@@ -1021,25 +1000,17 @@ impl<R: Fn(Input)> Supervisor<R> {
     }
 }
 
-async fn events(game: Game) -> Fuse<BoxStream<'static, Event>> {
+async fn events(game: Game, music_cover: MusicCover) -> Fuse<BoxStream<'static, Event>> {
     let saves = game.save_errors().await.map(Event::Save);
     let discs = game.disc_drive().await.map(Event::Discs);
     let speed = game.speed().await.map(Event::Speed);
-    let media = if game.background() {
-        match game.events().await {
-            Ok(events) => events
-                .filter_map(|event| async move {
-                    match event {
-                        Ok(GameEvent::Media(status)) => Some(Event::Media(Ok(status))),
-                        Ok(_) => None,
-                        Err(error) => Some(Event::Media(Err(error))),
-                    }
-                })
-                .boxed(),
-            Err(error) => stream::iter([Event::Media(Err(error))]).boxed(),
-        }
-    } else {
-        stream::empty().boxed()
+    let media = match game.media() {
+        Some(media) => now_playing::follow(said(&game).await, music_cover, move || {
+            async_io::block_on(cover(&media))
+        })
+        .map(Event::Media)
+        .boxed(),
+        None => stream::empty().boxed(),
     };
     let ending = game.clone();
     let ending = async move { Event::Ending(ending.ending().await) }.into_stream();
@@ -1047,6 +1018,39 @@ async fn events(game: Game) -> Fuse<BoxStream<'static, Event>> {
     let end = stream::select(ending, ended);
     let told = stream::select(stream::select(saves, discs), stream::select(speed, media));
     stream::select(told, end).boxed().fuse()
+}
+
+/// What the app says it plays.
+async fn said(app: &Game) -> BoxStream<'static, MediaStatus> {
+    match app.events().await {
+        Ok(events) => events
+            .filter_map(|event| async move {
+                match event {
+                    Ok(GameEvent::Media(status)) => Some(status),
+                    Ok(_) => None,
+                    Err(error) => {
+                        warn!(%error, "cannot read what the app plays");
+                        None
+                    }
+                }
+            })
+            .boxed(),
+        Err(error) => {
+            warn!(%error, "cannot read what the app plays");
+            stream::empty().boxed()
+        }
+    }
+}
+
+/// The picture of what the app plays, empty without one that can be shown.
+async fn cover(media: &Media) -> Vec<u8> {
+    match media.cover().await {
+        Ok(cover) => cover.map(covers::read_music).unwrap_or_default(),
+        Err(error) => {
+            warn!(%error, "cannot open the cover of what plays");
+            Vec::new()
+        }
+    }
 }
 
 fn asks_for_keyboard(recipe: Option<&Recipe>) -> Input {

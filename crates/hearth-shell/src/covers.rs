@@ -71,15 +71,9 @@ impl MusicCover {
         (playing.revision, playing.image) = (0, Vec::new());
     }
 
-    /// Reads the picture `cover`, which the app calls `revision`, within the bounds
-    /// of the covers of games.
-    pub fn keep(&self, revision: u32, cover: Option<OwnedFd>) {
-        let image = cover.map_or(Vec::new(), |cover| {
-            read_cover(File::from(cover)).unwrap_or_else(|error| {
-                warn!(%error, "the cover of what plays is not shown");
-                Vec::new()
-            })
-        });
+    /// Keeps the picture `image`, which the app calls `revision`; empty without one
+    /// that can be shown.
+    pub fn keep(&self, revision: u32, image: Vec<u8>) {
         let mut playing = self.playing();
         playing.revision = revision;
         playing.number = playing.number.wrapping_add(1).max(1);
@@ -90,6 +84,15 @@ impl MusicCover {
         let playing = self.playing();
         (playing.number == number).then(|| playing.image.clone())
     }
+}
+
+/// Reads the picture of what plays, within the bounds of the covers of games;
+/// empty for one that is not shown.
+pub fn read_music(cover: OwnedFd) -> Vec<u8> {
+    read_cover(File::from(cover)).unwrap_or_else(|error| {
+        warn!(%error, "the cover of what plays is not shown");
+        Vec::new()
+    })
 }
 
 #[derive(Clone, Default)]
@@ -171,14 +174,14 @@ mod tests {
         assert!(music.is(0));
         assert_eq!(music.number(), 0);
 
-        music.keep(1, Some(picture(&png(1))?));
+        music.keep(1, read_music(picture(&png(1))?));
         let first = music.number();
         assert!(music.is(1));
         assert_eq!(covers.file(&format!("music/{first}")), png(1));
 
         music.forget();
         assert_eq!(music.number(), 0);
-        music.keep(1, Some(picture(&png(2))?));
+        music.keep(1, read_music(picture(&png(2))?));
         assert_ne!(
             music.number(),
             first,
@@ -186,7 +189,7 @@ mod tests {
         );
         assert!(covers.file(&format!("music/{first}")).is_empty());
 
-        music.keep(2, Some(picture(b"no picture")?));
+        music.keep(2, read_music(picture(b"no picture")?));
         assert!(music.is(2));
         assert_eq!(music.number(), 0, "it is not shown");
         Ok(())

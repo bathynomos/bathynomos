@@ -1,10 +1,12 @@
 //! The engine's main thread: the processes of a program, from its start to
 //! their end, and its control.
 
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::rc::Rc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
@@ -428,12 +430,10 @@ impl App {
                 self.tell_media();
                 reply.send(told.then_some(()).ok_or_else(not_controllable));
             }
-            MediaRequest::OpenCover(reply) => reply.send(match link.cover() {
-                Some(path) => cover::open_cover(path).map_err(|error| {
-                    MediaError::NoCover(format!("cannot open {}: {error}", path.display()))
-                }),
-                None => Err(MediaError::NoCover("the app gives none".to_owned())),
-            }),
+            MediaRequest::OpenCover(reply) => match link.cover() {
+                Some(path) => give_cover(path.to_owned(), reply),
+                None => reply.send(Err(MediaError::NoCover("the app gives none".to_owned()))),
+            },
         }
     }
 
@@ -561,6 +561,19 @@ impl App {
         {
             tracing::warn!("{error:#}");
         }
+    }
+}
+
+/// Opens the picture `path` on a thread of its own: on a drive that no longer answers, it
+/// would hold up a pause and a stop.
+fn give_cover(path: PathBuf, reply: MediaReply<OwnedFd>) {
+    let opening = thread::Builder::new().name("cover".into()).spawn(move || {
+        reply.send(cover::open_cover(&path).map_err(|error| {
+            MediaError::NoCover(format!("cannot open {}: {error}", path.display()))
+        }));
+    });
+    if let Err(error) = opening {
+        tracing::error!("cannot open the cover: {error}");
     }
 }
 
