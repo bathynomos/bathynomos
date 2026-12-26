@@ -2146,6 +2146,14 @@
         <source>Charge limit</source>
         <translation>Limite de charge</translation>
     </message>
+    <message>
+        <source>Physical keyboard</source>
+        <translation>Clavier physique</translation>
+    </message>
+    <message>
+        <source>What is printed on the keys of your keyboard. Automatic follows Keyboard layout.</source>
+        <translation>Ce qui est imprimé sur les touches de votre clavier. Automatique suit le réglage Disposition du clavier.</translation>
+    </message>
 </context>
 <context>
     <name>StopImportDialog</name>
@@ -3087,6 +3095,79 @@
     <message>
         <source>Storage full: remove games in Settings to free space</source>
         <translation>Stockage plein&#xa0;: supprimez des jeux dans Paramètres pour libérer de l’espace</translation>
+    </message>
+    <message>
+        <source>English (US)</source>
+        <translation>Anglais (États-Unis)</translation>
+    </message>
+    <message>
+        <source>English (UK)</source>
+        <translation>Anglais (Royaume-Uni)</translation>
+    </message>
+    <message>
+        <source>French</source>
+        <translation>Français</translation>
+    </message>
+    <message>
+        <source>French (Belgium)</source>
+        <translation>Français (Belgique)</translation>
+    </message>
+    <message>
+        <source>French (Canada)</source>
+        <translation>Français (Canada)</translation>
+    </message>
+    <message>
+        <source>French (Switzerland)</source>
+        <translation>Français (Suisse)</translation>
+    </message>
+    <message>
+        <source>German</source>
+        <translation>Allemand</translation>
+    </message>
+    <message>
+        <source>German (Switzerland)</source>
+        <translation>Allemand (Suisse)</translation>
+    </message>
+    <message>
+        <source>Italian</source>
+        <translation>Italien</translation>
+    </message>
+    <message>
+        <source>Spanish</source>
+        <translation>Espagnol</translation>
+    </message>
+    <message>
+        <source>Spanish (Latin America)</source>
+        <translation>Espagnol (Amérique latine)</translation>
+    </message>
+    <message>
+        <source>Portuguese</source>
+        <translation>Portugais</translation>
+    </message>
+    <message>
+        <source>Portuguese (Brazil)</source>
+        <translation>Portugais (Brésil)</translation>
+    </message>
+    <message>
+        <source>Swedish</source>
+        <translation>Suédois</translation>
+    </message>
+    <message>
+        <source>Norwegian</source>
+        <translation>Norvégien</translation>
+    </message>
+    <message>
+        <source>Danish</source>
+        <translation>Danois</translation>
+    </message>
+    <message>
+        <source>Finnish</source>
+        <translation>Finnois</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <extracomment>A setting that follows another one by itself.</extracomment>
+        <translation>Automatique</translation>
     </message>
 </context>
 <context>

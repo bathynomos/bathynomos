@@ -1111,6 +1111,7 @@ fn the_keys_of_a_hardware_keyboard_type() {
         Input::of_key(HardwareKey::Escape, "\u{1b}", true),
         [Input::Cancel]
     );
+    assert_eq!(Input::of_key(HardwareKey::Back, "", true), [Input::Cancel]);
     assert_eq!(Input::of_key(HardwareKey::Up, "", true), []);
     // Qt::Key_Tab and Qt::Key_E
     assert_eq!(

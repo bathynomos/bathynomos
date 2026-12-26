@@ -10,7 +10,9 @@ use super::games_drives::DriveFocus;
 use super::update::{UpdateButton, UpdateStep};
 use super::{Direction, Edited, step_in};
 use crate::language::Language;
-use crate::settings::{ConfirmButton, Preferences, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale};
+use crate::settings::{
+    ConfirmButton, PhysicalLayout, Preferences, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale,
+};
 
 /// The rows of the page of the date and the time.
 pub(super) const CLOCK_ROWS: [Edited; 2] = [Edited::Date, Edited::Time];
@@ -43,6 +45,8 @@ pub(super) struct Conditions {
     /// Whether the machine has a built-in keyboard and tells when it is
     /// folded back.
     pub(super) foldable_keyboard: bool,
+    /// Whether a keyboard with keys drives the interface.
+    pub(super) keyboard: bool,
     /// Whether there are players to put in order.
     pub(super) players: bool,
     /// How many controllers and keyboards are listed as paired.
@@ -121,6 +125,7 @@ impl Section {
                 SettingsRow::SleepAfterOnTv => conditions.can_sleep,
                 SettingsRow::Surround => !conditions.screen_filled,
                 SettingsRow::FoldedKeyboard => conditions.foldable_keyboard,
+                SettingsRow::PhysicalKeyboard => conditions.keyboard,
                 SettingsRow::PlayerOrder => conditions.players,
                 SettingsRow::PairHeadphones | SettingsRow::PairController => conditions.bluetooth,
                 SettingsRow::AirplaneMode => conditions.radio,
@@ -215,6 +220,8 @@ pub enum SettingsRow {
     Language,
     /// The arrangement of the letters of the on-screen keyboard.
     KeyboardLayout,
+    /// Shows while a keyboard with keys is there; opens the list of layouts.
+    PhysicalKeyboard,
     TimeZone,
     DateAndTime,
     TimeFormat,
@@ -267,6 +274,8 @@ pub enum RowKind {
 pub enum Page {
     /// The languages, one of which is chosen.
     Language,
+    /// The layouts of a physical keyboard, one of which is chosen.
+    PhysicalKeyboard,
     /// The date and the time, edited there.
     DateAndTime,
     About,
@@ -277,7 +286,7 @@ pub enum Page {
 impl SettingsRow {
     /// But for the networks, the controllers, the devices, the headphones, the drives and the
     /// disks.
-    const ALL: [Self; 39] = [
+    const ALL: [Self; 40] = [
         Self::InterfaceSize,
         Self::ReducedMotion,
         Self::ScreenOff,
@@ -309,6 +318,7 @@ impl SettingsRow {
         Self::NewGamesPlace,
         Self::Language,
         Self::KeyboardLayout,
+        Self::PhysicalKeyboard,
         Self::TimeZone,
         Self::DateAndTime,
         Self::TimeFormat,
@@ -357,6 +367,7 @@ impl SettingsRow {
             | Self::Disk(_) => Section::Storage,
             Self::Language
             | Self::KeyboardLayout
+            | Self::PhysicalKeyboard
             | Self::TimeZone
             | Self::DateAndTime
             | Self::TimeFormat => Section::Region,
@@ -405,6 +416,7 @@ impl SettingsRow {
             Self::Disk(_) => RowKind::Disk,
             Self::Saves | Self::SystemData | Self::FreeSpace => RowKind::ReadOnly,
             Self::Language => RowKind::Page(Page::Language),
+            Self::PhysicalKeyboard => RowKind::Page(Page::PhysicalKeyboard),
             Self::TimeZone => RowKind::TimeZones,
             Self::DateAndTime => RowKind::Page(Page::DateAndTime),
             Self::SystemUpdate => RowKind::SystemUpdate,
@@ -481,6 +493,7 @@ impl Preferences {
             | SettingsRow::Disk(_)
             | SettingsRow::Language
             | SettingsRow::KeyboardLayout
+            | SettingsRow::PhysicalKeyboard
             | SettingsRow::TimeZone
             | SettingsRow::DateAndTime
             | SettingsRow::TimeFormat
@@ -490,6 +503,14 @@ impl Preferences {
             | SettingsRow::FactoryReset => {}
         }
     }
+}
+
+/// The choices of the physical keyboard: none, which follows the on-screen
+/// keyboard, and each layout.
+pub fn physical_keyboards() -> Vec<Option<PhysicalLayout>> {
+    std::iter::once(None)
+        .chain(PhysicalLayout::ALL.map(Some))
+        .collect()
 }
 
 pub(super) fn cycle<T: Copy + PartialEq>(value: &mut T, values: &[T], forward: bool) {
@@ -529,6 +550,8 @@ pub enum Place {
     },
     /// On the page of the languages, on one of them.
     Language(Language),
+    /// On the list of the layouts of a physical keyboard.
+    PhysicalKeyboard(Option<PhysicalLayout>),
     /// On the page of the date and the time, on one of them.
     DateAndTime(Edited),
     /// On the stage of the update, in place of the whole screen.
@@ -605,10 +628,16 @@ impl SettingsScreen {
         self.place
     }
 
-    /// Opens a page, on the `language` in use or its first row.
-    pub(super) fn open(&mut self, page: Page, language: Language) {
+    /// Opens a page, on the choice in use or its first row.
+    pub(super) fn open(
+        &mut self,
+        page: Page,
+        language: Language,
+        keyboard: Option<PhysicalLayout>,
+    ) {
         self.place = match page {
             Page::Language => Place::Language(language),
+            Page::PhysicalKeyboard => Place::PhysicalKeyboard(keyboard),
             Page::DateAndTime => Place::DateAndTime(CLOCK_ROWS[0]),
             Page::About => Place::About,
             Page::FactoryReset => Place::FactoryReset(ResetButton::Back),
@@ -624,6 +653,9 @@ impl SettingsScreen {
             Place::Language(language) => {
                 let languages: Vec<_> = Language::all().collect();
                 step_in(&languages, Some(language), direction).map(Place::Language)
+            }
+            Place::PhysicalKeyboard(layout) => {
+                step_in(&physical_keyboards(), Some(layout), direction).map(Place::PhysicalKeyboard)
             }
             Place::DateAndTime(row) => {
                 step_in(&CLOCK_ROWS, Some(row), direction).map(Place::DateAndTime)
@@ -790,6 +822,7 @@ mod tests {
         airplane_mode: true,
         controllers: 0,
         foldable_keyboard: true,
+        keyboard: true,
         players: true,
         devices: 0,
         headphones: 0,
@@ -814,6 +847,7 @@ mod tests {
         airplane_mode: false,
         controllers: 0,
         foldable_keyboard: false,
+        keyboard: false,
         players: false,
         devices: 0,
         headphones: 0,

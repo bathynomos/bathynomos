@@ -53,7 +53,7 @@ use hearth_wireless::network::{
     Wired, WiredLink,
 };
 
-use super::settings::CLOCK_ROWS;
+use super::settings::{CLOCK_ROWS, physical_keyboards};
 use super::tests::{KEYBOARD, opening_for};
 use super::*;
 use crate::clock::{City, Region, time_zones};
@@ -72,7 +72,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 89] = [
+const IMPLEMENTED: [&str; 90] = [
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -90,6 +90,7 @@ const IMPLEMENTED: [&str; 89] = [
     TRANSFERS,
     ADD_PROFILE,
     LANGUAGE,
+    PHYSICAL_KEYBOARD,
     DATE_AND_TIME,
     "Asleep",
     BATTERY_CRITICAL,
@@ -2143,8 +2144,9 @@ const UPDATE: &str = "0.2.0";
 const CONTROLLERS: [u32; 2] = [1, 2];
 /// In a region and at a place there that are not the first.
 const TIME_ZONE: &str = "America/Anchorage";
-/// How far down the regions and the cities the walk goes.
-const ZONE_ROWS: usize = 3;
+/// How far down a long list the walk goes: the time zones and the layouts of a
+/// physical keyboard.
+const LIST_ROWS: usize = 3;
 const DATE: Date = Date {
     year: 2027,
     month: 1,
@@ -2190,6 +2192,7 @@ const ABOUT: &str = "About";
 const RESET: &str = "Factory reset (explain)";
 const CONFIRM_RESET: &str = "Factory reset (confirm)";
 const LANGUAGE: &str = "Language page";
+const PHYSICAL_KEYBOARD: &str = "Physical keyboard page";
 const CONTROLLER_PAGE: &str = "Controller page";
 const HEADPHONES_PAGE: &str = "Headphones page";
 const CONTROLLER_TEST: &str = "Controller test";
@@ -2775,6 +2778,7 @@ impl Element {
                     SettingsRow::Disk(_) => "disk",
                     SettingsRow::Language => "Language",
                     SettingsRow::KeyboardLayout => "Keyboard layout",
+                    SettingsRow::PhysicalKeyboard => "Physical keyboard",
                     SettingsRow::TimeZone => "Time zone",
                     SettingsRow::DateAndTime => "Date and time",
                     SettingsRow::TimeFormat => "Time format",
@@ -3126,6 +3130,17 @@ fn settings_view(shell: &Shell) -> View {
             return View {
                 node: LANGUAGE,
                 elements: Language::all().map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
+        Place::PhysicalKeyboard(focused) => {
+            let row = |layout| {
+                let current = layout == shell.preferences().physical_keyboard;
+                Element::listed("layout", layout, current)
+            };
+            return View {
+                node: PHYSICAL_KEYBOARD,
+                elements: physical_keyboards().into_iter().map(row).collect(),
                 focus: Some(row(focused)),
             };
         }
@@ -5392,8 +5407,10 @@ impl State {
             (time_zone, chosen_zone),
         );
         // They tell which element of a list is the current one.
-        let choosing = matches!(settings_screen.place(), Place::Language(_))
-            || first_boot.is_some()
+        let choosing = matches!(
+            settings_screen.place(),
+            Place::Language(_) | Place::PhysicalKeyboard(_)
+        ) || first_boot.is_some()
             || zone_lists.is_some();
         choosing.then_some(choices).hash(&mut hasher);
         new_order.hash(&mut hasher);
@@ -5981,11 +5998,18 @@ impl State {
         }
     }
 
-    /// The last row the walk goes to in a list of time zones.
-    fn at_last_zone(&self) -> bool {
-        self.shell
-            .zone_lists()
-            .is_some_and(|lists| lists.city().unwrap_or(lists.region()) + 1 >= ZONE_ROWS)
+    /// Whether the focus is on the last row the walk goes to in a long list.
+    fn at_last_row(&self) -> bool {
+        let row = match self.shell.settings_screen().place() {
+            Place::PhysicalKeyboard(focused) => physical_keyboards()
+                .iter()
+                .position(|&choice| choice == focused),
+            _ => self
+                .shell
+                .zone_lists()
+                .map(|lists| lists.city().unwrap_or(lists.region())),
+        };
+        row.is_some_and(|row| row + 1 >= LIST_ROWS)
     }
 
     /// What the library does of `request`. A new profile takes the id of one
@@ -6445,7 +6469,7 @@ impl State {
                     Happening::OpenersGone(&OPENED_BY_NETWORKS)
                 });
             }
-            Symbol::Move(Direction::Down) if self.at_last_zone() => return None,
+            Symbol::Move(Direction::Down) if self.at_last_row() => return None,
             // Too many states for the walk over the networks: two others switch it.
             Symbol::A
                 if self.world.network.is_some()

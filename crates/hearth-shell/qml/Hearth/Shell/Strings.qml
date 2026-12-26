@@ -448,6 +448,49 @@ QtObject {
         return choice === Shell.AlwaysBottom ? qsTr("Bottom button") : qsTr("Follow the controller");
     }
 
+    // What is printed on the keys of a physical keyboard.
+    function physicalKeyboard(choice) {
+        switch (choice) {
+        case Shell.EnglishUsKeyboard:
+            return qsTr("English (US)");
+        case Shell.EnglishUkKeyboard:
+            return qsTr("English (UK)");
+        case Shell.FrenchKeyboard:
+            return qsTr("French");
+        case Shell.FrenchBelgiumKeyboard:
+            return qsTr("French (Belgium)");
+        case Shell.FrenchCanadaKeyboard:
+            return qsTr("French (Canada)");
+        case Shell.FrenchSwitzerlandKeyboard:
+            return qsTr("French (Switzerland)");
+        case Shell.GermanKeyboard:
+            return qsTr("German");
+        case Shell.GermanSwitzerlandKeyboard:
+            return qsTr("German (Switzerland)");
+        case Shell.ItalianKeyboard:
+            return qsTr("Italian");
+        case Shell.SpanishKeyboard:
+            return qsTr("Spanish");
+        case Shell.SpanishLatinAmericaKeyboard:
+            return qsTr("Spanish (Latin America)");
+        case Shell.PortugueseKeyboard:
+            return qsTr("Portuguese");
+        case Shell.PortugueseBrazilKeyboard:
+            return qsTr("Portuguese (Brazil)");
+        case Shell.SwedishKeyboard:
+            return qsTr("Swedish");
+        case Shell.NorwegianKeyboard:
+            return qsTr("Norwegian");
+        case Shell.DanishKeyboard:
+            return qsTr("Danish");
+        case Shell.FinnishKeyboard:
+            return qsTr("Finnish");
+        default:
+            //: A setting that follows another one by itself.
+            return qsTr("Automatic");
+        }
+    }
+
     function buttonLayout(layout) {
         return layout === Shell.MatchingLabels ? qsTr("Matching labels") : qsTr("Original layout");
     }

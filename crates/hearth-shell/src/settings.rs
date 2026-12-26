@@ -66,6 +66,84 @@ pub enum ConfirmButton {
     Bottom,
 }
 
+/// The layout printed on the keys of a physical keyboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PhysicalLayout {
+    EnglishUs,
+    EnglishUk,
+    French,
+    FrenchBelgium,
+    FrenchCanada,
+    FrenchSwitzerland,
+    German,
+    GermanSwitzerland,
+    Italian,
+    Spanish,
+    SpanishLatinAmerica,
+    Portuguese,
+    PortugueseBrazil,
+    Swedish,
+    Norwegian,
+    Danish,
+    Finnish,
+}
+
+impl PhysicalLayout {
+    pub const ALL: [Self; 17] = [
+        Self::EnglishUs,
+        Self::EnglishUk,
+        Self::French,
+        Self::FrenchBelgium,
+        Self::FrenchCanada,
+        Self::FrenchSwitzerland,
+        Self::German,
+        Self::GermanSwitzerland,
+        Self::Italian,
+        Self::Spanish,
+        Self::SpanishLatinAmerica,
+        Self::Portuguese,
+        Self::PortugueseBrazil,
+        Self::Swedish,
+        Self::Norwegian,
+        Self::Danish,
+        Self::Finnish,
+    ];
+
+    /// The one for a player who reads `arrangement` on screen and has not
+    /// named a physical keyboard.
+    pub fn of_arrangement(arrangement: Arrangement) -> Self {
+        match arrangement {
+            Arrangement::Qwerty => Self::EnglishUs,
+            Arrangement::Azerty => Self::French,
+            Arrangement::Qwertz => Self::German,
+        }
+    }
+
+    /// Its layout and variant, as xkeyboard-config names them.
+    pub fn xkb(self) -> (&'static str, &'static str) {
+        match self {
+            Self::EnglishUs => ("us", ""),
+            Self::EnglishUk => ("gb", ""),
+            Self::French => ("fr", ""),
+            Self::FrenchBelgium => ("be", ""),
+            Self::FrenchCanada => ("ca", ""),
+            Self::FrenchSwitzerland => ("ch", "fr"),
+            Self::German => ("de", ""),
+            Self::GermanSwitzerland => ("ch", ""),
+            Self::Italian => ("it", ""),
+            Self::Spanish => ("es", ""),
+            Self::SpanishLatinAmerica => ("latam", ""),
+            Self::Portuguese => ("pt", ""),
+            Self::PortugueseBrazil => ("br", ""),
+            Self::Swedish => ("se", ""),
+            Self::Norwegian => ("no", ""),
+            Self::Danish => ("dk", ""),
+            Self::Finnish => ("fi", ""),
+        }
+    }
+}
+
 /// The settings of the Settings screen, whatever is connected.
 ///
 /// The defaults are the ones `docs/design/content.md` and
@@ -96,6 +174,8 @@ pub struct Preferences {
     /// Where the player put the letters of the on-screen keyboard; none
     /// follows the language.
     pub keyboard: Option<Arrangement>,
+    /// None follows the arrangement of the on-screen keyboard.
+    pub physical_keyboard: Option<PhysicalLayout>,
     /// None while airplane mode is off.
     pub airplane: Option<AirplaneMode>,
     /// Where new games go while it is connected; none for the console.
@@ -130,6 +210,7 @@ impl Default for Preferences {
             look_for_updates: true,
             hour_cycle: None,
             keyboard: None,
+            physical_keyboard: None,
             airplane: None,
             new_games_drive: None,
         }
@@ -158,6 +239,8 @@ struct Stored {
     time_format: Option<HourCycle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     keyboard: Option<Arrangement>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    physical_keyboard: Option<PhysicalLayout>,
     #[serde(skip_serializing_if = "Option::is_none")]
     airplane_mode: Option<AirplaneMode>,
     /// The UUID of its file system.
@@ -243,6 +326,7 @@ impl Settings {
             look_for_updates: reader.take("look-for-updates", default.look_for_updates),
             hour_cycle: reader.take("time-format", default.hour_cycle),
             keyboard: reader.take("keyboard", default.keyboard),
+            physical_keyboard: reader.take("physical-keyboard", default.physical_keyboard),
             airplane: reader.take("airplane-mode", default.airplane),
             new_games_drive: reader
                 .take::<Option<String>>("new-games-drive", None)
@@ -298,6 +382,7 @@ impl Settings {
             look_for_updates,
             hour_cycle,
             keyboard,
+            physical_keyboard,
             airplane,
             new_games_drive,
         } = self.preferences;
@@ -318,6 +403,7 @@ impl Settings {
             look_for_updates,
             time_format: hour_cycle,
             keyboard,
+            physical_keyboard,
             airplane_mode: airplane,
             new_games_drive: new_games_drive.map(|id| id.to_string()),
             displays: self
@@ -516,6 +602,7 @@ mod tests {
             look_for_updates: false,
             hour_cycle: Some(HourCycle::Twelve),
             keyboard: Some(Arrangement::Qwertz),
+            physical_keyboard: Some(PhysicalLayout::FrenchSwitzerland),
             airplane: Some(AirplaneMode {
                 wifi: false,
                 restores_wifi: true,
@@ -584,6 +671,7 @@ turn-off-folded-keyboard = false
 reduced-motion = true
 look-for-updates = false
 keyboard = "azerty"
+physical-keyboard = "french-belgium"
 
 [airplane-mode]
 wifi = false
@@ -635,6 +723,7 @@ layout = "original"
                 look_for_updates: false,
                 hour_cycle: None,
                 keyboard: Some(Arrangement::Azerty),
+                physical_keyboard: Some(PhysicalLayout::FrenchBelgium),
                 airplane: Some(AirplaneMode {
                     wifi: false,
                     restores_wifi: true,

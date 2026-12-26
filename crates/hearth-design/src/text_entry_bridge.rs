@@ -97,6 +97,9 @@ pub mod ffi {
         Right = 0x0100_0014,
         #[cxx_name = "Key_Down"]
         Down = 0x0100_0015,
+        /// The key with a back arrow, as on a Chromebook.
+        #[cxx_name = "Key_Back"]
+        Back = 0x0100_0061,
     }
 
     // SAFETY: `Qt::Key` is an existing enum; declaring it only makes cxx

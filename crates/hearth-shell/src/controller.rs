@@ -51,7 +51,7 @@ use crate::language::Language;
 use crate::library::Library;
 use crate::logind::PowerCommand;
 use crate::network_view::NetworkView;
-use crate::settings::{ConfirmButton, LayoutChoice, UiScale};
+use crate::settings::{ConfirmButton, LayoutChoice, PhysicalLayout, UiScale};
 use crate::sounds::SoundSender;
 use crate::state::{
     self, AddRow, Battery, ButtonsFocus, ButtonsPage, Charge, ChargeLimit, Configuration, Confirm,
@@ -61,7 +61,7 @@ use crate::state::{
     Milestone, Mode, NetworkRow, Notice, NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome,
     Place, PowerRequest, PowerRow, ProfileRow, ProfilesPlace, Progress, Prompt, ResetButton,
     Screen, Section, SettingsRow, Shell, Side, SoundOutput, Step, Stop, Subject, SystemButton,
-    TestEvent, TextSubject, Touch, UpdateStep, Warning,
+    TestEvent, TextSubject, Touch, UpdateStep, Warning, physical_keyboards,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
@@ -634,6 +634,11 @@ impl ShellController {
                 before.keyboard_layout != after.keyboard_layout,
                 Self::keyboard_layout_changed,
             ),
+            (
+                before.physical_keyboard != after.physical_keyboard,
+                Self::physical_keyboard_changed,
+            ),
+            (before.xkb != after.xkb, Self::xkb_changed),
             (before.vibration != after.vibration, Self::vibration_changed),
             (
                 before.turn_off_folded_keyboard != after.turn_off_folded_keyboard,
@@ -2174,6 +2179,26 @@ impl ShellController {
         self.view.keyboard_layout.into()
     }
 
+    pub(crate) fn physical_keyboard(&self) -> ffi::PhysicalKeyboard {
+        self.view.physical_keyboard
+    }
+
+    pub(crate) fn physical_keyboards(&self) -> QList<i32> {
+        physical_keyboards()
+            .into_iter()
+            .map(|choice| physical_keyboard(choice).repr)
+            .collect::<Vec<_>>()
+            .into()
+    }
+
+    pub(crate) fn xkb_layout(&self) -> QString {
+        self.view.xkb.0.into()
+    }
+
+    pub(crate) fn xkb_variant(&self) -> QString {
+        self.view.xkb.1.into()
+    }
+
     pub(crate) fn vibration(&self) -> bool {
         self.view.vibration
     }
@@ -2389,6 +2414,8 @@ struct View {
     buttons_in_games: ffi::ButtonLayout,
     interface_sounds: bool,
     keyboard_layout: &'static str,
+    physical_keyboard: ffi::PhysicalKeyboard,
+    xkb: (&'static str, &'static str),
     vibration: bool,
     turn_off_folded_keyboard: bool,
     built_in_keyboards_off: bool,
@@ -3207,6 +3234,8 @@ impl View {
             buttons_in_games: button_layout(preferences.buttons_in_games),
             interface_sounds: preferences.interface_sounds,
             keyboard_layout: shell.arrangement().name(),
+            physical_keyboard: physical_keyboard(preferences.physical_keyboard),
+            xkb: shell.physical_layout().xkb(),
             vibration: preferences.vibration,
             turn_off_folded_keyboard: preferences.turn_off_folded_keyboard,
             built_in_keyboards_off: shell.built_in_keyboards_off(),
@@ -3490,6 +3519,7 @@ fn settings_place(place: Place) -> ffi::SettingsPlace {
         Place::KeptSaves(_) => ffi::SettingsPlace::AtKeptSaves,
         Place::GamesDrive { .. } => ffi::SettingsPlace::AtGamesDrive,
         Place::Language(_) => ffi::SettingsPlace::AtLanguage,
+        Place::PhysicalKeyboard(_) => ffi::SettingsPlace::AtPhysicalKeyboard,
         Place::DateAndTime(_) => ffi::SettingsPlace::AtDateAndTime,
         Place::UpdateStage { .. } => ffi::SettingsPlace::AtUpdateStage,
         Place::About => ffi::SettingsPlace::AtAbout,
@@ -3507,6 +3537,9 @@ fn settings_page_focus(shell: &Shell) -> i32 {
             optional_index(shell.drive_page(id).iter().position(|&at| at == focus))
         }
         Place::Language(language) => language_index(language),
+        Place::PhysicalKeyboard(choice) => {
+            optional_index(physical_keyboards().iter().position(|&it| it == choice))
+        }
         Place::DateAndTime(Edited::Date) => ffi::ClockRow::DateRow.repr,
         Place::DateAndTime(Edited::Time) => ffi::ClockRow::TimeRow.repr,
         Place::Controller(row) => controller_page_row(row).repr,
@@ -3576,6 +3609,7 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::Disk(_) => ffi::SettingsRow::DiskRow,
         SettingsRow::Language => ffi::SettingsRow::LanguageRow,
         SettingsRow::KeyboardLayout => ffi::SettingsRow::KeyboardLayoutRow,
+        SettingsRow::PhysicalKeyboard => ffi::SettingsRow::PhysicalKeyboardRow,
         SettingsRow::TimeZone => ffi::SettingsRow::ZoneRow,
         SettingsRow::DateAndTime => ffi::SettingsRow::DateAndTimeRow,
         SettingsRow::TimeFormat => ffi::SettingsRow::HourCycleRow,
@@ -3585,6 +3619,31 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::LookForUpdates => ffi::SettingsRow::LookForUpdatesRow,
         SettingsRow::About => ffi::SettingsRow::AboutRow,
         SettingsRow::FactoryReset => ffi::SettingsRow::FactoryResetRow,
+    }
+}
+
+fn physical_keyboard(choice: Option<PhysicalLayout>) -> ffi::PhysicalKeyboard {
+    let Some(layout) = choice else {
+        return ffi::PhysicalKeyboard::AutomaticKeyboard;
+    };
+    match layout {
+        PhysicalLayout::EnglishUs => ffi::PhysicalKeyboard::EnglishUsKeyboard,
+        PhysicalLayout::EnglishUk => ffi::PhysicalKeyboard::EnglishUkKeyboard,
+        PhysicalLayout::French => ffi::PhysicalKeyboard::FrenchKeyboard,
+        PhysicalLayout::FrenchBelgium => ffi::PhysicalKeyboard::FrenchBelgiumKeyboard,
+        PhysicalLayout::FrenchCanada => ffi::PhysicalKeyboard::FrenchCanadaKeyboard,
+        PhysicalLayout::FrenchSwitzerland => ffi::PhysicalKeyboard::FrenchSwitzerlandKeyboard,
+        PhysicalLayout::German => ffi::PhysicalKeyboard::GermanKeyboard,
+        PhysicalLayout::GermanSwitzerland => ffi::PhysicalKeyboard::GermanSwitzerlandKeyboard,
+        PhysicalLayout::Italian => ffi::PhysicalKeyboard::ItalianKeyboard,
+        PhysicalLayout::Spanish => ffi::PhysicalKeyboard::SpanishKeyboard,
+        PhysicalLayout::SpanishLatinAmerica => ffi::PhysicalKeyboard::SpanishLatinAmericaKeyboard,
+        PhysicalLayout::Portuguese => ffi::PhysicalKeyboard::PortugueseKeyboard,
+        PhysicalLayout::PortugueseBrazil => ffi::PhysicalKeyboard::PortugueseBrazilKeyboard,
+        PhysicalLayout::Swedish => ffi::PhysicalKeyboard::SwedishKeyboard,
+        PhysicalLayout::Norwegian => ffi::PhysicalKeyboard::NorwegianKeyboard,
+        PhysicalLayout::Danish => ffi::PhysicalKeyboard::DanishKeyboard,
+        PhysicalLayout::Finnish => ffi::PhysicalKeyboard::FinnishKeyboard,
     }
 }
 

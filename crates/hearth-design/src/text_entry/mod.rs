@@ -207,7 +207,7 @@ impl Input {
             HardwareKey::End => edit(Edit::End),
             _ if !pressed => Vec::new(),
             HardwareKey::Return | HardwareKey::Enter => vec![Self::Done],
-            HardwareKey::Escape => vec![Self::Cancel],
+            HardwareKey::Escape | HardwareKey::Back => vec![Self::Cancel],
             // The other keys without a character give none, or a control one.
             _ => text
                 .chars()

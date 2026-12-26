@@ -1380,6 +1380,11 @@ target = "Language page"
 hint = "Choose"
 [[node.action]]
 button = "A"
+on = "row:Physical keyboard"
+target = "Physical keyboard page"
+hint = "Choose"
+[[node.action]]
+button = "A"
 on = "row:Time zone"
 target = "Time zone: regions"
 hint = "Choose"
@@ -2260,6 +2265,23 @@ button = "R2"
 when = "long-list"
 effect = "next letter"
 hint = ""
+
+[[node]]
+id = "Physical keyboard page"
+kind = "screen"
+template = "T3"
+spec = "content.md#language-and-region"
+entry.fresh = "current-value"
+entry.return = "current-value"
+back = "pop"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "row:layout"
+target = "pop"
+effect = "keep the layout"
+hint = "Choose"
 
 [[node]]
 id = "Time zone: regions"

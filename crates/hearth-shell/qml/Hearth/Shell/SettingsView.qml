@@ -21,6 +21,7 @@ Item {
     readonly property bool inZones: shell.zoneRegion >= 0
     readonly property bool inRows: shell.settingsPlace === Shell.AtRows && !inZones
     readonly property bool inLanguages: shell.settingsPlace === Shell.AtLanguage
+    readonly property bool inPhysicalKeyboards: shell.settingsPlace === Shell.AtPhysicalKeyboard
     readonly property bool inClock: shell.settingsPlace === Shell.AtDateAndTime
     readonly property bool inNetwork: shell.settingsPlace === Shell.AtNetwork
     readonly property bool inStorageGames: shell.settingsPlace === Shell.AtStorageGames
@@ -65,7 +66,7 @@ Item {
             return Strings.clockHints(shell.editedField !== Shell.NoField);
         if (inSections && shell.settingsFocus < 0)
             return [back];
-        if (inSections || inZones || inLanguages || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
+        if (inSections || inZones || inLanguages || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
             return [back,
                 {
                     button: HintBar.Accept,
@@ -281,6 +282,8 @@ Item {
             return qsTr("Language");
         case Shell.KeyboardLayoutRow:
             return qsTr("Keyboard layout");
+        case Shell.PhysicalKeyboardRow:
+            return qsTr("Physical keyboard");
         case Shell.ZoneRow:
             return qsTr("Time zone");
         case Shell.DateAndTimeRow:
@@ -369,6 +372,8 @@ Item {
             return qsTr("The keyboard stays off while it is folded back behind the screen.");
         case Shell.KeyboardLayoutRow:
             return qsTr("Where the letters are on the on-screen keyboard.");
+        case Shell.PhysicalKeyboardRow:
+            return qsTr("What is printed on the keys of your keyboard. Automatic follows Keyboard layout.");
         case Shell.ReducedMotionRow:
             return qsTr("Replaces movement with short fades.");
         case Shell.ChargeLimitRow:
@@ -497,6 +502,8 @@ Item {
             return shell.languages[shell.languageIndex] ?? "";
         case Shell.KeyboardLayoutRow:
             return shell.keyboardLayout;
+        case Shell.PhysicalKeyboardRow:
+            return Strings.physicalKeyboard(shell.physicalKeyboard);
         case Shell.ZoneRow:
             return Strings.timeZone(shell, WallClock.today);
         case Shell.HourCycleRow:
@@ -580,7 +587,7 @@ Item {
         if (row === Shell.StorageGamesRow)
             return shell.storageGames.length > 0;
         return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.KeptSavesRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow,
-            Shell.LanguageRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.FactoryResetRow].includes(row);
+            Shell.LanguageRow, Shell.PhysicalKeyboardRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.FactoryResetRow].includes(row);
     }
 
     Column {
@@ -845,6 +852,21 @@ Item {
                 focusIndex: root.inLanguages ? root.shell.settingsPageFocus : -1
                 showsFocus: root.showsFocus
                 visible: root.inLanguages
+            }
+
+            ChoicePage {
+                y: root.metrics.contentTop
+                width: parent.width
+                height: root.contentBottom - y
+                metrics: root.metrics
+                title: qsTr("Physical keyboard")
+                rows: root.shell.physicalKeyboards.map(choice => ({
+                            text: Strings.physicalKeyboard(choice),
+                            checked: choice === root.shell.physicalKeyboard
+                        }))
+                focusIndex: root.inPhysicalKeyboards ? root.shell.settingsPageFocus : -1
+                showsFocus: root.showsFocus
+                visible: root.inPhysicalKeyboards
             }
 
             ChoicePage {

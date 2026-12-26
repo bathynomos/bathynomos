@@ -104,7 +104,7 @@ The focus starts on "g", the middle of the keyboard. The keys that have a button
 
 ## Keyboard with keys
 
-A connected keyboard types into the field: characters, Backspace, Delete, left and right for the caret, Home, End, Enter for Done and Escape for Cancel, also over a row of variants. Letters keep the case that keyboard gives them. Up and down do nothing.
+A connected keyboard types into the field: characters, Backspace, Delete, left and right for the caret, Home, End, Enter for Done and Escape or a Back key for Cancel, also over a row of variants. Letters keep the case that keyboard gives them. Up and down do nothing.
 
 ## Sizes
 

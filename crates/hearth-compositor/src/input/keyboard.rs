@@ -3,10 +3,10 @@
 use std::sync::PoisonError;
 
 use smithay::backend::input::KeyState;
-use smithay::input::keyboard::{FilterResult, Keycode, Keysym};
+use smithay::input::keyboard::{FilterResult, Keycode, Keysym, XkbConfig};
 use smithay::utils::SERIAL_COUNTER;
 
-use crate::input::{ShellInput, SystemKey, UiAction, is_super};
+use crate::input::{ShellInput, SystemKey, console_action};
 use crate::state::State;
 
 impl State {
@@ -30,6 +30,22 @@ impl State {
         }
     }
 
+    /// Follows what the shell says is printed on the keys; `variant` may be
+    /// empty.
+    pub fn set_keyboard_layout(&mut self, layout: &str, variant: &str) {
+        let Some(keyboard) = self.hearth.seat.get_keyboard() else {
+            return;
+        };
+        let config = XkbConfig {
+            layout,
+            variant,
+            ..XkbConfig::default()
+        };
+        if let Err(error) = keyboard.set_xkb_config(self, config) {
+            tracing::warn!(layout, variant, %error, "cannot use a keyboard layout");
+        }
+    }
+
     /// The keysyms of a key at the first level of the active layout.
     fn key_syms(&mut self, keycode: Keycode) -> Vec<Keysym> {
         let Some(keyboard) = self.hearth.seat.get_keyboard() else {
@@ -42,9 +58,9 @@ impl State {
         })
     }
 
-    /// Super goes to the shell as Guide and system keys go to the shell; other
-    /// keys go to the focused client. Super is recognised before the keyboard
-    /// state takes the key, so that its modifier never reaches a client. Every
+    /// Super and the overview key go to the shell as the controller's actions,
+    /// and system keys go to the shell; other keys go to the focused client.
+    /// The first are recognised before the keyboard state takes the key. Every
     /// key is activity but the power key, which must not light a screen it is
     /// about to turn off.
     pub(super) fn type_key(&mut self, keycode: Keycode, key_state: KeyState, time_ms: u32) {
@@ -62,13 +78,13 @@ impl State {
     ) -> Option<SystemKey> {
         let keyboard = self.hearth.seat.get_keyboard()?;
         let pressed = key_state == KeyState::Pressed;
-        if is_super(&self.key_syms(keycode)) {
-            let guide = ShellInput::Action {
-                action: UiAction::Guide,
+        if let Some(action) = console_action(&self.key_syms(keycode)) {
+            let input = ShellInput::Action {
+                action,
                 pressed,
                 time_ms,
             };
-            self.hearth.shell_input(guide, None);
+            self.hearth.shell_input(input, None);
             return None;
         }
         let system_key = keyboard.input(

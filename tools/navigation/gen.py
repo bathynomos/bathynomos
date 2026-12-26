@@ -522,7 +522,7 @@ SETTINGS_ROWS = [
     ("Button layout", "Button layout"),
     ("Screen arrangement", "Screen arrangement"),
     ("How to prepare a USB drive", "Import help"),
-    ("Language", "Language page"), ("Time zone", "Time zone: regions"), ("Date and time", "Date and time page"),
+    ("Language", "Language page"), ("Physical keyboard", "Physical keyboard page"), ("Time zone", "Time zone: regions"), ("Date and time", "Date and time page"),
     ("About", "About"), ("Factory reset", "Factory reset (explain)"),
 ]
 BLUETOOTH_OFF = "greyed: notice Bluetooth is off in airplane mode"
@@ -691,6 +691,7 @@ SETTINGS = [
            event("opener-gone", "pop", effect="the drive was removed: the dialog closes without acting")),
     single_choice("Language page", "content.md#language-and-region", "row:language", "apply the language",
                   *language_jump()),
+    single_choice("Physical keyboard page", "content.md#language-and-region", "row:layout", "keep the layout"),
     page("Time zone: regions", "content.md#language-and-region",
          accept("row:region", "Choose", "Time zone: cities"), fresh="current-value", phase=[SHELL, FIRST_BOOT]),
     single_choice("Time zone: cities", "content.md#language-and-region", "row:city",
