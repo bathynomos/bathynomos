@@ -129,6 +129,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         .transpose()?;
 
     let mut state = State { hearth, backend };
+    state.after_dispatch();
     event_loop.run(None, &mut state, State::after_dispatch)?;
     drop(control_socket);
     Ok(())
