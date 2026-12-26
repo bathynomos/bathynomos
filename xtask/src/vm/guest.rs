@@ -1477,10 +1477,20 @@ mod tests {
             );
         }
         let lines = emulated_limits_tmpfiles();
-        let shell =
-            "f~ /run/systemd/user/hearth-shell.service.d/50-vm-emulated.conf 0644 root root - ";
-        let content = lines.lines().find_map(|line| line.strip_prefix(shell));
-        assert_eq!(content.map(decode).as_deref(), Some(EMULATED_LIMITS));
+        for (path, limits) in [
+            (
+                "/run/systemd/user/hearth-shell.service.d/50-vm-emulated.conf",
+                EMULATED_LIMITS,
+            ),
+            (
+                "/run/systemd/logind.conf.d/60-vm-emulated.conf",
+                EMULATED_LOGIND,
+            ),
+        ] {
+            let file = format!("f~ {path} 0644 root root - ");
+            let content = lines.lines().find_map(|line| line.strip_prefix(&file));
+            assert_eq!(content.map(decode).as_deref(), Some(limits));
+        }
     }
 
     #[test]

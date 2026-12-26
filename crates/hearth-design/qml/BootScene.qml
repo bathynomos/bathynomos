@@ -13,7 +13,7 @@ Rectangle {
     property bool showing: true
     property bool fades: false
     // Whether the machine draws too slowly for a fade to show. The console
-    // then stops without one: a power off does not wait for the scene for long.
+    // then stops without one: logind waits for the scene for a few seconds only.
     property bool slow: false
     // Whether the console powers off or restarts.
     property bool leaving: false
