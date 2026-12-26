@@ -4031,6 +4031,10 @@ fn sorting_element(shell: &Shell, row: SortingRow) -> Element {
             ..Element::named("row", "Never played")
         },
         SortingRow::Reset => Element::named("row", "Reset"),
+        // Those of "All my games", which no walk opens.
+        SortingRow::Search | SortingRow::SortElsewhere(_) | SortingRow::Device(_) => {
+            Element::named("row", "Search")
+        }
     }
 }
 
@@ -4454,7 +4458,10 @@ fn zones_view(shell: &Shell, lists: &ZoneLists) -> View {
 
 /// The options of a transfer, while they are open.
 fn transfer_options_view(shell: &Shell) -> Option<View> {
-    let (entry, focus) = shell.transfer_options()?;
+    let (Listed::Transfer(id), focus) = shell.transfer_options()? else {
+        return None;
+    };
+    let entry = shell.transfers().get(id)?;
     let option = |action| {
         Element::named(
             "entry",
@@ -4486,6 +4493,8 @@ fn add_view(shell: &Shell) -> View {
     if let Some(focus) = shell.listed_focus() {
         let transfer = |listed| match listed {
             Listed::Import => Element::listed("transfer", 0, false),
+            // None comes in the walks.
+            Listed::FromHome(_) => Element::listed("transfer", 1, false),
             Listed::Transfer(id) => Element::listed("download", id, false),
         };
         return View {
@@ -4523,6 +4532,7 @@ fn add_view(shell: &Shell) -> View {
         AddRow::Transfers => Element::named("row", "Transfers"),
         AddRow::Store(id) => Element::listed("store", id, false),
         AddRow::HearthApps => Element::named("row", "Hearth apps"),
+        AddRow::AllMyGames => Element::named("row", "All my games"),
         AddRow::Catalogues => Element::named("row", "Catalogues"),
         AddRow::UsbDrive => Element {
             new_games: shell.import().copying().is_none() && shell.import().new_games() > 0,
@@ -5112,7 +5122,12 @@ impl Expect<'_> {
     fn condition(&self, name: &str) -> Result<bool, String> {
         Ok(match name {
             // No walk has something that keeps the devices of a home.
-            "home-devices" | "went-further" | "save-on-its-way" => false,
+            "home-devices"
+            | "went-further"
+            | "save-on-its-way"
+            | "games-elsewhere"
+            | "text-for-device-address"
+            | "text-for-search" => false,
             "first-boot" => self.phase() == FIRST_BOOT_PHASE,
             "installer" => self.phase() == INSTALLER_PHASE,
             "no-internal-drive" => self.disks == 0,
@@ -6658,6 +6673,8 @@ impl State {
             drives: _,
             // Those of the open dialog: no walk awaits the save of another device.
             home_saves: _,
+            // Nothing keeps the devices of a home in the walks.
+            elsewhere: _,
             // Leads nowhere.
             saves_to_send: _,
         } = &self.shell;
@@ -7033,7 +7050,7 @@ impl State {
 
     fn download_conditions(&self) -> DownloadConditions {
         let entry = self.shell.listed_focus().and_then(|focus| match focus {
-            Listed::Import => None,
+            Listed::Import | Listed::FromHome(_) => None,
             Listed::Transfer(id) => self.shell.transfers().get(id),
         });
         let hold = entry.and_then(|entry| entry.transfer.hold);
@@ -9671,8 +9688,8 @@ fn step(
     // So do the options of one that has none left.
     let options = state.shell.transfer_options();
     if !symbol.is_button()
-        && let Some((entry, _)) = options
-        && let Some(entry) = next.shell.transfers().get(entry.transfer.id)
+        && let Some((Listed::Transfer(id), _)) = options
+        && let Some(entry) = next.shell.transfers().get(id)
         && next.shell.transfer_actions(entry).is_empty()
     {
         later.push(Happening::OpenersGone(&[TRANSFER_OPTIONS]));

@@ -28,8 +28,8 @@ DialogTemplate {
 
         width: parent.width
         metrics: root.metrics
+        // The name of the game that A starts is on its tile: the saves need the room.
         title: qsTr("Which save do you want to continue?")
-        subtitle: root.game >= 0 ? root.shell.titleName(root.game) : ""
 
         GamePicture {
             width: root.metrics.dialogArt

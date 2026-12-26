@@ -184,9 +184,16 @@ Item {
             if (text.around.some(frame => !holds(inside(frame), text.at)))
                 report(text, "overflows its frame");
         }
+        // A list hides what is past its edges.
+        const drawn = text => text.clip.scrolls ? {
+                left: text.at.left,
+                right: text.at.right,
+                top: Math.max(text.at.top, text.clip.top),
+                bottom: Math.min(text.at.bottom, text.clip.bottom)
+            } : text.at;
         all.forEach((text, i) => {
             for (const other of all.slice(i + 1)) {
-                if (other.around[0] === text.around[0] && meet(text.at, other.at))
+                if (other.around[0] === text.around[0] && meet(drawn(text), drawn(other)))
                     report(text, `runs over “${other.item.text}”`);
             }
         });

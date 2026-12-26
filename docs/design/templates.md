@@ -6,11 +6,11 @@ Regions are given in design units (see [design-system.md](design-system.md#units
 
 ## Frame
 
-Shared by templates 1 to 4 and by T9.
+Shared by templates 1 to 4, by T9 and by T10.
 
 | Region | Geometry | Content |
 |---|---|---|
-| Status bar | `marginX` from both sides, `marginTop` from the top, `statusBarHeight` high | Left: the screen's title (title type) on templates that have one (T2 Grid, T3 List, T9 Controller); nothing on T4 Stage; on T1 Shelf, the profile button ([experience.md](experience.md#home)). Right, on Home only ([experience.md](experience.md#home)), left to right: airplane mode ([content.md](content.md#airplane-mode)), Wi-Fi (only while connected by Wi-Fi, [feedback.md](feedback.md#network)), battery (hidden without one) and time. Nothing else; no date. |
+| Status bar | `marginX` from both sides, `marginTop` from the top, `statusBarHeight` high | Left: the screen's title (title type) on templates that have one (T2 Grid, T3 List, T9 Controller, T10 Browse); nothing on T4 Stage; on T1 Shelf, the profile button ([experience.md](experience.md#home)). Right, on Home only ([experience.md](experience.md#home)), left to right: airplane mode ([content.md](content.md#airplane-mode)), Wi-Fi (only while connected by Wi-Fi, [feedback.md](feedback.md#network)), battery (hidden without one) and time. Nothing else; no date. |
 | Content | between the status bar and the hint bar | The template's regions |
 | Hint bar | right-aligned at `marginX`, `marginBottom` from the bottom | At most three hints, primary action rightmost |
 
@@ -27,8 +27,19 @@ Shared by templates 1 to 4 and by T9.
 | T7 | Companion | Whole secondary output; no focus, no status bar, no hints. | Secondary outputs |
 | T8 | Text entry | Frame, the title being what is asked; the keyboard, centred, from `contentBottom` upward; over it, centred between `contentTop` and the keyboard, the message, the field and the line that says why Done is greyed. Sizes in [design-system.md](design-system.md#sizes). | Every line of text the player types |
 | T9 | Controller | Frame; a setting for the whole page, a Row in `bgRaised` as wide as `dialogWidth`, centred at `contentTop`; `space4` under it, two columns of [callouts](design-system.md#components), at `marginX` on both sides, a button of the controller each, `space1` apart and `space4` between groups; between the columns, the [drawing of the controller](design-system.md#components), as large as fits `calloutGap` from both; the description of what has focus in the left half, its last line `descriptionBottom` from the bottom. | Buttons of a game |
+| T10 | Browse | [Below](#t10-browse) | Where the player chooses among a lot without a name in mind: the home of an application, the selection of all their games, a store |
 
 One full-screen moment sits outside the frame because nothing else is on screen: the boot scene, whose layout is fixed in [lifecycle.md](lifecycle.md#boot). Launching a game is not one: it stays on home ([experience.md](experience.md#start-a-game)).
+
+### T10 Browse
+
+- **Top.** On the console, the title and the tab bar of T2, whose tabs never take the focus. In an application, the menu of `Hearth.Kit`: profile or settings at the left, search and pages in the middle, time at the right; the focus enters it from the first row.
+- **What has the focus**, in words, at `marginX`, from `tabbedContentTop` on the console and under the menu in an application: its name in display type on one line, or its logo; one line of facts in label type, `textSecondary`, separated by " · "; in an application, a summary on at most three lines in body type. It has no button, since A acts on the tile, and does not repeat the cover, which is in the row.
+- **Behind**, `bgBase`. A film or a series has its backdrop. A cover is never enlarged or blurred into one.
+- **Rows.** A heading in label type, then the tiles `space4` under it, `homeTileGap` apart, the first at `marginX`, the last cut by the edge of the screen when the row goes on. A row has at most twelve tiles, then one that opens the rest as a T2 Grid. Games are `homeTile` in the first row and `libraryTile` in the others; the covers of films and books keep their shape and are `uprightTile` wide. An empty row is not shown, and a row keeps the tile that it was left on.
+- **Scrolling.** The row with the focus comes to one fixed line, and rows end under the hint zone as in T2.
+- **Focus on entry**: the first tile of the first row; on return, the tile that was left.
+- **Buttons.** A opens the tile, or, on a game that is not on the console, does the one thing to do with it; ≡ shows its options; B goes back one level. On the home of an application, B goes from the rows to the menu, and from the menu asks to quit.
 
 ## Layers
 

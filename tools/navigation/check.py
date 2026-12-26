@@ -35,7 +35,7 @@ ACTION = {"button", "on", "when", "target", "effect", "request", "hint", "hint_i
 ACTION_REQUIRED = {"button", "hint"}
 
 KIND = {"screen", "layer", "step", "overlay"}
-TEMPLATE = {f"T{i}" for i in range(1, 10)} | {"boot", "recovery", "plymouth", "layer", "none"}
+TEMPLATE = {f"T{i}" for i in range(1, 11)} | {"boot", "recovery", "plymouth", "layer", "none"}
 PHASE = {"shell", "first-boot", "installer", "boot", "sleep", "failure", "shutdown"}
 EVENT_PHASES = {"shell", "first-boot", "installer"}
 TRIGGER = {"action", "event"}
@@ -52,7 +52,7 @@ ROW_FAMILIES = {"controller", "controller-button", "disk", "drive", "game", "gam
                 "language", "region", "city", "component", "size", "output", "network", "device-with-display",
                 "keyboard", "gamepad", "audio-device", "transfer", "download", "recipe", "file", "supply",
                 "catalogue", "program", "source", "store", "home-device", "friend-console",
-                "found-device", "unknown-player"}
+                "found-device", "unknown-player", "version"}
 LABEL = re.compile(r"^[A-Z]")
 TARGET_KEYWORDS = {"pop", "flow-opener", "pop-layers"}
 FIRST_INCOMPLETE = "first-incomplete-step:"
@@ -94,7 +94,7 @@ TOGGLE_VERBS = {"Turn on": "Turn off", "Include": "Exclude", "Add to favourites"
 STATE_HINTS = {"game": ("game-suspended", {"Play": "Resume"}, True),
                "row:toggle": ("toggled-on", TOGGLE_VERBS, True),
                "row:controller": ("focused-row-confirmed", {"Check": "Next"}, False)}
-ROLE_HINTS = {"tile": {"Open"}, "offer": {"Download", "Show", "Update", "Play", "Resume"}, "entry": {"Choose"}, "row": {"Choose"}, "row:field": {"Edit"}}
+ROLE_HINTS = {"tile": {"Open"}, "offer": {"Download", "Show", "Update", "Play", "Resume", "Choose a version", "Details"}, "entry": {"Choose"}, "row": {"Choose"}, "row:field": {"Edit"}}
 EDITING_HINTS = {"A": "Keep", "up-down": "Adjust"}
 EDITING_BACK_HINT = "Cancel"
 

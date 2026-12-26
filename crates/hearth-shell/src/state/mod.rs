@@ -31,6 +31,7 @@ mod controller_test;
 mod controllers;
 mod devices;
 mod displays;
+mod elsewhere;
 mod first_boot;
 mod games_drives;
 mod home;
@@ -100,6 +101,7 @@ use battery::{BatteryStatus, Change};
 use catalogues::Catalogues;
 use devices::Pairing;
 use displays::{DisplayEffect, Displays};
+use elsewhere::Elsewhere;
 use games_drives::Drives;
 pub use games_drives::{DriveAction, DriveFocus};
 use home_saves::{HomeSaves, MAX_SAVES};
@@ -130,6 +132,10 @@ pub use controllers::{Connection, Controller, ControllerBattery, ControllerEvent
 pub use devices::{Pairable, PairingHint};
 pub use displays::{
     Configuration, Display, DisplayEvent, DisplayName, Identity, Key, Memory, Mode,
+};
+pub use elsewhere::{
+    ElsewhereAccept, ElsewhereFilter, ElsewhereOption, ElsewhereRow, ElsewhereSort,
+    ElsewhereStanding, ElsewhereTab,
 };
 pub use first_boot::{FirstBoot, GamesButton, ProfileElement, Step};
 pub use home::{Home, HomeView, LibraryTab, ROW_SLOTS, RecentRow, Slot, SystemButton};
@@ -1072,6 +1078,8 @@ pub enum TextSubject {
     DeviceName,
     /// Where a device to add is on the network.
     DeviceAddress,
+    /// A part of the title of a game.
+    GameSearch,
 }
 
 impl TextSubject {
@@ -1098,6 +1106,8 @@ enum Asker {
     Settings,
     Profiles,
     Catalogues,
+    /// "All my games".
+    Elsewhere,
     FirstBoot,
 }
 
@@ -1454,6 +1464,7 @@ enum Accepts {
     Shelf(ShelfRow),
     Catalogue(CatalogueRow),
     Store(StoreAccept),
+    Elsewhere(ElsewhereAccept),
     /// Shows the import, or what can be done with the focused transfer.
     Listed(Listed),
     TransferAction(TransferAction),
@@ -1569,6 +1580,7 @@ pub struct Shell {
     catalogues: Catalogues,
     stores: Stores,
     home_saves: HomeSaves,
+    elsewhere: Elsewhere,
     /// Saves may have to go to their stores.
     saves_to_send: bool,
     app_updates: AppUpdates,
@@ -1711,6 +1723,7 @@ impl Shell {
             catalogues: Catalogues::default(),
             stores: Stores::default(),
             home_saves: HomeSaves::default(),
+            elsewhere: Elsewhere::default(),
             saves_to_send: true,
             app_updates: AppUpdates::default(),
             my_devices: MyDevices::default(),
@@ -1886,7 +1899,13 @@ impl Shell {
             | Screen::QuickAccess {
                 over: MenuOver::Add { .. },
                 ..
-            } => self.catalogues_open().then_some(Asker::Catalogues),
+            } => {
+                if self.elsewhere_is_shown() {
+                    Some(Asker::Elsewhere)
+                } else {
+                    self.catalogues_open().then_some(Asker::Catalogues)
+                }
+            }
             Screen::FirstBoot
             | Screen::QuickAccess {
                 over: MenuOver::FirstBoot,
@@ -2902,6 +2921,7 @@ impl Shell {
                 self.import.close();
                 self.close_catalogues();
                 self.close_store();
+                self.close_elsewhere();
             }
         }
         let menu_wanted = matches!(self.screen, Screen::QuickAccess { .. })
@@ -3098,7 +3118,7 @@ impl Shell {
     /// quick access, a dialog over it, the options of a transfer, the power
     /// menu, the no-controller layer, the dialog about lost controllers, and
     /// that of a critical battery.
-    fn layers(&self) -> [bool; 15] {
+    fn layers(&self) -> [bool; 16] {
         let options = self.options();
         let (over_home, menu, over_menu) = match self.screen {
             Screen::Home { dialog, .. }
@@ -3134,6 +3154,7 @@ impl Shell {
             over_menu,
             self.transfer_options().is_some(),
             self.store_option().is_some(),
+            self.elsewhere_layer_open(),
             self.disc_menu.is_some(),
             self.power_menu.is_some(),
             self.no_controller.is_open(),
@@ -3949,7 +3970,9 @@ impl Shell {
         }
         if action.direction().is_some()
             || matches!(action, Action::L2 | Action::R2)
-                && (self.library_in_front() || self.store_grid_in_front())
+                && (self.library_in_front()
+                    || self.store_grid_in_front()
+                    || self.elsewhere_grid_in_front())
         {
             self.held = Some(Held::new(action, self.now_ms));
         }
@@ -4255,6 +4278,9 @@ impl Shell {
     fn change_tab(&mut self, direction: Direction) -> Vec<Effect> {
         if self.store_grid_in_front() {
             return self.change_store_tab(direction);
+        }
+        if self.elsewhere_takes_tabs() {
+            return self.change_elsewhere_tab(direction);
         }
         if !self.library_in_front() {
             return self.change_avatar_tab(direction);
@@ -4562,6 +4588,7 @@ impl Shell {
                 self.screen = Screen::Add { dialog: None };
                 self.close_transfer_options();
                 self.close_store_options();
+                self.close_elsewhere_layers();
                 Vec::new()
             }
             Screen::Import { .. }
@@ -5173,6 +5200,9 @@ impl Shell {
     /// ≡ opens the options panel of the focused game, and closes it.
     fn toggle_options(&mut self) {
         if self.add_is_in_front() {
+            if self.elsewhere_is_shown() {
+                return self.toggle_elsewhere_options();
+            }
             return self.toggle_store_options();
         }
         if let Screen::Home {

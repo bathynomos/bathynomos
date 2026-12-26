@@ -121,6 +121,7 @@ pub mod ffi {
         UsbDriveRow,
         StoreRow,
         HearthAppsRow,
+        AllMyGamesRow,
         CataloguesRow,
     }
 
@@ -138,6 +139,8 @@ pub mod ffi {
         TransferOpening,
         /// It waits behind home.
         TransferOpen,
+        /// For the device that it comes from.
+        TransferWaitingForDevice,
         TransferNeedsFiles,
         TransferNeedsDrive,
         TransferNeedsGamesDrive,
@@ -153,6 +156,8 @@ pub mod ffi {
         TransferNotPrepared,
         TransferNeedsAnswer,
         TransferNotInstalled,
+        /// No device has it any more.
+        TransferGone,
     }
 
     /// An entry of the options of a transfer.
@@ -476,6 +481,9 @@ pub mod ffi {
         NeverPlayedRow,
         PlatformRow,
         ResetRow,
+        AddedRow,
+        SearchRow,
+        HoldingDeviceRow,
     }
 
     /// The entries of quick access.
@@ -719,6 +727,47 @@ pub mod ffi {
         StoreGameStopped,
         /// The console has it, and the store a newer version.
         StoreGameOlder,
+    }
+
+    /// A tab of "All my games".
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum ElsewhereTab {
+        SelectionTab,
+        EveryGameTab,
+        /// The games of the devices that answer.
+        AvailableTab,
+    }
+
+    /// A row of its first tab.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum ElsewhereRow {
+        GamesToContinue,
+        GamesNeverPlayed,
+        GamesRecentlyAdded,
+    }
+
+    /// What A does with a game of another device.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum ElsewhereStanding {
+        GameAvailable,
+        /// It comes once a device that has it is on.
+        GameOnDeviceOff,
+        GameComing,
+        GameCannotRun,
+        /// This version of Hearth does not know it.
+        GameTooRecent,
+    }
+
+    /// An entry of the options of such a game.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum ElsewhereOption {
+        /// Does what A does on its tile.
+        GetGame,
+        GameElsewhereDetails,
     }
 
     /// An entry of the options of a store.
@@ -1184,6 +1233,8 @@ pub mod ffi {
         ConsoleNameText,
         DeviceNameText,
         DeviceAddressText,
+        /// A part of the name of a game.
+        GameSearchText,
     }
 
     // SAFETY: the declarations below are generated into C++ by cxx-qt and
@@ -1352,6 +1403,25 @@ pub mod ffi {
         #[qproperty(QList_QVariant, store_games, READ = store_games, NOTIFY = store_games_changed)]
         #[qproperty(QMap_QString_QVariant, store_marks, READ = store_marks, NOTIFY = store_marks_changed)]
         #[qproperty(i32, store_focus, READ = store_focus, NOTIFY = store_focus_changed)]
+        #[qproperty(bool, elsewhere_open, READ = elsewhere_open, NOTIFY = elsewhere_changed)]
+        #[qproperty(ElsewhereTab, elsewhere_tab, READ = elsewhere_tab, NOTIFY = elsewhere_changed)]
+        #[qproperty(bool, elsewhere_filtered, READ = elsewhere_filtered, NOTIFY = elsewhere_changed)]
+        #[qproperty(bool, elsewhere_alone, READ = elsewhere_alone, NOTIFY = elsewhere_changed)]
+        #[qproperty(QList_QVariant, elsewhere_games, READ = elsewhere_games, NOTIFY = elsewhere_games_changed)]
+        #[qproperty(QMap_QString_QVariant, elsewhere_marks, READ = elsewhere_marks, NOTIFY = elsewhere_marks_changed)]
+        #[qproperty(QList_QVariant, elsewhere_rows, READ = elsewhere_rows, NOTIFY = elsewhere_order_changed)]
+        #[qproperty(QList_i32, elsewhere_order, READ = elsewhere_order, NOTIFY = elsewhere_order_changed)]
+        #[qproperty(QList_i32, elsewhere_row_focuses, READ = elsewhere_row_focuses, NOTIFY = elsewhere_changed)]
+        #[qproperty(i32, elsewhere_row, READ = elsewhere_row, NOTIFY = elsewhere_changed)]
+        #[qproperty(i32, elsewhere_focus, READ = elsewhere_focus, NOTIFY = elsewhere_changed)]
+        #[qproperty(QMap_QString_QVariant, elsewhere_game, READ = elsewhere_game, NOTIFY = elsewhere_changed)]
+        #[qproperty(bool, elsewhere_options_open, READ = elsewhere_options_open, NOTIFY = elsewhere_changed)]
+        #[qproperty(QMap_QString_QVariant, elsewhere_options_game, READ = elsewhere_options_game, NOTIFY = elsewhere_changed)]
+        #[qproperty(QList_i32, elsewhere_options, READ = elsewhere_options, NOTIFY = elsewhere_changed)]
+        #[qproperty(i32, elsewhere_option_focus, READ = elsewhere_option_focus, NOTIFY = elsewhere_changed)]
+        #[qproperty(bool, elsewhere_details_open, READ = elsewhere_details_open, NOTIFY = elsewhere_changed)]
+        #[qproperty(QMap_QString_QVariant, elsewhere_details, READ = elsewhere_details, NOTIFY = elsewhere_changed)]
+        #[qproperty(i32, elsewhere_version_focus, READ = elsewhere_version_focus, NOTIFY = elsewhere_changed)]
         /// Whether A starts the game that launches with the save that is here, while a newer one
         /// is on its way.
         #[qproperty(bool, starts_without_save, READ = starts_without_save, NOTIFY = starts_without_save_changed)]
@@ -1835,6 +1905,49 @@ pub mod ffi {
         fn store_marks(self: &ShellController) -> QMap_QString_QVariant;
         /// A position among the games; -1 without one.
         fn store_focus(self: &ShellController) -> i32;
+        /// Whether "All my games" shows in place of the rows of the page "Add".
+        fn elsewhere_open(self: &ShellController) -> bool;
+        fn elsewhere_tab(self: &ShellController) -> ElsewhereTab;
+        /// Whether the filters may leave some games out of the grids.
+        fn elsewhere_filtered(self: &ShellController) -> bool;
+        /// Whether this console shares with no other device.
+        fn elsewhere_alone(self: &ShellController) -> bool;
+        /// The games of the other devices, by their titles, each `{ name: string, cover: url }`.
+        fn elsewhere_games(self: &ShellController) -> QList_QVariant;
+        /// By their positions, those that are not simply to download, `{ standing:
+        /// ElsewhereStanding, share: real }`.
+        fn elsewhere_marks(self: &ShellController) -> QMap_QString_QVariant;
+        /// The rows of the first tab, each `{ row: ElsewhereRow, first: int, count: int, total:
+        /// int }`: its games are `count` from `first` in `elsewhereOrder`, of `total`.
+        fn elsewhere_rows(self: &ShellController) -> QList_QVariant;
+        /// The positions of the games of these rows, or of the grid.
+        fn elsewhere_order(self: &ShellController) -> QList_i32;
+        /// The focused tile of each row, `count` for the one after its games.
+        fn elsewhere_row_focuses(self: &ShellController) -> QList_i32;
+        /// The focused row; -1 in a grid.
+        fn elsewhere_row(self: &ShellController) -> i32;
+        /// The focused tile, in its row or in the grid; -1 without one.
+        fn elsewhere_focus(self: &ShellController) -> i32;
+        /// The focused game, `{ name: string, cover: url, platform: System, standing:
+        /// ElsewhereStanding, holder: { name: string, on: bool, server: bool }, size: real,
+        /// versions: [{ size: real, added: int, holder: map, standing: ElsewhereStanding }],
+        /// playedOn: string, lastPlayed: int, playSeconds: real, transfer: map }`: without the
+        /// three of its play for one that the player never started, and `transfer` as in
+        /// `transfers`, while it is there. `platform` is -1 for one that is not known.
+        fn elsewhere_game(self: &ShellController) -> QMap_QString_QVariant;
+        fn elsewhere_options_open(self: &ShellController) -> bool;
+        /// The game whose options are open, or were last, as `elsewhereGame`.
+        fn elsewhere_options_game(self: &ShellController) -> QMap_QString_QVariant;
+        /// The entries of these options, as `ElsewhereOption`.
+        fn elsewhere_options(self: &ShellController) -> QList_i32;
+        /// A position among them.
+        fn elsewhere_option_focus(self: &ShellController) -> i32;
+        /// Whether the details of a game show over the page.
+        fn elsewhere_details_open(self: &ShellController) -> bool;
+        /// The game that they are about, or were last, as `elsewhereGame`.
+        fn elsewhere_details(self: &ShellController) -> QMap_QString_QVariant;
+        /// The focused one of its versions.
+        fn elsewhere_version_focus(self: &ShellController) -> i32;
         /// {store: string, written: int}, the time in milliseconds since the Unix epoch. Without
         /// `store`, the console holds it; without `written`, nobody says when it was.
         fn saves_to_choose(self: &ShellController) -> QList_QVariant;
@@ -2355,6 +2468,14 @@ pub mod ffi {
         fn store_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn saves_to_choose_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn elsewhere_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn elsewhere_games_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn elsewhere_marks_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn elsewhere_order_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn starts_without_save_changed(self: Pin<&mut ShellController>);
         #[qsignal]

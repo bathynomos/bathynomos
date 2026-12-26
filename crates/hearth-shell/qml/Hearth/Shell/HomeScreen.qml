@@ -22,7 +22,7 @@ WindowContent {
         if (shell.installerOpen)
             return `installer, step ${shell.installerStep}`;
         if (shell.addOpen)
-            return shell.catalogueOpen ? "catalogue" : shell.cataloguesOpen ? "catalogues" : shell.transfersOpen ? "transfers" : shell.storeOpen ? "store" : "add";
+            return shell.catalogueOpen ? "catalogue" : shell.cataloguesOpen ? "catalogues" : shell.transfersOpen ? "transfers" : shell.storeOpen ? "store" : shell.elsewhereDetailsOpen ? "details elsewhere" : shell.elsewhereOpen ? "elsewhere" : "add";
         if (shell.importOpen)
             return `import, step ${shell.importStep}`;
         if (shell.profilesOpen)
@@ -48,6 +48,8 @@ WindowContent {
     readonly property bool recentOpen: !shell.libraryOpen && !shell.settingsOpen && !setupOpen && !shell.addOpen && !shell.importOpen && !shell.profilesOpen && !gamePageOpen
     readonly property bool libraryOpen: shell.libraryOpen && !gamePageOpen
     readonly property bool storeOpen: shell.addOpen && shell.storeOpen
+    readonly property bool elsewhereOpen: shell.addOpen && shell.elsewhereOpen && !shell.elsewhereDetailsOpen
+    readonly property bool elsewhereDetailsOpen: shell.addOpen && shell.elsewhereOpen && shell.elsewhereDetailsOpen
     // Whether a page of the options panel is open over home.
     readonly property bool gamePageOpen: shell.detailsOpen || shell.buttonsOpen
     // The stages of Settings take its place.
@@ -61,7 +63,7 @@ WindowContent {
     readonly property bool setupOpen: shell.firstBootOpen || shell.installerOpen
     // Whether no layer is over home, so that it shows its focus. A launch is
     // not a layer: the chosen tile stays focused.
-    readonly property bool showsFocus: !layered && !shell.optionsOpen && shell.sortingFocus < 0 && !shell.transferOptionsOpen && !shell.storeOptionsOpen && !shell.textEntry.open
+    readonly property bool showsFocus: !layered && !shell.optionsOpen && shell.sortingFocus < 0 && !shell.transferOptionsOpen && !shell.storeOptionsOpen && !shell.elsewhereOptionsOpen && !shell.textEntry.open
     // Whether a dialog or quick access is over what the window shows.
     readonly property bool layered: shell.screen === Shell.QuickAccess || shell.homeDialog !== Shell.NoDialog || shell.whoPlaysFocus >= 0 || shell.systemLayerOpen
 
@@ -238,7 +240,7 @@ WindowContent {
                 metrics: metrics
                 active: root.takesFocus && visible
                 showsFocus: root.showsFocus
-                visible: root.shell.addOpen && !root.shell.cataloguesOpen && !root.shell.storeOpen
+                visible: root.shell.addOpen && !root.shell.cataloguesOpen && !root.shell.storeOpen && !root.shell.elsewhereOpen
             }
 
             StoreView {
@@ -251,6 +253,29 @@ WindowContent {
                 active: root.takesFocus && visible
                 showsFocus: root.showsFocus
                 visible: root.storeOpen
+            }
+
+            ElsewhereView {
+                id: elsewhere
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                hintsLeft: hintBar.x
+                active: root.takesFocus && visible
+                showsFocus: root.showsFocus
+                visible: root.elsewhereOpen
+            }
+
+            ElsewhereDetails {
+                id: elsewhereDetails
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.takesFocus && visible
+                showsFocus: root.showsFocus
+                visible: root.elsewhereDetailsOpen
             }
 
             CataloguesView {
@@ -320,16 +345,20 @@ WindowContent {
                 }
 
                 UiText {
-                    visible: !root.recentOpen && !root.stageOpen && (!root.shell.addOpen || root.storeOpen) && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
+                    visible: !root.recentOpen && !root.stageOpen && (!root.shell.addOpen || root.storeOpen || root.elsewhereOpen || root.elsewhereDetailsOpen) && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
                     metrics: metrics
                     textStyle: UiText.Title
                     text: {
                         if (root.storeOpen)
                             return root.shell.store.name;
+                        if (root.elsewhereOpen)
+                            return Strings.allMyGames;
                         if (root.shell.profilesOpen || firstBoot.picturesOpen)
                             return profiles.title;
+                        if (root.elsewhereDetailsOpen)
+                            return Strings.gameDetails;
                         if (root.shell.detailsOpen)
-                            return root.shell.titleIsApp(root.shell.optionsGame) ? qsTr("App details") : qsTr("Game details");
+                            return root.shell.titleIsApp(root.shell.optionsGame) ? qsTr("App details") : Strings.gameDetails;
                         if (root.shell.buttonsOpen)
                             //: Where the buttons of a game are on the controller.
                             return qsTr("Buttons");
@@ -339,7 +368,7 @@ WindowContent {
 
                 UiText {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.libraryOpen || root.storeOpen && store.listed
+                    visible: root.libraryOpen || root.storeOpen && store.listed || root.elsewhereOpen && elsewhere.hasGames
                     metrics: metrics
                     textStyle: UiText.Label
                     color: Tokens.textTertiary
@@ -348,6 +377,10 @@ WindowContent {
                             const count = Strings.gameCount(root.shell.storeGames.length);
                             //: Beside a number of games: the store could not tell which ones the player has now.
                             return root.shell.store.behind ? `${count} · ${qsTr("Not up to date")}` : count;
+                        }
+                        if (root.elsewhereOpen) {
+                            const count = root.shell.elsewhereGames.length;
+                            return elsewhere.onRows || !root.shell.elsewhereFiltered ? Strings.gameCount(count) : Strings.filteredCount(root.shell.elsewhereOrder.length, count);
                         }
                         const total = root.shell.libraryTotal;
                         if (root.shell.libraryTab === Shell.AppsTab)
@@ -437,7 +470,7 @@ WindowContent {
                     if (root.settingsOpen)
                         return settings.hints;
                     if (root.shell.addOpen)
-                        return root.storeOpen ? store.hints : root.shell.cataloguesOpen ? catalogues.hints : addView.hints;
+                        return root.elsewhereDetailsOpen ? elsewhereDetails.hints : root.elsewhereOpen ? elsewhere.hints : root.storeOpen ? store.hints : root.shell.cataloguesOpen ? catalogues.hints : addView.hints;
                     if (root.shell.importOpen)
                         return importView.hints;
                     if (root.shell.profilesOpen)
@@ -474,6 +507,14 @@ WindowContent {
                 shell: root.shell
                 metrics: metrics
                 open: root.shell.transferOptionsOpen
+                showsFocus: !root.layered
+            }
+
+            ElsewhereOptions {
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                open: root.shell.elsewhereOptionsOpen
                 showsFocus: !root.layered
             }
 

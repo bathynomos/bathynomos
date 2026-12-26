@@ -158,11 +158,47 @@ Entry point: Home > Add (system row). Title "Add", body "Choose where your games
 |---|---|---|---|
 | Transfers, icon `download-simple` `caret-right` | While the list holds a transfer | The share of all the transfers that is done ("42 %") | [Transfers](#transfers) |
 | USB drive, icon `usb` `caret-right` | Always | "<n> new games" once the drives are read, those that cannot be read aside, "<n> to install" when they hold no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks, "<n> catalogues to add" when they hold neither, otherwise "No new games"; nothing without a readable drive, nor while a copy runs | [Import](#import), in the state the drives lead to |
+| All my games, icon `devices` `caret-right` | Once the console keeps a list of [the devices of its home](#my-devices) | "<n> games" | [All my games](#all-my-games) |
 | One per installed [store](../adr/0063-stores-installed-apart.md), its name, icon `game-controller` `caret-right` | While the console has it | "<n> updates" while it has a newer version of games of the console; else the name of the player there, or "Not signed in" | [The page of the store](#the-page-of-a-store) |
 | Hearth apps, icon `squares-four` `caret-right` | While the list of [Hearth's own apps](../adr/0052-hearths-own-apps.md) holds one | None | [Hearth apps](#hearth-apps) |
 | Catalogues, icon `books` `caret-right` | Always | None | [Catalogues](#catalogues) |
 
 Hints: ≡ Options on a store, which opens [its options](#the-page-of-a-store), B Back, A Choose. When a row goes while the page shows, such as Transfers at the end of a copy, the focus on it moves to USB drive.
+
+## All my games
+
+Milestone: Local sync ([ADR 0070](../adr/0070-one-home-of-paired-devices.md)). The games that the other devices of the home have and this console does not, whether those devices are on or not: the console keeps the list, with the covers. Title "All my games", with "<n> games" at the right.
+
+Three tabs, on L1 and R1:
+
+| Tab | Shows |
+|---|---|
+| Selection | T10 Browse: the rows "Continue" (what the player started on another console, the last one first), "Never played" and "Recently added" (the last added to a console first), of twelve games at most. The last tile of a row, "See all", opens the tab All with the order and the filter of the row |
+| All | T2 Grid: every game, by name |
+| Available now | The same grid, with the games of the devices that are on |
+
+- **The order, the filters and the search** are those of the library, in its panel ([Sort and filter](#sort-and-filter)), over both grids: Y opens it, on its first row, "Search", which asks for a part of a name in the text entry. "Recently added" is one more order, and "Device" one more filter, with one row per device that has a game. The order is by name at first: nothing was played here. They last until the page closes.
+- **The facts of the focused game** are on the line under its name in Selection, and after its name on the line of the hints in a grid: in Selection "Started on <console>, <n> days ago", its play time, then where it is when that is off; elsewhere "On <console>", or "On <console>, which is off"; then its size. The first reason below that applies takes their place.
+
+| The game | Its tile | Facts | A |
+|---|---|---|---|
+| Is on a device that is on | Nothing | As above | Download: it joins [Transfers](#transfers), and the page stays |
+| Is only on devices that are off | `power`, as a mark at the top right | "On <console>, which is off" | Ask for it: the same, and it comes once one of them is on |
+| Is on its way | `download-simple`, at the top left, and a bar with what was received | The state of its transfer | Show: opens Transfers on it |
+| Cannot run here ([ADR 0048](../adr/0048-what-a-machine-can-run.md)) | `warning-circle`, at the top left | "This console can't run this game" or "Needs a newer Hearth" | Details: it cannot be asked for |
+
+- **Versions.** The same game with other discs or updates is one tile, whose A is "Choose a version" and opens the details.
+- **Options**, on ≡: a T5 Panel from the left with the cover, the name, the platform and where the game is; what A does, then "Details".
+- **Details.** The page of [game details](#game-details), with the original platform, the play time, when and where it was last played, the size and the device, then "Download". A game that comes in several versions has instead one row per version under "Versions": where it is, when it was added, its size. One that cannot run here says why under its name, and nothing takes the focus.
+- **Nothing to show** is a T4 Stage in place of the content:
+
+| State | Icon | Title | Body | Button |
+|---|---|---|---|---|
+| No other device | `devices` | "No other console yet" | "Add another console of yours to download its games here." | My devices, which opens [the page](#my-devices) |
+| No game that is not here | `game-controller` | "Nothing to download" | "The games that your other devices have and this console doesn't show here." | None |
+| None is on, on Available now | `power` | "No console is on" | "The games of your other consoles show here while they are on." | None |
+
+A game that arrives leaves the page, and the notice "<title> was added" tells it.
 
 ## Hearth apps
 
@@ -287,17 +323,17 @@ Hints: B Back, A Choose. When the last transfer ends, the list closes and Add sh
 
 ### A download
 
-A transfer that comes over a network, from a recipe, or that [needs its questions answered](#a-game-that-asks-questions) has a row of the same shape. The title and the size stay; the second line names its origin, and the third tells its state, on as many lines as it takes:
+A transfer that comes over a network, from a recipe or from [another device](#all-my-games), or that [needs its questions answered](#a-game-that-asks-questions) has a row of the same shape. The title and the size stay; the second line names its origin, and the third tells its state, on as many lines as it takes:
 
 | State | Third line | Entries of its options |
 |---|---|---|
 | For its turn | "Waiting" | Remove |
-| For its origin | "Waiting for the network"; for a drive, "Needs the drive it was asked from" in `warning` | Remove |
-| Copying | "<percent> %", and "About <duration>" at the right | Pause (for a network it can go on from), Remove |
+| For its origin | "Waiting for the network"; for a console that is off, "Waiting for <console>"; for a drive, "Needs the drive it was asked from" in `warning` | Remove |
+| Copying | "<percent> %", and "About <duration>" at the right, but from another device | Pause (for a server it can go on from), Remove |
 | Paused | "Paused · <percent> %" | Resume, Remove |
 | Installing | "Installing" | Remove |
 | Needs the player, in `warning` | "Needs other files", "Needs the drive it was asked from", or "Needs you to sign in" for a game of a store | Continue, Remove |
-| Failed, in `warning` | "Damaged file", "Not enough space", "Needs a newer Hearth", "The drive can't be read", "Couldn't be downloaded", "A newer version is needed", "No longer offered", "The store doesn't give this game" or "Couldn't be prepared" | Try again, Remove |
+| Failed, in `warning` | "Damaged file", "Not enough space", "Needs a newer Hearth", "The drive can't be read", "Couldn't be downloaded", "A newer version is needed", "No longer offered", "The store doesn't give this game", "No console has it any more" or "Couldn't be prepared" | Try again, Remove |
 
 - **Options.** A on the row opens a T5 Panel from the left, under the cover, the title, the origin and the size, with these entries: Pause `pause`, Resume and Continue `play`, Try again `arrow-clockwise`, Remove `trash`. Focus is on the first one. An action closes the panel; an entry that no longer applies leaves it, by stable focus. The panel closes when its transfer ends.
 - **Continue** on a transfer that needs other files opens [the page of its recipe](#the-page-of-a-recipe) when a connected drive has it, or when it came over the network: the console keeps it with the transfer. A transfer that needs its drive, or waits for it, goes on by itself once the drive is back, or another with the same recipe file.

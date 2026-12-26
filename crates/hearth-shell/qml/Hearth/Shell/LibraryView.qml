@@ -82,14 +82,15 @@ Item {
         }
     }
 
-    Row {
+    SortingHint {
         id: sorting
 
         visible: root.shell.sortingOffered && root.shell.buttonLabels !== Controller.Remote
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
         y: tabs.y + (tabs.height - height) / 2
-        spacing: root.metrics.hintGlyphGap
+        shell: root.shell
+        metrics: root.metrics
         opacity: root.restOpacity
 
         Behavior on opacity {
@@ -97,21 +98,6 @@ Item {
                 duration: Tokens.durationSlow
                 easing.type: Tokens.easingMove
             }
-        }
-
-        ControllerGlyph {
-            anchors.verticalCenter: parent.verticalCenter
-            place: Controller.TopButton
-            buttonLabels: root.shell.buttonLabels
-            size: root.metrics.glyphSize
-            color: Tokens.textPrimary
-        }
-
-        UiText {
-            anchors.verticalCenter: parent.verticalCenter
-            metrics: root.metrics
-            textStyle: UiText.Label
-            text: Strings.sortAndFilter
         }
     }
 
@@ -122,7 +108,7 @@ Item {
         width: parent.width - 2 * x
         metrics: root.metrics
         wrapMode: Text.Wrap
-        text: qsTr("No games match these filters.")
+        text: Strings.noneMatches
     }
 
     TileGrid {

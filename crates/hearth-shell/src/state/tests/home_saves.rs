@@ -17,18 +17,21 @@ fn sharing() -> Result<Console, InvalidGameId> {
     Ok(console)
 }
 
-fn player_id() -> ProfileId {
-    profile(1).id
+fn player(console: &Console) -> Option<ProfileId> {
+    console.shell.profiles().current()
 }
 
 fn asked(console: &Console, game: usize) -> Option<Effect> {
     let id = console.shell.library().get(game)?.id;
-    Some(Effect::HomeDevices(Command::PrepareSave(player_id(), id)))
+    Some(Effect::HomeDevices(Command::PrepareSave(
+        player(console)?,
+        id,
+    )))
 }
 
 fn save(console: &Console, game: usize, state: SaveState) -> Option<Input> {
     let id = console.shell.library().get(game)?.id;
-    let report = Report::Save(player_id(), id, state);
+    let report = Report::Save(player(console)?, id, state);
     Some(Input::HomeDevices(report))
 }
 
@@ -102,21 +105,25 @@ fn a_launch_waits_for_a_save_on_its_way() -> TestResult {
     assert_eq!(reports(&mut console, 0, arriving())?, []);
     assert_eq!(console.notices(), [], "it may be there before the spinner");
     assert!(!console.shell.starts_without_save());
-    assert_eq!(console.wait(SPINNER_AFTER_MS + SAVE_ANSWER_WAIT_MS), []);
+    let after_the_wait = SPINNER_AFTER_MS + SAVE_ANSWER_WAIT_MS;
+    assert_eq!(console.wait(after_the_wait), [Effect::MapNotices]);
     let told = NoticeKind::SaveOnItsWay(HANDHELD.to_owned());
     assert_eq!(console.notices(), [(told, 0)]);
     assert!(console.shell.starts_without_save());
     let started = reports(&mut console, 0, SaveState::Ready)?;
-    assert_eq!(started, [Effect::StartGame { game: 0 }]);
-    assert_eq!(console.notices(), []);
+    let start = Effect::StartGame { game: 0 };
+    assert_eq!(started, [start, Effect::UnmapNotices]);
     Ok(())
 }
 
 #[test]
 fn the_player_plays_without_the_save_or_gives_up() -> TestResult {
     for (action, effects) in [
-        (Action::Accept, vec![Effect::StartGame { game: 0 }]),
-        (Action::Back, vec![]),
+        (
+            Action::Accept,
+            vec![Effect::StartGame { game: 0 }, Effect::UnmapNotices],
+        ),
+        (Action::Back, vec![Effect::UnmapNotices]),
     ] {
         let mut console = launching()?;
         reports(&mut console, 0, SaveState::Arriving(HANDHELD.to_owned()))?;
@@ -145,7 +152,7 @@ fn a_launch_asks_which_of_all_the_saves_to_continue() -> TestResult {
     assert_eq!(
         console.press(Action::Accept),
         [Effect::HomeDevices(Command::ChooseSave(
-            player_id(),
+            player(&console).ok_or("no player")?,
             id,
             SaveId([2; 32])
         ))]
@@ -173,11 +180,12 @@ fn a_question_left_leaves_the_saves() -> TestResult {
 
 /// The first game is suspended, and its player went on with it elsewhere.
 fn gone_further() -> Result<Console, Box<dyn std::error::Error>> {
-    let mut console = Console::new(3)?;
+    let mut console = Console::new(20)?;
     console.suspend(0, UNIT);
     console.input(Input::HomeDevices(Report::Home(Box::new(shared()))));
     let id = console.shell.library().get(0).ok_or("no game")?.id;
-    let report = Report::WentFurther(player_id(), id, HANDHELD.to_owned());
+    let player = player(&console).ok_or("no player")?;
+    let report = Report::WentFurther(player, id, HANDHELD.to_owned());
     assert_eq!(console.input(Input::HomeDevices(report)), []);
     console.settle();
     assert_eq!(console.press(Action::Accept), []);

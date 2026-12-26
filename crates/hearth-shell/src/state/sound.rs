@@ -33,6 +33,7 @@ pub(super) struct Scene {
     add: Option<Add>,
     catalogues: super::catalogues::Scene,
     store: super::stores::Scene,
+    elsewhere: Option<super::elsewhere::Scene>,
     import: ImportScene,
     profiles: ProfilesScene,
     who_plays: Option<(usize, usize)>,
@@ -80,6 +81,10 @@ impl Scene {
                 ..
             }
         ) || self.screen == Screen::HOME && self.home.sorting.is_some()
+            || self
+                .elsewhere
+                .as_ref()
+                .is_some_and(|page| page.panel_open())
     }
 
     fn launching(&self) -> bool {
@@ -96,7 +101,9 @@ impl Scene {
     /// Whether quick access or a panel closed since.
     fn closed_a_panel(&self, after: &Self) -> bool {
         self.quick_access() && !after.quick_access()
-            || self.panel() && after.screen == Screen::HOME && !after.panel()
+            || self.panel()
+                && !after.panel()
+                && (after.screen == Screen::HOME || after.elsewhere.is_some())
     }
 
     /// Whether another element has the focus, on another screen or not.
@@ -112,6 +119,7 @@ impl Scene {
             || self.add != before.add
             || self.catalogues != before.catalogues
             || self.store != before.store
+            || self.elsewhere != before.elsewhere
             || self.import != before.import
             || self.profiles != before.profiles
             || self.who_plays != before.who_plays
@@ -152,6 +160,7 @@ impl Shell {
             add: self.add,
             catalogues: self.catalogues_scene(),
             store: self.store_scene(),
+            elsewhere: self.elsewhere_scene(),
             import: ImportScene {
                 step: self.import.step(),
                 drive: self.import.focused_drive(),

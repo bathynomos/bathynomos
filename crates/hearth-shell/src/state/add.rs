@@ -12,6 +12,7 @@ use super::{
     NoticeKind, Program, Screen, Session, Shell, Sleep, StoreAccept, Subject, step_in,
 };
 use crate::drives::DriveId;
+use crate::home_devices::{HomeTransfer, HomeTransferState};
 
 /// A row of the page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -22,6 +23,8 @@ pub enum AddRow {
     UsbDrive,
     /// Opens the list of Hearth's own apps, while there is one.
     HearthApps,
+    /// Opens the games of the other devices, once this console may share with some.
+    AllMyGames,
     /// Opens the page of this store of the console, by the id of its program.
     Store(GameId),
     /// Opens the list of the catalogues that the player added.
@@ -34,6 +37,8 @@ pub enum Listed {
     /// The import that copies.
     Import,
     Transfer(TransferId),
+    /// A game that comes from another device.
+    FromHome(GameId),
 }
 
 /// An entry of the options of a transfer.
@@ -90,7 +95,12 @@ impl Shell {
         let import = self.import.copying().map(|_| Listed::Import);
         let transfers = self.transfers.entries().iter();
         let transfers = transfers.map(|entry| Listed::Transfer(entry.transfer.id));
-        import.into_iter().chain(transfers).collect()
+        let from_home = (self.home_transfers().iter()).map(|it| Listed::FromHome(it.game));
+        import
+            .into_iter()
+            .chain(transfers)
+            .chain(from_home)
+            .collect()
     }
 
     pub fn listed_focus(&self) -> Option<Listed> {
@@ -98,9 +108,9 @@ impl Shell {
     }
 
     /// The transfer whose options are open, and the focused one.
-    pub fn transfer_options(&self) -> Option<(&Entry, TransferAction)> {
+    pub fn transfer_options(&self) -> Option<(Listed, TransferAction)> {
         let list = self.add?.list?;
-        Some((self.listed_transfer(list.focus)?, list.options?))
+        Some((list.focus, list.options?))
     }
 
     pub fn add_rows(&self) -> Vec<AddRow> {
@@ -110,6 +120,7 @@ impl Shell {
         transfers
             .into_iter()
             .chain([AddRow::UsbDrive])
+            .chain((self.my_devices.is_known()).then_some(AddRow::AllMyGames))
             .chain(stores.map(|store| AddRow::Store(store.id)))
             .chain(apps)
             .chain([AddRow::Catalogues])
@@ -129,14 +140,31 @@ impl Shell {
     /// The focused row; none while the page is closed or shows a list.
     pub fn add_focus(&self) -> Option<AddRow> {
         self.add
-            .filter(|add| add.list.is_none() && !self.catalogues_open() && !self.store_open())
+            .filter(|add| {
+                add.list.is_none()
+                    && !self.catalogues_open()
+                    && !self.store_open()
+                    && !self.elsewhere_open()
+            })
             .map(|add| add.focus)
     }
 
     fn listed_transfer(&self, listed: Listed) -> Option<&Entry> {
         match listed {
-            Listed::Import => None,
+            Listed::Import | Listed::FromHome(_) => None,
             Listed::Transfer(id) => self.transfers.get(id),
+        }
+    }
+
+    /// What can be done with an entry of the list, the likeliest first.
+    pub fn listed_actions(&self, listed: Listed) -> &'static [TransferAction] {
+        match listed {
+            Listed::Import => &[],
+            Listed::Transfer(id) => {
+                let entry = self.transfers.get(id);
+                entry.map_or(&[], |entry| self.transfer_actions(entry))
+            }
+            Listed::FromHome(game) => self.home_transfer(&game).map_or(&[], actions_from_home),
         }
     }
 
@@ -160,6 +188,9 @@ impl Shell {
         if self.store_is_shown() {
             return self.store_accept();
         }
+        if self.elsewhere_is_shown() {
+            return self.elsewhere_accept();
+        }
         match self.add {
             None => Accepts::Nothing,
             Some(Add { focus, list: None }) => Accepts::AddRow(focus),
@@ -181,6 +212,9 @@ impl Shell {
         if self.store_is_shown() {
             return self.act_store(action, repeat);
         }
+        if self.elsewhere_is_shown() {
+            return self.act_elsewhere(action, repeat);
+        }
         let Some(add) = self.add else {
             return Vec::new();
         };
@@ -201,6 +235,7 @@ impl Shell {
                 }
                 AddRow::UsbDrive => self.open_import(),
                 AddRow::HearthApps => self.open_hearth_apps(),
+                AddRow::AllMyGames => self.open_elsewhere(),
                 AddRow::Store(store) => self.open_store(store),
                 AddRow::Catalogues => {
                     let all = self.catalogues().iter().map(|one| &one.address);
@@ -221,8 +256,7 @@ impl Shell {
     }
 
     fn act_list(&mut self, list: List, action: Act, repeat: bool) -> Vec<Effect> {
-        let entry = self.listed_transfer(list.focus);
-        let actions = entry.map_or(&[][..], |entry| self.transfer_actions(entry));
+        let actions = self.listed_actions(list.focus);
         let next = match (list.options, action) {
             (Some(_), Act::Back) => Some(List {
                 options: None,
@@ -255,6 +289,9 @@ impl Shell {
     }
 
     fn act_transfer(&mut self, list: List, action: TransferAction) -> Vec<Effect> {
+        if let Listed::FromHome(game) = list.focus {
+            return self.act_home_transfer(list, game, action);
+        }
         let Some(entry) = self.listed_transfer(list.focus) else {
             return Vec::new();
         };
@@ -288,6 +325,30 @@ impl Shell {
         }
     }
 
+    fn act_home_transfer(
+        &mut self,
+        list: List,
+        game: GameId,
+        action: TransferAction,
+    ) -> Vec<Effect> {
+        let received = (self.home_transfer(&game)).is_some_and(|transfer| transfer.received > 0);
+        if action == TransferAction::Remove && received {
+            self.screen = Screen::Add {
+                dialog: Some(Dialog::new(Confirm::RemoveTransfer)),
+            };
+            return Vec::new();
+        }
+        self.set_list(Some(List {
+            options: None,
+            ..list
+        }));
+        if action == TransferAction::Remove {
+            self.stop_home_transfer(game)
+        } else {
+            self.retry_home_transfer(game)
+        }
+    }
+
     /// Whether the list of the transfers takes the presses, on `id`.
     pub(super) fn is_on_transfer(&self, id: TransferId) -> bool {
         let list = self.add.and_then(|add| add.list);
@@ -307,6 +368,7 @@ impl Shell {
     pub(super) fn remove_transfer(&mut self) -> Vec<Effect> {
         match self.listed_focus() {
             Some(Listed::Transfer(id)) => self.change_transfers(|transfers| transfers.remove(id)),
+            Some(Listed::FromHome(game)) => self.stop_home_transfer(game),
             Some(Listed::Import) | None => Vec::new(),
         }
     }
@@ -542,8 +604,12 @@ impl Shell {
 
     /// Opens the list on a transfer.
     pub(super) fn show_transfer(&mut self, id: TransferId) {
+        self.show_listed(Listed::Transfer(id));
+    }
+
+    pub(super) fn show_listed(&mut self, focus: Listed) {
         self.set_list(Some(List {
-            focus: Listed::Transfer(id),
+            focus,
             options: None,
         }));
     }
@@ -701,8 +767,7 @@ impl Shell {
         let Some(list) = self.add.and_then(|add| add.list) else {
             return;
         };
-        let entry = self.listed_transfer(list.focus);
-        let actions = entry.map_or(&[][..], |entry| self.transfer_actions(entry));
+        let actions = self.listed_actions(list.focus);
         let options = list.options.and_then(|option| {
             let kept = actions.iter().find(|&&action| action == option);
             kept.or(actions.first()).copied()
@@ -752,6 +817,13 @@ impl TransferAction {
             None if Transfers::can_pause(entry) => &[Self::Pause, Self::Remove],
             None => &[Self::Remove],
         }
+    }
+}
+
+fn actions_from_home(transfer: &HomeTransfer) -> &'static [TransferAction] {
+    match transfer.state {
+        HomeTransferState::Failed(_) => &[TransferAction::GoOn, TransferAction::Remove],
+        _ => &[TransferAction::Remove],
     }
 }
 

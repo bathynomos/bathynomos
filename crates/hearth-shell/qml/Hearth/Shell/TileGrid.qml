@@ -16,6 +16,8 @@ Item {
     required property int focusIndex
     // The name of the focused tile.
     required property string name
+    // What is told of it, after its name.
+    property string facts: ""
     // Whether there are tabs above.
     required property bool tabbed
     // Whether the grid has the focus, and its edges answer.
@@ -223,15 +225,36 @@ Item {
         from: grid.shownScroll
     }
 
-    UiText {
+    Row {
+        id: line
+
+        readonly property real room: root.hintsLeft - root.metrics.space5 - x
+
         x: root.metrics.marginX
         y: root.height - root.metrics.marginBottom - (root.metrics.glyphSize + height) / 2
-        width: root.hintsLeft - root.metrics.space5 - x
-        metrics: root.metrics
-        textStyle: UiText.Label
-        elide: Text.ElideRight
-        text: root.name
+        spacing: root.metrics.space5
         opacity: root.restOpacity
+
+        UiText {
+            id: name
+
+            width: Math.min(implicitWidth, line.room)
+            metrics: root.metrics
+            textStyle: UiText.Label
+            elide: Text.ElideRight
+            text: root.name
+        }
+
+        UiText {
+            // A word cut short tells nothing.
+            visible: text !== "" && width >= Math.min(implicitWidth, root.metrics.glyphSize * 3)
+            width: Math.min(implicitWidth, line.room - name.width - line.spacing)
+            metrics: root.metrics
+            textStyle: UiText.Label
+            color: Tokens.textSecondary
+            elide: Text.ElideRight
+            text: root.facts
+        }
 
         Behavior on opacity {
             NumberAnimation {

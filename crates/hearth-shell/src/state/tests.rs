@@ -45,6 +45,7 @@ use crate::storage::{self, DriveReport};
 use crate::stores::{Command as StoreCommand, NotBrought, Report as StoreReport};
 use crate::updates::{self, Failure, Update};
 
+mod elsewhere;
 mod home_saves;
 pub(super) mod my_devices;
 

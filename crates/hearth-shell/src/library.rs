@@ -38,13 +38,13 @@ pub struct Library {
 
 /// Titles that start with no letter come first; the accents of the others count
 /// for nothing.
-fn title_order(game: &Game) -> (bool, String, GameId) {
-    let title = folded(&game.title);
-    (title.starts_with(char::is_alphabetic), title, game.id)
+pub fn title_order(title: &str, id: GameId) -> (bool, String, GameId) {
+    let title = folded(title);
+    (title.starts_with(char::is_alphabetic), title, id)
 }
 
 /// `text` without case or accents, as titles are sorted.
-fn folded(text: &str) -> String {
+pub fn folded(text: &str) -> String {
     text.nfd()
         .filter(|&character| !is_combining_mark(character))
         .collect::<String>()
@@ -63,7 +63,7 @@ pub fn initial(title: &str) -> Option<String> {
 impl Library {
     /// `games`, and the current profile's `history` of them.
     pub fn new(mut games: Vec<Game>, history: HashMap<GameId, Play>) -> Self {
-        games.sort_by_cached_key(title_order);
+        games.sort_by_cached_key(|game| title_order(&game.title, game.id));
         let rows = (0..games.len()).collect();
         Self {
             games,
@@ -228,10 +228,11 @@ impl Library {
         if self.position(&game.id).is_some() {
             return None;
         }
-        let key = title_order(&game);
-        let row = self
-            .rows
-            .partition_point(|&listed| title_order(&self.games[listed]) < key);
+        let key = title_order(&game.title, game.id);
+        let row = self.rows.partition_point(|&listed| {
+            let game = &self.games[listed];
+            title_order(&game.title, game.id) < key
+        });
         let removed = self.games.iter().position(|known| known.id == game.id);
         let index = match removed {
             Some(index) => {

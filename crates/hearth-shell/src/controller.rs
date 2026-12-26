@@ -50,9 +50,12 @@ use crate::devices_view::DevicesView;
 use crate::drawing::{Drawing, Tone};
 use crate::drives::DriveId;
 use crate::drives_view::DrivesView;
+use crate::elsewhere_view::{ElsewhereView, GameView};
 use crate::first_boot_view::FirstBootView;
 use crate::hid::Link;
-use crate::home_devices::{self, DeviceId, News};
+use crate::home_devices::{
+    self, DeviceId, HomeTransfer, HomeTransferFailure, HomeTransferState, News,
+};
 use crate::importer::{self, Found};
 use crate::input::{self, DisplayInfo, GameButton, RawAxis, RawButton, ShellAction, SystemKey};
 use crate::installer_view::InstallerView;
@@ -68,13 +71,14 @@ use crate::sounds::SoundSender;
 use crate::state::{
     self, AddRow, Battery, ButtonsFocus, ButtonsPage, Charge, Configuration, Confirm, Connection,
     ControllerEvent, ControllerTest, Copying, DevicesPlace, Dialog, Display, DisplayEvent,
-    DisplayName, Edited, Effect, Element, Entry, GameButtons, GameOption, GamePage, HomeView,
-    Identity, ImportStep, Input, KeyboardEvent, Level, LibraryTab, Light, LightChange, List,
-    Listed, MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice, NoticeKind, NoticeTone,
-    OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest, ProfileRow, ProfilesPlace, Progress,
-    Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen, Section, SettingsRow, Shell, Side,
-    SortingRow, SoundOutput, Step, Stop, StoreNotice, Subject, Supply, SupplyFrom, SystemButton,
-    TestEvent, TextSubject, Touch, TransferAction, TransferOrder, UpdateStep, Warning,
+    DisplayName, Edited, Effect, Element, ElsewhereFilter, ElsewhereSort, Entry, GameButtons,
+    GameOption, GamePage, HomeView, Identity, ImportStep, Input, KeyboardEvent, Level, LibraryTab,
+    Light, LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice,
+    NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest, ProfileRow,
+    ProfilesPlace, Progress, Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen, Section,
+    SettingsRow, Shell, Side, SortingRow, SoundOutput, Step, Stop, StoreNotice, Subject, Supply,
+    SupplyFrom, SystemButton, TestEvent, TextSubject, Touch, TransferAction, TransferOrder,
+    UpdateStep, Warning,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
@@ -660,6 +664,24 @@ impl ShellController {
             (
                 before.store.focus != after.store.focus,
                 Self::store_focus_changed,
+            ),
+            // The games first: the rest is about them.
+            (
+                before.elsewhere.games != after.elsewhere.games,
+                Self::elsewhere_games_changed,
+            ),
+            (
+                before.elsewhere.marks != after.elsewhere.marks,
+                Self::elsewhere_marks_changed,
+            ),
+            (
+                (&before.elsewhere.rows, &before.elsewhere.order)
+                    != (&after.elsewhere.rows, &after.elsewhere.order),
+                Self::elsewhere_order_changed,
+            ),
+            (
+                before.elsewhere.shows_other_than(&after.elsewhere),
+                Self::elsewhere_changed,
             ),
             (
                 before.saves_to_choose != after.saves_to_choose,
@@ -1643,6 +1665,7 @@ impl ShellController {
             [
                 ("row", QVariant::from(&row.row.repr)),
                 ("platform", QVariant::from(&platform)),
+                ("name", QVariant::from(&QString::from(&row.name))),
                 ("chosen", QVariant::from(&row.chosen)),
             ]
         }))
@@ -2234,6 +2257,86 @@ impl ShellController {
 
     pub(crate) fn store_focus(&self) -> i32 {
         self.view.store.focus
+    }
+
+    pub(crate) fn elsewhere_open(&self) -> bool {
+        self.view.elsewhere.is_shown
+    }
+
+    pub(crate) fn elsewhere_tab(&self) -> ffi::ElsewhereTab {
+        self.view.elsewhere.tab
+    }
+
+    pub(crate) fn elsewhere_filtered(&self) -> bool {
+        self.view.elsewhere.is_filtered
+    }
+
+    pub(crate) fn elsewhere_alone(&self) -> bool {
+        self.view.elsewhere.is_alone
+    }
+
+    pub(crate) fn elsewhere_games(&self) -> QList<QVariant> {
+        self.view.elsewhere.games_to_qt()
+    }
+
+    pub(crate) fn elsewhere_marks(&self) -> QVariantMap {
+        self.view.elsewhere.marks_to_qt()
+    }
+
+    pub(crate) fn elsewhere_rows(&self) -> QList<QVariant> {
+        self.view.elsewhere.rows_to_qt()
+    }
+
+    pub(crate) fn elsewhere_order(&self) -> QList<i32> {
+        list(self.view.elsewhere.order.iter().copied())
+    }
+
+    pub(crate) fn elsewhere_row_focuses(&self) -> QList<i32> {
+        list(self.view.elsewhere.row_focuses.iter().copied())
+    }
+
+    pub(crate) fn elsewhere_row(&self) -> i32 {
+        self.view.elsewhere.row
+    }
+
+    pub(crate) fn elsewhere_focus(&self) -> i32 {
+        self.view.elsewhere.focus
+    }
+
+    pub(crate) fn elsewhere_game(&self) -> QVariantMap {
+        let game = self.view.elsewhere.game.as_ref();
+        game.map(GameView::to_qt).unwrap_or_default()
+    }
+
+    pub(crate) fn elsewhere_options_open(&self) -> bool {
+        self.view.elsewhere.options.is_open
+    }
+
+    pub(crate) fn elsewhere_options_game(&self) -> QVariantMap {
+        let game = self.view.elsewhere.options.game.as_ref();
+        game.map(GameView::to_qt).unwrap_or_default()
+    }
+
+    pub(crate) fn elsewhere_options(&self) -> QList<i32> {
+        let entries = self.view.elsewhere.options.entries.iter();
+        entries.map(|entry| entry.repr).collect()
+    }
+
+    pub(crate) fn elsewhere_option_focus(&self) -> i32 {
+        self.view.elsewhere.options.focus
+    }
+
+    pub(crate) fn elsewhere_details_open(&self) -> bool {
+        self.view.elsewhere.details.is_open
+    }
+
+    pub(crate) fn elsewhere_details(&self) -> QVariantMap {
+        let game = self.view.elsewhere.details.game.as_ref();
+        game.map(GameView::to_qt).unwrap_or_default()
+    }
+
+    pub(crate) fn elsewhere_version_focus(&self) -> i32 {
+        self.view.elsewhere.details.focus
     }
 
     pub(crate) fn starts_without_save(&self) -> bool {
@@ -2885,6 +2988,7 @@ struct View {
     add: AddView,
     catalogues: CataloguesView,
     store: StoreView,
+    elsewhere: ElsewhereView,
     my_devices: MyDevicesView,
     saves_to_choose: Vec<SaveToChooseView>,
     /// Whether A starts the game that launches without the save on its way.
@@ -2972,12 +3076,15 @@ struct SortingRowView {
     row: ffi::SortingRow,
     /// Which one a row of a platform is about.
     platform: Option<ffi::System>,
+    /// Of the device that it is about, or the part of the titles that shows.
+    name: String,
     /// Whether it is the one chosen, or is on.
     chosen: bool,
 }
 
 impl SortingView {
     fn of(shell: &Shell) -> Self {
+        let elsewhere = (shell.elsewhere_filter()).filter(|_| shell.elsewhere_is_shown());
         let rows = shell.sorting_rows();
         let focus = shell
             .sorting()
@@ -2985,9 +3092,11 @@ impl SortingView {
         Self {
             offered: shell.sorting_offered(),
             filtered: shell.is_filtered(),
-            rows: rows
-                .into_iter()
-                .map(|row| SortingRowView::of(shell, row))
+            rows: (rows.into_iter())
+                .map(|row| match elsewhere {
+                    Some(filter) => SortingRowView::of_elsewhere(shell, row, filter),
+                    None => SortingRowView::of(shell, row),
+                })
                 .collect(),
             focus: optional_index(focus),
         }
@@ -2995,6 +3104,41 @@ impl SortingView {
 }
 
 impl SortingRowView {
+    /// `row` of the page "All my games".
+    fn of_elsewhere(shell: &Shell, row: SortingRow, filter: &ElsewhereFilter) -> Self {
+        let sorts = |sort| shell.elsewhere_sort() == Some(sort);
+        match row {
+            SortingRow::SortElsewhere(ElsewhereSort::Library(sort)) => Self {
+                chosen: sorts(ElsewhereSort::Library(sort)),
+                ..Self::of(shell, SortingRow::Sort(sort))
+            },
+            SortingRow::NeverPlayed => Self {
+                chosen: filter.never_played,
+                ..Self::of(shell, row)
+            },
+            SortingRow::Platform(platform) => Self {
+                chosen: filter.platform == platform,
+                ..Self::of(shell, row)
+            },
+            SortingRow::SortElsewhere(ElsewhereSort::Added) => Self {
+                chosen: sorts(ElsewhereSort::Added),
+                ..Self::of(shell, row)
+            },
+            SortingRow::Search => Self {
+                name: filter.search.clone(),
+                ..Self::of(shell, row)
+            },
+            SortingRow::Device(device) => Self {
+                name: device
+                    .and_then(|device| shell.home_device(device))
+                    .map_or_else(String::new, |(device, _)| device.name.clone()),
+                chosen: filter.device == device,
+                ..Self::of(shell, row)
+            },
+            SortingRow::Sort(_) | SortingRow::Reset => Self::of(shell, row),
+        }
+    }
+
     fn of(shell: &Shell, row: SortingRow) -> Self {
         let filter = shell.home().filter;
         let (shown, platform, chosen) = match row {
@@ -3014,10 +3158,14 @@ impl SortingRowView {
                 filter.platform == platform,
             ),
             SortingRow::Reset => (ffi::SortingRow::ResetRow, None, false),
+            SortingRow::SortElsewhere(_) => (ffi::SortingRow::AddedRow, None, false),
+            SortingRow::Search => (ffi::SortingRow::SearchRow, None, false),
+            SortingRow::Device(_) => (ffi::SortingRow::HoldingDeviceRow, None, false),
         };
         Self {
             row: shown,
             platform,
+            name: String::new(),
             chosen,
         }
     }
@@ -3161,13 +3309,17 @@ struct TransferOptionsView {
 
 impl TransferOptionsView {
     fn of(shell: &Shell) -> Self {
-        let Some((entry, focus)) = shell.transfer_options() else {
+        let Some((listed, focus)) = shell.transfer_options() else {
             return Self::default();
         };
-        let entries = shell.transfer_actions(entry);
+        let entries = shell.listed_actions(listed);
+        let entry = match listed {
+            Listed::Transfer(id) => shell.transfers().get(id),
+            Listed::Import | Listed::FromHome(_) => None,
+        };
         Self {
             is_open: true,
-            transfer: TransferView::of(shell, Listed::Transfer(entry.transfer.id)),
+            transfer: TransferView::of(shell, listed),
             entries: entries
                 .iter()
                 .map(|&action| transfer_option(action, entry))
@@ -3190,7 +3342,7 @@ impl TransferOptionsView {
 
 /// An entry of the list of transfers.
 #[derive(Clone, PartialEq)]
-struct TransferView {
+pub struct TransferView {
     /// The title of the only game; empty for several.
     title: String,
     games: i32,
@@ -3208,13 +3360,14 @@ struct TransferView {
 }
 
 impl TransferView {
-    fn of(shell: &Shell, listed: Listed) -> Option<Self> {
+    pub fn of(shell: &Shell, listed: Listed) -> Option<Self> {
         match listed {
             Listed::Import => Self::of_import(shell),
             Listed::Transfer(id) => {
                 let entry = shell.transfers().get(id)?;
                 Some(Self::of_entry(shell, entry))
             }
+            Listed::FromHome(game) => shell.home_transfer(&game).map(Self::from_home),
         }
     }
 
@@ -3244,6 +3397,33 @@ impl TransferView {
         }
     }
 
+    fn from_home(transfer: &HomeTransfer) -> Self {
+        Self {
+            title: transfer.title.clone(),
+            games: 1,
+            cover: (transfer.cover.as_deref().and_then(|cover| cover.to_str()))
+                .map(|cover| QUrl::from_local_file(&QString::from(cover)).to_string())
+                .unwrap_or_default(),
+            origin: transfer.from.clone(),
+            drive: String::new(),
+            from_drive: false,
+            state: match transfer.state {
+                HomeTransferState::Queued => ffi::TransferState::TransferWaiting,
+                HomeTransferState::WaitingForDevice => ffi::TransferState::TransferWaitingForDevice,
+                HomeTransferState::Copying => ffi::TransferState::TransferCopying,
+                HomeTransferState::Installing => ffi::TransferState::TransferInstalling,
+                HomeTransferState::Failed(why) => match why {
+                    HomeTransferFailure::NoRoom => ffi::TransferState::TransferTooLarge,
+                    HomeTransferFailure::Gone => ffi::TransferState::TransferGone,
+                    HomeTransferFailure::Failed => ffi::TransferState::TransferNotDownloaded,
+                },
+            },
+            copied_bytes: bytes(transfer.received),
+            total_bytes: bytes(transfer.size),
+            remaining_seconds: -1,
+        }
+    }
+
     fn of_import(shell: &Shell) -> Option<Self> {
         let copying = shell.import().copying()?;
         let found = copying.found();
@@ -3270,7 +3450,7 @@ impl TransferView {
         })
     }
 
-    fn to_qt(&self) -> QMap<QMapPair_QString_QVariant> {
+    pub fn to_qt(&self) -> QMap<QMapPair_QString_QVariant> {
         let text = |text: &str| QVariant::from(&QString::from(text));
         let mut transfer = QMap::<QMapPair_QString_QVariant>::default();
         for (name, value) in [
@@ -3337,7 +3517,14 @@ fn transfer_state(shell: &Shell, entry: &Entry) -> ffi::TransferState {
     }
 }
 
-fn transfer_option(action: TransferAction, entry: &Entry) -> ffi::TransferOption {
+/// `entry` is none for a game that comes from another device.
+fn transfer_option(action: TransferAction, entry: Option<&Entry>) -> ffi::TransferOption {
+    let Some(entry) = entry else {
+        return match action {
+            TransferAction::Remove => ffi::TransferOption::RemoveTransfer,
+            _ => ffi::TransferOption::RetryTransfer,
+        };
+    };
     match (action, entry.transfer.hold) {
         (TransferAction::Pause, _) => ffi::TransferOption::PauseTransfer,
         (TransferAction::Remove, _) => ffi::TransferOption::RemoveTransfer,
@@ -4288,6 +4475,7 @@ impl View {
             add: AddView::of(shell),
             catalogues: CataloguesView::of(shell),
             store: StoreView::of(shell),
+            elsewhere: ElsewhereView::of(shell),
             my_devices: MyDevicesView::of(shell),
             saves_to_choose: match home_dialog.map(|dialog| dialog.confirm) {
                 Some(Confirm::ChooseSave { game, .. }) => {
@@ -4378,6 +4566,7 @@ impl View {
         self.add = self.add.after(&before.add);
         self.catalogues = self.catalogues.after(&before.catalogues);
         self.store = self.store.after(&before.store);
+        self.elsewhere = self.elsewhere.after(&before.elsewhere);
         self.my_devices = self.my_devices.after(&before.my_devices);
         self.import = self.import.after(&before.import);
         self.storage = self.storage.after(&before.storage);
@@ -4550,7 +4739,7 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
     }
 }
 
-fn system(system: SystemId) -> ffi::System {
+pub(crate) fn system(system: SystemId) -> ffi::System {
     match system {
         SystemId::Gba => ffi::System::GameBoyAdvance,
         SystemId::Gb => ffi::System::FirstGameBoy,
@@ -4604,6 +4793,7 @@ fn add_row(row: AddRow) -> ffi::AddRow {
         AddRow::UsbDrive => ffi::AddRow::UsbDriveRow,
         AddRow::Store(_) => ffi::AddRow::StoreRow,
         AddRow::HearthApps => ffi::AddRow::HearthAppsRow,
+        AddRow::AllMyGames => ffi::AddRow::AllMyGamesRow,
         AddRow::Catalogues => ffi::AddRow::CataloguesRow,
     }
 }
@@ -4750,6 +4940,7 @@ fn text_subject(subject: TextSubject) -> ffi::TextSubject {
         TextSubject::ConsoleName => ffi::TextSubject::ConsoleNameText,
         TextSubject::DeviceName => ffi::TextSubject::DeviceNameText,
         TextSubject::DeviceAddress => ffi::TextSubject::DeviceAddressText,
+        TextSubject::GameSearch => ffi::TextSubject::GameSearchText,
     }
 }
 

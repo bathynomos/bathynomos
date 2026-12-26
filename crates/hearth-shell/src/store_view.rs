@@ -215,7 +215,7 @@ fn coming(entry: &Entry) -> (ffi::StoreStanding, f64) {
 
 /// Of `size` bytes that may not be known yet, from 0 to 1.
 #[expect(clippy::cast_precision_loss, reason = "a bar shows no more")]
-fn share(received: u64, size: u64) -> f64 {
+pub fn share(received: u64, size: u64) -> f64 {
     if size == 0 {
         0.0
     } else {

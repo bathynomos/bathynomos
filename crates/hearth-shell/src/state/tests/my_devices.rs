@@ -115,7 +115,10 @@ impl Keeper {
             Command::StopLooking
             | Command::Compared(false)
             | Command::PrepareSave(..)
-            | Command::ChooseSave(..) => return Vec::new(),
+            | Command::ChooseSave(..)
+            | Command::ReadCovers(_)
+            | Command::Fetch(..)
+            | Command::StopFetching(..) => return Vec::new(),
             Command::Add(kind) => {
                 let name = self.other.name.clone();
                 match kind {
