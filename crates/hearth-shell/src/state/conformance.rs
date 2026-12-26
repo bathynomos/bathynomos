@@ -5557,8 +5557,8 @@ impl State {
             critical_dialog,
             pending,
             release_due,
-            // None once `feed` returns: the scene shows at once.
-            scene_due_ms: _,
+            // False once `feed` returns: the scene shows at once.
+            scene_awaited: _,
             // At rest once `handle` of a sleep or a wake returns.
             sleep_flame: _,
             // The same all along a walk.

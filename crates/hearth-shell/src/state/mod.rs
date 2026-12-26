@@ -175,10 +175,6 @@ pub const POWER_MENU_SLEEP_MS: u64 = 10_000;
 /// asked: longer than the calls to logind may take.
 pub const REQUEST_TIMEOUT_MS: u64 = 15_000;
 
-/// A restart or a power off goes on after this long when the boot scene is
-/// not reported to cover the primary output, as when none is on.
-pub const SCENE_WAIT_MS: u64 = 1000;
-
 /// Controller actions the shell reacts to, from `hearth_shell_v1.action`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
@@ -1408,9 +1404,9 @@ pub struct Shell {
     /// logind announced a sleep or a shutdown, and the shell has yet to let
     /// it go on.
     release_due: bool,
-    /// While the console shuts down, until the boot scene covers the
-    /// primary output: when the shell stops waiting for it.
-    scene_due_ms: Option<u64>,
+    /// Whether the console shuts down and the boot scene does not cover the
+    /// primary output yet. logind bounds the wait, as when no output is on.
+    scene_awaited: bool,
     sleep_flame: SleepFlame,
     first_screen: FirstScreen,
     sleep_available: bool,
@@ -1525,7 +1521,7 @@ impl Shell {
             critical_dialog: None,
             pending: None,
             release_due: false,
-            scene_due_ms: None,
+            scene_awaited: false,
             sleep_flame: SleepFlame::default(),
             first_screen: FirstScreen::Loading,
             sleep_available: false,
@@ -2467,7 +2463,6 @@ impl Shell {
             self.pending.and_then(|pending| pending.until_ms),
             self.critical_dialog
                 .and_then(|dialog| dialog.next_second_ms(self.now_ms)),
-            self.scene_due_ms,
             self.sleep_flame.next_deadline_ms(),
             self.guide_pressed_ms.map(|at| at + HOME_HOLD_MS),
             self.power_pressed_ms.map(|at| at + POWER_HOLD_MS),
@@ -3028,7 +3023,7 @@ impl Shell {
             }
             Input::ScreenReady => self.screen_ready(),
             Input::SceneShown => {
-                self.scene_due_ms = None;
+                self.scene_awaited = false;
                 Vec::new()
             }
             Input::LibraryColumns(columns) => {
@@ -4307,7 +4302,7 @@ impl Shell {
                     effects.push(Effect::StopGame);
                 }
             }
-            if self.scene_due_ms.is_some() {
+            if self.scene_awaited {
                 return effects;
             }
         }
@@ -4356,7 +4351,7 @@ impl Shell {
         self.sleep_flame.put_out();
         self.notices.withdraw(self.now_ms);
         self.screen = Screen::ShuttingDown;
-        self.scene_due_ms = Some(self.now_ms + SCENE_WAIT_MS);
+        self.scene_awaited = true;
         let heading = match &self.awaited {
             Some(awaited) => Some(&awaited.foreground),
             None => self.foreground.as_ref(),
@@ -4380,7 +4375,7 @@ impl Shell {
             return Vec::new();
         }
         self.release_due = false;
-        self.scene_due_ms = None;
+        self.scene_awaited = false;
         self.release_all();
         let mut effects = vec![Effect::TakeInhibitor];
         match self.first_screen {
@@ -4431,7 +4426,6 @@ impl Shell {
     fn tick(&mut self) -> Vec<Effect> {
         self.notices.expire(self.now_ms);
         let now_ms = self.now_ms;
-        self.scene_due_ms.take_if(|due| now_ms >= *due);
         match self.sleep_flame.tick(now_ms) {
             Some(FlamePhase::Embers) => self.idle.sleep(),
             // What opened under the flame shows only now.
