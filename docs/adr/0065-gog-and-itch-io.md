@@ -26,8 +26,8 @@ The downloader was run without an account, against a local server with two versi
 
 ### itch.io
 - **It has a way for other launchers.** Its manual has a page on [building a launcher](https://itch.io/docs/butler/launcher-integration.html) with `butler`, itch.io's own tool, whose service signs in, lists, installs, updates and says what to start. The page was read through a search, since itch.io refuses the requests made from here. Its terms were not read. `butler` is [MIT](https://github.com/itchio/butler), and carries 7-Zip under the LGPL.
-- **`butler` was run** (15.32.0, 23 MiB): its service answers over its standard input and output, so no port is opened. Its patches write inside the files: a hard-linked older version is damaged too.
-- **Signing in.** itch.io [offers](https://itch.io/t/7114687/oauth-updates-authorization-code-flow-device-login-new-scopes) a code to scan with a phone, made for handhelds, to applications it approved. Without that approval, a page of the web.
+- **`butler` was run** (15.32.0, 23 MiB): its service answers over its standard input and output. Its debugging agent still listens on a port of the loopback, which answers nobody when it cannot note it. It does not check the checksums that a zip holds, so a damaged one can pass. Its patches write inside the files: a hard-linked older version is damaged too.
+- **Signing in.** A page of the web gives a code for a challenge that is new each time (PKCE). itch.io also [offers](https://itch.io/t/7114687/oauth-updates-authorization-code-flow-device-login-new-scopes) a code to scan with a phone, made for handhelds, to applications it approved. Both need an application that a person registers there.
 - **Offline.** No protection, no token. Authors can use a key of itch.io in their game, which few need to start.
 - **Saves are not kept** by itch.io.
 - **What it holds is uneven.** Archives of any shape, installers, pages to play in a browser, games without a controller, several files for one game, and versions for Linux that often count on X11 (unverified: how many).
@@ -48,14 +48,14 @@ The downloader was run without an account, against a local server with two versi
 - **`hearth-gog` speaks to GOG itself**, as `gogdl` does. The functions of `gogdl` hide failures, print on the standard output that the contract uses, and try without end, so as a library they would need a workaround for each. The program asks for new addresses when they expire, and takes both ways GOG publishes games, the present one and the former.
 - **Some games ask for a script of GOG** when they are installed, or for files of its installer. The game is installed without them, and how many games need them is to be found with real ones.
 - **Games that start through DOSBox or ScummVM** are refused at first when their installation starts, before their files are downloaded, since GOG's list does not tell them apart: [0037](0037-the-engine-for-windows-games.md) does not take them.
-- **The Windows version first.** That is the one GOG updates, and the one `hearth-pc` runs. `hearth-gog` takes no other. A Linux version of itch.io is taken when there is no other, and only when it can draw on Wayland and uses the libraries of [0041](0041-recipes.md#the-engine-hearth-native): `hearth-native` then runs it.
-- **itch.io lists what can be played here**: a version for Windows or Linux to download. A page to play in a browser is not one. A game whose page does not say that it has a controller is listed with "May need a keyboard or a mouse".
+- **The Windows version first.** That is the one GOG updates, and the one `hearth-pc` runs. `hearth-gog` takes no other. The Linux versions of itch.io are left out too, until it is known how many draw on Wayland with the libraries of [0041](0041-recipes.md#the-engine-hearth-native).
+- **itch.io lists what can be played here**: a version for Windows to download. A game of a bundle that the player never claimed there is not listed, since the store does not count it as theirs yet. A page to play in a browser is not one. A game whose page does not say that it has a controller is listed with "May need a keyboard or a mouse".
 - **Installers to keep are the way that depends on nobody.** The player can put GOG's installers on a drive and import them ([0054](0054-installers-of-windows-games.md)), without any of this. No installer of a store was tried with it yet.
 
 ### The order
 1. **GOG.** Its games ask for no network, no token and no file of proof, so not the parts of 0063 that are hardest to prove. The sign-in page and a download whose addresses expired remain. It is the store that fits an offline console best, and shows the contract with the least.
 2. **Epic**, which adds the token and the network of a game. Its program is the most advanced.
-3. **itch.io**, with a page of the web to sign in, unless it approves the code to scan by then.
+3. **itch.io**, with a page of the web to sign in, unless it approves the code to scan by then. The contract then gains a request by which the program gives the address of the page and keeps what proves the challenge; it is written with the application registered, so that it can be tried.
 4. **Steam** ([0064](0064-steam-as-valves-own-client.md)), which goes another way and needs a real GPU to be tried on.
 
 Whether `hearth-gog` is listed despite those terms is the project owner's decision, taken when the program is ready: the account of the player is at stake, not only the project. The dialog of its installation says so. If it is not listed, GOG waits for its own client, and Epic goes first.
