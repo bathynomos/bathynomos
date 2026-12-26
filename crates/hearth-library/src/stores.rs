@@ -14,6 +14,7 @@ use std::cell::{Cell, RefCell};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, TryLockError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -190,8 +191,11 @@ pub struct Store {
     directory: PathBuf,
     installing: Mutex<()>,
     short: Mutex<()>,
-    /// Held while a save of the console is compared with that of the store.
+    /// Held while a save of the console is compared with that of the store, and while the
+    /// account changes.
     saving: Mutex<()>,
+    /// How many wait to change the account, for which the saves stop.
+    changing: AtomicUsize,
     /// Whether the storage of a directory has no space left but its reserve.
     is_full: fn(Place, &Path) -> bool,
     /// How long a request may last.
@@ -215,6 +219,7 @@ impl Store {
             installing: Mutex::new(()),
             short: Mutex::new(()),
             saving: Mutex::new(()),
+            changing: AtomicUsize::new(0),
             is_full: limits::is_full,
             patience: Request::patience,
         };
@@ -224,6 +229,24 @@ impl Store {
 
     fn state_dir(&self) -> PathBuf {
         self.directory.join(STATE_DIR)
+    }
+
+    /// Waits until no save goes from an account to the console or back, and keeps the account
+    /// from changing for as long as what it returns is there. What moves saves stops at once.
+    fn account_turn(&self, pace: &dyn Fn() -> Pace) -> Result<MutexGuard<'_, ()>, StoreError> {
+        self.changing.fetch_add(1, Ordering::Relaxed);
+        let turn = turn(&self.saving, pace);
+        self.changing.fetch_sub(1, Ordering::Relaxed);
+        turn
+    }
+
+    /// Whether what moves a save goes on.
+    fn save_pace(&self, pace: &dyn Fn() -> Pace) -> Pace {
+        if self.changing.load(Ordering::Relaxed) > 0 {
+            Pace::Stop
+        } else {
+            pace()
+        }
     }
 
     /// Signs in with what the page of the store gave.

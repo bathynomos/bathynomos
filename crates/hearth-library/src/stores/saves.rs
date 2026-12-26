@@ -196,9 +196,9 @@ impl Kept<'_> {
         }
     }
 
-    /// A copy of the save of the console.
-    fn console(&self) -> io::Result<Copy> {
-        let directory = self.store.saves_dir()?.join("console");
+    /// A copy of the save of the console, in the directory `name`.
+    fn console(&self, name: &str) -> io::Result<Copy> {
+        let directory = self.store.saves_dir()?.join(name);
         Copy::take(&self.save_dir, &self.places, &directory)
     }
 
@@ -234,10 +234,9 @@ impl Kept<'_> {
             return Ok(StoreSaves::Ready);
         };
         let record = self.record();
-        let present = self.library.read_save(&self.profile, &self.id)?;
-        let console = self.console()?;
+        let console = self.console("console")?;
         let Some(digest) = &console.digest else {
-            self.bring(self.fetched(&held.name)?, present, &record)?;
+            self.bring(self.fetched(&held.name)?, &console, &record)?;
             return Ok(StoreSaves::Ready);
         };
         if let Some(agreed) = self.agreed(&record) {
@@ -245,7 +244,7 @@ impl Kept<'_> {
                 return Ok(StoreSaves::Ready);
             }
             if agreed.digest == *digest {
-                self.bring(self.fetched(&held.name)?, present, &record)?;
+                self.bring(self.fetched(&held.name)?, &console, &record)?;
                 return Ok(StoreSaves::Ready);
             }
         }
@@ -257,11 +256,15 @@ impl Kept<'_> {
         // A choice between saves that are no longer the same is none.
         match chosen.filter(|chosen| chosen.seen().store.name == held.name) {
             Some(ChosenSave::Store(_)) => {
-                self.bring(brought, present, &record)?;
+                self.bring(brought, &console, &record)?;
             }
             Some(ChosenSave::Console(_)) => {
-                self.keep_beside(&brought.copy, present)?;
-                self.send(&console, digest, &record)?;
+                self.keep_beside(&brought.copy, &console)?;
+                // From here on the console alone has changed.
+                self.agree(Some(brought.agreed), &record)?;
+                if let Err(error) = self.send(&console, digest, &record) {
+                    warn!(game = %self.id, %error, "the save that was chosen is not at its store");
+                }
             }
             None => {
                 return Ok(StoreSaves::Differ(DifferentSaves {
@@ -276,7 +279,7 @@ impl Kept<'_> {
     /// Sends the save of the console, if it alone has changed.
     fn send_newer(&self) -> Result<(), StoreError> {
         let seen = self.record();
-        let console = self.console()?;
+        let console = self.console("console")?;
         let now = self.record();
         if !now.unsent || now.ends != seen.ends {
             info!(game = %self.id, "a game started again before its save was copied");
@@ -320,10 +323,10 @@ impl Kept<'_> {
     }
 
     /// Keeps in the history the save of the store, `copy`, that the player did not choose.
-    fn keep_beside(&self, copy: &Copy, present: Option<SaveState>) -> Result<(), StoreError> {
+    fn keep_beside(&self, copy: &Copy, console: &Copy) -> Result<(), StoreError> {
         let save = NewSave {
             game: self.id,
-            seen: present,
+            seen: self.whole(console)?,
             prepare: &mut |save| copy.put(save, &self.places),
         };
         let library = self.library;
@@ -333,14 +336,18 @@ impl Kept<'_> {
         }
     }
 
+    /// The whole save of the console, of which `console` is a copy.
+    fn whole(&self, console: &Copy) -> Result<Option<SaveState>, StoreError> {
+        let whole = self.library.read_save(&self.profile, &self.id)?;
+        if self.console("again")?.digest != console.digest {
+            return Err(StoreError::Changed);
+        }
+        Ok(whole)
+    }
+
     /// Puts the save that the store holds in the place of that of the console, which was
-    /// `present`.
-    fn bring(
-        &self,
-        brought: Brought,
-        present: Option<SaveState>,
-        seen: &Record,
-    ) -> Result<(), StoreError> {
+    /// `console`.
+    fn bring(&self, brought: Brought, console: &Copy, seen: &Record) -> Result<(), StoreError> {
         let record = Record {
             agreed: Some(brought.agreed),
             unsent: false,
@@ -348,7 +355,7 @@ impl Kept<'_> {
         };
         let save = NewSave {
             game: self.id,
-            seen: present,
+            seen: self.whole(console)?,
             prepare: &mut |save| {
                 brought.copy.put(save, &self.places)?;
                 write_json(save, STORE_RECORD, &record)
@@ -462,10 +469,13 @@ impl Library {
         let Some(of) = game.store.as_ref().map(|store| &store.game) else {
             return Ok(None);
         };
-        let account = self.store_account(&of.store);
-        let Some(account) = account.filter(|account| account.profile == *profile) else {
-            return Ok(None);
+        let account = || {
+            let account = self.store_account(&of.store);
+            account.filter(|account| account.profile == *profile)
         };
+        if account().is_none() {
+            return Ok(None);
+        }
         let (Some(install), Some(store)) = (self.store_install(game), self.store(&of.store)?)
         else {
             return Ok(None);
@@ -478,6 +488,11 @@ impl Library {
             return Ok(None);
         };
         let _turn = turn(&store.saving, pace)?;
+        // Another may have signed in meanwhile, which only happens between two turns.
+        let Some(account) = account() else {
+            return Ok(None);
+        };
+        let pace = &|| store.save_pace(pace);
         let Some(save_dir) = self.create_save_dir(profile, &game.id)? else {
             return Ok(None);
         };

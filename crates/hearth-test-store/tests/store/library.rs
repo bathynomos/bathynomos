@@ -743,14 +743,26 @@ fn an_account_never_passes_from_a_player_to_another() -> TestResult {
     let stopped = library.sign_in_store(STORE, CODE, bob, "en", &|| Pace::Stop);
     assert_eq!(stopped.err(), Some(StoreError::Stopped));
     assert_eq!(holder(), None);
+    // What it left stays nobody's, whatever the store says next.
+    assert_eq!(sign_in("wrong", bob).err(), Some(StoreError::Refused));
+    assert_eq!(holder(), None);
+    let store = library.stores()?.pop().ok_or("no store")?;
+    let state = bench
+        .path("data/stores")
+        .join(store.id.to_string())
+        .join("state");
+    fs::write(state.join("left"), "")?;
+    drop(library);
+    let library = bench.library()?;
+    assert_eq!(fs::read_dir(&state)?.count(), 0);
 
+    let sign_in = |code: &str, player| library.sign_in_store(STORE, code, player, "en", RUN);
+    let holder = || library.store_account(STORE);
     sign_in(CODE, ada)?;
     library.list_store(STORE, "en", RUN)?;
     assert!(library.remove_profile(&ada)?);
     assert_eq!(holder(), None);
     assert_eq!(library.known_store_games(STORE), None);
-    let store = library.stores()?.pop().ok_or("no store")?;
-    let kept = bench.path("data/stores").join(store.id.to_string());
-    assert_eq!(fs::read_dir(kept.join("state"))?.count(), 0);
+    assert_eq!(fs::read_dir(&state)?.count(), 0);
     Ok(())
 }

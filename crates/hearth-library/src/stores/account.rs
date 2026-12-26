@@ -140,6 +140,16 @@ pub(super) fn remove_file(path: &Path) -> io::Result<()> {
     }
 }
 
+/// Forgets the session at the store in `directory` that a sign-in left when it was
+/// interrupted: it can be that of another account than the one before.
+pub(super) fn clear_session(directory: &Path) -> io::Result<()> {
+    if directory.join(ACCOUNT_FILE).try_exists()? {
+        return Ok(());
+    }
+    forget_session(directory)?;
+    Kept(directory.to_owned()).forget()
+}
+
 /// Deletes the covers that were still coming to the store in `directory` when the console
 /// stopped.
 pub(super) fn clear_covers(directory: &Path) -> io::Result<()> {
@@ -174,11 +184,15 @@ impl Library {
     ) -> Result<SignedIn, StoreError> {
         let kept = self.kept_of(store);
         let store = self.store(store)?.ok_or(StoreError::Missing)?;
+        let _account = store.account_turn(pace)?;
+        let had_account = kept.0.join(ACCOUNT_FILE).try_exists()?;
         // From here on the session can be that of another account, which no profile has yet.
         kept.rename(ACCOUNT_FILE, BEFORE_FILE)?;
         let account = store.sign_in(code, language, pace).inspect_err(|error| {
-            // The store says that nothing changed.
+            // The store says that nothing changed. Without an account, an earlier attempt that
+            // was interrupted may have left the session of another.
             if *error == StoreError::Refused
+                && had_account
                 && let Err(error) = kept.rename(BEFORE_FILE, ACCOUNT_FILE)
             {
                 warn!(%error, "an account is forgotten");
@@ -209,6 +223,7 @@ impl Library {
     ) -> Result<(), StoreError> {
         let kept = self.kept_of(store);
         let store = self.store(store)?.ok_or(StoreError::Missing)?;
+        let _account = store.account_turn(pace)?;
         store.sign_out(language, pace)?;
         kept.forget()?;
         Ok(())
@@ -224,8 +239,9 @@ impl Library {
                 .filter_map(|name| kept.read::<KeptAccount>(name))
                 .any(|account| account.profile == profile);
             if is_of_profile {
-                kept.forget()?;
+                // First, since without the account it would be nobody's.
                 forget_session(&kept.0)?;
+                kept.forget()?;
             }
         }
         Ok(())

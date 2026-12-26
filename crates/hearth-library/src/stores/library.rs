@@ -39,7 +39,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tracing::{error, info, warn};
 
-use super::account::{clear_covers, remove_file};
+use super::account::{clear_covers, clear_session, remove_file};
 use super::answers::StoreInstall;
 use super::{
     NOTES_LIMIT, RECORD, Store, StoreDestination, StoreError, StoreProgress, remove_if_there, turn,
@@ -367,7 +367,10 @@ impl Library {
             let entry = entry?;
             let name = entry.file_name();
             match name.to_str().and_then(|name| name.parse::<GameId>().ok()) {
-                Some(id) if stores.contains(&id) => clear_covers(&entry.path())?,
+                Some(id) if stores.contains(&id) => {
+                    clear_covers(&entry.path())?;
+                    clear_session(&entry.path())?;
+                }
                 Some(id) => {
                     info!(store = %id, "deleting what a removed store left");
                     self.forget_store(&id)?;

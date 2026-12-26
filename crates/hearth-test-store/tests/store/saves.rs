@@ -8,7 +8,7 @@ use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 
 use hearth_games::{Pace, ProfileId};
-use hearth_library::{ChosenSave, DifferentSaves, Game, Library, StoreSaves};
+use hearth_library::{ChosenSave, DifferentSaves, Game, Library, StoreError, StoreSaves};
 use hearth_test_store::CODE;
 use rustix::fs::{CWD, FileType, Mode, mknodat};
 use serde_json::json;
@@ -294,5 +294,47 @@ fn a_game_that_starts_again_keeps_its_save_from_being_sent_until_it_ends() -> Te
     assert_eq!(console.level_at_store().as_deref(), Some("1"));
     console.send()?;
     assert_eq!(console.level_at_store().as_deref(), Some("2"));
+    Ok(())
+}
+
+#[test]
+fn the_save_of_the_console_that_was_chosen_is_played_even_if_it_cannot_be_sent() -> TestResult {
+    let console = Console::new()?;
+    console.play("1")?;
+    // The program of this store sends text alone.
+    let not_sent = console.place()?.join("slot2");
+    fs::write(&not_sent, [0xff])?;
+    console.bench.server.hold_save("quest", &[("slot1", "2")]);
+    let chosen = ChosenSave::Console(console.differ()?);
+    assert_eq!(console.prepare(Some(&chosen))?, StoreSaves::Ready);
+    assert_eq!(console.level_at_store().as_deref(), Some("2"));
+    assert_eq!(console.history()?, ["2"]);
+
+    assert_eq!(console.prepare(None)?, StoreSaves::Ready, "it asks once");
+    assert_eq!(console.level()?, "1");
+    fs::remove_file(not_sent)?;
+    console.play("3")?;
+    console.send()?;
+    assert_eq!(console.level_at_store().as_deref(), Some("3"));
+    Ok(())
+}
+
+#[test]
+fn nobody_signs_in_while_a_save_is_between_the_console_and_the_store() -> TestResult {
+    let console = Console::new()?;
+    console.play("1")?;
+    let library = &console.library;
+    let other = library.create_profile("cubes/owl")?.id;
+    let refusals = Cell::new(0);
+    let pace = || {
+        let signed_in = library.sign_in_store(STORE, CODE, other, "en", &|| Pace::Stop);
+        refusals.set(refusals.get() + u32::from(signed_in.err() == Some(StoreError::Stopped)));
+        Pace::Run
+    };
+    library.send_store_saves("en", &pace)?;
+    assert!(refusals.get() > 0);
+    assert_eq!(console.level_at_store().as_deref(), Some("1"));
+    let account = library.store_account(STORE).ok_or("no account")?;
+    assert_eq!(account.profile, console.player);
     Ok(())
 }
