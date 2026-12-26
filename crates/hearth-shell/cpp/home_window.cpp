@@ -3,6 +3,8 @@
 #include <QtGui/QGuiApplication>
 #include <QtGui/QStyleHints>
 #include <QtQuick/QQuickItem>
+#include <QtWaylandClient/private/qwayland-wayland.h>
+#include <QtWaylandClient/private/qwaylandwindow_p.h>
 
 #include <utility>
 
@@ -22,11 +24,35 @@ constexpr qint64 slowFrame = 120;
 
 } // namespace
 
+// The frame callback of the boot scene's first frame that covers the window.
+class HomeWindow::SceneFrame : public QtWayland::wl_callback
+{
+public:
+    SceneFrame(HomeWindow &window, ::wl_callback *object)
+        : QtWayland::wl_callback(object)
+        , m_window(window)
+    {
+    }
+
+    ~SceneFrame() override { wl_callback_destroy(object()); }
+
+    SceneFrame(const SceneFrame &) = delete;
+    SceneFrame &operator=(const SceneFrame &) = delete;
+
+protected:
+    void callback_done(std::uint32_t) override { Q_EMIT m_window.covered(); }
+
+private:
+    HomeWindow &m_window;
+};
+
 HomeWindow::HomeWindow(QQmlEngine &engine)
     : QQuickView(&engine, nullptr)
 {
     setFlag(Qt::FramelessWindowHint);
 }
+
+HomeWindow::~HomeWindow() = default;
 
 void HomeWindow::follow()
 {
@@ -79,7 +105,21 @@ void HomeWindow::revealedChanged()
 void HomeWindow::coveredChanged()
 {
     if (rootObject()->property("covered").toBool()) {
-        afterNextFrame([this] { Q_EMIT covered(); });
+        connect(this, &QQuickWindow::afterSynchronizing, this, &HomeWindow::followSceneFrame,
+                directOnce);
+        update();
+    }
+}
+
+void HomeWindow::followSceneFrame()
+{
+    // A swap only hands the frame over. On a slow machine the compositor still
+    // draws the one before it, and a power off let go on then would take the
+    // display first. This runs on the render thread, before it commits the frame,
+    // while the main thread waits: that one dispatches the answer.
+    auto *window = dynamic_cast<QtWaylandClient::QWaylandWindow *>(handle());
+    if (window && window->wlSurface()) {
+        m_sceneFrame = std::make_unique<SceneFrame>(*this, wl_surface_frame(window->wlSurface()));
     }
 }
 

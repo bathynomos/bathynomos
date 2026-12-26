@@ -4,6 +4,7 @@
 #include <QtQuick/QQuickView>
 
 #include <functional>
+#include <memory>
 
 namespace hearth {
 
@@ -15,6 +16,7 @@ class HomeWindow : public QQuickView
 
 public:
     explicit HomeWindow(QQmlEngine &engine);
+    ~HomeWindow() override;
 
     // Follows the ShellWindow, once it is loaded.
     void follow();
@@ -27,8 +29,8 @@ Q_SIGNALS:
     void prepared();
     // A frame that shows the content is on its way to the screen.
     void revealed();
-    // A frame with the boot scene of a console that restarts or powers off
-    // is on its way to the screen.
+    // The compositor has drawn the boot scene of a console that restarts or
+    // powers off.
     void covered();
 
 private Q_SLOTS:
@@ -38,6 +40,8 @@ private Q_SLOTS:
     void touchSlopChanged();
 
 private:
+    class SceneFrame;
+
     // Runs `then` once a frame with the present state of the scene has been
     // swapped.
     void afterNextFrame(std::function<void()> then);
@@ -46,6 +50,10 @@ private:
     // fast enough again.
     void followFrameTime();
 
+    // Asks the compositor to tell when it draws the frame being rendered.
+    void followSceneFrame();
+
+    std::unique_ptr<SceneFrame> m_sceneFrame;
     // For the thread that renders alone.
     QElapsedTimer m_frame;
     bool m_slow = false;
