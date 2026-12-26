@@ -774,9 +774,20 @@ fn an_app_that_ends_before_it_is_adopted_is_forgotten() -> TestResult {
 
 #[test]
 fn an_app_on_a_drive_that_goes_ends_without_leaving_the_game() -> TestResult {
-    let mut console = with_music_behind_a_game()?;
-    let stop = console.shell.beside_failed(NoticeKind::DriveRemovedInGame);
-    assert_eq!(stop, [on_app(Effect::StopGame)]);
+    let mut console = Console::with_music(1)?;
+    console.connect_drive(true)?;
+    console.shell.library.update(&Game {
+        background: true,
+        program: Some(hearth_recipe::Kind::App),
+        ..on_drive(MUSIC, DRIVE, true)?
+    });
+    console.plays_music();
+    console.leaves();
+    console.opens(GAME, UNIT);
+    let effects = console.disconnect_drive();
+    assert!(effects.contains(&on_app(Effect::StopGame)), "{effects:?}");
+    assert!(!effects.contains(&Effect::StopGame), "{effects:?}");
+    assert!(!effects.contains(&Effect::ShowHome), "{effects:?}");
     console.input(behind(Input::GameExited(Exit::Normal)));
     assert_eq!(console.screen(), &Screen::Playing);
     console.leaves();
