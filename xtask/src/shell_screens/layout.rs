@@ -24,6 +24,8 @@ const FOCUS_RING: [u8; 3] = [0xff, 0xff, 0xff];
 pub const SUCCESS: [u8; 3] = [0x5f, 0xd3, 0x8d];
 /// `warning`.
 pub const WARNING: [u8; 3] = [0xf2, 0xc1, 0x4e];
+/// `danger`.
+pub const DANGER: [u8; 3] = [0xff, 0x6b, 0x6b];
 /// `bgElevated`: a system button, the selected section of Settings, the
 /// active tab, a dialog, and a focused row inside its frame.
 const BG_ELEVATED: [u8; 3] = [0x22, 0x24, 0x28];
@@ -1699,7 +1701,7 @@ impl Home {
         let top = self.px(MARGIN_TOP);
         self.shows_a_notice(frame)
             && frame.holds(
-                self.width / 2.0,
+                self.width / 4.0,
                 top,
                 self.width - self.px(MARGIN_X),
                 top + self.px(NOTICE_HEIGHT),

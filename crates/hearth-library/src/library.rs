@@ -444,8 +444,8 @@ impl Library {
         let place = self.place_of(id)?.unwrap_or_default();
         let root = self.root_of(place).ok_or(Error::DriveAway)?;
         self.delete_game_dir(id, &root)?;
-        self.set_place(id, None)?;
         self.delete_cover(id);
+        self.set_place(id, None)?;
         Ok(true)
     }
 
@@ -502,6 +502,15 @@ impl Library {
             .optional()?
             .flatten()
             .flatten())
+    }
+
+    /// Whether the library knows a game, wherever its files are.
+    fn is_recorded(&self, id: &GameId) -> Result<bool> {
+        Ok(self.db().query_row(
+            "SELECT EXISTS (SELECT 1 FROM games WHERE id = ?1)",
+            [id.to_string()],
+            |row| row.get(0),
+        )?)
     }
 
     /// What the recipe of a program was, whether it is still installed or not.
@@ -597,8 +606,9 @@ impl Library {
             .join(format!("{id}.{}", art.extension()))
     }
 
-    /// Deletes the cover of a game that left its drive, and what a power cut left of a
-    /// copy of it. One that stays is deleted when the library next opens.
+    /// Deletes the cover of a game on a drive, and what a power cut left of a copy of it.
+    /// A game that leaves its drive loses its cover first and its place next: without a
+    /// place, it keeps the cover.
     pub(crate) fn delete_cover(&self, id: &GameId) {
         self.delete_other_covers(id, None);
     }
@@ -840,17 +850,27 @@ impl Library {
         Ok(true)
     }
 
-    /// Deletes the covers of games that are on no drive.
+    /// Deletes the covers of games that are on the console or have no record, and what a
+    /// power cut left of copies. A recorded game without a place keeps its cover: the power
+    /// cut may have come once its files were on a drive, which gives it back its place when
+    /// it connects.
     fn delete_stray_covers(&self) -> Result<()> {
         for entry in fs::read_dir(self.root.join("covers"))? {
-            let name = entry?.file_name();
+            let entry = entry?;
+            let name = entry.file_name();
             let id = name.to_str().map(format::stem).map(str::parse::<GameId>);
             let Some(Ok(id)) = id else {
                 warn!(?name, "not a cover; left in place");
                 continue;
             };
-            if !matches!(self.place_of(&id)?, Some(Place::Drive(_))) {
+            if !self.is_recorded(&id)? || self.place_of(&id)? == Some(Place::Console) {
                 self.delete_cover(&id);
+            } else if entry
+                .path()
+                .extension()
+                .is_some_and(|kind| kind == PARTIAL_COVER)
+            {
+                fs::remove_file(entry.path())?;
             }
         }
         Ok(())

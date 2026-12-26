@@ -397,6 +397,72 @@ async fn follow_lid(report: &impl Fn(bool), following: impl FnOnce()) -> zbus::R
     Ok(())
 }
 
+/// A logind for the tests of what keeps the console awake.
+#[cfg(test)]
+pub(crate) mod stand_in {
+    use std::io::{self, Read};
+    use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
+    use std::thread;
+
+    use zbus::connection::Builder;
+
+    use super::*;
+
+    struct Logind(Sender<Inhibitor>);
+
+    /// What keeps the console awake during a write.
+    pub(crate) struct Inhibitor(Receiver<()>);
+
+    impl Inhibitor {
+        pub(crate) fn is_held(&self) -> bool {
+            self.0.try_recv() == Err(TryRecvError::Empty)
+        }
+
+        pub(crate) fn wait_release(&self, timeout: Duration) -> Result<(), RecvTimeoutError> {
+            self.0.recv_timeout(timeout)
+        }
+    }
+
+    #[zbus::interface(name = "org.freedesktop.login1.Manager")]
+    impl Logind {
+        fn inhibit(
+            &self,
+            what: &str,
+            _who: &str,
+            _why: &str,
+            mode: &str,
+        ) -> zbus::fdo::Result<OwnedFd> {
+            if (what, mode) != ("sleep", "block") {
+                return Err(zbus::fdo::Error::InvalidArgs(format!("{mode} {what}")));
+            }
+            let failed = |error: io::Error| zbus::fdo::Error::IOError(error.to_string());
+            let (mut reader, writer) = io::pipe().map_err(failed)?;
+            let (sender, released) = mpsc::channel();
+            thread::spawn(move || {
+                // Every copy of the other end closes with the inhibitor.
+                let _ = reader.read(&mut [0]);
+                // The test may have ended.
+                let _ = sender.send(());
+            });
+            // The test may have ended.
+            let _ = self.0.send(Inhibitor(released));
+            Ok(std::os::fd::OwnedFd::from(writer).into())
+        }
+    }
+
+    /// Starts it on the bus at `address`, until the connection is dropped; tells
+    /// of each inhibitor that it gives.
+    pub(crate) async fn start(address: &str) -> zbus::Result<(Connection, Receiver<Inhibitor>)> {
+        let (sender, inhibitors) = mpsc::channel();
+        let bus = Builder::address(address)
+            .name(DESTINATION)
+            .serve_at(PATH, Logind(sender))
+            .build()
+            .await?;
+        Ok((bus, inhibitors))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::fs::File;

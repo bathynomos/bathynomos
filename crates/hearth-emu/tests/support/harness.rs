@@ -75,6 +75,7 @@ pub struct Session {
     shell: Arc<Mutex<Shell>>,
     compositor: Child,
     dir: TempDir,
+    preload: Option<PathBuf>,
 }
 
 impl Session {
@@ -114,7 +115,13 @@ impl Session {
             shell,
             compositor,
             dir,
+            preload: None,
         })
+    }
+
+    /// Has every game host started from here on load `library` before its own.
+    pub fn preload(&mut self, library: PathBuf) {
+        self.preload = Some(library);
     }
 
     pub fn dir(&self) -> &Path {
@@ -188,6 +195,7 @@ impl Session {
             .env_remove("JOURNAL_STREAM")
             .env_remove("CACHE_DIRECTORY")
             .envs(launch.cache.map(|cache| ("CACHE_DIRECTORY", cache)))
+            .envs(self.preload.as_ref().map(|library| ("LD_PRELOAD", library)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(File::create(&log)?)

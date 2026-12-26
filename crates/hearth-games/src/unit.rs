@@ -797,6 +797,53 @@ mod tests {
         Ok(())
     }
 
+    /// The probes under systemd try only some of them.
+    #[test]
+    fn a_game_and_an_installation_are_confined_by_the_same_means() -> TestResult {
+        let fixture = Fixture {
+            system: SystemId::Pc,
+            ..Fixture::new()
+        };
+        let game = fixture.properties()?;
+        for (name, value) in [
+            ("PrivateUsers", Variant::from(true)),
+            ("PrivateIPC", Variant::from(true)),
+            ("PrivatePIDs", Variant::from("yes")),
+            ("PrivateTmp", Variant::from(true)),
+            ("ProtectSystem", Variant::from("strict")),
+            ("ProtectHome", Variant::from("tmpfs")),
+            ("PrivateDevices", Variant::from(true)),
+            ("PrivateNetwork", Variant::from(true)),
+        ] {
+            assert_eq!(find(&game, name)?, &value, "{name}");
+        }
+
+        let network = || Network::Apart(address_families(SystemId::Pc));
+        let unit = UnitName::generate_installation();
+        let installation = InstallationPlan {
+            unit: &unit,
+            program: "/usr/bin/hearth-pc",
+            command: vec!["/usr/bin/hearth-pc".to_owned()],
+            engine: Some("pc"),
+            files: &["/run/media/drive/setup.msi"],
+            content_dir: None,
+            staging_dir: "/games/staging",
+            network: network(),
+            file_limit: None,
+            paths: &fixture.paths,
+        }
+        .properties();
+        for (name, value) in confinement(&network(), &fixture.paths) {
+            assert_eq!(find(&game, name)?, &value, "{name} of a game");
+            assert_eq!(
+                find(&installation, name)?,
+                &value,
+                "{name} of an installation"
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn exec_start_runs_the_command() -> TestResult {
         let properties = Fixture::new().properties()?;
