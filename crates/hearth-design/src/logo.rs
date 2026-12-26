@@ -139,7 +139,7 @@ fn points(path: &str) -> Option<Vec<(f64, f64)>> {
         .filter(|number| !number.is_empty())
         .map(|number| number.parse().ok())
         .collect::<Option<Vec<f64>>>()?;
-    Some(numbers.chunks_exact(2).map(|p| (p[0], p[1])).collect())
+    Some(numbers.as_chunks().0.iter().map(|&[x, y]| (x, y)).collect())
 }
 
 #[cfg(test)]

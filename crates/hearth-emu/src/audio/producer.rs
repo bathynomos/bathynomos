@@ -300,7 +300,7 @@ mod tests {
         let left: Vec<f32> = output.iter().step_by(CHANNELS).copied().collect();
         // The resampler starts from silence. A tone of 1 kHz peaks in every
         // stretch of a millisecond.
-        for (index, period) in left[200..].chunks_exact(48).enumerate() {
+        for (index, period) in left[200..].as_chunks::<48>().0.iter().enumerate() {
             let peak = period.iter().fold(0.0f32, |peak, s| peak.max(s.abs()));
             assert!(peak > 0.45, "peak {peak} at {index} ms");
         }

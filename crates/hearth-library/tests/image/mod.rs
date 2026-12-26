@@ -52,7 +52,7 @@ pub fn playstation() -> Vec<u8> {
 
 /// The sectors of an image as a drive reads them from a CD in `mode`.
 pub fn raw(image: &[u8], mode: u8) -> Vec<u8> {
-    let sectors = image.chunks_exact(SECTOR).map(|data| {
+    let sectors = image.as_chunks::<SECTOR>().0.iter().map(|data| {
         let mut sector = vec![0; 15];
         sector.push(mode);
         sector.resize(if mode == 2 { 24 } else { 16 }, 0);
