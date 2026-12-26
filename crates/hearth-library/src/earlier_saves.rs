@@ -13,9 +13,12 @@
 //! a second and then to a third would be doubled or lost if only the last two came back.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 use std::fs;
 use std::io;
+use std::num::ParseIntError;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 use std::time::SystemTime;
 
 use hearth_games::{GameId, ProfileId};
@@ -57,6 +60,20 @@ pub enum ReplacedBy {
 /// Names a save in the history of its game.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct EarlierSaveId(u64);
+
+impl FromStr for EarlierSaveId {
+    type Err = ParseIntError;
+
+    fn from_str(id: &str) -> std::result::Result<Self, Self::Err> {
+        id.parse().map(Self)
+    }
+}
+
+impl fmt::Display for EarlierSaveId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
 
 /// A save that another replaced, and that can come back.
 #[derive(Clone, PartialEq, Eq, Debug)]
