@@ -13,7 +13,8 @@ Rectangle {
     property bool showing: true
     property bool fades: false
     // Whether the machine draws too slowly for a fade to show. The console
-    // then stops without one: logind waits for the scene for a few seconds only.
+    // then stops without one, since logind waits for the scene for a few seconds
+    // only, and the logo stays still: the flame would be out before it shows.
     property bool slow: false
     // Whether the console powers off or restarts.
     property bool leaving: false
@@ -25,7 +26,7 @@ Rectangle {
     property bool atOnce: false
     // Since the flame lit, or began to go out, in seconds.
     property real elapsed: clock.elapsedTime
-    readonly property var moment: still ? atRest : leaving ? goesOut(elapsed) : lights(elapsed)
+    readonly property var moment: still || atOnce ? atRest : leaving ? goesOut(elapsed) : lights(elapsed)
     // What showed of the name when the console began to stop.
     property var leftover: ({
             name: 0,
@@ -136,6 +137,6 @@ Rectangle {
     FrameAnimation {
         id: clock
 
-        running: root.visible && !root.still && (!root.leaving || elapsedTime < 0.7)
+        running: root.visible && !root.still && !root.atOnce && (!root.leaving || elapsedTime < 0.7)
     }
 }

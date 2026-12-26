@@ -56,8 +56,8 @@ Item {
             holds: () => scene.opacity === 1
         },
         {
-            // On a slow machine it covers at once, and still leaves with a
-            // fade if the console goes on.
+            // On a slow machine it covers at once with its logo still, and leaves
+            // with a fade if the console goes on.
             act: () => {
                 scene.fades = false;
                 scene.leaving = false;
@@ -70,8 +70,8 @@ Item {
                 scene.slow = false;
                 check(scene.opacity === 1, "the scene goes as a frame is fast");
             },
-            wait: 500,
-            holds: () => scene.opacity === 1
+            wait: 1000,
+            holds: () => scene.opacity === 1 && scene.moment === scene.atRest && !moves()
         },
         {
             act: () => {
