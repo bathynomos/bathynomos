@@ -156,7 +156,7 @@ A notice that appears while dimmed or off does not wake the screen; a gamepad fo
 
 A on its tile goes back to it, as to a suspended game. Its music is controlled from [quick access](experience.md#quick-access), over a game and on home. "Play", or another song, thaws a frozen app, which stays behind.
 
-**The level.** The shell keeps the level of the music, 100 % at first, and sets it on the streams of the app, below the volume of the console. It puts it back when the app or WirePlumber changes it ([Audio levels](technical-needs.md#audio-levels-and-output-kinds)).
+**The level.** The shell keeps the level of the music, 100 % at first, and sets it on the streams of the app, below the volume of the console. It puts it back when the app changes it, and WirePlumber restores none ([Audio levels](technical-needs.md#audio-levels-and-output-kinds)).
 
 **A film comes first.** While another app is in front and says that it plays ([Idle](#idle)), the music is paused, and the row of the song is greyed. The music does not start again by itself.
 

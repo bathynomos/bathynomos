@@ -79,14 +79,14 @@ Quick access has it over a game and on home, and not over the app itself, which 
 - **An app that has not sent `media-control` does not go behind either**: nothing could tell it to let go.
 - **The memory**: `MemoryMax=1G`, `MemoryHigh=512M` while it is behind, `OOMScoreAdjust=1000`. No music app exists to be measured yet. They are estimates, to be set again with the one of the project.
 - **A cover is opened below `/run/hearth` only**, when the shell asks, with `openat2` and through no link that leaves it. That holds everything the app has of its own, and the drives.
-
+- **What an app says without end is followed at a pace**: `hearth-native` announces it ten times a second at most, and so does the shell for its interface, for the level it puts back and for whether the app is heard. A cover that takes over half a second to read is shown later, and holds up nothing.
 - **The shell sets the level itself**, on the streams of the app in PipeWire, and the app is told nothing of it. PipeWire keeps the process it saw on the socket of each client, whose cgroup is the unit. A stream at half the level was recorded at an eighth, as the scale of the volume wants, and the level comes back when the program changes it. WirePlumber no longer restores the volume of streams, which went against it.
 - **A song held by a film is greyed in quick access**, and cannot be started again before the film ends.
 - **An app that does not stop when closed is killed**: it has nothing to lose, and could not be resumed.
 
 ## Risks
 
-- **The controllers.** The scenario checks that a press in the game changes nothing in the music.
+- **The controllers.** Unverified on a console. The scenario of the milestone, still to be written, is to check that a press in the game changes nothing in the music.
 - **The level is measured on a graph without a unit of systemd.** Unverified: the same on a console. A client that has PipeWire convert nothing would ignore it.
 - **Two musics at once.** Hearth cannot silence the music of a game alone. Some games can in their own settings.
 - **A game that needs all the memory** is only protected by the bounds above. Unverified on a machine with 4 GB.
@@ -104,7 +104,7 @@ Quick access has it over a game and on home, and not over the app itself, which 
 - 0041: "One program at a time" and "Paused by HOME" have this exception, and so do the socket and the format of a recipe.
 - `experience.md`, `navigation.md` and `lifecycle.md` change with the implementation, in "Music". The new key raises the `format` of recipes.
 - Hearth's music app is on Hearth's own list. It shares a repository with the other apps of the project, where [0052](0052-hearths-own-apps.md) says that each has its own; nothing else in that record depends on it.
-- The scenario of the milestone also opens the music beside a paused game and goes back to it, fills the memory until the app is closed, and starts a film over the music.
+- The scenario of the milestone, to come with the app, also opens the music beside a paused game and goes back to it, fills the memory until the app is closed, and starts a film over the music.
 
 ## What would change it
 

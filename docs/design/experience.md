@@ -313,4 +313,4 @@ After a shell restart the state is rebuilt from what the compositor resends on b
 | yes | home | frozen, or `State` paused | Home Recent, game suspended and focused | `FreezeUnit` if not frozen |
 | yes | home | running | Home Recent, game suspended and focused | `Pause()`, `FreezeUnit` |
 
-The app that goes on [behind](lifecycle.md#music-behind-a-game) is found by the name of its unit, beside the game. In the foreground, it is recovered as a game is; otherwise it stays as it is, playing or frozen, and tells anew what it plays.
+The app that goes on [behind](lifecycle.md#music-behind-a-game) is found by the name of its unit, beside the game. In the foreground, it is recovered as a game is; otherwise it stays behind: a frozen one is not thawed, and one that runs is told again that it is behind, and is frozen if it plays nothing ([when](lifecycle.md#music-behind-a-game)). It tells anew what it plays.
