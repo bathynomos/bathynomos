@@ -69,3 +69,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0063](0063-stores-installed-apart.md) | A store is installed apart and puts its games in the library | proposed |
 | [0064](0064-steam-as-valves-own-client.md) | Steam: Valve's own client, one program in front like a game | proposed |
 | [0065](0065-gog-and-itch-io.md) | GOG and itch.io, two more stores of the same kind | proposed |
+| [0094](0094-what-a-console-keeps-of-its-home.md) | What a console keeps of its home, and what it takes from it | accepted |

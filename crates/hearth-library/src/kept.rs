@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 use tracing::{error, info, warn};
 
 use crate::files::{At, GameFile};
+use crate::home::GAMES_DIR;
 use crate::import::{self, Copied, CopyFailure, Failure, ImportEnd, Staged};
 use crate::interrupt::{Interrupt, Interruption};
 use crate::library::{CONTENT_DIR, Library, Result, decoded, lock, remove_tree, sql_size};
@@ -30,18 +31,19 @@ use crate::scan::{Candidate, Reason};
 const CHECKPOINT: u64 = 64 << 20;
 
 impl Library {
-    /// Deletes what a crash left of imports and removals, but for a copy that can go on.
+    /// Deletes what a crash left of imports and removals, but for a copy that can go on, and
+    /// for the games that another console is sending.
     /// Takes seconds after a game of many files, so [`Library::open`] leaves it to a worker
     /// thread; an import or a removal that starts meanwhile waits for it.
     pub fn clear_leftovers(&self) -> Result<()> {
         let _import = lock(&self.import_lock);
         let _commit = lock(&self.commit_lock);
         let root = self.console();
-        let kept = several_dir(&root);
+        let kept = [several_dir(&root), root.incoming_dir().join(GAMES_DIR)];
         for entry in fs::read_dir(root.incoming_dir())? {
             let entry = entry?;
             let path = entry.path();
-            if path == kept {
+            if kept.contains(&path) {
                 continue;
             }
             info!(path = %path.display(), "deleting what a crash left");

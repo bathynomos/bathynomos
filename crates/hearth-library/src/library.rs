@@ -18,6 +18,7 @@
 //! <data>/library/incoming/       imports in progress and removals
 //! <data>/saves/                  the saves, as `crate::saves` describes
 //! <data>/stores/                 what the stores keep, as `crate::stores` describes
+//! <data>/home/                   what is shared with other consoles, as `crate::home` describes
 //! ```
 //!
 //! A directory under `games/` is always a whole game. An import writes the game's row,
@@ -39,6 +40,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use hearth_games::{GameId, ProfileId, SystemId};
+use hearth_peer::KeyError;
 use hearth_recipe::Kind;
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use sha1::{Digest, Sha1};
@@ -53,6 +55,7 @@ use crate::fetch::Fetcher;
 use crate::files::{self, DriveFolder, Found};
 use crate::format::{self, GameFormat};
 use crate::hearth_apps::{HearthApps, LookError};
+use crate::home::{self, Home};
 use crate::installers::InstallerRunner;
 use crate::interrupt::Interrupt;
 use crate::places::{GamesDriveId, Mounted, Place, Root};
@@ -101,6 +104,12 @@ pub enum Error {
     TooManyProfiles,
     #[error("the console's last profile cannot be removed")]
     LastProfile,
+    #[error("the keys of this console: {0}")]
+    Keys(#[from] KeyError),
+    #[error("not enough room")]
+    NoRoom,
+    #[error("the game is open")]
+    GameOpen,
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -211,6 +220,8 @@ pub struct Library {
     pub(crate) history: PathBuf,
     /// What the stores keep.
     pub(crate) stores_dir: PathBuf,
+    /// What this console shares with the others of its home.
+    pub(crate) home: Home,
     catalog: PathBuf,
     /// The program that reads CHD files.
     pub(crate) disc_reader: PathBuf,
@@ -272,6 +283,7 @@ impl Library {
             saves,
             history: data.join("history"),
             stores_dir,
+            home: Home::new(data.join("home")),
             catalog: catalog.to_owned(),
             disc_reader: disc_reader.to_owned(),
             installers: None,
@@ -294,9 +306,11 @@ impl Library {
         library.reconcile()?;
         library.clear_stores()?;
         library.empty_removed_saves()?;
+        library.complete_profile_moves()?;
         library.complete_profile_removals()?;
         library.recover_profiles()?;
         library.complete_arrivals()?;
+        library.open_home()?;
         library.report_unknown_saves()?;
         Ok(library)
     }
@@ -430,8 +444,10 @@ impl Library {
     }
 
     /// The history `profile` has of each game it played or marked as a favourite, games
-    /// removed from the console included.
+    /// removed from the console included. The time played on the other consoles of the home
+    /// counts in it, and so do the games that were played there alone.
     pub fn history(&self, profile: &ProfileId) -> Result<HashMap<GameId, Play>> {
+        let elsewhere = self.plays_elsewhere(profile)?;
         let db = self.db();
         let mut statement = db.prepare(&format!(
             "SELECT game, {PLAY_COLUMNS} FROM plays WHERE profile = ?1"
@@ -451,6 +467,10 @@ impl Library {
                 Err(error) => warn!(%error, "history this version cannot represent"),
             }
         }
+        for (game, times) in elsewhere {
+            let play = history.entry(game).or_default();
+            *play = home::sum(*play, &times);
+        }
         Ok(history)
     }
 
@@ -464,6 +484,8 @@ impl Library {
         favourite: bool,
     ) -> Result<Option<Play>> {
         self.write_play(
+            profile,
+            id,
             &format!(
                 "INSERT INTO plays (profile, game, favourite)
                  SELECT profiles.id, games.id, ?3 FROM profiles, games
@@ -485,6 +507,8 @@ impl Library {
         length: Duration,
     ) -> Result<Option<Play>> {
         self.write_play(
+            profile,
+            id,
             &format!(
                 "INSERT INTO plays (profile, game, play_seconds, last_played)
                  SELECT profiles.id, games.id,
@@ -518,11 +542,18 @@ impl Library {
         Ok(())
     }
 
-    /// Runs `upsert`, which writes at most one row of `plays`, and returns that row.
+    /// Runs `upsert`, which writes at most the row of `plays` of `profile` and `game`, and
+    /// returns the history that the profile then has.
     ///
     /// The commit is explicit because the one SQLite makes once a `RETURNING` statement
     /// ends would fail unseen: only its row is read.
-    fn write_play(&self, upsert: &str, params: impl Params) -> Result<Option<Play>> {
+    fn write_play(
+        &self,
+        profile: &ProfileId,
+        game: &GameId,
+        upsert: &str,
+        params: impl Params,
+    ) -> Result<Option<Play>> {
         let mut db = self.db();
         let transaction = db.transaction()?;
         let play = transaction
@@ -533,7 +564,9 @@ impl Library {
             )
             .optional()?;
         transaction.commit()?;
-        Ok(play)
+        drop(db);
+        play.map(|play| self.with_other_consoles(profile, game, play))
+            .transpose()
     }
 
     /// Removes a game from the library: its files are deleted. Its record and every

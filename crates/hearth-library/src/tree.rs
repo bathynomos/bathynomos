@@ -147,7 +147,7 @@ pub(crate) fn settle(root: &Path) -> Result<Contents> {
 /// Whether a link to `target`, `depth` directories below a root, stays below that root
 /// whatever the other links there are, if they all do. Past a name, `..` leaves the
 /// directory that a link of that name leads to, which can be any.
-fn stays_within(target: &Path, depth: usize) -> bool {
+pub(crate) fn stays_within(target: &Path, depth: usize) -> bool {
     let mut up = 0;
     let mut named = false;
     for component in target.components() {

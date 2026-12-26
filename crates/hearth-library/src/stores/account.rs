@@ -25,6 +25,7 @@ use super::{StoreAccount, StoreError, StoreGame};
 use crate::cover::{ArtFormat, COVER_LIMIT};
 use crate::fetch::FetchFailed;
 use crate::library::{Library, Result, remove_tree};
+use crate::saves::entries;
 use crate::whole::{digest, hexadecimal, read_whole, write_new};
 
 const ACCOUNT_FILE: &str = "account.json";
@@ -167,6 +168,21 @@ impl Library {
             account: signed_in.account,
             profile,
         })
+    }
+
+    /// Gives the accounts of the profile `old` to `new`, the same player under another id.
+    pub(crate) fn move_store_accounts(&self, old: &ProfileId, new: &ProfileId) -> io::Result<()> {
+        for entry in entries(&self.stores_dir)? {
+            let kept = Kept(entry.path());
+            let Some(account) = kept.read::<KeptAccount>(ACCOUNT_FILE) else {
+                continue;
+            };
+            if account.profile == old.to_string() {
+                let profile = new.to_string();
+                kept.write(ACCOUNT_FILE, &KeptAccount { profile, ..account })?;
+            }
+        }
+        Ok(())
     }
 
     /// Signs out of the store of the recipe `store`. Its games that are on the console stay.

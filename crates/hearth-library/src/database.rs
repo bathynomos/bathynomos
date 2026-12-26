@@ -16,7 +16,7 @@ use crate::library::{Result, sync_dir};
 /// Version of the database schema this version writes. Schema changes are additive (new
 /// tables, new columns with defaults) and in SQL the SQLite of the previous version parses,
 /// so that a version rolled back to reads and writes a database a newer version created.
-const SCHEMA: i64 = 6;
+const SCHEMA: i64 = 7;
 
 /// `disc_files` keeps the SHA-256 of the data files of a game on discs in one value, so that
 /// damage never leaves a part of them, which another set would complete.
@@ -31,6 +31,12 @@ const SCHEMA: i64 = 6;
 ///
 /// `transfers` never gives an id twice, since partial files are named after it, unless a repair
 /// lost the last rows.
+///
+/// The tables of the home (`crate::home`) hold what the other devices told, and what tells
+/// the revision of a value from one that was changed since. All of it comes again from the
+/// others, or is asked again, once it is lost. `layouts` has the buttons of the games,
+/// `save_states` and `game_states` what a save and a game held when their files were last
+/// read, and `profile_moves` the profiles whose id is being changed, with the new one.
 ///
 /// `plays` declares no reference, so that a history outlives a damaged row of its profile or
 /// game, which the library writes anew. The index of removed profiles is there for
@@ -125,6 +131,68 @@ CREATE TABLE IF NOT EXISTS transfers (
     hold TEXT,
     drive TEXT
 ) STRICT;
+CREATE TABLE IF NOT EXISTS home_devices (
+    device TEXT PRIMARY KEY,
+    seen INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS home_profiles (
+    profile TEXT PRIMARY KEY,
+    shared INTEGER NOT NULL,
+    ids TEXT NOT NULL,
+    look TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS home_players (
+    id INTEGER PRIMARY KEY,
+    ids TEXT NOT NULL,
+    look TEXT NOT NULL,
+    declined INTEGER NOT NULL DEFAULT 0
+) STRICT;
+CREATE TABLE IF NOT EXISTS profile_moves (
+    profile TEXT PRIMARY KEY,
+    new TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS home_favourites (
+    player TEXT NOT NULL,
+    game TEXT NOT NULL,
+    favourite TEXT NOT NULL,
+    PRIMARY KEY (player, game)
+) STRICT;
+CREATE TABLE IF NOT EXISTS home_plays (
+    player TEXT NOT NULL,
+    game TEXT NOT NULL,
+    console TEXT NOT NULL,
+    seconds INTEGER NOT NULL,
+    last_played INTEGER,
+    PRIMARY KEY (player, game, console)
+) STRICT;
+CREATE TABLE IF NOT EXISTS layouts (
+    game TEXT PRIMARY KEY,
+    buttons TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS save_states (
+    profile TEXT NOT NULL,
+    game TEXT NOT NULL,
+    seen TEXT NOT NULL,
+    contents TEXT NOT NULL,
+    PRIMARY KEY (profile, game)
+) STRICT;
+CREATE TABLE IF NOT EXISTS game_states (
+    game TEXT PRIMARY KEY,
+    seen TEXT NOT NULL,
+    version TEXT NOT NULL,
+    contents TEXT NOT NULL,
+    cover TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS home_games (
+    device TEXT PRIMARY KEY,
+    revision INTEGER NOT NULL,
+    games TEXT NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS wanted_games (
+    game TEXT NOT NULL,
+    version TEXT NOT NULL,
+    PRIMARY KEY (game, version)
+) STRICT;
 ";
 
 /// A table as this version reads it.
@@ -189,6 +257,50 @@ const TABLES: &[Table] = &[
         name: "transfers",
         columns: "id, title, cover, origin, subject, carrier, resumable, size, received, \
                   to_write, hold, drive",
+    },
+    Table {
+        name: "home_devices",
+        columns: "device, seen",
+    },
+    Table {
+        name: "home_profiles",
+        columns: "profile, shared, ids, look",
+    },
+    Table {
+        name: "home_players",
+        columns: "id, ids, look, declined",
+    },
+    Table {
+        name: "profile_moves",
+        columns: "profile, new",
+    },
+    Table {
+        name: "home_favourites",
+        columns: "player, game, favourite",
+    },
+    Table {
+        name: "home_plays",
+        columns: "player, game, console, seconds, last_played",
+    },
+    Table {
+        name: "layouts",
+        columns: "game, buttons",
+    },
+    Table {
+        name: "save_states",
+        columns: "profile, game, seen, contents",
+    },
+    Table {
+        name: "game_states",
+        columns: "game, seen, version, contents, cover",
+    },
+    Table {
+        name: "home_games",
+        columns: "device, revision, games",
+    },
+    Table {
+        name: "wanted_games",
+        columns: "game, version",
     },
 ];
 

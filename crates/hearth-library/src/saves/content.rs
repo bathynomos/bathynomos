@@ -96,7 +96,7 @@ impl Copy {
 
 /// Copies the files of `from` to the new directory `to`. Links, and what an overlay leaves to
 /// hide a file of the game, are no part of a save.
-fn copy_files(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn copy_files(from: &Path, to: &Path) -> io::Result<()> {
     fs::create_dir(to)?;
     for entry in entries(from)? {
         let (path, target) = (entry.path(), to.join(entry.file_name()));
@@ -123,7 +123,7 @@ pub(crate) fn emptied(path: &Path) -> io::Result<PathBuf> {
 }
 
 /// Syncs all of the file system of `directory`.
-pub(super) fn sync_all(directory: &Path) -> io::Result<()> {
+pub(crate) fn sync_all(directory: &Path) -> io::Result<()> {
     Ok(rustix::fs::syncfs(File::open(directory)?)?)
 }
 

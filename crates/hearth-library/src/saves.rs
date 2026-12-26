@@ -23,6 +23,7 @@ use std::str::FromStr;
 use std::time::SystemTime;
 
 use hearth_games::{GameId, ProfileId};
+use hearth_save::RECORD_FILE;
 use rusqlite::OptionalExtension;
 use tracing::{error, warn};
 
@@ -30,7 +31,9 @@ use crate::import::space;
 use crate::library::{IN_LIBRARY, Library, Result, decoded, lock, sync_dir};
 use crate::stores::STORE_RECORD;
 use arrival::ARRIVING;
-pub(crate) use content::{Copy, Places, emptied, write_json};
+pub(crate) use arrival::whole_arrival;
+pub(crate) use content::{Copy, Places, copy_files, emptied, sync_all, write_json};
+pub(crate) use history::{Because, FOLDERS};
 
 /// Directory of the saves being deleted, under the saves; no profile id has this form.
 const REMOVED: &str = ".removed";
@@ -45,7 +48,8 @@ pub struct Save {
     pub title: Option<String>,
     /// Whether the game is in the library, on the console or on a drive.
     pub installed: bool,
-    /// Size of the files, in bytes, with those of the earlier saves that the history keeps.
+    /// Size of the files, in bytes, with those of the earlier saves that the history keeps and
+    /// of the ones that wait for the player's choice.
     pub size: u64,
     /// When a file was last written.
     pub written: SystemTime,
@@ -106,8 +110,11 @@ impl Library {
                     continue;
                 };
                 let history = self.history_dir(&profile.id, &game);
-                let measured =
-                    measure(&entry.path()).and_then(|save| Ok(joined(save, measure(&history)?)));
+                let waiting = self.waiting_dir_of(&profile.id, &game);
+                let measured = measure(&entry.path()).and_then(|save| {
+                    let beside = joined(measure(&waiting)?, measure(&history)?);
+                    Ok(joined(save, beside))
+                });
                 let (size, written) = match measured {
                     Ok(Some(measured)) => measured,
                     Ok(None) => continue,
@@ -167,6 +174,7 @@ impl Library {
         let deleted = removed
             .delete()
             .and_then(|()| delete_dir(&self.arriving_dir(profile, game)))
+            .and_then(|()| delete_dir(&self.waiting_dir_of(profile, game)))
             .and_then(|()| delete_dir(&self.history_dir(profile, game)));
         if let Err(error) = deleted {
             error!(%profile, %game, %error, "cannot delete a removed save");
@@ -335,6 +343,11 @@ fn joined(
     }
 }
 
+/// The size of the files under `dir`.
+pub(crate) fn size_of(dir: &Path) -> io::Result<u64> {
+    Ok(measure(dir)?.map_or(0, |(size, _)| size))
+}
+
 /// The size of the files under `dir` and the time the last one was written; `None` without
 /// any file. A running game may replace files meanwhile: one that is gone is not counted.
 fn measure(dir: &Path) -> io::Result<Option<(u64, SystemTime)>> {
@@ -348,7 +361,7 @@ fn measure(dir: &Path) -> io::Result<Option<(u64, SystemTime)>> {
         };
         for entry in listed {
             // Of the library, and no save.
-            if entry.file_name() == STORE_RECORD {
+            if entry.file_name() == STORE_RECORD || entry.file_name() == RECORD_FILE {
                 continue;
             }
             let metadata = match entry.metadata() {

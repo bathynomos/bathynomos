@@ -28,6 +28,7 @@ mod fetch;
 mod files;
 mod format;
 mod hearth_apps;
+mod home;
 mod import;
 mod installers;
 mod interrupt;
@@ -59,6 +60,11 @@ pub use chd::{DISC_READER, read_disc};
 pub use fetch::{FetchFailed, Fetcher};
 pub use format::{PACKAGE_EXTENSION, extensions};
 pub use hearth_apps::{HearthApps, ListError, LookError, Standing};
+pub use home::{
+    CanRun, EarlierSave, ElsewhereGame, ElsewhereVersion, FriendConsole, HomeDevice, HomePlayer,
+    HomeStore, MAX_CARRIED, MAX_CARRIED_SAVE, PlayerAnswer, PlayerQuestion, ProfileAnswer,
+    SaveVersion, Session, WaitingSaves,
+};
 pub use import::{ImportEnd, ImportEvent, ImportReport, STORAGE_RESERVE};
 pub use installers::{InstallerFailed, InstallerRun, InstallerRunner};
 pub use interrupt::{Interrupt, Interruption};

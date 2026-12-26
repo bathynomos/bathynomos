@@ -20,6 +20,10 @@ use crate::library::{Library, Result, lock};
 /// form.
 pub(super) const ARRIVING: &str = ".arriving";
 
+/// Ends the name of a whole save directory that changes places with another in one step.
+/// What a power cut leaves of one is nothing that is needed.
+const WHOLE: &str = "-whole";
+
 /// What makes a save that arrives complete, written last.
 const ARRIVAL: &str = "arrival.json";
 const FOLDERS: &str = "folders";
@@ -47,6 +51,18 @@ impl Library {
         records: BTreeMap<String, Value>,
     ) -> Result<()> {
         let _saves = lock(&self.saves_lock);
+        self.replace_folders(profile, game, copy, places, records)
+    }
+
+    /// As [`Library::replace_save`], for a caller that holds `saves_lock`.
+    pub(crate) fn replace_folders(
+        &self,
+        profile: &ProfileId,
+        game: &GameId,
+        copy: &Copy,
+        places: &Places,
+        records: BTreeMap<String, Value>,
+    ) -> Result<()> {
         let arriving = self.arriving_dir(profile, game);
         fs::create_dir_all(self.saves_dir().join(ARRIVING))?;
         let folders = emptied(&arriving)?.join(FOLDERS);
@@ -78,6 +94,10 @@ impl Library {
     pub(crate) fn complete_arrivals(&self) -> Result<()> {
         for entry in entries(&self.saves_dir().join(ARRIVING))? {
             let name = entry.file_name();
+            if name.to_str().is_some_and(|name| name.ends_with(WHOLE)) {
+                delete_dir(&entry.path())?;
+                continue;
+            }
             let ids = name.to_str().and_then(|name| {
                 let (profile, game) = name.split_once('-')?;
                 Some((profile.parse().ok()?, game.parse().ok()?))
@@ -103,6 +123,14 @@ impl Library {
         let arrivals = self.saves_dir().join(ARRIVING);
         arrivals.join(format!("{profile}-{game}"))
     }
+}
+
+/// Where a whole save directory is made ready to change places with the one of `profile` and
+/// `game`, among the saves in `saves`.
+pub(crate) fn whole_arrival(saves: &Path, profile: &ProfileId, game: &GameId) -> PathBuf {
+    saves
+        .join(ARRIVING)
+        .join(format!("{profile}-{game}{WHOLE}"))
 }
 
 /// Moves what arrived whole in `arriving` to the save directory `save_dir`. It can be done
@@ -275,7 +303,8 @@ mod tests {
         for level in 3..15 {
             keep(&level.to_string())?;
         }
-        assert_eq!(bench.history()?.len(), 10);
+        // The game was not played since: all that was replaced is held.
+        assert_eq!(bench.history()?.len(), 14);
 
         fs::write(bench.save_dir()?.join("slot"), "level")?;
         let [save] = library.saves()?.try_into().map_err(|_| "one save")?;

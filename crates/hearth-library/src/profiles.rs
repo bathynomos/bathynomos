@@ -12,6 +12,7 @@ use rusqlite::{Connection, Row, params};
 use tracing::{error, info, warn};
 
 use crate::database;
+use crate::home;
 use crate::library::{Error, Library, Result, decoded, from_unix_seconds, lock, unix_seconds};
 use crate::saves::delete_dir;
 
@@ -171,6 +172,7 @@ impl Library {
     fn delete_removed_profile(&self, id: &ProfileId) -> Result<()> {
         let removed = self.set_aside_profile_saves(id)?;
         delete_dir(&self.profile_history_dir(id))?;
+        self.delete_home_saves(id)?;
         self.delete_profile_rows(id)?;
         if let Some(removed) = removed {
             removed.delete()?;
@@ -183,6 +185,7 @@ impl Library {
         let transaction = db.transaction()?;
         transaction.execute("DELETE FROM plays WHERE profile = ?1", [id.to_string()])?;
         transaction.execute("DELETE FROM profiles WHERE id = ?1", [id.to_string()])?;
+        home::forget_profile(&transaction, id)?;
         transaction.commit()?;
         Ok(())
     }
@@ -204,7 +207,7 @@ impl Library {
 }
 
 /// The profiles that are not removed, in the order they were created.
-fn listed(db: &Connection) -> rusqlite::Result<Vec<Profile>> {
+pub(crate) fn listed(db: &Connection) -> rusqlite::Result<Vec<Profile>> {
     // The clock can be set back between two creations; row ids only grow.
     select(db, "rowid")
 }
@@ -222,7 +225,7 @@ fn select(db: &Connection, order: &str) -> rusqlite::Result<Vec<Profile>> {
 }
 
 /// Adds the row of a new profile named by default.
-fn insert_profile(db: &Connection, id: ProfileId, avatar: &str) -> Result<Profile> {
+pub(crate) fn insert_profile(db: &Connection, id: ProfileId, avatar: &str) -> Result<Profile> {
     let taken: Vec<i64> = db
         .prepare("SELECT number FROM profiles WHERE removed = 0 AND number IS NOT NULL")?
         .query_map([], |row| row.get(0))?

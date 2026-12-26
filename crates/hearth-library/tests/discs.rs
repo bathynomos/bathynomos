@@ -14,7 +14,8 @@ use sha1::{Digest as _, Sha1};
 
 mod image;
 
-use image::{RAW_SECTOR, SECTOR, SECTORS, TRACK, VOLUME, cd_chd, chd, iso, playstation, raw, zip};
+use image::iso::{SECTORS, VOLUME};
+use image::{RAW_SECTOR, SECTOR, TRACK, cd_chd, chd, iso, playstation, raw, zip};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
