@@ -1700,9 +1700,10 @@ impl Shell {
     }
 
     /// Opens text entry over home, Settings, Profiles, the pages about the
-    /// computers or the first boot, which asks for one text at a time; `answer` gets the text, or none when the
-    /// player cancels or leaves that screen. The list of what a button does
-    /// closes. The letters stand as the player last chose.
+    /// computers or the first boot, which asks for one text at a time; `answer`
+    /// gets the text, or none when the player cancels or leaves that screen. The
+    /// list of what a button does closes. The letters stand as the player last
+    /// chose.
     pub fn ask_text(&mut self, subject: TextSubject, request: Request, answer: TextAnswer) {
         self.held = None;
         self.set_button_choice(None);

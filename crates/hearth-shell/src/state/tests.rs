@@ -17465,14 +17465,14 @@ fn digits_typed_wrong_or_too_late_give_way_to_new_ones() -> ComputerResult {
         address: address(30),
         again: None,
     });
-    assert_eq!(console.accept(), [pair.clone()]);
+    assert_eq!(console.accept(), std::slice::from_ref(&pair));
     assert_eq!(console.pairing(), Some((&PairingStage::Connecting, None)));
 
     console.computers(ComputersEvent::Digits("0123".into()));
     let digits = |digits: &str| PairingStage::Digits(digits.into());
     assert_eq!(console.pairing(), Some((&digits("0123"), None)));
     let failed = ComputersEvent::PairingFailed(PairingFailure::WrongDigits);
-    assert_eq!(console.computers(failed), [pair.clone()]);
+    assert_eq!(console.computers(failed), std::slice::from_ref(&pair));
     console.computers(ComputersEvent::Digits("4567".into()));
     assert_eq!(
         console.pairing(),

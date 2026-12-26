@@ -89,7 +89,7 @@ Item {
                     {
                         //: Above the name of the computer that runs the game.
                         label: qsTr("Computer"),
-                        value: root.title.computer
+                        value: root.title.notOffered === true ? "" : root.title.computer
                     },
                     {
                         label: qsTr("Original platform"),

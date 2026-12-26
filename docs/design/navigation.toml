@@ -3385,7 +3385,7 @@ target = "Computer: Pair"
 hint = "Choose"
 [[node.action]]
 button = "A"
-on = "row:How to prepare the computer"
+on = "row:How to prepare it"
 target = "Computer help"
 hint = "Choose"
 [[node.action]]

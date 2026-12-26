@@ -778,7 +778,7 @@ COMPUTERS = [
     page("Add a computer", "content.md#add-a-computer",
          accept("row:computer", "Choose", "Computer page", when="computers-listed, computer-known"),
          accept("row:computer", "Choose", "Computer: Pair", when="computers-listed, not computer-known"),
-         accept("row:How to prepare the computer", "Choose", "Computer help"),
+         accept("row:How to prepare it", "Choose", "Computer help"),
          accept("row:Type its address", "Choose", "Text entry", effect="ask for the address of the computer"),
          template="T4"),
     page("Computer help", "content.md#add-a-computer", template="T4", fresh="none"),

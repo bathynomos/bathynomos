@@ -54,8 +54,7 @@ StageTemplate {
                 width: list.width
                 metrics: root.metrics
                 icon: computer ? "desktop-tower" : ""
-                text: computer ? computer.name : help ? qsTr("How to prepare the computer") : qsTr("Type its address")
-                textElide: Text.ElideRight
+                text: computer ? computer.name : help ? qsTr("How to prepare it") : qsTr("Type its address")
                 //: Beside a computer of the network: it is already paired with the console.
                 value: computer?.known ? qsTr("Known") : ""
                 opensPage: true

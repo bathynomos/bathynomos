@@ -50,7 +50,12 @@ Item {
         metrics: root.metrics
         textStyle: UiText.Label
         color: Tokens.textSecondary
-        text: root.entry.empty && !root.entry.password ? Strings.enterName : Strings.atLeast(root.entry.minimum)
+        text: {
+            if (!root.entry.empty || root.entry.password)
+                return Strings.atLeast(root.entry.minimum);
+            const address = [Shell.ComputerAddressText, Shell.WrongAddressText].includes(root.shell.textSubject);
+            return address ? Strings.enterAddress : Strings.enterName;
+        }
     }
 
     PillButton {

@@ -26,6 +26,7 @@ QtObject {
     //: The panel, and the button that opens it, for the order and the filters of the library.
     readonly property string sortAndFilter: qsTr("Sort and filter")
     readonly property string enterName: qsTr("Enter a name")
+    readonly property string enterAddress: qsTr("Enter an address")
     //: Beside the button that types: held on a letter, it shows its accented forms.
     readonly property string holdForAccents: qsTr("Hold for accents")
 
@@ -417,17 +418,6 @@ QtObject {
     readonly property string closeToTest: qsTr("Close %1 to test buttons")
     //: %1 is the title of a game.
     readonly property string gameClosing: qsTr("%1 is closing")
-
-    // On a game whose computer does not show it.
-    function computerSilent(computer) {
-        //: %1 is the name of a computer.
-        return qsTr("%1 doesn't answer").arg(computer);
-    }
-
-    function computerForgot(computer) {
-        //: %1 is the name of a computer.
-        return qsTr("%1 no longer knows this console").arg(computer);
-    }
 
     readonly property string pairAgainToPlay: qsTr("Pair it again to play its games.")
     //: A button: pairs again with a computer that no longer knows the console.

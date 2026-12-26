@@ -21,7 +21,7 @@ Template T8 ([templates.md](templates.md#templates)). A screen opens it with a r
 | Length | The least, in characters, and the most, in characters or in bytes of UTF-8 |
 | Characters | Any, printable ASCII only, or the same without the space |
 
-- **Done** gives the text back and closes the screen. While the text is too short, Done is greyed and the line under the field says why: "At least 8 characters"; "Enter a name" for an empty name.
+- **Done** gives the text back and closes the screen. While the text is too short, Done is greyed and the line under the field says why: "At least 8 characters"; "Enter a name" for an empty name, "Enter an address" for an empty address.
 - **B** closes the screen, asks nothing and gives nothing back: the text that was there before stays. For a finger, a Cancel button stands at the left of the field while touch was the last to act.
 - A character that the length or the allowed characters refuse is not typed: the field nudges and the boundary sound plays.
 - HOME goes home, which ends the entry with nothing, as B does. Quick access, sleep and system events behave as on any screen: the text, the caret and the focused key are there on return. Leaving the screen that asked, for a game or for Home, cancels, as does a shutdown.

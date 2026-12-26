@@ -44,9 +44,9 @@ StageTemplate {
         case Shell.NoGamesOffered:
             return qsTr("No games found");
         case Shell.GamesUnreachable:
-            return Strings.computerSilent(shell.computerName);
+            return qsTr("The computer doesn't answer");
         case Shell.GamesNotPaired:
-            return Strings.computerForgot(shell.computerName);
+            return qsTr("The computer no longer knows this console");
         case Shell.GamesUnreadable:
             return qsTr("The games can't be read");
         default:

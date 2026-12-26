@@ -37,12 +37,14 @@ DialogTemplate {
             text: {
                 switch (root.refusal) {
                 case Shell.StartNotPaired:
-                    return Strings.computerForgot(root.shell.startComputer);
+                    //: %1 is the name of a computer.
+                    return qsTr("%1 no longer knows this console").arg(root.shell.startComputer);
                 case Shell.StartNotShown:
                     //: %1 is the name of a computer.
                     return qsTr("%1 can't show games right now").arg(root.shell.startComputer);
                 default:
-                    return Strings.computerSilent(root.shell.startComputer);
+                    //: %1 is the name of a computer.
+                    return qsTr("%1 doesn't answer").arg(root.shell.startComputer);
                 }
             }
         }

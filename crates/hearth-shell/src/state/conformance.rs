@@ -4183,7 +4183,7 @@ fn computers_view(shell: &Shell) -> View {
         Some(ComputersPage::Search { .. }) => {
             let row = |row| match row {
                 SearchRow::Found(address) => Element::listed("computer", address, false),
-                SearchRow::Help => Element::named("row", "How to prepare the computer"),
+                SearchRow::Help => Element::named("row", "How to prepare it"),
                 SearchRow::Address => Element::named("row", "Type its address"),
             };
             let found = shell.found_computers();
@@ -5175,8 +5175,12 @@ impl Expect<'_> {
     }
 
     /// Every page and layer that closes with its opener does, if one of
-    /// `opened` is there.
+    /// `opened` is there. Text entry asks for the address of a computer too, which
+    /// has no opener that goes.
     fn openers_gone(&self, opened: &[&str]) -> Result<Outcome, String> {
+        if self.top() == TEXT_ENTRY && !self.text_for_network {
+            return Ok(self.same());
+        }
         let mut outcome = self.same();
         loop {
             let mut nodes = outcome.stack.iter().map(|entry| entry.node.as_str());

@@ -320,14 +320,13 @@ Control group: the section "Computers found", then one row per computer that ans
 | The console looks for the first time | "Searching…" |
 | It has looked once and found none; it goes on looking | "No computer found yet. Prepare it first, or type its address, which its network settings show." |
 
-`space4` below, two rows that are always there: "How to prepare the computer" `caret-right` and "Type its address" `caret-right`. Without a computer found, the first of them has the focus. Until the player moves, the focus is on the first row of the page, so the first computer found takes it; an A within 500 ms of that does nothing ([End of a game](navigation.md#end-of-a-game) has the rule).
+`space4` below, two rows that are always there: "How to prepare it" `caret-right` and "Type its address" `caret-right`. Without a computer found, the first of them has the focus. Until the player moves, the focus is on the first row of the page, so the first computer found takes it; an A within 500 ms of that does nothing ([End of a game](navigation.md#end-of-a-game) has the rule).
 
 - **A on a computer** opens [Pair with a computer](#pair-with-a-computer), or its [page](#the-page-of-a-computer) when it is paired.
-- **How to prepare the computer** opens the help, a T4 Stage like [Import help](#import-help): title "Prepare the computer", body "Do this once, at the computer.", then four numbered rows of body text:
+- **How to prepare it** opens the help, a T4 Stage like [Import help](#import-help): title "Prepare the computer", body "Do this once, at the computer, then leave it on.", then three numbered rows of body text:
   1. "Install Sunshine, a free program, from app.lizardbyte.dev."
   2. "On Windows, install ViGEmBus too: games need it to see your controllers."
-  3. "Open Sunshine at https://localhost:47990 in a browser and choose a name and a password for it. The browser warns about this page: continue to it."
-  4. "Leave the computer on, and come back to the console."
+  3. "Open https://localhost:47990 in its browser, continue past the warning, then choose a name and a password."
 
   Hints: B Back.
 - **Type its address** opens [text entry](keyboard.md#text-entry): title "Address of the computer", kind Address, 1 to 64 characters, empty. Digits and dots are enough ("192.168.1.20"); a port can follow. Done pairs with the computer at this address. Text that is not an address opens the entry again on it, with the title "Type an address such as 192.168.1.20". B changes nothing.
@@ -374,8 +373,8 @@ T4 Stage. The console asks the computer what it offers, and wakes nothing for it
 | Choose | "Choose games" | "On <computer>. The games you add appear on home, and run on that computer." | Button "Add <k> games" (focused), then the section "On the computer": one row per game, as in Import's Choose, its cover at the start (`rowArt`, or the plain tile), its title and a toggle, in the order the computer gives. Nothing is included at first. The games that the console already has come last, greyed, without a toggle, with the reason "Already on the console", which is also the notice of A. With no game included the button reads "Add games" and is greyed, with the reason line "No game is included" and the notice "Include a game to add it" | B Back, A Add <k> games, or Include / Exclude on a game |
 | Adding | "Adding games" | "On <computer>." | Progress bar without a share | B Back; the games are added all the same |
 | Nothing offered | "No games found" | "Add games to Sunshine on the computer, then try again." | Button "Try again" | B Back, A Try again |
-| No answer | "<computer> doesn't answer" | "Turn it on, then try again." | Button "Try again" | B Back, A Try again |
-| Not paired any more | "<computer> no longer knows this console" | "Pair it again to play its games." | Button "Pair again", which opens [Pair with a computer](#pair-with-a-computer) | B Back, A Pair again |
+| No answer | "The computer doesn't answer" | "Turn it on, then try again." | Button "Try again" | B Back, A Try again |
+| Not paired any more | "The computer no longer knows this console" | "Pair it again to play its games." | Button "Pair again", which opens [Pair with a computer](#pair-with-a-computer) | B Back, A Pair again |
 | Any other failure | "The games can't be read" | "Check Sunshine on the computer, then try again." | Button "Try again" | B Back, A Try again |
 
 The last four are failures or empty states, with the `desktop-tower` icon. Once the games are added, home shows with the focus on its first slot, where they are, and the notice "<n> games added", 3 s. When none could be added, Choose shows again with what was included, and the notice "The games couldn't be added", 6 s.
@@ -383,7 +382,7 @@ The last four are failures or empty states, with the `desktop-tower` icon. Once 
 ### Such a game on the console
 
 - **Tile**: its cover. While it is suspended, its badge reads "Open on <computer>" in place of "Paused", elided at the width of the tile. In [Game options](#game-options) nothing changes: Resume, Play, Close game and Remove game do what they do for any game, and there is no row Buttons.
-- **Game details**: the row "Computer" with its name takes the place of Original platform; there is neither Size nor Save. Under the title, in `textSecondary`, "<computer> no longer offers this game" once the console has learnt it.
+- **Game details**: the row "Computer" with its name takes the place of Original platform; there is neither Size nor Save. Under the title, in `textSecondary`, "<computer> no longer offers this game" takes the place of that row once the console has learnt it.
 - **Remove a game**: the subtitle is the name of the computer, the body "The game will be removed from this console. It stays on <computer>, with its saves."
 - **Going home for the first time** shows the notice "<title> stays open on <computer>", 6 s, once on a console: HOME leaves the picture, and the game goes on there. Sleep, restarting and powering off leave it open too, so the [power menu](lifecycle.md#power-menu), a critical battery and the end of an update say the same in place of the progress that would be lost.
 - **Close game** asks as for any game, and closes it on the computer.
