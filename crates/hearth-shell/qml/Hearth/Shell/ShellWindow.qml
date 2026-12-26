@@ -21,6 +21,8 @@ Rectangle {
     readonly property bool contentReady: (content.item as WindowContent)?.ready ?? false
     // Set by the host once the content can show without a wait.
     property bool prepared: false
+    // Set by the host while the frames take too long for a fade to show.
+    property bool slow: false
     // Whether the window has shown a frame.
     property bool shown: false
     readonly property bool revealed: bootScene.opacity < 1
@@ -79,6 +81,7 @@ Rectangle {
         showing: root.shell.screen === Shell.Starting || root.shuttingDown || !root.prepared
         // A first screen ready for the first frame shows at once.
         fades: root.shown
+        slow: root.slow
     }
 
     Connections {

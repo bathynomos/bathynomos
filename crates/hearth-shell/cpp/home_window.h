@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtCore/QElapsedTimer>
 #include <QtQuick/QQuickView>
 
 #include <functional>
@@ -41,6 +42,13 @@ private:
     // swapped.
     void afterNextFrame(std::function<void()> then);
     void setPrepared();
+    // Tells the ShellWindow when the frames become too slow for a fade, or
+    // fast enough again.
+    void followFrameTime();
+
+    // For the thread that renders alone.
+    QElapsedTimer m_frame;
+    bool m_slow = false;
 };
 
 } // namespace hearth

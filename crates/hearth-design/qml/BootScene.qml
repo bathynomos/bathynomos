@@ -12,16 +12,17 @@ Rectangle {
     // it fades.
     property bool showing: true
     property bool fades: false
+    // Whether the machine draws too slowly for a fade to show. The console
+    // then stops without one: a power off does not wait for the scene for long.
+    property bool slow: false
     // Whether the console powers off or restarts.
     property bool leaving: false
     // Whether the logo stays still, as with reduced motion.
     property bool still: Motion.reduced
 
     property real cover: showing ? 1 : 0
-    // An animation may advance by one refresh of the screen per frame, however
-    // long the frame takes. As the console stops, which nothing holds for long,
-    // the fade is never behind this, which follows the time that has passed.
-    readonly property real leastCover: leaving ? smooth(part(fadeClock.elapsedTime * 1000, 0, Tokens.durationSlow)) : 0
+    // Whether the console began to stop on such a machine.
+    property bool atOnce: false
     // Since the flame lit, or began to go out, in seconds.
     property real elapsed: clock.elapsedTime
     readonly property var moment: still ? atRest : leaving ? goesOut(elapsed) : lights(elapsed)
@@ -95,10 +96,10 @@ Rectangle {
     }
 
     color: Tokens.bgBase
-    opacity: Math.max(cover, leastCover)
+    opacity: atOnce ? 1 : cover
     visible: opacity > 0
     onLeavingChanged: {
-        fadeClock.reset();
+        atOnce = leaving && slow;
         leftover = leaving ? lights(elapsed) : lights(0);
         clock.reset();
     }
@@ -136,11 +137,5 @@ Rectangle {
         id: clock
 
         running: root.visible && !root.still && (!root.leaving || elapsedTime < 0.7)
-    }
-
-    FrameAnimation {
-        id: fadeClock
-
-        running: root.leaving && root.leastCover < 1
     }
 }

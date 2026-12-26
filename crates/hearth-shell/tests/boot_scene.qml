@@ -45,6 +45,47 @@ Item {
         },
         {
             act: () => {
+                scene.leaving = false;
+                scene.showing = false;
+                scene.fades = true;
+                scene.leaving = true;
+                scene.showing = true;
+                check(scene.opacity < 1, "the scene does not fade");
+            },
+            wait: 500,
+            holds: () => scene.opacity === 1
+        },
+        {
+            // On a slow machine it covers at once, and still leaves with a
+            // fade if the console goes on.
+            act: () => {
+                scene.fades = false;
+                scene.leaving = false;
+                scene.showing = false;
+                scene.fades = true;
+                scene.slow = true;
+                scene.leaving = true;
+                scene.showing = true;
+                check(scene.opacity === 1, "the scene fades on a slow machine");
+                scene.slow = false;
+                check(scene.opacity === 1, "the scene goes as a frame is fast");
+            },
+            wait: 500,
+            holds: () => scene.opacity === 1
+        },
+        {
+            act: () => {
+                scene.leaving = false;
+                scene.showing = false;
+                check(scene.opacity > 0, "the scene leaves without a fade");
+                scene.fades = false;
+                scene.showing = true;
+            },
+            wait: 500,
+            holds: () => scene.opacity === 1
+        },
+        {
+            act: () => {
                 Motion.reduced = true;
                 scene.leaving = false;
                 check(scene.moment === scene.atRest, "the logo moves");

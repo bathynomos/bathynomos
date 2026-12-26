@@ -15,6 +15,10 @@ constexpr auto queuedOnce =
 constexpr auto directOnce =
     static_cast<Qt::ConnectionType>(Qt::DirectConnection | Qt::SingleShotConnection);
 
+// In milliseconds. The fade to the boot scene lasts 240 ms: with frames longer
+// than this, it has fewer than four pictures.
+constexpr qint64 slowFrame = 60;
+
 } // namespace
 
 HomeWindow::HomeWindow(QQmlEngine &engine)
@@ -34,6 +38,7 @@ void HomeWindow::follow()
     connect(rootObject(), SIGNAL(coveredChanged()), this, SLOT(coveredChanged()));
     connect(rootObject(), SIGNAL(touchSlopChanged()), this, SLOT(touchSlopChanged()));
     touchSlopChanged();
+    followFrameTime();
 }
 
 void HomeWindow::open()
@@ -83,6 +88,27 @@ void HomeWindow::touchSlopChanged()
     if (const int slop = rootObject()->property("touchSlop").toInt(); slop > 0) {
         QGuiApplication::styleHints()->setStartDragDistance(slop);
     }
+}
+
+void HomeWindow::followFrameTime()
+{
+    connect(
+        this, &QQuickWindow::beforeSynchronizing, this, [this] { m_frame.start(); },
+        Qt::DirectConnection);
+    // Without a graphics card, the swap is what draws.
+    connect(
+        this, &QQuickWindow::frameSwapped, this,
+        [this] {
+            const bool slow = m_frame.hasExpired(slowFrame);
+            if (slow == m_slow) {
+                return;
+            }
+            m_slow = slow;
+            QMetaObject::invokeMethod(
+                this, [this, slow] { rootObject()->setProperty("slow", slow); },
+                Qt::QueuedConnection);
+        },
+        Qt::DirectConnection);
 }
 
 void HomeWindow::afterNextFrame(std::function<void()> then)
