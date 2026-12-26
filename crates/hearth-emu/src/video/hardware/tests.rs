@@ -50,7 +50,12 @@ impl Host {
         let gl = &self.headless.gl;
         // SAFETY: the context is current and the objects are its own.
         unsafe {
-            let texture = create_texture(gl, glow::RGBA8, (region.width, region.height))?;
+            let texture = create_texture(
+                gl,
+                glow::RGBA8,
+                (region.width, region.height),
+                glow::NEAREST,
+            )?;
             Copier::new(gl)?.copy(frame, region, texture)?;
             let framebuffer = gl.create_framebuffer().map_err(anyhow::Error::msg)?;
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(framebuffer));
