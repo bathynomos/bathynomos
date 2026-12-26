@@ -21,11 +21,11 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0015](0015-text-is-a-client-surface.md) | Text is always a client's surface | accepted, amended by 0026 |
 | [0016](0016-game-host-draws-around-the-picture.md) | The game host draws what surrounds the picture | accepted, amended by 0024 and 0032 |
 | [0017](0017-shell-restart-and-output-power.md) | Retained frames across shell restarts, output power from the shell | accepted, amended by 0026 |
-| [0018](0018-game-library.md) | Game library: one database, games by id, titles from an open catalog, packages for art | accepted, amended by 0021, 0029, 0031, 0055 and 0057 |
+| [0018](0018-game-library.md) | Game library: one database, games by id, titles from an open catalog, packages for art | accepted, amended by 0021, 0029, 0031, 0055, 0057 and 0084 |
 | [0019](0019-usr-image-and-state-partition.md) | The image carries /usr; state lives on a root partition created at first boot | accepted, amended, also by 0027 |
 | [0020](0020-offline-first-and-player-engines.md) | Offline first, online as a bonus; player engines in developer mode | accepted, amended by 0041, 0047, 0051, 0053, 0056 and 0070 |
 | [0021](0021-game-visuals.md) | Game visuals: the package's cover, then an image beside the game, then a plain tile | accepted |
-| [0022](0022-libretro-cores.md) | One libretro core per system, built by Hearth from pinned sources | accepted, amended, also by 0039 and 0048 |
+| [0022](0022-libretro-cores.md) | One libretro core per system, built by Hearth from pinned sources | accepted, amended, also by 0039, 0048 and 0084 |
 | [0023](0023-controllers-in-the-shell-protocol.md) | Controllers, player order and raw input in the shell protocol | accepted, amended by 0047, extended by 0058 |
 | [0024](0024-original-screen.md) | "Original screen": the game host renders the screen each system was made for | accepted, amended |
 | [0025](0025-navigation-graph-tooling.md) | Navigation graph tooling: Python for the generator and the static checker | accepted |
@@ -68,5 +68,6 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0063](0063-stores-installed-apart.md) | A store is installed apart and puts its games in the library | proposed |
 | [0064](0064-steam-as-valves-own-client.md) | Steam: Valve's own client, one program in front like a game | proposed |
 | [0065](0065-gog-and-itch-io.md) | GOG and itch.io, two more stores of the same kind | proposed |
-| [0070](0070-one-home-of-paired-devices.md) | One home of paired devices, and one keeper for each thing they share | accepted, not built |
+| [0070](0070-one-home-of-paired-devices.md) | One home of paired devices, and one keeper for each thing they share | accepted, amended by 0084, not built |
 | [0071](0071-the-controls-a-machine-has.md) | The controls of a machine come from a sheet of data | accepted, not built |
+| [0084](0084-the-system-software-of-the-players-console.md) | The system software of the player's console, brought on the drive like a game | accepted |
