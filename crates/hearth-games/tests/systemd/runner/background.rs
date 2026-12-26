@@ -74,13 +74,13 @@ impl Run {
             return Err(format!("recovered {recovered:?}"));
         };
         let media = found_app.media().ok_or("the recovered app has no music")?;
-        if found_game.background() || media.status().await.map_err(fail)? != playing {
+        if found_game.background() {
             return Err(format!("recovered {recovered:?}"));
         }
-        if media.is_in_front().await.map_err(fail)? {
-            return Err("the recovered app is in front".to_owned());
-        }
+        let mut events = Box::pin(found_app.events().await.map_err(fail)?);
+        while next_event(&mut events).await? != GameEvent::Media(playing.clone()) {}
 
+        // It is told so only if its engine still has it behind.
         if !media.set_in_front(true).await.map_err(fail)? {
             return Err("the app did not come back".to_owned());
         }

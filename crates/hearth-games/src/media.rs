@@ -30,9 +30,6 @@ trait Media1 {
     fn open_cover(&self) -> zbus::Result<zbus::OwnedFd>;
 
     #[zbus(property)]
-    fn in_front(&self) -> zbus::Result<bool>;
-
-    #[zbus(property)]
     fn set_in_front(&self, value: bool) -> zbus::Result<()>;
 
     #[zbus(property)]
@@ -161,17 +158,6 @@ pub struct Media {
 impl Media {
     pub(crate) fn new(game: Game, proxies: MediaProxies) -> Self {
         Self { game, proxies }
-    }
-
-    /// What the app last said; [`Game::events`] tells the changes.
-    pub async fn status(&self) -> Result<MediaStatus> {
-        Ok(self.proxies.status().await?)
-    }
-
-    /// Whether the app was last told that its window is on the screen, which a shell that
-    /// starts again does not know.
-    pub async fn is_in_front(&self) -> Result<bool> {
-        Ok(self.proxies.watch.in_front().await?)
     }
 
     /// Tells the app whether its window is on the screen, and bounds its memory more tightly
