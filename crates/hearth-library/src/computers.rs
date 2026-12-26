@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! <data>/computers/<computer id>/  a paired computer, as `hearth-computer` wrote it
-//! <data>/computers/incoming/       pairings under way, and computers being removed
+//! <data>/computers/incoming/       work directories, and computers being removed
 //! <data>/library/games/<game id>/game.toml  which game of which computer an entry is
 //! ```
 //!
@@ -46,7 +46,7 @@ const CERTIFICATE: &str = "computer.pem";
 const CONTENT: &str = "game.toml";
 const CONTENT_EXTENSION: &str = "toml";
 
-/// The directory of the pairings under way and of the computers being removed; no id has this
+/// The parent of the work directories and of the computers being removed; no id has this
 /// form.
 const INCOMING: &str = "incoming";
 
@@ -115,24 +115,24 @@ struct Record {
     hardware_address: Option<[u8; 6]>,
 }
 
-/// The directory of a pairing under way, deleted unless [`Library::keep_computer`] takes it.
+/// A directory for `hearth-computer` to write in, empty at first and deleted once dropped. That
+/// of a pairing becomes a computer with [`Library::keep_computer`].
 #[derive(Debug)]
-pub struct NewComputer {
+pub struct WorkDirectory {
     id: ComputerId,
-    directory: PathBuf,
+    path: PathBuf,
 }
 
-impl NewComputer {
-    /// Empty at first, for `hearth-computer` to fill.
-    pub fn directory(&self) -> &Path {
-        &self.directory
+impl WorkDirectory {
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 }
 
-impl Drop for NewComputer {
+impl Drop for WorkDirectory {
     fn drop(&mut self) {
-        if let Err(error) = remove_if_there(&self.directory) {
-            warn!(%error, "what is left of a pairing stays until the next start");
+        if let Err(error) = remove_if_there(&self.path) {
+            warn!(%error, "what a computer gave stays until the next start");
         }
     }
 }
@@ -254,24 +254,24 @@ impl Library {
         self.computers_dir().join(id.to_string())
     }
 
-    /// A directory to pair with a computer in.
-    pub fn new_computer(&self) -> Result<NewComputer> {
+    /// A new directory to pair with a computer in, or to receive a cover.
+    pub fn work_directory(&self) -> Result<WorkDirectory> {
         let id = ComputerId::generate();
-        let directory = self.incoming_computers().join(id.to_string());
-        DirBuilder::new().mode(0o700).create(&directory)?;
-        Ok(NewComputer { id, directory })
+        let path = self.incoming_computers().join(id.to_string());
+        DirBuilder::new().mode(0o700).create(&path)?;
+        Ok(WorkDirectory { id, path })
     }
 
     /// Keeps a computer whose pairing has ended. One that the console knows already, by its
     /// certificate or as the one paired `again`, keeps its id, and so its games.
     pub fn keep_computer(
         &self,
-        new: NewComputer,
+        new: WorkDirectory,
         again: Option<ComputerId>,
     ) -> Result<PairedComputer> {
         let _commit = lock(&self.commit_lock);
-        let _: Record = read_toml(&new.directory.join(RECORD))?;
-        let certificate = read_limited(&new.directory.join(CERTIFICATE))?;
+        let _: Record = read_toml(&new.path.join(RECORD))?;
+        let certificate = read_limited(&new.path.join(CERTIFICATE))?;
         let mut known = again;
         for id in self.computer_ids()? {
             let other = self.computer_dir(&id).join(CERTIFICATE);
@@ -287,8 +287,8 @@ impl Library {
             None => RenameFlags::NOREPLACE,
         };
         let place = self.computer_dir(&id);
-        sync_dir(&new.directory)?;
-        renameat_with(CWD, &new.directory, CWD, &place, flags).map_err(io::Error::from)?;
+        sync_dir(&new.path)?;
+        renameat_with(CWD, &new.path, CWD, &place, flags).map_err(io::Error::from)?;
         sync_dir(self.computers_dir())?;
         info!(%id, again = known.is_some(), "paired with a computer");
         self.computer(&id)?.ok_or(Error::NotPaired)
@@ -495,9 +495,9 @@ impl Library {
         self.game(id)
     }
 
-    /// Creates the directories of the computers, deletes what a power cut left of pairings and
-    /// removals, and removes the games of a computer that is gone. What cannot be deleted is
-    /// logged, and does not keep the library from opening.
+    /// Deletes what a power cut left of work and removals, and removes the games of
+    /// a computer that is gone. What cannot be deleted is logged, and does not keep the library
+    /// from opening.
     pub(crate) fn complete_computer_removals(&self) -> Result<()> {
         for entry in fs::read_dir(self.incoming_computers())? {
             let path = entry?.path();

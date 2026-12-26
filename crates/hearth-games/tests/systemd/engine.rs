@@ -441,6 +441,11 @@ impl Game1 {
         Ok(())
     }
 
+    /// Answers only once thawed, like every engine.
+    fn quit(&self) -> bool {
+        true
+    }
+
     #[zbus(property)]
     fn state(&self) -> &str {
         if locked(&self.play).paused {

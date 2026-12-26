@@ -2,14 +2,17 @@
 
 use std::fmt;
 use std::fs;
+use std::os::fd::OwnedFd;
 use std::path::Path;
+use std::time::Duration;
 
-use zbus::Variant;
+use zbus::{Fd, Variant};
 
 use crate::{GameId, ProfileId, SystemId};
 
 const PREFIX: &str = "hearth-game-";
 const INSTALLATION_PREFIX: &str = "hearth-install-";
+const INQUIRY_PREFIX: &str = "hearth-inquiry-";
 const SUFFIX: &str = ".service";
 
 /// Pattern of every game unit, for `ListUnitsByPatterns`.
@@ -17,6 +20,9 @@ pub(crate) const PATTERN: &str = "hearth-game-*.service";
 
 /// Pattern of every installation unit.
 pub(crate) const INSTALLATION_PATTERN: &str = "hearth-install-*.service";
+
+/// Pattern of every unit that asks the home network something.
+pub(crate) const INQUIRY_PATTERN: &str = "hearth-inquiry-*.service";
 
 /// Slice of every game unit, and of the installations, which leave the game that is played
 /// the processor it asks for.
@@ -47,7 +53,8 @@ const ALLOWED_NAMESPACES: u64 =
     0x80 | 0x0002_0000 | 0x0400_0000 | 0x0800_0000 | 0x1000_0000 | 0x2000_0000 | 0x4000_0000;
 
 /// Name of a game unit, `hearth-game-<uuid>.service`, which is also the instance id of the
-/// game's Wayland security context, or of an installation, `hearth-install-<uuid>.service`.
+/// game's Wayland security context, of an installation, `hearth-install-<uuid>.service`, or of
+/// an inquiry, `hearth-inquiry-<uuid>.service`.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct UnitName(String);
 
@@ -58,6 +65,10 @@ impl UnitName {
 
     pub(crate) fn generate_installation() -> Self {
         Self::with(INSTALLATION_PREFIX)
+    }
+
+    pub(crate) fn generate_inquiry() -> Self {
+        Self::with(INQUIRY_PREFIX)
     }
 
     fn with(prefix: &str) -> Self {
@@ -72,6 +83,11 @@ impl UnitName {
     /// Accepts a name of the installation unit form.
     pub(crate) fn parse_installation(name: &str) -> Option<Self> {
         Self::parse_with(INSTALLATION_PREFIX, name)
+    }
+
+    /// Accepts a name of the inquiry unit form.
+    pub(crate) fn parse_inquiry(name: &str) -> Option<Self> {
+        Self::parse_with(INQUIRY_PREFIX, name)
     }
 
     fn parse_with(prefix: &str, name: &str) -> Option<Self> {
@@ -232,6 +248,8 @@ pub(crate) fn address_families(system: SystemId) -> &'static [&'static str] {
         // address (ADR 0037). Native programs need netlink for their controllers too, and the
         // runtimes of some end when it is refused (ADR 0041).
         SystemId::Pc | SystemId::Native => &["AF_UNIX", "AF_NETLINK", "AF_INET", "AF_INET6"],
+        // Its computer is reached through the network that it asks for (ADR 0083).
+        SystemId::Remote => &["AF_UNIX", "AF_INET", "AF_INET6"],
         _ => &["AF_UNIX"],
     }
 }
@@ -248,7 +266,10 @@ pub(crate) struct UnitPlan<'a> {
     pub engine: &'a str,
     /// The game's file, or the directory of its files.
     pub files: &'a str,
-    pub save_dir: &'a str,
+    /// Where the profile's saves of the game are, unless they are not on the console.
+    pub save_dir: Option<&'a str>,
+    /// The directory of the paired computer that runs the game.
+    pub computer: Option<&'a str>,
     /// Whether the unit has the USB drives.
     pub drives: bool,
     /// Whether its engine can ask for the console's network.
@@ -301,6 +322,7 @@ impl UnitPlan<'_> {
                 "BindReadOnlyPaths",
                 Variant::from(
                     std::iter::once(bind(self.files))
+                        .chain(self.computer.map(bind))
                         .chain(self.drives.then(drives))
                         .chain(self.network.then(resolver))
                         .collect::<Vec<_>>(),
@@ -310,7 +332,6 @@ impl UnitPlan<'_> {
                 "BindPaths",
                 Variant::from(
                     [
-                        bind(self.save_dir),
                         bind(&wayland_socket),
                         bind(&self.paths.notify_socket()),
                         bind_optional(JOURNAL_SOCKET),
@@ -320,6 +341,7 @@ impl UnitPlan<'_> {
                         bind_optional("/dev/input"),
                     ]
                     .into_iter()
+                    .chain(self.save_dir.map(bind))
                     .chain(render_nodes.iter().map(|node| bind_optional(node)))
                     .chain(self.network.then(|| bind(&self.paths.network_socket())))
                     .collect::<Vec<_>>(),
@@ -335,6 +357,8 @@ impl UnitPlan<'_> {
                 ),
             ),
         ];
+        properties.push(("PrivateNetwork", Variant::from(true)));
+        properties.push(("RestrictNamespaces", Variant::from(ALLOWED_NAMESPACES)));
         properties.extend(confinement(address_families(self.system), self.paths));
         properties
     }
@@ -399,9 +423,7 @@ fn confinement(
         ("ProtectSystem", Variant::from("strict")),
         ("ProtectHome", Variant::from("tmpfs")),
         ("PrivateDevices", Variant::from(true)),
-        ("PrivateNetwork", Variant::from(true)),
         ("ProtectControlGroups", Variant::from(true)),
-        ("RestrictNamespaces", Variant::from(ALLOWED_NAMESPACES)),
         (
             "RestrictAddressFamilies",
             Variant::from((
@@ -442,9 +464,9 @@ const CPU_WEIGHT_IDLE: u64 = 0;
 /// The kernel takes an installation before a game when the memory is full.
 const INSTALLATION_OOM_SCORE: i32 = 1000;
 
-/// SIGKILL: what an installation has written is thrown away, and SIGTERM does nothing to
-/// PID 1 of a namespace that does not handle it.
-const INSTALLATION_KILL_SIGNAL: i32 = 9;
+/// SIGKILL: what an installation or an inquiry that is stopped has written is thrown away, and
+/// SIGTERM does nothing to PID 1 of a namespace that does not handle it.
+const KILL_SIGNAL: i32 = 9;
 
 /// Everything an installation unit is started from.
 pub(crate) struct InstallationPlan<'a> {
@@ -480,7 +502,7 @@ impl InstallationPlan<'_> {
             ("ExecStartEx", exec(self.program, &self.command)),
             ("Type", Variant::from("exec")),
             ("NotifyAccess", Variant::from("main")),
-            ("KillSignal", Variant::from(INSTALLATION_KILL_SIGNAL)),
+            ("KillSignal", Variant::from(KILL_SIGNAL)),
             ("TimeoutStopUSec", Variant::from(STOP_TIMEOUT_USEC)),
             ("Slice", Variant::from(SLICE)),
             ("CPUWeight", Variant::from(CPU_WEIGHT_IDLE)),
@@ -507,7 +529,71 @@ impl InstallationPlan<'_> {
             written.push(bind(&self.paths.engine_cache_dir(engine)));
         }
         properties.push(("BindPaths", Variant::from(written)));
+        properties.push(("PrivateNetwork", Variant::from(true)));
+        properties.push(("RestrictNamespaces", Variant::from(ALLOWED_NAMESPACES)));
         properties.extend(confinement(self.address_families, self.paths));
+        properties
+    }
+}
+
+/// An inquiry reads what other machines send: these bounds, far above what any answer takes,
+/// keep a program that one of them misled from filling the memory or the storage.
+const INQUIRY_MEMORY_MAX: u64 = 256 * 1024 * 1024;
+const INQUIRY_TASKS_MAX: u64 = 64;
+const INQUIRY_FILE_MAX: u64 = 16 * 1024 * 1024;
+
+/// Everything an inquiry unit is started from.
+pub(crate) struct InquiryPlan<'a> {
+    pub program: &'a str,
+    /// The command line, program first.
+    pub command: Vec<String>,
+    /// The directory it reads.
+    pub reads: Option<&'a str>,
+    /// The directory it writes in.
+    pub writes: Option<&'a str>,
+    /// Its standard output.
+    pub answers: OwnedFd,
+    pub limit: Duration,
+    pub paths: &'a RuntimePaths,
+}
+
+impl InquiryPlan<'_> {
+    /// Properties for `StartTransientUnit`: the part of the sandbox that every unit has, but
+    /// with the network of the console, which finding a computer and waking it need.
+    pub(crate) fn properties(self) -> Vec<(&'static str, Variant<'static>)> {
+        let limit = u64::try_from(self.limit.as_micros()).unwrap_or(u64::MAX);
+        let mut properties = vec![
+            ("Description", Variant::from("Hearth inquiry")),
+            ("ExecStartEx", exec(self.program, &self.command)),
+            ("Type", Variant::from("exec")),
+            ("KillSignal", Variant::from(KILL_SIGNAL)),
+            ("RuntimeMaxUSec", Variant::from(limit)),
+            ("AddRef", Variant::from(true)),
+            // The descriptor takes the place of the output, which the error output follows
+            // unless it is said to go elsewhere.
+            ("StandardOutput", Variant::from("null")),
+            ("StandardError", Variant::from("journal")),
+            (
+                "StandardOutputFileDescriptor",
+                Variant::from(Fd::from(self.answers)),
+            ),
+            ("MemoryMax", Variant::from(INQUIRY_MEMORY_MAX)),
+            ("TasksMax", Variant::from(INQUIRY_TASKS_MAX)),
+            ("LimitFSIZE", Variant::from(INQUIRY_FILE_MAX)),
+            ("NoNewPrivileges", Variant::from(true)),
+            ("RestrictNamespaces", Variant::from(0_u64)),
+            (
+                "BindReadOnlyPaths",
+                Variant::from(self.reads.map(bind).into_iter().collect::<Vec<_>>()),
+            ),
+            (
+                "BindPaths",
+                Variant::from(self.writes.map(bind).into_iter().collect::<Vec<_>>()),
+            ),
+        ];
+        // It finds the interfaces of the console through netlink.
+        let address_families = ["AF_INET", "AF_INET6", "AF_NETLINK"];
+        properties.extend(confinement(&address_families, self.paths));
         properties
     }
 }
@@ -549,7 +635,7 @@ pub enum ComputerExit {
     OtherOpen,
 }
 
-/// How the main process of a crashed unit terminated.
+/// How the main process of a unit terminated.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Termination {
     Status(i32),
@@ -563,24 +649,33 @@ const CLD_EXITED: i32 = 1;
 const CLD_KILLED: i32 = 2;
 const CLD_DUMPED: i32 = 3;
 
-impl Exit {
-    /// Classifies a failed unit from its `ExecMainCode` and `ExecMainStatus`.
+impl Termination {
+    /// Reads the `ExecMainCode` and the `ExecMainStatus` of an ended unit.
     pub(crate) fn of_main_process(code: i32, status: i32) -> Self {
-        match (code, status) {
-            (CLD_EXITED, 0) => Self::Normal,
-            (CLD_EXITED, 2) => Self::ContentUnreadable,
-            (CLD_EXITED, 4) => Self::GpuFailed,
-            (CLD_EXITED, 6) => Self::DisplayLost,
-            (CLD_EXITED, 7) => Self::SaveFailed,
-            (CLD_EXITED, 8) => Self::Computer(ComputerExit::Unreachable),
-            (CLD_EXITED, 9) => Self::Computer(ComputerExit::NotPaired),
-            (CLD_EXITED, 10) => Self::Computer(ComputerExit::CannotShow),
-            (CLD_EXITED, 11) => Self::Computer(ComputerExit::ConnectionLost),
-            (CLD_EXITED, 12) => Self::Computer(ComputerExit::ClosedThere),
-            (CLD_EXITED, 13) => Self::Computer(ComputerExit::OtherOpen),
-            (CLD_EXITED, status) => Self::Crashed(Termination::Status(status)),
-            (CLD_KILLED | CLD_DUMPED, signal) => Self::Crashed(Termination::Signal(signal)),
-            _ => Self::Crashed(Termination::Unknown),
+        match code {
+            CLD_EXITED => Self::Status(status),
+            CLD_KILLED | CLD_DUMPED => Self::Signal(status),
+            _ => Self::Unknown,
+        }
+    }
+}
+
+impl From<Termination> for Exit {
+    /// Classifies the end of an engine.
+    fn from(termination: Termination) -> Self {
+        match termination {
+            Termination::Status(0) => Self::Normal,
+            Termination::Status(2) => Self::ContentUnreadable,
+            Termination::Status(4) => Self::GpuFailed,
+            Termination::Status(6) => Self::DisplayLost,
+            Termination::Status(7) => Self::SaveFailed,
+            Termination::Status(8) => Self::Computer(ComputerExit::Unreachable),
+            Termination::Status(9) => Self::Computer(ComputerExit::NotPaired),
+            Termination::Status(10) => Self::Computer(ComputerExit::CannotShow),
+            Termination::Status(11) => Self::Computer(ComputerExit::ConnectionLost),
+            Termination::Status(12) => Self::Computer(ComputerExit::ClosedThere),
+            Termination::Status(13) => Self::Computer(ComputerExit::OtherOpen),
+            other => Self::Crashed(other),
         }
     }
 }
@@ -606,6 +701,13 @@ mod tests {
         assert_eq!(unit.to_string(), name);
         assert_eq!(UnitName::parse(name), Some(unit));
         assert_ne!(UnitName::generate(), UnitName::generate());
+
+        let inquiry = UnitName::generate_inquiry();
+        assert_eq!(UnitName::parse(inquiry.as_str()), None);
+        assert_eq!(
+            UnitName::parse_inquiry(inquiry.as_str()),
+            Some(inquiry.clone())
+        );
     }
 
     #[test]
@@ -627,14 +729,11 @@ mod tests {
 
     #[test]
     fn exit_statuses_are_classified() {
-        assert_eq!(Exit::of_main_process(CLD_EXITED, 0), Exit::Normal);
-        assert_eq!(
-            Exit::of_main_process(CLD_EXITED, 2),
-            Exit::ContentUnreadable
-        );
-        assert_eq!(Exit::of_main_process(CLD_EXITED, 4), Exit::GpuFailed);
-        assert_eq!(Exit::of_main_process(CLD_EXITED, 6), Exit::DisplayLost);
-        assert_eq!(Exit::of_main_process(CLD_EXITED, 7), Exit::SaveFailed);
+        assert_eq!(Exit::from(Termination::Status(0)), Exit::Normal);
+        assert_eq!(Exit::from(Termination::Status(2)), Exit::ContentUnreadable);
+        assert_eq!(Exit::from(Termination::Status(4)), Exit::GpuFailed);
+        assert_eq!(Exit::from(Termination::Status(6)), Exit::DisplayLost);
+        assert_eq!(Exit::from(Termination::Status(7)), Exit::SaveFailed);
         for (status, exit) in [
             (8, ComputerExit::Unreachable),
             (9, ComputerExit::NotPaired),
@@ -644,7 +743,7 @@ mod tests {
             (13, ComputerExit::OtherOpen),
         ] {
             assert_eq!(
-                Exit::of_main_process(CLD_EXITED, status),
+                Exit::from(Termination::Status(status)),
                 Exit::Computer(exit)
             );
         }
@@ -654,7 +753,7 @@ mod tests {
     fn other_statuses_are_crashes() {
         for status in [1, 3, 5, 14, 127, 255] {
             assert_eq!(
-                Exit::of_main_process(CLD_EXITED, status),
+                Exit::from(Termination::Status(status)),
                 Exit::Crashed(Termination::Status(status))
             );
         }
@@ -664,24 +763,27 @@ mod tests {
     fn signals_are_crashes_whatever_the_number() {
         for code in [CLD_KILLED, CLD_DUMPED] {
             for signal in [2, 4, 6, 9, 11] {
-                assert_eq!(
-                    Exit::of_main_process(code, signal),
-                    Exit::Crashed(Termination::Signal(signal)),
-                    "code {code}, signal {signal}"
-                );
+                let termination = Termination::of_main_process(code, signal);
+                assert_eq!(termination, Termination::Signal(signal), "code {code}");
+                assert_eq!(Exit::from(termination), Exit::Crashed(termination));
             }
         }
     }
 
     #[test]
-    fn an_unknown_code_is_a_crash_without_cause() {
+    fn only_an_exit_has_a_status() {
+        assert_eq!(
+            Termination::of_main_process(CLD_EXITED, 4),
+            Termination::Status(4)
+        );
         for code in [0, 4, 5, 6, -1] {
-            assert_eq!(
-                Exit::of_main_process(code, 0),
-                Exit::Crashed(Termination::Unknown),
-                "code {code}"
-            );
+            let termination = Termination::of_main_process(code, 0);
+            assert_eq!(termination, Termination::Unknown, "code {code}");
         }
+        assert_eq!(
+            Exit::from(Termination::Unknown),
+            Exit::Crashed(Termination::Unknown)
+        );
     }
 
     struct Fixture {
@@ -689,7 +791,8 @@ mod tests {
         system: SystemId,
         paths: RuntimePaths,
         content: String,
-        save_dir: String,
+        save_dir: Option<String>,
+        computer: Option<String>,
         drives: bool,
         network: bool,
     }
@@ -705,7 +808,8 @@ mod tests {
                     "/var/lib/hearth".into(),
                 ),
                 content: "/games/a.gba".into(),
-                save_dir: "/saves/a".into(),
+                save_dir: Some("/saves/a".into()),
+                computer: None,
                 drives: false,
                 network: false,
             }
@@ -723,7 +827,8 @@ mod tests {
                 profile: PROFILE.parse()?,
                 engine: "hearth-emu",
                 files: &self.content,
-                save_dir: &self.save_dir,
+                save_dir: self.save_dir.as_deref(),
+                computer: self.computer.as_deref(),
                 drives: self.drives,
                 network: self.network,
                 paths: &self.paths,
@@ -819,6 +924,7 @@ mod tests {
                 SystemId::Native,
                 &["AF_UNIX", "AF_NETLINK", "AF_INET", "AF_INET6"],
             ),
+            (SystemId::Remote, &["AF_UNIX", "AF_INET", "AF_INET6"]),
         ] {
             let fixture = Fixture {
                 system,
@@ -905,6 +1011,118 @@ mod tests {
             [bind("/games/a.gba")]
         );
         assert!(!elements(&properties, "BindPaths")?.contains(&bind("/games/a.gba")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_game_of_a_computer_reads_its_computer_and_saves_nothing_here() -> TestResult {
+        let computer = "/var/lib/hearth/computers/a";
+        let fixture = Fixture {
+            system: SystemId::Remote,
+            save_dir: None,
+            computer: Some(computer.to_owned()),
+            ..Fixture::new()
+        };
+        let properties = fixture.properties()?;
+        assert_eq!(
+            elements(&properties, "BindReadOnlyPaths")?,
+            [bind("/games/a.gba"), bind(computer)]
+        );
+        let written = elements(&properties, "BindPaths")?;
+        assert!(!written.contains(&bind(computer)));
+        let with_saves = Fixture::new().properties()?;
+        assert_eq!(
+            written.len() + 1,
+            elements(&with_saves, "BindPaths")?.len(),
+            "only the saves are missing"
+        );
+        Ok(())
+    }
+
+    fn inquiry(
+        reads: Option<&str>,
+        writes: Option<&str>,
+    ) -> std::io::Result<Vec<(&'static str, Variant<'static>)>> {
+        let plan = InquiryPlan {
+            program: "/usr/lib/hearth/ask",
+            command: vec!["/usr/lib/hearth/ask".to_owned(), "find".to_owned()],
+            reads,
+            writes,
+            answers: rustix::pipe::pipe()?.1,
+            limit: Duration::from_secs(10),
+            paths: &Fixture::new().paths,
+        };
+        Ok(plan.properties())
+    }
+
+    #[test]
+    fn inquiry_property_signatures_match_systemd() -> TestResult {
+        let properties = inquiry(None, None)?;
+        let expected = [
+            ("Description", "s"),
+            ("ExecStartEx", "a(sasas)"),
+            ("Type", "s"),
+            ("KillSignal", "i"),
+            ("RuntimeMaxUSec", "t"),
+            ("AddRef", "b"),
+            ("StandardOutput", "s"),
+            ("StandardError", "s"),
+            ("StandardOutputFileDescriptor", "h"),
+            ("MemoryMax", "t"),
+            ("TasksMax", "t"),
+            ("LimitFSIZE", "t"),
+            ("NoNewPrivileges", "b"),
+            ("RestrictNamespaces", "t"),
+            ("BindReadOnlyPaths", "a(ssbt)"),
+            ("BindPaths", "a(ssbt)"),
+            ("PrivateUsers", "b"),
+            ("PrivatePIDs", "s"),
+            ("PrivateIPC", "b"),
+            ("PrivateTmp", "b"),
+            ("ProtectSystem", "s"),
+            ("ProtectHome", "s"),
+            ("PrivateDevices", "b"),
+            ("ProtectControlGroups", "b"),
+            ("RestrictAddressFamilies", "(bas)"),
+            ("TemporaryFileSystem", "a(ss)"),
+        ];
+        for (name, signature) in expected {
+            let value = find(&properties, name)?;
+            assert_eq!(value.value_signature().to_string(), signature, "{name}");
+        }
+        assert_eq!(properties.len(), expected.len());
+        Ok(())
+    }
+
+    #[test]
+    fn an_inquiry_sees_the_network_and_only_its_directories() -> TestResult {
+        let properties = inquiry(Some("/data/computers/a"), Some("/data/covers"))?;
+        assert!(find(&properties, "PrivateNetwork").is_err());
+        assert_eq!(
+            find(&properties, "RestrictAddressFamilies")?,
+            &Variant::from((
+                true,
+                ["AF_INET", "AF_INET6", "AF_NETLINK"]
+                    .map(str::to_owned)
+                    .to_vec()
+            ))
+        );
+        assert_eq!(
+            elements(&properties, "BindReadOnlyPaths")?,
+            [bind("/data/computers/a")]
+        );
+        assert_eq!(elements(&properties, "BindPaths")?, [bind("/data/covers")]);
+        assert_eq!(
+            find(&properties, "TemporaryFileSystem")?,
+            find(&Fixture::new().properties()?, "TemporaryFileSystem")?
+        );
+        assert_eq!(
+            find(&properties, "RuntimeMaxUSec")?,
+            &Variant::from(10_000_000_u64)
+        );
+        let without = inquiry(None, None)?;
+        assert_eq!(elements(&without, "BindReadOnlyPaths")?, []);
+        assert_eq!(elements(&without, "BindPaths")?, []);
         Ok(())
     }
 

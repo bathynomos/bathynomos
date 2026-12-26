@@ -7,11 +7,25 @@
 //! left and closed as any other, by the supervisor, which tells what comes before its engine
 //! with [`StartStep`]s.
 
+mod program;
+mod service;
+mod start;
+#[cfg(test)]
+mod test_computer;
+
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
+use async_channel::{Receiver, Sender};
+use hearth_games::GameId;
+use hearth_library::Library;
 pub use hearth_library::{ComputerId, PairedComputer};
+use tracing::error;
+
+use program::{Failure, Offer, Program};
+pub use program::{PROGRAM, Question, Runner, Units};
 
 /// Where a computer answers, unless its owner chose otherwise.
 const DEFAULT_PORT: u16 = 47989;
@@ -161,6 +175,81 @@ pub enum StartFailure {
     NotOffered,
     /// It cannot show the game, or could not start it.
     CannotShow,
+}
+
+/// What the page of the computers and the start of a game ask with.
+pub struct Computers {
+    library: Arc<Library>,
+    program: Program,
+    /// The entries that were given another number: their covers changed too.
+    renumbered: Sender<(ComputerId, Vec<GameId>)>,
+    to_renew: Receiver<(ComputerId, Vec<GameId>)>,
+}
+
+impl Computers {
+    pub fn new(library: Arc<Library>, runner: impl Runner + 'static) -> Self {
+        let (renumbered, to_renew) = async_channel::unbounded();
+        Self {
+            library,
+            program: Program(Box::new(runner)),
+            renumbered,
+            to_renew,
+        }
+    }
+
+    /// Runs `work`, which reads or writes files.
+    async fn in_library<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Library) -> hearth_library::Result<T> + Send + 'static,
+    ) -> Result<T, Failure> {
+        let library = Arc::clone(&self.library);
+        blocking::unblock(move || work(&library))
+            .await
+            .map_err(|error| {
+                error!(%error, "cannot read or write what is kept of the computers");
+                Failure::Other
+            })
+    }
+
+    /// The number of the game that is open on a computer, once it answers. With `wake`, it is
+    /// woken first.
+    async fn open_game(&self, computer: ComputerId, wake: bool) -> Result<Option<u32>, Failure> {
+        let directory = self.library.computer_dir(&computer);
+        let status = if wake {
+            self.program.wake(&directory).await?
+        } else {
+            self.program.status(&directory).await?
+        };
+        self.in_library(move |library| {
+            let known = library.computer(&computer)?;
+            if known.is_some_and(|known| known.address != status.address) {
+                library.set_computer_address(&computer, status.address)?;
+            }
+            Ok(())
+        })
+        .await?;
+        Ok(status.open)
+    }
+
+    /// What a computer that has just answered offers. The entries of the library follow it.
+    async fn offers(&self, computer: ComputerId) -> Result<Vec<Offer>, Failure> {
+        let directory = self.library.computer_dir(&computer);
+        let offers = Arc::new(self.program.games(&directory).await?);
+        let offered = Arc::clone(&offers);
+        let changed = self
+            .in_library(move |library| {
+                let offered: Vec<_> = offered
+                    .iter()
+                    .map(|offer| (offer.number, offer.title.as_str()))
+                    .collect();
+                library.follow_computer_games(&computer, &offered)
+            })
+            .await?;
+        if !changed.is_empty() && self.renumbered.try_send((computer, changed)).is_err() {
+            error!("nothing renews the covers any more");
+        }
+        Ok(Arc::unwrap_or_clone(offers))
+    }
 }
 
 #[cfg(test)]

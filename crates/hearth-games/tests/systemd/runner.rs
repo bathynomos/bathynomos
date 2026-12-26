@@ -1,5 +1,6 @@
 //! The checks, run as the shell would run games.
 
+mod inquiry;
 mod installation;
 mod native;
 mod windows;
@@ -333,6 +334,7 @@ pub fn run(player_data: PathBuf, windows_game: Option<&Path>) -> anyhow::Result<
             .tempdir_in(&player_data)?;
         let mut run = Run::new(player_data, root.path().to_owned(), Some(root), true).await?;
         run.cooperative().await;
+        run.quit().await;
         run.configured().await;
         run.disc_changed().await;
         run.uncooperative().await;
@@ -346,6 +348,7 @@ pub fn run(player_data: PathBuf, windows_game: Option<&Path>) -> anyhow::Result<
         run.cancelled_start().await;
         run.recovery().await;
         run.installations().await;
+        run.inquiries().await;
         run.native_programs(windows_game.is_some()).await;
         if let Some(program) = windows_game {
             run.windows_games(program).await;
@@ -495,7 +498,8 @@ impl Run {
             content: &self.content,
             content_dir: self.content.parent(),
             installed: false,
-            save_dir: &save_dir,
+            save_dir: Some(&save_dir),
+            computer: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
@@ -513,11 +517,17 @@ impl Run {
     /// Stops every game unit a failed check left behind, so the next group starts clean.
     fn clean_up(&self) {
         for args in [
-            &["stop", "hearth-game-*.service", "hearth-install-*.service"][..],
+            &[
+                "stop",
+                "hearth-game-*.service",
+                "hearth-install-*.service",
+                "hearth-inquiry-*.service",
+            ][..],
             &[
                 "reset-failed",
                 "hearth-game-*.service",
                 "hearth-install-*.service",
+                "hearth-inquiry-*.service",
             ],
         ] {
             let status = Command::new("systemctl").arg("--user").args(args).status();
@@ -572,6 +582,7 @@ impl Run {
                 "--no-legend",
                 "hearth-game-*.service",
                 "hearth-install-*.service",
+                "hearth-inquiry-*.service",
             ])
             .output()
             .map_err(fail)?;
@@ -757,6 +768,22 @@ impl Run {
             return Err(format!("{} is absent", file.display()));
         }
         fs::remove_file(&file).map_err(fail)
+    }
+
+    /// The engine of a paused game is asked to close it.
+    async fn quit(&mut self) {
+        let quit = async {
+            let game = self.start(&[]).await.map_err(fail)?;
+            self.pause_with(&game, PausedSave::Written).await?;
+            if !game.quit().await.map_err(fail)? {
+                return Err("the engine did not answer".to_owned());
+            }
+            self.expect_state(&game, GameState::Running).await?;
+            self.stop_normally(&game).await
+        }
+        .await;
+        self.record("quit", quit);
+        self.clean_up();
     }
 
     /// A paused game takes the settings, and stays frozen; one that is owed settings takes

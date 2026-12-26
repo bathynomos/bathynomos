@@ -14,6 +14,9 @@ pub(crate) trait Game1 {
 
     fn resume(&self) -> zbus::Result<()>;
 
+    /// Whether the game is closed, wherever it runs.
+    fn quit(&self) -> zbus::Result<bool>;
+
     /// `running` or `paused`.
     #[zbus(property)]
     fn state(&self) -> zbus::Result<String>;

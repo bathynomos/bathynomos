@@ -108,6 +108,7 @@ pub(crate) enum Arg {
     ContentDir,
     System,
     SaveDir,
+    Computer,
     Picture,
     Surround,
     FillScreen,
@@ -195,6 +196,7 @@ impl Arg {
             "{content_dir}" => Self::ContentDir,
             "{system}" => Self::System,
             "{save_dir}" => Self::SaveDir,
+            "{computer}" => Self::Computer,
             "{picture}" => Self::Picture,
             "{surround}" => Self::Surround,
             "{fill_screen}" => Self::FillScreen,
@@ -223,7 +225,10 @@ pub(crate) struct Placeholders<'a> {
     pub files: &'a str,
     /// Whether an installer wrote that directory.
     pub installed: bool,
-    pub save_dir: &'a str,
+    /// Without a value for a game that has no save here.
+    pub save_dir: Option<&'a str>,
+    /// Without a value for a game that runs on the console.
+    pub computer: Option<&'a str>,
     pub picture: PictureSettings,
     pub vibration: bool,
     /// In billions of operations a second, if it is known.
@@ -514,32 +519,43 @@ impl Engine {
         ))
     }
 
-    /// The command line for one game, program first, placeholders replaced.
-    pub(crate) fn command(&self, values: &Placeholders<'_>) -> Vec<String> {
-        let args = self.args.iter().map(|arg| match arg {
-            Arg::Literal(arg) => arg.clone(),
-            Arg::Content => values.content.to_owned(),
-            Arg::ContentDir => values.files.to_owned(),
-            Arg::System => values.system.as_str().to_owned(),
-            Arg::SaveDir => values.save_dir.to_owned(),
-            Arg::Picture => values.picture.picture.as_str().to_owned(),
-            Arg::Surround => values.picture.surround.as_str().to_owned(),
-            Arg::FillScreen => values.picture.fill_screen.to_string(),
-            Arg::Vibration => values.vibration.to_string(),
-            Arg::Installed => values.installed.to_string(),
-            Arg::Gpu => known(values.gpu),
-            Arg::GpuPower => known(values.gpu_power),
-            Arg::Vulkan => known(values.vulkan),
-            Arg::Language => values.program.language.to_owned(),
-            Arg::InterfaceSize => values.program.interface_size.to_owned(),
-            Arg::ReducedMotion => values.program.reduced_motion.to_string(),
-            Arg::ButtonLabels => values.program.controller.marks.as_str().to_owned(),
-            Arg::ConfirmButton => values.program.controller.confirm_button().to_owned(),
-            Arg::Player => values.program.player.clone(),
+    /// The command line for one game, program first, placeholders replaced. An error for
+    /// a placeholder that has no value for the game.
+    pub(crate) fn command(&self, values: &Placeholders<'_>) -> Result<Vec<String>, NoValue> {
+        let args = self.args.iter().map(|arg| {
+            Ok(match arg {
+                Arg::Literal(arg) => arg.clone(),
+                Arg::Content => values.content.to_owned(),
+                Arg::ContentDir => values.files.to_owned(),
+                Arg::System => values.system.as_str().to_owned(),
+                Arg::SaveDir => values.save_dir.ok_or(NoValue("{save_dir}"))?.to_owned(),
+                Arg::Computer => values.computer.ok_or(NoValue("{computer}"))?.to_owned(),
+                Arg::Picture => values.picture.picture.as_str().to_owned(),
+                Arg::Surround => values.picture.surround.as_str().to_owned(),
+                Arg::FillScreen => values.picture.fill_screen.to_string(),
+                Arg::Vibration => values.vibration.to_string(),
+                Arg::Installed => values.installed.to_string(),
+                Arg::Gpu => known(values.gpu),
+                Arg::GpuPower => known(values.gpu_power),
+                Arg::Vulkan => known(values.vulkan),
+                Arg::Language => values.program.language.to_owned(),
+                Arg::InterfaceSize => values.program.interface_size.to_owned(),
+                Arg::ReducedMotion => values.program.reduced_motion.to_string(),
+                Arg::ButtonLabels => values.program.controller.marks.as_str().to_owned(),
+                Arg::ConfirmButton => values.program.controller.confirm_button().to_owned(),
+                Arg::Player => values.program.player.clone(),
+            })
         });
-        std::iter::once(self.program.clone()).chain(args).collect()
+        std::iter::once(Ok(self.program.clone()))
+            .chain(args)
+            .collect()
     }
 }
+
+/// A placeholder of a command line that has no value for the game.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
+#[error("the placeholder {0} has no value for the game")]
+pub struct NoValue(&'static str);
 
 /// The value of a placeholder that the drivers may not tell.
 fn known(value: Option<impl ToString>) -> String {
@@ -759,14 +775,15 @@ resume_points = false
             content: "/games/a/recipe.toml",
             files: "/games/a",
             installed: false,
-            save_dir: "/saves/a",
+            save_dir: Some("/saves/a"),
+            computer: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
             gpu_power: None,
             vulkan: None,
             program: &program(),
-        });
+        })?;
         assert_eq!(
             command.join(" "),
             "/usr/bin/hearth-native run --save-dir /saves/a --content-dir /games/a \
@@ -829,14 +846,15 @@ exec = [
             content: "/games/a/bin/a.exe",
             files: "/games/a",
             installed: true,
-            save_dir: "/saves/a",
+            save_dir: Some("/saves/a"),
+            computer: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
             gpu_power: None,
             vulkan: None,
             program: &program(),
-        });
+        })?;
         assert_eq!(
             command,
             [
@@ -912,14 +930,15 @@ exec = [
             content: "/games/a.gba",
             files: "/games/a.gba",
             installed: false,
-            save_dir: "/saves/a",
+            save_dir: Some("/saves/a"),
+            computer: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
             gpu_power: None,
             vulkan: None,
             program: &program(),
-        });
+        })?;
         assert_eq!(
             command,
             [
@@ -952,14 +971,15 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
             content: "/g.nes",
             files: "/g.nes",
             installed: false,
-            save_dir: "/s",
+            save_dir: Some("/s"),
+            computer: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
             gpu_power: None,
             vulkan: None,
             program: &program(),
-        });
+        })?;
         assert_eq!(
             command,
             [
@@ -1187,14 +1207,15 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
             content: "/g.gba",
             files: "/g.gba",
             installed: false,
-            save_dir: "/s",
+            save_dir: Some("/s"),
+            computer: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
             gpu_power: None,
             vulkan: None,
             program: &program(),
-        });
+        })?;
         assert_eq!(command, ["/bin/e", "--x={content}", "/g.gba"]);
         Ok(())
     }
@@ -1210,18 +1231,58 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
             content: "/games/a/b c.nds",
             files: "/games/a",
             installed: false,
-            save_dir: "/saves/x",
+            save_dir: Some("/saves/x"),
+            computer: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
             gpu_power: None,
             vulkan: None,
             program: &program(),
-        });
+        })?;
         assert_eq!(
             command,
             ["/bin/e", "nds", "/saves/x", "/games/a", "/games/a/b c.nds"]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_placeholder_without_a_value_for_the_game_is_an_error() -> TestResult {
+        let engine = Engine::parse(
+            "e",
+            "systems = [\"remote\"]\nexec = [\"/bin/e\", \"{computer}\", \"{content}\"]\n",
+        )?;
+        let program = program();
+        let values = Placeholders {
+            system: SystemId::Remote,
+            content: "/games/a/game.toml",
+            files: "/games/a",
+            installed: false,
+            save_dir: None,
+            computer: Some("/computers/c"),
+            picture: PictureSettings::default(),
+            vibration: true,
+            gpu: None,
+            gpu_power: None,
+            vulkan: None,
+            program: &program,
+        };
+        assert_eq!(
+            engine.command(&values)?,
+            ["/bin/e", "/computers/c", "/games/a/game.toml"]
+        );
+        let here = Placeholders {
+            computer: None,
+            save_dir: Some("/s"),
+            ..values
+        };
+        assert_eq!(engine.command(&here), Err(NoValue("{computer}")));
+        let saves = Engine::parse(
+            "e",
+            "systems = [\"remote\"]\nexec = [\"/bin/e\", \"{save_dir}\"]\n",
+        )?;
+        assert_eq!(saves.command(&values), Err(NoValue("{save_dir}")));
         Ok(())
     }
 
@@ -1236,14 +1297,15 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
             content: "/g",
             files: "/g",
             installed: false,
-            save_dir: "/s",
+            save_dir: Some("/s"),
+            computer: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
             gpu_power: None,
             vulkan: None,
             program: &program(),
-        });
+        })?;
         assert_eq!(defaults, ["/bin/e", "sharp", "black", "false"]);
         let chosen = PictureSettings {
             picture: Picture::Soft,
@@ -1255,14 +1317,15 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
             content: "/g",
             files: "/g",
             installed: false,
-            save_dir: "/s",
+            save_dir: Some("/s"),
+            computer: None,
             picture: chosen,
             vibration: true,
             gpu: None,
             gpu_power: None,
             vulkan: None,
             program: &program(),
-        });
+        })?;
         assert_eq!(command, ["/bin/e", "soft", "blurred", "true"]);
         Ok(())
     }
@@ -1287,14 +1350,15 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
                 content: "/g",
                 files: "/g",
                 installed: false,
-                save_dir: "/s",
+                save_dir: Some("/s"),
+                computer: None,
                 picture: PictureSettings::default(),
                 vibration: true,
                 gpu,
                 gpu_power,
                 vulkan,
                 program: &program(),
-            });
+            })?;
             assert_eq!(command[1..], arguments);
         }
         Ok(())
@@ -1311,28 +1375,30 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
             content: "/g",
             files: "/g",
             installed: false,
-            save_dir: "/s",
+            save_dir: Some("/s"),
+            computer: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
             gpu_power: None,
             vulkan: None,
             program: &program(),
-        });
+        })?;
         assert_eq!(on, ["/bin/e", "--vibration", "true"]);
         let off = engine.command(&Placeholders {
             system: SystemId::Gba,
             content: "/g",
             files: "/g",
             installed: false,
-            save_dir: "/s",
+            save_dir: Some("/s"),
+            computer: None,
             picture: PictureSettings::default(),
             vibration: false,
             gpu: None,
             gpu_power: None,
             vulkan: None,
             program: &program(),
-        });
+        })?;
         assert_eq!(off, ["/bin/e", "--vibration", "false"]);
         Ok(())
     }

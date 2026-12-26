@@ -17,6 +17,7 @@ use futures_util::future::{self, Either};
 use hearth_games::{Engines, Games, ProfileId};
 use hearth_library::Profile;
 use hearth_shell::bridge::host::Host;
+use hearth_shell::computers::{self, Computers};
 use hearth_shell::controller::{Services, ShellController};
 use hearth_shell::covers::Covers;
 use hearth_shell::first_boot::Step;
@@ -59,6 +60,10 @@ struct Cli {
     /// The program that reads discs.
     #[arg(long, value_name = "FILE", default_value = hearth_library::DISC_READER)]
     disc_reader: PathBuf,
+
+    /// The program that asks the computers of the home network.
+    #[arg(long, value_name = "FILE", default_value = computers::PROGRAM)]
+    computers: PathBuf,
 
     /// Engine manifests.
     #[arg(long, value_name = "DIR", default_value = hearth_games::ENGINES_DIR)]
@@ -124,7 +129,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (storage, storage_commands) = async_channel::unbounded();
     let (transfers, orders) = async_channel::unbounded();
     let (recipes, recipe_commands) = async_channel::unbounded();
-    let (computers, _) = async_channel::unbounded();
+    let (computers, computer_requests) = async_channel::unbounded();
     let (updates, update_commands) = async_channel::unbounded();
     let (installer, disks) = async_channel::unbounded();
     let under_way = installer.clone();
@@ -229,6 +234,15 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     report.clone(),
                     stay_awake,
                 );
+                let computers = Arc::new(Computers::new(
+                    Arc::clone(&store),
+                    computers::Units {
+                        games: games.clone(),
+                        program: cli.computers,
+                    },
+                ));
+                let asked_computers = Arc::clone(&computers);
+                let computers_report = report.clone();
                 let carried = Transfers::new(
                     Arc::clone(&store),
                     Recipes::new(Arc::clone(&store), finds, report.clone()),
@@ -290,12 +304,14 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     future::join4(
                         future::join(
                             async {
-                                // An installation of a shell before this one may still write.
+                                // An installation or a pairing of a shell before this one may
+                                // still write, and its units are ended.
                                 let _ = recovery.recv().await;
-                                future::join3(
+                                future::join4(
                                     importer.serve(imports),
                                     carried.serve(orders),
                                     recipes::serve(recipe_store, recipe_commands, recipe_report),
+                                    asked_computers.serve(computer_requests, computers_report),
                                 )
                                 .await;
                             },
@@ -318,7 +334,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     ),
                 );
                 let mut supervisor =
-                    Supervisor::new(games, store, engines, paths, supervised, report);
+                    Supervisor::new(games, store, computers, engines, paths, supervised, report);
                 // The system is followed for as long as the supervisor serves.
                 let served = Box::pin(async move {
                     supervisor.recover(&library, player).await;

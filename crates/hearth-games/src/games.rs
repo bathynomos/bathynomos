@@ -19,12 +19,12 @@ use zbus::proxy::CacheProperties;
 use zbus::{Connection, OwnedObjectPath, Variant};
 
 use crate::control::{DiscDrive, Game1Proxy, SaveError, Speed};
-use crate::manifest::Placeholders;
+use crate::manifest::{NoValue, Placeholders};
 use crate::security_context::{SecurityContext, SecurityContextError};
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};
 use crate::unit::{
-    ENV_ENGINE, ENV_GAME, ENV_PROFILE, INSTALLATION_PATTERN, PATTERN, RuntimePaths, UnitName,
-    UnitPlan, is_apart,
+    ENV_ENGINE, ENV_GAME, ENV_PROFILE, INQUIRY_PATTERN, INSTALLATION_PATTERN, PATTERN,
+    RuntimePaths, Termination, UnitName, UnitPlan, is_apart,
 };
 use crate::{
     ControllerHints, Engine, Exit, GameId, PictureSettings, ProfileId, ProgramSettings, SystemId,
@@ -32,6 +32,9 @@ use crate::{
 
 /// Time a cooperative engine has to answer the shell.
 const COOPERATION_BUDGET: Duration = Duration::from_secs(2);
+
+/// Time an engine has to close a game that runs on another machine.
+const QUIT_BUDGET: Duration = Duration::from_secs(5);
 
 /// `SIGKILL`, as `KillUnit` takes it.
 const KILL_SIGNAL: i32 = 9;
@@ -66,6 +69,8 @@ pub enum Error {
     InvalidPath(PathBuf),
     #[error(transparent)]
     SecurityContext(#[from] SecurityContextError),
+    #[error(transparent)]
+    NoValue(#[from] NoValue),
     #[error("I/O: {0}")]
     Io(#[from] io::Error),
     #[error("cancelled")]
@@ -111,8 +116,11 @@ pub struct Launch<'a> {
     pub content_dir: Option<&'a Path>,
     /// Whether an installer wrote that directory.
     pub installed: bool,
-    /// Absolute directory for the profile's saves of the game, which must exist.
-    pub save_dir: &'a Path,
+    /// Absolute directory for the profile's saves of the game, which must exist; none for a
+    /// game that has its saves elsewhere.
+    pub save_dir: Option<&'a Path>,
+    /// Absolute directory of the paired computer that runs the game, which its unit reads.
+    pub computer: Option<&'a Path>,
     /// The shell's picture settings, which the engine starts with.
     pub picture: PictureSettings,
     /// Whether the game may make controllers vibrate.
@@ -221,6 +229,7 @@ impl Games {
             content_dir,
             installed,
             save_dir,
+            computer,
             picture,
             vibration,
             gpu,
@@ -242,7 +251,8 @@ impl Games {
         }
         let files = absolute_utf8(files)?;
         let content = absolute_utf8(content)?;
-        let save_dir = absolute_utf8(save_dir)?;
+        let save_dir = save_dir.map(absolute_utf8).transpose()?;
+        let computer = computer.map(absolute_utf8).transpose()?;
 
         let _exclusive = self.0.exclusive.lock().await;
         if let Some((loaded, _)) = self.loaded_units().await?.into_iter().next() {
@@ -274,18 +284,20 @@ impl Games {
                 files,
                 installed,
                 save_dir,
+                computer,
                 picture,
                 vibration,
                 gpu,
                 gpu_power,
                 vulkan,
                 program,
-            }),
+            })?,
             game,
             profile,
             engine: engine.id(),
             files,
             save_dir,
+            computer,
             drives: app.is_some_and(|app| app.drives),
             network,
             paths,
@@ -359,8 +371,8 @@ impl Games {
         Ok(())
     }
 
-    /// Finds the game units left by a previous shell, then ends the installations it left, so
-    /// that they write no more. Units that are starting or stopping are waited for; ended
+    /// Finds the game units left by a previous shell, then ends the installations and the
+    /// inquiries it left, so that they write no more. Units that are starting or stopping are waited for; ended
     /// units are read, then released. A frozen game is thawed for as long as it takes to
     /// connect to it and ask it to pause, then frozen again. A running game whose engine
     /// reports itself paused, or does not answer, is paused again and frozen. Each step has
@@ -369,8 +381,8 @@ impl Games {
     pub async fn recover(&self) -> Result<Vec<Recovered>> {
         let _exclusive = self.0.exclusive.lock().await;
         let recovered = self.recover_games().await;
-        if let Err(error) = self.end_installations().await {
-            tracing::error!("cannot end the installations of a previous shell: {error}");
+        if let Err(error) = self.end_leftovers().await {
+            tracing::error!("cannot end what a previous shell left running: {error}");
         }
         recovered
     }
@@ -399,13 +411,15 @@ impl Games {
         Ok(recovered)
     }
 
-    async fn end_installations(&self) -> Result<()> {
-        let units = self.units(INSTALLATION_PATTERN).await?;
+    async fn end_leftovers(&self) -> Result<()> {
+        let mut units = self.units(INSTALLATION_PATTERN).await?;
+        units.extend(self.units(INQUIRY_PATTERN).await?);
         for (name, _) in units {
-            let Some(unit) = UnitName::parse_installation(&name) else {
+            let unit = UnitName::parse_installation(&name).or(UnitName::parse_inquiry(&name));
+            let Some(unit) = unit else {
                 continue;
             };
-            tracing::info!(%unit, "ending the installation of a previous shell");
+            tracing::info!(%unit, "ending a unit of a previous shell");
             self.end_unit(&unit).await;
         }
         Ok(())
@@ -515,7 +529,7 @@ impl Games {
     }
 }
 
-/// Stops the unit of a `start` or an `install` whose future was dropped before it returned.
+/// Stops the unit of a `start`, an `install` or an `inquire` whose future was dropped before it returned.
 /// The library has no executor of its own, so the stop runs on a blocking thread.
 pub(crate) struct AbandonedUnit {
     games: Games,
@@ -635,7 +649,7 @@ pub(crate) struct UnitHandle {
     unit: UnitProxy<'static>,
     service: ServiceProxy<'static>,
     security_context: Mutex<Option<SecurityContext>>,
-    exit: OnceCell<Exit>,
+    termination: OnceCell<Termination>,
     released: OnceCell<()>,
 }
 
@@ -669,7 +683,7 @@ impl UnitHandle {
             unit,
             service,
             security_context: Mutex::new(security_context),
-            exit: OnceCell::new(),
+            termination: OnceCell::new(),
             released: OnceCell::new(),
         })
     }
@@ -739,29 +753,37 @@ impl UnitHandle {
 
     /// Waits until the unit has ended.
     pub(crate) async fn ended(&self) -> Result<Exit> {
-        if self.exit.get().is_some() {
-            return self.exit().await;
+        self.terminated().await.map(Exit::from)
+    }
+
+    /// Waits until the unit has ended, and says how its program did.
+    pub(crate) async fn terminated(&self) -> Result<Termination> {
+        if self.termination.get().is_none() {
+            self.wait_active_state(|state| matches!(state, "inactive" | "failed"))
+                .await?;
         }
-        self.wait_active_state(|state| matches!(state, "inactive" | "failed"))
-            .await?;
-        self.exit().await
+        self.termination().await
+    }
+
+    async fn exit(&self) -> Result<Exit> {
+        self.termination().await.map(Exit::from)
     }
 
     /// How the ended unit's main process terminated, read once, then the unit is released.
-    async fn exit(&self) -> Result<Exit> {
-        let exit = *self
-            .exit
+    async fn termination(&self) -> Result<Termination> {
+        let termination = *self
+            .termination
             .get_or_try_init(|| async {
-                let exit = Exit::of_main_process(
+                let termination = Termination::of_main_process(
                     self.service.exec_main_code().await?,
                     self.service.exec_main_status().await?,
                 );
-                tracing::info!(unit = %self.name, ?exit, "game ended");
-                Ok::<_, Error>(exit)
+                tracing::info!(unit = %self.name, ?termination, "unit ended");
+                Ok::<_, Error>(termination)
             })
             .await?;
         self.release().await?;
-        Ok(exit)
+        Ok(termination)
     }
 
     /// Drops this client's reference on the ended unit, resets it if it failed, and removes
@@ -798,6 +820,16 @@ impl UnitHandle {
         method: &str,
         call: impl Future<Output = zbus::Result<T>>,
     ) -> Result<Option<T>> {
+        self.answered(method, COOPERATION_BUDGET, call).await
+    }
+
+    /// What the engine answers to `call` within `budget`, as [`obeyed`](Self::obeyed) says.
+    async fn answered<T>(
+        &self,
+        method: &str,
+        budget: Duration,
+        call: impl Future<Output = zbus::Result<T>>,
+    ) -> Result<Option<T>> {
         // A failed call still waits out the budget: an engine that is exiting answers
         // nothing, and its exit status says more than the error.
         let answer = pin!(async {
@@ -809,12 +841,12 @@ impl UnitHandle {
                 }
             }
         });
-        let budget = async_io::Timer::after(COOPERATION_BUDGET);
+        let timer = async_io::Timer::after(budget);
         let ended = pin!(self.ended());
-        match future::select(future::select(answer, budget), ended).await {
+        match future::select(future::select(answer, timer), ended).await {
             Either::Left((Either::Left((answer, _)), _)) => Ok(Some(answer)),
             Either::Left((Either::Right(_), _)) => {
-                tracing::warn!(unit = %self.name, "{method} not acknowledged within {COOPERATION_BUDGET:?}");
+                tracing::warn!(unit = %self.name, "{method} not acknowledged within {budget:?}");
                 Ok(None)
             }
             Either::Right((exit, _)) => Err(Error::Ended(exit?)),
@@ -1104,6 +1136,19 @@ impl Game {
         };
         let taken = self.0.unit.obeyed("Setting the properties", writes).await?;
         Ok(taken.is_some())
+    }
+
+    /// Asks the engine to close the game wherever it runs, for the unit to be stopped next, and
+    /// returns whether it is closed: false when the engine cannot tell, or does not answer
+    /// within 5 s. A frozen unit is thawed. [`Error::Ended`] if the game ended instead.
+    pub async fn quit(&self) -> Result<bool> {
+        let _operation = self.0.operation.lock().await;
+        let unit = &self.0.unit;
+        if unit.frozen().await? {
+            unit.thaw().await?;
+        }
+        let answer = unit.answered("Quit", QUIT_BUDGET, self.0.control.quit());
+        Ok(answer.await?.unwrap_or(false))
     }
 
     /// Stops the unit and waits until it has ended. The engine gets SIGTERM and 5 s, or

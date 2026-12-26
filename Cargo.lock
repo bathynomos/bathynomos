@@ -1699,6 +1699,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "async-io",
+ "async-lock",
  "blocking",
  "clap",
  "cxx",
