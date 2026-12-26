@@ -17,6 +17,7 @@ mod drives_view;
 mod files;
 pub mod first_boot;
 mod first_boot_view;
+pub mod game_saves;
 pub mod hid;
 pub mod importer;
 pub mod input;

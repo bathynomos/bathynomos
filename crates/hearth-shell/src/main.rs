@@ -4,6 +4,7 @@
 //! lives; the game supervisor runs on its own thread and reports back
 //! through the Qt event loop.
 
+use std::env;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, mpsc};
@@ -100,6 +101,7 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli) -> anyhow::Result<i32> {
+    let runtime = env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
     let mut paths = Paths::new(
         cli.engines,
         cli.catalog,
@@ -107,6 +109,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         cli.hearth_apps,
         cli.avatars,
         &cli.data_dir,
+        Path::new(&runtime),
     );
     let installs = installation::is_offered(&cli.kernel_command_line)
         .context("cannot read the kernel command line")?;

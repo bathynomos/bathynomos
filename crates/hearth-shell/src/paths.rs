@@ -32,12 +32,14 @@ pub struct Paths {
     pub update: PathBuf,
     /// The record of the first boot.
     pub first_boot: PathBuf,
+    /// The copies of saves that the open app has, which no restart of the console keeps.
+    pub lent_saves: PathBuf,
 }
 
 impl Paths {
     /// Paths of an installed system: engines, catalog, reader of discs,
     /// Hearth's own apps and pictures from the image, player data under `data`, normally
-    /// `/var/lib/hearth`.
+    /// `/var/lib/hearth`, and what lasts as long as the session under `runtime`.
     pub fn new(
         engines: PathBuf,
         catalog: PathBuf,
@@ -45,6 +47,7 @@ impl Paths {
         hearth_apps: PathBuf,
         avatars: PathBuf,
         data: &Path,
+        runtime: &Path,
     ) -> Self {
         Self {
             data: data.to_owned(),
@@ -56,6 +59,7 @@ impl Paths {
             settings: data.join("settings.toml"),
             update: data.join("update.toml"),
             first_boot: data.join("first-boot.toml"),
+            lent_saves: runtime.join("hearth-lent"),
         }
     }
 }

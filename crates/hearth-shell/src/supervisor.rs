@@ -22,6 +22,11 @@
 //! running, paused or ended, its play time is recorded and `Played` reports the
 //! profile's new history of it, before the end if it ended.
 //!
+//! An app that works with the saves of games opens with copies of those that the
+//! player gave it, which are deleted once it has ended. The saves that it
+//! proposes are put in place one proposal at a time, in turn with the commands,
+//! so that no game starts meanwhile; only the app is told what came of it.
+//!
 //! A change of the profiles is answered by its
 //! [`profiles::Report`](crate::profiles::Report). It keeps its turn among the
 //! starts and what follows them, so a game starts for a profile the library
@@ -31,7 +36,7 @@
 //! leaves the game alone.
 
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -41,15 +46,16 @@ use futures_util::stream::{self, BoxStream, Fuse};
 use futures_util::{FutureExt, StreamExt};
 use hearth_games::{
     App, ControllerHints, DiscDrive, Engines, Exit, Game, GameId, GameSettings, Games, Launch,
-    PROOF, Pace, PausedSave, ProfileId, ProgramSettings, Recovered, SaveError, Speed, StoreStart,
-    SystemId,
+    LentSaves, PROOF, Pace, PausedSave, ProfileId, ProgramSettings, Recovered, SaveError, Speed,
+    StoreStart, SystemId,
 };
-use hearth_library::{ChosenSave, DifferentSaves, StoreError, StorePlayer, StoreSaves};
+use hearth_library::{ChosenSave, DifferentSaves, Refusal, StoreError, StorePlayer, StoreSaves};
 use hearth_machine_report::Machine;
 use hearth_recipe::{Kind, Recipe};
 use tracing::{error, info, warn};
 
 use crate::first_boot::{self, Step};
+use crate::game_saves;
 use crate::importer::clear_caches;
 use crate::library::Library;
 use crate::logind::{self, Inhibit};
@@ -140,9 +146,13 @@ struct Prepared {
     save_dir: Option<PathBuf>,
     recipe: Option<Recipe>,
     store: Option<hearth_library::StoreStart>,
+    /// The copies for an app that works with the saves of games.
+    lent: Option<LentSaves>,
 }
 
 /// Reads what the library has of `game` for a start, and asks its store, while `is_wanted`.
+/// An app gets its saves in `copies`.
+#[expect(clippy::too_many_arguments, reason = "what a start is about")]
 fn prepare(
     library: &hearth_library::Library,
     game: &hearth_library::Game,
@@ -150,6 +160,7 @@ fn prepare(
     program: &ProgramSettings,
     has_network: bool,
     chosen_save: Option<&ChosenSave>,
+    copies: &Path,
     is_wanted: &dyn Fn() -> bool,
 ) -> Result<Prepared, StartError> {
     let within = |patience: Duration| {
@@ -179,9 +190,17 @@ fn prepare(
         name: &program.player,
         language: program.language,
     };
+    let recipe = library.recipe(game);
+    let lends = recipe
+        .as_ref()
+        .and_then(|recipe| recipe.game_saves.as_ref());
+    let lent = lends
+        .map(|saves| game_saves::lend(library, &game.id, &profile, &saves.systems, copies))
+        .transpose()?;
     Ok(Prepared {
         save_dir,
-        recipe: library.recipe(game),
+        recipe,
+        lent,
         store: library.store_start(game, player, PROOF, has_network, &within(STORE_PATIENCE)),
     })
 }
@@ -194,6 +213,8 @@ enum Event {
     Discs(zbus::Result<DiscDrive>),
     /// Whether the console keeps up with it, if its engine can tell.
     Speed(zbus::Result<Option<Speed>>),
+    /// The number of the saves that it proposes, as an app, while they wait.
+    Proposal(zbus::Result<Option<u64>>),
     Ended(hearth_games::Result<Exit>),
 }
 
@@ -300,6 +321,8 @@ pub struct Supervisor<R> {
     owed: Owed,
     current: Option<Game>,
     session: Option<Session>,
+    /// The copies of saves that the current app has, if it works with those of games.
+    copies: Option<PathBuf>,
     /// logind's delay inhibitor for sleep and shutdown, held while the console
     /// is awake.
     inhibitor: Option<zbus::OwnedFd>,
@@ -325,6 +348,7 @@ impl<R: Fn(Input)> Supervisor<R> {
             owed: Owed::Nothing,
             current: None,
             session: None,
+            copies: None,
             inhibitor: None,
             report,
         }
@@ -360,6 +384,7 @@ impl<R: Fn(Input)> Supervisor<R> {
                             exit,
                         } => {
                             info!(%game, %profile, engine, ?exit, "a game ended while no shell ran");
+                            self.take_copies_away(&game, &profile).await;
                             if exit == Exit::Normal {
                                 self.ended_well(profile, game).await;
                             }
@@ -390,7 +415,10 @@ impl<R: Fn(Input)> Supervisor<R> {
         let Some(index) = index else {
             warn!(unit = %game.unit(), "stopping a game the shell cannot show");
             match game.stop().await {
-                Ok(exit) => info!(unit = %game.unit(), ?exit, "stopped"),
+                Ok(exit) => {
+                    info!(unit = %game.unit(), ?exit, "stopped");
+                    self.take_copies_away(&game.id(), &game.profile()).await;
+                }
                 Err(error) => error!(unit = %game.unit(), %error, "cannot stop the game"),
             }
             return None;
@@ -409,6 +437,9 @@ impl<R: Fn(Input)> Supervisor<R> {
             })
             .await;
             self.tell_needs(&title, recipe.as_ref());
+            self.copies = recipe
+                .and_then(|recipe| recipe.game_saves)
+                .map(|_| self.copies_of(&game.id(), &game.profile()));
         }
         self.session = Some(Session::new(game.profile(), game.id(), !paused));
         self.current = Some(game);
@@ -456,6 +487,15 @@ impl<R: Fn(Input)> Supervisor<R> {
                 Either::Right(Event::Speed(Err(error))) => {
                     warn!(%error, "cannot read whether the console keeps up with the game");
                 }
+                Either::Right(Event::Proposal(Ok(None))) => {}
+                Either::Right(Event::Proposal(Ok(Some(_)))) => {
+                    if self.settle_proposal().await {
+                        events = self.watch().await;
+                    }
+                }
+                Either::Right(Event::Proposal(Err(error))) => {
+                    warn!(%error, "cannot read whether the app proposes saves");
+                }
                 Either::Right(Event::Ended(result)) => {
                     let input = match result {
                         Ok(exit) => Input::GameExited(exit),
@@ -480,10 +520,17 @@ impl<R: Fn(Input)> Supervisor<R> {
         let saves = game.save_errors().await.map(Event::Save);
         let discs = game.disc_drive().await.map(Event::Discs);
         let speed = game.speed().await.map(Event::Speed);
+        let proposals = match self.copies {
+            Some(_) => game.proposals().await.map(Event::Proposal).boxed(),
+            None => stream::pending().boxed(),
+        };
         let ended = async move { Event::Ended(game.ended().await) }.into_stream();
-        stream::select(stream::select(saves, discs), stream::select(speed, ended))
-            .boxed()
-            .fuse()
+        stream::select(
+            stream::select(saves, discs),
+            stream::select(speed, stream::select(proposals, ended)),
+        )
+        .boxed()
+        .fuse()
     }
 
     /// Runs one command; returns whether the current game changed. The
@@ -514,10 +561,11 @@ impl<R: Fn(Input)> Supervisor<R> {
                     )
                     .await
                 {
-                    Ok(game) => {
+                    Ok((game, copies)) => {
                         let instance = game.unit().to_string();
                         self.session = Some(Session::new(profile, game.id(), true));
                         self.owed = Owed::Nothing;
+                        self.copies = copies;
                         self.current = Some(game);
                         Input::GameStarted { instance }
                     }
@@ -533,6 +581,10 @@ impl<R: Fn(Input)> Supervisor<R> {
                         Input::GameStartFailed(None)
                     }
                 };
+                // They are of a start that failed; those of the current game are of another.
+                if self.current.as_ref().map(Game::id) != Some(title.id) {
+                    self.take_copies_away(&title.id, &profile).await;
+                }
                 (self.report)(input);
                 self.current.is_some()
             }
@@ -624,6 +676,51 @@ impl<R: Fn(Input)> Supervisor<R> {
         if is_removal {
             let (library, caches) = (Arc::clone(&self.library), self.games.engines_cache());
             blocking::unblock(move || clear_caches(&library, &caches)).detach();
+        }
+    }
+
+    fn copies_of(&self, app: &GameId, profile: &ProfileId) -> PathBuf {
+        game_saves::copies_of(&self.paths.lent_saves, app, profile)
+    }
+
+    /// Deletes the copies of saves that `game` had, if it is an app that had some.
+    async fn take_copies_away(&self, game: &GameId, profile: &ProfileId) {
+        let copies = self.copies_of(game, profile);
+        if let Err(error) = blocking::unblock(move || game_saves::take_away(&copies)).await {
+            error!(%game, %error, "the copies of saves that an app had are not deleted");
+        }
+    }
+
+    /// Puts in place the saves that the open app proposes, and has it told what came of that;
+    /// returns whether it ended instead. An app that ended before the answer finds in its
+    /// copies, the next time it opens, what was put in place.
+    async fn settle_proposal(&mut self) -> bool {
+        let Some((app, copies)) = self.current.clone().zip(self.copies.clone()) else {
+            return false;
+        };
+        let proposal = match app.take_proposal().await {
+            Ok(Some(proposal)) => proposal,
+            Ok(None) => {
+                self.report_refrozen();
+                return false;
+            }
+            Err(error) => return self.out_of_control(error).await,
+        };
+        let library = Arc::clone(&self.library);
+        let (id, profile) = (app.id(), app.profile());
+        let refusal = blocking::unblock(move || {
+            library.put_proposed_saves(&id, &profile, &copies, &proposal.saves)
+        })
+        .await
+        .err()
+        .map(Refusal::as_str);
+        info!(app = %id, number = proposal.number, refusal, "an app proposed saves");
+        match app.answer_proposal(proposal.number, refusal).await {
+            Ok(_) => {
+                self.report_refrozen();
+                false
+            }
+            Err(error) => self.out_of_control(error).await,
         }
     }
 
@@ -841,8 +938,13 @@ impl<R: Fn(Input)> Supervisor<R> {
     async fn ended(&mut self, input: Input) {
         self.current = None;
         self.record_play().await;
-        if let (Some(session), Input::GameExited(Exit::Normal)) = (self.session.take(), &input) {
-            self.ended_well(session.profile, session.game).await;
+        if let Some(session) = self.session.take() {
+            if self.copies.take().is_some() {
+                self.take_copies_away(&session.game, &session.profile).await;
+            }
+            if matches!(input, Input::GameExited(Exit::Normal)) {
+                self.ended_well(session.profile, session.game).await;
+            }
         }
         (self.report)(input);
     }
@@ -926,6 +1028,7 @@ impl<R: Fn(Input)> Supervisor<R> {
         }
     }
 
+    /// Starts a game; with an app that works with the saves of games, returns its copies.
     async fn start(
         &self,
         profile: ProfileId,
@@ -934,7 +1037,7 @@ impl<R: Fn(Input)> Supervisor<R> {
         has_network: bool,
         chosen_save: Option<ChosenSave>,
         cancelled: impl Future<Output = ()>,
-    ) -> Result<Game, StartError> {
+    ) -> Result<(Game, Option<PathBuf>), StartError> {
         if self.current.is_some() {
             return Err(StartError::Busy);
         }
@@ -948,6 +1051,8 @@ impl<R: Fn(Input)> Supervisor<R> {
         let mut cancelled = pin!(cancelled);
         let wanted = Arc::new(());
         let is_wanted = Arc::downgrade(&wanted);
+        let copies = self.copies_of(&title.id, &profile);
+        let lent_to = copies.clone();
         let prepared = blocking::unblock(move || {
             prepare(
                 &library,
@@ -956,6 +1061,7 @@ impl<R: Fn(Input)> Supervisor<R> {
                 &told,
                 has_network,
                 chosen_save.as_ref(),
+                &lent_to,
                 &|| is_wanted.strong_count() > 0,
             )
         });
@@ -963,6 +1069,7 @@ impl<R: Fn(Input)> Supervisor<R> {
             save_dir,
             recipe,
             store,
+            lent,
         } = match future::select(prepared, cancelled.as_mut()).await {
             Either::Left((prepared, _)) => prepared?,
             Either::Right(((), prepared)) => {
@@ -1002,7 +1109,7 @@ impl<R: Fn(Input)> Supervisor<R> {
                         .filter(|recipe| recipe.kind == Kind::App)
                         .map(|recipe| App {
                             drives: recipe.drives,
-                            saves: None,
+                            saves: lent.as_ref(),
                         }),
                     store: store.as_ref().map(|store| StoreStart {
                         arguments: &store.arguments,
@@ -1013,7 +1120,7 @@ impl<R: Fn(Input)> Supervisor<R> {
                 cancelled,
             )
             .await?;
-        Ok(game)
+        Ok((game, lent.map(|_| copies)))
     }
 
     /// Tells what the program that runs, that of `recipe` if it has one, needs of the shell.
