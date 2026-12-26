@@ -18,6 +18,9 @@ Row {
     property bool lastHeld: false
     property bool takesTouch: false
 
+    // The label of one may take two lines.
+    readonly property real tallest: Math.max(0, ...Array.from(children).map(child => child.implicitHeight))
+
     signal tapped(int index, int finger)
 
     spacing: metrics.space3
@@ -32,6 +35,7 @@ Row {
             required property string modelData
 
             width: (root.width - (root.labels.length - 1) * root.spacing) / root.labels.length
+            height: root.tallest
             metrics: root.metrics
             focused: index === root.focusIndex
             held: root.held || root.lastHeld && index === root.labels.length - 1
