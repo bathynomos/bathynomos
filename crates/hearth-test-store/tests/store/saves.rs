@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::symlink;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use hearth_games::{Pace, ProfileId};
 use hearth_library::{ChosenSave, DifferentSaves, Game, Library, StoreSaves};
@@ -109,7 +109,7 @@ impl Console {
         for entry in fs::read_dir(history).into_iter().flatten() {
             let entry = entry?;
             let number: u64 = entry.file_name().to_string_lossy().parse()?;
-            let slot = entry.path().join("folders/saves/slot1");
+            let slot = entry.path().join("save").join(PLACE).join("slot1");
             levels.insert(number, fs::read_to_string(slot)?);
         }
         Ok(levels.into_values().collect())
@@ -231,60 +231,6 @@ fn a_save_takes_the_place_of_what_an_overlay_hid() -> TestResult {
 }
 
 #[test]
-fn a_save_that_was_arriving_is_put_in_its_place_or_deleted() -> TestResult {
-    let console = Console::new()?;
-    console.play("1")?;
-    let place = console.place()?;
-    let arrivals = console.bench.path("data/saves/.arriving");
-    let name = format!("{}-{}", console.player, console.game.id);
-    let arriving = arrivals.join(&name);
-    let write = |path: &Path, level: &str| -> TestResult {
-        fs::create_dir_all(path)?;
-        Ok(fs::write(path.join("slot1"), level)?)
-    };
-
-    write(&arriving.join("folders/saves"), "2")?;
-    let Console {
-        bench,
-        library,
-        game,
-        player,
-    } = console;
-    drop(library);
-    let library = bench.library()?;
-    assert_eq!(fs::read_to_string(place.join("slot1"))?, "1");
-    assert_eq!(fs::read_dir(&arrivals)?.count(), 0);
-
-    write(&arriving.join("folders/saves"), "2")?;
-    let arrival = json!({
-        "places": { "saves": PLACE },
-        "records": { ".store.json": { "agreed": null } },
-    });
-    fs::write(arriving.join("arrival.json"), arrival.to_string())?;
-    drop(library);
-    let library = bench.library()?;
-    assert_eq!(fs::read_to_string(place.join("slot1"))?, "2");
-    assert_eq!(fs::read_dir(&arrivals)?.count(), 0);
-
-    // With the profile go its earlier saves.
-    let console = Console {
-        bench,
-        library,
-        game,
-        player,
-    };
-    console.play("3")?;
-    console.bench.server.hold_save("quest", &[("slot1", "4")]);
-    let chosen = ChosenSave::Store(console.differ()?);
-    console.prepare(Some(&chosen))?;
-    assert_eq!(console.history()?, ["3"]);
-    console.library.create_profile("cubes/owl")?;
-    assert!(console.library.remove_profile(&console.player)?);
-    assert_eq!(fs::read_dir(console.bench.path("data/history"))?.count(), 0);
-    Ok(())
-}
-
-#[test]
 fn a_save_that_a_link_leads_to_is_not_sent() -> TestResult {
     let console = Console::new()?;
     let secret = console.bench.path("secret");
@@ -296,6 +242,11 @@ fn a_save_that_a_link_leads_to_is_not_sent() -> TestResult {
     console.mark(true)?;
     console.send()?;
     assert_eq!(console.level_at_store(), None);
+
+    // Nor is it taken for a missing one.
+    console.bench.server.hold_save("quest", &[("slot1", "1")]);
+    assert!(console.prepare(None).is_err());
+    assert_eq!(fs::read_link(&place)?, secret);
     Ok(())
 }
 

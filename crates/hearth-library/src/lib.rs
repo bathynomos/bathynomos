@@ -71,7 +71,7 @@ pub use programs::{
     Prospect, RecipeOrigin, UnknownOrigin, find_parts,
 };
 pub use recipe::{RECIPE_EXTENSION, RecipeFileError, read_recipe};
-pub use saves::{Save, Usage};
+pub use saves::{Cause, NewSave, Replacement, Save, SaveState, Usage};
 pub use scan::{Candidate, DriveContents, FileName, NotImported, Reason};
 pub use stores::{
     ArgumentTemplate, ChosenSave, DifferentSaves, FromStore, InStore, SaveFolder, SaveRoot,

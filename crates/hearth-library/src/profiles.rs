@@ -13,7 +13,6 @@ use tracing::{error, info, warn};
 
 use crate::database;
 use crate::library::{Error, Library, Result, decoded, from_unix_seconds, lock, unix_seconds};
-use crate::saves::delete_dir;
 
 /// Profiles a console has at most.
 pub const MAX_PROFILES: usize = 8;
@@ -170,10 +169,9 @@ impl Library {
     /// saves are out of place, so that no crash brings the profile back.
     fn delete_removed_profile(&self, id: &ProfileId) -> Result<()> {
         let removed = self.set_aside_profile_saves(id)?;
-        delete_dir(&self.profile_history_dir(id))?;
         self.forget_accounts(id)?;
         self.delete_profile_rows(id)?;
-        if let Some(removed) = removed {
+        for removed in removed {
             removed.delete()?;
         }
         Ok(())

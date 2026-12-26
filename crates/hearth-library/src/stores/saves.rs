@@ -3,14 +3,12 @@
 //!
 //! ```text
 //! <data>/saves/<profile id>/<game id>/.store.json   what was last agreed on
-//! <data>/saves/.arriving/<profile id>-<game id>/    a save that takes the place of another
-//! <data>/history/<profile id>/<game id>/<number>/   one that was replaced
 //! <data>/stores/<store id>/saves/                   copies being compared, sent or received
 //! ```
 //!
 //! No date decides anything. The record tells what the console and the store held when they
 //! were last the same: the side that has changed since is the newer one, and when both have,
-//! the player chooses. A save arrives whole, and one that is replaced is in the history first.
+//! the player chooses. The one that does not stay goes to the history.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -21,20 +19,18 @@ use std::time::SystemTime;
 use hearth_games::{GameId, Pace, ProfileId};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
+use uuid::Uuid;
 
 use super::answers::{SaveFolder, SaveRoot, StoreSave};
+use super::copies::{Copy, Places, write_json};
 use super::{Store, StoreError, turn};
 use crate::library::{Game, Library, Result, lock};
-use crate::saves::{Copy, Places, delete_dir, emptied, entries, write_json};
+use crate::saves::{Cause, NewSave, Replacement, SaveState, delete_dir, entries};
 use crate::tree::find;
 use crate::whole::read_whole;
 
 /// What the console and the store last agreed on, in a save directory.
-pub(crate) const STORE_RECORD: &str = ".store.json";
-
-/// Where a save in the history comes from.
-const OF_CONSOLE: &str = "console";
-const OF_STORE: &str = "store";
+const STORE_RECORD: &str = ".store.json";
 
 const RECORD_LIMIT: u64 = 1024 * 1024;
 
@@ -155,6 +151,7 @@ fn places(
 struct Kept<'a> {
     library: &'a Library,
     store: &'a Store,
+    store_id: String,
     game: &'a str,
     id: GameId,
     /// The account, by the store's name for it, and the profile that it serves.
@@ -201,7 +198,7 @@ impl Kept<'_> {
 
     /// A copy of the save of the console.
     fn console(&self) -> io::Result<Copy> {
-        let directory = emptied(&self.store.saves_dir()?.join("console"))?;
+        let directory = self.store.saves_dir()?.join("console");
         Copy::take(&self.save_dir, &self.places, &directory)
     }
 
@@ -237,9 +234,10 @@ impl Kept<'_> {
             return Ok(StoreSaves::Ready);
         };
         let record = self.record();
+        let present = self.library.read_save(&self.profile, &self.id)?;
         let console = self.console()?;
         let Some(digest) = &console.digest else {
-            self.bring(self.fetched(&held.name)?, &record)?;
+            self.bring(self.fetched(&held.name)?, present, &record)?;
             return Ok(StoreSaves::Ready);
         };
         if let Some(agreed) = self.agreed(&record) {
@@ -247,9 +245,7 @@ impl Kept<'_> {
                 return Ok(StoreSaves::Ready);
             }
             if agreed.digest == *digest {
-                let brought = self.fetched(&held.name)?;
-                self.keep(&console, OF_CONSOLE)?;
-                self.bring(brought, &record)?;
+                self.bring(self.fetched(&held.name)?, present, &record)?;
                 return Ok(StoreSaves::Ready);
             }
         }
@@ -261,11 +257,10 @@ impl Kept<'_> {
         // A choice between saves that are no longer the same is none.
         match chosen.filter(|chosen| chosen.seen().store.name == held.name) {
             Some(ChosenSave::Store(_)) => {
-                self.keep(&console, OF_CONSOLE)?;
-                self.bring(brought, &record)?;
+                self.bring(brought, present, &record)?;
             }
             Some(ChosenSave::Console(_)) => {
-                self.keep(&brought.copy, OF_STORE)?;
+                self.keep_beside(&brought.copy, present)?;
                 self.send(&console, digest, &record)?;
             }
             None => {
@@ -317,22 +312,54 @@ impl Kept<'_> {
         Ok(())
     }
 
-    fn keep(&self, copy: &Copy, from: &str) -> Result<()> {
-        self.library
-            .keep_replaced_save(&self.profile, &self.id, copy, &self.places, from)
+    fn cause(&self) -> Cause {
+        Cause {
+            by: self.store_id.clone(),
+            session: Uuid::new_v4().to_string(),
+        }
     }
 
-    /// Puts the save that the store holds in the place of that of the console.
-    fn bring(&self, brought: Brought, seen: &Record) -> Result<()> {
+    /// Keeps in the history the save of the store, `copy`, that the player did not choose.
+    fn keep_beside(&self, copy: &Copy, present: Option<SaveState>) -> Result<(), StoreError> {
+        let save = NewSave {
+            game: self.id,
+            seen: present,
+            prepare: &mut |save| copy.put(save, &self.places),
+        };
+        let library = self.library;
+        match library.keep_beside(&self.profile, &self.cause(), save)? {
+            true => Ok(()),
+            false => Err(StoreError::NoRoom),
+        }
+    }
+
+    /// Puts the save that the store holds in the place of that of the console, which was
+    /// `present`.
+    fn bring(
+        &self,
+        brought: Brought,
+        present: Option<SaveState>,
+        seen: &Record,
+    ) -> Result<(), StoreError> {
         let record = Record {
             agreed: Some(brought.agreed),
             unsent: false,
             ends: seen.ends,
         };
-        let record = serde_json::to_value(record).map_err(io::Error::from)?;
-        let records = BTreeMap::from([(STORE_RECORD.to_owned(), record)]);
-        let (library, copy) = (self.library, &brought.copy);
-        library.replace_save(&self.profile, &self.id, copy, &self.places, records)
+        let save = NewSave {
+            game: self.id,
+            seen: present,
+            prepare: &mut |save| {
+                brought.copy.put(save, &self.places)?;
+                write_json(save, STORE_RECORD, &record)
+            },
+        };
+        let library = self.library;
+        match library.replace_saves(&self.profile, &self.cause(), &mut [save])? {
+            Replacement::Done => Ok(()),
+            Replacement::NoRoom => Err(StoreError::NoRoom),
+            Replacement::Changed(_) | Replacement::NoProfile => Err(StoreError::Changed),
+        }
     }
 }
 
@@ -457,6 +484,7 @@ impl Library {
         let kept = Kept {
             library: self,
             store: &store,
+            store_id: of.store.to_string(),
             game: &of.game,
             id: game.id,
             account: account.account.id,
