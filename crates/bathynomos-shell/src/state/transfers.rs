@@ -10,6 +10,8 @@ use bathynomos_library::{
     TransferProgress,
 };
 
+use crate::drives::DriveId;
+use crate::installers;
 use crate::moves::Move;
 use crate::recipes::Subject;
 
@@ -37,12 +39,19 @@ pub enum Phase {
     /// For its origin, which tells when it is back.
     WaitingForOrigin,
     Copying,
+    /// Its installer is in front of the player, or behind home.
+    Open,
     Installing,
 }
 
 impl Phase {
     pub fn has_turn(self) -> bool {
         matches!(self, Self::Copying | Self::Installing)
+    }
+
+    /// Whether something works on it now.
+    pub fn runs(self) -> bool {
+        self == Self::Open || self.has_turn()
     }
 }
 
@@ -54,6 +63,10 @@ pub struct Entry {
     pub program: Option<GameId>,
     /// Where it takes the game from, if it moves one.
     pub leaves: Option<Place>,
+    /// The installer that the player answers, if it has one.
+    pub installer: Option<installers::Subject>,
+    /// The drive of that installer, once it has opened.
+    drive: Option<DriveId>,
     /// Its origin, or a drive that it needs, was told to be back since its run started.
     origin_came: bool,
     /// Room was made since it lacked some.
@@ -182,6 +195,8 @@ pub enum Stopped {
     Carrier(Carrier),
     /// It goes on once the origin is back ([`Transfers::origin_back`]).
     OriginGone,
+    /// The player closed its installer: what held it back still does.
+    Closed,
     Needs(Need),
     Failed(TransferFailure),
 }
@@ -200,6 +215,8 @@ pub enum Event {
 pub enum Order {
     /// Starts a transfer, or goes on with it.
     Start(TransferId),
+    /// Opens its installer.
+    Open(TransferId),
     /// Interrupts it; its partial files stay.
     Interrupt(TransferId),
     /// Writes down what carries it and what holds it back.
@@ -264,6 +281,40 @@ impl Transfers {
     pub fn add(&mut self, transfer: Transfer) -> Vec<Order> {
         self.entries.push(waiting(transfer));
         self.give_turns()
+    }
+
+    /// The installer of a transfer needs the player: one that an import held back again keeps
+    /// its place.
+    pub fn hold(&mut self, transfer: Transfer) {
+        match self.entry(transfer.id) {
+            Some(entry) => entry.transfer = transfer,
+            None => self.entries.push(waiting(transfer)),
+        }
+    }
+
+    /// The player opens the installer of a transfer that it holds back, on `drive`. Its game
+    /// goes to `place`, whichever that was when it was imported.
+    pub fn open_installer(&mut self, id: TransferId, drive: DriveId, place: Place) -> Vec<Order> {
+        match self.entry(id) {
+            Some(entry) if entry.installer.is_some() && entry.phase == Phase::Waiting => {
+                entry.phase = Phase::Open;
+                entry.drive = Some(drive);
+                entry.transfer.place = place;
+                vec![Order::Open(id)]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// `drive` went: the transfer whose installer has ended and whose game was being kept
+    /// from it, or on it, which waits again for the player.
+    pub fn installer_drive_gone(&mut self, drive: InstallerDrive) -> Option<TransferId> {
+        let entry = self
+            .entries
+            .iter_mut()
+            .find(|entry| entry.phase == Phase::Installing && entry.installer_uses(drive))?;
+        entry.phase = Phase::Waiting;
+        Some(entry.transfer.id)
     }
 
     /// Whether the player can pause it: what cannot go on from where it stopped,
@@ -515,7 +566,7 @@ impl Transfers {
     pub fn use_now(&self, place: Place) -> bool {
         self.entries
             .iter()
-            .any(|entry| entry.phase.has_turn() && entry.uses(place))
+            .any(|entry| entry.phase.runs() && entry.uses(place))
     }
 
     /// Whether a game is on its way to another place.
@@ -550,7 +601,7 @@ impl Transfers {
             return Vec::new();
         };
         // What it brought is there, whatever crossed it.
-        if event != Event::Done && !entry.phase.has_turn() {
+        if event != Event::Done && !entry.phase.runs() {
             return Vec::new();
         }
         if matches!(event, Event::Stopped(_)) && !entry.transfer.resumable {
@@ -601,6 +652,10 @@ impl Transfers {
                 entry.phase = Phase::WaitingForOrigin;
                 Vec::new()
             }
+            Event::Stopped(Stopped::Closed) => {
+                entry.phase = Phase::Waiting;
+                Vec::new()
+            }
             Event::Stopped(Stopped::Needs(need)) => entry.hold(Hold::Needs(need)),
             Event::Stopped(Stopped::Failed(failure)) => entry.hold(Hold::Failed(failure)),
             Event::Done => {
@@ -627,7 +682,7 @@ impl Transfers {
         self.entries.iter().any(|entry| match entry.phase {
             Phase::Installing => true,
             Phase::Copying => entry.transfer.carrier == Carrier::Drive || !on_battery,
-            Phase::Waiting | Phase::WaitingForOrigin => false,
+            Phase::Waiting | Phase::WaitingForOrigin | Phase::Open => false,
         })
     }
 
@@ -657,7 +712,9 @@ impl Transfers {
         let mut orders = Vec::new();
         for entry in &mut self.entries {
             if goes_on(entry) {
-                entry.transfer.hold = None;
+                // An installer starts only with the player.
+                entry.transfer.hold =
+                    (entry.installer.is_some()).then_some(Hold::Needs(Need::Answer));
                 orders.push(Order::Record(entry.transfer.id));
             }
         }
@@ -705,9 +762,28 @@ impl Transfers {
     }
 }
 
+/// A drive that an installer needs until its game is on the console.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallerDrive {
+    /// It has the files of the installer.
+    From(DriveId),
+    /// The game goes there.
+    To(GamesDriveId),
+}
+
 impl Entry {
     fn uses(&self, place: Place) -> bool {
         self.transfer.place == place || self.leaves == Some(place)
+    }
+
+    /// Whether its installer, which was opened, needs `drive`.
+    pub fn installer_uses(&self, drive: InstallerDrive) -> bool {
+        match drive {
+            InstallerDrive::From(id) => self.drive == Some(id),
+            InstallerDrive::To(id) => {
+                self.installer.is_some() && self.transfer.place == Place::Drive(id)
+            }
+        }
     }
 
     /// What the transfer waited for is there: `need`, or its origin.
@@ -744,8 +820,10 @@ fn waiting(transfer: Transfer) -> Entry {
     Entry {
         program: moved.map(|moved| moved.game).or_else(installs),
         leaves: moved.map(|moved| moved.from),
+        installer: installers::Subject::of(&transfer),
         transfer,
         phase: Phase::Waiting,
+        drive: None,
         origin_came: false,
         retries: false,
         unanswered: 0,
@@ -783,6 +861,7 @@ pub(super) mod tests {
                     place: Place::Console,
                     size: 10,
                     room: 10,
+                    hold: None,
                 },
                 &[],
             )?;

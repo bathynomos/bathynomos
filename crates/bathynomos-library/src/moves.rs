@@ -21,7 +21,7 @@ use rustix::fs::{
 use tracing::{error, info, warn};
 
 use crate::cover::ArtFormat;
-use crate::import::{CopyFailure, Failure, ImportEnd, Staging, space};
+use crate::import::{COPY_STAGING, CopyFailure, Failure, ImportEnd, Staging, space};
 use crate::interrupt::{Interrupt, Interruption, REMOVAL_REPORTED_WITHIN};
 use crate::library::{Error, Game, Library, Result, lock};
 use crate::places::{Place, Root};
@@ -129,7 +129,7 @@ impl Library {
         let size = size_of(&entries, &to)?;
         self.make_room(&to, size.room)?;
 
-        let staging = Staging::create(&to.incoming_dir())?;
+        let staging = Staging::create(&to.incoming_dir(), COPY_STAGING)?;
         let mut copied = 0;
         for entry in &entries {
             let read = &mut |bytes| {

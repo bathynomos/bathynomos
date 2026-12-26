@@ -43,6 +43,8 @@ QtObject {
     //: Beside the button that types: held on a letter, it shows its accented forms.
     readonly property string holdForAccents: qsTr("Hold for accents")
 
+    //: Closes the questions that a game asks before it installs, which gives up installing it.
+    readonly property string stopInstalling: qsTr("Stop installing")
     // `text` with `values` in place of %1, %2 and so on. Unlike those of
     // arg(), a value stays as it is when it has such a marker itself, as the
     // name of a file or of a device can.
@@ -191,6 +193,7 @@ QtObject {
             //: Another set of files than those that the player chose is needed to go on.
             return qsTr("Needs other files");
         case Shell.TransferNeedsDrive:
+        case Shell.TransferNeedsInstaller:
             return qsTr("Needs its USB drive");
         case Shell.TransferNeedsGamesDrive:
             //: The drive that keeps games, where a transfer goes or takes a game from.
@@ -211,6 +214,16 @@ QtObject {
             return withdrawn;
         case Shell.TransferNotPrepared:
             return transfer.moves ? qsTr("Couldn't be moved") : qsTr("Couldn't be prepared");
+        case Shell.TransferOpening:
+            //: The questions that a game asks before it installs are about to show.
+            return qsTr("Opening");
+        case Shell.TransferOpen:
+            //: The questions that a game asks before it installs wait behind home.
+            return qsTr("Paused");
+        case Shell.TransferNeedsAnswer:
+            return qsTr("Asks questions before it installs");
+        case Shell.TransferNotInstalled:
+            return qsTr("Couldn't be installed");
         case Shell.TransferFinished:
             return WallClock.day(new Date(transfer.added), WallClock.today);
         default:
@@ -234,6 +247,17 @@ QtObject {
             return qsTr("Connect the drive again: it goes on by itself.");
         case Shell.TransferNeedsGamesDrive:
             return qsTr("Connect the games drive again: it goes on by itself.");
+        case Shell.TransferNeedsInstaller:
+            return qsTr("Connect the drive again to install the game.");
+        case Shell.TransferNeedsAnswer:
+            //: “Answer” is a button.
+            return qsTr("Choose “Answer”: the console shows its questions.");
+        case Shell.TransferNotInstalled:
+            //: “Open” is a button.
+            return qsTr("Choose “Open” to see what it has to say.");
+        case Shell.TransferOpen:
+            //: Of the questions that a game asks before it installs.
+            return qsTr("It waits where you left it.");
         case Shell.TransferDamaged:
             return qsTr("Part of it arrived damaged. Trying again fetches it anew.");
         case Shell.TransferTooLarge:
@@ -283,6 +307,12 @@ QtObject {
             return qsTr("Remove");
         case Shell.ContinueTransfer:
             return qsTr("Continue");
+        case Shell.AnswerTransfer:
+            //: Goes to the questions that a game asks before it installs.
+            return qsTr("Answer");
+        case Shell.OpenTransfer:
+            //: Shows what a game that couldn't be installed has to say.
+            return qsTr("Open");
         default:
             return qsTr("Resume");
         }
@@ -834,6 +864,8 @@ QtObject {
         //: %1 is the address of a catalogue of games and apps, such as "example.org/games".
         return qsTr("The server of %1 doesn't answer.").arg(address);
     }
+    // What closing the installation of a game that asks questions undoes.
+    readonly property string lostInstallation: qsTr("The game won't be installed. Its questions can be answered again later.")
 
     // `name` is the game's title, the display's name, the battery's percentage
     // or a version; `count` and `others` are games, or `count` is a player

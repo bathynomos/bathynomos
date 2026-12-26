@@ -376,8 +376,9 @@ GAME_ENDS = [
     event("game-exited", ROOT, clears_stack=True, effect="notice when it is a failure"),
     event("game-failed", ROOT, clears_stack=True,
           effect="the game cannot go on, though its unit may still run: a pause or resume failed, its picture is gone, "
-                 "the supervisor lost it, or home came to the front unasked. The shell makes sure that the unit ends; "
-                 "notice")]
+                 "the supervisor lost it, the drive it installs from is gone, or home came to the front unasked. The "
+                 "shell makes sure that the unit ends; notice")]
+INSTALLER_HIDDEN = event("installer-hidden", ROOT, clears_stack=True, effect="the installer goes on without a window")
 LAUNCH_SLEEP = event("prepare-for-sleep", ASLEEP, closes_layers=True,
                      effect="the launch is cancelled and Asleep replaces it: waking shows the screen that launched "
                             "the game, tile focused")
@@ -393,6 +394,9 @@ HOME = [
            back_inner="From the system row and from the profile button, B moves focus to the recent row, with the hint "
                       "Back.",
            actions=[*GAME_ACTIONS,
+                    event("installer-shown", PLAYING, clears_stack=True,
+                          effect="the next window of an installer whose last one was in front, unless the player "
+                                 "pressed a button since"),
                     accept("button:Profile", "Open", "Profiles"),
                     accept("tile:Download", "Open", "Downloads", when="download-comes"),
                     accept("tile:Library", "Open", "Home Library", when="more-than-row"),
@@ -466,12 +470,12 @@ HOME = [
                     LAUNCH_STOP_FAILED, LAUNCH_SLEEP]),
     screen(PLAYING, "none", "experience.md#states-and-transitions", "none", "fresh", back="none",
            back_reason="The game receives B.",
-           actions=GAME_ENDS),
+           actions=[*GAME_ENDS, INSTALLER_HIDDEN]),
     screen(PROGRAM_KEYBOARD, "none", "keyboard.md#over-a-program", "fixed:key:G", back_hint="Close",
            back_inner="Over the accented forms of a letter, B closes them.",
            actions=[press("A", "Type", effect="press the focused key: the program gets what it types"),
                     event("field-enabled", effect="nothing: the keyboard is open"),
-                    event("field-disabled", "pop"), *GAME_ENDS]),
+                    event("field-disabled", "pop"), *GAME_ENDS, INSTALLER_HIDDEN]),
     layer(QUICK_ACCESS, "T5", "experience.md#quick-access", "fixed:row:Volume", "opener",
           menu="close", phase=SETUP,
           actions=[*held(
@@ -847,7 +851,10 @@ HAS_TURN = "the download goes on once it has its turn"
 DOWNLOAD_STATES = [
     # The state, what it offers, where that leads from the page if anywhere, and its effect.
     ("download-lacks-room", "Free up space", "Settings", "Settings opens on the games on the console, or on the drive where the download goes"),
-    ("download-paused", "Resume", None, HAS_TURN),
+    ("download-asks", "Answer", "Open installer", None),
+    ("download-not-installed", "Open", "Open installer", None),
+    ("download-open", "Resume", PLAYING, None),
+    ("download-paused, not download-open", "Resume", None, HAS_TURN),
     ("download-needs-player, not recipe-connected", "Continue", None, HAS_TURN),
     ("download-needs-player, recipe-connected", "Continue", "Recipe", None),
     ("download-failed", "Try again", None, HAS_TURN),
@@ -859,7 +866,7 @@ DOWNLOAD_STATES = [
 def download_entries():
     """What the options of a download hold for each of its states."""
     return [accept(f"entry:{label}", "Choose", target or "pop", when=when, effect=effect,
-                   clears_stack=target == "Settings", closes_layers=target == "Recipe")
+                   clears_stack=target in ("Settings", PLAYING), closes_layers=target == "Recipe")
             for when, label, target, effect in DOWNLOAD_STATES]
 
 
@@ -870,10 +877,14 @@ def download_presses():
         state = when.partition(",")[0]
         others = [f"not {other}" for other in before if other != state]
         presses.append(accept("row:download", label, target, when=", ".join([when, *others]), effect=effect,
-                              clears_stack=target == "Settings"))
+                              clears_stack=target in ("Settings", PLAYING)))
         before += [state] * (state not in before)
-    return [*presses, accept("row:download", "Options", "Transfer options",
-                             when=", ".join(["downloads-listed", *(f"not {state}" for state in before)]))]
+    others = [f"not {state}" for state in before]
+    return [*presses,
+            accept("row:download", "Options", "Transfer options",
+                   when=", ".join(["downloads-listed", "not download-installing", *others])),
+            accept("row:download", "", when=", ".join(["download-installing", *others]),
+                   effect="nothing: it has no options")]
 
 
 def import_state(name, *actions, step=None, fresh="primary-action", **kw):
@@ -923,7 +934,9 @@ IMPORT = [
            actions=[accept("button:Add games", "Open", "Add", when="no-downloads", clears_stack=True),
                     accept("row:transfer", "Choose", "Import: Copy", when="copy-running"),
                     *download_presses(),
-                    press("option", "Options", "Transfer options", on="row:download", when="downloads-listed"),
+                    press("option", "Options", "Transfer options", on="row:download",
+                          when="downloads-listed, not download-installing"),
+                    event("installer-shown", PLAYING, clears_stack=True),
                     *(replace(action, clears_stack=True) if action.target else action for action in PLAY_ACTIONS)]),
     layer("Transfer options", "T5", "content.md#a-download", ret="opener",
           actions=[*download_entries(),
@@ -932,11 +945,17 @@ IMPORT = [
                    accept("entry:Resume all", "Choose", "pop", when="several-downloads, downloads-paused",
                           effect="resume every download that the player paused"),
                    accept("entry:Remove", "Choose", "Remove transfer", when="download-received"),
-                   accept("entry:Remove", "Choose", "pop", when="not download-received", effect="remove the download"),
+                   accept("entry:Remove", "Choose", "pop", when="not download-received, not download-open",
+                          effect="remove the download"),
                    press("option", "", "pop"),
                    OPENER_GONE]),
     dialog("Remove transfer", "content.md#a-download",
            accept("button:Remove", "Remove", "pop-to:Downloads", effect="remove the download and what it received"),
+           OPENER_GONE),
+    dialog("Open installer", "content.md#a-game-that-asks-questions",
+           accept("button:Install", "Install", "pop-to:Downloads",
+                  effect="close the open game, then start the installer, which comes to the front with its window"),
+           event("drive-removed", "pop", when="read-drive", effect="the installer cannot start without its drive"),
            OPENER_GONE),
     import_state("No drive", HELP, event("drive-present", "Import: Reading"),
                  event("several-drives", "Import: Several drives")),

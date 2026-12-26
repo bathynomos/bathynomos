@@ -15,7 +15,7 @@ Column {
     required property var speeds
     readonly property bool finished: transfer.group === Shell.FinishedGroup
     readonly property bool needsPlayer: transfer.group === Shell.NeedsPlayerGroup
-    readonly property bool installs: transfer.state === Shell.TransferInstalling
+    readonly property bool installs: transfer.state === Shell.TransferInstalling || transfer.state === Shell.TransferOpening
     readonly property bool copies: transfer.state === Shell.TransferCopying
     readonly property bool roomy: height >= 3.5 * metrics.libraryTile
 

@@ -77,6 +77,8 @@ pub struct TransferRequest {
     pub size: u64,
     /// Bytes it writes there in all, what it unpacks included.
     pub room: u64,
+    /// What holds it back from the start.
+    pub hold: Option<Hold>,
 }
 
 /// What the player has to do for a transfer to go on.
@@ -88,6 +90,8 @@ pub enum Need {
     Drive,
     /// The drive for games where it goes, or that it takes a game from.
     GamesDrive,
+    /// Answers to the questions of an installer.
+    Answer,
 }
 
 /// Why a transfer failed.
@@ -104,6 +108,8 @@ pub enum TransferFailure {
     /// The list of BathynomOS's own apps has it no more.
     Withdrawn,
     CannotPrepare,
+    /// Its installer failed.
+    NotInstalled,
 }
 
 /// What holds a transfer back until the player acts.
@@ -115,11 +121,12 @@ pub enum Hold {
 }
 
 impl Hold {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 14] = [
         Self::Paused,
         Self::Needs(Need::OtherFiles),
         Self::Needs(Need::Drive),
         Self::Needs(Need::GamesDrive),
+        Self::Needs(Need::Answer),
         Self::Failed(TransferFailure::DamagedFile),
         Self::Failed(TransferFailure::NotEnoughSpace),
         Self::Failed(TransferFailure::NeedsNewerBathynomos),
@@ -128,6 +135,7 @@ impl Hold {
         Self::Failed(TransferFailure::Outdated),
         Self::Failed(TransferFailure::Withdrawn),
         Self::Failed(TransferFailure::CannotPrepare),
+        Self::Failed(TransferFailure::NotInstalled),
     ];
 
     const fn name(self) -> &'static str {
@@ -136,6 +144,7 @@ impl Hold {
             Self::Needs(Need::OtherFiles) => "needs-other-files",
             Self::Needs(Need::Drive) => "needs-drive",
             Self::Needs(Need::GamesDrive) => "needs-games-drive",
+            Self::Needs(Need::Answer) => "needs-answer",
             Self::Failed(TransferFailure::DamagedFile) => "damaged-file",
             Self::Failed(TransferFailure::NotEnoughSpace) => "not-enough-space",
             Self::Failed(TransferFailure::NeedsNewerBathynomos) => "needs-newer-bathynomos",
@@ -144,6 +153,7 @@ impl Hold {
             Self::Failed(TransferFailure::Outdated) => "outdated",
             Self::Failed(TransferFailure::Withdrawn) => "withdrawn",
             Self::Failed(TransferFailure::CannotPrepare) => "cannot-prepare",
+            Self::Failed(TransferFailure::NotInstalled) => "not-installed",
         }
     }
 }
@@ -261,9 +271,9 @@ impl Library {
                 &format!(
                     "INSERT INTO transfers
                      (title, cover, origin, subject, carrier, resumable, size, received,
-                      to_write, drive)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-                 RETURNING {COLUMNS}"
+                      to_write, drive, hold)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                     RETURNING {COLUMNS}"
                 ),
                 params![
                     request.title,
@@ -279,6 +289,7 @@ impl Library {
                         Place::Console => None,
                         Place::Drive(id) => Some(id.to_string()),
                     },
+                    request.hold.map(Hold::name),
                 ],
                 transfer_of_row,
             )
