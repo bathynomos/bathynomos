@@ -17,6 +17,7 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | System update from USB: found, apply, ready, stopped | T4 Stage | [lifecycle.md](lifecycle.md#update) | Installable and updatable |
 | Factory reset | T4 Stage, T6 Dialog | [lifecycle.md](lifecycle.md#factory-reset) | Installable and updatable |
 | Installation to an internal disk | T4 Stage | [lifecycle.md](lifecycle.md#installation) | Installable and updatable |
+| Music behind a game: its badge, its song and level, closing it, its end | Tile badge, quick access rows, T6 Dialog, notice | [lifecycle.md](lifecycle.md#music-behind-a-game) | Music |
 | Shell restarted after a crash | none visible | [experience.md](experience.md#states-and-transitions) | One game |
 | Unrecoverable shell failure (restart loop) | Failure screen (`hearth-recovery`) | [lifecycle.md](lifecycle.md#unrecoverable-failure) | Installable and updatable |
 | No session can run | Flat `bgBase` and one English sentence (Plymouth) | [lifecycle.md](lifecycle.md#unrecoverable-failure) | Installable and updatable |

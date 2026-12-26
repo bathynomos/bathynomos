@@ -101,7 +101,7 @@ Details:
 
 **Going to sleep**, on `PrepareForSleep(true)`:
 
-1. The layers close as [Closing layers](navigation.md#navigation-stack) states, whatever asked for sleep. If a game is in the foreground, under quick access or not: `Pause()`, then `FreezeUnit` (2 s at most). If a game is launching: stop it, as a cancelled launch.
+1. The layers close as [Closing layers](navigation.md#navigation-stack) states, whatever asked for sleep. If a game is in the foreground, under quick access or not: `Pause()`, then `FreezeUnit` (2 s at most). If a game is launching: stop it, as a cancelled launch. Music that plays [behind another place](#music-behind-a-game) is paused, then its app.
 2. Every output fades to black in `durationSlow` and turns off (compositor). Notices are withdrawn.
 3. The shell releases its delay inhibitor; the system suspends. logind's `InhibitDelayMaxSec` (5 s) bounds the whole sequence.
 
@@ -123,7 +123,7 @@ Details:
 
 **What counts as activity.** Any action or key the shell receives, any touch on text entry's keyboard, field or Cancel button and any touch on a screen of the shell ([Touch](interaction.md#touch)). So does a controller or a keyboard that connects, but for those that come back by themselves after the start, a wake or a restart of InputPlumber: a player turned it on. Where an input is swallowed below, a touch is swallowed until its finger lifts. The shell receives input only while it has focus (home, settings, dialogs, panels, quick access, first boot, update, installation), so idle timing applies only then. While a game is in the foreground, under quick access or not, it goes on and its picture is watched, and while one launches, or a [change of profile](content.md#profiles) waits, the player waits for it: no idle timer runs, and the console never dims or sleeps then. The timers start anew once the wait is over. A game paused under the [no-controller state](feedback.md#no-controller) has no player: the timers run.
 
-**Over an app** ([ADR 0041](../adr/0041-recipes.md#dimming-and-sleep)) in the foreground, under quick access or not, the timers run from the last input, of a controller, the keyboard or a touch, which the compositor tells the shell of. They do not run while the app plays something and says so, for four hours without an input at most, and start anew once it is over. While the picture is dimmed or off, the app gets no input, and what it starts to play does not light the picture.
+**Over an app** ([ADR 0041](../adr/0041-recipes.md#dimming-and-sleep)) in the foreground, under quick access or not, the timers run from the last input, of a controller, the keyboard or a touch, which the compositor tells the shell of. They do not run while the app plays something and says so, for four hours without an input at most, and start anew once it is over. While the picture is dimmed or off, the app gets no input, and what it starts to play does not light the picture. Music that plays [behind another place](#music-behind-a-game) holds back the sleep alone.
 
 **Settings.** "Screen off after" and "Sleep after" (hidden without sleep) are in Settings > Display, with their values and defaults ([content.md](content.md#display)). As on the Switch, the console sleeps after one delay while its own screen shows the picture, and after another, longer, while an external display does.
 
@@ -139,6 +139,36 @@ Details:
 A notice that appears while dimmed or off does not wake the screen; a gamepad found by the no-controller state does ([feedback.md](feedback.md#pairing-without-a-controller)), as does a controller or a keyboard that connects, which counts as activity; a system event that opens a layer or a screen, such as [critical battery](feedback.md#critical-battery), restores it and opens over the screen. The power key acts only as its system event ([Idle and the no-controller state](navigation.md#system-events)). While a [write is in progress](navigation.md#system-events), dimming and screen off apply, sleep does not; "Sleep after" then counts from the end of the write, if later than the last input, so that its result can be seen.
 
 **Two screens.** One idle state for the console: all outputs dim and turn off together. A display change while the screen is dimmed or off follows this state and does not wake it ([multi-screen.md](multi-screen.md#hotplug)). The shell brings every output that becomes enabled to the current state, Active included ([multi-screen.md](multi-screen.md#compositor-contract)). Blanking a secondary output during play is a separate question ([README.md open question 5](README.md#open-questions)).
+
+## Music behind a game
+
+[ADR 0062](../adr/0062-music-behind-a-game.md). An app whose recipe says so goes on behind home, a game or another app, for its music. In the image today: none. What it is told and what it says: [recipe](../../protocols/recipe.md#an-app-that-goes-on-behind-another-program).
+
+**Two programs at most are open**: one such app, and one game or other app. Each opens beside the other without a question. Another such app takes the place of the first, also without one: it has no progress to lose. Home shows the open game first, then the app, each with its badge.
+
+**HOME.** The app is told that it leaves the screen, and lets go of the controllers.
+
+| When it leaves the screen | The app |
+|---|---|
+| It plays | Goes on. Its tile has the badge "Playing" |
+| It plays nothing, or takes no orders, or still holds a controller 1 s later | Is frozen, badge "Paused", as any app |
+| It plays nothing any more, or says that it plays and is silent, for 30 s | Is frozen then |
+
+A on its tile goes back to it, as to a suspended game. Its music is controlled from [quick access](experience.md#quick-access), over a game and on home. "Play", or another song, thaws a frozen app, which stays behind.
+
+**The level.** The shell keeps the level of the music, 100 % at first, and sets it on the streams of the app, below the volume of the console. It puts it back when the app or WirePlumber changes it ([Audio levels](technical-needs.md#audio-levels-and-output-kinds)).
+
+**A film comes first.** While another app is in front and says that it plays ([Idle](#idle)), the music is paused, and the row of the song is greyed. The music does not start again by itself.
+
+**Idle, on home.** The screen dims and turns off as usual. Music that is heard holds back the sleep for four hours after the last input at most; once it stops, the whole delay of "Sleep after" starts anew.
+
+**Sleep, power off.** Sleep pauses the music, then freezes the app, and the music stays paused after waking. Power off and Restart pause both programs, then stop both.
+
+**Another player.** The app belongs to the current profile, as a game does: changing profile closes it, and the dialog names all that closes ([Switch games](experience.md#switch-games)).
+
+**Its end.** When the player did not ask for it, a [notice](experience.md#notices) says so the next time home shows, and nothing says it over the game. An app that does not stop when it is closed is killed.
+
+Unverified: a real app on a real console, and that the memory left to a game is enough.
 
 ## Power menu
 
@@ -172,7 +202,7 @@ Focus starts on Sleep, which keeps everything, including the game. Where Sleep i
 
 **Sequence**, on `PrepareForShutdown(true)`:
 
-1. If a game is open: `Pause()` (writes its save; 2 s at most), then stop its unit.
+1. If a game is open: `Pause()` (writes its save; 2 s at most), then stop its unit. An app that goes on [behind](#music-behind-a-game) is paused and stopped with it.
 2. Every output cross-fades to the boot scene in `durationSlow` (shell). Notices are withdrawn; no hint shows.
 3. The shell releases its delay inhibitor. The boot scene stays, drawn by the compositor, until the session stops. No component takes over after the compositor ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md)).
 4. The session stops and the kernel's screen shows: dark, or where the driver reused the firmware's framebuffer, possibly the firmware's logo (unverified). Power off: the machine powers off. Restart: the screen stays so until the firmware takes over, then [Boot](#boot) runs.

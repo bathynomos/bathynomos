@@ -1,6 +1,6 @@
 # 0062: Music goes on behind a game, from an app without a window
 
-Status: accepted, amended (2026-12-25: [what the implementation settled](#what-the-implementation-settled)). Built but for the shell. Amends [0041](0041-recipes.md), under which one program is open at a time, HOME pauses every app and nothing plays behind home.
+Status: accepted, amended (2026-12-25: [what the implementation settled](#what-the-implementation-settled)). Built. Amends [0041](0041-recipes.md), under which one program is open at a time, HOME pauses every app and nothing plays behind home.
 
 ## Context
 
@@ -49,12 +49,11 @@ The app uses the socket `HEARTH_APP` of 0041, still one line of text for each me
 | To the app | Meaning |
 |---|---|
 | `media play`, `pause`, `next`, `previous` | What the player asked in quick access |
-| `media-level <0 to 100>` | The level of its sound, below that of the console |
 | `background`, `foreground` | Its window has left the screen, or is back. It lets go of the controllers, and of what it only draws with |
 
 - `hearth-native` passes them on through a second interface on its control socket, beside `org.hearth.Game1`. That one keeps its methods; its documentation, which says that a program is never hidden while it runs, gains this exception.
 - **The texts and the picture are not trusted.** A text is shown as plain text, without control nor bidirectional characters, cut at 200 characters. `hearth-native` opens the picture inside the sandbox and passes a descriptor, and the shell reads it with the bounds it has for the covers of games.
-- **The state is a promise of the app.** One that says `playing` in silence would stay awake behind a game. So the shell takes the app for paused after 30 s without a running stream, if PipeWire can tell which streams are those of the app (see [Risks](#risks)).
+- **The state is a promise of the app.** One that says `playing` in silence would stay awake behind a game. So the shell takes the app for paused after 30 s without a running stream, as PipeWire tells it.
 
 ### Quick access
 
@@ -81,10 +80,14 @@ Quick access has it over a game and on home, and not over the app itself, which 
 - **The memory**: `MemoryMax=1G`, `MemoryHigh=512M` while it is behind, `OOMScoreAdjust=1000`. No music app exists to be measured yet. They are estimates, to be set again with the one of the project.
 - **A cover is opened below `/run/hearth` only**, when the shell asks, with `openat2` and through no link that leaves it. That holds everything the app has of its own, and the drives.
 
+- **The shell sets the level itself**, on the streams of the app in PipeWire, and the app is told nothing of it. PipeWire keeps the process it saw on the socket of each client, whose cgroup is the unit. A stream at half the level was recorded at an eighth, as the scale of the volume wants, and the level comes back when the program changes it. WirePlumber no longer restores the volume of streams, which went against it.
+- **A song held by a film is greyed in quick access**, and cannot be started again before the film ends.
+- **An app that does not stop when closed is killed**: it has nothing to lose, and could not be resumed.
+
 ## Risks
 
 - **The controllers.** The scenario checks that a press in the game changes nothing in the music.
-- **The level depends on the app.** An app that ignores it leaves the player the level of the console. Unverified: whether PipeWire can tell the streams of a unit apart well enough for the shell to set their level itself, which would be better. The implementation tries that first.
+- **The level is measured on a graph without a unit of systemd.** Unverified: the same on a console. A client that has PipeWire convert nothing would ignore it.
 - **Two musics at once.** Hearth cannot silence the music of a game alone. Some games can in their own settings.
 - **A game that needs all the memory** is only protected by the bounds above. Unverified on a machine with 4 GB.
 
@@ -105,4 +108,4 @@ Quick access has it over a game and on home, and not over the app itself, which 
 
 ## What would change it
 
-Measurements showing that a hidden app costs a game frames or memory that it misses, which would call for the separate service; or a way to set the level of one unit's streams, which would remove `media-level`.
+Measurements showing that a hidden app costs a game frames or memory that it misses, which would call for the separate service.

@@ -29,7 +29,7 @@ Dark only, and neutral: a console is used in dim rooms and next to game art, so 
 | `textSecondary` | `#c3c6cc` | Values, secondary text |
 | `textTertiary` | `#9a9ea5` | Captions and section headers |
 | `textDisabled` | `#5a5d63` | Label of a button or row that cannot act yet (still focusable); never the only text that explains why |
-| `accent` | `textPrimary` | The interface's only emphasis, white: toggles on, slider and progress fill, current step, player numbers, the "Paused" badge, the mark of the current profile or picture |
+| `accent` | `textPrimary` | The interface's only emphasis, white: toggles on, slider and progress fill, current step, player numbers, the "Paused" and "Playing" badges, the mark of the current profile or picture |
 | `textOnAccent` | `bgBase` | Text on `accent` |
 | `focusRing` | `#ffffff` | Focus ring; frame of a focused row |
 | `focusFill`, `textOnFocus` | `textPrimary`, `bgBase` | Focused buttons and system buttons invert; the field being edited in a row |
@@ -145,7 +145,7 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `scrollIndicatorWidth`, `scrollIndicatorRadius` | 4, 2 | ScrollIndicator bar width and corner radius |
 | `playerDot` | 40 | Numbered player dot, beside the controllers icon, at the start of a controller's row and in a controller notice |
 | `readingWidth`, `bootMessageWidth` | 1040, 960 | Width of a paragraph (descriptions, body text, text pages); failure screen text block |
-| `dialogArt`, `panelArt`, `rowArt`, `jumpLetter` | 120, 96, 56, 160 | Art or avatar of dialogs; art of a panel header (quick access, game options); a game's cover at the start of a row, and the picture at the start of a dialog's subtitle; jump letter |
+| `dialogArt`, `panelArt`, `rowArt`, `jumpLetter` | 120, 96, 56, 160 | Art or avatar of dialogs; art of a panel header (quick access, game options); a game's or a song's cover at the start of a row, and the picture at the start of a dialog's subtitle; jump letter |
 | `keyboardMaxWidth` | 1600 | The [keyboard](keyboard.md) is as wide as the screen less `marginX` on both sides, and no wider than this; centred |
 | `keyboardMaxHeight` | 520 | Its five rows, from `contentBottom` upward; less where the interface size leaves less room above `textFieldZone` |
 | `keyGap` | 8 | Between two keys, inside the share of each |
@@ -171,7 +171,7 @@ Sizes are `Metrics` names; colours are `Tokens` names.
 
 | Component | Specification |
 |---|---|
-| **GameTile** | Square; art cropped to fill; radius `radiusLarge`; focused, it grows in its slot ([Motion](#motion)) and nothing around it moves. Home: 12 slots in the recent row, games first, then empty slots, and past 12 games the Library tile ([Home](experience.md#home)); `homeTile`, `homeTileGap` apart, bottom-aligned `homeRowGap` above the system row. Library: at least `libraryTile` wide ([Sizes](#sizes)), `libraryGap` apart, the grid left-aligned at `marginX`; the title of the focused one is on the line of the hints ([Library](experience.md#library)). Badge ("Paused") top left: `accent` rectangle with `textOnAccent` text, radius `radiusSmall`, caption type. The Library tile is `bgRaised`, with the `squares-four` icon at its top left and the count of games and apps in heading type at its bottom left, on two lines at most. A game without art gets a plain tile, in `stroke`, with its title at the bottom left, in heading type on Home and in label type in the library, whose tiles are smaller, `space4` from its edges; nothing else is drawn. |
+| **GameTile** | Square; art cropped to fill; radius `radiusLarge`; focused, it grows in its slot ([Motion](#motion)) and nothing around it moves. Home: 12 slots in the recent row, games first, then empty slots, and past 12 games the Library tile ([Home](experience.md#home)); `homeTile`, `homeTileGap` apart, bottom-aligned `homeRowGap` above the system row. Library: at least `libraryTile` wide ([Sizes](#sizes)), `libraryGap` apart, the grid left-aligned at `marginX`; the title of the focused one is on the line of the hints ([Library](experience.md#library)). Badge ("Paused", or "Playing" for the [music behind](lifecycle.md#music-behind-a-game)) top left: `accent` rectangle with `textOnAccent` text, radius `radiusSmall`, caption type. The Library tile is `bgRaised`, with the `squares-four` icon at its top left and the count of games and apps in heading type at its bottom left, on two lines at most. A game without art gets a plain tile, in `stroke`, with its title at the bottom left, in heading type on Home and in label type in the library, whose tiles are smaller, `space4` from its edges; nothing else is drawn. |
 | **EmptySlot** | A slot of the home recent row with no game: `homeTile` square, radius `radiusLarge`, flat `bgRaised`, nothing drawn in it. Focusable, with the [FocusRing](#components) of a tile; nothing acts on it ([Home](experience.md#home)). |
 | **FocusRing** | Around tiles, empty slots, system buttons and avatars: `focusGap` in the colour of the surface (`bgBase`; `bgElevated` in a dialog), then `focusRingWidth` in `focusRing`. It grows with what it surrounds. No glow and no breathing: once settled, focus is a still ring. |
 | **SystemButton** | Circle `systemButton`, `systemButtonGap` apart, bottom at `systemRowBottom`, `bgElevated`, icon at `systemButtonIcon` in `textPrimary`. Focused: `focusFill` with a `textOnFocus` icon, focus ring, label beneath. Greyed ([Unavailable elements](navigation.md#within-a-screen)): its icon in `textDisabled`, and the fill stays `bgElevated` when focused. |
@@ -238,7 +238,8 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Quick access: Layout | `columns` |
 | Quick access: Swap screens, to build | `swap` |
 | Quick access: Change disc | `disc` |
-| Quick access: Close game | `x` |
+| Quick access: Close game, Close <title of the app> | `x` |
+| Quick access: Music | `music-notes` |
 | Quick access: Sleep | `moon` |
 | Quick access: Power | `power` |
 | Power menu: Sleep, Restart, Power off | `moon`, `arrow-clockwise`, `power` |
@@ -336,7 +337,7 @@ Entering uses `easingEnter` (OutCubic), leaving `easingExit` (InCubic), moving `
 | Focus | The ring moves at once. A tile, a profile or a picture to choose grows to `tileFocusScale`, a system button or the profile button to `buttonFocusScale`; the one left goes back | `lift` |
 | Press | A on an element that acts: it shrinks to `pressScale` of its size for `pressTime`, a row to `rowPressScale`. A key of the keyboard inverts instead, and where A leaves the screen or its dialog, the change of screen is the answer | `lift` |
 | Edge | What holds the focus is pushed by `boundaryNudge` in the direction pressed; down for B with nowhere to go. Once per press, however long it is held | `nudge` |
-| Launch | The tile grows to `launchScale` and stays there while the rest of the view fades to `launchDimLevel`. When home shows again, both go back, and the "Paused" badge grows in | `lift` |
+| Launch | The tile grows to `launchScale` and stays there while the rest of the view fades to `launchDimLevel`. When home shows again, both go back, and the "Paused" or "Playing" badge grows in | `lift` |
 | Panel | Travels `panelSlide` from its edge as it fades in, and goes back the same way | `panel` |
 | Dialog | Grows from `dialogScale` as it fades in | `lift` |
 | Toggle, level | The knob of a toggle slides over; that of a level follows it, and is `knobScale` larger while it changes | `lift` |
