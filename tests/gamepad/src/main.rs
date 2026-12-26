@@ -283,6 +283,7 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                 let mut driver = Driver::start(machine)?;
                 driver.choose_game_without_its_drive()?;
                 driver.plug_games_drive_in()?;
+                driver.move_first_game_to_the_console()?;
                 driver.launch_first_game()?;
                 driver.replay(&recording)?;
                 driver

@@ -56,7 +56,7 @@ pub use import::{ImportEnd, ImportEvent, ImportReport, STORAGE_RESERVE};
 pub use installers::{InstallerFailed, InstallerRun, InstallerRunner};
 pub use interrupt::{Interrupt, Interruption};
 pub use library::{Error, Game, GameFiles, Library, Play, Result};
-pub use moves::MoveEnd;
+pub use moves::{MoveEnd, MoveSize};
 pub use places::{GamesDrive, GamesDriveId, InvalidDriveId, Place};
 pub use preparation::{PreparationFailed, Preparer};
 pub use profiles::{MAX_PROFILE_NAME, MAX_PROFILES, Profile, ProfileName};

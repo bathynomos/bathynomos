@@ -16,9 +16,9 @@ use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::MutexGuard;
 use std::sync::atomic::Ordering;
-use std::time::SystemTime;
+use std::sync::{MutexGuard, TryLockError};
+use std::time::{Duration, SystemTime};
 
 use hearth_games::GameId;
 use rustix::fs::{CWD, RenameFlags, renameat_with, statvfs};
@@ -41,6 +41,9 @@ use crate::scan::{Candidate, NotImported, Reason, Source};
 pub const STORAGE_RESERVE: u64 = 512_000_000;
 
 const BUFFER: usize = 1 << 20;
+
+/// How often an import that waits for its turn looks whether it has it.
+const TURN_CHECKED_EVERY: Duration = Duration::from_millis(100);
 
 /// What an import reports while it runs.
 #[derive(Debug)]
@@ -144,7 +147,19 @@ impl Library {
         interrupt: &Interrupt,
         mut on_event: impl FnMut(ImportEvent<'_>),
     ) -> ImportReport {
-        let _import = lock(&self.import_lock);
+        let mut report = ImportReport {
+            end: ImportEnd::Completed,
+            imported: Vec::new(),
+            already_on_console: 0,
+            not_imported: Vec::new(),
+        };
+        let _import = match self.import_turn(interrupt) {
+            Ok(turn) => turn,
+            Err(interruption) => {
+                report.end = ImportEnd::Interrupted(interruption);
+                return report;
+            }
+        };
         self.importing.store(true, Ordering::Relaxed);
         let mut catalog = Catalog::new(self.catalog_dir());
         // One time for all of them, so that they come by title among the last ones added.
@@ -155,12 +170,6 @@ impl Library {
             .fold(0, u64::saturating_add);
         let mut copied = 0u64;
         let mut kept = 0u64;
-        let mut report = ImportReport {
-            end: ImportEnd::Completed,
-            imported: Vec::new(),
-            already_on_console: 0,
-            not_imported: Vec::new(),
-        };
         let Some(root) = self.root_of(place) else {
             self.importing.store(false, Ordering::Relaxed);
             report.end = ImportEnd::Interrupted(Interruption::DriveRemoved);
@@ -256,6 +265,21 @@ impl Library {
             "import finished"
         );
         report
+    }
+
+    /// Waits for what copies games to end, or to be interrupted.
+    fn import_turn(&self, interrupt: &Interrupt) -> Result<MutexGuard<'_, ()>, Interruption> {
+        loop {
+            match self.import_lock.try_lock() {
+                Ok(turn) => return Ok(turn),
+                Err(TryLockError::Poisoned(held)) => return Ok(held.into_inner()),
+                Err(TryLockError::WouldBlock) => {
+                    if let Some(interruption) = interrupt.wait(TURN_CHECKED_EVERY) {
+                        return Err(interruption);
+                    }
+                }
+            }
+        }
     }
 
     /// Bytes free at `place` for something new, [`STORAGE_RESERVE`] included on the console:

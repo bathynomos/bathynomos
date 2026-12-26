@@ -508,6 +508,7 @@ pub mod ffi {
         FavouriteOption,
         DetailsOption,
         ButtonsOption,
+        MoveOption,
         CloseOption,
         RemoveOption,
     }
@@ -741,6 +742,7 @@ pub mod ffi {
         ChargeLimitUnchanged,
         GamesDriveUnreadable,
         WaitForDrive,
+        WaitForMove,
         DiscNotChanged,
         SleepFailed,
         RestartFailed,
@@ -794,6 +796,10 @@ pub mod ffi {
         RecipeNoRoom,
         NothingToSupply,
         BeingInstalled,
+        BeingMoved,
+        GameMoved,
+        MoveFailed,
+        NoRoomToMove,
         WaitForImport,
         ProfileNotAdded,
         ProfileNotChanged,
@@ -1027,6 +1033,7 @@ pub mod ffi {
         #[qproperty(bool, details_open, READ = details_open, NOTIFY = details_open_changed)]
         #[qproperty(i32, options_game, READ = options_game, NOTIFY = options_game_changed)]
         #[qproperty(QList_i32, option_entries, READ = option_entries, NOTIFY = option_entries_changed)]
+        #[qproperty(QList_i32, option_places, READ = option_places, NOTIFY = option_entries_changed)]
         #[qproperty(i32, option_focus, READ = option_focus, NOTIFY = option_focus_changed)]
         #[qproperty(QMap_QString_QVariant, option_title, READ = option_title, NOTIFY = option_title_changed)]
         #[qproperty(bool, buttons_open, READ = buttons_open, NOTIFY = buttons_page_changed)]
@@ -1338,6 +1345,9 @@ pub mod ffi {
         fn options_game(self: &ShellController) -> i32;
         /// The entries of the panel, as `GameOption` values.
         fn option_entries(self: &ShellController) -> QList_i32;
+        /// Where the entries `MoveOption` lead, in their order: a position among
+        /// `gamesDrives`, or -1 for the console.
+        fn option_places(self: &ShellController) -> QList_i32;
         /// The focused entry of `optionEntries`.
         fn option_focus(self: &ShellController) -> i32;
         /// What the panel and the details page tell of the game: `{ system:
@@ -1565,7 +1575,7 @@ pub mod ffi {
         fn add_programs(self: &ShellController) -> i32;
         /// The entries of the page of the downloads while it is open, each
         /// `{ title: string, games: int, cover: string, origin: string,
-        /// drive: string, fromDrive: bool, hasOptions: bool,
+        /// drive: string, fromDrive: bool, hasOptions: bool, moves: bool, place: int,
         /// state: TransferState, group: TransferGroup, copied: real,
         /// total: real, room: real, free: real, remaining: int, speed: real,
         /// finished: int, added: int }`. `title` is empty for several games,
@@ -1574,7 +1584,8 @@ pub mod ffi {
         /// while unknown. `remaining` is in seconds and `speed`
         /// in bytes a second, both -1 while unknown. `finished` is the title
         /// that came, -1 for the others, and `added` when it came, in
-        /// milliseconds.
+        /// milliseconds. One that moves a game takes it to `place`, a position
+        /// among `gamesDrives`, or -1 for the console and for the others.
         fn transfers(self: &ShellController) -> QList_QVariant;
         /// A position among them; -1 while the list is closed or empty.
         fn transfer_focus(self: &ShellController) -> i32;

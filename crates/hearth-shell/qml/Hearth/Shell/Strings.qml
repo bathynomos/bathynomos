@@ -119,8 +119,10 @@ QtObject {
         return label !== "" ? qsTr("USB drive “%1”").arg(label) : qsTr("USB drive");
     }
 
-    // Where one of `ShellController.transfers` comes from.
-    function origin(transfer) {
+    // Where one of `ShellController.transfers` comes from, or where it takes a game.
+    function origin(shell, transfer) {
+        if (transfer.moves)
+            return moveTo(shell, transfer.place);
         return transfer.origin !== "" ? transfer.origin : drive(transfer.drive);
     }
 
@@ -148,7 +150,7 @@ QtObject {
         case Shell.TransferNeedsDrive:
             return qsTr("Needs its USB drive");
         case Shell.TransferNeedsGamesDrive:
-            //: The drive that keeps games, where a transfer goes.
+            //: The drive that keeps games, where a transfer goes or takes a game from.
             return qsTr("Needs the games drive");
         case Shell.TransferDamaged:
             return qsTr("Damaged file");
@@ -159,10 +161,13 @@ QtObject {
         case Shell.TransferDriveUnreadable:
             return qsTr("The drive can't be read");
         case Shell.TransferNotPrepared:
-            return qsTr("Couldn't be prepared");
+            return transfer.moves ? qsTr("Couldn't be moved") : qsTr("Couldn't be prepared");
         case Shell.TransferFinished:
             return WallClock.day(new Date(transfer.added), WallClock.today);
         default:
+            if (transfer.moves)
+                //: The state of a game that goes to another drive.
+                return qsTr("Moving");
             //: The state of what comes from a USB drive.
             return transfer.fromDrive ? qsTr("Copying") : qsTr("Downloading");
         }
@@ -170,13 +175,14 @@ QtObject {
 
     // How a transfer that failed or needs the player goes on; empty for the
     // others.
-    function transferHelp(state) {
-        switch (state) {
+    function transferHelp(transfer) {
+        switch (transfer.state) {
         case Shell.TransferNeedsFiles:
             return qsTr("The files you chose don't match. Connect the drive with the right ones, then continue.");
         case Shell.TransferNeedsDrive:
-        case Shell.TransferNeedsGamesDrive:
             return qsTr("Connect the drive again: it goes on by itself.");
+        case Shell.TransferNeedsGamesDrive:
+            return qsTr("Connect the games drive again: it goes on by itself.");
         case Shell.TransferDamaged:
             return qsTr("Part of it arrived damaged. Trying again fetches it anew.");
         case Shell.TransferTooLarge:
@@ -186,6 +192,8 @@ QtObject {
         case Shell.TransferDriveUnreadable:
             return qsTr("Try another USB port, or another drive.");
         case Shell.TransferNotPrepared:
+            if (transfer.moves)
+                return qsTr("The game stayed where it was. Try again.");
             return qsTr("Try again. If it fails once more, remove it and add it again.");
         default:
             return "";
@@ -193,7 +201,7 @@ QtObject {
     }
 
     // What A or an entry of the options does to a transfer, as `TransferOption`.
-    function transferOption(option) {
+    function transferOption(option, transfer) {
         switch (option) {
         case Shell.PauseTransfer:
             return qsTr("Pause");
@@ -210,6 +218,9 @@ QtObject {
         case Shell.RetryTransfer:
             return qsTr("Try again");
         case Shell.RemoveTransfer:
+            if (transfer.moves)
+                //: Leaves a game that goes to another drive where it is.
+                return qsTr("Stop moving");
             //: Takes a transfer off the list.
             return qsTr("Remove");
         case Shell.ContinueTransfer:
@@ -494,6 +505,19 @@ QtObject {
         return drive?.name || qsTr("Unnamed drive");
     }
 
+    // The place of games at this position of the shell's `gamesDrives`, -1 for the console.
+    function gamesPlace(shell, position) {
+        return position < 0 ? qsTr("This console") : driveName(shell.gamesDrives[position]);
+    }
+
+    function moveTo(shell, position) {
+        if (position < 0)
+            //: Has a game that is on a drive kept on the console.
+            return qsTr("Move to this console");
+        //: Has a game kept on another drive; %1 is the name of the drive.
+        return qsTr("Move to %1").arg(driveName(shell.gamesDrives[position]));
+    }
+
     // For one of the shell's `devices`, `headphones` or `foundDevices`.
     function deviceIcon(device) {
         switch (device.kind) {
@@ -752,6 +776,18 @@ QtObject {
         case Shell.BeingInstalled:
             //: %1 is the title of a game or an app.
             return qsTr("%1 is being updated").arg(name);
+        case Shell.BeingMoved:
+            //: %1 is the title of a game or an app that goes to another drive.
+            return qsTr("%1 is being moved").arg(name);
+        case Shell.GameMoved:
+            //: %1 is the title of a game or an app, now on another drive.
+            return qsTr("%1 was moved").arg(name);
+        case Shell.MoveFailed:
+            //: %1 is the title of a game or an app.
+            return qsTr("%1 couldn't be moved").arg(name);
+        case Shell.NoRoomToMove:
+            //: %1 is the title of a game or an app.
+            return qsTr("Not enough space to move %1").arg(name);
         case Shell.WaitForImport:
             return qsTr("Wait until the import finishes");
         case Shell.WaitForUpdate:
@@ -868,6 +904,8 @@ QtObject {
             return qsTr("The games on the drive can't be read");
         case Shell.WaitForDrive:
             return qsTr("Wait until the drive is ready");
+        case Shell.WaitForMove:
+            return qsTr("Wait until the move finishes");
         case Shell.DiscNotChanged:
             //: The player chose another disc of the open game, which could not be read.
             return qsTr("The disc couldn't be changed");

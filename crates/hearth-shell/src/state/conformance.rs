@@ -65,6 +65,7 @@ use crate::importer::{Found, Report};
 use crate::library::tests::{
     library, library_of_apps, library_of_two_platforms, library_with_buttons,
 };
+use crate::moves::NotMoved;
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::tests::with_recipes;
@@ -3525,6 +3526,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
             }
             GameOption::Details => "Game details",
             GameOption::Buttons => "Buttons",
+            GameOption::Move(_) => "Move",
             GameOption::Close => "Close game",
             GameOption::Remove => "Remove game",
         };
@@ -4272,6 +4274,8 @@ struct GamesDriveConditions {
     import_to_drive: bool,
     /// Whether the drive of the game is not connected.
     away: bool,
+    /// Whether the game can go to another place.
+    can_move: bool,
     /// Whether one can be prepared.
     disk: bool,
 }
@@ -4567,6 +4571,7 @@ impl Expect<'_> {
             "games-go-to-drive" => self.games_drives.import_to_drive,
             "games-drive-used" => self.games_drives.used,
             "game-drive-away" => self.games_drives.away,
+            "game-can-move" => self.games_drives.can_move,
             "disk-to-prepare" => self.games_drives.disk,
             "request-pending" => self.pending,
             "sleep-available" => self.can_sleep && self.phase() == SHELL_PHASE,
@@ -6122,6 +6127,19 @@ impl State {
         self.stack.iter().any(|entry| entry.node == id)
     }
 
+    /// Whether a place other than that of the game is connected, and no transfer is
+    /// about the game.
+    fn can_move(&self, game: usize) -> bool {
+        let Some(game) = self.shell.library.get(game) else {
+            return false;
+        };
+        let mut drives = self.shell.games_drives().iter();
+        let elsewhere = game.place != GamesPlace::Console
+            || drives.any(|drive| self.shell.drive_connected(drive.id));
+        let mut listed = self.shell.transfers().entries().iter();
+        elsewhere && listed.all(|entry| entry.program != Some(game.id))
+    }
+
     /// What the graph allows from here, `view` being what the shell shows.
     fn expect<'a>(&'a self, graph: &'a Graph, view: &'a View) -> Expect<'a> {
         let import = self.shell.import();
@@ -6179,6 +6197,7 @@ impl State {
                 used: drive.is_some_and(|id| !self.shell.games_on_drive(id).is_empty()),
                 import_to_drive: to_drive.is_some(),
                 away: game.is_some_and(|game| self.shell.missing_drive(game).is_some()),
+                can_move: game.is_some_and(|game| self.can_move(game)),
                 disk: !self.shell.preparable_disks().is_empty(),
             },
             focusable_section: self.shell.settings_row().is_some(),
@@ -6478,6 +6497,8 @@ impl State {
                     id: *game,
                     kept: None,
                 }));
+            } else if let Effect::MoveGame { game, .. } = effect {
+                self.handle(Input::NotMoved(*game, NotMoved::NoRoom));
             } else if let Effect::Storage(command) = effect {
                 self.storage_command(command.clone());
             } else if let Effect::ChangeDisc(place) = effect {
@@ -8728,10 +8749,11 @@ fn step(
         }
     }
     if symbol == Symbol::GamesDrive {
-        // The entry that removes a game goes with its drive.
+        // The entries that remove a game and move it go with its drive.
         for entry in &mut stack {
             let focus = &mut entry.focus;
-            focus.take_if(|focus| focus.id.ends_with(":Remove game"));
+            focus
+                .take_if(|focus| focus.id.ends_with(":Remove game") || focus.id.ends_with(":Move"));
         }
     }
     if next.shell.home.view == HomeView::Library {

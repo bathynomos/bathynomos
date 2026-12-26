@@ -67,7 +67,7 @@ impl Drives {
     }
 
     /// Those whose games are within reach.
-    pub(super) fn connected(&self) -> Vec<GamesDriveId> {
+    fn connected(&self) -> Vec<GamesDriveId> {
         let known = self.known.iter().map(|drive| drive.id);
         known.filter(|&id| self.is_connected(id)).collect()
     }
@@ -175,13 +175,27 @@ impl Shell {
             .map_or(GamesPlace::Console, GamesPlace::Drive)
     }
 
-    /// The places that new games can go to.
-    fn places(&self) -> Vec<GamesPlace> {
-        let drives = self.drives.known.iter().map(|drive| drive.id);
-        let connected = drives.filter(|&id| self.drives.is_connected(id));
+    /// The places that games can go to.
+    pub(super) fn places(&self) -> Vec<GamesPlace> {
+        let drives = self.drives.connected().into_iter();
         std::iter::once(GamesPlace::Console)
-            .chain(connected.map(GamesPlace::Drive))
+            .chain(drives.map(GamesPlace::Drive))
             .collect()
+    }
+
+    /// The connected places where `game` can move: none while it is open, or while a transfer
+    /// brings its files.
+    pub(super) fn places_to_move(&self, game: usize) -> Vec<GamesPlace> {
+        let Some(title) = self.library.get(game).filter(|_| self.is_removable(game)) else {
+            return Vec::new();
+        };
+        let mut entries = self.transfers.entries().iter();
+        if entries.any(|entry| entry.program == Some(title.id)) {
+            return Vec::new();
+        }
+        let mut places = self.places();
+        places.retain(|&place| place != title.place);
+        places
     }
 
     /// Whether there is a choice of places for new games.
@@ -347,7 +361,7 @@ impl Shell {
             self.notify(kind, Subject::Game(game));
             return Vec::new();
         }
-        if self.import.copies_to(place) || self.transfers.write_to(place) {
+        if self.import.copies_to(place) || self.transfers.use_now(place) {
             return self.ask_to_wait();
         }
         let partition = self.drives.partition(id);
@@ -365,7 +379,7 @@ impl Shell {
     pub(super) fn forget_drive(&mut self, id: GamesDriveId) -> Vec<Effect> {
         self.dismiss_dialog();
         let place = GamesPlace::Drive(id);
-        let mut effects = self.change_transfers(|transfers| transfers.remove_to(place));
+        let mut effects = self.change_transfers(|transfers| transfers.remove_about(place));
         effects.push(Effect::Storage(Command::Forget(id)));
         effects
     }

@@ -29,17 +29,41 @@ use crate::scan::Reason;
 
 const BUFFER: usize = 1 << 20;
 
+/// The bytes that a copy leaves in memory at most, so that its progress follows the slower
+/// of the two disks.
+const SYNC_EVERY: u64 = 64 << 20;
+
 /// How a move ended. The game is where it was unless it is moved.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum MoveEnd {
     Moved(Game),
-    Interrupted(Interruption),
+    /// The player stopped it.
+    Stopped,
+    /// One of the two places is a drive that is not connected.
+    DriveAway,
     /// The other place has no room for it.
     NotEnoughSpace,
     NotMoved,
 }
 
+/// What a move copies.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct MoveSize {
+    /// The bytes of the files.
+    pub bytes: u64,
+    /// Those they take on the disk of the other place.
+    pub room: u64,
+}
+
 impl Library {
+    /// What moving a game to `place` copies.
+    pub fn move_size(&self, id: &GameId, place: Place) -> Result<MoveSize> {
+        let from = self.place_of(id)?.ok_or(Error::NotInLibrary)?;
+        let from = self.root_of(from).ok_or(Error::DriveAway)?;
+        let to = self.root_of(place).ok_or(Error::DriveAway)?;
+        Ok(size_of(&Entry::all(&from.game_dir(id))?, &to)?)
+    }
+
     /// Moves a game to `place`, and calls `progress` with the bytes copied and those of the
     /// whole game. Waits for an import to end, as an import waits for it.
     pub fn move_game(
@@ -58,9 +82,11 @@ impl Library {
                 info!(game = %id, ?place, "game moved");
                 MoveEnd::Moved(game)
             }
-            Err(Failure::End(ImportEnd::Interrupted(interruption), _)) => {
-                MoveEnd::Interrupted(interruption)
-            }
+            Err(Failure::End(ImportEnd::Interrupted(Interruption::Stopped), _)) => MoveEnd::Stopped,
+            Err(
+                Failure::Library(Error::DriveAway)
+                | Failure::End(ImportEnd::Interrupted(Interruption::DriveRemoved), _),
+            ) => MoveEnd::DriveAway,
             Err(
                 Failure::Skip(Reason::NotEnoughSpace) | Failure::End(ImportEnd::StorageFull, _),
             ) => MoveEnd::NotEnoughSpace,
@@ -70,11 +96,20 @@ impl Library {
                 }
                 // A drive that went fails first, and is reported after.
                 match interrupt.wait(REMOVAL_REPORTED_WITHIN) {
-                    Some(interruption) => MoveEnd::Interrupted(interruption),
+                    Some(Interruption::Stopped) => MoveEnd::Stopped,
+                    Some(Interruption::DriveRemoved) => MoveEnd::DriveAway,
+                    None if self.is_away(id, place) => MoveEnd::DriveAway,
                     None => MoveEnd::NotMoved,
                 }
             }
         }
+    }
+
+    /// Whether the drive of a game, or the one where it goes, is not connected.
+    fn is_away(&self, id: &GameId, to: Place) -> bool {
+        let from = self.place_of(id).ok().flatten();
+        let mut places = from.into_iter().chain([to]);
+        places.any(|place| self.root_of(place).is_none())
     }
 
     fn copy_and_switch(
@@ -91,20 +126,15 @@ impl Library {
         let from = self.root_of(game.place).ok_or(Error::DriveAway)?;
         let to = self.root_of(place).ok_or(Error::DriveAway)?;
         let entries = Entry::all(&from.game_dir(id))?;
-        let block = space(&to.path)?;
-        let total = entries.iter().map(|entry| entry.size).sum();
-        let taken = entries
-            .iter()
-            .map(|entry| block.taken_by(entry.size))
-            .fold(0, u64::saturating_add);
-        self.make_room(&to, taken)?;
+        let size = size_of(&entries, &to)?;
+        self.make_room(&to, size.room)?;
 
         let staging = Staging::create(&to.incoming_dir())?;
         let mut copied = 0;
         for entry in &entries {
             let read = &mut |bytes| {
                 copied += bytes;
-                progress(copied, total);
+                progress(copied, size.bytes);
             };
             entry
                 .copy(&from.game_dir(id), staging.path(), interrupt, read)
@@ -116,13 +146,15 @@ impl Library {
                 .finish(&from.game_dir(id), staging.path())
                 .map_err(|error| CopyFailure::Write(error).at(&from.path))?;
         }
-        rustix::fs::syncfs(File::open(staging.path())?)
-            .map_err(|error| CopyFailure::Write(error.into()).at(&from.path))?;
+        staging
+            .sync_all()
+            .map_err(|error| CopyFailure::Write(error).at(&from.path))?;
+
+        let _commit = lock(&self.commit_lock);
+        // From here on nothing stops it: whoever did it while it waited has the game stay.
         if let Some(interruption) = interrupt.get() {
             return Err(CopyFailure::Interrupted(interruption).at(&from.path));
         }
-
-        let _commit = lock(&self.commit_lock);
         if self.place_of(id)? != Some(game.place) {
             return Err(Error::NotInLibrary.into());
         }
@@ -138,17 +170,18 @@ impl Library {
         to: &Root,
     ) -> Result<Game, Failure> {
         let id = &game.id;
-        if let Some(cover) = &game.cover {
-            // The copy has the one that comes from the console, or gets that of a drive.
-            let art = if from.place == Place::Console {
-                ArtFormat::of_path(cover)
-                    .filter(|art| staging.path().join(art.file_name()).exists())
-            } else {
-                staging.keep_cover(cover, None)?
-            };
-            if let (Place::Drive(_), Some(art)) = (to.place, art) {
-                staging.move_cover(art, &self.cover_path(id, art))?;
+        // The console keeps the cover of a game on a drive, wherever that one is.
+        match (&game.cover, from.place, to.place) {
+            (Some(cover), Place::Console, Place::Drive(_)) => {
+                let art = ArtFormat::of_path(cover);
+                if let Some(art) = art.filter(|it| staging.path().join(it.file_name()).exists()) {
+                    staging.move_cover(art, &self.cover_path(id, art))?;
+                }
             }
+            (Some(cover), Place::Drive(_), Place::Console) => {
+                staging.keep_cover(cover, None)?;
+            }
+            _ => {}
         }
         staging.commit(&to.game_dir(id), &to.incoming_dir())?;
         if let Err(error) = self.set_place(id, Some(to.place)) {
@@ -167,6 +200,17 @@ impl Library {
         }
         Ok(self.game(id)?.ok_or(Error::NotInLibrary)?)
     }
+}
+
+fn size_of(entries: &[Entry], to: &Root) -> io::Result<MoveSize> {
+    let disk = space(&to.path)?;
+    let sizes = || entries.iter().map(|entry| entry.size);
+    Ok(MoveSize {
+        bytes: sizes().fold(0, u64::saturating_add),
+        room: sizes()
+            .map(|size| disk.taken_by(size))
+            .fold(0, u64::saturating_add),
+    })
 }
 
 /// A file, folder or link in the directory of a game.
@@ -266,7 +310,7 @@ impl Entry {
                 let mut source = File::open(source).map_err(CopyFailure::Read)?;
                 let mut destination = File::create_new(destination).map_err(CopyFailure::Write)?;
                 let mut buffer = vec![0; BUFFER];
-                let mut copied = 0;
+                let (mut copied, mut synced) = (0, 0);
                 loop {
                     if let Some(interruption) = interrupt.get() {
                         return Err(CopyFailure::Interrupted(interruption));
@@ -283,6 +327,10 @@ impl Entry {
                         .write_all(&buffer[..bytes])
                         .map_err(CopyFailure::Write)?;
                     copied += bytes as u64;
+                    if copied - synced >= SYNC_EVERY {
+                        destination.sync_data().map_err(CopyFailure::Write)?;
+                        synced = copied;
+                    }
                     read(bytes as u64);
                 }
             }

@@ -49,10 +49,12 @@ Row {
             delegate: UiText {
                 required property string modelData
 
-                height: root.metrics.captionLine
+                width: parent.width
+                height: lineCount * root.metrics.captionLine
                 metrics: root.metrics
                 textStyle: UiText.Caption
                 color: Tokens.textSecondary
+                wrapMode: Text.Wrap
                 text: modelData
             }
         }

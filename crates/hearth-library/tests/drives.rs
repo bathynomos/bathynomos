@@ -505,6 +505,22 @@ fn forgetting_a_drive_removes_its_games_and_keeps_their_history() -> TestResult 
 }
 
 #[test]
+fn an_import_that_waits_for_a_move_can_be_stopped() -> TestResult {
+    let console = Console::new()?;
+    let library = &console.library;
+    let game = console.game_at(Place::Console, "a")?;
+    let stopped = Interrupt::new();
+    stopped.stop();
+    let mut waited = None;
+    let end = library.move_game(&game.id, console.drive()?, &Interrupt::new(), |_, _| {
+        waited = Some(library.import(&[], Place::Console, &stopped, |_| {}).end);
+    });
+    assert!(matches!(end, MoveEnd::Moved(_)), "{end:?}");
+    assert_eq!(waited, Some(ImportEnd::Interrupted(Interruption::Stopped)));
+    Ok(())
+}
+
+#[test]
 fn a_game_moves_whole_to_a_drive_and_back() -> TestResult {
     let console = Console::new()?;
     let library = &console.library;
@@ -584,20 +600,43 @@ fn a_move_cut_short_leaves_the_game_where_it_was() -> TestResult {
     let end = library.move_game(&game.id, console.drive()?, &interrupt, |_, _| {
         interrupt.stop();
     });
-    assert_eq!(end, MoveEnd::Interrupted(Interruption::Stopped));
+    assert_eq!(end, MoveEnd::Stopped);
     assert_eq!(console.game("a")?, game);
     assert!(game.reachable_files()?.content.is_file());
     assert_eq!(console.dirs("drive")?, []);
     assert_eq!(fs::read_dir(console.path("drive/incoming"))?.count(), 0);
 
     console.disconnect()?;
-    let removed = Interrupt::new();
-    removed.drive_removed();
-    let end = library.move_game(&game.id, console.drive()?, &removed, |_, _| {});
-    assert_eq!(end, MoveEnd::Interrupted(Interruption::DriveRemoved));
     let end = library.move_game(&game.id, console.drive()?, &Interrupt::new(), |_, _| {});
-    assert_eq!(end, MoveEnd::NotMoved, "the drive was never there");
+    assert_eq!(end, MoveEnd::DriveAway);
     assert_eq!(console.game("a")?, game);
+    Ok(())
+}
+
+#[test]
+fn a_move_whose_drive_goes_during_the_copy_waits_for_it() -> TestResult {
+    let console = Console::new()?;
+    let game = console.game_at(console.drive()?, "a")?;
+    fs::write(
+        console
+            .path("drive/games")
+            .join(game.id.to_string())
+            .join("x"),
+        b"more",
+    )?;
+    let (drive, away) = (console.path("drive"), console.path("away"));
+    let mut gone = Ok(());
+    let pulled = |_, _| {
+        if drive.exists() {
+            gone = fs::rename(&drive, &away);
+        }
+    };
+    let end = console
+        .library
+        .move_game(&game.id, Place::Console, &Interrupt::new(), pulled);
+    gone?;
+    assert_eq!(end, MoveEnd::DriveAway);
+    assert_eq!(console.game("a")?.place, console.drive()?);
     Ok(())
 }
 
