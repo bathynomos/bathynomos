@@ -8,6 +8,7 @@ use std::{fs, io, thread};
 
 use anyhow::{Context, Result, bail};
 
+use crate::Machine;
 use crate::controller::{Controller, Press};
 use crate::journal::{Event, Journal};
 use crate::recording::Recording;
@@ -254,7 +255,7 @@ const READ_ONLY_MOUNTS: &str = "/run/media/";
 /// The shell's record of the first boot.
 const FIRST_BOOT_RECORD: &str = "/var/lib/hearth/first-boot.toml";
 
-/// Waits from power on, on an emulated machine without hardware acceleration.
+/// Waits from power on.
 const BOOT_TIMEOUT: Duration = Duration::from_secs(180);
 /// Waits for a step the shell or the game host takes on a press.
 const STEP_TIMEOUT: Duration = Duration::from_secs(60);
@@ -311,6 +312,7 @@ pub enum SceneEnd {
 }
 
 pub struct Driver {
+    machine: Machine,
     controller: Controller,
     journal: Journal,
     engine: Engine,
@@ -318,22 +320,22 @@ pub struct Driver {
 
 impl Driver {
     /// Waits for the shell, plugs the gamepad in and waits until the shell can be driven
-    /// with it, then goes through what is left of the first boot, to home. On a `handheld`,
+    /// with it, then goes through what is left of the first boot, to home. On a handheld,
     /// the gamepad must first have become the first player, before the built-in controller.
-    pub fn start(handheld: bool) -> Result<Self> {
-        Self::start_after(&[HOME_SHOWN], handheld)
+    pub fn start(machine: Machine) -> Result<Self> {
+        Self::start_after(&[HOME_SHOWN], machine)
     }
 
     /// As `start`, with a USB drive in the console, which the shell has read for games: the
     /// first boot leads to Import.
-    pub fn start_with_drive(handheld: bool) -> Result<Self> {
-        Self::start_after(&[HOME_SHOWN, DRIVE_READ], handheld)
+    pub fn start_with_drive(machine: Machine) -> Result<Self> {
+        Self::start_after(&[HOME_SHOWN, DRIVE_READ], machine)
     }
 
     /// As `start_with_drive`, for a player who chooses another language, time zone and time
     /// format than those of a new console.
-    pub fn start_with_drive_and_choices(handheld: bool) -> Result<Self> {
-        let mut driver = Self::plug_in_after(&[HOME_SHOWN, DRIVE_READ], handheld)?;
+    pub fn start_with_drive_and_choices(machine: Machine) -> Result<Self> {
+        let mut driver = Self::plug_in_after(&[HOME_SHOWN, DRIVE_READ], machine)?;
         driver.complete_first_boot(CHOOSE_FRENCH_AND_PARIS)?;
         Ok(driver)
     }
@@ -357,37 +359,38 @@ impl Driver {
     }
 
     /// As `start`, with a USB drive in the console, on which the shell has found an update.
-    pub fn start_with_update(handheld: bool) -> Result<Self> {
-        Self::start_after(&[HOME_SHOWN, UPDATE_FOUND], handheld)
+    pub fn start_with_update(machine: Machine) -> Result<Self> {
+        Self::start_after(&[HOME_SHOWN, UPDATE_FOUND], machine)
     }
 
-    fn start_after(events: &[Event], handheld: bool) -> Result<Self> {
-        let mut driver = Self::plug_in_after(events, handheld)?;
+    fn start_after(events: &[Event], machine: Machine) -> Result<Self> {
+        let mut driver = Self::plug_in_after(events, machine)?;
         driver.complete_first_boot(KEEP_EVERYTHING)?;
         Ok(driver)
     }
 
     /// As `start`, on the installation medium, up to its choice of the language, once the
     /// shell has found the disk of the console.
-    pub fn start_installer(handheld: bool) -> Result<Self> {
-        Self::plug_in_after(&[HOME_SHOWN, DISKS_LISTED], handheld)
+    pub fn start_installer(machine: Machine) -> Result<Self> {
+        Self::plug_in_after(&[HOME_SHOWN, DISKS_LISTED], machine)
     }
 
     /// As `start`, on a console whose shell cannot start, up to the failure screen.
-    pub fn start_on_failure(handheld: bool) -> Result<Self> {
-        Self::plug_in_after(&[FAILURE_SHOWN], handheld)
+    pub fn start_on_failure(machine: Machine) -> Result<Self> {
+        Self::plug_in_after(&[FAILURE_SHOWN], machine)
     }
 
-    fn plug_in_after(events: &[Event], handheld: bool) -> Result<Self> {
+    fn plug_in_after(events: &[Event], machine: Machine) -> Result<Self> {
         let mut journal = Journal::follow()?;
-        journal.wait(events, BOOT_TIMEOUT)?;
+        journal.wait(events, machine.wait_time(BOOT_TIMEOUT))?;
         let mut driver = Self {
+            machine,
             controller: Controller::connect()?,
             journal,
             engine: Engine::GameHost,
         };
         driver.wait(&[GAMEPAD_REGISTERED, INPUT_TO_SHELL])?;
-        if handheld {
+        if machine.handheld {
             driver.wait(&[CONTROLLERS_REORDERED])?;
         }
         Ok(driver)
@@ -434,7 +437,8 @@ impl Driver {
         self.controller.press(Press::A)?;
         self.capture("installer-writing")?;
         println!("waiting for: {}", INSTALLED.message);
-        self.journal.wait(&[INSTALLED], INSTALLATION_TIMEOUT)?;
+        self.journal
+            .wait(&[INSTALLED], self.machine.wait_time(INSTALLATION_TIMEOUT))?;
         self.capture("installer-done")
     }
 
@@ -469,7 +473,7 @@ impl Driver {
         self.controller.press(Press::A)?;
         self.journal.wait(
             &[GAME_LAUNCHED, INPUT_TO_GAME, SMALL_DISPLAY_OFFERED],
-            WINDOWS_START_TIMEOUT,
+            self.machine.wait_time(WINDOWS_START_TIMEOUT),
         )?;
         println!("Windows game launched");
         Ok(())
@@ -525,8 +529,10 @@ impl Driver {
         self.capture("import-again")?;
         self.controller.press(Press::A)?;
         println!("waiting for: {}", REMOVED_GAME_IMPORTED.message);
-        self.journal
-            .wait(&[REMOVED_GAME_IMPORTED], IMPORT_TIMEOUT)?;
+        self.journal.wait(
+            &[REMOVED_GAME_IMPORTED],
+            self.machine.wait_time(IMPORT_TIMEOUT),
+        )?;
         self.press_all(&[Press::A, Press::Home])
     }
 
@@ -583,7 +589,10 @@ impl Driver {
             SceneEnd::Late => thread::sleep(LATE_PLAY),
             SceneEnd::SaidSlow => {
                 println!("waiting for: {}", SAID_SLOW.message);
-                self.journal.wait(&[SAID_SLOW], LATE_PLAY + STEP_TIMEOUT)?;
+                self.journal.wait(
+                    &[SAID_SLOW],
+                    LATE_PLAY + self.machine.wait_time(STEP_TIMEOUT),
+                )?;
             }
         }
         self.controller.set(Press::Y, false)
@@ -605,7 +614,8 @@ impl Driver {
         self.controller.press(Press::A)?;
         let messages: Vec<&str> = finished.iter().map(|event| event.message).collect();
         println!("waiting for: {}", messages.join(", "));
-        self.journal.wait(finished, IMPORT_TIMEOUT)?;
+        self.journal
+            .wait(finished, self.machine.wait_time(IMPORT_TIMEOUT))?;
         self.capture("import-done")?;
         // OK.
         self.controller.press(Press::A)
@@ -688,7 +698,8 @@ impl Driver {
         // Install has the focus, with the one file of the drive that can be the player's.
         self.controller.press(Press::A)?;
         println!("waiting for: {}", PROGRAM_INSTALLED.message);
-        self.journal.wait(&[PROGRAM_INSTALLED], IMPORT_TIMEOUT)?;
+        self.journal
+            .wait(&[PROGRAM_INSTALLED], self.machine.wait_time(IMPORT_TIMEOUT))?;
         self.press_all(&[Press::B, Press::B, Press::Up])?;
         self.capture("home-installed")
     }
@@ -895,7 +906,8 @@ impl Driver {
     fn accept_update(&mut self) -> Result<()> {
         self.controller.press(Press::A)?;
         println!("waiting for: {}", UPDATE_READY.message);
-        self.journal.wait(&[UPDATE_READY], UPDATE_TIMEOUT)
+        self.journal
+            .wait(&[UPDATE_READY], self.machine.wait_time(UPDATE_TIMEOUT))
     }
 
     /// A on Restart, which has the focus once the update is ready, after a picture of it if
@@ -967,10 +979,11 @@ impl Driver {
             _ => {}
         }
         println!("{request}");
-        let deadline = Instant::now() + STEP_TIMEOUT;
+        let limit = self.machine.wait_time(STEP_TIMEOUT);
+        let deadline = Instant::now() + limit;
         while !answer.exists() {
             if Instant::now() >= deadline {
-                bail!("the harness did not answer `{request}` within {STEP_TIMEOUT:?}");
+                bail!("the harness did not answer `{request}` within {limit:?}");
             }
             thread::sleep(POLL_INTERVAL);
         }
@@ -992,7 +1005,8 @@ impl Driver {
     fn wait_without(&mut self, events: &[Event], refused: &[Event]) -> Result<()> {
         let messages: Vec<&str> = events.iter().map(|event| event.message).collect();
         println!("waiting for: {}", messages.join(", "));
-        self.journal.wait_without(events, refused, STEP_TIMEOUT)
+        self.journal
+            .wait_without(events, refused, self.machine.wait_time(STEP_TIMEOUT))
     }
 
     /// Kills the shell as a crash would, and waits for its replacement.
