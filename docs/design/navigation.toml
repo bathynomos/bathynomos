@@ -939,7 +939,8 @@ home = "clear"
 menu = "open"
 [[node.action]]
 button = "event:computer-answered"
-target = "Launching (spinner)"
+target = "Launching"
+effect = "the spinner shows on the tile at once"
 hint = ""
 [[node.action]]
 button = "event:other-game-there"
@@ -948,6 +949,11 @@ hint = ""
 [[node.action]]
 button = "event:start-refused"
 target = "Start refused"
+hint = ""
+[[node.action]]
+button = "event:game-failed"
+target = "pop"
+effect = "return to the screen that launched the game, tile focused; notice"
 hint = ""
 [[node.action]]
 button = "A"
@@ -2749,6 +2755,7 @@ hint = "Choose"
 [[node.action]]
 button = "A"
 on = "row:computer"
+when = "computers-listed"
 target = "Computer page"
 hint = "Choose"
 [[node.action]]
@@ -3367,13 +3374,13 @@ menu = "open"
 [[node.action]]
 button = "A"
 on = "row:computer"
-when = "computer-known"
+when = "computers-listed, computer-known"
 target = "Computer page"
 hint = "Choose"
 [[node.action]]
 button = "A"
 on = "row:computer"
-when = "not computer-known"
+when = "computers-listed, not computer-known"
 target = "Computer: Pair"
 hint = "Choose"
 [[node.action]]
@@ -3473,6 +3480,12 @@ hint = ""
 button = "event:digits-refused"
 effect = "new digits take the place of the ones typed wrong, or not in time"
 hint = ""
+[[node.action]]
+button = "event:prepare-for-sleep"
+target = "Asleep"
+effect = "the pairing is given up and Asleep replaces it: waking shows the screen that opened it"
+hint = ""
+closes_layers = true
 
 [[node]]
 id = "Computer: Not paired"

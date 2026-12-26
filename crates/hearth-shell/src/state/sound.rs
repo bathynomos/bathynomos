@@ -5,6 +5,7 @@ use hearth_design::text_entry::{self, Reply};
 
 use super::add::Add;
 use super::clock::Editor;
+use super::computers::Page as ComputersPage;
 use super::import::ImportAccept;
 use super::installer::Installer;
 use super::profiles::ProfilesAccept;
@@ -31,6 +32,7 @@ pub(super) struct Scene {
     zones: Option<(usize, Option<usize>)>,
     editor: Option<Editor>,
     add: Option<Add>,
+    computers: Vec<ComputersPage>,
     import: ImportScene,
     profiles: ProfilesScene,
     who_plays: Option<(usize, usize)>,
@@ -109,6 +111,7 @@ impl Scene {
             || self.zones != before.zones
             || self.editor != before.editor
             || self.add != before.add
+            || self.computers != before.computers
             || self.import != before.import
             || self.profiles != before.profiles
             || self.who_plays != before.who_plays
@@ -147,6 +150,7 @@ impl Shell {
                 .map(|lists| (lists.region(), lists.city())),
             editor: self.editor,
             add: self.add,
+            computers: self.computers.pages().to_vec(),
             import: ImportScene {
                 step: self.import.step(),
                 drive: self.import.focused_drive(),

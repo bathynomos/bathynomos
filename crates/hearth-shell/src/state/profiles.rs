@@ -703,7 +703,7 @@ impl Shell {
             return self.change_profile();
         };
         session.stopping = Some(AfterStop::Home);
-        vec![Effect::StopGame]
+        vec![Effect::CloseGame]
     }
 
     /// The player confirmed that the profile whose page shows goes, with its

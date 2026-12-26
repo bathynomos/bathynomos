@@ -1,7 +1,7 @@
 //! The page "Add": the places games come from, and the list of the transfers
 //! under way (`docs/design/content.md`, "Add").
 
-use hearth_library::{Hold, Need, Place, Transfer, TransferId};
+use hearth_library::{ComputerId, Hold, Need, Place, Transfer, TransferId};
 
 use super::transfers::{Entry, Event, Order, Phase, Rate, Run, RunId, Stopped, Transfers};
 use super::{
@@ -16,6 +16,10 @@ pub enum AddRow {
     Transfers,
     /// Opens Import.
     UsbDrive,
+    /// Opens the page of a paired computer.
+    Computer(ComputerId),
+    /// Opens the search for another one.
+    AddComputer,
 }
 
 /// An entry of the list.
@@ -91,11 +95,26 @@ impl Shell {
         Some((self.listed_transfer(list.focus)?, list.options?))
     }
 
-    pub fn add_rows(&self) -> &'static [AddRow] {
-        if self.import.copying().is_some() || !self.transfers.entries().is_empty() {
-            &[AddRow::Transfers, AddRow::UsbDrive]
-        } else {
-            &[AddRow::UsbDrive]
+    pub fn add_rows(&self) -> Vec<AddRow> {
+        let transfers = self.import.copying().is_some() || !self.transfers.entries().is_empty();
+        let computers = self.paired_computers().iter();
+        (transfers.then_some(AddRow::Transfers).into_iter())
+            .chain([AddRow::UsbDrive])
+            .chain(computers.map(|computer| AddRow::Computer(computer.id)))
+            .chain([AddRow::AddComputer])
+            .collect()
+    }
+
+    /// The rows were `rows`: the focus stays on what is still there, or goes to
+    /// the next row.
+    pub(super) fn follow_add_rows(&mut self, rows: &[AddRow]) {
+        let now = self.add_rows();
+        let Some(add) = &mut self.add else {
+            return;
+        };
+        let after = rows.iter().skip_while(|&&row| row != add.focus);
+        if let Some(&focus) = after.into_iter().find(|row| now.contains(row)) {
+            add.focus = focus;
         }
     }
 
@@ -115,8 +134,8 @@ impl Shell {
 
     pub(super) fn open_add(&mut self) {
         let from_drive = self.import.copying().is_none() && self.import.new_games() > 0;
-        let focus = match self.add_rows() {
-            [first, ..] if !from_drive => *first,
+        let focus = match self.add_rows().first() {
+            Some(&first) if !from_drive => first,
             _ => AddRow::UsbDrive,
         };
         self.add = Some(Add { focus, list: None });
@@ -155,14 +174,24 @@ impl Shell {
                     Vec::new()
                 }
                 AddRow::UsbDrive => self.open_import(),
-            },
-            (None, Act::Move(direction)) => match vertical(self.add_rows(), add.focus, direction) {
-                Some(focus) => {
-                    self.add = Some(Add { focus, ..add });
+                AddRow::Computer(computer) => {
+                    self.open_computer(computer);
                     Vec::new()
                 }
-                None => self.boundary(Some(direction), repeat),
+                AddRow::AddComputer => {
+                    self.open_search();
+                    Vec::new()
+                }
             },
+            (None, Act::Move(direction)) => {
+                match vertical(&self.add_rows(), add.focus, direction) {
+                    Some(focus) => {
+                        self.add = Some(Add { focus, ..add });
+                        Vec::new()
+                    }
+                    None => self.boundary(Some(direction), repeat),
+                }
+            }
         }
     }
 
@@ -379,7 +408,7 @@ impl Shell {
         let Some(add) = &mut self.add else {
             return;
         };
-        if now.is_empty() {
+        if now.is_empty() && add.focus == AddRow::Transfers {
             add.focus = AddRow::UsbDrive;
         }
         let Some(list) = add.list else {

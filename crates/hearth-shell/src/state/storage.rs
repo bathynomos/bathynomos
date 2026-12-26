@@ -107,6 +107,7 @@ impl Shell {
             Screen::Home { .. }
             | Screen::Settings { .. }
             | Screen::Add { .. }
+            | Screen::Computers { .. }
             | Screen::Profiles { .. }
             | Screen::QuickAccess { .. } => {
                 self.current_launch().is_none() && !self.import_open() && !self.makes_room()

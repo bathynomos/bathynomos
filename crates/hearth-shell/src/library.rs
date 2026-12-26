@@ -288,7 +288,7 @@ pub(crate) mod tests {
     use std::time::{Duration, SystemTime};
 
     use hearth_games::{InvalidGameId, SystemId};
-    use hearth_library::GameFiles;
+    use hearth_library::{ComputerId, GameFiles};
 
     use super::*;
 
@@ -329,6 +329,19 @@ pub(crate) mod tests {
             app.program = Some(hearth_recipe::Kind::App);
         }
         Ok(Library::new(apps, HashMap::new()))
+    }
+
+    /// A library of `len` games, the first of which runs on `computer`.
+    pub(crate) fn library_of_computer(
+        len: usize,
+        computer: ComputerId,
+    ) -> Result<Library, InvalidGameId> {
+        let mut games = (0..len).map(game).collect::<Result<Vec<_>, _>>()?;
+        for game in games.iter_mut().take(1) {
+            game.system = SystemId::Remote;
+            game.computer = Some(computer);
+        }
+        Ok(Library::new(games, HashMap::new()))
     }
 
     /// A library of `len` games, one of three made for two screens.

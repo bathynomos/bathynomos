@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 
 use hearth_design::sounds::Sound;
-use hearth_games::{Exit, SaveError};
+use hearth_games::{ComputerExit, Exit, SaveError};
 use hearth_library::TransferId;
 
 use super::displays::DisplayName;
@@ -89,6 +89,25 @@ pub enum NoticeKind {
     GamesDriveUnreadable,
     /// The console cannot sleep or power off while a drive is prepared.
     WaitForDrive,
+    /// The connection to the computer that runs the game broke; the game is
+    /// still open there.
+    ConnectionLost,
+    /// The game was closed at its computer.
+    ClosedThere,
+    /// The game that the player closed may still be open on its computer.
+    LeftOpen,
+    /// The game that the player left for home goes on on its computer.
+    StaysOpen,
+    /// Its computer no longer has the game.
+    NotOffered,
+    /// This many games of a computer are on the console now.
+    GamesAdded(usize),
+    GamesNotAdded,
+    /// No game of a computer is chosen.
+    NothingToAdd,
+    /// The game chosen among those of a computer already is.
+    AlreadyOnConsole,
+    ComputerNotForgotten,
     /// The disc chosen for the game could not go in the drive of its console.
     DiscNotChanged,
     /// logind could not put the console to sleep.
@@ -274,9 +293,15 @@ impl NoticeKind {
             | Self::DriveReady
             | Self::DriveEjected
             | Self::WaitForDrive
+            | Self::ClosedThere
+            | Self::StaysOpen
+            | Self::GamesAdded(_)
+            | Self::NothingToAdd
+            | Self::AlreadyOnConsole
             | Self::Charging(_)
             | Self::Charged => Class::Info,
             Self::DriveUnreadable
+            | Self::LeftOpen
             | Self::GamesDriveUnreadable
             | Self::TransferNeedsPlayer(_)
             | Self::TransferFailed(_)
@@ -296,6 +321,10 @@ impl NoticeKind {
             | Self::ContentUnreadable
             | Self::DisplayFailed
             | Self::StartFailed
+            | Self::ConnectionLost
+            | Self::NotOffered
+            | Self::GamesNotAdded
+            | Self::ComputerNotForgotten
             | Self::Unresponsive
             | Self::CloseFailed
             | Self::NotRemoved
@@ -360,6 +389,9 @@ impl NoticeKind {
             | Self::CloseFirst
             | Self::GameClosing
             | Self::WaitForDrive
+            | Self::GamesAdded(_)
+            | Self::NothingToAdd
+            | Self::AlreadyOnConsole
             | Self::Charging(_)
             | Self::Charged => INFO_MS,
             _ => FAILURE_MS,
@@ -375,7 +407,14 @@ impl NoticeKind {
             Exit::SaveFailed => Some(Self::SaveFailed),
             Exit::ContentUnreadable => Some(Self::ContentUnreadable),
             Exit::GpuFailed => Some(Self::DisplayFailed),
-            Exit::Computer(_) | Exit::Crashed(_) => Some(Self::Crashed),
+            Exit::Computer(exit) => Some(match exit {
+                ComputerExit::Unreachable | ComputerExit::ConnectionLost => Self::ConnectionLost,
+                ComputerExit::ClosedThere => Self::ClosedThere,
+                ComputerExit::NotPaired | ComputerExit::CannotShow | ComputerExit::OtherOpen => {
+                    Self::StartFailed
+                }
+            }),
+            Exit::Crashed(_) => Some(Self::Crashed),
         }
     }
 
@@ -403,6 +442,8 @@ pub enum Subject {
     /// The drives that keep games.
     GamesDrives,
     Transfer(TransferId),
+    /// The computers whose games are played here.
+    Computers,
     /// The players.
     Profiles,
     /// The update of the system.

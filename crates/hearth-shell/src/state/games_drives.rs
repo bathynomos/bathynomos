@@ -233,7 +233,7 @@ impl Shell {
             .filter(|&game| {
                 self.library
                     .get(game)
-                    .is_some_and(|game| game.place == place)
+                    .is_some_and(|game| game.computer.is_none() && game.place == place)
             })
             .collect();
         games.sort_by_key(|&game| Reverse(self.library.get(game).map(|game| game.size)));

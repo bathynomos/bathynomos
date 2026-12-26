@@ -421,8 +421,9 @@ HOME = [
            actions=[GAME_MAPPED, *COMPUTER_ASKS, LAUNCH_FAILED,
                     LAUNCH_STOP_FAILED, LAUNCH_SLEEP]),
     dialog("Waking a computer", STARTS_THERE,
-           event("computer-answered", "Launching (spinner)"),
-           event("other-game-there", "Confirm (close there)"), event("start-refused", "Start refused")),
+           event("computer-answered", "Launching", effect="the spinner shows on the tile at once"),
+           event("other-game-there", "Confirm (close there)"), event("start-refused", "Start refused"),
+           LAUNCH_FAILED),
     dialog("Confirm (close there)", STARTS_THERE,
            accept("button:Close and play", "Close and play", "Launching", closes_layers=True,
                   effect="close the game open on the computer, then start; the spinner shows on the tile under the "
@@ -775,8 +776,8 @@ def computer_state(name, spec, *actions, fresh="none", **kw):
 
 COMPUTERS = [
     page("Add a computer", "content.md#add-a-computer",
-         accept("row:computer", "Choose", "Computer page", when="computer-known"),
-         accept("row:computer", "Choose", "Computer: Pair", when="not computer-known"),
+         accept("row:computer", "Choose", "Computer page", when="computers-listed, computer-known"),
+         accept("row:computer", "Choose", "Computer: Pair", when="computers-listed, not computer-known"),
          accept("row:How to prepare the computer", "Choose", "Computer help"),
          accept("row:Type its address", "Choose", "Text entry", effect="ask for the address of the computer"),
          template="T4"),
@@ -793,7 +794,10 @@ COMPUTERS = [
     computer_state("Pair", "pair-with-a-computer",
                    event("computer-paired", READ_GAMES),
                    event("pairing-failed", "Computer: Not paired"),
-                   event("digits-refused", effect="new digits take the place of the ones typed wrong, or not in time")),
+                   event("digits-refused", effect="new digits take the place of the ones typed wrong, or not in time"),
+                   event("prepare-for-sleep", ASLEEP, closes_layers=True,
+                         effect="the pairing is given up and Asleep replaces it: waking shows the screen that opened "
+                                "it")),
     computer_state("Not paired", "pair-with-a-computer",
                    accept("button:Try again", "Try again", "Computer: Pair"), fresh="primary-action"),
     computer_state("Reading", "choose-its-games", event("games-offered", "Computer: Choose"),
@@ -838,7 +842,7 @@ IMPORT = [
     screen("Add", "T4", "content.md#add", "usb-drive-if-new-games", "opener",
            actions=[accept("row:Transfers", "Choose", "Transfers", when="transfers-listed"),
                     *import_entry("row:USB drive", "Choose"),
-                    accept("row:computer", "Choose", "Computer page"),
+                    accept("row:computer", "Choose", "Computer page", when="computers-listed"),
                     accept("row:Add a computer", "Choose", "Add a computer")]),
     screen("Transfers", "T4", "content.md#transfers", ret="stable-id",
            actions=[accept("row:transfer", "Choose", "Import: Copy", when="copy-running"),

@@ -2,16 +2,18 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use hearth_design::avatars::COLLECTIONS;
 use hearth_design::navigation::{REPEAT_DELAY_MS, REPEAT_FAST_AFTER_MS, REPEAT_INTERVAL_MS};
 use hearth_design::text_entry::{Arrangement, Charset, Edit, Kind, Limit, Phase};
-use hearth_games::{Exit, InvalidGameId, Position, SaveError, Termination};
+use hearth_games::{ComputerExit, Exit, InvalidGameId, Position, SaveError, Termination};
 use hearth_library::{
-    Game, GamesDrive, GamesDriveId, ImportEnd, ImportReport, Interruption, KnownProgram,
-    MAX_PROFILES, NotImported, Place as GamesPlace, Prospect, STORAGE_RESERVE, Save, Usage,
+    ComputerId, Game, GamesDrive, GamesDriveId, ImportEnd, ImportReport, Interruption,
+    KnownProgram, MAX_PROFILES, NotImported, PairedComputer, Place as GamesPlace, Prospect,
+    STORAGE_RESERVE, Save, Usage,
 };
 use hearth_wireless::bluetooth::{self, DeviceId};
 use hearth_wireless::network::{
@@ -24,15 +26,22 @@ use super::devices::NOTHING_FOUND_MS;
 use super::recipe::{RecipePage, RecipeRefusal};
 use super::update::RETRY_MS;
 use super::*;
+use crate::computers::{
+    ComputerFailure, Event as ComputersEvent, FoundComputer, OfferedGame, PairingFailure,
+    Request as ComputersRequest, StartFailure,
+};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::importer::tests::{Finding, found};
 use crate::importer::{Found, Report};
 use crate::library::Library;
-use crate::library::tests::{added, game, library, library_of_apps, library_with_buttons, played};
+use crate::library::tests::{
+    added, game, library, library_of_apps, library_of_computer, library_with_buttons, played,
+};
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::{self, Find};
 use crate::settings::{AirplaneMode, LibrarySort, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale};
+use crate::state::Refusal as StartRefusal;
 use crate::storage::{self, DriveReport};
 use crate::updates::{self, Failure, Update};
 
@@ -326,6 +335,7 @@ impl Console {
                 | Subject::Controller(_)
                 | Subject::GamesDrives
                 | Subject::Storage
+                | Subject::Computers
                 | Subject::Battery => None,
             })
             .collect()
@@ -1300,7 +1310,7 @@ fn sort_and_filter_closes_when_the_console_sleeps_or_the_menu_closes_the_game() 
     console.press(Action::Right);
     assert_eq!(
         console.press(Action::Accept),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     assert_eq!(console.shell.sorting(), None);
     Ok(())
@@ -1823,7 +1833,7 @@ fn closing_from_the_menu_shows_home_then_stops_the_game() -> TestResult {
     assert_eq!(console.shell.suspended_game(), None);
     assert_eq!(
         console.input(Input::Foreground(None)),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     assert_eq!(console.end(Exit::Normal), []);
     assert_eq!(console.shell.session_game(), None);
@@ -1882,7 +1892,7 @@ fn playing_another_game_asks_then_closes_the_suspended_one() -> TestResult {
         console.press(Action::Right),
         [Effect::Boundary(Some(Direction::Right))]
     );
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     assert!(matches!(
         console.screen(),
         Screen::Launching(Launch { game: 4, .. })
@@ -1940,7 +1950,7 @@ fn closing_from_the_menu_over_home_stops_the_game_and_home_stays() -> TestResult
     console.press(Action::Right);
     assert_eq!(
         console.press(Action::Accept),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     assert_eq!(console.screen(), &home());
     assert_eq!(console.shell.home().view, HomeView::Library);
@@ -2056,7 +2066,7 @@ fn a_game_chosen_while_another_closes_starts_once_it_has_ended() -> TestResult {
     ));
     assert_eq!(
         console.input(Input::Foreground(None)),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     assert_eq!(console.end(Exit::Normal), [Effect::StartGame { game: 6 }]);
     Ok(())
@@ -2206,7 +2216,7 @@ fn a_game_closed_without_its_save_written_says_so() -> TestResult {
     console.focus_entry(MenuEntry::CloseGame);
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert!(console.press(Action::Accept).contains(&Effect::StopGame));
+    assert!(console.press(Action::Accept).contains(&Effect::CloseGame));
     console.exit(Exit::SaveFailed, UNIT);
     assert_eq!(console.notices(), [(NoticeKind::ClosedUnsaved, 3)]);
     assert_eq!(console.shell.save_error(), None);
@@ -2458,7 +2468,7 @@ fn a_failed_stop_moves_nothing_and_gives_the_menu_its_entries_back() -> TestResu
     );
     assert_eq!(
         console.input(Input::Foreground(None)),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     console.press(Action::Quick);
     assert!(!console.offers_close());
@@ -2532,7 +2542,7 @@ fn a_launch_fails_when_the_game_before_it_does_not_end() -> TestResult {
     console.focus_in_library(4);
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     assert_eq!(console.wait(CLOSING_WAIT_MS - 1), []);
     assert!(matches!(
         console.screen(),
@@ -3225,7 +3235,7 @@ fn an_entry_that_comes_back_does_not_take_the_focus_of_the_menu() -> TestResult 
     console.press(Action::Right);
     assert_eq!(
         console.press(Action::Accept),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     console.press(Action::Quick);
     console.focus_entry(MenuEntry::Sleep);
@@ -3293,7 +3303,7 @@ fn home_again_while_a_closed_game_leaves_keeps_the_menu() -> TestResult {
     assert_eq!(console.press(Action::Quick), [Effect::ReadConsole]);
     assert_eq!(
         console.input(Input::Foreground(None)),
-        [Effect::StopGame],
+        [Effect::CloseGame],
         "the game stops once home is in front; the menu stays"
     );
     assert_eq!(console.end(Exit::Normal), []);
@@ -4269,7 +4279,7 @@ fn a_shutdown_does_not_stop_a_closing_game_twice() -> TestResult {
     );
     assert_eq!(
         console.input(Input::Foreground(None)),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     Ok(())
 }
@@ -5066,7 +5076,7 @@ fn the_options_play_a_game_as_its_tile_does() -> TestResult {
     assert_eq!(console.screen(), &Screen::home(Some(panel(4))));
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     assert_eq!(console.shell.options(), None);
     Ok(())
 }
@@ -5115,7 +5125,7 @@ fn the_options_close_the_suspended_game_once_confirmed() -> TestResult {
 
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     assert_eq!(console.screen(), &home());
     Ok(())
 }
@@ -5517,7 +5527,10 @@ fn the_transfers_show_while_games_are_copied() -> ImportResult {
     let mut console = Console::new(3)?;
     console.press(Action::Down);
     console.press(Action::Accept);
-    assert_eq!(console.shell.add_rows(), [AddRow::UsbDrive]);
+    assert_eq!(
+        console.shell.add_rows(),
+        [AddRow::UsbDrive, AddRow::AddComputer]
+    );
     console.press(Action::Back);
     console.press(Action::Back);
     console.copy(&games);
@@ -5537,7 +5550,10 @@ fn the_transfers_show_while_games_are_copied() -> ImportResult {
     console.import(Report::Finished(report_of(ImportEnd::Completed, 2)?));
     assert_eq!(*console.screen(), Screen::Add { dialog: None });
     assert!(!console.shell.transfers_open(), "nothing is left to list");
-    assert_eq!(console.shell.add_rows(), [AddRow::UsbDrive]);
+    assert_eq!(
+        console.shell.add_rows(),
+        [AddRow::UsbDrive, AddRow::AddComputer]
+    );
     assert_eq!(console.shell.add_focus(), Some(AddRow::UsbDrive));
     assert_eq!(
         console.kinds(),
@@ -6233,7 +6249,7 @@ fn an_update_waits_for_the_launch_that_follows_another_game() -> ImportResult {
     console.focus_in_library(0);
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     assert_eq!(console.input(Input::TransferAdded(update)), []);
     let effects = console.exit(Exit::Normal, UNIT);
     assert_eq!(effects, [Effect::StartGame { game: 0 }]);
@@ -8602,7 +8618,7 @@ fn another_profile_chosen_with_a_game_open_asks_to_close_it_first() -> TestResul
     assert_eq!(console.shell.profiles().waiting(), None);
 
     console.press(Action::Accept);
-    assert_eq!(console.confirm(), [Effect::StopGame]);
+    assert_eq!(console.confirm(), [Effect::CloseGame]);
     assert_eq!(*console.screen(), profiles());
     assert_eq!(console.current(), 0);
     console.wait(SPINNER_AFTER_MS);
@@ -8675,7 +8691,7 @@ fn a_profile_chosen_while_a_game_closes_waits_for_its_end() -> TestResult {
     console.choose(MenuEntry::CloseGame);
     console.confirm();
     let stops = console.input(Input::Foreground(None));
-    assert!(stops.contains(&Effect::StopGame));
+    assert!(stops.contains(&Effect::CloseGame));
     console.press(Action::Back);
     console.open_profiles();
     assert_eq!(console.choose_after(1), [], "no dialog: it closes already");
@@ -8821,7 +8837,7 @@ fn who_plays_comes_before_the_switch_of_games_and_waits_for_its_answer() -> Test
     assert_eq!(console.current(), 0);
 
     console.press(Action::Accept);
-    assert_eq!(console.confirm(), [Effect::StopGame]);
+    assert_eq!(console.confirm(), [Effect::CloseGame]);
     assert!(is_launching(0)(console.screen()));
     assert_eq!(console.shell.who_plays(), None);
     assert_eq!(console.current(), 0, "the game that closes is theirs");
@@ -8865,7 +8881,7 @@ fn a_failed_stop_closes_who_plays_about_that_game() -> TestResult {
     console.focus_option(GameOption::Close);
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     console.settle();
     console.press(Action::Option);
     console.press(Action::Accept);
@@ -8986,7 +9002,7 @@ fn closing_the_game_from_the_menu_closes_who_plays() -> TestResult {
     console.press(Action::Accept);
     console.press(Action::Quick);
     console.choose(MenuEntry::CloseGame);
-    assert_eq!(console.confirm(), [Effect::StopGame, Effect::UnmapMenu]);
+    assert_eq!(console.confirm(), [Effect::CloseGame, Effect::UnmapMenu]);
     assert_eq!(*console.screen(), home());
     assert_eq!(console.shell.who_plays(), None);
     Ok(())
@@ -10383,7 +10399,7 @@ fn a_game_kept_behind_home_can_fail_to_close() -> TestResult {
     console.press(Action::Right);
     assert_eq!(
         console.press(Action::Accept),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     assert_eq!(
         console.input(Input::GameStopFailed),
@@ -10850,7 +10866,7 @@ fn no_idle_timer_runs_while_a_change_of_profile_waits() -> TestResult {
     console.lights();
     console.open_profiles();
     console.choose_after(1);
-    assert_eq!(console.confirm(), [Effect::StopGame]);
+    assert_eq!(console.confirm(), [Effect::CloseGame]);
     assert_eq!(console.wait(60 * MINUTE_MS), []);
     assert_eq!(console.lights(), []);
     assert_eq!(console.end(Exit::Normal), [make_current(1)]);
@@ -10899,7 +10915,7 @@ fn a_game_closed_for_another_profile_tells_that_it_was_not_saved() -> TestResult
     console.open_profiles();
     console.choose_after(1);
     assert_eq!(console.shell.save_error(), Some(SaveError::NoSpace));
-    assert_eq!(console.confirm(), [Effect::StopGame]);
+    assert_eq!(console.confirm(), [Effect::CloseGame]);
     let effects = console.end(Exit::SaveFailed);
     assert!(effects.contains(&make_current(1)));
     let notices = console.shell.notices();
@@ -15981,7 +15997,7 @@ fn the_first_tap_on_what_closes_a_game_only_focuses_it() -> TestResult {
     // A press in between starts over, also on the button that has the focus.
     console.press(Action::Right);
     assert_eq!(console.tap(List::DialogButtons, 1), []);
-    assert_eq!(console.tap(List::DialogButtons, 1), [Effect::StopGame]);
+    assert_eq!(console.tap(List::DialogButtons, 1), [Effect::CloseGame]);
     Ok(())
 }
 
@@ -16985,7 +17001,7 @@ fn the_open_game_stays_when_the_drive_of_the_next_one_goes() -> TestResult {
     console.settle();
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     console.disconnect_drive();
     let effects = console.end(Exit::Normal);
     assert!(!effects.contains(&Effect::StartGame { game: ON_DRIVE }));
@@ -17312,5 +17328,512 @@ fn the_keyboard_moves_to_the_other_side_and_stays_there() -> TestResult {
     console.press(Action::Back);
     console.open_program_keyboard();
     assert!(console.shell.program_keyboard_at_top());
+    Ok(())
+}
+
+/// 30 games, the first of which runs on the computer "Office".
+fn with_a_computer() -> Result<(Console, ComputerId), Box<dyn std::error::Error>> {
+    let id = "00000000000040008000000000000001".parse()?;
+    let library = library_of_computer(30, id)?;
+    let mut console = Console::with(opened(library, attended()));
+    console.input(Input::Computers(ComputersEvent::Computers(vec![office(
+        id,
+    )])));
+    Ok((console, id))
+}
+
+fn office(id: ComputerId) -> PairedComputer {
+    PairedComputer {
+        id,
+        name: "Office".into(),
+        address: address(20),
+        can_be_woken: true,
+    }
+}
+
+fn address(last: u8) -> SocketAddr {
+    ([192, 168, 1, last], 47989).into()
+}
+
+fn found_computer(name: &str, last: u8, paired: Option<ComputerId>) -> FoundComputer {
+    FoundComputer {
+        name: name.into(),
+        address: address(last),
+        paired,
+    }
+}
+
+fn offered(number: u32, added: bool) -> OfferedGame {
+    OfferedGame {
+        number,
+        title: format!("{number}"),
+        added,
+    }
+}
+
+type ComputerResult = Result<(), Box<dyn std::error::Error>>;
+
+impl Console {
+    /// Opens the page "Add" and presses A on its row `row`.
+    fn open_from_add(&mut self, row: usize) -> Vec<Effect> {
+        self.press(Action::Down);
+        self.accept();
+        assert_eq!(self.screen(), &Screen::Add { dialog: None });
+        self.presses(Action::Down, row);
+        self.accept()
+    }
+
+    /// Presses A, once it is no longer swallowed.
+    fn accept(&mut self) -> Vec<Effect> {
+        self.settle();
+        self.press(Action::Accept)
+    }
+
+    fn computers(&mut self, event: ComputersEvent) -> Vec<Effect> {
+        self.input(Input::Computers(event))
+    }
+
+    fn page(&self) -> Option<&ComputersPage> {
+        self.shell.computers_page()
+    }
+
+    fn pairing(&self) -> Option<(&PairingStage, Option<Renewal>)> {
+        match self.page()? {
+            ComputersPage::Pairing(pairing) => Some((&pairing.stage, pairing.renewal)),
+            _ => None,
+        }
+    }
+
+    fn dialog(&self) -> Option<Confirm> {
+        match self.screen() {
+            Screen::Home { dialog, .. } | Screen::Computers { dialog } => {
+                dialog.map(|dialog| dialog.confirm)
+            }
+            _ => None,
+        }
+    }
+}
+
+fn asks(request: ComputersRequest) -> Effect {
+    Effect::Computers(request)
+}
+
+#[test]
+fn the_page_of_the_network_keeps_the_place_of_the_computers_found() -> ComputerResult {
+    let (mut console, id) = with_a_computer()?;
+    assert_eq!(
+        console.shell.add_rows(),
+        [AddRow::UsbDrive, AddRow::Computer(id), AddRow::AddComputer]
+    );
+    assert_eq!(console.open_from_add(2), [asks(ComputersRequest::Find)]);
+    assert_eq!(console.shell.search_focus(), Some(SearchRow::Help));
+
+    let desk = found_computer("Desk", 30, None);
+    let office = found_computer("Office", 20, Some(id));
+    console.computers(ComputersEvent::Found(vec![desk.clone()]));
+    assert_eq!(
+        console.shell.search_focus(),
+        Some(SearchRow::Found(address(30))),
+        "the player has not moved yet"
+    );
+    console.press(Action::Down);
+    console.computers(ComputersEvent::Found(vec![office, desk]));
+    let found: Vec<_> = console
+        .shell
+        .found_computers()
+        .map(|(computer, known)| (computer.name.as_str(), known))
+        .collect();
+    assert_eq!(found, [("Desk", false), ("Office", true)]);
+    assert_eq!(console.shell.search_focus(), Some(SearchRow::Help));
+
+    assert_eq!(
+        console.press(Action::Back),
+        [asks(ComputersRequest::StopFinding)]
+    );
+    assert_eq!(console.screen(), &Screen::Add { dialog: None });
+    Ok(())
+}
+
+#[test]
+fn digits_typed_wrong_or_too_late_give_way_to_new_ones() -> ComputerResult {
+    let (mut console, _) = with_a_computer()?;
+    console.open_from_add(2);
+    console.computers(ComputersEvent::Found(vec![found_computer(
+        "Desk", 30, None,
+    )]));
+    let pair = asks(ComputersRequest::Pair {
+        address: address(30),
+        again: None,
+    });
+    assert_eq!(console.accept(), [pair.clone()]);
+    assert_eq!(console.pairing(), Some((&PairingStage::Connecting, None)));
+
+    console.computers(ComputersEvent::Digits("0123".into()));
+    let digits = |digits: &str| PairingStage::Digits(digits.into());
+    assert_eq!(console.pairing(), Some((&digits("0123"), None)));
+    let failed = ComputersEvent::PairingFailed(PairingFailure::WrongDigits);
+    assert_eq!(console.computers(failed), [pair.clone()]);
+    console.computers(ComputersEvent::Digits("4567".into()));
+    assert_eq!(
+        console.pairing(),
+        Some((&digits("4567"), Some(Renewal::WrongDigits)))
+    );
+    console.computers(ComputersEvent::Digits("8901".into()));
+    assert_eq!(
+        console.pairing(),
+        Some((&digits("8901"), Some(Renewal::Expired)))
+    );
+
+    console.computers(ComputersEvent::PairingFailed(PairingFailure::Unreachable));
+    let failed = PairingStage::Failed(PairingFailure::Unreachable);
+    assert_eq!(console.pairing(), Some((&failed, None)));
+    assert_eq!(console.accept(), [pair]);
+    assert_eq!(
+        console.press(Action::Back),
+        [asks(ComputersRequest::StopPairing)]
+    );
+    assert!(matches!(console.page(), Some(ComputersPage::Search { .. })));
+    Ok(())
+}
+
+#[test]
+fn the_screen_stays_lit_while_the_player_types_the_first_digits() -> ComputerResult {
+    let id = "00000000000040008000000000000001".parse()?;
+    let library = library_of_computer(1, id)?;
+    let mut console = Console::with(opened(library, Settings::default()));
+    console.open_from_add(1);
+    console.computers(ComputersEvent::Found(vec![found_computer(
+        "Desk", 30, None,
+    )]));
+    console.accept();
+    console.computers(ComputersEvent::Digits("0123".into()));
+    console.wait(HOUR_MS);
+    assert!(!console.shell.idle.is_idle());
+    console.computers(ComputersEvent::Digits("4567".into()));
+    console.wait(HOUR_MS);
+    assert!(console.shell.idle.is_idle());
+    Ok(())
+}
+
+#[test]
+fn an_address_is_typed_until_it_is_one() -> ComputerResult {
+    let (mut console, _) = with_a_computer()?;
+    console.open_from_add(2);
+    console.press(Action::Down);
+    console.accept();
+    let subject = |console: &Console| console.shell.text_entry().map(|(subject, _)| subject);
+    assert_eq!(subject(&console), Some(TextSubject::ComputerAddress));
+    let type_text = |console: &mut Console, text: &str| {
+        for character in text.chars() {
+            console.input(Input::Typing(text_entry::Input::Typed(character)));
+        }
+        console.input(Input::Typing(text_entry::Input::Done))
+    };
+    type_text(&mut console, "192.168.1");
+    assert_eq!(subject(&console), Some(TextSubject::WrongAddress));
+    assert_eq!(
+        type_text(&mut console, ".30"),
+        [asks(ComputersRequest::Pair {
+            address: address(30),
+            again: None,
+        })]
+    );
+    Ok(())
+}
+
+#[test]
+fn games_are_chosen_then_added_and_home_shows_them() -> ComputerResult {
+    let (mut console, computer) = with_a_computer()?;
+    assert_eq!(console.open_from_add(1), []);
+    let read = asks(ComputersRequest::Games { computer });
+    assert_eq!(console.accept(), [read]);
+    console.computers(ComputersEvent::Offered {
+        computer,
+        games: Ok(vec![offered(1, true), offered(2, false), offered(3, false)]),
+    });
+    console.accept();
+    assert_eq!(
+        console.notice_kinds(),
+        [(&NoticeKind::NothingToAdd, Subject::Computers)]
+    );
+
+    console.presses(Action::Down, 3);
+    console.accept();
+    assert_eq!(
+        console.notice_kinds(),
+        [(&NoticeKind::AlreadyOnConsole, Subject::Computers)]
+    );
+    console.press(Action::Up);
+    console.accept();
+    console.presses(Action::Up, 2);
+    assert_eq!(
+        console.accept(),
+        [asks(ComputersRequest::Add {
+            computer,
+            games: vec![3],
+        })]
+    );
+
+    console.computers(ComputersEvent::Added { computer, games: 0 });
+    assert_eq!(
+        console.notice_kinds(),
+        [(&NoticeKind::GamesNotAdded, Subject::Computers)]
+    );
+    console.accept();
+    assert_eq!(
+        console.computers(ComputersEvent::Added { computer, games: 1 }),
+        [asks(ComputersRequest::LeaveGames)]
+    );
+    assert_eq!(
+        console.notice_kinds(),
+        [(&NoticeKind::GamesAdded(1), Subject::Computers)]
+    );
+    assert_eq!(console.screen(), &home());
+    assert_eq!(console.shell.focused_game(), Some(0));
+    Ok(())
+}
+
+#[test]
+fn a_computer_that_forgot_the_console_is_paired_again() -> ComputerResult {
+    let (mut console, computer) = with_a_computer()?;
+    console.open_from_add(1);
+    console.accept();
+    console.computers(ComputersEvent::Offered {
+        computer,
+        games: Err(ComputerFailure::NotPaired),
+    });
+    assert_eq!(
+        console.accept(),
+        [
+            asks(ComputersRequest::Pair {
+                address: address(20),
+                again: Some(computer),
+            }),
+            asks(ComputersRequest::LeaveGames)
+        ]
+    );
+    assert_eq!(
+        console.computers(ComputersEvent::Paired(computer)),
+        [asks(ComputersRequest::Games { computer })]
+    );
+    console.press(Action::Back);
+    assert!(matches!(
+        console.page(),
+        Some(ComputersPage::Computer { .. })
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_computer_is_forgotten_with_its_games() -> ComputerResult {
+    let (mut console, computer) = with_a_computer()?;
+    console.open_from_add(1);
+    console.press(Action::Down);
+    console.accept();
+    assert_eq!(console.dialog(), Some(Confirm::ForgetComputer));
+    console.press(Action::Right);
+    assert_eq!(
+        console.accept(),
+        [asks(ComputersRequest::Forget { computer })]
+    );
+    assert_eq!(console.screen(), &Screen::Add { dialog: None });
+    assert_eq!(console.shell.games_of_computer(computer).count(), 0);
+    console.computers(ComputersEvent::Computers(Vec::new()));
+    assert_eq!(console.shell.add_focus(), Some(AddRow::AddComputer));
+    assert_eq!(console.notice_kinds(), []);
+    Ok(())
+}
+
+#[test]
+fn a_computer_whose_game_is_open_is_not_forgotten() -> ComputerResult {
+    let (mut console, _) = with_a_computer()?;
+    console.play(0, UNIT);
+    console.press(Action::Guide);
+    console.input(Input::Foreground(None));
+    console.open_from_add(1);
+    console.press(Action::Down);
+    console.accept();
+    assert_eq!(console.dialog(), None);
+    assert_eq!(console.notices(), [(NoticeKind::CloseFirst, 0)]);
+    Ok(())
+}
+
+#[test]
+fn a_game_of_a_computer_takes_no_room_here() -> ComputerResult {
+    let (console, computer) = with_a_computer()?;
+    let games: Vec<_> = console.shell.games_of_computer(computer).collect();
+    assert_eq!(games, [0]);
+    assert_eq!(console.shell.storage_games().len(), 29);
+    assert!(!console.shell.storage_games().contains(&0));
+    Ok(())
+}
+
+/// Presses A on the game of the computer, which has not started yet.
+fn starting() -> Result<(Console, ComputerId), Box<dyn std::error::Error>> {
+    let (mut console, computer) = with_a_computer()?;
+    assert_eq!(console.accept(), [Effect::StartGame { game: 0 }]);
+    Ok((console, computer))
+}
+
+fn waking(computer: ComputerId) -> Input {
+    Input::ComputerStart(StartStep::Waking {
+        computer,
+        since: std::time::Instant::now(),
+    })
+}
+
+#[test]
+fn a_start_waits_for_a_computer_that_wakes_until_the_player_gives_up() -> ComputerResult {
+    let (mut console, computer) = starting()?;
+    assert_eq!(console.input(waking(computer)), []);
+    assert_eq!(console.dialog(), Some(Confirm::WakingComputer));
+    assert_eq!(console.input(Input::ComputerStart(StartStep::Asking)), []);
+    assert!(matches!(console.screen(), Screen::Launching(launch) if launch.game == 0));
+
+    console.input(waking(computer));
+    assert_eq!(console.press(Action::Back), [Effect::StopGame]);
+    assert_eq!(console.screen(), &home());
+    console.input(Input::GameStartFailed(None));
+    assert_eq!(console.notices(), []);
+    Ok(())
+}
+
+#[test]
+fn a_game_open_on_the_computer_closes_only_once_the_player_agrees() -> ComputerResult {
+    let (mut console, _) = starting()?;
+    let title = Some("Chess".to_owned());
+    console.input(Input::ComputerStart(StartStep::OtherOpen { title }));
+    assert_eq!(console.dialog(), Some(Confirm::CloseThere));
+    assert_eq!(console.shell.other_game_there(), Some("Chess"));
+    console.press(Action::Right);
+    assert_eq!(console.accept(), [Effect::CloseOtherGame]);
+    assert!(matches!(console.screen(), Screen::Launching(launch) if launch.game == 0));
+    Ok(())
+}
+
+#[test]
+fn a_computer_that_refuses_a_start_says_why() -> ComputerResult {
+    let unreachable = StartFailure::Computer(ComputerFailure::Unreachable);
+    let not_paired = StartFailure::Computer(ComputerFailure::NotPaired);
+    for (failure, refusal) in [
+        (unreachable, StartRefusal::Unreachable),
+        (not_paired, StartRefusal::NotPaired),
+        (StartFailure::CannotShow, StartRefusal::CannotShow),
+    ] {
+        let (mut console, computer) = starting()?;
+        console.input(Input::ComputerStart(StartStep::Failed(failure)));
+        assert_eq!(
+            console.dialog(),
+            Some(Confirm::StartRefused { game: 0, refusal })
+        );
+        let expected = if refusal == StartRefusal::NotPaired {
+            asks(ComputersRequest::Pair {
+                address: address(20),
+                again: Some(computer),
+            })
+        } else {
+            Effect::StartGame { game: 0 }
+        };
+        assert_eq!(console.accept(), [expected]);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_game_that_the_computer_no_longer_offers_says_so() -> ComputerResult {
+    let (mut console, _) = starting()?;
+    console.input(Input::ComputerStart(StartStep::Failed(
+        StartFailure::NotOffered,
+    )));
+    assert_eq!(console.screen(), &home());
+    assert_eq!(console.notices(), [(NoticeKind::NotOffered, 0)]);
+    assert!(console.shell.no_longer_offered(0));
+    Ok(())
+}
+
+#[test]
+fn the_player_learns_once_that_a_game_stays_open_on_its_computer() -> ComputerResult {
+    let (mut console, _) = with_a_computer()?;
+    console.play(0, UNIT);
+    assert_eq!(
+        console.press(Action::Guide),
+        [
+            Effect::PauseGame,
+            Effect::StoreSettings,
+            Effect::ShowHome,
+            Effect::MapNotices
+        ]
+    );
+    console.input(Input::Foreground(None));
+    assert_eq!(console.notices(), [(NoticeKind::StaysOpen, 0)]);
+    console.wait(HOUR_MS);
+    console.accept();
+    console.input(Input::Foreground(Some(UNIT.into())));
+    assert!(
+        !console
+            .press(Action::Guide)
+            .contains(&Effect::StoreSettings)
+    );
+    assert_eq!(console.notices(), []);
+    Ok(())
+}
+
+#[test]
+fn a_game_that_the_computer_does_not_show_again_says_why() -> ComputerResult {
+    for (exit, notices, dialog) in [
+        (
+            ComputerExit::ConnectionLost,
+            vec![(NoticeKind::ConnectionLost, 0)],
+            None,
+        ),
+        (
+            ComputerExit::ClosedThere,
+            vec![(NoticeKind::ClosedThere, 0)],
+            None,
+        ),
+        (
+            ComputerExit::Unreachable,
+            vec![],
+            Some(Confirm::StartRefused {
+                game: 0,
+                refusal: StartRefusal::Unreachable,
+            }),
+        ),
+    ] {
+        let (mut console, _) = with_a_computer()?;
+        console.play(0, UNIT);
+        console.input(Input::GameGone(UNIT.into()));
+        console.input(Input::Foreground(None));
+        console.end(Exit::Computer(exit));
+        assert_eq!(console.notices(), notices, "{exit:?}");
+        assert_eq!(console.dialog(), dialog, "{exit:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_return_to_a_game_replaced_on_its_computer_asks_about_the_other() -> ComputerResult {
+    let (mut console, _) = with_a_computer()?;
+    console.play(0, UNIT);
+    let effects = console.end(Exit::Computer(ComputerExit::OtherOpen));
+    assert!(effects.contains(&Effect::StartGame { game: 0 }));
+    console.input(Input::ComputerStart(StartStep::OtherOpen { title: None }));
+    assert_eq!(console.dialog(), Some(Confirm::CloseThere));
+    Ok(())
+}
+
+#[test]
+fn a_game_that_could_not_be_closed_there_says_so() -> ComputerResult {
+    let (mut console, _) = with_a_computer()?;
+    console.play(0, UNIT);
+    console.hold_home();
+    console.choose(MenuEntry::CloseGame);
+    console.press(Action::Right);
+    console.accept();
+    let effects = console.input(Input::Foreground(None));
+    assert!(effects.contains(&Effect::CloseGame));
+    console.input(Input::GameLeftOpen);
+    console.exit(Exit::Normal, UNIT);
+    assert_eq!(console.notices(), [(NoticeKind::LeftOpen, 0)]);
     Ok(())
 }

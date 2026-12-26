@@ -23,6 +23,8 @@ mod add;
 mod airplane;
 mod battery;
 mod clock;
+mod computer_games;
+mod computers;
 #[cfg(test)]
 mod conformance;
 mod controller_test;
@@ -74,7 +76,7 @@ use hearth_library::{Game, GamesDriveId, Play, Profile, Transfer, TransferId};
 use hearth_wireless::{bluetooth, network as wireless};
 
 use crate::clock::{ClockCommand, Date, Time, TimeZones};
-use crate::computers::{self, StartStep};
+use crate::computers::{Event as ComputersEvent, Request as ComputersRequest, StartStep};
 use crate::drives::{Drive, DriveId, GamesDrives};
 use crate::importer::Report;
 use crate::installation::{self, Disk};
@@ -88,6 +90,8 @@ use crate::updates::{self, Update};
 use add::Add;
 use airplane::Radios;
 use battery::{BatteryStatus, Change};
+use computer_games::StartHold;
+use computers::{Computers, ComputersAccept};
 use devices::Pairing;
 use displays::{DisplayEffect, Displays};
 use games_drives::Drives;
@@ -111,6 +115,11 @@ use transfers::{Event, Order, Run, RunId, Transfers};
 pub use add::{AddRow, Listed, TransferAction};
 pub use battery::{Battery, Charge, ChargeLimit, CriticalButton, CriticalDialog, Warning};
 pub use clock::{ClockRow, Edited, Editor, Field, ZoneLists};
+pub use computer_games::Refusal;
+pub use computers::{
+    Choice, ComputerRow, GamesStage, Offered, OfferedGames, Page as ComputersPage,
+    Pairing as ComputerPairing, PairingStage, Renewal, SearchRow,
+};
 pub use controller_test::{ControllerTest, TestAxis, TestButton, TestEvent};
 pub use controllers::{Connection, Controller, ControllerBattery, ControllerEvent, Controllers};
 pub use devices::{Pairable, PairingHint};
@@ -508,7 +517,7 @@ pub enum Input {
     /// The importer reported a scan or an import.
     Import(Report),
     /// The paired computers, those of the network, or what one offers.
-    Computers(computers::Event),
+    Computers(ComputersEvent),
     /// The transfers that the library kept, once at startup.
     Transfers(Vec<Transfer>),
     /// The library accepted a transfer that the player asked for.
@@ -697,7 +706,7 @@ pub enum Effect {
     /// `Report::Removed` answers it.
     RemoveGame(GameId),
     /// Answered by [`Input::Computers`].
-    Computers(computers::Request),
+    Computers(ComputersRequest),
     /// `Report::FreeSpace` answers it.
     ReadFreeSpace,
     /// `Input::Storage` answers it.
@@ -827,6 +836,15 @@ pub enum Confirm {
     JoinFailed,
     /// Forget the paired device of the page open.
     ForgetDevice,
+    /// Forget the computer whose page shows, with its games.
+    ForgetComputer,
+    /// Give up the start of a game whose computer is being woken; over home, as
+    /// those below.
+    WakingComputer,
+    /// Close the other game open on the computer, for the one that starts.
+    CloseThere,
+    /// Start again a game that its computer did not show.
+    StartRefused { game: usize, refusal: Refusal },
     /// Pair the device that shows the same code.
     CompareCode,
     /// Give up the pairing of a keyboard, on which the player types a code.
@@ -853,14 +871,23 @@ impl Confirm {
             | Self::Install
             | Self::ForgetNetwork
             | Self::ForgetDevice
+            | Self::ForgetComputer
+            | Self::CloseThere
             | Self::CompareCode => &[DialogButton::Cancel, DialogButton::Confirm],
-            Self::Joining | Self::TypeCode => &[DialogButton::Cancel],
-            Self::JoinFailed => &[DialogButton::Confirm, DialogButton::Cancel],
+            Self::Joining | Self::TypeCode | Self::WakingComputer => &[DialogButton::Cancel],
+            Self::JoinFailed | Self::StartRefused { .. } => {
+                &[DialogButton::Confirm, DialogButton::Cancel]
+            }
         }
     }
 
     fn is_about_network(self) -> bool {
         matches!(self, Self::ForgetNetwork | Self::Joining | Self::JoinFailed)
+    }
+
+    /// Whether the start of a game waits for the answer.
+    fn holds_start(self) -> bool {
+        matches!(self, Self::WakingComputer | Self::CloseThere)
     }
 
     fn is_about_code(self) -> bool {
@@ -922,6 +949,9 @@ pub enum Screen {
     /// The page "Add", or its list of transfers, with a confirm dialog over it
     /// or not.
     Add { dialog: Option<Dialog> },
+    /// The pages about the computers whose games are played here, with a confirm
+    /// dialog over them or not; [`Shell::computers_page`] tells which one shows.
+    Computers { dialog: Option<Dialog> },
     /// The Import screen, with a confirm dialog over it or not;
     /// [`Shell::import`] tells what it shows.
     Import { dialog: Option<Dialog> },
@@ -971,6 +1001,10 @@ pub enum TextSubject {
     WrongPassword,
     /// The name of a network that does not show it.
     NetworkName,
+    /// The address of a computer to pair with.
+    ComputerAddress,
+    /// The same, after a text that is none.
+    WrongAddress,
 }
 
 impl TextSubject {
@@ -996,6 +1030,7 @@ enum Asker {
     GamePage,
     Settings,
     Profiles,
+    Computers,
     FirstBoot,
 }
 
@@ -1031,6 +1066,10 @@ pub enum MenuOver {
     },
     /// The page "Add", with its dialog, as home.
     Add {
+        dialog: Option<Dialog>,
+    },
+    /// The pages about the computers, with their dialog, as home.
+    Computers {
         dialog: Option<Dialog>,
     },
     /// The Import screen, with its dialog, as home.
@@ -1079,6 +1118,7 @@ impl Screen {
                 | Self::FirstBoot
                 | Self::Installer { .. }
                 | Self::Add { .. }
+                | Self::Computers { .. }
                 | Self::Import { .. }
                 | Self::Profiles { .. }
                 | Self::QuickAccess { .. }
@@ -1091,6 +1131,7 @@ impl Screen {
             | Self::Settings { dialog }
             | Self::Installer { dialog }
             | Self::Add { dialog }
+            | Self::Computers { dialog }
             | Self::Import { dialog }
             | Self::Profiles { dialog }
             | Self::QuickAccess { dialog, .. } => dialog.as_mut(),
@@ -1331,6 +1372,7 @@ enum Accepts {
     FirstBoot(Option<GamesButton>),
     Installer(installer::Element),
     AddRow(AddRow),
+    Computers(ComputersAccept),
     /// Shows the import, or what can be done with the focused transfer.
     Listed(Listed),
     TransferAction(TransferAction),
@@ -1438,6 +1480,11 @@ pub struct Shell {
     refused_files: HashMap<TransferId, String>,
     transfer_runs: HashMap<TransferId, Run>,
     next_run: RunId,
+    computers: Computers,
+    /// While a dialog holds the start of a game of a computer.
+    start_hold: Option<StartHold>,
+    /// The games that their computers said they no longer offer.
+    not_offered: BTreeSet<GameId>,
     import: Import,
     storage: Storage,
     drives: Drives,
@@ -1573,6 +1620,9 @@ impl Shell {
             refused_files: HashMap::new(),
             transfer_runs: HashMap::new(),
             next_run: RunId::FIRST,
+            computers: Computers::default(),
+            start_hold: None,
+            not_offered: BTreeSet::new(),
             import: Import::default(),
             storage: Storage::default(),
             drives: Drives::default(),
@@ -1649,8 +1699,8 @@ impl Shell {
         &self.screen
     }
 
-    /// Opens text entry over home, Settings, Profiles or the first boot, which
-    /// asks for one text at a time; `answer` gets the text, or none when the
+    /// Opens text entry over home, Settings, Profiles, the pages about the
+    /// computers or the first boot, which asks for one text at a time; `answer` gets the text, or none when the
     /// player cancels or leaves that screen. The list of what a button does
     /// closes. The letters stand as the player last chose.
     pub fn ask_text(&mut self, subject: TextSubject, request: Request, answer: TextAnswer) {
@@ -1702,6 +1752,7 @@ impl Shell {
                 Screen::Home { dialog: None, .. }
                     | Screen::Settings { dialog: None }
                     | Screen::Profiles { dialog: None }
+                    | Screen::Computers { dialog: None }
                     | Screen::FirstBoot
             )
     }
@@ -1744,6 +1795,11 @@ impl Shell {
                 over: MenuOver::Profiles { .. },
                 ..
             } => Some(Asker::Profiles),
+            Screen::Computers { .. }
+            | Screen::QuickAccess {
+                over: MenuOver::Computers { .. },
+                ..
+            } => Some(Asker::Computers),
             Screen::FirstBoot
             | Screen::QuickAccess {
                 over: MenuOver::FirstBoot,
@@ -2383,6 +2439,7 @@ impl Shell {
             | Screen::FirstBoot
             | Screen::Installer { .. }
             | Screen::Add { .. }
+            | Screen::Computers { .. }
             | Screen::Import { .. }
             | Screen::Playing
             | Screen::QuickAccess { .. }
@@ -2416,6 +2473,7 @@ impl Shell {
             | Screen::FirstBoot
             | Screen::Installer { .. }
             | Screen::Add { .. }
+            | Screen::Computers { .. }
             | Screen::Import { .. }
             | Screen::Playing
             | Screen::QuickAccess { .. }
@@ -2674,6 +2732,8 @@ impl Shell {
         effects.extend(self.follow_networks());
         effects.extend(self.follow_update_online());
         effects.extend(self.follow_storage(storage_was_shown));
+        effects.extend(self.follow_start());
+        effects.extend(self.follow_computers(self.sleep == Sleep::Asleep));
         effects.extend(self.follow_test());
         effects.extend(self.follow_network_time());
         effects.extend(self.follow_devices());
@@ -2725,7 +2785,7 @@ impl Shell {
         }
         if !self.import_open() && !self.makes_room() {
             self.import.close();
-            if !self.add_open() {
+            if !self.add_open() && !self.computers_open() {
                 self.add = None;
             }
         }
@@ -2930,6 +2990,7 @@ impl Shell {
             | Screen::Settings { dialog }
             | Screen::Installer { dialog }
             | Screen::Add { dialog }
+            | Screen::Computers { dialog }
             | Screen::Import { dialog }
             | Screen::Profiles { dialog } => (dialog.is_some(), false, false),
             Screen::QuickAccess { over, dialog } => {
@@ -2941,6 +3002,7 @@ impl Shell {
                     } | MenuOver::Settings { dialog: Some(_) }
                         | MenuOver::Installer { dialog: Some(_) }
                         | MenuOver::Add { dialog: Some(_) }
+                        | MenuOver::Computers { dialog: Some(_) }
                         | MenuOver::Import { dialog: Some(_) }
                         | MenuOver::Profiles { dialog: Some(_) }
                 );
@@ -3005,6 +3067,11 @@ impl Shell {
             | Screen::Add { .. }
             | Screen::Import { .. }
             | Screen::Profiles { .. } => true,
+            Screen::Computers { .. }
+            | Screen::QuickAccess {
+                over: MenuOver::Computers { .. },
+                ..
+            } => !self.waits_for_digits(),
             // Nobody plays a game that waits for a controller.
             Screen::Playing
             | Screen::QuickAccess {
@@ -3182,8 +3249,14 @@ impl Shell {
                 Vec::new()
             }
             Input::GameStartFailed(exit) => self.start_failed(exit),
-            Input::ComputerStart(StartStep::Failed(_)) => self.start_failed(None),
-            Input::ComputerStart(_) | Input::GameLeftOpen | Input::Computers(_) => Vec::new(),
+            Input::ComputerStart(step) => self.computer_start(step),
+            Input::GameLeftOpen => {
+                if let Some(session) = &self.session {
+                    self.notify(NoticeKind::LeftOpen, Subject::Game(session.game));
+                }
+                Vec::new()
+            }
+            Input::Computers(event) => self.computers_reported(event),
             Input::GameEffectFailed => self.control_failed(),
             Input::GameFrozen => vec![Effect::StopVibration],
             Input::GameStopFailed => self.stop_failed(),
@@ -3495,7 +3568,12 @@ impl Shell {
         } = &mut self.screen
         {
             let about = options.is_some_and(|options| options.game == game)
-                || dialog.is_some_and(|dialog| dialog.confirm == Confirm::Switch { to: game });
+                || dialog.is_some_and(|dialog| match dialog.confirm {
+                    Confirm::Switch { to: about } | Confirm::StartRefused { game: about, .. } => {
+                        about == game
+                    }
+                    _ => false,
+                });
             if about {
                 (*options, *dialog) = (None, None);
             }
@@ -3866,6 +3944,9 @@ impl Shell {
             | Screen::Add {
                 dialog: Some(dialog),
             }
+            | Screen::Computers {
+                dialog: Some(dialog),
+            }
             | Screen::Import {
                 dialog: Some(dialog),
             }
@@ -3891,6 +3972,7 @@ impl Shell {
             Screen::Home { dialog: None, .. }
             | Screen::Settings { dialog: None }
             | Screen::Profiles { dialog: None }
+            | Screen::Computers { dialog: None }
                 if self.asked_text.is_some() =>
             {
                 Accepts::Nothing
@@ -3983,6 +4065,7 @@ impl Shell {
                 Place::FactoryReset(button) => Accepts::Reset(button),
             },
             Screen::Add { dialog: None } => self.add_accepts(),
+            Screen::Computers { dialog: None } => self.computers_accepts(),
             Screen::Import { dialog: None } => self.import_accepts(),
             Screen::Profiles { dialog: None } => self.profiles_accepts(),
             Screen::QuickAccess { dialog: None, .. } => match self.menu_entry() {
@@ -4369,6 +4452,14 @@ impl Shell {
                 self.close_transfer_options();
                 Vec::new()
             }
+            Screen::Computers { .. }
+            | Screen::QuickAccess {
+                over: MenuOver::Computers { .. },
+                ..
+            } => {
+                self.computers_sleep();
+                Vec::new()
+            }
             Screen::Import { .. }
             | Screen::QuickAccess {
                 over: MenuOver::Import { .. },
@@ -4714,6 +4805,7 @@ impl Shell {
             Screen::FirstBoot => self.act_first_boot(action, repeat),
             Screen::Installer { .. } => self.act_installer(action, repeat),
             Screen::Add { .. } => self.act_add(action, repeat),
+            Screen::Computers { .. } => self.act_computers(action, repeat),
             Screen::Import { .. } => self.act_import(action, repeat),
             Screen::Profiles { .. } => self.act_profiles(action, repeat),
             Screen::Launching(launch) => match (action, launch.spinner) {
@@ -4767,6 +4859,7 @@ impl Shell {
             | Screen::FirstBoot
             | Screen::Installer { .. }
             | Screen::Add { .. }
+            | Screen::Computers { .. }
             | Screen::Import { .. }
             | Screen::Playing
             | Screen::QuickAccess { .. } => self.go_home(),
@@ -4784,6 +4877,7 @@ impl Shell {
         }
         self.enter_home();
         if in_front {
+            effects.extend(self.tell_left_running());
             self.menu_until = self.menu_mapped.then_some(None);
             effects.extend(self.show_home(Vec::new()));
         }
@@ -4817,6 +4911,7 @@ impl Shell {
             Screen::FirstBoot => MenuOver::FirstBoot,
             Screen::Installer { dialog } => MenuOver::Installer { dialog },
             Screen::Add { dialog } => MenuOver::Add { dialog },
+            Screen::Computers { dialog } => MenuOver::Computers { dialog },
             Screen::Import { dialog } => MenuOver::Import { dialog },
             Screen::Launching(launch) => MenuOver::Launching(launch),
         };
@@ -6110,6 +6205,7 @@ impl Shell {
         | Screen::Settings { dialog }
         | Screen::Installer { dialog }
         | Screen::Add { dialog }
+        | Screen::Computers { dialog }
         | Screen::Import { dialog }
         | Screen::Profiles { dialog }
         | Screen::QuickAccess { dialog, .. } = &mut self.screen
@@ -6135,8 +6231,11 @@ impl Shell {
             (Confirm::RemoveProfile, _) => self.remove_profile(),
             (Confirm::ForgetNetwork, _) => self.forget_network(),
             (Confirm::JoinFailed, _) => self.retry_join(),
+            (Confirm::ForgetComputer, _) => self.forget_computer(),
+            (Confirm::CloseThere, _) => self.close_there(),
+            (Confirm::StartRefused { game, refusal }, _) => self.retry_start(game, refusal),
             // It has no such button.
-            (Confirm::Joining | Confirm::TypeCode, _) => Vec::new(),
+            (Confirm::Joining | Confirm::TypeCode | Confirm::WakingComputer, _) => Vec::new(),
             (Confirm::ForgetDevice, _) => self.forget_device(),
             (Confirm::CompareCode, _) => self.confirm_code(),
             (Confirm::Erase, _) if self.writing() => self.ask_to_wait(),
@@ -6162,7 +6261,7 @@ impl Shell {
             return self.start(game);
         }
         self.launch_after_stop(game);
-        vec![Effect::StopGame]
+        vec![Effect::CloseGame]
     }
 
     /// The screen that launched a game shows again, its tile focused: the
@@ -6302,6 +6401,7 @@ impl Shell {
             MenuOver::FirstBoot => Screen::FirstBoot,
             MenuOver::Installer { dialog } => Screen::Installer { dialog },
             MenuOver::Add { dialog } => Screen::Add { dialog },
+            MenuOver::Computers { dialog } => Screen::Computers { dialog },
             MenuOver::Import { dialog } => Screen::Import { dialog },
             MenuOver::Profiles { dialog } => Screen::Profiles { dialog },
             MenuOver::Launching(launch) => Screen::Launching(launch),
@@ -6342,6 +6442,10 @@ impl Shell {
                 self.screen = Screen::Add { dialog: None };
                 stop
             }
+            MenuOver::Computers { .. } => {
+                self.screen = Screen::Computers { dialog: None };
+                stop
+            }
             MenuOver::Import { .. } => {
                 self.screen = Screen::Import { dialog: None };
                 stop
@@ -6375,7 +6479,7 @@ impl Shell {
             session.stopping = Some(AfterStop::Home);
         }
         self.screen = Screen::HOME;
-        vec![Effect::StopGame]
+        vec![Effect::CloseGame]
     }
 
     /// The installer, or the first boot until it is done, then home.
@@ -6544,7 +6648,11 @@ impl Shell {
                 *dialog = None;
             }
             Screen::QuickAccess {
-                over: MenuOver::Settings { .. } | MenuOver::Add { .. } | MenuOver::Import { .. },
+                over:
+                    MenuOver::Settings { .. }
+                    | MenuOver::Add { .. }
+                    | MenuOver::Computers { .. }
+                    | MenuOver::Import { .. },
                 dialog,
             } => *dialog = None,
             Screen::Starting
@@ -6553,6 +6661,7 @@ impl Shell {
             | Screen::FirstBoot
             | Screen::Installer { .. }
             | Screen::Add { .. }
+            | Screen::Computers { .. }
             | Screen::Import { .. }
             | Screen::Playing
             | Screen::QuickAccess { .. }
@@ -6604,6 +6713,7 @@ impl Shell {
             return Vec::new();
         };
         session.instance = Some(instance.clone());
+        self.go_on_launching();
         if self.mapped.contains(&instance) {
             self.launched()
         } else {
@@ -6630,6 +6740,9 @@ impl Shell {
             return Vec::new();
         };
         session.launched = true;
+        if let Some(game) = self.library.get(launch.game) {
+            self.not_offered.remove(&game.id);
+        }
         let menu_open = matches!(self.screen, Screen::QuickAccess { .. });
         if launch.behind_home {
             self.enter_home();
@@ -6639,7 +6752,9 @@ impl Shell {
                     dialog: None,
                 };
             }
-            return vec![Effect::PauseGame];
+            let mut effects = vec![Effect::PauseGame];
+            effects.extend(self.tell_left_running());
+            return effects;
         }
         let mut effects = self.show_game(instance, Vec::new());
         effects.extend(self.first_shown());
@@ -6772,6 +6887,7 @@ impl Shell {
     }
 
     fn start_failed(&mut self, exit: Option<Exit>) -> Vec<Effect> {
+        self.go_on_launching();
         let Some(session) = self.session.take() else {
             return Vec::new();
         };
@@ -6809,6 +6925,7 @@ impl Shell {
             }
             return Vec::new();
         };
+        self.go_on_launching();
         // A launch ends with its game only when the shell did not stop it:
         // a game stopped to start again launches anew.
         let launching = session.stopping.is_none() && self.is_launching(session.game);
@@ -6833,10 +6950,18 @@ impl Shell {
                 notice => notice,
             },
         };
+        let by_itself = session.stopping.is_none() || session.stop_at.is_some();
+        self.leave_game(launching);
+        if by_itself
+            && self.screen != Screen::ShuttingDown
+            && let Some(Exit::Computer(exit)) = exit
+            && let Some(effects) = self.refused_there(session.game, exit)
+        {
+            return effects;
+        }
         if let Some(kind) = notice {
             self.notify(kind, Subject::Game(session.game));
         }
-        self.leave_game(launching);
         match session.stopping {
             Some(AfterStop::Start { game, .. }) => self.begin(game),
             Some(AfterStop::Home) | None => self.change_profile(),

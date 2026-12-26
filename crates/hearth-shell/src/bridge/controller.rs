@@ -111,6 +111,7 @@ pub mod ffi {
         InstallerScreen,
         ProfilesScreen,
         AddScreen,
+        ComputersScreen,
     }
 
     /// A row of the page "Add".
@@ -119,6 +120,64 @@ pub mod ffi {
     enum AddRow {
         TransfersRow,
         UsbDriveRow,
+        /// One for each paired computer, in their order.
+        ComputerRow,
+        AddComputerRow,
+    }
+
+    /// The page about the computers that shows.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum ComputersPage {
+        NoComputersPage,
+        ComputerSearchPage,
+        ComputerHelpPage,
+        ComputerPage,
+        ComputerPairingPage,
+        ComputerGamesPage,
+    }
+
+    /// How far the pairing with a computer is.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum PairingStep {
+        PairingConnects,
+        PairingShowsDigits,
+        PairingUnreachable,
+        PairingRefused,
+    }
+
+    /// Why the digits that show are not the first ones.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum DigitsRenewal {
+        FirstDigits,
+        AfterWrongDigits,
+        AfterExpiry,
+    }
+
+    /// How far the choice of the games of a computer is.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum GamesStep {
+        GamesReading,
+        NoGamesOffered,
+        GamesUnreachable,
+        /// The computer no longer knows the console.
+        GamesNotPaired,
+        GamesUnreadable,
+        GamesChoice,
+        GamesAdding,
+    }
+
+    /// Why a computer did not show a game.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum StartRefusal {
+        StartUnreachable,
+        /// It no longer knows the console.
+        StartNotPaired,
+        StartNotShown,
     }
 
     /// What becomes of a transfer. From `TransferNeedsFiles` on, it waits for
@@ -599,6 +658,10 @@ pub mod ffi {
         ForgetDeviceDialog,
         CompareCodeDialog,
         TypeCodeDialog,
+        ForgetComputerDialog,
+        WakingComputerDialog,
+        CloseThereDialog,
+        StartRefusedDialog,
     }
 
     /// What the Import screen shows.
@@ -797,6 +860,16 @@ pub mod ffi {
         CloseFirst,
         GameClosing,
         TestFailed,
+        ConnectionLost,
+        ClosedThere,
+        LeftOpen,
+        StaysOpen,
+        NotOffered,
+        GamesAdded,
+        GamesNotAdded,
+        NothingToAdd,
+        AlreadyOnConsole,
+        ComputerNotForgotten,
     }
 
     /// What the colour of an icon says.
@@ -947,6 +1020,10 @@ pub mod ffi {
         WrongPasswordText,
         /// The name of a network that does not show it.
         NetworkNameText,
+        /// The address of a computer that was not found.
+        ComputerAddressText,
+        /// The same, after a text that is no address.
+        WrongAddressText,
     }
 
     // SAFETY: the declarations below are generated into C++ by cxx-qt and
@@ -1102,6 +1179,23 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, option_transfer, READ = option_transfer, NOTIFY = add_changed)]
         #[qproperty(QList_i32, transfer_options, READ = transfer_options, NOTIFY = add_changed)]
         #[qproperty(i32, transfer_option_focus, READ = transfer_option_focus, NOTIFY = add_changed)]
+        #[qproperty(ComputersPage, computers_page, READ = computers_page, NOTIFY = computers_changed)]
+        #[qproperty(QList_QVariant, paired_computers, READ = paired_computers, NOTIFY = computers_changed)]
+        #[qproperty(QList_QVariant, found_computers, READ = found_computers, NOTIFY = computers_changed)]
+        #[qproperty(bool, computers_searched, READ = computers_searched, NOTIFY = computers_changed)]
+        #[qproperty(i32, computers_focus, READ = computers_focus, NOTIFY = computers_changed)]
+        #[qproperty(QString, computer_name, READ = computer_name, NOTIFY = computers_changed)]
+        #[qproperty(i32, computer_games, READ = computer_games, NOTIFY = computers_changed)]
+        #[qproperty(i32, computer_blocker, READ = computer_blocker, NOTIFY = computers_changed)]
+        #[qproperty(bool, computer_blocker_closes, READ = computer_blocker_closes, NOTIFY = computers_changed)]
+        #[qproperty(PairingStep, pairing_step, READ = pairing_step, NOTIFY = computers_changed)]
+        #[qproperty(QString, pairing_digits, READ = pairing_digits, NOTIFY = computers_changed)]
+        #[qproperty(DigitsRenewal, digits_renewal, READ = digits_renewal, NOTIFY = computers_changed)]
+        #[qproperty(GamesStep, games_step, READ = games_step, NOTIFY = computers_changed)]
+        #[qproperty(QList_QVariant, offered_games, READ = offered_games, NOTIFY = computers_changed)]
+        #[qproperty(QString, start_computer, READ = start_computer, NOTIFY = computers_changed)]
+        #[qproperty(QString, other_game_there, READ = other_game_there, NOTIFY = computers_changed)]
+        #[qproperty(StartRefusal, start_refusal, READ = start_refusal, NOTIFY = computers_changed)]
         #[qproperty(bool, import_open, READ = import_open, NOTIFY = import_changed)]
         #[qproperty(ImportStep, import_step, READ = import_step, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, import_drives, READ = import_drives, NOTIFY = import_changed)]
@@ -1292,7 +1386,7 @@ pub mod ffi {
         fn option_focus(self: &ShellController) -> i32;
         /// What the panel and the details page tell of the game: `{ system:
         /// System, size: int, added: int, playSeconds: int, lastPlayed: int,
-        /// favourite: bool }`,
+        /// favourite: bool, computer: string, notOffered: bool }`,
         /// sizes in bytes and moments in milliseconds since the Unix epoch,
         /// without `lastPlayed` for a game never played.
         fn option_title(self: &ShellController) -> QMap_QString_QVariant;
@@ -1384,7 +1478,8 @@ pub mod ffi {
         /// The mode the screens are in.
         fn display_mode(self: &ShellController) -> DisplayMode;
         /// As they stack, from the top, each `{ kind: NoticeKind, tone:
-        /// Tone, subject: int, name: string, count: int, others: int }`:
+        /// Tone, subject: int, name: string, computer: string, count: int,
+        /// others: int }`:
         /// `subject` identifies the notice, and `name` is the game's title,
         /// the display's name or the battery's percentage, empty without one.
         fn notices(self: &ShellController) -> QList_QVariant;
@@ -1495,6 +1590,39 @@ pub mod ffi {
         /// Whether Settings only shows the games of a place, for an import that lacks room.
         fn makes_room(self: &ShellController) -> bool;
         fn game_extensions(self: &ShellController) -> QString;
+        /// The page about the computers that shows, under quick access or not.
+        fn computers_page(self: &ShellController) -> ComputersPage;
+        /// The paired computers, each `{ name: string, games: int }`, `games` being
+        /// those on the console.
+        fn paired_computers(self: &ShellController) -> QList_QVariant;
+        /// Those of the network, each `{ name: string, known: bool }`.
+        fn found_computers(self: &ShellController) -> QList_QVariant;
+        /// Whether the network was searched once since the page opened.
+        fn computers_searched(self: &ShellController) -> bool;
+        /// The focused row of the page: the help and the address come after the
+        /// computers found. -1 for the button over the games offered.
+        fn computers_focus(self: &ShellController) -> i32;
+        /// The computer that the page is about, by its name or its address.
+        fn computer_name(self: &ShellController) -> QString;
+        /// How many of its games are on the console.
+        fn computer_games(self: &ShellController) -> i32;
+        /// The open game that keeps it from being forgotten; -1 without one.
+        fn computer_blocker(self: &ShellController) -> i32;
+        /// Whether that game is closing.
+        fn computer_blocker_closes(self: &ShellController) -> bool;
+        fn pairing_step(self: &ShellController) -> PairingStep;
+        /// The digits to type on the computer; empty while there are none.
+        fn pairing_digits(self: &ShellController) -> QString;
+        fn digits_renewal(self: &ShellController) -> DigitsRenewal;
+        fn games_step(self: &ShellController) -> GamesStep;
+        /// The games that the computer offers, each `{ title: string, cover: url,
+        /// added: bool, included: bool }`: `added` for one that the console has.
+        fn offered_games(self: &ShellController) -> QList_QVariant;
+        /// The computer that the dialog of a start is about.
+        fn start_computer(self: &ShellController) -> QString;
+        /// The title of the game open there; empty when it is not known.
+        fn other_game_there(self: &ShellController) -> QString;
+        fn start_refusal(self: &ShellController) -> StartRefusal;
         /// Whether the page "Add" or its list of transfers shows, under quick
         /// access or not.
         fn add_open(self: &ShellController) -> bool;
@@ -1988,6 +2116,8 @@ pub mod ffi {
         #[qsignal]
         fn add_changed(self: Pin<&mut ShellController>);
         #[qsignal]
+        fn computers_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
         fn import_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn profiles_changed(self: Pin<&mut ShellController>);
@@ -2135,6 +2265,10 @@ pub mod ffi {
         /// Whether the game of this index is an app, which has words of its own.
         #[qinvokable]
         fn title_is_app(self: &ShellController, game: i32) -> bool;
+        /// The name of the computer that runs the game of this index; empty for a
+        /// game of the console.
+        #[qinvokable]
+        fn title_computer(self: &ShellController, game: i32) -> QString;
         /// The bytes that the game of this index takes.
         #[qinvokable]
         fn title_size(self: &ShellController, game: i32) -> f64;

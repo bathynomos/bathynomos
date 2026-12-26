@@ -452,6 +452,7 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `text-for-network` | The text entry asks for the password or the name of a network |
 | `text-for-computer` | The text entry asks for the address of a computer |
 | `computer-address` | The text typed is an address |
+| `computers-listed` | The page lists a computer: one that answers, or in Add one that is paired |
 | `computer-known` | The computer of the focused row is paired |
 | `computer-unpaired` | The computer that the node is about no longer knows the console |
 | `computer-game-open` | A game of the computer of the page is open or closing |

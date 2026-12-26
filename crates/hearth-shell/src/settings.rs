@@ -115,6 +115,8 @@ pub struct Preferences {
     pub airplane: Option<AirplaneMode>,
     /// Where new games go while it is connected; none for the console.
     pub new_games_drive: Option<GamesDriveId>,
+    /// Whether the player was told that a game of a computer stays open there.
+    pub knows_games_stay_open: bool,
 }
 
 /// What airplane mode, once on, leaves on.
@@ -147,6 +149,7 @@ impl Default for Preferences {
             library_sort: LibrarySort::default(),
             airplane: None,
             new_games_drive: None,
+            knows_games_stay_open: false,
         }
     }
 }
@@ -178,6 +181,7 @@ struct Stored {
     /// The UUID of its file system.
     #[serde(skip_serializing_if = "Option::is_none")]
     new_games_drive: Option<String>,
+    knows_games_stay_open: bool,
     displays: Vec<StoredDisplay>,
     /// By game id.
     game_buttons: BTreeMap<String, GameLayout>,
@@ -258,6 +262,8 @@ impl Settings {
             keyboard: reader.take("keyboard", default.keyboard),
             library_sort: reader.take("library-sort", default.library_sort),
             airplane: reader.take("airplane-mode", default.airplane),
+            knows_games_stay_open: reader
+                .take("knows-games-stay-open", default.knows_games_stay_open),
             new_games_drive: reader
                 .take::<Option<String>>("new-games-drive", None)
                 .and_then(|id| {
@@ -314,6 +320,7 @@ impl Settings {
             library_sort,
             airplane,
             new_games_drive,
+            knows_games_stay_open,
         } = self.preferences;
         let stored = Stored {
             interface_size: ui_scale,
@@ -334,6 +341,7 @@ impl Settings {
             library_sort,
             airplane_mode: airplane,
             new_games_drive: new_games_drive.map(|id| id.to_string()),
+            knows_games_stay_open,
             displays: self
                 .displays
                 .iter()
@@ -536,6 +544,7 @@ mod tests {
                 bluetooth: true,
             }),
             new_games_drive: Some(GamesDriveId::from_bytes([7; 16])),
+            knows_games_stay_open: true,
         };
         settings.displays = vec![
             (
@@ -655,6 +664,7 @@ layout = "original"
                     bluetooth: false,
                 }),
                 new_games_drive: None,
+                knows_games_stay_open: false,
             }
         );
         assert_eq!(

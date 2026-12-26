@@ -43,6 +43,7 @@ use crate::audio::VolumeSender;
 use crate::backlight::BrightnessCommand;
 use crate::clock::{self, time_zones};
 use crate::computers;
+use crate::computers_view::ComputersView;
 use crate::controllers_view::{ControllersView, controller_page_row};
 use crate::covers;
 use crate::devices_view::DevicesView;
@@ -56,7 +57,6 @@ use crate::input::{self, DisplayInfo, GameButton, RawAxis, RawButton, ShellActio
 use crate::installer_view::InstallerView;
 use crate::keymap;
 use crate::language::Language;
-use crate::library::Library;
 use crate::logind::PowerCommand;
 use crate::network_view::NetworkView;
 use crate::recipes;
@@ -611,6 +611,7 @@ impl ShellController {
                 Self::settings_open_changed,
             ),
             (before.add != after.add, Self::add_changed),
+            (before.computers != after.computers, Self::computers_changed),
             (before.import != after.import, Self::import_changed),
             (
                 before.settings_place != after.settings_place,
@@ -1023,6 +1024,14 @@ impl ShellController {
 
     pub(crate) fn title_is_app(&self, game: i32) -> bool {
         self.title(game).is_some_and(|title| title.is_app())
+    }
+
+    pub(crate) fn title_computer(&self, game: i32) -> QString {
+        usize::try_from(game)
+            .ok()
+            .and_then(|game| self.shell.computer_of(game))
+            .map(|computer| QString::from(computer.name.as_str()))
+            .unwrap_or_default()
     }
 
     pub(crate) fn title_size(&self, game: i32) -> f64 {
@@ -1643,6 +1652,14 @@ impl ShellController {
             title.insert(QString::from("favourite"), QVariant::from(&shown.favourite));
             title.insert(QString::from("runs"), QVariant::from(&shown.runs));
             title.insert(QString::from("slow"), QVariant::from(&shown.slow));
+            title.insert(
+                QString::from("computer"),
+                QVariant::from(&QString::from(shown.computer.as_str())),
+            );
+            title.insert(
+                QString::from("notOffered"),
+                QVariant::from(&shown.not_offered),
+            );
         }
         title
     }
@@ -1890,6 +1907,10 @@ impl ShellController {
             notice.insert(
                 QString::from("name"),
                 QVariant::from(&QString::from(shown.name.as_str())),
+            );
+            notice.insert(
+                QString::from("computer"),
+                QVariant::from(&QString::from(shown.computer.as_str())),
             );
             notice.insert(QString::from("app"), QVariant::from(&shown.app));
             notice.insert(QString::from("count"), QVariant::from(&shown.count));
@@ -2484,6 +2505,10 @@ impl ShellController {
         &self.view.storage
     }
 
+    pub(crate) fn computers_view(&self) -> &ComputersView {
+        &self.view.computers
+    }
+
     pub(crate) fn network_view(&self) -> &NetworkView {
         &self.view.network
     }
@@ -2641,6 +2666,7 @@ struct View {
     settings_section: ffi::SettingsSection,
     settings_sections: Vec<ffi::SettingsSection>,
     network: NetworkView,
+    computers: ComputersView,
     storage: StorageView,
     drives: DrivesView,
     devices: DevicesView,
@@ -3530,20 +3556,31 @@ struct TitleView {
     favourite: bool,
     /// The console did not keep up with it the last times it was played.
     slow: bool,
+    /// The name of the computer that runs it; empty for a game of the console.
+    computer: String,
+    /// That computer no longer offers it.
+    not_offered: bool,
 }
 
 impl TitleView {
-    fn of(game: &Game, play: Play, runs: bool) -> Self {
-        Self {
-            runs,
-            system: system(game.system),
-            size: game.size,
-            added: unix_ms(game.added),
+    fn of(shell: &Shell, game: usize) -> Option<Self> {
+        let shown = shell.library().get(game)?;
+        let play = shell.library().play(game);
+        Some(Self {
+            runs: shell.runs(game),
+            system: system(shown.system),
+            size: shown.size,
+            added: unix_ms(shown.added),
             play_seconds: play.play_time.as_secs(),
             last_played: play.last_played.map(unix_ms),
             favourite: play.favourite,
-            slow: game.slow,
-        }
+            slow: shown.slow,
+            computer: shell
+                .computer_of(game)
+                .map(|computer| computer.name.clone())
+                .unwrap_or_default(),
+            not_offered: shell.no_longer_offered(game),
+        })
     }
 }
 
@@ -3624,6 +3661,8 @@ struct NoticeView {
     tone: ffi::Tone,
     subject: i32,
     name: String,
+    /// The computer that runs the game it is about; empty for a game of the console.
+    computer: String,
     /// Whether it is about an app.
     app: bool,
     /// The games the notice counts, or the number of a player, and the games
@@ -3633,7 +3672,8 @@ struct NoticeView {
 }
 
 impl NoticeView {
-    fn of(notice: &Notice, library: &Library) -> Self {
+    fn of(notice: &Notice, shell: &Shell) -> Self {
+        let library = shell.library();
         let name = match (&notice.kind, notice.subject) {
             (
                 NoticeKind::NowShowing(DisplayName::Display(name))
@@ -3674,7 +3714,9 @@ impl NoticeView {
             _ => false,
         };
         let (count, others) = match notice.kind {
-            NoticeKind::GamesToImport(games) | NoticeKind::ProgramsToInstall(games) => (games, 0),
+            NoticeKind::GamesToImport(games)
+            | NoticeKind::ProgramsToInstall(games)
+            | NoticeKind::GamesAdded(games) => (games, 0),
             NoticeKind::RemovedDuringImport { imported, games } => (imported, games),
             NoticeKind::ImportFinished {
                 imported,
@@ -3698,6 +3740,7 @@ impl NoticeView {
                 Subject::Sound => -9,
                 Subject::GamesDrives => -10,
                 Subject::Storage => -11,
+                Subject::Computers => -15,
                 Subject::Drive(DriveId(drive)) => numbered_subject(drive, -12),
                 Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -13),
                 Subject::Transfer(id) => numbered_subject(id.number(), -14),
@@ -3705,6 +3748,13 @@ impl NoticeView {
                 Subject::Controller(number) => i32::MIN.saturating_add_unsigned(number),
             },
             name,
+            computer: match notice.subject {
+                Subject::Game(game) => shell
+                    .computer_of(game)
+                    .map(|computer| computer.name.clone())
+                    .unwrap_or_default(),
+                _ => String::new(),
+            },
             app,
             count: match notice.subject {
                 Subject::Controller(number) => self::count(number),
@@ -3724,6 +3774,7 @@ impl View {
             | Screen::Settings { dialog }
             | Screen::Installer { dialog }
             | Screen::Add { dialog }
+            | Screen::Computers { dialog }
             | Screen::Import { dialog }
             | Screen::Profiles { dialog } => (dialog, None),
             Screen::QuickAccess {
@@ -3732,6 +3783,7 @@ impl View {
                     | MenuOver::Settings { dialog: under }
                     | MenuOver::Installer { dialog: under }
                     | MenuOver::Add { dialog: under }
+                    | MenuOver::Computers { dialog: under }
                     | MenuOver::Import { dialog: under }
                     | MenuOver::Profiles { dialog: under },
                 dialog,
@@ -3773,6 +3825,7 @@ impl View {
                 Screen::FirstBoot => ffi::Screen::FirstBoot,
                 Screen::Installer { .. } => ffi::Screen::InstallerScreen,
                 Screen::Add { .. } => ffi::Screen::AddScreen,
+                Screen::Computers { .. } => ffi::Screen::ComputersScreen,
                 Screen::Import { .. } => ffi::Screen::ImportScreen,
                 Screen::Profiles { .. } => ffi::Screen::ProfilesScreen,
                 Screen::Launching(_) => ffi::Screen::Launching,
@@ -3813,7 +3866,14 @@ impl View {
             menu_dialog: dialog_kind(menu_dialog),
             menu_dialog_focus: dialog_focus(menu_dialog),
             dialog_target: match home_dialog.map(|dialog| dialog.confirm) {
-                Some(Confirm::Switch { to: game } | Confirm::RemoveGame { game }) => index(game),
+                Some(
+                    Confirm::Switch { to: game }
+                    | Confirm::RemoveGame { game }
+                    | Confirm::StartRefused { game, .. },
+                ) => index(game),
+                Some(Confirm::WakingComputer | Confirm::CloseThere) => {
+                    optional_index(shell.session_game())
+                }
                 _ => optional_index(shell.who_plays().map(|(game, _)| game)),
             },
             options_open: options.is_some(),
@@ -3825,14 +3885,7 @@ impl View {
                     .position(|&entry| entry == options.focus)
             })),
             option_entries: option_entries.into_iter().map(game_option).collect(),
-            option_title: options.map(|options| options.game).and_then(|game| {
-                let library = shell.library();
-                Some(TitleView::of(
-                    library.get(game)?,
-                    library.play(game),
-                    shell.runs(game),
-                ))
-            }),
+            option_title: options.and_then(|options| TitleView::of(shell, options.game)),
             buttons_page: ButtonsPageView::of(shell),
             button_labels: button_labels(shell.marks()),
             confirms_right: shell.confirms_right(),
@@ -3879,7 +3932,7 @@ impl View {
             notices: shell
                 .notices()
                 .iter()
-                .map(|notice| NoticeView::of(notice, shell.library()))
+                .map(|notice| NoticeView::of(notice, shell))
                 .collect(),
             no_controller_open: prompt.is_some(),
             touch_dismisses: shell.touch_dismisses(),
@@ -3951,6 +4004,7 @@ impl View {
                 .map(settings_section)
                 .collect(),
             network: NetworkView::of(shell),
+            computers: ComputersView::of(shell, home_dialog.map(|dialog| dialog.confirm)),
             storage: StorageView::of(shell),
             drives: DrivesView::of(shell),
             devices: DevicesView::of(shell),
@@ -3989,6 +4043,7 @@ impl View {
         }
         self.first_boot = self.first_boot.after(&before.first_boot);
         self.network = self.network.after(&before.network);
+        self.computers = self.computers.after(&before.computers);
         self.add = self.add.after(&before.add);
         self.import = self.import.after(&before.import);
         self.storage = self.storage.after(&before.storage);
@@ -4110,6 +4165,10 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::Joining) => ffi::Dialog::JoiningDialog,
         Some(Confirm::JoinFailed) => ffi::Dialog::JoinFailedDialog,
         Some(Confirm::ForgetDevice) => ffi::Dialog::ForgetDeviceDialog,
+        Some(Confirm::ForgetComputer) => ffi::Dialog::ForgetComputerDialog,
+        Some(Confirm::WakingComputer) => ffi::Dialog::WakingComputerDialog,
+        Some(Confirm::CloseThere) => ffi::Dialog::CloseThereDialog,
+        Some(Confirm::StartRefused { .. }) => ffi::Dialog::StartRefusedDialog,
         Some(Confirm::CompareCode) => ffi::Dialog::CompareCodeDialog,
         Some(Confirm::TypeCode) => ffi::Dialog::TypeCodeDialog,
     }
@@ -4202,6 +4261,8 @@ fn add_row(row: AddRow) -> ffi::AddRow {
     match row {
         AddRow::Transfers => ffi::AddRow::TransfersRow,
         AddRow::UsbDrive => ffi::AddRow::UsbDriveRow,
+        AddRow::Computer(_) => ffi::AddRow::ComputerRow,
+        AddRow::AddComputer => ffi::AddRow::AddComputerRow,
     }
 }
 
@@ -4335,6 +4396,8 @@ fn text_subject(subject: TextSubject) -> ffi::TextSubject {
         TextSubject::NetworkPassword => ffi::TextSubject::NetworkPasswordText,
         TextSubject::WrongPassword => ffi::TextSubject::WrongPasswordText,
         TextSubject::NetworkName => ffi::TextSubject::NetworkNameText,
+        TextSubject::ComputerAddress => ffi::TextSubject::ComputerAddressText,
+        TextSubject::WrongAddress => ffi::TextSubject::WrongAddressText,
     }
 }
 
@@ -4496,6 +4559,16 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::Crashed => ffi::NoticeKind::Crashed,
         NoticeKind::DisplayLost => ffi::NoticeKind::DisplayLost,
         NoticeKind::SaveFailed => ffi::NoticeKind::SaveFailed,
+        NoticeKind::ConnectionLost => ffi::NoticeKind::ConnectionLost,
+        NoticeKind::ClosedThere => ffi::NoticeKind::ClosedThere,
+        NoticeKind::LeftOpen => ffi::NoticeKind::LeftOpen,
+        NoticeKind::StaysOpen => ffi::NoticeKind::StaysOpen,
+        NoticeKind::NotOffered => ffi::NoticeKind::NotOffered,
+        NoticeKind::GamesNotAdded => ffi::NoticeKind::GamesNotAdded,
+        NoticeKind::NothingToAdd => ffi::NoticeKind::NothingToAdd,
+        NoticeKind::AlreadyOnConsole => ffi::NoticeKind::AlreadyOnConsole,
+        NoticeKind::ComputerNotForgotten => ffi::NoticeKind::ComputerNotForgotten,
+        NoticeKind::GamesAdded(_) => ffi::NoticeKind::GamesAdded,
         NoticeKind::NotSaved(SaveError::NoSpace) => ffi::NoticeKind::NotSavedStorageFull,
         NoticeKind::NotSaved(SaveError::Failed) => ffi::NoticeKind::NotSaved,
         NoticeKind::ClosedUnsaved => ffi::NoticeKind::ClosedUnsaved,
@@ -4951,6 +5024,7 @@ mod tests {
                     tone: ffi::Tone::DangerTone,
                     subject: 6,
                     name: "0006".into(),
+                    computer: String::new(),
                     app: false,
                     count: 0,
                     others: 0,

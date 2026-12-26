@@ -25,8 +25,8 @@
 //! that hold an update with the System update stage, home's profile button
 //! with the Profiles screen, the options of a game, the first boot, the
 //! installer, a critical battery, the idle timers, over Profiles and "Who's
-//! playing?" too, and the controllers that go and come back each have walks of
-//! their own.
+//! playing?" too, the computers whose games are played here, and the controllers
+//! that go and come back each have walks of their own.
 //!
 //! What the graph has and the shell does not is told apart by its kind:
 //! elements in [`GAPS`], buttons in [`BUTTON_GAPS`]; whole nodes, such as the
@@ -34,19 +34,20 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::hash::{DefaultHasher, Hash, Hasher};
+use std::net::SocketAddr;
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use hearth_design::avatars::COLLECTIONS;
 use hearth_design::text_entry::{Key, Placed};
-use hearth_games::Exit;
+use hearth_games::{ComputerExit, Exit};
 use hearth_library::{
-    Candidate, Carrier, DriveContents, GameFiles, GamesDrive, GamesDriveId, Hold, ImportEnd,
-    ImportReport, Interruption, KnownProgram, MAX_PROFILES, Need, Place as GamesPlace, Prospect,
-    STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress, Usage,
+    Candidate, Carrier, ComputerId, DriveContents, GameFiles, GamesDrive, GamesDriveId, Hold,
+    ImportEnd, ImportReport, Interruption, KnownProgram, MAX_PROFILES, Need, Place as GamesPlace,
+    Prospect, STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress, Usage,
 };
 use hearth_wireless::bluetooth::{Adapter, DeviceId, Kind};
 use hearth_wireless::network::{
@@ -59,11 +60,15 @@ use super::tests::{KEYBOARD, opening_for};
 use super::transfers::Phase;
 use super::*;
 use crate::clock::{City, Region, time_zones};
+use crate::computers::{
+    ComputerFailure, Event as ComputersEvent, FoundComputer, OfferedGame, PairedComputer,
+    PairingFailure, Request as ComputersRequest, StartFailure, StartStep,
+};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::importer::tests::{Finding, found};
 use crate::importer::{Found, Report};
 use crate::library::tests::{
-    library, library_of_apps, library_of_two_platforms, library_with_buttons,
+    library, library_of_apps, library_of_computer, library_of_two_platforms, library_with_buttons,
 };
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
@@ -78,7 +83,20 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 96] = [
+const IMPLEMENTED: [&str; 109] = [
+    ADD_COMPUTER,
+    COMPUTER_HELP,
+    COMPUTER_PAGE,
+    FORGET_COMPUTER,
+    COMPUTER_PAIR,
+    COMPUTER_NOT_PAIRED,
+    COMPUTER_READING,
+    COMPUTER_NO_GAMES,
+    COMPUTER_CHOOSE,
+    COMPUTER_ADDING,
+    WAKING_COMPUTER,
+    CLOSE_THERE,
+    START_REFUSED,
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -286,6 +304,8 @@ struct Plan {
     downloads: bool,
     /// Whether the USB drives hold recipes.
     recipes: bool,
+    /// Whether the first game runs on a computer, and another one is found.
+    computers: bool,
 }
 
 const INSTALLER: Plan = Plan {
@@ -318,6 +338,7 @@ const INSTALLER: Plan = Plan {
     sorting: false,
     downloads: false,
     recipes: false,
+    computers: false,
     updates: false,
     timers: ATTENDED,
     controllers: false,
@@ -326,7 +347,58 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 52] = [
+const PLANS: [Plan; 55] = [
+    Plan {
+        games: 1,
+        installer: None,
+        starts: &[
+            Start {
+                path: &ADD_COMPUTER_OPEN,
+                node: ADD_COMPUTER,
+                game_open: false,
+            },
+            Start {
+                path: &COMPUTER_GAMES,
+                node: COMPUTER_READING,
+                game_open: false,
+            },
+        ],
+        depth: 6,
+        displays: false,
+        system_row: true,
+        computers: true,
+        ..INSTALLER
+    },
+    Plan {
+        games: 1,
+        installer: None,
+        starts: &[Start {
+            path: &COMPUTER_SUSPENDED,
+            node: COMPUTER_PAGE,
+            game_open: true,
+        }],
+        depth: 4,
+        displays: false,
+        system_row: true,
+        computers: true,
+        ..INSTALLER
+    },
+    Plan {
+        games: 2,
+        installer: None,
+        starts: &[
+            AT_HOME,
+            Start {
+                path: &SUSPENDED,
+                node: HOME_RECENT,
+                game_open: true,
+            },
+        ],
+        depth: 6,
+        displays: false,
+        computers: true,
+        ..INSTALLER
+    },
     Plan {
         games: 1,
         installer: None,
@@ -413,6 +485,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -461,6 +534,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -499,6 +573,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -538,6 +613,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -577,6 +653,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -619,6 +696,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -654,6 +732,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -698,6 +777,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -737,6 +817,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -779,6 +860,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -818,6 +900,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -875,6 +958,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -923,6 +1007,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -972,6 +1057,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -1029,6 +1115,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1061,6 +1148,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1092,6 +1180,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1124,6 +1213,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1166,6 +1256,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1201,6 +1292,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1237,6 +1329,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1273,6 +1366,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1306,6 +1400,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1337,6 +1432,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1377,6 +1473,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1415,6 +1512,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1450,6 +1548,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1485,6 +1584,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1520,6 +1620,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1552,6 +1653,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         updates: true,
         timers: ATTENDED,
         controllers: false,
@@ -1594,6 +1696,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1630,6 +1733,7 @@ const PLANS: [Plan; 52] = [
         saves: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1664,6 +1768,7 @@ const PLANS: [Plan; 52] = [
         sorting: false,
         downloads: false,
         recipes: false,
+        computers: false,
         network_time: false,
         saves: false,
         beyond: false,
@@ -1708,6 +1813,7 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: true,
         games_drive: false,
@@ -1748,6 +1854,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1784,6 +1891,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -1828,6 +1936,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         bluetooth: true,
         programs: false,
         sorting: false,
@@ -1871,6 +1980,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -1908,6 +2018,7 @@ const PLANS: [Plan; 52] = [
         saves: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1944,6 +2055,7 @@ const PLANS: [Plan; 52] = [
         saves: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -1979,6 +2091,7 @@ const PLANS: [Plan; 52] = [
         saves: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -2015,6 +2128,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -2058,6 +2172,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -2102,6 +2217,7 @@ const PLANS: [Plan; 52] = [
         games_drive: true,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -2140,6 +2256,7 @@ const PLANS: [Plan; 52] = [
         games_drive: true,
         downloads: false,
         recipes: false,
+        computers: false,
         programs: false,
         sorting: false,
     },
@@ -2187,6 +2304,7 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        computers: false,
         timers: DEFAULT_TIMERS,
         controllers: false,
         players: false,
@@ -2351,6 +2469,22 @@ const SETTINGS_STORAGE_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_STORAGE.le
 const SETTINGS_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_OPEN.len()] =
     then(SUSPENDED, SETTINGS_OPEN);
 /// The list of transfers, opened from the page "Add".
+const ADD_COMPUTER_OPEN: [Symbol; 5] = [
+    Symbol::Move(Direction::Down),
+    Symbol::A,
+    Symbol::Move(Direction::Down),
+    Symbol::Move(Direction::Down),
+    Symbol::A,
+];
+const COMPUTER_OPEN: [Symbol; 4] = [
+    Symbol::Move(Direction::Down),
+    Symbol::A,
+    Symbol::Move(Direction::Down),
+    Symbol::A,
+];
+const COMPUTER_GAMES: [Symbol; COMPUTER_OPEN.len() + 1] = then(COMPUTER_OPEN, [Symbol::A]);
+const COMPUTER_SUSPENDED: [Symbol; SUSPENDED.len() + COMPUTER_OPEN.len()] =
+    then(SUSPENDED, COMPUTER_OPEN);
 const TRANSFERS_OPEN: [Symbol; 3] = [Symbol::Move(Direction::Down), Symbol::A, Symbol::A];
 /// The dialog that removes the first of two downloads, which received something.
 const DOWNLOAD_REMOVED: [Symbol; TRANSFERS_OPEN.len() + 4] = then(
@@ -2629,6 +2763,19 @@ const INSTALLER_INSTALLING: &str = "Installer: Installing";
 const INSTALLER_DONE: &str = "Installer: Done";
 const INSTALLER_FAILED: &str = "Installer: Failed";
 const ADD: &str = "Add";
+const ADD_COMPUTER: &str = "Add a computer";
+const COMPUTER_HELP: &str = "Computer help";
+const COMPUTER_PAGE: &str = "Computer page";
+const FORGET_COMPUTER: &str = "Forget computer";
+const COMPUTER_PAIR: &str = "Computer: Pair";
+const COMPUTER_NOT_PAIRED: &str = "Computer: Not paired";
+const COMPUTER_READING: &str = "Computer: Reading";
+const COMPUTER_NO_GAMES: &str = "Computer: No games";
+const COMPUTER_CHOOSE: &str = "Computer: Choose";
+const COMPUTER_ADDING: &str = "Computer: Adding";
+const WAKING_COMPUTER: &str = "Waking a computer";
+const CLOSE_THERE: &str = "Confirm (close there)";
+const START_REFUSED: &str = "Start refused";
 const TRANSFERS: &str = "Transfers";
 const TRANSFER_OPTIONS: &str = "Transfer options";
 const REMOVE_TRANSFER: &str = "Remove transfer";
@@ -2993,6 +3140,10 @@ impl Element {
         Self::listed("controller", id, false)
     }
 
+    fn computer(id: &ComputerId) -> Self {
+        Self::listed("computer", id, false)
+    }
+
     fn language(shell: &Shell, language: Language) -> Self {
         let current = language == shell.language();
         Self::listed("language", language.locale(), current)
@@ -3237,6 +3388,17 @@ fn view(shell: &Shell) -> View {
             Confirm::ForgetDevice => (FORGET_DEVICE, "Forget"),
             Confirm::CompareCode => (COMPARE_CODE, "Pair"),
             Confirm::TypeCode => (TYPE_CODE, ""),
+            Confirm::ForgetComputer => (FORGET_COMPUTER, "Forget"),
+            Confirm::WakingComputer => (WAKING_COMPUTER, ""),
+            Confirm::CloseThere => (CLOSE_THERE, "Close and play"),
+            Confirm::StartRefused { refusal, .. } => (
+                START_REFUSED,
+                if refusal == Refusal::NotPaired {
+                    "Pair again"
+                } else {
+                    "Try again"
+                },
+            ),
         };
         let button = |button: &DialogButton| {
             let name = match button {
@@ -3322,6 +3484,9 @@ fn view(shell: &Shell) -> View {
         | Screen::Add {
             dialog: Some(shown),
         }
+        | Screen::Computers {
+            dialog: Some(shown),
+        }
         | Screen::Import {
             dialog: Some(shown),
         }
@@ -3371,6 +3536,7 @@ fn view(shell: &Shell) -> View {
         Screen::FirstBoot => first_boot_view(shell),
         Screen::Installer { dialog: None } => installer_view(shell),
         Screen::Add { dialog: None } => add_view(shell),
+        Screen::Computers { dialog: None } => computers_view(shell),
         Screen::Import { dialog: None } => import_view(shell),
         Screen::Profiles { dialog: None } => profiles_view(shell),
         Screen::Launching(Launch { game, spinner, .. }) => {
@@ -3987,11 +4153,87 @@ fn add_view(shell: &Shell) -> View {
             new_games: shell.import().copying().is_none() && shell.import().new_games() > 0,
             ..Element::named("row", "USB drive")
         },
+        AddRow::Computer(id) => Element::computer(id),
+        AddRow::AddComputer => Element::named("row", "Add a computer"),
     };
     View {
         node: ADD,
         elements: shell.add_rows().iter().map(row).collect(),
         focus: shell.add_focus().as_ref().map(row),
+    }
+}
+
+/// The page about the computers that shows.
+fn computers_view(shell: &Shell) -> View {
+    let nothing = |node| View {
+        node,
+        elements: Vec::new(),
+        focus: None,
+    };
+    let button = |node, name| {
+        let button = Element::named("button", name);
+        View {
+            node,
+            elements: vec![button.clone()],
+            focus: Some(button),
+        }
+    };
+    match shell.computers_page() {
+        None => nothing(""),
+        Some(ComputersPage::Search { .. }) => {
+            let row = |row| match row {
+                SearchRow::Found(address) => Element::listed("computer", address, false),
+                SearchRow::Help => Element::named("row", "How to prepare the computer"),
+                SearchRow::Address => Element::named("row", "Type its address"),
+            };
+            let found = shell.found_computers();
+            let found = found.map(|(computer, _)| SearchRow::Found(computer.address));
+            View {
+                node: ADD_COMPUTER,
+                elements: found
+                    .chain([SearchRow::Help, SearchRow::Address])
+                    .map(row)
+                    .collect(),
+                focus: shell.search_focus().map(row),
+            }
+        }
+        Some(ComputersPage::Help) => nothing(COMPUTER_HELP),
+        Some(ComputersPage::Computer { focus, .. }) => {
+            let row = |row| match row {
+                ComputerRow::ChooseGames => Element::named("row", "Choose games"),
+                ComputerRow::Forget => Element::named("row", "Forget this computer"),
+            };
+            View {
+                node: COMPUTER_PAGE,
+                elements: ComputerRow::ALL.map(row).into(),
+                focus: Some(row(*focus)),
+            }
+        }
+        Some(ComputersPage::Pairing(pairing)) => match pairing.stage {
+            PairingStage::Connecting | PairingStage::Digits(_) => nothing(COMPUTER_PAIR),
+            PairingStage::Failed(_) => button(COMPUTER_NOT_PAIRED, "Try again"),
+        },
+        Some(ComputersPage::Games(games)) => match &games.stage {
+            GamesStage::Reading => nothing(COMPUTER_READING),
+            GamesStage::Failed(ComputerFailure::NotPaired) => {
+                button(COMPUTER_NO_GAMES, "Pair again")
+            }
+            GamesStage::Failed(_) | GamesStage::Nothing => button(COMPUTER_NO_GAMES, "Try again"),
+            GamesStage::Choose(choice) => {
+                let games =
+                    (0..choice.games.len()).map(|game| Element::listed("toggle", game, false));
+                let add = Element::named("button", "Add <k> games");
+                let elements: Vec<_> = [add].into_iter().chain(games).collect();
+                View {
+                    node: COMPUTER_CHOOSE,
+                    focus: elements
+                        .get(choice.focus.map_or(0, |game| game + 1))
+                        .cloned(),
+                    elements,
+                }
+            }
+            GamesStage::Adding(_) => nothing(COMPUTER_ADDING),
+        },
     }
 }
 
@@ -4314,6 +4556,7 @@ struct Expect<'a> {
     profile_waiting: bool,
     /// Whether text entry asks for the password or the name of a network.
     text_for_network: bool,
+    computers: ComputerConditions,
     network_time: bool,
     networks: NetworkConditions,
     bluetooth: BluetoothConditions,
@@ -4344,6 +4587,21 @@ struct RecipeConditions {
     known: bool,
     asks: bool,
     offered: bool,
+}
+
+/// What the graph asks of the computers.
+#[derive(Clone, Copy)]
+struct ComputerConditions {
+    /// Whether text entry asks for an address, and whether the text is one.
+    typing: bool,
+    typed: bool,
+    listed: bool,
+    /// Whether the focused one is paired.
+    known: bool,
+    /// Whether the one that the node is about no longer knows the console.
+    stranger: bool,
+    /// Whether a game of the one of the page is open or closing.
+    in_use: bool,
 }
 
 /// What the graph asks of the controllers.
@@ -4454,6 +4712,12 @@ impl Expect<'_> {
             // The walks change no disk.
             "chosen-drive-gone" => false,
             "text-for-network" => self.text_for_network,
+            "text-for-computer" => self.computers.typing,
+            "computer-address" => self.computers.typed,
+            "computers-listed" => self.computers.listed,
+            "computer-known" => self.computers.known,
+            "computer-unpaired" => self.computers.stranger,
+            "computer-game-open" => self.computers.in_use,
             "several-profiles" => self.profiles > 1,
             "profiles-full" => self.profiles == MAX_PROFILES,
             "profile-current" => self.focus.is_some_and(|focus| focus.current),
@@ -5261,6 +5525,69 @@ struct World {
     asked: Option<Find>,
     /// On a console with a drive for games.
     places: Option<Places>,
+    /// On a console that plays the games of a computer.
+    computers: Option<Computers>,
+}
+
+/// The computers of the walk.
+#[derive(Debug, Clone, Hash)]
+struct Computers {
+    /// The one that runs the first game, and one more to pair.
+    known: ComputerId,
+    other: ComputerId,
+    paired: Vec<ComputerId>,
+    pairing: Option<ComputerId>,
+    /// Whether one was asked what it offers, and whether to add some of that.
+    reading: Option<ComputerId>,
+    adding: Option<ComputerId>,
+}
+
+impl Computers {
+    fn new() -> Result<Self, String> {
+        let id = |last: u8| {
+            let id = format!("000000000000400080000000000000{last:02}");
+            id.parse::<ComputerId>().map_err(|error| error.to_string())
+        };
+        Ok(Self {
+            known: id(1)?,
+            other: id(2)?,
+            paired: vec![id(1)?],
+            pairing: None,
+            reading: None,
+            adding: None,
+        })
+    }
+
+    fn address(&self, id: ComputerId) -> SocketAddr {
+        SocketAddr::from(([192, 168, 1, if id == self.known { 20 } else { 21 }], 47989))
+    }
+
+    fn paired(&self) -> Vec<PairedComputer> {
+        let paired = self.paired.iter().map(|&id| PairedComputer {
+            id,
+            name: String::new(),
+            address: self.address(id),
+            can_be_woken: true,
+        });
+        paired.collect()
+    }
+
+    fn found(&self) -> Vec<FoundComputer> {
+        let found = [self.other, self.known].map(|id| FoundComputer {
+            name: String::new(),
+            address: self.address(id),
+            paired: self.paired.contains(&id).then_some(id),
+        });
+        found.into()
+    }
+}
+
+/// How far the start of a game of a computer is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum StartsThere {
+    Asks,
+    Wakes,
+    OtherOpen,
 }
 
 /// The drives for games of the walk, and those that could be.
@@ -5322,6 +5649,8 @@ impl Scanned {
 struct Unit {
     name: String,
     game: usize,
+    /// None for a game of the console.
+    there: Option<StartsThere>,
     started: bool,
     toplevel: Toplevel,
     /// Whether the game's launch is over, in front or behind home.
@@ -5340,6 +5669,11 @@ struct Unit {
 impl Unit {
     fn closing(&self) -> bool {
         self.stop_requested || self.failed
+    }
+
+    /// Whether its engine can run: no computer holds its start.
+    fn free(&self) -> bool {
+        self.closing() || self.there.is_none_or(|there| there == StartsThere::Asks)
     }
 
     /// Whether a failed stop leaves a game to resume: one the player closed.
@@ -5364,6 +5698,8 @@ impl World {
                     self.unit = Some(Unit {
                         name: format!("hearth-game-{}.service", u8::from(self.second)),
                         game: *game,
+                        there: (self.computers.is_some() && *game == 0)
+                            .then_some(StartsThere::Asks),
                         started: false,
                         toplevel: Toplevel::Unmapped,
                         launched: false,
@@ -5375,11 +5711,16 @@ impl World {
                         controlled_twice: false,
                     });
                 }
-                Effect::StopGame => {
+                Effect::StopGame | Effect::CloseGame => {
                     if let Some(unit) = &mut self.unit {
                         unit.stop_requested = true;
                         // A stop thaws the unit.
                         unit.paused = false;
+                    }
+                }
+                Effect::CloseOtherGame => {
+                    if let Some(unit) = &mut self.unit {
+                        unit.there = Some(StartsThere::Asks);
                     }
                 }
                 Effect::KillGame => {
@@ -5558,6 +5899,22 @@ enum Symbol {
     Looked,
     /// The transfer of the program asked for is added.
     ProgramAsked,
+    /// The player types the address of a computer, and ends it.
+    Address,
+    /// The digits were typed on the computer, or the pairing ends without them.
+    ComputerPaired,
+    PairingEnds(PairingFailure),
+    /// A computer tells its games, unless it cannot.
+    GamesOffered(Option<ComputerFailure>),
+    /// This many of those asked for are added.
+    GamesAdded(usize),
+    /// How far the start of its game is.
+    ComputerWaking,
+    ComputerAnswers,
+    OtherOpenThere,
+    StartRefused(StartFailure),
+    /// The player returns to its game, which it does not show.
+    EndedThere(ComputerExit),
 }
 
 impl Symbol {
@@ -5581,7 +5938,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 71] = [
+const SYMBOLS: [Symbol; 88] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -5653,6 +6010,23 @@ const SYMBOLS: [Symbol; 71] = [
     Symbol::TransferDone,
     Symbol::Looked,
     Symbol::ProgramAsked,
+    Symbol::Address,
+    Symbol::ComputerPaired,
+    Symbol::PairingEnds(PairingFailure::WrongDigits),
+    Symbol::PairingEnds(PairingFailure::Unreachable),
+    Symbol::GamesOffered(None),
+    Symbol::GamesOffered(Some(ComputerFailure::Unreachable)),
+    Symbol::GamesOffered(Some(ComputerFailure::NotPaired)),
+    Symbol::GamesAdded(0),
+    Symbol::GamesAdded(1),
+    Symbol::ComputerWaking,
+    Symbol::ComputerAnswers,
+    Symbol::OtherOpenThere,
+    Symbol::StartRefused(StartFailure::CannotShow),
+    Symbol::StartRefused(StartFailure::Computer(ComputerFailure::NotPaired)),
+    Symbol::StartRefused(StartFailure::NotOffered),
+    Symbol::EndedThere(ComputerExit::Unreachable),
+    Symbol::EndedThere(ComputerExit::OtherOpen),
 ];
 
 /// What a symbol is in the graph.
@@ -5860,6 +6234,9 @@ impl State {
             storage,
             // The world keeps what they are.
             drives: _,
+            computers,
+            start_hold,
+            not_offered,
         } = &self.shell;
         let mut hasher = DefaultHasher::new();
         radios.hash(&mut hasher);
@@ -6028,6 +6405,8 @@ impl State {
         (pending.map(|pending| pending.asked), release_due).hash(&mut hasher);
         (displays.mode(), displays.mode_in_effect()).hash(&mut hasher);
         add.hash(&mut hasher);
+        computers.hash_place(&mut hasher);
+        (start_hold, not_offered).hash(&mut hasher);
         transfers.hash(&mut hasher);
         // The world tells the rest of the import.
         let read = self.read_drive().and_then(|drive| self.place(drive));
@@ -6153,7 +6532,13 @@ impl State {
                 self.shell.system_update().progress(),
                 Progress::Stopped { .. }
             ),
-            selection: (import.selection().0, self.shell.selection_fits()),
+            selection: match self.shell.computers_page() {
+                Some(ComputersPage::Games(OfferedGames {
+                    stage: GamesStage::Choose(choice),
+                    ..
+                })) => (choice.included().len(), true),
+                _ => (import.selection().0, self.shell.selection_fits()),
+            },
             profiles: self.shell.profiles().listed().count(),
             profile_in_game: self.world.unit.is_some()
                 && self
@@ -6165,7 +6550,8 @@ impl State {
             text_for_network: self
                 .shell
                 .text_entry()
-                .is_some_and(|(subject, _)| subject != TextSubject::Name),
+                .is_some_and(|(subject, _)| subject != TextSubject::Name && !asks_address(subject)),
+            computers: self.computer_conditions(),
             network_time: self.world.network_time == Some(true),
             networks: self.network_conditions(),
             bluetooth: BluetoothConditions {
@@ -6231,6 +6617,51 @@ impl State {
                     .flatten()
                     .any(|drive| drive.scanned == Some(Scanned::Games)),
             reads_drive: self.shell.transfers().blocks_power(),
+        }
+    }
+
+    fn computer_conditions(&self) -> ComputerConditions {
+        let shell = &self.shell;
+        let page = shell.computers_page();
+        let not_paired = matches!(
+            shell.screen,
+            Screen::Home {
+                dialog: Some(Dialog {
+                    confirm: Confirm::StartRefused {
+                        refusal: Refusal::NotPaired,
+                        ..
+                    },
+                    ..
+                }),
+                ..
+            }
+        );
+        ComputerConditions {
+            typing: shell
+                .text_entry()
+                .is_some_and(|(subject, _)| asks_address(subject)),
+            typed: false,
+            listed: match page {
+                Some(ComputersPage::Search { .. }) => shell.found_computers().next().is_some(),
+                _ => !shell.paired_computers().is_empty(),
+            },
+            known: match shell.search_focus() {
+                Some(SearchRow::Found(address)) => shell
+                    .found_computers()
+                    .any(|(computer, known)| known && computer.address == address),
+                _ => false,
+            },
+            stranger: not_paired
+                || matches!(
+                    page,
+                    Some(ComputersPage::Games(OfferedGames {
+                        stage: GamesStage::Failed(ComputerFailure::NotPaired),
+                        ..
+                    }))
+                ),
+            in_use: shell
+                .shown_computer()
+                .is_some_and(|computer| shell.open_game_of(computer).is_some()),
         }
     }
 
@@ -6329,6 +6760,13 @@ impl State {
         if self.shell.sorting().is_some() {
             return self.shell.home().filter.never_played;
         }
+        if let Some(ComputersPage::Games(OfferedGames {
+            stage: GamesStage::Choose(choice),
+            ..
+        })) = self.shell.computers_page()
+        {
+            return choice.focus.is_some_and(|game| choice.games[game].included);
+        }
         if let Some(options) = self.shell.options() {
             return self.shell.library.play(options.game).favourite;
         }
@@ -6423,6 +6861,7 @@ impl State {
             match effect {
                 Effect::Network(command) => self.network_command(command),
                 Effect::Bluetooth(command) => self.bluetooth_command(command),
+                Effect::Computers(request) => self.computers_asked(&request),
                 _ => {}
             }
         }
@@ -7093,6 +7532,26 @@ impl State {
                 self.handle(Input::Typing(text_entry::Input::Done));
                 return Some(Happening::Event(&["text-entered"]));
             }
+            Symbol::Address => {
+                let (subject, entry) = self.shell.text_entry()?;
+                if asleep || idle || !typing || !asks_address(subject) || !entry.text().is_empty() {
+                    return None;
+                }
+                for character in "192.168.1.21".chars() {
+                    self.handle(Input::Typing(text_entry::Input::Typed(character)));
+                }
+                self.handle(Input::Typing(text_entry::Input::Done));
+                return Some(Happening::Event(&["text-entered"]));
+            }
+            Symbol::ComputerPaired
+            | Symbol::PairingEnds(_)
+            | Symbol::GamesOffered(_)
+            | Symbol::GamesAdded(_) => {
+                if asleep || self.shell.screen == Screen::ShuttingDown {
+                    return None;
+                }
+                return self.computer_answers(symbol);
+            }
             Symbol::Joined | Symbol::WrongPassword | Symbol::JoinFailed if asleep => return None,
             Symbol::Joined | Symbol::WrongPassword | Symbol::JoinFailed => {
                 return self.join_ends(symbol);
@@ -7718,9 +8177,148 @@ impl State {
         }
     }
 
+    /// What the computer answers to the start of its game.
+    fn starts_there(&mut self, symbol: Symbol, unit: &Unit) -> Option<Happening> {
+        let computer = self.world.computers.as_ref()?.known;
+        let (step, there, happening) = match (symbol, unit.there?) {
+            (Symbol::ComputerWaking, StartsThere::Asks) => (
+                StartStep::Waking {
+                    computer,
+                    since: Instant::now(),
+                },
+                StartsThere::Wakes,
+                Happening::Event(&["computer-waking"]),
+            ),
+            (Symbol::ComputerAnswers, StartsThere::Wakes) => (
+                StartStep::Asking,
+                StartsThere::Asks,
+                Happening::Event(&["computer-answered"]),
+            ),
+            (Symbol::OtherOpenThere, StartsThere::Asks | StartsThere::Wakes) => (
+                StartStep::OtherOpen { title: None },
+                StartsThere::OtherOpen,
+                Happening::Event(&["other-game-there"]),
+            ),
+            (Symbol::StartRefused(failure), StartsThere::Asks | StartsThere::Wakes) => {
+                self.world.unit = None;
+                self.handle(Input::ComputerStart(StartStep::Failed(failure)));
+                return Some(match failure {
+                    _ if unit.closing() => Happening::Unseen,
+                    StartFailure::NotOffered => Happening::Event(&["game-failed"]),
+                    _ => Happening::Event(&["start-refused"]),
+                });
+            }
+            _ => return None,
+        };
+        if unit.closing() {
+            return None;
+        }
+        if let Some(unit) = &mut self.world.unit {
+            unit.there = Some(there);
+        }
+        self.handle(Input::ComputerStart(step));
+        Some(happening)
+    }
+
+    /// What a computer answers to the pages about it.
+    fn computer_answers(&mut self, symbol: Symbol) -> Option<Happening> {
+        let computers = self.world.computers.as_mut()?;
+        let (event, happening): (_, &[&str]) = match symbol {
+            Symbol::ComputerPaired => {
+                let paired = computers.pairing.take()?;
+                if !computers.paired.contains(&paired) {
+                    computers.paired.push(paired);
+                }
+                let listed = ComputersEvent::Computers(computers.paired());
+                self.handle(Input::Computers(listed));
+                (ComputersEvent::Paired(paired), &["computer-paired"])
+            }
+            Symbol::PairingEnds(failure) => {
+                computers.pairing.take()?;
+                let happening: &[&str] = if failure == PairingFailure::WrongDigits {
+                    &["digits-refused"]
+                } else {
+                    &["pairing-failed"]
+                };
+                (ComputersEvent::PairingFailed(failure), happening)
+            }
+            Symbol::GamesOffered(refused) => {
+                let computer = computers.reading.take()?;
+                let games = [true, false].map(|added| OfferedGame {
+                    number: u32::from(added),
+                    title: String::new(),
+                    added,
+                });
+                let games = refused.map_or(Ok(games.into()), Err);
+                let happening: &[&str] = if refused.is_none() {
+                    &["games-offered"]
+                } else {
+                    &["games-not-read"]
+                };
+                (ComputersEvent::Offered { computer, games }, happening)
+            }
+            Symbol::GamesAdded(games) => {
+                let computer = computers.adding.take()?;
+                self.handle(Input::Computers(ComputersEvent::Added { computer, games }));
+                return Some(match games {
+                    _ if !self.on_stack(COMPUTER_ADDING) => Happening::Unseen,
+                    0 => Happening::Event(&["games-not-added"]),
+                    _ => Happening::Event(&["games-added"]),
+                });
+            }
+            _ => return None,
+        };
+        self.handle(Input::Computers(event));
+        Some(Happening::Event(happening))
+    }
+
+    fn computers_asked(&mut self, request: &ComputersRequest) {
+        let Some(computers) = &mut self.world.computers else {
+            return;
+        };
+        let event = match request {
+            ComputersRequest::Find => ComputersEvent::Found(computers.found()),
+            ComputersRequest::Pair { again, .. } => {
+                computers.pairing = Some(again.unwrap_or(computers.other));
+                ComputersEvent::Digits("0123".into())
+            }
+            ComputersRequest::Forget { computer } => {
+                computers.paired.retain(|paired| paired != computer);
+                let listed = ComputersEvent::Computers(computers.paired());
+                let games = self.shell.library.rows().iter();
+                let games = games.filter_map(|&game| self.shell.library.get(game));
+                let games = games.filter(|game| game.computer == Some(*computer));
+                let games: Vec<_> = games.map(|game| game.id).collect();
+                for id in games {
+                    self.handle(Input::Import(Report::Removed { id, kept: None }));
+                }
+                listed
+            }
+            ComputersRequest::StopFinding => return,
+            ComputersRequest::StopPairing => {
+                computers.pairing = None;
+                return;
+            }
+            ComputersRequest::Games { computer } => {
+                computers.reading = Some(*computer);
+                return;
+            }
+            ComputersRequest::LeaveGames => {
+                computers.reading = None;
+                return;
+            }
+            ComputersRequest::Add { computer, .. } => {
+                computers.adding = Some(*computer);
+                return;
+            }
+        };
+        self.handle(Input::Computers(event));
+    }
+
     /// As [`State::take`], for what happens to the game unit.
     fn feed_unit(&mut self, symbol: Symbol) -> Option<Happening> {
         let shutting_down = self.shell.screen == Screen::ShuttingDown;
+        let playing = self.on_stack("Playing");
         let failed = self.game_end("game-failed");
         let exited = self.game_end("game-exited");
         let current = self.world.unit.as_mut()?;
@@ -7747,7 +8345,7 @@ impl State {
             }
         };
         match symbol {
-            Symbol::Started if !unit.started => {
+            Symbol::Started if !unit.started && unit.free() => {
                 current.started = true;
                 let launched = self.launched();
                 self.world.field = false;
@@ -7760,13 +8358,15 @@ impl State {
                 }
                 Some(launched)
             }
-            Symbol::Mapped if unit.toplevel == Toplevel::Unmapped => {
+            Symbol::Mapped if unit.toplevel == Toplevel::Unmapped && unit.free() => {
                 current.toplevel = Toplevel::Mapped;
                 let launched = self.launched();
                 self.handle(Input::GameMapped(unit.name));
                 Some(launched)
             }
-            Symbol::StartFailed if !unit.started && unit.toplevel == Toplevel::Unmapped => {
+            Symbol::StartFailed
+                if !unit.started && unit.toplevel == Toplevel::Unmapped && unit.free() =>
+            {
                 self.world.unit = None;
                 self.handle(Input::GameStartFailed(None));
                 Some(unless_closing(failed))
@@ -7775,6 +8375,23 @@ impl State {
                 let happening = ended(exited);
                 self.unit_ended(unit, Input::GameExited(Exit::Normal));
                 Some(happening)
+            }
+            Symbol::ComputerWaking
+            | Symbol::ComputerAnswers
+            | Symbol::OtherOpenThere
+            | Symbol::StartRefused(_)
+                if !unit.started && unit.toplevel == Toplevel::Unmapped =>
+            {
+                self.starts_there(symbol, &unit)
+            }
+            Symbol::EndedThere(exit)
+                if unit.there.is_some() && unit.started && !unit.closing() && playing =>
+            {
+                self.unit_ended(unit, Input::GameExited(Exit::Computer(exit)));
+                Some(match exit {
+                    ComputerExit::OtherOpen => Happening::GameEnd("other-game-there"),
+                    _ => Happening::GameEnd("start-refused"),
+                })
             }
             Symbol::ToplevelGone if unit.started && unit.toplevel == Toplevel::Mapped => {
                 current.toplevel = Toplevel::Gone;
@@ -7813,6 +8430,10 @@ impl State {
             _ => None,
         }
     }
+}
+
+fn asks_address(subject: TextSubject) -> bool {
+    [TextSubject::ComputerAddress, TextSubject::WrongAddress].contains(&subject)
 }
 
 fn charge_limit(is_on: bool) -> ChargeLimit {
@@ -8050,6 +8671,11 @@ fn walk(
     } else {
         library(plan.games).map_err(|error| error.to_string())?
     };
+    let computers = plan.computers.then(Computers::new).transpose()?;
+    if let Some(computers) = &computers {
+        library =
+            library_of_computer(plan.games, computers.known).map_err(|error| error.to_string())?;
+    }
     let places = if plan.games_drive {
         let last = library.get(plan.games - 1).cloned().ok_or("no game")?;
         library.update(&hearth_library::Game {
@@ -8092,6 +8718,10 @@ fn walk(
     shell.handle(0, Input::SleepAvailable(plan.can_sleep));
     shell.handle(0, Input::Volume(Some(VOLUME)));
     shell.handle(0, Input::TimeZone(TIME_ZONE.into()));
+    if let Some(computers) = &computers {
+        let paired = ComputersEvent::Computers(computers.paired());
+        shell.handle(0, Input::Computers(paired));
+    }
     if plan.beyond {
         shell.handle(0, Input::Beyond(vec![SystemId::Gba]));
     }
@@ -8233,6 +8863,7 @@ fn walk(
             }),
             saves,
             places,
+            computers,
             ..World::default()
         },
         behind_home: false,
@@ -8449,6 +9080,7 @@ fn step(
         drives: next.world.drives.as_ref().map_or(0, Vec::len),
         ..state.expect(graph, before)
     };
+    expect.computers.typed = symbol == Symbol::Address;
     if symbol == Symbol::OtherA {
         expect.presser = CONTROLLERS[1];
     }

@@ -160,7 +160,7 @@ Entry point: Home > Add (system row). Title "Add", body "Choose where your games
 | Transfers, icon `download-simple` `caret-right` | While the list holds a transfer | The share of all the transfers that is done ("42 %") | [Transfers](#transfers) |
 | USB drive, icon `usb` `caret-right` | Always | "<n> new games" once the drives are read, those that cannot be read aside, "<n> to install" when they hold no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks, otherwise "No new games"; nothing without a readable drive, nor while a copy runs | [Import](#import), in the state the drives lead to |
 
-| A computer whose games are played here, by its name, icon `desktop-tower` `caret-right` | Once it is paired, one row each, in the order they were paired | "<n> games", those of it on the console | [The page of the computer](#the-page-of-a-computer) |
+| A computer whose games are played here, by its name, icon `desktop-tower` `caret-right` | Once it is paired, one row each, by name | "<n> games", those of it on the console | [The page of the computer](#the-page-of-a-computer) |
 | "Add a computer", icon `desktop-tower` `caret-right` | Always | — | [Add a computer](#add-a-computer) |
 
 Hints: B Back, A Choose. When the copy ends while the page shows, the row Transfers goes, and the focus on it moves to USB drive.
@@ -319,7 +319,6 @@ Control group: the section "Computers found", then one row per computer that ans
 |---|---|
 | The console looks for the first time | "Searching…" |
 | It has looked once and found none; it goes on looking | "No computer found yet. Prepare it first, or type its address, which its network settings show." |
-| It cannot look | "The console can't search for computers right now. Type the address of yours, which its network settings show." No spinner |
 
 `space4` below, two rows that are always there: "How to prepare the computer" `caret-right` and "Type its address" `caret-right`. Without a computer found, the first of them has the focus. Until the player moves, the focus is on the first row of the page, so the first computer found takes it; an A within 500 ms of that does nothing ([End of a game](navigation.md#end-of-a-game) has the rule).
 
@@ -346,7 +345,7 @@ T4 Stage. Title "Pair with <computer>": its name, or its address when the player
 | Other digits were typed | The same, and in `warning` with the `warning` icon "The digits typed weren't the right ones. Type these new ones." | The same, with new digits |
 | Nothing was typed in time | The same, and in `warning` "The digits before no longer work. Type these new ones." | The same, with new digits |
 
-Nothing is focusable. Hints: B Back, which gives up the pairing. New digits come by themselves, so the player at the computer never has to come back to the console first. The screen does not dim while the first digits show, for the player is at the computer; once new ones replaced them because nobody typed any, it does as everywhere.
+Nothing is focusable. Hints: B Back, which gives up the pairing, as sleep does. New digits come by themselves, so the player at the computer never has to come back to the console first. The screen does not dim while the first digits show, for the player is at the computer; once new ones replaced them because nobody typed any, it does as everywhere.
 
 - **Paired**: [Choose its games](#choose-its-games) takes the place of the page. B from there goes to Add a computer, where the computer reads "Known".
 - **It ends otherwise**: a failure, with the `desktop-tower` icon, the title "Couldn't pair with <computer>" and the button "Try again" (focused), which asks again. Hints: B Back, A Try again. Its body:
@@ -361,7 +360,7 @@ Nothing is focusable. Hints: B Back, which gives up the pairing. New digits come
 T4 Stage. Title: the name of the computer, on three lines at most. Body: "<n> of its games are on the console.", or "None of its games is on the console yet." Rows, focus on the first:
 
 - "Choose games" `caret-right`: [Choose its games](#choose-its-games).
-- "Forget this computer": a T6 Dialog, title "Forget <computer>?", body "Its games will be removed from this console. They stay on the computer, with their saves.", buttons Cancel (focused) and Forget. Forget closes the dialog and the page; focus goes to the next row of Add by [stable focus](navigation.md#navigation-stack). While a game of this computer is open, the row is [greyed](navigation.md#within-a-screen), with "Close <title> first" as its reason and as the notice of A.
+- "Forget this computer": a T6 Dialog, title "Forget <computer>?", body "Its games will be removed from this console. They stay on the computer, with their saves.", buttons Cancel (focused) and Forget. Forget closes the dialog and the page; focus goes to the next row of Add by [stable focus](navigation.md#navigation-stack). While a game of this computer is open, the row is [greyed](navigation.md#within-a-screen), with "Close <title> first" as its reason and as the notice of A. When a computer cannot be forgotten, it stays, with the notice "The computer couldn't be forgotten", 6 s.
 
 Hints: B Back, A Choose.
 
@@ -396,11 +395,12 @@ As [any game](experience.md#start-a-game), with one more question asked to the c
 | The computer | What shows |
 |---|---|
 | Is being woken | T6 Dialog "Waking <computer>", a Spinner, the button Cancel (focused), as [Joining a network](#joining-a-network), for a minute at most. Once the computer answers it closes and the launch goes on. Cancel, B, HOME and sleep give up the launch; quick access over the dialog changes nothing |
-| Has another game open | T6 Dialog "Close <other title>?", subtitle "To play <title>" with its art, body "It is open on <computer>. Progress since the game's last save will be lost.", buttons Cancel (focused) and "Close and play" |
+| Has another game open | T6 Dialog "Close <other title>?", or "Close the game open there?" when the computer does not tell which, subtitle "To play <title>" with its art, body "It is open on <computer>. Progress since the game's last save will be lost.", buttons Cancel (focused) and "Close and play" |
 | Does not answer | T6 Dialog "<computer> doesn't answer", body "It is off, or not on the same network as the console.", buttons "Try again" (focused) and Cancel |
 | Cannot show a game | T6 Dialog "<computer> can't show games right now", body "Check that its screen is on and that you are signed in to it.", the same buttons |
 | No longer knows the console | T6 Dialog "<computer> no longer knows this console", body "Pair it again to play its games.", buttons "Pair again" (focused), which opens [Pair with a computer](#pair-with-a-computer), and Cancel |
-| No longer has the game, or did not start it | The notice "<title> couldn't start", as for any game |
+| No longer has the game | The notice "<computer> no longer offers <title>", 6 s |
+| Did not start it | The notice "<title> couldn't start", as for any game |
 
 After Cancel and after a notice, the screen that launched the game shows, its tile focused. A computer that says any of this on the return to a suspended game brings the same dialogs over home: the game is no longer suspended, and with another one open there, its launch asks the question.
 
