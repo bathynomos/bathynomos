@@ -30,6 +30,9 @@ pub const GPU_ID: &str = "gpu0";
 /// Id of the console's disk, by which QMP reports its statistics.
 pub const DISK_ID: &str = "disk0";
 
+/// Id of the network of the console and the player's computer.
+pub const HOME_NETWORK: &str = "home";
+
 /// The server on the network of the cable, as `tests/program` knows it.
 const SERVER: &str = "10.0.2.100:80";
 const GREETING: &str = "reached";
@@ -158,6 +161,8 @@ pub struct Config<'a> {
     /// What answers on that network in place of the server of the releases: a command, run
     /// for each connection.
     pub release: Option<&'a str>,
+    /// Whether a cable leads to the player's computer, and to nothing else.
+    pub home_network: bool,
     /// Whether the machine has a keyboard.
     pub keyboard: bool,
     pub touch_screen: bool,
@@ -277,6 +282,16 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
         }
         push("-netdev", network);
         push("-device", "virtio-net-pci,netdev=cable,romfile=".to_owned());
+    }
+    if config.home_network {
+        push(
+            "-netdev",
+            home_network(&results.console_cable(), &results.computer_cable()),
+        );
+        push(
+            "-device",
+            format!("virtio-net-pci,netdev={HOME_NETWORK},romfile="),
+        );
     }
     push(
         "-audiodev",
@@ -404,6 +419,16 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
     args
 }
 
+/// A network of two machines, each with a socket: this one's is `local`. A machine that is off
+/// leaves the other's cable plugged in, as the router of a home does.
+pub fn home_network(local: &Path, remote: &Path) -> String {
+    let [local, remote] = [local, remote].map(|path| escape(&path.display().to_string()));
+    format!(
+        "dgram,id={HOME_NETWORK},local.type=unix,local.path={local},\
+         remote.type=unix,remote.path={remote}"
+    )
+}
+
 /// The virtio GPU as a JSON `-device` value, with every output enabled at its mode.
 ///
 /// The output `name` only sets the EDID monitor name (at most 12 characters); the guest
@@ -433,7 +458,7 @@ fn gpu_device(arch: Arch, outputs: &[Output]) -> String {
 }
 
 /// Escapes a value for a comma-separated QEMU option list.
-fn escape(value: &str) -> String {
+pub fn escape(value: &str) -> String {
     value.replace(',', ",,")
 }
 
@@ -479,6 +504,7 @@ mod tests {
             usb_drive: None,
             bluetooth: None,
             cable: false,
+            home_network: false,
             release: None,
             keyboard: true,
             touch_screen: true,
@@ -585,6 +611,7 @@ mod tests {
             usb_drive: None,
             bluetooth: Some(Path::new("/r/bluetooth.sock")),
             cable: true,
+            home_network: false,
             release: Some("serve '/a,b'"),
             keyboard: true,
             touch_screen: false,
@@ -651,6 +678,7 @@ mod tests {
             usb_drive: None,
             bluetooth: None,
             cable: false,
+            home_network: false,
             release: None,
             keyboard: true,
             touch_screen: false,

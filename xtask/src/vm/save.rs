@@ -29,9 +29,9 @@ const TICKS_PER_SECOND: u32 = 10;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Save {
-    boots: u32,
+    pub boots: u32,
     pub seconds: u32,
-    presses: u32,
+    pub presses: u32,
 }
 
 impl Save {
@@ -151,9 +151,11 @@ fn directories_of<Id: FromStr>(dir: &Path) -> Result<Vec<PathBuf>> {
 }
 
 /// Seconds for which `scenario` replays the recording to the game.
-fn played(scenario: Scenario) -> u32 {
+pub fn played(scenario: Scenario) -> u32 {
     match scenario {
         Scenario::Play => PLAY_SECONDS,
+        // Whole replays until the time is over, then one after a trip to home.
+        Scenario::Computer => (PLAY_SECONDS.div_ceil(RECORDING_SECONDS) + 1) * RECORDING_SECONDS,
         // Whole replays until the time is over, then one on the panel and one on both.
         Scenario::TwoScreens => (PLAY_SECONDS.div_ceil(RECORDING_SECONDS) + 2) * RECORDING_SECONDS,
         // Once before the console restarts and once after it.

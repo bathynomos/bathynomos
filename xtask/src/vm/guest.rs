@@ -234,6 +234,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             RECIPE_DOWNLOAD,
             PLAYERS_FILE,
         ],
+        Scenario::Computer => &[GAMEPAD_BINARY, PLAY_RECORDING],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
         Scenario::Boot
         | Scenario::Services
@@ -421,6 +422,9 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::WindowsGame => format!("windows-game /run/payload/{PLAY_RECORDING}"),
         Scenario::NativeGame => format!("native-game /run/payload/{PLAY_RECORDING}"),
         Scenario::TwoDiscs => "two-discs".to_owned(),
+        Scenario::Computer => {
+            format!("computer /run/payload/{PLAY_RECORDING} --seconds {PLAY_SECONDS}")
+        }
         Scenario::Profiles => format!("profiles /run/payload/{PLAY_RECORDING}"),
         Scenario::Update | Scenario::Rollback => "update --pictured".to_owned(),
         Scenario::OnlineUpdate => "update --online --pictured".to_owned(),
@@ -1064,7 +1068,7 @@ pub fn credentials(
                 session_unit_tmpfiles(WIRELESS_UNIT, &wireless_unit()),
             ),
         ]),
-        Scenario::Controller | Scenario::TwoDiscs => credentials.extend([
+        Scenario::Controller | Scenario::TwoDiscs | Scenario::Computer => credentials.extend([
             Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
             Credential::new(
                 format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
@@ -1225,7 +1229,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, outputs: &[Output])
                 " systemd.wants={PAYLOAD_SERVICE} systemd.wants={VULKAN_SERVICE}"
             );
         }
-        Scenario::Controller | Scenario::Install | Scenario::TwoDiscs => {
+        Scenario::Controller | Scenario::Install | Scenario::TwoDiscs | Scenario::Computer => {
             let _ = write!(cmdline, " systemd.wants={GAMEPAD_UNIT}");
         }
         Scenario::Wireless => {

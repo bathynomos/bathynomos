@@ -1,6 +1,8 @@
 //! `cargo xtask vm`: boots the disk image in QEMU and checks a scenario.
 
 mod budget;
+mod computer;
+mod digits;
 mod film;
 mod games_drive;
 mod guest;
@@ -35,6 +37,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use self::budget::Usage;
+use self::computer::Computer;
 use self::film::Film;
 use self::games_drive::GamesDrive;
 use self::output::Output;
@@ -45,7 +48,8 @@ use self::qmp::Qmp;
 use self::receiver::{Excerpt, JournalFiles, JournalReceiver};
 use self::release::Release;
 use self::scenario::{
-    Boot, CompositorRun, CoreDump, Machine, Observations, Request, Scenario, Verdict,
+    Boot, CompositorRun, CoreDump, DIGITS_PICTURE, Machine, Observations, Request, Scenario,
+    Verdict,
 };
 use self::sound::Sound;
 use self::television::Television;
@@ -60,6 +64,8 @@ const POLL_INTERVAL: Duration = Duration::from_millis(500);
 
 /// Longest wait for the emulated Bluetooth adapter to accept QEMU.
 const BLUETOOTH_START_TIMEOUT: Duration = Duration::from_secs(20);
+/// Longest wait for the console to show the digits of a pairing, once it was asked to pair.
+const DIGITS_TIMEOUT: Duration = Duration::from_secs(30);
 /// What `bluetooth.py` prints when its headphones receive a sound other than silence.
 const HEADPHONES_HEARD: &str = "Hearth Test Headphones: sound";
 
@@ -228,6 +234,29 @@ impl ResultsDir {
         self.0.join("qmp.sock")
     }
 
+    /// The two ends of the network of the console and the player's computer.
+    fn console_cable(&self) -> PathBuf {
+        self.0.join("console-cable.sock")
+    }
+
+    fn computer_cable(&self) -> PathBuf {
+        self.0.join("computer-cable.sock")
+    }
+
+    fn computer_log(&self) -> PathBuf {
+        self.0.join("computer-qemu.log")
+    }
+
+    /// Console and journal of the player's computer.
+    fn computer_serial_log(&self) -> PathBuf {
+        self.0.join("computer-serial.log")
+    }
+
+    /// What the test game of the player's computer noticed.
+    fn computer_game(&self) -> PathBuf {
+        self.0.join("computer-game.log")
+    }
+
     /// The connection that unplugs the television.
     fn television_socket(&self) -> PathBuf {
         self.0.join("television.sock")
@@ -271,6 +300,16 @@ impl ResultsDir {
     /// File that tells the guest that the finger it asked for has left the screen.
     fn touched(&self) -> PathBuf {
         self.guest().join("touched")
+    }
+
+    /// Files that tell the guest that its digits were typed on the player's computer, and that
+    /// this one is off.
+    fn digits_typed(&self) -> PathBuf {
+        self.guest().join("digits-typed")
+    }
+
+    fn computer_off(&self) -> PathBuf {
+        self.guest().join("computer-off")
     }
 
     /// Removable USB drive of the scenarios that plug one in.
@@ -557,6 +596,10 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
             "the firmware of an ARM machine is built without Secure Boot, which this scenario tests"
         );
     }
+    let computer = root.join(computer::BUILD_DIR);
+    if args.scenario == Scenario::Computer {
+        Computer::check_built(&computer)?;
+    }
     results.prepare()?;
 
     let accel = match args.accel {
@@ -645,6 +688,9 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         }
         _ => None,
     };
+    let mut computer = (args.scenario == Scenario::Computer)
+        .then(|| Computer::start(&computer, results, accel))
+        .transpose()?;
     let kernel_cmdline = guest::kernel_cmdline(Arch::HOST.serial_port(), args.scenario, &outputs);
     let wireless = args.scenario == Scenario::Wireless;
     let keyboard = !wireless;
@@ -661,6 +707,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         bluetooth: bluetooth.as_ref().map(|devices| devices.adapter.as_path()),
         cable: args.scenario.has_a_cable() || release.is_some(),
         release: release.as_ref().map(|release| release.command.as_str()),
+        home_network: computer.is_some(),
         keyboard,
         touch_screen: touch_screen.is_some(),
         dmi: twin.as_ref().and_then(|twin| twin.dmi.as_ref()),
@@ -728,10 +775,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
             Request::Capture(name) => {
                 let mut qmp = Qmp::connect(&results.qmp_socket())?;
                 screenshots.extend(take_screenshots(&mut qmp, &outputs, results, Some(name))?);
-                let captured = results.captured(name);
-                File::create(&captured)
-                    .map(drop)
-                    .with_context(|| format!("failed to create {}", captured.display()))
+                answer(&results.captured(name))
             }
             Request::UnplugTelevision | Request::PlugTelevision => television
                 .as_mut()
@@ -748,15 +792,27 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
                     drive.unplug(&mut qmp)
                 }
             }
+            Request::TypeDigits => {
+                let computer = computer.as_ref().context("the scenario has no computer")?;
+                let output =
+                    output::expected_primary(&outputs).context("the machine has no screen")?;
+                let mut qmp = Qmp::connect(&results.qmp_socket())?;
+                let (digits, pictures) = read_digits(&mut qmp, output, &outputs, results)?;
+                screenshots.extend(pictures);
+                computer.type_digits(&digits)?;
+                answer(&results.digits_typed())
+            }
+            Request::TurnComputerOff => {
+                let computer = computer.as_mut().context("the scenario has no computer")?;
+                computer.turn_off();
+                answer(&results.computer_off())
+            }
             Request::Touch { row, column } => {
                 let output = touch_screen.context("the machine has no touch screen")?;
                 let point = text_entry::cell_centre(output.logical_size(), (row, column));
                 let mut qmp = Qmp::connect(&results.qmp_socket())?;
                 touch::tap(&mut qmp, output, point)?;
-                let touched = results.touched();
-                File::create(&touched)
-                    .map(drop)
-                    .with_context(|| format!("failed to create {}", touched.display()))
+                answer(&results.touched())
             }
         },
     )?;
@@ -1019,6 +1075,37 @@ fn take_screenshots(
     Ok(written)
 }
 
+/// Creates `file`, which tells the guest that what it asked for is done.
+fn answer(file: &Path) -> Result<()> {
+    File::create(file)
+        .map(drop)
+        .with_context(|| format!("failed to create {}", file.display()))
+}
+
+/// Reads the digits of a pairing from `output`, once it shows them, and returns them with the
+/// names of the pictures taken.
+fn read_digits(
+    qmp: &mut Qmp,
+    output: &Output,
+    outputs: &[Output],
+    results: &ResultsDir,
+) -> Result<(String, Vec<String>)> {
+    let deadline = Instant::now() + DIGITS_TIMEOUT;
+    loop {
+        let pictures = take_screenshots(qmp, outputs, results, Some(DIGITS_PICTURE))?;
+        let path = results.screenshot(output, Some(DIGITS_PICTURE));
+        if let Some(digits) = digits::read(&Picture::read(&path, output)?)? {
+            return Ok((digits, pictures));
+        }
+        ensure!(
+            Instant::now() < deadline,
+            "no digits on the screen, see {}",
+            path.display()
+        );
+        sleep(POLL_INTERVAL);
+    }
+}
+
 /// Plugs a keyboard into a machine without one, for its power key, and waits until the guest
 /// sees it.
 fn plug_keyboard(
@@ -1068,6 +1155,9 @@ fn check_played(
     sound: &Result<Sound>,
 ) -> Result<()> {
     let ran = match scenario {
+        Scenario::Computer => {
+            computer::check_game(&results.computer_game(), save::played(scenario))?
+        }
         Scenario::Profiles | Scenario::NativeGame => players::check(scenario, &results.guest())?,
         _ => save::check(scenario, &results.guest_saves())?,
     };

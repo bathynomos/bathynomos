@@ -101,6 +101,10 @@ const RESTARTED_BOOTS: usize = 2;
 /// `SYSLOG_IDENTIFIER` it logs under.
 pub const GAMEPAD_UNIT: &str = "hearth-vm-gamepad.service";
 const GAMEPAD_IDENTIFIER: &str = "hearth-test-gamepad";
+/// What it logs to ask the harness for the digits on the screen typed on the player's computer,
+/// and for that computer turned off.
+const TYPE_DIGITS: &str = "type the digits";
+const TURN_COMPUTER_OFF: &str = "turn the computer off";
 /// What it logs to ask the harness for a television unplugged, or plugged in.
 const UNPLUG_TELEVISION: &str = "unplug the television";
 const PLUG_TELEVISION: &str = "plug the television in";
@@ -128,6 +132,7 @@ const ROLLED_BACK: &str = "the update did not start";
 const ENGINE_IDENTIFIER: &str = "hearth-emu";
 const WINDOWS_ENGINE_IDENTIFIER: &str = "hearth-pc";
 const NATIVE_ENGINE_IDENTIFIER: &str = "hearth-native";
+const REMOTE_ENGINE_IDENTIFIER: &str = "hearth-remote";
 const GAME_LAUNCHED: &str = "game launched";
 const GAME_RESUMED: &str = "game resumed";
 const ENGINE_STARTING: &str = "starting";
@@ -172,6 +177,20 @@ const TWO_DISCS_PICTURES: [&str; 4] = [
 
 /// The pictures it asks for in the profiles scenario that show each another screen.
 const PROFILES_PICTURES: [&str; 3] = ["profile-pictures", "name-by-touch", "who-plays-first"];
+
+/// Pictures of the computer scenario: the digits of the pairing, and the game with a button held,
+/// before the trip to home and after it.
+pub const DIGITS_PICTURE: &str = "digits";
+pub const GAME_AGAIN_PICTURE: &str = "game-again";
+/// Those of its pictures that show each another screen, or the game. The dialog of a computer
+/// that does not answer is over home.
+const COMPUTER_PICTURES: [&str; 5] = [
+    DIGITS_PICTURE,
+    HOME_IMPORTED_PICTURE,
+    GAME_PICTURE,
+    GAME_AGAIN_PICTURE,
+    "computer-silent",
+];
 
 /// The pictures it asks for in the native game scenario that show each another screen. That of
 /// the recipes of the drive differs from the page of one by a few words and a button only.
@@ -348,6 +367,12 @@ pub enum Scenario {
     /// a cable brings, and no loopback address of the console, on which only the resolver listens.
     /// The first player types into it with the on-screen keyboard at the end.
     NativeGame,
+    /// On a console without games, whose cable leads to a computer with Sunshine and to nothing
+    /// else, the player pairs with that computer with the gamepad alone, but for the digits,
+    /// typed on the computer. One of its games is added, played for ten minutes, left for home,
+    /// found again, and closed on the computer too. The computer is then turned off, and the
+    /// console says that it does not answer when the player chooses the game.
+    Computer,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
     /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
@@ -401,7 +426,7 @@ impl Scenario {
     /// Whether the game it plays is given a recording, and keeps in its save and in its sound
     /// what it saw of it.
     pub fn plays_recording(self) -> bool {
-        self.plays() && self != Self::TwoDiscs
+        (self.plays() && self != Self::TwoDiscs) || self == Self::Computer
     }
 
     /// Whether the player imports the games of a USB drive.
@@ -421,6 +446,7 @@ impl Scenario {
             Self::TwoScreens => &TWO_SCREENS_PICTURES,
             Self::TwoDiscs => &TWO_DISCS_PICTURES,
             Self::Profiles => &PROFILES_PICTURES,
+            Self::Computer => &COMPUTER_PICTURES,
             Self::NativeGame => &NATIVE_GAME_PICTURES,
             _ => &[],
         }
@@ -625,7 +651,9 @@ impl Play {
         } else if is_game(unit)
             && let Some(exiting) = match identifier {
                 Some(ENGINE_IDENTIFIER) => Some(ENGINE_EXITING),
-                Some(WINDOWS_ENGINE_IDENTIFIER | NATIVE_ENGINE_IDENTIFIER) => Some(PROGRAM_EXITING),
+                Some(
+                    WINDOWS_ENGINE_IDENTIFIER | NATIVE_ENGINE_IDENTIFIER | REMOTE_ENGINE_IDENTIFIER,
+                ) => Some(PROGRAM_EXITING),
                 _ => None,
             }
         {
@@ -1085,6 +1113,8 @@ fn boot_and_unit(
 ///   screens. They fail if the drive or a game unit fails, or the game host exits during play.
 ///   Profiles passes the same way, with three starts of the game and an exit after each of the
 ///   first two.
+/// - Computer passes once the session is up, the gamepad's drive is done, and one game was
+///   launched, left for home, resumed and ended, all in one engine process.
 /// - Import and Windows game pass once the gamepad's drive closed the game and restarted the
 ///   guest, and the second boot passes as Play does. They fail in the first boot if a game
 ///   unit fails, the game is launched twice, or the session fails as in Play.
@@ -1281,6 +1311,29 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                     }
                 }
                 other => other,
+            }
+        }
+        Scenario::Computer => {
+            if observations.gamepad.failed {
+                return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
+            }
+            let play = &observations.play;
+            if play.game_unit_failed {
+                return Verdict::Failed("a game unit failed".to_owned());
+            }
+            if play.games_launched > 1 || play.engines.len() > 1 {
+                return Verdict::Failed("the game was started more than once".to_owned());
+            }
+            match session(machine, observations, &complete, 1) {
+                Verdict::Passed
+                    if !observations.gamepad.done
+                        || play.games_launched != 1
+                        || play.games_resumed != 1
+                        || play.engines != play.exits_in_play =>
+                {
+                    Verdict::Pending
+                }
+                verdict => verdict,
             }
         }
         Scenario::InitrdFailure
@@ -1814,6 +1867,11 @@ pub enum Request<'a> {
     /// `touch <row> <column>`: a finger on that key of the on-screen keyboard. The gamepad waits
     /// until the finger has left it.
     Touch { row: u8, column: u8 },
+    /// `type the digits`: those of the pairing that the screen is about to show, on the player's
+    /// computer. The gamepad waits until they are typed.
+    TypeDigits,
+    /// `turn the computer off`. The gamepad waits until it is.
+    TurnComputerOff,
 }
 
 impl fmt::Display for Request<'_> {
@@ -1825,6 +1883,8 @@ impl fmt::Display for Request<'_> {
             Self::UnplugGamesDrive => f.write_str(UNPLUG_GAMES_DRIVE),
             Self::PlugGamesDrive => f.write_str(PLUG_GAMES_DRIVE),
             Self::Touch { row, column } => write!(f, "{TOUCH_PREFIX}{row} {column}"),
+            Self::TypeDigits => f.write_str(TYPE_DIGITS),
+            Self::TurnComputerOff => f.write_str(TURN_COMPUTER_OFF),
         }
     }
 }
@@ -1841,6 +1901,8 @@ pub fn request(entry: &Entry) -> Option<Request<'_>> {
         PLUG_TELEVISION => Some(Request::PlugTelevision),
         UNPLUG_GAMES_DRIVE => Some(Request::UnplugGamesDrive),
         PLUG_GAMES_DRIVE => Some(Request::PlugGamesDrive),
+        TYPE_DIGITS => Some(Request::TypeDigits),
+        TURN_COMPUTER_OFF => Some(Request::TurnComputerOff),
         message if let Some(key) = message.strip_prefix(TOUCH_PREFIX) => {
             let (row, column) = key.split_once(' ')?;
             Some(Request::Touch {
@@ -2680,6 +2742,12 @@ mod tests {
                 "plug the television in",
                 Some(Request::PlugTelevision),
             ),
+            (GAMEPAD_UNIT, "type the digits", Some(Request::TypeDigits)),
+            (
+                GAMEPAD_UNIT,
+                "turn the computer off",
+                Some(Request::TurnComputerOff),
+            ),
             (
                 GAMEPAD_UNIT,
                 "unplug the drive for games",
@@ -3394,6 +3462,30 @@ mod tests {
                 Verdict::Failed(failure) if failure.contains(reason)
             ));
         }
+    }
+
+    #[test]
+    fn a_game_of_a_computer_is_left_for_home_once_and_ends_before_the_drive_does() {
+        let engine = |message| logged(GAME_UNIT, REMOTE_ENGINE_IDENTIFIER, ENGINE, message);
+        let verdict = |entries| verdict(Scenario::Computer, &after_boot(entries));
+        let whole = || {
+            vec![
+                launched(),
+                engine(ENGINE_STARTING),
+                resumed(),
+                engine(PROGRAM_EXITING),
+                gamepad_done(),
+            ]
+        };
+        assert_eq!(verdict(whole()), Verdict::Passed);
+        for missing in 0..whole().len() {
+            let mut entries = whole();
+            entries.remove(missing);
+            assert_eq!(verdict(entries), Verdict::Pending, "without {missing}");
+        }
+        let mut again = whole();
+        again.push(launched());
+        assert!(matches!(verdict(again), Verdict::Failed(_)));
     }
 
     #[test]

@@ -15,8 +15,8 @@ use crate::cover;
 
 use super::output::{Output, PanelOrientation, expected_primary, lit_by_shell};
 use super::scenario::{
-    FIRST_DISC_PICTURE, GAME_PICTURE, HOME_IMPORTED_PICTURE, PANEL_ALONE_PICTURE,
-    SECOND_DISC_PICTURE, Scenario,
+    FIRST_DISC_PICTURE, GAME_AGAIN_PICTURE, GAME_PICTURE, HOME_IMPORTED_PICTURE,
+    PANEL_ALONE_PICTURE, SECOND_DISC_PICTURE, Scenario,
 };
 
 /// Percentage of the pixels from which one colour makes a picture flat. The commonest
@@ -43,6 +43,12 @@ const MIDDLE: [usize; 2] = [13, 87];
 /// Smallest share, in percent, of the row of buttons of the two-screen test game that one held
 /// button takes. Its square takes 6%.
 const HELD_BUTTON_SHARE: usize = 3;
+
+/// The columns of the square of A in the test game of the player's computer, in percent, and its
+/// colour. The stream keeps less of the colours than of the light.
+const BUTTON_A: [usize; 2] = [1, 9];
+const GREEN: Colour = [0, 0xc0, 0];
+const STREAM_ERROR: u8 = 24;
 
 /// Smallest difference of a channel that counts: a step of the 15-bit colours of the test
 /// game.
@@ -112,6 +118,8 @@ pub enum Content {
     Cover,
     /// The test game, upright. The upper screen of the two-screen one is like it.
     Game,
+    /// The test game of the player's computer, as its stream shows it, with A held.
+    ComputerGame,
     /// The Windows test game, or the native one: white, and as wide as the output.
     White,
     /// One line of text in the middle of the background.
@@ -167,7 +175,13 @@ impl Content {
             } else {
                 Self::Game
             }
-        } else if scenario == Scenario::Import && name == Some(HOME_IMPORTED_PICTURE) {
+        } else if scenario == Scenario::Computer
+            && matches!(name, Some(GAME_PICTURE | GAME_AGAIN_PICTURE))
+        {
+            Self::ComputerGame
+        } else if matches!(scenario, Scenario::Import | Scenario::Computer)
+            && name == Some(HOME_IMPORTED_PICTURE)
+        {
             Self::Cover
         } else {
             Self::Screen
@@ -323,6 +337,10 @@ impl Picture {
                 "it does not show the white test game alone",
             ),
             Content::Game => (self.shows_game(), "it does not show the test game upright"),
+            Content::ComputerGame => (
+                self.shows_game() && self.mostly(BUTTON_A, [82, 88], |pixel| is_like(pixel, GREEN)),
+                "it does not show the test game of the computer with A held",
+            ),
             Content::Sentence => (
                 self.shows_sentence(),
                 "it does not show one line of text on the background",
@@ -467,7 +485,7 @@ impl Picture {
         matching * 100 / ((bottom - top) * columns.len())
     }
 
-    fn upright_size(&self) -> (usize, usize) {
+    pub fn upright_size(&self) -> (usize, usize) {
         if self.orientation.is_sideways() {
             (self.height, self.width)
         } else {
@@ -476,7 +494,7 @@ impl Picture {
     }
 
     /// The pixel that the player sees at `(x, y)`.
-    fn upright(&self, x: usize, y: usize) -> Colour {
+    pub fn upright(&self, x: usize, y: usize) -> Colour {
         let (right, bottom) = (self.width - 1, self.height - 1);
         let (x, y) = self.orientation.on_panel((x, y), (right, bottom));
         self.pixels[y * self.width + x]
@@ -490,6 +508,11 @@ fn is_lower_screen_ground(pixel: Colour) -> bool {
 /// Whether `a` is `b`, but for what a cross-fade leaves.
 fn is_near(a: Colour, b: Colour) -> bool {
     a.iter().zip(b).all(|(&a, b)| a.abs_diff(b) <= BLEND_ERROR)
+}
+
+/// Whether `a` is what a stream makes of `b`.
+fn is_like(a: Colour, b: Colour) -> bool {
+    a.iter().zip(b).all(|(&a, b)| a.abs_diff(b) <= STREAM_ERROR)
 }
 
 /// Whether `ground` is the background under a black veil, whatever its opacity.
@@ -609,6 +632,20 @@ mod tests {
         .into_iter()
         .filter(|&content| picture.check(content).is_ok())
         .collect()
+    }
+
+    #[test]
+    fn a_computers_game_shows_the_button_held_through_the_stream() {
+        let game = |button| {
+            let areas = [
+                ([0, 0, 160, 10], [0, 0x81, 0xbe]),
+                ([0, 80, 16, 90], button),
+            ];
+            upright(BLACK, &areas).check(Content::ComputerGame)
+        };
+        assert!(game([2, 0xbe, 1]).is_ok());
+        assert!(game(BLACK).is_err());
+        assert!(game([0xc0, 0, 0]).is_err());
     }
 
     #[test]

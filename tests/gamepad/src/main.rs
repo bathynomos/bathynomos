@@ -117,6 +117,15 @@ enum Mode {
     /// Installs the program of the recipe on the USB drive on the empty console, then goes on as
     /// `profiles` does, and types into the program.
     NativeGame { recording: PathBuf },
+    /// From a console without games, pairs with the computer of the network, adds its test game,
+    /// plays it, goes to home and back, plays on and closes it. The computer is then turned off,
+    /// and the game chosen again.
+    Computer {
+        recording: PathBuf,
+        /// How long to play before going to home.
+        #[arg(long, value_parser = parse_seconds)]
+        seconds: Duration,
+    },
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, unplugs the gamepad and plugs it in several times, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
@@ -306,6 +315,21 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
             driver.install_program()?;
             play_in_turn(&mut driver, &recording)?;
             driver.type_into_the_program()?;
+            driver
+        }
+        Mode::Computer { recording, seconds } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start(handheld)?;
+            driver.pair_with_a_computer()?;
+            driver.add_the_game_of_the_computer()?;
+            driver.launch_the_game_of_the_computer()?;
+            driver.play(&recording, seconds)?;
+            driver.capture_play("game")?;
+            driver.round_trip()?;
+            driver.replay(&recording)?;
+            driver.capture_play("game-again")?;
+            driver.close_game()?;
+            driver.launch_without_the_computer()?;
             driver
         }
         Mode::KillInputPlumber { recording } => {

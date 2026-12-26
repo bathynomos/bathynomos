@@ -47,7 +47,8 @@ impl Memory {
                 shell: 640,
                 ..one_screen
             },
-            Scenario::TwoDiscs => Self {
+            // The game of a computer holds the pictures that its decoder still refers to.
+            Scenario::TwoDiscs | Scenario::Computer => Self {
                 game: 320,
                 ..one_screen
             },

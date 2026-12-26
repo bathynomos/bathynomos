@@ -45,6 +45,15 @@ const INSTALLED: Event = shell("installed");
 const ENVIRONMENT_PREPARED: Event = Engine::Windows.event("preparing the environment");
 const DISC_CHANGED: Event = Engine::GameHost.event("disc changed");
 
+const COMPUTER_FOUND: Event = shell("a computer answers");
+const COMPUTER_PAIRED: Event = shell("paired with a computer");
+const COMPUTER_GAMES_READ: Event = shell("a computer told its games");
+const COMPUTER_GAMES_ADDED: Event = shell("games of a computer added");
+const COMPUTER_SILENT: Event = Event {
+    fields: &[("FAILURE", "Computer(Unreachable)")],
+    ..shell("its computer cannot start the game")
+};
+
 const UPDATE_BEING_WRITTEN: Event = Event {
     identifier: "hearth-vm-write-update",
     message: "update being written",
@@ -110,6 +119,7 @@ enum Engine {
     GameHost,
     Windows,
     Native,
+    Remote,
 }
 
 impl Engine {
@@ -119,6 +129,7 @@ impl Engine {
                 Self::GameHost => "hearth-emu",
                 Self::Windows => "hearth-pc",
                 Self::Native => "hearth-native",
+                Self::Remote => "hearth-remote",
             },
             message,
             fields: &[],
@@ -142,6 +153,10 @@ impl Engine {
             },
             Self::Windows | Self::Native => Event {
                 fields: &[("F_EXIT", "Ended")],
+                ..self.event("exiting")
+            },
+            Self::Remote => Event {
+                fields: &[("F_EXIT", "Stopped")],
                 ..self.event("exiting")
             },
         }
@@ -240,6 +255,9 @@ const UPDATE_TIMEOUT: Duration = Duration::from_secs(180);
 /// Waits until the system is copied to a disk.
 const INSTALLATION_TIMEOUT: Duration = Duration::from_secs(300);
 
+/// Waits until the console gives up waking a computer, which it does after a minute.
+const WAKING_TIMEOUT: Duration = Duration::from_secs(120);
+
 /// Longer than any transition of the shell, so that a picture shows a screen at rest.
 const REST_TIME: Duration = Duration::from_secs(2);
 /// The drive of a PlayStation takes some six seconds to start and to read what the game of two
@@ -264,6 +282,10 @@ const RESULTS_DIR: &str = "/run/hearthvm";
 /// File that it creates there once a finger has pressed the key that `touch <row> <column>`
 /// asked for.
 const TOUCHED: &str = "touched";
+/// Files that it creates there once it has typed the digits of a pairing on the player's
+/// computer, and once it has turned that one off.
+const DIGITS_TYPED: &str = "digits-typed";
+const COMPUTER_OFF: &str = "computer-off";
 
 type Key = (u8, u8);
 
@@ -566,6 +588,51 @@ impl Driver {
         self.journal.wait(&[PROGRAM_INSTALLED], IMPORT_TIMEOUT)?;
         self.press_all(&[Press::B, Press::B, Press::Up])?;
         self.capture("home-installed")
+    }
+
+    /// From the home of a console without games, pairs with the one computer of the network. The
+    /// digits that the console shows are typed there by the harness.
+    pub fn pair_with_a_computer(&mut self) -> Result<()> {
+        // Add is under the recent row, and Add a computer the last row of its page.
+        self.press_all(&[Press::Down, Press::A])?;
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.controller.press(Press::A)?;
+        println!("waiting for: {}", COMPUTER_FOUND.message);
+        self.journal.wait(&[COMPUTER_FOUND], BOOT_TIMEOUT)?;
+        // The computer found has the focus, and A does nothing at first.
+        self.capture("computer-found")?;
+        self.controller.press(Press::A)?;
+        self.ask("type the digits", DIGITS_TYPED)?;
+        self.wait(&[COMPUTER_PAIRED])
+    }
+
+    /// From the choice of its games, which follows the pairing, adds the test game of the
+    /// computer, the second after its desktop, and leaves it alone on home, with the focus.
+    pub fn add_the_game_of_the_computer(&mut self) -> Result<()> {
+        self.wait(&[COMPUTER_GAMES_READ])?;
+        thread::sleep(REST_TIME);
+        self.press_all(&[Press::Down, Press::Down, Press::A])?;
+        self.capture("computer-games")?;
+        // The button that adds them is over the games.
+        self.press_all(&[Press::Up, Press::Up, Press::A])?;
+        self.wait(&[COMPUTER_GAMES_ADDED])?;
+        self.capture("home-imported")
+    }
+
+    /// As `launch_first_game`, for a game of a computer.
+    pub fn launch_the_game_of_the_computer(&mut self) -> Result<()> {
+        self.engine = Engine::Remote;
+        self.launch_first_game()
+    }
+
+    /// From home, has the harness turn the computer off, and chooses its game, which has the
+    /// focus: the console says that the computer does not answer once it tried to wake it.
+    pub fn launch_without_the_computer(&mut self) -> Result<()> {
+        self.ask("turn the computer off", COMPUTER_OFF)?;
+        self.controller.press(Press::A)?;
+        println!("waiting for: {}", COMPUTER_SILENT.message);
+        self.journal.wait(&[COMPUTER_SILENT], WAKING_TIMEOUT)?;
+        self.capture("computer-silent")
     }
 
     /// Replays `recording` over and over for `length`, then to its end.
