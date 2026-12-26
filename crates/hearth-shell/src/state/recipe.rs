@@ -430,10 +430,10 @@ impl Shell {
 
     /// Tells the transfers which programs are open or start: their files stay.
     pub(super) fn follow_open_programs(&mut self) -> Vec<Effect> {
-        let known = !self.recovering && self.recovered.is_none();
+        let known = !self.recovering && self.recovered.is_none() && self.recovered_app.is_none();
         let open = known.then(|| {
             let launch = self.current_launch().map(|launch| launch.game);
-            let games = self.session_game().into_iter().chain(launch);
+            let games = self.units().map(|session| session.game).chain(launch);
             games
                 .filter_map(|game| self.library.get(game).map(|game| game.id))
                 .collect::<Vec<_>>()

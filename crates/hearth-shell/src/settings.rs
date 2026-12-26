@@ -111,6 +111,8 @@ pub struct Preferences {
     /// follows the language.
     pub keyboard: Option<Arrangement>,
     pub library_sort: LibrarySort,
+    /// The level of music that goes on behind other programs, in percent.
+    pub music_level: u8,
     /// None while airplane mode is off.
     pub airplane: Option<AirplaneMode>,
     /// Where new games go while it is connected; none for the console.
@@ -145,6 +147,7 @@ impl Default for Preferences {
             hour_cycle: None,
             keyboard: None,
             library_sort: LibrarySort::default(),
+            music_level: 100,
             airplane: None,
             new_games_drive: None,
         }
@@ -173,6 +176,7 @@ struct Stored {
     #[serde(skip_serializing_if = "Option::is_none")]
     keyboard: Option<Arrangement>,
     library_sort: LibrarySort,
+    music_level: u8,
     #[serde(skip_serializing_if = "Option::is_none")]
     airplane_mode: Option<AirplaneMode>,
     /// The UUID of its file system.
@@ -257,6 +261,7 @@ impl Settings {
             hour_cycle: reader.take("time-format", default.hour_cycle),
             keyboard: reader.take("keyboard", default.keyboard),
             library_sort: reader.take("library-sort", default.library_sort),
+            music_level: reader.take("music-level", default.music_level).min(100),
             airplane: reader.take("airplane-mode", default.airplane),
             new_games_drive: reader
                 .take::<Option<String>>("new-games-drive", None)
@@ -312,6 +317,7 @@ impl Settings {
             hour_cycle,
             keyboard,
             library_sort,
+            music_level,
             airplane,
             new_games_drive,
         } = self.preferences;
@@ -332,6 +338,7 @@ impl Settings {
             time_format: hour_cycle,
             keyboard,
             library_sort,
+            music_level,
             airplane_mode: airplane,
             new_games_drive: new_games_drive.map(|id| id.to_string()),
             displays: self
@@ -530,6 +537,7 @@ mod tests {
             hour_cycle: Some(HourCycle::Twelve),
             keyboard: Some(Arrangement::Qwertz),
             library_sort: LibrarySort::PlayTime,
+            music_level: 35,
             airplane: Some(AirplaneMode {
                 wifi: false,
                 restores_wifi: true,
@@ -598,6 +606,7 @@ reduced-motion = true
 look-for-updates = false
 keyboard = "azerty"
 library-sort = "play-time"
+music-level = 250
 
 [airplane-mode]
 wifi = false
@@ -649,6 +658,7 @@ layout = "original"
                 hour_cycle: None,
                 keyboard: Some(Arrangement::Azerty),
                 library_sort: LibrarySort::PlayTime,
+                music_level: 100,
                 airplane: Some(AirplaneMode {
                     wifi: false,
                     restores_wifi: true,

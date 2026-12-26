@@ -257,16 +257,16 @@ impl Shell {
 
     /// A on a game of the list.
     pub(super) fn act_storage_game(&mut self, game: usize) {
-        match self.blocked_by() {
-            Some((open, closing)) if open == game => {
-                let kind = if closing {
+        match self.unit_of(game) {
+            Some(session) => {
+                let kind = if session.stopping.is_some() {
                     NoticeKind::GameClosing
                 } else {
                     NoticeKind::CloseFirst
                 };
                 self.notify(kind, Subject::Game(game));
             }
-            _ if self.is_removable(game) => {
+            None if self.is_removable(game) => {
                 self.show_settings_dialog(Some(Confirm::RemoveGame { game }));
             }
             _ => {}

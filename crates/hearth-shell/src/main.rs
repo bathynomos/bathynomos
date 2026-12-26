@@ -18,7 +18,7 @@ use hearth_games::{Engines, Games, ProfileId};
 use hearth_library::Profile;
 use hearth_shell::bridge::host::Host;
 use hearth_shell::controller::{Services, ShellController};
-use hearth_shell::covers::Covers;
+use hearth_shell::covers::{Covers, MusicCover};
 use hearth_shell::first_boot::Step;
 use hearth_shell::importer::{Finds, Importer};
 use hearth_shell::installation::Found;
@@ -112,7 +112,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     // The supervisor thread opens the library and connects to systemd while
     // Qt starts and shows the boot scene.
     let (commands, receiver) = async_channel::unbounded::<Command>();
-    let (volume, volumes) = audio::channel();
+    let (sound, sound_requests) = audio::channel();
     let (brightness, brightnesses) = async_channel::unbounded();
     let (power, power_commands) = async_channel::unbounded();
     let (language_choice, languages) = async_channel::unbounded();
@@ -133,7 +133,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         source: cli.updates,
         record: paths.update.clone(),
     };
-    let covers = Covers::new(finds.clone());
+    let music_cover = MusicCover::default();
+    let covers = Covers::new(finds.clone(), music_cover.clone());
     let opened_covers = covers.clone();
     let (bound, controller_ready) = mpsc::sync_channel::<CxxQtThread<ShellController>>(1);
     let supervisor = thread::Builder::new()
@@ -200,10 +201,11 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     current: player,
                 });
                 let sound_report = report.clone();
-                let audio = audio::follow(volumes, move |event| {
+                let audio = audio::follow(sound_requests, move |event| {
                     sound_report(match event {
                         audio::Event::Volume(volume) => Input::Volume(volume),
                         audio::Event::Output(output) => Input::SoundOutput(output),
+                        audio::Event::Music(heard) => Input::MusicHeard(heard),
                     });
                 });
                 if let Err(error) = audio {
@@ -316,8 +318,15 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                         }),
                     ),
                 );
-                let mut supervisor =
-                    Supervisor::new(games, store, engines, paths, supervised, report);
+                let mut supervisor = Supervisor::new(
+                    games,
+                    store,
+                    engines,
+                    paths,
+                    supervised,
+                    music_cover,
+                    report,
+                );
                 // The system is followed for as long as the supervisor serves.
                 let served = Box::pin(async move {
                     supervisor.recover(&library, player).await;
@@ -339,7 +348,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let services = Services {
         supervisor: commands,
         power,
-        volume,
+        sound,
         sounds: sounds::play().context("cannot start the interface sounds")?,
         brightness,
         language: language_choice,

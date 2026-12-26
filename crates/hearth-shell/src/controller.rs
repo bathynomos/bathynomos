@@ -39,7 +39,7 @@ use hearth_wireless::{bluetooth, network};
 use tracing::{debug, error, info};
 
 use crate::about::About;
-use crate::audio::VolumeSender;
+use crate::audio;
 use crate::backlight::BrightnessCommand;
 use crate::clock::{self, time_zones};
 use crate::controllers_view::{ControllersView, controller_page_row};
@@ -57,6 +57,7 @@ use crate::keymap;
 use crate::language::Language;
 use crate::library::Library;
 use crate::logind::PowerCommand;
+use crate::music_view::MusicView;
 use crate::network_view::NetworkView;
 use crate::recipes;
 use crate::settings::{ConfirmButton, LayoutChoice, LibrarySort, UiScale};
@@ -90,7 +91,7 @@ pub struct Services {
     /// Games, the inhibitor and the settings.
     pub supervisor: Sender<Command>,
     pub power: Sender<PowerCommand>,
-    pub volume: VolumeSender,
+    pub sound: audio::RequestSender,
     pub sounds: SoundSender,
     pub brightness: Sender<BrightnessCommand>,
     pub language: Sender<Language>,
@@ -335,6 +336,7 @@ impl ShellController {
                 before.session_game != after.session_game,
                 Self::session_game_changed,
             ),
+            (before.music != after.music, Self::music_changed),
             (
                 before.save_error != after.save_error,
                 Self::save_error_changed,
@@ -367,6 +369,7 @@ impl ShellController {
                 before.menu_dialog_focus != after.menu_dialog_focus,
                 Self::menu_dialog_focus_changed,
             ),
+            (before.closing != after.closing, Self::closing_changed),
             (
                 before.dialog_target != after.dialog_target,
                 Self::dialog_target_changed,
@@ -697,20 +700,67 @@ impl ShellController {
         }
     }
 
-    fn run(self: Pin<&mut Self>, effect: Effect) {
-        let command = match effect {
+    /// What the supervisor does to the unit of a program for `effect`; none for an
+    /// effect on anything else.
+    fn unit_command(&self, effect: &Effect) -> Option<Command> {
+        Some(match *effect {
             Effect::StartGame { game } => {
                 let profile = self.shell.profiles().current();
                 let title = self.shell.library().get(game);
                 let (Some(profile), Some(title)) = (profile, title) else {
                     error!(game, "no such title to start");
-                    return;
+                    return None;
                 };
                 Command::Start {
                     profile,
                     game: title.clone(),
                     program: self.shell.program_settings(),
                 }
+            }
+            Effect::PauseGame => Command::Pause,
+            Effect::ResumeGame => Command::Resume,
+            Effect::StopGame => Command::Stop,
+            Effect::KillGame => Command::Kill,
+            Effect::GameShown => Command::Shown,
+            Effect::ChangeDisc(place) => Command::ChangeDisc(place),
+            Effect::ReadSession => Command::ReadSession,
+            Effect::ConsoleBusy(busy) => Command::ConsoleBusy(busy),
+            Effect::Background(ref effect) => {
+                Command::Background(Box::new(self.unit_command(effect)?))
+            }
+            Effect::InFront(in_front) => Command::InFront(in_front),
+            Effect::Media(order) => Command::Media(order),
+            _ => return None,
+        })
+    }
+
+    fn run(self: Pin<&mut Self>, effect: Effect) {
+        let command = match effect {
+            effect @ (Effect::StartGame { .. }
+            | Effect::PauseGame
+            | Effect::ResumeGame
+            | Effect::StopGame
+            | Effect::KillGame
+            | Effect::GameShown
+            | Effect::ChangeDisc(_)
+            | Effect::ReadSession
+            | Effect::ConsoleBusy(_)
+            | Effect::Background(_)
+            | Effect::InFront(_)
+            | Effect::Media(_)) => match self.unit_command(&effect) {
+                Some(command) => command,
+                None => return,
+            },
+            Effect::FollowMusic(sound) => {
+                if self
+                    .services
+                    .sound
+                    .send(audio::Request::Music(sound))
+                    .is_err()
+                {
+                    error!("nothing changes the level of the music any more");
+                }
+                return;
             }
             Effect::SetFavourite { game, favourite } => {
                 let profile = self.shell.profiles().current();
@@ -725,30 +775,27 @@ impl ShellController {
                     favourite,
                 }
             }
-            Effect::PauseGame => Command::Pause,
             Effect::StopVibration => return self.vibration_stop_requested(),
             Effect::StartTest(controller) => return self.test_requested(controller),
             Effect::StopTest => return self.test_over(),
             Effect::SetPlayerOrder(controllers) => {
                 return self.player_order_requested(&controllers.into());
             }
-            Effect::ResumeGame => Command::Resume,
-            Effect::StopGame => Command::Stop,
-            Effect::KillGame => Command::Kill,
-            Effect::GameShown => Command::Shown,
             Effect::Request(request) => return self.ask_logind(PowerCommand::Request(request)),
             Effect::RequestReset => return self.ask_logind(PowerCommand::RequestReset),
             Effect::ReadConsole => {
                 self.ask_logind(PowerCommand::ReadSleepAvailable);
                 return self.ask_backlight(BrightnessCommand::Read);
             }
-            Effect::ChangeDisc(place) => Command::ChangeDisc(place),
-            Effect::ReadSession => Command::ReadSession,
-            Effect::ConsoleBusy(busy) => Command::ConsoleBusy(busy),
             Effect::ReleaseInhibitor => Command::ReleaseInhibitor,
             Effect::TakeInhibitor => Command::TakeInhibitor,
             Effect::SetVolume(volume) => {
-                if self.services.volume.send(volume).is_err() {
+                if self
+                    .services
+                    .sound
+                    .send(audio::Request::Volume(volume))
+                    .is_err()
+                {
                     error!("nothing changes the volume any more");
                 }
                 return;
@@ -1586,6 +1633,14 @@ impl ShellController {
 
     pub(crate) fn menu_dialog_focus(&self) -> i32 {
         self.view.menu_dialog_focus
+    }
+
+    pub(crate) fn closing_game(&self) -> i32 {
+        self.view.closing.first().copied().unwrap_or(-1)
+    }
+
+    pub(crate) fn closing_app(&self) -> i32 {
+        self.view.closing.get(1).copied().unwrap_or(-1)
     }
 
     pub(crate) fn dialog_target(&self) -> i32 {
@@ -2473,6 +2528,10 @@ impl ShellController {
         &self.view.storage
     }
 
+    pub(crate) fn music_view(&self) -> &MusicView {
+        &self.view.music
+    }
+
     pub(crate) fn network_view(&self) -> &NetworkView {
         &self.view.network
     }
@@ -2558,6 +2617,7 @@ struct View {
     library_game: i32,
     suspended_game: i32,
     session_game: i32,
+    music: MusicView,
     save_error: ffi::SaveError,
     launched_game: i32,
     spinner_game: i32,
@@ -2566,6 +2626,8 @@ struct View {
     home_dialog_focus: i32,
     menu_dialog: ffi::Dialog,
     menu_dialog_focus: i32,
+    /// What a dialog asks to close.
+    closing: Vec<i32>,
     dialog_target: i32,
     options_open: bool,
     details_open: bool,
@@ -3212,6 +3274,7 @@ struct RecipeView {
     publishers: String,
     network: bool,
     drives: bool,
+    background: bool,
     player_name: bool,
     bytes: f64,
     installed: bool,
@@ -3274,6 +3337,7 @@ impl RecipeView {
             publishers: publishers.into_iter().collect::<Vec<_>>().join(", "),
             network: recipe.network,
             drives: recipe.drives,
+            background: recipe.background,
             player_name: recipe.receives_player_name(),
             bytes: bytes(page.sizes().copied),
             installed: page.replaces_installed(),
@@ -3325,6 +3389,7 @@ impl RecipeView {
             ("publishers", text(&self.publishers)),
             ("network", QVariant::from(&self.network)),
             ("drives", QVariant::from(&self.drives)),
+            ("background", QVariant::from(&self.background)),
             ("playerName", QVariant::from(&self.player_name)),
             ("bytes", QVariant::from(&self.bytes)),
             ("installed", QVariant::from(&self.installed)),
@@ -3793,6 +3858,7 @@ impl View {
             library_game: optional_index(shell.in_tab().get(home.library_focus).copied()),
             suspended_game: optional_index(shell.suspended_game()),
             session_game: optional_index(shell.session_game()),
+            music: MusicView::of(shell),
             save_error: save_error(shell.save_error()),
             launched_game: optional_index(shell.launched_game()),
             spinner_game: optional_index(shell.spinner_game()),
@@ -3801,6 +3867,13 @@ impl View {
             home_dialog_focus: dialog_focus(home_dialog),
             menu_dialog: dialog_kind(menu_dialog),
             menu_dialog_focus: dialog_focus(menu_dialog),
+            closing: menu_dialog
+                .or(home_dialog)
+                .map(|dialog| shell.closed_by(dialog.confirm))
+                .unwrap_or_default()
+                .into_iter()
+                .map(index)
+                .collect(),
             dialog_target: match home_dialog.map(|dialog| dialog.confirm) {
                 Some(Confirm::Switch { to: game } | Confirm::RemoveGame { game }) => index(game),
                 _ => optional_index(shell.who_plays().map(|(game, _)| game)),
@@ -3959,6 +4032,10 @@ impl View {
         if self.dialog_target < 0 {
             self.dialog_target = before.dialog_target;
         }
+        if self.closing.is_empty() {
+            self.closing.clone_from(&before.closing);
+        }
+        self.music = self.music.after(&before.music);
         self.text_subject = self.text_subject.or(before.text_subject);
         self.profiles = self.profiles.after(&before.profiles);
         if self.screen != ffi::Screen::QuickAccess {
@@ -4084,6 +4161,7 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         None => ffi::Dialog::NoDialog,
         Some(Confirm::Switch { .. }) => ffi::Dialog::SwitchDialog,
         Some(Confirm::Close) => ffi::Dialog::CloseDialog,
+        Some(Confirm::CloseMusic) => ffi::Dialog::CloseMusicDialog,
         Some(Confirm::RemoveGame { .. }) => ffi::Dialog::RemoveGameDialog,
         Some(Confirm::DeleteSave) => ffi::Dialog::DeleteSaveDialog,
         Some(Confirm::ForgetDrive { .. }) => ffi::Dialog::ForgetDriveDialog,
@@ -4119,6 +4197,9 @@ fn menu_entry(entry: MenuEntry) -> ffi::MenuEntry {
         MenuEntry::Screen => ffi::MenuEntry::ScreenRow,
         MenuEntry::Brightness => ffi::MenuEntry::BrightnessRow,
         MenuEntry::AirplaneMode => ffi::MenuEntry::AirplaneEntry,
+        MenuEntry::Music => ffi::MenuEntry::MusicRow,
+        MenuEntry::MusicLevel => ffi::MenuEntry::MusicLevelRow,
+        MenuEntry::CloseMusic => ffi::MenuEntry::CloseMusic,
         MenuEntry::Keyboard => ffi::MenuEntry::KeyboardEntry,
         MenuEntry::ChangeDisc => ffi::MenuEntry::ChangeDisc,
         MenuEntry::CloseGame => ffi::MenuEntry::CloseGame,
@@ -4511,6 +4592,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::RestartFailed => ffi::NoticeKind::RestartFailed,
         NoticeKind::PowerOffFailed => ffi::NoticeKind::PowerOffFailed,
         NoticeKind::ResetFailed => ffi::NoticeKind::ResetFailed,
+        NoticeKind::MusicStopped => ffi::NoticeKind::MusicStopped,
         NoticeKind::NowShowing(DisplayName::ThisScreen) => ffi::NoticeKind::NowOnThisScreen,
         NoticeKind::NowShowing(DisplayName::External) => ffi::NoticeKind::NowOnExternalScreen,
         NoticeKind::NowShowing(DisplayName::Display(_)) => ffi::NoticeKind::NowOnDisplay,

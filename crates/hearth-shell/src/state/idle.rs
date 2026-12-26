@@ -63,6 +63,11 @@ impl Idle {
         self.light != Light::Lit
     }
 
+    /// The last activity; none while the timers do not run.
+    pub(super) fn since_ms(&self) -> Option<u64> {
+        self.since_ms
+    }
+
     /// The player is there: the timers start again. Returns whether that ends
     /// the idle state.
     pub(super) fn activity(&mut self, now_ms: u64) -> bool {

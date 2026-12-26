@@ -99,6 +99,8 @@ pub enum NoticeKind {
     PowerOffFailed,
     /// The factory reset could not be requested; nothing is erased.
     ResetFailed,
+    /// An app that went on behind other programs closed by itself.
+    MusicStopped,
     /// The clock or its time zone could not be set.
     ClockFailed,
     /// The player cannot: the network's time does.
@@ -234,6 +236,7 @@ impl NoticeKind {
         match self {
             Self::NowShowing(_)
             | Self::SoundOn(_)
+            | Self::MusicStopped
             | Self::GamesToImport(_)
             | Self::ProgramFound(_)
             | Self::ProgramsToInstall(_)
@@ -339,6 +342,7 @@ impl NoticeKind {
         match self {
             Self::NowShowing(_)
             | Self::SoundOn(_)
+            | Self::MusicStopped
             | Self::DriveRemoved
             | Self::NotEnoughSpace
             | Self::NothingSelected

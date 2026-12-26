@@ -27,6 +27,7 @@ pub mod language;
 pub mod library;
 pub mod logind;
 pub mod machine;
+mod music_view;
 mod network_view;
 pub mod paths;
 pub mod profiles;

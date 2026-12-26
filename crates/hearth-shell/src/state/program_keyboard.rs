@@ -30,6 +30,15 @@ pub(super) struct ProgramKeyboard {
     mapped: bool,
 }
 
+impl ProgramKeyboard {
+    /// Another program is the one in front, or that comes there.
+    pub(super) fn exchange(&mut self, other: &mut Self) {
+        std::mem::swap(self, other);
+        // The surface is the shell's, whichever program it is over.
+        std::mem::swap(&mut self.mapped, &mut other.mapped);
+    }
+}
+
 impl Shell {
     /// The keyboard over the program in front, while it is open.
     pub fn program_keyboard(&self) -> Option<&TextEntry> {

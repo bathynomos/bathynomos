@@ -1,10 +1,13 @@
 //! The covers of games that are not in the library: those found on USB drives
-//! and those being transferred. The views name them by their address.
+//! and those being transferred, and that of the music that plays. The views name
+//! them by their address.
 
-use std::sync::{Arc, OnceLock};
+use std::fs::File;
+use std::os::fd::OwnedFd;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
-use hearth_library::{Library, TransferId};
-use tracing::error;
+use hearth_library::{Library, TransferId, read_cover};
+use tracing::{error, warn};
 
 use crate::importer::Finds;
 use crate::state::ScanId;
@@ -24,16 +27,83 @@ pub fn of_transfer(id: TransferId) -> String {
     format!("image://cover/transfer/{id}")
 }
 
+/// Where they find that of the music that plays, by its number.
+pub fn of_music(number: u32) -> String {
+    format!("image://cover/music/{number}")
+}
+
+/// The cover of the music that plays, which the app that plays it chose.
+#[derive(Clone, Default)]
+pub struct MusicCover(Arc<Mutex<Playing>>);
+
+#[derive(Default)]
+struct Playing {
+    /// What the app calls it, 0 without one.
+    revision: u32,
+    /// What the views call it: apps count from the same number.
+    number: u32,
+    image: Vec<u8>,
+}
+
+impl MusicCover {
+    fn playing(&self) -> MutexGuard<'_, Playing> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether it is the one that the app calls `revision`.
+    pub fn is(&self, revision: u32) -> bool {
+        self.playing().revision == revision
+    }
+
+    /// Its number, 0 without one.
+    pub fn number(&self) -> u32 {
+        let playing = self.playing();
+        if playing.image.is_empty() {
+            0
+        } else {
+            playing.number
+        }
+    }
+
+    /// Forgets the one of an app that ended.
+    pub fn forget(&self) {
+        let mut playing = self.playing();
+        (playing.revision, playing.image) = (0, Vec::new());
+    }
+
+    /// Reads the picture `cover`, which the app calls `revision`, within the bounds
+    /// of the covers of games.
+    pub fn keep(&self, revision: u32, cover: Option<OwnedFd>) {
+        let image = cover.map_or(Vec::new(), |cover| {
+            read_cover(File::from(cover)).unwrap_or_else(|error| {
+                warn!(%error, "the cover of what plays is not shown");
+                Vec::new()
+            })
+        });
+        let mut playing = self.playing();
+        playing.revision = revision;
+        playing.number = playing.number.wrapping_add(1).max(1);
+        playing.image = image;
+    }
+
+    fn image(&self, number: u32) -> Option<Vec<u8>> {
+        let playing = self.playing();
+        (playing.number == number).then(|| playing.image.clone())
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Covers {
     finds: Finds,
+    music: MusicCover,
     library: Arc<OnceLock<Arc<Library>>>,
 }
 
 impl Covers {
-    pub fn new(finds: Finds) -> Self {
+    pub fn new(finds: Finds, music: MusicCover) -> Self {
         Self {
             finds,
+            music,
             library: Arc::default(),
         }
     }
@@ -61,6 +131,7 @@ impl Covers {
                     self.finds.recipe_cover(scan, position)
                 }
             }
+            ("music", number) => self.music.image(number.parse().ok()?),
             ("transfer", id) => self
                 .library
                 .get()?
@@ -74,11 +145,52 @@ impl Covers {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{self, Seek, Write};
     use std::path::Path;
 
     use hearth_library::{Carrier, DISC_READER, Place, TransferRequest};
 
     use super::*;
+
+    #[test]
+    fn the_cover_of_the_music_is_read_within_bounds() -> Result<(), Box<dyn std::error::Error>> {
+        let picture = |bytes: &[u8]| -> io::Result<OwnedFd> {
+            let mut file = tempfile::tempfile()?;
+            file.write_all(bytes)?;
+            file.rewind()?;
+            Ok(file.into())
+        };
+        let png = |width: u8| {
+            let mut image = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0".to_vec();
+            image.extend([width, 0, 0, 0, 1, 8, 0, 0, 0, 0, 0, 0, 0, 0]);
+            image.extend(b"\0\0\0\0IDAT");
+            image
+        };
+        let music = MusicCover::default();
+        let covers = Covers::new(Finds::default(), music.clone());
+        assert!(music.is(0));
+        assert_eq!(music.number(), 0);
+
+        music.keep(1, Some(picture(&png(1))?));
+        let first = music.number();
+        assert!(music.is(1));
+        assert_eq!(covers.file(&format!("music/{first}")), png(1));
+
+        music.forget();
+        assert_eq!(music.number(), 0);
+        music.keep(1, Some(picture(&png(2))?));
+        assert_ne!(
+            music.number(),
+            first,
+            "the views keep an image by its number"
+        );
+        assert!(covers.file(&format!("music/{first}")).is_empty());
+
+        music.keep(2, Some(picture(b"no picture")?));
+        assert!(music.is(2));
+        assert_eq!(music.number(), 0, "it is not shown");
+        Ok(())
+    }
 
     #[test]
     fn a_transfer_shows_its_cover() -> Result<(), Box<dyn std::error::Error>> {

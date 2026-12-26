@@ -17,8 +17,8 @@ use hearth_library::{MAX_PROFILE_NAME, MAX_PROFILES, Play, Profile, ProfileName}
 
 use super::home::step_in_grid;
 use super::{
-    Accepts, Act, AfterStop, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind,
-    SPINNER_AFTER_MS, SPINNER_MINIMUM_MS, Screen, Shell, Subject, TextSubject, step_in,
+    Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, SPINNER_AFTER_MS,
+    SPINNER_MINIMUM_MS, Screen, Session, Shell, Subject, TextSubject, step_in,
 };
 use crate::profiles::{Player, Report, Request};
 
@@ -267,7 +267,7 @@ impl Profiles {
         self.next().and_then(|id| self.position(id)).unwrap_or(0)
     }
 
-    fn next(&self) -> Option<ProfileId> {
+    pub(super) fn next(&self) -> Option<ProfileId> {
         self.waiting().or_else(|| self.current())
     }
 
@@ -417,7 +417,7 @@ impl Shell {
     pub fn profile_rows(&self) -> Vec<ProfileRow> {
         let focused = self.profiles.focused().map(|profile| profile.id);
         let in_game =
-            focused == self.profiles.current() && (self.session.is_some() || self.recovering);
+            focused == self.profiles.current() && (self.blocked_by().is_some() || self.recovering);
         let mut rows = vec![ProfileRow::Name, ProfileRow::Picture];
         if self.profiles.several() && !in_game {
             rows.push(ProfileRow::Remove);
@@ -694,16 +694,14 @@ impl Shell {
         vec![Effect::Profile(Request::Rename { profile, name })]
     }
 
-    /// The player confirmed that the open game closes for `profile` to become
+    /// The player confirmed that what is open closes for `profile` to become
     /// the current one, once it has ended.
     pub(super) fn close_and_switch(&mut self, profile: ProfileId) -> Vec<Effect> {
         self.dismiss_dialog();
         self.profiles.choose(profile, self.now_ms);
-        let Some(session) = &mut self.session else {
-            return self.change_profile();
-        };
-        session.stopping = Some(AfterStop::Home);
-        vec![Effect::StopGame]
+        let mut effects: Vec<_> = self.units_mut().filter_map(Session::close).collect();
+        effects.extend(self.change_profile());
+        effects
     }
 
     /// The player confirmed that the profile whose page shows goes, with its
@@ -732,7 +730,7 @@ impl Shell {
     /// game's unit is left: its end calls this again.
     pub(super) fn change_profile(&mut self) -> Vec<Effect> {
         match self.profiles.chosen {
-            Some(choice) if self.session.is_none() && !self.profiles.changing => {
+            Some(choice) if self.blocked_by().is_none() && !self.profiles.changing => {
                 self.profiles.changing = true;
                 vec![Effect::Profile(Request::MakeCurrent(choice.profile))]
             }

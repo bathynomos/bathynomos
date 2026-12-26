@@ -214,9 +214,9 @@ impl Shell {
         self.no_controller.is_open() && !self.critical_dialog_in_front()
     }
 
-    /// Whether A ends the open game, and what it has not saved.
+    /// Whether A ends an open game, and what it has not saved.
     fn closes_a_game(&self, accepts: Accepts) -> bool {
-        self.session.is_some()
+        self.units().next().is_some()
             && match accepts {
                 Accepts::Button(dialog) => dialog.focus == DialogButton::Confirm,
                 Accepts::Power(request) | Accepts::CriticalPower(request) => {

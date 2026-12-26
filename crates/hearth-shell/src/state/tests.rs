@@ -36,6 +36,8 @@ use crate::settings::{AirplaneMode, LibrarySort, ScreenOff, SleepAfter, SleepAft
 use crate::storage::{self, DriveReport};
 use crate::updates::{self, Failure, Update};
 
+mod background;
+
 const UNIT: &str = "hearth-game-1.service";
 const OTHER_UNIT: &str = "hearth-game-2.service";
 const COLUMNS: usize = 6;

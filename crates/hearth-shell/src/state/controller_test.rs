@@ -144,7 +144,7 @@ impl Shell {
             }
             TestEvent::Ended => {
                 // One that goes closes the page with its row.
-                if self.controllers.is_connected(test.controller) && self.session.is_none() {
+                if self.controllers.is_connected(test.controller) && self.blocked_by().is_none() {
                     self.notify(NoticeKind::TestFailed, Subject::Console);
                 }
                 self.leave_test();
@@ -163,7 +163,7 @@ impl Shell {
     /// to receive it too.
     pub(super) fn follow_test(&mut self) -> Vec<Effect> {
         let place = self.settings_screen.place();
-        if place == Place::ControllerTest && self.session.is_some() {
+        if place == Place::ControllerTest && self.blocked_by().is_some() {
             self.leave_test();
         }
         let in_front = self.screen == Screen::SETTINGS

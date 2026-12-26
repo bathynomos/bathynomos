@@ -465,6 +465,9 @@ pub mod ffi {
         ScreenRow,
         BrightnessRow,
         AirplaneEntry,
+        MusicRow,
+        MusicLevelRow,
+        CloseMusic,
         KeyboardEntry,
         ChangeDisc,
         CloseGame,
@@ -581,6 +584,7 @@ pub mod ffi {
         NoDialog,
         SwitchDialog,
         CloseDialog,
+        CloseMusicDialog,
         RemoveGameDialog,
         DeleteSaveDialog,
         ForgetDriveDialog,
@@ -712,6 +716,7 @@ pub mod ffi {
         RestartFailed,
         PowerOffFailed,
         ResetFailed,
+        MusicStopped,
         /// The picture moved to the console's panel.
         NowOnThisScreen,
         /// It moved to a display that does not say its name.
@@ -977,6 +982,13 @@ pub mod ffi {
         #[qproperty(i32, library_game, READ = library_game, NOTIFY = library_game_changed)]
         #[qproperty(i32, suspended_game, READ = suspended_game, NOTIFY = suspended_game_changed)]
         #[qproperty(i32, session_game, READ = session_game, NOTIFY = session_game_changed)]
+        #[qproperty(i32, music_app, READ = music_app, NOTIFY = music_changed)]
+        #[qproperty(bool, music_playing, READ = music_playing, NOTIFY = music_changed)]
+        #[qproperty(bool, music_held, READ = music_held, NOTIFY = music_changed)]
+        #[qproperty(QString, music_title, READ = music_title, NOTIFY = music_changed)]
+        #[qproperty(QString, music_artist, READ = music_artist, NOTIFY = music_changed)]
+        #[qproperty(QString, music_cover, READ = music_cover, NOTIFY = music_changed)]
+        #[qproperty(i32, music_level, READ = music_level, NOTIFY = music_changed)]
         #[qproperty(SaveError, save_error, READ = save_error, NOTIFY = save_error_changed)]
         #[qproperty(i32, launched_game, READ = launched_game, NOTIFY = launched_game_changed)]
         #[qproperty(i32, spinner_game, READ = spinner_game, NOTIFY = spinner_game_changed)]
@@ -985,6 +997,8 @@ pub mod ffi {
         #[qproperty(i32, home_dialog_focus, READ = home_dialog_focus, NOTIFY = home_dialog_focus_changed)]
         #[qproperty(Dialog, menu_dialog, READ = menu_dialog, NOTIFY = menu_dialog_changed)]
         #[qproperty(i32, menu_dialog_focus, READ = menu_dialog_focus, NOTIFY = menu_dialog_focus_changed)]
+        #[qproperty(i32, closing_game, READ = closing_game, NOTIFY = closing_changed)]
+        #[qproperty(i32, closing_app, READ = closing_app, NOTIFY = closing_changed)]
         #[qproperty(i32, dialog_target, READ = dialog_target, NOTIFY = dialog_target_changed)]
         #[qproperty(bool, options_open, READ = options_open, NOTIFY = options_open_changed)]
         #[qproperty(bool, details_open, READ = details_open, NOTIFY = details_open_changed)]
@@ -1259,6 +1273,18 @@ pub mod ffi {
         fn suspended_game(self: &ShellController) -> i32;
         /// The game whose unit is alive, whatever it does; -1 for none.
         fn session_game(self: &ShellController) -> i32;
+        /// The app that goes on behind other programs; -1 without one, or while it
+        /// is in front.
+        fn music_app(self: &ShellController) -> i32;
+        fn music_playing(self: &ShellController) -> bool;
+        /// Whether it stays paused for a film.
+        fn music_held(self: &ShellController) -> bool;
+        /// Empty when the app does not say it, as the next two.
+        fn music_title(self: &ShellController) -> QString;
+        fn music_artist(self: &ShellController) -> QString;
+        fn music_cover(self: &ShellController) -> QString;
+        /// In percent.
+        fn music_level(self: &ShellController) -> i32;
         fn save_error(self: &ShellController) -> SaveError;
         /// The game that home has given way to: launching, in front, or under
         /// quick access; -1 for none.
@@ -1275,6 +1301,11 @@ pub mod ffi {
         fn menu_dialog(self: &ShellController) -> Dialog;
         /// 0 for the safe button, 1 for the other.
         fn menu_dialog_focus(self: &ShellController) -> i32;
+        /// The game or app that a dialog asks to close; it stands while the dialog
+        /// fades out, and is -1 before the first.
+        fn closing_game(self: &ShellController) -> i32;
+        /// The app that it closes with it; -1 for none.
+        fn closing_app(self: &ShellController) -> i32;
         /// The game that a switch dialog or "Who's playing?" would start; it
         /// stands while they fade out, and is -1 before the first.
         fn dialog_target(self: &ShellController) -> i32;
@@ -1556,11 +1587,11 @@ pub mod ffi {
         fn import_programs(self: &ShellController) -> QList_i32;
         /// The recipe whose page is open, or was last: `{ title: string, app: bool,
         /// version: string, licence: string, build: ProgramBuild, builder: string,
-        /// publishers: string, network: bool, drives: bool, playerName: bool, bytes:
-        /// real, installed: bool, updates: bool, older: bool, refusal: NoticeKind,
-        /// refusalName: string, said: string, choosing: string }`. `licence` is empty
-        /// for several, `refusal` is -1 when the program can be installed, and
-        /// `choosing` is the label of the file whose list is open.
+        /// publishers: string, network: bool, drives: bool, background: bool,
+        /// playerName: bool, bytes: real, installed: bool, updates: bool, older: bool,
+        /// refusal: NoticeKind, refusalName: string, said: string, choosing: string }`.
+        /// `licence` is empty for several, `refusal` is -1 when the program can be
+        /// installed, and `choosing` is the label of the file whose list is open.
         fn recipe(self: &ShellController) -> QMap_QString_QVariant;
         /// The files that the player supplies: `{ label: string, name: string,
         /// optional: bool, offered: bool }`. `name` is empty until one is chosen, and
@@ -1831,6 +1862,8 @@ pub mod ffi {
         #[qsignal]
         fn session_game_changed(self: Pin<&mut ShellController>);
         #[qsignal]
+        fn music_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
         fn save_error_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn launched_game_changed(self: Pin<&mut ShellController>);
@@ -1846,6 +1879,8 @@ pub mod ffi {
         fn menu_dialog_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn menu_dialog_focus_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn closing_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn dialog_target_changed(self: Pin<&mut ShellController>);
         #[qsignal]

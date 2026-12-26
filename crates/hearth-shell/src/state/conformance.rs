@@ -2543,6 +2543,7 @@ const LAUNCHING: &str = "Launching";
 const LAUNCHING_SPINNER: &str = "Launching (spinner)";
 const CONFIRM_SWITCH: &str = "Confirm (switch)";
 const CONFIRM_CLOSE: &str = "Confirm (close)";
+const CONFIRM_CLOSE_MUSIC: &str = "Confirm (close the music)";
 const CHANGE_DISC: &str = "Change disc";
 const POWER_MENU: &str = "Power menu";
 const BATTERY_CRITICAL: &str = "Battery critical";
@@ -3220,6 +3221,7 @@ fn view(shell: &Shell) -> View {
         let (node, confirm) = match dialog.confirm {
             Confirm::Switch { .. } => (CONFIRM_SWITCH, "Close and play"),
             Confirm::Close => (CONFIRM_CLOSE, "Close game"),
+            Confirm::CloseMusic => (CONFIRM_CLOSE_MUSIC, "Close app"),
             Confirm::RemoveGame { .. } => (REMOVE_GAME, "Remove"),
             Confirm::DeleteSave => (DELETE_SAVE, "Delete"),
             Confirm::ForgetDrive { .. } => (FORGET_DRIVE, "Forget"),
@@ -3401,6 +3403,9 @@ fn view(shell: &Shell) -> View {
                     class: Some("toggle"),
                     ..Element::named("row", "Airplane mode")
                 },
+                MenuEntry::Music => Element::named("row", "Song"),
+                MenuEntry::MusicLevel => Element::named("row", "Music"),
+                MenuEntry::CloseMusic => Element::named("entry", "Close app"),
                 MenuEntry::Keyboard => Element::named("entry", "Keyboard"),
                 MenuEntry::ChangeDisc => Element::named("entry", "Change disc"),
                 MenuEntry::CloseGame => Element::named("entry", "Close game"),
@@ -5811,10 +5816,18 @@ impl State {
             indicator: _,
             language,
             session,
+            beside,
+            app,
+            // It is told in a notice, which leads nowhere.
+            music_over: _,
+            // Follows from the app that is open and from the settings.
+            music_sound: _,
+            music_was_heard: _,
             mapped,
             foreground,
             recovering,
             recovered,
+            recovered_app,
             awaited,
             menu_until,
             menu_mapped,
@@ -5973,6 +5986,9 @@ impl State {
             other => *other,
         };
         (home, screen, menu_entry, discs, disc_menu, session, mapped).hash(&mut hasher);
+        (&beside.session, recovered_app).hash(&mut hasher);
+        (app.media.controllable, app.media.state, app.heard).hash(&mut hasher);
+        (app.paused, app.in_front).hash(&mut hasher);
         button_does_something.hash(&mut hasher);
         // The rows the other sections remember do not count: they would
         // multiply the states, and lead nowhere else.

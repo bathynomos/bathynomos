@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use hearth_library::{GamesDrive, GamesDriveId, Place as GamesPlace};
 
 use super::settings::{Place, SettingsRow};
-use super::{Confirm, Direction, Disk, Effect, NoticeKind, Shell, Subject, step_in};
+use super::{Confirm, Direction, Disk, Effect, NoticeKind, Session, Shell, Subject, step_in};
 use crate::drives::{GamesDrives, GamesPartition};
 use crate::storage::{Command, DriveReport};
 
@@ -306,11 +306,14 @@ impl Shell {
     /// The drive can be taken away once nothing uses it.
     fn eject(&mut self, id: GamesDriveId) -> Vec<Effect> {
         let place = GamesPlace::Drive(id);
-        if let Some((game, closing)) = self.blocked_by()
-            && self
-                .library
+        let is_there = |game| {
+            self.library
                 .get(game)
                 .is_some_and(|game| game.place == place)
+        };
+        let used = self.units().find(|session| is_there(session.game));
+        if let Some((game, closing)) =
+            used.map(|session| (session.game, session.stopping.is_some()))
         {
             let kind = if closing {
                 NoticeKind::GameClosing
@@ -440,10 +443,13 @@ impl Shell {
     /// an import that copies to it.
     fn drive_out_of_reach(&mut self, id: GamesDriveId) -> Vec<Effect> {
         let place = GamesPlace::Drive(id);
-        let playing = self
-            .session_game()
-            .and_then(|game| self.library.get(game))
-            .is_some_and(|game| game.place == place);
+        let is_there = |session: &Option<Session>| {
+            let game = session
+                .as_ref()
+                .and_then(|open| self.library.get(open.game));
+            game.is_some_and(|game| game.place == place)
+        };
+        let (playing, beside) = (is_there(&self.session), is_there(&self.beside.session));
         self.library.put_out_of_reach(place);
         self.drives.free.remove(&place);
         for game in self.games_in(place) {
@@ -454,6 +460,9 @@ impl Shell {
         if playing {
             effects.extend(self.bring_home());
             effects.extend(self.game_failed(NoticeKind::DriveRemovedInGame));
+        }
+        if beside {
+            effects.extend(self.beside_failed(NoticeKind::DriveRemovedInGame));
         }
         if self.import.copies_to(place) {
             self.import.place_goes();

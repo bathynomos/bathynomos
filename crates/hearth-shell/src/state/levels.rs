@@ -71,6 +71,12 @@ pub(super) fn step_brightness(percent: u8, up: bool) -> Option<u8> {
     step(percent, up, BRIGHTNESS_MINIMUM)
 }
 
+/// The level of music that goes on behind other programs, below the volume, a
+/// step up or down; none at the limit.
+pub(super) fn step_music(percent: u8, up: bool) -> Option<u8> {
+    step(percent, up, 0)
+}
+
 /// The multiple of [`STEP`] above or below `percent`, from `minimum` to 100.
 fn step(percent: u8, up: bool, minimum: u8) -> Option<u8> {
     if up {

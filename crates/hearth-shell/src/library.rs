@@ -309,6 +309,7 @@ pub(crate) mod tests {
             size: 0,
             added: SystemTime::UNIX_EPOCH,
             slow: false,
+            background: false,
         })
     }
 
@@ -328,6 +329,23 @@ pub(crate) mod tests {
             app.program = Some(hearth_recipe::Kind::App);
         }
         Ok(Library::new(apps, HashMap::new()))
+    }
+
+    /// A library of `len` titles, of which `music` go on behind other programs and
+    /// `film` is another app.
+    pub(crate) fn library_with_music(
+        len: usize,
+        music: &[usize],
+        film: usize,
+    ) -> Result<Library, InvalidGameId> {
+        let mut titles = (0..len).map(game).collect::<Result<Vec<_>, _>>()?;
+        for (index, title) in titles.iter_mut().enumerate() {
+            title.background = music.contains(&index);
+            if title.background || index == film {
+                title.program = Some(hearth_recipe::Kind::App);
+            }
+        }
+        Ok(Library::new(titles, HashMap::new()))
     }
 
     /// A library of `len` games, one of three made for two screens.
