@@ -2,29 +2,16 @@ import QtQuick
 import Hearth.Design
 import Hearth.Shell
 
-// Confirms what the installation erases; the safe button is focused when it
-// opens.
-DialogTemplate {
+// Confirms what the installation erases.
+QuestionDialog {
     id: root
 
     // The model and the size of the disk.
     required property string disk
-    readonly property string action: qsTr("Erase and install")
 
     shown: shell.homeDialog === Shell.InstallDialog
-    hints: {
-        const cancel = {
-            button: HintBar.Back,
-            label: qsTr("Cancel")
-        };
-        // A on Cancel reads the same as B.
-        return shell.homeDialogFocus === 0 ? [cancel] : [cancel,
-            {
-                button: HintBar.Accept,
-                label: action
-            }
-        ];
-    }
+    focusIndex: shell.homeDialogFocus
+    confirmation: qsTr("Erase and install")
 
     UiText {
         width: parent.width
@@ -41,12 +28,5 @@ DialogTemplate {
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
         text: qsTr("Everything on it will be erased. This can't be undone.")
-    }
-
-    DialogButtons {
-        width: parent.width
-        metrics: root.metrics
-        labels: [qsTr("Cancel"), root.action]
-        focusIndex: root.shell.homeDialogFocus
     }
 }

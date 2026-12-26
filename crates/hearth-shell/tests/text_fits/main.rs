@@ -1797,6 +1797,13 @@ fn installer(check: &mut Check, scale: UiScale) -> Result<()> {
     refuse_without_charger(check, &mut console, "InstallerView", "installer, two disks");
     console.presses(&[Action::Up, Action::Accept, Action::Down, Action::Accept]);
     check.home(&mut console, "InstallDialog", "installer, confirmation");
+    console.press(Action::Quick);
+    check.home(
+        &mut console,
+        "InstallDialog",
+        "installer, confirmation under quick access",
+    );
+    console.press(Action::Quick);
     console.presses(&[Action::Right, Action::Accept]);
     console.input(Input::Installation(installation::Report::Progress(100)));
     // Nothing to focus while the system is written.

@@ -157,6 +157,8 @@ Item {
             if (shown(dialog, "DialogCard").some(card => !holds(above, box(card, 0, 0, card.width, card.height))))
                 fault(`${shows} runs over the hints`);
         }
+        if (root.view === "HomeScreen" && (shell.screen === Shell.QuickAccess || shell.systemLayerOpen) && hasFocus(view))
+            fault("the focus shows under a layer");
         const whole = {
             left: 0,
             top: 0,

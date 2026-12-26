@@ -1183,10 +1183,6 @@
         <translation>Effacer et installer</translation>
     </message>
     <message>
-        <source>Cancel</source>
-        <translation>Annuler</translation>
-    </message>
-    <message>
         <source>Erase %1?</source>
         <extracomment>%1 is an internal drive of the console: its name and its size.</extracomment>
         <translation>Effacer «&#xa0;%1&#xa0;»&#xa0;?</translation>
