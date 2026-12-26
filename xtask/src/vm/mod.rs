@@ -857,6 +857,10 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
             .or_else(|| filmed.err().map(|err| format!("{err:#}")))
             .or_else(|| check_collected(results, &observations.core_dumps))
             .or_else(|| {
+                let message = observations.overdue_inhibitor.as_ref()?;
+                Some(format!("logind stopped waiting for a program: {message}"))
+            })
+            .or_else(|| {
                 let plays = args.scenario.plays();
                 let starts = args.scenario.game_starts();
                 plays

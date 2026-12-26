@@ -24,6 +24,8 @@ const FOCUS_RING: [u8; 3] = [0xff, 0xff, 0xff];
 pub const SUCCESS: [u8; 3] = [0x5f, 0xd3, 0x8d];
 /// `warning`.
 pub const WARNING: [u8; 3] = [0xf2, 0xc1, 0x4e];
+/// `danger`.
+pub const DANGER: [u8; 3] = [0xff, 0x6b, 0x6b];
 /// `bgElevated`: a system button, the selected section of Settings, the
 /// active tab, a dialog, and a focused row inside its frame.
 const BG_ELEVATED: [u8; 3] = [0x22, 0x24, 0x28];
@@ -305,7 +307,12 @@ impl Frame {
     /// Whether the frame is `lit` shown at `level`, from 0 (black) to 1.
     pub fn is_at_level(&self, lit: &Self, level: f64) -> bool {
         let tolerance = REDRAWN_TEXT * level + ROUNDING;
-        let mut pixels = self.pixels.chunks_exact(4).zip(lit.pixels.chunks_exact(4));
+        let mut pixels = self
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(lit.pixels.as_chunks::<4>().0);
         self.pixels.len() == lit.pixels.len()
             && pixels.all(|(shown, lit)| {
                 (shown.iter().zip(lit).take(3)).all(|(&shown, &lit)| {
@@ -1699,7 +1706,7 @@ impl Home {
         let top = self.px(MARGIN_TOP);
         self.shows_a_notice(frame)
             && frame.holds(
-                self.width / 2.0,
+                self.width / 4.0,
                 top,
                 self.width - self.px(MARGIN_X),
                 top + self.px(NOTICE_HEIGHT),

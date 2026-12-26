@@ -23,7 +23,7 @@
    | Controllers: pairing, player order, test, button layout, vibration | Settings > Controllers |
    | Arrangement of the on-screen keyboard | Its key on the keyboard and Settings > Language and region (Keyboard layout), the same setting |
    | Wi-Fi, known networks, wired connection | Settings > Network |
-   | Power actions (sleep, restart, power off) | The power menu (Sleep, Restart, Power off), opened from Home's power button, from quick access, which also has Sleep, and by holding the power key, whose short press sleeps; dialogs that ask for one in context (critical battery, installer, end of an update or reset) keep their own buttons |
+   | Power actions (sleep, restart, power off) | The power menu (Sleep, Restart, Power off, and Home when the power key opened it over [an app used by touch](lifecycle.md#power-menu)), opened from Home's power button, from quick access, which also has Sleep, and by holding the power key, whose short press sleeps; dialogs that ask for one in context (critical battery, installer, end of an update or reset) keep their own buttons |
    | Layout of an open two-screen game | Quick access (Layout) |
    | Favourite, the current profile's | Game options panel |
    | Profiles: the current one, name, picture, adding, removing | [Profiles](content.md#profiles), opened from Home's profile button. Starting a game as another player also makes that profile the current one ([Who's playing?](#whos-playing)) |
@@ -201,7 +201,7 @@ Volume, battery and controller notices are in [feedback.md](feedback.md).
 
 ## Power key
 
-A short press of the power key puts the console to sleep, or opens the power menu where sleep is unavailable and during first boot and the installer, or, while a write is in progress, only shows a notice. Held for 3 s, it opens the power menu everywhere, over a game too. It is a system event, with the same rule on every screen ([navigation.md](navigation.md#system-events)); specified in [lifecycle.md](lifecycle.md#sleep-and-wake).
+A short press of the power key puts the console to sleep, or opens the power menu where sleep is unavailable and during first boot and the installer, or, while a write is in progress, only shows a notice. Held for 3 s, it opens the power menu everywhere, over a game too; during a write, only over [an app used by touch](lifecycle.md#power-menu). It is a system event, with the same rule on every screen ([navigation.md](navigation.md#system-events)); specified in [lifecycle.md](lifecycle.md#sleep-and-wake).
 
 ## States and transitions
 

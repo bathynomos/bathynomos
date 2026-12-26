@@ -12,7 +12,7 @@ Item {
     // What is done, how long it is left, then what holds.
     readonly property var steps: [
         {
-            act: () => scene.visible = true,
+            act: () => scene.showing = true,
             wait: 2500,
             holds: () => scene.moment.name === 1 && scene.moment.opacity === 1 && moves()
         },
@@ -27,7 +27,7 @@ Item {
         },
         {
             act: () => {
-                scene.visible = false;
+                scene.showing = false;
                 scene.leaving = false;
             },
             wait: 200,
@@ -37,11 +37,52 @@ Item {
             // Over a screen, the H shows alone from the first picture.
             act: () => {
                 scene.leaving = true;
-                scene.visible = true;
+                scene.showing = true;
                 check(scene.moment.name === 0 && scene.moment.letters === 0 && scene.moment.opacity === 1, "the H is not alone");
             },
             wait: 1000,
             holds: () => dark() && !moves()
+        },
+        {
+            act: () => {
+                scene.leaving = false;
+                scene.showing = false;
+                scene.fades = true;
+                scene.leaving = true;
+                scene.showing = true;
+                check(scene.opacity < 1, "the scene does not fade");
+            },
+            wait: 500,
+            holds: () => scene.opacity === 1
+        },
+        {
+            // On a slow machine it covers at once with its logo still, and leaves
+            // with a fade if the console goes on.
+            act: () => {
+                scene.fades = false;
+                scene.leaving = false;
+                scene.showing = false;
+                scene.fades = true;
+                scene.slow = true;
+                scene.leaving = true;
+                scene.showing = true;
+                check(scene.opacity === 1, "the scene fades on a slow machine");
+                scene.slow = false;
+                check(scene.opacity === 1, "the scene goes as a frame is fast");
+            },
+            wait: 1000,
+            holds: () => scene.opacity === 1 && scene.moment === scene.atRest && !moves()
+        },
+        {
+            act: () => {
+                scene.leaving = false;
+                scene.showing = false;
+                check(scene.opacity > 0, "the scene leaves without a fade");
+                scene.fades = false;
+                scene.showing = true;
+            },
+            wait: 500,
+            holds: () => scene.opacity === 1
         },
         {
             act: () => {
@@ -89,7 +130,7 @@ Item {
     BootScene {
         id: scene
 
-        visible: false
+        showing: false
         metrics: metrics
     }
 

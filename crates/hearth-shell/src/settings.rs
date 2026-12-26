@@ -101,6 +101,8 @@ pub struct Preferences {
     pub interface_sounds: bool,
     /// Whether games may make controllers vibrate.
     pub vibration: bool,
+    /// Whether the built-in keyboard is off while it is folded back.
+    pub turn_off_folded_keyboard: bool,
     /// Whether the interface fades where it would move.
     pub reduced_motion: bool,
     /// Whether the console looks for updates online by itself.
@@ -140,6 +142,7 @@ impl Default for Preferences {
             buttons_in_games: ButtonLayout::default(),
             interface_sounds: true,
             vibration: true,
+            turn_off_folded_keyboard: true,
             reduced_motion: false,
             look_for_updates: true,
             hour_cycle: None,
@@ -166,6 +169,7 @@ struct Stored {
     buttons_in_games: ButtonLayout,
     interface_sounds: bool,
     vibration: bool,
+    turn_off_folded_keyboard: bool,
     reduced_motion: bool,
     look_for_updates: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -252,6 +256,8 @@ impl Settings {
             buttons_in_games: reader.take("buttons-in-games", default.buttons_in_games),
             interface_sounds: reader.take("interface-sounds", default.interface_sounds),
             vibration: reader.take("vibration", default.vibration),
+            turn_off_folded_keyboard: reader
+                .take("turn-off-folded-keyboard", default.turn_off_folded_keyboard),
             reduced_motion: reader.take("reduced-motion", default.reduced_motion),
             look_for_updates: reader.take("look-for-updates", default.look_for_updates),
             hour_cycle: reader.take("time-format", default.hour_cycle),
@@ -307,6 +313,7 @@ impl Settings {
             buttons_in_games,
             interface_sounds,
             vibration,
+            turn_off_folded_keyboard,
             reduced_motion,
             look_for_updates,
             hour_cycle,
@@ -327,6 +334,7 @@ impl Settings {
             buttons_in_games,
             interface_sounds,
             vibration,
+            turn_off_folded_keyboard,
             reduced_motion,
             look_for_updates,
             time_format: hour_cycle,
@@ -525,6 +533,7 @@ mod tests {
             buttons_in_games: ButtonLayout::Matching,
             interface_sounds: false,
             vibration: false,
+            turn_off_folded_keyboard: false,
             reduced_motion: true,
             look_for_updates: false,
             hour_cycle: Some(HourCycle::Twelve),
@@ -594,6 +603,7 @@ confirm-button = "bottom"
 buttons-in-games = "matching"
 interface-sounds = false
 vibration = false
+turn-off-folded-keyboard = false
 reduced-motion = true
 look-for-updates = false
 keyboard = "azerty"
@@ -644,6 +654,7 @@ layout = "original"
                 buttons_in_games: ButtonLayout::Matching,
                 interface_sounds: false,
                 vibration: false,
+                turn_off_folded_keyboard: false,
                 reduced_motion: true,
                 look_for_updates: false,
                 hour_cycle: None,

@@ -3147,6 +3147,7 @@ impl Element {
                     SettingsRow::ButtonsInGames => "Buttons in games",
                     SettingsRow::InterfaceSounds => "Interface sounds",
                     SettingsRow::Vibration => "Vibration",
+                    SettingsRow::FoldedKeyboard => "Turn off the keyboard when folded",
                     SettingsRow::PairHeadphones => "Pair headphones",
                     SettingsRow::Headphones(_) => "audio-device",
                     SettingsRow::PairController => "Pair a controller",
@@ -3275,9 +3276,10 @@ fn view(shell: &Shell) -> View {
     }
     if shell.power_menu().is_some() {
         let row = |row| match row {
-            PowerRequest::Sleep => Element::named("row", "Sleep"),
-            PowerRequest::Restart => Element::named("row", "Restart"),
-            PowerRequest::PowerOff => Element::named("row", "Power off"),
+            PowerRow::Request(PowerRequest::Sleep) => Element::named("row", "Sleep"),
+            PowerRow::Request(PowerRequest::Restart) => Element::named("row", "Restart"),
+            PowerRow::Request(PowerRequest::PowerOff) => Element::named("row", "Power off"),
+            PowerRow::Home => Element::named("row", "Home"),
         };
         return View {
             node: POWER_MENU,
@@ -4272,6 +4274,8 @@ struct Expect<'a> {
     can_sleep: bool,
     /// Whether a choice asked something of logind, which has not answered.
     pending: bool,
+    /// Whether a write is in progress, and no such choice waits.
+    power_blocked: bool,
     /// Whether the focused toggle is on.
     toggled: bool,
     /// Whether the focused controller has shown that it responds.
@@ -4527,12 +4531,15 @@ impl Expect<'_> {
             "several-discs" => self.discs,
             "takes-keyboard" | "asks-for-keyboard" => self.programs,
             "program-keyboard-open" => self.program_keyboard,
+            // The walks open no app used by touch.
+            "touch-app-in-front" | "leaves-app" => false,
             "disc-in-drive" => self.focus.is_some_and(|focus| focus.current),
             "toggled-on" => self.toggled,
             "focused-row-confirmed" => self.confirmed,
             "presser-focused" => self
                 .focus
                 .is_some_and(|focus| focus.id == Element::controller(self.presser).id),
+            "power-blocked" => self.power_blocked,
             "network-time" => self.network_time,
             "switch-blocked" => self.networks.blocked,
             "wifi-on" => self.networks.listed,
@@ -5799,8 +5806,8 @@ impl State {
             critical_dialog,
             pending,
             release_due,
-            // None once `feed` returns: the scene shows at once.
-            scene_due_ms: _,
+            // False once `feed` returns: the scene shows at once.
+            scene_awaited: _,
             // At rest once `handle` of a sleep or a wake returns.
             sleep_flame: _,
             // The same all along a walk.
@@ -5828,6 +5835,8 @@ impl State {
             no_controller,
             // The walks have no touch screen.
             touch: _,
+            // Nor a keyboard that folds.
+            folded: _,
             displays,
             held,
             held_level_key: _,
@@ -6116,6 +6125,7 @@ impl State {
             panel: self.world.panel,
             can_sleep: self.world.can_sleep,
             pending: self.shell.request_pending(),
+            power_blocked: self.shell.writing() && !self.shell.request_pending(),
             toggled: self.toggled(),
             confirmed: self.confirmed(),
             presser: CONTROLLERS[0],
@@ -6339,6 +6349,7 @@ impl State {
             Some(SettingsRow::FillScreen) => preferences.picture.fill_screen,
             Some(SettingsRow::InterfaceSounds) => preferences.interface_sounds,
             Some(SettingsRow::Vibration) => preferences.vibration,
+            Some(SettingsRow::FoldedKeyboard) => preferences.turn_off_folded_keyboard,
             Some(SettingsRow::ReducedMotion) => preferences.reduced_motion,
             Some(SettingsRow::LookForUpdates) => preferences.look_for_updates,
             Some(SettingsRow::WiredConnection) => self.shell.wired().0,

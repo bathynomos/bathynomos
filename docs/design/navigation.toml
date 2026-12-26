@@ -54,9 +54,24 @@ effect = "nothing: nobody can use the power menu"
 [[global_event]]
 event = "power-key-held"
 phases = ["shell", "installer"]
-when = "write-in-progress"
+when = "write-in-progress, not touch-app-in-front"
 target = "Notice"
 effect = "the notice Wait until <operation> finishes; nothing else"
+
+[[global_event]]
+event = "power-key-held"
+phases = ["shell"]
+when = "write-in-progress, touch-app-in-front, no-controller"
+target = "Notice"
+effect = "the notice Wait until <operation> finishes; nobody can use the power menu"
+
+[[global_event]]
+event = "power-key-held"
+phases = ["shell"]
+when = "write-in-progress, touch-app-in-front, not request-pending, not no-controller"
+target = "Power menu"
+over = "quick-access-if-playing"
+effect = "the menu has Home alone; notice Wait until <operation> finishes"
 
 [[global_event]]
 event = "prepare-for-sleep"
@@ -1087,24 +1102,31 @@ menu_else = "open"
 [[node.action]]
 button = "A"
 on = "row:Sleep"
-when = "sleep-available, not request-pending"
+when = "sleep-available, not power-blocked, not request-pending"
 effect = "request sleep from logind"
 request = "sleep"
 hint = "Choose"
 [[node.action]]
 button = "A"
 on = "row:Restart"
-when = "not request-pending"
+when = "not power-blocked, not request-pending"
 effect = "request restart"
 request = "restart"
 hint = "Choose"
 [[node.action]]
 button = "A"
 on = "row:Power off"
-when = "not request-pending"
+when = "not power-blocked, not request-pending"
 effect = "request power off"
 request = "power-off"
 hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Home"
+when = "leaves-app, not request-pending"
+target = "Home Recent"
+hint = "Choose"
+clears_stack = true
 [[node.action]]
 button = "event:sleep-timer"
 when = "sleep-available, not write-in-progress, not request-pending"
@@ -1112,8 +1134,14 @@ effect = "request sleep from logind, after 10 s without a press"
 hint = ""
 [[node.action]]
 button = "event:write-started"
+when = "not leaves-app"
 target = "pop"
 effect = "a copy that waited for its turn has it, and no request is pending any more; notice Wait until <operation> finishes"
+hint = ""
+[[node.action]]
+button = "event:write-started"
+when = "leaves-app"
+effect = "Home alone stays, and takes the focus; notice Wait until <operation> finishes"
 hint = ""
 [[node.action]]
 button = "event:request-refused"

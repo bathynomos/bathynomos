@@ -48,7 +48,7 @@ SystemDialog {
     shown: here && shell.criticalFocus >= 0
     overPowerMenu: shell.criticalInFront
     active: shown && overPowerMenu
-    takesTouch: !shell.layersOverGame && !shell.criticalOverGame
+    takesTouch: shell.systemLayersTakeTouch
     hints: {
         if (shell.requestPending)
             return [];

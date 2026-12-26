@@ -209,14 +209,19 @@ fn fill(stream: &pw::stream::Stream, played: &mut usize) {
         } else {
             requested
         };
-        for frame in bytes.chunks_exact_mut(BYTES_PER_FRAME).take(wanted) {
+        for frame in bytes
+            .as_chunks_mut::<BYTES_PER_FRAME>()
+            .0
+            .iter_mut()
+            .take(wanted)
+        {
             let sample = if *played % CYCLE_FRAMES < CYCLE_FRAMES / 2 {
                 LOUDNESS
             } else {
                 -LOUDNESS
             };
-            for channel in frame.chunks_exact_mut(size_of::<f32>()) {
-                channel.copy_from_slice(&sample.to_le_bytes());
+            for channel in frame.as_chunks_mut::<{ size_of::<f32>() }>().0 {
+                *channel = sample.to_le_bytes();
             }
             *played += 1;
             written += BYTES_PER_FRAME;

@@ -37,7 +37,7 @@ One full-screen moment sits outside the frame because nothing else is on screen:
 
 - **Top.** On the console, the title and the tab bar of T2, whose tabs never take the focus. In an application, the menu of `Hearth.Kit`: profile or settings at the left, search and pages in the middle, time at the right; the focus enters it from the first row.
 - **What has the focus**, in words, at `marginX`, from `tabbedContentTop` on the console and under the menu in an application: its name in display type on one line, or its logo; one line of facts in label type, `textSecondary`, separated by " · "; in an application, a summary on at most three lines in body type. It has no button, since A acts on the tile, and does not repeat the cover, which is in the row.
-- **Behind**, `bgBase`. A film or a series has its backdrop. A cover is never enlarged or blurred into one.
+- **Behind**, `bgBase`. A film or a series has its backdrop. A cover is never enlarged or blurred into one here: only its own page (T11) does that.
 - **Rows.** A heading in label type, then the tiles `space4` under it, `homeTileGap` apart, the first at `marginX`, the last cut by the edge of the screen when the row goes on. A row has at most twelve tiles, then one that opens the rest as a T2 Grid. Games are `homeTile` in the first row and `libraryTile` in the others; the covers of films and books keep their shape and are `uprightTile` wide. An empty row is not shown, and a row keeps the tile that it was left on.
 - **Scrolling.** The row with the focus comes to one fixed line, and rows end under the hint zone as in T2.
 - **Focus on entry**: the first tile of the first row; on return, the tile that was left.
@@ -45,7 +45,7 @@ One full-screen moment sits outside the frame because nothing else is on screen:
 
 ### T11 Item
 
-- **Picture.** The cover at `marginX` from `contentTop`: `homeTile` wide when it is square, `uprightCover` when it is upright. A film or a series has its backdrop behind the page instead.
+- **Picture.** The cover at `marginX` from `contentTop`: `homeTile` wide when it is square, `uprightCover` when it is upright. In an application, its own colours are behind the page: the cover blurred until nothing in it can be told, under a veil of `bgBase`. In an upright window, the cover is centred over the words, as large as leaves them in sight. A film or a series has its backdrop behind the page instead.
 - **Words**, `space6` beside the cover, or at `marginX` over the backdrop: the name in display type on at most two lines, or its logo; its facts as in T10; its progress when it is under way; a summary on at most four lines in body type, `readingWidth` at most.
 - **Actions**, on one line, an [ActionRow](design-system.md#components): the main one, then at most four round buttons with their names. When there are more, the last is "More", which holds what is rarely used and which ≡ opens too.
 - **What it holds**, under them: volumes in a row, episodes or songs as Rows; then what is like it, as one row of T10.

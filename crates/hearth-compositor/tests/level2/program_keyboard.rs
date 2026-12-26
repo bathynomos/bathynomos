@@ -139,7 +139,11 @@ fn text_and_keys_reach_the_program() -> anyhow::Result<()> {
     game.client.roundtrip()?;
     let keys = &game.client.state.keyboard_events;
     ensure!(
-        *keys == [KeyboardEvent::Key(ENTER), KeyboardEvent::Key(ENTER)],
+        *keys
+            == [true, false].map(|pressed| KeyboardEvent::Key {
+                key: ENTER,
+                pressed
+            }),
         "the game received {keys:?}"
     );
 

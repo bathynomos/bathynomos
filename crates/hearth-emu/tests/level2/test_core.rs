@@ -140,14 +140,15 @@ fn launch(
 /// The test core, built once per test run.
 fn test_core() -> anyhow::Result<&'static Path> {
     static CORE: OnceLock<Result<PathBuf, String>> = OnceLock::new();
-    CORE.get_or_init(|| build_test_core().map_err(|e| format!("{e:#}")))
+    CORE.get_or_init(|| build_library("test_core").map_err(|e| format!("{e:#}")))
         .as_deref()
         .map_err(|e| anyhow::anyhow!("cannot build the test core: {e}"))
 }
 
-fn build_test_core() -> anyhow::Result<PathBuf> {
-    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/level2/test_core.c");
-    let output = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("hearth_test_core.so");
+/// Compiles `<name>.c`, beside this file, to a library that a program loads.
+pub fn build_library(name: &str) -> anyhow::Result<PathBuf> {
+    let sources = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/level2"));
+    let output = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("hearth_{name}.so"));
     let compiler = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
     let status = Command::new(compiler)
         .args([
@@ -160,7 +161,7 @@ fn build_test_core() -> anyhow::Result<PathBuf> {
         ])
         .args(["-shared", "-fPIC", "-o"])
         .arg(&output)
-        .arg(source)
+        .arg(sources.join(format!("{name}.c")))
         .arg("-lm")
         .status()
         .context("cannot run the C compiler")?;

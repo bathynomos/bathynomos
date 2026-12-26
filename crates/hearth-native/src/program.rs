@@ -48,7 +48,11 @@ pub fn process(command: &hearth_recipe::Command) -> Option<Command> {
         .args(arguments)
         .current_dir(PROGRAM)
         .env_clear()
-        .envs(INHERITED.iter().filter_map(|&name| Some((name, std::env::var_os(name)?))))
+        .envs(
+            INHERITED
+                .iter()
+                .filter_map(|&name| Some((name, std::env::var_os(name)?))),
+        )
         .env("HOME", HOME)
         .env("XDG_CACHE_HOME", CACHE)
         // The sandbox has no udev to tell of a controller that connects during

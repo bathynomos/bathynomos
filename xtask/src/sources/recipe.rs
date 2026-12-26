@@ -258,7 +258,13 @@ fn recipe_version(version: &str) -> &str {
 /// this process's rights and environment.
 fn describe(directory: &Path) -> Result<String> {
     let result = Command::new("setpriv")
-        .args(["--reuid=nobody", "--regid=nobody", "--clear-groups", "--no-new-privs", "--"])
+        .args([
+            "--reuid=nobody",
+            "--regid=nobody",
+            "--clear-groups",
+            "--no-new-privs",
+            "--",
+        ])
         .args([
             "env",
             "--ignore-environment",
@@ -267,7 +273,12 @@ fn describe(directory: &Path) -> Result<String> {
         ])
         // It checks that it could write there, and writes nothing.
         .args(["BUILDDIR=/tmp", "PKGDEST=/tmp", "SRCDEST=/tmp"])
-        .args(["SRCPKGDEST=/tmp", "LOGDEST=/tmp", "makepkg", "--printsrcinfo"])
+        .args([
+            "SRCPKGDEST=/tmp",
+            "LOGDEST=/tmp",
+            "makepkg",
+            "--printsrcinfo",
+        ])
         .current_dir(directory)
         .stdin(Stdio::null())
         .output()
