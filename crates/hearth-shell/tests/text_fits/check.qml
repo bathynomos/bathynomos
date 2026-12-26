@@ -157,14 +157,25 @@ Item {
             if (shown(dialog, "DialogCard").some(card => !holds(above, box(card, 0, 0, card.width, card.height))))
                 fault(`${shows} runs over the hints`);
         }
-        const all = texts(view, [], {
+        const whole = {
             left: 0,
             top: 0,
             right: view.width,
             bottom: view.height
-        });
+        };
+        const all = texts(view, [], whole);
         if (all.length === 0)
             fault("no text shows");
+        for (const tile of shown(view, "GameTile")) {
+            if (tile.showsTitle && !tile.covered && !Array.from(tile.children).some(child => child instanceof Text && child.visible && child.text === tile.name))
+                fault(`the tile of “${tile.name}” has neither its cover nor its title`);
+        }
+        for (const recent of shown(view, "RecentView")) {
+            const titles = texts(recent, [], whole).map(text => text.item.text);
+            for (const tile of shown(recent, "GameTile"))
+                if (titles.filter(title => title === tile.name).length > 1)
+                    fault(`the title “${tile.name}” shows twice`);
+        }
         for (const text of all) {
             // A text beside a frame, as the label under a round button, is not in it.
             text.around = text.frames.filter(frame => frame !== view && meet(box(frame, 0, 0, frame.width, frame.height), text.at));
@@ -241,6 +252,9 @@ Item {
 
         interval: root.view === "NoticeLayer" ? 2 * Tokens.durationBase : 0
         onTriggered: {
+            // Covers load on another thread: wait for them.
+            if (root.laid.some(item => root.shown(item, "GameTile").some(tile => tile.loading)))
+                return restart();
             for (const item of root.laid) {
                 root.settle(item);
                 root.check(item);

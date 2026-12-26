@@ -165,7 +165,7 @@ Item {
                         metrics: root.metrics
                         textStyle: UiText.Label
                         elide: Text.ElideRight
-                        text: slot.library ? qsTr("Library") : slot.game >= 0 && root.shell.titleCover(slot.game).toString() !== "" ? root.shell.titleName(slot.game) : ""
+                        text: slot.library ? qsTr("Library") : slot.game >= 0 && tile.covered ? root.shell.titleName(slot.game) : ""
                         opacity: slot.focused ? 1 : 0
 
                         Behavior on opacity {
@@ -188,6 +188,8 @@ Item {
                         }
 
                         GameTile {
+                            id: tile
+
                             anchors.fill: parent
                             visible: slot.game >= 0
                             metrics: root.metrics
