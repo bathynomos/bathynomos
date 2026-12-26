@@ -69,6 +69,9 @@ runs:
         qt="$RUNNER_TEMP/qt/6.8.3/gcc_${{ runner.arch == 'ARM64' && 'arm64' || '64' }}"
         echo "QMAKE=$qt/bin/qmake" >> "$GITHUB_ENV"
         echo "LD_LIBRARY_PATH=$qt/lib" >> "$GITHUB_ENV"
+        # A collection of QML that is late to take its first step crashes the next component
+        # that loads. The Qt of the image has the fix. Without a time limit, no step is late.
+        echo "QV4_GC_TIMELIMIT=0" >> "$GITHUB_ENV"
 
     - name: Install the toolchain pinned in rust-toolchain.toml
       uses: ./.github/actions/toolchain
