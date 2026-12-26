@@ -25,8 +25,8 @@
 //! that hold an update with the System update stage, home's profile button
 //! with the Profiles screen, the options of a game, the first boot, the
 //! installer, a critical battery, the idle timers, over Profiles and "Who's
-//! playing?" too, and the controllers that go and come back each have walks of
-//! their own.
+//! playing?" too, the controllers that go and come back, and an app that goes
+//! on behind for its music each have walks of their own.
 //!
 //! What the graph has and the shell does not is told apart by its kind:
 //! elements in [`GAPS`], buttons in [`BUTTON_GAPS`]; whole nodes, such as the
@@ -42,7 +42,7 @@ use std::time::{Duration, SystemTime};
 
 use hearth_design::avatars::COLLECTIONS;
 use hearth_design::text_entry::{Key, Placed};
-use hearth_games::Exit;
+use hearth_games::{Exit, MediaState};
 use hearth_library::{
     Candidate, Carrier, DriveContents, GameFiles, GamesDrive, GamesDriveId, Hold, ImportEnd,
     ImportReport, Interruption, KnownProgram, MAX_PROFILES, Need, Place as GamesPlace, Prospect,
@@ -63,7 +63,7 @@ use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::importer::tests::{Finding, found};
 use crate::importer::{Found, Report};
 use crate::library::tests::{
-    library, library_of_apps, library_of_two_platforms, library_with_buttons,
+    library, library_of_apps, library_of_two_platforms, library_with_buttons, library_with_music,
 };
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
@@ -78,7 +78,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 96] = [
+const IMPLEMENTED: [&str; 97] = [
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -106,6 +106,7 @@ const IMPLEMENTED: [&str; 96] = [
     CHANGE_DISC,
     CHOOSE_BUTTON,
     CONFIRM_CLOSE,
+    CONFIRM_CLOSE_MUSIC,
     CONFIRM_SWITCH,
     CONFIRM_SWITCH_PROFILE,
     RESET,
@@ -282,6 +283,8 @@ struct Plan {
     /// Whether the walk marks favourites, and changes the tab, the order and
     /// the filters of the library. Its games are of two platforms then.
     sorting: bool,
+    /// Whether the last of the games is an app that goes on behind the others.
+    music: bool,
     /// Whether two downloads are in the list of transfers at first.
     downloads: bool,
     /// Whether the USB drives hold recipes.
@@ -316,6 +319,7 @@ const INSTALLER: Plan = Plan {
     games_drive: false,
     programs: false,
     sorting: false,
+    music: false,
     downloads: false,
     recipes: false,
     updates: false,
@@ -326,7 +330,7 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 52] = [
+const PLANS: [Plan; 53] = [
     Plan {
         games: 1,
         installer: None,
@@ -415,6 +419,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: ROW_SLOTS + 1,
@@ -463,6 +468,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 1,
@@ -501,6 +507,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // The power key opens the power menu instead.
     Plan {
@@ -540,6 +547,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // The power key held opens it where a press asks for sleep.
     Plan {
@@ -579,6 +587,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 1,
@@ -621,6 +630,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 1,
@@ -656,6 +666,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 1,
@@ -703,6 +714,7 @@ const PLANS: [Plan; 52] = [
         players: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // "Who's playing?" comes before every game that starts.
     Plan {
@@ -742,6 +754,7 @@ const PLANS: [Plan; 52] = [
         players: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 2,
@@ -784,6 +797,7 @@ const PLANS: [Plan; 52] = [
         players: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // One less than a console holds.
     Plan {
@@ -820,6 +834,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 1,
@@ -877,6 +892,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // Over an update online, beside those of the drives.
     Plan {
@@ -925,6 +941,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: ROW_SLOTS + 1,
@@ -977,6 +994,7 @@ const PLANS: [Plan; 52] = [
         players: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // The options of a game with several profiles, one of them waiting to
     // become the current one or not.
@@ -1031,6 +1049,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // The console left alone, where it can sleep and where it cannot.
     Plan {
@@ -1063,6 +1082,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 1,
@@ -1094,6 +1114,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // Asleep before its screen turns off.
     Plan {
@@ -1126,6 +1147,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 1,
@@ -1168,6 +1190,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 0,
@@ -1203,6 +1226,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // A name to type, and the pictures.
     Plan {
@@ -1239,6 +1263,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // Resumed: the steps before were not shown in this boot.
     Plan {
@@ -1275,6 +1300,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // The only controller goes and comes back, where the console can sleep and
     // where it cannot.
@@ -1308,6 +1334,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 1,
@@ -1339,6 +1366,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // A critical battery: where the console can sleep, where it cannot, during
     // a write, and in the first boot.
@@ -1379,6 +1407,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 1,
@@ -1417,6 +1446,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 1,
@@ -1452,6 +1482,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 1,
@@ -1487,6 +1518,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 1,
@@ -1522,6 +1554,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // One too low for an update and for an installation.
     Plan {
@@ -1558,6 +1591,7 @@ const PLANS: [Plan; 52] = [
         players: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         displays: false,
@@ -1596,6 +1630,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // The discs of the game in front.
     Plan {
@@ -1632,6 +1667,40 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
+    },
+    // An app that plays music, alone and with a game.
+    Plan {
+        games: 2,
+        installer: None,
+        starts: &[
+            Start {
+                path: &MUSIC_LEFT,
+                node: HOME_RECENT,
+                game_open: true,
+            },
+            Start {
+                path: &MUSIC_BEHIND,
+                node: "Playing",
+                game_open: true,
+            },
+            Start {
+                path: &MUSIC_BESIDE,
+                node: "Playing",
+                game_open: true,
+            },
+            Start {
+                path: &MUSIC_OPTIONS,
+                node: GAME_OPTIONS,
+                game_open: true,
+            },
+        ],
+        depth: 5,
+        displays: false,
+        power_key_held: false,
+        options: true,
+        music: true,
+        ..INSTALLER
     },
     // An app that asks for the keyboard.
     Plan {
@@ -1662,6 +1731,7 @@ const PLANS: [Plan; 52] = [
         discs: false,
         programs: true,
         sorting: false,
+        music: false,
         downloads: false,
         recipes: false,
         network_time: false,
@@ -1710,6 +1780,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: true,
+        music: false,
         games_drive: false,
     },
     // On a console that lacks what its games need.
@@ -1750,6 +1821,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // Over the networks, one to join, one known and one the console cannot
     // join, beside one that does not show its name.
@@ -1787,6 +1859,7 @@ const PLANS: [Plan; 52] = [
         bluetooth: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // Over the controllers and the headphones, some paired and others to pair,
     // with airplane mode to keep Bluetooth off.
@@ -1831,6 +1904,7 @@ const PLANS: [Plan; 52] = [
         bluetooth: true,
         programs: false,
         sorting: false,
+        music: false,
     },
     // Over the controllers of two players, with a game open and without one.
     Plan {
@@ -1874,6 +1948,7 @@ const PLANS: [Plan; 52] = [
         bluetooth: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // Over a game that the second of two players leaves and joins again.
     Plan {
@@ -1910,6 +1985,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // Over the clock, which the network's time sets.
     Plan {
@@ -1946,6 +2022,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 0,
@@ -1981,6 +2058,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // Over airplane mode, with both radios.
     Plan {
@@ -2017,6 +2095,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // Over what fills the storage, with a game open and without one.
     Plan {
@@ -2060,6 +2139,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // Drives for games, one of which comes and goes with a game open or without,
     // from its row in Settings, then from the tile of its game.
@@ -2104,6 +2184,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     Plan {
         games: 2,
@@ -2142,6 +2223,7 @@ const PLANS: [Plan; 52] = [
         recipes: false,
         programs: false,
         sorting: false,
+        music: false,
     },
     // Profiles, a change of profile that waits and "Who's playing?", left
     // alone.
@@ -2192,6 +2274,7 @@ const PLANS: [Plan; 52] = [
         players: false,
         programs: false,
         sorting: false,
+        music: false,
     },
 ];
 
@@ -2254,6 +2337,31 @@ impl TestDisplay {
 const PLAYED: [Symbol; 3] = [Symbol::A, Symbol::Started, Symbol::Mapped];
 /// As [`PLAYED`], then suspended behind home.
 const SUSPENDED: [Symbol; PLAYED.len() + 1] = then(PLAYED, [Symbol::Home]);
+/// The app of the last tile of two plays music behind home.
+const MUSIC_LEFT: [Symbol; 6] = [
+    Symbol::Move(Direction::Right),
+    Symbol::A,
+    Symbol::OfApp(AppSymbol::Started),
+    Symbol::OfApp(AppSymbol::Mapped),
+    Symbol::OfApp(AppSymbol::Music),
+    Symbol::Home,
+];
+/// The game is played over it.
+const MUSIC_BEHIND: [Symbol; MUSIC_LEFT.len() + 1 + PLAYED.len()] = then(
+    MUSIC_LEFT,
+    [
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+        Symbol::Started,
+        Symbol::Mapped,
+    ],
+);
+/// The app is in front again, over the game that is paused.
+const MUSIC_BESIDE: [Symbol; MUSIC_BEHIND.len() + 3] = then(
+    MUSIC_BEHIND,
+    [Symbol::Home, Symbol::Move(Direction::Right), Symbol::A],
+);
+const MUSIC_OPTIONS: [Symbol; MUSIC_LEFT.len() + 1] = then(MUSIC_LEFT, OPTIONS);
 /// As [`SUSPENDED`], the first of several profiles playing.
 const SUSPENDED_BY_ONE: [Symbol; 1 + SUSPENDED.len()] = then([Symbol::A], SUSPENDED);
 /// Profiles, opened from its button.
@@ -3403,12 +3511,16 @@ fn view(shell: &Shell) -> View {
                     class: Some("toggle"),
                     ..Element::named("row", "Airplane mode")
                 },
-                MenuEntry::Music => Element::named("row", "Song"),
+                MenuEntry::Music => Element::listed("song", "song", false),
                 MenuEntry::MusicLevel => Element::named("row", "Music"),
                 MenuEntry::CloseMusic => Element::named("entry", "Close app"),
                 MenuEntry::Keyboard => Element::named("entry", "Keyboard"),
                 MenuEntry::ChangeDisc => Element::named("entry", "Change disc"),
-                MenuEntry::CloseGame => Element::named("entry", "Close game"),
+                MenuEntry::CloseGame => Element {
+                    // It is about another program once this one has closed.
+                    id: format!("entry:Close game {:?}", shell.suspended_game()),
+                    ..Element::named("entry", "Close game")
+                },
                 MenuEntry::Sleep => Element::named("entry", "Sleep"),
                 MenuEntry::Power => Element::named("entry", "Power"),
             };
@@ -3512,7 +3624,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
     }
     let entry = |entry| {
         let name = match entry {
-            GameOption::Play if shell.suspended_game() == Some(options.game) => "Resume",
+            GameOption::Play if shell.is_suspended(options.game) => "Resume",
             GameOption::Play => "Play",
             GameOption::Favourite => {
                 return Element {
@@ -4237,6 +4349,16 @@ struct GamesDriveConditions {
     disk: bool,
 }
 
+/// What the graph's conditions say of the app that goes on behind others.
+#[derive(Debug, Clone, Copy)]
+struct MusicConditions {
+    /// Whether the focused title is such an app.
+    focused: bool,
+    behind: bool,
+    takes_orders: bool,
+    playing: bool,
+}
+
 /// What the graph allows after an input, from the stack `stack`.
 #[derive(Clone, Copy)]
 struct Expect<'a> {
@@ -4249,6 +4371,9 @@ struct Expect<'a> {
     game: Option<usize>,
     /// The game open, playing or suspended.
     open: Option<usize>,
+    /// The app open that goes on behind others, in front or not.
+    app: Option<usize>,
+    music: MusicConditions,
     /// Whether the unit of `game` runs and is closing.
     closing: bool,
     /// Whether the buttons of `game` can be moved.
@@ -4518,10 +4643,25 @@ impl Expect<'_> {
             "backlight" => self.panel,
             "launching" => self.on_stack(LAUNCHING) || self.on_stack(LAUNCHING_SPINNER),
             "playing" => self.top() == self.graph.playing,
-            "game-open" => self.open.is_some(),
-            "game-in-front" => self.open.is_some() && self.on_stack(&self.graph.playing),
-            "game-suspended" => self.open.is_some() && self.open == self.game,
-            "other-game-suspended" => self.open.is_some() && self.open != self.game,
+            "quick-access-open" => self.on_stack(&self.graph.quick_access),
+            "game-open" => self.open.or(self.app).is_some(),
+            "game-in-front" => {
+                self.open.or(self.app).is_some() && self.on_stack(&self.graph.playing)
+            }
+            "game-suspended" => {
+                let open = [self.open, self.app].into_iter().flatten();
+                open.map(Some).any(|open| open == self.game)
+            }
+            "other-game-suspended" => {
+                self.open.is_some() && self.open != self.game && !self.music.focused
+            }
+            "goes-behind" => self.music.focused,
+            "app-behind" => self.music.behind,
+            "app-alone" => self.music.behind && self.open.is_none(),
+            "takes-orders" => self.music.takes_orders,
+            "music-playing" => self.music.playing,
+            // No app of the walk plays a film.
+            "music-held" => false,
             "game-closing" => self.closing,
             "buttons-placed" => self.buttons_placed,
             "game-runs" => self.runs,
@@ -4530,7 +4670,8 @@ impl Expect<'_> {
             "tab-sorted" => self.tab_sorted,
             "screen-choice" => self.external,
             "several-discs" => self.discs,
-            "takes-keyboard" | "asks-for-keyboard" => self.programs,
+            "asks-for-keyboard" => self.programs,
+            "takes-keyboard" => self.programs || self.app.is_some() && !self.music.behind,
             "program-keyboard-open" => self.program_keyboard,
             "disc-in-drive" => self.focus.is_some_and(|focus| focus.current),
             "toggled-on" => self.toggled,
@@ -5189,6 +5330,10 @@ struct World {
     /// one before it has ended.
     second: bool,
     unit: Option<Unit>,
+    /// That of the app that goes on behind others.
+    app: Option<Unit>,
+    /// Whether that app plays, on a console that has one.
+    music: Option<bool>,
     /// The foreground the compositor reported last; `None` is home.
     foreground: Option<String>,
     /// The foreground the shell asked for and the compositor has not
@@ -5343,6 +5488,27 @@ struct Unit {
 }
 
 impl Unit {
+    fn new(name: String, game: usize) -> Self {
+        Self {
+            name,
+            game,
+            started: false,
+            toplevel: Toplevel::Unmapped,
+            launched: false,
+            stop_requested: false,
+            failed: false,
+            killed: false,
+            controlled: false,
+            paused: false,
+            controlled_twice: false,
+        }
+    }
+
+    /// Whether it runs, has a toplevel to show, and is not closing.
+    fn is_open(&self) -> bool {
+        self.started && self.toplevel == Toplevel::Mapped && !self.closing()
+    }
+
     fn closing(&self) -> bool {
         self.stop_requested || self.failed
     }
@@ -5363,37 +5529,30 @@ enum Toplevel {
 impl World {
     fn apply(&mut self, effects: &[Effect]) {
         for effect in effects {
+            let (effect, unit, name) = match effect {
+                Effect::Background(effect) => (&**effect, &mut self.app, "hearth-app"),
+                effect => (effect, &mut self.unit, "hearth-game"),
+            };
             match effect {
                 Effect::StartGame { game } => {
                     self.second = !self.second;
-                    self.unit = Some(Unit {
-                        name: format!("hearth-game-{}.service", u8::from(self.second)),
-                        game: *game,
-                        started: false,
-                        toplevel: Toplevel::Unmapped,
-                        launched: false,
-                        stop_requested: false,
-                        failed: false,
-                        killed: false,
-                        controlled: false,
-                        paused: false,
-                        controlled_twice: false,
-                    });
+                    let name = format!("{name}-{}.service", u8::from(self.second));
+                    *unit = Some(Unit::new(name, *game));
                 }
                 Effect::StopGame => {
-                    if let Some(unit) = &mut self.unit {
+                    if let Some(unit) = unit {
                         unit.stop_requested = true;
                         // A stop thaws the unit.
                         unit.paused = false;
                     }
                 }
                 Effect::KillGame => {
-                    if let Some(unit) = &mut self.unit {
+                    if let Some(unit) = unit {
                         unit.killed = true;
                     }
                 }
                 Effect::PauseGame | Effect::ResumeGame => {
-                    if let Some(unit) = &mut self.unit {
+                    if let Some(unit) = unit {
                         let pause = matches!(effect, Effect::PauseGame);
                         unit.controlled = true;
                         unit.controlled_twice |= unit.paused == pause;
@@ -5403,8 +5562,8 @@ impl World {
                 Effect::Request(request) => self.request = Some(Asked::Power(*request)),
                 Effect::RequestReset => self.request = Some(Asked::Reset),
                 Effect::ReleaseInhibitor => {
-                    self.let_go_running =
-                        self.unit.as_ref().is_some_and(|unit| !unit.stop_requested);
+                    let mut units = self.unit.iter().chain(&self.app);
+                    self.let_go_running = units.any(|unit| !unit.stop_requested);
                 }
                 Effect::TakeInhibitor => self.let_go_running = false,
                 Effect::ShowHome => self.requested = Some(None),
@@ -5448,13 +5607,24 @@ impl World {
         }
     }
 
-    /// The game open: its unit runs, it has a toplevel to show, and it is
-    /// not closing.
+    fn unit(&mut self, app: bool) -> &mut Option<Unit> {
+        if app { &mut self.app } else { &mut self.unit }
+    }
+
+    /// The game open, but for the app that goes on behind others.
     fn open(&self) -> Option<usize> {
-        self.unit
-            .as_ref()
-            .filter(|unit| unit.started && unit.toplevel == Toplevel::Mapped && !unit.closing())
-            .map(|unit| unit.game)
+        let unit = self.unit.as_ref().filter(|unit| unit.is_open());
+        unit.map(|unit| unit.game)
+    }
+
+    fn open_app(&self) -> Option<usize> {
+        let unit = self.app.as_ref().filter(|unit| unit.is_open());
+        unit.map(|unit| unit.game)
+    }
+
+    fn app_in_front(&self) -> bool {
+        let app = self.app.as_ref().map(|unit| &unit.name);
+        app.is_some() && self.foreground.as_ref() == app
     }
 }
 
@@ -5563,6 +5733,19 @@ enum Symbol {
     Looked,
     /// The transfer of the program asked for is added.
     ProgramAsked,
+    OfApp(AppSymbol),
+}
+
+/// What happens to the app that goes on behind others, as to a game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum AppSymbol {
+    Started,
+    Mapped,
+    Exited,
+    ControlFailed,
+    StopFailed,
+    /// Its music starts, or stops.
+    Music,
 }
 
 impl Symbol {
@@ -5586,7 +5769,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 71] = [
+const SYMBOLS: [Symbol; 77] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -5658,6 +5841,12 @@ const SYMBOLS: [Symbol; 71] = [
     Symbol::TransferDone,
     Symbol::Looked,
     Symbol::ProgramAsked,
+    Symbol::OfApp(AppSymbol::Started),
+    Symbol::OfApp(AppSymbol::Mapped),
+    Symbol::OfApp(AppSymbol::Exited),
+    Symbol::OfApp(AppSymbol::ControlFailed),
+    Symbol::OfApp(AppSymbol::StopFailed),
+    Symbol::OfApp(AppSymbol::Music),
 ];
 
 /// What a symbol is in the graph.
@@ -6091,6 +6280,7 @@ impl State {
             ) if self.shell.settings_open() => Some(game),
             _ => self.shell.focused_game(),
         };
+        let behind = self.world.open_app().is_some() && !self.world.app_in_front();
         Expect {
             graph,
             stack: &self.stack,
@@ -6098,11 +6288,19 @@ impl State {
             focus: view.focus.as_ref(),
             game,
             open: self.world.open(),
+            app: self.world.open_app(),
+            music: MusicConditions {
+                focused: game.is_some_and(|game| self.shell.goes_behind(game)),
+                behind,
+                takes_orders: behind,
+                playing: behind && self.world.music == Some(true),
+            },
             closing: self
                 .world
                 .unit
-                .as_ref()
-                .is_some_and(|unit| unit.closing() && game.is_none_or(|game| game == unit.game)),
+                .iter()
+                .chain(&self.world.app)
+                .any(|unit| unit.closing() && game.is_none_or(|game| game == unit.game)),
             runs: game.is_none_or(|game| self.shell.runs(game)),
             buttons_placed: game.is_some_and(|game| self.shell.library.buttons(game).is_some()),
             values_changed: if self.shell.sorting().is_some() {
@@ -6171,7 +6369,7 @@ impl State {
             ),
             selection: (import.selection().0, self.shell.selection_fits()),
             profiles: self.shell.profiles().listed().count(),
-            profile_in_game: self.world.unit.is_some()
+            profile_in_game: self.world.unit.iter().chain(&self.world.app).count() > 0
                 && self
                     .shell
                     .profiles()
@@ -6423,6 +6621,11 @@ impl State {
                 }));
             }
         }
+        for effect in &effects {
+            if let Effect::Media(order) = effect {
+                self.plays(*order != MediaOrder::Pause);
+            }
+        }
         if self.shell.import().recipe().is_none() {
             self.world.looking = None;
         }
@@ -6455,6 +6658,21 @@ impl State {
                 },
             });
         }
+    }
+
+    /// The app says whether its music plays, and PipeWire hears it.
+    fn plays(&mut self, plays: bool) {
+        self.world.music = Some(plays);
+        self.handle(Input::Media(MediaStatus {
+            controllable: true,
+            state: if plays {
+                MediaState::Playing
+            } else {
+                MediaState::Paused
+            },
+            ..MediaStatus::default()
+        }));
+        self.handle(Input::MusicHeard(plays));
     }
 
     /// BlueZ carries `command` out. A pairing asks at once for a code, if it
@@ -6877,7 +7095,7 @@ impl State {
 
     /// The drive for games goes or comes back.
     fn games_drive(&mut self) -> Option<Happening> {
-        let failed = self.game_end("game-failed");
+        let failed = self.game_end("game-failed", false);
         let places = self.world.places.as_mut()?;
         let gone = places.disks.contains(&DRIVE_DISK);
         if gone {
@@ -6984,18 +7202,20 @@ impl State {
 
     /// The unit ended, as `report` says: the supervisor records a session
     /// that came to the front first.
-    fn unit_ended(&mut self, unit: Unit, report: Input) {
-        self.world.unit = None;
-        if let Some((game, play)) = self
+    fn unit_ended(&mut self, unit: Unit, report: Input, app: bool) {
+        *self.world.unit(app) = None;
+        if app {
+            self.world.music = Some(false);
+        }
+        let session = self
             .shell
-            .session
-            .as_ref()
-            .filter(|session| session.shown)
-            .and_then(|session| {
-                let library = &self.shell.library;
-                Some((library.get(session.game)?.id, library.play(session.game)))
-            })
-        {
+            .units()
+            .find(|session| session.background == app && session.shown);
+        let played = session.and_then(|session| {
+            let library = &self.shell.library;
+            Some((library.get(session.game)?.id, library.play(session.game)))
+        });
+        if let Some((game, play)) = played {
             self.sessions += 1;
             let play = Play {
                 last_played: Some(
@@ -7009,23 +7229,33 @@ impl State {
                 .insert(game, play);
             self.handle(Input::Played { game, play });
         }
-        self.handle(report);
+        self.report(report, app);
         if unit.toplevel == Toplevel::Mapped {
             self.toplevel_gone(unit.name);
         }
     }
 
+    /// Hands over what the supervisor says of a game, or of the app that goes on
+    /// behind others.
+    fn report(&mut self, report: Input, app: bool) {
+        self.handle(if app {
+            Input::Background(Box::new(report))
+        } else {
+            report
+        });
+    }
+
     /// What the game's first toplevel is to the graph: the launch's end,
     /// once the shell also knows the unit. A game being stopped never comes
     /// to the front, nor one whose launch was cancelled and stop failed.
-    fn launched(&mut self) -> Happening {
-        if self.launching() && self.world.open().is_some() {
-            if let Some(unit) = &mut self.world.unit {
+    fn launched(&mut self, app: bool) -> Happening {
+        let launching = self.launching();
+        match self.world.unit(app) {
+            Some(unit) if launching && unit.is_open() && !unit.launched => {
                 unit.launched = true;
+                Happening::Event(&["game-mapped"])
             }
-            Happening::Event(&["game-mapped"])
-        } else {
-            Happening::Unseen
+            _ => Happening::Unseen,
         }
     }
 
@@ -7034,14 +7264,26 @@ impl State {
     }
 
     /// What the end of the game is to the graph, `in_front` being its event
-    /// in the foreground.
-    fn game_end(&self, in_front: &'static str) -> Happening {
-        if self.launching() {
+    /// in the foreground. `app` tells whether it is the app that goes on behind
+    /// others.
+    fn game_end(&self, in_front: &'static str, app: bool) -> Happening {
+        let unit = if app {
+            &self.world.app
+        } else {
+            &self.world.unit
+        };
+        let launched = unit.as_ref().is_some_and(|unit| unit.launched);
+        if self.launching() && !launched {
             Happening::GameEnd("game-failed")
-        } else if self.on_stack("Playing") {
+        } else if self.on_stack("Playing") && self.world.app_in_front() == app {
             Happening::GameEnd(in_front)
         } else if self.shell.screen == Screen::ShuttingDown {
             Happening::Unseen
+        } else if app {
+            Happening::Event(&["music-ended"])
+        } else if self.world.app_in_front() {
+            // The dialogs are about the app.
+            Happening::Event(&["suspended-game-ended"])
         } else {
             Happening::GameEnd("suspended-game-ended")
         }
@@ -7681,6 +7923,8 @@ impl State {
                     },
                 );
             }
+            // The graph tells one end at a time.
+            _ if asleep && self.world.music.is_some() && !self.asleep.is_empty() => return None,
             _ => {
                 let happening = self.feed_unit(symbol)?;
                 return Some(if asleep {
@@ -7734,12 +7978,42 @@ impl State {
         }
     }
 
-    /// As [`State::take`], for what happens to the game unit.
+    /// As [`State::take`], for what happens to the unit of the game, or of the app
+    /// that goes on behind others.
     fn feed_unit(&mut self, symbol: Symbol) -> Option<Happening> {
+        let (symbol, app) = match symbol {
+            Symbol::OfApp(symbol) => (
+                match symbol {
+                    AppSymbol::Started => Symbol::Started,
+                    AppSymbol::Mapped => Symbol::Mapped,
+                    AppSymbol::Exited => Symbol::Exited,
+                    AppSymbol::ControlFailed => Symbol::ControlFailed,
+                    AppSymbol::StopFailed => Symbol::StopFailed,
+                    AppSymbol::Music => {
+                        let runs = |unit: &Unit| unit.is_open() && !unit.paused;
+                        let plays = self.world.music.filter(|_| {
+                            // It plays by itself in front alone.
+                            self.world.app.as_ref().is_some_and(runs)
+                                && (self.world.music == Some(true) || self.world.app_in_front())
+                        })?;
+                        self.plays(!plays);
+                        return Some(Happening::Unseen);
+                    }
+                },
+                true,
+            ),
+            symbol => (symbol, false),
+        };
         let shutting_down = self.shell.screen == Screen::ShuttingDown;
-        let failed = self.game_end("game-failed");
-        let exited = self.game_end("game-exited");
-        let current = self.world.unit.as_mut()?;
+        let failed = self.game_end("game-failed", app);
+        let exited = self.game_end("game-exited", app);
+        let in_front = self.world.foreground.clone();
+        // Whether a launch goes on that does not wait for this unit to end.
+        let waits = self.shell.units().any(|session| {
+            session.background == app && matches!(session.stopping, Some(AfterStop::Start { .. }))
+        });
+        let launches_other = self.launching() && !waits;
+        let current = self.world.unit(app).as_mut()?;
         let unit = current.clone();
         // The game that starts once this one has ended fails if its drive went meanwhile.
         let next_away = matches!(
@@ -7765,12 +8039,11 @@ impl State {
         match symbol {
             Symbol::Started if !unit.started => {
                 current.started = true;
-                let launched = self.launched();
+                let launched = self.launched(app);
                 self.world.field = false;
-                self.handle(Input::AsksForKeyboard(self.world.programs));
-                self.handle(Input::GameStarted {
-                    instance: unit.name,
-                });
+                self.report(Input::AsksForKeyboard(self.world.programs), app);
+                let instance = unit.name;
+                self.report(Input::GameStarted { instance }, app);
                 if self.world.discs {
                     self.handle(discs(0));
                 }
@@ -7778,18 +8051,18 @@ impl State {
             }
             Symbol::Mapped if unit.toplevel == Toplevel::Unmapped => {
                 current.toplevel = Toplevel::Mapped;
-                let launched = self.launched();
+                let launched = self.launched(app);
                 self.handle(Input::GameMapped(unit.name));
                 Some(launched)
             }
             Symbol::StartFailed if !unit.started && unit.toplevel == Toplevel::Unmapped => {
-                self.world.unit = None;
-                self.handle(Input::GameStartFailed(None));
+                *self.world.unit(app) = None;
+                self.report(Input::GameStartFailed(None), app);
                 Some(unless_closing(failed))
             }
             Symbol::Exited if unit.started => {
                 let happening = ended(exited);
-                self.unit_ended(unit, Input::GameExited(Exit::Normal));
+                self.unit_ended(unit, Input::GameExited(Exit::Normal), app);
                 Some(happening)
             }
             Symbol::ToplevelGone if unit.started && unit.toplevel == Toplevel::Mapped => {
@@ -7799,7 +8072,7 @@ impl State {
                 self.toplevel_gone(unit.name);
                 Some(happening)
             }
-            Symbol::HomeUnasked if self.world.foreground.as_ref() == Some(&unit.name) => {
+            Symbol::HomeUnasked if in_front.as_ref() == Some(&unit.name) => {
                 current.failed |= !unit.stop_requested;
                 let happening = unless_closing(failed);
                 self.report_foreground(None);
@@ -7807,20 +8080,22 @@ impl State {
             }
             Symbol::Lost if unit.started => {
                 let happening = ended(failed);
-                self.unit_ended(unit, Input::GameLost);
+                self.unit_ended(unit, Input::GameLost, app);
                 Some(happening)
             }
             Symbol::ControlFailed if unit.controlled => {
                 current.controlled = false;
                 current.failed |= !unit.stop_requested;
                 let happening = unless_closing(failed);
-                self.handle(Input::GameEffectFailed);
+                self.report(Input::GameEffectFailed, app);
                 Some(happening)
             }
             Symbol::StopFailed if unit.started && unit.stop_requested && !unit.killed => {
-                current.stop_requested = !unit.resumable();
-                self.handle(Input::GameStopFailed);
-                Some(if unit.resumable() && !shutting_down {
+                // The app has nothing to resume.
+                let resumable = !app && unit.resumable();
+                current.stop_requested = !resumable;
+                self.report(Input::GameStopFailed, app);
+                Some(if resumable && !shutting_down && !launches_other {
                     Happening::Event(&["stop-failed"])
                 } else {
                     Happening::Unseen
@@ -8057,7 +8332,10 @@ fn walk(
         settings.preferences.screen_off,
         settings.preferences.sleep_after_on_tv,
     ) = plan.timers;
-    let mut library = if plan.options {
+    let mut library = if plan.music {
+        library_with_music(plan.games, &[plan.games - 1], None)
+            .map_err(|error| error.to_string())?
+    } else if plan.options {
         library_with_buttons(plan.games).map_err(|error| error.to_string())?
     } else if plan.sorting {
         library_of_two_platforms(plan.games).map_err(|error| error.to_string())?
@@ -8227,6 +8505,7 @@ fn walk(
             discs: plan.discs,
             programs: plan.programs,
             sorting: plan.sorting,
+            music: plan.music.then_some(false),
             external: plan.displays.then_some(false),
             panel: plan.displays,
             can_sleep: plan.can_sleep,
@@ -8307,7 +8586,7 @@ fn walk(
             index = trace.len() - 1;
         }
         let at = view(&state.shell).node;
-        let game_open = state.world.open().is_some();
+        let game_open = state.world.open().or(state.world.open_app()).is_some();
         if (at, game_open) != (start.node, start.game_open) {
             result.failures.push(format!(
                 "start {path:?}: on `{at}`, a game open: {game_open}"
@@ -8416,10 +8695,8 @@ fn asks_about_drives(shell: &Shell) -> bool {
 /// something drives, with no dialog of the system open or due. What happens to it
 /// during a sleep waits for the wake.
 fn check_running(state: &State, symbol: Symbol) -> Result<(), String> {
-    let Some(unit) = &state.world.unit else {
-        return Ok(());
-    };
-    if unit.controlled_twice {
+    let (unit, app) = (&state.world.unit, &state.world.app);
+    if unit.iter().chain(app).any(|unit| unit.controlled_twice) {
         return Err("a pause or a resume changes nothing".to_owned());
     }
     let asleep = state.shell.sleep == Sleep::Asleep;
@@ -8436,8 +8713,20 @@ fn check_running(state: &State, symbol: Symbol) -> Result<(), String> {
         && state.shell.critical_dialog.is_none()
         && !state.world.lost
         && controllers.is_driven();
-    if state.world.open().is_some() && unit.paused == runs {
+    let app_in_front = state.world.app_in_front();
+    if let Some(unit) = unit.as_ref().filter(|unit| unit.is_open())
+        && unit.paused == (runs && !app_in_front)
+    {
         return Err(format!("the game paused: {}, wrongly", unit.paused));
+    }
+    if let Some(app) = app.as_ref().filter(|app| app.is_open()) {
+        let plays = state.world.music == Some(true);
+        if app.paused && (runs && app_in_front || plays) {
+            return Err("the app paused, wrongly".to_owned());
+        }
+        if state.shell.app.in_front && !app_in_front && !app.paused {
+            return Err("the app behind keeps the controllers".to_owned());
+        }
     }
     Ok(())
 }
@@ -8679,7 +8968,10 @@ fn step(
         })?;
     // Quick access that loses its focused entry with the game shows as if
     // opened anew.
-    let gone_fresh = matches!(happening, Happening::GameEnd(_)) && after.node == graph.quick_access;
+    let ends = matches!(happening, Happening::GameEnd(_))
+        || matches!(symbol, Symbol::OfApp(_))
+        || before.node == CONFIRM_CLOSE_MUSIC;
+    let gone_fresh = ends && after.node == graph.quick_access;
     if symbol == Symbol::Joined && after.node == SETTINGS {
         // The row of the network joined takes the focus.
         let joined = next

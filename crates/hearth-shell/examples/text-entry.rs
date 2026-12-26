@@ -106,7 +106,7 @@ fn main() -> anyhow::Result<()> {
     // What the shell asks of these services stays in the channels.
     let (supervisor, _commands) = async_channel::unbounded();
     let (power, _power_commands) = async_channel::unbounded();
-    let (volume, _volumes) = audio::channel();
+    let (sound, _sound_requests) = audio::channel();
     let (sounds, _sounds) = pipewire::channel::channel();
     let (brightness, _brightnesses) = async_channel::unbounded();
     let (language, _languages) = async_channel::unbounded();
@@ -122,7 +122,7 @@ fn main() -> anyhow::Result<()> {
     let services = Services {
         supervisor,
         power,
-        volume,
+        sound,
         sounds,
         brightness,
         language,

@@ -65,7 +65,7 @@ WindowContent {
     function playHint(game) {
         return {
             button: HintBar.Accept,
-            label: game === shell.suspendedGame ? qsTr("Resume") : shell.titleIsApp(game) ? qsTr("Open") : qsTr("Play")
+            label: [shell.suspendedGame, shell.musicApp].includes(game) ? qsTr("Resume") : shell.titleIsApp(game) ? qsTr("Open") : qsTr("Play")
         };
     }
 

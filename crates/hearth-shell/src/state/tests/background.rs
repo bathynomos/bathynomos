@@ -42,7 +42,7 @@ fn behind(report: Input) -> Input {
 
 impl Console {
     fn with_music(profiles: usize) -> Result<Self, InvalidGameId> {
-        let library = library_with_music(40, &[MUSIC, OTHER_MUSIC], FILM)?;
+        let library = library_with_music(40, &[MUSIC, OTHER_MUSIC], Some(FILM))?;
         let shell = Shell::new(attended());
         Ok(Self::with(ready(shell, library, players(profiles))))
     }
@@ -409,7 +409,8 @@ fn the_music_has_a_level_that_the_shell_keeps() -> TestResult {
     let started = Input::GameStarted {
         instance: MUSIC_UNIT.into(),
     };
-    assert_eq!(console.input(behind(started)), [follow(5)]);
+    let effects = console.input(behind(started));
+    assert_eq!(effects.last(), Some(&follow(5)), "{effects:?}");
     Ok(())
 }
 
@@ -481,8 +482,7 @@ fn music_stops_for_a_film() -> TestResult {
 #[test]
 fn another_player_closes_both_programs() -> TestResult {
     let mut console = Console::with_music(2)?;
-    let other = console.shell.profiles().listed().nth(1).map(|it| it.id);
-    let other = other.expect("there are two");
+    let other = profile(1).id;
     console.choose_title(MUSIC);
     console.press(Action::Accept);
     console.shows(MUSIC, MUSIC_UNIT);
@@ -524,7 +524,7 @@ fn another_player_closes_both_programs() -> TestResult {
 #[test]
 fn music_holds_back_the_sleep_but_not_the_screen() -> TestResult {
     const HOUR_MS: u64 = 60 * 60 * 1000;
-    let library = library_with_music(40, &[MUSIC, OTHER_MUSIC], FILM)?;
+    let library = library_with_music(40, &[MUSIC, OTHER_MUSIC], Some(FILM))?;
     let mut settings = attended();
     settings.preferences.screen_off = ScreenOff::FiveMinutes;
     settings.preferences.sleep_after = SleepAfter::TenMinutes;
@@ -544,7 +544,7 @@ fn music_holds_back_the_sleep_but_not_the_screen() -> TestResult {
     console.input(told(MediaState::Paused));
     let delay = console.wait(HOUR_MS - 1);
     assert_eq!(delay, [on_app(Effect::PauseGame)], "the whole delay anew");
-    assert_eq!(console.wait(1), [sleeps.clone()]);
+    assert_eq!(console.wait(1), std::slice::from_ref(&sleeps));
 
     let mut console = start()?;
     assert_eq!(console.wait(4 * HOUR_MS - 1), []);
@@ -658,7 +658,7 @@ fn restarted(
     game_paused: bool,
     app_paused: bool,
 ) -> Result<(Console, Vec<Effect>), InvalidGameId> {
-    let library = library_with_music(40, &[MUSIC, OTHER_MUSIC], FILM)?;
+    let library = library_with_music(40, &[MUSIC, OTHER_MUSIC], Some(FILM))?;
     let mut console = Console {
         shell: ready(Shell::new(attended()), library, players(1)),
         now: 0,

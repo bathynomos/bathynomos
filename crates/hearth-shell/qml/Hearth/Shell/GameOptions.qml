@@ -9,6 +9,7 @@ OptionsPanel {
     readonly property int game: shell.optionsGame
     readonly property var title: shell.optionTitle
     readonly property bool app: shell.titleIsApp(game)
+    readonly property bool isSuspended: [shell.suspendedGame, shell.musicApp].includes(game)
 
     entries: shell.optionEntries
     focusIndex: shell.optionFocus
@@ -53,7 +54,7 @@ OptionsPanel {
         case Shell.RemoveOption:
             return app ? qsTr("Remove app") : qsTr("Remove game");
         default:
-            return game === shell.suspendedGame ? qsTr("Resume") : app ? qsTr("Open") : qsTr("Play");
+            return isSuspended ? qsTr("Resume") : app ? qsTr("Open") : qsTr("Play");
         }
     }
 
@@ -63,7 +64,7 @@ OptionsPanel {
         metrics: root.metrics
         game: root.game
         captions: {
-            if (root.title.runs === false && root.game !== root.shell.suspendedGame)
+            if (root.title.runs === false && !root.isSuspended)
                 return [qsTr("Can't run on this console")];
             const last = root.title.lastPlayed;
             if (last === undefined)

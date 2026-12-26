@@ -47,7 +47,7 @@ MENU_ELSE = {"open"}
 BUTTONS = {"A", "Y", "option", "L1", "R1", "L2", "R2", "left-right", "up-down"}
 ON_KINDS = {"game", "tile", "slot", "button", "entry", "row", "key"}
 NAMELESS = {"game", "slot"}
-ROW_ROLES = {"value", "toggle", "section", "field", "choice"}
+ROW_ROLES = {"value", "toggle", "section", "field", "choice", "song"}
 ROW_FAMILIES = {"controller", "controller-button", "disk", "drive", "game", "game-button", "games-drive", "save",
                 "language", "region", "city", "component", "size", "output", "network", "device-with-display",
                 "keyboard", "gamepad", "audio-device", "transfer", "download", "recipe", "file", "supply"}
@@ -58,7 +58,8 @@ FIXED = "fixed:"
 HINT_IN = {"header"}
 OVER = {"current", "quick-access-if-playing"}
 GAME_OPEN = {"game-open", "game-in-front", "game-suspended", "other-game-suspended", "playing"}
-IMPLIES = {"drive-with-games": {"drive-mounted"}, "wifi-on": {"wifi-adapter"}}
+IMPLIES = {"drive-with-games": {"drive-mounted"}, "wifi-on": {"wifi-adapter"}, "takes-orders": {"app-behind"},
+           "music-playing": {"takes-orders"}}
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 
 # The values that navigation.md lists in a table, by the line that introduces the table.
@@ -87,12 +88,14 @@ TYPES = {"meta": "a table", "global_event": "a list of tables", "node": "a list 
 # value or its kind, where the label does not follow the element's state; a button reads its own label or
 # "Open". Where the label follows the element's state, the condition that names the state, the pairs of
 # labels (state off, state on), and whether every node names the state (a controller row has a state only
-# where a node names it); the hints of a field being edited.
+# where a node names it); what left and right read where it is not "Adjust"; the hints of a field being edited.
 TOGGLE_VERBS = {"Turn on": "Turn off", "Include": "Exclude", "Add to favourites": "Remove from favourites"}
 STATE_HINTS = {"game": ("game-suspended", {"Play": "Resume"}, True),
                "row:toggle": ("toggled-on", TOGGLE_VERBS, True),
+               "row:song": ("music-playing", {"Play": "Pause"}, True),
                "row:controller": ("focused-row-confirmed", {"Check": "Next"}, False)}
 ROLE_HINTS = {"tile": {"Open"}, "entry": {"Choose"}, "row": {"Choose"}, "row:field": {"Edit"}}
+MOVE_HINTS = {"row:song": "Song"}
 EDITING_HINTS = {"A": "Keep", "up-down": "Adjust"}
 EDITING_BACK_HINT = "Cancel"
 
@@ -588,8 +591,10 @@ def check_action(gr, err, i, a):
     if b in ("A", "Y", "option") and not hint:
         if not (b in ("Y", "option") and t == "pop" and n["kind"] == "layer"):
             err.add(i, f"{b} without a hint")
-    if b in ("left-right", "up-down") and hint not in ("", "Adjust"):
-        err.add(i, f"{b} hint {hint!r} is not Adjust")
+    if b in ("left-right", "up-down"):
+        label = MOVE_HINTS.get(a.get("on"), "Adjust")
+        if hint not in ("", label):
+            err.add(i, f"{b} hint {hint!r} is not {label}")
     if b == "A" and "on" in a:
         on = a["on"]
         if on in STATE_HINTS and STATE_HINTS[on][0] in dict(atoms(a.get("when"))):

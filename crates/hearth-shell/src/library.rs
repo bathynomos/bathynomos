@@ -332,16 +332,16 @@ pub(crate) mod tests {
     }
 
     /// A library of `len` titles, of which `music` go on behind other programs and
-    /// `film` is another app.
+    /// `film`, if any, is another app.
     pub(crate) fn library_with_music(
         len: usize,
         music: &[usize],
-        film: usize,
+        film: Option<usize>,
     ) -> Result<Library, InvalidGameId> {
         let mut titles = (0..len).map(game).collect::<Result<Vec<_>, _>>()?;
         for (index, title) in titles.iter_mut().enumerate() {
             title.background = music.contains(&index);
-            if title.background || index == film {
+            if title.background || Some(index) == film {
                 title.program = Some(hearth_recipe::Kind::App);
             }
         }

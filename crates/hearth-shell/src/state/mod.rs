@@ -2150,10 +2150,10 @@ impl Shell {
 
     /// The entries of quick access; none while it is closed. Close game
     /// shows while a game is open, what is about the music while an app goes on
-    /// behind, and takes orders for all but its end, Keyboard over a program until it is open,
-    /// Change disc over a game of several discs, Screen while there is a choice
-    /// of screens, Airplane mode on a console to carry, with a radio.
-    /// Sleep and Power hide while something is written.
+    /// behind, and takes orders for all but its end, Keyboard over a program
+    /// until it is open, Change disc over a game of several discs, Screen while
+    /// there is a choice of screens, Airplane mode on a console to carry, with a
+    /// radio. Sleep and Power hide while something is written.
     pub fn menu_entries(&self) -> Vec<MenuEntry> {
         if !matches!(self.screen, Screen::QuickAccess { .. }) {
             return Vec::new();
@@ -6691,9 +6691,9 @@ impl Shell {
         } else if self.screen.shows_the_game() {
             self.arrange_home();
             self.screen = match self.screen {
-                Screen::QuickAccess { .. } => Screen::QuickAccess {
+                Screen::QuickAccess { dialog, .. } => Screen::QuickAccess {
                     over: MenuOver::HOME,
-                    dialog: None,
+                    dialog,
                 },
                 _ => Screen::HOME,
             };
@@ -6792,21 +6792,28 @@ impl Shell {
             return Vec::new();
         };
         session.launched = true;
-        let menu_open = matches!(self.screen, Screen::QuickAccess { .. });
+        // Quick access stays, and what it asks about the app behind.
+        let menu = match self.screen {
+            Screen::QuickAccess { dialog, .. } => Some(dialog),
+            _ => None,
+        };
         if launch.behind_home {
             self.enter_home();
-            if menu_open {
+            if let Some(dialog) = menu {
                 self.screen = Screen::QuickAccess {
                     over: MenuOver::HOME,
-                    dialog: None,
+                    dialog,
                 };
             }
             return self.leave_front();
         }
         let mut effects = self.show_game(instance, Vec::new());
         effects.extend(self.first_shown());
-        if menu_open || self.system_layer_open() {
-            self.screen = Screen::MENU_OVER_GAME;
+        if menu.is_some() || self.system_layer_open() {
+            self.screen = Screen::QuickAccess {
+                over: MenuOver::Game,
+                dialog: menu.flatten(),
+            };
         } else {
             self.forget_held_home();
             self.screen = Screen::Playing;

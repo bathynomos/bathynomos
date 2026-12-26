@@ -601,8 +601,8 @@ impl Shell {
     fn close_dialogs_beside(&mut self) {
         let nothing_left = self.open_game().is_none();
         self.close_dialogs(|confirm| match confirm {
-            Confirm::CloseMusic | Confirm::SwitchProfile { .. } => true,
-            Confirm::Switch { .. } => nothing_left,
+            Confirm::CloseMusic => true,
+            Confirm::Switch { .. } | Confirm::SwitchProfile { .. } => nothing_left,
             _ => false,
         });
         self.forget_gone_entry();

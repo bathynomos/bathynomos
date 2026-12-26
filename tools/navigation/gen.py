@@ -196,6 +196,9 @@ EVENTS = [
     GlobalEvent("suspended-game-ended", [SHELL],
                 effect="a suspended game exits by itself, or fails and the shell stops it: it is no longer suspended, "
                        "the place on screen stays, and a failure shows its notice"),
+    GlobalEvent("music-ended", [SHELL],
+                effect="the app that plays music behind what shows exits by itself, or fails and the shell stops it: "
+                       "the place on screen stays, and a notice says it once the player is home"),
     GlobalEvent("stop-failed", [SHELL],
                 effect="a suspended game that the player closed is still open: nothing moves, it is suspended again, and "
                        "a change of profile that waited for its end is dropped; notice"),
@@ -330,6 +333,8 @@ LAUNCH_SLEEP = event("prepare-for-sleep", ASLEEP, closes_layers=True,
 
 OPENER_GONE = event("opener-gone", "pop", effect="the page closes with the layers it opened; stable focus under it")
 
+MUSIC_ENDED = event("music-ended", "pop", when="app-alone",
+                    effect="nothing is left to close: the dialog closes without acting")
 DRIVE_GONE = event("opener-gone", "pop", effect="the drive of the game was removed: the dialog closes without acting")
 
 
@@ -360,7 +365,8 @@ HOME = [
                            effect="switch Favourite; the panel stays"),
                    accept("entry:Game details", "Choose", "Game details"),
                    accept("entry:Buttons", "Choose", "Game buttons", when="buttons-placed"),
-                   accept("entry:Close game", "Choose", "Confirm (close)", when="game-suspended"),
+                   accept("entry:Close game", "Choose", "Confirm (close)", when="game-suspended, not goes-behind"),
+                   accept("entry:Close game", "Choose", "Confirm (close the music)", when="game-suspended, goes-behind"),
                    accept("entry:Remove game", "Choose", "Remove game", when=REMOVABLE),
                    press("option", "", "pop")]),
     layer("Sort and filter", "T5", "content.md#sort-and-filter",
@@ -396,7 +402,13 @@ HOME = [
            accept("button:Close and play", "Close and play", "Launching", closes_layers=True,
                   effect="stop the suspended game, make the profile chosen in Who's playing the current one once "
                          "it has ended, then start; the spinner shows on the tile under the layers"),
-           DRIVE_GONE, ends_with_game=True),
+           DRIVE_GONE, MUSIC_ENDED, ends_with_game=True),
+    dialog("Confirm (close the music)", "experience.md#close-a-game",
+           accept("button:Close app", "Close app", "pop", when="quick-access-open", effect="stop the app behind"),
+           accept("button:Close app", "Close app", "pop-layers", when="not quick-access-open",
+                  effect="stop the app behind"),
+           event("music-ended", "pop", effect="notice once the player is home"),
+           menu="close-all", menu_else="open"),
     dialog("Confirm (close)", "experience.md#close-a-game",
            accept("button:Close game", "Close game", ROOT, when="game-in-front", clears_stack=True, effect="stop the game"),
            accept("button:Close game", "Close game", "pop-layers", when="not game-in-front", effect="stop the game"),
@@ -425,7 +437,8 @@ HOME = [
               accept("entry:Keyboard", "Choose", PROGRAM_KEYBOARD, closes_layers=True,
                      when="game-in-front, takes-keyboard, not program-keyboard-open"),
               accept("entry:Change disc", "Choose", "Change disc", when="game-in-front, several-discs"),
-              accept("entry:Close game", "Choose", "Confirm (close)", when="game-open"),
+              accept("entry:Close app", "Choose", "Confirm (close the music)", when="app-behind"),
+              accept("entry:Close game", "Choose", "Confirm (close)", when="game-open, not app-alone, not launching"),
               accept("entry:Power", "Choose", "Power menu", when="not write-in-progress"),
               *toggle("Turn on", "Turn off", when="airplane-mode-offered", effect="switch airplane mode"),
               press("left-right", "Adjust", on="row:Screen", when="screen-choice",
@@ -434,6 +447,14 @@ HOME = [
                    press("left-right", "Adjust", on="row:Volume", effect="change the volume in 5 % steps"),
                    press("left-right", "Adjust", on="row:Brightness", when="backlight",
                          effect="change the brightness in 5 % steps"),
+                   accept("row:song", "Play", when="takes-orders, not music-playing, not music-held",
+                          effect="play the music"),
+                   accept("row:song", "Pause", when="music-playing, not music-held", effect="pause the music"),
+                   press("left-right", "Song", on="row:song", when="takes-orders",
+                         effect="the previous or the next song, with no repeat while held; nothing while the sound of "
+                                "an app in front holds the music"),
+                   press("left-right", "Adjust", on="row:Music", when="takes-orders",
+                         effect="change the level of the music in 5 % steps"),
                    press("left-right", "Adjust", on="row:Layout", when="two-screens-one-output",
                          effect="cycle the layouts of the two-screen game, including which screen shows"),
                    event("request-refused", effect="the matching notice; the menu stays")]),
@@ -509,7 +530,7 @@ PROFILES = [
     dialog("Confirm (switch profile)", "content.md#profiles",
            accept("button:Close and switch", "Close and switch", "pop",
                   effect="stop the suspended game; the chosen profile becomes the current one once it has ended"),
-           ends_with_game=True),
+           MUSIC_ENDED, ends_with_game=True),
     screen("Profile page", "T3", "content.md#profile-page", ret="opener",
            actions=[accept("row:Name", "Choose", "Text entry"),
                     accept("row:Picture", "Choose", "Profile picture"),

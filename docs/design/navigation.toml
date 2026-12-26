@@ -133,6 +133,11 @@ phases = ["shell"]
 effect = "a suspended game exits by itself, or fails and the shell stops it: it is no longer suspended, the place on screen stays, and a failure shows its notice"
 
 [[global_event]]
+event = "music-ended"
+phases = ["shell"]
+effect = "the app that plays music behind what shows exits by itself, or fails and the shell stops it: the place on screen stays, and a notice says it once the player is home"
+
+[[global_event]]
 event = "stop-failed"
 phases = ["shell"]
 effect = "a suspended game that the player closed is still open: nothing moves, it is suspended again, and a change of profile that waited for its end is dropped; notice"
@@ -589,8 +594,14 @@ hint = "Choose"
 [[node.action]]
 button = "A"
 on = "entry:Close game"
-when = "game-suspended"
+when = "game-suspended, not goes-behind"
 target = "Confirm (close)"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "entry:Close game"
+when = "game-suspended, goes-behind"
+target = "Confirm (close the music)"
 hint = "Choose"
 [[node.action]]
 button = "A"
@@ -791,6 +802,49 @@ closes_layers = true
 button = "event:opener-gone"
 target = "pop"
 effect = "the drive of the game was removed: the dialog closes without acting"
+hint = ""
+[[node.action]]
+button = "event:music-ended"
+when = "app-alone"
+target = "pop"
+effect = "nothing is left to close: the dialog closes without acting"
+hint = ""
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
+
+[[node]]
+id = "Confirm (close the music)"
+kind = "layer"
+template = "T6"
+spec = "experience.md#close-a-game"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "close-all"
+menu_else = "open"
+[[node.action]]
+button = "A"
+on = "button:Close app"
+when = "quick-access-open"
+target = "pop"
+effect = "stop the app behind"
+hint = "Close app"
+[[node.action]]
+button = "A"
+on = "button:Close app"
+when = "not quick-access-open"
+target = "pop-layers"
+effect = "stop the app behind"
+hint = "Close app"
+[[node.action]]
+button = "event:music-ended"
+target = "pop"
+effect = "notice once the player is home"
 hint = ""
 [[node.action]]
 button = "A"
@@ -996,8 +1050,14 @@ target = "Change disc"
 hint = "Choose"
 [[node.action]]
 button = "A"
+on = "entry:Close app"
+when = "app-behind, not request-pending"
+target = "Confirm (close the music)"
+hint = "Choose"
+[[node.action]]
+button = "A"
 on = "entry:Close game"
-when = "game-open, not request-pending"
+when = "game-open, not app-alone, not launching, not request-pending"
 target = "Confirm (close)"
 hint = "Choose"
 [[node.action]]
@@ -1034,6 +1094,30 @@ button = "left-right"
 on = "row:Brightness"
 when = "backlight"
 effect = "change the brightness in 5 % steps"
+hint = "Adjust"
+[[node.action]]
+button = "A"
+on = "row:song"
+when = "takes-orders, not music-playing, not music-held"
+effect = "play the music"
+hint = "Play"
+[[node.action]]
+button = "A"
+on = "row:song"
+when = "music-playing, not music-held"
+effect = "pause the music"
+hint = "Pause"
+[[node.action]]
+button = "left-right"
+on = "row:song"
+when = "takes-orders"
+effect = "the previous or the next song, with no repeat while held; nothing while the sound of an app in front holds the music"
+hint = "Song"
+[[node.action]]
+button = "left-right"
+on = "row:Music"
+when = "takes-orders"
+effect = "change the level of the music in 5 % steps"
 hint = "Adjust"
 [[node.action]]
 button = "left-right"
@@ -1282,6 +1366,12 @@ on = "button:Close and switch"
 target = "pop"
 effect = "stop the suspended game; the chosen profile becomes the current one once it has ended"
 hint = "Close and switch"
+[[node.action]]
+button = "event:music-ended"
+when = "app-alone"
+target = "pop"
+effect = "nothing is left to close: the dialog closes without acting"
+hint = ""
 [[node.action]]
 button = "A"
 on = "button:Cancel"
