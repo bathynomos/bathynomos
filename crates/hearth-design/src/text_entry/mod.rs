@@ -581,7 +581,10 @@ impl TextEntry {
         self.now_ms = now_ms;
         self.last_typed = self.last_typed.filter(|last| now_ms < last.until_ms);
         match input {
-            Input::Pressed(button) => self.press_button(button),
+            Input::Pressed(button) => {
+                self.accent = None;
+                self.press_button(button)
+            }
             Input::Released(button) => {
                 self.release(Source::Button(button));
                 Reply::Nothing
@@ -591,9 +594,13 @@ impl TextEntry {
                 phase,
                 x,
                 y,
-            } => self.touch(Source::Finger(finger), phase, keys::cell(x, y)),
+            } => {
+                self.accent = None;
+                self.touch(Source::Finger(finger), phase, keys::cell(x, y))
+            }
             Input::PlaceCaret(index) => {
                 self.settle();
+                self.accent = None;
                 self.touch_last = true;
                 self.text.place_caret(index);
                 Reply::Nothing
@@ -913,7 +920,7 @@ impl TextEntry {
             return self.insert(c);
         };
         if c == ' ' {
-            return self.insert(standalone(mark));
+            return self.insert(spaced(mark));
         }
         match unicode_normalization::char::compose(c, mark) {
             Some(composed) => self.insert(composed),
@@ -1002,7 +1009,6 @@ impl TextEntry {
     }
 }
 
-/// The field nudges when a press did nothing to it.
 /// The combining mark of a dead key; none for other keys.
 #[cfg(feature = "qt")]
 fn accent_of(key: HardwareKey) -> Option<char> {
@@ -1015,6 +1021,11 @@ fn accent_of(key: HardwareKey) -> Option<char> {
         HardwareKey::DeadRing => Some('\u{30a}'),
         HardwareKey::DeadCaron => Some('\u{30c}'),
         HardwareKey::DeadCedilla => Some('\u{327}'),
+        HardwareKey::DeadMacron => Some('\u{304}'),
+        HardwareKey::DeadBreve => Some('\u{306}'),
+        HardwareKey::DeadAboveDot => Some('\u{307}'),
+        HardwareKey::DeadDoubleAcute => Some('\u{30b}'),
+        HardwareKey::DeadOgonek => Some('\u{328}'),
         _ => None,
     }
 }
@@ -1030,10 +1041,26 @@ fn standalone(mark: char) -> char {
         '\u{30a}' => '\u{b0}',
         '\u{30c}' => '\u{2c7}',
         '\u{327}' => '\u{b8}',
+        '\u{304}' => '\u{af}',
+        '\u{306}' => '\u{2d8}',
+        '\u{307}' => '\u{2d9}',
+        '\u{30b}' => '\u{2dd}',
+        '\u{328}' => '\u{2db}',
         other => other,
     }
 }
 
+/// What a dead key followed by a space types: the ASCII quote for the two
+/// accents that stand for one, as the compose tables of X have it.
+fn spaced(mark: char) -> char {
+    match mark {
+        '\u{301}' => '\'',
+        '\u{308}' => '"',
+        other => standalone(other),
+    }
+}
+
+/// The field nudges when a press did nothing to it.
 fn field_reply(acted: bool) -> Reply {
     if acted {
         Reply::Nothing

@@ -108,14 +108,24 @@ pub mod ffi {
         DeadCircumflex = 0x0100_1252,
         #[cxx_name = "Key_Dead_Tilde"]
         DeadTilde = 0x0100_1253,
+        #[cxx_name = "Key_Dead_Macron"]
+        DeadMacron = 0x0100_1254,
+        #[cxx_name = "Key_Dead_Breve"]
+        DeadBreve = 0x0100_1255,
+        #[cxx_name = "Key_Dead_Abovedot"]
+        DeadAboveDot = 0x0100_1256,
         #[cxx_name = "Key_Dead_Diaeresis"]
         DeadDiaeresis = 0x0100_1257,
         #[cxx_name = "Key_Dead_Abovering"]
         DeadRing = 0x0100_1258,
+        #[cxx_name = "Key_Dead_Doubleacute"]
+        DeadDoubleAcute = 0x0100_1259,
         #[cxx_name = "Key_Dead_Caron"]
         DeadCaron = 0x0100_125a,
         #[cxx_name = "Key_Dead_Cedilla"]
         DeadCedilla = 0x0100_125b,
+        #[cxx_name = "Key_Dead_Ogonek"]
+        DeadOgonek = 0x0100_125c,
     }
 
     // SAFETY: `Qt::Key` is an existing enum; declaring it only makes cxx

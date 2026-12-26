@@ -853,6 +853,11 @@ fn a_waiting_accent_goes_on_the_next_character_that_takes_it() {
     for (inputs, typed) in [
         (vec![circumflex, Input::Typed('e')], "ê"),
         (vec![circumflex, Input::Typed(' ')], "^"),
+        (vec![Input::Accent('\u{301}'), Input::Typed(' ')], "'"),
+        (
+            vec![circumflex, Input::PlaceCaret(0), Input::Typed('e')],
+            "e",
+        ),
         (vec![circumflex, circumflex], "^"),
         (vec![circumflex, Input::Typed('k')], "^k"),
     ] {
