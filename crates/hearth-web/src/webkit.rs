@@ -9,7 +9,9 @@ use std::ptr;
 
 use anyhow::{Context, Result};
 use glib::object::ObjectExt;
-use glib::translate::{FromGlibPtrFull, FromGlibPtrNone, ToGlibPtr, from_glib, from_glib_full};
+use glib::translate::{
+    FromGlibPtrFull, FromGlibPtrNone, IntoGlib, ToGlibPtr, from_glib, from_glib_full,
+};
 use glib::value::{ToValue, Value};
 use glib::{EnumValue, Object, ffi, gobject_ffi};
 use gobject_ffi::GObject;
@@ -85,7 +87,8 @@ pub enum Load {
 }
 
 impl View {
-    /// An empty one, full screen, whose pages are asked for in `language`.
+    /// An empty one, whose pages are asked for in `language`. Its window, full screen, does not
+    /// show yet.
     pub fn open(language: &str) -> Result<Self> {
         let language = CString::new(language)?;
         // SAFETY: the list ends with a null, and is copied; the context is that of the library.
@@ -118,6 +121,7 @@ impl View {
         // SAFETY: a view made with a display has a window there, and both stay its own.
         let window = unsafe {
             let window = webkit_web_view_get_wpe_view(pointer(&web));
+            wpe_view_set_visible(window, ffi::GFALSE);
             wpe_toplevel_fullscreen(wpe_view_get_toplevel(window));
             Object::from_glib_none(window)
         };
@@ -241,9 +245,9 @@ impl View {
         }
     }
 
-    pub fn hide(&self) {
+    pub fn set_visible(&self, is_visible: bool) {
         // SAFETY: the window is one.
-        unsafe { wpe_view_set_visible(pointer(&self.window), ffi::GFALSE) }
+        unsafe { wpe_view_set_visible(pointer(&self.window), is_visible.into_glib()) }
     }
 
     /// Reads the page that loaded, for `read`, which gets nothing when it cannot be read.

@@ -5,6 +5,7 @@ mod webkit;
 use std::cell::{Cell, OnceCell};
 use std::io::{self, Write as _};
 use std::rc::Rc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use glib::MainLoop;
@@ -13,6 +14,10 @@ use hearth_program::network;
 use hearth_web::{Failure, Judgement, Outcome, Request};
 
 use webkit::{Load, View};
+
+/// How long a page has to come whole before it shows as it is. Some parts of a page, such as
+/// a picture on a server that does not answer, may never end to come.
+const PATIENCE: Duration = Duration::from_secs(5);
 
 /// The page while it shows.
 struct Showing {
@@ -30,6 +35,13 @@ impl Showing {
         // Only the first counts: a page that is refused also fails to load.
         let _ = self.outcome.set(outcome);
         self.until_ended.quit();
+    }
+
+    /// Shows the page that is there, unless it has the answer.
+    fn show(&self, view: &View) {
+        if !self.has_answer.get() {
+            view.set_visible(true);
+        }
     }
 
     /// Whether the page at `address` shows.
@@ -64,19 +76,22 @@ fn main() -> Result<()> {
     let here = Rc::clone(&showing);
     view.connect_decide(move |address| here.decide(address));
     let here = Rc::clone(&showing);
-    let read = view.clone();
+    let shown = view.clone();
     view.connect_load(move |load| match load {
         Load::Committed => {
-            here.has_shown.set(true);
+            let is_first = !here.has_shown.replace(true);
             if here.has_answer.get() {
-                read.hide();
+                shown.set_visible(false);
+            } else if is_first {
+                let (here, shown) = (Rc::clone(&here), shown.clone());
+                glib::timeout_add_local_once(PATIENCE, move || here.show(&shown));
             }
         }
         Load::Finished if here.has_answer.get() => {
             let here = Rc::clone(&here);
-            read.read(move |content| here.end(here.request.read(content)));
+            shown.read(move |content| here.end(here.request.read(content)));
         }
-        Load::Finished => {}
+        Load::Finished => here.show(&shown),
     });
     let here = Rc::clone(&showing);
     view.connect_failed(move || {

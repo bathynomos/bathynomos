@@ -39,7 +39,8 @@ itself. It has no sound, no controller and no file of the player.
   download, and nothing of the console that a page can ask for.
 - It starts with no cookie, and leaves nothing on the disk.
 - Its text grows with the lines of the screen, from 720 of them.
-- The page that has the answer does not show.
+- Its window comes once the first page is there with all its parts, or five seconds after
+  that page began to come. The page that has the answer does not show.
 
 ## The outcome
 
