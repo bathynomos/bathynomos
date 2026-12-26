@@ -246,8 +246,8 @@ Item {
         }
 
         UiText {
-            // A word cut short tells nothing.
-            visible: text !== "" && width >= Math.min(implicitWidth, root.metrics.glyphSize * 3)
+            // A few words cut short tell nothing.
+            visible: text !== "" && width >= Math.min(implicitWidth, root.metrics.glyphSize * 10)
             width: Math.min(implicitWidth, line.room - name.width - line.spacing)
             metrics: root.metrics
             textStyle: UiText.Label

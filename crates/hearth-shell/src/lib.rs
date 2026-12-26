@@ -18,6 +18,7 @@ mod elsewhere_view;
 mod files;
 pub mod first_boot;
 mod first_boot_view;
+mod game_details_view;
 pub mod hid;
 pub mod home_devices;
 pub mod importer;

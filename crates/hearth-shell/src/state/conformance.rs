@@ -3014,6 +3014,9 @@ const REMOVE_GAME: &str = "Remove game";
 const STORAGE_GAMES: &str = "Storage games";
 const STORAGE_SAVES: &str = "Storage saves";
 const DELETE_SAVE: &str = "Delete save";
+const EARLIER_SAVES: &str = "Earlier saves";
+const RETURN_TO_SAVE: &str = "Return to a save";
+const SEND_TO: &str = "Send to a device";
 /// The drive for games that the console knows, its disk, and the one that a disk
 /// becomes.
 const KNOWN_DRIVE: GamesDriveId = GamesDriveId::from_bytes([1; 16]);
@@ -3636,6 +3639,7 @@ impl Element {
                     SettingsRow::GamesOnConsole => "Games on the console",
                     SettingsRow::Saves => "Saves",
                     SettingsRow::KeptSaves => "Saves without a game",
+                    SettingsRow::CarriedSaves => "Saves from your other devices",
                     SettingsRow::SystemData => "System and other data",
                     SettingsRow::FreeSpace => "Free space",
                     SettingsRow::NewGamesPlace => "New games go to",
@@ -3697,7 +3701,8 @@ fn view(shell: &Shell) -> View {
             Confirm::WentFurther { .. } => (WENT_FURTHER, ""),
             Confirm::Close => (CONFIRM_CLOSE, "Close game"),
             Confirm::RemoveGame { .. } => (REMOVE_GAME, "Remove"),
-            Confirm::DeleteSave => (DELETE_SAVE, "Delete"),
+            Confirm::DeleteSave { .. } => (DELETE_SAVE, "Delete"),
+            Confirm::ReturnToSave => (RETURN_TO_SAVE, "Use this save"),
             Confirm::ForgetDrive { .. } => (FORGET_DRIVE, "Forget"),
             Confirm::PrepareDrive => (ERASE_DRIVE, "Erase"),
             Confirm::StopImport => (STOP_IMPORTING, "Stop"),
@@ -3728,6 +3733,7 @@ fn view(shell: &Shell) -> View {
             let name = match button {
                 DialogButton::Save(of) => return Element::listed("save", of, false),
                 DialogButton::Confirm => confirm,
+                DialogButton::Everywhere => "Delete everywhere",
                 DialogButton::GoOnHere => "Continue here",
                 DialogButton::Cancel if dialog.confirm == Confirm::JoinFailed => "Cancel",
                 DialogButton::Cancel => "Cancel",
@@ -3947,14 +3953,38 @@ fn critical_view(shell: &Shell, dialog: CriticalDialog) -> View {
 /// The options panel, or a page over it.
 fn options_view(shell: &Shell, options: &Options) -> View {
     match options.page {
-        Some(GamePage::Details) => {
-            let remove = shell
-                .is_removable(options.game)
-                .then(|| Element::named("row", "Remove game"));
+        Some(GamePage::Details(_)) => {
+            let element = |row| {
+                let name = match row {
+                    DetailsRow::EarlierSaves => "Earlier saves",
+                    DetailsRow::Send => "Send to",
+                    DetailsRow::Remove => "Remove game",
+                };
+                Element::named("row", name)
+            };
+            let rows = shell.details_rows(options.game).into_iter();
             return View {
                 node: GAME_DETAILS,
-                elements: remove.iter().cloned().collect(),
-                focus: remove,
+                elements: rows.map(element).collect(),
+                focus: shell.details_row(options).map(element),
+            };
+        }
+        Some(GamePage::EarlierSaves(number)) => {
+            let element = |number: u64| Element::listed("save", &number, false);
+            let saves = shell.earlier_saves(options.game).iter();
+            return View {
+                node: EARLIER_SAVES,
+                elements: saves.map(|save| element(save.number)).collect(),
+                focus: Some(element(number)),
+            };
+        }
+        Some(GamePage::SendTo(id)) => {
+            let element = |id: crate::home_devices::DeviceId| Element::listed("device", &id, false);
+            let receivers = shell.receivers().into_iter();
+            return View {
+                node: SEND_TO,
+                elements: receivers.map(|receiver| element(receiver.id)).collect(),
+                focus: Some(element(id)),
             };
         }
         Some(GamePage::Buttons(ButtonsPage {
@@ -5126,6 +5156,9 @@ impl Expect<'_> {
             | "went-further"
             | "save-on-its-way"
             | "games-elsewhere"
+            | "earlier-saves"
+            | "sendable"
+            | "several-receivers"
             | "text-for-device-address"
             | "text-for-search" => false,
             "first-boot" => self.phase() == FIRST_BOOT_PHASE,
@@ -6673,6 +6706,7 @@ impl State {
             drives: _,
             // Those of the open dialog: no walk awaits the save of another device.
             home_saves: _,
+            earlier_saves: _,
             // Nothing keeps the devices of a home in the walks.
             elsewhere: _,
             // Leads nowhere.
@@ -9524,6 +9558,7 @@ fn asks_about_drives(shell: &Shell) -> bool {
         shell.settings_dialog().or(home),
         Some(
             Confirm::RemoveGame { .. }
+                | Confirm::ReturnToSave
                 | Confirm::Switch { .. }
                 | Confirm::ChooseSave { .. }
                 | Confirm::WentFurther { .. }

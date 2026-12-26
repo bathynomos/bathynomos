@@ -5,6 +5,7 @@
 use hearth_games::{ButtonMarks, GameButton, Position};
 
 use super::{Direction, step_in};
+use crate::home_devices::DeviceId;
 
 /// The buttons of the controller, as the page has them on each side of its
 /// drawing, down.
@@ -50,8 +51,24 @@ pub(super) struct GameConditions {
 /// A page over the panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GamePage {
-    Details,
+    /// With the row that the player moved to.
+    Details(Option<DetailsRow>),
+    /// Over the details, on the save of this number.
+    EarlierSaves(u64),
+    /// Over them too: the devices that the game can be sent to.
+    SendTo(DeviceId),
     Buttons(ButtonsPage),
+}
+
+/// A row of the details that takes the focus, in their order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DetailsRow {
+    /// Shows while the player has some of this game.
+    EarlierSaves,
+    /// Shows for a game that another device can have, while one is known.
+    Send,
+    /// Shows while the game has no unit.
+    Remove,
 }
 
 /// The page of the buttons of a game.

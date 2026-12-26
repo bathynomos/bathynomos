@@ -92,7 +92,7 @@ StageTemplate {
     }
 
     icon: failed ? "warning-circle" : ""
-    titleLines: 3
+    titleLines: 4
     title: {
         switch (step) {
         case Shell.ComparingDigits:
@@ -177,7 +177,7 @@ StageTemplate {
                     metrics: root.metrics
                     icon: asksAddress ? "keyboard" : "device-tablet"
                     text: asksAddress ? qsTr("Not found? Type its address") : modelData.name
-                    textElide: Text.ElideRight
+                    textLines: asksAddress ? 2 : 1
                     focused: index === root.focusIndex && root.showsFocus
 
                     Row {
@@ -212,9 +212,13 @@ StageTemplate {
 
         UiText {
             visible: root.compares
+            width: parent.width
             metrics: root.metrics
             textStyle: UiText.Display
             font.pixelSize: 2 * root.metrics.displaySize
+            // On a narrow screen with large text.
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: root.metrics.displaySize
             lineHeight: 2 * root.metrics.displayLine
             font.features: {
                 "tnum": 1

@@ -179,7 +179,7 @@ Item {
                 bottom: text.at.bottom
             } : text.clip;
             // The rows and the grid of tiles run past the edge of the screen.
-            if (!text.frames.some(frame => frame instanceof GameTile) && !holds(clipped, text.at))
+            if (!text.frames.some(frame => frame instanceof GameTile || frame instanceof LibraryTile) && !holds(clipped, text.at))
                 report(text, "is clipped, or off the screen");
             if (text.around.some(frame => !holds(inside(frame), text.at)))
                 report(text, "overflows its frame");

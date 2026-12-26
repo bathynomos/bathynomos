@@ -221,6 +221,9 @@ Item {
                 case Shell.HomeDeviceRemoved:
                 case Shell.TakenOutOfHome:
                 case Shell.HomeNotChanged:
+                case Shell.GameSent:
+                case Shell.GameNotSent:
+                case Shell.ReceiverIsOff:
                 case Shell.SaveOnItsWay:
                     return "devices";
                 case Shell.NetworkNeedsAccount:

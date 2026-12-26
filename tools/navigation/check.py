@@ -52,7 +52,7 @@ ROW_FAMILIES = {"controller", "controller-button", "disk", "drive", "game", "gam
                 "language", "region", "city", "component", "size", "output", "network", "device-with-display",
                 "keyboard", "gamepad", "audio-device", "transfer", "download", "recipe", "file", "supply",
                 "catalogue", "program", "source", "store", "home-device", "friend-console",
-                "found-device", "unknown-player", "version"}
+                "found-device", "unknown-player", "version", "device"}
 LABEL = re.compile(r"^[A-Z]")
 TARGET_KEYWORDS = {"pop", "flow-opener", "pop-layers"}
 FIRST_INCOMPLETE = "first-incomplete-step:"

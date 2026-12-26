@@ -3,7 +3,7 @@ import Hearth.Design
 
 // A row of tiles that goes on past the edges of the screen
 // (`docs/design/templates.md`, T10). It moves by whole tiles, as little as keeps the focused one
-// between the margins; the tiles out of view are not made.
+// between the margins.
 Item {
     id: root
 
@@ -34,20 +34,11 @@ Item {
         followFocus();
     }
 
-    ListView {
-        id: row
-
+    Row {
         property real scroll: root.first * root.step
 
-        anchors.fill: parent
-        orientation: ListView.Horizontal
-        interactive: false
+        x: root.metrics.marginX - scroll
         spacing: root.metrics.homeTileGap
-        leftMargin: root.metrics.marginX
-        rightMargin: root.metrics.marginX
-        contentX: scroll - leftMargin
-        highlightFollowsCurrentItem: false
-        onCountChanged: root.followFocus()
 
         Behavior on scroll {
             enabled: !Motion.reduced
@@ -56,6 +47,12 @@ Item {
                 spring: Tokens.scrollSpring
                 damping: Tokens.scrollDamping
             }
+        }
+
+        Repeater {
+            id: row
+
+            onCountChanged: root.followFocus()
         }
     }
 }

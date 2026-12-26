@@ -46,6 +46,7 @@ use crate::stores::{Command as StoreCommand, NotBrought, Report as StoreReport};
 use crate::updates::{self, Failure, Update};
 
 mod elsewhere;
+mod game_details;
 mod home_saves;
 pub(super) mod my_devices;
 
@@ -4995,7 +4996,7 @@ fn the_details_of_a_game_lead_back_to_its_options() -> TestResult {
     let details = Some(Options {
         game: 0,
         focus: GameOption::Details,
-        page: Some(GamePage::Details),
+        page: Some(GamePage::Details(None)),
     });
     assert_eq!(console.shell.options(), details);
     console.press(Action::Option);

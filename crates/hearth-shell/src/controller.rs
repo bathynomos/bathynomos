@@ -52,6 +52,7 @@ use crate::drives::DriveId;
 use crate::drives_view::DrivesView;
 use crate::elsewhere_view::{ElsewhereView, GameView};
 use crate::first_boot_view::FirstBootView;
+use crate::game_details_view::GameDetailsView;
 use crate::hid::Link;
 use crate::home_devices::{
     self, DeviceId, HomeTransfer, HomeTransferFailure, HomeTransferState, News,
@@ -404,8 +405,8 @@ impl ShellController {
                 Self::options_open_changed,
             ),
             (
-                before.details_open != after.details_open,
-                Self::details_open_changed,
+                before.game_details != after.game_details,
+                Self::details_changed,
             ),
             (
                 before.options_game != after.options_game,
@@ -1750,10 +1751,6 @@ impl ShellController {
         self.view.options_open
     }
 
-    pub(crate) fn details_open(&self) -> bool {
-        self.view.details_open
-    }
-
     pub(crate) fn options_game(&self) -> i32 {
         self.view.options_game
     }
@@ -2832,6 +2829,10 @@ impl ShellController {
         &self.view.drives
     }
 
+    pub(crate) fn game_details_view(&self) -> &GameDetailsView {
+        &self.view.game_details
+    }
+
     pub(crate) fn storage_view(&self) -> &StorageView {
         &self.view.storage
     }
@@ -2933,7 +2934,7 @@ struct View {
     menu_dialog_focus: i32,
     dialog_target: i32,
     options_open: bool,
-    details_open: bool,
+    game_details: GameDetailsView,
     options_game: i32,
     option_entries: Vec<ffi::GameOption>,
     option_focus: i32,
@@ -4190,9 +4191,12 @@ impl NoticeView {
                 NoticeKind::HomeDevices(
                     News::DeviceAdded(_, name)
                     | News::DeviceRemoved(_, name)
-                    | News::TakenOut(name),
+                    | News::TakenOut(name)
+                    | News::GameSent(_, name)
+                    | News::GameNotSent(_, name),
                 )
-                | NoticeKind::SaveOnItsWay(name),
+                | NoticeKind::SaveOnItsWay(name)
+                | NoticeKind::ReceiverIsOff(name),
                 _,
             ) => name.clone(),
             (NoticeKind::CannotInstall(refusal), _) => refused_name(refusal).to_owned(),
@@ -4374,7 +4378,7 @@ impl View {
                 _ => optional_index(shell.who_plays().map(|(game, _)| game)),
             },
             options_open: options.is_some(),
-            details_open: options.is_some_and(|options| options.page == Some(GamePage::Details)),
+            game_details: GameDetailsView::of(shell),
             options_game: optional_index(options.map(|options| options.game)),
             option_focus: optional_index(options.and_then(|options| {
                 option_entries
@@ -4539,6 +4543,7 @@ impl View {
             self.dialog_target = before.dialog_target;
         }
         self.text_subject = self.text_subject.or(before.text_subject);
+        self.game_details = self.game_details.after(&before.game_details);
         if self.saves_to_choose.is_empty() {
             self.saves_to_choose.clone_from(&before.saves_to_choose);
         }
@@ -4676,7 +4681,8 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::WentFurther { .. }) => ffi::Dialog::WentFurtherDialog,
         Some(Confirm::Close) => ffi::Dialog::CloseDialog,
         Some(Confirm::RemoveGame { .. }) => ffi::Dialog::RemoveGameDialog,
-        Some(Confirm::DeleteSave) => ffi::Dialog::DeleteSaveDialog,
+        Some(Confirm::DeleteSave { .. }) => ffi::Dialog::DeleteSaveDialog,
+        Some(Confirm::ReturnToSave) => ffi::Dialog::ReturnToSaveDialog,
         Some(Confirm::ForgetDrive { .. }) => ffi::Dialog::ForgetDriveDialog,
         Some(Confirm::PrepareDrive) => ffi::Dialog::PrepareDriveDialog,
         Some(Confirm::StopImport) => ffi::Dialog::StopImportDialog,
@@ -4898,6 +4904,7 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::GamesOnConsole => ffi::SettingsRow::StorageGamesRow,
         SettingsRow::Saves => ffi::SettingsRow::SavesRow,
         SettingsRow::KeptSaves => ffi::SettingsRow::KeptSavesRow,
+        SettingsRow::CarriedSaves => ffi::SettingsRow::CarriedSavesRow,
         SettingsRow::SystemData => ffi::SettingsRow::SystemDataRow,
         SettingsRow::FreeSpace => ffi::SettingsRow::FreeSpaceRow,
         SettingsRow::NewGamesPlace => ffi::SettingsRow::NewGamesPlaceRow,
@@ -5175,9 +5182,14 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
             News::DeviceRemoved(..) => ffi::NoticeKind::HomeDeviceRemoved,
             News::TakenOut(_) => ffi::NoticeKind::TakenOutOfHome,
             News::NoRoomForSave(_) => ffi::NoticeKind::NoRoomForSave,
+            News::GameSent(..) => ffi::NoticeKind::GameSent,
+            News::GameNotSent(..) => ffi::NoticeKind::GameNotSent,
+            News::NotReturned(_) => ffi::NoticeKind::NotReturned,
+            News::SaveNotDeleted => ffi::NoticeKind::SaveNotDeleted,
             News::NotChanged => ffi::NoticeKind::HomeNotChanged,
         },
         NoticeKind::SaveOnItsWay(_) => ffi::NoticeKind::SaveOnItsWay,
+        NoticeKind::ReceiverIsOff(_) => ffi::NoticeKind::ReceiverIsOff,
         NoticeKind::NothingToSupply => ffi::NoticeKind::NothingToSupply,
         NoticeKind::BeingInstalled => ffi::NoticeKind::BeingInstalled,
         NoticeKind::WaitForImport => ffi::NoticeKind::WaitForImport,
@@ -5747,7 +5759,7 @@ mod tests {
                 };
                 shell.handle(0, Input::Profile(ProfileReport::MadeCurrent(player)));
                 assert_eq!(title(&shell), Some(told));
-                assert_eq!(View::of(&shell).details_open, details);
+                assert_eq!(View::of(&shell).game_details.is_open, details);
             }
             press(&mut shell, Action::Down);
             press(&mut shell, Action::Accept);

@@ -15,7 +15,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 pub(in crate::state) const DECK: DeviceId = DeviceId([1; 32]);
 pub(in crate::state) const SERVER: DeviceId = DeviceId([2; 32]);
-const FRIEND: DeviceId = DeviceId([3; 32]);
+pub(in crate::state) const FRIEND: DeviceId = DeviceId([3; 32]);
 const NEW: DeviceId = DeviceId([4; 32]);
 const DIGITS: Digits = Digits([4, 8, 2, 9, 1, 3]);
 
@@ -116,6 +116,10 @@ impl Keeper {
             | Command::Compared(false)
             | Command::PrepareSave(..)
             | Command::ChooseSave(..)
+            | Command::ReadEarlierSaves(..)
+            | Command::ReturnToSave(..)
+            | Command::DeleteSaveEverywhere(..)
+            | Command::SendGame(..)
             | Command::ReadCovers(_)
             | Command::Fetch(..)
             | Command::StopFetching(..) => return Vec::new(),

@@ -27,6 +27,10 @@ QtObject {
     //: The games of all the consoles of the player, that this one does not have.
     readonly property string allMyGames: qsTr("All my games")
     readonly property string gameDetails: qsTr("Game details")
+    //: The page of a game with the saves that others took the place of.
+    readonly property string earlierSaves: qsTr("Earlier saves")
+    //: What A does with a game: opens the list of the consoles and of the home servers that can receive it. The title of that page too.
+    readonly property string sendToDevice: qsTr("Send to a device")
     readonly property string noneMatches: qsTr("No games match these filters.")
     readonly property string sortAndFilter: qsTr("Sort and filter")
     //: The apps that the makers of the console make for it.
@@ -163,6 +167,12 @@ QtObject {
         }
         //: A length of play: %1 hours and %2 minutes, always two digits, "12 h 05 min".
         return qsTr("%L1 h %2 min").arg(hours).arg(String(minutes).padStart(2, "0"));
+    }
+
+    // The console or the store that a save comes from.
+    function saveHolder(save) {
+        //: The console that a save was made on, or that holds it, when it is this one.
+        return save.holder === "" ? qsTr("This console") : save.holder;
     }
 
     // What tells a save from the others of its game: when it was written and how long the game
@@ -932,6 +942,18 @@ QtObject {
         case Shell.NoRoomForSave:
             //: %1 is the title of a game.
             return qsTr("There is no room for the newest save of %1. Free up space to go on from it.").arg(name);
+        case Shell.GameSent:
+            //: The player sends a game to another console or to a home server: %1 is its name.
+            return qsTr("The game is being sent to %1").arg(name);
+        case Shell.GameNotSent:
+            //: %1 is the name of a console or of a home server.
+            return qsTr("The game couldn't be sent to %1").arg(name);
+        case Shell.ReceiverIsOff:
+            //: %1 is the name of a console or of a home server.
+            return qsTr("Turn on %1 to send it this game").arg(name);
+        case Shell.NotReturned:
+            //: The player chose an earlier save of a game: %1 is its title.
+            return qsTr("The save of %1 couldn't be changed").arg(name);
         case Shell.HomeNotChanged:
             return qsTr("Your devices couldn't be changed");
         case Shell.NothingToSupply:

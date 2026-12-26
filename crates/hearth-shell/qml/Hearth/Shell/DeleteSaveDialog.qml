@@ -11,8 +11,15 @@ QuestionDialog {
 
     shown: shell.homeDialog === Shell.DeleteSaveDialog
     focusIndex: shell.homeDialogFocus
-    //: A button: deletes the save.
-    confirmation: qsTr("Delete")
+    confirmation: {
+        if (shell.askedSaveIsShared)
+            //: A button: deletes the save on this console; the other devices of the player keep it.
+            return qsTr("Delete here");
+        //: A button: deletes the save.
+        return qsTr("Delete");
+    }
+    //: A button: deletes the save on this console and on the player's other devices.
+    widerConfirmation: shell.askedSaveIsShared ? qsTr("Delete everywhere") : ""
 
     DialogHeader {
         width: parent.width
@@ -36,6 +43,6 @@ QuestionDialog {
         metrics: root.metrics
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
-        text: qsTr("It can't be recovered.")
+        text: root.shell.askedSaveIsShared ? qsTr("Deleted here, it stays on your other devices that have it. Deleted everywhere, it can't be recovered.") : qsTr("It can't be recovered.")
     }
 }

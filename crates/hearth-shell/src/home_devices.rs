@@ -201,6 +201,16 @@ pub enum Command {
     /// The same, once the player has chosen one of [`SaveState::Differ`]. The others go to the
     /// earlier saves.
     ChooseSave(ProfileId, GameId, SaveId),
+    /// Asks for the earlier saves of a game. [`Report::EarlierSaves`] answers, and again after
+    /// each change of them.
+    ReadEarlierSaves(ProfileId, GameId),
+    /// Goes back to one of them, by its number, here and on the other consoles. The save that it
+    /// replaces goes to the earlier ones.
+    ReturnToSave(ProfileId, GameId, u64),
+    /// Deletes what the player saved of a game, with its earlier saves, on every device.
+    DeleteSaveEverywhere(ProfileId, GameId),
+    /// Has a device that answers take a game of this console.
+    SendGame(GameId, DeviceId),
     /// Asks the devices that answer for the full covers of these games of
     /// [`Report::Elsewhere`], which shows them large.
     ReadCovers(Vec<GameId>),
@@ -230,6 +240,10 @@ pub enum Report {
     Save(ProfileId, GameId, SaveState),
     /// A newer save of a game that is open here came from the console of this name.
     WentFurther(ProfileId, GameId, String),
+    /// The last one replaced first.
+    EarlierSaves(ProfileId, GameId, Vec<EarlierSave>),
+    /// The bytes that the saves of the games that only other devices have take here.
+    Carried(u64),
     /// The games that the other devices have and this console does not, after each change.
     Elsewhere(Arc<[ElsewhereGame]>),
     /// Those that were asked for and are not here yet, in the order they were; the whole list
@@ -248,6 +262,13 @@ pub enum News {
     TakenOut(String),
     /// A newer save of this game waits until there is room to keep both.
     NoRoomForSave(GameId),
+    /// The device of this name takes the game that the player sends it.
+    GameSent(GameId, String),
+    GameNotSent(GameId, String),
+    /// The earlier save could not take the place of the one here.
+    NotReturned(GameId),
+    /// The save could not be deleted everywhere.
+    SaveNotDeleted,
     /// What the player asked of the devices could not be kept.
     NotChanged,
 }
@@ -265,6 +286,17 @@ pub struct HomeSave {
     /// By the clock of that console.
     pub written: SystemTime,
     /// How long the player had played the game.
+    pub played: Duration,
+}
+
+/// A save that another took the place of.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct EarlierSave {
+    /// Its number among those of its game.
+    pub number: u64,
+    /// As in [`HomeSave`].
+    pub console: Option<String>,
+    pub written: SystemTime,
     pub played: Duration,
 }
 

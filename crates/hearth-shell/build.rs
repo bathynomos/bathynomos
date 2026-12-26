@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `Hearth.Shell` QML module.
-const QML_FILES: [&str; 139] = [
+const QML_FILES: [&str; 141] = [
     "qml/Hearth/Shell/ShellWindow.qml",
     "qml/Hearth/Shell/WindowContent.qml",
     "qml/Hearth/Shell/HomeScreen.qml",
@@ -29,6 +29,7 @@ const QML_FILES: [&str; 139] = [
     "qml/Hearth/Shell/QuickAccess.qml",
     "qml/Hearth/Shell/GameOptions.qml",
     "qml/Hearth/Shell/GameDetails.qml",
+    "qml/Hearth/Shell/GameChoices.qml",
     "qml/Hearth/Shell/PanelGameHeader.qml",
     "qml/Hearth/Shell/NoticeLayer.qml",
     "qml/Hearth/Shell/NoController.qml",
@@ -56,6 +57,7 @@ const QML_FILES: [&str; 139] = [
     "qml/Hearth/Shell/RemoveStoreDialog.qml",
     "qml/Hearth/Shell/ChooseSaveDialog.qml",
     "qml/Hearth/Shell/WentFurtherDialog.qml",
+    "qml/Hearth/Shell/ReturnToSaveDialog.qml",
     "qml/Hearth/Shell/TileGrid.qml",
     "qml/Hearth/Shell/TileMark.qml",
     "qml/Hearth/Shell/TileRow.qml",

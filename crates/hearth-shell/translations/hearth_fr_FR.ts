@@ -519,11 +519,6 @@
         <extracomment>Under &quot;Which save do you want to continue?&quot;. &quot;Earlier saves&quot; is the name of a page of a game.</extracomment>
         <translation>Celles que vous ne choisissez pas restent dans les sauvegardes précédentes.</translation>
     </message>
-    <message>
-        <source>This console</source>
-        <extracomment>The save that this console holds, among those to choose from.</extracomment>
-        <translation>Cette console</translation>
-    </message>
 </context>
 <context>
     <name>ClosesFirst</name>
@@ -748,9 +743,19 @@
 <context>
     <name>DeleteSaveDialog</name>
     <message>
+        <source>Delete here</source>
+        <extracomment>A button: deletes the save on this console; the other devices of the player keep it.</extracomment>
+        <translation>Supprimer ici</translation>
+    </message>
+    <message>
         <source>Delete</source>
         <extracomment>A button: deletes the save.</extracomment>
         <translation>Supprimer</translation>
+    </message>
+    <message>
+        <source>Delete everywhere</source>
+        <extracomment>A button: deletes the save on this console and on the player&apos;s other devices.</extracomment>
+        <translation>Supprimer partout</translation>
     </message>
     <message>
         <source>Delete the save of %1?</source>
@@ -760,6 +765,10 @@
     <message>
         <source>It can&apos;t be recovered.</source>
         <translation>Elle ne pourra pas être récupérée.</translation>
+    </message>
+    <message>
+        <source>Deleted here, it stays on your other devices that have it. Deleted everywhere, it can&apos;t be recovered.</source>
+        <translation>Supprimée ici, elle reste sur vos autres appareils qui l’ont. Supprimée partout, elle ne pourra pas être récupérée.</translation>
     </message>
     <message>
         <source>Delete the save of an unknown game?</source>
@@ -1193,6 +1202,21 @@
     </message>
 </context>
 <context>
+    <name>GameChoices</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>When you go on from another save, the one that you had is kept here.</source>
+        <translation>Quand vous repartez d’une autre sauvegarde, celle que vous aviez est gardée ici.</translation>
+    </message>
+</context>
+<context>
     <name>GameDetails</name>
     <message>
         <source>Original platform</source>
@@ -1223,6 +1247,11 @@
         <source>Size</source>
         <extracomment>Above the space a game or an app takes on the console.</extracomment>
         <translation>Taille</translation>
+    </message>
+    <message>
+        <source>Send to %1</source>
+        <extracomment>What A does with a game: %1 is the name of the only console or home server that can receive it.</extracomment>
+        <translation>Envoyer vers %1</translation>
     </message>
     <message>
         <source>Runs slower than it should on this console</source>
@@ -2864,6 +2893,23 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
 </context>
 <context>
+    <name>ReturnToSaveDialog</name>
+    <message>
+        <source>Use this save</source>
+        <extracomment>A button: the game goes on from the earlier save that the dialog is about.</extracomment>
+        <translation>Prendre cette sauvegarde</translation>
+    </message>
+    <message>
+        <source>Go on from this save?</source>
+        <translation>Repartir de cette sauvegarde&#xa0;?</translation>
+    </message>
+    <message>
+        <source>The save that you have now is kept in Earlier saves.</source>
+        <extracomment>&quot;Earlier saves&quot; is the name of a page of a game.</extracomment>
+        <translation>Votre sauvegarde actuelle reste dans les sauvegardes précédentes.</translation>
+    </message>
+</context>
+<context>
     <name>SettingsView</name>
     <message>
         <source>Back</source>
@@ -2890,6 +2936,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>System</source>
         <translation>Système</translation>
+    </message>
+    <message>
+        <source>Saves from your other devices</source>
+        <extracomment>What the saves of the games that only the player&apos;s other devices have take on this console, in a list of what fills the storage.</extracomment>
+        <translation>Sauvegardes de vos autres appareils</translation>
     </message>
     <message>
         <source>Interface size</source>
@@ -3736,6 +3787,16 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Détails du jeu</translation>
     </message>
     <message>
+        <source>Earlier saves</source>
+        <extracomment>The page of a game with the saves that others took the place of.</extracomment>
+        <translation>Sauvegardes précédentes</translation>
+    </message>
+    <message>
+        <source>Send to a device</source>
+        <extracomment>What A does with a game: opens the list of the consoles and of the home servers that can receive it. The title of that page too.</extracomment>
+        <translation>Envoyer vers un appareil</translation>
+    </message>
+    <message>
         <source>No games match these filters.</source>
         <translation>Aucun jeu ne correspond à ces filtres.</translation>
     </message>
@@ -3824,6 +3885,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Download</source>
         <translation>Télécharger</translation>
+    </message>
+    <message>
+        <source>This console</source>
+        <extracomment>The console that a save was made on, or that holds it, when it is this one.</extracomment>
+        <translation>Cette console</translation>
     </message>
     <message>
         <source>Date unknown</source>
@@ -4016,6 +4082,26 @@ Leaves out a file that a program can do without.</extracomment>
         <source>There is no room for the newest save of %1. Free up space to go on from it.</source>
         <extracomment>%1 is the title of a game.</extracomment>
         <translation>Il n’y a pas assez de place pour la dernière sauvegarde de %1. Libérez de l’espace pour la reprendre.</translation>
+    </message>
+    <message>
+        <source>The game is being sent to %1</source>
+        <extracomment>The player sends a game to another console or to a home server: %1 is its name.</extracomment>
+        <translation>Le jeu est en cours d’envoi vers %1</translation>
+    </message>
+    <message>
+        <source>The game couldn&apos;t be sent to %1</source>
+        <extracomment>%1 is the name of a console or of a home server.</extracomment>
+        <translation>Le jeu n’a pas pu être envoyé vers %1</translation>
+    </message>
+    <message>
+        <source>Turn on %1 to send it this game</source>
+        <extracomment>%1 is the name of a console or of a home server.</extracomment>
+        <translation>Allumez %1 pour lui envoyer ce jeu</translation>
+    </message>
+    <message>
+        <source>The save of %1 couldn&apos;t be changed</source>
+        <extracomment>The player chose an earlier save of a game: %1 is its title.</extracomment>
+        <translation>La sauvegarde de %1 n’a pas pu être modifiée</translation>
     </message>
     <message>
         <source>Your devices couldn&apos;t be changed</source>

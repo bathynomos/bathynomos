@@ -15,6 +15,10 @@ WindowContent {
             return "text entry";
         if (shell.detailsOpen)
             return "details";
+        if (shell.earlierSavesOpen)
+            return "earlier saves";
+        if (shell.receiversOpen)
+            return "send";
         if (shell.buttonsOpen)
             return "buttons";
         if (shell.firstBootOpen)
@@ -51,7 +55,8 @@ WindowContent {
     readonly property bool elsewhereOpen: shell.addOpen && shell.elsewhereOpen && !shell.elsewhereDetailsOpen
     readonly property bool elsewhereDetailsOpen: shell.addOpen && shell.elsewhereOpen && shell.elsewhereDetailsOpen
     // Whether a page of the options panel is open over home.
-    readonly property bool gamePageOpen: shell.detailsOpen || shell.buttonsOpen
+    readonly property bool gamePageOpen: shell.detailsOpen || gameChoicesOpen || shell.buttonsOpen
+    readonly property bool gameChoicesOpen: shell.earlierSavesOpen || shell.receiversOpen
     // The stages of Settings take its place.
     readonly property bool resetOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtFactoryReset
     readonly property bool updateOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtUpdateStage
@@ -205,7 +210,8 @@ WindowContent {
                 shell: root.shell
                 metrics: metrics
                 active: root.takesFocus && root.addingDeviceOpen
-                showsFocus: root.showsFocus
+                // Nothing takes it while the console waits.
+                showsFocus: root.showsFocus && root.shell.settingsPageFocus >= 0
                 visible: root.addingDeviceOpen
             }
 
@@ -274,7 +280,7 @@ WindowContent {
                 shell: root.shell
                 metrics: metrics
                 active: root.takesFocus && visible
-                showsFocus: root.showsFocus
+                showsFocus: root.showsFocus && root.shell.elsewhereVersionFocus >= 0
                 visible: root.elsewhereDetailsOpen
             }
 
@@ -321,6 +327,16 @@ WindowContent {
                 visible: root.shell.detailsOpen
             }
 
+            GameChoices {
+                id: gameChoices
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.gameChoicesOpen && !root.layered && !root.shell.textEntry.open
+                visible: root.gameChoicesOpen
+            }
+
             GameButtons {
                 id: gameButtons
 
@@ -359,6 +375,8 @@ WindowContent {
                             return Strings.gameDetails;
                         if (root.shell.detailsOpen)
                             return root.shell.titleIsApp(root.shell.optionsGame) ? qsTr("App details") : Strings.gameDetails;
+                        if (root.gameChoicesOpen)
+                            return gameChoices.title;
                         if (root.shell.buttonsOpen)
                             //: Where the buttons of a game are on the controller.
                             return qsTr("Buttons");
@@ -415,7 +433,7 @@ WindowContent {
             HintBar {
                 id: hintBar
 
-                visible: root.takesFocus || details.active || gameButtons.active || root.shell.launchCancellable
+                visible: root.takesFocus || details.active || gameChoices.active || gameButtons.active || root.shell.launchCancellable
                 anchors.right: parent.right
                 anchors.rightMargin: metrics.marginX
                 metrics: metrics
@@ -443,6 +461,8 @@ WindowContent {
                     };
                     if (root.shell.detailsOpen)
                         return details.hints;
+                    if (root.gameChoicesOpen)
+                        return gameChoices.hints;
                     if (root.shell.buttonsOpen)
                         return gameButtons.hints;
                     if (root.shell.launchCancellable)
@@ -579,7 +599,7 @@ WindowContent {
         shell: root.shell
         metrics: metrics
         active: [Shell.Home, Shell.SettingsScreen].includes(root.shell.screen) && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
-        panelWidth: root.shell.detailsOpen || root.shell.settingsOpen ? 0 : metrics.overlayPanelWidth
+        panelWidth: root.shell.detailsOpen || root.gameChoicesOpen || root.shell.settingsOpen ? 0 : metrics.overlayPanelWidth
         panelAtLeft: true
     }
 
@@ -656,6 +676,12 @@ WindowContent {
     }
 
     ChooseSaveDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    }
+
+    ReturnToSaveDialog {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen

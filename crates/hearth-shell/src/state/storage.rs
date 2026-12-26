@@ -8,6 +8,7 @@ use hearth_library::{Place as GamesPlace, STORAGE_RESERVE, Save, Usage};
 use super::games_drives::DriveFocus;
 use super::settings::{Place, Section};
 use super::{Confirm, Effect, NoticeKind, Shell, Subject};
+use crate::home_devices;
 use crate::storage::{Command, Report};
 
 /// Free space under which the storage is almost full.
@@ -26,6 +27,8 @@ pub(super) struct Storage {
     usage: Option<Usage>,
     /// The bytes that neither games nor saves took when it was measured.
     other: u64,
+    /// What the saves of the games that only other devices have take.
+    carried: u64,
     /// How many commands have yet to be answered: only the answer to the last one
     /// counts, since those before it may not know of a save deleted since.
     unanswered: u32,
@@ -77,15 +80,31 @@ impl Shell {
         self.storage.other
     }
 
+    /// The bytes that the saves carried for the other devices take.
+    pub fn carried_saves(&self) -> u64 {
+        self.storage.carried
+    }
+
+    /// They changed: what else fills the storage is measured again.
+    pub(super) fn saves_are_carried(&mut self, size: u64) -> Vec<Effect> {
+        self.storage.carried = size;
+        self.measure_storage()
+    }
+
     /// The games on the console, the largest first.
     pub fn storage_games(&self) -> Vec<usize> {
         self.games_in(GamesPlace::Console)
     }
 
+    /// Whether the other devices of the home may have that save too.
+    pub fn asked_save_is_shared(&self) -> bool {
+        self.settings_dialog() == Some(Confirm::DeleteSave { shared: true })
+    }
+
     /// The save that a dialog asks to delete, whether a menu is over it or not.
     pub fn save_asked(&self) -> Option<&Save> {
         self.settings_dialog()
-            .filter(|&confirm| confirm == Confirm::DeleteSave)?;
+            .filter(|confirm| matches!(confirm, Confirm::DeleteSave { .. }))?;
         self.focused_save()
     }
 
@@ -149,6 +168,7 @@ impl Shell {
                     self.storage.other = games
                         .map(|game| game.size)
                         .chain(saves)
+                        .chain([self.storage.carried])
                         .fold(usage.total.saturating_sub(usage.free), u64::saturating_sub);
                     self.storage_measured(usage);
                 }
@@ -243,8 +263,9 @@ impl Shell {
         }
     }
 
-    /// The player confirmed that the focused save goes: its row does at once.
-    pub(super) fn delete_save(&mut self) -> Vec<Effect> {
+    /// The player confirmed that the focused save goes, here or on every device: its row does
+    /// at once.
+    pub(super) fn delete_save(&mut self, everywhere: bool) -> Vec<Effect> {
         self.dismiss_dialog();
         let row = match self.settings_screen.place() {
             Place::KeptSaves(row) if row < self.kept_saves().len() => row,
@@ -255,6 +276,10 @@ impl Shell {
         };
         let Save { profile, game, .. } = usage.saves.remove(row);
         self.focus_save(row);
+        if everywhere {
+            let command = home_devices::Command::DeleteSaveEverywhere(profile, game);
+            return vec![Effect::HomeDevices(command)];
+        }
         self.storage.ask(Command::DeleteSave { profile, game })
     }
 }

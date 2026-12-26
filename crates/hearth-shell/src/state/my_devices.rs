@@ -598,6 +598,7 @@ impl Shell {
                 self.my_devices.is_known = true;
                 self.settle_my_devices();
                 self.settle_elsewhere();
+                self.settle_game_page();
                 self.follow_add_rows();
             }
             Report::Found(found) => self.devices_are_found(found),
@@ -618,6 +619,10 @@ impl Shell {
             Report::Added(id) => self.device_added(id),
             Report::Save(player, game, state) => return self.save_reported(player, game, state),
             Report::WentFurther(player, game, console) => self.went_further(player, game, console),
+            Report::EarlierSaves(player, game, saves) => {
+                self.earlier_saves_reported(player, game, saves);
+            }
+            Report::Carried(size) => return self.saves_are_carried(size),
             Report::Elsewhere(games) => self.elsewhere_reported(&games),
             Report::Transfers(transfers) => self.home_transfers_reported(transfers),
             Report::Arrived(title) => {
@@ -628,7 +633,14 @@ impl Shell {
                     News::DeviceAdded(id, _) | News::DeviceRemoved(id, _) => {
                         Subject::HomeDevice(id)
                     }
-                    News::NoRoomForSave(game) => match self.library.position(&game) {
+                    News::SaveNotDeleted => {
+                        self.notify(NoticeKind::HomeDevices(news), Subject::Console);
+                        return self.measure_storage();
+                    }
+                    News::NoRoomForSave(game)
+                    | News::GameSent(game, _)
+                    | News::GameNotSent(game, _)
+                    | News::NotReturned(game) => match self.library.position(&game) {
                         Some(game) => Subject::Game(game),
                         None => return Vec::new(),
                     },

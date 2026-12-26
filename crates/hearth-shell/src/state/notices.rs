@@ -152,6 +152,8 @@ pub enum NoticeKind {
     HomeDevices(News),
     /// The launch waits for a save that comes from the console of this name.
     SaveOnItsWay(String),
+    /// A game is sent only to a device that answers, unlike the one of this name.
+    ReceiverIsOff(String),
     /// Neither the drive nor the library has what the recipe asks for.
     NothingToSupply,
     /// The game does not open while another version takes its place.
@@ -266,6 +268,7 @@ impl NoticeKind {
             | Self::Store(_)
             | Self::HomeDevices(_)
             | Self::SaveOnItsWay(_)
+            | Self::ReceiverIsOff(_)
             | Self::NothingToSupply
             | Self::BeingInstalled
             | Self::WaitForImport
