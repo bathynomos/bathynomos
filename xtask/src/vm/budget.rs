@@ -20,7 +20,8 @@ use super::scenario::{
 /// `MESSAGE_ID` of the entry the service manager logs about what a stopped unit used.
 const UNIT_RESOURCES_MESSAGE_ID: &str = "ae8f7b866b0347b9af31fe1c80b127c0";
 
-/// The highest memory use a scenario allows, in MiB.
+/// The highest memory use a scenario allows, in MiB. A file counts for the unit that read it
+/// first: the libraries do for the compositor and the shell.
 struct Memory {
     compositor: u64,
     shell: u64,
@@ -30,16 +31,16 @@ struct Memory {
 impl Memory {
     fn of(scenario: Scenario) -> Self {
         let one_screen = Self {
-            compositor: 384,
-            shell: 576,
+            compositor: 400,
+            shell: 624,
             // The game for the Game Boy Advance.
-            game: 128,
+            game: 112,
         };
         match scenario {
             Scenario::TwoScreens => Self {
                 compositor: 432,
                 shell: 768,
-                game: 320,
+                game: 288,
             },
             // Each unplug shows the dialog about the controller over the game: a second window,
             // which the processor draws here and which stays ready for the next time.
@@ -48,7 +49,7 @@ impl Memory {
                 ..one_screen
             },
             Scenario::TwoDiscs => Self {
-                game: 320,
+                game: 288,
                 ..one_screen
             },
             // Its game draws in 3D without a GPU, on more processors, each with memory of its own.

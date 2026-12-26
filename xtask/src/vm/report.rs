@@ -136,6 +136,15 @@ fn check_summary(report: &toml::Table, dmi: Option<&Dmi>) -> Result<()> {
         session.contains_key("drivers"),
         "the report lacks what the drivers say"
     );
+    let costs = section("cost")?
+        .get("units")
+        .and_then(toml::Value::as_table);
+    for unit in [COMPOSITOR_UNIT, SHELL_UNIT] {
+        ensure!(
+            costs.is_some_and(|units| units.contains_key(unit)),
+            "the report does not tell what {unit} took"
+        );
+    }
     Ok(())
 }
 
@@ -160,6 +169,10 @@ mod tests {
         "hearth-compositor.service" = 16
         "hearth-shell.service" = 21
         [session.drivers]
+        [cost.units."hearth-compositor.service"]
+        most_memory = 107
+        [cost.units."hearth-shell.service"]
+        most_memory = 249
     "#;
 
     fn jupiter() -> Dmi {

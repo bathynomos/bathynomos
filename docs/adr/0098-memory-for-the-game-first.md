@@ -12,7 +12,24 @@ Status: accepted (2026-12-25).
 - **The kernel prefers it to dropping files** (`vm.swappiness=180`): a page comes back from it some ten times faster than from a memory card, and dropped files are the programs in use. Neighbouring pages are not read along (`vm.page-cluster=0`).
 - **zswap is off.** Arch's kernel for x86-64 turns it on, and it would compress the same pages a first time.
 - **The kernel chooses what goes**: the pages that nobody used for the longest time, which are those of the shell during a game. No unit has a limit or a guaranteed share for this.
-- **A budget for the whole system, on the smallest machines**: with 1 GB, a small game on a screen of 1280x800 and everything else that runs may take 620 MiB. The play scenario reads it from the kernel at the end of ten minutes and fails over it. The larger the machine, the more is left; what the system takes does not grow with its memory. The limits for each program ([0005](0005-four-level-cloud-validation.md)) stay.
+- **A budget for the whole system, on the smallest machines**: with 1 GB, a small game on a screen of 1280x800 and everything else that runs may take 560 MiB. The play scenario reads it from the kernel at the end of ten minutes and fails over it, counting what it could not give back at once; it therefore runs with 1 GB, as the import scenario does. The larger the machine, the more is left; what the system takes does not grow with its memory.
+- **A target for each part, set from what a game needs and not from what the part takes today**, in the [table below](#targets). The limits of the scenarios ([0005](0005-four-level-cloud-validation.md)) say what a build may not exceed; a change that saves something lowers the limit it concerns, until the target is reached.
+- **What is added says what it costs there.** The PR gives its memory, its wake-ups during a game and its size in the image, and its review checks them.
+
+## Targets
+The machine has 1 GB, of which the kernel leaves some 880 MiB to programs. The figures are what each part holds of its own during a small game, before anything is compressed, in MiB. Those of today are the ones of the second measurement [below](#consequences), before its pressure, in a VM without a GPU: the shell and the compositor draw with the processor there, and a graphics context costs the shell about 10 MB instead of 2 with the driver of an Adreno 618.
+
+| Part | Today, in a VM | Under pressure, compressed | Target |
+|---|---|---|---|
+| Compositor | 107 | 36 | 64 |
+| Shell, behind the game | 249 | 49 | 128 |
+| Game host, with the game | 70 | | 48, and what the game itself needs |
+| Kernel, system services and sound | about 134 | | 110 |
+| All | 560 | | 350, which leaves 530 to a game |
+
+The other costs during a game nobody touches: at most 10 wake-ups a second for the shell and for InputPlumber, checked by the play scenario, and a system of at most 1,900 MB on the disk, checked as the image is built. Processor time is not a limit in the cloud, where it is that of the drawing.
+
+A real machine answers in one step: a game played from the [self-test drive](0061-a-drive-that-tests-a-machine.md) for a few minutes leaves the memory and the processor time of each part in `report.toml`, under `cost`.
 
 ## Alternatives rejected
 - **Stopping the shell during a game**: it supervises the game, opens quick access and answers controllers. Coming back to home would last as long as starting it.
@@ -23,6 +40,8 @@ Status: accepted (2026-12-25).
 ## Consequences
 - Measured in the VM of 1 GB, by asking the kernel to take back all it could from the shell during a game: 124 MB of its memory took 22 MB compressed, and it kept 6 MB as they were. Under this load the shell costs 28 MB instead of 208.
 - Measured in the same VM with a second program that takes 520 MB of data that does not compress, where 371 MiB were left: nothing was stopped, the shell went from 249 to 49 MB and the compositor from 107 to 36, and 202 MB took 26 MB compressed. Home came back 2.3 seconds after the game ended, with an emulated processor.
+- The first image built with this decision, and without what only builds and developers read, takes 1,879 MB instead of about 2,350. In its play scenario, the system and the game took 515 MiB and left 369.
+- The index of libraries comes with the image, so no service reads every library at the first start any more. The kernel counts a file for the unit that read it first: some 50 MiB of libraries moved to the compositor and to the shell, whose limits went up, while the whole takes less.
 - Unverified on a real machine: how long home takes to come back from there, and whether a game feels it.
 - The ARM image needs the package in its container (0050) and a kernel with zram and zstd, which Arch Linux ARM's has.
 
