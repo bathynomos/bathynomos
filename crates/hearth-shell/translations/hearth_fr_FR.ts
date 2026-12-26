@@ -2919,7 +2919,7 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>%1 h</source>
         <extracomment>A length of time in hours: &quot;2 h&quot;.</extracomment>
-        <translation>%1 h</translation>
+        <translation>%1&#xa0;h</translation>
     </message>
     <message>
         <source>%1 couldn&apos;t save because storage is full. Progress since its last successful save will be lost.</source>
@@ -3041,8 +3041,8 @@ Leaves out a file that a program can do without.</extracomment>
     <message numerus="yes">
         <source>At least %Ln characters</source>
         <translation>
-            <numerusform>Au moins %Ln caractère</numerusform>
-            <numerusform>Au moins %Ln caractères</numerusform>
+            <numerusform>Au moins %Ln&#xa0;caractère</numerusform>
+            <numerusform>Au moins %Ln&#xa0;caractères</numerusform>
         </translation>
     </message>
     <message>
@@ -3326,11 +3326,11 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>12-hour</source>
-        <translation>12 heures</translation>
+        <translation>12&#xa0;heures</translation>
     </message>
     <message>
         <source>24-hour</source>
-        <translation>24 heures</translation>
+        <translation>24&#xa0;heures</translation>
     </message>
     <message>
         <source>Adjust</source>
