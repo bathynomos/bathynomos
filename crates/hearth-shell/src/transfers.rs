@@ -455,6 +455,7 @@ mod tests {
             files: None,
             installed: false,
             program: None,
+            touch: false,
             cover: None,
             size: request.size,
             added: SystemTime::UNIX_EPOCH,

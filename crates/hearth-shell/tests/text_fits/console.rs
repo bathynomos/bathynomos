@@ -134,6 +134,7 @@ pub fn game(index: usize) -> Result<Game, Box<dyn Error>> {
         }),
         installed: false,
         program: None,
+        touch: false,
         cover: None,
         size: 734_003_200 - index as u64,
         added: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
@@ -329,6 +330,19 @@ impl Console {
         prepare: impl FnOnce(&mut Shell),
     ) -> Result<Self, Box<dyn Error>> {
         Self::started(titles(games, 0)?, 1, scale, None, prepare)
+    }
+
+    /// An app used by touch in front, without a controller.
+    pub fn in_a_touch_app(scale: UiScale) -> Result<Self, Box<dyn Error>> {
+        let app = Game {
+            touch: true,
+            ..app(0)?
+        };
+        let mut console = Self::started(vec![app], 1, scale, None, |_| {})?;
+        console.play();
+        console.input(Input::TouchScreen(true));
+        console.lose_controllers();
+        Ok(console)
     }
 
     fn started(

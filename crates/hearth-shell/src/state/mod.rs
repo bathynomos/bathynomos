@@ -269,6 +269,9 @@ pub enum Input {
     Touch(Touch),
     /// `hearth_shell_v1.primary_touch`.
     TouchScreen(bool),
+    /// `hearth_shell_v1.posture`: whether the machine is folded; none when it
+    /// does not tell.
+    Folded(Option<bool>),
     /// `hearth_shell_v1.system_key` for the power key. After 5 s, logind
     /// powers off without the shell.
     PowerKey {
@@ -714,9 +717,8 @@ pub enum MenuEntry {
     Power,
 }
 
-/// What the console asks of logind; also the rows of the power menu, in
-/// their order.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// What the console asks of logind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PowerRequest {
     Sleep,
     Restart,
@@ -1166,10 +1168,21 @@ impl Saves {
 /// The power menu while it is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct PowerMenu {
-    focus: PowerRequest,
+    focus: PowerRow,
+    /// Whether the power key opened it: over an app used by touch, it then
+    /// leads home.
+    by_power_key: bool,
     /// When the console goes to sleep if the menu is left alone; none once it
     /// has asked to.
     sleep_at_ms: Option<u64>,
+}
+
+/// A row of the power menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PowerRow {
+    Request(PowerRequest),
+    /// Leaves an app used by touch, as HOME does.
+    Home,
 }
 
 /// A request that a menu or a dialog waits for.
@@ -1274,7 +1287,7 @@ enum Accepts {
     /// The disc at this place of the list.
     Disc(usize),
     Button(Dialog),
-    Power(PowerRequest),
+    Power(PowerRow),
     /// A button of the critical battery dialog: what it asks of logind, or
     /// whether closing the dialog goes back to a game.
     CriticalPower(PowerRequest),
@@ -1445,6 +1458,8 @@ pub struct Shell {
     controller_batteries: Vec<ControllerBattery>,
     no_controller: NoController,
     touch: Touched,
+    /// Whether the machine is folded; none when it does not tell.
+    folded: Option<bool>,
     displays: Displays,
     held: Option<Held<Direction>>,
     /// The level key that repeats; it does so whatever has the focus.
@@ -1549,6 +1564,7 @@ impl Shell {
             controller_batteries: Vec::new(),
             no_controller: NoController::default(),
             touch: Touched::default(),
+            folded: None,
             displays: Displays::new(settings.displays),
             held: None,
             held_level_key: None,
@@ -1895,6 +1911,7 @@ impl Shell {
             bluetooth: self.has_bluetooth(),
             airplane_mode: self.airplane_mode(),
             controllers: self.unpaired_controllers().count(),
+            foldable_keyboard: self.folded.is_some() && self.no_controller.has_built_in_keyboard(),
             players: self.can_order_players(),
             games: !self.storage_games().is_empty(),
             kept_saves: !self.kept_saves().is_empty(),
@@ -2017,6 +2034,21 @@ impl Shell {
         self.first_boot.is_none() && self.installer.is_none()
     }
 
+    /// Whether the built-in keyboards are off.
+    pub fn built_in_keyboards_off(&self) -> bool {
+        self.no_controller.built_in_keyboards_off()
+    }
+
+    /// Whether the built-in keyboards are folded back, with something else to
+    /// use the console with.
+    fn does_without_built_in_keyboards(&self) -> bool {
+        self.folded == Some(true)
+            && self.preferences.turn_off_folded_keyboard
+            && self.screen != Screen::Starting
+            && self.is_set_up()
+            && (self.no_controller.has_controller() || self.touch.screen)
+    }
+
     /// The discs that quick access lets the player change; none unless it is
     /// open over a game that has several.
     pub fn discs(&self) -> Option<&Discs> {
@@ -2046,13 +2078,23 @@ impl Shell {
         self.sleep_available && self.is_set_up()
     }
 
-    /// The rows of the power menu. Under a pending request they stay as they
-    /// are, greyed, even once a write starts.
-    pub fn power_rows(&self) -> Vec<PowerRequest> {
+    /// The rows of the power menu.
+    pub fn power_rows(&self) -> Vec<PowerRow> {
+        self.power_rows_for(self.power_key_menu_open())
+    }
+
+    /// Those of a menu that the power key opened, or not. A write leaves none
+    /// that asks for power, but under a pending request they stay, greyed.
+    fn power_rows_for(&self, by_power_key: bool) -> Vec<PowerRow> {
+        let asks = !self.writing() || self.request_pending();
         [
-            (PowerRequest::Sleep, self.can_sleep()),
-            (PowerRequest::Restart, true),
-            (PowerRequest::PowerOff, true),
+            (
+                PowerRow::Request(PowerRequest::Sleep),
+                asks && self.can_sleep(),
+            ),
+            (PowerRow::Request(PowerRequest::Restart), asks),
+            (PowerRow::Request(PowerRequest::PowerOff), asks),
+            (PowerRow::Home, by_power_key && self.touch_app_in_front()),
         ]
         .into_iter()
         .filter_map(|(row, shows)| shows.then_some(row))
@@ -2107,8 +2149,12 @@ impl Shell {
         }
     }
 
+    fn power_key_menu_open(&self) -> bool {
+        self.power_menu.is_some_and(|menu| menu.by_power_key)
+    }
+
     /// The focused row of the power menu; none while it is closed.
-    pub fn power_menu(&self) -> Option<PowerRequest> {
+    pub fn power_menu(&self) -> Option<PowerRow> {
         self.power_menu.map(|menu| menu.focus)
     }
 
@@ -2544,6 +2590,7 @@ impl Shell {
         let transfer_held_sleep = self.transfers.holds_sleep_timer(self.on_battery());
         let on_panel = self.displays.picture_on_panel();
         let power_menu_was_in_front = self.power_menu_in_front();
+        let power_rows = self.power_menu.map(|_| self.power_rows());
         let storage_was_shown = self.storage_shown();
         let mut effects = self.dispatch(input);
         self.settle_import();
@@ -2554,7 +2601,11 @@ impl Shell {
         }
         effects.extend(self.follow_open_programs());
         self.settle_critical_dialog();
-        self.settle_power_menu();
+        if let Some(rows) = power_rows {
+            self.settle_power_menu(&rows);
+        }
+        self.no_controller
+            .turn_off_built_in_keyboards(self.does_without_built_in_keyboards());
         effects.extend(self.follow_controllers());
         self.settle_lost_dialog();
         effects.extend(self.pause_under_layers());
@@ -2954,11 +3005,18 @@ impl Shell {
 
     /// Whether an app is in front, under quick access or not.
     fn app_in_front(&self) -> bool {
-        self.screen.shows_the_game()
-            && self
-                .session_game()
-                .and_then(|game| self.library.get(game))
-                .is_some_and(Game::is_app)
+        self.front_game().is_some_and(Game::is_app)
+    }
+
+    /// The same, for an app used by touch.
+    fn touch_app_in_front(&self) -> bool {
+        self.front_game().is_some_and(|game| game.touch)
+    }
+
+    fn front_game(&self) -> Option<&Game> {
+        self.session_game()
+            .filter(|_| self.screen.shows_the_game())
+            .and_then(|game| self.library.get(game))
     }
 
     /// Whether quick access or a layer of the system is open.
@@ -2991,6 +3049,10 @@ impl Shell {
             Input::Touch(touch) => self.touched(touch),
             Input::TouchScreen(present) => {
                 self.touch_screen_changed(present);
+                Vec::new()
+            }
+            Input::Folded(folded) => {
+                self.folded = folded;
                 Vec::new()
             }
             Input::PowerKey { pressed } => self.power_key(pressed),
@@ -3114,11 +3176,6 @@ impl Shell {
             Input::Woke => self.woke(),
             Input::SleepAvailable(available) => {
                 self.sleep_available = available;
-                if let Some(menu) = &mut self.power_menu
-                    && !available
-                {
-                    menu.focus = menu.focus.max(PowerRequest::Restart);
-                }
                 Vec::new()
             }
             Input::RequestRefused(request) => {
@@ -3501,10 +3558,11 @@ impl Shell {
     /// once it had the time to come back by itself and that of a critical
     /// battery, which is more urgent, is closed. The no-controller layer takes
     /// its place when nothing can answer it, and it closes when the game leaves
-    /// the front: a notice then tells what it had yet to.
+    /// the front, or once a finger is enough: a notice then tells what it had
+    /// yet to.
     fn settle_lost_dialog(&mut self) {
         let misses = self.misses_controllers();
-        if !self.game_in_front() {
+        if !self.game_in_front() || self.touch_is_enough() {
             for number in self.lost_controllers.forget() {
                 if misses && self.screen != Screen::ShuttingDown {
                     self.controller_notice(NoticeKind::ControllerDisconnected, number);
@@ -3963,7 +4021,8 @@ impl Shell {
     /// A short press asks for sleep, or opens the power menu where the
     /// console cannot sleep; it does not light a console left alone by
     /// itself. A hold opens the power menu, over that console too. During a
-    /// write, a notice asks to wait.
+    /// write, a notice asks to wait, and only a hold over an app used by touch
+    /// opens the menu, to leave it.
     fn power_key(&mut self, pressed: bool) -> Vec<Effect> {
         if self.swallowed() {
             return Vec::new();
@@ -3983,6 +4042,9 @@ impl Shell {
         if self.request_pending() || self.screen.is_boot_scene() {
             Vec::new()
         } else if self.writing() {
+            if held && self.touch_app_in_front() && !self.no_controller.is_listening() {
+                self.power_key_menu();
+            }
             self.ask_to_wait()
         } else if self.sleep_offered() && !held {
             if self.power_menu.is_some() {
@@ -4115,24 +4177,39 @@ impl Shell {
         if self.playing() {
             self.screen = Screen::MENU_OVER_GAME;
         }
-        self.open_power_menu();
+        self.open_power_menu(true);
         Vec::new()
     }
 
-    /// A write that starts under the power menu closes it, unless a choice made
-    /// there waits for its answer.
-    fn settle_power_menu(&mut self) {
-        if self.power_menu.is_some() && self.writing() && !self.request_pending() {
-            self.power_menu = None;
+    /// Follows the rows of the open menu, which were `before`: the first takes
+    /// the focus of one that is gone, and without a row the menu closes. The
+    /// others move, so what was aimed at one of them does nothing. A notice
+    /// tells of a write that took some.
+    fn settle_power_menu(&mut self, before: &[PowerRow]) {
+        let Some(menu) = self.power_menu else {
+            return;
+        };
+        let rows = self.power_rows();
+        if rows == before {
+            return;
+        }
+        if !rows.contains(&menu.focus) {
+            self.power_menu = rows.first().map(|&focus| PowerMenu { focus, ..menu });
+        }
+        self.swallow_accept();
+        let restart = PowerRow::Request(PowerRequest::Restart);
+        if self.writing() && before.contains(&restart) && !rows.contains(&restart) {
             self.ask_to_wait();
         }
     }
 
-    fn open_power_menu(&mut self) {
+    fn open_power_menu(&mut self, by_power_key: bool) {
         self.sound = Some(Sound::PanelOpen);
         self.idle.activity(self.now_ms);
-        self.power_menu = self.power_rows().first().map(|&focus| PowerMenu {
+        let rows = self.power_rows_for(by_power_key);
+        self.power_menu = rows.first().map(|&focus| PowerMenu {
             focus,
+            by_power_key,
             sleep_at_ms: Some(self.now_ms + POWER_MENU_SLEEP_MS),
         });
     }
@@ -4782,7 +4859,10 @@ impl Shell {
             }
             Act::Move(direction) => self.boundary(Some(direction), repeat),
             Act::Accept | Act::Back if self.request_pending() => Vec::new(),
-            Act::Accept => self.request(menu.focus),
+            Act::Accept => match menu.focus {
+                PowerRow::Request(request) => self.request(request),
+                PowerRow::Home => self.press_home(),
+            },
             Act::Back => {
                 self.power_menu = None;
                 Vec::new()
@@ -5163,7 +5243,7 @@ impl Shell {
             (Act::Accept, SystemButton::Profile) => self.open_profiles(),
             (Act::Accept, SystemButton::Add) => self.open_add(),
             (Act::Accept, SystemButton::Power) if self.writing() => return self.ask_to_wait(),
-            (Act::Accept, SystemButton::Power) => self.open_power_menu(),
+            (Act::Accept, SystemButton::Power) => self.open_power_menu(false),
             (Act::Accept, SystemButton::Settings) => {
                 self.settings_screen = SettingsScreen::default();
                 self.storage.forget();
@@ -5900,7 +5980,7 @@ impl Shell {
     fn resume_if_due(&mut self) -> Vec<Effect> {
         if self.sleep == Sleep::Asleep
             || self.sleep_flame.is_moving()
-            || !self.no_controller.is_driven()
+            || !(self.no_controller.is_driven() || self.touch_is_enough())
             || self.dialog_holds_game()
             || !std::mem::take(&mut self.resume_due)
         {
@@ -6113,7 +6193,7 @@ impl Shell {
                 Some(MenuEntry::AirplaneMode) => self.switch_airplane_mode(),
                 Some(MenuEntry::Sleep) => self.request(PowerRequest::Sleep),
                 Some(MenuEntry::Power) => {
-                    self.open_power_menu();
+                    self.open_power_menu(false);
                     Vec::new()
                 }
                 Some(MenuEntry::Volume | MenuEntry::Screen | MenuEntry::Brightness) | None => {
