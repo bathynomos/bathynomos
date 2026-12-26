@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::io::{self, Read};
 use std::path::Path;
 
 use crate::files::At;
@@ -79,6 +80,21 @@ impl ArtFormat {
         size.is_some_and(|(width, height)| {
             (1..=SIDE_LIMIT).contains(&width) && (1..=SIDE_LIMIT).contains(&height)
         })
+    }
+}
+
+/// Reads a cover that a program chose, within the bounds of those of games.
+pub fn read_cover(file: impl Read) -> io::Result<Vec<u8>> {
+    let mut image = Vec::new();
+    file.take(COVER_LIMIT + 1).read_to_end(&mut image)?;
+    let is_accepted = image.len() as u64 <= COVER_LIMIT
+        && [ArtFormat::Png, ArtFormat::Jpeg]
+            .iter()
+            .any(|format| format.accepts(&image));
+    if is_accepted {
+        Ok(image)
+    } else {
+        Err(io::ErrorKind::InvalidData.into())
     }
 }
 

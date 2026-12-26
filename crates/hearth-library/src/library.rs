@@ -68,7 +68,8 @@ const GAME_COLUMNS: &str = "id, system, title, extension, entry, cover, size, ad
     EXISTS (SELECT 1 FROM setups WHERE game = id) AS is_setup,
     EXISTS (SELECT 1 FROM slow_games WHERE game = id) AS is_slow,
     installed, (SELECT drive FROM drive_games WHERE game = id) AS drive,
-    (SELECT kind FROM programs WHERE game = id) AS program";
+    (SELECT kind FROM programs WHERE game = id) AS program,
+    EXISTS (SELECT 1 FROM background_programs WHERE game = id) AS is_background";
 
 /// Whether the game of a row of `games` is on the console or on a drive.
 pub(crate) const IN_LIBRARY: &str =
@@ -109,6 +110,8 @@ pub struct Game {
     pub installed: bool,
     /// What a native program is, according to its recipe.
     pub program: Option<Kind>,
+    /// Whether it is an app that goes on behind another program.
+    pub background: bool,
     /// The cover image (PNG or JPEG), when the game came with one.
     pub cover: Option<PathBuf>,
     /// Size of the game's files, in bytes.
@@ -178,6 +181,8 @@ pub(crate) struct Installed<'a> {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct ProgramRecord {
     pub kind: Kind,
+    /// Whether it goes on behind another program.
+    pub background: bool,
     /// Where the recipe came from.
     pub origin: String,
     pub revision: u64,
@@ -504,6 +509,7 @@ impl Library {
         let record = |row: &Row<'_>| {
             Ok(ProgramRecord {
                 kind: kind_of(&row.get::<_, String>("kind")?),
+                background: row.get("background")?,
                 origin: row.get("origin")?,
                 revision: row.get::<_, i64>("revision")?.cast_unsigned(),
             })
@@ -511,7 +517,9 @@ impl Library {
         Ok(self
             .db()
             .query_row(
-                "SELECT kind, origin, revision FROM programs WHERE game = ?1",
+                "SELECT kind, origin, revision,
+                     EXISTS (SELECT 1 FROM background_programs WHERE game = ?1) AS background
+                 FROM programs WHERE game = ?1",
                 [id.to_string()],
                 |row| decoded(record(row)),
             )
@@ -529,7 +537,8 @@ impl Library {
         let installed = programs::of_recipe(game.id, &recipe, cover, game.added);
         let known_cover = game.cover.as_deref().and_then(ArtFormat::of_path);
         let is_whole = known.as_ref().is_some_and(|known| {
-            (known.kind, known.revision) == (recipe.kind, recipe.revision)
+            (known.kind, known.background, known.revision)
+                == (recipe.kind, recipe.background, recipe.revision)
                 && game.title == installed.title
                 && known_cover == cover
         });
@@ -883,6 +892,7 @@ impl Library {
                 .get::<_, Option<String>>("program")?
                 .as_deref()
                 .map(kind_of),
+            background: row.get("is_background")?,
             cover: cover.and_then(|art| match place {
                 Place::Console => Some(dir?.join(art.file_name())),
                 Place::Drive(_) => Some(self.cover_path(&id, art)),
@@ -986,6 +996,14 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
                 program.revision.cast_signed()
             ],
         )?;
+    }
+    db.execute("DELETE FROM background_programs WHERE game = ?1", [&id])?;
+    if game
+        .program
+        .as_ref()
+        .is_some_and(|program| program.background)
+    {
+        db.execute("INSERT INTO background_programs (game) VALUES (?1)", [&id])?;
     }
     db.execute("DELETE FROM disc_files WHERE game = ?1", [&id])?;
     if !game.disc_files.is_empty() {

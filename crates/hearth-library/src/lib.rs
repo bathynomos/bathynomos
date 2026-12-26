@@ -48,6 +48,7 @@ mod unpack;
 mod windows;
 
 pub use chd::{DISC_READER, read_disc};
+pub use cover::read_cover;
 pub use fetch::{FetchFailed, Fetcher};
 pub use format::{PACKAGE_EXTENSION, extensions};
 pub use hearth_apps::{HearthApps, ListError, LookError, Standing};

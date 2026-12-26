@@ -988,6 +988,7 @@ pub(crate) fn of_recipe(
         disc_files: &[],
         program: Some(ProgramRecord {
             kind: recipe.kind,
+            background: recipe.background,
             origin: FROM_A_DRIVE.to_owned(),
             revision: recipe.revision,
         }),

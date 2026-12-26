@@ -155,7 +155,7 @@ impl Place {
     /// Puts on the drive a recipe with `parts`, the text `more` and its own `files`.
     fn write(&self, parts: &[Part<'_>], more: &str, files: &[(&str, u32)]) -> TestResult {
         let mut recipe = format!(
-            "format = 1\nid = \"example-quest\"\nrevision = 1\ntitle = \"Example Quest\"\n\
+            "format = 2\nid = \"example-quest\"\nrevision = 1\ntitle = \"Example Quest\"\n\
              version = \"1.0\"\nlicence = \"MIT\"\nsources = \"https://example.org/quest\"\n\
              build = \"official\"\nexec = [\"{{program}}/bin/quest\"]\n{more}\n"
         );
@@ -713,6 +713,27 @@ fn an_update_cannot_make_a_game_an_app() -> TestResult {
     assert_eq!(place.refusal()?, None);
     place.write(&[quest()?], "type = \"app\"", &[])?;
     assert_eq!(place.refusal()?, Some(Reason::NotInstalled));
+    Ok(())
+}
+
+#[test]
+fn an_app_that_goes_on_behind_a_game_is_known() -> TestResult {
+    let place = Place::new()?;
+    place.write(&[quest()?], "type = \"app\"\nbackground = true", &[])?;
+    let app = place.install(&[])?.map_err(|error| format!("{error:?}"))?;
+    assert!(app.background);
+    let Place { dir, library } = place;
+    drop(library);
+    rusqlite::Connection::open(dir.path().join("library/library.sqlite"))?
+        .execute_batch("DELETE FROM background_programs")?;
+    let library = open(dir.path(), Tar)?;
+    let listed = library.game(&app.id)?.ok_or("no program")?;
+    assert!(listed.background, "read again from its recipe");
+
+    let place = Place { dir, library };
+    place.write(&[quest()?], "type = \"app\"", &[])?;
+    let app = place.install(&[])?.map_err(|error| format!("{error:?}"))?;
+    assert!(!app.background, "this version does not");
     Ok(())
 }
 
