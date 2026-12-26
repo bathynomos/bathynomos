@@ -107,9 +107,10 @@ const UNPLUG_TELEVISION: &str = "unplug the television";
 const PLUG_TELEVISION: &str = "plug the television in";
 const UNPLUG_GAMES_DRIVE: &str = "unplug the drive for games";
 const PLUG_GAMES_DRIVE: &str = "plug the drive for games in";
-/// Start of what it logs to ask for a finger on a key of the on-screen keyboard; the row and
-/// the column of the key follow.
+/// Start of what it logs to ask for a finger on a [`TouchTarget`], which follows.
 const TOUCH_PREFIX: &str = "touch ";
+const FIRST_TILE: &str = "the first tile";
+const MIDDLE: &str = "the middle";
 
 /// `SYSLOG_IDENTIFIER`s of the shell and of the game host, and what they log as a game
 /// starts, comes back to the front, and as the game host writes its save on its way out.
@@ -224,6 +225,12 @@ const NATIVE_GAME_PICTURES: [&str; 5] = [
     "name-by-touch",
     "who-plays-first",
 ];
+
+/// That of the app in the touch app scenario.
+pub const APP_PICTURE: &str = "app";
+
+/// The pictures it asks for in the touch app scenario that show each another screen.
+const TOUCH_APP_PICTURES: [&str; 4] = ["recipe", "home-installed", "no-controller", APP_PICTURE];
 
 /// What the compositor logs when InputPlumber announces a controller, and when it
 /// cannot take a controller's input away from games.
@@ -397,6 +404,10 @@ pub enum Scenario {
     /// native game from the recipe of a USB drive, which asks for a file that the drive has and
     /// prepares it. No player may find the save of the other.
     NativeGame,
+    /// On a console without games or a keyboard, the player installs with the gamepad an app used
+    /// by touch, from the recipe of a USB drive, and unplugs the gamepad. A finger then opens the
+    /// app from home, and quits it.
+    TouchApp,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
     /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
@@ -453,12 +464,18 @@ impl Scenario {
 
     /// Whether its game uses too little for systemd to say how much ([`super::budget`]).
     pub fn plays_small_program(self) -> bool {
-        matches!(self, Self::NativeGame)
+        matches!(self, Self::NativeGame | Self::TouchApp)
+    }
+
+    /// Whether the machine has a keyboard from the start; without one, the shell misses a
+    /// controller.
+    pub fn has_keyboard(self) -> bool {
+        !matches!(self, Self::Wireless | Self::TouchApp)
     }
 
     /// Whether a finger touches the screen.
     pub fn touches(self) -> bool {
-        matches!(self, Self::Profiles | Self::NativeGame)
+        matches!(self, Self::Profiles | Self::NativeGame | Self::TouchApp)
     }
 
     /// Whether the game it plays is given a recording, and keeps in its save and in its sound
@@ -482,6 +499,7 @@ impl Scenario {
                 | Self::MachineFit
                 | Self::WindowsGame
                 | Self::NativeGame
+                | Self::TouchApp
         )
     }
 
@@ -497,6 +515,7 @@ impl Scenario {
             Self::MachineFit => &MACHINE_FIT_PICTURES,
             Self::Profiles => &PROFILES_PICTURES,
             Self::NativeGame => &NATIVE_GAME_PICTURES,
+            Self::TouchApp => &TOUCH_APP_PICTURES,
             _ => &[],
         }
     }
@@ -1176,6 +1195,8 @@ fn boot_and_unit(
 ///   a game unit fails, the game is launched more often than the scenario starts it, or the
 ///   session fails as in Play. Machine fit starts the game twice in the first boot, and four
 ///   times in the second, with an exit after each of the first three.
+/// - Touch app passes once the session is up, the drive is done and the one app launched has
+///   exited. It fails if the drive or a game unit fails, or if an app is launched again.
 /// - No session passes once the sentence shows, after the restarts that the session is
 ///   allowed.
 ///
@@ -1223,6 +1244,29 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                 }
                 Verdict::Passed | Verdict::Pending => Verdict::Pending,
                 failed @ Verdict::Failed(_) => failed,
+            }
+        }
+        Scenario::TouchApp => {
+            if observations.gamepad.failed {
+                return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
+            }
+            let play = &observations.play;
+            if play.game_unit_failed {
+                return Verdict::Failed("a game unit failed".to_owned());
+            }
+            if play.games_launched > 1 {
+                return Verdict::Failed("an app was launched more than once".to_owned());
+            }
+            match session(machine, observations, &complete, 1) {
+                Verdict::Passed
+                    if !observations.gamepad.done
+                        || play.games_launched != 1
+                        || play.engines.len() != 1
+                        || play.exits_in_play != play.engines =>
+                {
+                    Verdict::Pending
+                }
+                verdict => verdict,
             }
         }
         Scenario::Install => {
@@ -1915,9 +1959,45 @@ pub enum Request<'a> {
     UnplugGamesDrive,
     /// `plug the drive for games in`
     PlugGamesDrive,
-    /// `touch <row> <column>`: a finger on that key of the on-screen keyboard. The gamepad waits
-    /// until the finger has left it.
-    Touch { row: u8, column: u8 },
+    /// `touch <target>`: a finger there. The gamepad waits until the finger has left.
+    Touch(TouchTarget),
+}
+
+/// What a finger touches.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TouchTarget {
+    /// `<row> <column>`: a key of the on-screen keyboard.
+    Key { row: u8, column: u8 },
+    /// `the first tile` of home.
+    FirstTile,
+    /// `the middle` of the screen.
+    Middle,
+}
+
+impl TouchTarget {
+    fn parse(text: &str) -> Option<Self> {
+        match text {
+            FIRST_TILE => Some(Self::FirstTile),
+            MIDDLE => Some(Self::Middle),
+            key => {
+                let (row, column) = key.split_once(' ')?;
+                Some(Self::Key {
+                    row: row.parse().ok()?,
+                    column: column.parse().ok()?,
+                })
+            }
+        }
+    }
+}
+
+impl fmt::Display for TouchTarget {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Key { row, column } => write!(f, "{row} {column}"),
+            Self::FirstTile => f.write_str(FIRST_TILE),
+            Self::Middle => f.write_str(MIDDLE),
+        }
+    }
 }
 
 impl fmt::Display for Request<'_> {
@@ -1928,7 +2008,7 @@ impl fmt::Display for Request<'_> {
             Self::PlugTelevision => f.write_str(PLUG_TELEVISION),
             Self::UnplugGamesDrive => f.write_str(UNPLUG_GAMES_DRIVE),
             Self::PlugGamesDrive => f.write_str(PLUG_GAMES_DRIVE),
-            Self::Touch { row, column } => write!(f, "{TOUCH_PREFIX}{row} {column}"),
+            Self::Touch(target) => write!(f, "{TOUCH_PREFIX}{target}"),
         }
     }
 }
@@ -1945,12 +2025,8 @@ pub fn request(entry: &Entry) -> Option<Request<'_>> {
         PLUG_TELEVISION => Some(Request::PlugTelevision),
         UNPLUG_GAMES_DRIVE => Some(Request::UnplugGamesDrive),
         PLUG_GAMES_DRIVE => Some(Request::PlugGamesDrive),
-        message if let Some(key) = message.strip_prefix(TOUCH_PREFIX) => {
-            let (row, column) = key.split_once(' ')?;
-            Some(Request::Touch {
-                row: row.parse().ok()?,
-                column: column.parse().ok()?,
-            })
+        message if let Some(target) = message.strip_prefix(TOUCH_PREFIX) => {
+            TouchTarget::parse(target).map(Request::Touch)
         }
         message => {
             let name = message.strip_prefix("capture ")?;
@@ -2816,7 +2892,17 @@ mod tests {
             (
                 GAMEPAD_UNIT,
                 "touch 3 10",
-                Some(Request::Touch { row: 3, column: 10 }),
+                Some(Request::Touch(TouchTarget::Key { row: 3, column: 10 })),
+            ),
+            (
+                GAMEPAD_UNIT,
+                "touch the first tile",
+                Some(Request::Touch(TouchTarget::FirstTile)),
+            ),
+            (
+                GAMEPAD_UNIT,
+                "touch the middle",
+                Some(Request::Touch(TouchTarget::Middle)),
             ),
             (GAMEPAD_UNIT, "touch 3", None),
             (GAMEPAD_UNIT, "done", None),
@@ -3643,6 +3729,15 @@ mod tests {
         entries.extend([launched(), host("1500", ENGINE_STARTING)]);
         assert_eq!(verdict(Scenario::MachineFit, &entries), Verdict::Passed);
         assert!(too_many(&entries, "launched more than 4 times"));
+    }
+
+    #[test]
+    fn an_app_used_by_touch_opens_once_and_quits_by_itself() {
+        let engine = |message| logged(GAME_UNIT, NATIVE_ENGINE_IDENTIFIER, "1200", message);
+        let mut entries = after_boot(vec![launched(), engine(ENGINE_STARTING), gamepad_done()]);
+        assert_eq!(verdict(Scenario::TouchApp, &entries), Verdict::Pending);
+        entries.push(engine(PROGRAM_EXITING));
+        assert_eq!(verdict(Scenario::TouchApp, &entries), Verdict::Passed);
     }
 
     #[test]

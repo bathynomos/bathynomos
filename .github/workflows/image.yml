@@ -308,6 +308,7 @@ jobs:
           install -D --mode=0644 "out/windows/Hearth Test Setup.msi" "out/payload/windows-installer/Hearth Test Setup.msi"
           cargo --locked xtask test-program
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
+          install -D --mode=0644 --target-directory=out/payload/touch-app out/program/app-drive/*
           # Direct3D needs Vulkan, for which the image has drivers for graphics processors only.
           install -D --mode=0644 /usr/lib/libvulkan_lvp.so out/payload/libvulkan_lvp.so
 
@@ -393,6 +394,10 @@ jobs:
       - name: A native game is installed from the recipe of a USB drive, and each of two players finds a save of their own
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario native-game --label native-game --payload out/payload --timeout 600
+
+      - name: Without a controller, an app is opened and quit by touch on a convertible laptop
+        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
+        run: target/debug/xtask vm --twin convertible-laptop --scenario touch-app --label touch-app --payload out/payload --timeout 600
 
       - name: The shell is killed during play and the game carries on
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}

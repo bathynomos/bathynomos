@@ -386,10 +386,15 @@ pub struct Home {
 
 impl Home {
     pub fn new(frame: &Frame) -> Home {
-        let height = f64::from(frame.height);
+        Home::of_size((frame.width, frame.height))
+    }
+
+    /// The geometry on an output of `size`.
+    pub fn of_size((width, height): (u32, u32)) -> Home {
+        let height = f64::from(height);
         Home {
             unit: height / 1080.0,
-            width: f64::from(frame.width),
+            width: f64::from(width),
             height,
         }
     }

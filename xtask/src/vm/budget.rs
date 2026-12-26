@@ -47,6 +47,11 @@ impl Memory {
                 shell: 640,
                 ..one_screen
             },
+            // The same window shows on home once the gamepad is gone.
+            Scenario::TouchApp => Self {
+                shell: 640,
+                ..one_screen
+            },
             Scenario::TwoDiscs => Self {
                 game: 320,
                 ..one_screen

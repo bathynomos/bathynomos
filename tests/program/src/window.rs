@@ -8,10 +8,11 @@ use anyhow::{Context, Result, anyhow};
 use rustix::fs::MemfdFlags;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{
-    wl_buffer::WlBuffer, wl_compositor::WlCompositor, wl_registry::WlRegistry, wl_shm,
-    wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_surface::WlSurface,
+    wl_buffer::WlBuffer, wl_compositor::WlCompositor, wl_registry::WlRegistry, wl_seat,
+    wl_seat::WlSeat, wl_shm, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_surface::WlSurface,
+    wl_touch, wl_touch::WlTouch,
 };
-use wayland_client::{Connection, Dispatch, QueueHandle, delegate_noop};
+use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
 use wayland_protocols::xdg::shell::client::{
     xdg_surface::{self, XdgSurface},
     xdg_toplevel::{self, XdgToplevel},
@@ -20,7 +21,17 @@ use wayland_protocols::xdg::shell::client::{
 
 const BYTES_PER_PIXEL: i32 = 4;
 
+/// What ends the window, besides the compositor.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    Closed,
+    Tapped,
+}
+
 struct Window {
+    end: End,
+    /// Whether the seat has given its touch screen.
+    touch: bool,
     shm: WlShm,
     surface: WlSurface,
     /// The size to draw next, in pixels.
@@ -29,9 +40,9 @@ struct Window {
     closed: bool,
 }
 
-/// Shows the window until the compositor closes it, and calls `shown` once its first picture
-/// is with the compositor.
-pub fn show(shown: impl FnOnce() -> Result<()>) -> Result<()> {
+/// Shows the window until `end` or until the compositor closes it, and calls `shown` once its
+/// first picture is with the compositor.
+pub fn show(end: End, shown: impl FnOnce() -> Result<()>) -> Result<()> {
     let connection = Connection::connect_to_env().context("no Wayland compositor")?;
     let (globals, mut queue) = registry_queue_init::<Window>(&connection)?;
     let handle = queue.handle();
@@ -45,7 +56,10 @@ pub fn show(shown: impl FnOnce() -> Result<()>) -> Result<()> {
     toplevel.set_fullscreen(None);
     surface.commit();
 
+    let _seat: WlSeat = globals.bind(&handle, 1..=5, ())?;
     let mut window = Window {
+        end,
+        touch: false,
         shm: globals.bind(&handle, 1..=1, ())?,
         surface,
         size: (1280, 720),
@@ -115,6 +129,41 @@ impl Dispatch<XdgToplevel, ()> for Window {
             }
             xdg_toplevel::Event::Close => window.closed = true,
             _ => {}
+        }
+    }
+}
+
+impl Dispatch<WlSeat, ()> for Window {
+    fn event(
+        window: &mut Self,
+        seat: &WlSeat,
+        event: wl_seat::Event,
+        (): &(),
+        _: &Connection,
+        handle: &QueueHandle<Self>,
+    ) {
+        if let wl_seat::Event::Capabilities {
+            capabilities: WEnum::Value(capabilities),
+        } = event
+            && capabilities.contains(wl_seat::Capability::Touch)
+            && !std::mem::replace(&mut window.touch, true)
+        {
+            seat.get_touch(handle, ());
+        }
+    }
+}
+
+impl Dispatch<WlTouch, ()> for Window {
+    fn event(
+        window: &mut Self,
+        _: &WlTouch,
+        event: wl_touch::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if window.end == End::Tapped && matches!(event, wl_touch::Event::Up { .. }) {
+            window.closed = true;
         }
     }
 }

@@ -1,4 +1,5 @@
-//! A native game, which a recipe installs in a VM scenario; README.md says what it does.
+//! A native game, and an app used by touch, which recipes install in VM scenarios; README.md says
+//! what they do.
 
 mod controller;
 mod sound;
@@ -15,6 +16,8 @@ use std::time::Duration;
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
 
+use window::End;
+
 /// How often a byte is added to `played`.
 const TICK: Duration = Duration::from_millis(100);
 
@@ -30,6 +33,8 @@ enum Command {
     Prepare { original: PathBuf },
     /// Plays until it is stopped.
     Play,
+    /// Shows the window until a finger taps it, as an app does whose button quits.
+    Read,
 }
 
 fn main() -> Result<()> {
@@ -41,6 +46,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         Command::Play => play(&home),
+        Command::Read => window::show(End::Tapped, || Ok(())),
     }
 }
 
@@ -66,7 +72,7 @@ fn play(home: &Path) -> Result<()> {
         }
     });
     // The program starts in its own directory.
-    window::show(|| add_a_byte(Path::new("picture")))
+    window::show(End::Closed, || add_a_byte(Path::new("picture")))
 }
 
 /// Runs `work` in a thread of its own; the game ends with it if it fails.

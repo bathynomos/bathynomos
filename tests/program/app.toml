@@ -1,0 +1,12 @@
+format = 2
+id = "test-app"
+revision = 1
+type = "app"
+title = "Test app"
+version = "1"
+licence = "GPL-3.0-or-later"
+sources = "https://github.com/hearth-console/hearth"
+build = "official"
+touch = true
+
+exec = ["{program}/hearth-test-program", "read"]
