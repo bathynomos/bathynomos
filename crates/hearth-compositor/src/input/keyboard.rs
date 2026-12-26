@@ -33,6 +33,11 @@ impl State {
     /// Follows what the shell says is printed on the keys; `variant` may be
     /// empty.
     pub fn set_keyboard_layout(&mut self, layout: &str, variant: &str) {
+        // A new keymap starts a new keyboard state, which would drop Caps Lock.
+        let wanted = (layout.to_owned(), variant.to_owned());
+        if self.hearth.keyboard_layout.as_ref() == Some(&wanted) {
+            return;
+        }
         let Some(keyboard) = self.hearth.seat.get_keyboard() else {
             return;
         };
@@ -41,8 +46,9 @@ impl State {
             variant,
             ..XkbConfig::default()
         };
-        if let Err(error) = keyboard.set_xkb_config(self, config) {
-            tracing::warn!(layout, variant, %error, "cannot use a keyboard layout");
+        match keyboard.set_xkb_config(self, config) {
+            Ok(()) => self.hearth.keyboard_layout = Some(wanted),
+            Err(error) => tracing::warn!(layout, variant, %error, "cannot use a keyboard layout"),
         }
     }
 

@@ -45,7 +45,7 @@ pub(super) struct Conditions {
     /// Whether the machine has a built-in keyboard and tells when it is
     /// folded back.
     pub(super) foldable_keyboard: bool,
-    /// Whether a keyboard with keys drives the interface.
+    /// Whether there is a keyboard that can drive the interface, on or off.
     pub(super) keyboard: bool,
     /// Whether there are players to put in order.
     pub(super) players: bool,

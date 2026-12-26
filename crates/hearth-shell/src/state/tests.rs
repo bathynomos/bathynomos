@@ -9331,9 +9331,12 @@ fn the_keyboard_layout_changes_from_settings() -> TestResult {
 fn a_physical_keyboard_follows_the_letters_on_screen_until_one_is_named() -> TestResult {
     let mut console = region_setting(SettingsRow::PhysicalKeyboard)?;
     let on = |layout| (Section::Region, Place::PhysicalKeyboard(layout));
-    assert_eq!(console.shell.physical_layout(), PhysicalLayout::EnglishUs);
+    assert_eq!(console.shell.physical_layout(), None);
     console.input(Input::Language(french()));
-    assert_eq!(console.shell.physical_layout(), PhysicalLayout::French);
+    assert_eq!(
+        console.shell.physical_layout(),
+        Some(PhysicalLayout::French)
+    );
 
     console.press(Action::Accept);
     assert_eq!(console.place(), on(None));
@@ -9342,7 +9345,10 @@ fn a_physical_keyboard_follows_the_letters_on_screen_until_one_is_named() -> Tes
     assert_eq!(console.place(), on(Some(PhysicalLayout::EnglishUk)));
     assert_eq!(console.press(Action::Accept), [Effect::StoreSettings]);
     assert_eq!(console.place(), (Section::Region, Place::Rows));
-    assert_eq!(console.shell.physical_layout(), PhysicalLayout::EnglishUk);
+    assert_eq!(
+        console.shell.physical_layout(),
+        Some(PhysicalLayout::EnglishUk)
+    );
     assert_eq!(console.shell.arrangement(), Arrangement::Azerty);
     Ok(())
 }

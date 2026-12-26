@@ -120,6 +120,9 @@ pub enum Input {
     PlaceCaret(usize),
     /// A character of a hardware keyboard, in the case it gives.
     Typed(char),
+    /// A dead key of a hardware keyboard: the accent that the next character
+    /// takes, as a combining mark.
+    Accent(char),
     /// An editing key of a hardware keyboard, without its own repeat: this
     /// state repeats a held key itself, until its release.
     Edit {
@@ -156,6 +159,7 @@ impl fmt::Debug for Input {
             Self::Touch { .. } => "Touch",
             Self::PlaceCaret(_) => "PlaceCaret",
             Self::Typed(_) => "Typed",
+            Self::Accent(_) => "Accent",
             Self::Edit { .. } => "Edit",
             Self::Done => "Done",
             Self::Cancel => "Cancel",
@@ -198,6 +202,9 @@ impl Input {
     #[cfg(feature = "qt")]
     pub fn of_key(key: HardwareKey, text: &str, pressed: bool) -> Vec<Self> {
         let edit = |edit| vec![Self::Edit { edit, pressed }];
+        if pressed && let Some(mark) = accent_of(key) {
+            return vec![Self::Accent(mark)];
+        }
         match key {
             HardwareKey::Backspace => edit(Edit::Backspace),
             HardwareKey::Delete => edit(Edit::Delete),
@@ -220,9 +227,12 @@ impl Input {
     /// Whether the player acts, rather than lets go or time passes.
     pub fn is_press(self) -> bool {
         match self {
-            Self::Pressed(_) | Self::PlaceCaret(_) | Self::Typed(_) | Self::Done | Self::Cancel => {
-                true
-            }
+            Self::Pressed(_)
+            | Self::PlaceCaret(_)
+            | Self::Typed(_)
+            | Self::Accent(_)
+            | Self::Done
+            | Self::Cancel => true,
             Self::Touch { phase, .. } => phase == Phase::Down,
             Self::Edit { pressed, .. } => pressed,
             Self::Released(_) | Self::ReleaseAll | Self::Tick => false,
@@ -397,6 +407,8 @@ pub struct TextEntry {
     touch_last: bool,
     revealed: bool,
     last_typed: Option<LastTyped>,
+    /// The mark of a dead key that waits for its letter.
+    accent: Option<char>,
     /// The keys drawn pressed, in the order they were.
     pressed: Vec<(Source, Placed)>,
     held: Option<Held>,
@@ -420,6 +432,7 @@ impl TextEntry {
             touch_last: false,
             revealed: false,
             last_typed: None,
+            accent: None,
             pressed: Vec::new(),
             held: None,
             open: None,
@@ -587,13 +600,25 @@ impl TextEntry {
             }
             Input::Typed(c) => {
                 self.settle();
-                field_reply(self.insert(c))
+                field_reply(self.type_character(c))
+            }
+            Input::Accent(mark) => {
+                self.settle();
+                // Twice, a dead key types the accent itself.
+                match self.accent.replace(mark) {
+                    Some(before) if before == mark => {
+                        self.accent = None;
+                        field_reply(self.insert(standalone(mark)))
+                    }
+                    _ => Reply::Nothing,
+                }
             }
             Input::Edit {
                 edit,
                 pressed: true,
             } => {
                 self.settle();
+                self.accent = None;
                 self.press_edit(Source::Hardware(edit), edit)
             }
             Input::Edit {
@@ -881,6 +906,24 @@ impl TextEntry {
         typed
     }
 
+    /// Types a character of a hardware keyboard, with the accent that waits
+    /// for it: alone, before it, if they do not make a character together.
+    fn type_character(&mut self, c: char) -> bool {
+        let Some(mark) = self.accent.take() else {
+            return self.insert(c);
+        };
+        if c == ' ' {
+            return self.insert(standalone(mark));
+        }
+        match unicode_normalization::char::compose(c, mark) {
+            Some(composed) => self.insert(composed),
+            None => {
+                let accented = self.insert(standalone(mark));
+                self.insert(c) || accented
+            }
+        }
+    }
+
     /// False when there is nothing to do.
     fn edit(&mut self, edit: Edit) -> bool {
         let edited = self.text.edit(edit);
@@ -960,6 +1003,37 @@ impl TextEntry {
 }
 
 /// The field nudges when a press did nothing to it.
+/// The combining mark of a dead key; none for other keys.
+#[cfg(feature = "qt")]
+fn accent_of(key: HardwareKey) -> Option<char> {
+    match key {
+        HardwareKey::DeadGrave => Some('\u{300}'),
+        HardwareKey::DeadAcute => Some('\u{301}'),
+        HardwareKey::DeadCircumflex => Some('\u{302}'),
+        HardwareKey::DeadTilde => Some('\u{303}'),
+        HardwareKey::DeadDiaeresis => Some('\u{308}'),
+        HardwareKey::DeadRing => Some('\u{30a}'),
+        HardwareKey::DeadCaron => Some('\u{30c}'),
+        HardwareKey::DeadCedilla => Some('\u{327}'),
+        _ => None,
+    }
+}
+
+/// The accent of a combining mark as a character of its own.
+fn standalone(mark: char) -> char {
+    match mark {
+        '\u{300}' => '`',
+        '\u{301}' => '\u{b4}',
+        '\u{302}' => '^',
+        '\u{303}' => '~',
+        '\u{308}' => '\u{a8}',
+        '\u{30a}' => '\u{b0}',
+        '\u{30c}' => '\u{2c7}',
+        '\u{327}' => '\u{b8}',
+        other => other,
+    }
+}
+
 fn field_reply(acted: bool) -> Reply {
     if acted {
         Reply::Nothing

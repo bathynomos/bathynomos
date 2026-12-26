@@ -522,7 +522,7 @@ SETTINGS_ROWS = [
     ("Button layout", "Button layout"),
     ("Screen arrangement", "Screen arrangement"),
     ("How to prepare a USB drive", "Import help"),
-    ("Language", "Language page"), ("Physical keyboard", "Physical keyboard page"), ("Time zone", "Time zone: regions"), ("Date and time", "Date and time page"),
+    ("Language", "Language page"), ("Time zone", "Time zone: regions"), ("Date and time", "Date and time page"),
     ("About", "About"), ("Factory reset", "Factory reset (explain)"),
 ]
 BLUETOOTH_OFF = "greyed: notice Bluetooth is off in airplane mode"
@@ -578,6 +578,7 @@ SETTINGS = [
            actions=[accept("row:section", "Choose", when="section-has-focusable-row",
                            effect="enter the content column, as right does"),
                     *(accept(f"row:{row}", "Choose", target) for row, target in SETTINGS_ROWS),
+                    accept("row:Physical keyboard", "Choose", "Physical keyboard page", when="keyboard-listed"),
                     *(accept("row:System update", "Choose", f"Update ({state})", when=when)
                       for state, when in UPDATE_STEPS.items()),
                     accept("row:Games on the console", "Choose", "Storage games", when="not own-storage-empty"),

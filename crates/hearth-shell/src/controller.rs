@@ -3235,7 +3235,9 @@ impl View {
             interface_sounds: preferences.interface_sounds,
             keyboard_layout: shell.arrangement().name(),
             physical_keyboard: physical_keyboard(preferences.physical_keyboard),
-            xkb: shell.physical_layout().xkb(),
+            xkb: shell
+                .physical_layout()
+                .map_or(("", ""), PhysicalLayout::xkb),
             vibration: preferences.vibration,
             turn_off_folded_keyboard: preferences.turn_off_folded_keyboard,
             built_in_keyboards_off: shell.built_in_keyboards_off(),

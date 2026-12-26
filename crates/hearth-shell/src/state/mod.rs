@@ -1341,6 +1341,8 @@ pub struct Shell {
     chosen_zone: Option<String>,
     /// The same, for `language`.
     chosen_language: Option<Language>,
+    /// Whether the language of the system was read.
+    language_read: bool,
     /// While it is open, under Import or not.
     add: Option<Add>,
     import: Import,
@@ -1473,6 +1475,7 @@ impl Shell {
             time_connections: None,
             chosen_zone: None,
             chosen_language: None,
+            language_read: false,
             add: None,
             import: Import::default(),
             storage: Storage::default(),
@@ -1579,10 +1582,12 @@ impl Shell {
 
     /// The layout of the keys of a physical keyboard: the one the player named,
     /// or else that of the on-screen keyboard's letters.
-    pub fn physical_layout(&self) -> PhysicalLayout {
-        self.preferences
-            .physical_keyboard
-            .unwrap_or_else(|| PhysicalLayout::of_arrangement(self.arrangement()))
+    /// None while it depends on the language and that is not read yet.
+    pub fn physical_layout(&self) -> Option<PhysicalLayout> {
+        self.preferences.physical_keyboard.or_else(|| {
+            let known = self.preferences.keyboard.is_some() || self.language_read;
+            known.then(|| PhysicalLayout::of_arrangement(self.arrangement()))
+        })
     }
 
     /// Back on the language's arrangement, the keyboard follows the language
@@ -3116,6 +3121,7 @@ impl Shell {
             Input::ShutdownCancelled => self.shutdown_cancelled(),
             Input::Language(language) => {
                 self.language = language;
+                self.language_read = true;
                 Vec::new()
             }
             Input::InputIdle(idle) => {

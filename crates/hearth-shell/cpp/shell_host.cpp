@@ -271,9 +271,12 @@ public:
         set_confirm_button(static_cast<std::uint32_t>(choice));
     }
 
+    // An empty layout is one the shell does not know yet.
     void setKeyboardLayout(const QString &layout, const QString &variant)
     {
-        set_keyboard_layout(layout, variant);
+        if (!layout.isEmpty()) {
+            set_keyboard_layout(layout, variant);
+        }
     }
 
     void setPlayerOrder(const QList<std::uint32_t> &controllers)

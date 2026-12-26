@@ -847,6 +847,23 @@ fn the_parts_of_a_composed_character_are_edited_one_by_one() {
     assert_eq!(entry.text(), "e");
 }
 
+#[test]
+fn a_waiting_accent_goes_on_the_next_character_that_takes_it() {
+    let circumflex = Input::Accent('\u{302}');
+    for (inputs, typed) in [
+        (vec![circumflex, Input::Typed('e')], "ê"),
+        (vec![circumflex, Input::Typed(' ')], "^"),
+        (vec![circumflex, circumflex], "^"),
+        (vec![circumflex, Input::Typed('k')], "^k"),
+    ] {
+        let mut entry = text();
+        for input in inputs {
+            entry.handle(0, input);
+        }
+        assert_eq!(entry.text(), typed);
+    }
+}
+
 // The caret and the repeat.
 
 /// Feeds the ticks that `next_deadline_ms` asks for, up to `until_ms`, and
@@ -1121,4 +1138,12 @@ fn the_keys_of_a_hardware_keyboard_type() {
     let e = HardwareKey { repr: 0x45 };
     assert_eq!(Input::of_key(e, "é", true), [Input::Typed('é')]);
     assert_eq!(Input::of_key(e, "é", false), []);
+}
+
+#[cfg(feature = "qt")]
+#[test]
+fn a_dead_key_accents_the_next_character() {
+    let circumflex = Input::of_key(HardwareKey::DeadCircumflex, "", true);
+    assert_eq!(circumflex, [Input::Accent('\u{302}')]);
+    assert_eq!(Input::of_key(HardwareKey::DeadCircumflex, "", false), []);
 }

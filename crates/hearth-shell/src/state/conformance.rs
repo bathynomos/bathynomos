@@ -1965,7 +1965,7 @@ const SETTINGS_REGION: [Symbol; SETTINGS_OPEN.len() + 5] = then(
     ],
 );
 /// The page of the clock, on a console with a network.
-const SETTINGS_CLOCK: [Symbol; SETTINGS_OPEN.len() + 10] = then(
+const SETTINGS_CLOCK: [Symbol; SETTINGS_OPEN.len() + 11] = then(
     SETTINGS_OPEN,
     [
         Symbol::Move(Direction::Down),
@@ -1974,6 +1974,7 @@ const SETTINGS_CLOCK: [Symbol; SETTINGS_OPEN.len() + 10] = then(
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::A,
+        Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
@@ -3790,6 +3791,8 @@ struct Expect<'a> {
     focusable_section: bool,
     /// Whether the open game has several discs.
     discs: bool,
+    /// Whether a keyboard that can drive the interface is there.
+    keyboard: bool,
     /// Whether an external display is connected beside the console's panel.
     external: bool,
     /// Whether the console's own panel is on, which has a backlight.
@@ -4005,6 +4008,7 @@ impl Expect<'_> {
             "more-than-row" => self.games > ROW_SLOTS,
             "screen-choice" => self.external,
             "several-discs" => self.discs,
+            "keyboard-listed" => self.keyboard,
             // The walks open no app used by touch.
             "leaves-app" => false,
             "disc-in-drive" => self.focus.is_some_and(|focus| focus.current),
@@ -5198,6 +5202,8 @@ impl State {
             time_zone,
             chosen_zone,
             chosen_language,
+            // Only what a physical keyboard types depends on it, which no node shows.
+            language_read: _,
             add,
             import,
             profiles,
@@ -5514,6 +5520,7 @@ impl State {
             },
             focusable_section: self.shell.settings_row().is_some(),
             discs: self.world.discs,
+            keyboard: self.shell.no_controller.has_keyboard(),
             external: self.world.external == Some(true),
             panel: self.world.panel,
             can_sleep: self.world.can_sleep,

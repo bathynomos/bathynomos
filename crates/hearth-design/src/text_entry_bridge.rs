@@ -100,6 +100,22 @@ pub mod ffi {
         /// The key with a back arrow, as on a Chromebook.
         #[cxx_name = "Key_Back"]
         Back = 0x0100_0061,
+        #[cxx_name = "Key_Dead_Grave"]
+        DeadGrave = 0x0100_1250,
+        #[cxx_name = "Key_Dead_Acute"]
+        DeadAcute = 0x0100_1251,
+        #[cxx_name = "Key_Dead_Circumflex"]
+        DeadCircumflex = 0x0100_1252,
+        #[cxx_name = "Key_Dead_Tilde"]
+        DeadTilde = 0x0100_1253,
+        #[cxx_name = "Key_Dead_Diaeresis"]
+        DeadDiaeresis = 0x0100_1257,
+        #[cxx_name = "Key_Dead_Abovering"]
+        DeadRing = 0x0100_1258,
+        #[cxx_name = "Key_Dead_Caron"]
+        DeadCaron = 0x0100_125a,
+        #[cxx_name = "Key_Dead_Cedilla"]
+        DeadCedilla = 0x0100_125b,
     }
 
     // SAFETY: `Qt::Key` is an existing enum; declaring it only makes cxx

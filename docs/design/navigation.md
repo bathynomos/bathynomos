@@ -414,6 +414,7 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `bluetooth-adapter` | The console has a Bluetooth adapter |
 | `bluetooth-off` | Airplane mode keeps Bluetooth off ([Airplane mode](content.md#airplane-mode)) |
 | `pairs-headphones` | The pairing page is open from Sound |
+| `keyboard-listed` | A keyboard that can drive the interface is there |
 | `headphones-listed` | Bluetooth is on and headphones or a speaker are paired |
 | `controllers-listed` | A controller is connected, or Bluetooth is on and a controller or a keyboard is paired |
 | `several-controllers` | Two controllers or more are connected |
