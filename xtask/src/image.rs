@@ -372,6 +372,10 @@ mod tests {
             fs::read_link(etc.join("udisks2/mount_options.conf"))?,
             Path::new("/usr/lib/hearth/mount_options.conf")
         );
+        assert_eq!(
+            fs::read_link(etc.join("ld.so.cache"))?,
+            Path::new("/usr/lib/hearth/ld.so.cache")
+        );
         Ok(())
     }
 
@@ -385,13 +389,14 @@ mod tests {
     }
 
     #[test]
-    fn a_boot_takes_back_the_policies_an_earlier_version_left_in_etc() -> Result<()> {
+    fn a_boot_takes_back_what_an_earlier_version_left_in_etc() -> Result<()> {
         let root = tempfile::tempdir()?;
         let etc = root.path().join("etc");
         for (dir, name) in [
             ("pam.d", "hearth-session"),
             ("pam.d", "other"),
             ("udisks2", "mount_options.conf"),
+            ("", "ld.so.cache"),
         ] {
             fs::create_dir_all(etc.join(dir))?;
             fs::write(etc.join(dir).join(name), "earlier")?;
