@@ -12,6 +12,26 @@
     </message>
 </context>
 <context>
+    <name>ComputerGamesChoice</name>
+    <message numerus="yes">
+        <source>Add %Ln games</source>
+        <translation>
+            <numerusform>Add %Ln game</numerusform>
+            <numerusform>Add %Ln games</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>ComputerPage</name>
+    <message numerus="yes">
+        <source>%Ln of its games are on the console.</source>
+        <translation>
+            <numerusform>%Ln of its games is on the console.</numerusform>
+            <numerusform>%Ln of its games are on the console.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>FirstBootView</name>
     <message numerus="yes">
         <source>Import %Ln games</source>
@@ -176,6 +196,13 @@
         <translation>
             <numerusform>At least %Ln character</numerusform>
             <numerusform>At least %Ln characters</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games added</source>
+        <translation>
+            <numerusform>%Ln game added</numerusform>
+            <numerusform>%Ln games added</numerusform>
         </translation>
     </message>
     <message numerus="yes">

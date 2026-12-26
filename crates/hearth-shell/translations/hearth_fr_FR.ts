@@ -46,6 +46,11 @@
         <translation>Transferts</translation>
     </message>
     <message>
+        <source>Add a computer</source>
+        <extracomment>A row of the page &quot;Add&quot;: plays the games of a computer of the player.</extracomment>
+        <translation>Ordinateur</translation>
+    </message>
+    <message>
         <source>USB drive</source>
         <translation>Clé USB</translation>
     </message>
@@ -156,6 +161,33 @@
     </message>
 </context>
 <context>
+    <name>CloseThereDialog</name>
+    <message>
+        <source>Close and play</source>
+        <extracomment>A button: closes the game open on the computer, to play another.</extracomment>
+        <translation>Fermer et lancer</translation>
+    </message>
+    <message>
+        <source>Close %1?</source>
+        <extracomment>%1 is the title of the game open on a computer.</extracomment>
+        <translation>Fermer %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Close the game open there?</source>
+        <translation>Fermer le jeu ouvert là-bas&#xa0;?</translation>
+    </message>
+    <message>
+        <source>To play %1</source>
+        <extracomment>Why the open game must close: %1 is the title of the other game.</extracomment>
+        <translation>Pour lancer %1</translation>
+    </message>
+    <message>
+        <source>It is open on %1. Progress since the game&apos;s last save will be lost.</source>
+        <extracomment>%1 is the name of a computer.</extracomment>
+        <translation>Il est ouvert sur %1. La progression depuis la dernière sauvegarde faite dans le jeu sera perdue.</translation>
+    </message>
+</context>
+<context>
     <name>Companion</name>
     <message>
         <source>Now playing: %1</source>
@@ -204,6 +236,258 @@
         <source>Check that %1 shows %2.</source>
         <extracomment>%1 is the name of a Bluetooth device, %2 a code of six digits.</extracomment>
         <translation>Vérifiez que %1 affiche %2.</translation>
+    </message>
+</context>
+<context>
+    <name>ComputerGames</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Exclude</source>
+        <extracomment>Whether the focused game is among those to add.</extracomment>
+        <translation>Exclure</translation>
+    </message>
+    <message>
+        <source>Include</source>
+        <translation>Inclure</translation>
+    </message>
+    <message>
+        <source>Reading the games</source>
+        <translation>Lecture des jeux</translation>
+    </message>
+    <message>
+        <source>Adding games</source>
+        <translation>Ajout des jeux</translation>
+    </message>
+    <message>
+        <source>No games found</source>
+        <translation>Aucun jeu trouvé</translation>
+    </message>
+    <message>
+        <source>The computer doesn&apos;t answer</source>
+        <translation>L’ordinateur ne répond pas</translation>
+    </message>
+    <message>
+        <source>The computer no longer knows this console</source>
+        <translation>L’ordinateur ne connaît plus cette console</translation>
+    </message>
+    <message>
+        <source>The games can&apos;t be read</source>
+        <translation>Impossible de lire les jeux</translation>
+    </message>
+    <message>
+        <source>Choose games</source>
+        <translation>Choisir des jeux</translation>
+    </message>
+    <message>
+        <source>Add games to Sunshine on the computer, then try again.</source>
+        <translation>Ajoutez des jeux à Sunshine sur l’ordinateur, puis réessayez.</translation>
+    </message>
+    <message>
+        <source>Turn it on, then try again.</source>
+        <translation>Allumez-le, puis réessayez.</translation>
+    </message>
+    <message>
+        <source>Check Sunshine on the computer, then try again.</source>
+        <translation>Vérifiez Sunshine sur l’ordinateur, puis réessayez.</translation>
+    </message>
+    <message>
+        <source>On %1. The games you add appear on home, and run on that computer.</source>
+        <extracomment>%1 is the name of a computer.</extracomment>
+        <translation>Sur %1. Les jeux ajoutés apparaissent à l’accueil et tournent sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>On %1.</source>
+        <extracomment>Where the games are: %1 is the name of a computer.</extracomment>
+        <translation>Sur %1.</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+</context>
+<context>
+    <name>ComputerGamesChoice</name>
+    <message numerus="yes">
+        <source>Add %Ln games</source>
+        <translation>
+            <numerusform>Ajouter %Ln&#xa0;jeu</numerusform>
+            <numerusform>Ajouter %Ln&#xa0;jeux</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Add games</source>
+        <translation>Ajouter des jeux</translation>
+    </message>
+    <message>
+        <source>No game is included</source>
+        <translation>Aucun jeu n’est inclus</translation>
+    </message>
+    <message>
+        <source>On the computer</source>
+        <translation>Sur l’ordinateur</translation>
+    </message>
+    <message>
+        <source>Already on the console</source>
+        <translation>Déjà sur la console</translation>
+    </message>
+</context>
+<context>
+    <name>ComputerHelp</name>
+    <message>
+        <source>Prepare the computer</source>
+        <translation>Préparer l’ordinateur</translation>
+    </message>
+    <message>
+        <source>Do this once, at the computer, then leave it on.</source>
+        <translation>À faire une seule fois, sur l’ordinateur, qui doit ensuite rester allumé.</translation>
+    </message>
+    <message>
+        <source>Install Sunshine, a free program, from app.lizardbyte.dev.</source>
+        <extracomment>Sunshine is the name of a program, and app.lizardbyte.dev the address of its site.</extracomment>
+        <translation>Installez Sunshine, un logiciel gratuit, depuis app.lizardbyte.dev.</translation>
+    </message>
+    <message>
+        <source>On Windows, install ViGEmBus too: games need it to see your controllers.</source>
+        <extracomment>ViGEmBus is the name of a program.</extracomment>
+        <translation>Sous Windows, installez aussi ViGEmBus&#xa0;: sans lui, les jeux ne voient pas vos manettes.</translation>
+    </message>
+    <message>
+        <source>Open https://localhost:47990 in its browser, continue past the warning, then choose a name and a password.</source>
+        <translation>Ouvrez https://localhost:47990 dans son navigateur, passez l’avertissement, puis choisissez un nom et un mot de passe.</translation>
+    </message>
+</context>
+<context>
+    <name>ComputerPage</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>None of its games is on the console yet.</source>
+        <translation>Aucun de ses jeux n’est encore sur la console.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln of its games are on the console.</source>
+        <translation>
+            <numerusform>%Ln de ses jeux est sur la console.</numerusform>
+            <numerusform>%Ln de ses jeux sont sur la console.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Choose games</source>
+        <translation>Choisir des jeux</translation>
+    </message>
+    <message>
+        <source>Forget this computer</source>
+        <translation>Oublier cet ordinateur</translation>
+    </message>
+</context>
+<context>
+    <name>ComputerPairing</name>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t pair with %1</source>
+        <extracomment>%1 is the name of a computer, or its address.</extracomment>
+        <translation>Impossible d’associer %1</translation>
+    </message>
+    <message>
+        <source>Pair with %1</source>
+        <extracomment>%1 is the name of a computer, or its address.</extracomment>
+        <translation>Associer %1</translation>
+    </message>
+    <message>
+        <source>It doesn&apos;t answer. Check that it is on, that Sunshine is open on it, and that it is on the same network as the console.</source>
+        <translation>Il ne répond pas. Vérifiez qu’il est allumé, que Sunshine y est ouvert et qu’il est sur le même réseau que la console.</translation>
+    </message>
+    <message>
+        <source>The computer refused, or stopped answering.</source>
+        <translation>L’ordinateur a refusé, ou a cessé de répondre.</translation>
+    </message>
+    <message>
+        <source>On the computer, open https://localhost:47990 and choose PIN. Type these digits there, with a name for this console, then choose Send.</source>
+        <extracomment>PIN and Send are what the page of Sunshine reads, in the language of the browser.</extracomment>
+        <translation>Sur l’ordinateur, ouvrez https://localhost:47990 et choisissez PIN. Saisissez-y ces chiffres et un nom pour cette console, puis choisissez Envoyer.</translation>
+    </message>
+    <message>
+        <source>The console is contacting the computer.</source>
+        <translation>La console contacte l’ordinateur.</translation>
+    </message>
+    <message>
+        <source>The digits typed weren&apos;t the right ones. Type these new ones.</source>
+        <translation>Les chiffres saisis n’étaient pas les bons. Saisissez les nouveaux.</translation>
+    </message>
+    <message>
+        <source>The digits before no longer work. Type these new ones.</source>
+        <translation>Les chiffres précédents ne sont plus valables. Saisissez les nouveaux.</translation>
+    </message>
+    <message>
+        <source>Waiting for the computer…</source>
+        <translation>En attente de l’ordinateur…</translation>
+    </message>
+</context>
+<context>
+    <name>ComputerSearch</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Add a computer</source>
+        <translation>Ajouter un ordinateur</translation>
+    </message>
+    <message>
+        <source>Its games run there, and you play them here. The computer and the console need to be on the same network.</source>
+        <translation>Ses jeux tournent là-bas, et vous y jouez ici. L’ordinateur et la console doivent être sur le même réseau.</translation>
+    </message>
+    <message>
+        <source>Type its address</source>
+        <translation>Saisir son adresse</translation>
+    </message>
+    <message>
+        <source>How to prepare it</source>
+        <translation>Comment le préparer</translation>
+    </message>
+    <message>
+        <source>Known</source>
+        <extracomment>Beside a computer of the network: it is already paired with the console.</extracomment>
+        <translation>Connu</translation>
+    </message>
+    <message>
+        <source>Computers found</source>
+        <translation>Ordinateurs trouvés</translation>
+    </message>
+    <message>
+        <source>No computer found yet. Prepare it first, or type its address, which its network settings show.</source>
+        <translation>Aucun ordinateur trouvé pour l’instant. Préparez-le d’abord, ou saisissez son adresse, indiquée dans ses réglages réseau.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Recherche…</translation>
+    </message>
+</context>
+<context>
+    <name>ComputersView</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
     </message>
 </context>
 <context>
@@ -324,6 +608,11 @@
         <source>The app is paused. Connect the charger, or the console will power off in %1 s.</source>
         <extracomment>%1 is a number of seconds, which counts down from 60.</extracomment>
         <translation>L’appli est en pause. Branchez le chargeur, sinon la console s’éteindra dans %1&#xa0;s.</translation>
+    </message>
+    <message>
+        <source>The game is paused. Connect the charger, or the console will power off in %1 s.</source>
+        <extracomment>%1 is a number of seconds, which counts down from 60.</extracomment>
+        <translation>Le jeu est en pause. Branchez le chargeur, sinon la console s’éteindra dans %1&#xa0;s.</translation>
     </message>
     <message>
         <source>The game is paused. Connect the charger, or the console will power off in %1 s. Progress since the game&apos;s last save will be lost.</source>
@@ -548,6 +837,23 @@
     </message>
 </context>
 <context>
+    <name>ForgetComputerDialog</name>
+    <message>
+        <source>Forget</source>
+        <extracomment>Makes the console forget a computer.</extracomment>
+        <translation>Oublier</translation>
+    </message>
+    <message>
+        <source>Forget %1?</source>
+        <extracomment>%1 is the name of a computer.</extracomment>
+        <translation>Oublier %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Its games will be removed from this console. They stay on the computer, with their saves.</source>
+        <translation>Ses jeux seront supprimés de cette console. Ils restent sur l’ordinateur, avec leurs sauvegardes.</translation>
+    </message>
+</context>
+<context>
     <name>ForgetDeviceDialog</name>
     <message>
         <source>Forget</source>
@@ -711,6 +1017,11 @@
         <translation>Tourne plus lentement que prévu sur cette console</translation>
     </message>
     <message>
+        <source>%1 no longer offers this game</source>
+        <extracomment>%1 is the name of the computer that ran the game.</extracomment>
+        <translation>%1 ne propose plus ce jeu</translation>
+    </message>
+    <message>
         <source>Remove app</source>
         <translation>Supprimer l’appli</translation>
     </message>
@@ -721,6 +1032,11 @@
     <message>
         <source>Choose</source>
         <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Computer</source>
+        <extracomment>Above the name of the computer that runs the game.</extracomment>
+        <translation>Ordinateur</translation>
     </message>
     <message>
         <source>Remove game</source>
@@ -820,6 +1136,11 @@
     <message>
         <source>Paused</source>
         <translation>En pause</translation>
+    </message>
+    <message>
+        <source>Open on %1</source>
+        <extracomment>On the tile of a game that the player left for home: %1 is the name of the computer where it goes on running.</extracomment>
+        <translation>Ouvert sur %1</translation>
     </message>
 </context>
 <context>
@@ -1874,6 +2195,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Supprimer %1&#xa0;?</translation>
     </message>
     <message>
+        <source>The game will be removed from this console. It stays on %1, with its saves.</source>
+        <extracomment>%1 is the name of the computer that runs the game.</extracomment>
+        <translation>Le jeu sera supprimé de cette console. Il reste sur %1, avec ses sauvegardes.</translation>
+    </message>
+    <message>
         <source>The app will be deleted from the console. Every player&apos;s data is kept and comes back if you install the app again.</source>
         <translation>L’appli sera supprimée de la console. Les données de chaque joueur sont conservées et reviennent si vous réinstallez l’appli.</translation>
     </message>
@@ -2548,6 +2874,36 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
 </context>
 <context>
+    <name>StartRefusedDialog</name>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>%1 no longer knows this console</source>
+        <extracomment>%1 is the name of a computer.</extracomment>
+        <translation>%1 ne connaît plus cette console</translation>
+    </message>
+    <message>
+        <source>%1 can&apos;t show games right now</source>
+        <extracomment>%1 is the name of a computer.</extracomment>
+        <translation>%1 ne peut pas afficher de jeux pour l’instant</translation>
+    </message>
+    <message>
+        <source>%1 doesn&apos;t answer</source>
+        <extracomment>%1 is the name of a computer.</extracomment>
+        <translation>%1 ne répond pas</translation>
+    </message>
+    <message>
+        <source>Check that its screen is on and that you are signed in to it.</source>
+        <translation>Vérifiez que son écran est allumé et que votre session y est ouverte.</translation>
+    </message>
+    <message>
+        <source>It is off, or not on the same network as the console.</source>
+        <translation>Il est éteint, ou n’est pas sur le même réseau que la console.</translation>
+    </message>
+</context>
+<context>
     <name>StopImportDialog</name>
     <message>
         <source>Stop</source>
@@ -2723,6 +3079,76 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Already on the console</source>
         <translation>Déjà sur la console</translation>
+    </message>
+    <message>
+        <source>Enter an address</source>
+        <translation>Saisissez une adresse</translation>
+    </message>
+    <message>
+        <source>Pair it again to play its games.</source>
+        <translation>Associez-le de nouveau pour jouer à ses jeux.</translation>
+    </message>
+    <message>
+        <source>Pair again</source>
+        <extracomment>A button: pairs again with a computer that no longer knows the console.</extracomment>
+        <translation>Réassocier</translation>
+    </message>
+    <message>
+        <source>%1 stays open on %2.</source>
+        <extracomment>%1 is the title of a game, and %2 the name of the computer that runs it.</extracomment>
+        <translation>%1 reste ouvert sur %2.</translation>
+    </message>
+    <message>
+        <source>Address of the computer</source>
+        <translation>Adresse de l’ordinateur</translation>
+    </message>
+    <message>
+        <source>Type an address such as 192.168.1.20</source>
+        <translation>Saisissez une adresse comme 192.168.1.20</translation>
+    </message>
+    <message>
+        <source>The connection to %1 was lost. %2 is still open there.</source>
+        <extracomment>%1 is the name of a computer, and %2 the title of the game that it runs.</extracomment>
+        <translation>La connexion à %1 est perdue. %2 y est toujours ouvert.</translation>
+    </message>
+    <message>
+        <source>%1 was closed on %2</source>
+        <extracomment>%1 is the title of a game, and %2 the name of the computer that ran it.</extracomment>
+        <translation>%1 a été fermé sur %2</translation>
+    </message>
+    <message>
+        <source>%1 may still be open on %2</source>
+        <extracomment>%1 is the title of a game that the player closed, and %2 the name of the computer that runs it.</extracomment>
+        <translation>%1 est peut-être encore ouvert sur %2</translation>
+    </message>
+    <message>
+        <source>%1 stays open on %2</source>
+        <extracomment>%1 is the title of a game that the player left for home, and %2 the name of the computer that runs it.</extracomment>
+        <translation>%1 reste ouvert sur %2</translation>
+    </message>
+    <message>
+        <source>%1 no longer offers %2</source>
+        <extracomment>%1 is the name of a computer, and %2 the title of a game that it ran.</extracomment>
+        <translation>%1 ne propose plus %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games added</source>
+        <translation>
+            <numerusform>%Ln&#xa0;jeu ajouté</numerusform>
+            <numerusform>%Ln&#xa0;jeux ajoutés</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The games couldn&apos;t be added</source>
+        <translation>Impossible d’ajouter les jeux</translation>
+    </message>
+    <message>
+        <source>Include a game to add it</source>
+        <translation>Incluez un jeu pour l’ajouter</translation>
+    </message>
+    <message>
+        <source>The computer couldn&apos;t be forgotten</source>
+        <translation>Impossible d’oublier l’ordinateur</translation>
     </message>
     <message>
         <source>It can&apos;t replace what the console has under the same name</source>
@@ -3864,6 +4290,14 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Version %1 is available online. This console has version %2. Games, saves and settings are kept.</source>
         <extracomment>%1 is the version of the system that the update brings, %2 that of the console.</extracomment>
         <translation>La version %1 est disponible en ligne. Cette console a la version %2. Les jeux, les sauvegardes et les réglages sont conservés.</translation>
+    </message>
+</context>
+<context>
+    <name>WakingDialog</name>
+    <message>
+        <source>Waking %1</source>
+        <extracomment>%1 is the name of a computer that sleeps, whose game the player starts.</extracomment>
+        <translation>Réveil de %1</translation>
     </message>
 </context>
 <context>
