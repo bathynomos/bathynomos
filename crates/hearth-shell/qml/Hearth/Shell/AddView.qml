@@ -42,14 +42,41 @@ Item {
         return qsTr("You can go back home and play while games are added.");
     }
 
-    function label(row: int): string {
-        //: A row of the page "Add": opens the list of what is being copied to the console.
-        return row === Shell.TransfersRow ? qsTr("Transfers") : qsTr("USB drive");
+    function icon(row: int): string {
+        switch (row) {
+        case Shell.TransfersRow:
+            return "download-simple";
+        case Shell.ComputerRow:
+        case Shell.AddComputerRow:
+            return "desktop-tower";
+        default:
+            return "usb";
+        }
     }
 
-    function value(row: int): string {
+    // `computer` is the one of the row.
+    function label(row: int, computer: var): string {
+        switch (row) {
+        case Shell.TransfersRow:
+            //: A row of the page "Add": opens the list of what is being copied to the console.
+            return qsTr("Transfers");
+        case Shell.ComputerRow:
+            return computer?.name ?? "";
+        case Shell.AddComputerRow:
+            //: A row of the page "Add": plays the games of a computer of the player.
+            return qsTr("Add a computer");
+        default:
+            return qsTr("USB drive");
+        }
+    }
+
+    function value(row: int, computer: var): string {
         if (row === Shell.TransfersRow)
             return Strings.share(sum("copied"), sum("total"));
+        if (row === Shell.ComputerRow)
+            return computer ? Strings.gameCount(computer.games) : "";
+        if (row === Shell.AddComputerRow)
+            return "";
         if (shell.addNewGames < 0)
             return "";
         if (shell.addNewGames === 0 && shell.addPrograms > 0)
@@ -83,22 +110,46 @@ Item {
     Component {
         id: origins
 
-        Column {
-            Repeater {
-                model: root.shell.addRows
+        Item {
+            implicitHeight: rows.contentHeight
 
-                delegate: MenuRow {
-                    required property int index
-                    required property int modelData
+            RowList {
+                id: rows
 
-                    width: stage.controlWidth
-                    metrics: root.metrics
-                    icon: modelData === Shell.TransfersRow ? "download-simple" : "usb"
-                    text: root.label(modelData)
-                    value: root.value(modelData)
-                    opensPage: true
-                    focused: root.showsFocus && index === root.shell.addFocus
+                readonly property int firstComputer: root.shell.addRows.indexOf(Shell.ComputerRow)
+
+                anchors.fill: parent
+                metrics: root.metrics
+                focusIndex: root.shell.addFocus
+
+                Repeater {
+                    model: root.shell.addRows
+
+                    delegate: MenuRow {
+                        required property int index
+                        required property int modelData
+                        readonly property var computer: modelData === Shell.ComputerRow ? root.shell.pairedComputers[index - rows.firstComputer] : null
+
+                        y: rows.places[index]?.top ?? 0
+                        width: rows.width
+                        metrics: root.metrics
+                        icon: root.icon(modelData)
+                        text: root.label(modelData, computer)
+                        value: root.value(modelData, computer)
+                        opensPage: true
+                        focused: root.showsFocus && index === root.shell.addFocus
+                    }
                 }
+            }
+
+            ScrollIndicator {
+                anchors.left: rows.right
+                anchors.leftMargin: root.metrics.space4
+                height: rows.height
+                metrics: root.metrics
+                total: rows.contentHeight
+                shown: rows.height
+                from: rows.contentY
             }
         }
     }

@@ -19,6 +19,8 @@ Rectangle {
     property real coverSize: 2 * metrics.homeTile
     property bool focused: false
     property bool paused: false
+    // The computer that a paused game goes on running on; empty for one of the console.
+    property string computer: ""
     // Whether the game is on a drive that is not connected.
     property bool away: false
     property bool spinner: false
@@ -115,7 +117,7 @@ Rectangle {
         x: root.metrics.space3
         y: root.metrics.space3
         visible: root.paused
-        width: badge.implicitWidth + 2 * root.metrics.space3
+        width: badge.width + 2 * root.metrics.space3
         height: badge.implicitHeight + root.metrics.space1
         radius: root.metrics.radiusSmall
         color: Tokens.accent
@@ -135,10 +137,13 @@ Rectangle {
             id: badge
 
             anchors.centerIn: parent
+            width: Math.min(implicitWidth, root.width - 4 * root.metrics.space3)
             metrics: root.metrics
             textStyle: UiText.Caption
             color: Tokens.textOnAccent
-            text: qsTr("Paused")
+            elide: Text.ElideRight
+            //: On the tile of a game that the player left for home: %1 is the name of the computer where it goes on running.
+            text: root.computer !== "" ? qsTr("Open on %1").arg(root.computer) : qsTr("Paused")
         }
     }
 

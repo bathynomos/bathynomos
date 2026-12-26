@@ -194,6 +194,7 @@ Item {
                             name: slot.game >= 0 ? root.shell.titleName(slot.game) : ""
                             cover: slot.game >= 0 ? root.shell.titleCover(slot.game) : ""
                             paused: slot.game >= 0 && slot.game === root.shell.suspendedGame && !slot.launched
+                            computer: paused ? root.shell.titleComputer(slot.game) : ""
                             away: root.shell.awayGames.includes(slot.game)
                             spinner: slot.game >= 0 && slot.game === root.shell.spinnerGame
                             focused: slot.focused

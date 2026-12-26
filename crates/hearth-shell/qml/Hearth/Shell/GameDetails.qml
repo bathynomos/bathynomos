@@ -18,7 +18,7 @@ Item {
     readonly property bool app: shell.titleIsApp(game)
     readonly property bool played: title.lastPlayed !== undefined
     // The height that the rows, and what is under the name, leave to it.
-    readonly property real nameRoom: metrics.contentBottom - metrics.contentTop - metrics.space4 - rows.height - (remove.visible ? remove.height + metrics.space4 : 0) - (slow.visible ? slow.height + metrics.space1 : 0)
+    readonly property real nameRoom: metrics.contentBottom - metrics.contentTop - metrics.space4 - rows.height - (remove.visible ? remove.height + metrics.space4 : 0) - (remark.visible ? remark.height + metrics.space1 : 0)
     readonly property int nameLines: Math.max(1, Math.min(3, Math.floor(nameRoom / metrics.titleLine)))
     // Its row is the only one that takes focus.
     readonly property bool removable: shell.optionEntries.includes(Shell.RemoveOption)
@@ -63,14 +63,19 @@ Item {
             }
 
             UiText {
-                id: slow
+                id: remark
 
                 width: parent.width
-                visible: root.title.slow === true
+                visible: text !== ""
                 metrics: root.metrics
                 color: Tokens.textSecondary
                 wrapMode: Text.Wrap
-                text: qsTr("Runs slower than it should on this console")
+                text: {
+                    if (root.title.notOffered === true)
+                        //: %1 is the name of the computer that ran the game.
+                        return qsTr("%1 no longer offers this game").arg(root.title.computer);
+                    return root.title.slow === true ? qsTr("Runs slower than it should on this console") : "";
+                }
             }
         }
 
@@ -82,8 +87,13 @@ Item {
             Repeater {
                 model: root.game < 0 ? [] : [
                     {
+                        //: Above the name of the computer that runs the game.
+                        label: qsTr("Computer"),
+                        value: root.title.computer
+                    },
+                    {
                         label: qsTr("Original platform"),
-                        value: Strings.platform(root.title.system)
+                        value: root.title.computer !== "" ? "" : Strings.platform(root.title.system)
                     },
                     {
                         label: qsTr("Play time"),
@@ -102,7 +112,7 @@ Item {
                     {
                         //: Above the space a game or an app takes on the console.
                         label: qsTr("Size"),
-                        value: Strings.size(root.title.size)
+                        value: root.title.computer !== "" ? "" : Strings.size(root.title.size)
                     }
                 ].filter(row => row.value !== "")
 

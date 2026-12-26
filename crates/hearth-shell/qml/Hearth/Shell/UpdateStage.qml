@@ -121,6 +121,9 @@ StageTemplate {
         if (step !== Shell.UpdateStageReady || shell.suspendedGame < 0)
             return "";
         const name = shell.titleName(shell.suspendedGame);
+        const computer = shell.titleComputer(shell.suspendedGame);
+        if (computer !== "")
+            return Strings.staysOpen(name, computer);
         if (shell.titleIsApp(shell.suspendedGame))
             //: %1 is the title of an app.
             return qsTr("Restarting closes %1.").arg(name);

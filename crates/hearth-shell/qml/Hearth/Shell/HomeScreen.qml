@@ -3,9 +3,9 @@ import Hearth.Design
 import Hearth.Shell
 
 // What the primary output shows: the recent row, the library, Settings, the
-// installer, the first boot, Add, Import, Profiles or a page of the options of a
-// game, and the panel and dialogs over them. A launch stays on home: the
-// chosen tile keeps its place.
+// installer, the first boot, Add, Import, the pages about the computers,
+// Profiles or a page of the options of a game, and the panel and dialogs over
+// them. A launch stays on home: the chosen tile keeps its place.
 WindowContent {
     id: root
 
@@ -25,6 +25,8 @@ WindowContent {
             return shell.transfersOpen ? "transfers" : "add";
         if (shell.importOpen)
             return `import, step ${shell.importStep}`;
+        if (computersOpen)
+            return `computers, page ${shell.computersPage}, ${shell.pairingStep}, ${shell.gamesStep}`;
         if (shell.profilesOpen)
             return `profiles, place ${shell.profilesPlace}`;
         if (!shell.settingsOpen)
@@ -42,8 +44,8 @@ WindowContent {
             return "settings";
         }
     }
-    readonly property bool takesFocus: [Shell.Home, Shell.SettingsScreen, Shell.InstallerScreen, Shell.FirstBoot, Shell.AddScreen, Shell.ImportScreen, Shell.ProfilesScreen].includes(shell.screen) && showsFocus
-    readonly property bool recentOpen: !shell.libraryOpen && !shell.settingsOpen && !setupOpen && !shell.addOpen && !shell.importOpen && !shell.profilesOpen && !gamePageOpen
+    readonly property bool takesFocus: [Shell.Home, Shell.SettingsScreen, Shell.InstallerScreen, Shell.FirstBoot, Shell.AddScreen, Shell.ImportScreen, Shell.ComputersScreen, Shell.ProfilesScreen].includes(shell.screen) && showsFocus
+    readonly property bool recentOpen: !shell.libraryOpen && !shell.settingsOpen && !setupOpen && !shell.addOpen && !shell.importOpen && !computersOpen && !shell.profilesOpen && !gamePageOpen
     readonly property bool libraryOpen: shell.libraryOpen && !gamePageOpen
     // Whether a page of the options panel is open over home.
     readonly property bool gamePageOpen: shell.detailsOpen || shell.buttonsOpen
@@ -54,6 +56,7 @@ WindowContent {
     readonly property bool playerOrderOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtPlayerOrder
     readonly property bool stageOpen: resetOpen || updateOpen || pairingOpen || playerOrderOpen
     readonly property bool settingsOpen: shell.settingsOpen && !stageOpen
+    readonly property bool computersOpen: shell.computersPage !== Shell.NoComputersPage
     readonly property bool setupOpen: shell.firstBootOpen || shell.installerOpen
     // Whether no layer is over home, so that it shows its focus. A launch is
     // not a layer: the chosen tile stays focused.
@@ -237,6 +240,17 @@ WindowContent {
                 visible: root.shell.importOpen
             }
 
+            ComputersView {
+                id: computers
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.takesFocus && root.computersOpen
+                showsFocus: root.showsFocus
+                visible: root.computersOpen
+            }
+
             ProfilesView {
                 id: profiles
 
@@ -282,7 +296,7 @@ WindowContent {
                 }
 
                 UiText {
-                    visible: !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
+                    visible: !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && !root.computersOpen && (!root.setupOpen || firstBoot.picturesOpen)
                     metrics: metrics
                     textStyle: UiText.Title
                     text: {
@@ -386,6 +400,8 @@ WindowContent {
                         return addView.hints;
                     if (root.shell.importOpen)
                         return importView.hints;
+                    if (root.computersOpen)
+                        return computers.hints;
                     if (root.shell.profilesOpen)
                         return profiles.hints;
                     if (root.shell.libraryOpen) {
@@ -579,6 +595,30 @@ WindowContent {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    }
+
+    ForgetComputerDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.ComputersScreen && !root.shell.systemLayerOpen
+    }
+
+    WakingDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    }
+
+    CloseThereDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    }
+
+    StartRefusedDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
     }
 
     CriticalBattery {

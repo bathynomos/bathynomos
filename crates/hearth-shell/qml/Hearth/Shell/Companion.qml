@@ -165,6 +165,7 @@ WindowContent {
                     coverSize: 2 * width
                     showsTitle: false
                     paused: entry.game === root.shell.suspendedGame
+                    computer: paused ? root.shell.titleComputer(entry.game) : ""
                     onLoadingChanged: root.loadingCovers += loading ? 1 : -1
                     Component.onDestruction: root.loadingCovers -= loading ? 1 : 0
                 }

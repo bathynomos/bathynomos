@@ -418,6 +418,27 @@ QtObject {
     //: %1 is the title of a game.
     readonly property string gameClosing: qsTr("%1 is closing")
 
+    // On a game whose computer does not show it.
+    function computerSilent(computer) {
+        //: %1 is the name of a computer.
+        return qsTr("%1 doesn't answer").arg(computer);
+    }
+
+    function computerForgot(computer) {
+        //: %1 is the name of a computer.
+        return qsTr("%1 no longer knows this console").arg(computer);
+    }
+
+    readonly property string pairAgainToPlay: qsTr("Pair it again to play its games.")
+    //: A button: pairs again with a computer that no longer knows the console.
+    readonly property string pairAgain: qsTr("Pair again")
+
+    // What becomes of the open game when the console stops.
+    function staysOpen(name, computer) {
+        //: %1 is the title of a game, and %2 the name of the computer that runs it.
+        return qsTr("%1 stays open on %2.").arg(name).arg(computer);
+    }
+
     // For one of the shell's `gamesDrives` or `disks`.
     function driveName(drive) {
         //: A disk that does not say its name.
@@ -454,6 +475,10 @@ QtObject {
             return qsTr("Wrong password for %1").arg(network);
         case Shell.NetworkNameText:
             return qsTr("Network name");
+        case Shell.ComputerAddressText:
+            return qsTr("Address of the computer");
+        case Shell.WrongAddressText:
+            return qsTr("Type an address such as 192.168.1.20");
         default:
             //: The title of the screen where the player types a name.
             return qsTr("Name");
@@ -607,9 +632,34 @@ QtObject {
 
     // `name` is the game's title, the display's name, the battery's percentage
     // or a version; `count` and `others` are games, or `count` is a player
-    // number.
-    function notice(kind, name, app, count, others) {
+    // number. `computer` is the one that runs the game.
+    function notice(kind, name, app, count, others, computer) {
         switch (kind) {
+        case Shell.ConnectionLost:
+            //: %1 is the name of a computer, and %2 the title of the game that it runs.
+            return qsTr("The connection to %1 was lost. %2 is still open there.").arg(computer).arg(name);
+        case Shell.ClosedThere:
+            //: %1 is the title of a game, and %2 the name of the computer that ran it.
+            return qsTr("%1 was closed on %2").arg(name).arg(computer);
+        case Shell.LeftOpen:
+            //: %1 is the title of a game that the player closed, and %2 the name of the computer that runs it.
+            return qsTr("%1 may still be open on %2").arg(name).arg(computer);
+        case Shell.StaysOpen:
+            //: %1 is the title of a game that the player left for home, and %2 the name of the computer that runs it.
+            return qsTr("%1 stays open on %2").arg(name).arg(computer);
+        case Shell.NotOffered:
+            //: %1 is the name of a computer, and %2 the title of a game that it ran.
+            return qsTr("%1 no longer offers %2").arg(computer).arg(name);
+        case Shell.GamesAdded:
+            return qsTr("%Ln games added", "", count);
+        case Shell.GamesNotAdded:
+            return qsTr("The games couldn't be added");
+        case Shell.NothingToAdd:
+            return qsTr("Include a game to add it");
+        case Shell.AlreadyOnConsole:
+            return qsTr("Already on the console");
+        case Shell.ComputerNotForgotten:
+            return qsTr("The computer couldn't be forgotten");
         case Shell.GamesToImport:
             return count > 0 ? qsTr("USB drive connected · %Ln games to import", "", count) : qsTr("USB drive connected · no new games");
         case Shell.ProgramFound:

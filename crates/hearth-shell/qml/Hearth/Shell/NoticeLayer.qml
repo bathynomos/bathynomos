@@ -39,6 +39,7 @@ Item {
                     kind: notice.kind,
                     tone: notice.tone,
                     name: notice.name,
+                    computer: notice.computer,
                     app: notice.app,
                     count: notice.count,
                     others: notice.others
@@ -50,6 +51,7 @@ Item {
             shown.setProperty(i, "kind", notice.kind);
             shown.setProperty(i, "tone", notice.tone);
             shown.setProperty(i, "name", notice.name);
+            shown.setProperty(i, "computer", notice.computer);
             shown.setProperty(i, "app", notice.app);
             shown.setProperty(i, "count", notice.count);
             shown.setProperty(i, "others", notice.others);
@@ -197,6 +199,7 @@ Item {
             required property int kind
             required property int tone
             required property string name
+            required property string computer
             required property int count
             required property int others
 
@@ -350,7 +353,7 @@ Item {
                         metrics: metrics
                         textStyle: UiText.Label
                         wrapMode: Text.Wrap
-                        text: Strings.notice(slot.kind, slot.name, slot.app, slot.count, slot.others)
+                        text: Strings.notice(slot.kind, slot.name, slot.app, slot.count, slot.others, slot.computer)
                     }
                 }
             }

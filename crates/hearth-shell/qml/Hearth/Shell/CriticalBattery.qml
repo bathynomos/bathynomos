@@ -13,6 +13,8 @@ SystemDialog {
     readonly property bool writes: shell.criticalRequest < 0
     readonly property bool sleeps: shell.criticalRequest === Shell.Sleep
     readonly property bool overApp: shell.criticalOverGame && shell.titleIsApp(shell.suspendedGame)
+    // The one that runs the game; empty for a game of the console.
+    readonly property string computer: shell.titleComputer(shell.suspendedGame)
     readonly property list<string> buttons: {
         if (writes)
             //: A button: closes the dialog of a battery almost empty.
@@ -38,6 +40,11 @@ SystemDialog {
         if (overApp)
             //: %1 is a number of seconds, which counts down from 60.
             return qsTr("The app is paused. Connect the charger, or the console will power off in %1 s.").arg(seconds);
+        if (shell.criticalOverGame && computer !== "") {
+            //: %1 is a number of seconds, which counts down from 60.
+            const off = qsTr("The game is paused. Connect the charger, or the console will power off in %1 s.").arg(seconds);
+            return off + " " + Strings.staysOpen(shell.titleName(shell.suspendedGame), computer);
+        }
         if (shell.criticalOverGame)
             //: %1 is a number of seconds, which counts down from 60.
             return qsTr("The game is paused. Connect the charger, or the console will power off in %1 s. Progress since the game's last save will be lost.").arg(seconds);

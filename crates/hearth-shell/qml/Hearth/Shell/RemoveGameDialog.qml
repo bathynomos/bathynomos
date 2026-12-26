@@ -8,6 +8,7 @@ QuestionDialog {
     id: root
 
     readonly property int game: shell.dialogTarget
+    readonly property string computer: shell.titleComputer(game)
     readonly property bool manyPlayers: shell.profiles.length > 1
 
     shown: shell.homeDialog === Shell.RemoveGameDialog
@@ -20,7 +21,7 @@ QuestionDialog {
         metrics: root.metrics
         //: %1 is the title of a game or an app.
         title: qsTr("Remove %1?").arg(root.game >= 0 ? root.shell.titleName(root.game) : "")
-        subtitle: root.game >= 0 ? Strings.size(root.shell.titleSize(root.game)) : ""
+        subtitle: root.game < 0 ? "" : root.computer !== "" ? root.computer : Strings.size(root.shell.titleSize(root.game))
 
         GamePicture {
             width: root.metrics.dialogArt
@@ -37,6 +38,9 @@ QuestionDialog {
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
         text: {
+            if (root.computer !== "")
+                //: %1 is the name of the computer that runs the game.
+                return qsTr("The game will be removed from this console. It stays on %1, with its saves.").arg(root.computer);
             if (root.shell.titleIsApp(root.game))
                 return root.manyPlayers ? qsTr("The app will be deleted from the console. Every player's data is kept and comes back if you install the app again.") : qsTr("The app will be deleted from the console. Its data is kept and comes back if you install the app again.");
             return root.manyPlayers ? qsTr("The game will be deleted from the console. Every player's save is kept and comes back if you add the game again.") : qsTr("The game will be deleted from the console. Its save is kept and comes back if you add the game again.");

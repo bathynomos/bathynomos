@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `Hearth.Shell` QML module.
-const QML_FILES: [&str; 109] = [
+const QML_FILES: [&str; 122] = [
     "qml/Hearth/Shell/ShellWindow.qml",
     "qml/Hearth/Shell/WindowContent.qml",
     "qml/Hearth/Shell/HomeScreen.qml",
@@ -48,6 +48,19 @@ const QML_FILES: [&str; 109] = [
     "qml/Hearth/Shell/ImportView.qml",
     "qml/Hearth/Shell/ImportChoice.qml",
     "qml/Hearth/Shell/ImportHelp.qml",
+    "qml/Hearth/Shell/NumberedSteps.qml",
+    "qml/Hearth/Shell/WaitingLine.qml",
+    "qml/Hearth/Shell/ComputersView.qml",
+    "qml/Hearth/Shell/ComputerSearch.qml",
+    "qml/Hearth/Shell/ComputerHelp.qml",
+    "qml/Hearth/Shell/ComputerPage.qml",
+    "qml/Hearth/Shell/ComputerPairing.qml",
+    "qml/Hearth/Shell/ComputerGames.qml",
+    "qml/Hearth/Shell/ComputerGamesChoice.qml",
+    "qml/Hearth/Shell/ForgetComputerDialog.qml",
+    "qml/Hearth/Shell/WakingDialog.qml",
+    "qml/Hearth/Shell/CloseThereDialog.qml",
+    "qml/Hearth/Shell/StartRefusedDialog.qml",
     "qml/Hearth/Shell/RecipePage.qml",
     "qml/Hearth/Shell/ReplaceProgramDialog.qml",
     "qml/Hearth/Shell/StopImportDialog.qml",

@@ -103,33 +103,16 @@ StageTemplate {
             }
         }
 
-        Row {
+        WaitingLine {
             id: status
 
             x: root.metrics.rowPadding
             anchors.top: devices.bottom
             anchors.topMargin: root.metrics.space3
             width: parent.width - 2 * x
-            spacing: root.metrics.iconGap
-
-            Spinner {
-                id: spinner
-
-                visible: root.searches
-                metrics: root.metrics
-                size: root.metrics.iconRow
-                color: Tokens.textTertiary
-            }
-
-            UiText {
-                // Its first line is level with the spinner.
-                topPadding: (spinner.height - root.metrics.bodyLine) / 2
-                width: parent.width - (root.searches ? spinner.width + parent.spacing : 0)
-                metrics: root.metrics
-                color: Tokens.textTertiary
-                wrapMode: Text.Wrap
-                text: root.hint
-            }
+            metrics: root.metrics
+            waits: root.searches
+            text: root.hint
         }
     }
 }
