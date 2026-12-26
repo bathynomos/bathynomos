@@ -11,12 +11,13 @@ use cxx::UniquePtr;
 use hearth_design::avatars;
 use hearth_games::{ButtonMarks, Engines, SystemId};
 use hearth_library::{
-    DriveContents, FoundRecipe, Game, GameFiles, Interrupt, Parts, Place, Play, Profile,
-    ProfileName, Save, Usage,
+    DriveContents, FoundRecipe, Game, GameFiles, Interrupt, PairedComputer, Parts, Place, Play,
+    Profile, ProfileName, Save, Usage,
 };
 use hearth_recipe::{Kind, Recipe};
 use hearth_shell::audio;
 use hearth_shell::clock::{self, Date, Time};
+use hearth_shell::computers;
 use hearth_shell::controller::{Services, ShellController};
 use hearth_shell::drives::{Drive, DriveId};
 use hearth_shell::first_boot::Step;
@@ -47,6 +48,7 @@ pub const DRIVE: &str = "HOLIDAY BACKUP DRIVE OF THE WHOLE FAMILY 2027";
 pub const ARCHIVE: &str = "every game of the attic, sorted and checked twice.hearth";
 /// What a recipe calls a file of the player's.
 pub const FILE: &str = "The main data file of your own copy, original edition";
+pub const COMPUTER: &str = "The desktop computer under the stairs";
 /// As wide as 16 letters come.
 pub const PROFILE: &str = "WWWWWWWWWWWWWWWW";
 
@@ -91,13 +93,18 @@ pub fn wifi(networks: Vec<Network>) -> Wifi {
     }
 }
 
-/// Every engine manifest of `cores/`, and the one of native programs.
+/// Every engine manifest of `cores/`, the one of native programs, and one for the
+/// games of a computer.
 fn engines() -> Result<Engines, Box<dyn Error>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dir = tempfile::tempdir()?;
     fs::copy(
         root.join("image/native/engine.toml"),
         dir.path().join("native.toml"),
+    )?;
+    fs::write(
+        dir.path().join("remote.toml"),
+        "systems = [\"remote\"]\nexec = [\"/remote\", \"{computer}\", \"{content}\"]",
     )?;
     for entry in fs::read_dir(root.join("cores"))? {
         let core = entry?;
@@ -143,6 +150,16 @@ fn app(index: usize) -> Result<Game, Box<dyn Error>> {
         system: SystemId::Native,
         program: Some(Kind::App),
         ..game(index)?
+    })
+}
+
+/// The computer that runs the first game of [`Console::with_computer`].
+pub fn computer() -> Result<PairedComputer, Box<dyn Error>> {
+    Ok(PairedComputer {
+        id: "00000000000040008000000000000001".parse()?,
+        name: COMPUTER.to_owned(),
+        address: ([192, 168, 1, 20], 47989).into(),
+        can_be_woken: true,
     })
 }
 
@@ -331,6 +348,26 @@ impl Console {
             });
         }
         Ok(console)
+    }
+
+    /// The same as [`Console::new`], its first game on a [`computer`].
+    pub fn with_computer(games: usize, scale: UiScale) -> Result<Self, Box<dyn Error>> {
+        let computer = computer()?;
+        let mut titles = titles(games, 0)?;
+        for title in titles.iter_mut().take(1) {
+            title.system = SystemId::Remote;
+            title.files = None;
+            title.computer = Some(computer.id);
+            title.size = 0;
+            title.slow = false;
+        }
+        let mut console = Self::started(titles, 1, scale, None, |_| {})?;
+        console.computers(computers::Event::Computers(vec![computer]));
+        Ok(console)
+    }
+
+    pub fn computers(&mut self, event: computers::Event) {
+        self.input(Input::Computers(event));
     }
 
     /// The end of a session of game `index`.

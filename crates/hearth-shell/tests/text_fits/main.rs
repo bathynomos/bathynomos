@@ -4,6 +4,7 @@
 //! design targets, with names as long as they come. `check.qml` measures them; no
 //! picture is drawn.
 
+mod computers;
 mod console;
 
 use std::collections::BTreeMap;
@@ -49,8 +50,8 @@ use hearth_wireless::bluetooth::{self, Code, Device, DeviceId, Event, Failure};
 use hearth_wireless::network::{self, Link, NetworkId, Security, Signal, Wifi};
 
 use console::{
-    ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, NETWORK, OTHER_GAME,
-    PLATFORMS, PROFILE, found, network, wifi, with_recipe,
+    ARCHIVE, COMPUTER, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, NETWORK,
+    OTHER_GAME, PLATFORMS, PROFILE, found, network, wifi, with_recipe,
 };
 
 const CHECK: &str = include_str!("check.qml");
@@ -67,8 +68,9 @@ const SIZES: [&str; 5] = [
 /// The model of a disk, in place of a name.
 const DISK: &str = "Western Digital WD_BLACK SN850X NVMe Solid State Drive";
 /// What a text may be cut short in: names that the interface does not choose.
-const NAMES: [&str; 11] = [
-    GAME, OTHER_GAME, CONTROLLER, HEADPHONES, DISPLAY, DRIVE, ARCHIVE, DISK, NETWORK, PROFILE, FILE,
+const NAMES: [&str; 12] = [
+    GAME, OTHER_GAME, COMPUTER, CONTROLLER, HEADPHONES, DISPLAY, DRIVE, ARCHIVE, DISK, NETWORK,
+    PROFILE, FILE,
 ];
 /// The most slots before the Library tile.
 const ROW_SLOTS: usize = 12;
@@ -138,6 +140,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     quick_access(&mut check, scale)?;
     importing(&mut check, scale)?;
     recipes(&mut check, scale)?;
+    computers::scenes(&mut check, scale)?;
     downloads(&mut check, scale)?;
     installer(&mut check, scale)?;
     first_boots(&mut check, scale)?;
