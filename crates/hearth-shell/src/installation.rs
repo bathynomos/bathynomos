@@ -369,6 +369,37 @@ mod tests {
     }
 
     #[test]
+    fn the_console_does_not_sleep_during_an_installation() -> TestResult {
+        const TIMEOUT: Duration = Duration::from_secs(10);
+        let dir = tempfile::tempdir()?;
+        let progress = dir.path().join("progress");
+        let bus = SystemBus::start(dir.path())?;
+        let (_logind, inhibitors) = block_on(logind::stand_in::start(bus.address()))?;
+        let inhibitor = RefCell::new(None);
+        block_on(async {
+            let manager = FakeManager {
+                progress: progress.clone(),
+                result: "done",
+            };
+            let _systemd = Builder::address(bus.address())
+                .name(SYSTEMD)
+                .serve_at("/org/freedesktop/systemd1", manager)
+                .build()
+                .await?;
+            let connect = async || Builder::address(bus.address()).build().await;
+            let report = |_| {
+                let mut inhibitor = inhibitor.borrow_mut();
+                let taken = inhibitor.get_or_insert_with(|| inhibitors.try_recv());
+                assert!(taken.as_ref().is_ok_and(|inhibitor| inhibitor.is_held()));
+            };
+            zbus::Result::Ok(install(connect, "nvme0n1", &progress, report).await)
+        })??;
+        let inhibitor = inhibitor.into_inner().ok_or("nothing is reported")??;
+        inhibitor.wait_release(TIMEOUT)?;
+        Ok(())
+    }
+
+    #[test]
     fn an_installation_goes_on_after_the_bus_went_away() -> TestResult {
         let dir = tempfile::tempdir()?;
         let bus = SystemBus::start(dir.path())?;
