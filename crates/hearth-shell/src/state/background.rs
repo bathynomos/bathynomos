@@ -38,29 +38,15 @@ impl Beside {
 }
 
 /// The app that goes on behind other programs, as it was last told and as it said.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Background {
     pub(super) media: MediaStatus,
     /// Whether its unit is frozen.
     pub(super) paused: bool,
-    /// Whether it takes its window to be on the screen.
-    pub(super) in_front: bool,
     /// Whether one of its streams runs.
     pub(super) heard: bool,
     /// Since when it goes on behind and plays nothing.
     quiet_since_ms: Option<u64>,
-}
-
-impl Default for Background {
-    fn default() -> Self {
-        Self {
-            media: MediaStatus::default(),
-            paused: false,
-            in_front: true,
-            heard: false,
-            quiet_since_ms: None,
-        }
-    }
 }
 
 impl Background {
@@ -90,7 +76,6 @@ impl Background {
         match effect {
             Effect::Background(effect) if **effect == Effect::PauseGame => self.paused = true,
             Effect::Background(effect) if **effect == Effect::ResumeGame => self.paused = false,
-            Effect::InFront(in_front) => self.in_front = *in_front,
             _ => {}
         }
     }
@@ -255,8 +240,7 @@ impl Shell {
     }
 
     /// The app is frozen instead.
-    pub(super) fn stays_in_front(&mut self) -> Vec<Effect> {
-        self.app.in_front = true;
+    pub(super) fn stays_in_front(&self) -> Vec<Effect> {
         if self.beside.session.as_ref().is_some_and(Session::goes_on) {
             self.app.silence()
         } else {
@@ -264,7 +248,9 @@ impl Shell {
         }
     }
 
-    /// What brings the program in front back to work, once it shows.
+    /// What brings the program in front back to work, once it shows. An app is
+    /// always told that its window is there: only its engine knows what it was
+    /// told last.
     pub(super) fn front_effects(&self) -> Vec<Effect> {
         let Some(session) = self.session.as_ref().filter(|session| session.background) else {
             return vec![Effect::ResumeGame];
@@ -273,8 +259,7 @@ impl Shell {
             .app
             .paused
             .then(|| session.addressed(Effect::ResumeGame));
-        let in_front = (!self.app.in_front).then_some(Effect::InFront(true));
-        resume.into_iter().chain(in_front).collect()
+        resume.into_iter().chain([Effect::InFront(true)]).collect()
     }
 
     /// The program in front gives way to home: it pauses, unless it is an app
@@ -400,12 +385,12 @@ impl Shell {
     /// controllers.
     fn order_music(&mut self, order: MediaOrder) -> Vec<Effect> {
         self.app.quiet_since_ms = None;
-        let app = &self.app;
-        let behind = app.in_front.then_some(Effect::InFront(false));
-        let resume = app
+        let resume = self
+            .app
             .paused
             .then(|| Effect::Background(Box::new(Effect::ResumeGame)));
-        let mut effects: Vec<_> = behind.into_iter().chain(resume).collect();
+        let mut effects = vec![Effect::InFront(false)];
+        effects.extend(resume);
         effects.push(Effect::Media(order));
         effects
     }

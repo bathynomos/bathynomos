@@ -204,6 +204,26 @@ fn an_app_that_keeps_the_controllers_is_frozen_behind() -> TestResult {
 }
 
 #[test]
+fn an_app_told_late_that_it_stays_in_front_comes_back_with_its_controllers() -> TestResult {
+    let mut console = with_music_behind()?;
+    console.press(Action::Accept);
+    console.input(Input::Foreground(Some(MUSIC_UNIT.into())));
+    assert_eq!(console.leaves(), [Effect::InFront(false), Effect::ShowHome]);
+
+    // The answer to the first HOME; the app took the second one.
+    assert_eq!(
+        console.input(Input::StaysInFront),
+        [PAUSE, on_app(Effect::PauseGame)]
+    );
+    console.press(Action::Accept);
+    assert_eq!(
+        console.input(Input::Foreground(Some(MUSIC_UNIT.into()))),
+        [on_app(Effect::ResumeGame), Effect::InFront(true)]
+    );
+    Ok(())
+}
+
+#[test]
 fn the_app_opens_beside_a_paused_game_and_the_game_goes_on_over_it() -> TestResult {
     let mut console = Console::with_music(1)?;
     console.opens(GAME, UNIT);
@@ -350,19 +370,11 @@ fn quick_access_controls_the_music_over_a_game() -> TestResult {
     );
     assert_eq!(console.press(Action::Accept), [PAUSE]);
     console.input(told(MediaState::Paused));
-    assert_eq!(
-        console.press(Action::Accept),
-        [Effect::Media(MediaOrder::Play)]
-    );
+    let asks = |order| [Effect::InFront(false), Effect::Media(order)];
+    assert_eq!(console.press(Action::Accept), asks(MediaOrder::Play));
     console.input(told(MediaState::Playing));
-    assert_eq!(
-        console.press(Action::Right),
-        [Effect::Media(MediaOrder::Next)]
-    );
-    assert_eq!(
-        console.press(Action::Left),
-        [Effect::Media(MediaOrder::Previous)]
-    );
+    assert_eq!(console.press(Action::Right), asks(MediaOrder::Next));
+    assert_eq!(console.press(Action::Left), asks(MediaOrder::Previous));
     console.input(Input::Pressed(Action::Right));
     assert_eq!(console.wait(3000), [], "one press changes one song");
     console.input(Input::Released(Action::Right));
@@ -373,7 +385,11 @@ fn quick_access_controls_the_music_over_a_game() -> TestResult {
     console.wait(QUIET_MS);
     assert_eq!(
         console.press(Action::Right),
-        [on_app(Effect::ResumeGame), Effect::Media(MediaOrder::Next)]
+        [
+            Effect::InFront(false),
+            on_app(Effect::ResumeGame),
+            Effect::Media(MediaOrder::Next)
+        ]
     );
     assert_eq!(console.shell.suspended_game(), Some(GAME));
     Ok(())
@@ -574,7 +590,6 @@ fn music_stays_paused_after_a_sleep() -> TestResult {
     assert_eq!(effects[..2], [PAUSE, on_app(Effect::PauseGame)]);
     let effects = console.input(Input::Woke);
     assert!(effects.contains(&on_app(Effect::ResumeGame)), "{effects:?}");
-    assert!(!effects.contains(&Effect::InFront(true)), "it knows");
     Ok(())
 }
 
@@ -724,6 +739,21 @@ fn a_restarted_shell_adopts_a_game_and_the_app_behind_it() -> TestResult {
             Effect::Media(MediaOrder::Play)
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn a_frozen_app_that_a_restarted_shell_adopts_opens_with_its_controllers() -> TestResult {
+    for in_front in [None, Some(UNIT)] {
+        let (mut console, _) = restarted(in_front, in_front.is_none(), true)?;
+        console.wait(ACCEPT_SWALLOW_MS);
+        console.leaves();
+        console.choose_title(MUSIC);
+        assert_eq!(
+            console.input(Input::Foreground(Some(MUSIC_UNIT.into()))),
+            [on_app(Effect::ResumeGame), Effect::InFront(true)]
+        );
+    }
     Ok(())
 }
 

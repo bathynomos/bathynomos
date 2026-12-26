@@ -5485,6 +5485,9 @@ struct Unit {
     paused: bool,
     /// Whether it was asked to pause while paused, or to resume while running.
     controlled_twice: bool,
+    /// Whether it was told last that its window is on the screen, for an app that
+    /// goes on behind others.
+    told_in_front: bool,
 }
 
 impl Unit {
@@ -5501,6 +5504,7 @@ impl Unit {
             controlled: false,
             paused: false,
             controlled_twice: false,
+            told_in_front: true,
         }
     }
 
@@ -5557,6 +5561,11 @@ impl World {
                         unit.controlled = true;
                         unit.controlled_twice |= unit.paused == pause;
                         unit.paused = pause;
+                    }
+                }
+                Effect::InFront(in_front) => {
+                    if let Some(app) = &mut self.app {
+                        app.told_in_front = *in_front;
                     }
                 }
                 Effect::Request(request) => self.request = Some(Asked::Power(*request)),
@@ -6177,7 +6186,7 @@ impl State {
         (home, screen, menu_entry, discs, disc_menu, session, mapped).hash(&mut hasher);
         (&beside.session, recovered_app).hash(&mut hasher);
         (app.media.controllable, app.media.state, app.heard).hash(&mut hasher);
-        (app.paused, app.in_front).hash(&mut hasher);
+        app.paused.hash(&mut hasher);
         button_does_something.hash(&mut hasher);
         // The rows the other sections remember do not count: they would
         // multiply the states, and lead nowhere else.
@@ -8724,8 +8733,11 @@ fn check_running(state: &State, symbol: Symbol) -> Result<(), String> {
         if app.paused && (runs && app_in_front || plays) {
             return Err("the app paused, wrongly".to_owned());
         }
-        if state.shell.app.in_front && !app_in_front && !app.paused {
+        if app.told_in_front && !app_in_front && !app.paused {
             return Err("the app behind keeps the controllers".to_owned());
+        }
+        if !app.told_in_front && app_in_front && runs {
+            return Err("the app in front has no controllers".to_owned());
         }
     }
     Ok(())

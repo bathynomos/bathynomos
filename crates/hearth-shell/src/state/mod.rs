@@ -608,8 +608,9 @@ pub enum Effect {
     KillGame,
     /// An effect on a game, for the app that goes on behind other programs.
     Background(Box<Effect>),
-    /// Tells that app whether its window is on the screen. `Input::StaysInFront`
-    /// answers when it cannot go on without it.
+    /// Tells that app whether its window is on the screen, which costs nothing
+    /// when it knows. `Input::StaysInFront` answers when it cannot go on without
+    /// it.
     InFront(bool),
     /// Asks that app something about its music.
     Media(MediaOrder),
@@ -6916,8 +6917,7 @@ impl Shell {
         let mapped = self.mapped.contains(&instance);
         let in_front = self.foreground.as_ref() == Some(&Some(instance.clone()));
         if background {
-            // What the app was told last is not known: it is told again.
-            (self.app.paused, self.app.in_front) = (paused, !in_front);
+            self.app.paused = paused;
         }
         self.session = Some(Session {
             ending,
