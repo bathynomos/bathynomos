@@ -1,0 +1,69 @@
+fix(udev): leave the input devices alone at start when none was hidden
+
+InputPlumber had udev remove and add every input and hidraw device at each start
+and stop to undo its rules, even without any. Every program that reads input
+devices lost them for a moment, and udev ran all its rules twice for each.
+The directory of the records tells the next run that this is still owed, if the
+process is killed before.
+
+diff --git a/src/udev/mod.rs b/src/udev/mod.rs
+index a3e0a94..fc8900b 100644
+--- a/src/udev/mod.rs
++++ b/src/udev/mod.rs
+@@ -36,6 +36,9 @@ struct NodeAttributes {
+ static SAVED_PERMISSIONS: LazyLock<Mutex<HashMap<String, NodeAttributes>>> =
+     LazyLock::new(|| Mutex::new(HashMap::new()));
+ 
++/// Holds the two directories below, for as long as a device is hidden.
++const RECORDS_DIR: &str = "/dev/inputplumber";
++
+ /// Where InputPlumber keeps what it needs to undo a hide after the process is gone.
+ const HIDDEN_DIR: &str = "/dev/inputplumber/by-hidden";
+ 
+@@ -389,6 +392,10 @@ pub async fn unhide_device(path: String) -> Result<(), Box<dyn Error>> {
+ 
+ /// Unhide all devices hidden by InputPlumber
+ pub async fn unhide_all() -> Result<(), Box<dyn Error>> {
++    // The directory of the records stays until udev has seen the devices again, so that a run
++    // that ends before that leaves the rest to the next one.
++    let mut hidden = Path::new(RECORDS_DIR).exists();
++
+     // Remove all created udev rules
+     if let Ok(entries) = fs::read_dir(RULES_PREFIX) {
+         for entry in entries.flatten() {
+@@ -396,6 +403,7 @@ pub async fn unhide_all() -> Result<(), Box<dyn Error>> {
+             if !filename.contains("-inputplumber-hide-") {
+                 continue;
+             }
++            hidden = true;
+             let path = entry.path();
+             log::debug!("Removing hide rule: {:?}", path);
+             let _ = fs::remove_file(path);
+@@ -423,18 +431,20 @@ pub async fn unhide_all() -> Result<(), Box<dyn Error>> {
+         restore_hidden_node(&name, None);
+     }
+ 
+-    for dir in [HIDDEN_DIR, SOURCES_DIR] {
+-        let _ = fs::remove_dir(dir);
+-    }
+-
+     if let Ok(mut saved) = SAVED_PERMISSIONS.lock() {
+         saved.clear();
+     }
+ 
+-    let _ = fs::remove_dir("/dev/inputplumber");
++    // Retrigger every managed subsystem so udev evaluates the rules again. That removes and
++    // adds every input device, which every program that uses one sees, so it is only done when
++    // something was hidden.
++    if hidden {
++        reload_all().await?;
++    }
+ 
+-    // Retrigger every managed subsystem so udev evaluates the rules again.
+-    reload_all().await?;
++    for dir in [HIDDEN_DIR, SOURCES_DIR, RECORDS_DIR] {
++        let _ = fs::remove_dir(dir);
++    }
+ 
+     Ok(())
+ }

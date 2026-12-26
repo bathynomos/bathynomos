@@ -1,0 +1,117 @@
+perf(Manager): leave out virtual LEDs and terminals when looking for devices
+
+The manager never considers them, but it read their attributes from sysfs, twice
+when all devices are managed, and looked those that udev never initializes up
+again every second for half a minute. A kernel has 64 virtual consoles.
+
+diff --git a/src/input/manager.rs b/src/input/manager.rs
+index 9a7bd66..eac27ce 100644
+--- a/src/input/manager.rs
++++ b/src/input/manager.rs
+@@ -1689,26 +1689,10 @@ impl Manager {
+ 
+             "leds" => {
+                 log::debug!("LED device added: {} ({})", device.name(), device.sysname());
+-
+-                // Check to see if the device is virtual
+-                if device.is_virtual() {
+-                    log::debug!("{dev_name} ({dev_sysname}) is virtual, skipping consideration for {dev_path}");
+-                    notify_device_added = false;
+-                } else {
+-                    log::trace!("Device {dev_name} ({dev_sysname}) is real - {dev_path}");
+-                }
+             }
+ 
+             "tty" => {
+                 log::debug!("TTY device added: {} ({})", device.name(), device.sysname());
+-
+-                // Check to see if the device is virtual
+-                if device.is_virtual() {
+-                    log::debug!("{dev_name} ({dev_sysname}) is virtual, skipping consideration for {dev_path}");
+-                    notify_device_added = false;
+-                } else {
+-                    log::trace!("Device {dev_name} ({dev_sysname}) is real - {dev_path}");
+-                }
+             }
+ 
+             _ => {
+@@ -1878,11 +1862,20 @@ impl Manager {
+         let iio_devices = udev::discover_devices("iio")?;
+         let iio_devices = iio_devices.into_iter().map(|dev| dev.into()).collect();
+         Manager::discover_devices(cmd_tx, iio_devices).await?;
++        // Virtual LEDs and terminals, such as the 64 consoles, are never managed.
+         let led_devices = udev::discover_devices("leds")?;
+-        let led_devices = led_devices.into_iter().map(|dev| dev.into()).collect();
++        let led_devices = led_devices
++            .into_iter()
++            .filter(|dev| !udev::is_virtual(dev.syspath()))
++            .map(|dev| dev.into())
++            .collect();
+         Manager::discover_devices(cmd_tx, led_devices).await?;
+         let tty_devices = udev::discover_devices("tty")?;
+-        let tty_devices = tty_devices.into_iter().map(|dev| dev.into()).collect();
++        let tty_devices = tty_devices
++            .into_iter()
++            .filter(|dev| !udev::is_virtual(dev.syspath()))
++            .map(|dev| dev.into())
++            .collect();
+         Manager::discover_devices(cmd_tx, tty_devices).await?;
+ 
+         Ok(())
+diff --git a/src/udev/device.rs b/src/udev/device.rs
+index c1e1ed2..b7709a3 100644
+--- a/src/udev/device.rs
++++ b/src/udev/device.rs
+@@ -457,7 +457,7 @@ impl UdevDevice {
+ 
+     /// Returns true if this device is virtual
+     pub fn is_virtual(&self) -> bool {
+-        self.syspath().contains("/devices/virtual")
++        super::is_virtual(Path::new(&self.syspath))
+     }
+ 
+     /// Returns the devnode of the device. The devnode is the full path to the
+diff --git a/src/udev/device_test.rs b/src/udev/device_test.rs
+index a76209f..4f334c1 100644
+--- a/src/udev/device_test.rs
++++ b/src/udev/device_test.rs
+@@ -1,6 +1,6 @@
+-use std::error::Error;
++use std::{error::Error, path::Path};
+ 
+-use crate::udev::get_device;
++use crate::udev::{get_device, is_virtual};
+ 
+ #[tokio::test]
+ async fn test_get_device() -> Result<(), Box<dyn Error>> {
+@@ -15,3 +15,14 @@ async fn test_get_device() -> Result<(), Box<dyn Error>> {
+ 
+     Ok(())
+ }
++
++#[test]
++fn test_is_virtual() {
++    for (syspath, expected) in [
++        ("/sys/devices/virtual/tty/tty1", true),
++        ("/sys/devices/platform/vhci_hcd.0/usb3/3-1/leds/xpad0", false),
++        ("/sys/devices/platform/serial8250/tty/ttyS0", false),
++    ] {
++        assert_eq!(is_virtual(Path::new(syspath)), expected, "{syspath}");
++    }
++}
+diff --git a/src/udev/mod.rs b/src/udev/mod.rs
+index f593b87..4bc9d5d 100644
+--- a/src/udev/mod.rs
++++ b/src/udev/mod.rs
+@@ -573,6 +573,11 @@ pub async fn get_device(path: String) -> Result<Device, Box<dyn Error>> {
+     Ok(device)
+ }
+ 
++/// Returns true if the device at the given syspath is virtual
++pub fn is_virtual(syspath: &Path) -> bool {
++    syspath.to_string_lossy().contains("/devices/virtual")
++}
++
+ /// Returns a list of devices in the given subsystem that have a devnode property.
+ pub fn discover_devices(subsystem: &str) -> Result<Vec<udev::Device>, Box<dyn Error>> {
+     let mut enumerator = Enumerator::new()?;
