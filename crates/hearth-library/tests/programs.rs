@@ -1106,3 +1106,22 @@ fn what_the_console_has_for_a_recipe_is_told_before_it_is_installed() -> TestRes
     assert!(known.files.contains_key("original"));
     Ok(())
 }
+
+/// On a drive for games, anything may have taken the place of the recipe.
+#[test]
+fn only_a_file_of_the_size_of_a_recipe_is_read_as_one() -> TestResult {
+    let place = Place::new()?;
+    place.write(&[quest()?], "type = \"game\"", &[])?;
+    let game = place.install(&[])?.map_err(|error| format!("{error:?}"))?;
+    let path = recipe_of(&game)?;
+    assert!(place.library.recipe(&game).is_some());
+
+    let text = fs::read_to_string(&path)?;
+    fs::write(&path, text + &"#".repeat(256 * 1024))?;
+    assert!(place.library.recipe(&game).is_none());
+
+    fs::remove_file(&path)?;
+    std::os::unix::fs::symlink("/dev/zero", &path)?;
+    assert!(place.library.recipe(&game).is_none());
+    Ok(())
+}
