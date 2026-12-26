@@ -33,6 +33,8 @@ Item {
             can.push(qsTr("Uses the network."));
         if (recipe.drives)
             can.push(qsTr("Can read everything on the USB drives you connect."));
+        if (recipe.background)
+            can.push(qsTr("Its music can go on during a game."));
         if (recipe.playerName)
             can.push(qsTr("Receives the name of your profile."));
         //: %1 is the version of an app, as its makers write it.

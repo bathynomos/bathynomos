@@ -193,7 +193,8 @@ Item {
                             metrics: root.metrics
                             name: slot.game >= 0 ? root.shell.titleName(slot.game) : ""
                             cover: slot.game >= 0 ? root.shell.titleCover(slot.game) : ""
-                            paused: slot.game >= 0 && slot.game === root.shell.suspendedGame && !slot.launched
+                            paused: slot.game >= 0 && [root.shell.suspendedGame, root.shell.musicApp].includes(slot.game) && !slot.launched
+                            playing: slot.game >= 0 && slot.game === root.shell.musicApp && root.shell.musicPlaying
                             away: root.shell.awayGames.includes(slot.game)
                             spinner: slot.game >= 0 && slot.game === root.shell.spinnerGame
                             focused: slot.focused

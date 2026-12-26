@@ -17,6 +17,8 @@ QtObject {
 
     //: In place of the volume while the sound is off.
     readonly property string muted: qsTr("Muted")
+    //: What a game or an app does while something else shows.
+    readonly property string paused: qsTr("Paused")
     readonly property string cancel: qsTr("Cancel")
     readonly property string manageStorage: qsTr("Manage storage")
     //: Closes the on-screen keyboard, over a program.
@@ -803,6 +805,9 @@ QtObject {
             return qsTr("The console couldn't power off");
         case Shell.ResetFailed:
             return qsTr("The console couldn't be reset");
+        case Shell.MusicStopped:
+            //: The music stopped because the app that played it closed by itself: %1 is its title.
+            return qsTr("%1 closed, and the music stopped").arg(name);
         case Shell.ClockFailed:
             return qsTr("The console couldn't set its clock");
         case Shell.LanguageFailed:

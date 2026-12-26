@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 
 use cxx::UniquePtr;
 use hearth_design::avatars;
-use hearth_games::{ButtonMarks, Engines, SystemId};
+use hearth_games::{ButtonMarks, Engines, MediaState, MediaStatus, SystemId};
 use hearth_library::{
     DriveContents, FoundRecipe, Game, GameFiles, Interrupt, Parts, Place, Play, Profile,
     ProfileName, Save, Usage,
@@ -45,6 +45,8 @@ pub const HEADPHONES: &str = "Bang & Olufsen Beoplay H100 Wireless Noise Cancell
 pub const DISPLAY: &str = "Goldstar Company Ltd OLED65C3PLA Television in the Living Room";
 pub const DRIVE: &str = "HOLIDAY BACKUP DRIVE OF THE WHOLE FAMILY 2027";
 pub const ARCHIVE: &str = "every game of the attic, sorted and checked twice.hearth";
+pub const SONG: &str = "The Long Night Train to the Coast, Part Two: Lanterns in the Rain";
+pub const ARTIST: &str = "The Municipal Orchestra of the Old Harbour District and Its Friends";
 /// What a recipe calls a file of the player's.
 pub const FILE: &str = "The main data file of your own copy, original edition";
 /// As wide as 16 letters come.
@@ -133,6 +135,7 @@ pub fn game(index: usize) -> Result<Game, Box<dyn Error>> {
         size: 734_003_200 - index as u64,
         added: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
         slow: index == 0,
+        background: false,
     })
 }
 
@@ -308,6 +311,13 @@ impl Console {
         Self::started(titles(games, apps)?, profiles, scale, None, |_| {})
     }
 
+    /// Three apps, the second of which goes on behind the others, then two games.
+    pub fn with_music(profiles: usize, scale: UiScale) -> Result<Self, Box<dyn Error>> {
+        let mut titles = titles(2, 3)?;
+        titles[1].background = true;
+        Self::started(titles, profiles, scale, None, |_| {})
+    }
+
     /// The same as [`Console::new`], with a game of each of [`PLATFORMS`] first,
     /// and every game a favourite.
     pub fn with_platforms(games: usize, scale: UiScale) -> Result<Self, Box<dyn Error>> {
@@ -411,7 +421,7 @@ impl Console {
         let services = Services {
             supervisor: async_channel::unbounded().0,
             power: async_channel::unbounded().0,
-            volume: audio::channel().0,
+            sound: audio::channel().0,
             sounds: sounds::channel().0,
             brightness: async_channel::unbounded().0,
             language: async_channel::unbounded().0,
@@ -517,6 +527,27 @@ impl Console {
         });
         self.input(Input::GameMapped(unit.clone()));
         self.input(Input::Foreground(Some(unit)));
+    }
+
+    /// The app that goes on behind the others, just chosen, plays a song and is left
+    /// for home.
+    pub fn music(&mut self) {
+        let unit = "music".to_owned();
+        self.input(Input::Background(Box::new(Input::GameStarted {
+            instance: unit.clone(),
+        })));
+        self.input(Input::GameMapped(unit.clone()));
+        self.input(Input::Foreground(Some(unit)));
+        self.input(Input::Media(MediaStatus {
+            controllable: true,
+            state: MediaState::Playing,
+            title: SONG.to_owned(),
+            artist: ARTIST.to_owned(),
+            cover_revision: 0,
+        }));
+        self.input(Input::MusicHeard(true));
+        self.press(Action::Guide);
+        self.input(Input::Foreground(None));
     }
 
     /// Plays it, then leaves it for home.

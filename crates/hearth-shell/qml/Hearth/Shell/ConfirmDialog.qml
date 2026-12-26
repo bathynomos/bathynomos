@@ -10,8 +10,10 @@ QuestionDialog {
     // The Shell.Dialog this window shows, and the one it has now.
     required property int kind
     required property int dialog
-    readonly property int game: shell.sessionGame
+    readonly property int game: shell.closingGame
     readonly property string gameName: game >= 0 ? shell.titleName(game) : ""
+    // The app that goes on behind the game, when both close; -1 for none.
+    readonly property int alsoCloses: shell.closingApp
     readonly property bool app: shell.titleIsApp(game)
     // The game to play instead, over home; -1 for none.
     readonly property int target: shell.dialogTarget
@@ -41,8 +43,13 @@ QuestionDialog {
     DialogHeader {
         width: parent.width
         metrics: root.metrics
-        //: %1 is the title of the open game.
-        title: qsTr("Close %1?").arg(root.gameName)
+        title: {
+            if (root.alsoCloses >= 0)
+                //: %1 is the title of the open game or app, %2 that of the app whose music plays behind it.
+                return qsTr("Close %1 and %2?").arg(root.gameName).arg(root.shell.titleName(root.alsoCloses));
+            //: %1 is the title of the open game.
+            return qsTr("Close %1?").arg(root.gameName);
+        }
         subtitle: {
             switch (root.kind) {
             case Shell.SwitchDialog:
@@ -91,6 +98,6 @@ QuestionDialog {
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
         visible: text !== ""
-        text: Strings.lostByClosing(root.shell.saveError, root.gameName, root.app)
+        text: root.kind === Shell.CloseMusicDialog ? "" : Strings.lostByClosing(root.shell.saveError, root.gameName, root.app)
     }
 }

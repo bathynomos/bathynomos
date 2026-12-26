@@ -18,9 +18,13 @@ Item {
     // Whether the panel shows. It stays until the window goes, whatever then
     // comes to the front.
     property bool panelOpen: false
-    readonly property bool gone: !mapped && panel.opacity === 0 && !confirmDialog.visible && !discMenu.visible && !lostControllers.visible && !criticalBattery.visible && !powerMenu.visible
+    readonly property bool gone: !mapped && panel.opacity === 0 && !confirmDialog.visible && !musicDialog.visible && !discMenu.visible && !lostControllers.visible && !criticalBattery.visible && !powerMenu.visible
     // How dark the compositor makes the outputs under the window.
     readonly property real dim: Tokens.scrimLight.a
+    //: What the button does on the music that plays.
+    readonly property string pauseMusic: qsTr("Pause")
+    //: What the button does on the music that is paused.
+    readonly property string playMusic: qsTr("Play")
     // Whether no layer is over the menu, so that it shows its focus.
     readonly property bool showsFocus: shell.menuDialog === Shell.NoDialog && shell.discFocus < 0 && !shell.systemLayerOpen
     readonly property bool takesFocus: shell.screen === Shell.QuickAccess && showsFocus
@@ -36,7 +40,10 @@ Item {
         case Shell.ChangeDisc:
             return "disc";
         case Shell.CloseGame:
+        case Shell.CloseMusic:
             return "x";
+        case Shell.MusicLevelRow:
+            return "music-notes";
         case Shell.VolumeRow:
             return shell.muted || shell.volume <= 0 ? "speaker-x" : "speaker-high";
         case Shell.ScreenRow:
@@ -64,6 +71,9 @@ Item {
             return qsTr("Change disc");
         case Shell.CloseGame:
             return shell.titleIsApp(game) ? qsTr("Close app") : qsTr("Close game");
+        case Shell.CloseMusic:
+            //: Closes the app whose music plays behind what shows: %1 is its title.
+            return qsTr("Close %1").arg(shell.titleName(shell.musicApp));
         case Shell.ScreenRow:
             //: Which screens are on.
             return qsTr("Screen");
@@ -81,15 +91,22 @@ Item {
     }
 
     function isLevel(entry) {
-        return entry === Shell.VolumeRow || entry === Shell.BrightnessRow;
+        return entry === Shell.VolumeRow || entry === Shell.BrightnessRow || entry === Shell.MusicLevelRow;
     }
 
     function level(entry) {
-        return entry === Shell.VolumeRow ? shell.volume : shell.brightness;
+        switch (entry) {
+        case Shell.VolumeRow:
+            return shell.volume;
+        case Shell.MusicLevelRow:
+            return shell.musicLevel;
+        default:
+            return shell.brightness;
+        }
     }
 
-    // The controls of the console, then the game, then the ways to stop the
-    // console.
+    // The controls of the console, then the music, then the game, then the ways
+    // to stop the console.
     function group(entry) {
         switch (entry) {
         case Shell.VolumeRow:
@@ -97,11 +114,15 @@ Item {
         case Shell.BrightnessRow:
         case Shell.AirplaneEntry:
             return 0;
+        case Shell.MusicRow:
+        case Shell.MusicLevelRow:
+        case Shell.CloseMusic:
+            return 1;
         case Shell.SleepEntry:
         case Shell.PowerEntry:
-            return 2;
+            return 3;
         default:
-            return 1;
+            return 2;
         }
     }
 
@@ -122,6 +143,18 @@ Item {
             return [back, adjust];
         if (focusedEntry < 0 || isLevel(focusedEntry))
             return [back];
+        if (focusedEntry === Shell.MusicRow)
+            return shell.musicHeld ? [back] : [back,
+                {
+                    button: HintBar.LeftRight,
+                    //: What left and right do on the music that plays: the previous or the next song.
+                    label: qsTr("Song")
+                },
+                {
+                    button: HintBar.Accept,
+                    label: shell.musicPlaying ? pauseMusic : playMusic
+                }
+            ];
         return [back,
             {
                 button: HintBar.Accept,
@@ -220,6 +253,7 @@ Item {
                     required property int index
                     required property int modelData
                     readonly property bool isLevel: root.isLevel(modelData)
+                    readonly property bool isMusic: modelData === Shell.MusicRow
                     readonly property bool focused: index === root.shell.menuFocus && root.showsFocus
 
                     // The groups apart.
@@ -227,12 +261,12 @@ Item {
 
                     y: entries.places[index]?.top ?? 0
                     width: entries.width
-                    height: (isLevel ? levelRow : menuRow).implicitHeight
+                    height: (isLevel ? levelRow : isMusic ? musicRow : menuRow).implicitHeight
 
                     MenuRow {
                         id: menuRow
 
-                        visible: !entry.isLevel
+                        visible: !entry.isLevel && !entry.isMusic
                         width: parent.width
                         metrics: metrics
                         text: root.label(entry.modelData)
@@ -242,6 +276,17 @@ Item {
                         toggles: entry.modelData === Shell.AirplaneEntry
                         on: root.shell.airplaneMode
                         held: root.shell.requestPending
+                        focused: entry.focused
+                    }
+
+                    MusicRow {
+                        id: musicRow
+
+                        visible: entry.isMusic
+                        width: parent.width
+                        metrics: metrics
+                        shell: root.shell
+                        held: root.shell.musicHeld || root.shell.requestPending
                         focused: entry.focused
                     }
 
@@ -337,6 +382,18 @@ Item {
         shell: root.shell
         metrics: metrics
         kind: Shell.CloseDialog
+        panelWidth: metrics.overlayPanelWidth
+        dialog: root.shell.menuDialog
+        focusIndex: root.shell.menuDialogFocus
+        active: root.shell.screen === Shell.QuickAccess && !root.shell.systemLayerOpen
+    }
+
+    ConfirmDialog {
+        id: musicDialog
+
+        shell: root.shell
+        metrics: metrics
+        kind: Shell.CloseMusicDialog
         panelWidth: metrics.overlayPanelWidth
         dialog: root.shell.menuDialog
         focusIndex: root.shell.menuDialogFocus

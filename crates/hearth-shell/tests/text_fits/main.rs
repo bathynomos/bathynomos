@@ -23,7 +23,7 @@ use cxx_qt_lib::{
 };
 use hearth_design::avatars::COLLECTIONS;
 use hearth_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
-use hearth_games::{Exit, GameId, SaveError, Termination};
+use hearth_games::{Exit, GameId, MediaState, MediaStatus, SaveError, Termination};
 use hearth_library::{
     Carrier, DISC_READER, FromGame, Game, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport,
     InstallSizes, Interruption, KnownProgram, Library, MAX_PROFILES, Need, NotImported, Place,
@@ -49,8 +49,8 @@ use hearth_wireless::bluetooth::{self, Code, Device, DeviceId, Event, Failure};
 use hearth_wireless::network::{self, Link, NetworkId, Security, Signal, Wifi};
 
 use console::{
-    ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, NETWORK, OTHER_GAME,
-    PLATFORMS, PROFILE, found, network, wifi, with_recipe,
+    ARCHIVE, ARTIST, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, NETWORK,
+    OTHER_GAME, PLATFORMS, PROFILE, SONG, found, network, wifi, with_recipe,
 };
 
 const CHECK: &str = include_str!("check.qml");
@@ -67,8 +67,9 @@ const SIZES: [&str; 5] = [
 /// The model of a disk, in place of a name.
 const DISK: &str = "Western Digital WD_BLACK SN850X NVMe Solid State Drive";
 /// What a text may be cut short in: names that the interface does not choose.
-const NAMES: [&str; 11] = [
-    GAME, OTHER_GAME, CONTROLLER, HEADPHONES, DISPLAY, DRIVE, ARCHIVE, DISK, NETWORK, PROFILE, FILE,
+const NAMES: [&str; 13] = [
+    SONG, ARTIST, GAME, OTHER_GAME, CONTROLLER, HEADPHONES, DISPLAY, DRIVE, ARCHIVE, DISK, NETWORK,
+    PROFILE, FILE,
 ];
 /// The most slots before the Library tile.
 const ROW_SLOTS: usize = 12;
@@ -136,6 +137,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     apps(&mut check, scale)?;
     profiles(&mut check, scale)?;
     quick_access(&mut check, scale)?;
+    music(&mut check, scale)?;
     importing(&mut check, scale)?;
     recipes(&mut check, scale)?;
     downloads(&mut check, scale)?;
@@ -1371,6 +1373,49 @@ fn quick_access(check: &mut Check, scale: UiScale) -> Result<()> {
             &format!("a game that lost {} controllers", id - 1),
         );
     }
+    Ok(())
+}
+
+fn music(check: &mut Check, scale: UiScale) -> Result<()> {
+    let play_behind_a_game = || -> Result<Console> {
+        let mut console = Console::with_music(1, scale)?;
+        console.presses(&[Action::Right, Action::Accept]);
+        console.music();
+        console.press(Action::Right);
+        console.play();
+        console.press(Action::Quick);
+        Ok(console)
+    };
+    let mut console = play_behind_a_game()?;
+    for entry in ["the music", "its level", "closing it"] {
+        console.press(Action::Down);
+        check.menu(&mut console, "RowList", &format!("Quick access on {entry}"));
+    }
+    console.press(Action::Accept);
+    check.menu(&mut console, "ConfirmDialog", "closing the music");
+
+    let mut console = play_behind_a_game()?;
+    console.presses(&[Action::Down, Action::Accept]);
+    console.input(Input::Media(MediaStatus {
+        controllable: true,
+        state: MediaState::Paused,
+        title: SONG.to_owned(),
+        artist: ARTIST.to_owned(),
+        cover_revision: 0,
+    }));
+    check.menu(&mut console, "MusicRow", "Quick access on paused music");
+
+    let mut console = Console::with_music(2, scale)?;
+    console.presses(&[Action::Right, Action::Accept, Action::Accept]);
+    console.music();
+    check.home(&mut console, "RecentView", "home on an app that plays");
+    // The other player opens a game.
+    console.presses(&[Action::Right, Action::Accept, Action::Right, Action::Accept]);
+    check.home(
+        &mut console,
+        "ConfirmDialog",
+        "closing the music of another player",
+    );
     Ok(())
 }
 

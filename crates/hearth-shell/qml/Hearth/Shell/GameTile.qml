@@ -19,6 +19,8 @@ Rectangle {
     property real coverSize: 2 * metrics.homeTile
     property bool focused: false
     property bool paused: false
+    // Whether it is an app whose music goes on instead.
+    property bool playing: false
     // Whether the game is on a drive that is not connected.
     property bool away: false
     property bool spinner: false
@@ -29,7 +31,10 @@ Rectangle {
     // Whether the cover is on its way.
     readonly property bool loading: art.status === Image.Loading
 
-    onPausedChanged: {
+    onPausedChanged: growBadge()
+    onPlayingChanged: growBadge()
+
+    function growBadge() {
         if (paused && !Motion.reduced)
             badgeGrowth.restart();
     }
@@ -138,7 +143,8 @@ Rectangle {
             metrics: root.metrics
             textStyle: UiText.Caption
             color: Tokens.textOnAccent
-            text: qsTr("Paused")
+            //: The badge of an app whose music goes on behind what shows.
+            text: root.playing ? qsTr("Playing") : Strings.paused
         }
     }
 

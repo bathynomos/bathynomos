@@ -219,6 +219,11 @@
         <translation>Fermer l’appli</translation>
     </message>
     <message>
+        <source>Close %1 and %2?</source>
+        <extracomment>%1 is the title of the open game or app, %2 that of the app whose music plays behind it.</extracomment>
+        <translation>Fermer %1 et %2&#xa0;?</translation>
+    </message>
+    <message>
         <source>Close %1?</source>
         <extracomment>%1 is the title of the open game.</extracomment>
         <translation>Fermer %1&#xa0;?</translation>
@@ -818,8 +823,9 @@
 <context>
     <name>GameTile</name>
     <message>
-        <source>Paused</source>
-        <translation>En pause</translation>
+        <source>Playing</source>
+        <extracomment>The badge of an app whose music goes on behind what shows.</extracomment>
+        <translation>En lecture</translation>
     </message>
 </context>
 <context>
@@ -1697,6 +1703,11 @@
         <translation>Fermer l’appli</translation>
     </message>
     <message>
+        <source>Close %1</source>
+        <extracomment>Closes the app whose music plays behind what shows: %1 is its title.</extracomment>
+        <translation>Fermer %1</translation>
+    </message>
+    <message>
         <source>Screen</source>
         <extracomment>Which screens are on.</extracomment>
         <translation>Écran</translation>
@@ -1715,6 +1726,21 @@
         <source>Adjust</source>
         <extracomment>What left and right do on the volume.</extracomment>
         <translation>Régler</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <extracomment>What the button does on the music that plays.</extracomment>
+        <translation>Pause</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <extracomment>What the button does on the music that is paused.</extracomment>
+        <translation>Lire</translation>
+    </message>
+    <message>
+        <source>Song</source>
+        <extracomment>What left and right do on the music that plays: the previous or the next song.</extracomment>
+        <translation>Morceau</translation>
     </message>
     <message>
         <source>Choose</source>
@@ -1792,6 +1818,10 @@
     <message>
         <source>Can read everything on the USB drives you connect.</source>
         <translation>Peut lire tout le contenu des clés USB que vous branchez.</translation>
+    </message>
+    <message>
+        <source>Its music can go on during a game.</source>
+        <translation>Sa musique peut continuer pendant un jeu.</translation>
     </message>
     <message>
         <source>Receives the name of your profile.</source>
@@ -2604,6 +2634,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>%1&#xa0;min</translation>
     </message>
     <message>
+        <source>Paused</source>
+        <extracomment>What a game or an app does while something else shows.</extracomment>
+        <translation>En pause</translation>
+    </message>
+    <message>
         <source>Close</source>
         <extracomment>Closes the on-screen keyboard, over a program.</extracomment>
         <translation>Fermer</translation>
@@ -2828,6 +2863,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The console couldn&apos;t power off</source>
         <translation>La console n’a pas pu s’éteindre</translation>
+    </message>
+    <message>
+        <source>%1 closed, and the music stopped</source>
+        <extracomment>The music stopped because the app that played it closed by itself: %1 is its title.</extracomment>
+        <translation>%1 s’est fermé et la musique s’est arrêtée</translation>
     </message>
     <message>
         <source>Now showing on this screen</source>

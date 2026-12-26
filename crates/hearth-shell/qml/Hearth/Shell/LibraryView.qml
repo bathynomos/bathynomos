@@ -264,7 +264,8 @@ Item {
                 name: cell.name
                 cover: cell.cover
                 titleStyle: UiText.Label
-                paused: cell.game === root.shell.suspendedGame && !cell.launched
+                paused: [root.shell.suspendedGame, root.shell.musicApp].includes(cell.game) && !cell.launched
+                playing: cell.game === root.shell.musicApp && root.shell.musicPlaying
                 away: root.shell.awayGames.includes(cell.game)
                 spinner: cell.game === root.shell.spinnerGame
                 focused: root.showsFocus && cell.index === root.shell.libraryFocus

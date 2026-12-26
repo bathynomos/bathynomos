@@ -164,7 +164,8 @@ WindowContent {
                     cover: entry.cover
                     coverSize: 2 * width
                     showsTitle: false
-                    paused: entry.game === root.shell.suspendedGame
+                    paused: [root.shell.suspendedGame, root.shell.musicApp].includes(entry.game)
+                    playing: entry.game === root.shell.musicApp && root.shell.musicPlaying
                     onLoadingChanged: root.loadingCovers += loading ? 1 : -1
                     Component.onDestruction: root.loadingCovers -= loading ? 1 : 0
                 }

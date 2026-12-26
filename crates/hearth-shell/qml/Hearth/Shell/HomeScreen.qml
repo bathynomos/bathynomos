@@ -466,6 +466,17 @@ WindowContent {
     ConfirmDialog {
         shell: root.shell
         metrics: metrics
+        kind: Shell.CloseMusicDialog
+        dialog: root.shell.homeDialog
+        focusIndex: root.shell.homeDialogFocus
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+        panelWidth: metrics.overlayPanelWidth
+        panelAtLeft: true
+    }
+
+    ConfirmDialog {
+        shell: root.shell
+        metrics: metrics
         kind: Shell.SwitchProfileDialog
         dialog: root.shell.homeDialog
         focusIndex: root.shell.homeDialogFocus
