@@ -152,6 +152,9 @@ enum Mode {
     /// Names the player of the console with the gamepad and a second one by touch. The first
     /// plays the first game, then the second, then the first again.
     Profiles { recording: PathBuf },
+    /// Installs the program of the recipe on the USB drive on the empty console, then goes on as
+    /// `profiles` does.
+    NativeGame { recording: PathBuf },
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, unplugs the gamepad and plugs it in several times, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
@@ -378,16 +381,14 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
         Mode::Profiles { recording } => {
             let recording = read(&recording)?;
             let mut driver = Driver::start(machine)?;
-            driver.name_the_first_player()?;
-            driver.add_a_player_by_touch()?;
-            driver.launch_as_current_player("who-plays-first")?;
-            driver.replay(&recording)?;
-            driver.change_player(Press::Right)?;
-            driver.launch_as_current_player("who-plays-second")?;
-            driver.replay(&recording)?;
-            driver.change_player(Press::Left)?;
-            driver.launch_as_current_player("who-plays-again")?;
-            driver.replay(&recording)?;
+            play_in_turn(&mut driver, &recording)?;
+            driver
+        }
+        Mode::NativeGame { recording } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start_with_drive(machine)?;
+            driver.install_program()?;
+            play_in_turn(&mut driver, &recording)?;
             driver
         }
         Mode::KillInputPlumber { recording } => {
@@ -405,6 +406,21 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
         }
     };
     Ok(driver.into_controller())
+}
+
+/// Names the player of the console and adds a second one. The first plays the first game, then
+/// the second, then the first again.
+fn play_in_turn(driver: &mut Driver, recording: &Recording) -> Result<()> {
+    driver.name_the_first_player()?;
+    driver.add_a_player_by_touch()?;
+    driver.launch_as_current_player("who-plays-first")?;
+    driver.replay(recording)?;
+    driver.change_player(Press::Right)?;
+    driver.launch_as_current_player("who-plays-second")?;
+    driver.replay(recording)?;
+    driver.change_player(Press::Left)?;
+    driver.launch_as_current_player("who-plays-again")?;
+    driver.replay(recording)
 }
 
 fn read(path: &Path) -> Result<Recording> {

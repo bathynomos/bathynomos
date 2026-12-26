@@ -14,6 +14,7 @@ mod release;
 mod self_test;
 mod shell_screens;
 mod sources;
+mod test_program;
 mod test_rom;
 mod test_windows_game;
 mod text_entry;
@@ -61,6 +62,8 @@ enum Task {
     Parts(parts::Args),
     /// Build the Game Boy Advance test ROM.
     TestRom,
+    /// Build the native test game, and the USB drive that installs it.
+    TestProgram,
     /// Build the Windows test game.
     TestWindowsGame,
     /// Boot the disk image in QEMU and check that a scenario passes.
@@ -90,6 +93,7 @@ fn main() -> ExitCode {
         Task::Machines(args) => machines::run(&args),
         Task::Parts(args) => parts::run(&args),
         Task::TestRom => test_rom::run(),
+        Task::TestProgram => test_program::run(),
         Task::TestWindowsGame => test_windows_game::run(),
         Task::Vm(args) => vm::run(&args),
         Task::ShellScreens(args) => shell_screens::run(&args),
