@@ -2608,6 +2608,11 @@ impl Shell {
         .min()
     }
 
+    /// Whether the compositor has told that no display is connected.
+    pub fn has_no_display(&self) -> bool {
+        self.displays.none_connected()
+    }
+
     pub fn handle(&mut self, now_ms: u64, input: Input) -> Vec<Effect> {
         self.now_ms = now_ms;
         self.sound = None;

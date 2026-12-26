@@ -82,6 +82,10 @@ use hearth_system::service;
 pub use crate::bridge::controller::ShellController;
 use crate::bridge::controller::ffi;
 
+/// How long the shell has to show its first screen once a display is there, as at a start
+/// (`TimeoutStartSec=` of its unit).
+const DISPLAY_PATIENCE: Duration = Duration::from_secs(30);
+
 /// Roles of the title list model, from `Qt::UserRole`.
 const ROLES: [&str; 6] = ["game", "name", "app", "cover", "playSeconds", "lastPlayed"];
 
@@ -110,6 +114,8 @@ pub struct Services {
 
 pub struct ShellControllerRust {
     shell: Shell,
+    /// Whether the first screen has shown.
+    started: bool,
     /// What the properties show, as last published.
     view: View,
     /// The game at each row of the title list, as Qt's views know it.
@@ -159,6 +165,7 @@ impl ShellController {
     pub fn create(shell: Shell, services: Services, avatars: PathBuf) -> UniquePtr<Self> {
         ffi::new_shell_controller(ffi::ShellSetup {
             state: Box::new(ShellControllerRust {
+                started: false,
                 view: View::of(&shell),
                 rows: shell.library().rows().to_vec(),
                 shell,
@@ -231,9 +238,19 @@ impl ShellController {
     }
 
     /// The first screen shows its first frame: the shell has started.
-    pub(crate) fn started(&self) {
+    pub(crate) fn started(mut self: Pin<&mut Self>) {
+        self.as_mut().rust_mut().started = true;
         service::notify_ready();
         self.ask_updates(updates::Command::Started);
+    }
+
+    /// The event loop runs. The first screen, which makes the shell ready, waits for a
+    /// display for as long as there is none: a television may be turned on later.
+    pub(crate) fn alive(&self) {
+        if !self.started && self.shell.has_no_display() {
+            service::extend_start(DISPLAY_PATIENCE);
+        }
+        service::notify_watchdog();
     }
 
     /// Feeds an input that happens now.
