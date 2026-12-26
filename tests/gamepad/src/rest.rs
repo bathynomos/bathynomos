@@ -1,4 +1,4 @@
-//! What the console does while a game runs and nobody touches the controller.
+//! What the console does and holds while a game runs and nobody touches the controller.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
@@ -14,6 +14,10 @@ const LENGTH: Duration = Duration::from_secs(10);
 /// A program at rest only answers its watchdog and a few timers. One poll or animation left
 /// running wakes it a hundred times a second.
 const MOST_PER_SECOND: u64 = 10;
+
+/// The most memory that the whole system takes during a small game, that game included, in
+/// MiB (ADR 0098). It leaves 300 on a machine of 1 GB before anything is compressed.
+const MOST_MEMORY: u64 = 620;
 
 /// A service that has nothing to do for a running game.
 pub struct Service {
@@ -49,6 +53,34 @@ pub fn check(services: &[Service]) -> Result<()> {
             service.name
         );
     }
+    Ok(())
+}
+
+/// Fails if the system takes too much memory from the game, or has no compressed swap to give
+/// it more.
+pub fn check_memory() -> Result<()> {
+    let memory = fs::read_to_string("/proc/meminfo")?;
+    let mebibytes = |name| {
+        memory
+            .lines()
+            .find_map(|line| {
+                line.strip_prefix(name)?
+                    .strip_suffix("kB")?
+                    .trim()
+                    .parse()
+                    .ok()
+            })
+            .map(|kibibytes: u64| kibibytes / 1024)
+            .with_context(|| format!("the kernel does not tell {name}"))
+    };
+    ensure!(mebibytes("SwapTotal:")? > 0, "there is no compressed swap");
+    let left = mebibytes("MemAvailable:")?;
+    let taken = mebibytes("MemTotal:")? - left;
+    println!("the system and a small game take {taken} MiB of memory, and leave {left}");
+    ensure!(
+        taken <= MOST_MEMORY,
+        "the system takes too much memory from the game: at most {MOST_MEMORY} MiB"
+    );
     Ok(())
 }
 
