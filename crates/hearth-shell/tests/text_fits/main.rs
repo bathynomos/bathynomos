@@ -3,6 +3,9 @@
 //! interface size and in each language, laid out at the sizes of screens the
 //! design targets, with names as long as they come. `check.qml` measures them; no
 //! picture is drawn.
+//!
+//! This target is not part of `cargo test --workspace`; run it with
+//! `cargo test -p hearth-shell --test text_fits`.
 
 mod console;
 
