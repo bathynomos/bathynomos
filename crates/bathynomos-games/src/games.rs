@@ -9,8 +9,8 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use async_io::Timer;
 use async_lock::OnceCell;
@@ -33,8 +33,8 @@ use crate::{
     Termination,
 };
 
-/// How long a unit told to stop has to end: the 5 s of the unit, then the minute that an honest
-/// engine asks for to write its save.
+/// How long a stopping unit has to end, whether it was told to or says so itself: the 5 s of
+/// the unit, then the minute that an honest engine asks for to write its save.
 const STOP_GRACE: Duration = Duration::from_secs(65);
 
 /// Time a cooperative engine has to answer the shell.
@@ -387,8 +387,9 @@ impl Games {
     /// units are read, then released. A frozen game is thawed for as long as it takes to
     /// connect to it and ask it to pause, then frozen again. A running game whose engine
     /// reports itself paused, or does not answer, is paused again and frozen. Each step has
-    /// the 2 s cooperation budget, so one unit can take about 6 s, or as long as its engine
-    /// takes to write its save if it is stopping. A unit that cannot be recovered is stopped.
+    /// the 2 s cooperation budget, so one unit can take about 6 s, or up to [`STOP_GRACE`]
+    /// if it is starting or stopping, and is killed after it. A unit that cannot be recovered
+    /// is stopped.
     pub async fn recover(&self) -> Result<Vec<Recovered>> {
         let _exclusive = self.0.exclusive.lock().await;
         let recovered = self.recover_games().await;
@@ -451,7 +452,7 @@ impl Games {
         }
         let identity = handle.identity().await?;
         let paths = &self.0.paths;
-        Ok(Some(match handle.settle().await? {
+        Ok(Some(match handle.settle_unattended().await? {
             Settled::Exited(exit) => identity.exited(exit),
             Settled::Active => {
                 let frozen = handle.frozen().await?;
@@ -684,6 +685,8 @@ pub(crate) struct UnitHandle {
     security_context: Mutex<Option<SecurityContext>>,
     end: OnceCell<End>,
     released: OnceCell<()>,
+    /// When the unit was first told to stop, or seen stopping.
+    stopping_since: OnceLock<Instant>,
 }
 
 impl UnitHandle {
@@ -719,6 +722,7 @@ impl UnitHandle {
             security_context: Mutex::new(security_context),
             end: OnceCell::new(),
             released: OnceCell::new(),
+            stopping_since: OnceLock::new(),
         })
     }
 
@@ -768,50 +772,54 @@ impl UnitHandle {
         }
     }
 
-    /// Waits until the unit is active, or has ended.
+    /// Waits until the unit is active, or has ended. One that says it is stopping is held to
+    /// [`STOP_GRACE`].
     async fn settle(&self) -> Result<Settled> {
         let state = self
-            .wait_active_state(|state| !matches!(state, "activating" | "deactivating"))
+            .wait_active_state(|state| state != "activating")
             .await?;
         match state.as_str() {
-            "inactive" | "failed" => Ok(Settled::Exited(self.exit().await?)),
+            "deactivating" | "inactive" | "failed" => Ok(Settled::Exited(self.ended().await?)),
             _ => Ok(Settled::Active),
         }
     }
 
-    /// Waits until the unit has begun to end.
-    async fn ending(&self) -> Result<()> {
-        self.wait_active_state(|state| matches!(state, "deactivating" | "inactive" | "failed"))
-            .await?;
-        Ok(())
+    /// [`UnitHandle::settle`] for a unit whose start no player can give up: it is killed if it
+    /// is still starting once [`STOP_GRACE`] is over.
+    async fn settle_unattended(&self) -> Result<Settled> {
+        let started = pin!(self.wait_active_state(|state| state != "activating"));
+        if let Either::Right(_) = future::select(started, Timer::after(STOP_GRACE)).await {
+            tracing::warn!(unit = %self.name, "still starting, killing it");
+            self.kill_overdue().await?;
+        }
+        self.settle().await
     }
 
-    /// Stops the unit, thawed first if frozen, and waits until it has ended: killed, if it has
-    /// not once [`STOP_GRACE`] is over.
+    /// Waits until the unit has begun to end, and returns its state then.
+    async fn ending(&self) -> Result<String> {
+        let state = self
+            .wait_active_state(|state| matches!(state, "deactivating" | "inactive" | "failed"))
+            .await?;
+        if state == "deactivating" {
+            self.stopping_since.get_or_init(Instant::now);
+        }
+        Ok(state)
+    }
+
+    /// Stops the unit, thawed first if frozen, and waits until it has ended.
     async fn stop(&self) -> Result<Exit> {
         if self.frozen().await? {
             ignore_unloaded(self.manager.thaw_unit(self.name.as_str()).await)?;
         }
         self.end_asked.store(true, Ordering::Relaxed);
         ignore_unloaded(self.manager.stop_unit(self.name.as_str(), "replace").await)?;
-        let ended = pin!(self.wait_inactive());
-        match future::select(ended, Timer::after(STOP_GRACE)).await {
-            Either::Left((ended, _)) => ended?,
-            Either::Right(_) => {
-                tracing::warn!(unit = %self.name, "still there, killing it");
-                self.kill().await?;
-            }
-        }
+        self.stopping_since.get_or_init(Instant::now);
         self.ended().await
     }
 
     async fn kill(&self) -> Result<()> {
         self.end_asked.store(true, Ordering::Relaxed);
-        let killed = self
-            .manager
-            .kill_unit(self.name.as_str(), "all", KILL_SIGNAL);
-        ignore_unloaded(killed.await)?;
-        Ok(())
+        self.kill_processes().await
     }
 
     /// Waits until the unit has ended.
@@ -826,11 +834,45 @@ impl UnitHandle {
         Ok(self.end().await?.termination)
     }
 
+    /// Waits until the unit has ended. Once it is stopping, whoever asked, it has
+    /// [`STOP_GRACE`] to end, and is killed after it.
     async fn wait_inactive(&self) -> Result<()> {
-        if self.end.get().is_none() {
-            self.wait_active_state(|state| matches!(state, "inactive" | "failed"))
-                .await?;
+        if self.end.get().is_some() {
+            return Ok(());
         }
+        if self.stopping_since.get().is_none() && self.ending().await? != "deactivating" {
+            return Ok(());
+        }
+        let since = *self.stopping_since.get_or_init(Instant::now);
+        let ended = pin!(self.wait_active_state(is_inactive));
+        let grace = Timer::at(since + STOP_GRACE);
+        match future::select(ended, grace).await {
+            Either::Left((ended, _)) => ended?,
+            Either::Right((_, ended)) => {
+                tracing::warn!(unit = %self.name, "still there, killing it");
+                self.kill_overdue().await?;
+                ended.await?
+            }
+        };
+        Ok(())
+    }
+
+    /// Kills a unit that took too long. Those who wait for it may all do so: it does not
+    /// matter that it has ended meanwhile.
+    async fn kill_overdue(&self) -> Result<()> {
+        if let Err(error) = self.kill_processes().await
+            && !is_inactive(&self.unit.active_state().await?)
+        {
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    async fn kill_processes(&self) -> Result<()> {
+        let killed = self
+            .manager
+            .kill_unit(self.name.as_str(), "all", KILL_SIGNAL);
+        ignore_unloaded(killed.await)?;
         Ok(())
     }
 
@@ -946,6 +988,11 @@ impl UnitHandle {
 /// `*-by-parent` states of systemd 256 and later.
 fn is_frozen(freezer_state: &str) -> bool {
     freezer_state.starts_with("frozen") || freezer_state.starts_with("freezing")
+}
+
+/// Whether a unit in this active state has ended.
+fn is_inactive(active_state: &str) -> bool {
+    matches!(active_state, "inactive" | "failed")
 }
 
 /// Treats "the unit is not loaded" as success: the unit already ended.
@@ -1237,7 +1284,8 @@ impl Game {
 
     /// Stops the unit and waits until it has ended. The engine gets SIGTERM and 5 s, or
     /// the time it asks for to write its save; systemd then kills every process left in the
-    /// unit. An engine that keeps asking for more is killed after [`STOP_GRACE`].
+    /// unit. An engine that keeps asking for more is killed after [`STOP_GRACE`], as is one
+    /// that stops by itself and does not end.
     pub async fn stop(&self) -> Result<Exit> {
         let _operation = self.0.operation.lock().await;
         self.0.unit.stop().await
@@ -1251,7 +1299,8 @@ impl Game {
 
     /// Waits until the unit begins to end: its engine may still write the save.
     pub async fn ending(&self) -> Result<()> {
-        self.0.unit.ending().await
+        self.0.unit.ending().await?;
+        Ok(())
     }
 
     /// Waits until the unit ends by itself.
