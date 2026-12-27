@@ -25,7 +25,7 @@ The recovery images of both families of these machines, `trogdor` and `strongbad
 
 ## Alternatives rejected
 - **The copy that [postmarketOS](https://postmarketos.org) uses**, from the repository of one person, under the licence "proprietary".
-- **Fetching ChromeOS's recovery image from Google**, over a network that this machine lacks.
+- **Fetching ChromeOS's recovery image from Google**, over a wired connection. It has the files, for up to 1.7 GB, but [Google's terms](https://policies.google.com/terms) do not allow copying a part of its software. The player who puts ChromeOS back with Google's tool uses that image as it is meant to be.
 - **The package of Arch Linux ARM**, `rmtfs-git`: it is what upstream had on the day of its build, and its recipe does not say which commit, so its sources could not be published ([0074](0074-the-sources-of-what-the-images-contain.md)).
 
 ## Consequences
