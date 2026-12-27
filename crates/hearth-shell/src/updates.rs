@@ -847,10 +847,11 @@ mod tests {
             }
         }
 
-        fn boot() -> Boot {
+        fn boot(&self) -> Boot {
             Boot {
                 id: "this".into(),
                 version: "1".into(),
+                image: self.image.into(),
             }
         }
 
@@ -877,30 +878,11 @@ mod tests {
             let bus = SystemBus::start(self.dir.path())?;
             let reports = Arc::new(Mutex::new(Vec::new()));
             let reported = Arc::clone(&reports);
-<<<<<<< HEAD
-            let updates = Updates::new(
-                Files {
-                    source: self.dir.path().join("update"),
-                    record: self.record(),
-                },
-                Boot {
-                    id: "this".into(),
-                    version: "1".into(),
-                    image: self.image.into(),
-                },
-                move |report| {
-                    if let Ok(mut reports) = reported.lock() {
-                        reports.push(report);
-                    }
-                },
-            );
-=======
-            let updates = Updates::new(self.files(), Self::boot(), move |report| {
+            let updates = Updates::new(self.files(), self.boot(), move |report| {
                 if let Ok(mut reports) = reported.lock() {
                     reports.push(report);
                 }
             });
->>>>>>> origin/main
             let (sender, receiver) = async_channel::unbounded();
             for command in commands {
                 sender.try_send(command.clone())?;
@@ -1036,7 +1018,7 @@ mod tests {
         let (_logind, inhibitors) = block_on(logind::stand_in::start(bus.address()))?;
 
         let (reported, reports) = mpsc::channel();
-        let updates = Updates::new(console.files(), Console::boot(), move |report| {
+        let updates = Updates::new(console.files(), console.boot(), move |report| {
             // The test may have ended.
             let _ = reported.send(report);
         });
