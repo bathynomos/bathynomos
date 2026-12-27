@@ -27,6 +27,8 @@ QtObject {
     readonly property string sortAndFilter: qsTr("Sort and filter")
     //: A game that needs more than the console has.
     readonly property string beyond: qsTr("Can't run on this console")
+    //: An engine that BathynomOS cannot run, or a game that nothing on the console runs.
+    readonly property string unusable: qsTr("Can't be used")
     readonly property string slow: qsTr("Runs slower than it should on this console")
     //: The page of all the games and apps.
     readonly property string library: qsTr("Library")

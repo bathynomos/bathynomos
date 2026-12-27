@@ -3867,7 +3867,7 @@ impl Shell {
         let in_row = self.recent().slot(self.home.recent_focus);
         let in_tab = self.focused_in_library();
         let in_list = self.listed_if_open();
-        let (id, _) = self.library.remove(game)?;
+        let id = self.library.remove(game)?;
         self.follow_list(&in_list);
         self.settle_home(in_row, in_tab);
         if let Some(row) = listed {

@@ -33,6 +33,7 @@ use bathynomos_shell::first_boot::Step;
 use bathynomos_shell::importer::{Found, Place, Report};
 use bathynomos_shell::installation::{self, Disk};
 use bathynomos_shell::language::Language;
+use bathynomos_shell::library::Systems;
 use bathynomos_shell::moves::{Move, NotMoved};
 use bathynomos_shell::player_engines;
 use bathynomos_shell::recipes::{self, Find};
@@ -432,6 +433,16 @@ fn storage(check: &mut Check, scale: UiScale) -> Result<()> {
         // None of its rows takes the focus.
         "Tabs",
         "settings, a storage without a game",
+    );
+
+    let mut console = Console::new(3, scale)?;
+    console.input(Input::Systems(Systems::default()));
+    console.open_storage(Vec::new(), 300_000_000_000);
+    console.press(Action::Accept);
+    check.home(
+        &mut console,
+        "ChoicePage",
+        "the games that nothing on the console runs",
     );
 
     let mut console = Console::new(3, scale)?;

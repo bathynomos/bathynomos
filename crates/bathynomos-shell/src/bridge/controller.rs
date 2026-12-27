@@ -1426,6 +1426,7 @@ pub mod ffi {
         #[qproperty(JoinError, join_error, READ = join_error, NOTIFY = network_changed)]
         #[qproperty(f64, storage_games_size, READ = storage_games_size, NOTIFY = storage_changed)]
         #[qproperty(QList_i32, storage_games, READ = storage_games, NOTIFY = storage_changed)]
+        #[qproperty(QList_i32, unrun_games, READ = unrun_games, NOTIFY = storage_changed)]
         #[qproperty(f64, storage_saves, READ = storage_saves, NOTIFY = storage_changed)]
         #[qproperty(f64, storage_other, READ = storage_other, NOTIFY = storage_changed)]
         #[qproperty(f64, storage_free, READ = storage_free, NOTIFY = storage_changed)]
@@ -2053,6 +2054,8 @@ pub mod ffi {
         fn storage_games_size(self: &ShellController) -> f64;
         /// The games on the console, the largest first.
         fn storage_games(self: &ShellController) -> QList_i32;
+        /// The games, of the console or of a drive, that nothing on the console runs.
+        fn unrun_games(self: &ShellController) -> QList_i32;
         /// What the saves take, what the rest does, what is free, and the size of
         /// the storage, in bytes; -1 until it is measured.
         fn storage_saves(self: &ShellController) -> f64;

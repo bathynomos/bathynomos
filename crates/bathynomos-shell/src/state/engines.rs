@@ -1,8 +1,7 @@
 //! What follows a change of the engines in use, those that the player brings: which
 //! games the console lists and takes.
 
-use super::settings::Place;
-use super::{Confirm, Dialog, DriveFocus, Effect, MenuOver, Options, Screen, Shell, Slot};
+use super::{Confirm, Dialog, Effect, MenuOver, Options, Screen, Shell, Slot};
 
 impl Shell {
     /// Applies the change of the engines that is due, unless it unlists the open game,
@@ -18,24 +17,10 @@ impl Shell {
         let in_row = self.recent().slot(self.home.recent_focus);
         let in_tab = self.focused_in_library();
         let in_list = self.listed_if_open();
-        let in_settings = match self.settings_screen.place() {
-            Place::StorageGames(game)
-            | Place::GamesDrive {
-                focus: DriveFocus::Game(game),
-                ..
-            } => self.listed_game(game).map(|row| (game, row)),
-            _ => None,
-        };
         let changed = self.library.set_systems(systems);
         self.close_unlisted();
         self.follow_list(&in_list);
         self.settle_home(in_row, in_tab);
-        if let Some((game, row)) = in_settings
-            && self.library.row(game).is_none()
-        {
-            self.dismiss_dialog();
-            self.listed_game_removed(row);
-        }
         if !changed {
             return Vec::new();
         }
