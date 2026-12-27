@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use toml::Table;
 
+use crate::bounded::{read_manifest_file, read_toml};
 use crate::manifest::{Arg, Manifest, ManifestError, RefusedManifest, command_line, is_engine_id};
 use crate::names::{is_bidi_format, is_storable};
 use crate::system::SystemId;
@@ -171,8 +172,8 @@ impl Engine {
         dirs: &PlayerEngineDirs,
         known_extensions: &[&str],
     ) -> Result<Self, ManifestError> {
-        let mut table: Table =
-            toml::from_str(manifest).map_err(|error| ManifestError::Syntax(error.to_string()))?;
+        let mut table =
+            read_toml(manifest).map_err(|error| ManifestError::Syntax(error.to_string()))?;
         match table
             .remove("format")
             .and_then(|format| format.as_integer())
@@ -403,8 +404,7 @@ impl PlayerEngines {
                 continue;
             }
             let path = entry.path().join(ENGINE_MANIFEST);
-            let engine = fs::read_to_string(&path)
-                .map_err(|error| ManifestError::Unreadable(error.to_string()))
+            let engine = read_manifest_file(&path)
                 .and_then(|manifest| Engine::parse_player(&manifest, dirs, known_extensions));
             let error = match &engine {
                 Ok(engine) if engine.id() != id => {

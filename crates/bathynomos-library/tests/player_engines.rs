@@ -6,7 +6,7 @@ use std::io::Write as _;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 
-use bathynomos_games::{Engine, Engines, PlayerEngine, PlayerEngines, SystemId};
+use bathynomos_games::{Engine, Engines, GameId, PlayerEngine, PlayerEngines, SystemId};
 use bathynomos_library::{
     DriveContents, ENGINE_EXTENSION, EngineFiles, FoundEngine, GameTypes, ImportEnd, Interrupt,
     Interruption, Library, NotInstalled, Place as GamesPlace, Reason, known_extensions,
@@ -484,11 +484,20 @@ fn an_engine_is_removed_with_what_it_keeps() -> TestResult {
     fs::create_dir_all(&data)?;
     fs::write(data.join("kept"), [1; 9000])?;
     assert!(place.library.engine_size("example-runner")? >= installed + 9000);
+    let profile = place.library.create_profile("fox")?.id;
+    let game = GameId::of_recipe("example-quest");
+    let save = place
+        .library
+        .create_save_dir(&profile, &game, Some("example-runner"))?
+        .ok_or("no such profile")?
+        .join("slot");
+    fs::write(&save, "a save")?;
 
     for _ in 0..2 {
         place.library.remove_engine("example-runner", &cache)?;
         assert!(place.loaded()?.is_empty());
         assert!(!cache.exists() && !data.exists());
+        assert_eq!(fs::read(&save)?, b"a save");
         assert_eq!(fs::read_dir(place.path("library/incoming"))?.count(), 0);
         assert_eq!(place.library.engine_size("example-runner")?, 0);
     }

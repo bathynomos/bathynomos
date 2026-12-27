@@ -31,6 +31,9 @@ there, one per core, and the image installs each as
 `image/proton/engine.toml`, and that of native programs
 `image/native/engine.toml`.
 
+A manifest, whoever wrote it, is at most 64 KiB and has at most two inline
+tables in one another; the shell refuses any other.
+
 | Key | Type | Meaning |
 |---|---|---|
 | `systems` | array of system ids | Systems the engine runs. Two manifests claiming the same system are an error: the shell refuses both. |
@@ -309,6 +312,10 @@ the engine's word for the language of the console, as in [a recipe](recipe.md#pl
 Two player engines that declare one system or one extension are both refused.
 A system that BathynomOS knows is run by BathynomOS's engine unless the player chooses
 another.
+
+What an engine keeps goes with it: removing it deletes `{engine_dir}`,
+`{engine_data}` and its cache, and never the saves of its games. Replacing it
+keeps `{engine_data}` and the saves.
 
 An engine brings the libraries it needs: those of the image can change with any
 update, but for [those that recipes count on](recipe-offers.txt). It starts the
@@ -605,11 +612,13 @@ starts. On SIGTERM it ends the game, sends `STOPPING=1`, then
 `EXTEND_TIMEOUT_USEC=` with one minute, writes its save and exits with status 0.
 The time is for the storage, which may first have to take everything else that
 is pending on it, such as a game being imported; without it, systemd kills the
-unit 5 s after the stop. The engine does the same by itself when the game turns
-its console off, as a Nintendo DS game can, or goes back to the console's menu,
-as a Nintendo 3DS game can (`RETRO_ENVIRONMENT_SHUTDOWN`): the player is back
-where closing the game leads. A core that fails must crash instead, so that the
-player is told. It sends both before every exit that writes a save.
+unit 5 s after the stop. An engine gets no more than that minute: however often
+it asks again, a unit still there 65 s after the shell asked for the stop is
+killed. The engine does the same by itself when the game turns its console off,
+as a Nintendo DS game can, or goes back to the console's menu, as a Nintendo 3DS
+game can (`RETRO_ENVIRONMENT_SHUTDOWN`): the player is back where closing the
+game leads. A core that fails must crash instead, so that the player is told. It
+sends both before every exit that writes a save.
 
 An engine that can tell that it still runs asks systemd to watch it: with
 `READY=1` it sends `WATCHDOG_USEC=<microseconds>`, then `WATCHDOG=1` from its

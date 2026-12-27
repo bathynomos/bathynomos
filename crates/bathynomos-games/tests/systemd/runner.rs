@@ -350,6 +350,7 @@ pub fn run(player_data: PathBuf, windows_game: Option<&Path>) -> anyhow::Result<
         run.uncooperative().await;
         run.stubborn().await;
         run.slow_save().await;
+        run.endless_stop().await;
         run.killed().await;
         run.watched().await;
         run.failed_save().await;
@@ -967,6 +968,26 @@ impl Run {
         }
         .await;
         self.record("end-slow-save", ended);
+        self.clean_up();
+    }
+
+    /// An engine that asks for more time for as long as it is left to is killed all the same,
+    /// once an honest one would have ended.
+    async fn endless_stop(&mut self) {
+        let stopped = async {
+            let game = self.start(&["--never-ends"]).await.map_err(fail)?;
+            let begun = Instant::now();
+            let exit = within(Duration::from_secs(80), game.stop())
+                .await?
+                .map_err(fail)?;
+            let elapsed = begun.elapsed();
+            if elapsed < Duration::from_secs(65) {
+                return Err(format!("stopped after {elapsed:?}"));
+            }
+            self.ended_with(exit, Exit::Crashed(Termination::Signal(9)))
+        }
+        .await;
+        self.record("stop-endless", stopped);
         self.clean_up();
     }
 
