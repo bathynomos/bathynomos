@@ -2,7 +2,7 @@
 
 Written by `cargo xtask machines` from the kernel of the image ([ADR 0059](adr/0059-arm-machines-from-device-trees.md)). The numbers count device trees: a machine may have several, one for each version of its board.
 
-513 machines have storage, a USB port, a screen or an output for one, and a GPU with OpenGL ES 3. The image has the drivers of all four for 312 of them. **None is known to work until someone tries it**, and each needs firmware that starts UEFI programs from a USB drive, its own or one that Hearth provides. The Anbernic handhelds with an Allwinner H700 are not here: they have an image of their own, with another kernel, and none has been tried either ([ADR 0069](adr/0069-a-family-with-a-kernel-of-its-own.md), [first try](first-try-h700.md)).
+513 machines have storage, a USB port, a screen or an output for one, and a GPU with OpenGL ES 3. The image has the drivers of all four for 313 of them. **None is known to work until someone tries it**, and each needs firmware that starts UEFI programs from a USB drive, its own or one that Hearth provides. The Anbernic handhelds with an Allwinner H700 are not here: they have an image of their own, with another kernel, and none has been tried either ([ADR 0069](adr/0069-a-family-with-a-kernel-of-its-own.md), [first try](first-try-h700.md)).
 
 ## Expected to start
 
@@ -23,7 +23,7 @@ Written by `cargo xtask machines` from the kernel of the image ([ADR 0059](adr/0
 | `qcom,sc7180` | Google CoachZ (rev1 - 2); Google CoachZ (rev1 - 2) with LTE; Google CoachZ (rev3+); Google CoachZ (rev3+) with LTE; Google Homestar (rev2); Google Homestar (rev3); Google Homestar (rev4+); Google Kingoftown; Google Lazor (rev1 - 2); Google Lazor (rev1 - 2) with KB Backlight; Google Lazor (rev1 - 2) with LTE; Google Lazor (rev10+); Google Lazor (rev10+) with KB Backlight; Google Lazor (rev10+) with LTE; Google Lazor (rev3 - 8); Google Lazor (rev3 - 8) with KB Backlight; Google Lazor (rev3 - 8) with LTE; Google Lazor (rev9); Google Lazor (rev9) with KB Backlight; Google Lazor (rev9) with LTE; Google Lazor Limozeen (rev10+); Google Lazor Limozeen (rev4 - rev8); Google Lazor Limozeen (rev9); Google Lazor Limozeen without Touchscreen (rev10+); Google Lazor Limozeen without Touchscreen (rev4); Google Lazor Limozeen without Touchscreen (rev5 - rev8); Google Lazor Limozeen without Touchscreen (rev9); Google Pazquel (Parade); Google Pazquel (Parade,LTE); Google Pazquel (Parade,WIFI-only); Google Pazquel (TI); Google Pazquel (TI,LTE); Google Pompom (rev1); Google Pompom (rev1) with LTE; Google Pompom (rev2); Google Pompom (rev2) with LTE; Google Pompom (rev3+); Google Pompom (rev3+) with LTE; Google Quackingstick (rev0+); Google Quackingstick (rev0+) with LTE; Google Trogdor (rev1+); Google Trogdor (rev1+) with LTE; Google Wormdingler rev1+ (BOE, rt5682s); Google Wormdingler rev1+ (INX, rt5682s); Google Wormdingler rev1+ BOE panel board; Google Wormdingler rev1+ INX panel board; Qualcomm Technologies, Inc. SC7180 IDP |
 | `qcom,sc8280xp` | Lenovo ThinkPad X13s |
 | `qcom,sdm845` | Qualcomm Technologies, Inc. SDM845 MTP; SHIFT SHIFT6mq; Thundercomm Dragonboard 845c |
-| `qcom,x1e80100` | Dell XPS 13 9345; Lenovo ThinkPad T14s Gen 6 (LCD); Lenovo ThinkPad T14s Gen 6 (OLED); Lenovo Yoga Slim 7x; Qualcomm Technologies, Inc. Hamoa IoT EVK; Qualcomm Technologies, Inc. X1E80100 CRD; Qualcomm Technologies, Inc. X1E80100 QCP |
+| `qcom,x1e80100` | Dell XPS 13 9345; Lenovo ThinkPad T14s Gen 6 (LCD); Lenovo ThinkPad T14s Gen 6 (OLED); Lenovo Yoga Slim 7x; Qualcomm Technologies, Inc. Hamoa IoT EVK; Qualcomm Technologies, Inc. X1E001DE Snapdragon Devkit for Windows; Qualcomm Technologies, Inc. X1E80100 CRD; Qualcomm Technologies, Inc. X1E80100 QCP |
 | `qcom,x1p42100` | Qualcomm Technologies, Inc. Purwa IoT EVK; Qualcomm Technologies, Inc. X1P42100 CRD |
 | `rockchip,rk3326` | GameForce Chi |
 | `rockchip,rk3399` | 96boards RK3399 Ficus; 96boards Rock960; Excavator-RK3399 Board; Firefly ROC-RK3399-PC Board; Firefly ROC-RK3399-PC Mezzanine Board; Firefly ROC-RK3399-PC-PLUS Board; Firefly-RK3399 Board; FriendlyARM NanoPi NEO4; FriendlyElec NanoPC-T4; FriendlyElec NanoPi M4; FriendlyElec NanoPi M4B; Google Bob; Google Kevin; Google Scarlet; Hugsun X99 TV BOX; Khadas Edge; Khadas Edge-Captain; Khadas Edge-V; Leez RK3399 P710; OPEN AI LAB EAIDK-610; Orange Pi RK3399 Board; Pine64 Pinebook Pro; Pine64 RockPro64 v2.0; Pine64 RockPro64 v2.1; Radxa ROCK 4C+; Radxa ROCK 4SE; Radxa ROCK Pi 4A; Radxa ROCK Pi 4A+; Radxa ROCK Pi 4B; Radxa ROCK Pi 4B+; Radxa ROCK Pi 4C; Rockchip RK3399 EVB IND LPDDR4 Board; Sapphire-RK3399 Board; Theobroma Systems RK3399-Q7 SoM |
@@ -76,7 +76,6 @@ Machines that lack a single driver, or a single file of firmware for their GPU.
 | `qcom/x1e80100/HONOR/MRO-XXX/qcdxkmsuc8380.mbn` | 1 |
 | `qcom/x1e80100/LENOVO/91B6/qcdxkmsuc8380.mbn` | 1 |
 | `qcom/x1e80100/Medion/sprchrgd-14-s1/qcdxkmsuc8380.mbn` | 1 |
-| `qcom/x1e80100/Thundercomm/DEVKIT/qcdxkmsuc8380.mbn` | 1 |
 | `qcom/x1e80100/dell/inspiron-14-plus-7441/qcdxkmsuc8380.mbn` | 1 |
 | `qcom/x1e80100/dell/latitude-7455/qcdxkmsuc8380.mbn` | 1 |
 | `qcom/x1e80100/hp/elitebook-ultra-g1q/qcdxkmsuc8380.mbn` | 1 |
