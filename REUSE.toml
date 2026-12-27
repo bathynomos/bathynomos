@@ -14,7 +14,7 @@ precedence = "override"
 SPDX-FileCopyrightText = "2023 Phosphor Icons"
 SPDX-License-Identifier = "MIT"
 
-# The letters after the H are outlines of Manrope.
+# The letters are outlines of Manrope.
 [[annotations]]
 path = "crates/bathynomos-design/assets/logo/*.svg"
 precedence = "override"

@@ -8,7 +8,7 @@ import BathynomOS.Shell
 // widest, and the level indicator, which replaces them while it shows. The
 // window never takes focus. A notice that goes fades out, as the indicator
 // does; once nothing shows, `cleared` lets the host hide the window. Around a
-// sleep, the flame covers everything here: this layer is the topmost.
+// sleep, the ball covers everything here: this layer is the topmost.
 Item {
     id: root
 
@@ -58,7 +58,7 @@ Item {
     }
 
     function clearIfEmpty() {
-        if (shown.count === 0 && list.slots === 0 && indicator.opacity === 0 && !flame.visible && flame.phase === Shell.FlameOut)
+        if (shown.count === 0 && list.slots === 0 && indicator.opacity === 0 && !eye.visible && eye.phase === Shell.EyeAway)
             root.cleared();
     }
 
@@ -385,12 +385,12 @@ Item {
         }
     }
 
-    SleepFlame {
-        id: flame
+    SleepEye {
+        id: eye
 
         anchors.fill: parent
         metrics: metrics
-        phase: root.shell.flamePhase
+        phase: root.shell.eyePhase
         onPhaseChanged: root.clearIfEmpty()
         onVisibleChanged: root.clearIfEmpty()
     }

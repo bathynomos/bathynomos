@@ -156,7 +156,8 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `boundaryNudge`, `panelSlide`, `noticeDrop` | 15, 110, 66 | Edge feedback; distance a panel and a notice travel as they fade in |
 | `travelEpsilon` | 0.1 | How near its end a travel on a spring stops |
 | `burnInShift` | 24 | Largest offset of static content on idle screens |
-| `wordmarkSize`, `bootLogoSize` | 52, 150 | Height of the H of the Wordmark; that of the [boot scene](lifecycle.md#boot) |
+| `wordmarkSize`, `bootLogoSize` | 44, 100 | Height of the capitals of the Wordmark; that of the [boot scene](lifecycle.md#boot) |
+| `bootBallSize` | 180 | Diameter of the ball of the logo alone, as the console [powers off](lifecycle.md#power-off-and-restart) and around a [sleep](lifecycle.md#sleep-and-wake) |
 | `companionArt`, `companionClockSize` | 420, 120 | Companion screen |
 
 ### Room for text
@@ -205,7 +206,7 @@ Sizes are `Metrics` names; colours are `Tokens` names.
 | **ScrollIndicator** | A bar `scrollIndicatorWidth` wide, radius `scrollIndicatorRadius`: track `stroke`, thumb `textTertiary`, thumb length proportional to the visible part of the list. Shown only when a list overflows, `space4` to the right of the list it scrolls; in the library grid (T2), the import list (T4) and a list in a dialog (T6), where it is `space3` away. Beside the callouts of T9, it is on the outer side of each. |
 | **Jump letter** | `jumpLetter` square, `bgOverlay`, display type, centred on the grid or the list. While it shows (600 ms), a `bgBase` scrim at 40 % covers what is under it. |
 | **StepDots** | First boot and import steps: `stepDot` circles in `strokeStrong`, the current one a pill `stepDotActive` wide in `accent`. |
-| **Wordmark** | BathynomOS's [logo](assets.md#the-logo): the name, whose H is an arch with a flame in it. The letters are in `textPrimary`, the flame in the logo's own colour, which is not a token and which nothing else has. It is a picture, not text, and the only brand element. Its H is `wordmarkSize` high, and its strokes are heavier as it gets smaller: `large` from 96 pixels, `medium` from 40, `small` below. The H is also the sign, so it never stands beside the name. |
+| **Wordmark** | BathynomOS's [logo](assets.md#the-logo): the name, whose O is a woodlouse rolled into a ball. The letters and the ball are in `textPrimary`, the eye in the logo's own colour, which is not a token and which nothing else has. It is a picture, not text, and the only brand element. Its capitals are `wordmarkSize` high, and its strokes are heavier as it gets smaller: `large` from 96 pixels, `medium` from 40, `small` below. The ball is also the sign (`LogoBall`), so it never stands beside the name. |
 
 Column and disc of a ProfileTile, computed from the formula above with the room around the disc rounded up to a whole pixel, in units:
 
@@ -367,7 +368,7 @@ A spring is a pair of `SpringAnimation` values. Its stiffness is 62.5 times `spr
 | `dialogScale`, `knobScale` | 0.94, 1.22 |
 | `liftEpsilon` | 0.0005, how near its end a change of size stops |
 
-The flame of the [boot scene](lifecycle.md#boot) follows a timeline of its own, in `BootScene`, and shares none of these values; around a [sleep](lifecycle.md#sleep-and-wake), it moves by the durations above.
+The logo of the [boot scene](lifecycle.md#boot) follows a timeline of its own, in `BootScene`, and shares none of these values; around a [sleep](lifecycle.md#sleep-and-wake), it moves by the durations above.
 
 Reduced motion (Settings > Display): nothing changes size, travels or springs. Fades and changes of colour remain, and the ring, the frame and the inverted fill still show the focus.
 
@@ -379,6 +380,7 @@ Other values in `Tokens`:
 |---|---|---|
 | `idleDimLevel` | 0.3 | Picture level while idle-dimmed ([lifecycle.md](lifecycle.md#idle)) |
 | `spinnerPeriod` | 1000 ms | Spinner turn |
+| `blinkInterval` | 4000 ms | Between two blinks of the logo while the console starts |
 
 ## Sound
 

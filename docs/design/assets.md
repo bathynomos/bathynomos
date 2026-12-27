@@ -16,7 +16,7 @@ BathynomOS draws no art of its own, with [one exception](#the-logo). Every typef
 
 The project owner made one exception: BathynomOS's logo and the icons of its applications are drawn for them, since no existing work can stand for BathynomOS. It covers nothing else.
 
-The logo is in `crates/bathynomos-design/assets/logo/`, under GPL-3.0-or-later; the letters after the H are outlines of Manrope, under OFL-1.1. Its flame has a colour of its own, `#ff7a33`, which only the files hold: it is the one orange of BathynomOS, so the icons of the applications have none. The icons are with the applications, in [bathynomos-apps](https://github.com/bathynomos/bathynomos-apps).
+The logo is in `crates/bathynomos-design/assets/logo/`, under GPL-3.0-or-later; the letters are outlines of Manrope, under OFL-1.1. Its O is a woodlouse rolled into a ball, since Bathynomus is its giant cousin in the sea. The eye has a colour of its own, `#4fe0d6`, which is no token; the eye is what tells an animal from a ball, so the logo is never drawn without it. The icons are with the applications, in [bathynomos-apps](https://github.com/bathynomos/bathynomos-apps).
 
 ## Avatars
 
