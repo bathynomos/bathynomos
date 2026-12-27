@@ -102,6 +102,33 @@ follow = { nothing = "the commit that Proton records; the build fails when it is
 test = "The scenario `windows-game`"
 
 [[part]]
+name = "Licence texts of Wine Mono"
+source = "https://github.com/wine-mono/wine-mono"
+version = { files = ["image/proton/licenses.sh"], text = "mono_commit={}" }
+commit = { files = ["image/proton/licenses.sh"], text = "mono_commit={}" }
+images = ["x86-64"]
+follow = { nothing = "the version of Wine Mono in Proton; the build fails when it is another" }
+test = "`image/proton/licenses.sh`, which fails when a text is missing"
+
+[[part]]
+name = "Licence texts of Wine Gecko"
+source = "https://gitlab.winehq.org/wine/wine-gecko"
+version = { files = ["image/proton/licenses.sh"], text = "gecko_commit={}" }
+commit = { files = ["image/proton/licenses.sh"], text = "gecko_commit={}" }
+images = ["x86-64"]
+follow = { nothing = "the version of Wine Gecko in Proton; the build fails when it is another" }
+test = "`image/proton/licenses.sh`, which fails when a text is missing"
+
+[[part]]
+name = "Licence texts of Roslyn"
+source = "https://github.com/dotnet/roslyn"
+version = { files = ["image/proton/licenses.sh"], text = "roslyn_commit={}" }
+commit = { files = ["image/proton/licenses.sh"], text = "roslyn_commit={}" }
+images = ["x86-64"]
+follow = { nothing = "the compiler that Wine Mono holds" }
+test = "`image/proton/licenses.sh`, which fails when a text is missing"
+
+[[part]]
 name = "Recipe of Proton"
 source = "https://github.com/CachyOS/CachyOS-PKGBUILDS"
 version = { files = ["image/proton/install.sh"], text = " version={}" }
