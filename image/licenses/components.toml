@@ -195,7 +195,7 @@ license = "MPL-2.0 AND LGPL-2.1-or-later"
 [[component]]
 name = "Wine Mono"
 directory = "proton/components/wine-mono"
-license = "MIT AND LGPL-2.1-or-later AND (GPL-2.0-or-later WITH Classpath-exception-2.0) AND Apache-2.0 AND BSD-3-Clause AND MS-PL AND Zlib"
+license = "MIT AND LGPL-2.1-or-later AND (GPL-2.0-or-later WITH Classpath-exception-2.0) AND Apache-2.0 AND BSD-3-Clause AND ISC AND MS-PL AND OpenSSL AND Zlib"
 
 # What starts the ARM machines.
 

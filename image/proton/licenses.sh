@@ -32,8 +32,9 @@ composed=(dxvk dxvk-nvapi extras/dxvk-sarek vkd3d-proton)
 # Wine's build turns off.
 mono_components=(FNA.NetStub mono monoDX winforms winforms-datavisualization wpf)
 mono_composed=(FNA)
-mono_libraries=(external/aspnetwebstack external/binary-reference-assemblies external/cecil
-    external/corefx external/corert external/ikvm external/linker external/rx)
+mono_libraries=(external/aspnetwebstack external/binary-reference-assemblies
+    external/boringssl external/cecil external/corefx external/corert external/ikvm
+    external/linker external/nuget-buildtasks external/rx)
 names='(^|/)(licen[cs]es?|copying|copyrights?|notices?|patents|readme\.ijg|third-?party-?notices)([.-][^/]*)?$'
 not_texts='(^|/)[Tt]ests?/|\.(c|cs|dat|dict|rtf|xml)$'
 
