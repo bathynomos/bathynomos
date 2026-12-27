@@ -16,7 +16,7 @@ Level 4 of the tests is "a self-test USB drive", for the day a real machine exis
 
 | File | Content |
 |---|---|
-| `report.toml` | The machine (firmware or device tree), the displays with their EDID, the input devices with what they can send, every device with its driver, those without one first; when each program of the session was up, what `hearth-machine` learnt from the drivers ([0048](0048-what-a-machine-can-run.md)), and the verdicts of the tests |
+| `report.toml` | The machine (firmware or device tree), the displays with their EDID, the input devices with what they can send, every device with its driver, those without one first; when each program of the session was up, what `hearth-machine` learnt from the drivers ([0048](0048-what-a-machine-can-run.md)), and the verdicts of the tests; the memory and the processor time that each part of Hearth took, over the whole start and during a game ([0098](0098-memory-for-the-game-first.md)) |
 | `journal.export` | The whole journal, kernel included, in the [Journal Export Format](https://systemd.io/JOURNAL_EXPORT_FORMATS/) |
 | `crashes/` | The core dumps of the session, but one that would not leave room for the journal |
 
