@@ -697,6 +697,8 @@ pub struct Observations {
     pub update_started: bool,
     /// The firmware refused to start the kernel image.
     pub kernel_refused: bool,
+    /// U-Boot tried the USB drive first, which could not start.
+    pub usb_drive_failed: bool,
     pub play: Play,
     /// What logind said, in any boot, of a sleep or a shutdown that no longer waited for a
     /// program.
@@ -1702,7 +1704,11 @@ fn reset_cut(observations: &Observations) -> Verdict {
         && boots.len() == DATA.len()
         && boots.iter().all(|boot| boot.data.is_some())
     {
-        Verdict::Passed
+        if observations.usb_drive_failed {
+            Verdict::Passed
+        } else {
+            Verdict::Failed("U-Boot did not try the damaged USB drive".to_owned())
+        }
     } else {
         Verdict::Pending
     }
@@ -2011,6 +2017,13 @@ pub fn refuses_kernel(console: &str) -> bool {
     console
         .lines()
         .any(|line| line.contains(r"\EFI\Linux\hearth") && line.contains("Access denied"))
+}
+
+/// Whether U-Boot wrote to the console that it tried a USB drive and could not start it.
+pub fn fails_usb_drive(console: &str) -> bool {
+    console
+        .split("Booting bootflow '")
+        .any(|attempt| attempt.starts_with("usb_mass_storage") && attempt.contains("Boot failed"))
 }
 
 /// Whether the compositor reports a keyboard in `entry`.
@@ -3105,7 +3118,15 @@ mod tests {
         ]);
         assert!(reset_done(&cut));
         let start = || [session("a", "1", DATA_WRITTEN), vec![cut.clone()]].concat();
-        let decide = |last: &[Vec<Entry>]| reset_cut(&observe(&[start(), last.concat()].concat()));
+        let tried = "** Booting bootflow 'usb_mass_storage.lun0.bootdev.part_1' with efi\r\n\
+            Boot failed (err=-22)\r\n\
+            ** Booting bootflow 'virtio-blk#32.bootdev.part_1' with efi\r\n";
+        let decide_after = |console: &str, last: &[Vec<Entry>]| {
+            let mut observations = observe(&[start(), last.concat()].concat());
+            observations.usb_drive_failed = fails_usb_drive(console);
+            reset_cut(&observations)
+        };
+        let decide = |last: &[Vec<Entry>]| decide_after(tried, last);
         let erased = || session("c", "1", DATA_WRITTEN);
 
         assert_eq!(decide(&[]), Verdict::Pending);
@@ -3114,6 +3135,13 @@ mod tests {
             decide(&[erased(), session("d", "1", DATA_INTACT)]),
             Verdict::Passed
         );
+        assert!(matches!(
+            decide_after(
+                &tried.replace("usb_mass_storage", "virtio-blk#31"),
+                &[erased(), session("d", "1", DATA_INTACT)]
+            ),
+            Verdict::Failed(_)
+        ));
         for last in [
             vec![session("c", "1", DATA_INTACT)],
             vec![erased(), session("d", "1", DATA_WRITTEN)],

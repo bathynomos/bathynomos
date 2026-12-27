@@ -1,0 +1,10 @@
+[Unit]
+Description=Restart into the factory reset that cannot be withdrawn
+# The console is then erased just after the player asked, never at a later start.
+
+[Service]
+Type=oneshot
+# Only if the file of U-Boot (ADR 0100) holds the request. Its names are in UTF-16,
+# whose zeros bash leaves out.
+ExecCondition=/usr/bin/bash -c '[[ $$(</boot/ubootefi.var) == *FactoryResetRequest* ]]'
+ExecStart=/usr/bin/systemctl reboot

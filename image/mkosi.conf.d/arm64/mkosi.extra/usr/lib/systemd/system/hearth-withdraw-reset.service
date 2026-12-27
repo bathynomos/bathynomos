@@ -1,10 +1,11 @@
 [Unit]
 Description=Withdraw a request of a factory reset that failed
-# The request may still be in the file: the console restarts at once, and is then
-# erased just after the player asked, never at a later start.
-FailureAction=reboot
+OnFailure=hearth-restart-to-reset.service
 
 [Service]
 Type=oneshot
+# In a boot that has just done a reset, systemd takes any request for that one, and
+# withdraws none.
+ExecStart=/usr/bin/rm --force /run/systemd/factory-reset-complete
 ExecStart=/usr/lib/systemd/systemd-factory-reset cancel
 ExecStartPost=/usr/bin/systemctl start hearth-save-variables.service

@@ -1040,6 +1040,11 @@ fn watch(
             observations.kernel_refused =
                 scenario::refuses_kernel(&String::from_utf8_lossy(&console));
         }
+        if plan.scenario == Scenario::ResetPowerCut && !observations.usb_drive_failed {
+            let console = fs::read(&plan.serial_log).unwrap_or_default();
+            observations.usb_drive_failed =
+                scenario::fails_usb_drive(&String::from_utf8_lossy(&console));
+        }
         match scenario::evaluate(plan.scenario, plan.machine, &observations) {
             Verdict::Passed => {
                 settled_at.get_or_insert_with(|| Instant::now() + SETTLE_TIME);

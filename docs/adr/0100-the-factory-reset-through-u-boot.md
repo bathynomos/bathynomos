@@ -11,7 +11,7 @@ An error here can erase a console twice: a request that stays in the file after 
 **U-Boot accepts variables in memory, and the system writes the file.** `CONFIG_EFI_RT_VOLATILE_STORE` makes U-Boot give Linux the content of the file as a variable, `VarToFile`. Every U-Boot of Hearth takes the option from one place, `image/arm64/u-boot`. On the system's side there are only units of systemd, in the ARM image:
 
 - **`hearth-save-variables.service` writes the file**, under another name first, then in its place. U-Boot checks its sum: after a power cut it reads the old file, the new one or none, and none holds no request. Where the firmware keeps its variables itself, the unit only needs the boot partition to be there.
-- **The request is saved before the restart**, as part of the unit that Settings starts. If it cannot be saved, it is withdrawn from memory and from the file, and the player is told that the reset failed. If it cannot be withdrawn either, the console restarts at once: should the file hold the request, the console is erased then, and not at a start weeks later.
+- **The request is saved before the restart**, as part of the unit that Settings starts. If it cannot be saved, it is withdrawn from memory and from the file, and the player is told that the reset failed. If the file still holds it after that, the console restarts at once: it is erased then, and not at a start weeks later.
 - **The end of the reset is saved before the session starts.** A power cut before that erases the console again, while it holds nothing yet. If it cannot be saved, or if the request is still there, the session does not start and the sentence of [0015](0015-text-is-a-client-surface.md) shows: no player goes on with a console that its next start would erase. A version on trial restarts instead, until its attempts run out.
 
 **U-Boot reads the variables of the disk it starts**, by a patch. It takes them from the first boot partition it finds otherwise, and a USB drive that holds one comes first, even if nothing on it can start. The request on the console's disk was then ignored, and stayed there until a start without that drive. If a drive is tried first and fails, U-Boot reads the variables again from the next disk.
@@ -26,7 +26,8 @@ In a VM without KVM, with the image of the H700, U-Boot built for the VM, and th
 | Power cut while the partition is erased | Erased by the next start, then kept |
 | Power cut once erased, before that is saved | Erased again, then kept |
 | Power cut once that is saved | Not erased again |
-| Boot partition that cannot be written | The request fails and is withdrawn; the next start erases nothing |
+| Boot partition that cannot be written | The request fails and is withdrawn, without a restart; the next start erases nothing |
+| A second reset in the boot that follows the first, saved, then an error | Withdrawn; the next start erases nothing |
 | End of the reset that cannot be saved | The session does not start, the sentence shows |
 | USB drive with an empty boot partition, U-Boot without the patch | The reset is ignored, and the request stays on the console's disk |
 | The same with the patch, also with a damaged boot loader on the drive | Erased once |
