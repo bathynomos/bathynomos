@@ -252,8 +252,8 @@ follow = { releases = "{}" }
 test = "A Raspberry Pi 4"
 
 [[part]]
-name = "Trusted Firmware-A"
-source = "https://github.com/ARM-software/arm-trusted-firmware"
+name = "Trusted Firmware-A, in the boot loaders of single-board computers"
+source = "https://github.com/TrustedFirmware-A/trusted-firmware-a"
 version = { files = ["image/arm64/single-board/build.sh"], text = "# v{} firmware=" }
 commit = { files = ["image/arm64/single-board/build.sh"], text = "firmware={}" }
 patches = "image/arm64/single-board/patches"

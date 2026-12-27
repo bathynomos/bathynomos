@@ -15,6 +15,11 @@ qcom/x1e80100/LENOVO/83ED/qcadsp8380.mbn
 qcom/x1e80100/LENOVO/83ED/qccdsp8380.mbn
 qcom/x1e80100/LENOVO/83ED/qcdxkmsuc8380.mbn
 qcom/x1e80100/LENOVO/83ED/qcvss8380.mbn
+qcom/x1e80100/Thundercomm/DEVKIT/adsp_dtbs.elf
+qcom/x1e80100/Thundercomm/DEVKIT/cdsp_dtbs.elf
+qcom/x1e80100/Thundercomm/DEVKIT/qcadsp8380.mbn
+qcom/x1e80100/Thundercomm/DEVKIT/qccdsp8380.mbn
+qcom/x1e80100/Thundercomm/DEVKIT/qcdxkmsuc8380.mbn
 qcom/x1e80100/adsp.mbn
 qcom/x1e80100/adsp_dtb.mbn
 qcom/x1e80100/cdsp.mbn

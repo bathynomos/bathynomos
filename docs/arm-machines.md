@@ -37,7 +37,7 @@ Written by `cargo xtask machines` from the kernel of the image ([ADR 0059](adr/0
 
 Their own firmware starts Hearth but gives no device tree: the kernel image holds it, and systemd chooses it ([ADR 0096](adr/0096-arm-laptops-with-uefi.md)).
 
-Dell XPS 13 9345; Lenovo ThinkPad T14s Gen 6 (LCD); Lenovo ThinkPad T14s Gen 6 (OLED); Lenovo ThinkPad X13s; Lenovo Yoga Slim 7x; Qualcomm Technologies, Inc. X1E80100 CRD.
+Dell XPS 13 9345; Lenovo ThinkPad T14s Gen 6 (LCD); Lenovo ThinkPad T14s Gen 6 (OLED); Lenovo ThinkPad X13s; Lenovo Yoga Slim 7x; Qualcomm Technologies, Inc. X1E001DE Snapdragon Devkit for Windows; Qualcomm Technologies, Inc. X1E80100 CRD.
 
 ## With a boot loader of Hearth
 

@@ -44,7 +44,7 @@ fi
 firmware=87cc230066271910096e025cf07376dba6c361d8
 git init --quiet "$work/firmware"
 git -C "$work/firmware" fetch --quiet --depth 1 \
-    https://github.com/ARM-software/arm-trusted-firmware.git "$firmware"
+    https://github.com/TrustedFirmware-A/trusted-firmware-a.git "$firmware"
 git -C "$work/firmware" checkout --quiet FETCH_HEAD
 test "$(git -C "$work/firmware" rev-parse HEAD)" = "$firmware"
 git -C "$work/firmware" submodule --quiet update --init --depth 1 contrib/dtc

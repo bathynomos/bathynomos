@@ -23,7 +23,7 @@ U-Boot gives each of these boards UEFI, from where everything is as in 0050. It 
 
 **USB first, then the SD card, then the internal storage**, without a keyboard or a picture, as on the other machines. No settings are kept, nor read from those another U-Boot left.
 
-**The installer copies the boot loader** to the disk it installs on (`hearth-boot-loader@.service`), since systemd-repart copies partitions only, and erases the rest. It takes that of the medium, which is by construction the one of this board. If the medium has none, because the board started from a U-Boot of its own, it puts back the one of the disk, even if the installation fails. It takes only a boot loader of Hearth, which ends with a mark: any other may go on inside a partition, and would not start once that is erased.
+**The installer copies the boot loader** to the disk it installs on (`hearth-boot-loader@.service`), since systemd-repart copies partitions only, and erases the rest. It takes that of the medium, which is by construction the one of this board. If the medium has none, because the board started from a U-Boot of its own, it puts back the one of the disk. If the installation fails, the boot loader goes back only where the disk was erased: until then, the disk may hold another system. It takes only a boot loader of Hearth, which ends with a mark: any other may go on inside a partition, and would not start once that is erased.
 
 **A board with a U-Boot in its SPI flash needs none of this**, if that one gives UEFI: Rockchip's processors [look there first, then on the eMMC, then on the SD card](https://wiki.pine64.org/wiki/RK3399_boot_sequence). Hearth does not write to that memory: a mistake there needs tools to repair.
 
@@ -58,7 +58,7 @@ U-Boot gives each of these boards UEFI, from where everything is as in 0050. It 
 - **A board with an H6 does not sleep**: U-Boot says that this needs one more program, for a third kind of processor, which is left out.
 - **The build needs `lld`, `llvm`, `swig`, `python-setuptools` and `python-pyelftools`** in the container of packages, beside what U-Boot already needs.
 - **Releases do not carry these files yet.** `cargo xtask installer --boot-loader <file>` puts one on a medium.
-- **Allwinner's H616 and H700 are not covered**: their second place is 256 KiB, and their graphics or screens are not there yet ([#259](https://github.com/hearth-console/hearth/issues/259)). Amlogic's processors are not looked into.
+- **Allwinner's H616 is not covered**: its second place is 256 KiB, and its graphics are not there yet. The H700 has an image and boot loaders of its own ([0069](0069-a-family-with-a-kernel-of-its-own.md)). Amlogic's processors are not looked into.
 
 ## What would change it
 - A first board where the memory, the card or the USB ports do not start.
