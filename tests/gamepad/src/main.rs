@@ -11,7 +11,9 @@ mod controller;
 mod drive;
 mod gadget;
 mod journal;
+mod listeners;
 mod recording;
+mod rest;
 mod xpad;
 
 use std::fs;
@@ -76,7 +78,8 @@ enum Mode {
         /// See `recording.rs` for the format.
         recording: PathBuf,
     },
-    /// Starts the first game and plays it with a recording replayed in a loop.
+    /// Starts the first game, plays it with a recording replayed in a loop, then leaves the
+    /// gamepad alone and checks that the shell and InputPlumber are at rest.
     Play {
         recording: PathBuf,
         /// How long to play.
@@ -153,7 +156,7 @@ enum Mode {
     /// plays the first game, then the second, then the first again.
     Profiles { recording: PathBuf },
     /// Installs the program of the recipe on the USB drive on the empty console, then goes on as
-    /// `profiles` does.
+    /// `profiles` does, and types into the program.
     NativeGame { recording: PathBuf },
     /// Installs the app of the recipe on the USB drive on the empty console, then opens and quits
     /// it by touch, with the gamepad unplugged.
@@ -194,6 +197,7 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             let mut driver = Driver::start(machine)?;
             driver.launch_first_game()?;
             driver.play(&recording, seconds)?;
+            driver.check_rest()?;
             driver
         }
         Mode::TwoScreens { recording, seconds } => {
@@ -390,8 +394,11 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
         Mode::NativeGame { recording } => {
             let recording = read(&recording)?;
             let mut driver = Driver::start_with_drive(machine)?;
+            listeners::ensure_none()?;
+            listeners::listen_for_the_console_alone()?;
             driver.install_program()?;
             play_in_turn(&mut driver, &recording)?;
+            driver.type_into_the_program()?;
             driver
         }
         Mode::TouchApp => {

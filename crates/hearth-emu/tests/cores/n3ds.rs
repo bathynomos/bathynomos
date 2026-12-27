@@ -535,6 +535,42 @@ fn ending(end: u32) -> Vec<u8> {
     image
 }
 
+/// A division that must round as the program asks, not as its thread started, and
+/// leave the flag of an inexact result. The console starts a thread rounding
+/// towards zero. The program ends as a game does, or as one that crashes.
+#[rustfmt::skip]
+const DIVISION: [u32; 16] = [
+    0xE3A0_0000, // 000 mov r0, #0
+    0xEEE1_0A10, // 004 vmsr fpscr, r0                         ; to the nearest, no flag
+    0xED9F_0A09, // 008 vldr s0, =1.0
+    0xEDDF_0A09, // 00c vldr s1, =3.0
+    0xEE80_1A20, // 010 vdiv.f32 s2, s0, s1
+    0xE50D_0004, // 014 str r0, [sp, #-4]
+    0xEEF1_1A10, // 018 vmrs r1, fpscr
+    0xEE11_2A10, // 01c vmov r2, s2
+    0xE59F_3014, // 020 ldr r3, =0x3eaaaaab                    ; 0x3eaaaaaa towards zero
+    0xE152_0003, // 024 cmp r2, r3
+    0x0351_0010, // 028 cmpeq r1, #0x10                        ; inexact
+    0x1F00_003C, // 02c svcne 0x3c                             ; Break
+    0xEF00_0003, // 030 svc 0x03                               ; ExitProcess
+    0x3F80_0000, // 034 .pool
+    0x4040_0000, // 038
+    0x3EAA_AAAB, // 03c
+];
+
+/// The game, which runs `DIVISION` once it has painted.
+fn dividing() -> Vec<u8> {
+    let end = PROGRAM.len() * 4;
+    // The processor counts from two instructions further.
+    let branch = 0xEA00_0000 | ((end - LOOP_END - 8) / 4) as u32;
+    let mut image = ending(branch);
+    write_words(
+        &mut image[FILE_SYSTEM + FILE_SYSTEM_HEADER + end..],
+        &DIVISION,
+    );
+    image
+}
+
 /// The game without its program.
 fn hollow() -> Vec<u8> {
     let mut image = cxi();
@@ -640,8 +676,8 @@ fn write_long(target: &mut [u8], value: u64) {
 }
 
 fn write_words(target: &mut [u8], words: &[u32]) {
-    for (word, bytes) in words.iter().zip(target.chunks_exact_mut(4)) {
-        bytes.copy_from_slice(&word.to_le_bytes());
+    for (word, bytes) in words.iter().zip(target.as_chunks_mut().0) {
+        *bytes = word.to_le_bytes();
     }
 }
 
@@ -844,6 +880,16 @@ fn a_3ds_game_that_exits_ends() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let session = Session::start()?;
     let mut game = start_game(&session, &ending(EXIT))?;
+    let status = game.wait_own_exit()?;
+    ensure!(status.success(), "{status}; log:\n{}", game.log());
+    Ok(())
+}
+
+#[test]
+fn a_3ds_game_rounds_as_it_asks() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    let mut game = start_game(&session, &dividing())?;
     let status = game.wait_own_exit()?;
     ensure!(status.success(), "{status}; log:\n{}", game.log());
     Ok(())

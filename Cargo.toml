@@ -7,12 +7,15 @@ exclude = ["out"]
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
+# What the applications build these crates with, in their own repositories.
 rust-version = "1.97"
 license = "GPL-3.0-or-later"
 publish = false
 
 [workspace.dependencies]
 anyhow = "1"
+# In 1.7.0, the idle threads never end and each wakes twice a second.
+blocking = "~1.6"
 clap = { version = "4", features = ["derive"] }
 thiserror = "2"
 tracing = "0.1"

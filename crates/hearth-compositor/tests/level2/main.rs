@@ -16,6 +16,7 @@ mod keyboards;
 mod offered_displays;
 mod output_levels;
 mod primary;
+mod program_keyboard;
 mod protocol_errors;
 mod protocols;
 mod retained_frames;

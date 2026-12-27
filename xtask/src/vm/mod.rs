@@ -668,7 +668,6 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         _ => None,
     };
     let kernel_cmdline = guest::kernel_cmdline(Arch::HOST.serial_port(), args.scenario, &outputs);
-    let wireless = args.scenario == Scenario::Wireless;
     let keyboard = args.scenario.has_keyboard();
     let qemu_args = qemu::args(&qemu::Config {
         arch: Arch::HOST,
@@ -681,7 +680,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         payload: payload.as_deref(),
         usb_drive: usb_drive.as_deref(),
         bluetooth: bluetooth.as_ref().map(|devices| devices.adapter.as_path()),
-        cable: wireless || release.is_some(),
+        cable: args.scenario.has_a_cable() || release.is_some(),
         release: release.as_ref().map(|release| release.command.as_str()),
         keyboard,
         touch_screen: touch_screen.is_some(),

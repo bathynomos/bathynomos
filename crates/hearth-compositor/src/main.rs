@@ -26,6 +26,7 @@ mod service;
 mod shell_protocol;
 mod stage;
 mod state;
+mod text;
 mod windows;
 
 use std::path::PathBuf;
@@ -129,6 +130,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         .transpose()?;
 
     let mut state = State { hearth, backend };
+    state.after_dispatch();
     event_loop.run(None, &mut state, State::after_dispatch)?;
     drop(control_socket);
     Ok(())

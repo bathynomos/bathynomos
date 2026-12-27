@@ -307,7 +307,12 @@ impl Frame {
     /// Whether the frame is `lit` shown at `level`, from 0 (black) to 1.
     pub fn is_at_level(&self, lit: &Self, level: f64) -> bool {
         let tolerance = REDRAWN_TEXT * level + ROUNDING;
-        let mut pixels = self.pixels.chunks_exact(4).zip(lit.pixels.chunks_exact(4));
+        let mut pixels = self
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(lit.pixels.as_chunks::<4>().0);
         self.pixels.len() == lit.pixels.len()
             && pixels.all(|(shown, lit)| {
                 (shown.iter().zip(lit).take(3)).all(|(&shown, &lit)| {

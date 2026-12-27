@@ -2,6 +2,7 @@
 //! what they do.
 
 mod controller;
+mod network;
 mod sound;
 mod window;
 
@@ -16,7 +17,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
 
-use window::End;
+use window::Input;
 
 /// How often a byte is added to `played`.
 const TICK: Duration = Duration::from_millis(100);
@@ -46,7 +47,7 @@ fn main() -> Result<()> {
             Ok(())
         }
         Command::Play => play(&home),
-        Command::Read => window::show(End::Tapped, || Ok(())),
+        Command::Read => window::show(Input::Tap, || Ok(())),
     }
 }
 
@@ -59,20 +60,24 @@ fn play(home: &Path) -> Result<()> {
         controller::follow(|controller| {
             let presses = presses.clone();
             beside_the_window(move || {
-                controller::count_presses(controller, || add_a_byte(&presses))
+                controller::count_presses(controller, || append(&presses, "."))
             });
         })
     });
     beside_the_window(sound::play);
+    beside_the_window(network::check);
     let played = home.join("played");
     beside_the_window(move || {
         loop {
             thread::sleep(TICK);
-            add_a_byte(&played)?;
+            append(&played, ".")?;
         }
     });
     // The program starts in its own directory.
-    window::show(End::Closed, || add_a_byte(Path::new("picture")))
+    let typed = home.join("typed");
+    window::show(Input::Text(&mut |text| append(&typed, text)), || {
+        append(Path::new("picture"), ".")
+    })
 }
 
 /// Runs `work` in a thread of its own; the game ends with it if it fails.
@@ -85,11 +90,11 @@ fn beside_the_window(work: impl FnOnce() -> Result<()> + Send + 'static) {
     });
 }
 
-fn add_a_byte(path: &Path) -> Result<()> {
+fn append(path: &Path, text: &str) -> Result<()> {
     OpenOptions::new()
         .create(true)
         .append(true)
         .open(path)
-        .and_then(|mut file| file.write_all(b"."))
+        .and_then(|mut file| file.write_all(text.as_bytes()))
         .with_context(|| format!("cannot write {}", path.display()))
 }

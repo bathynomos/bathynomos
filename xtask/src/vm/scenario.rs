@@ -218,12 +218,13 @@ const PROFILES_PICTURES: [&str; 3] = ["profile-pictures", "name-by-touch", "who-
 
 /// The pictures it asks for in the native game scenario that show each another screen. That of
 /// the recipes of the drive differs from the page of one by a few words and a button only.
-const NATIVE_GAME_PICTURES: [&str; 5] = [
+const NATIVE_GAME_PICTURES: [&str; 6] = [
     "recipe",
     "home-installed",
     "profile-pictures",
     "name-by-touch",
     "who-plays-first",
+    "program-keyboard",
 ];
 
 /// That of the app in the touch app scenario.
@@ -402,7 +403,9 @@ pub enum Scenario {
     Profiles,
     /// As `profiles`, on a console without games: with the gamepad, the player first installs a
     /// native game from the recipe of a USB drive, which asks for a file that the drive has and
-    /// prepares it. No player may find the save of the other.
+    /// prepares it. No player may find the save of the other. The game reaches the network that
+    /// a cable brings, and no loopback address of the console, on which only the resolver listens.
+    /// The first player types into it with the on-screen keyboard at the end.
     NativeGame,
     /// On a console without games or a keyboard, the player installs with the gamepad an app used
     /// by touch, from the recipe of a USB drive, and unplugs the gamepad. A finger then opens the
@@ -471,6 +474,11 @@ impl Scenario {
     /// controller.
     pub fn has_keyboard(self) -> bool {
         !matches!(self, Self::Wireless | Self::TouchApp)
+    }
+
+    /// Whether a cable leads to a network.
+    pub fn has_a_cable(self) -> bool {
+        matches!(self, Self::Wireless | Self::NativeGame)
     }
 
     /// Whether a finger touches the screen.

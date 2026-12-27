@@ -1,4 +1,4 @@
-//! A white fullscreen window, drawn by the processor.
+//! A white fullscreen window, drawn by the processor, which is one text field or closes at a tap.
 
 use std::fs::File;
 use std::io::Write as _;
@@ -8,11 +8,22 @@ use anyhow::{Context, Result, anyhow};
 use rustix::fs::MemfdFlags;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{
-    wl_buffer::WlBuffer, wl_compositor::WlCompositor, wl_registry::WlRegistry, wl_seat,
-    wl_seat::WlSeat, wl_shm, wl_shm::WlShm, wl_shm_pool::WlShmPool, wl_surface::WlSurface,
-    wl_touch, wl_touch::WlTouch,
+    wl_buffer::WlBuffer,
+    wl_compositor::WlCompositor,
+    wl_keyboard::{self, KeyState, WlKeyboard},
+    wl_registry::WlRegistry,
+    wl_seat::{self, WlSeat},
+    wl_shm,
+    wl_shm::WlShm,
+    wl_shm_pool::WlShmPool,
+    wl_surface::WlSurface,
+    wl_touch::{self, WlTouch},
 };
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum, delegate_noop};
+use wayland_protocols::wp::text_input::zv3::client::{
+    zwp_text_input_manager_v3::ZwpTextInputManagerV3,
+    zwp_text_input_v3::{self, ZwpTextInputV3},
+};
 use wayland_protocols::xdg::shell::client::{
     xdg_surface::{self, XdgSurface},
     xdg_toplevel::{self, XdgToplevel},
@@ -21,33 +32,46 @@ use wayland_protocols::xdg::shell::client::{
 
 const BYTES_PER_PIXEL: i32 = 4;
 
-/// What ends the window, besides the compositor.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum End {
-    Closed,
-    Tapped,
+/// The code of the Enter key in a `wl_keyboard`.
+const ENTER: u32 = 28;
+
+/// What the window takes from the player.
+pub enum Input<'a> {
+    /// Text, in one field; the function is called with what is typed.
+    Text(&'a mut dyn FnMut(&str) -> Result<()>),
+    /// One tap of a finger, which closes the window.
+    Tap,
 }
 
 struct Window {
-    end: End,
-    /// Whether the seat has given its touch screen.
-    touch: bool,
+    /// Whether the window waits for the seat to have a touch screen.
+    awaits_touch: bool,
     shm: WlShm,
     surface: WlSurface,
     /// The size to draw next, in pixels.
     size: (i32, i32),
     configured: Result<bool>,
+    /// The text of the field that the compositor has not applied yet.
+    committed: String,
+    /// What was typed and not yet told, Enter as a new line.
+    typed: String,
     closed: bool,
 }
 
-/// Shows the window until `end` or until the compositor closes it, and calls `shown` once its
+/// Shows the window until the compositor or the player closes it, and calls `shown` once its
 /// first picture is with the compositor.
-pub fn show(end: End, shown: impl FnOnce() -> Result<()>) -> Result<()> {
+pub fn show(mut input: Input<'_>, shown: impl FnOnce() -> Result<()>) -> Result<()> {
     let connection = Connection::connect_to_env().context("no Wayland compositor")?;
     let (globals, mut queue) = registry_queue_init::<Window>(&connection)?;
     let handle = queue.handle();
     let compositor: WlCompositor = globals.bind(&handle, 1..=4, ())?;
     let shell: XdgWmBase = globals.bind(&handle, 1..=1, ())?;
+    let seat: WlSeat = globals.bind(&handle, 1..=1, ())?;
+    if let Input::Text(_) = input {
+        seat.get_keyboard(&handle, ());
+        let text_inputs: ZwpTextInputManagerV3 = globals.bind(&handle, 1..=1, ())?;
+        text_inputs.get_text_input(&seat, &handle, ());
+    }
     let surface = compositor.create_surface(&handle, ());
     let toplevel = shell
         .get_xdg_surface(&surface, &handle, ())
@@ -56,14 +80,14 @@ pub fn show(end: End, shown: impl FnOnce() -> Result<()>) -> Result<()> {
     toplevel.set_fullscreen(None);
     surface.commit();
 
-    let _seat: WlSeat = globals.bind(&handle, 1..=5, ())?;
     let mut window = Window {
-        end,
-        touch: false,
+        awaits_touch: matches!(input, Input::Tap),
         shm: globals.bind(&handle, 1..=1, ())?,
         surface,
         size: (1280, 720),
         configured: Ok(false),
+        committed: String::new(),
+        typed: String::new(),
         closed: false,
     };
     while !std::mem::replace(&mut window.configured, Ok(false))? {
@@ -74,6 +98,12 @@ pub fn show(end: End, shown: impl FnOnce() -> Result<()>) -> Result<()> {
     while !window.closed {
         queue.blocking_dispatch(&mut window)?;
         std::mem::replace(&mut window.configured, Ok(false))?;
+        let text = std::mem::take(&mut window.typed);
+        if let Input::Text(typed) = &mut input
+            && !text.is_empty()
+        {
+            typed(&text)?;
+        }
     }
     Ok(())
 }
@@ -146,7 +176,7 @@ impl Dispatch<WlSeat, ()> for Window {
             capabilities: WEnum::Value(capabilities),
         } = event
             && capabilities.contains(wl_seat::Capability::Touch)
-            && !std::mem::replace(&mut window.touch, true)
+            && std::mem::take(&mut window.awaits_touch)
         {
             seat.get_touch(handle, ());
         }
@@ -162,7 +192,7 @@ impl Dispatch<WlTouch, ()> for Window {
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
-        if window.end == End::Tapped && matches!(event, wl_touch::Event::Up { .. }) {
+        if let wl_touch::Event::Up { .. } = event {
             window.closed = true;
         }
     }
@@ -179,6 +209,55 @@ impl Dispatch<XdgWmBase, ()> for Window {
     ) {
         if let xdg_wm_base::Event::Ping { serial } = event {
             shell.pong(serial);
+        }
+    }
+}
+
+impl Dispatch<ZwpTextInputV3, ()> for Window {
+    fn event(
+        window: &mut Self,
+        text_input: &ZwpTextInputV3,
+        event: zwp_text_input_v3::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            zwp_text_input_v3::Event::Enter { .. } => {
+                text_input.enable();
+                text_input.commit();
+            }
+            zwp_text_input_v3::Event::Leave { .. } => {
+                text_input.disable();
+                text_input.commit();
+            }
+            zwp_text_input_v3::Event::CommitString { text } => {
+                window.committed = text.unwrap_or_default();
+            }
+            zwp_text_input_v3::Event::Done { .. } => {
+                window.typed.extend(window.committed.drain(..))
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<WlKeyboard, ()> for Window {
+    fn event(
+        window: &mut Self,
+        _: &WlKeyboard,
+        event: wl_keyboard::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        if let wl_keyboard::Event::Key {
+            key: ENTER,
+            state: WEnum::Value(KeyState::Pressed),
+            ..
+        } = event
+        {
+            window.typed.push('\n');
         }
     }
 }
@@ -211,5 +290,6 @@ impl Dispatch<WlRegistry, GlobalListContents> for Window {
 
 delegate_noop!(Window: WlCompositor);
 delegate_noop!(Window: WlShmPool);
+delegate_noop!(Window: ZwpTextInputManagerV3);
 delegate_noop!(Window: ignore WlShm);
 delegate_noop!(Window: ignore WlSurface);

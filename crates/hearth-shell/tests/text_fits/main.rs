@@ -3,6 +3,9 @@
 //! interface size and in each language, laid out at the sizes of screens the
 //! design targets, with names as long as they come. `check.qml` measures them; no
 //! picture is drawn.
+//!
+//! This target is not part of `cargo test --workspace`; run it with
+//! `cargo test -p hearth-shell --test text_fits`.
 
 mod console;
 
@@ -46,7 +49,7 @@ use hearth_wireless::network::{self, Link, NetworkId, Security, Signal, Wifi};
 
 use console::{
     ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, NETWORK, OTHER_GAME,
-    PROFILE, found, network, wifi, with_recipe,
+    PLATFORMS, PROFILE, found, network, wifi, with_recipe,
 };
 
 const CHECK: &str = include_str!("check.qml");
@@ -127,6 +130,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     headphones(&mut check, scale)?;
     airplane_mode(&mut check, scale)?;
     system_update(&mut check, scale)?;
+    library(&mut check, scale)?;
     options(&mut check, scale)?;
     apps(&mut check, scale)?;
     profiles(&mut check, scale)?;
@@ -137,6 +141,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     installer(&mut check, scale)?;
     first_boots(&mut check, scale)?;
     text(&mut check, scale)?;
+    program_keyboard(&mut check, scale)?;
     notices(&mut check, scale)?;
     no_controller(&mut check, scale)?;
     if check.faults > 0 {
@@ -237,17 +242,19 @@ fn home(check: &mut Check, scale: UiScale) -> Result<()> {
     console.presses(&[Action::Right; ROW_SLOTS]);
     check.home(&mut console, "RecentView", "home on the Library tile");
     console.press(Action::Accept);
-    check.home(&mut console, "LibraryView", "library");
-    // The last game has the longest name.
-    console.presses(&[Action::Down; ROW_SLOTS]);
-    console.presses(&[Action::Right; ROW_SLOTS]);
+    // The game played last has the longest name.
     check.home(&mut console, "LibraryView", "library on a long name");
-    // Its hints are longer once it is paused. Home shows then.
+    console.press(Action::Down);
+    check.home(
+        &mut console,
+        "LibraryView",
+        "library on a game never played",
+    );
+    console.press(Action::Up);
+    // The hints are longer once the game is paused. Home shows then.
     console.suspend();
     console.presses(&[Action::Right; ROW_SLOTS]);
     console.press(Action::Accept);
-    console.presses(&[Action::Down; ROW_SLOTS]);
-    console.presses(&[Action::Right; ROW_SLOTS]);
     check.home(&mut console, "LibraryView", "library on a paused game");
 
     let mut console = Console::new(3, scale)?;
@@ -1039,6 +1046,51 @@ fn joins(check: &mut Check, scale: UiScale, wifi: &Wifi) -> Result<()> {
     Ok(())
 }
 
+fn library(check: &mut Check, scale: UiScale) -> Result<()> {
+    let mut console = Console::with_platforms(ROW_SLOTS + 3, scale)?;
+    console.presses(&[Action::Right; ROW_SLOTS]);
+    console.press(Action::Accept);
+    console.press(Action::Option);
+    check.home(&mut console, "GameOptions", "options of a favourite");
+    console.press(Action::Down);
+    check.home(&mut console, "GameOptions", "leaving the favourites");
+    console.press(Action::Option);
+    for tab in ["all games", "favourites", "games added last", "two screens"] {
+        check.home(&mut console, "LibraryView", tab);
+        console.press(Action::R1);
+    }
+    console.presses(&[Action::L1; 3]);
+
+    console.press(Action::Action);
+    check.home(&mut console, "SortingPanel", "sort and filter");
+    console.presses(&[Action::Down; 3]);
+    console.press(Action::Accept);
+    check.home(&mut console, "SortingPanel", "games never played alone");
+    console.press(Action::Action);
+    check.home(&mut console, "LibraryView", "library, filtered");
+    console.press(Action::Action);
+    // Past the filter and the choice of every platform.
+    console.presses(&[Action::Down; 5]);
+    for _ in PLATFORMS {
+        console.press(Action::Accept);
+        check.home(&mut console, "SortingPanel", "a platform chosen");
+        console.press(Action::Down);
+    }
+    check.home(&mut console, "SortingPanel", "putting back the library");
+
+    let mut console = Console::new(ROW_SLOTS + 1, scale)?;
+    console.presses(&[Action::Right; ROW_SLOTS]);
+    console.press(Action::Accept);
+    for index in 0..=ROW_SLOTS {
+        console.record(index)?;
+    }
+    console.press(Action::Action);
+    console.presses(&[Action::Down; 3]);
+    console.presses(&[Action::Accept, Action::Back]);
+    check.home(&mut console, "Tabs", "library without a result");
+    Ok(())
+}
+
 fn options(check: &mut Check, scale: UiScale) -> Result<()> {
     let mut console = Console::new(3, scale)?;
     console.suspend();
@@ -1191,7 +1243,8 @@ fn apps(check: &mut Check, scale: UiScale) -> Result<()> {
         "LibraryView",
         "games beside apps in the library",
     );
-    console.press(Action::R1);
+    // The last tab.
+    console.presses(&[Action::R1; 2]);
     check.home(&mut console, "LibraryView", "apps in the library");
     console.presses(&[Action::Back, Action::Left]);
     check.companion_title(&mut console, "companion with a game, after the apps");
@@ -1765,6 +1818,30 @@ fn installer(check: &mut Check, scale: UiScale) -> Result<()> {
     console.press(Action::Accept);
     console.input(Input::Installation(installation::Report::Installed));
     check.home(&mut console, "InstallerView", "installer, done");
+    Ok(())
+}
+
+fn program_keyboard(check: &mut Check, scale: UiScale) -> Result<()> {
+    let mut console = Console::with_apps(1, 0, 1, scale)?;
+    console.input(Input::AsksForKeyboard(true));
+    console.play();
+    console.input(Input::ProgramField(true));
+    let show = |check: &mut Check, console: &mut Console, scene: &str| {
+        let scene = format!("the keyboard over a program, {scene}");
+        check.view(console, "ProgramKeyboard", "Keyboard", &scene);
+    };
+    show(check, &mut console, "letters");
+    console.press(Action::R2);
+    show(check, &mut console, "symbols");
+    for phase in [Phase::Down, Phase::Up] {
+        console.input(Input::Typing(text_entry::Input::Touch {
+            finger: 0,
+            phase,
+            x: 0.25,
+            y: 0.3,
+        }));
+    }
+    show(check, &mut console, "by touch");
     Ok(())
 }
 
