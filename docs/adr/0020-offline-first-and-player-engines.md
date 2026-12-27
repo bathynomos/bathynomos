@@ -113,7 +113,7 @@ A store or an installer that cannot be used with a controller alone is not integ
     - `{save_dir}` is a per-game directory, as for any engine. The save contract of [0013](0013-game-saves.md) and the `saves` table apply only to engines that implement `Game1`.
     - An engine runs against the image's libraries, which may change with any update, so it should bring its own. The state partition is mounted with execution allowed, as the scenario `player-engine` checks.
   - **Control.** `control = "none"` makes an opaque engine:
-    - Its unit runs `/usr/bin/catatonit -- <exec>`. `catatonit`, a minimal init from the distribution, is PID 1 of the unit's PID namespace. It forwards SIGTERM to the program and reaps its children. A program that is PID 1 itself would ignore SIGTERM.
+    - Its unit runs `/usr/bin/catatonit -- <exec>`. `catatonit`, a minimal init from the distribution, is PID 1 of the unit's PID namespace. It forwards SIGTERM to the program and reaps its children. A program that is PID 1 itself would ignore SIGTERM. With a network, `bathynomos-engine-init` takes its place ([0083](0083-the-network-of-a-program.md#engines-of-the-player)).
     - The unit is `Type=exec`, without `NotifyAccess=`. The start completes once `catatonit` runs. A program that cannot be executed therefore shows as an end of the unit, a crash, not as a failed start.
     - There is no control socket and no readiness signal. The shell's launch screen waits for the game's first window and can be cancelled with the controller; its time limit belongs to the design documents.
     - The unit's environment carries `BATHYNOMOS_CONTROL=none`, so a restarted shell recovers it as opaque from the unit alone, even if its manifest is gone.

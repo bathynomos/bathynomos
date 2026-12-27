@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use bathynomos_games::{
     ENGINE_MANIFEST, Engines, Exit, Game, GameId, GameState, Games, Launch, PausedSave,
-    PictureSettings, PlayerEngineDirs, PlayerEngines, Recovered, Termination,
+    PictureSettings, PlayerEngineDirs, PlayerEngines, Recovered, SystemId, Termination,
 };
 
 use super::windows::{PLAY_LIMIT, START_LIMIT, wait_for};
@@ -30,7 +30,9 @@ impl Run {
         // The shell that starts this game goes, and another finds it.
         let started = async {
             let shell = Games::connect(&self.player_data).await.map_err(fail)?;
-            let (game, save_dir) = self.start_player_engine(&shell, &engines, "play").await?;
+            let (game, save_dir) = self
+                .start_player_engine(&shell, &engines, "x-example", "play")
+                .await?;
             Ok((shell, game, save_dir))
         };
         match started.await {
@@ -72,7 +74,7 @@ impl Run {
 
         let crashed = async {
             let (game, _) = self
-                .start_player_engine(&self.games, &engines, "crash")
+                .start_player_engine(&self.games, &engines, "x-example", "crash")
                 .await?;
             match within(PLAY_LIMIT, game.ended()).await?.map_err(fail)? {
                 CRASHED => self.no_unit_left(),
@@ -110,19 +112,20 @@ impl Run {
         Ok(shipped.with_player_engines(player))
     }
 
-    /// Starts a game that holds `content`: the game, and its save directory.
-    async fn start_player_engine(
+    /// Starts a game of `system` that holds `content`: the game, and its save directory.
+    pub(super) async fn start_player_engine(
         &self,
         games: &Games,
         engines: &Engines,
+        system: &str,
         content: &str,
     ) -> Result<(Game, PathBuf), String> {
-        let system = "x-example".parse().map_err(fail)?;
+        let system: SystemId = system.parse().map_err(fail)?;
         let engine = engines
             .for_system(system)
             .ok_or_else(|| format!("refused: {:?}", engines.player_engines().refused()))?;
-        let game = self.root.join(format!("player-{content}.exa"));
-        let save_dir = self.root.join(format!("player-{content}-save"));
+        let game = self.root.join(format!("{system}-{content}.exa"));
+        let save_dir = self.root.join(format!("{system}-{content}-save"));
         fs::write(&game, content).map_err(fail)?;
         fs::create_dir(&save_dir).map_err(fail)?;
         let launch = Launch {

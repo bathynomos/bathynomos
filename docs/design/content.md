@@ -729,7 +729,7 @@ Back: from a text page to its row; from the list to the About row; from About to
 
 Settings > System. T3. Milestone: Developer mode and polish. The player adds engines of their own to the console ([ADR 0020](../adr/0020-offline-first-and-player-engines.md), [ADR 0073](../adr/0073-what-a-player-engine-may-declare.md)). These pages are the only ones that say "engine", and they show an engine by the name its manifest gives, or by its id when BathynomOS refuses to read it. Outside of them its games are games like any other: no screen says which engine runs a game.
 
-**Turning it on** opens a T6 dialog, "Turn on developer mode?", "BathynomOS doesn't check the engines that you add. They run apart from your other games and their saves, without a network.", buttons Cancel (focused), Turn on. The toggle moves once Turn on is chosen, and the focus is back on it.
+**Turning it on** opens a T6 dialog, "Turn on developer mode?", "BathynomOS doesn't check the engines that you add. They run apart from your other games and their saves. Some use the network.", buttons Cancel (focused), Turn on. The toggle moves once Turn on is chosen, and the focus is back on it.
 
 **Turning it off** asks nothing, since nothing is lost. The row Engines goes. The games that only an engine of the player runs leave home and the library, with their files and saves kept, and come back with developer mode. A game that is open stays open until it ends.
 
@@ -747,7 +747,7 @@ Heading: "Engines". The row in Settings says "Add, remove and choose the engines
 
 A list of the engine files on the drives, found by the scan that finds games. The row that opens it says "Copies one from a USB drive. The name of its file ends in .bathynomos-engine."
 
-- A row shows the engine's name, its systems and its size. A opens a T6 dialog, "Add <name>?", "BathynomOS doesn't check it. An engine that needs a keyboard or a mouse can't be used.", buttons Cancel (focused), Add. When an engine with the same id is there, the dialog is "Replace <name>?", "Its files, your games and your saves stay.", with the button Replace.
+- A row shows the engine's name, its systems and its size. A opens a T6 dialog, "Add <name>?", "BathynomOS doesn't check it. An engine that needs a keyboard or a mouse can't be used.", buttons Cancel (focused), Add. When an engine with the same id is there, the dialog is "Replace <name>?", "Its files, your games and your saves stay.", with the button Replace. Both say on a line under it "Uses the network.", as [the page of a recipe](#the-page-of-a-recipe) does, when the engine asks for one.
 - An engine that can't be added is greyed and has its file name, and "Can't be used" in place of its systems. The reason is its explanation, and the notice of A on it: "Damaged file", "Needs a system update", "Not an engine that BathynomOS can run". One that does not fit is refused when it is added, with the notice "<name> wasn't added · Not enough space". An engine that takes the same games as another on the console, under another id, can't be added either, since BathynomOS would use neither: its row has its own name, and the reason is "Remove <name> first: it takes the same games". While a game of the engine to replace is open, the row is [greyed](navigation.md#within-a-screen) with "Close <title> first".
 - While it is copied its row has the percentage as its value, and B leaves the copy running. A on it opens a T6 dialog, "Stop adding <name>?", "What was copied is deleted.", buttons Cancel (focused), Stop. While it replaces another, a game that the one replaced may run can't start. It is a [write in progress](navigation.md#system-events). It ends with the notice "<name> is ready". If the drive goes, the notice is "USB drive removed · <name> wasn't added", and nothing stays of it.
 - Without an engine to show, a sentence takes the place of the rows: "Plug in a USB drive that holds an engine.", "Reading the USB drive" or "No engine on the USB drive."
@@ -758,8 +758,9 @@ Heading: the engine's name, in heading type.
 
 | Row | Shown | Value | Action |
 |---|---|---|---|
-| Can't be used | When its manifest is refused | The reason: "It needs a newer BathynomOS.", "It asks for a network, which engines don't have.", "It takes the same games as <name>. Remove one of them." or "Its description has a mistake." | Read-only. The exact error goes in the journal, for the author of the engine |
+| Can't be used | When its manifest is refused | The reason: "It needs a newer BathynomOS.", "It takes the same games as <name>. Remove one of them." or "Its description has a mistake." | Read-only. The exact error goes in the journal, for the author of the engine |
 | Runs | When it can be used | Its systems by name | Read-only |
+| Network | When the engine asks for one | "Used" | Read-only |
 | Space used | Always, unless it can't be measured | The size of the engine and of what it keeps, "Calculating…" until it is known | Read-only |
 | Import files `caret-right` | When the engine takes files | The percentage, while files are copied | Opens [Import files](#import-files) |
 | Remove this engine | Always | — | See below |

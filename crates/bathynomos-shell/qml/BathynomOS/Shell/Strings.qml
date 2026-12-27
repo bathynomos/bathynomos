@@ -39,6 +39,8 @@ QtObject {
     //: A file or a catalogue is made for a later version of the system of the console.
     readonly property string needsNewerBathynomos: qsTr("Needs a system update")
     readonly property string notDownloaded: qsTr("Couldn't be downloaded")
+    //: A program that a recipe installs, or an engine that the player adds.
+    readonly property string usesNetwork: qsTr("Uses the network.")
     readonly property string enterName: qsTr("Enter a name")
     //: Beside the button that types: held on a letter, it shows its accented forms.
     readonly property string holdForAccents: qsTr("Hold for accents")
