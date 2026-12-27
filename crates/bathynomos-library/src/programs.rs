@@ -6,24 +6,22 @@
 //! (`protocols/engine-manifest.md`). It is put together in `incoming/copy/`, beside
 //! `work/`, which holds the downloads and is deleted before the program is moved.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
-use std::slice;
 use std::sync::atomic::Ordering;
 use std::sync::{MutexGuard, TryLockError};
 use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, SystemId};
-use bathynomos_recipe::{Content, Download, Kind, Layer, LayerPath, Offered, PlayerFile, Recipe};
+use bathynomos_recipe::{Download, Kind, Layer, LayerPath, Offered, PlayerFile, Recipe};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
 use crate::catalogues::CatalogueAddress;
 use crate::cover::ArtFormat;
-use crate::downloads;
 use crate::fetch::FetchFailed;
 use crate::files::{At, GameFile};
 use crate::format;
@@ -32,14 +30,13 @@ use crate::interrupt::{Interrupt, Interruption, REMOVAL_REPORTED_WITHIN};
 use crate::library::{
     CONTENT_DIR, Error, Game, Installed, InstalledProgram, Library, Result, lock, remove_tree,
 };
-use crate::limits::ENTRIES_LIMIT;
-use crate::package::{self, Archive};
+use crate::package;
+use crate::parts::{self, Copying, Parts};
 use crate::places::{Place, Root};
 use crate::preparation;
-use crate::recipe::{self, RecipeFileError, TEXT_LIMIT};
-use crate::scan::{MAX_DEPTH, Reason};
+use crate::recipe::{self, RecipeFile, RecipeFileError, TEXT_LIMIT};
+use crate::scan::Reason;
 use crate::tree::{self, Refusal, Unreadable};
-use crate::unpack;
 use crate::whole::read_whole;
 use crate::windows;
 
@@ -135,7 +132,8 @@ pub enum Offer {
 impl FoundRecipe {
     /// Reads the recipe file at `path`. Nothing that it needs was looked for.
     pub(crate) fn read(path: &Path) -> Result<Self, RecipeFileError> {
-        let (recipe, digest) = recipe::read_with_digest(path)?;
+        let recipe = RecipeFile::open(path)?.program()?;
+        let digest = recipe::digest(path)?;
         Ok(Self {
             path: path.to_owned(),
             digest,
@@ -170,31 +168,14 @@ impl FoundRecipe {
         downloads.count() + files.count()
     }
 
+    /// The first of its downloads that its drive lacks.
+    pub fn lacks_download(&self) -> Option<&Download> {
+        self.parts.lacking(&self.recipe.downloads)
+    }
+
     /// The files on the drive that are its downloads, by their size and their name.
     pub(crate) fn brought(&self) -> impl Iterator<Item = &Path> {
-        let downloads = self.recipe.downloads.iter().zip(&self.parts.downloads);
-        downloads.flat_map(|(download, found)| {
-            let paths = found.iter().map(PathBuf::as_path);
-            paths.filter(|path| has_name_of(path, download))
-        })
-    }
-}
-
-/// The files that may be what a recipe needs, on the drives or downloaded.
-#[derive(Clone, Default, PartialEq, Eq, Debug)]
-pub struct Parts {
-    /// For each download, those of its size, the ones with its name first.
-    pub downloads: Vec<Vec<PathBuf>>,
-    /// For each file that the player supplies, what the recipe describes, by path.
-    pub offered: Vec<Vec<PathBuf>>,
-}
-
-impl Parts {
-    fn none_of(recipe: &Recipe) -> Self {
-        Self {
-            downloads: vec![Vec::new(); recipe.downloads.len()],
-            offered: vec![Vec::new(); recipe.files.len()],
-        }
+        self.parts.brought(&self.recipe.downloads)
     }
 }
 
@@ -331,146 +312,6 @@ impl From<Refusal> for NotInstalled {
     }
 }
 
-impl From<RecipeFileError> for Reason {
-    fn from(error: RecipeFileError) -> Self {
-        use bathynomos_recipe::RecipeError;
-        match error {
-            RecipeFileError::Io(_) | RecipeFileError::Unreadable => Self::Unreadable,
-            RecipeFileError::Archive => Self::Damaged,
-            RecipeFileError::Recipe(RecipeError::NewerFormat(_)) => Self::NeedsNewerBathynomos,
-            RecipeFileError::Recipe(_) | RecipeFileError::Content(_) => Self::NotRecognised,
-        }
-    }
-}
-
-/// Finds on the drives mounted at `mounts` what each of `recipes` needs. `None` once
-/// `interrupt` is set. Blocks on the drives: call it off the UI thread.
-pub fn find_parts(
-    recipes: &[&Recipe],
-    mounts: &[PathBuf],
-    interrupt: &Interrupt,
-) -> Option<Vec<Parts>> {
-    let starts = mounts.iter().map(|mount| (mount.clone(), 0)).collect();
-    find_parts_below(recipes, starts, interrupt)
-}
-
-/// The same in directories, each with how deep it is below its drive.
-fn find_parts_below(
-    recipes: &[&Recipe],
-    mut pending: Vec<(PathBuf, usize)>,
-    interrupt: &Interrupt,
-) -> Option<Vec<Parts>> {
-    let mut parts: Vec<_> = recipes
-        .iter()
-        .map(|recipe| Parts::none_of(recipe))
-        .collect();
-    if recipes.is_empty() {
-        return Some(parts);
-    }
-    let wanted = Wanted::by(recipes);
-    while let Some((directory, depth)) = pending.pop() {
-        let entries = match fs::read_dir(&directory) {
-            Ok(entries) => entries,
-            Err(error) => {
-                warn!(dir = %directory.display(), %error, "cannot read a folder of the drive");
-                continue;
-            }
-        };
-        for entry in entries.flatten() {
-            if interrupt.get().is_some() {
-                return None;
-            }
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let Ok(metadata) = entry.metadata() else {
-                continue;
-            };
-            if format::is_system_entry(&name) {
-                continue;
-            }
-            if metadata.is_dir() && depth < MAX_DEPTH {
-                pending.push((entry.path(), depth + 1));
-            } else if metadata.is_file() {
-                for &(recipe, index) in wanted.sizes.get(&metadata.len()).into_iter().flatten() {
-                    let found = &mut parts[recipe].downloads[index];
-                    if has_name_of(&entry.path(), &recipes[recipe].downloads[index]) {
-                        found.insert(0, entry.path());
-                        found.truncate(DOWNLOADS_KEPT);
-                    } else if found.len() < DOWNLOADS_KEPT {
-                        found.push(entry.path());
-                    }
-                }
-                let extension = format::extension_of(&name);
-                let by_extension = extension.and_then(|name| wanted.extensions.get(&name));
-                let by_name = wanted.names.get(&name.to_lowercase());
-                for &(recipe, index) in by_extension.into_iter().chain(by_name).flatten() {
-                    let path = match recipes[recipe].files[index].offered {
-                        // The drive itself is no folder of a game.
-                        Offered::FolderWith(_) if depth == 0 => continue,
-                        Offered::FolderWith(_) => directory.clone(),
-                        Offered::Names(_) | Offered::Extensions(_) => entry.path(),
-                    };
-                    let offered = &mut parts[recipe].offered[index];
-                    if offered.len() < OFFERED_LIMIT && !offered.contains(&path) {
-                        offered.push(path);
-                    }
-                }
-            }
-        }
-    }
-    for parts in &mut parts {
-        parts.offered.iter_mut().for_each(|found| found.sort());
-    }
-    Some(parts)
-}
-
-/// Most files of the size of a download that are kept, which its SHA-256 tells apart, and
-/// most files that the player is offered for one.
-const DOWNLOADS_KEPT: usize = 8;
-const OFFERED_LIMIT: usize = 100;
-
-/// What a walk looks for: the parts of recipes, each by the place of its recipe and its own
-/// there.
-#[derive(Default)]
-struct Wanted {
-    /// Downloads, by their size.
-    sizes: HashMap<u64, Vec<(usize, usize)>>,
-    /// Files of the player, by their name in lowercase or by their extension.
-    names: HashMap<String, Vec<(usize, usize)>>,
-    extensions: HashMap<String, Vec<(usize, usize)>>,
-}
-
-impl Wanted {
-    fn by(recipes: &[&Recipe]) -> Self {
-        let mut wanted = Self::default();
-        for (place, recipe) in recipes.iter().enumerate() {
-            for (index, download) in recipe.downloads.iter().enumerate() {
-                let parts = wanted.sizes.entry(download.size).or_default();
-                parts.push((place, index));
-            }
-            for (index, file) in recipe.files.iter().enumerate() {
-                let (by, keys) = match &file.offered {
-                    Offered::Names(names) => (&mut wanted.names, names.as_slice()),
-                    Offered::FolderWith(name) => (&mut wanted.names, slice::from_ref(name)),
-                    Offered::Extensions(extensions) => {
-                        (&mut wanted.extensions, extensions.as_slice())
-                    }
-                };
-                let keys: HashSet<_> = keys.iter().map(|key| key.to_lowercase()).collect();
-                for key in keys {
-                    by.entry(key).or_default().push((place, index));
-                }
-            }
-        }
-        wanted
-    }
-}
-
-/// Whether a file on a drive has the name that its address gives a download.
-fn has_name_of(path: &Path, download: &Download) -> bool {
-    let name = download.url.rsplit('/').next();
-    path.file_name().and_then(|name| name.to_str()) == name
-}
-
 /// Where the file `name` of the player's goes for `place`, below `content/`; `place` itself
 /// without a name.
 fn below(place: &LayerPath, name: &str) -> String {
@@ -604,48 +445,6 @@ impl<'a> Supplied<'a> {
     }
 }
 
-/// What an installation copies, and how far it is.
-struct Copying<'a> {
-    interrupt: &'a Interrupt,
-    progress: &'a mut dyn FnMut(InstallProgress),
-    copied: u64,
-    total: u64,
-}
-
-impl Copying<'_> {
-    /// Tells how far it is.
-    fn tell(&mut self) {
-        (self.progress)(InstallProgress::Copying {
-            copied: self.copied,
-            total: self.total,
-        });
-    }
-
-    /// Copies the file `from`, of `size` bytes, to `to`, and returns its SHA-256.
-    fn copy(&mut self, from: &Path, to: &Path, size: u64) -> Result<[u8; 32], Failure> {
-        let (before, total) = (self.copied, self.total);
-        let mut copy = || {
-            let mut source = File::open(from).map_err(CopyFailure::Read)?;
-            let mut target = File::create_new(to).map_err(CopyFailure::Write)?;
-            import::copy(
-                &mut source,
-                &mut target,
-                size,
-                self.interrupt,
-                &mut |copied| {
-                    (self.progress)(InstallProgress::Copying {
-                        copied: before + copied,
-                        total,
-                    });
-                },
-            )
-        };
-        let copied = copy().map_err(|failure| failure.at(from))?;
-        self.copied += size;
-        Ok(copied.sha256)
-    }
-}
-
 impl Library {
     /// Installs the program of `found` at `place`, which [`Library::install_sizes`] tells. It
     /// replaces the version that the console has, wherever that is. `supplied` has what the
@@ -774,7 +573,7 @@ impl Library {
         let root = self.root_for(recipe, place)?;
         let mut on_drives = vec![Vec::new(); recipe.files.len()];
         if !recipe.files.is_empty() {
-            let Some(parts) = find_parts(&[recipe], mounts, interrupt) else {
+            let Some(parts) = parts::find_parts(&[recipe.into()], mounts, interrupt) else {
                 return Ok(None);
             };
             on_drives = parts.into_iter().flat_map(|parts| parts.offered).collect();
@@ -789,7 +588,7 @@ impl Library {
                 continue;
             };
             let content = vec![(root.game_dir(&game.id), 1)];
-            let found = find_parts_below(&[recipe], content, &Interrupt::new());
+            let found = parts::find_parts_below(&[recipe.into()], content, &Interrupt::new());
             let of_game = found.into_iter().flatten().flat_map(|parts| parts.offered);
             for (offered, paths) in offered.iter_mut().zip(of_game) {
                 let own = paths
@@ -829,19 +628,18 @@ impl Library {
         supplied: &[Supplied<'_>],
         root: &Root,
     ) -> Result<InstallSizes, Error> {
-        let downloads = recipe.downloads.iter().map(|download| download.size);
-        let downloaded = downloads.fold(0, u64::saturating_add);
         let copied: Vec<_> = supplied.iter().flat_map(Supplied::copied).collect();
         let space = import::space(&root.path)?;
         Ok(InstallSizes {
-            copied: copied.iter().copied().fold(downloaded, u64::saturating_add),
+            copied: copied
+                .iter()
+                .copied()
+                .fold(parts::size(&recipe.downloads), u64::saturating_add),
             room: copied
                 .into_iter()
                 .map(|size| space.taken_by(size))
-                .fold(downloaded, u64::saturating_add)
-                .saturating_add(unpack::room(&recipe.downloads))
-                .saturating_add(recipe.preparation_space.unwrap_or_default())
-                .saturating_add(recipe::FILE_LIMIT + recipe::CONTENT_LIMIT),
+                .fold(parts::room(&recipe.downloads), u64::saturating_add)
+                .saturating_add(recipe.preparation_space.unwrap_or_default()),
         })
     }
 
@@ -892,14 +690,10 @@ impl Library {
         tree::create(&content, &brought(Layer::Home))?;
         let program = tree::create(&content, &brought(Layer::Program))?;
 
-        // The recipe is checked where nothing changes it any more.
-        let own = work.join("recipe");
-        if copy_recipe(&found.path, &own)? != found.digest {
-            return Err(NotInstalled::Failed(Reason::Damaged));
-        }
-        let mut archive = recipe::open(&own).map_err(|error| NotInstalled::Failed(error.into()))?;
+        let mut file = parts::take_recipe(&found.path, found.digest, &work)?;
         // A drive may answer one read otherwise than the next.
-        if archive.recipe != *recipe {
+        let checked = file.program();
+        if checked.map_err(|error| NotInstalled::Failed(error.into()))? != *recipe {
             return Err(NotInstalled::Failed(Reason::Damaged));
         }
 
@@ -910,36 +704,22 @@ impl Library {
             total: sizes.copied.saturating_sub(downloaded),
         };
         copying.tell();
-        let mut downloads = Vec::new();
-        for (index, download) in recipe.downloads.iter().enumerate() {
-            let to = work.join(index.to_string());
-            match found.parts.downloads[index].as_slice() {
-                [from] if downloads::is_downloaded(from, root) => {
-                    downloads::take(download, from, &to, interrupt)?;
-                }
-                from => fetch(download, from, &to, &mut copying)?
-                    .ok_or(NotInstalled::LacksDownload(index))?,
-            }
-            downloads.push(to);
-        }
+        let downloads = parts::fetch(&recipe.downloads, &found.parts, root, &work, &mut copying)?;
         for supplied in &supplied {
             self.supply(supplied, &content, &mut copying)?;
         }
 
         (copying.progress)(InstallProgress::Assembling);
-        let mut entries = ENTRIES_LIMIT;
-        for (download, file) in recipe.downloads.iter().zip(&downloads) {
-            self.bring(
-                download,
-                file,
-                root.place,
-                &program,
-                &mut entries,
-                interrupt,
-            )?;
-        }
-        write_own_files(&mut archive, &content, &work)?;
-        let cover = write_cover(&mut archive, staging.path())?;
+        self.bring(
+            &recipe.downloads,
+            &downloads,
+            root.place,
+            &program,
+            interrupt,
+        )?;
+        parts::lay_own_files(&mut file, |layer| content.join(brought(layer)), &work)?;
+        fs::write(content.join(bathynomos_recipe::RECIPE), &file.text)?;
+        let cover = write_cover(&mut file, recipe, staging.path())?;
         remove_tree(&work)?;
         if let Some(space) = recipe.preparation_space {
             let Some(preparer) = &self.preparer else {
@@ -1012,41 +792,6 @@ impl Library {
             }
         }
         Ok(rustix::fs::syncfs(File::open(into)?).map_err(io::Error::from)?)
-    }
-
-    /// Puts a download, the file `file`, in the directory of the program.
-    fn bring(
-        &self,
-        download: &Download,
-        file: &Path,
-        place: Place,
-        program: &Path,
-        entries: &mut u64,
-        interrupt: &Interrupt,
-    ) -> Result<(), NotInstalled> {
-        let into = tree::create(program, download.into.as_deref().unwrap_or_default())?;
-        if let Content::File { name, executable } = &download.content {
-            tree::set_file_mode(file, *executable)?;
-            let whole = file.with_extension("file");
-            fs::create_dir(&whole)?;
-            fs::rename(file, whole.join(name))?;
-            return Ok(tree::merge(&whole, &into)?);
-        }
-        let Some(unpacker) = &self.unpacker else {
-            return Err(NotInstalled::Failed(Reason::NotInstalled));
-        };
-        let directory = file.with_extension("unpacked");
-        let unpacked = unpack::unpack(
-            unpacker.as_ref(),
-            file,
-            &download.content,
-            place,
-            &directory,
-            entries,
-            interrupt,
-        )?;
-        fs::remove_file(file)?;
-        Ok(tree::merge(&unpacked, &into)?)
     }
 
     /// Puts what the player supplies in its place, without a copy where it can be linked.
@@ -1143,8 +888,7 @@ impl Library {
 
     /// Refuses a recipe that needs what this console has no program for.
     fn check_means(&self, recipe: &Recipe) -> Result<(), NotInstalled> {
-        let is_packed = |download: &Download| !matches!(download.content, Content::File { .. });
-        if recipe.downloads.iter().any(is_packed) && self.unpacker.is_none()
+        if !self.unpacks(&recipe.downloads)
             || recipe.preparation_space.is_some() && self.preparer.is_none()
         {
             warn!(
@@ -1224,105 +968,20 @@ pub(crate) fn of_recipe(
     }
 }
 
-/// Copies the recipe file `from` to `to`, and returns its SHA-256.
-pub(crate) fn copy_recipe(from: &Path, to: &Path) -> Result<[u8; 32], Failure> {
-    let copy = || {
-        let mut source = File::open(from).map_err(CopyFailure::Read)?;
-        let size = source.metadata().map_err(CopyFailure::Read)?.len();
-        if size > recipe::FILE_LIMIT {
-            return Err(CopyFailure::Damaged);
-        }
-        let mut target = File::create_new(to).map_err(CopyFailure::Write)?;
-        import::copy(
-            &mut source,
-            &mut target,
-            size,
-            &Interrupt::new(),
-            &mut |_| {},
-        )
-    };
-    copy()
-        .map(|copied| copied.sha256)
-        .map_err(|failure| failure.at(from))
-}
-
-/// Copies to `to` the one of the files `found` that is the download, if one is. Fails when
-/// none is and one has its name, or could not be read.
-fn fetch(
-    download: &Download,
-    found: &[PathBuf],
-    to: &Path,
-    copying: &mut Copying<'_>,
-) -> Result<Option<()>, Failure> {
-    let before = copying.copied;
-    let mut reason = None;
-    for from in found {
-        copying.copied = before;
-        match copying.copy(from, to, download.size) {
-            Ok(sha256) if sha256 == download.sha256 => return Ok(Some(())),
-            Ok(_) if has_name_of(from, download) => reason = Some(Reason::Damaged),
-            Ok(_) => {}
-            Err(Failure::Skip(why)) => reason = reason.or(Some(why)),
-            Err(failure) => return Err(failure),
-        }
-        warn!(path = %from.display(), "a file is not the download of its size");
-        if let Err(error) = fs::remove_file(to)
-            && error.kind() != io::ErrorKind::NotFound
-        {
-            return Err(error.into());
-        }
-    }
-    reason.map_or(Ok(None), |reason| Err(Failure::Skip(reason)))
-}
-
-/// Lays the recipe's own files over what was brought, and keeps the recipe beside them.
-fn write_own_files(
-    archive: &mut recipe::RecipeFile,
-    content: &Path,
-    work: &Path,
-) -> Result<(), NotInstalled> {
-    let unpacked = work.join("own");
-    for (index, path) in archive.own_files() {
-        let is_program = extract(&mut archive.archive, index, &unpacked)?;
-        tree::set_file_mode(&unpacked, is_program)?;
-        tree::put(&unpacked, &content.join(brought(path.layer)), &path.path)?;
-    }
-    fs::write(content.join(bathynomos_recipe::RECIPE), &archive.text)?;
-    Ok(())
-}
-
 fn write_cover(
-    archive: &mut recipe::RecipeFile,
+    file: &mut RecipeFile,
+    recipe: &Recipe,
     directory: &Path,
 ) -> Result<Option<ArtFormat>, NotInstalled> {
-    let Some(name) = &archive.recipe.cover else {
+    let Some(name) = &recipe.cover else {
         return Ok(None);
     };
-    let (Some(art), Some(index)) = (
-        ArtFormat::of_name(name),
-        archive.archive.index_for_name(name),
-    ) else {
+    let (Some(art), Some(index)) = (ArtFormat::of_name(name), file.archive.index_for_name(name))
+    else {
         return Err(NotInstalled::Failed(Reason::Damaged));
     };
-    extract(
-        &mut archive.archive,
-        index,
-        &directory.join(art.file_name()),
-    )?;
+    parts::extract(&mut file.archive, index, &directory.join(art.file_name()))?;
     Ok(Some(art))
-}
-
-/// Writes an entry of a recipe file, which was checked, at `to`. Returns whether it is a
-/// program.
-fn extract(archive: &mut Archive, index: usize, to: &Path) -> Result<bool, NotInstalled> {
-    let mut entry = archive
-        .by_index(index)
-        .map_err(|error| CopyFailure::Package(package::from_zip(error)).at(to))?;
-    let mut file = File::create_new(to)?;
-    let size = entry.size();
-    import::copy(&mut entry, &mut file, size, &Interrupt::new(), &mut |_| {})
-        .map_err(|failure| failure.at(to))?;
-    Ok(entry.unix_mode().is_some_and(|mode| mode & 0o111 != 0))
 }
 
 /// The directory, below `content/`, of what the recipe brings to a layer of its program.

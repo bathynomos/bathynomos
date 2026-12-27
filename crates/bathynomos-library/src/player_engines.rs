@@ -10,12 +10,14 @@ use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io;
 use std::os::fd::OwnedFd;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use bathynomos_games::{
     ENGINE_MANIFEST, Engine, Engines, ManifestError, PlayerEngine, PlayerEngineDirs,
     PlayerEngineError, is_storable,
 };
+use bathynomos_recipe::{Download, EngineRecipe};
 use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags, ResolveFlags};
 use rustix::io::Errno;
 use tracing::{error, info, warn};
@@ -26,8 +28,10 @@ use crate::interrupt::{DriveReads, Interrupt, Interruption};
 use crate::library::{Library, lock, remove_tree, sync_dir};
 use crate::limits::{ENTRIES_LIMIT, FILES_RESERVE};
 use crate::package::{self, Archive, PackageError};
+use crate::parts::{self, Copying, Parts};
 use crate::places::Place;
-use crate::programs::NotInstalled;
+use crate::programs::{InstallProgress, NotInstalled};
+use crate::recipe::{self, RecipeFile, RecipeFileError};
 use crate::scan::Reason;
 use crate::tree::{self, Unreadable};
 
@@ -41,14 +45,49 @@ const CONTENT_LIMIT: u64 = 4 << 30;
 const TYPE_MASK: u32 = 0o170_000;
 const REGULAR: u32 = 0o100_000;
 
-/// A file on a drive that holds an engine.
+/// A file on a drive that holds an engine, or the recipe of one.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FoundEngine {
     pub path: PathBuf,
-    /// Bytes of its files, once installed; 0 for one that cannot be.
+    /// Bytes that are copied to install it; 0 for one that cannot be.
     pub size: u64,
     /// The engine, or why it cannot be installed.
     pub engine: Result<Engine, Reason>,
+    /// What brings its files, when the file does not hold them.
+    pub recipe: Option<FoundEngineRecipe>,
+}
+
+/// The recipe of an engine, on a drive.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct FoundEngineRecipe {
+    /// The SHA-256 of its file.
+    pub digest: [u8; 32],
+    pub recipe: EngineRecipe,
+    pub parts: Parts,
+}
+
+impl FoundEngine {
+    /// The first download of its recipe that its drive lacks.
+    pub fn lacks_download(&self) -> Option<&Download> {
+        let found = self.recipe.as_ref()?;
+        found.parts.lacking(&found.recipe.downloads)
+    }
+}
+
+/// Why an engine with such a manifest is not taken.
+pub(crate) fn refusal(error: &ManifestError) -> PackageError {
+    match error {
+        ManifestError::Player(PlayerEngineError::NeedsNewerBathynomos) => {
+            PackageError::NeedsNewerBathynomos
+        }
+        _ => PackageError::NotRecognised,
+    }
+}
+
+/// The path of the program of an engine of the player, in the directory of the engine.
+fn program_of(engine: &Engine) -> Option<&Path> {
+    let program = Path::new(engine.program());
+    program.strip_prefix(engine.player()?.dir()).ok()
 }
 
 /// What came of the files copied for an engine.
@@ -189,16 +228,9 @@ impl EngineFile {
         let text = package::read_manifest(&mut archive, ENGINE_MANIFEST)?;
         let engine = Engine::parse_player(&text, dirs, &known_extensions()).map_err(|error| {
             warn!(path = %path.display(), "player engine refused: {error}");
-            match error {
-                ManifestError::Player(PlayerEngineError::NeedsNewerBathynomos) => {
-                    PackageError::NeedsNewerBathynomos
-                }
-                _ => PackageError::NotRecognised,
-            }
+            refusal(&error)
         })?;
-        let program = engine
-            .player()
-            .and_then(|player| Path::new(engine.program()).strip_prefix(player.dir()).ok());
+        let program = program_of(&engine);
         let has_program = files.iter().any(|file| {
             file.is_program && program.is_some_and(|program| program == Path::new(&file.path))
         });
@@ -331,42 +363,87 @@ impl Library {
         FoundEngine {
             size: file.as_ref().map_or(0, EngineFile::size),
             engine: file.map(|file| file.engine).map_err(Reason::from),
+            recipe: None,
             path,
         }
     }
 
-    /// Installs the engine found at `path` on a drive, `engine`, in place of an earlier one
-    /// of the same id, none of whose games runs. `progress` gets the bytes copied and their
-    /// total. Waits for the import that runs.
-    pub fn install_engine(
+    /// The engine whose recipe is at `path`. Its parts are yet to be looked for.
+    pub(crate) fn read_engine_recipe(&self, path: PathBuf) -> FoundEngine {
+        match self.open_engine_recipe(&path) {
+            Ok((found, engine)) => FoundEngine {
+                size: parts::size(&found.recipe.downloads),
+                engine: Ok(engine),
+                recipe: Some(found),
+                path,
+            },
+            Err(error) => {
+                warn!(path = %path.display(), %error, "cannot take the recipe of an engine");
+                FoundEngine {
+                    size: 0,
+                    engine: Err(error.into()),
+                    recipe: None,
+                    path,
+                }
+            }
+        }
+    }
+
+    fn open_engine_recipe(
         &self,
         path: &Path,
-        engine: &Engine,
+    ) -> Result<(FoundEngineRecipe, Engine), RecipeFileError> {
+        let (recipe, engine) = RecipeFile::open(path)?.engine(&self.engine_dirs())?;
+        if let Some(claim) = recipe.claim_to_be_bathynomos() {
+            return Err(RecipeFileError::Content(format!(
+                "only a recipe of BathynomOS's own may bear its name: {claim}"
+            )));
+        }
+        let found = FoundEngineRecipe {
+            digest: recipe::digest(path)?,
+            recipe,
+            parts: Parts::default(),
+        };
+        Ok((found, engine))
+    }
+
+    /// Installs an engine found on a drive in place of an earlier one of the same id, none of
+    /// whose games runs. `progress` gets the bytes copied and their total. Waits for the import
+    /// that runs.
+    pub fn install_engine(
+        &self,
+        found: &FoundEngine,
         shipped: &Engines,
         interrupt: &Interrupt,
         mut progress: impl FnMut(u64, u64),
     ) -> Result<(), NotInstalled> {
+        let engine = found.engine.as_ref();
+        let engine = engine.map_err(|&reason| NotInstalled::Failed(reason))?;
+        if shipped.has_engine(engine.id()) {
+            return Err(NotInstalled::Failed(Reason::NotRecognised));
+        }
         let _import = lock(&self.import_lock);
-        self.unpack_engine(path, engine, shipped, interrupt, &mut progress)
-            .map_err(|end| end.or_removal(Place::Console, interrupt))
+        let installed = match &found.recipe {
+            None => self.unpack_engine(&found.path, engine, interrupt, &mut progress),
+            Some(recipe) => {
+                self.assemble_engine(&found.path, recipe, engine, interrupt, &mut progress)
+            }
+        };
+        installed.map_err(|end| end.or_removal(Place::Console, interrupt))
     }
 
     fn unpack_engine(
         &self,
         path: &Path,
         engine: &Engine,
-        shipped: &Engines,
         interrupt: &Interrupt,
         progress: &mut dyn FnMut(u64, u64),
     ) -> Result<(), NotInstalled> {
         let fail = |failure: CopyFailure| failure.at(path);
-        let dirs = self.engine_dirs();
-        let mut file = EngineFile::open(path, &dirs).map_err(|error| fail(error.into()))?;
+        let mut file =
+            EngineFile::open(path, &self.engine_dirs()).map_err(|error| fail(error.into()))?;
         if file.engine != *engine {
             return Err(NotInstalled::Failed(Reason::Damaged));
-        }
-        if shipped.has_engine(engine.id()) {
-            return Err(NotInstalled::Failed(Reason::NotRecognised));
         }
         let total = file.size();
         let space = space(self.data())?;
@@ -382,6 +459,80 @@ impl Library {
         file.unpack(path, staging.path(), interrupt, &mut |copied| {
             progress(copied, total);
         })?;
+        self.move_engine_in(staging, engine, interrupt)
+    }
+
+    /// Puts together the engine whose recipe is at `path`, in a directory beside the one that
+    /// holds its downloads.
+    fn assemble_engine(
+        &self,
+        path: &Path,
+        found: &FoundEngineRecipe,
+        engine: &Engine,
+        interrupt: &Interrupt,
+        progress: &mut dyn FnMut(u64, u64),
+    ) -> Result<(), NotInstalled> {
+        let downloads = &found.recipe.downloads;
+        if !self.unpacks(downloads) {
+            warn!(engine = engine.id(), "nothing unpacks what a recipe brings");
+            return Err(NotInstalled::Failed(Reason::NotInstalled));
+        }
+        let console = self.console();
+        self.make_room(&console, parts::room(downloads))?;
+        let whole = Staging::create(&console.incoming_dir())?;
+        let work = whole.path().join("work");
+        fs::create_dir(&work)?;
+        let staging = Staging::of(whole.path().join("engine"));
+        fs::create_dir(staging.path())?;
+
+        let mut file = parts::take_recipe(path, found.digest, &work)?;
+        let refuse = |error: RecipeFileError| NotInstalled::Failed(error.into());
+        let (recipe, manifest) = file.engine(&self.engine_dirs()).map_err(refuse)?;
+        if recipe != found.recipe || manifest != *engine {
+            return Err(NotInstalled::Failed(Reason::Damaged));
+        }
+        let mut copying = Copying {
+            interrupt,
+            progress: &mut |step| {
+                if let InstallProgress::Copying { copied, total } = step {
+                    progress(copied, total);
+                }
+            },
+            copied: 0,
+            total: parts::size(downloads),
+        };
+        let files = parts::fetch(downloads, &found.parts, &console, &work, &mut copying)?;
+        self.bring(downloads, &files, Place::Console, staging.path(), interrupt)?;
+        parts::lay_own_files(&mut file, |_| staging.path().to_owned(), &work)?;
+        let manifest = work.join(ENGINE_MANIFEST);
+        fs::write(&manifest, file.manifest().map_err(refuse)?)?;
+        tree::set_file_mode(&manifest, false)?;
+        tree::put(&manifest, staging.path(), ENGINE_MANIFEST)?;
+        remove_tree(&work)?;
+
+        let program = program_of(engine).map(|program| staging.path().join(program));
+        let runs = program.is_some_and(|program| {
+            fs::metadata(program)
+                .is_ok_and(|found| found.is_file() && found.permissions().mode() & 0o111 != 0)
+        });
+        if !runs {
+            warn!(
+                engine = engine.id(),
+                "player engine refused: it lacks its program"
+            );
+            return Err(NotInstalled::Failed(Reason::NotRecognised));
+        }
+        self.move_engine_in(staging, engine, interrupt)
+    }
+
+    /// Moves an engine that is whole where the engines are, in place of an earlier one.
+    fn move_engine_in(
+        &self,
+        staging: Staging,
+        engine: &Engine,
+        interrupt: &Interrupt,
+    ) -> Result<(), NotInstalled> {
+        let dirs = self.engine_dirs();
         tree::set_directory_mode(staging.path())?;
         staging.sync_all()?;
         if interrupt.is_stopped() {
@@ -393,7 +544,7 @@ impl Library {
             staging.exchange(&place)?;
             sync_dir(&dirs.engines)?;
         } else {
-            staging.commit(&place, &console.incoming_dir())?;
+            staging.commit(&place, &self.console().incoming_dir())?;
             sync_dir(self.data())?;
         }
         info!(engine = engine.id(), "player engine installed");

@@ -11,6 +11,20 @@ use sha2::{Digest as _, Sha256};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const APP: &str = include_str!("../../bathynomos-recipe/tests/app.toml");
+const ENGINE: &str = include_str!("../../bathynomos-recipe/tests/engine-recipe.toml");
+
+const MANIFEST: &str = r#"
+format = 1
+id = "example-runner"
+name = "Example Runner"
+control = "none"
+systems = ["x-example"]
+exec = ["{engine_dir}/bin/runner", "{content}"]
+
+[system.x-example]
+name = "Example System"
+extensions = ["exa"]
+"#;
 
 fn tool(arguments: &[&Path]) -> std::io::Result<Output> {
     Command::new(env!("CARGO_BIN_EXE_bathynomos-recipe"))
@@ -77,6 +91,50 @@ fn a_recipe_that_bathynomos_refuses_is_not_packed() -> TestResult {
         assert_eq!(fs::read_dir(&output)?.count(), 0);
         fs::remove_dir_all(&recipe)?;
     }
+    Ok(())
+}
+
+#[test]
+fn the_recipe_of_an_engine_holds_its_manifest() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let output = dir.path().join("out");
+    let recipe = dir.path().join("example-runner");
+    write(&recipe, ENGINE)?;
+    let check = || tool(&["check".as_ref(), &recipe]);
+    assert!(!check()?.status.success(), "it lacks engine.toml");
+    for (from, to, said) in [
+        ("\"example-runner\"", "\"other-runner\"", "different ids"),
+        ("\"Example Runner\"", "\"Other Runner\"", "the title"),
+        ("control = \"none\"", "control = 1", "engine.toml: "),
+    ] {
+        fs::write(recipe.join("engine.toml"), MANIFEST.replace(from, to))?;
+        let checked = check()?;
+        let error = String::from_utf8(checked.stderr)?;
+        assert!(!checked.status.success() && error.contains(said), "{error}");
+    }
+
+    fs::write(recipe.join("engine.toml"), MANIFEST)?;
+    assert!(check()?.status.success());
+    let listed = tool(&[
+        "index".as_ref(),
+        "--name".as_ref(),
+        "Example".as_ref(),
+        "--output".as_ref(),
+        &output,
+        &recipe,
+    ])?;
+    let error = String::from_utf8(listed.stderr)?;
+    assert!(
+        !listed.status.success() && error.contains("lists no engine"),
+        "{error}"
+    );
+    assert!(!output.join("index.toml").exists());
+
+    let packed = tool(&["pack".as_ref(), "--output".as_ref(), &output, &recipe])?;
+    assert!(packed.status.success(), "{packed:?}");
+    let packed = output.join("example-runner.bathynomos-recipe");
+    let archive = zip::ZipArchive::new(fs::File::open(packed)?)?;
+    assert!(archive.index_for_name("engine.toml").is_some());
     Ok(())
 }
 

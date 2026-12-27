@@ -5,13 +5,12 @@ use std::fs::{self, File};
 use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::slice;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, SystemTime};
 
-use bathynomos_games::{GameId, Packed, SystemId, Unpacking};
+use bathynomos_games::{GameId, SystemId, Unpacking};
 use bathynomos_library::{
     Carrier, CatalogueAddress, DriveContents, FetchFailed, Fetcher, FoundRecipe, Game, GameTypes,
     GamesDriveId, InstallProgress, Interrupt, Interruption, Library, NotInstalled,
@@ -24,49 +23,15 @@ use tempfile::TempDir;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
+mod tar;
+use tar::{Tar, tar};
+
 type Boxed = Box<dyn std::error::Error>;
 type TestResult = Result<(), Boxed>;
 
 /// The headers of a 64 by 64 PNG image, all the library reads of a cover.
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x40\0\0\0\x40\x08\x06\0\0\0\0\0\0\0\
 \0\0\0\0IDAT\0\0\0\0";
-
-/// Unpacks with `tar`, which also stands for the reader of the file system of an AppImage.
-struct Tar;
-
-impl Unpacker for Tar {
-    fn unpack(
-        &self,
-        unpacking: Unpacking<'_>,
-        is_stopped: &dyn Fn() -> bool,
-    ) -> Result<(), UnpackFailed> {
-        let unpack = || -> io::Result<bool> {
-            let mut archive = File::open(unpacking.archive)?;
-            if let Packed::SquashFs { offset } = unpacking.format {
-                archive.seek(SeekFrom::Start(offset))?;
-            }
-            let mut tar = Command::new("tar")
-                .args(["--extract", "--directory"])
-                .arg(unpacking.directory)
-                .stdin(archive)
-                .stderr(std::process::Stdio::null())
-                .spawn()?;
-            loop {
-                if let Some(status) = tar.try_wait()? {
-                    return Ok(status.success());
-                }
-                if is_stopped() {
-                    tar.kill()?;
-                }
-                thread::sleep(Duration::from_millis(1));
-            }
-        };
-        match unpack() {
-            Ok(true) => Ok(()),
-            _ => Err(UnpackFailed),
-        }
-    }
-}
 
 /// Hides more than the recipe says in a directory that cannot be read.
 struct Hides;
@@ -360,18 +325,6 @@ fn open(data: &Path, unpacker: impl Unpacker + 'static) -> Result<Library, Boxed
     let library = Library::open(data, &data.join("catalog"), Path::new("disc"))?;
     let server = Server(data.join("server"));
     Ok(library.with_unpacker(unpacker).with_fetcher(server))
-}
-
-/// A tar archive of what `fill` puts in a directory.
-fn tar(fill: impl FnOnce(&Path) -> io::Result<()>) -> Result<Vec<u8>, Boxed> {
-    let dir = tempfile::tempdir()?;
-    fill(dir.path())?;
-    let output = Command::new("tar")
-        .args(["--create", "--file=-", "--directory"])
-        .arg(dir.path())
-        .arg(".")
-        .output()?;
-    Ok(output.stdout)
 }
 
 fn put(root: &Path, path: &str, mode: u32) -> io::Result<()> {

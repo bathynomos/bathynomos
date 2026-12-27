@@ -29,7 +29,7 @@ const MANIFEST: &str = "bathynomos.toml";
 const FORMAT: u32 = 1;
 
 /// Largest manifest read, in bytes.
-const MANIFEST_LIMIT: u64 = 64 * 1024;
+pub(crate) const MANIFEST_LIMIT: u64 = 64 * 1024;
 
 /// Largest central directory read: the ZIP reader keeps every entry of it in memory, so
 /// an archive declaring more is refused before it is parsed.

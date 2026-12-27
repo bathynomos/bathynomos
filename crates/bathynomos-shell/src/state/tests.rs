@@ -40,7 +40,7 @@ use crate::importer::{self, Found, Report};
 use crate::library::tests::{added, game, library, library_of_apps, library_with_buttons, played};
 use crate::library::{Library, Systems};
 use crate::moves::Move;
-use crate::player_engines::tests::{with_engine, with_engine_of};
+use crate::player_engines::tests::{with_engine, with_engine_of, with_engine_recipe};
 use crate::player_engines::{self, ListingId};
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
@@ -20896,6 +20896,61 @@ fn an_engine_that_takes_the_games_of_another_is_not_added() -> ImportResult {
     assert_eq!(console.shell.settings_dialog(), None);
     let refused = NoticeKind::EngineTakesGamesOf("Example Runner".into());
     assert_eq!(console.last_notice(), Some(refused));
+    Ok(())
+}
+
+#[test]
+fn an_engine_waits_for_the_files_that_its_recipe_downloads() -> ImportResult {
+    let mut console = Console::at_engines(&engine_of(&*drive_with_an_engine()?)?, false)?;
+    let scan = found(&[])?.scan;
+    let lacking = with_engine_recipe(scan, false)?;
+    console.at_found_engine(&lacking);
+    let refusal = |name: &str| RecipeRefusal::LacksDownload(name.into());
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), None);
+    assert_eq!(
+        console.last_notice(),
+        Some(NoticeKind::CannotInstall(refusal("runner.bin")))
+    );
+
+    console.drives(&[]);
+    console.drives(&[1]);
+    let whole = with_engine_recipe(scan, true)?;
+    console.scanned(1, Some(&whole));
+    console.settle();
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), Some(Confirm::AddEngine));
+    assert_eq!(console.confirm(), [Effect::AddEngine]);
+    let copied = console.shell.copied_engine();
+    assert_eq!(copied, Some((DriveId(1), &whole.contents.engines[0])));
+    let failure = player_engines::Failure::LacksDownload("runner.bin".into());
+    console.engine_reports(player_engines::Report::Installed(Err(failure.clone())));
+    assert_eq!(
+        console.last_notice(),
+        Some(NoticeKind::EngineNotAdded("Example Runner".into(), failure))
+    );
+    Ok(())
+}
+
+#[test]
+fn the_recipe_of_an_engine_shows_nowhere_without_developer_mode() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.drives(&[1]);
+    let drive = with_engine_recipe(found(&[])?.scan, true)?;
+    console.scanned(1, Some(&drive));
+    console.update(updates::Report::NotFound(DriveId(1)));
+    assert_eq!(console.last_notice(), Some(NoticeKind::NoGamesFound));
+    assert_eq!(console.shell.programs_on_drives(), 0);
+    console.open_settings();
+    while console.place().0 != Section::System {
+        console.press(Action::R1);
+    }
+    assert!(
+        !console
+            .shell
+            .settings_rows()
+            .contains(&SettingsRow::Engines)
+    );
     Ok(())
 }
 
