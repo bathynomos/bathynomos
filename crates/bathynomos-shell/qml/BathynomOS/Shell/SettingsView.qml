@@ -516,9 +516,10 @@ Item {
     function storedGame(game) {
         const blocked = game === shell.blocker;
         const reason = shell.blockerCloses ? Strings.gameClosing : Strings.closeFirst;
+        const unrun = shell.unrunGames.includes(game) ? Strings.unusable : "";
         return {
             text: shell.titleName(game),
-            detail: blocked ? reason.arg(shell.titleName(game)) : "",
+            detail: blocked ? reason.arg(shell.titleName(game)) : unrun,
             value: Strings.size(shell.titleSize(game)),
             held: blocked
         };

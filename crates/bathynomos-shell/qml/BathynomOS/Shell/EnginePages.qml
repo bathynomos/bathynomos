@@ -31,8 +31,6 @@ Item {
     readonly property string importFiles: qsTr("Import files")
     readonly property bool onImport: inEngine && shell.settingsPageFocus === 0
     readonly property var focusedFile: inFiles && shell.focusedFile.name !== undefined ? shell.focusedFile : null
-    //: An engine that BathynomOS cannot run.
-    readonly property string unusable: qsTr("Can't be used")
     readonly property string focusName: {
         if (focusedChoice)
             return Strings.platform(focusedChoice.system, "");
@@ -100,7 +98,7 @@ Item {
         const refused = engine.failure >= 0 || engine.other !== "" || engine.lacks !== "";
         const row = {
             text: engine.name,
-            detail: refused ? unusable : Strings.systems(engine.systems),
+            detail: refused ? Strings.unusable : Strings.systems(engine.systems),
             held: refused || engine.held
         };
         if (!refused && engine.held && shell.blocker >= 0)
@@ -115,7 +113,7 @@ Item {
     // The engines, then the systems that several run.
     readonly property var listed: [...shell.engines.map(engine => ({
                     text: engine.name,
-                    value: engine.problem === Shell.NoProblem ? Strings.systems(engine.systems) : unusable,
+                    value: engine.problem === Shell.NoProblem ? Strings.systems(engine.systems) : Strings.unusable,
                     opensPage: true
                 })), ...shell.chosenEngines.map(choice => ({
                     text: Strings.platform(choice.system, ""),
@@ -306,7 +304,7 @@ Item {
 
             width: parent.width
             metrics: root.metrics
-            text: usable ? qsTr("Runs") : root.unusable
+            text: usable ? qsTr("Runs") : Strings.unusable
             value: root.inEngine ? root.about(root.engine) : ""
             cycles: false
         }
