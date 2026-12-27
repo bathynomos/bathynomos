@@ -1,0 +1,20 @@
+From 2808fe68f23a1876c63b33379644ac20d95414b6 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 17:23:00 +0000
+Subject: [PATCH 05/12] Keep the pointer where the stick leaves it
+
+A pointer that a stick moves left the screen after a few seconds at rest, so
+a button pressed on what it showed did nothing.
+---
+ Source/Core/DolphinLibretro/Input.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/Source/Core/DolphinLibretro/Input.cpp b/Source/Core/DolphinLibretro/Input.cpp
+index 62be121..ffa8dfa 100644
+--- a/Source/Core/DolphinLibretro/Input.cpp
++++ b/Source/Core/DolphinLibretro/Input.cpp
+@@ -1111,3 +1111,3 @@ void UpdateWiimoteMappings(const WiimoteUpdateFlags& f, unsigned port, unsigned
+         static_cast<ControllerEmu::NumericSetting<bool>*>(wmIR->numeric_settings[5].get())
+-          ->SetValue(!vr_aim);                                        // Auto hide
++          ->SetValue(!vr_aim && irMode != 0);                         // Auto hide
+ 

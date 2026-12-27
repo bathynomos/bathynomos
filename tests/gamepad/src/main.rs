@@ -365,10 +365,10 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                     driver.close_game()?;
                 }
                 driver.launch_game_after(played)?;
-                driver.capture(name)?;
+                driver.capture_start(name)?;
                 driver.close_game()?;
                 driver.launch_game_after(0)?;
-                driver.capture(&format!("{name}-again"))?;
+                driver.capture_start(&format!("{name}-again"))?;
             }
             driver
         }
