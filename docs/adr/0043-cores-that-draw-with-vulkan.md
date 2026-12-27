@@ -1,6 +1,6 @@
 # 0043: Cores may draw with Vulkan, and the host copies their picture into its own texture
 
-Status: accepted (2026-12-23), amends [0040](0040-cores-that-draw-with-the-gpu.md)
+Status: accepted (2026-12-23), amends [0040](0040-cores-that-draw-with-the-gpu.md). Amended by [0081](0081-a-machine-with-two-gpus.md): on a machine with two GPUs, the host's is the one chosen for the game.
 
 ## Context
 [0040](0040-cores-that-draw-with-the-gpu.md) gives a core that draws with the GPU a context of OpenGL ES, and left Vulkan to the consoles that need it (More consoles). The sources of the cores, read on 2026-12-23, show that OpenGL ES costs something before that:
@@ -36,7 +36,7 @@ A small program had Vulkan clear an exported image of 640x480 to a new colour 20
 - **Both renderers offered, or one chosen per game.** Twice the tests, and a setting the player cannot judge.
 
 ## Consequences
-- The work opens "More consoles", after the beta: the host's side with a test core that draws with Vulkan, then the Nintendo 3DS and the PSP, then the new consoles. No code comes before.
+- The work belongs to "More consoles", after the beta: the host's side with a test core that draws with Vulkan, then the Nintendo 3DS and the PSP, then the new consoles that need it. Those whose core draws with OpenGL ES do not wait for it.
 - The image needs the Vulkan loader and the drivers for AMD and Intel, which Windows games bring ([0032](0032-windows-games-through-proton.md)). CI needs Mesa's software Vulkan driver.
 - `hearth-emu` gains `ash`, the Rust bindings of Vulkan, and loads the loader at run time, for a core that asks for it only. A core that links against the loader is refused by `cargo xtask cores`, as today: libretro gives it the functions.
 - The semaphores need a test in the cloud before a console moves to Vulkan. Zink over Mesa's software Vulkan driver has both from Mesa 25.3 on, by Mesa's own table (unverified by a run); CI's Ubuntu has 25.2. If no driver in the cloud can run them, the wait on the CPU becomes the only path, rather than one that ships untested.

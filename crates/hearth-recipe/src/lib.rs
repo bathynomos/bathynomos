@@ -15,11 +15,11 @@ use std::collections::BTreeMap;
 
 use hearth_games::Position;
 
-pub use command::{Command, DRIVES, FILES, HOME, PROGRAM, SettingValues};
+pub use command::{Command, FILES, HOME, PROGRAM, SettingValues};
 use command::{Setting, Template};
 pub use index::{INDEX, INDEX_LIMIT, Index, Listed};
 pub use licence::Licence;
-pub use parse::RecipeError;
+pub use parse::{RecipeError, read_toml};
 pub use text::Text;
 
 /// The name of the recipe itself in its archive.
@@ -39,6 +39,8 @@ pub struct Recipe {
     pub cover: Option<String>,
     pub network: bool,
     pub drives: bool,
+    /// Whether the program can be used, and quit, by touch alone.
+    pub touch: bool,
     /// Whether the program opens the on-screen keyboard itself.
     pub keyboard_on_request: bool,
     pub licence: Licence,
@@ -113,6 +115,16 @@ fn is_named_hearth(name: &str) -> bool {
 pub enum Kind {
     Game,
     App,
+}
+
+impl Kind {
+    /// Its name in a recipe.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Game => "game",
+            Self::App => "app",
+        }
+    }
 }
 
 /// Who built the program, according to the recipe.

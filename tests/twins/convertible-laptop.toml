@@ -1,0 +1,7 @@
+description = "Convertible laptop, without a controller"
+touch_screen = true
+
+[[outputs]]
+connector = "Virtual-1"
+mode = "1920x1080"
+built_in = true

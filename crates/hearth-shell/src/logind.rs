@@ -9,6 +9,8 @@
 //! the shutdown is cancelled. A write to the storage holds a second one, which
 //! blocks sleep.
 
+use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
 use async_io::Timer;
@@ -34,6 +36,8 @@ const OPERATION_IN_PROGRESS: &str = "org.freedesktop.login1.OperationInProgress"
 /// The longest wait for the answer to a request, connection included: past it,
 /// the request is not sent any more.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// What the kernel has counted of its suspensions since it started.
+const SUSPENSIONS: &str = "/sys/power/suspend_stats";
 
 /// logind's manager, its properties read anew each time: it tells of no
 /// change to some.
@@ -269,11 +273,19 @@ enum Phase {
 struct Announced {
     sleep: bool,
     shutdown: bool,
+    /// The suspensions before the sleep.
+    suspensions: Option<Suspensions>,
 }
 
 impl Announced {
-    /// Takes in that `phase` is under way or not; returns what changes.
-    fn update(&mut self, phase: Phase, under_way: bool) -> Option<Input> {
+    /// Takes in that `phase` is under way or not, after these `suspensions` if they are
+    /// known; returns what changes.
+    fn update(
+        &mut self,
+        phase: Phase,
+        under_way: bool,
+        suspensions: Option<Suspensions>,
+    ) -> Option<Input> {
         let known = match phase {
             Phase::Sleep => &mut self.sleep,
             Phase::Shutdown => &mut self.shutdown,
@@ -283,11 +295,52 @@ impl Announced {
         }
         info!(?phase, under_way, "logind prepares");
         Some(match (phase, under_way) {
-            (Phase::Sleep, true) => Input::GoingToSleep,
-            (Phase::Sleep, false) => Input::Woke,
+            (Phase::Sleep, true) => {
+                self.suspensions = suspensions;
+                Input::GoingToSleep
+            }
+            (Phase::Sleep, false) => {
+                let before = self.suspensions.take();
+                let refused = before
+                    .zip(suspensions)
+                    .is_some_and(|(before, after)| after.only_failed_since(before));
+                if refused {
+                    warn!("the kernel did not suspend");
+                    Input::StayedAwake
+                } else {
+                    Input::Woke
+                }
+            }
             (Phase::Shutdown, true) => Input::ShuttingDown,
             (Phase::Shutdown, false) => Input::ShutdownCancelled,
         })
+    }
+}
+
+/// How many times the kernel suspended the system, and how many times it could not. logind
+/// tells the end of a sleep the same way in both cases.
+#[derive(Debug, Clone, Copy)]
+struct Suspensions {
+    done: u32,
+    failed: u32,
+}
+
+impl Suspensions {
+    fn read() -> Option<Self> {
+        let count = |name| {
+            let text = fs::read_to_string(Path::new(SUSPENSIONS).join(name)).ok()?;
+            text.trim().parse().ok()
+        };
+        Some(Self {
+            done: count("success")?,
+            failed: count("fail")?,
+        })
+    }
+
+    /// Whether the kernel tried since `before` and never suspended. The counts are equal
+    /// when the shell heard of the sleep only once it had passed.
+    fn only_failed_since(self, before: Self) -> bool {
+        self.done == before.done && self.failed > before.failed
     }
 }
 
@@ -320,7 +373,7 @@ async fn watch(
         };
         match signal.body().deserialize() {
             Ok(under_way) => {
-                if let Some(input) = announced.update(phase, under_way) {
+                if let Some(input) = announced.update(phase, under_way, Suspensions::read()) {
                     report(input);
                 }
             }
@@ -339,7 +392,7 @@ async fn catch_up(manager: &zbus::Proxy<'_>, announced: &mut Announced, report: 
     ] {
         match manager.get_property(property).await {
             Ok(under_way) => {
-                if let Some(input) = announced.update(phase, under_way) {
+                if let Some(input) = announced.update(phase, under_way, Suspensions::read()) {
                     report(input);
                 }
             }
@@ -395,6 +448,72 @@ async fn follow_lid(report: &impl Fn(bool), following: impl FnOnce()) -> zbus::R
         }
     }
     Ok(())
+}
+
+/// A logind for the tests of what keeps the console awake.
+#[cfg(test)]
+pub(crate) mod stand_in {
+    use std::io::{self, Read};
+    use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
+    use std::thread;
+
+    use zbus::connection::Builder;
+
+    use super::*;
+
+    struct Logind(Sender<Inhibitor>);
+
+    /// What keeps the console awake during a write.
+    pub(crate) struct Inhibitor(Receiver<()>);
+
+    impl Inhibitor {
+        pub(crate) fn is_held(&self) -> bool {
+            self.0.try_recv() == Err(TryRecvError::Empty)
+        }
+
+        pub(crate) fn wait_release(&self, timeout: Duration) -> Result<(), RecvTimeoutError> {
+            self.0.recv_timeout(timeout)
+        }
+    }
+
+    #[zbus::interface(name = "org.freedesktop.login1.Manager")]
+    impl Logind {
+        fn inhibit(
+            &self,
+            what: &str,
+            _who: &str,
+            _why: &str,
+            mode: &str,
+        ) -> zbus::fdo::Result<OwnedFd> {
+            if (what, mode) != ("sleep", "block") {
+                return Err(zbus::fdo::Error::InvalidArgs(format!("{mode} {what}")));
+            }
+            let failed = |error: io::Error| zbus::fdo::Error::IOError(error.to_string());
+            let (mut reader, writer) = io::pipe().map_err(failed)?;
+            let (sender, released) = mpsc::channel();
+            thread::spawn(move || {
+                // Every copy of the other end closes with the inhibitor.
+                let _ = reader.read(&mut [0]);
+                // The test may have ended.
+                let _ = sender.send(());
+            });
+            // The test may have ended.
+            let _ = self.0.send(Inhibitor(released));
+            Ok(std::os::fd::OwnedFd::from(writer).into())
+        }
+    }
+
+    /// Starts it on the bus at `address`, until the connection is dropped; tells
+    /// of each inhibitor that it gives.
+    pub(crate) async fn start(address: &str) -> zbus::Result<(Connection, Receiver<Inhibitor>)> {
+        let (sender, inhibitors) = mpsc::channel();
+        let bus = Builder::address(address)
+            .name(DESTINATION)
+            .serve_at(PATH, Logind(sender))
+            .build()
+            .await?;
+        Ok((bus, inhibitors))
+    }
 }
 
 #[cfg(test)]
@@ -516,6 +635,20 @@ mod tests {
             })
         });
         reports
+    }
+
+    #[test]
+    fn a_sleep_is_refused_only_when_the_kernel_counts_failures_alone() {
+        let count = |done, failed| Some(Suspensions { done, failed });
+        let sleep = |after| {
+            let mut announced = Announced::default();
+            announced.update(Phase::Sleep, true, count(3, 1));
+            announced.update(Phase::Sleep, false, after)
+        };
+        assert!(matches!(sleep(count(3, 2)), Some(Input::StayedAwake)));
+        for after in [count(4, 1), count(4, 2), count(3, 1), None] {
+            assert!(matches!(sleep(after), Some(Input::Woke)));
+        }
     }
 
     #[test]

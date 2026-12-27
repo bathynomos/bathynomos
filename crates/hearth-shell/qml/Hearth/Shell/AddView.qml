@@ -4,8 +4,7 @@ import QtQuick
 import Hearth.Design
 import Hearth.Shell
 
-// The page "Add": the places games come from, or the list of the transfers
-// under way.
+// The page "Add": the places games come from.
 Item {
     id: root
 
@@ -27,23 +26,24 @@ Item {
         }
     ]
 
-    function title(): string {
-        if (shell.transfersOpen)
-            return qsTr("Transfers");
-        //: The title of the page that brings games to the console.
-        return qsTr("Add");
+    // The icons give their place to the labels in a narrow window.
+    function icon(row: int): string {
+        if (stage.controlWidth < metrics.buttonStackWidth)
+            return "";
+        return row === Shell.TransfersRow ? "download-simple" : "usb";
     }
 
     function label(row: int): string {
-        //: A row of the page "Add": opens the list of what is being copied to the console.
-        return row === Shell.TransfersRow ? qsTr("Transfers") : qsTr("USB drive");
+        return row === Shell.TransfersRow ? Strings.downloads : qsTr("USB drive");
     }
 
     function value(row: int): string {
         if (row === Shell.TransfersRow)
-            return shell.transfers.length > 0 ? Strings.share(shell.transfers[0].copied, shell.transfers[0].total) : "";
+            return shell.downloadShare >= 0 ? Strings.percent(shell.downloadShare) : "";
         if (shell.addNewGames < 0)
             return "";
+        if (shell.addNewGames === 0 && shell.addPrograms > 0)
+            return Strings.toInstall(shell.addPrograms);
         return shell.addNewGames === 0 ? qsTr("No new games") : qsTr("%Ln new games", "", shell.addNewGames);
     }
 
@@ -54,20 +54,13 @@ Item {
         shell: root.shell
         metrics: root.metrics
         active: root.active
-        title: root.title()
-        body: root.shell.transfersOpen ? qsTr("Keep the USB drive connected until the end. You can go back home and play while games are copied.") : qsTr("Choose where your games come from.")
-
-        Loader {
-            anchors.verticalCenter: parent.verticalCenter
-            width: parent.width
-            sourceComponent: root.shell.transfersOpen ? transfers : origins
-        }
-    }
-
-    Component {
-        id: origins
+        //: The title of the page that brings games to the console.
+        title: qsTr("Add")
+        body: qsTr("Choose where your games come from.")
 
         Column {
+            anchors.verticalCenter: parent.verticalCenter
+
             Repeater {
                 model: root.shell.addRows
 
@@ -77,30 +70,11 @@ Item {
 
                     width: stage.controlWidth
                     metrics: root.metrics
-                    icon: modelData === Shell.TransfersRow ? "download-simple" : "usb"
+                    icon: root.icon(modelData)
                     text: root.label(modelData)
                     value: root.value(modelData)
                     opensPage: true
                     focused: root.showsFocus && index === root.shell.addFocus
-                }
-            }
-        }
-    }
-
-    Component {
-        id: transfers
-
-        Column {
-            Repeater {
-                model: root.shell.transfers.length
-
-                delegate: TransferRow {
-                    required property int index
-
-                    width: stage.controlWidth
-                    metrics: root.metrics
-                    transfer: root.shell.transfers[index]
-                    focused: root.showsFocus
                 }
             }
         }

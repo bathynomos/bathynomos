@@ -96,7 +96,6 @@ CREATE TABLE layouts (
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE home (
     id INTEGER PRIMARY KEY CHECK (id = 1),
-    anchor BLOB,
     list BLOB,
     revision INTEGER NOT NULL DEFAULT 0
 ) STRICT;

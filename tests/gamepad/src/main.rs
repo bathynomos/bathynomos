@@ -1,6 +1,6 @@
 //! Drives the console through a USB gamepad, for level 3 scenarios.
 //!
-//! The gamepad is a USB gadget on the guest's dummy host controller with the
+//! The gamepad is a USB gadget on a virtual host controller of the guest with the
 //! descriptors of a wired Xbox 360 controller, so the kernel's xpad driver
 //! binds it and InputPlumber takes it exactly as they take that controller
 //! plugged into a USB port (see `gadget.rs`). It either replays a recording,
@@ -11,7 +11,9 @@ mod controller;
 mod drive;
 mod gadget;
 mod journal;
+mod listeners;
 mod recording;
+mod rest;
 mod xpad;
 
 use std::fs;
@@ -23,7 +25,8 @@ use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 
 use crate::controller::{Controller, Press};
-use crate::drive::{Driver, INPUT_PLUMBER, systemctl};
+use crate::drive::{Driver, INPUT_PLUMBER, SceneEnd, systemctl};
+use crate::gadget::DRIVER_TIMEOUT;
 use crate::recording::Recording;
 
 /// Made by systemd in the boot that carried out a factory reset.
@@ -35,11 +38,36 @@ const UNPLUGS: u32 = 10;
 
 #[derive(Parser)]
 struct Args {
-    /// The machine has a controller of its own.
+    #[command(flatten)]
+    machine: Machine,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    #[command(flatten)]
+    Drive(Mode),
+    /// Unplugs the gamepad of the process that drives the console, which can then be ended.
+    Unplug,
+}
+
+/// The virtual machine that the console runs on.
+#[derive(clap::Args, Clone, Copy)]
+struct Machine {
+    /// It has a controller of its own.
     #[arg(long)]
     handheld: bool,
-    #[command(subcommand)]
-    command: Mode,
+    /// Its processor is emulated: the console gets ten times longer to answer.
+    #[arg(long)]
+    emulated: bool,
+}
+
+impl Machine {
+    /// How long to wait here for what must not take more than `limit` on a real processor.
+    fn wait_time(self, limit: Duration) -> Duration {
+        if self.emulated { limit * 10 } else { limit }
+    }
 }
 
 #[derive(Subcommand)]
@@ -50,7 +78,8 @@ enum Mode {
         /// See `recording.rs` for the format.
         recording: PathBuf,
     },
-    /// Starts the first game and plays it with a recording replayed in a loop.
+    /// Starts the first game, plays it with a recording replayed in a loop, then leaves the
+    /// gamepad alone and checks that the shell and InputPlumber are at rest.
     Play {
         recording: PathBuf,
         /// How long to play.
@@ -90,6 +119,12 @@ enum Mode {
     /// goes to home and back, with pictures, plays on, closes it and restarts the console; then
     /// starts it again from home and plays it.
     WindowsGame { recording: PathBuf },
+    /// Imports the games of the USB drive into the empty console, which refuses to start the second,
+    /// plays the first for as long as its picture takes to become larger, starts it again at that
+    /// size, and restarts the console. Then starts it once more, still at that size, has it draw
+    /// far more than the machine can, until its picture is smaller, and again, until the console
+    /// says that it does not keep up.
+    MachineFit,
     /// Imports the game of two discs of the USB drive into the empty console, starts it and
     /// changes to its second disc.
     TwoDiscs,
@@ -120,14 +155,24 @@ enum Mode {
     /// Names the player of the console with the gamepad and a second one by touch. The first
     /// plays the first game, then the second, then the first again.
     Profiles { recording: PathBuf },
+    /// Installs the program of the recipe on the USB drive on the empty console, then goes on as
+    /// `profiles` does, and types into the program.
+    NativeGame { recording: PathBuf },
+    /// Installs the app of the recipe on the USB drive on the empty console, then opens and quits
+    /// it by touch, with the gamepad unplugged.
+    TouchApp,
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, unplugs the gamepad and plugs it in several times, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
 }
 
 fn main() -> Result<()> {
-    let Args { handheld, command } = Args::parse();
-    let _controller = drive(handheld, command)?;
+    let Args { machine, command } = Args::parse();
+    let mode = match command {
+        Command::Drive(mode) => mode,
+        Command::Unplug => return gadget::unplug(),
+    };
+    let _controller = drive(machine, mode)?;
     println!("done");
     // A player's gamepad stays plugged in: a game whose own goes is paused.
     loop {
@@ -135,28 +180,29 @@ fn main() -> Result<()> {
     }
 }
 
-/// Does what `command` asks for, and returns the gamepad, still plugged in.
-fn drive(handheld: bool, command: Mode) -> Result<Controller> {
-    let driver = match command {
+/// Does what `mode` asks for, and returns the gamepad, still plugged in.
+fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
+    let driver = match mode {
         Mode::Replay { recording } => {
             let recording = read(&recording)?;
             systemctl(&[], &["stop", INPUT_PLUMBER])?;
             let mut controller = Controller::connect()?;
-            controller.check_out_of_reach()?;
+            controller.check_out_of_reach(machine.wait_time(DRIVER_TIMEOUT))?;
             systemctl(&[], &["start", INPUT_PLUMBER])?;
             controller.replay(&recording)?;
             return Ok(controller);
         }
         Mode::Play { recording, seconds } => {
             let recording = read(&recording)?;
-            let mut driver = Driver::start(handheld)?;
+            let mut driver = Driver::start(machine)?;
             driver.launch_first_game()?;
             driver.play(&recording, seconds)?;
+            driver.check_rest()?;
             driver
         }
         Mode::TwoScreens { recording, seconds } => {
             let recording = read(&recording)?;
-            let mut driver = Driver::start(handheld)?;
+            let mut driver = Driver::start(machine)?;
             driver.launch_first_game()?;
             driver.use_both_displays()?;
             driver.play(&recording, seconds)?;
@@ -171,7 +217,7 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
         }
         Mode::RoundTrips { recording, count } => {
             let recording = read(&recording)?;
-            let mut driver = Driver::start(handheld)?;
+            let mut driver = Driver::start(machine)?;
             driver.launch_first_game()?;
             driver.round_trip_with_pictures()?;
             for _ in 1..count {
@@ -183,7 +229,7 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
         }
         Mode::KillShell { recording } => {
             let recording = read(&recording)?;
-            let mut driver = Driver::start(handheld)?;
+            let mut driver = Driver::start(machine)?;
             driver.launch_first_game()?;
             driver.replay(&recording)?;
             driver.kill_shell()?;
@@ -192,13 +238,13 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
             driver
         }
         Mode::Install => {
-            let mut driver = Driver::start_installer(handheld)?;
+            let mut driver = Driver::start_installer(machine)?;
             driver.install()?;
             driver.restart()?;
             driver
         }
         Mode::FactoryReset => {
-            let mut driver = Driver::start_with_update(handheld)?;
+            let mut driver = Driver::start_with_update(machine)?;
             if !Path::new(RESET_COMPLETE).exists() {
                 driver.open_reset_dialog()?;
                 driver.write_update()?;
@@ -208,9 +254,9 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
         }
         Mode::Recover => {
             if Path::new(RESET_COMPLETE).exists() {
-                Driver::start(handheld)?
+                Driver::start(machine)?
             } else {
-                let mut driver = Driver::start_on_failure(handheld)?;
+                let mut driver = Driver::start_on_failure(machine)?;
                 driver.erase_after_failure()?;
                 driver
             }
@@ -218,13 +264,13 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
         Mode::Import { recording } => {
             let recording = read(&recording)?;
             if Driver::is_set_up() {
-                let mut driver = Driver::start(handheld)?;
+                let mut driver = Driver::start(machine)?;
                 Driver::check_choices()?;
                 driver.launch_first_game()?;
                 driver.replay(&recording)?;
                 driver
             } else {
-                let mut driver = Driver::start_with_drive_and_choices(handheld)?;
+                let mut driver = Driver::start_with_drive_and_choices(machine)?;
                 driver.import_beside_a_damaged_game()?;
                 driver.launch_first_game()?;
                 driver.replay(&recording)?;
@@ -237,14 +283,14 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
         Mode::GamesDrive { recording } => {
             let recording = read(&recording)?;
             if Driver::is_set_up() {
-                let mut driver = Driver::start(handheld)?;
+                let mut driver = Driver::start(machine)?;
                 driver.choose_game_without_its_drive()?;
                 driver.plug_games_drive_in()?;
                 driver.launch_first_game()?;
                 driver.replay(&recording)?;
                 driver
             } else {
-                let mut driver = Driver::start_with_drive(handheld)?;
+                let mut driver = Driver::start_with_drive(machine)?;
                 driver.prepare_games_drive()?;
                 Driver::check_mounts()?;
                 driver.import_games_from_add()?;
@@ -258,12 +304,12 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
         Mode::WindowsGame { recording } => {
             let recording = read(&recording)?;
             if Driver::is_set_up() {
-                let mut driver = Driver::start(handheld)?;
+                let mut driver = Driver::start(machine)?;
                 driver.launch_windows_game_again()?;
                 driver.replay(&recording)?;
                 driver
             } else {
-                let mut driver = Driver::start_with_drive(handheld)?;
+                let mut driver = Driver::start_with_drive(machine)?;
                 driver.import_games()?;
                 driver.launch_first_windows_game()?;
                 driver.replay(&recording)?;
@@ -274,8 +320,36 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
                 driver
             }
         }
+        Mode::MachineFit => {
+            if Driver::is_set_up() {
+                let mut driver = Driver::start(machine)?;
+                driver.launch_at_second_size()?;
+                driver.play_too_heavy_a_scene(SceneEnd::Smaller)?;
+                driver.close_game()?;
+                driver.launch_at_first_size()?;
+                driver.play_too_heavy_a_scene(SceneEnd::Late)?;
+                driver.close_game()?;
+                driver.launch_at_first_size()?;
+                driver.play_too_heavy_a_scene(SceneEnd::SaidSlow)?;
+                driver.close_game()?;
+                driver.capture_details("too-slow")?;
+                driver.launch_at_first_size()?;
+                driver
+            } else {
+                let mut driver = Driver::start_with_drive(machine)?;
+                driver.import_with_a_refused_game()?;
+                driver.refuse_second_game()?;
+                driver.launch_at_first_size()?;
+                driver.play_a_light_scene();
+                driver.close_game()?;
+                driver.launch_at_second_size()?;
+                driver.close_game()?;
+                driver.restart()?;
+                driver
+            }
+        }
         Mode::TwoDiscs => {
-            let mut driver = Driver::start_with_drive(handheld)?;
+            let mut driver = Driver::start_with_drive(machine)?;
             driver.import_games()?;
             driver.launch_first_game()?;
             driver.capture_disc("first-disc")?;
@@ -284,27 +358,27 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
             driver
         }
         Mode::SeveralConsoles { names } => {
-            let mut driver = Driver::start_with_drive(handheld)?;
+            let mut driver = Driver::start_with_drive(machine)?;
             driver.import_games()?;
             for (played, name) in names.iter().enumerate() {
                 if played > 0 {
                     driver.close_game()?;
                 }
                 driver.launch_game_after(played)?;
-                driver.capture(name)?;
+                driver.capture_start(name)?;
                 driver.close_game()?;
                 driver.launch_game_after(0)?;
-                driver.capture(&format!("{name}-again"))?;
+                driver.capture_start(&format!("{name}-again"))?;
             }
             driver
         }
         Mode::Update { online, pictured } => {
             let mut driver = if online {
-                let mut driver = Driver::start(handheld)?;
+                let mut driver = Driver::start(machine)?;
                 driver.apply_update_online()?;
                 driver
             } else {
-                let mut driver = Driver::start_with_update(handheld)?;
+                let mut driver = Driver::start_with_update(machine)?;
                 driver.apply_update()?;
                 driver
             };
@@ -313,22 +387,29 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
         }
         Mode::Profiles { recording } => {
             let recording = read(&recording)?;
-            let mut driver = Driver::start(handheld)?;
-            driver.name_the_first_player()?;
-            driver.add_a_player_by_touch()?;
-            driver.launch_as_current_player("who-plays-first")?;
-            driver.replay(&recording)?;
-            driver.change_player(Press::Right)?;
-            driver.launch_as_current_player("who-plays-second")?;
-            driver.replay(&recording)?;
-            driver.change_player(Press::Left)?;
-            driver.launch_as_current_player("who-plays-again")?;
-            driver.replay(&recording)?;
+            let mut driver = Driver::start(machine)?;
+            play_in_turn(&mut driver, &recording)?;
+            driver
+        }
+        Mode::NativeGame { recording } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start_with_drive(machine)?;
+            listeners::ensure_none()?;
+            listeners::listen_for_the_console_alone()?;
+            driver.install_program()?;
+            play_in_turn(&mut driver, &recording)?;
+            driver.type_into_the_program()?;
+            driver
+        }
+        Mode::TouchApp => {
+            let mut driver = Driver::start_with_drive(machine)?;
+            driver.install_program()?;
+            driver.use_app_by_touch()?;
             driver
         }
         Mode::KillInputPlumber { recording } => {
             let recording = read(&recording)?;
-            let mut driver = Driver::start(handheld)?;
+            let mut driver = Driver::start(machine)?;
             driver.launch_first_game()?;
             driver.replay(&recording)?;
             driver.kill_input_plumber()?;
@@ -341,6 +422,21 @@ fn drive(handheld: bool, command: Mode) -> Result<Controller> {
         }
     };
     Ok(driver.into_controller())
+}
+
+/// Names the player of the console and adds a second one. The first plays the first game, then
+/// the second, then the first again.
+fn play_in_turn(driver: &mut Driver, recording: &Recording) -> Result<()> {
+    driver.name_the_first_player()?;
+    driver.add_a_player_by_touch()?;
+    driver.launch_as_current_player("who-plays-first")?;
+    driver.replay(recording)?;
+    driver.change_player(Press::Right)?;
+    driver.launch_as_current_player("who-plays-second")?;
+    driver.replay(recording)?;
+    driver.change_player(Press::Left)?;
+    driver.launch_as_current_player("who-plays-again")?;
+    driver.replay(recording)
 }
 
 fn read(path: &Path) -> Result<Recording> {

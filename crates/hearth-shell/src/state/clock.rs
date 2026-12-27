@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use super::jump::first_of_letter;
 use super::{Direction, step_in};
 use crate::clock::{City, ClockCommand, Date, Region, Time, TimeZones};
 
@@ -227,6 +228,15 @@ impl ZoneLists {
         next.inspect(|&next| *focus = next).is_some()
     }
 
+    /// Goes to the first city of the letter before or after, and returns it;
+    /// none at an end, or without a region open.
+    pub(super) fn jump(&mut self, forward: bool) -> Option<String> {
+        let names = self.cities().iter().map(|city| city.name.as_str());
+        let (place, letter) = first_of_letter(names, self.city?, forward)?;
+        self.city = Some(place);
+        Some(letter)
+    }
+
     /// Opens the focused region, on the city it starts on or its first; the time
     /// zone of the focused city once one is.
     pub(super) fn accept(&mut self) -> Option<String> {
@@ -336,6 +346,22 @@ mod tests {
         let mut lists = ZoneLists::of_new_console(zones, "Asia/Tokyo");
         assert_eq!(lists.accept(), None);
         assert_eq!(lists.accept().as_deref(), Some("Asia/Tokyo"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_jump_in_the_cities_goes_by_letter() -> Result<(), crate::clock::TimeZonesError> {
+        let zones = crate::clock::time_zones(Language::default())?;
+        let mut lists = ZoneLists::new(zones, "Europe/Paris");
+        assert_eq!(lists.jump(true), None, "no region is open");
+        lists.accept();
+        for (forward, letter, city) in [(true, "R", "Riga"), (false, "P", "Paris")] {
+            assert_eq!(lists.jump(forward).as_deref(), Some(letter));
+            let focused = lists.city().map(|city| lists.cities()[city].name.as_str());
+            assert_eq!(focused, Some(city));
+        }
+        while lists.jump(true).is_some() {}
+        assert_eq!(lists.jump(false).as_deref(), Some("W"));
         Ok(())
     }
 

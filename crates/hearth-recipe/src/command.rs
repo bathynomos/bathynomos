@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use hearth_games::DRIVES_DIR;
+
 use crate::Recipe;
 
 /// Where a program sees its own directory.
@@ -10,8 +12,6 @@ pub const PROGRAM: &str = "/run/hearth/program";
 pub const HOME: &str = "/run/hearth/home";
 /// Where a program sees the player's files that have no place of their own.
 pub const FILES: &str = "/run/hearth/files";
-/// Where an app sees the USB drives.
-pub const DRIVES: &str = "/run/hearth/drives";
 
 /// A setting of the console that a program can be told as it starts.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -173,6 +173,14 @@ pub struct Command {
 }
 
 impl Recipe {
+    /// Whether the program receives the name of the player's profile.
+    pub fn receives_player_name(&self) -> bool {
+        let templates = self.exec.iter().chain(self.environment.values());
+        templates
+            .flat_map(Template::parts)
+            .any(|part| *part == Part::Setting(Setting::Player))
+    }
+
     /// What starts the program. `files` gives the extension of each of the player's files
     /// that is there, by its id; an argument or a variable that names another is left out.
     pub fn start(
@@ -238,7 +246,7 @@ impl Recipe {
                 Part::Text(part) => text.push_str(part),
                 Part::Program => text.push_str(PROGRAM),
                 Part::Home => text.push_str(HOME),
-                Part::Drives => text.push_str(DRIVES),
+                Part::Drives => text.push_str(DRIVES_DIR),
                 Part::File(id) => {
                     text.extend([FILES, "/", id]);
                     if let Some(extension) = files.get(id)? {

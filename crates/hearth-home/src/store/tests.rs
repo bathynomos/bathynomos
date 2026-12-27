@@ -23,6 +23,7 @@ const PNG: &[u8] = b"\x89PNG\r\n\x1a\nart";
 /// The service, in a directory that outlives it.
 struct Home {
     directory: TempDir,
+    key: SecretKey,
     own: PublicKey,
     store: HomeStore,
 }
@@ -30,10 +31,12 @@ struct Home {
 impl Home {
     fn new() -> TestResult<Self> {
         let directory = tempfile::tempdir()?;
-        let own = SecretKey::generate()?.public();
+        let key = SecretKey::generate()?;
+        let own = key.public();
         let store = open(directory.path(), own)?;
         Ok(Self {
             directory,
+            key,
             own,
             store,
         })
@@ -624,10 +627,19 @@ fn the_list_of_the_devices_goes_from_one_to_the_next() -> TestResult {
     // Nobody is believed before the pairing.
     home.store.learn_devices(list.statements())?;
     assert_eq!(home.store.devices()?, Statements::default());
-    home.store.pair_with(one.public())?;
+    home.store.pair_with(&home.key, &entry(&one)?)?;
+    home.restart()?;
     home.store.learn_devices(list.statements())?;
     home.restart()?;
-    assert_eq!(home.store.devices()?, list.statements());
+    let known = home.store.devices()?;
+    let from_the_console = list.statements().entries;
+    assert!(
+        from_the_console
+            .iter()
+            .all(|entry| known.entries.contains(entry))
+    );
+    // The entry of the console, which the service signed.
+    assert_eq!(known.entries.len(), from_the_console.len() + 1);
 
     let quest = game("Quest", &[("a.gba", b"a")])?;
     other.list(&home.store, 3, &[&quest])?;

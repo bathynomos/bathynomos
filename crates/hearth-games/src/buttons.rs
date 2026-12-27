@@ -60,6 +60,13 @@ pub enum GameButton {
     Z,
     L,
     R,
+    /// Marked `+` and `-`.
+    Plus,
+    Minus,
+    /// No button of the Wii Remote: the player shakes it, or the Nunchuk.
+    Shake,
+    #[serde(rename = "shake-nunchuk")]
+    ShakeNunchuk,
     Mode,
     /// On the console itself, for the Master System.
     Pause,
@@ -86,6 +93,25 @@ pub enum ButtonMarks {
     Xbox,
     PlayStation,
     Nintendo,
+}
+
+/// What an app says of the buttons in its hints: those of the controller last used.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ControllerHints {
+    pub marks: ButtonMarks,
+    /// Whether the right button confirms, and not the bottom one.
+    pub confirms_right: bool,
+}
+
+impl ControllerHints {
+    /// The value of the `{confirm_button}` placeholder.
+    pub(crate) fn confirm_button(self) -> &'static str {
+        if self.confirms_right {
+            "right"
+        } else {
+            "bottom"
+        }
+    }
 }
 
 impl ButtonMarks {

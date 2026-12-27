@@ -28,7 +28,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
 
@@ -49,7 +49,8 @@ const KEYBOARD_WIDTH: f64 = 1600.0;
 const KEYBOARD_HEIGHT: f64 = 520.0;
 const KEYBOARD_BOTTOM: f64 = 100.0;
 
-/// Past the fade of a key let go, the longest animation of the keyboard.
+/// The shell is at rest once it has exchanged nothing with the compositor for
+/// so long, which is past the time a slow machine takes to draw a frame.
 const REST: Duration = Duration::from_millis(250);
 /// One refresh of the virtual output, in milliseconds.
 const REFRESH_MS: f64 = 1000.0 / 60.0;
@@ -164,29 +165,29 @@ fn type_a_name(console: &Console, plumber: &FakeInputPlumber) -> Result<()> {
     plumber.wait_mode(CONTROLLER, SHELL_MODE)?;
     // From G to H, then back for the measure's sake.
     for button in ["ui_right", "ui_left", "ui_right"] {
-        click(plumber, button)?;
+        click(console, plumber, button)?;
     }
-    click(plumber, "ui_accept")?;
+    click(console, plumber, "ui_accept")?;
     for (row, column) in [(1, 2), (2, 0), (1, 3), (1, 4)] {
         console.tap(row, column)?;
     }
     console.touch("down", (2, 5))?;
     console.capture("pressed", (2, 5))?;
     console.touch("up", (2, 5))?;
-    thread::sleep(REST);
+    console.rest()?;
     // Space, by its button.
-    click(plumber, "ui_action")?;
+    click(console, plumber, "ui_action")?;
     console.tap(3, 7)?;
     console.touch("down", (1, 2))?;
     thread::sleep(HOLD);
     console.touch("motion", (0, 3))?;
     console.capture("forms", (0, 3))?;
     console.touch("up", (0, 3))?;
-    thread::sleep(REST);
+    console.rest()?;
     // To the symbols and back.
-    click(plumber, "ui_r2")?;
+    click(console, plumber, "ui_r2")?;
     console.capture("symbols", (2, 5))?;
-    click(plumber, "ui_r2")?;
+    click(console, plumber, "ui_r2")?;
     // Done, at the end of the last row.
     console.tap(4, 10)?;
     console.expect("entered Hearth né")
@@ -203,22 +204,22 @@ fn type_in_french(console: &Console, plumber: &FakeInputPlumber) -> Result<()> {
     }
     // From g to e: the first direction only brings the focus back.
     for button in ["ui_up", "ui_up", "ui_left", "ui_left"] {
-        click(plumber, button)?;
+        click(console, plumber, button)?;
     }
     console.capture("hint", (1, 2))?;
     plumber.emit_intercepted(CONTROLLER, "ui_accept", 1.0)?;
     thread::sleep(HOLD);
     plumber.emit_intercepted(CONTROLLER, "ui_accept", 0.0)?;
-    click(plumber, "ui_right")?;
+    click(console, plumber, "ui_right")?;
     console.capture("forms", (0, 3))?;
-    click(plumber, "ui_accept")?;
+    click(console, plumber, "ui_accept")?;
     // To QWERTZ, where z is on the right of t.
     console.touch("down", (4, 2))?;
     console.capture("arrangement", (4, 2))?;
     console.touch("up", (4, 2))?;
-    thread::sleep(REST);
+    console.rest()?;
     console.tap(1, 5)?;
-    click(plumber, "ui_option")?;
+    click(console, plumber, "ui_option")?;
     console.expect("entered Azqwméz")
 }
 
@@ -231,15 +232,14 @@ fn type_a_password(console: &Console, plumber: &FakeInputPlumber) -> Result<()> 
     console.capture("shown", eye)?;
     console.touch("up", eye)?;
     console.tap(eye.0, eye.1)?;
-    click(plumber, "ui_back")?;
+    click(console, plumber, "ui_back")?;
     console.expect("cancelled")
 }
 
 /// Presses a button and lets the shell come to rest.
-fn click(plumber: &FakeInputPlumber, button: &str) -> Result<()> {
+fn click(console: &Console, plumber: &FakeInputPlumber, button: &str) -> Result<()> {
     press(plumber, button)?;
-    thread::sleep(REST);
-    Ok(())
+    console.rest()
 }
 
 /// A compositor, the shell with text entry open on it, and their files.
@@ -324,8 +324,24 @@ impl Console {
         self.touch("down", (row, column))?;
         thread::sleep(PRESS);
         self.touch("up", (row, column))?;
-        thread::sleep(REST);
-        Ok(())
+        self.rest()
+    }
+
+    /// Waits until the shell is at rest, its animations ended.
+    fn rest(&self) -> Result<()> {
+        let mut said = 0;
+        let mut since = Instant::now();
+        wait_until(
+            || {
+                let length = fs::metadata(&self.shell_log)?.len();
+                if length != said {
+                    said = length;
+                    since = Instant::now();
+                }
+                Ok(since.elapsed() >= REST)
+            },
+            "the shell to come to rest",
+        )
     }
 
     fn touch(&self, phase: &str, cell: (u8, u8)) -> Result<()> {

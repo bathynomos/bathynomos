@@ -1,5 +1,5 @@
-//! A stand-in for logind on the private system bus: it announces a shutdown,
-//! and tells when the shell lets it go on.
+//! A stand-in for logind on the private system bus: it announces a sleep or a
+//! shutdown, and tells when the shell lets it go on.
 
 use std::io::{PipeReader, Read};
 use std::sync::mpsc::{self, Sender};
@@ -62,19 +62,33 @@ impl FakeLogind {
 
     /// Announces a shutdown.
     pub fn shut_down(&self) -> Result<()> {
+        self.announce("PrepareForShutdown", true)
+    }
+
+    /// Announces a sleep.
+    pub fn sleep(&self) -> Result<()> {
+        self.announce("PrepareForSleep", true)
+    }
+
+    /// Announces the end of a sleep.
+    pub fn wake(&self) -> Result<()> {
+        self.announce("PrepareForSleep", false)
+    }
+
+    fn announce(&self, signal: &str, begins: bool) -> Result<()> {
         self.bus
             .emit_signal(
                 None::<&str>,
                 PATH,
                 "org.freedesktop.login1.Manager",
-                "PrepareForShutdown",
-                &(true,),
+                signal,
+                &(begins,),
             )
-            .context("cannot announce a shutdown")
+            .with_context(|| format!("cannot announce {signal}"))
     }
 }
 
-/// The delay a shell holds a shutdown back with.
+/// The delay a shell holds a sleep or a shutdown back with.
 pub struct Inhibitor(mpsc::Receiver<std::io::Result<usize>>);
 
 impl Inhibitor {
@@ -85,7 +99,7 @@ impl Inhibitor {
     pub fn wait_release(&self, timeout: Duration) -> Result<()> {
         self.0
             .recv_timeout(timeout)
-            .context("the shell holds the shutdown back")??;
+            .context("the shell holds the system back")??;
         Ok(())
     }
 }
@@ -135,6 +149,9 @@ impl Manager {
     fn preparing_for_shutdown(&self) -> bool {
         false
     }
+
+    #[zbus(signal)]
+    async fn prepare_for_sleep(emitter: &SignalEmitter<'_>, start: bool) -> zbus::Result<()>;
 
     #[zbus(signal)]
     async fn prepare_for_shutdown(emitter: &SignalEmitter<'_>, start: bool) -> zbus::Result<()>;

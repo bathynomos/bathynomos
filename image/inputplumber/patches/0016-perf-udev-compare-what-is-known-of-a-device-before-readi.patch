@@ -1,0 +1,357 @@
+perf(udev): compare what is known of a device before reading its attributes
+
+Matching a device with a udev configuration read every attribute of the device
+and of all its parents from sysfs, even for a configuration that is for another
+subsystem. What is already known is now compared first, and only the attributes
+that the configuration names are read. All the parts of a configuration must
+match, so their order changes nothing to the result.
+
+diff --git a/src/config/matching_test.rs b/src/config/matching_test.rs
+new file mode 100644
+index 0000000..77345f0
+--- /dev/null
++++ b/src/config/matching_test.rs
+@@ -0,0 +1,43 @@
++use crate::udev::device::UdevDevice;
++
++use super::{CompositeDeviceConfig, Udev};
++
++/// Every kernel has this device: no parent, and "1:3" as its "dev" attribute.
++const DEVICE: &str = "/sys/devices/virtual/mem/null";
++
++fn matches(udev_config: &str) -> bool {
++    let config = CompositeDeviceConfig::from_yaml(
++        "{version: 1, kind: CompositeDevice, name: test, matches: [], source_devices: []}"
++            .to_string(),
++    )
++    .unwrap();
++    let udev_config: Udev = serde_yaml::from_str(udev_config).unwrap();
++    config.has_matching_udev(&UdevDevice::from_syspath(DEVICE), &udev_config)
++}
++
++#[test]
++fn a_udev_config_matches_only_if_each_of_its_parts_does() {
++    assert!(matches("{}"));
++    assert!(matches(
++        "{subsystem: mem, sys_name: nul*, sys_path: '**/null'}"
++    ));
++    assert!(!matches("{subsystem: input, sys_name: nul*}"));
++    assert!(!matches("{subsystem: mem, sys_name: zero}"));
++
++    assert!(matches("{dev_path: /devices/virtual/mem/null}"));
++    assert!(!matches("{subsystem: mem, dev_path: /devices/other}"));
++    assert!(!matches("{subsystem: mem, driver: '*'}"));
++
++    // An attribute without a value only has to exist
++    assert!(matches("{attributes: [{name: dev}]}"));
++    assert!(matches(
++        "{subsystem: mem, attributes: [{name: dev, value: '1:*'}]}"
++    ));
++    assert!(!matches(
++        "{subsystem: mem, attributes: [{name: dev, value: '2:*'}]}"
++    ));
++    assert!(!matches(
++        "{subsystem: mem, attributes: [{name: dev}, {name: id/vendor}]}"
++    ));
++    assert!(!matches("{subsystem: input, attributes: [{name: dev}]}"));
++}
+diff --git a/src/config/mod.rs b/src/config/mod.rs
+index b161eb4..17ec195 100644
+--- a/src/config/mod.rs
++++ b/src/config/mod.rs
+@@ -4,6 +4,8 @@ pub mod config_test;
+ pub mod device_configs;
+ #[cfg(test)]
+ pub mod device_configs_test;
++#[cfg(test)]
++pub mod matching_test;
+ pub mod path;
+ 
+ use std::io::{self, Read};
+@@ -21,7 +23,7 @@ use crate::{
+         event::{native::NativeEvent, value::InputValue},
+         info::DeviceInfo,
+     },
+-    udev::device::UdevDevice,
++    udev::device::{AttributeGetter, UdevDevice},
+ };
+ 
+ /// Represents all possible errors loading a [CompositeDevice]
+@@ -611,29 +613,6 @@ impl CompositeDeviceConfig {
+     pub fn has_matching_udev(&self, device: &UdevDevice, udev_config: &Udev) -> bool {
+         log::debug!("Checking udev config '{:?}'", udev_config);
+ 
+-        if let Some(attributes) = udev_config.attributes.as_ref() {
+-            let device_attributes = device.get_attributes();
+-
+-            for attribute in attributes {
+-                let Some(device_attr_value) = device_attributes.get(&attribute.name) else {
+-                    // If the device does not have this attribute, return false
+-                    return false;
+-                };
+-
+-                // If no value was specified in the config, then only match on
+-                // the presence of the attribute and not the value.
+-                let Some(attr_value) = attribute.value.as_ref() else {
+-                    continue;
+-                };
+-
+-                // Glob match on the attribute value
+-                log::debug!("Checking attribute: {attr_value} against {device_attr_value}");
+-                if !glob_match(attr_value.as_str(), device_attr_value.as_str()) {
+-                    return false;
+-                }
+-            }
+-        }
+-
+         if let Some(dev_node) = udev_config.dev_node.as_ref() {
+             let device_dev_node = device.devnode();
+             log::debug!("Checking dev_node: {dev_node} against {device_dev_node}");
+@@ -642,54 +621,6 @@ impl CompositeDeviceConfig {
+             }
+         }
+ 
+-        if let Some(dev_path) = udev_config.dev_path.as_ref() {
+-            let device_dev_path = device.devpath();
+-            log::debug!("Checking dev_path: {dev_path} against {device_dev_path}");
+-            if !glob_match(dev_path.as_str(), device_dev_path.as_str()) {
+-                return false;
+-            }
+-        }
+-
+-        if let Some(driver) = udev_config.driver.as_ref() {
+-            let all_drivers = device.drivers();
+-            let mut has_matches = false;
+-
+-            for device_driver in all_drivers {
+-                log::debug!("Checking driver: {driver} against {device_driver}");
+-                if glob_match(driver.as_str(), device_driver.as_str()) {
+-                    has_matches = true;
+-                    break;
+-                }
+-            }
+-
+-            if !has_matches {
+-                return false;
+-            }
+-        }
+-
+-        if let Some(properties) = udev_config.properties.as_ref() {
+-            let device_properties = device.get_properties();
+-
+-            for property in properties {
+-                let Some(device_prop_value) = device_properties.get(&property.name) else {
+-                    // If the device does not have this property, return false
+-                    return false;
+-                };
+-
+-                // If no value was specified in the config, then only match on
+-                // the presence of the property and not the value.
+-                let Some(prop_value) = property.value.as_ref() else {
+-                    continue;
+-                };
+-
+-                // Glob match on the property value
+-                log::debug!("Checking property: {prop_value} against {device_prop_value}");
+-                if !glob_match(prop_value.as_str(), device_prop_value.as_str()) {
+-                    return false;
+-                }
+-            }
+-        }
+-
+         if let Some(subsystem) = udev_config.subsystem.as_ref() {
+             let device_subsystem = device.subsystem();
+             log::debug!("Checking subsystem: {subsystem} against {device_subsystem}");
+@@ -750,6 +681,81 @@ impl CompositeDeviceConfig {
+             }
+         }
+ 
++        // These read sysfs or copy, so they only come for a device that the others match.
++        if let Some(properties) = udev_config.properties.as_ref() {
++            let device_properties = device.get_properties();
++
++            for property in properties {
++                let Some(device_prop_value) = device_properties.get(&property.name) else {
++                    // If the device does not have this property, return false
++                    return false;
++                };
++
++                // If no value was specified in the config, then only match on
++                // the presence of the property and not the value.
++                let Some(prop_value) = property.value.as_ref() else {
++                    continue;
++                };
++
++                // Glob match on the property value
++                log::debug!("Checking property: {prop_value} against {device_prop_value}");
++                if !glob_match(prop_value.as_str(), device_prop_value.as_str()) {
++                    return false;
++                }
++            }
++        }
++
++        if let Some(dev_path) = udev_config.dev_path.as_ref() {
++            let device_dev_path = device.devpath();
++            log::debug!("Checking dev_path: {dev_path} against {device_dev_path}");
++            if !glob_match(dev_path.as_str(), device_dev_path.as_str()) {
++                return false;
++            }
++        }
++
++        if let Some(attributes) = udev_config.attributes.as_ref() {
++            let udev_device = device.get_device().ok();
++
++            for attribute in attributes {
++                let Some(device_attr_value) = udev_device
++                    .as_ref()
++                    .and_then(|device| device.find_attribute(&attribute.name))
++                else {
++                    // If the device does not have this attribute, return false
++                    return false;
++                };
++
++                // If no value was specified in the config, then only match on
++                // the presence of the attribute and not the value.
++                let Some(attr_value) = attribute.value.as_ref() else {
++                    continue;
++                };
++
++                // Glob match on the attribute value
++                log::debug!("Checking attribute: {attr_value} against {device_attr_value}");
++                if !glob_match(attr_value.as_str(), device_attr_value.as_str()) {
++                    return false;
++                }
++            }
++        }
++
++        if let Some(driver) = udev_config.driver.as_ref() {
++            let all_drivers = device.drivers();
++            let mut has_matches = false;
++
++            for device_driver in all_drivers {
++                log::debug!("Checking driver: {driver} against {device_driver}");
++                if glob_match(driver.as_str(), device_driver.as_str()) {
++                    has_matches = true;
++                    break;
++                }
++            }
++
++            if !has_matches {
++                return false;
++            }
++        }
++
+         true
+     }
+ 
+@@ -880,14 +886,6 @@ impl CompositeDeviceConfig {
+             }
+         }
+ 
+-        if let Some(phys_path) = evdev_config.phys_path.as_ref() {
+-            let dphys_path = device.phys();
+-            log::trace!("Checking phys_path: {phys_path} against {dphys_path}");
+-            if !glob_match(phys_path.as_str(), dphys_path.as_str()) {
+-                return false;
+-            }
+-        }
+-
+         if let Some(handler) = evdev_config.handler.as_ref() {
+             let handle = device.sysname();
+             log::trace!("Checking handler: {handler} against {handle}");
+@@ -911,6 +909,16 @@ impl CompositeDeviceConfig {
+                 return false;
+             }
+         }
++
++        // Read from sysfs, so it only comes for a device that the others match.
++        if let Some(phys_path) = evdev_config.phys_path.as_ref() {
++            let dphys_path = device.phys();
++            log::trace!("Checking phys_path: {phys_path} against {dphys_path}");
++            if !glob_match(phys_path.as_str(), dphys_path.as_str()) {
++                return false;
++            }
++        }
++
+         true
+     }
+ 
+diff --git a/src/udev/device.rs b/src/udev/device.rs
+index 72d0ca8..c1e1ed2 100644
+--- a/src/udev/device.rs
++++ b/src/udev/device.rs
+@@ -11,6 +11,9 @@ pub trait AttributeGetter {
+     fn get_attribute_from_sysfs(&self, path: &str, attribute: &str) -> Option<String>;
+     /// Gets an attribute from the first device in the device tree to match the attribute.
+     fn get_attribute_from_tree(&self, attribute: &str) -> String;
++    /// Returns the given attribute of the first device in the device tree that has it, or
++    /// None if no device does.
++    fn find_attribute(&self, attribute: &str) -> Option<String>;
+     /// Return the bustype attribute from the device
+     fn id_bustype(&self) -> u16;
+     /// Returns the product ID of the device
+@@ -26,7 +29,6 @@ pub trait AttributeGetter {
+     fn product(&self) -> String;
+     fn serial_number(&self) -> String;
+     fn uniq(&self) -> String;
+-    fn get_attributes(&self) -> HashMap<String, String>;
+     /// Returns the value of the given property from the device
+     #[allow(dead_code)]
+     fn get_property(&self, property: &str) -> Option<String>;
+@@ -234,35 +236,13 @@ impl AttributeGetter for ::udev::Device {
+         None
+     }
+ 
+-    /// Recursively gets attributes for this device and all parent devices.
+-    fn get_attributes(&self) -> HashMap<String, String> {
+-        let mut attributes = HashMap::new();
+-        for attr in self.attributes() {
+-            let key = attr.name().to_string_lossy().to_string();
+-            if attributes.contains_key(&key) {
+-                continue;
+-            }
+-            let value = attr.value().to_string_lossy().to_string();
+-            attributes.insert(key, value);
+-        }
+-
+-        // Walk up the device tree and query each device
+-        let mut parent = self.parent();
+-        while parent.is_some() {
+-            let current_parent = parent.unwrap();
+-            for attr in current_parent.attributes() {
+-                let key = attr.name().to_string_lossy().to_string();
+-                if attributes.contains_key(&key) {
+-                    continue;
+-                }
+-                let value = attr.value().to_string_lossy().to_string();
+-                attributes.insert(key, value);
+-            }
+-
+-            parent = current_parent.parent();
++    /// Returns the given attribute of the first device in the device tree that has it, or
++    /// None if no device does.
++    fn find_attribute(&self, attribute: &str) -> Option<String> {
++        if let Some(value) = self.attribute_value(attribute) {
++            return Some(value.to_string_lossy().to_string());
+         }
+-
+-        attributes
++        self.parent()?.find_attribute(attribute)
+     }
+ 
+     /// Gets an attribute from the first device in the device tree to match the attribute.
+@@ -648,14 +628,6 @@ impl UdevDevice {
+         }
+     }
+ 
+-    /// Recursively gets attributes for this device and all parent devices.
+-    pub fn get_attributes(&self) -> HashMap<String, String> {
+-        let Ok(device) = self.get_device() else {
+-            return HashMap::new();
+-        };
+-        device.get_attributes()
+-    }
+-
+     /// Gets an attribute from the first device in the device tree to match the attribute.
+     pub fn get_attribute_from_tree(&self, attribute: &str) -> Option<String> {
+         let Ok(device) = self.get_device() else {

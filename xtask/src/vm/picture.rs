@@ -15,8 +15,8 @@ use crate::cover;
 
 use super::output::{Output, PanelOrientation, expected_primary, lit_by_shell};
 use super::scenario::{
-    CONSOLES, FIRST_DISC_PICTURE, GAME_PICTURE, HOME_IMPORTED_PICTURE, PANEL_ALONE_PICTURE,
-    SECOND_DISC_PICTURE, Scenario,
+    APP_PICTURE, CONSOLES, FIRST_DISC_PICTURE, GAME_PICTURE, HOME_IMPORTED_PICTURE,
+    PANEL_ALONE_PICTURE, PICTURE_LINES, SECOND_DISC_PICTURE, Scenario,
 };
 
 /// Percentage of the pixels from which one colour makes a picture flat. The commonest
@@ -65,8 +65,9 @@ const PLACEHOLDER_TEXT: Colour = [0xaa; 3];
 const PLACEHOLDER_TEXT_SHARE: usize = 1;
 
 /// Share of the width and of the height, in percent and around the centre, that holds the
-/// word of the boot scene. It takes a seventh of the width and a twentieth of the height.
-const BOOT_WORD_AREA: usize = 30;
+/// logo of the boot scene. Its name takes up to half of the width of a 4:3 output, and its H
+/// alone a quarter of the height.
+const BOOT_LOGO_AREA: usize = 50;
 
 /// Smallest share of a screen, in percent, that its background takes. It takes two thirds of
 /// home.
@@ -89,7 +90,7 @@ pub enum Shown {
     Nothing,
     /// The compositor's background alone.
     Background,
-    /// The background and a word in the middle.
+    /// The background and the logo, or what its flame lights of it, in the middle.
     BootScene,
     /// Anything drawn on the background, which still takes a good share.
     Screen,
@@ -112,8 +113,8 @@ pub enum Content {
     Cover,
     /// The test game, upright. The upper screen of the two-screen one is like it.
     Game,
-    /// The Windows test game, which is white and as wide as a 16:9 output.
-    WindowsGame,
+    /// The Windows test game, the native one or the app: white, and as wide as the output.
+    White,
     /// One line of text in the middle of the background.
     Sentence,
     /// The lower screen of the two-screen test game, upright.
@@ -123,10 +124,12 @@ pub enum Content {
     },
     /// Both screens of the two-screen test game side by side, upright, with a button held.
     BothScreens,
-    /// A test game that fills its picture with this colour: that of two discs, which takes it
-    /// from the one in the drive, or one of several consoles, which tells whether it found its
-    /// save.
-    Filled(Colour),
+    /// A test game that fills its picture, between these lines in percent, with a colour: that
+    /// of two discs, which takes it from the one in the drive, or one of several consoles, which
+    /// tells whether it found its save.
+    Filled(Colour, [usize; 2]),
+    /// The PSP test game, once it has found its save.
+    PspGame,
 }
 
 impl Content {
@@ -155,23 +158,25 @@ impl Content {
         } else if !lit_by_shell(outputs, output) {
             Self::Off
         } else if scenario == Scenario::TwoDiscs && name == Some(FIRST_DISC_PICTURE) {
-            Self::Filled(two_discs::COLOURS[0])
+            Self::Filled(two_discs::COLOURS[0], PICTURE_LINES)
         } else if scenario == Scenario::TwoDiscs
             && name.is_none_or(|name| name == SECOND_DISC_PICTURE)
         {
-            Self::Filled(two_discs::COLOURS[1])
+            Self::Filled(two_discs::COLOURS[1], PICTURE_LINES)
         } else if scenario == Scenario::SeveralConsoles
-            && let Some(colour) = console_colour(name)
+            && let Some((colour, lines)) = console_colour(name)
         {
-            Self::Filled(colour)
+            Self::Filled(colour, lines)
+        } else if scenario == Scenario::TouchApp && name == Some(APP_PICTURE) {
+            Self::White
         } else if scenario.plays()
             && name.is_none_or(|name| name == GAME_PICTURE)
             && expected_primary(outputs) == Some(output)
         {
-            if scenario == Scenario::WindowsGame {
-                Self::WindowsGame
-            } else {
-                Self::Game
+            match scenario {
+                Scenario::WindowsGame | Scenario::NativeGame => Self::White,
+                Scenario::MachineFit => Self::PspGame,
+                _ => Self::Game,
             }
         } else if scenario == Scenario::Import && name == Some(HOME_IMPORTED_PICTURE) {
             Self::Cover
@@ -181,16 +186,17 @@ impl Content {
     }
 }
 
-/// What the game of several consoles shows in the picture `name`, or at the end of the scenario.
-fn console_colour(name: Option<&str>) -> Option<Colour> {
+/// The colour of the game of several consoles, and its lines, in the picture `name` or at the
+/// end of the scenario.
+fn console_colour(name: Option<&str>) -> Option<(Colour, [usize; 2])> {
     let [.., last] = &CONSOLES;
     let name = name.unwrap_or(last.again_picture);
     CONSOLES.iter().find_map(|console| {
         let [first, again] = console.colours;
         if name == console.first_picture {
-            Some(first)
+            Some((first, console.lines))
         } else if name == console.again_picture {
-            Some(again)
+            Some((again, console.lines))
         } else {
             None
         }
@@ -295,7 +301,7 @@ impl Picture {
         let ground = self.pixels[0];
         let is_background = is_near(ground, BG_BASE);
         let is_central =
-            |at: usize, size: usize| (2 * at).abs_diff(size) * 100 <= size * BOOT_WORD_AREA;
+            |at: usize, size: usize| (2 * at).abs_diff(size) * 100 <= size * BOOT_LOGO_AREA;
         let mut drawn = 0;
         let mut only_central = true;
         for (index, &pixel) in self.pixels.iter().enumerate() {
@@ -340,9 +346,9 @@ impl Picture {
                 self.shows_cover(),
                 "it does not show the cover of the test game",
             ),
-            Content::WindowsGame => (
+            Content::White => (
                 self.flat_colour().is_some_and(|flat| !differ(flat, WHITE)),
-                "it does not show the Windows test game alone",
+                "it does not show the white test game or app alone",
             ),
             Content::Game => (self.shows_game(), "it does not show the test game upright"),
             Content::Sentence => (
@@ -357,9 +363,15 @@ impl Picture {
                 self.shows_both_screens(),
                 "it does not show both screens of the test game side by side, with a button held",
             ),
-            Content::Filled(colour) => (
-                self.mostly(MIDDLE, [2, 98], |pixel| !differ(pixel, colour)),
+            Content::Filled(colour, lines) => (
+                self.mostly(MIDDLE, lines, |pixel| !differ(pixel, colour)),
                 "it does not show the test game in the right colour",
+            ),
+            Content::PspGame => (
+                self.mostly(MIDDLE, [2, 48], |pixel| {
+                    !differ(pixel, hearth_test_psp::AGAIN)
+                }),
+                "it does not show the PSP test game with its save",
             ),
         };
         ensure!(shown, problem);
@@ -624,7 +636,7 @@ mod tests {
             Content::Screen,
             Content::Cover,
             Content::Game,
-            Content::WindowsGame,
+            Content::White,
             Content::Sentence,
             Content::LowerScreen { held: false },
             Content::LowerScreen { held: true },
@@ -633,6 +645,10 @@ mod tests {
         .into_iter()
         .filter(|&content| picture.check(content).is_ok())
         .collect()
+    }
+
+    fn filled(colour: Colour) -> Content {
+        Content::Filled(colour, PICTURE_LINES)
     }
 
     #[test]
@@ -645,7 +661,7 @@ mod tests {
         );
         assert_eq!(
             accepted(&upright(WHITE, &[])),
-            [Content::Background, Content::WindowsGame]
+            [Content::Background, Content::White]
         );
         assert_eq!(accepted(&home()), [Content::Screen]);
         let [left, right] = cover::HALVES;
@@ -694,16 +710,16 @@ mod tests {
 
     #[test]
     fn tells_the_boot_scene_from_other_pictures() {
-        let word = [70, 48, 90, 52];
+        let logo = [45, 40, 115, 60];
         for (picture, shown) in [
             (upright(BLACK, &[]), Shown::Nothing),
             (placeholder(), Shown::Nothing),
             (upright(HOME, &[]), Shown::Background),
-            (upright(HOME, &[(word, [0xff; 3])]), Shown::BootScene),
-            (upright(HOME, &[(word, PANEL)]), Shown::BootScene),
+            (upright(HOME, &[(logo, [0xff; 3])]), Shown::BootScene),
+            (upright(HOME, &[(logo, PANEL)]), Shown::BootScene),
             (upright([0x14, 0x11, 0x0f], &[]), Shown::Other),
             (upright([0xff; 3], &[]), Shown::Other),
-            (upright(BLACK, &[(word, [0xff; 3])]), Shown::Other),
+            (upright(BLACK, &[(logo, [0xff; 3])]), Shown::Other),
             (upright(BLACK, &[([20, 0, 29, 2], [0xff; 3])]), Shown::Other),
             (upright(HOME, &[([10, 10, 160, 100], BLACK)]), Shown::Other),
             (home(), Shown::Screen),
@@ -787,8 +803,16 @@ mod tests {
         let [first, second] = two_discs::COLOURS;
         // The picture is 4:3, between black sides.
         let shown = upright(BLACK, &[([14, 0, 146, 100], first)]);
-        assert!(shown.check(Content::Filled(first)).is_ok());
-        assert!(shown.check(Content::Filled(second)).is_err());
+        assert!(shown.check(filled(first)).is_ok());
+        assert!(shown.check(filled(second)).is_err());
+    }
+
+    #[test]
+    fn the_psp_game_has_found_its_save() {
+        let shown = |upper| upright(BLACK, &[([0, 0, 160, 50], upper)]);
+        let check = |upper| shown(upper).check(Content::PspGame);
+        assert!(check(hearth_test_psp::AGAIN).is_ok());
+        assert!(check(hearth_test_psp::FIRST).is_err());
     }
 
     #[test]
@@ -846,7 +870,7 @@ mod tests {
         );
         assert_eq!(
             contents(Scenario::WindowsGame, &docked, None),
-            [Content::Off, Content::WindowsGame]
+            [Content::Off, Content::White]
         );
         assert_eq!(
             contents(Scenario::Games, &docked, None),
@@ -864,7 +888,7 @@ mod tests {
             contents(Scenario::TwoScreens, &docked, Some(PANEL_ALONE_PICTURE)),
             [Content::BothScreens, Content::Off]
         );
-        let [first, second] = two_discs::COLOURS.map(Content::Filled);
+        let [first, second] = two_discs::COLOURS.map(filled);
         for (name, content) in [
             (Some(FIRST_DISC_PICTURE), first),
             (Some("disc-menu"), Content::Screen),
@@ -873,18 +897,23 @@ mod tests {
         ] {
             assert_eq!(contents(Scenario::TwoDiscs, &docked[1..], name), [content]);
         }
-        let [red, green] = System::MasterSystem.colours().map(Content::Filled);
+        let [.., last] = &CONSOLES;
+        let [red, green] = System::MasterSystem.colours().map(filled);
         for (name, content) in [
             (Some("import"), Content::Screen),
             (Some("master-system"), red),
             (Some("master-system-again"), green),
-            (None, green),
+            (None, Content::Filled(last.colours[1], last.lines)),
         ] {
             assert_eq!(
                 contents(Scenario::SeveralConsoles, &docked[1..], name),
                 [content]
             );
         }
+        assert_eq!(
+            contents(Scenario::MachineFit, &docked[1..], None),
+            [Content::PspGame]
+        );
         let monitors = [parse("Virtual-1=1280x720"), parse("Virtual-2=1280x720")];
         assert_eq!(
             contents(Scenario::Play, &monitors, None),

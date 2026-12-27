@@ -26,9 +26,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use hearth_library::Interrupt;
 use hearth_peer::{
-    CoverSize, DeviceList, GameKey, GameList, GameOffer, Item, Layout, Marks, MissingFile, Offer,
-    Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer, Statements, Store,
-    StoreError, StoreResult, Wanted,
+    CoverSize, Device, DeviceList, GameKey, GameList, GameOffer, Item, Layout, Marks, MissingFile,
+    Offer, Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer, SecretKey,
+    Statements, Store, StoreError, StoreResult, Wanted,
 };
 use hearth_save::Digest;
 use rusqlite::Connection;
@@ -106,7 +106,7 @@ impl HomeStore {
         let saves = Saves::open(data, database.clone(), earlier_limit)?;
         let list = {
             let db = database.lock();
-            DeviceList::restore(own, devices::anchor(&db)?, devices::statements(&db)?)
+            DeviceList::restore(own, devices::statements(&db)?)
         };
         let store = Self {
             own,
@@ -137,16 +137,16 @@ impl HomeStore {
         Ok(store)
     }
 
-    /// Believes what `console` says of the devices of the home, as the one that the service
-    /// was just paired with. Later ones are believed because it, or another, added them.
-    pub fn pair_with(&self, console: PublicKey) -> StoreResult<()> {
+    /// Signs, with the key of the service, the entry of a device that it was just paired with.
+    /// What a console says of the devices of the home is believed from then on.
+    pub fn pair_with(&self, key: &SecretKey, device: &Device) -> StoreResult<()> {
         let mut list = lock(&self.devices);
-        let db = self.database.lock();
-        let anchor = devices::anchor(&db)?;
-        if anchor.is_none_or(|anchor| list.is_removed(&anchor)) {
-            devices::set_anchor(&db, &console)?;
-            *list = DeviceList::restore(self.own, Some(console), list.statements());
-        }
+        let mut paired = list.clone();
+        paired
+            .add(key, device)
+            .map_err(|error| StoreError::Other(error.to_string()))?;
+        self.change(|db| Ok(devices::set_statements(db, &paired.statements())?))?;
+        *list = paired;
         Ok(())
     }
 

@@ -11,7 +11,7 @@ use hearth_library::{
 mod image;
 mod program;
 
-use image::{RAW_SECTOR, SECTOR, TRACK, cd_chd, playstation, raw, zip};
+use image::{GAMECUBE, RAW_SECTOR, SECTOR, TRACK, cd_chd, nintendo, playstation, raw, zip};
 use program::program;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -178,6 +178,11 @@ fn a_set_is_sent_with_its_list_and_all_its_discs() -> TestResult {
             ("2.bin", &two),
         ],
         &["Quest (Disc 1).cue", "1.bin", "Quest (Disc 2).cue", "2.bin"],
+    )?;
+    let [one, two] = [0, 1].map(|number| nintendo(GAMECUBE, number));
+    assert_sources(
+        &[("Quest (Disc 1).iso", &one), ("Quest (Disc 2).iso", &two)],
+        &["Quest (Disc 1).iso", "Quest (Disc 2).iso"],
     )
 }
 
