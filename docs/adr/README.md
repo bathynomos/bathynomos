@@ -83,3 +83,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0095](0095-boot-loaders-of-single-board-computers.md) | The boot loaders of single-board computers come from a table | accepted, not tried on a board |
 | [0096](0096-arm-laptops-with-uefi.md) | The kernel image gives an ARM laptop its device tree | accepted, not tried on a machine |
 | [0097](0097-one-partition-for-several-chromebooks.md) | One partition starts the Chromebooks of several processors | accepted, not tried on a machine |
+| [0098](0098-memory-for-the-game-first.md) | The memory goes to the game first: compressed swap | accepted |
