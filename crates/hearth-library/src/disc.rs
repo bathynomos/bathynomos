@@ -44,15 +44,34 @@ pub(crate) enum Image {
     Chd,
     /// Files that a sheet describes.
     Cue,
+    /// A disc of the GameCube or of the Wii.
+    Nintendo(Container),
+}
+
+/// How a file holds a disc of the GameCube or of the Wii.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Container {
+    /// The disc as it is.
+    Plain,
+    /// Its blocks but for the empty ones.
+    Ciso,
+    /// The blocks that hold data, as on the drives of a homebrew program.
+    Wbfs,
+    /// Dolphin's older format, compressed.
+    Gcz,
+    /// WIA and RVZ, compressed.
+    Rvz,
 }
 
 impl Image {
     /// The consoles whose engines play such a file.
     pub(crate) fn systems(self) -> &'static [SystemId] {
         match self {
-            Self::Iso | Self::Cso => &[SystemId::Psp],
+            Self::Iso => &[SystemId::Psp, SystemId::Gc, SystemId::Wii],
+            Self::Cso => &[SystemId::Psp],
             Self::Chd => &[SystemId::Ps1, SystemId::Psp],
             Self::Cue => &[SystemId::Ps1],
+            Self::Nintendo(_) => &[SystemId::Gc, SystemId::Wii],
         }
     }
 }
@@ -66,7 +85,11 @@ pub(crate) fn system(
     folder: &mut dyn Folder,
 ) -> Result<Option<SystemId>, PackageError> {
     match image {
+        Image::Nintendo(container) => nintendo(container, entry, folder),
         Image::Iso => {
+            if let Some(system) = nintendo(Container::Plain, entry, folder)? {
+                return Ok(Some(system));
+            }
             let mut read = |number| read_at(folder, entry, at(number, SECTOR), SECTOR);
             identify(&mut read)
         }
@@ -96,6 +119,57 @@ pub(crate) fn system(
             })
         }
     }
+}
+
+/// The console of a disc of the GameCube or of the Wii, which the words of its header
+/// tell apart.
+fn nintendo(
+    container: Container,
+    file: &Found,
+    folder: &mut dyn Folder,
+) -> Result<Option<SystemId>, PackageError> {
+    const HEADER: usize = 0x20;
+    const WII: [u8; 4] = [0x5D, 0x1C, 0x9E, 0xA3];
+    const GAMECUBE: [u8; 4] = [0xC2, 0x33, 0x9F, 0x3D];
+
+    let Some(start) = read_at(folder, file, 0, HEADER)? else {
+        return Ok(None);
+    };
+    let disc = match container {
+        Container::Plain => 0,
+        Container::Ciso if start.starts_with(b"CISO") => 0x8000,
+        Container::Wbfs if start.starts_with(b"WBFS") && start[8] < 32 => 1 << start[8],
+        Container::Rvz if start.starts_with(b"RVZ\x01") || start.starts_with(b"WIA\x01") => 0x58,
+        Container::Gcz if start.starts_with(&[0x01, 0xC0, 0x0B, 0xB1]) => {
+            return Ok(match little_endian(&start, 4) {
+                0 => Some(SystemId::Gc),
+                1 => Some(SystemId::Wii),
+                _ => None,
+            });
+        }
+        _ => return Ok(None),
+    };
+    let Some(header) = read_at(folder, file, disc, HEADER)? else {
+        return Ok(None);
+    };
+    Ok(if header[0x18..0x1C] == WII {
+        Some(SystemId::Wii)
+    } else if header[0x1C..] == GAMECUBE {
+        Some(SystemId::Gc)
+    } else {
+        None
+    })
+}
+
+/// The size that a `.wbfs` file gives for itself and the parts that follow it.
+pub(crate) fn size_of_wbfs(
+    file: &Found,
+    folder: &mut dyn Folder,
+) -> Result<Option<u64>, PackageError> {
+    Ok(read_at(folder, file, 4, 5)?.and_then(|bytes| {
+        let sectors = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+        u64::from(sectors).checked_mul(1u64.checked_shl(bytes[4].into())?)
+    }))
 }
 
 pub(crate) type ReadSector<'a> = dyn FnMut(u32) -> Result<Option<Vec<u8>>, PackageError> + 'a;

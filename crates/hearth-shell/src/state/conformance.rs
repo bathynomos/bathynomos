@@ -189,13 +189,11 @@ const GAPS: [(&str, &str); 7] = [
     (ABOUT, "row:Open-source licences"),
 ];
 /// Buttons of the implemented nodes that the shell does not take yet.
-const BUTTON_GAPS: [(&str, &str); 10] = [
+const BUTTON_GAPS: [(&str, &str); 8] = [
     (LANGUAGE, "L2"),
     (LANGUAGE, "R2"),
     (IMPORT_DONE, "L2"),
     (IMPORT_DONE, "R2"),
-    (ZONE_CITIES, "L2"),
-    (ZONE_CITIES, "R2"),
     (FIRST_BOOT_LANGUAGE, "L2"),
     (FIRST_BOOT_LANGUAGE, "R2"),
     (INSTALLER_LANGUAGE, "L2"),
@@ -2529,6 +2527,9 @@ const CONTROLLERS: [u32; 2] = [1, 2];
 const TIME_ZONE: &str = "America/Anchorage";
 /// How far down the regions and the cities the walk goes.
 const ZONE_ROWS: usize = 3;
+/// The one region where the walk goes further, by letter: up from there, every city is a
+/// state.
+const SMALL_REGION: Region = Region::Antarctica;
 const DATE: Date = Date {
     year: 2027,
     month: 1,
@@ -6757,6 +6758,13 @@ impl State {
             .is_some_and(|lists| lists.city().unwrap_or(lists.region()) + 1 >= ZONE_ROWS)
     }
 
+    /// Whether R2 stays among the few cities of [`SMALL_REGION`].
+    fn jumps_in_small_region(&self) -> bool {
+        self.shell
+            .zone_lists()
+            .is_some_and(|lists| lists.regions().nth(lists.region()) == Some(SMALL_REGION))
+    }
+
     /// What the library does of `request`. A new profile takes the id of one
     /// removed, which keeps the states few.
     fn carry_out(&mut self, request: ProfileRequest) -> ProfileReport {
@@ -7297,6 +7305,7 @@ impl State {
             Symbol::R1 => self.press(Action::R1),
             Symbol::L2 if BUTTON_GAPS.contains(&(node, "L2")) => return None,
             Symbol::L2 => self.press(Action::L2),
+            Symbol::R2 if node == ZONE_CITIES && !self.jumps_in_small_region() => return None,
             Symbol::R2 if BUTTON_GAPS.contains(&(node, "R2")) => return None,
             Symbol::R2 => self.press(Action::R2),
             Symbol::Move(direction) => self.press(match direction {

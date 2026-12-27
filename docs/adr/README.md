@@ -82,3 +82,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0082](0082-how-a-chromebook-starts.md) | A Chromebook with a Snapdragon 7c starts through U-Boot | accepted, completed by 0097, not tried on a machine |
 | [0083](0083-the-network-of-a-program.md) | The network of a program is its own, joined to the console's by pasta | accepted |
 | [0097](0097-one-partition-for-several-chromebooks.md) | One partition starts the Chromebooks of several processors | accepted, not tried on a machine |
+| [0098](0098-memory-for-the-game-first.md) | The memory goes to the game first: compressed swap | accepted |

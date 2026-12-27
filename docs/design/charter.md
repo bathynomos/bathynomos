@@ -6,7 +6,7 @@ Read this before drawing a screen of Hearth, for the console or for one of its a
 2. **Build from the shared elements** of [design-system.md](design-system.md#components): those of `Hearth.Design`, then of `Hearth.Kit` for an application, then of `Hearth.Shell`. An element that is missing is added there, once, not imitated in a screen.
 3. **Name the values.** Colours and motion come from `Tokens`, sizes from `Metrics`. `tools/design/check.py` refuses a literal one.
 4. **One button, one meaning**, that of the [button grammar](navigation.md#button-grammar).
-5. **Use the words that exist**: those of the shell, and those that the applications share in [interface.md](https://github.com/hearth-console/hearth-cinema/blob/main/docs/interface.md).
+5. **Use the words that exist**: those of the shell, and those that the applications share in [interface.md](https://github.com/hearth-console/hearth-apps/blob/main/docs/interface.md).
 6. **Design the other states too**: loading, empty, failed, without a network ([States](templates.md#states)).
 7. **Compare** the screen with those of the consoles and applications that players know ([Models](design-system.md#models)). Their pictures stay out of the repositories.
 8. **Show it on the screens that it must hold**: at 1920x1080 and 1280x800, upright for an application on a phone, and in the layout of its own that a very small screen or electronic paper has ([Screens covered](templates.md#screens-covered)).

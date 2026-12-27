@@ -460,7 +460,7 @@ Item {
                 const file = root.shell.failureName(index);
                 return {
                     //: A file inside another: %1 is its name, %2 the archive's.
-                    text: inside !== "" ? qsTr("%1 in %2").arg(inside).arg(file) : file,
+                    text: inside !== "" ? Strings.filled(qsTr("%1 in %2"), [inside, file]) : file,
                     value: Strings.importFailure(root.shell.failureReason(index))
                 };
             }

@@ -173,7 +173,9 @@ const TWO_SCREEN_TEST_ROM: &str = "two-screens/hearth-test.nds";
 const FIRST_TEST_DISC: &str = "two-discs/hearth-test (Disc 1).chd";
 const SECOND_TEST_DISC: &str = "two-discs/hearth-test (Disc 2).chd";
 const GAME_GEAR_ROM: &str = "several-consoles/Game Gear.gg";
+const GAMECUBE_DISC: &str = "several-consoles/GameCube.iso";
 const MASTER_SYSTEM_ROM: &str = "several-consoles/Master System.sms";
+const WII_DISC: &str = "several-consoles/Wii.iso";
 const HEAVY_GAME: &str = "machine-fit/heavy.cso";
 const REFUSED_GAME: &str = "machine-fit/refused.3ds";
 
@@ -272,7 +274,13 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         ],
         Scenario::TouchApp => &[GAMEPAD_BINARY, APP_RECIPE, APP_DOWNLOAD],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
-        Scenario::SeveralConsoles => &[GAMEPAD_BINARY, GAME_GEAR_ROM, MASTER_SYSTEM_ROM],
+        Scenario::SeveralConsoles => &[
+            GAMEPAD_BINARY,
+            GAME_GEAR_ROM,
+            GAMECUBE_DISC,
+            MASTER_SYSTEM_ROM,
+            WII_DISC,
+        ],
         Scenario::MachineFit => &[GAMEPAD_BINARY, HEAVY_GAME, REFUSED_GAME],
         Scenario::Boot
         | Scenario::Services
@@ -1722,7 +1730,9 @@ mod tests {
             (Scenario::TwoDiscs, FIRST_TEST_DISC),
             (Scenario::TwoDiscs, SECOND_TEST_DISC),
             (Scenario::SeveralConsoles, GAME_GEAR_ROM),
+            (Scenario::SeveralConsoles, GAMECUBE_DISC),
             (Scenario::SeveralConsoles, MASTER_SYSTEM_ROM),
+            (Scenario::SeveralConsoles, WII_DISC),
             (Scenario::MachineFit, HEAVY_GAME),
             (Scenario::MachineFit, REFUSED_GAME),
             (Scenario::WindowsGame, WINDOWS_INSTALLER),

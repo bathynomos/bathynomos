@@ -36,7 +36,7 @@ Two drivers exist, each a pair of a kernel part and a part for games. Read on 20
 - **An image apart for these cards**, as other systems have. The player would have to know which one to take, and changing the card would mean installing again.
 
 ## Consequences
-- Every x86-64 image and update grows by about 70 MB, on machines without such a card too.
+- Every x86-64 image and update grows by about 75 MB, on machines without such a card too: the limit of the system goes from 1,900 to 1,975 MB ([0098](0098-memory-for-the-game-first.md#targets)). Without such a card the driver is not loaded, and costs no memory and no wake-up; on one, both are unverified.
 - The firmware for an older interface of the driver, 535, is left out: the kernel takes 570 where both exist.
 - On a laptop with two GPUs, Windows games now take the NVIDIA card, since DXVK prefers a card of its own. The pictures then cross from one GPU to the other, which is unverified. The size of the game is still worked out from the other GPU. [0081](0081-a-machine-with-two-gpus.md) settles which GPU each game takes.
 - One GPU has displays: of a card and the processor's GPU, the one that the firmware started with, or the processor's if it has a display and the card's driver comes after the wait. A display plugged into the other stays dark. Lighting those of every GPU is the next part of the milestone.

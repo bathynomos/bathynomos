@@ -87,7 +87,7 @@ jobs:
             ^crates/hearth-games/tests/systemd/
             ^crates/hearth-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
             ^crates/hearth-(machine|recovery|system)/src/
-            ^crates/hearth-test-(ps1|psp|sega-8-bit)/
+            ^crates/hearth-test-(gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
             ^tests/
@@ -192,8 +192,8 @@ jobs:
     needs: scope
     if: ${{ inputs.version || (needs.scope.outputs.image == 'true' && github.event_name != 'pull_request') }}
     runs-on: ubuntu-24.04
-    # The image takes up to an hour of it when every core and InputPlumber is compiled.
-    timeout-minutes: 120
+    # The image takes up to an hour and a half of it when every core and InputPlumber is compiled.
+    timeout-minutes: 150
     outputs:
       vm-inputs: ${{ steps.vm-inputs.outputs.artifact-id }}
     container: &arch
@@ -343,7 +343,9 @@ jobs:
           install -D --mode=0644 --target-directory=out/payload/import out/roms/hearth-test.gba out/roms/hearth-test.png out/roms/packaged.hearth out/roms/damaged.hearth
           install -D --mode=0644 out/roms/two-screens.nds out/payload/two-screens/hearth-test.nds
           install -D --mode=0644 out/roms/game-gear.gg "out/payload/several-consoles/Game Gear.gg"
+          install -D --mode=0644 out/roms/gamecube.iso out/payload/several-consoles/GameCube.iso
           install -D --mode=0644 out/roms/master-system.sms "out/payload/several-consoles/Master System.sms"
+          install -D --mode=0644 out/roms/wii.iso out/payload/several-consoles/Wii.iso
           for disc in 1 2; do
             install -D --mode=0644 "out/roms/two-discs (Disc $disc).chd" "out/payload/two-discs/hearth-test (Disc $disc).chd"
           done
@@ -557,7 +559,7 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario two-discs --label two-discs --payload out/payload --timeout 600
 
-      - name: Games of a Game Gear and a Master System are imported and played, and find their saves
+      - name: Games of a Game Gear, a GameCube, a Master System and a Wii are imported and played, and find their saves
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario several-consoles --label several-consoles --payload out/payload --timeout 600
 
@@ -626,8 +628,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # With the memory of the smallest machines.
           - scenario: play
             twin: steam-deck-lcd
+            memory: 1024
           # On a television and the console's own panel at once.
           - scenario: two-screens
             twin: steam-deck-docked
@@ -646,7 +650,7 @@ jobs:
         uses: ./.github/actions/vm-setup
 
       - name: Play with a gamepad, then power off
-        run: target/debug/xtask vm --twin ${{ matrix.twin }} --scenario ${{ matrix.scenario }} --label ${{ matrix.scenario }} --payload out/payload --timeout ${{ matrix.timeout || 900 }} --cpus ${{ matrix.cpus || 2 }}
+        run: target/debug/xtask vm --twin ${{ matrix.twin }} --scenario ${{ matrix.scenario }} --label ${{ matrix.scenario }} --payload out/payload --timeout ${{ matrix.timeout || 900 }} --cpus ${{ matrix.cpus || 2 }} --memory ${{ matrix.memory || 2048 }}
 
       - name: Upload VM results
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

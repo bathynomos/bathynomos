@@ -51,6 +51,10 @@ impl Variant {
     }
 }
 
+/// The most that the system may take on the disk, in MB. An update brings all of it, and the
+/// disk holds two versions. The image for ARM, without what plays Windows games, is smaller.
+const MOST_SYSTEM: u64 = 1975;
+
 /// Files made for the image rather than kept under `image/`, relative to the repository root.
 const GENERATED_TREE: &str = "out/mkosi/generated";
 
@@ -133,7 +137,44 @@ pub fn build(
         bail!("mkosi succeeded but {} is missing", image.display());
     }
     println!("image: {}", image.display());
+    let system = system_size(output_dir)?.div_ceil(1_000_000);
+    println!("system: {system} MB");
+    if variant == Variant::Prod && system > MOST_SYSTEM {
+        bail!("the system takes {system} MB, over its limit of {MOST_SYSTEM}");
+    }
+    if Arch::HOST == Arch::X86_64 {
+        check_microcode(&output_dir.join("hearth.efi"))?;
+    }
     Ok(())
+}
+
+/// Fails without the processors' microcode in `kernel_image`, for which mkosi only warns:
+/// the kernel loads it from there and at no other time.
+fn check_microcode(kernel_image: &Path) -> Result<()> {
+    let content = fs::read(kernel_image)
+        .with_context(|| format!("failed to read {}", kernel_image.display()))?;
+    for vendor in ["AuthenticAMD", "GenuineIntel"] {
+        let name = format!("kernel/x86/microcode/{vendor}.bin");
+        if !content
+            .windows(name.len())
+            .any(|part| part == name.as_bytes())
+        {
+            bail!("{} has no {name}", kernel_image.display());
+        }
+    }
+    Ok(())
+}
+
+/// The size of the partition that holds /usr, from its file in `output_dir`.
+fn system_size(output_dir: &Path) -> Result<u64> {
+    let prefix = format!("hearth.usr-{}.", Arch::HOST.name());
+    for entry in fs::read_dir(output_dir)? {
+        let entry = entry?;
+        if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            return Ok(entry.metadata()?.len());
+        }
+    }
+    bail!("{} has no partition for /usr", output_dir.display())
 }
 
 /// The package databases that `[Distribution]` chooses, in `image/mkosi.conf` and in the
@@ -372,6 +413,10 @@ mod tests {
             fs::read_link(etc.join("udisks2/mount_options.conf"))?,
             Path::new("/usr/lib/hearth/mount_options.conf")
         );
+        assert_eq!(
+            fs::read_link(etc.join("ld.so.cache"))?,
+            Path::new("/usr/lib/hearth/ld.so.cache")
+        );
         Ok(())
     }
 
@@ -385,13 +430,47 @@ mod tests {
     }
 
     #[test]
-    fn a_boot_takes_back_the_policies_an_earlier_version_left_in_etc() -> Result<()> {
+    fn a_kernel_image_has_the_microcode_of_both_vendors() -> Result<()> {
+        let output = tempfile::tempdir()?;
+        let image = output.path().join("hearth.efi");
+        let amd = "\0kernel/x86/microcode/AuthenticAMD.bin\0";
+        fs::write(&image, amd)?;
+        assert!(check_microcode(&image).is_err());
+        fs::write(
+            &image,
+            format!("{amd}kernel/x86/microcode/GenuineIntel.bin"),
+        )?;
+        check_microcode(&image)
+    }
+
+    #[test]
+    fn the_size_of_the_system_is_that_of_its_partition() -> Result<()> {
+        let output = tempfile::tempdir()?;
+        assert!(system_size(output.path()).is_err());
+        let arch = Arch::HOST.name();
+        fs::write(
+            output
+                .path()
+                .join(format!("hearth.usr-{arch}-verity.f0.raw")),
+            "ab",
+        )?;
+        fs::write(
+            output.path().join(format!("hearth.usr-{arch}.a2.raw")),
+            "abc",
+        )?;
+        assert_eq!(system_size(output.path())?, 3);
+        Ok(())
+    }
+
+    #[test]
+    fn a_boot_takes_back_what_an_earlier_version_left_in_etc() -> Result<()> {
         let root = tempfile::tempdir()?;
         let etc = root.path().join("etc");
         for (dir, name) in [
             ("pam.d", "hearth-session"),
             ("pam.d", "other"),
             ("udisks2", "mount_options.conf"),
+            ("", "ld.so.cache"),
         ] {
             fs::create_dir_all(etc.join(dir))?;
             fs::write(etc.join(dir).join(name), "earlier")?;

@@ -4,7 +4,7 @@
 use hearth_games::SystemId;
 
 use super::{Act, Direction, Effect, HomeView, Shell, step_in};
-use crate::library::{Library, initial};
+use crate::library::Library;
 use crate::settings::LibrarySort;
 
 /// Which games the library shows. It shows them all again once the player
@@ -189,84 +189,5 @@ impl Shell {
         } else {
             vec![Effect::StoreSettings]
         }
-    }
-
-    /// L2 and R2: the first game of the letter before or after, by name, and
-    /// otherwise a page of the grid.
-    pub(super) fn jump(&mut self, forward: bool, repeat: bool) -> Vec<Effect> {
-        if !self.library_in_front() {
-            return Vec::new();
-        }
-        let titles = self.in_tab();
-        let by_letter =
-            self.home.library_tab.is_sorted() && self.preferences.library_sort == LibrarySort::Name;
-        let (moved, letter) = if by_letter {
-            let letters: Vec<_> = titles
-                .iter()
-                .map(|&game| {
-                    self.library
-                        .get(game)
-                        .and_then(|title| initial(&title.title))
-                })
-                .collect();
-            let place = first_of_next(&letters, self.home.library_focus, forward);
-            if let Some(place) = place {
-                self.home.library_focus = place;
-            }
-            let letter = place.map(|place| match letters.into_iter().nth(place).flatten() {
-                Some(letter) => letter,
-                None => "#".to_owned(),
-            });
-            (place.is_some(), letter)
-        } else {
-            (self.home.turn_page(forward, titles.len()), None)
-        };
-        if moved {
-            self.sound = self.move_sound(repeat);
-            letter.map(Effect::ShowLetter).into_iter().collect()
-        } else {
-            self.sound = (!repeat).then_some(hearth_design::sounds::Sound::Boundary);
-            let direction = if forward {
-                Direction::Down
-            } else {
-                Direction::Up
-            };
-            self.boundary(Some(direction), repeat)
-        }
-    }
-}
-
-/// The first place of the run of equal elements after the one that holds
-/// `from`, or before it; none past the last one.
-fn first_of_next<T: PartialEq>(runs: &[T], from: usize, forward: bool) -> Option<usize> {
-    let current = runs.get(from)?;
-    if forward {
-        (from..runs.len()).find(|&place| runs[place] != *current)
-    } else {
-        let last = (0..from).rev().find(|&place| runs[place] != *current)?;
-        let before = (0..last).rev().find(|&place| runs[place] != runs[last]);
-        Some(before.map_or(0, |place| place + 1))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_jump_lands_on_the_first_of_the_next_letter() {
-        let letters = ["#", "A", "A", "A", "C", "C"];
-        let jumps = [
-            (0, true, Some(1)),
-            (2, true, Some(4)),
-            (4, true, None),
-            (5, false, Some(1)),
-            (3, false, Some(0)),
-            (0, false, None),
-        ];
-        for (from, forward, to) in jumps {
-            assert_eq!(first_of_next(&letters, from, forward), to);
-        }
-        assert_eq!(first_of_next::<u8>(&[], 0, true), None);
     }
 }

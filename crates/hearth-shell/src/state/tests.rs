@@ -1550,6 +1550,36 @@ fn a_held_jump_repeats() -> TestResult {
 }
 
 #[test]
+fn a_held_jump_goes_through_the_cities_to_the_last_letter() -> Result<(), Box<dyn std::error::Error>>
+{
+    let mut console = first_boot(Step::DateAndTime)?;
+    console.input(Input::TimeZone("Antarctica/Vostok".into()));
+    console.press(Action::Accept);
+    console.input(Input::TimeZones(crate::clock::time_zones(
+        Language::default(),
+    )?));
+    assert_eq!(console.press(Action::R2), [], "the regions have no jump");
+    console.press(Action::Accept);
+    let city = |console: &Console| {
+        let lists = console.shell.zone_lists()?;
+        Some(lists.cities().get(lists.city()?)?.id.clone())
+    };
+    assert_eq!(
+        console.press(Action::L2),
+        [Effect::ShowLetter("T".to_owned())]
+    );
+    assert_eq!(city(&console).as_deref(), Some("Antarctica/Troll"));
+    assert_eq!(console.sound(Action::L2), Some(Sound::Move));
+    console.input(Input::Pressed(Action::R2));
+    console.wait(REPEAT_DELAY_MS);
+    assert_eq!(city(&console).as_deref(), Some("Antarctica/Vostok"));
+    console.input(Input::Released(Action::R2));
+    let down = Effect::Boundary(Some(Direction::Down));
+    assert_eq!(console.press(Action::R2), [down]);
+    Ok(())
+}
+
+#[test]
 fn sort_and_filter_is_a_layer_of_the_library() -> TestResult {
     let mut console = arranged(13, 0, &[])?;
     let first = Some(SortingRow::Sort(LibrarySort::LastPlayed));
@@ -3198,6 +3228,20 @@ fn a_notice_that_arrives_while_asleep_shows_on_waking() -> TestResult {
         "its full time, from the wake"
     );
     assert_eq!(console.wait(1), [Effect::UnmapNotices]);
+    Ok(())
+}
+
+#[test]
+fn a_sleep_that_the_kernel_refuses_shows_its_notice_and_the_game_goes_on() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.play(0, UNIT);
+    console.input(Input::GoingToSleep);
+    let effects = console.input(Input::StayedAwake);
+    assert!(effects.contains(&Effect::TakeInhibitor));
+    assert!(effects.contains(&Effect::ResumeGame));
+    assert!(effects.contains(&Effect::MapNotices));
+    let kinds: Vec<_> = console.shell.notices().iter().map(|it| &it.kind).collect();
+    assert_eq!(kinds, [&NoticeKind::SleepFailed]);
     Ok(())
 }
 
