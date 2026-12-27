@@ -21,7 +21,7 @@ pub(crate) const FILE_LIMIT: u64 = 16 * 1024 * 1024;
 pub(crate) const CONTENT_LIMIT: u64 = 64 * 1024 * 1024;
 
 /// Largest `recipe.toml` read, in bytes.
-const TEXT_LIMIT: u64 = 256 * 1024;
+pub(crate) const TEXT_LIMIT: u64 = 256 * 1024;
 
 /// Why a recipe file is refused. The sentences are for its author.
 #[derive(Debug, thiserror::Error)]

@@ -216,7 +216,7 @@ fn what_cannot_be_read_is_told_apart() -> TestResult {
     assert_eq!(console.play("ann", "")?.status()?, 2);
     fs::create_dir(console.path("game/content/home"))?;
     assert_eq!(console.play("ann", "")?.status()?, 0);
-    console.write("game/recipe.toml", "format = 2")?;
+    console.write("game/recipe.toml", "format = 1000")?;
     assert_eq!(console.play("ann", "")?.status()?, 2);
     Ok(())
 }

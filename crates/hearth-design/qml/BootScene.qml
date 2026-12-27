@@ -8,14 +8,25 @@ Rectangle {
     id: root
 
     required property Metrics metrics
+    // Whether the scene covers what is under it, which it does at once unless
+    // it fades.
+    property bool showing: true
+    property bool fades: false
+    // Whether the machine draws too slowly for a fade to show. The console
+    // then stops without one, since logind waits for the scene for a few seconds
+    // only, and the logo stays still: the flame would be out before it shows.
+    property bool slow: false
     // Whether the console powers off or restarts.
     property bool leaving: false
     // Whether the logo stays still, as with reduced motion.
     property bool still: Motion.reduced
 
+    property real cover: showing ? 1 : 0
+    // Whether the console began to stop on such a machine.
+    property bool atOnce: false
     // Since the flame lit, or began to go out, in seconds.
     property real elapsed: clock.elapsedTime
-    readonly property var moment: still ? atRest : leaving ? goesOut(elapsed) : lights(elapsed)
+    readonly property var moment: still || atOnce ? atRest : leaving ? goesOut(elapsed) : lights(elapsed)
     // What showed of the name when the console began to stop.
     property var leftover: ({
             name: 0,
@@ -86,13 +97,20 @@ Rectangle {
     }
 
     color: Tokens.bgBase
+    opacity: atOnce ? 1 : cover
+    visible: opacity > 0
     onLeavingChanged: {
+        atOnce = leaving && slow;
         leftover = leaving ? lights(elapsed) : lights(0);
         clock.reset();
     }
     // The next time that the scene shows, it starts anew.
     onVisibleChanged: if (!visible)
         clock.reset()
+
+    CrossFade on cover {
+        enabled: root.fades
+    }
 
     Wordmark {
         id: logo
@@ -119,6 +137,6 @@ Rectangle {
     FrameAnimation {
         id: clock
 
-        running: root.visible && !root.still && (!root.leaving || elapsedTime < 0.7)
+        running: root.visible && !root.still && !root.atOnce && (!root.leaving || elapsedTime < 0.7)
     }
 }

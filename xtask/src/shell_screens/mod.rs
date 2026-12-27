@@ -40,6 +40,7 @@ mod engine;
 mod first_boot;
 mod fixture;
 mod installer;
+mod interruptions;
 pub(crate) mod layout;
 mod lifecycle;
 mod logind;
@@ -315,6 +316,13 @@ pub fn run(args: &Args) -> Result<()> {
         first_boot::complete(data)?;
         lifecycle::capture(session, &engine, data, catalog)
     })?;
+    at_each_size(
+        "interruptions",
+        PLAYED_LIBRARY,
+        &|session, data, catalog| {
+            interruptions::capture_all(session, &plumber, data, catalog, engine.manifests())
+        },
+    )?;
     at_each_size("recovery", recovery::GAMES, &|session, data, catalog| {
         first_boot::complete(data)?;
         recovery::capture_all(session, &plumber, data, catalog, engine.manifests())

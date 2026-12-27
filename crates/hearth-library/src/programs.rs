@@ -22,6 +22,7 @@ use tracing::{info, warn};
 use crate::cover::ArtFormat;
 use crate::files::{At, GameFile};
 use crate::format;
+use crate::hearth_apps::read_whole;
 use crate::import::{self, CopyFailure, Failure, ImportEnd, Staging};
 use crate::interrupt::{Interrupt, Interruption, REMOVAL_REPORTED_WITHIN};
 use crate::library::{
@@ -31,7 +32,7 @@ use crate::limits::ENTRIES_LIMIT;
 use crate::package::{self, Archive};
 use crate::places::{Place, Root};
 use crate::preparation;
-use crate::recipe::{self, RecipeFileError};
+use crate::recipe::{self, RecipeFileError, TEXT_LIMIT};
 use crate::scan::{MAX_DEPTH, Reason};
 use crate::tree::{self, Refusal, Unreadable};
 use crate::unpack;
@@ -990,6 +991,7 @@ pub(crate) fn of_recipe(
             kind: recipe.kind,
             origin: FROM_A_DRIVE.to_owned(),
             revision: recipe.revision,
+            touch: recipe.touch,
         }),
     }
 }
@@ -1100,9 +1102,20 @@ fn brought(layer: Layer) -> String {
     format!("{BROUGHT_DIR}/{}", layer.as_str())
 }
 
-/// The recipe of the program `id`, whose directory in the library is `dir`.
+/// The recipe of the program `id`, whose directory in the library is `dir`. On a drive, it may
+/// be anything.
 fn recipe_in(id: GameId, dir: &Path) -> Option<Recipe> {
-    let text = fs::read_to_string(dir.join(CONTENT_DIR).join(hearth_recipe::RECIPE)).ok()?;
+    let path = dir.join(CONTENT_DIR).join(hearth_recipe::RECIPE);
+    let text = match read_whole(&path, TEXT_LIMIT) {
+        Ok(bytes) => String::from_utf8(bytes)
+            .inspect_err(|error| warn!(%id, %error, "the recipe of a program is not text"))
+            .ok()?,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return None,
+        Err(error) => {
+            warn!(%id, %error, "cannot read the recipe of a program");
+            return None;
+        }
+    };
     let recipe = Recipe::parse(&text)
         .inspect_err(|error| warn!(%id, %error, "cannot read the recipe of a program"))
         .ok()?;

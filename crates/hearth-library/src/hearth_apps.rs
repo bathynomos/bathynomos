@@ -409,7 +409,7 @@ fn read_list(directory: &Path, keyring: &Path) -> Result<List, ListError> {
 }
 
 /// The content of the plain file at `path`, unless it is over `limit` bytes.
-fn read_whole(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
+pub(crate) fn read_whole(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
     if !fs::metadata(path)?.is_file() {
         return Err(io::ErrorKind::InvalidInput.into());
     }
