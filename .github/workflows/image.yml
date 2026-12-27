@@ -397,7 +397,7 @@ jobs:
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario import --label import --memory 1024 --payload out/payload --timeout 900
 
-      - name: A second drive is prepared for games with a gamepad, played from, unplugged during play and found again after a restart
+      - name: A second drive is prepared for games with a gamepad, played from, unplugged during play and found again after a restart, and its game moved to the console
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario games-drive --label games-drive --payload out/payload --timeout 600
 
@@ -513,6 +513,10 @@ jobs:
       - name: Compositor crash and recovery
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario crash --label crash
+
+      - name: The session waits for a graphics driver that loads late
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin late-graphics
 
       - name: Compositor crash while the shell starts
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

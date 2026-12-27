@@ -49,7 +49,7 @@ hearth-test-sega-8-bit = { path = "../hearth-test-sega-8-bit" }
 png = "0.18"
 tempfile.workspace = true
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
-zbus = { version = "6", features = ["p2p"] }
+zbus = { version = "6.9", features = ["p2p"] }
 
 [[test]]
 name = "cores"

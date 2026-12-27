@@ -7,7 +7,7 @@ SidePanel {
     id: root
 
     required property list<int> entries
-    // The label and the Phosphor name of an entry.
+    // The label of an entry, which is given its place too, and its Phosphor name.
     required property var label
     required property var icon
     // The entries that open a page, and those that stand apart from the ones
@@ -30,7 +30,7 @@ SidePanel {
             y: root.list.places[index]?.top ?? 0
             width: root.list.width
             metrics: root.metrics
-            text: root.label(modelData)
+            text: root.label(modelData, index)
             icon: root.icon(modelData)
             opensPage: root.pages.includes(modelData)
             toggles: modelData === root.toggle

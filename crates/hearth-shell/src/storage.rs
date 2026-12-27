@@ -139,6 +139,7 @@ where
         }
         Command::Disconnect(id) => {
             library.disconnect_drive(&id);
+            info!(drive = %id, "drive for games disconnected");
             off_thread(library, report, report_drives).await;
         }
         Command::Eject { id, disk } => {

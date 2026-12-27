@@ -493,6 +493,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
     let machine = Machine {
         outputs: &outputs,
         controllers: twin.as_ref().map_or(0, |twin| twin.controllers),
+        late_graphics: twin.as_ref().is_some_and(|twin| twin.late_graphics),
         emulated: accel == Accel::Tcg,
     };
 
@@ -573,6 +574,9 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
     if args.u_boot.is_some() && Arch::HOST != Arch::Arm64 {
         bail!("only an ARM machine starts through U-Boot");
     }
+    if args.scenario == Scenario::ResetPowerCut && args.u_boot.is_none() {
+        bail!("the {} scenario needs --u-boot", args.scenario);
+    }
     results.prepare()?;
 
     let (default_timeout, shutdown_timeout) = match accel {
@@ -628,6 +632,9 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
     let usb_drive = args.scenario.uses_usb_drive().then(|| results.usb_drive());
     match &usb_drive {
         Some(drive) if args.scenario == Scenario::Install => installer::make(&image, drive)?,
+        Some(drive) if args.scenario == Scenario::ResetPowerCut => {
+            disk::make_damaged_boot_drive(drive, "BOOTAA64.EFI")?;
+        }
         Some(drive) if args.scenario == Scenario::SelfTest => self_test::make(&image, drive)?,
         Some(drive) if args.scenario.imports() => {
             let games = payload
@@ -667,7 +674,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         }
         _ => None,
     };
-    let kernel_cmdline = guest::kernel_cmdline(Arch::HOST.serial_port(), args.scenario, &outputs);
+    let kernel_cmdline = guest::kernel_cmdline(Arch::HOST.serial_port(), args.scenario, machine);
     let keyboard = args.scenario.has_keyboard();
     let qemu_args = qemu::args(&qemu::Config {
         arch: Arch::HOST,
@@ -687,6 +694,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         dmi: twin.as_ref().and_then(|twin| twin.dmi.as_ref()),
         guest_cid,
         outputs: &outputs,
+        late_graphics: machine.late_graphics,
         credentials: &credentials,
         kernel_cmdline: &kernel_cmdline,
         television: television.map(|(head, _)| head),
@@ -1014,6 +1022,13 @@ fn watch(
                 let reason = format!("could not {request}: {err:#}");
                 return Ok((Verdict::Failed(reason), observations));
             }
+            if plan.scenario == Scenario::ResetPowerCut
+                && observations.is_reset_to_cut(&record.entry)
+                && let Err(err) = Qmp::connect(&plan.qmp_socket)
+                    .and_then(|mut qmp| qmp.execute("system_reset", None))
+            {
+                return Ok((no_power_cut(&err), observations));
+            }
             if let Some(boot) = observations.boot_id()
                 && let Err(err) =
                     power_cuts.follow(boot, observations.update_started, &plan.qmp_socket)
@@ -1026,6 +1041,11 @@ fn watch(
             let console = fs::read(&plan.serial_log).unwrap_or_default();
             observations.kernel_refused =
                 scenario::refuses_kernel(&String::from_utf8_lossy(&console));
+        }
+        if plan.scenario == Scenario::ResetPowerCut && !observations.usb_drive_failed {
+            let console = fs::read(&plan.serial_log).unwrap_or_default();
+            observations.usb_drive_failed =
+                scenario::fails_usb_drive(&String::from_utf8_lossy(&console));
         }
         match scenario::evaluate(plan.scenario, plan.machine, &observations) {
             Verdict::Passed => {

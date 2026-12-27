@@ -27,7 +27,7 @@ The machine has 1 GB, of which the kernel leaves some 880 MiB to programs. The f
 | Kernel, system services and sound | about 134 | | 110 |
 | All | 560 | | 350, which leaves 530 to a game |
 
-The other costs during a game nobody touches: at most 10 wake-ups a second for the shell and for InputPlumber, checked by the play scenario, and a system of at most 1,900 MB on the disk, checked as the image is built. Processor time is not a limit in the cloud, where it is that of the drawing.
+The other costs during a game nobody touches: at most 10 wake-ups a second for the shell and for InputPlumber, checked by the play scenario, and a system of at most 1,975 MB on the disk, raised by 75 for NVIDIA's firmware and NVK ([0080](0080-the-open-driver-for-nvidia-cards.md)), checked as the image is built. Processor time is not a limit in the cloud, where it is that of the drawing.
 
 A real machine answers in one step: a game played from the [self-test drive](0061-a-drive-that-tests-a-machine.md) for a few minutes leaves the memory and the processor time of each part in `report.toml`, under `cost`.
 

@@ -29,6 +29,8 @@ OptionsPanel {
             return "info";
         case Shell.ButtonsOption:
             return "game-controller";
+        case Shell.MoveOption:
+            return "hard-drive";
         case Shell.CloseOption:
             return "x";
         case Shell.RemoveOption:
@@ -38,7 +40,7 @@ OptionsPanel {
         }
     }
 
-    label: entry => {
+    label: (entry, index) => {
         switch (entry) {
         case Shell.FavouriteOption:
             //: A row that is on for a game that the player marked as a favourite.
@@ -48,6 +50,8 @@ OptionsPanel {
         case Shell.ButtonsOption:
             //: Where the buttons of a game are on the controller.
             return qsTr("Buttons");
+        case Shell.MoveOption:
+            return Strings.moveTo(shell, shell.optionPlaces[index - entries.indexOf(Shell.MoveOption)]);
         case Shell.CloseOption:
             return app ? qsTr("Close app") : qsTr("Close game");
         case Shell.RemoveOption:

@@ -80,21 +80,8 @@ pub fn copy_to_start(image: &Path, medium: &Path, profile: &str) -> Result<()> {
     fs::copy(image, medium)
         .with_context(|| format!("failed to copy {} to {}", image.display(), medium.display()))?;
     let boot_partition = partition_offset(medium, BOOT_PARTITION)?;
-    let mut mcopy = Command::new("mcopy")
-        .args(["-o", "-i"])
-        .arg(format!("{}@@{boot_partition}", medium.display()))
-        .args(["-", "::/loader/loader.conf"])
-        .stdin(Stdio::piped())
-        .spawn()
-        .map_err(|err| spawn_error("mcopy", err))?;
-    if let Some(mut stdin) = mcopy.stdin.take() {
-        writeln!(stdin, "{LOADER_CONF}default *@{profile}")
-            .context("failed to write the boot loader's configuration")?;
-    }
-    let status = mcopy.wait().context("failed to wait for `mcopy`")?;
-    if !status.success() {
-        bail!("`mcopy` failed with {status}");
-    }
+    let conf = format!("{LOADER_CONF}default *@{profile}\n");
+    write_boot_file(medium, boot_partition, "loader/loader.conf", &conf)?;
     renew_first_partition_uuid(medium)
 }
 
@@ -116,24 +103,8 @@ pub fn append_fat_partition(image: &Path, name: &str, label: &str, size: u64) ->
             .args(["--quiet", "--relocate", "gpt-bak-std"])
             .arg(image),
     )?;
-    let mut sfdisk = Command::new("sfdisk")
-        .args(["--quiet", "--append"])
-        .arg(image)
-        .stdin(Stdio::piped())
-        .spawn()
-        .map_err(|err| spawn_error("sfdisk", err))?;
-    if let Some(mut stdin) = sfdisk.stdin.take() {
-        writeln!(
-            stdin,
-            "type={DATA_PARTITION}, name={name}, size={}MiB",
-            size / MIB
-        )
-        .context("failed to describe the partition")?;
-    }
-    let status = sfdisk.wait().context("failed to wait for `sfdisk`")?;
-    if !status.success() {
-        bail!("`sfdisk` failed with {status}");
-    }
+    let partition = format!("type={DATA_PARTITION}, name={name}, size={}MiB", size / MIB);
+    write_partitions(image, &["--append"], &partition)?;
     let start = partition_offset(image, DATA_PARTITION)?;
     run_command(
         Command::new("mkfs.fat")
@@ -143,6 +114,73 @@ pub fn append_fat_partition(image: &Path, name: &str, label: &str, size: u64) ->
             .arg((size / 1024).to_string())
             .stdout(Stdio::null()),
     )
+}
+
+/// Makes the disk image `drive`, whose only partition is a boot partition with a file `program`
+/// that the firmware takes for a boot loader and cannot start.
+pub fn make_damaged_boot_drive(drive: &Path, program: &str) -> Result<()> {
+    const SIZE: u64 = 64 * MIB;
+    let context = || format!("failed to create {}", drive.display());
+    File::create(drive)
+        .and_then(|file| file.set_len(SIZE))
+        .with_context(context)?;
+    write_partitions(
+        drive,
+        &[],
+        &format!("label: gpt\nstart=1MiB, type={BOOT_PARTITION}"),
+    )?;
+    run_command(
+        Command::new("mkfs.fat")
+            .args(["-F", "16", "--offset"])
+            .arg((MIB / SECTOR).to_string())
+            .arg(drive)
+            .arg(((SIZE - 2 * MIB) / 1024).to_string())
+            .stdout(Stdio::null()),
+    )?;
+    let file_system = format!("{}@@{MIB}", drive.display());
+    run_command(Command::new("mmd").args(["-i", &file_system, "::/EFI", "::/EFI/BOOT"]))?;
+    write_boot_file(drive, MIB, &format!("EFI/BOOT/{program}"), "damaged")
+}
+
+/// Writes the file `path` of the FAT file system at `offset` in the disk image `image`.
+fn write_boot_file(image: &Path, offset: u64, path: &str, content: &str) -> Result<()> {
+    let mut mcopy = Command::new("mcopy")
+        .args(["-o", "-i"])
+        .arg(format!("{}@@{offset}", image.display()))
+        .arg("-")
+        .arg(format!("::/{path}"))
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|err| spawn_error("mcopy", err))?;
+    if let Some(mut stdin) = mcopy.stdin.take() {
+        stdin
+            .write_all(content.as_bytes())
+            .with_context(|| format!("failed to write {path}"))?;
+    }
+    let status = mcopy.wait().context("failed to wait for `mcopy`")?;
+    if !status.success() {
+        bail!("`mcopy` failed with {status}");
+    }
+    Ok(())
+}
+
+/// Has `sfdisk` write the partitions that `script` describes into the disk image `image`.
+fn write_partitions(image: &Path, options: &[&str], script: &str) -> Result<()> {
+    let mut sfdisk = Command::new("sfdisk")
+        .arg("--quiet")
+        .args(options)
+        .arg(image)
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|err| spawn_error("sfdisk", err))?;
+    if let Some(mut stdin) = sfdisk.stdin.take() {
+        writeln!(stdin, "{script}").context("failed to describe the partitions")?;
+    }
+    let status = sfdisk.wait().context("failed to wait for `sfdisk`")?;
+    if !status.success() {
+        bail!("`sfdisk` failed with {status}");
+    }
+    Ok(())
 }
 
 /// Gives the first partition of the disk image `image` a new unique identifier.
@@ -212,6 +250,19 @@ mod tests {
         assert_eq!(partition_offset(image.path(), BOOT_PARTITION)?, MIB);
         let drive = format!("{}@@{start}", image.path().display());
         run_command(Command::new("mmd").args(["-i", &drive, "::/folder"]))
+    }
+
+    #[test]
+    fn a_damaged_boot_drive_holds_the_program() -> Result<()> {
+        let drive = tempfile::NamedTempFile::new()?;
+        make_damaged_boot_drive(drive.path(), "BOOTAA64.EFI")?;
+        assert_eq!(partition_offset(drive.path(), BOOT_PARTITION)?, MIB);
+        let file_system = format!("{}@@{MIB}", drive.path().display());
+        let program = Command::new("mtype")
+            .args(["-i", &file_system, "::/EFI/BOOT/BOOTAA64.EFI"])
+            .output()?;
+        assert_eq!(program.stdout, b"damaged");
+        Ok(())
     }
 
     #[test]

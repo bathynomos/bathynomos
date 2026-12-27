@@ -3,6 +3,7 @@
 //! a game").
 
 use hearth_games::{ButtonMarks, GameButton, Position};
+use hearth_library::Place;
 
 use super::{Direction, step_in};
 
@@ -30,6 +31,9 @@ pub enum GameOption {
     Details,
     /// Shows for a game whose engine places the buttons of its console.
     Buttons,
+    /// Copies the game to this place, then takes it away from its own. Shows for each other
+    /// place that is connected, while the game has no unit.
+    Move(Place),
     /// Shows while the game is the suspended one.
     Close,
     /// Shows while the game has no unit.
@@ -37,7 +41,7 @@ pub enum GameOption {
 }
 
 /// What the entries that do not always show depend on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct GameConditions {
     pub(super) suspended: bool,
     /// The machine runs its system.
@@ -45,6 +49,7 @@ pub(super) struct GameConditions {
     pub(super) removable: bool,
     pub(super) markable: bool,
     pub(super) has_buttons: bool,
+    pub(super) moves_to: Vec<Place>,
 }
 
 /// A page over the panel.
@@ -133,7 +138,7 @@ pub struct Options {
 }
 
 impl Options {
-    pub(super) fn new(game: usize, conditions: GameConditions) -> Self {
+    pub(super) fn new(game: usize, conditions: &GameConditions) -> Self {
         Self {
             game,
             focus: Self::entries(conditions)
@@ -144,22 +149,28 @@ impl Options {
         }
     }
 
-    pub(super) fn entries(conditions: GameConditions) -> Vec<GameOption> {
-        [
+    pub(super) fn entries(conditions: &GameConditions) -> Vec<GameOption> {
+        let moves = conditions
+            .moves_to
+            .iter()
+            .map(|&place| (GameOption::Move(place), true));
+        let first = [
             (GameOption::Play, conditions.runs || conditions.suspended),
             (GameOption::Favourite, conditions.markable),
             (GameOption::Details, true),
             (GameOption::Buttons, conditions.has_buttons),
+        ];
+        let last = [
             (GameOption::Close, conditions.suspended),
             (GameOption::Remove, conditions.removable),
-        ]
-        .into_iter()
-        .filter_map(|(entry, shows)| shows.then_some(entry))
-        .collect()
+        ];
+        (first.into_iter().chain(moves).chain(last))
+            .filter_map(|(entry, shows)| shows.then_some(entry))
+            .collect()
     }
 
     /// Moves up or down the panel; false at an end.
-    pub(super) fn move_focus(&mut self, direction: Direction, conditions: GameConditions) -> bool {
+    pub(super) fn move_focus(&mut self, direction: Direction, conditions: &GameConditions) -> bool {
         step_in(&Self::entries(conditions), Some(self.focus), direction)
             .inspect(|&entry| self.focus = entry)
             .is_some()
@@ -167,7 +178,7 @@ impl Options {
 
     /// Focus leaves an entry that went for Game details, and not for Remove
     /// game, which may have come in its place.
-    pub(super) fn settle(&mut self, conditions: GameConditions) {
+    pub(super) fn settle(&mut self, conditions: &GameConditions) {
         if !Self::entries(conditions).contains(&self.focus) {
             self.focus = GameOption::Details;
         }
