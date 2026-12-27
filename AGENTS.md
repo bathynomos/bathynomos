@@ -42,7 +42,9 @@ reuse lint
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked   # levels 1 and 2
+cargo test -p hearth-shell --test text_fits --locked   # after a change of a screen or of a text, 10 minutes
 cargo clippy -p hearth-emu --test cores --test cores-ps1 --locked -- -D warnings   # `--all-targets` skips it
+cargo clippy -p hearth-shell --test text_fits --locked -- -D warnings   # skipped too
 cargo clippy -p hearth-games --test systemd --locked -- -D warnings   # skipped too; the checks themselves run in CI
 cargo clippy -p hearth-design -p hearth-controller --no-default-features --all-targets --locked -- -D warnings   # as an application without Qt or controllers uses them
 HEARTH_CORES_DIR=<built cores> cargo test -p hearth-emu --test cores --test cores-ps1 --locked   # CI only
