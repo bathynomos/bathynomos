@@ -56,7 +56,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 name = "text_fits"
 path = "tests/text_fits/main.rs"
 harness = false
-# As long as all the other tests together: run with `--test text_fits`.
+# Takes about ten minutes: run with `--test text_fits`.
 test = false
 
 [lints]
