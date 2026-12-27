@@ -47,7 +47,7 @@ use crate::covers;
 use crate::devices_view::DevicesView;
 use crate::drawing::{Drawing, Tone};
 use crate::drives::DriveId;
-use crate::drives_view::DrivesView;
+use crate::drives_view::{DrivesView, place_position};
 use crate::first_boot_view::FirstBootView;
 use crate::hid::Link;
 use crate::importer::{self, Found};
@@ -419,7 +419,8 @@ impl ShellController {
                 Self::options_game_changed,
             ),
             (
-                before.option_entries != after.option_entries,
+                (&before.option_entries, &before.option_places)
+                    != (&after.option_entries, &after.option_places),
                 Self::option_entries_changed,
             ),
             (
@@ -891,6 +892,13 @@ impl ShellController {
             }
             Effect::RemoveGame(game) => {
                 return self.ask_importer(importer::Command::Remove(game));
+            }
+            Effect::MoveGame { game, to } => {
+                let command = transfers::Command::Move { game, to };
+                if self.services.transfers.try_send(command).is_err() {
+                    error!("nothing carries the transfers any more");
+                }
+                return;
             }
             Effect::ReadFreeSpace => {
                 return self.ask_importer(importer::Command::ReadFreeSpace);
@@ -1671,6 +1679,10 @@ impl ShellController {
             entries.append(entry.repr);
         }
         entries
+    }
+
+    pub(crate) fn option_places(&self) -> QList<i32> {
+        self.view.option_places.iter().copied().collect()
     }
 
     pub(crate) fn option_focus(&self) -> i32 {
@@ -2680,6 +2692,7 @@ struct View {
     details_open: bool,
     options_game: i32,
     option_entries: Vec<ffi::GameOption>,
+    option_places: Vec<i32>,
     option_focus: i32,
     option_title: Option<TitleView>,
     buttons_page: ButtonsPageView,
@@ -3067,6 +3080,9 @@ struct TransferView {
     from_drive: bool,
     /// Whether ≡ opens its options.
     has_options: bool,
+    /// Whether it moves a game that the console has, to `place`.
+    moves: bool,
+    place: i32,
     state: ffi::TransferState,
     copied_bytes: f64,
     total_bytes: f64,
@@ -3096,7 +3112,7 @@ impl TransferView {
                     remaining_seconds: optional_seconds(shell.transfer_remaining(id)),
                     speed: bytes_a_second(shell.transfer_speed(id)),
                     group: transfer_group(shell.group(listed)),
-                    ..Self::of_entry(entry)
+                    ..Self::of_entry(shell, entry)
                 })
             }
             Listed::Finished(id) => {
@@ -3115,6 +3131,8 @@ impl TransferView {
             drive: String::new(),
             from_drive: false,
             has_options: false,
+            moves: false,
+            place: -1,
             state: ffi::TransferState::TransferFinished,
             copied_bytes: bytes(game.size),
             total_bytes: bytes(game.size),
@@ -3128,9 +3146,10 @@ impl TransferView {
         }
     }
 
-    fn of_entry(entry: &Entry) -> Self {
+    fn of_entry(shell: &Shell, entry: &Entry) -> Self {
         let transfer = &entry.transfer;
-        let from_drive = transfer.carrier == Carrier::Drive;
+        let moves = entry.leaves.is_some();
+        let from_drive = transfer.carrier == Carrier::Drive && !moves;
         let (origin, drive) = if from_drive {
             (String::new(), transfer.origin.clone())
         } else {
@@ -3158,6 +3177,12 @@ impl TransferView {
             group: ffi::TransferGroup::NextGroup,
             finished: -1,
             added: None,
+            moves,
+            place: if moves {
+                place_position(shell, transfer.place)
+            } else {
+                -1
+            },
         }
     }
 
@@ -3181,6 +3206,8 @@ impl TransferView {
             drive: copying.label().unwrap_or_default().into(),
             from_drive: true,
             has_options: false,
+            moves: false,
+            place: -1,
             state: ffi::TransferState::TransferCopying,
             copied_bytes: bytes(copied),
             total_bytes: bytes(total),
@@ -3205,6 +3232,8 @@ impl TransferView {
             ("drive", text(&self.drive)),
             ("fromDrive", QVariant::from(&self.from_drive)),
             ("hasOptions", QVariant::from(&self.has_options)),
+            ("moves", QVariant::from(&self.moves)),
+            ("place", QVariant::from(&self.place)),
             ("state", QVariant::from(&self.state.repr)),
             ("copied", QVariant::from(&self.copied_bytes)),
             ("total", QVariant::from(&self.total_bytes)),
@@ -3240,7 +3269,7 @@ impl ComingGame {
             return None;
         };
         let entry = shell.transfers().get(id)?;
-        let view = TransferView::of_entry(entry);
+        let view = TransferView::of_entry(shell, entry);
         Some(Self {
             slot: index(slot),
             title: view.title,
@@ -3914,7 +3943,9 @@ impl NoticeView {
             (
                 NoticeKind::TransferAdded(title)
                 | NoticeKind::TransferNeedsPlayer(title)
-                | NoticeKind::TransferFailed(title),
+                | NoticeKind::TransferFailed(title)
+                | NoticeKind::GameMoved(title)
+                | NoticeKind::MoveFailed(title),
                 _,
             ) => title.clone(),
             (NoticeKind::ProgramFound(title), _) => title.clone(),
@@ -4096,6 +4127,13 @@ impl View {
                     .iter()
                     .position(|&entry| entry == options.focus)
             })),
+            option_places: option_entries
+                .iter()
+                .filter_map(|&entry| match entry {
+                    GameOption::Move(place) => Some(place_position(shell, place)),
+                    _ => None,
+                })
+                .collect(),
             option_entries: option_entries.into_iter().map(game_option).collect(),
             option_title: options.map(|options| options.game).and_then(|game| {
                 let library = shell.library();
@@ -4282,6 +4320,7 @@ impl View {
         if !self.options_open {
             self.options_game = before.options_game;
             self.option_entries.clone_from(&before.option_entries);
+            self.option_places.clone_from(&before.option_places);
             self.option_focus = before.option_focus;
             self.option_title.clone_from(&before.option_title);
         }
@@ -4421,6 +4460,7 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
         GameOption::Favourite => ffi::GameOption::FavouriteOption,
         GameOption::Details => ffi::GameOption::DetailsOption,
         GameOption::Buttons => ffi::GameOption::ButtonsOption,
+        GameOption::Move(_) => ffi::GameOption::MoveOption,
         GameOption::Close => ffi::GameOption::CloseOption,
         GameOption::Remove => ffi::GameOption::RemoveOption,
     }
@@ -4816,6 +4856,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::ChargeLimitUnchanged => ffi::NoticeKind::ChargeLimitUnchanged,
         NoticeKind::GamesDriveUnreadable => ffi::NoticeKind::GamesDriveUnreadable,
         NoticeKind::WaitForDrive => ffi::NoticeKind::WaitForDrive,
+        NoticeKind::WaitForMove => ffi::NoticeKind::WaitForMove,
         NoticeKind::DiscNotChanged => ffi::NoticeKind::DiscNotChanged,
         NoticeKind::SleepFailed => ffi::NoticeKind::SleepFailed,
         NoticeKind::RestartFailed => ffi::NoticeKind::RestartFailed,
@@ -4850,6 +4891,10 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::CannotInstall(refusal) => recipe_refusal(refusal),
         NoticeKind::NothingToSupply => ffi::NoticeKind::NothingToSupply,
         NoticeKind::BeingInstalled => ffi::NoticeKind::BeingInstalled,
+        NoticeKind::BeingMoved => ffi::NoticeKind::BeingMoved,
+        NoticeKind::GameMoved(_) => ffi::NoticeKind::GameMoved,
+        NoticeKind::MoveFailed(_) => ffi::NoticeKind::MoveFailed,
+        NoticeKind::NoRoomToMove => ffi::NoticeKind::NoRoomToMove,
         NoticeKind::WaitForImport => ffi::NoticeKind::WaitForImport,
         NoticeKind::ProfileNotAdded => ffi::NoticeKind::ProfileNotAdded,
         NoticeKind::ProfileNotChanged => ffi::NoticeKind::ProfileNotChanged,
