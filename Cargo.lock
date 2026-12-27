@@ -1846,6 +1846,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-test-endurance"
+version = "0.0.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "hearth-test-gamecube-wii"
 version = "0.0.0"
 dependencies = [
@@ -1860,6 +1867,7 @@ dependencies = [
  "anyhow",
  "clap",
  "evdev",
+ "hearth-test-endurance",
  "rustix 1.1.6",
  "serde_json",
 ]
@@ -4308,6 +4316,7 @@ dependencies = [
  "hearth-library",
  "hearth-linguist",
  "hearth-test-bluez",
+ "hearth-test-endurance",
  "hearth-test-gamecube-wii",
  "hearth-test-inputplumber",
  "hearth-test-localed",

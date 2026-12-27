@@ -1,6 +1,7 @@
 //! Guest configuration passed to systemd through SMBIOS credentials.
 
 use std::fmt::Write as _;
+use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -273,6 +274,17 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             PLAYERS_FILE,
         ],
         Scenario::TouchApp => &[GAMEPAD_BINARY, APP_RECIPE, APP_DOWNLOAD],
+        Scenario::Endurance => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            TEST_ROM,
+            GAME_GEAR_ROM,
+            GAMECUBE_DISC,
+            MASTER_SYSTEM_ROM,
+            WII_DISC,
+            APP_RECIPE,
+            APP_DOWNLOAD,
+        ],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
         Scenario::SeveralConsoles => &[
             GAMEPAD_BINARY,
@@ -294,6 +306,14 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::AlteredKernel
         | Scenario::NoSession
         | Scenario::SelfTest => &[],
+    }
+}
+
+/// The folders of the payload whose content is on the USB drive of `scenario`, which imports it.
+pub fn drive_folders(scenario: Scenario) -> Vec<&'static str> {
+    match scenario {
+        Scenario::Endurance => vec![PAYLOAD_GAMES, PAYLOAD_SEVERAL_CONSOLES, PAYLOAD_TOUCH_APP],
+        _ => vec![games_folder(scenario)],
     }
 }
 
@@ -479,6 +499,9 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         }
         Scenario::MachineFit => "machine-fit".to_owned(),
         Scenario::Profiles => format!("profiles /run/payload/{PLAY_RECORDING}"),
+        Scenario::Endurance => {
+            format!("endurance /run/payload/{PLAY_RECORDING} --seconds ${{{LENGTH_VARIABLE}}}")
+        }
         Scenario::Update | Scenario::Rollback => "update --pictured".to_owned(),
         Scenario::OnlineUpdate => "update --online --pictured".to_owned(),
         // A picture would need the connection to QEMU that an armed cut holds.
@@ -492,6 +515,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         _ => format!("replay /run/payload/{GAMEPAD_RECORDING}"),
     };
     let (condition, before) = match scenario {
+        Scenario::Endurance => (String::new(), BRIEF_SLEEP.to_owned()),
         Scenario::Update | Scenario::OnlineUpdate | Scenario::PowerCuts => {
             (format!("ConditionPathExists=!{ON_TRIAL}\n"), String::new())
         }
@@ -517,6 +541,25 @@ ExecStartPre=/usr/bin/modprobe --all usbip-vudc vhci-hcd libcomposite usb_f_fs
 ExecStop=/run/payload/{GAMEPAD_BINARY} unplug
 ",
         scenario
+    )
+}
+
+/// The environment variable of [`GAMEPAD_UNIT`] that tells how long the endurance scenario lasts.
+const LENGTH_VARIABLE: &str = "HEARTH_VM_SECONDS";
+
+/// Has the kernel stop a sleep once every program is frozen, wait five seconds and wake up, which
+/// it counts as a sleep. Nothing would wake the virtual machine, and its graphics card, its shares
+/// and its journal do not come back from a real one.
+const BRIEF_SLEEP: &str = "ExecStartPre=/usr/bin/sh -c 'echo freezer > /sys/power/pm_test'\n";
+
+/// What makes the endurance scenario last `length`.
+pub fn length_credential(length: Duration) -> Credential {
+    Credential::new(
+        format!("systemd.unit-dropin.{GAMEPAD_UNIT}"),
+        format!(
+            "[Service]\nEnvironment={LENGTH_VARIABLE}={}\n",
+            length.as_secs()
+        ),
     )
 }
 
@@ -1202,7 +1245,8 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
         Scenario::Controller
         | Scenario::TwoDiscs
         | Scenario::SeveralConsoles
-        | Scenario::MachineFit => credentials.extend([
+        | Scenario::MachineFit
+        | Scenario::Endurance => credentials.extend([
             Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
             Credential::new(
                 format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
@@ -1380,7 +1424,8 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, outputs: &[Output])
         | Scenario::Install
         | Scenario::TwoDiscs
         | Scenario::SeveralConsoles
-        | Scenario::MachineFit => {
+        | Scenario::MachineFit
+        | Scenario::Endurance => {
             let _ = write!(cmdline, " systemd.wants={GAMEPAD_UNIT}");
         }
         Scenario::Wireless => {
@@ -1704,9 +1749,16 @@ mod tests {
             (Scenario::NativeGame, PLAYERS_FILE),
             (Scenario::TouchApp, APP_RECIPE),
             (Scenario::TouchApp, APP_DOWNLOAD),
+            (Scenario::Endurance, TEST_ROM),
+            (Scenario::Endurance, WII_DISC),
+            (Scenario::Endurance, APP_RECIPE),
         ] {
             assert!(payload_files(scenario).contains(&game));
-            assert!(game.starts_with(&format!("{}/", games_folder(scenario))));
+            assert!(
+                drive_folders(scenario)
+                    .iter()
+                    .any(|folder| game.starts_with(&format!("{folder}/")))
+            );
         }
         for scenario in [Scenario::Play, Scenario::TwoScreens] {
             assert!(library_unit(scenario).contains(&format!(
