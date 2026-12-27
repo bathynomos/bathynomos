@@ -1,11 +1,13 @@
 //! Displays that come and go, and the shell that chooses which are enabled
 //! (ADR 0026).
 
+use std::time::Duration;
+
 use anyhow::ensure;
 
 use crate::client::{Client, Fill, GlobalEvent, Role, ShellEvent, Window, WindowSpec};
 use crate::expected::{BG_BASE, opaque};
-use crate::harness::Compositor;
+use crate::harness::{Compositor, Supervision};
 use crate::scenario::{
     GAME_A, GAME_B, Game, HOME, capture_centre, check_boxes, connect_game, foreground_game,
     show_home, start_shell,
@@ -574,6 +576,52 @@ fn a_display_that_cannot_be_lit_does_not_replace_the_primary() -> anyhow::Result
     compositor.control_ok(DISCONNECT_TV)?;
     ensure!(nth_configuration(&mut shell, 4)? == configuration(0, &["DP-2"], "DP-2"));
     compositor.wait_first_frame("DP-2")?;
+    compositor.check_alive()
+}
+
+const WATCHDOG: Duration = Duration::from_secs(1);
+
+/// A television, and a service manager that expects the watchdog's pings.
+fn start_watched() -> anyhow::Result<Compositor> {
+    let supervision = Supervision::Notify {
+        watchdog: Some(WATCHDOG),
+    };
+    let compositor = Compositor::start_with(&["HDMI-A-1:1920x1080"], supervision)?;
+    compositor.wait_notification("READY=1")?;
+    Ok(compositor)
+}
+
+/// The last lit display goes and the one that stays cannot be lit. It is tried again, then the
+/// service manager is left to start the compositor afresh, unless another display comes first.
+#[test]
+fn displays_that_all_stay_dark_stop_the_watchdog_pings() -> anyhow::Result<()> {
+    let compositor = start_watched()?;
+    let tries = || -> anyhow::Result<usize> {
+        let log = compositor.log()?;
+        Ok(log.matches("cannot light DP-1").count())
+    };
+    compositor.control_ok(CONNECT_UNLIGHTABLE)?;
+    let silence = compositor.longest_silence("WATCHDOG=1", 2 * WATCHDOG)?;
+    ensure!(silence < WATCHDOG, "no ping for {silence:?} with a display");
+
+    compositor.control_ok(DISCONNECT_TV)?;
+    let gone = tries()?;
+    let silence = compositor.longest_silence("WATCHDOG=1", 2 * WATCHDOG)?;
+    ensure!(silence > WATCHDOG, "a ping after {silence:?} in the dark");
+    ensure!(tries()? > gone, "the display was not tried again");
+
+    compositor.control_ok("connect DP-2:800x600")?;
+    compositor.wait_notification("WATCHDOG=1")?;
+    compositor.wait_first_frame("DP-2")?;
+    compositor.check_alive()
+}
+
+#[test]
+fn without_a_display_the_watchdog_pings_go_on() -> anyhow::Result<()> {
+    let compositor = start_watched()?;
+    compositor.control_ok(DISCONNECT_TV)?;
+    let silence = compositor.longest_silence("WATCHDOG=1", 3 * WATCHDOG)?;
+    ensure!(silence < WATCHDOG, "no ping for {silence:?}");
     compositor.check_alive()
 }
 

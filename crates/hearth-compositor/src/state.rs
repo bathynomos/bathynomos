@@ -613,7 +613,7 @@ impl Hearth {
     }
 
     /// Records that a watchdog ping is due. It goes out after the dispatch,
-    /// or once no output is stalled any more.
+    /// or once no output is stalled any more and a connected display is lit.
     pub fn watchdog_ping_due(&mut self) {
         if let Some(output) = self.stalled_output() {
             tracing::error!(
@@ -954,8 +954,8 @@ impl State {
         self.backend
             .retain_snapshots(|id| hearth.wants_snapshot(id));
         self.flush_clients();
-        let stalled = self.hearth.stalled_output().is_some();
-        self.hearth.service.ping_if_due(stalled);
+        let stuck = self.hearth.stalled_output().is_some() || self.is_dark();
+        self.hearth.service.ping_if_due(stuck);
         // Idle callbacks run at the end of a dispatch, once the loop has
         // woken up. Those asked for while events are dispatched have run by
         // now; one asked for since then would wait for the next event.
