@@ -9,6 +9,8 @@
 //! the shutdown is cancelled. A write to the storage holds a second one, which
 //! blocks sleep.
 
+use std::fs;
+use std::path::Path;
 use std::time::Duration;
 
 use async_io::Timer;
@@ -31,6 +33,8 @@ const OPERATION_IN_PROGRESS: &str = "org.freedesktop.login1.OperationInProgress"
 /// The longest wait for the answer to a request, connection included: past it,
 /// the request is not sent any more.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// What the kernel has counted of its suspensions since it started.
+const SUSPENSIONS: &str = "/sys/power/suspend_stats";
 
 /// What an inhibitor holds back, until its descriptor is closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -243,11 +247,19 @@ enum Phase {
 struct Announced {
     sleep: bool,
     shutdown: bool,
+    /// The suspensions before the sleep.
+    suspensions: Option<Suspensions>,
 }
 
 impl Announced {
-    /// Takes in that `phase` is under way or not; returns what changes.
-    fn update(&mut self, phase: Phase, under_way: bool) -> Option<Input> {
+    /// Takes in that `phase` is under way or not, after these `suspensions` if they are
+    /// known; returns what changes.
+    fn update(
+        &mut self,
+        phase: Phase,
+        under_way: bool,
+        suspensions: Option<Suspensions>,
+    ) -> Option<Input> {
         let known = match phase {
             Phase::Sleep => &mut self.sleep,
             Phase::Shutdown => &mut self.shutdown,
@@ -257,11 +269,52 @@ impl Announced {
         }
         info!(?phase, under_way, "logind prepares");
         Some(match (phase, under_way) {
-            (Phase::Sleep, true) => Input::GoingToSleep,
-            (Phase::Sleep, false) => Input::Woke,
+            (Phase::Sleep, true) => {
+                self.suspensions = suspensions;
+                Input::GoingToSleep
+            }
+            (Phase::Sleep, false) => {
+                let before = self.suspensions.take();
+                let refused = before
+                    .zip(suspensions)
+                    .is_some_and(|(before, after)| after.only_failed_since(before));
+                if refused {
+                    warn!("the kernel did not suspend");
+                    Input::StayedAwake
+                } else {
+                    Input::Woke
+                }
+            }
             (Phase::Shutdown, true) => Input::ShuttingDown,
             (Phase::Shutdown, false) => Input::ShutdownCancelled,
         })
+    }
+}
+
+/// How many times the kernel suspended the system, and how many times it could not. logind
+/// tells the end of a sleep the same way in both cases.
+#[derive(Debug, Clone, Copy)]
+struct Suspensions {
+    done: u32,
+    failed: u32,
+}
+
+impl Suspensions {
+    fn read() -> Option<Self> {
+        let count = |name| {
+            let text = fs::read_to_string(Path::new(SUSPENSIONS).join(name)).ok()?;
+            text.trim().parse().ok()
+        };
+        Some(Self {
+            done: count("success")?,
+            failed: count("fail")?,
+        })
+    }
+
+    /// Whether the kernel tried since `before` and never suspended. The counts are equal
+    /// when the shell heard of the sleep only once it had passed.
+    fn only_failed_since(self, before: Self) -> bool {
+        self.done == before.done && self.failed > before.failed
     }
 }
 
@@ -294,7 +347,7 @@ async fn watch(
         };
         match signal.body().deserialize() {
             Ok(under_way) => {
-                if let Some(input) = announced.update(phase, under_way) {
+                if let Some(input) = announced.update(phase, under_way, Suspensions::read()) {
                     report(input);
                 }
             }
@@ -313,7 +366,7 @@ async fn catch_up(manager: &zbus::Proxy<'_>, announced: &mut Announced, report: 
     ] {
         match manager.get_property(property).await {
             Ok(under_way) => {
-                if let Some(input) = announced.update(phase, under_way) {
+                if let Some(input) = announced.update(phase, under_way, Suspensions::read()) {
                     report(input);
                 }
             }
@@ -556,6 +609,20 @@ mod tests {
             })
         });
         reports
+    }
+
+    #[test]
+    fn a_sleep_is_refused_only_when_the_kernel_counts_failures_alone() {
+        let count = |done, failed| Some(Suspensions { done, failed });
+        let sleep = |after| {
+            let mut announced = Announced::default();
+            announced.update(Phase::Sleep, true, count(3, 1));
+            announced.update(Phase::Sleep, false, after)
+        };
+        assert!(matches!(sleep(count(3, 2)), Some(Input::StayedAwake)));
+        for after in [count(4, 1), count(4, 2), count(3, 1), None] {
+            assert!(matches!(sleep(after), Some(Input::Woke)));
+        }
     }
 
     #[test]

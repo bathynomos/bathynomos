@@ -135,7 +135,9 @@ pub fn game(index: usize) -> Result<Game, Box<dyn Error>> {
         installed: false,
         program: None,
         touch: false,
-        cover: None,
+        // One that is no longer there, for the first recent game and for one past that row.
+        cover: matches!(index, 0 | 12)
+            .then(|| PathBuf::from(format!("/library/games/{index}/cover.png"))),
         size: 734_003_200 - index as u64,
         added: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
         slow: index == 0,

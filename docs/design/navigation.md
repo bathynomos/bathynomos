@@ -93,7 +93,7 @@ A game can end without the player asking. Before it maps, every end is `game-fai
 - **Dialogs about the game** (`ends_with_game`: close, switch, switch profile, controller lost) close first, without acting.
 - **An open quick access** stays, without the game's entries. When its focused entry goes (one of the game's, or Home, which the menu does not show over Home), it takes its fresh-entry focus.
 - **The game options panel** of that game stays: Play takes the place and the focus of Resume. Focus on Close game moves to Game details, not to Remove game, which appears there once the unit has ended.
-- **Game details** of that game gains its Remove game row, and takes its fresh focus, once the unit has ended (at once when the game exited by itself). **The critical battery dialog** stays: its text no longer mentions a paused game, and Close takes the place and the focus of Keep playing.
+- **Game details** of that game gains its Remove game row, and takes its fresh focus, once the unit has ended (at once when the game exited by itself). **The critical battery dialog** stays: its text no longer mentions a paused game, and Cancel takes the place and the focus of Keep playing.
 - **A press meant for what was there does nothing.** When an event the player did not cause takes them out of a game, closes a dialog, moves the focus or changes what A does on the focused element (Resume becomes Play), the first A within 500 ms is swallowed. So an A pressed in a game that ends does not start it again.
 - **A stop that fails** (`stop-failed`) concerns only a suspended game that the player closed: nothing moves, and the game is suspended again (the shell pauses and freezes it, since the stop thawed it). A change of profile that waited for the game to end is dropped, so the game still belongs to the current profile ([ADR 0029](../adr/0029-player-profiles.md)). "Who's playing?" about that very game closes: there is nothing left to ask. When a launch waited for that stop ("Close and play", or Play while the game was closing), the launch ends as a failed one does, and quick access open over it gains the entries of the game still open, focus unchanged. A failed game or a cancelled launch has nothing to resume: when its stop fails, the shell has systemd kill the unit.
 - **During sleep** these events wait, and act on waking.
@@ -348,7 +348,8 @@ Values of `back`:
 | `closes_layers` | `true` when the action closes this layer and the layers under it before it opens its target, so the screen under them is the opener of the target. On an `event:` action, the node is replaced and every layer above and under it closes, as for sleep; no layer stays |
 | `effect` | What the action does when it leads nowhere, or in addition to the target. At least one of `target` and `effect` is present |
 | `on_return` | `true` on an `event:` action that fires only when the node is on top again after a node above it closes (a return-time event), so the node has an action that opens a node above it |
-| `request` | `sleep`, `power-off`, `restart` or `reset`: the action asks the system for it, `reset` through systemd and the others through logind ([Power requests](#system-events)). Its node holds B, HOME and quick access while the request is pending, with no hint || `hint` | Required. The label shown for the action, or an empty string when the action has no hint. L2 and R2 may share a label ("Page") and count once |
+| `request` | `sleep`, `power-off`, `restart` or `reset`: the action asks the system for it, `reset` through systemd and the others through logind ([Power requests](#system-events)). Its node holds B, HOME and quick access while the request is pending, with no hint |
+| `hint` | Required. The label shown for the action, or an empty string when the action has no hint. L2 and R2 may share a label ("Page") and count once |
 | `hint_in` | `header` when the screen draws the hint in its own control instead of the hint bar |
 
 Conditions, the values of `when`: one condition or several joined by ", " (all hold), each possibly preceded by `not `.
@@ -472,7 +473,7 @@ Focus rules. Values of `entry.fresh`:
 | `first` | The first focusable element, or the first tile of the container the screen starts in |
 | `fixed:<element>` | Always that element, whatever the history; the element is written as an `on` value of [`[[node.action]]`](#schema). On a launch, `fixed:game` is the launched game's tile |
 | `current-value` | The row or option that holds the current value (in "Who's playing?", the profile chosen while a change of profile waits, otherwise the current one); in a flow state, the single-choice marker: `entry.return` is `current-value` exactly then |
-| `safe-choice` | The choice that destroys nothing, does not power off and pairs or forgets no device ([Focus on entry](#focus-on-entry)): Cancel, Keep; Sleep in the critical battery dialog, or Close or Keep playing where Power off replaces Sleep |
+| `safe-choice` | The choice that destroys nothing, does not power off and pairs or forgets no device ([Focus on entry](#focus-on-entry)): Cancel, Keep; Sleep in the critical battery dialog, or Cancel or Keep playing where Power off replaces Sleep |
 | `primary-action` | The step's primary button |
 | `downloads-or-usb-drive` | The row Downloads while something comes to the console, unless a drive holds new games and none is being copied from; otherwise the row "USB drive" |
 | `asked-or-first` | The element that the action which opened the node asked for (the download whose tile on home was pressed; the row of the games on the console, or that of the drive where the download goes, to free up space), otherwise the first element |
@@ -487,6 +488,7 @@ Values of `entry.return`, the focus when the node shows again after a node above
 | `stable-id` | The element that had focus, by id: a node that quick access or an event opens over, or whose stored focus an action sets (a pairing sets the new device's row). If that element is gone, stable focus applies |
 | `fresh` | The fresh rule again: a node with nothing focusable or a fixed focus |
 | `none` | The node is never returned to: neither quick access nor a global event that gives the place back opens over it, and no action does (an overlay, the boot and shutdown scenes, sleep and the idle state, the recovery dialog, a flow state replaced on the stack, a field being edited) |
+
 ### Invariants
 
 The checker checks these on the file in CI; the shell's tests check that the shell's states and transitions match the graph, so the invariants hold for the shell ([ADR 0025](../adr/0025-navigation-graph-tooling.md)).
