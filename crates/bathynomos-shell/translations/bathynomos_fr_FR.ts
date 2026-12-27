@@ -757,6 +757,11 @@
         <source>Add to favourites</source>
         <translation>Ajouter aux favoris</translation>
     </message>
+    <message>
+        <source>Move</source>
+        <extracomment>Moves the game or the app whose page is open to another drive.</extracomment>
+        <translation>Déplacer</translation>
+    </message>
 </context>
 <context>
     <name>GameButtons</name>
