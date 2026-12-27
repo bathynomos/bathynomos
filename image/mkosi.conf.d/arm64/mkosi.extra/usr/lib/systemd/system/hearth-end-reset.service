@@ -1,0 +1,13 @@
+[Unit]
+Description=Save that the factory reset is done
+# systemd has removed the request from memory only. Until the file of U-Boot is
+# saved (ADR 0100), the next start would erase the console again: the player gets it
+# after that, and never if the request is still there.
+ConditionPathExists=/run/systemd/factory-reset-complete
+AssertPathExists=!/sys/firmware/efi/efivars/FactoryResetRequest-8cf2644b-4b0b-428f-9387-6d876050dc67
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/systemctl start hearth-save-variables.service
+ExecStart=/usr/bin/rm --force /run/hearth-reset-may-be-saved
