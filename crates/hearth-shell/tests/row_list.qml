@@ -34,12 +34,17 @@ Item {
             scroll: 200
         },
         {
-            act: () => root.count = 4,
+            act: () => root.count = 0,
             scroll: 0
         },
         {
-            act: () => root.count = 0,
-            scroll: 0
+            act: () => {
+                root.count = 30;
+                Motion.reduced = false;
+                Qt.callLater(() => list.focusIndex = 29);
+                leaves.start();
+            },
+            scroll: 2000
         }
     ]
 
@@ -79,11 +84,25 @@ Item {
         }
     }
 
-    // The list follows a change of its rows at the next turn.
+    // Before the list is where its focus took it.
+    Timer {
+        id: leaves
+
+        interval: 100
+        onTriggered: {
+            if (list.scroll === list.target) {
+                console.error("failed: the list is there before its focus leaves");
+                root.failures += 1;
+            }
+            list.focusIndex = -1;
+        }
+    }
+
+    // The list follows a change of its rows at the next turn, and longer when it moves.
     Timer {
         id: settle
 
-        interval: 20
+        interval: Motion.reduced ? 20 : 2000
         onTriggered: {
             const row = list.items[0];
             const at = row ? row.mapToItem(list, 0, 0).y : 0;

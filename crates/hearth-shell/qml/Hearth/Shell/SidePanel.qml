@@ -24,7 +24,7 @@ Item {
     opacity: open ? 1 : 0
     visible: opacity > 0
     // The panel opens unscrolled.
-    onVisibleChanged: list.scroll = 0
+    onVisibleChanged: list.target = 0
 
     Behavior on opacity {
         id: fade

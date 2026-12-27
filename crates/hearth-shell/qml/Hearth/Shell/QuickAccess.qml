@@ -138,7 +138,7 @@ Item {
         if (gone)
             dismissed();
     }
-    onDismissed: entries.scroll = 0
+    onDismissed: entries.target = 0
 
     Binding {
         target: root

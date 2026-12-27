@@ -4,9 +4,9 @@ import Hearth.Design
 // The rows of a list, one under the other at their own heights, each at the
 // `top` of its place. When they do not fit they scroll by whole rows, the
 // focused one with one row of context on each side. The scroll stops for each
-// row at the `stop` of its place: its top, or that of the header above it. It is no
-// Flickable: when its size changes, one goes back to where the last row ends, and the
-// last stop may leave room under that row.
+// row at the `stop` of its place: its top, or that of the header above it. The last
+// stop may leave room under the last row, which a Flickable would take back when its
+// size changes.
 Item {
     id: root
 
@@ -31,7 +31,9 @@ Item {
     }
     // Under the last row.
     property real endRoom: 0
-    property real scroll: 0
+    // The stop that the scroll goes to.
+    property real target: 0
+    property real scroll: target
     readonly property real contentHeight: listEnd()
 
     function listEnd() {
@@ -43,12 +45,12 @@ Item {
         const stopFor = end => (places.find(place => place.stop >= end - height) ?? places[last]).stop;
         const furthest = last < 0 ? 0 : stopFor(listEnd());
         if (focusIndex < 0 || focusIndex > last) {
-            scroll = Math.min(scroll, furthest);
+            target = Math.min(target, furthest);
             return;
         }
         const below = focusIndex < last ? places[focusIndex + 1].bottom : listEnd();
         const above = places[Math.max(0, focusIndex - 1)].stop;
-        scroll = Math.min(Math.max(scroll, stopFor(below)), furthest, above);
+        target = Math.min(Math.max(target, stopFor(below)), furthest, above);
     }
 
     onFocusIndexChanged: followFocus()
