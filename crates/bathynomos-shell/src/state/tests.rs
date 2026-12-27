@@ -1912,7 +1912,7 @@ fn the_open_game_stays_listed_until_it_ends() -> TestResult {
 }
 
 #[test]
-fn the_list_of_the_storage_leaves_a_game_that_no_engine_runs_any_more() -> TestResult {
+fn the_storage_keeps_and_removes_the_games_that_nothing_runs_any_more() -> ImportResult {
     let mut console = two_systems(3)?;
     console.open_storage(&[]);
     console.press(Action::Right);
@@ -1920,6 +1920,7 @@ fn the_list_of_the_storage_leaves_a_game_that_no_engine_runs_any_more() -> TestR
     console.press(Action::Down);
     assert_eq!(console.place().1, Place::StorageGames(1));
     console.press(Action::Accept);
+    let (asked, games) = (*console.screen(), console.shell.storage_games());
     assert_eq!(
         console.input(engines_run(&[SystemId::Gba])),
         [
@@ -1927,8 +1928,16 @@ fn the_list_of_the_storage_leaves_a_game_that_no_engine_runs_any_more() -> TestR
             Effect::Storage(storage::Command::Measure)
         ]
     );
-    assert_eq!(*console.screen(), Screen::Settings { dialog: None });
-    assert_eq!(console.place().1, Place::StorageGames(2));
+    assert!(console.shell.library().row(1).is_none(), "home leaves it");
+    assert_eq!(console.shell.storage_games(), games, "it still takes room");
+    assert_eq!(*console.screen(), asked, "it can still be removed");
+
+    console.press(Action::Right);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::RemoveGame(game(1)?.id)]
+    );
+    assert_eq!(console.shell.storage_games().len(), 2);
     Ok(())
 }
 
