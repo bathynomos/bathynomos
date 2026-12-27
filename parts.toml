@@ -324,9 +324,9 @@ test = "The fast checks"
 
 [[part]]
 name = "Community recipes, which CI reads"
-source = "https://github.com/hearth-console/hearth-recipes"
-version = { files = [".github/workflows/ci.yml"], text = "repository: hearth-console/hearth-recipes ref: {}" }
-commit = { files = [".github/workflows/ci.yml"], text = "repository: hearth-console/hearth-recipes ref: {}" }
+source = "https://github.com/bathynomos/hearth-recipes"
+version = { files = [".github/workflows/ci.yml"], text = "repository: bathynomos/hearth-recipes ref: {}" }
+commit = { files = [".github/workflows/ci.yml"], text = "repository: bathynomos/hearth-recipes ref: {}" }
 follow = { nothing = "moved when a change of the format needs it" }
 test = "The job `lint`"
 
