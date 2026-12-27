@@ -123,7 +123,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Backend::Drm(Drm::new(&mut hearth)?)
     };
     hearth.listen(display)?;
-    // Last: a test that finds it finds the Wayland socket too.
+    // Last: a test that connects to it can connect to the Wayland socket too.
     let control_socket = cli
         .control
         .map(|path| control::listen(&loop_handle, path))

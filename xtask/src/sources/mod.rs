@@ -170,6 +170,10 @@ impl Component {
                 serde_json::to_string(&exceptions.proton)?
             ),
             Self::Package(package) => package.commit().to_owned(),
+            Self::Pinned(part) if !part.unused_submodules.is_empty() => format!(
+                "with its submodules but {}",
+                part.unused_submodules.join(", ")
+            ),
             Self::Pinned(part) if part.submodules => "with its submodules".to_owned(),
             Self::Pinned(_) | Self::Hearth(_) | Self::Crates(_) => String::new(),
         };

@@ -3936,6 +3936,24 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Supprimez un jeu auquel vous ne jouez plus&#xa0;: la suite se fait toute seule.</translation>
     </message>
     <message>
+        <source>GameCube</source>
+        <translation>GameCube</translation>
+    </message>
+    <message>
+        <source>Wii</source>
+        <translation>Wii</translation>
+    </message>
+    <message>
+        <source>Shake</source>
+        <extracomment>What a button does in place of a movement: shaking the Wii Remote.</extracomment>
+        <translation>Secouer</translation>
+    </message>
+    <message>
+        <source>Shake Nunchuk</source>
+        <extracomment>What a button does in place of a movement: shaking the Nunchuk of the Wii.</extracomment>
+        <translation>Secouer le Nunchuk</translation>
+    </message>
+    <message>
         <source>Couldn&apos;t be moved</source>
         <translation>Déplacement impossible</translation>
     </message>

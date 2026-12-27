@@ -47,6 +47,7 @@ static NEUTRAL: Pad = Pad {
     held: 0,
     left: Stick { x: 0, y: 0 },
     right: Stick { x: 0, y: 0 },
+    triggers: [0; 2],
 };
 
 /// The gamepads present, in player order, and their state.
@@ -127,6 +128,11 @@ impl Gamepads {
             .holder(port)
             .and_then(|id| self.devices.iter().find(|gamepad| gamepad.id == id))
             .map_or(&NEUTRAL, |gamepad| gamepad.mapper.pad())
+    }
+
+    /// Whether player `port` (0-based) has a gamepad.
+    pub fn has_player(&self, port: usize) -> bool {
+        self.slots.holder(port).is_some()
     }
 
     /// The game sets one motor of player `port` (0-based). Returns whether

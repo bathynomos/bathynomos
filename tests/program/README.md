@@ -1,9 +1,12 @@
-# Native test game
+# Native test game and app
 
-A program for Linux written for this repository, with its recipe. `cargo xtask
-test-program` builds it, and writes in `out/program/drive` the USB drive that
-installs it: the recipe file, the archive that the recipe downloads, and
-`original.dat`, the file that the recipe asks the player for.
+A program for Linux written for this repository, with two recipes: a game and
+an app. `cargo xtask test-program` builds it, and writes the USB drives that
+install them: `out/program/drive` for the game, with the recipe file, the
+archive that the recipe downloads and `original.dat`, the file that the recipe
+asks the player for, and `out/program/app-drive` for the app, without that file.
+
+## The game
 
 The preparation copies that file into the home directory; the game ends at once
 without it. It then shows a white window and plays until it is stopped. The
@@ -23,3 +26,8 @@ change them, record what they play, or be an output itself. It also ends if its 
 to the server of the harness and the resolver, or leads to a loopback address of the console.
 
 Of the image, it uses only what [recipes can count on](../../protocols/recipe-offers.txt).
+
+## The app
+
+Its recipe says `touch = true`. It shows a white window too, without the text
+field, and ends once a finger has tapped it, for the `touch-app` scenario.

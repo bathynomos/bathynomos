@@ -284,6 +284,10 @@ QtObject {
             return qsTr("Nintendo 3DS");
         case Shell.PlayStationPortable:
             return qsTr("PlayStation Portable");
+        case Shell.GameCube:
+            return qsTr("GameCube");
+        case Shell.Wii:
+            return qsTr("Wii");
         case Shell.Pc:
             return qsTr("PC");
         default:
@@ -659,6 +663,16 @@ QtObject {
             return "L3";
         case Shell.MarkR3:
             return "R3";
+        case Shell.MarkPlus:
+            return "+";
+        case Shell.MarkMinus:
+            return "−";
+        case Shell.MarkShake:
+            //: What a button does in place of a movement: shaking the Wii Remote.
+            return qsTr("Shake");
+        case Shell.MarkShakeNunchuk:
+            //: What a button does in place of a movement: shaking the Nunchuk of the Wii.
+            return qsTr("Shake Nunchuk");
         case Shell.MarkMode:
             return "Mode";
         case Shell.MarkPause:

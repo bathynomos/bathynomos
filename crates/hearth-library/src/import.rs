@@ -20,7 +20,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{MutexGuard, TryLockError};
 use std::time::{Duration, SystemTime};
 
-use hearth_games::GameId;
+use hearth_games::{GameId, SystemId};
 use rustix::fs::{CWD, RenameFlags, renameat_with, statvfs};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
@@ -29,7 +29,6 @@ use tracing::{error, info, warn};
 use crate::catalog::Catalog;
 use crate::cover::{ArtFormat, PARTIAL_COVER};
 use crate::discs;
-use crate::format::GameFormat;
 use crate::interrupt::{Interrupt, Interruption, REMOVAL_REPORTED_WITHIN};
 use crate::library::{Error, Game, Installed, Library, Result, lock, remove_tree, sync_dir};
 use crate::package::{self, Archive, Package, PackageError};
@@ -440,8 +439,8 @@ impl Library {
             Source::File { .. } | Source::Folder { .. } | Source::ZipEntry { .. } => None,
         };
         let (source_name, source_size) = candidate.source_key();
-        let known = if format == GameFormat::SET {
-            self.completed_by(&data)?
+        let known = if format.is_set() {
+            self.completed_by(format.system, &data)?
         } else {
             None
         };
@@ -479,7 +478,7 @@ impl Library {
             cover,
             size: setup.as_ref().map_or(candidate.size(), |setup| setup.size),
             added,
-            disc_files: if format.system == discs::SYSTEM {
+            disc_files: if discs::SYSTEMS.contains(&format.system) {
                 &data
             } else {
                 &[]
@@ -541,14 +540,14 @@ impl Library {
         Ok(installed)
     }
 
-    /// The game on discs that a set whose data files are `data` completes, one whose data
+    /// The game of `system` that a set whose data files are `data` completes, one whose data
     /// files it holds all, and whether that game holds all of the set's already. Of
     /// several, a game already whole on the console comes first, then one with a save, then
     /// the one with the most files, then the one of the earliest disc.
-    fn completed_by(&self, data: &[[u8; 32]]) -> Result<Option<(GameId, bool)>> {
+    fn completed_by(&self, system: SystemId, data: &[[u8; 32]]) -> Result<Option<(GameId, bool)>> {
         let set: HashSet<_> = data.iter().copied().collect();
         let games: Vec<_> = self
-            .disc_games()?
+            .disc_games(system)?
             .into_iter()
             .filter(|(_, files)| files.is_subset(&set))
             .collect();

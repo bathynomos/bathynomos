@@ -1,0 +1,81 @@
+From ad3f59b36c5e626d702d717a97de60f5158009c9 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 17:32:07 +0000
+Subject: [PATCH 08/12] Keep settings, caches and logs outside the saves
+
+The core wrote them under the save directory, where they would be kept, copied
+and restored with the player's saves, as what the consoles write for themselves
+at each start: the settings of the GameCube, and the system files of the Wii.
+They go to the cache directory that systemd gives to the service, when there is
+one. Of the Wii, only the data of the title played stays among the saves.
+---
+ Source/Core/Core/Boot/Boot.h         |  3 +++
+ Source/Core/Core/Core.cpp            |  4 ++++
+ Source/Core/DolphinLibretro/Boot.cpp | 20 +++++++++++++++++++-
+ 3 files changed, 26 insertions(+), 1 deletion(-)
+
+diff --git a/Source/Core/Core/Boot/Boot.h b/Source/Core/Core/Boot/Boot.h
+index 5b2c206..92c6467 100644
+--- a/Source/Core/Core/Boot/Boot.h
++++ b/Source/Core/Core/Boot/Boot.h
+@@ -18,2 +18,3 @@
+ #include "DiscIO/RiivolutionParser.h"
++#include "DiscIO/RiivolutionPatcher.h"
+ #include "DiscIO/VolumeDisc.h"
+@@ -152,2 +153,4 @@ struct BootParameters
+   std::vector<DiscIO::Riivolution::Patch> riivolution_patches;
++  // Where the title keeps its own data, in place of the Wii NAND.
++  std::optional<DiscIO::Riivolution::SavegameRedirect> savegame_redirect;
+   BootSessionData boot_session_data;
+diff --git a/Source/Core/Core/Core.cpp b/Source/Core/Core/Core.cpp
+index 4736897..dedd5ff 100644
+--- a/Source/Core/Core/Core.cpp
++++ b/Source/Core/Core/Core.cpp
+@@ -676,3 +676,7 @@ void EmuThread(Core::System& system, std::unique_ptr<BootParameters> boot,
+   if (system.IsWii())
++  {
+     savegame_redirect = DiscIO::Riivolution::ExtractSavegameRedirect(boot->riivolution_patches);
++    if (!savegame_redirect)
++      savegame_redirect = boot->savegame_redirect;
++  }
+ 
+diff --git a/Source/Core/DolphinLibretro/Boot.cpp b/Source/Core/DolphinLibretro/Boot.cpp
+index 6e1639c..6eb70b8 100644
+--- a/Source/Core/DolphinLibretro/Boot.cpp
++++ b/Source/Core/DolphinLibretro/Boot.cpp
+@@ -1,2 +1,3 @@
+ #include <cstdio>
++#include <cstdlib>
+ #include <libretro.h>
+@@ -232,2 +233,3 @@ static bool LoadGame(const struct retro_game_info* game)
+   std::string sys_dir;
++  std::string wii_save_dir;
+ 
+@@ -315,3 +317,15 @@ static bool LoadGame(const struct retro_game_info* game)
+ 
+-  UICommon::SetUserDirectory(user_dir);
++  // Only what games keep is a save: settings, caches, logs and what the consoles write for
++  // themselves at each start go elsewhere.
++  if (const char* cache_dir = std::getenv("CACHE_DIRECTORY"))
++  {
++    UICommon::SetUserDirectory(std::string(cache_dir) + DIR_SEP "dolphin-emu");
++    File::SetUserPath(D_GCUSER_IDX, user_dir + DIR_SEP GC_USER_DIR DIR_SEP);
++    File::SetUserPath(F_GCSRAM_IDX, File::GetUserPath(D_USER_IDX) + GC_SRAM);
++    wii_save_dir = user_dir + DIR_SEP WII_USER_DIR;
++  }
++  else
++  {
++    UICommon::SetUserDirectory(user_dir);
++  }
+   UICommon::CreateDirectories();
+@@ -831,3 +845,7 @@ static bool LoadGame(const struct retro_game_info* game)
+   if (boot_params)
++  {
+     Libretro::SetRegionFreeFallback(*boot_params);
++    if (!wii_save_dir.empty())
++      boot_params->savegame_redirect = {.m_target_path = wii_save_dir, .m_clone = false};
++  }
+ 
+-- 
+2.43.0
+

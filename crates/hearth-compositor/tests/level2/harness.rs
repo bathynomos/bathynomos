@@ -104,10 +104,12 @@ impl Compositor {
         };
         let child = command.spawn().context("cannot start hearth-compositor")?;
         let compositor = Compositor { child, dir, notify };
-        for socket in ["control", SOCKET_NAME] {
-            let path = compositor.dir.path().join(socket);
-            compositor.wait_until(|| path.exists(), &format!("the socket {socket}"))?;
-        }
+        // The last socket that it opens. The path exists before the socket listens.
+        let control = compositor.dir.path().join("control");
+        compositor.wait_until(
+            || UnixStream::connect(&control).is_ok(),
+            "the control socket",
+        )?;
         Ok(compositor)
     }
 

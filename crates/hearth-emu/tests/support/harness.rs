@@ -94,9 +94,10 @@ impl Session {
             .stderr(log)
             .spawn()
             .context("cannot start hearth-compositor")?;
-        let socket = dir.path().join("wayland-hearth");
-        let shell = match wait_until(|| socket.exists(), "the compositor")
-            .and_then(|()| Shell::connect(&socket))
+        // The last socket that it opens. The path exists before the socket listens.
+        let control = dir.path().join("control");
+        let shell = match wait_until(|| UnixStream::connect(&control).is_ok(), "the compositor")
+            .and_then(|()| Shell::connect(&dir.path().join("wayland-hearth")))
         {
             Ok(shell) => Arc::new(Mutex::new(shell)),
             Err(error) => {
