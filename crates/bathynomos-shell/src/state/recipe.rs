@@ -310,19 +310,16 @@ impl RecipePage {
     /// What the recipe itself lacks, or the choice of the player.
     fn lacks(&self, language: &str) -> Option<RecipeRefusal> {
         let found = self.found()?;
-        let recipe = &found.recipe;
-        let download = recipe
-            .downloads
-            .iter()
-            .zip(&found.parts.downloads)
-            .find(|(_, found)| found.is_empty())
+        let download = found
+            .lacks_download()
             // Those of BathynomOS's list come over the network.
             .filter(|_| matches!(self.find.found.place, Place::Drive(_)));
-        if let Some((download, _)) = download {
-            let name = download.url.rsplit('/').next().unwrap_or_default();
-            return Some(RecipeRefusal::LacksDownload(name.to_owned()));
+        if let Some(download) = download {
+            let name = download.file_name().to_owned();
+            return Some(RecipeRefusal::LacksDownload(name));
         }
-        let file = recipe
+        let file = found
+            .recipe
             .files
             .iter()
             .find(|file| !file.optional && !self.files.contains_key(&file.id))?;

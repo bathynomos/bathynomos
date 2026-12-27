@@ -35,7 +35,7 @@ Each `[[recipe]]` has:
 
 | Key | Meaning |
 |---|---|
-| `id`, `title`, `type`, `revision` | Those of the recipe. No two have the same `id`. A `type` that this BathynomOS does not know, such as `engine` or `store` today, leaves its entry out and not the rest of the index, so a newer kind of program does not need another `format`. |
+| `id`, `title`, `type`, `revision` | Those of the recipe. No two have the same `id`. A `type` other than `game` and `app` leaves its entry out and not the rest of the index, so a newer kind of program does not need another `format`. That includes `engine`: the [recipe of an engine](recipe.md#engines) comes from a USB drive only, in developer mode. |
 | `file` | The path of its file, from the directory of the index. |
 | `size`, `sha256` | The size of that file in bytes, and its SHA-256. |
 

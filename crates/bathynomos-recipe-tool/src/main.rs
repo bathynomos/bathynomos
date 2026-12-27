@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context as _, Result, bail, ensure};
-use bathynomos_library::{RECIPE_EXTENSION, read_recipe};
-use bathynomos_recipe::{INDEX, Index, Kind, Recipe, Text};
+use bathynomos_library::{AnyRecipe, RECIPE_EXTENSION, read_recipe};
+use bathynomos_recipe::{INDEX, Index, Text};
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
@@ -61,11 +61,11 @@ fn main() -> Result<ExitCode> {
     let is_packed = match Arguments::parse().command {
         Command::Check { recipes } => {
             let temporary = tempfile::tempdir()?;
-            pack_all(&recipes, temporary.path(), false)?.is_some()
+            pack_all(&recipes, temporary.path(), false, false)?.is_some()
         }
         Command::Pack { output, recipes } => {
             let temporary = temporary_in(&output)?;
-            let packed = pack_all(&recipes, temporary.path(), false)?;
+            let packed = pack_all(&recipes, temporary.path(), false, false)?;
             if let Some(packed) = &packed {
                 publish(packed, temporary.path(), &output)?;
             }
@@ -78,7 +78,7 @@ fn main() -> Result<ExitCode> {
             recipes,
         } => {
             let temporary = temporary_in(&output)?;
-            let packed = pack_all(&recipes, temporary.path(), number.is_some())?;
+            let packed = pack_all(&recipes, temporary.path(), number.is_some(), true)?;
             if let Some(packed) = &packed {
                 let index = temporary.path().join(INDEX);
                 fs::write(&index, index_text(name, number, packed)?)?;
@@ -115,10 +115,11 @@ fn pack_all(
     recipes: &[PathBuf],
     output: &Path,
     are_bathynomos: bool,
+    are_listed: bool,
 ) -> Result<Option<Vec<Listed>>> {
     let mut packed = Some(Vec::new());
     for recipe in recipes {
-        match pack(recipe, output, are_bathynomos) {
+        match pack(recipe, output, are_bathynomos, are_listed) {
             Ok(listed) => {
                 println!("{}: ok", recipe.display());
                 if let Some(packed) = &mut packed {
@@ -135,8 +136,9 @@ fn pack_all(
 }
 
 /// Writes the file of the recipe in `directory` into `output`, if BathynomOS reads it. One of
-/// BathynomOS's own has its ids, and no other bears its name.
-fn pack(directory: &Path, output: &Path, is_bathynomos: bool) -> Result<Listed> {
+/// BathynomOS's own has its ids, and no other bears its name. One to be listed installs a game
+/// or an app.
+fn pack(directory: &Path, output: &Path, is_bathynomos: bool, is_listed: bool) -> Result<Listed> {
     let mut files = Vec::new();
     list(directory, directory, &mut files)?;
     let name = directory.canonicalize()?;
@@ -149,9 +151,13 @@ fn pack(directory: &Path, output: &Path, is_bathynomos: bool) -> Result<Listed> 
 
     let recipe = read_recipe(&packed)?;
     ensure!(
-        name == recipe.id,
+        name == recipe.id(),
         "the directory does not have the id of the recipe, {}",
-        recipe.id
+        recipe.id()
+    );
+    ensure!(
+        !is_listed || matches!(recipe, AnyRecipe::Program(_)),
+        "an index lists no engine: the recipe of one comes from a USB drive"
     );
     if is_bathynomos {
         ensure!(
@@ -161,7 +167,7 @@ fn pack(directory: &Path, output: &Path, is_bathynomos: bool) -> Result<Listed> 
     } else if let Some(claim) = recipe.claim_to_be_bathynomos() {
         bail!("only a recipe of BathynomOS's own may bear its name: {claim}");
     }
-    Ok(Listed::new(recipe, &fs::read(&packed)?))
+    Ok(Listed::new(&recipe, &fs::read(&packed)?))
 }
 
 /// What an index says, as it is written.
@@ -186,16 +192,16 @@ struct Listed {
 }
 
 impl Listed {
-    fn new(recipe: Recipe, file: &[u8]) -> Self {
+    fn new(recipe: &AnyRecipe, file: &[u8]) -> Self {
         Self {
-            file: format!("{}.{RECIPE_EXTENSION}", recipe.id),
-            id: recipe.id,
-            title: recipe.title,
-            kind: match recipe.kind {
-                Kind::Game => "game",
-                Kind::App => "app",
+            file: format!("{}.{RECIPE_EXTENSION}", recipe.id()),
+            id: recipe.id().to_owned(),
+            title: recipe.title(),
+            kind: match recipe {
+                AnyRecipe::Program(recipe) => recipe.kind.as_str(),
+                AnyRecipe::Engine(_) => "engine",
             },
-            revision: recipe.revision,
+            revision: recipe.revision(),
             size: file.len(),
             sha256: Sha256::digest(file)
                 .iter()

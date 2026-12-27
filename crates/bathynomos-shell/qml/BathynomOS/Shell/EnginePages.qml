@@ -61,9 +61,13 @@ Item {
             return about(focusedEngine);
         if (focusedFound?.failure >= 0)
             return Strings.engineFailure(focusedFound.failure);
+        if (focusedFound?.other)
+            return Strings.sameGames.arg(focusedFound.other);
+        if (focusedFound?.lacks)
+            return Strings.lacksDownload.arg(focusedFound.lacks);
         if (focusedFound)
-            return focusedFound.other ? Strings.sameGames.arg(focusedFound.other) : Strings.systems(focusedFound.systems);
-        return inList ? qsTr("Copies one from a USB drive. The name of its file ends in .bathynomos-engine.") : "";
+            return Strings.systems(focusedFound.systems);
+        return inList ? qsTr("Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.") : "";
     }
     // What stands in the place of the engines of the drives while there are none.
     readonly property string noneFound: {
@@ -93,7 +97,7 @@ Item {
     }
 
     function foundRow(engine) {
-        const refused = engine.failure >= 0 || engine.other !== "";
+        const refused = engine.failure >= 0 || engine.other !== "" || engine.lacks !== "";
         const row = {
             text: engine.name,
             detail: refused ? unusable : Strings.systems(engine.systems),

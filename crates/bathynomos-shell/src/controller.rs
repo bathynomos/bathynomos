@@ -983,11 +983,10 @@ impl ShellController {
                 return self.ask_importer(importer::Command::ReadFreeSpace);
             }
             Effect::AddEngine => {
-                if let Some((drive, path, engine)) = self.shell.copied_engine() {
+                if let Some((drive, found)) = self.shell.copied_engine() {
                     self.ask_engines(player_engines::Command::Install {
                         drive,
-                        path: path.to_owned(),
-                        engine: Box::new(engine.clone()),
+                        found: Box::new(found.clone()),
                     });
                 }
                 return;
@@ -4298,6 +4297,10 @@ impl NoticeView {
             ) => title.clone(),
             (NoticeKind::ProgramFound(title) | NoticeKind::AppUpdate(title), _) => title.clone(),
             (
+                NoticeKind::EngineNotAdded(_, player_engines::Failure::LacksDownload(download)),
+                _,
+            ) => download.clone(),
+            (
                 NoticeKind::EngineReady(name)
                 | NoticeKind::EngineTakesGamesOf(name)
                 | NoticeKind::EngineNotAdded(name, _)
@@ -5354,6 +5357,9 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         }
         NoticeKind::EngineNotAdded(_, player_engines::Failure::Interrupted(_)) => {
             ffi::NoticeKind::EngineDriveRemoved
+        }
+        NoticeKind::EngineNotAdded(_, player_engines::Failure::LacksDownload(_)) => {
+            ffi::NoticeKind::RecipeLacksDownload
         }
         NoticeKind::NoFileChosen => ffi::NoticeKind::NoFileChosen,
         NoticeKind::FilesImported { .. } => ffi::NoticeKind::FilesImported,

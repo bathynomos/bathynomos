@@ -7290,7 +7290,7 @@ impl State {
     /// The console does at once what `effect` asks of the engines of the player,
     /// but for a copy, which goes on until a symbol ends it.
     fn engine_effect(&mut self, effect: &Effect) {
-        let copied = self.shell.copied_engine().map(|(drive, ..)| drive);
+        let copied = self.shell.copied_engine().map(|(drive, _)| drive);
         let supplied = self.shell.files_to_supply().map(|(drive, ..)| drive);
         let Some(engines) = &mut self.world.engines else {
             return;

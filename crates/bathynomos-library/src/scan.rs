@@ -30,9 +30,10 @@ use crate::installers;
 use crate::interrupt::{Interrupt, REMOVAL_REPORTED_WITHIN};
 use crate::library::{Library, Result, lock};
 use crate::package::{self, Archive, Entry, Package, PackageError};
+use crate::parts::{self, Needs};
 use crate::player_engines::{ENGINE_EXTENSION, FoundEngine};
-use crate::programs::{self, FoundRecipe, Offer};
-use crate::recipe::RECIPE_EXTENSION;
+use crate::programs::{FoundRecipe, Offer};
+use crate::recipe::{RECIPE_EXTENSION, RecipeFile};
 use crate::title;
 use crate::windows;
 
@@ -265,7 +266,8 @@ pub struct DriveContents {
     pub recipes: Vec<FoundRecipe>,
     /// The addresses of catalogues to add, in their order.
     pub catalogues: BTreeSet<CatalogueAddress>,
-    /// The files that hold an engine for developer mode, by path.
+    /// The files that hold an engine for developer mode, or the recipe of one, by path. They
+    /// are nowhere else in this.
     pub engines: Vec<FoundEngine>,
     /// Packages, game files, folders of Windows games, recipes and addresses that BathynomOS
     /// cannot take.
@@ -379,15 +381,13 @@ impl Library {
                     if installs && installers::may_be_installer(&name) {
                         beside.push((name.clone(), entry.path()));
                     }
-                    if types.include(SystemId::Native) {
-                        match format::extension_of(&name).as_deref() {
-                            Some(RECIPE_EXTENSION) => recipes.push(entry.path()),
-                            Some(SOURCE_EXTENSION) => sources.push(entry.path()),
-                            _ => {}
+                    match format::extension_of(&name).as_deref() {
+                        Some(RECIPE_EXTENSION) => recipes.push(entry.path()),
+                        Some(ENGINE_EXTENSION) => engines.push(entry.path()),
+                        Some(SOURCE_EXTENSION) if types.include(SystemId::Native) => {
+                            sources.push(entry.path());
                         }
-                    }
-                    if format::extension_of(&name).as_deref() == Some(ENGINE_EXTENSION) {
-                        engines.push(entry.path());
+                        _ => {}
                     }
                     if may_hold_games(&name, types) {
                         found.push((name, entry.path()));
@@ -495,6 +495,13 @@ impl Library {
                 warn!("the drive has too many recipes: the others are left out");
                 break;
             }
+            if RecipeFile::open(&path).is_ok_and(|file| file.is_of_an_engine()) {
+                engines.push(path);
+                continue;
+            }
+            if !types.include(SystemId::Native) {
+                continue;
+            }
             match self.read_recipe(&path) {
                 Ok(found) => read.push(found),
                 Err(reason) => {
@@ -540,7 +547,14 @@ impl Library {
             if interrupt.get().is_some() {
                 return Ok(None);
             }
-            let found = self.read_engine(path);
+            let is_recipe = path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case(RECIPE_EXTENSION));
+            let found = if is_recipe {
+                self.read_engine_recipe(path)
+            } else {
+                self.read_engine(path)
+            };
             unread |= found.engine == Err(Reason::Unreadable);
             contents.engines.push(found);
         }
@@ -548,20 +562,32 @@ impl Library {
         for found in &mut read {
             found.offer = self.offer_of(found);
         }
-        let recipes: Vec<_> = read.iter().map(|found| &found.recipe).collect();
-        let Some(parts) = programs::find_parts(&recipes, mounts, interrupt) else {
+        let of_programs = read.iter().map(|found| (&found.recipe).into());
+        let of_engines = contents.engines.iter().filter_map(|found| {
+            let found = found.recipe.as_ref()?;
+            Some(Needs::from(&found.recipe))
+        });
+        let needs: Vec<_> = of_programs.chain(of_engines).collect();
+        let Some(parts) = parts::find_parts(&needs, mounts, interrupt) else {
             return Ok(None);
         };
+        let mut parts = parts.into_iter();
         contents.recipes = read
             .into_iter()
-            .zip(parts)
+            .zip(parts.by_ref())
             .map(|(found, parts)| FoundRecipe { parts, ..found })
             .collect();
-        let brought: HashSet<_> = contents
-            .recipes
-            .iter()
-            .flat_map(FoundRecipe::brought)
-            .collect();
+        let of_engines = contents
+            .engines
+            .iter_mut()
+            .filter_map(|found| found.recipe.as_mut());
+        for (found, parts) in of_engines.zip(parts) {
+            found.parts = parts;
+        }
+        let of_programs = contents.recipes.iter().flat_map(FoundRecipe::brought);
+        let of_engines = contents.engines.iter().filter_map(|it| it.recipe.as_ref());
+        let of_engines = of_engines.flat_map(|found| found.parts.brought(&found.recipe.downloads));
+        let brought: HashSet<_> = of_programs.chain(of_engines).collect();
         examined.retain(|found| !brought.contains(found.path.as_path()));
 
         // The last file may have ended early.

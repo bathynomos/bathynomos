@@ -760,10 +760,6 @@
         <translation>Ses jeux restent sur la console avec leurs sauvegardes.</translation>
     </message>
     <message>
-        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine.</source>
-        <translation>Copie un moteur depuis une clé USB. Le nom de son fichier se termine par .bathynomos-engine.</translation>
-    </message>
-    <message>
         <source>Plug in a USB drive that holds an engine.</source>
         <translation>Branchez une clé USB qui contient un moteur.</translation>
     </message>
@@ -796,6 +792,10 @@
     <message>
         <source>It runs the next game that you start. Each engine keeps its own saves.</source>
         <translation>Il fera tourner le prochain jeu lancé. Chaque moteur garde ses propres sauvegardes.</translation>
+    </message>
+    <message>
+        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>Copie un moteur depuis une clé USB. Le nom de son fichier se termine par .bathynomos-engine ou .bathynomos-recipe.</translation>
     </message>
     <message>
         <source>Importing files</source>

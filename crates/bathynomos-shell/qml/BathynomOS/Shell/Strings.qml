@@ -560,6 +560,8 @@ QtObject {
     readonly property string engines: qsTr("Engines")
     //: %1 is the name of another engine, which is on the console.
     readonly property string sameGames: qsTr("Remove %1 first: it takes the same games")
+    //: %1 is the name of a file that must be on the USB drive.
+    readonly property string lacksDownload: qsTr("The USB drive lacks the file %1")
     readonly property string testButtons: qsTr("Test buttons")
     readonly property string changePlayerOrder: qsTr("Change player order")
     readonly property string pairController: qsTr("Pair a controller")
@@ -917,8 +919,7 @@ QtObject {
             //: What installs a game or an app, on a USB drive or on the console.
             return qsTr("It can't be read");
         case Shell.RecipeLacksDownload:
-            //: %1 is the name of a file that must be on the USB drive.
-            return qsTr("The USB drive lacks the file %1").arg(name);
+            return lacksDownload.arg(name);
         case Shell.RecipeLacksFile:
             //: %1 describes a file that the player owns, such as "Your copy of the game".
             return qsTr("A file is missing: %1").arg(name);

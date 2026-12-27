@@ -69,7 +69,7 @@ fn a_recipe_is_read_with_its_cover_and_its_files() -> TestResult {
         add(archive, "recipe.toml", RECIPE.as_bytes())?;
         add(archive, "cover.png", PNG)
     })?;
-    assert_eq!(read_recipe(&path)?.id, "example-quest");
+    assert_eq!(read_recipe(&path)?.id(), "example-quest");
     Ok(())
 }
 
@@ -182,6 +182,7 @@ fn a_recipe_is_small() -> TestResult {
     let path = drive.file(|archive| {
         let stored =
             SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        add(archive, "recipe.toml", RECIPE.as_bytes())?;
         archive.start_file("program/zeros", stored)?;
         Ok(archive.write_all(&zeros[..16 * 1024 * 1024])?)
     })?;

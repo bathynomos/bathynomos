@@ -25,8 +25,9 @@ use crate::fetch::FetchFailed;
 use crate::import::{self, CopyFailure, Failure};
 use crate::interrupt::{Interrupt, Interruption};
 use crate::library::{Error, Library, Result, lock, remove_tree, sync_dir};
+use crate::parts;
 use crate::places::Root;
-use crate::programs::{self, FoundRecipe, NotInstalled};
+use crate::programs::{FoundRecipe, NotInstalled};
 use crate::scan::Reason;
 use crate::transfers::{Transfer, TransferId, TransferRequest};
 use crate::tree::{self, Unreadable};
@@ -307,7 +308,7 @@ fn write_recipe(found: &FoundRecipe, root: &Root) -> Result<PathBuf, NotInstalle
     delete(&directory);
     fs::create_dir(&directory)?;
     let kept = directory.join(RECIPE_FILE);
-    let written = programs::copy_recipe(&found.path, &kept)
+    let written = parts::copy_recipe(&found.path, &kept)
         .map_err(NotInstalled::from)
         .and_then(|digest| {
             if digest != found.digest {
