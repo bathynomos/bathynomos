@@ -9,7 +9,7 @@ publish = false
 
 [dependencies]
 anyhow.workspace = true
-zbus = { version = "6", features = ["p2p"] }
+zbus = { version = "6.9", features = ["p2p"] }
 
 [lints]
 workspace = true
