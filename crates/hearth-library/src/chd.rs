@@ -243,8 +243,8 @@ impl DiscChd {
 
 /// The tracks of data among those of a disc, from the descriptions of all in order: each gives
 /// the type of its sectors and how many the file has for it, those before its start included
-/// when their own type starts with `V`. A track is
-/// followed by as many as make it a multiple of four.
+/// when their own type starts with `V`. A track is followed by as many as
+/// make it a multiple of four.
 fn tracks_of_data<'a>(descriptions: impl Iterator<Item = &'a str>) -> Vec<Track> {
     const PADDING: u64 = 4;
     let mut tracks = Vec::new();

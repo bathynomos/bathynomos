@@ -83,8 +83,9 @@ pub(crate) struct DataTrack {
     pub first_sector: u64,
 }
 
-/// The tracks of data of the disc of `sheet`, but for those stored in a way that Hearth does
-/// not know.
+/// Where the game of the disc of `sheet` can be: its first track of data, and for a GD-ROM the
+/// first of its area of high density too. One stored in a way that Hearth does not know is
+/// left out. Two at most, since each may have to be unpacked from an archive.
 pub(crate) fn data_tracks(
     sheet: &Found,
     folder: &mut dyn Folder,
@@ -97,13 +98,19 @@ fn tracks_of_data(sheet: &str) -> Vec<DataTrack> {
     let mut found = Vec::new();
     let mut current = None;
     let mut size = None;
+    let mut is_awaited = true;
+    let mut is_high_density = false;
     for (command, rest) in commands(sheet) {
         if let Some(name) = file(command, rest) {
             current = Some(name);
             size = None;
         } else if command.eq_ignore_ascii_case("TRACK") {
             size = rest.split_whitespace().nth(1).and_then(size_of_data);
-        } else if let Some(first_sector) = start(command, rest)
+        } else if !is_high_density && starts_high_density(command, rest) {
+            is_high_density = true;
+            is_awaited = true;
+        } else if is_awaited
+            && let Some(first_sector) = start(command, rest)
             && let (Some(file), Some(sector_size)) = (current, size)
         {
             found.push(DataTrack {
@@ -111,12 +118,15 @@ fn tracks_of_data(sheet: &str) -> Vec<DataTrack> {
                 sector_size,
                 first_sector,
             });
-            if found.len() == TRACK_LIMIT {
-                break;
-            }
+            is_awaited = false;
         }
     }
     found
+}
+
+/// Whether the tracks that follow are those of the area of high density of a GD-ROM.
+fn starts_high_density(command: &str, rest: &str) -> bool {
+    command.eq_ignore_ascii_case("REM") && rest.trim().eq_ignore_ascii_case("HIGH-DENSITY AREA")
 }
 
 /// The size of the sectors of a track of data of the type `kind`.
@@ -203,6 +213,19 @@ mod tests {
             ),
             [track("a b.bin", 2352, 0), track("c.bin", 2352, 0)]
         );
+        // The game of a CD made for the Dreamcast comes after its music.
+        assert_eq!(
+            tracks(
+                " TRACK 01 AUDIO\n  INDEX 01 00:00:00\nFILE c.bin BINARY\n\
+                 TRACK 02 MODE2/2352\n  INDEX 01 00:00:00"
+            ),
+            [track("c.bin", 2352, 0)]
+        );
+        let many = "REM HIGH-DENSITY AREA\nFILE c.bin BINARY\nTRACK 01 MODE1/2352\n\
+                    INDEX 01 00:00:00\nTRACK 02 MODE1/2352\nINDEX 01 00:00:00\n";
+        assert_eq!(tracks(&many.repeat(50)).len(), 1);
+        let first = " TRACK 01 MODE1/2352\n INDEX 01 00:00:00\n";
+        assert_eq!(tracks(&format!("{first}{}", many.repeat(50))).len(), 2);
         for rest in [
             "",
             " TRACK 01 AUDIO\n  INDEX 01 00:00:00",

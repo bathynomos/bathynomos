@@ -9,6 +9,7 @@ exec = [
     "--fill-screen", "{fill_screen}",
     "--vibration", "{vibration}",
     "--gpu-power", "{gpu_power}",
+    # An estimate, until it is measured on a real GPU.
     "--pixel-power", "150",
     "--console-size", "640x480",
     "--level", "1:reicast_internal_resolution=640x480",

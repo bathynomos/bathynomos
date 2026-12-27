@@ -2,7 +2,13 @@ systems = ["dc"]
 source = "https://github.com/flyinghead/flycast"
 commit = "b515623c6a88a10b76417891119cbe5c02faee23"
 submodules = true
-license = "GPL-2.0-or-later AND (GPL-3.0-only OR CC-BY-NC-ND-4.0) AND GPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND LGPL-2.1-or-later AND MIT AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND Zlib AND HPND AND LicenseRef-public-domain"
+# Flycast is GPL-2.0-or-later. One of its files offers version 3 beside CC-BY-NC-ND-4.0, and
+# its headers for ISO 9660 are GPL-3.0-or-later. The build includes xBRZ (GPL-3.0-only),
+# picoTCP (GPL-2.0-only or GPL-3.0-only), libchdr, libzip, Zstandard, xbyak and MiniUPnP
+# (BSD-3-Clause), xxHash (BSD-2-Clause), GLM (MIT), Asio and Nowide (BSL-1.0), zlib and
+# tinygettext (Zlib), the fonts that stand in for the console's (HPND), and an MD5 and the
+# LZMA SDK in the public domain.
+license = "GPL-2.0-or-later AND GPL-3.0-or-later AND (GPL-3.0-only OR CC-BY-NC-ND-4.0) AND GPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND MIT AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND Zlib AND HPND AND LicenseRef-public-domain"
 build = [
     # An object among the tests of a library that is not built, which no source explains.
     ["rm", "core/deps/breakpad/src/tools/solaris/dump_syms/testdata/dump_syms_regtest.o"],
@@ -28,6 +34,7 @@ license_files = [
     "LICENSE",
     # Where the fonts that stand in for the console's own come from.
     "fonts/biosfont.cpp",
+    "core/deps/glm/copying.txt",
     "core/deps/libchdr/LICENSE.txt",
     "core/deps/libchdr/deps/zlib-1.3.1/LICENSE",
     "core/deps/libchdr/deps/zstd-1.5.6/LICENSE",

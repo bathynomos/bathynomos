@@ -3,13 +3,13 @@ From: Hearth contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 19:14:44 +0000
 Subject: [PATCH 01/10] Load a game when the frontend has no log
 
-The interface of the log is optional, and one of its uses did not check it.
+The interface of the log is optional, and two of its uses did not check it.
 ---
- shell/libretro/libretro.cpp | 2 +-
- 1 file changed, 1 insertion(+), 1 deletion(-)
+ shell/libretro/libretro.cpp | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
 
 diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
-index 1117ca14..5daf26bd 100644
+index 1117ca1..7082911 100644
 --- a/shell/libretro/libretro.cpp
 +++ b/shell/libretro/libretro.cpp
 @@ -2278,7 +2278,7 @@ bool retro_load_game(const struct retro_game_info *game)
@@ -21,6 +21,15 @@ index 1117ca14..5daf26bd 100644
  			if (!strcmp(".lst", ext)
  					|| !strcmp(".bin", ext) || !strcmp(".BIN", ext)
  					|| !strcmp(".dat", ext) || !strcmp(".DAT", ext)
+@@ -3874,7 +3874,7 @@ static bool read_m3u(const char *file)
+ 
+ 	if (!f)
+ 	{
+-		log_cb(RETRO_LOG_ERROR, "Could not read file\n");
++		ERROR_LOG(COMMON, "Could not read file");
+ 		return false;
+ 	}
+ 	unsigned disk_index = 0;
 -- 
 2.43.0
 

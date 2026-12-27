@@ -1,11 +1,11 @@
 //! Games on discs: one disc, or a set of several
 //! ([ADR 0031](../../../docs/adr/0031-games-of-several-files.md)).
 //!
-//! A disc is a `.cue` or `.gdi` sheet with its tracks, an image in one file, or a `.wbfs` cut into parts;
-//! a `.sbi` file of the same name comes with a disc of the PlayStation when there is one. A set is
-//! a `.m3u` that lists its discs, or discs of one folder whose names differ only by "(Disc 1)",
-//! "(Disc 2)". Either way the import writes the list the engine opens, so that it always reads
-//! the same plain one.
+//! A disc is a `.cue` or `.gdi` sheet with its tracks, an image in one file, or a `.wbfs` cut
+//! into parts; a `.sbi` file of the same name comes with a disc of the PlayStation when there is
+//! one. A set is a `.m3u` that lists its discs, or discs of one folder whose names differ only by
+//! "(Disc 1)", "(Disc 2)". Either way the import writes the list the engine opens, so that it
+//! always reads the same plain one.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
