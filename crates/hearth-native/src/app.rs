@@ -2,7 +2,7 @@
 //! their end, and its control.
 
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::rc::Rc;
 use std::time::Duration;
@@ -26,7 +26,7 @@ use rustix::process::{self, WaitOptions, waitpid};
 use crate::compositor::Compositor;
 use crate::layers::{Installed, PLAYER_LAYERS, SETUP};
 use crate::link::{self, Link, Said};
-use crate::{Run, program};
+use crate::{Run, network, program};
 
 /// Time an app has to be ready for a pause, within the 2 s that the shell gives
 /// `Pause()`.
@@ -50,15 +50,22 @@ struct App {
 }
 
 pub fn run(run: &Run) -> Result<Exit, Failure> {
-    // While the process has a single thread.
-    namespace::enter().status(Exit::FAILURE)?;
     let mut event_loop: EventLoop<'static, App> = EventLoop::try_new().status(Exit::FAILURE)?;
     // Blocks the signals before any other thread starts, so that every thread
-    // inherits the mask. As PID 1 of the unit, SIGTERM has no default action.
+    // inherits the mask, and before the wait for the network. As PID 1 of the
+    // unit, SIGTERM has no default action.
     let signals =
         Signals::new(&[Signal::SIGTERM, Signal::SIGINT, Signal::SIGCHLD]).status(Exit::FAILURE)?;
 
     let recipe = program::read_recipe(&run.recipe).status(Exit::CONTENT)?;
+    // Kept until the engine ends.
+    let _network = recipe.network.then(network::join).and_then(|joined| {
+        joined
+            .inspect_err(|error| tracing::error!("no network: {error:#}"))
+            .ok()
+    });
+    // While the process has a single thread.
+    namespace::enter().status(Exit::FAILURE)?;
     tracing::info!(id = recipe.id, revision = recipe.revision, "starting");
     let compositor = Compositor::connect().status(Exit::WaylandLost.status())?;
     let saves = Saves::open(&run.save_dir, PLAYER_LAYERS).status(Exit::SaveFailed.status())?;
@@ -123,6 +130,13 @@ impl App {
                 [&run.content_dir, self.saves.path(), &cache, &runtime]
                     .into_iter()
                     .try_for_each(|directory| self.mounts.hide(directory))
+            })
+            .and_then(|()| {
+                if recipe.network {
+                    self.mounts
+                        .bind(Path::new("/dev/null"), &network::socket()?)?;
+                }
+                Ok(())
             })
             .map_err(|error| Failure {
                 status: match SaveError::of(&error) {

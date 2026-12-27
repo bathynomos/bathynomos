@@ -506,6 +506,7 @@ impl Run {
             gpu_power: None,
             vulkan: None,
             program: &program_settings(),
+            network: false,
             app: None,
         };
         let game = self.games.start(launch, cancelled).await?;

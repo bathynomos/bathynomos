@@ -108,12 +108,13 @@ impl Shell {
     }
 
     /// Whether a finger can do without a controller: on home, but for the
-    /// options of a game, during a launch, and in an app used by touch. Over
+    /// options of a game and "Sort and filter", during a launch, and in an app used by touch. Over
     /// quick access there, only under the power menu, which answers it.
     pub(super) fn touch_is_enough(&self) -> bool {
         self.touch.screen
             && match self.screen {
-                Screen::Home { options: None, .. } | Screen::Launching(_) => true,
+                Screen::Home { options: None, .. } => self.home.sorting.is_none(),
+                Screen::Launching(_) => true,
                 Screen::Playing => self.touch_app_in_front(),
                 Screen::QuickAccess { .. } => self.power_menu.is_some() && self.over_touch(),
                 _ => false,
@@ -277,7 +278,9 @@ impl Shell {
                 } => matches!(dialog.confirm, Confirm::Switch { .. }),
                 Screen::Home { options, .. } => {
                     self.who_plays.is_some()
-                        || options.is_none() && self.home.view == HomeView::Library
+                        || options.is_none()
+                            && self.home.sorting.is_none()
+                            && self.home.view == HomeView::Library
                 }
                 Screen::Launching(_) => true,
                 _ => false,
@@ -289,6 +292,7 @@ impl Shell {
             return Vec::new();
         }
         self.touch.misses_controller = false;
+        self.home.sorting = None;
         if let Screen::QuickAccess { over, .. } = self.screen {
             if over == MenuOver::Game {
                 self.power_menu = None;
@@ -341,6 +345,7 @@ impl Shell {
             return list == List::WhoPlays && self.focus_who_plays(index);
         }
         options.is_none()
+            && self.home.sorting.is_none()
             && match (list, self.home.view) {
                 (List::RecentRow, HomeView::Recent) if index < self.recent().elements() => {
                     self.home.show_recent(index);

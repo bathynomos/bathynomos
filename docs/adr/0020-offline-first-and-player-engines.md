@@ -1,6 +1,6 @@
 # 0020: Offline first, online as a bonus; player engines in developer mode
 
-Status: accepted (2026-12-21), amended by [0041](0041-recipes.md) (recipes, for engines, native games and apps, sources the player adds, and a catalogue by the project owner), by [0047](0047-a-phone-as-second-screen.md) (one service listens once the player added a device as second screen), by [0051](0051-one-place-to-add-games-and-apps.md) (a transfer may say that it waits for the network), by [0053](0053-catalogues-for-every-player.md) (catalogues, with their games and apps, outside developer mode), by [0056](0056-a-pointer-moved-by-the-controller.md) (an installer that asks may show its window) and by [0070](0070-one-home-of-paired-devices.md) (another service listens, for the devices of a home)
+Status: accepted (2026-12-21), amended by [0041](0041-recipes.md) (recipes, for engines, native games and apps, sources the player adds, and a catalogue by the project owner), by [0047](0047-a-phone-as-second-screen.md) (one service listens once the player added a device as second screen), by [0051](0051-one-place-to-add-games-and-apps.md) (a transfer may say that it waits for the network), by [0053](0053-catalogues-for-every-player.md) (catalogues, with their games and apps, outside developer mode), by [0056](0056-a-pointer-moved-by-the-controller.md) (an installer that asks may show its window), by [0070](0070-one-home-of-paired-devices.md) (another service listens, for the devices of a home) and by [0083](0083-the-network-of-a-program.md) (how an engine has a network)
 
 ## Context
 Hearth has been described as an offline console:
@@ -54,21 +54,10 @@ A store or an installer that cannot be used with a controller alone is not integ
   - an engine that runs those games.
 
   Epic goes through Legendary. Steam goes through Valve's official client: Hearth downloads its installer from Valve when the player turns Steam on, and the client then updates itself in its own state directory. The client is never in the image, so Hearth redistributes nothing of Valve's. Because the client both signs in and runs games, it serves as Steam's store service and its engine; Steam's ADR decides how its units divide the two. Unverified until a store's ADR: that each store's terms allow this, that each store can be signed in with a controller alone, and that the Steam client runs sandboxed (32-bit libraries, its own updates). PC stores stay out of scope before beta.
-- **Games have no network unless their engine declares it.** An engine manifest may set `network = true`.
-  - **What its game units gain.** They keep every restriction of the sandbox except the following:
-    - `PrivateNetwork=` is lifted.
-    - The allowed address families are `AF_UNIX`, `AF_INET`, `AF_INET6` and `AF_NETLINK`. Name lookups with `AI_ADDRCONFIG` read interfaces over netlink.
-    - `IPAddressDeny=localhost link-local multicast` with `IPAddressAllow=127.0.0.53` keeps the console's own loopback services out of reach, except the resolver stub.
-    - `/run/systemd/resolve/stub-resolv.conf` is bound back read-only, since `/run` is otherwise empty.
-  - **What remains reachable.** The local network, including the console's own addresses on it, and abstract-namespace UNIX sockets of the host, which `PrivateNetwork=` hid.
-  - **The rule that protects the console.** On the production image, no Hearth service and no store service listens on a TCP or UDP socket or on an abstract UNIX socket; they use UNIX sockets with file system paths only. The address filter is a second line of defence.
-  - **Unverified until a level 3 scenario:**
-    - that a user manager can apply the eBPF address filter (systemd does not say, and a filter it cannot apply has no effect);
-    - that the image's `/etc/resolv.conf` points to the stub file;
-    - that lookups work with the resolver's Varlink socket hidden;
-    - that the image keeps the listening rule above.
-
-    The first engine that declares `network` does not ship until these hold, or until that engine's ADR accepts what they leave open.
+- **Games have no network unless their engine declares it.** An engine manifest may set `network = true`. The game keeps a network of its own, which is joined to the console's ([0083](0083-the-network-of-a-program.md)).
+  - **What the game reaches**: the internet and the home network, and in some cases what the console offers there. It does not reach the console's loopback addresses, nor its abstract UNIX sockets.
+  - **The rule that protects the console.** On the production image, no Hearth service and no store service listens on a TCP or UDP socket or on an abstract UNIX socket; they use UNIX sockets with file system paths only. What 0083 hides is a second line of defence.
+  - **Unverified until a level 3 scenario:** that names are resolved from the sandbox, and that the image keeps the listening rule above. The first engine that declares `network` does not ship until these hold.
   - **Who declares it.** Emulation engines never do. Whether a game reaches the network is a property of its engine, shown in developer settings for player engines. It is never a per-game toggle the player must manage.
 
 ### Player engines
