@@ -265,16 +265,41 @@ fn a_drive_that_comes_back_is_reconciled() -> TestResult {
     ))?;
     assert_eq!(console.library.games()?.len(), 2);
     assert!(console.connect()?);
-    let mut titles: Vec<_> = console
-        .library
-        .games()?
-        .into_iter()
-        .map(|game| game.title)
-        .collect();
-    titles.sort();
+    let mut games = console.library.games()?;
+    games.sort_by(|one, other| one.title.cmp(&other.title));
+    let titles: Vec<_> = games.iter().map(|game| game.title.as_str()).collect();
     assert_eq!(titles, ["kept", "unplaced"]);
+    for game in &games {
+        assert_eq!(fs::read(game.cover.as_ref().ok_or("no cover")?)?, PNG);
+    }
     assert!(unknown.exists());
     assert_eq!(fs::read_dir(console.path("drive/incoming"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_start_deletes_only_the_covers_that_no_game_can_need() -> TestResult {
+    let console = Console::new()?;
+    let drive = console.drive()?;
+    for content in ["on the drive", "without a place"] {
+        console.game_at(drive, content)?;
+    }
+    let covers = console.path("hearth/library/covers");
+    let partial = format!("{}.partial", id_of("on the drive"));
+    fs::write(covers.join(partial), PNG)?;
+    fs::write(covers.join(format!("{}.png", id_of("unknown"))), PNG)?;
+    let console = console.reopen_after(&format!(
+        "DELETE FROM drive_games WHERE game = '{}'",
+        id_of("without a place")
+    ))?;
+    let mut left: Vec<_> = fs::read_dir(console.path("hearth/library/covers"))?
+        .map(|entry| entry.map(|entry| entry.file_name().into_string()))
+        .collect::<Result<Result<_, _>, _>>()?
+        .map_err(|name| format!("{name:?}"))?;
+    left.sort();
+    let mut expected = ["on the drive", "without a place"].map(|it| format!("{}.png", id_of(it)));
+    expected.sort();
+    assert_eq!(left, expected);
     Ok(())
 }
 
@@ -299,6 +324,33 @@ fn a_drive_that_fails_as_it_comes_back_loses_no_game() -> TestResult {
         Err(Error::DriveAway)
     ));
     assert_eq!(console.library.games()?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_drive_whose_directories_lead_elsewhere_costs_the_console_nothing() -> TestResult {
+    let console = Console::new()?;
+    let game = console.game_at(Place::Console, "a")?;
+    let save = console
+        .library
+        .create_save_dir(&console.player, &game.id)?
+        .ok_or("no such profile")?
+        .join("save.0");
+    fs::write(&save, b"level 2")?;
+    for (incoming, games) in [
+        ("hearth/saves", "aside"),
+        ("hearth/library/incoming", "hearth/library/games"),
+    ] {
+        console.disconnect()?;
+        fs::remove_dir_all(console.path("drive"))?;
+        fs::create_dir_all(console.path("drive"))?;
+        fs::create_dir_all(console.path("aside"))?;
+        symlink(console.path(incoming), console.path("drive/incoming"))?;
+        symlink(console.path(games), console.path("drive/games"))?;
+        assert!(console.connect().is_err());
+        assert!(save.is_file());
+        assert!(game.reachable_files()?.content.is_file());
+    }
     Ok(())
 }
 

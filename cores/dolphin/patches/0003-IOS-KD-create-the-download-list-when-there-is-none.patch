@@ -1,0 +1,48 @@
+From c634393edf4127687ab4af6038d0d5eac06d9cf7 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 17:09:06 +0000
+Subject: [PATCH 03/12] IOS/KD: create the download list when there is none
+
+A console without a list had its downloads switched off, so the emulator came
+with the list of a real console. An empty one is now written, as is done for the
+configuration.
+---
+ Source/Core/Core/IOS/Network/KD/NWC24DL.cpp | 17 +++++++++++++++++
+ Source/Core/Core/IOS/Network/KD/NWC24DL.h   |  1 +
+ 2 files changed, 18 insertions(+)
+
+diff --git a/Source/Core/Core/IOS/Network/KD/NWC24DL.cpp b/Source/Core/Core/IOS/Network/KD/NWC24DL.cpp
+index 5f1fb41..0ec358b 100644
+--- a/Source/Core/Core/IOS/Network/KD/NWC24DL.cpp
++++ b/Source/Core/Core/IOS/Network/KD/NWC24DL.cpp
+@@ -44,2 +44,8 @@ bool NWC24Dl::ReadDlList()
+   const auto file = m_fs->OpenFile(PID_KD, PID_KD, DL_LIST_PATH, FS::Mode::Read);
++  if (!file && file.error() == FS::ResultCode::NotFound)
++  {
++    ResetDlList();
++    return true;
++  }
++
+   if (!file || !file->Read(&m_data, 1))
+@@ -53,2 +59,13 @@ bool NWC24Dl::ReadDlList()
+ 
++void NWC24Dl::ResetDlList()
++{
++  m_data = {};
++  SetMagic(DL_LIST_MAGIC);
++  SetVersion(1);
++  m_data.header.max_subentries = Common::swap16(MAX_SUBENTRIES);
++  m_data.header.reserved_mailnum = Common::swap16(8);
++  m_data.header.max_entries = Common::swap16(MAX_ENTRIES);
++  WriteDlList();
++}
++
+ bool NWC24Dl::CheckNwc24DlList() const
+diff --git a/Source/Core/Core/IOS/Network/KD/NWC24DL.h b/Source/Core/Core/IOS/Network/KD/NWC24DL.h
+index 4b875e5..5ba46da 100644
+--- a/Source/Core/Core/IOS/Network/KD/NWC24DL.h
++++ b/Source/Core/Core/IOS/Network/KD/NWC24DL.h
+@@ -25,2 +25,3 @@ public:
+   bool ReadDlList();
++  void ResetDlList();
+   void WriteDlList() const;

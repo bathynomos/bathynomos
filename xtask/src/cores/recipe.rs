@@ -1,4 +1,4 @@
-//! A core's recipe, `cores/<core>/recipe.toml`.
+//! A recipe: `cores/<core>/recipe.toml` or `libraries/<library>/recipe.toml`.
 
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
@@ -9,12 +9,12 @@ use serde::{Deserialize, Deserializer, de::Error as _};
 
 use crate::licenses::rule;
 
-/// How to fetch, build and license one libretro core.
+/// How to fetch, build and license one libretro core, or a library of Hearth's engines.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recipe {
-    /// The systems the core runs, as in the engine manifest.
-    #[serde(deserialize_with = "systems")]
+    /// The systems the core runs, as in the engine manifest; none for a library.
+    #[serde(default, deserialize_with = "systems")]
     pub systems: Vec<SystemId>,
     /// Git repository of the source.
     pub source: String,
@@ -24,6 +24,10 @@ pub struct Recipe {
     /// recursively at the commits the source records.
     #[serde(default)]
     pub submodules: bool,
+    /// Those that the build does not need, relative to the source directory. They are not
+    /// fetched, nor published with the sources.
+    #[serde(default)]
+    pub unused_submodules: Vec<String>,
     /// SPDX expression of the core's licence and that of everything built into it.
     pub license: String,
     /// Commands run in order from the source directory, as argument vectors.
@@ -33,11 +37,15 @@ pub struct Recipe {
     pub output: PathBuf,
     /// Licence files installed beside the library, relative to the source directory.
     pub license_files: Vec<PathBuf>,
-    /// The files of its own the core reads while it runs: each file's path in
-    /// the source, and its path in the directory the game host gives the core
-    /// as its system directory.
+    /// The files of its own the core reads while it runs: the path in the
+    /// source of each file or directory of files, and its path in the
+    /// directory the game host gives the core as its system directory.
     #[serde(default)]
     pub data: BTreeMap<PathBuf, PathBuf>,
+    /// The libraries of the image that the built one links against, beside the
+    /// runtimes that any may.
+    #[serde(default)]
+    pub links: Vec<String>,
     /// Files compiled in whose licence could not be checked, relative to the
     /// source directory. The record of what is cleared or left out before a
     /// release.
@@ -61,7 +69,6 @@ impl Recipe {
     }
 
     fn validate(&self) -> Result<()> {
-        ensure!(!self.systems.is_empty(), "no system listed");
         ensure!(
             self.source.starts_with("https://"),
             "source {:?} is not an https:// URL",
@@ -84,6 +91,10 @@ impl Recipe {
             self.output.display()
         );
         ensure!(!self.license_files.is_empty(), "no licence file");
+        ensure!(
+            self.submodules || self.unused_submodules.is_empty(),
+            "unused submodules of a source whose submodules are not fetched"
+        );
         for path in std::iter::once(&self.output)
             .chain(&self.license_files)
             .chain(&self.unverified)
@@ -104,7 +115,7 @@ impl Recipe {
     }
 }
 
-fn is_full_commit(commit: &str) -> bool {
+pub fn is_full_commit(commit: &str) -> bool {
     commit.len() == 40
         && commit
             .bytes()
@@ -153,6 +164,12 @@ unverified = ["src/font.c"]
     #[test]
     fn a_recipe_asks_for_the_submodules() -> Result<()> {
         assert!(Recipe::parse(&format!("submodules = true\n{RECIPE}"))?.submodules);
+        let unused = format!("unused_submodules = [\"windows\"]\n{RECIPE}");
+        assert!(error(&unused).contains("unused submodules"));
+        assert_eq!(
+            Recipe::parse(&format!("submodules = true\n{unused}"))?.unused_submodules,
+            ["windows"]
+        );
         Ok(())
     }
 

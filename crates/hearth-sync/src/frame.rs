@@ -317,7 +317,7 @@ fn receive(link: &UnixStream, size: u32) -> Result<Vec<u8>, FrameError> {
 #[cfg(test)]
 mod tests {
     use std::fs::File;
-    use std::io::{Read as _, Seek as _, Write as _};
+    use std::io::{Seek as _, Write as _};
     use std::thread;
 
     use super::*;

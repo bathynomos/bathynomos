@@ -152,14 +152,32 @@ Item {
             fault(`${shows} does not show`);
         if (named.some(item => item.showsFocus === true && !hasFocus(item)))
             fault(`${shows} shows no focus`);
-        const all = texts(view, [], {
+        for (const dialog of named.filter(item => item instanceof DialogLayer)) {
+            const above = box(view, 0, 0, view.width, dialog.metrics.contentBottom);
+            if (shown(dialog, "DialogCard").some(card => !holds(above, box(card, 0, 0, card.width, card.height))))
+                fault(`${shows} runs over the hints`);
+        }
+        if (root.view === "HomeScreen" && (shell.screen === Shell.QuickAccess || shell.systemLayerOpen) && hasFocus(view))
+            fault("the focus shows under a layer");
+        const whole = {
             left: 0,
             top: 0,
             right: view.width,
             bottom: view.height
-        });
+        };
+        const all = texts(view, [], whole);
         if (all.length === 0)
             fault("no text shows");
+        for (const tile of shown(view, "GameTile")) {
+            if (tile.showsTitle && !tile.covered && !Array.from(tile.children).some(child => child instanceof Text && child.visible && child.text === tile.name))
+                fault(`the tile of “${tile.name}” has neither its cover nor its title`);
+        }
+        for (const recent of shown(view, "RecentView")) {
+            const titles = texts(recent, [], whole).map(text => text.item.text);
+            for (const tile of shown(recent, "GameTile"))
+                if (titles.filter(title => title === tile.name).length > 1)
+                    fault(`the title “${tile.name}” shows twice`);
+        }
         for (const text of all) {
             // A text beside a frame, as the label under a round button, is not in it.
             text.around = text.frames.filter(frame => frame !== view && meet(box(frame, 0, 0, frame.width, frame.height), text.at));
@@ -216,7 +234,7 @@ Item {
                 height: height
             };
             // As once its window shows.
-            if (["QuickAccess", "NoController"].includes(view))
+            if (["QuickAccess", "NoController", "ProgramKeyboard"].includes(view))
                 properties.mapped = true;
             const item = component.createObject(root, properties);
             if (item === null) {
@@ -236,6 +254,9 @@ Item {
 
         interval: root.view === "NoticeLayer" ? 2 * Tokens.durationBase : 0
         onTriggered: {
+            // Covers load on another thread: wait for them.
+            if (root.laid.some(item => root.shown(item, "GameTile").some(tile => tile.loading)))
+                return restart();
             for (const item of root.laid) {
                 root.settle(item);
                 root.check(item);

@@ -21,9 +21,10 @@ pub(crate) fn read<const N: usize>(text: &str) -> Result<[u8; N], InvalidHexadec
         return Err(invalid());
     }
     let mut bytes = [0; N];
-    for (byte, pair) in bytes.iter_mut().zip(text.as_bytes().chunks_exact(2)) {
-        *byte = digit(pair[0])
-            .zip(digit(pair[1]))
+    for (byte, pair) in bytes.iter_mut().zip(text.as_bytes().as_chunks().0) {
+        let &[high, low] = pair;
+        *byte = digit(high)
+            .zip(digit(low))
             .map(|(high, low)| high << 4 | low)
             .ok_or_else(invalid)?;
     }

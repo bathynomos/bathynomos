@@ -1,8 +1,9 @@
 //! `cargo xtask licenses`: the notices of the crates linked into the image's
-//! programs ([ADR 0039](../../../docs/adr/0039-licence-notices-from-the-build.md)).
+//! programs, and of the boot loaders ([ADR 0039](../../../docs/adr/0039-licence-notices-from-the-build.md)).
 
 mod crates;
 pub mod files;
+mod kbuild;
 pub mod notice;
 pub mod rule;
 
@@ -13,12 +14,14 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result, ensure};
 use clap::Subcommand;
 
+use crate::cores::compiled;
 use crate::repo_root;
 use crates::Graph;
 use files::{copy, files_under};
 
 /// Hearth's own programs in the image.
-const PROGRAMS: [&str; 10] = [
+const PROGRAMS: [&str; 11] = [
+    "hearth-app-network",
     "hearth-compositor",
     "hearth-disc",
     "hearth-emu",
@@ -32,7 +35,8 @@ const PROGRAMS: [&str; 10] = [
 ];
 
 /// The packages that build them.
-const PACKAGES: [&str; 10] = [
+const PACKAGES: [&str; 11] = [
+    "hearth-app-network",
     "hearth-compositor",
     "hearth-emu",
     "hearth-library",
@@ -72,6 +76,30 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         destdir: Option<PathBuf>,
     },
+    /// U-Boot, with the device trees that come with it.
+    UBoot {
+        /// U-Boot's source, where it was built.
+        #[arg(long, value_name = "DIR")]
+        source: PathBuf,
+        /// What the names of those device trees start with.
+        #[arg(long, value_name = "PREFIX")]
+        trees: String,
+        /// The machines it is built for: the notices of each build have their own file.
+        #[arg(long, value_name = "NAME")]
+        machines: String,
+        /// The image's tree.
+        #[arg(long, value_name = "DIR")]
+        destdir: PathBuf,
+    },
+    /// Trusted Firmware-A, which starts U-Boot.
+    TrustedFirmware {
+        /// Its source, where it was built.
+        #[arg(long, value_name = "DIR")]
+        source: PathBuf,
+        /// The image's tree.
+        #[arg(long, value_name = "DIR")]
+        destdir: PathBuf,
+    },
 }
 
 pub fn run(args: &Args) -> Result<()> {
@@ -86,7 +114,44 @@ pub fn run(args: &Args) -> Result<()> {
             }
             Ok(())
         }
+        Command::UBoot {
+            source,
+            trees,
+            machines,
+            destdir,
+        } => {
+            let licenses = destdir.join(LICENSES_DIR).join("u-boot");
+            install_texts(&source.join("Licenses"), &licenses)?;
+            let notices = licenses.join(format!("NOTICES-{machines}"));
+            write_notices(source, &kbuild::sources(source, trees)?, &notices)
+        }
+        Command::TrustedFirmware { source, destdir } => {
+            let licenses = destdir.join(LICENSES_DIR).join("trusted-firmware-a");
+            install_texts(&source.join("licenses"), &licenses)?;
+            // The text of its own licence, and which files have another.
+            copy(
+                &source.join("docs/license.rst"),
+                &licenses.join("license.rst"),
+                0o644,
+            )?;
+            let notices = licenses.join("NOTICES");
+            write_notices(source, &compiled::sources(source)?, &notices)
+        }
     }
+}
+
+/// Installs in `output` the licence texts that a project keeps in the directory `texts`.
+fn install_texts(texts: &Path, output: &Path) -> Result<()> {
+    for file in files_under(texts)? {
+        copy(&texts.join(&file), &output.join(&file), 0o644)?;
+    }
+    Ok(())
+}
+
+/// Writes in `path` the notices of `sources`, files of the directory `source`.
+fn write_notices(source: &Path, sources: &[PathBuf], path: &Path) -> Result<()> {
+    let notices = notice::collect(source, sources)?;
+    fs::write(path, notices).with_context(|| format!("failed to write {}", path.display()))
 }
 
 fn hearth(destdir: Option<&Path>) -> Result<()> {

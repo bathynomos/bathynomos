@@ -1,0 +1,146 @@
+From: The Hearth Authors
+Subject: [PATCH] arm: start U-Boot from the firmware of a Chromebook
+
+The firmware of a Chromebook starts a kernel for 64-bit ARM from a ChromeOS
+kernel partition. It puts the kernel where it chooses, and passes the device
+tree of the machine, with the memory that it does not keep, in x0.
+
+CHROMEBOOK_CHAINLOAD builds a U-Boot proper that starts there: position
+independent, with the header of a kernel, and with the device tree and the
+memory of the firmware. It is written once, for every such processor.
+The device trees it builds are for that firmware, which passes them on to
+Linux: they are Linux's, without what U-Boot adds to its own.
+---
+diff --git a/arch/arm/Kconfig b/arch/arm/Kconfig
+index 93a0c663..d344c66d 100644
+--- a/arch/arm/Kconfig
++++ b/arch/arm/Kconfig
+@@ -108,6 +108,21 @@ config LNX_KRNL_IMG_TEXT_OFFSET_BASE
+ 	  The value subtracted from CONFIG_TEXT_BASE to calculate the
+ 	  TEXT_OFFSET value written to the Linux kernel image header.
+ 
++config CHROMEBOOK_CHAINLOAD
++	bool "Start in place of a kernel on a Chromebook"
++	depends on ROCKCHIP_RK3399 || TARGET_MT8183
++	select LINUX_KERNEL_IMAGE_HEADER
++	select OF_HAS_PRIOR_STAGE
++	select POSITION_INDEPENDENT
++	select SAVE_PREV_BL_FDT_ADDR
++	help
++	  Build a U-Boot proper that the firmware of a Chromebook, coreboot and
++	  depthcharge, starts from a ChromeOS kernel partition as it would start
++	  Linux. The firmware sets up the DRAM, the clocks and TF-A, picks the
++	  device tree of the machine, fills in the memory that U-Boot can use,
++	  and puts both where it chooses. One U-Boot then serves every such
++	  machine with the same processor, and their firmware stays as it is.
++
+ config KVM_VIRT_INS
+ 	bool "Emit virtualizable instructions"
+ 	help
+diff --git a/arch/arm/lib/Makefile b/arch/arm/lib/Makefile
+index 7b60cecb..a599b468 100644
+--- a/arch/arm/lib/Makefile
++++ b/arch/arm/lib/Makefile
+@@ -57,6 +57,7 @@ obj-y += save_prev_bl_data.o
+ endif
+ 
+ # obj-$(CONFIG_SAVE_PREV_BL_INITRAMFS_START_ADDR) += save_prev_bl_data.o
++obj-$(CONFIG_CHROMEBOOK_CHAINLOAD) += chromebook_chainload.o
+ obj-y	+= bdinfo.o
+ obj-y	+= sections.o
+ CFLAGS_REMOVE_sections.o := $(LTO_CFLAGS)
+diff --git a/arch/arm/lib/chromebook_chainload.c b/arch/arm/lib/chromebook_chainload.c
+new file mode 100644
+index 00000000..57e9d119
+--- /dev/null
++++ b/arch/arm/lib/chromebook_chainload.c
+@@ -0,0 +1,71 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/*
++ * U-Boot started by the firmware of a Chromebook in place of a kernel: the
++ * device tree and the memory are those that the firmware passes.
++ *
++ * Copyright (C) 2026 The Hearth Authors
++ */
++
++#include <fdtdec.h>
++#include <init.h>
++#include <asm/global_data.h>
++#include <linux/errno.h>
++#include <linux/kernel.h>
++#include <linux/libfdt.h>
++#include <linux/sizes.h>
++
++DECLARE_GLOBAL_DATA_PTR;
++
++int board_fdt_blob_setup(void **fdtp)
++{
++	void *fdt = (void *)get_prev_bl_fdt_addr();
++
++	if (!fdt || fdt_check_header(fdt))
++		return -ENODATA;
++
++	*fdtp = fdt;
++
++	return 0;
++}
++
++int dram_init(void)
++{
++	int bank, ret;
++
++	ret = fdtdec_setup_memory_banksize();
++	if (ret)
++		return ret;
++
++	gd->ram_size = 0;
++	for (bank = 0; bank < CONFIG_NR_DRAM_BANKS; bank++)
++		gd->ram_size += gd->dram[bank].size;
++
++	return 0;
++}
++
++int dram_init_banksize(void)
++{
++	return fdtdec_setup_memory_banksize();
++}
++
++/*
++ * The banks leave out what the firmware keeps for itself, such as TF-A, so that
++ * there may be several. U-Boot moves to the end of the largest one, below 4 GiB
++ * since some peripherals cannot reach further.
++ */
++phys_addr_t board_get_usable_ram_top(phys_size_t total_size)
++{
++	u64 start, end, largest = 0, top = 0;
++	int bank;
++
++	for (bank = 0; bank < CONFIG_NR_DRAM_BANKS; bank++) {
++		start = gd->dram[bank].start;
++		end = min_t(u64, start + gd->dram[bank].size, SZ_4G);
++		if (start < end && end - start > largest) {
++			largest = end - start;
++			top = end;
++		}
++	}
++
++	return top;
++}
+diff --git a/scripts/Makefile.lib b/scripts/Makefile.lib
+index 7cdfacd3..65d93d98 100644
+--- a/scripts/Makefile.lib
++++ b/scripts/Makefile.lib
+@@ -243,9 +243,12 @@ ifdef DEVICE_TREE_DEBUG
+ u_boot_dtsi_options_debug = $(warning $(u_boot_dtsi_options_raw))
+ endif
+ 
+-# We use the first match to be included
++# We use the first match to be included. The device trees that the firmware of a
++# Chromebook gives to U-Boot go on to the system: they stay those of Linux.
++ifneq ($(CONFIG_CHROMEBOOK_CHAINLOAD),y)
+ dtsi_include_list = $(strip $(u_boot_dtsi_options_debug) \
+ 	$(notdir $(firstword $(u_boot_dtsi_options))))
++endif
+ 
+ # Modified for U-Boot
+ upstream_dtsi_include = $(addprefix -I, $(srctree)/dts/upstream/src/ \

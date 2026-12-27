@@ -1,0 +1,24 @@
+From f01a33e62756d163fa7fd3c2a0fae8a3e1759f7a Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 22:31:25 +0000
+Subject: [PATCH 12/12] CMake: quote an option that has a space
+
+Without quotes the space cuts the generator expression in two. CMake 4.5 no
+longer puts the two parts together again, and gives them to the compiler as they
+are.
+---
+ Externals/implot/CMakeLists.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/Externals/implot/CMakeLists.txt b/Externals/implot/CMakeLists.txt
+index 6bd593f..3f8b47e 100644
+--- a/Externals/implot/CMakeLists.txt
++++ b/Externals/implot/CMakeLists.txt
+@@ -25,3 +25,3 @@ target_compile_options(implot PRIVATE
+   $<$<CXX_COMPILER_ID:MSVC>:/FI${CMAKE_CURRENT_SOURCE_DIR}/implot_isnan_fix.h>
+-  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-include ${CMAKE_CURRENT_SOURCE_DIR}/implot_isnan_fix.h>
++  "$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/implot_isnan_fix.h>"
+ )
+-- 
+2.43.0
+

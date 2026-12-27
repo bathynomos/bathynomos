@@ -55,6 +55,22 @@ impl LayoutChoice {
     pub const PRESETS: [Self; 3] = [Self::Console, Self::Original, Self::Matching];
 }
 
+/// The order of the library's games.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LibrarySort {
+    /// The last played first.
+    #[default]
+    LastPlayed,
+    Name,
+    /// The longest played first.
+    PlayTime,
+}
+
+impl LibrarySort {
+    pub const ALL: [Self; 3] = [Self::LastPlayed, Self::Name, Self::PlayTime];
+}
+
 /// Which button confirms in the interface.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -85,6 +101,8 @@ pub struct Preferences {
     pub interface_sounds: bool,
     /// Whether games may make controllers vibrate.
     pub vibration: bool,
+    /// Whether the built-in keyboard is off while it is folded back.
+    pub turn_off_folded_keyboard: bool,
     /// Whether the interface fades where it would move.
     pub reduced_motion: bool,
     /// Whether the console looks for updates online by itself.
@@ -94,6 +112,7 @@ pub struct Preferences {
     /// Where the player put the letters of the on-screen keyboard; none
     /// follows the language.
     pub keyboard: Option<Arrangement>,
+    pub library_sort: LibrarySort,
     /// None while airplane mode is off.
     pub airplane: Option<AirplaneMode>,
     /// Where new games go while it is connected; none for the console.
@@ -123,10 +142,12 @@ impl Default for Preferences {
             buttons_in_games: ButtonLayout::default(),
             interface_sounds: true,
             vibration: true,
+            turn_off_folded_keyboard: true,
             reduced_motion: false,
             look_for_updates: true,
             hour_cycle: None,
             keyboard: None,
+            library_sort: LibrarySort::default(),
             airplane: None,
             new_games_drive: None,
         }
@@ -148,12 +169,14 @@ struct Stored {
     buttons_in_games: ButtonLayout,
     interface_sounds: bool,
     vibration: bool,
+    turn_off_folded_keyboard: bool,
     reduced_motion: bool,
     look_for_updates: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     time_format: Option<HourCycle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     keyboard: Option<Arrangement>,
+    library_sort: LibrarySort,
     #[serde(skip_serializing_if = "Option::is_none")]
     airplane_mode: Option<AirplaneMode>,
     /// The UUID of its file system.
@@ -233,10 +256,13 @@ impl Settings {
             buttons_in_games: reader.take("buttons-in-games", default.buttons_in_games),
             interface_sounds: reader.take("interface-sounds", default.interface_sounds),
             vibration: reader.take("vibration", default.vibration),
+            turn_off_folded_keyboard: reader
+                .take("turn-off-folded-keyboard", default.turn_off_folded_keyboard),
             reduced_motion: reader.take("reduced-motion", default.reduced_motion),
             look_for_updates: reader.take("look-for-updates", default.look_for_updates),
             hour_cycle: reader.take("time-format", default.hour_cycle),
             keyboard: reader.take("keyboard", default.keyboard),
+            library_sort: reader.take("library-sort", default.library_sort),
             airplane: reader.take("airplane-mode", default.airplane),
             new_games_drive: reader
                 .take::<Option<String>>("new-games-drive", None)
@@ -287,10 +313,12 @@ impl Settings {
             buttons_in_games,
             interface_sounds,
             vibration,
+            turn_off_folded_keyboard,
             reduced_motion,
             look_for_updates,
             hour_cycle,
             keyboard,
+            library_sort,
             airplane,
             new_games_drive,
         } = self.preferences;
@@ -306,10 +334,12 @@ impl Settings {
             buttons_in_games,
             interface_sounds,
             vibration,
+            turn_off_folded_keyboard,
             reduced_motion,
             look_for_updates,
             time_format: hour_cycle,
             keyboard,
+            library_sort,
             airplane_mode: airplane,
             new_games_drive: new_games_drive.map(|id| id.to_string()),
             displays: self
@@ -503,10 +533,12 @@ mod tests {
             buttons_in_games: ButtonLayout::Matching,
             interface_sounds: false,
             vibration: false,
+            turn_off_folded_keyboard: false,
             reduced_motion: true,
             look_for_updates: false,
             hour_cycle: Some(HourCycle::Twelve),
             keyboard: Some(Arrangement::Qwertz),
+            library_sort: LibrarySort::PlayTime,
             airplane: Some(AirplaneMode {
                 wifi: false,
                 restores_wifi: true,
@@ -571,9 +603,11 @@ confirm-button = "bottom"
 buttons-in-games = "matching"
 interface-sounds = false
 vibration = false
+turn-off-folded-keyboard = false
 reduced-motion = true
 look-for-updates = false
 keyboard = "azerty"
+library-sort = "play-time"
 
 [airplane-mode]
 wifi = false
@@ -620,10 +654,12 @@ layout = "original"
                 buttons_in_games: ButtonLayout::Matching,
                 interface_sounds: false,
                 vibration: false,
+                turn_off_folded_keyboard: false,
                 reduced_motion: true,
                 look_for_updates: false,
                 hour_cycle: None,
                 keyboard: Some(Arrangement::Azerty),
+                library_sort: LibrarySort::PlayTime,
                 airplane: Some(AirplaneMode {
                     wifi: false,
                     restores_wifi: true,

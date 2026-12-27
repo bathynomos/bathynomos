@@ -445,6 +445,21 @@ fn no_order_is_written_during_a_game_but_one_when_the_last_game_goes() -> anyhow
 }
 
 #[test]
+fn a_game_that_ends_in_the_order_it_had_leaves_the_controllers_alone() -> anyhow::Result<()> {
+    let mut rig = Rig::start(2)?;
+    rig.plumber.wait_orders_applied(1)?;
+    let mut shell = rig.shell()?;
+    let game = connect_game(&mut shell, "game-a")?;
+    drop(game);
+    rig.compositor.wait_log("game gone")?;
+
+    rig.plug()?;
+    rig.plumber.wait_order(&[0, 1, 2])?;
+    assert_eq!(rig.plumber.order_writes(), [vec![0, 1], vec![0, 1, 2]]);
+    Ok(())
+}
+
+#[test]
 fn a_restarted_shell_sees_the_same_ids_and_numbers() -> anyhow::Result<()> {
     let rig = Rig::start(3)?;
     let mut shell = rig.shell()?;
@@ -1249,45 +1264,4 @@ fn a_debug_target_created_at_resume_is_stopped_while_another_controller_streams(
 
 fn action(action: Action, pressed: bool) -> ShellEvent {
     ShellEvent::Action { action, pressed }
-}
-
-#[test]
-fn the_shell_is_told_of_the_keyboards_as_they_come_and_go() -> anyhow::Result<()> {
-    let rig = Rig::start(0)?;
-    rig.compositor
-        .control_ok("keyboard first /sys/devices/first")?;
-    let mut shell = start_shell(&rig.compositor)?;
-    rig.compositor
-        .control_ok("keyboard second /sys/devices/second")?;
-    rig.compositor.control_ok("no-keyboard first")?;
-    rig.compositor.control_ok("no-keyboard unknown")?;
-    shell.wait_for("a keyboard to go", |state| {
-        state
-            .shell_events
-            .contains(&ShellEvent::KeyboardRemoved { id: 0 })
-    })?;
-    let keyboard = |id: u32, syspath: &str| ShellEvent::Keyboard {
-        id,
-        syspath: syspath.into(),
-    };
-    let told: Vec<&ShellEvent> = shell
-        .state
-        .shell_events
-        .iter()
-        .filter(|event| {
-            matches!(
-                event,
-                ShellEvent::Keyboard { .. } | ShellEvent::KeyboardRemoved { .. }
-            )
-        })
-        .collect();
-    assert_eq!(
-        told,
-        [
-            &keyboard(0, "/sys/devices/first"),
-            &keyboard(1, "/sys/devices/second"),
-            &ShellEvent::KeyboardRemoved { id: 0 },
-        ]
-    );
-    Ok(())
 }

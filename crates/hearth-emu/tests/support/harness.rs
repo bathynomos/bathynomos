@@ -50,15 +50,10 @@ pub struct Launch<'a> {
     pub cache: Option<&'a Path>,
 }
 
-/// `hearth-compositor`, built next to this test by `cargo test --workspace`,
+/// `hearth-compositor`, built next to `hearth-emu` by `cargo test --workspace`,
 /// or by `cargo build -p hearth-compositor`.
 fn compositor_binary() -> anyhow::Result<PathBuf> {
-    let test = std::env::current_exe()?;
-    let profile = test
-        .parent()
-        .and_then(Path::parent)
-        .context("the test binary is not in a Cargo target directory")?;
-    let binary = profile.join("hearth-compositor");
+    let binary = Path::new(env!("CARGO_BIN_EXE_hearth-emu")).with_file_name("hearth-compositor");
     ensure!(
         binary.exists(),
         "{} is missing: build it with `cargo build -p hearth-compositor`",
@@ -75,6 +70,7 @@ pub struct Session {
     shell: Arc<Mutex<Shell>>,
     compositor: Child,
     dir: TempDir,
+    preload: Option<PathBuf>,
 }
 
 impl Session {
@@ -98,9 +94,10 @@ impl Session {
             .stderr(log)
             .spawn()
             .context("cannot start hearth-compositor")?;
-        let socket = dir.path().join("wayland-hearth");
-        let shell = match wait_until(|| socket.exists(), "the compositor")
-            .and_then(|()| Shell::connect(&socket))
+        // The last socket that it opens. The path exists before the socket listens.
+        let control = dir.path().join("control");
+        let shell = match wait_until(|| UnixStream::connect(&control).is_ok(), "the compositor")
+            .and_then(|()| Shell::connect(&dir.path().join("wayland-hearth")))
         {
             Ok(shell) => Arc::new(Mutex::new(shell)),
             Err(error) => {
@@ -114,7 +111,13 @@ impl Session {
             shell,
             compositor,
             dir,
+            preload: None,
         })
+    }
+
+    /// Has every game host started from here on load `library` before its own.
+    pub fn preload(&mut self, library: PathBuf) {
+        self.preload = Some(library);
     }
 
     pub fn dir(&self) -> &Path {
@@ -188,6 +191,7 @@ impl Session {
             .env_remove("JOURNAL_STREAM")
             .env_remove("CACHE_DIRECTORY")
             .envs(launch.cache.map(|cache| ("CACHE_DIRECTORY", cache)))
+            .envs(self.preload.as_ref().map(|library| ("LD_PRELOAD", library)))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(File::create(&log)?)

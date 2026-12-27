@@ -1,0 +1,33 @@
+Subject: [PATCH] ucm2: Amlogic: use the profile of the P241 for the P230 and Q200
+
+Their device trees in Linux link the I2S encoder to HDMI and to the analog output
+as that of the P241 does, with the same controls. Without a profile, both stay
+disconnected. Other boards name their card P230-Q200 too, as they include the
+device tree of this one. The Libre Computer AML-S905D-PC and AML-S912-PC have the
+same links.
+
+---
+diff --git a/ucm2/Amlogic/p241/p241.conf b/ucm2/Amlogic/p241/p241.conf
+--- a/ucm2/Amlogic/p241/p241.conf
++++ b/ucm2/Amlogic/p241/p241.conf
+@@ -1,4 +1,5 @@
+-# Use case for the p241 Amlogic s805x reference design
++# Use case for the p241 Amlogic s805x reference design, and for the boards whose
++# sound card has the same links to HDMI and to the analog output
+ 
+ Syntax 3
+ 
+diff --git a/ucm2/conf.d/gx-sound-card/LIBRETECH-PC.conf b/ucm2/conf.d/gx-sound-card/LIBRETECH-PC.conf
+new file mode 120000
+--- /dev/null
++++ b/ucm2/conf.d/gx-sound-card/LIBRETECH-PC.conf
+@@ -0,0 +1 @@
++../../Amlogic/p241/p241.conf
+\ No newline at end of file
+diff --git a/ucm2/conf.d/gx-sound-card/P230-Q200.conf b/ucm2/conf.d/gx-sound-card/P230-Q200.conf
+new file mode 120000
+--- /dev/null
++++ b/ucm2/conf.d/gx-sound-card/P230-Q200.conf
+@@ -0,0 +1 @@
++../../Amlogic/p241/p241.conf
+\ No newline at end of file

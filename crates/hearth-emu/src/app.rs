@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use calloop::{LoopSignal, PostAction};
 use hearth_engine::control::{Command, Publisher, Request, State, Status};
-use hearth_engine::{DiscStatus, Picture, PictureSettings};
+use hearth_engine::{ControllerHints, DiscStatus, Picture, PictureSettings};
 
 use crate::audio::Audio;
 use crate::discs::{self, Changer};
@@ -13,6 +13,7 @@ use crate::input::{Gamepads, Motor};
 use crate::levels::{Adjustment, Measured};
 use crate::libretro::{self, Core, Frame, Frontend, Geometry, Memory, RumbleEffect, Timing};
 use crate::pacing::Pacing;
+use crate::players::Joining;
 use crate::save::{Media, Saves};
 use crate::touch::TouchScreen;
 use crate::video::{CoreContext, Screens, TOUCH_SCREEN};
@@ -194,6 +195,9 @@ impl Frontend for Host {
             libretro::DEVICE_JOYPAD if id < 16 => i16::from(pad.buttons >> id & 1 == 1),
             libretro::DEVICE_ANALOG => {
                 let stick = match index {
+                    libretro::DEVICE_INDEX_ANALOG_BUTTON => {
+                        return u16::try_from(id).map_or(0, |button| pad.travel(button));
+                    }
                     libretro::DEVICE_INDEX_ANALOG_LEFT => pad.left,
                     libretro::DEVICE_INDEX_ANALOG_RIGHT if stylus_has_stick(port) => return 0,
                     libretro::DEVICE_INDEX_ANALOG_RIGHT => pad.right,
@@ -238,13 +242,26 @@ impl Frontend for Host {
 pub struct Console {
     core: Core,
     changer: Changer,
+    joining: Option<Joining>,
 }
 
 impl Console {
     /// `core` with its game, of the discs in `set`.
-    pub fn new(mut core: Core, set: discs::Set) -> Console {
+    pub fn new(mut core: Core, set: discs::Set, joining: Option<Joining>) -> Console {
         let changer = Changer::new(set, discs::status(&mut core));
-        Console { core, changer }
+        Console {
+            core,
+            changer,
+            joining,
+        }
+    }
+
+    /// Connects the controllers of the players who came.
+    fn join(&mut self, gamepads: &Gamepads) {
+        if let Some(joining) = &mut self.joining {
+            let arrivals = joining.arrivals(|player| gamepads.has_player(player));
+            self.core.connect(&arrivals);
+        }
     }
 
     pub fn discs(&self) -> DiscStatus {
@@ -265,6 +282,7 @@ pub struct App {
     // Dropped before the windows of `host`: see `start_hardware`.
     console: Console,
     host: Host,
+    controller: ControllerHints,
     saves: Saves,
     wayland: Wayland,
     loop_signal: LoopSignal,
@@ -327,6 +345,7 @@ impl App {
             callback_pending: false,
             exit: None,
             publisher,
+            controller: ControllerHints::default(),
             placement: Placement::Placed,
             entered: false,
         }
@@ -357,6 +376,7 @@ impl App {
             save_error: self.saves.error(),
             picture: self.host.screens.settings(),
             vibration: self.host.gamepads.vibration(),
+            controller: self.controller,
             discs: self.console.discs(),
             speed: self.adjustment.speed(),
             console_busy: self.adjustment.console_busy(),
@@ -590,6 +610,9 @@ impl App {
                     self.host.gamepads.set_vibration(vibration);
                 }
             }
+            // The game shows its own marks.
+            Command::ButtonLabels(labels) => self.controller.button_labels = labels,
+            Command::ConfirmButton(button) => self.controller.confirm_button = button,
             Command::Disc(disc) => self.console.changer.choose(disc),
             Command::ConsoleBusy(busy) => self.adjustment.set_console_busy(busy),
         }
@@ -676,6 +699,7 @@ impl App {
         }
         for _ in 0..due {
             self.host.move_stylus(self.pacing.frame_period());
+            self.console.join(&self.host.gamepads);
             if self
                 .console
                 .changer

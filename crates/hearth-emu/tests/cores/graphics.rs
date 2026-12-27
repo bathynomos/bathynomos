@@ -44,7 +44,7 @@ impl Graphics {
         let mut pixels = vec![0; width as usize * height as usize * 4];
         // SAFETY: the host's context is current, and `pixels` holds the picture.
         unsafe {
-            let texture = create_texture(gl, glow::RGBA8, frame.size)?;
+            let texture = create_texture(gl, glow::RGBA8, frame.size, glow::NEAREST)?;
             Copier::new(gl)?.copy(frame, whole, texture)?;
             let framebuffer = gl
                 .create_framebuffer()

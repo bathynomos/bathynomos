@@ -6,6 +6,9 @@ use std::num::NonZeroU64;
 
 use hearth_games::{Position, is_storable};
 use serde::Deserialize;
+use serde::de::Error as _;
+use toml_parser::Source;
+use toml_parser::lexer::{Token, TokenKind};
 
 use crate::command::{Part, Setting, Template};
 use crate::text::line_fault;
@@ -14,10 +17,15 @@ use crate::{
     Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, Text, Words,
 };
 
-/// The format this version reads, of a recipe and of an index.
-const FORMAT: i64 = 1;
+/// The newest format of a recipe this version reads, with every one before it.
+const FORMAT: i64 = 2;
+/// The first format with `touch`.
+const TOUCH_FORMAT: i64 = 2;
 
 const ID_LIMIT: usize = 64;
+
+/// Most inline tables in one another; the formats have two.
+const NESTING_LIMIT: usize = 2;
 
 /// Most buttons that an action presses together.
 const COMBINATION_LIMIT: usize = 4;
@@ -32,6 +40,9 @@ pub enum RecipeError {
     #[error("{0}")]
     Invalid(String),
 }
+
+/// Most downloads of a recipe, and most files that it asks of the player.
+const PARTS_LIMIT: usize = 32;
 
 pub(crate) type Result<T> = std::result::Result<T, RecipeError>;
 
@@ -61,6 +72,8 @@ struct Raw {
     network: bool,
     #[serde(default)]
     drives: bool,
+    #[serde(default)]
+    touch: bool,
     keyboard: Option<RawKeyboard>,
     licence: String,
     sources: String,
@@ -185,20 +198,58 @@ struct RawSaves {
 impl Recipe {
     /// Reads the text of a `recipe.toml`.
     pub fn parse(text: &str) -> Result<Self> {
-        Raw::deserialize(table(RECIPE, text)?)
+        let (format, table) = table(RECIPE, FORMAT, text)?;
+        need(
+            format >= TOUCH_FORMAT || !table.contains_key("touch"),
+            || format!("touch needs format {TOUCH_FORMAT}"),
+        )?;
+        Raw::deserialize(table)
             .map_err(|error| RecipeError::Syntax(RECIPE, error.to_string()))?
             .check()
     }
 }
 
-/// What the text of the file `name` says beside its format, which this version reads.
-pub(crate) fn table(name: &'static str, text: &str) -> Result<toml::Table> {
+/// Reads a TOML text from anywhere. The parser limits the inline tables in one another, and
+/// the parts of a key, but not what they make together: a few kilobytes can nest thousands of
+/// tables, too deep for the stack of a thread. It also goes on after a bracket that closes
+/// nothing, with the tables still open.
+pub fn read_toml(text: &str) -> std::result::Result<toml::Table, toml::de::Error> {
+    let mut open = Vec::new();
+    let mut tables = 0;
+    let refused = |token: &Token, reason| {
+        let line = 1 + text[..token.span().start()].matches('\n').count();
+        toml::de::Error::custom(format!("line {line}: {reason}"))
+    };
+    for token in Source::new(text).lex() {
+        let opening = match token.kind() {
+            bracket @ (TokenKind::LeftCurlyBracket | TokenKind::LeftSquareBracket) => {
+                open.push(bracket);
+                tables += usize::from(bracket == TokenKind::LeftCurlyBracket);
+                if tables > NESTING_LIMIT {
+                    return Err(refused(&token, "too many tables in one another"));
+                }
+                continue;
+            }
+            TokenKind::RightCurlyBracket => TokenKind::LeftCurlyBracket,
+            TokenKind::RightSquareBracket => TokenKind::LeftSquareBracket,
+            _ => continue,
+        };
+        if open.pop() != Some(opening) {
+            return Err(refused(&token, "a bracket closes nothing"));
+        }
+        tables -= usize::from(opening == TokenKind::LeftCurlyBracket);
+    }
+    toml::from_str(text)
+}
+
+/// The format of the file `name`, at most `newest`, and what its text says beside it.
+pub(crate) fn table(name: &'static str, newest: i64, text: &str) -> Result<(i64, toml::Table)> {
     let mut table: toml::Table =
-        toml::from_str(text).map_err(|error| RecipeError::Syntax(name, error.to_string()))?;
+        read_toml(text).map_err(|error| RecipeError::Syntax(name, error.to_string()))?;
     match table.remove("format").and_then(|value| value.as_integer()) {
-        Some(FORMAT) => Ok(table),
-        Some(format) if format > FORMAT => Err(RecipeError::NewerFormat(format)),
-        _ => Err(invalid(format!("the format is not {FORMAT}"))),
+        Some(format) if format > newest => Err(RecipeError::NewerFormat(format)),
+        Some(format @ 1..) => Ok((format, table)),
+        _ => Err(invalid("the format is not a number from 1")),
     }
 }
 
@@ -207,6 +258,7 @@ impl Raw {
         let kind = self.kind.into();
         let is_app = kind == Kind::App;
         need(is_app || !self.drives, || "drives is for apps".into())?;
+        need(is_app || !self.touch, || "touch is for apps".into())?;
         need(is_app || self.keyboard.is_none(), || {
             "keyboard is for apps".into()
         })?;
@@ -217,6 +269,9 @@ impl Raw {
         let downloads = numbered("download", self.download, RawDownload::check)?;
         need(!downloads.is_empty(), || "there is no download".into())?;
         let files = numbered("file", self.file, RawFile::check)?;
+        need(downloads.len().max(files.len()) <= PARTS_LIMIT, || {
+            format!("there are over {PARTS_LIMIT} downloads or files")
+        })?;
         unique(files.iter().map(|file| &file.id), "two files have the id")?;
         apart(
             files
@@ -274,6 +329,7 @@ impl Raw {
             cover: self.cover.map(|name| path("cover", name)).transpose()?,
             network: self.network,
             drives: self.drives,
+            touch: self.touch,
             keyboard_on_request: self.keyboard.is_some(),
             licence: licence("licence", &self.licence)?,
             sources: https("sources", self.sources)?,

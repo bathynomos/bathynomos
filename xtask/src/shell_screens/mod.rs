@@ -40,6 +40,7 @@ mod engine;
 mod first_boot;
 mod fixture;
 mod installer;
+mod interruptions;
 pub(crate) mod layout;
 mod lifecycle;
 mod logind;
@@ -208,6 +209,8 @@ pub fn run(args: &Args) -> Result<()> {
         "hearth-recovery",
         "-p",
         "hearth-emu",
+        "-p",
+        "hearth-native",
     ]))?;
     let bin = build_dir(&root);
     let out = root.join(&args.out);
@@ -226,7 +229,7 @@ pub fn run(args: &Args) -> Result<()> {
     let sysupdate = FakeSysupdate::start(
         bus.address(),
         Updates {
-            current: running_version()?,
+            current: os_release("IMAGE_VERSION")?,
             newer: Some(NEXT_VERSION),
             online: Network::Holds(NEXT_VERSION),
             writing: Writing::Waits(42),
@@ -313,6 +316,13 @@ pub fn run(args: &Args) -> Result<()> {
         first_boot::complete(data)?;
         lifecycle::capture(session, &engine, data, catalog)
     })?;
+    at_each_size(
+        "interruptions",
+        PLAYED_LIBRARY,
+        &|session, data, catalog| {
+            interruptions::capture_all(session, &plumber, data, catalog, engine.manifests())
+        },
+    )?;
     at_each_size("recovery", recovery::GAMES, &|session, data, catalog| {
         first_boot::complete(data)?;
         recovery::capture_all(session, &plumber, data, catalog, engine.manifests())
@@ -422,8 +432,8 @@ impl Session<'_> {
     /// played, moved to the display and back, and closed, with its options
     /// before it is played and while it is paused,
     /// the dialog of the battery over it, and a slow launch cancelled, or
-    /// into `IMPORT_LIBRARY` an import from a USB drive, then an update of
-    /// the system; returns what the checks found.
+    /// into `IMPORT_LIBRARY` an import from a USB drive, the recipe of another
+    /// one, whose download is damaged, then an update of the system; returns what the checks found.
     fn capture_all(
         &self,
         &StandIns {
@@ -1352,9 +1362,9 @@ impl Session<'_> {
             )?;
             wait_until(
                 || {
-                    Ok(read_log(&shell_log)?
-                        .lines()
-                        .any(|line| line.contains("game ended") && line.contains("exit=Normal")))
+                    let log = read_log(&shell_log)?;
+                    let mut ends = log.lines().filter(|line| line.contains("game ended"));
+                    Ok(ends.any(|line| line.contains("termination=Status(0)")))
                 },
                 "the end of the game's unit",
             )?;
@@ -1446,6 +1456,42 @@ impl Session<'_> {
                 "home after the import",
             )?;
 
+            udisks.plug(&FakeDrive {
+                name: "sdc",
+                bus: "usb",
+                label: "RECIPES",
+                size: 32_000_000_000,
+                mounts_at: Some(&fixture::recipe_drive(data)?),
+                for_games: None,
+            })?;
+            press(plumber, "ui_down")?;
+            press(plumber, "ui_accept")?;
+            capture("add-recipe", STILL, &of_import, "a drive with a recipe")?;
+            press(plumber, "ui_accept")?;
+            let lists_recipe = |frame: &Frame| layout.shows_recipe_cover(frame, cover::HALVES);
+            capture("recipes", STILL, &lists_recipe, "the recipes of the drive")?;
+            press(plumber, "ui_accept")?;
+            capture("recipe", STILL, &of_import, "the page of a recipe")?;
+            press(plumber, "ui_accept")?;
+            capture(
+                "recipe-asked",
+                STILL,
+                &of_import,
+                "the drive after an install",
+            )?;
+            for button in ["ui_back", "ui_up", "ui_accept"] {
+                press(plumber, button)?;
+            }
+            capture(
+                "transfers",
+                STILL,
+                &of_import,
+                "a transfer that needs its drive",
+            )?;
+            udisks.unplug("sdc")?;
+            press(plumber, "ui_back")?;
+            press(plumber, "ui_back")?;
+
             for button in ["ui_down", "ui_right", "ui_accept"] {
                 press(plumber, button)?;
             }
@@ -1461,7 +1507,7 @@ impl Session<'_> {
                 bus: "usb",
                 label: "HEARTH",
                 size: 32_000_000_000,
-                mounts_at: Some(&fixture::update_drive(data)?),
+                mounts_at: Some(&fixture::update_drive(data, &os_release("IMAGE_ID")?)?),
                 for_games: None,
             })?;
             let choice = |frame: &Frame| layout.check_stage(frame, 0).is_empty();
@@ -1672,7 +1718,8 @@ pub(crate) fn start_compositor(
             if let Some(status) = compositor.0.try_wait()? {
                 bail!("the compositor exited with {status}; see its log");
             }
-            Ok(control.exists())
+            // The path exists before the socket listens.
+            Ok(UnixStream::connect(control).is_ok())
         },
         "the control socket",
     )?;
@@ -1797,14 +1844,15 @@ impl Drop for Guard {
     }
 }
 
-/// The version that the shell takes for the one that runs: that of this
-/// machine's system, empty if it has none.
-fn running_version() -> Result<String> {
+/// What the shell reads of the system that runs, the version or the image: a
+/// field of this machine's os-release, empty if it has none.
+fn os_release(field: &str) -> Result<String> {
     let release = fs::read_to_string("/etc/os-release").context("cannot read /etc/os-release")?;
-    let version = release
+    let value = release
         .lines()
-        .find_map(|line| line.strip_prefix("IMAGE_VERSION="));
-    Ok(version.unwrap_or_default().trim_matches('"').to_owned())
+        .filter_map(|line| line.split_once('='))
+        .find_map(|(name, value)| (name == field).then_some(value));
+    Ok(value.unwrap_or_default().trim_matches('"').to_owned())
 }
 
 /// Captures `output` into `path` until `ready` holds and the frame stays

@@ -1,0 +1,16 @@
+[Unit]
+Description=Files of the processor that runs the Wi-Fi
+# Those that the installer kept (ADR 0068).
+WantsMountsFor=/boot
+ConditionPathExists=/boot/firmware/qcom/sc7180-trogdor
+Before=NetworkManager.service
+
+[Service]
+RuntimeDirectory=hearth-modem
+# Where the kernel looks for a firmware first.
+ExecStartPre=/usr/bin/sh -c 'printf %%s /boot/firmware > /sys/module/firmware_class/parameters/path'
+# The settings of the mobile network, which Hearth does not use: empty files.
+ExecStartPre=/usr/bin/touch ${RUNTIME_DIRECTORY}/modem_fs1 ${RUNTIME_DIRECTORY}/modem_fs2 ${RUNTIME_DIRECTORY}/modem_fsg ${RUNTIME_DIRECTORY}/modem_fsc
+ExecStart=/usr/bin/rmtfs -r -s -o ${RUNTIME_DIRECTORY}
+Restart=always
+RestartSec=1

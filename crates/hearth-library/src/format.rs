@@ -2,7 +2,7 @@
 
 use hearth_games::SystemId;
 
-use crate::disc::Image;
+use crate::disc::{Container, Image};
 use crate::discs;
 
 /// File extensions of raw game files, lowercase, and what says the system of such a game.
@@ -17,6 +17,8 @@ const TYPES: &[FileType] = &[
     FileType::of("smc", SystemId::Snes),
     FileType::of("md", SystemId::Md),
     FileType::of("gen", SystemId::Md),
+    FileType::of("sms", SystemId::Sms),
+    FileType::of("gg", SystemId::Gg),
     FileType::of("nds", SystemId::Nds),
     FileType::n3ds_title("3ds"),
     FileType::n3ds_title("cci"),
@@ -26,6 +28,12 @@ const TYPES: &[FileType] = &[
     FileType::disc("cue", Image::Cue),
     FileType::disc("cso", Image::Cso),
     FileType::disc("iso", Image::Iso),
+    FileType::disc("gcm", Image::Nintendo(Container::Plain)),
+    FileType::disc("ciso", Image::Nintendo(Container::Ciso)),
+    FileType::disc("wbfs", Image::Nintendo(Container::Wbfs)),
+    FileType::disc("gcz", Image::Nintendo(Container::Gcz)),
+    FileType::disc("wia", Image::Nintendo(Container::Rvz)),
+    FileType::disc("rvz", Image::Nintendo(Container::Rvz)),
     FileType {
         extension: discs::LIST_EXTENSION,
         system: System::Set,
@@ -81,7 +89,7 @@ impl FileType {
             System::Of(system) => systems.contains(&system),
             System::N3dsTitle => systems.contains(&SystemId::N3ds),
             System::InDisc(image) => image.systems().iter().any(|one| systems.contains(one)),
-            System::Set => systems.contains(&discs::SYSTEM),
+            System::Set => discs::SYSTEMS.iter().any(|one| systems.contains(one)),
         }
     }
 
@@ -107,11 +115,17 @@ pub(crate) struct GameFormat {
 }
 
 impl GameFormat {
-    /// A set of discs, whose entry file is their list.
-    pub(crate) const SET: Self = Self {
-        system: discs::SYSTEM,
-        extension: discs::LIST_EXTENSION,
-    };
+    /// A set of discs for `system`, whose entry file is their list.
+    pub(crate) fn set(system: SystemId) -> Self {
+        Self {
+            system,
+            extension: discs::LIST_EXTENSION,
+        }
+    }
+
+    pub(crate) fn is_set(self) -> bool {
+        self.extension == discs::LIST_EXTENSION
+    }
 }
 
 /// The type of a game file from its name (a file name, or a ZIP entry name with `/` or
@@ -235,8 +249,13 @@ mod tests {
             extensions(&[SystemId::Md, SystemId::Snes]),
             ["sfc", "smc", "md", "gen"]
         );
+        assert_eq!(extensions(&[SystemId::Sms, SystemId::Gg]), ["sms", "gg"]);
         assert_eq!(extensions(&[SystemId::Nds]), ["nds"]);
         assert_eq!(extensions(&[SystemId::Ps1]), ["chd", "cue", "m3u"]);
+        assert_eq!(
+            extensions(&[SystemId::Gc]),
+            ["iso", "gcm", "ciso", "wbfs", "gcz", "wia", "rvz", "m3u"]
+        );
         assert_eq!(extensions(&[SystemId::Psp]), ["chd", "cso", "iso"]);
     }
 }

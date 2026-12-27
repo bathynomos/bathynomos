@@ -2,15 +2,21 @@
 
 mod arch;
 mod boot_key;
+mod chromebook_fit;
 mod cores;
 mod cover;
 mod disk;
+mod family;
 mod image;
 mod installer;
 mod licenses;
+mod machines;
+mod parts;
 mod release;
 mod self_test;
 mod shell_screens;
+mod sources;
+mod test_program;
 mod test_rom;
 mod test_windows_game;
 mod text_entry;
@@ -20,7 +26,7 @@ mod vm;
 
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
@@ -36,20 +42,34 @@ struct Cli {
 enum Task {
     /// Check and build the libretro cores.
     Cores(cores::Args),
+    /// Check and build the libraries of Hearth's engines.
+    Libraries(cores::libraries::Args),
     /// Build the bootable disk image with mkosi.
     Image(image::Args),
     /// Build a version of the system as an update for a USB drive.
     Update(update::Args),
     /// Make the installation medium from the disk image.
     Installer(installer::Args),
+    /// Make the image to write to a card for a machine of a family (ADR 0069).
+    Card(family::CardArgs),
     /// Prepare the files of a release, and sign them.
     Release(release::Args),
     /// Make the drive that tests a machine from the disk image.
     SelfTest(self_test::Args),
+    /// Publish the sources of what the images contain.
+    Sources(sources::Args),
     /// Check the licences of the crates in the image, and install their notices.
     Licenses(licenses::Args),
+    /// List the ARM machines that the image has the drivers for, and the modules they start with.
+    Machines(machines::Args),
+    /// List, check and watch the parts that Hearth is made of.
+    Parts(parts::Args),
+    /// Describe the image that the firmware of a Chromebook starts, for `mkimage`.
+    ChromebookFit(chromebook_fit::Args),
     /// Build the Game Boy Advance test ROM.
     TestRom,
+    /// Build the native test game, and the USB drive that installs it.
+    TestProgram,
     /// Build the Windows test game.
     TestWindowsGame,
     /// Boot the disk image in QEMU and check that a scenario passes.
@@ -68,13 +88,20 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
         Task::Cores(args) => cores::run(&args),
+        Task::Libraries(args) => cores::libraries::run(&args),
         Task::Image(args) => image::run(&args),
         Task::Update(args) => update::run(&args),
         Task::Installer(args) => installer::run(&args),
+        Task::Card(args) => family::card(&args),
         Task::Release(args) => release::run(&args),
         Task::SelfTest(args) => self_test::run(&args),
+        Task::Sources(args) => sources::run(&args),
         Task::Licenses(args) => licenses::run(&args),
+        Task::Machines(args) => machines::run(&args),
+        Task::Parts(args) => parts::run(&args),
+        Task::ChromebookFit(args) => chromebook_fit::run(&args),
         Task::TestRom => test_rom::run(),
+        Task::TestProgram => test_program::run(),
         Task::TestWindowsGame => test_windows_game::run(),
         Task::Vm(args) => vm::run(&args),
         Task::ShellScreens(args) => shell_screens::run(&args),
@@ -106,6 +133,19 @@ fn run_command(command: &mut Command) -> Result<()> {
         bail!("`{program}` failed with {status}");
     }
     Ok(())
+}
+
+/// Runs a command and returns what it prints. Fails on a non-zero exit status.
+fn output(command: &mut Command) -> Result<Vec<u8>> {
+    let program = command.get_program().to_string_lossy().into_owned();
+    let output = command
+        .stderr(Stdio::inherit())
+        .output()
+        .map_err(|err| spawn_error(&program, err))?;
+    if !output.status.success() {
+        bail!("`{program}` failed with {}", output.status);
+    }
+    Ok(output.stdout)
 }
 
 /// Turns a spawn failure into an error that names the missing program.
