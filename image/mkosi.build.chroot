@@ -23,8 +23,12 @@ cargo build \
     --package hearth-report \
     --package hearth-shell
 
+# Without the tables that lead from an address to a line of the sources, ten times
+# the size of the programs. They keep the names of their functions, for the traces
+# of systemd-coredump.
+mkdir -p "$DESTDIR/usr/bin"
 for binary in hearth-app-network hearth-compositor hearth-disc hearth-emu hearth-machine hearth-native hearth-pc hearth-recovery hearth-report hearth-shell; do
-    install -D --mode=0755 "$BUILDDIR/target/release/$binary" "$DESTDIR/usr/bin/$binary"
+    strip --strip-debug -o "$DESTDIR/usr/bin/$binary" "$BUILDDIR/target/release/$binary"
 done
 
 # Recipes hold programs for x86-64 only.
