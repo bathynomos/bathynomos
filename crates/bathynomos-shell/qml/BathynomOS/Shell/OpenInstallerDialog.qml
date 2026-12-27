@@ -43,31 +43,37 @@ QuestionDialog {
     DialogHeader {
         width: parent.width
         metrics: root.metrics
+        titleLines: root.metrics.narrow ? 1 : 2
         //: %1 is the title of a game.
         title: qsTr("Install %1?").arg(root.shell.optionTransfer.title ?? "")
     }
 
-    UiText {
-        width: parent.width
-        metrics: root.metrics
-        color: Tokens.textSecondary
-        wrapMode: Text.Wrap
-        text: qsTr("It starts again from the beginning. Keep the USB drive connected. The left stick moves a pointer, and the menu, when you hold HOME, has a keyboard.")
-    }
-
     Column {
+        width: parent.width
         spacing: root.metrics.space3
 
-        PointerButton {
-            place: root.shell.confirmsRight ? Controller.RightButton : Controller.BottomButton
-            //: What a button of the controller does to a pointer, as the left button of a mouse.
-            use: qsTr("Click, or drag while held")
+        UiText {
+            width: parent.width
+            metrics: root.metrics
+            color: Tokens.textSecondary
+            wrapMode: Text.Wrap
+            text: qsTr("The left stick moves a pointer. Hold HOME for a keyboard.")
         }
 
-        PointerButton {
-            place: Controller.LeftButton
-            //: What a button of the controller does to a pointer, as the right button of a mouse.
-            use: qsTr("Right click")
+        Row {
+            spacing: root.metrics.space6
+
+            PointerButton {
+                place: root.shell.confirmsRight ? Controller.RightButton : Controller.BottomButton
+                //: What a button of the controller does to a pointer, as the left button of a mouse.
+                use: qsTr("Click")
+            }
+
+            PointerButton {
+                place: Controller.LeftButton
+                //: What a button of the controller does to a pointer, as the right button of a mouse.
+                use: qsTr("Right click")
+            }
         }
     }
 
@@ -79,14 +85,13 @@ QuestionDialog {
         wrapMode: Text.Wrap
         text: {
             if (root.openInstaller !== "")
-                //: %1 is the title of a game being installed.
-                return qsTr("The installation of %1 stops first.").arg(root.openInstaller);
+                return qsTr("The installation under way stops first.");
             if (root.openGame < 0)
                 return "";
-            const name = root.shell.titleName(root.openGame);
-            const lost = Strings.lostByClosing(root.shell.saveError, name, root.shell.titleIsApp(root.openGame));
-            //: %1 is the title of the open game or app.
-            return (qsTr("%1 closes first.").arg(name) + " " + lost).trim();
+            const app = root.shell.titleIsApp(root.openGame);
+            if (root.shell.saveError !== Shell.NoSaveError)
+                return Strings.lostByClosing(root.shell.saveError, root.shell.titleName(root.openGame), app);
+            return app ? qsTr("The open app closes first.") : qsTr("The open game closes. Progress since its last save will be lost.");
         }
     }
 }

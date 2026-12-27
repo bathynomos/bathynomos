@@ -125,6 +125,7 @@ impl Library {
         }
         let from = self.root_of(game.place).ok_or(Error::DriveAway)?;
         let to = self.root_of(place).ok_or(Error::DriveAway)?;
+        let version = version_of(&from.game_dir(id))?;
         let entries = Entry::all(&from.game_dir(id))?;
         let size = size_of(&entries, &to)?;
         self.make_room(&to, size.room)?;
@@ -157,6 +158,9 @@ impl Library {
         }
         if self.place_of(id)? != Some(game.place) {
             return Err(Error::NotInLibrary.into());
+        }
+        if version_of(&from.game_dir(id))? != version {
+            return Err(CopyFailure::Damaged.at(&from.path));
         }
         self.switch(&game, staging, &from, &to)
     }
@@ -200,6 +204,13 @@ impl Library {
         }
         Ok(self.game(id)?.ok_or(Error::NotInLibrary)?)
     }
+}
+
+/// Tells the directory of a game from one that took its place, and from itself once something
+/// went from it: a new version of the game comes whole, and the previous one leaves alone.
+fn version_of(game_dir: &Path) -> io::Result<(u64, i64, i64)> {
+    let metadata = fs::metadata(game_dir)?;
+    Ok((metadata.ino(), metadata.mtime(), metadata.mtime_nsec()))
 }
 
 fn size_of(entries: &[Entry], to: &Root) -> io::Result<MoveSize> {

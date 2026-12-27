@@ -17,11 +17,11 @@ What is known, from the pinned Proton (11.0-20261204) on the prototype's composi
 - **BathynomOS offers to open one that stayed blocked**: it did nothing for the time 0054 gives. It leaves its import and becomes an entry of its own in the [list of transfers](0051-one-place-to-add-games-and-apps.md#the-list-of-transfers), which "needs the player": "This game asks questions before it installs", with the action "Answer". The player is never interrupted, and the other entries go on. The word "installer" is still not used.
 - **One that ended with a failure can be opened too**, which goes further than the last resort that was asked for: some do not wait for an answer that cannot come, and fail at once. Its entry has failed, "Couldn't be installed", and offers "Open" beside "Remove", since its window may say why. One that was stopped, that lost its drive or its storage, or that left no game, is not offered.
 - **An installer of a patch or an extension** ([0055](0055-updates-and-add-ons-of-imported-games.md)) that stays blocked is offered in the same way, over its game. One that fails is not: that is how it says that it is for another game.
-- **It starts again from the beginning**, on an empty layer. The dialog that opens it says so, and which buttons do what.
+- **It starts again from the beginning**, on an empty layer. The dialog that opens it asks to install the game, and says which buttons do what.
 
 ### While it is open
 - **It is in front like a game**, one at a time with the games: HOME goes home and freezes it, its entry brings it back, its next window comes to the front by itself after a last one that was there, a hold of HOME opens quick access, which can close it. What 0054 says of its end, of its storage and of an interruption still holds; only the watch for an installer that does nothing is off, since the player may be reading.
-- **For the power key and the list it is a game, not a write in progress**: sleep freezes it, power off closes it, and it holds no turn in the list, so that a question left unanswered keeps nothing waiting.
+- **For the power key and the list it is a game, not a write in progress**: sleep freezes it, power off closes it, and the console does not go to sleep by itself while it is open and does not wait behind home, since a long copy may follow the last question. It holds no turn in the list, so that a question left unanswered keeps nothing waiting.
 - **Its unit is that of 0054 with the Wayland socket.** It still has no controllers, sound, graphics processor or network, so an answer that needs the Internet fails there too.
 - **The buttons**, the same for every installer:
 

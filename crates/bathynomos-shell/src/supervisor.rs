@@ -74,7 +74,7 @@ pub enum Command {
     OpenInstaller {
         id: TransferId,
         run: TransferRun,
-        candidate: Candidate,
+        candidate: Box<Candidate>,
         place: Place,
     },
     Pause,
@@ -501,7 +501,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             } => {
                 let stopped = stop_asked(commands, waiting);
                 self.current = self
-                    .open_installer(id, run, candidate, place, stopped)
+                    .open_installer(id, run, *candidate, place, stopped)
                     .await;
                 (self.report)(match &self.current {
                     Some(Open::Installer { installer, .. }) => Input::GameStarted {

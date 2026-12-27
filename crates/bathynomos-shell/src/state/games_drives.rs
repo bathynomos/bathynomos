@@ -184,14 +184,15 @@ impl Shell {
             .collect()
     }
 
-    /// The connected places where `game` can move: none while it is open, or while a transfer
-    /// brings its files.
+    /// The connected places where `game` can move: none while it is open or changes, or while
+    /// a transfer brings its files.
     pub(super) fn places_to_move(&self, game: usize) -> Vec<GamesPlace> {
         let Some(title) = self.library.get(game).filter(|_| self.is_removable(game)) else {
             return Vec::new();
         };
         let mut entries = self.transfers.entries().iter();
-        if entries.any(|entry| entry.program == Some(title.id)) {
+        let is_changing = self.transfers.is_changing(&title.id);
+        if is_changing || entries.any(|entry| entry.program == Some(title.id)) {
             return Vec::new();
         }
         let mut places = self.places();
@@ -212,11 +213,6 @@ impl Shell {
             GamesPlace::Drive(id) => Some(id),
         };
         vec![Effect::StoreSettings]
-    }
-
-    /// Bytes that games may still take where the new ones go, once known.
-    pub fn free_for_games(&self) -> Option<u64> {
-        self.free_in(self.new_games_place())
     }
 
     /// Bytes that games may still take in `place`, once known.
@@ -362,7 +358,7 @@ impl Shell {
             self.notify(kind, Subject::Game(game));
             return Vec::new();
         }
-        if self.import.copies_to(place) || self.transfers.use_now(place) {
+        if self.import_writes_to(place) || self.transfers.use_now(place) {
             return self.ask_to_wait();
         }
         let partition = self.drives.partition(id);

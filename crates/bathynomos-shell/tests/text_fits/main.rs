@@ -15,17 +15,17 @@ use std::error::Error;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
 use bathynomos_games::{Exit, GameId, Position, SaveError, Termination};
 use bathynomos_library::{
-    Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents, FromGame, Game,
-    GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InstallSizes, Interruption,
-    KnownProgram, Library, MAX_PROFILES, Need, NotImported, Place as GamesPlace, Prospect,
-    RecipeOrigin, STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress,
-    TransferRequest,
+    Addition, Additions, Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents,
+    FromGame, Game, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InstallSizes,
+    Interruption, KnownProgram, Library, MAX_PROFILES, Need, NotImported, Place as GamesPlace,
+    PreviousVersion, Prospect, Reason, RecipeOrigin, STORAGE_RESERVE, Save, Transfer,
+    TransferFailure, TransferProgress, TransferRequest,
 };
 use bathynomos_shell::catalogues::{self, NoCatalogue};
 use bathynomos_shell::drives::{DriveId, GamesDrives, GamesPartition};
@@ -55,8 +55,8 @@ use bathynomos_wireless::network::{self, Link, NetworkId, Security, Signal, Wifi
 
 use console::{
     APPS, ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, MENU_ENTRIES,
-    NARROW, NETWORK, OTHER_GAME, PLATFORMS, PROFILE, found, is_narrow, longest_address, network,
-    wifi, with_recipe,
+    NARROW, NETWORK, OTHER_GAME, PLATFORMS, PROFILE, folders, found, is_narrow, longest_address,
+    network, wifi, windows_game, with_recipe,
 };
 
 const CHECK: &str = include_str!("check.qml");
@@ -178,10 +178,12 @@ fn fits_at(scale: UiScale) -> Result<()> {
     options(&mut check, scale)?;
     buttons(&mut check, scale)?;
     machines(&mut check, scale)?;
+    additions(&mut check, scale)?;
     apps(&mut check, scale)?;
     profiles(&mut check, scale)?;
     quick_access(&mut check, scale)?;
     importing(&mut check, scale)?;
+    updates_of_games(&mut check, scale)?;
     recipes(&mut check, scale)?;
     catalogues(&mut check, scale)?;
     downloads(&mut check, scale)?;
@@ -1398,6 +1400,95 @@ fn options(check: &mut Check, scale: UiScale) -> Result<()> {
     Ok(())
 }
 
+/// What was added to a game: the button of its page, the page it opens, and its dialogs.
+fn additions(check: &mut Check, scale: UiScale) -> Result<()> {
+    const VERSION: &str = "2027.01.15.123456";
+    let id = windows_game(1)?.id;
+    let addition = |index: usize| Addition {
+        name: if index.is_multiple_of(2) {
+            GAME.to_owned()
+        } else {
+            "Island".to_owned()
+        },
+        version: index.is_multiple_of(3).then(|| VERSION.to_owned()),
+        added: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
+    };
+    let open = |profiles, added, previous| -> Result<Console> {
+        let mut console = Console::for_windows(3, profiles, scale)?;
+        console.presses(&[Action::Right, Action::Option]);
+        console.import(Report::Additions {
+            id,
+            additions: Some(Additions {
+                version: Some(VERSION.to_owned()),
+                added: (0..added).map(addition).collect(),
+                previous,
+            }),
+        });
+        Ok(console)
+    };
+    let previous = |version: Option<&str>| {
+        Some(PreviousVersion {
+            version: version.map(str::to_owned),
+            size: 123_456_789_000,
+        })
+    };
+    for profiles in [1, 2] {
+        let mut console = open(profiles, 30, previous(Some(VERSION)))?;
+        check.home(
+            &mut console,
+            "GamePage",
+            "the page of a game with additions",
+        );
+        console.press(Action::Right);
+        console.press(Action::Accept);
+        check.home(&mut console, "GameAdditions", "what was added to a game");
+        console.press(Action::Accept);
+        check.home(
+            &mut console,
+            "GoBackDialog",
+            &format!("going back to the previous version, {profiles} profiles"),
+        );
+        console.presses(&[Action::Back, Action::Down]);
+        check.home(&mut console, "GameAdditions", "additions, the second row");
+        console.press(Action::Accept);
+        check.home(
+            &mut console,
+            "DeletePreviousDialog",
+            "deleting the previous version",
+        );
+        console.press(Action::Back);
+        console.presses(&[Action::Down; 30]);
+        check.home(&mut console, "GameAdditions", "additions, scrolled");
+    }
+    let mut console = open(1, 1, None)?;
+    console.presses(&[Action::Right, Action::Accept]);
+    check.home(
+        &mut console,
+        "GameAdditions",
+        "additions without a previous version",
+    );
+    let mut console = open(1, 0, previous(None))?;
+    console.presses(&[Action::Right, Action::Accept, Action::Accept]);
+    check.home(
+        &mut console,
+        "GoBackDialog",
+        "going back to a version without a number",
+    );
+    for (report, scene) in [
+        (Report::WentBack { id, game: None }, "going back"),
+        (
+            Report::PreviousDeleted { id, deleted: false },
+            "deleting the previous version",
+        ),
+    ] {
+        let mut console = Console::for_windows(3, 1, scale)?;
+        console.import(report);
+        let scene = format!("notice of {scene}, failed");
+        check.view(&mut console, "NoticeLayer", "NoticeLayer", &scene);
+    }
+    Ok(())
+}
+
 fn apps(check: &mut Check, scale: UiScale) -> Result<()> {
     let mut console = Console::with_apps(3, 1, 2, scale)?;
     check.home(&mut console, "RecentView", "home on an app");
@@ -1720,10 +1811,97 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
         console.import(Report::Finished(ImportReport {
             end,
             imported: Vec::new(),
+            updated: Vec::new(),
             already_on_console: not_imported.len(),
             not_imported,
         }));
         check.home(&mut console, "ImportView", scene);
+    }
+    Ok(())
+}
+
+/// What a drive holds for games of the console: their rows, the list that corrects which
+/// game each is for, the copy and its end.
+fn updates_of_games(check: &mut Check, scale: UiScale) -> Result<()> {
+    let (drive, scan) = (DriveId(1), ScanId(2));
+    let found = folders(scan)?;
+    let open = || -> Result<Console> {
+        let mut console = Console::for_windows(30, 1, scale)?;
+        console.presses(&[Action::Down, Action::Accept, Action::Accept]);
+        console.plug(1);
+        console.import(Report::Scanned {
+            drive,
+            scan,
+            found: Some(Arc::clone(&found)),
+        });
+        Ok(console)
+    };
+    let mut console = open()?;
+    check.home(&mut console, "ImportChoice", "import with updates");
+    for find in 0..found.contents.games.len() {
+        console.press(Action::Down);
+        check.home(
+            &mut console,
+            "ImportChoice",
+            &format!("import on update {find}"),
+        );
+        console.press(Action::Option);
+        check.home(
+            &mut console,
+            "DestinationPage",
+            &format!("the games that update {find} may be for"),
+        );
+        console.press(Action::Back);
+    }
+    console.press(Action::Option);
+    console.presses(&[Action::Down; 40]);
+    check.home(
+        &mut console,
+        "DestinationPage",
+        "the games an update may be for, scrolled",
+    );
+    console.press(Action::Back);
+
+    let failure = |reason| NotImported {
+        file: found.contents.games[0].file_name(),
+        game: Some(GAME.to_owned()),
+        reason,
+    };
+    let failures = [
+        Reason::DoesNotGoWith,
+        Reason::AfterAnother,
+        Reason::GameOpen,
+        Reason::ForWhichGame,
+    ]
+    .map(failure);
+    let removed = NotImported {
+        game: None,
+        ..failure(Reason::DoesNotGoWith)
+    };
+    let failures = failures.into_iter().chain([removed]).collect::<Vec<_>>();
+    for (scene, not_imported) in [("", Vec::new()), (", some not", failures)] {
+        let mut console = open()?;
+        console.press(Action::Accept);
+        console.import(Report::Copying { index: 1 });
+        check.home(&mut console, "ImportView", "import copying an update");
+        let finish = |console: &mut Console| {
+            console.import(Report::Finished(ImportReport {
+                end: ImportEnd::Completed,
+                imported: Vec::new(),
+                updated: vec![GameId::from_digest([0; 32])],
+                already_on_console: 0,
+                not_imported: not_imported.clone(),
+            }));
+        };
+        finish(&mut console);
+        let scene = format!("import done with updates alone{scene}");
+        check.home(&mut console, "ImportView", &scene);
+
+        let mut console = open()?;
+        console.presses(&[Action::Accept, Action::Back, Action::Back]);
+        finish(&mut console);
+        let scene = format!("notice of an {scene}");
+        check.view(&mut console, "NoticeLayer", "NoticeLayer", &scene);
     }
     Ok(())
 }
@@ -2176,7 +2354,7 @@ fn downloads(check: &mut Check, scale: UiScale) -> Result<()> {
 /// A game that asks questions before it installs: its entry, the dialog that opens it,
 /// and what names it while it is open.
 fn questions(check: &mut Check, scale: UiScale) -> Result<()> {
-    let (drive, scan) = (DriveId(1), ScanId(1));
+    let (drive, scan) = (DriveId(1), ScanId(2));
     let found = found(scan)?;
     let asks = found.contents.games.first().ok_or("no game")?;
     let dir = tempfile::tempdir()?;
@@ -2198,7 +2376,7 @@ fn questions(check: &mut Check, scale: UiScale) -> Result<()> {
             carrier: Carrier::Drive,
             resumable: false,
             size: asks.size(),
-            place: Place::Console,
+            place: GamesPlace::Console,
             room: 0,
             hold: Some(Hold::Needs(Need::Answer)),
         },
@@ -2224,11 +2402,16 @@ fn questions(check: &mut Check, scale: UiScale) -> Result<()> {
     for hold in [
         Hold::Needs(Need::Answer),
         Hold::Failed(TransferFailure::NotInstalled),
+        Hold::Failed(TransferFailure::DoesNotGoWith),
     ] {
         let mut console = open(hold)?;
         console.presses(&list);
-        check.home(&mut console, "AddView", &format!("a held game, {hold:?}"));
-        console.press(Action::Accept);
+        check.home(
+            &mut console,
+            "DownloadsView",
+            &format!("a held game, {hold:?}"),
+        );
+        console.press(Action::Option);
         let options = format!("options of a held game, {hold:?}");
         check.home(&mut console, "TransferOptions", &options);
     }
@@ -2236,7 +2419,7 @@ fn questions(check: &mut Check, scale: UiScale) -> Result<()> {
     let mut console = open(Hold::Needs(Need::Answer))?;
     console.suspend();
     console.presses(&list);
-    console.presses(&[Action::Accept, Action::Accept]);
+    console.press(Action::Accept);
     check.home(
         &mut console,
         "OpenInstallerDialog",
@@ -2245,13 +2428,8 @@ fn questions(check: &mut Check, scale: UiScale) -> Result<()> {
 
     let mut console = open(Hold::Needs(Need::Answer))?;
     console.presses(&list);
-    console.presses(&[
-        Action::Accept,
-        Action::Accept,
-        Action::Right,
-        Action::Accept,
-    ]);
-    check.home(&mut console, "AddView", "a game about to ask");
+    console.presses(&[Action::Accept, Action::Right, Action::Accept]);
+    check.home(&mut console, "DownloadsView", "a game about to ask");
     let instance = "installer".to_owned();
     console.input(Input::GameStarted {
         instance: instance.clone(),
@@ -2260,22 +2438,24 @@ fn questions(check: &mut Check, scale: UiScale) -> Result<()> {
     console.input(Input::Foreground(Some(instance)));
     check.companion(&mut console, "companion while a game asks");
     console.press(Action::Quick);
-    check.menu(
-        &mut console,
-        "RowList",
-        "Quick access over a game that asks",
-    );
-    console.presses(&[Action::Down; MENU_ENTRIES]);
+    check.quick_access(&mut console, "Quick access over a game that asks");
+    console.focus_power();
     console.press(Action::Accept);
     check.menu(&mut console, "PowerMenu", "power menu while a game asks");
     console.press(Action::Back);
-    // Stop installing, above Sleep and Power.
-    console.presses(&[Action::Up, Action::Up, Action::Accept]);
+    // Stop installing, above the downloads.
+    console.focus_close();
+    console.press(if is_narrow() {
+        Action::Left
+    } else {
+        Action::Up
+    });
+    console.press(Action::Accept);
     check.menu(&mut console, "ConfirmDialog", "stopping a game that asks");
     console.presses(&[Action::Back, Action::Guide]);
     console.input(Input::Foreground(None));
     console.presses(&list);
-    check.home(&mut console, "AddView", "a game that asks, paused");
+    check.home(&mut console, "DownloadsView", "a game that asks, paused");
     Ok(())
 }
 

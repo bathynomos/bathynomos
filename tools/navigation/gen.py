@@ -383,6 +383,7 @@ LAUNCH_SLEEP = event("prepare-for-sleep", ASLEEP, closes_layers=True,
                      effect="the launch is cancelled and Asleep replaces it: waking shows the screen that launched "
                             "the game, tile focused")
 
+ADDITIONS_SPEC = "content.md#updates-and-add-ons-of-a-game"
 OPENER_GONE = event("opener-gone", "pop", effect="the page closes with the layers it opened; stable focus under it")
 
 DRIVE_GONE = event("opener-gone", "pop", effect="the drive of the game was removed: the dialog closes without acting")
@@ -418,6 +419,7 @@ HOME = [
                    *toggle("Add to favourites", "Remove from favourites", when="more-than-row",
                            effect="switch Favourite; the page stays"),
                    accept("entry:Buttons", "Choose", "Game buttons", when="buttons-placed"),
+                   accept("entry:Updates", "Choose", "Updates and add-ons", when="additions-listed"),
                    accept("entry:Move", "Move to <place>", "pop", when=REMOVABLE + ", game-can-move",
                           effect="the move of the game joins the transfers"),
                    accept("entry:Close game", "Choose", "Confirm (close)", when="game-suspended"),
@@ -429,6 +431,18 @@ HOME = [
                    accept("row:Reset", "Choose", when="values-changed",
                           effect="restore the default sort and filter; the row hides and stable focus applies"),
                    press("Y", "", "pop")]),
+    screen("Updates and add-ons", "T4", ADDITIONS_SPEC, ret="opener",
+           actions=[accept("row:Go back to it", "Choose", "Go back to the previous version",
+                           when="previous-version"),
+                    accept("row:Delete it", "Choose", "Delete the previous version",
+                           when="previous-version"),
+                    press("up-down", "", effect="past the rows, scroll the list of what was added by line"),
+                    OPENER_GONE]),
+    dialog("Go back to the previous version", ADDITIONS_SPEC,
+           accept("button:Go back", "Go back", "pop-to:Game page",
+                  effect="the game goes back; its saves stay")),
+    dialog("Delete the previous version", ADDITIONS_SPEC,
+           accept("button:Delete", "Delete", "pop", effect="delete the previous version")),
     screen("Game buttons", "T9", "content.md#buttons-of-a-game", ret="opener",
            actions=[press("left-right", "Adjust", on="row:value", effect="change the layout of the buttons"),
                     press("Y", "Reset", when="values-changed", effect="follow the layout of Settings again"),
@@ -875,7 +889,7 @@ def download_presses():
     before, presses = [], []
     for when, label, target, effect in DOWNLOAD_STATES:
         state = when.partition(",")[0]
-        others = [f"not {other}" for other in before if other != state]
+        others = [f"not {other}" for other in before if other != state and f"not {other}" not in when.split(", ")]
         presses.append(accept("row:download", label, target, when=", ".join([when, *others]), effect=effect,
                               clears_stack=target in ("Settings", PLAYING)))
         before += [state] * (state not in before)
@@ -978,9 +992,13 @@ IMPORT = [
                         effect="greyed: notice Include a game to import it"),
                  *manage_storage("not selection-fits"),
                  *toggle("Include", "Exclude", when="games-found", effect="include or exclude the game"),
+                 press("option", "Choose its game", "Game of a find", on="row:toggle", when="destinations-offered"),
                  accept("row:recipe", "Choose", "Recipe", when="recipes-found"),
                  accept("row:source", "Choose", "Catalogues", when="sources-found"),
                  *DRIVE_REMOVED, fresh="primary-or-first", step=1),
+    page("Game of a find", "content.md#which-game-it-is-for",
+         accept("row:game", "Choose", "pop", effect="the find goes into this game, or is a new one"),
+         OPENER_GONE, template="T4", fresh="current-value"),
     import_state("Copy", accept("button:Stop importing", "Stop importing", "Stop importing"),
                  event("copy-done", "Import: Done",
                        effect="home's focus goes to the first game imported, for when the import closes; so do the other "

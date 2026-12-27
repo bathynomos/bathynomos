@@ -110,6 +110,8 @@ pub enum TransferFailure {
     CannotPrepare,
     /// Its installer failed.
     NotInstalled,
+    /// What it installed does not go with the game that it is for, or that game is gone.
+    DoesNotGoWith,
 }
 
 /// What holds a transfer back until the player acts.
@@ -121,7 +123,7 @@ pub enum Hold {
 }
 
 impl Hold {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Paused,
         Self::Needs(Need::OtherFiles),
         Self::Needs(Need::Drive),
@@ -136,6 +138,7 @@ impl Hold {
         Self::Failed(TransferFailure::Withdrawn),
         Self::Failed(TransferFailure::CannotPrepare),
         Self::Failed(TransferFailure::NotInstalled),
+        Self::Failed(TransferFailure::DoesNotGoWith),
     ];
 
     const fn name(self) -> &'static str {
@@ -154,6 +157,7 @@ impl Hold {
             Self::Failed(TransferFailure::Withdrawn) => "withdrawn",
             Self::Failed(TransferFailure::CannotPrepare) => "cannot-prepare",
             Self::Failed(TransferFailure::NotInstalled) => "not-installed",
+            Self::Failed(TransferFailure::DoesNotGoWith) => "does-not-go-with",
         }
     }
 }
@@ -263,7 +267,8 @@ impl Library {
             .room
             .saturating_add(to_write(&transaction, request.place).map_err(Error::from)?)
             .saturating_add(request.place.reserve());
-        if needed > free {
+        // One held back before it takes any room waits, however full the place is.
+        if request.room > 0 && needed > free {
             return Ok(None);
         }
         let transfer = transaction
@@ -320,6 +325,16 @@ impl Library {
             "INSERT OR REPLACE INTO transfers_first (transfer)
              SELECT id FROM transfers WHERE id = ?1",
             [id.0],
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// Records what a transfer that waits asks for from now on, and what holds it back. False
+    /// when the list has no such transfer.
+    pub fn hold_again(&self, id: TransferId, subject: &str, hold: Hold) -> Result<bool> {
+        let changed = self.db().execute(
+            "UPDATE transfers SET subject = ?2, hold = ?3 WHERE id = ?1",
+            params![id.0, subject, hold.name()],
         )?;
         Ok(changed == 1)
     }

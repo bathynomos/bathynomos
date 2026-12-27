@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `BathynomOS.Shell` QML module.
-const QML_FILES: [&str; 135] = [
+const QML_FILES: [&str; 139] = [
     "qml/BathynomOS/Shell/ShellWindow.qml",
     "qml/BathynomOS/Shell/WindowContent.qml",
     "qml/BathynomOS/Shell/HomeScreen.qml",
@@ -27,6 +27,9 @@ const QML_FILES: [&str; 135] = [
     "qml/BathynomOS/Shell/InstallDialog.qml",
     "qml/BathynomOS/Shell/FirstFinger.qml",
     "qml/BathynomOS/Shell/QuickAccess.qml",
+    "qml/BathynomOS/Shell/GameAdditions.qml",
+    "qml/BathynomOS/Shell/GoBackDialog.qml",
+    "qml/BathynomOS/Shell/DeletePreviousDialog.qml",
     "qml/BathynomOS/Shell/PanelGameHeader.qml",
     "qml/BathynomOS/Shell/NoticeLayer.qml",
     "qml/BathynomOS/Shell/SleepEye.qml",
@@ -72,6 +75,7 @@ const QML_FILES: [&str; 135] = [
     "qml/BathynomOS/Shell/ImportView.qml",
     "qml/BathynomOS/Shell/ImportChoice.qml",
     "qml/BathynomOS/Shell/ImportHelp.qml",
+    "qml/BathynomOS/Shell/DestinationPage.qml",
     "qml/BathynomOS/Shell/RecipePage.qml",
     "qml/BathynomOS/Shell/ReplaceProgramDialog.qml",
     "qml/BathynomOS/Shell/StopImportDialog.qml",

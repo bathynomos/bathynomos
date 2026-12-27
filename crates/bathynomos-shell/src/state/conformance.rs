@@ -24,7 +24,7 @@
 //! opens, the USB drives with the page "Add" and the Import screen, the list
 //! of BathynomOS's own apps, the catalogues, the drives that hold an update with the System update
 //! stage, home's profile button with the Profiles screen, the options of a
-//! game, the first boot, the installer, a critical battery, the idle timers,
+//! game, the versions of a Windows game, the first boot, the installer, a critical battery, the idle timers,
 //! over Profiles and "Who's playing?" too, and the controllers that go and come
 //! back each have walks of their own.
 //!
@@ -44,10 +44,10 @@ use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{Key, Placed};
 use bathynomos_games::{Exit, Position};
 use bathynomos_library::{
-    Answer, Candidate, Carrier, Catalogue, CatalogueAddress, DriveContents, FoundRecipe, GameFiles,
-    GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, Interruption, KnownProgram,
-    MAX_PROFILES, Need, Place as GamesPlace, Prospect, RecipeOrigin, STORAGE_RESERVE, Save,
-    Transfer, TransferFailure, TransferProgress, Usage,
+    Addition, Additions, Answer, Candidate, Carrier, Catalogue, CatalogueAddress, DriveContents,
+    FoundRecipe, GameFiles, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, Interruption,
+    KnownProgram, MAX_PROFILES, Need, Place as GamesPlace, PreviousVersion, Prospect, RecipeOrigin,
+    STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress, Usage,
 };
 use bathynomos_wireless::bluetooth::{Adapter, DeviceId, Kind};
 use bathynomos_wireless::network::{
@@ -56,6 +56,8 @@ use bathynomos_wireless::network::{
 };
 
 use super::catalogues::{CatalogueRow, ShelfRow, offered};
+use super::destination::DestinationPage;
+use super::options::PreviousRow;
 use super::settings::{CLOCK_ROWS, physical_keyboards};
 use super::tests::{KEYBOARD, opening_for};
 use super::transfers::{Entry as TransferEntry, Order, Phase};
@@ -63,11 +65,12 @@ use super::*;
 use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::clock::{City, Region, time_zones};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
-use crate::importer::tests::{Finding, found};
-use crate::importer::{self, Found, Report};
+use crate::importer::tests::{Finding, found, found_folders};
+use crate::importer::{self, Found, Report, VersionCommand};
 use crate::installers;
 use crate::library::tests::{
-    library, library_of_apps, library_of_two_platforms, library_with_buttons,
+    game, library, library_for_windows, library_of_apps, library_of_two_platforms,
+    library_with_buttons,
 };
 use crate::moves::NotMoved;
 use crate::profiles::Player;
@@ -83,7 +86,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 105] = [
+const IMPLEMENTED: [&str; 109] = [
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -133,11 +136,15 @@ const IMPLEMENTED: [&str; 105] = [
     FIRST_BOOT_PROFILE,
     FIRST_BOOT_GAMES,
     GAME_BUTTONS,
+    GAME_ADDITIONS,
+    GO_BACK,
+    DELETE_PREVIOUS,
     GAME_PAGE,
     "Quick access",
     HOME_LIBRARY,
     HOME_RECENT,
     IMPORT_CHOOSE,
+    DESTINATION,
     IMPORT_COPY,
     IMPORT_DONE,
     IMPORT_DRIVE_REMOVED,
@@ -306,6 +313,9 @@ struct Plan {
     /// Whether the only USB drive holds a game that asks questions before it installs,
     /// which waits in the list of transfers.
     installers: bool,
+    /// Whether they are Windows games, the first with an update, and what the USB drives
+    /// hold may go into them.
+    additions: bool,
 }
 
 const INSTALLER: Plan = Plan {
@@ -341,6 +351,7 @@ const INSTALLER: Plan = Plan {
     downloads: false,
     recipes: false,
     installers: false,
+    additions: false,
     updates: false,
     timers: ATTENDED,
     controllers: false,
@@ -349,7 +360,7 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 56] = [
+const PLANS: [Plan; 57] = [
     Plan {
         games: 1,
         installer: None,
@@ -376,6 +387,37 @@ const PLANS: [Plan; 56] = [
         system_row: true,
         drives: true,
         installers: true,
+        additions: false,
+        ..INSTALLER
+    },
+    // The updates of a game: their page, and the game that a find goes into.
+    Plan {
+        games: 2,
+        installer: None,
+        starts: &[
+            Start {
+                path: &ADDITIONS,
+                node: GAME_ADDITIONS,
+                game_open: false,
+            },
+            Start {
+                path: &ADDITIONS_SUSPENDED,
+                node: GAME_ADDITIONS,
+                game_open: true,
+            },
+            Start {
+                path: &IMPORT_CHOOSES,
+                node: IMPORT_CHOOSE,
+                game_open: false,
+            },
+        ],
+        depth: 4,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        drives: true,
+        options: true,
+        additions: true,
         ..INSTALLER
     },
     Plan {
@@ -533,6 +575,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -584,6 +627,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -625,6 +669,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -667,6 +712,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -709,6 +755,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -754,6 +801,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -792,6 +840,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -841,6 +890,7 @@ const PLANS: [Plan; 56] = [
         bathynomos_apps: false,
         catalogues: false,
         installers: false,
+        additions: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -883,6 +933,7 @@ const PLANS: [Plan; 56] = [
         bathynomos_apps: false,
         catalogues: false,
         installers: false,
+        additions: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -928,6 +979,7 @@ const PLANS: [Plan; 56] = [
         bathynomos_apps: false,
         catalogues: false,
         installers: false,
+        additions: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -968,6 +1020,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1028,6 +1081,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1081,6 +1135,7 @@ const PLANS: [Plan; 56] = [
         bathynomos_apps: false,
         catalogues: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
     },
@@ -1133,6 +1188,7 @@ const PLANS: [Plan; 56] = [
         bathynomos_apps: false,
         catalogues: false,
         installers: false,
+        additions: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -1191,6 +1247,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1226,6 +1283,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1260,6 +1318,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1295,6 +1354,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1340,6 +1400,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1378,6 +1439,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1417,6 +1479,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1456,6 +1519,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1492,6 +1556,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1526,6 +1591,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1569,6 +1635,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1610,6 +1677,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1648,6 +1716,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1686,6 +1755,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1724,6 +1794,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1761,6 +1832,7 @@ const PLANS: [Plan; 56] = [
         bathynomos_apps: false,
         catalogues: false,
         installers: false,
+        additions: false,
         updates: true,
         timers: ATTENDED,
         controllers: false,
@@ -1804,6 +1876,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1843,6 +1916,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1882,6 +1956,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         network_time: false,
         saves: false,
         beyond: false,
@@ -1932,6 +2007,7 @@ const PLANS: [Plan; 56] = [
         bathynomos_apps: false,
         catalogues: false,
         games_drive: false,
+        additions: false,
     },
     // On a console that lacks what its games need.
     Plan {
@@ -1970,6 +2046,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2011,6 +2088,7 @@ const PLANS: [Plan; 56] = [
         bathynomos_apps: false,
         catalogues: false,
         installers: false,
+        additions: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -2058,6 +2136,7 @@ const PLANS: [Plan; 56] = [
         bathynomos_apps: false,
         catalogues: false,
         installers: false,
+        additions: false,
         bluetooth: true,
         programs: false,
         sorting: false,
@@ -2104,6 +2183,7 @@ const PLANS: [Plan; 56] = [
         bathynomos_apps: false,
         catalogues: false,
         installers: false,
+        additions: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -2142,6 +2222,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2181,6 +2262,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2219,6 +2301,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2258,6 +2341,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2304,6 +2388,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2351,6 +2436,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2392,6 +2478,7 @@ const PLANS: [Plan; 56] = [
         downloads: false,
         recipes: false,
         installers: false,
+        additions: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2444,6 +2531,7 @@ const PLANS: [Plan; 56] = [
         bathynomos_apps: false,
         catalogues: false,
         installers: false,
+        additions: false,
         timers: DEFAULT_TIMERS,
         controllers: false,
         players: false,
@@ -2700,6 +2788,8 @@ const OTHER_FILES: [Symbol; PROGRAM_REPLACED.len() + 10] = then(
 /// Import, opened from the page "Add".
 const IMPORT_OPEN: [Symbol; 3] = [Symbol::Move(Direction::Down), Symbol::A, Symbol::A];
 /// The copy of the games of a drive, but for one that does not fit.
+const IMPORT_CHOOSES: [Symbol; IMPORT_OPEN.len() + 2] =
+    then(IMPORT_OPEN, [Symbol::Plug, Symbol::Scanned(Scanned::Games)]);
 const IMPORT_COPIES: [Symbol; IMPORT_OPEN.len() + COPY.len()] = then(IMPORT_OPEN, COPY);
 const IMPORT_SUSPENDED: [Symbol; SUSPENDED.len() + IMPORT_COPIES.len()] =
     then(SUSPENDED, IMPORT_COPIES);
@@ -2755,6 +2845,17 @@ const PICTURES: usize = 2;
 
 /// The options of the first game of the row, then of the second.
 const OPTIONS: [Symbol; 1] = [Symbol::Options];
+const ADDITIONS: [Symbol; 3] = [Symbol::Options, Symbol::Move(Direction::Right), Symbol::A];
+/// Close is before Updates.
+const ADDITIONS_SUSPENDED: [Symbol; SUSPENDED.len() + 4] = then(
+    SUSPENDED,
+    [
+        Symbol::Options,
+        Symbol::Move(Direction::Right),
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+    ],
+);
 const OPTIONS_SUSPENDED: [Symbol; SUSPENDED.len() + 1] = then(SUSPENDED, OPTIONS);
 const OPTIONS_OTHER_SUSPENDED: [Symbol; SUSPENDED.len() + 2] =
     then(SUSPENDED, [Symbol::Move(Direction::Right), Symbol::Options]);
@@ -2847,6 +2948,9 @@ const NO_CONTROLLER: &str = "No-controller state";
 const SETTINGS: &str = "Settings";
 const GAME_PAGE: &str = "Game page";
 const SORTING: &str = "Sort and filter";
+const GAME_ADDITIONS: &str = "Updates and add-ons";
+const GO_BACK: &str = "Go back to the previous version";
+const DELETE_PREVIOUS: &str = "Delete the previous version";
 const REMOVE_GAME: &str = "Remove game";
 const STORAGE_GAMES: &str = "Storage games";
 const STORAGE_SAVES: &str = "Storage saves";
@@ -2937,6 +3041,7 @@ const REMOVE_TRANSFER: &str = "Remove transfer";
 const OPEN_INSTALLER: &str = "Open installer";
 const IMPORT_READING: &str = "Import: Reading";
 const IMPORT_CHOOSE: &str = "Import: Choose";
+const DESTINATION: &str = "Game of a find";
 const IMPORT_COPY: &str = "Import: Copy";
 const IMPORT_DONE: &str = "Import: Done";
 const IMPORT_DRIVE_REMOVED: &str = "Import: Drive removed";
@@ -3505,6 +3610,8 @@ fn view(shell: &Shell) -> View {
             Confirm::Switch { .. } => (CONFIRM_SWITCH, "Close and play"),
             Confirm::Close => (CONFIRM_CLOSE, "Close game"),
             Confirm::RemoveGame { .. } => (REMOVE_GAME, "Remove"),
+            Confirm::GoBack { .. } => (GO_BACK, "Go back"),
+            Confirm::DeletePrevious { .. } => (DELETE_PREVIOUS, "Delete"),
             Confirm::DeleteSave => (DELETE_SAVE, "Delete"),
             Confirm::ForgetDrive { .. } => (FORGET_DRIVE, "Forget"),
             Confirm::PrepareDrive => (ERASE_DRIVE, "Erase"),
@@ -3748,6 +3855,21 @@ fn critical_view(shell: &Shell, dialog: CriticalDialog) -> View {
 /// The page of a game, or one over it.
 fn options_view(shell: &Shell, options: &Options) -> View {
     match options.page {
+        Some(GamePage::Additions(page)) => {
+            let row = |row: &PreviousRow| {
+                let name = match row {
+                    PreviousRow::GoBack => "Go back to it",
+                    PreviousRow::Delete => "Delete it",
+                };
+                Element::named("row", name)
+            };
+            let rows = shell.previous_rows(options.game);
+            return View {
+                node: GAME_ADDITIONS,
+                elements: rows.iter().map(row).collect(),
+                focus: rows.contains(&page.focus).then(|| row(&page.focus)),
+            };
+        }
         Some(GamePage::Buttons(ButtonsPage {
             focus: ButtonsFocus::Button(button),
             choice: Some(choice),
@@ -3794,6 +3916,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
                 };
             }
             GameOption::Buttons => "Buttons",
+            GameOption::Additions => "Updates",
             GameOption::Move(_) => "Move",
             GameOption::Close => "Close game",
             GameOption::Remove => "Remove game",
@@ -4427,6 +4550,7 @@ fn import_view(shell: &Shell) -> View {
             let apps = (0..apps).map(|app| Element::listed("recipe", app, false));
             (BATHYNOMOS_APPS, apps.collect())
         }
+        Some(ImportStep::Destination) => return destination_view(import),
         Some(ImportStep::Recipe | ImportStep::RecipeFile) => return recipe_view(import),
         Some(ImportStep::Copy) => (
             IMPORT_COPY,
@@ -4467,6 +4591,21 @@ fn import_view(shell: &Shell) -> View {
     View {
         node,
         focus: elements.get(focus).cloned(),
+        elements,
+    }
+}
+
+/// The list of the games that a find may go into.
+fn destination_view(import: &Import) -> View {
+    let page = import.destination();
+    let goes_into = page.and_then(|page| import.goes_into(page.find()));
+    let games = page.map_or(&[][..], DestinationPage::games).iter();
+    let elements: Vec<_> = games
+        .map(|&game| Element::listed("game", game, game == goes_into))
+        .collect();
+    View {
+        node: DESTINATION,
+        focus: page.and_then(|page| elements.get(page.focus()).cloned()),
         elements,
     }
 }
@@ -4678,6 +4817,8 @@ struct Expect<'a> {
     discs: bool,
     /// Whether it is an app that asks for the keyboard.
     programs: bool,
+    /// Whether it is a Windows game.
+    for_windows: bool,
     /// Whether the keyboard is open over it.
     program_keyboard: bool,
     /// Whether a keyboard that can drive the interface is there.
@@ -4725,6 +4866,12 @@ struct Expect<'a> {
     update_stopped: bool,
     /// The games included, and whether they fit.
     selection: (usize, bool),
+    /// Whether something was added to `game`.
+    has_additions: bool,
+    /// Whether it can go back to its previous version.
+    can_go_back: bool,
+    /// Whether the focused game of the drive may go into one of the console.
+    may_go_into_a_game: bool,
     /// The profiles of the console.
     profiles: usize,
     /// Whether the focused profile is the current one and a game's unit is
@@ -4987,6 +5134,9 @@ impl Expect<'_> {
                 self.open.is_some() && self.open != self.game.map(Program::Game)
             }
             "game-closing" => self.closing,
+            "additions-listed" => self.has_additions,
+            "previous-version" => self.can_go_back,
+            "destinations-offered" => self.may_go_into_a_game,
             "buttons-placed" => self.buttons_placed,
             "game-runs" => self.runs,
             "values-changed" => self.values_changed,
@@ -4994,7 +5144,7 @@ impl Expect<'_> {
             "tab-sorted" => self.tab_sorted,
             "screen-choice" => self.external,
             "several-discs" => self.discs,
-            "takes-keyboard" => self.programs || self.installer_open(),
+            "takes-keyboard" => self.programs || self.for_windows || self.installer_open(),
             "asks-for-keyboard" => self.programs,
             "program-keyboard-open" => self.program_keyboard,
             "keyboard-listed" => self.keyboard,
@@ -5756,6 +5906,9 @@ struct World {
     asking: Option<CatalogueAddress>,
     /// The program of a catalogue whose recipe is on its way, by its id.
     opening: Option<(ScanId, String)>,
+    /// The Windows games that something was added to, with whether each still has its
+    /// previous version; none on a console without such games.
+    added: Option<BTreeMap<GameId, bool>>,
     /// On a console with a drive for games.
     places: Option<Places>,
 }
@@ -6322,6 +6475,9 @@ impl State {
             // Their focus is read below.
             catalogues: _,
             transfers,
+            additions,
+            // The lists fit on their page.
+            addition_lines: _,
             // No program is installed.
             refused_files: _,
             session_uses_network: _,
@@ -6602,8 +6758,10 @@ impl State {
         )
             .hash(&mut hasher);
         for game in 0..self.found.contents.games.len() {
-            import.is_included(game).hash(&mut hasher);
+            (import.is_included(game), import.goes_into(game)).hash(&mut hasher);
         }
+        import.destination().hash(&mut hasher);
+        additions.as_ref().map(|(game, _)| game).hash(&mut hasher);
         displays.next_deadline_ms().is_some().hash(&mut hasher);
         displays.memory().hash(&mut hasher);
         (self.world_key(), &stack, self.behind_home, &self.asleep).hash(&mut hasher);
@@ -6655,8 +6813,23 @@ impl State {
             },
             _ => self.shell.focused_game(),
         };
+        let previous = game.and_then(|game| {
+            let added = self.world.added.as_ref()?;
+            added.get(&self.shell.library.get(game)?.id).copied()
+        });
+        let is_open = game.is_some_and(|game| {
+            let unit = self.world.unit.as_ref();
+            unit.is_some_and(|unit| unit.program == Program::Game(game))
+        });
         Expect {
             graph,
+            has_additions: previous.is_some(),
+            can_go_back: previous == Some(true) && !is_open,
+            may_go_into_a_game: self.world.added.is_some()
+                && import
+                    .focused_game()
+                    .and_then(|game| import.games().get(game))
+                    .is_some_and(|find| !find.already_on_console()),
             stack: &self.stack,
             behind_home: self.behind_home,
             focus: view.focus.as_ref(),
@@ -6689,6 +6862,7 @@ impl State {
             section_after: self.section_beside(Direction::Right),
             discs: self.world.discs,
             programs: self.world.programs,
+            for_windows: self.world.added.is_some(),
             program_keyboard: self.shell.program_keyboard().is_some(),
             keyboard: self.shell.no_controller.has_keyboard(),
             external: self.world.external == Some(true),
@@ -6988,6 +7162,8 @@ impl State {
         if let Input::Display(DisplayEvent::Configured { configuration, .. }) = &input {
             self.world.panel = configuration.enabled.contains(&PANEL.id);
         }
+        // The last game removed closes the page that made room at once.
+        let made_room = self.shell.makes_room();
         let effects = self.shell.handle(self.now, input);
         self.world.apply(&effects);
         if effects.contains(&Effect::StartImport) {
@@ -7019,13 +7195,17 @@ impl State {
                     play,
                 });
             } else if let Effect::RemoveGame(game) = effect {
-                self.world.room_made |= self.shell.import().step().is_some();
+                self.world.room_made |= made_room;
                 self.handle(Input::Import(Report::Removed {
                     id: *game,
                     kept: None,
                 }));
             } else if let Effect::MoveGame { game, .. } = effect {
                 self.handle(Input::NotMoved(*game, NotMoved::NoRoom));
+            } else if let Effect::Version(command) = effect {
+                if let Some(report) = self.version_answer(*command) {
+                    self.handle(Input::Import(report));
+                }
             } else if let Effect::Storage(command) = effect {
                 self.storage_command(command.clone());
             } else if let Effect::ChangeDisc(place) = effect {
@@ -7370,6 +7550,49 @@ impl State {
         }
     }
 
+    /// What the library answers about the versions of a Windows game.
+    fn version_answer(&mut self, command: VersionCommand) -> Option<Report> {
+        let added = self.world.added.as_mut()?;
+        Some(match command {
+            VersionCommand::Read(id) => {
+                let additions = match added.get(&id) {
+                    None => Additions::default(),
+                    Some(&has_previous) => Additions {
+                        version: None,
+                        added: vec![Addition {
+                            name: "Update".into(),
+                            version: None,
+                            added: SystemTime::UNIX_EPOCH,
+                        }],
+                        previous: has_previous.then_some(PreviousVersion {
+                            version: None,
+                            size: 1,
+                        }),
+                    },
+                };
+                Report::Additions {
+                    id,
+                    additions: Some(additions),
+                }
+            }
+            VersionCommand::GoBack(id) => {
+                added.remove(&id);
+                let game = self.shell.library.position(&id);
+                let game = game.and_then(|game| self.shell.library.get(game));
+                Report::WentBack {
+                    id,
+                    game: game.cloned(),
+                }
+            }
+            VersionCommand::DeletePrevious(id) => {
+                if let Some(has_previous) = added.get_mut(&id) {
+                    *has_previous = false;
+                }
+                Report::PreviousDeleted { id, deleted: true }
+            }
+        })
+    }
+
     /// The external display connects or disconnects: the compositor says so,
     /// then which displays are enabled.
     fn external_display(&mut self, connected: bool) {
@@ -7586,6 +7809,7 @@ impl State {
         self.handle(Input::Import(Report::Finished(ImportReport {
             end,
             imported: Vec::new(),
+            updated: Vec::new(),
             already_on_console: 0,
             not_imported: Vec::new(),
         })));
@@ -8883,7 +9107,9 @@ fn walk(
         settings.preferences.screen_off,
         settings.preferences.sleep_after_on_tv,
     ) = plan.timers;
-    let mut library = if plan.options {
+    let mut library = if plan.additions {
+        library_for_windows(plan.games).map_err(|error| error.to_string())?
+    } else if plan.options {
         library_with_buttons(plan.games).map_err(|error| error.to_string())?
     } else if plan.sorting {
         library_of_two_platforms(plan.games).map_err(|error| error.to_string())?
@@ -9082,11 +9308,11 @@ fn walk(
             focus: Focused::of(&first),
             ..Entry::new(first.node)
         }],
-        shell,
-        zones: zones.clone(),
-        now,
-        sessions: 0,
         world: World {
+            added: plan
+                .additions
+                .then(|| shell.library.get(0).map(|game| (game.id, true)))
+                .map(|updated| updated.into_iter().collect()),
             discs: plan.discs,
             programs: plan.programs,
             sorting: plan.sorting,
@@ -9116,6 +9342,10 @@ fn walk(
             places,
             ..World::default()
         },
+        shell,
+        zones: zones.clone(),
+        now,
+        sessions: 0,
         behind_home: false,
         asleep: Vec::new(),
         found: Arc::clone(found),
@@ -9723,6 +9953,7 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
         contents: DriveContents::default(),
     })?;
     let found = found(&drive)?;
+    let folders = found_folders(&[("New", None), ("Update", Some(game(1)?.id))])?;
     let mut reached = BTreeSet::new();
     let mut failures = Vec::new();
     for (node, on) in GAPS {
@@ -9770,6 +10001,8 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
                                 &bathynomos_apps
                             } else if plan.recipes {
                                 &recipes
+                            } else if plan.additions {
+                                &folders
                             } else {
                                 &found
                             };

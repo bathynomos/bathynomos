@@ -2,7 +2,7 @@
 //! origin makes of it
 //! ([ADR 0051](../../../../docs/adr/0051-one-place-to-add-games-and-apps.md)).
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use bathynomos_games::GameId;
 use bathynomos_library::{
@@ -59,7 +59,8 @@ impl Phase {
 pub struct Entry {
     pub transfer: Transfer,
     pub phase: Phase,
-    /// The program or the game whose files it puts in place, if there is one.
+    /// The program or the game whose files it puts in place, or the game that its installer
+    /// goes into, if there is one.
     pub program: Option<GameId>,
     /// Where it takes the game from, if it moves one.
     pub leaves: Option<Place>,
@@ -244,6 +245,8 @@ pub struct Transfers {
     /// The programs that are open, or that start; none until it is known which one a shell
     /// that this one replaces left.
     open: Option<Vec<GameId>>,
+    /// The games whose files something else than a transfer changes.
+    changing: BTreeSet<GameId>,
 }
 
 impl Transfers {
@@ -284,10 +287,21 @@ impl Transfers {
     }
 
     /// The installer of a transfer needs the player: one that an import held back again keeps
-    /// its place.
-    pub fn hold(&mut self, transfer: Transfer) {
+    /// its place, and one that is open goes on to where its game goes.
+    pub fn hold(&mut self, mut transfer: Transfer) {
         match self.entry(transfer.id) {
-            Some(entry) => entry.transfer = transfer,
+            Some(entry) if entry.phase.runs() => {
+                transfer.place = entry.transfer.place;
+                entry.transfer = transfer;
+            }
+            Some(entry) => {
+                *entry = Entry {
+                    phase: entry.phase,
+                    drive: entry.drive,
+                    origin_came: entry.origin_came,
+                    ..waiting(transfer)
+                }
+            }
             None => self.entries.push(waiting(transfer)),
         }
     }
@@ -538,6 +552,21 @@ impl Transfers {
         self.give_turns()
     }
 
+    /// A game whose files change neither starts nor moves meanwhile.
+    pub fn set_changing(&mut self, game: GameId, changes: bool) -> Vec<Order> {
+        if changes {
+            self.changing.insert(game);
+            Vec::new()
+        } else {
+            self.changing.remove(&game);
+            self.give_turns()
+        }
+    }
+
+    pub fn is_changing(&self, game: &GameId) -> bool {
+        self.changing.contains(game)
+    }
+
     /// The programs last told to [`Self::set_open`].
     pub fn open(&self) -> Option<&[GameId]> {
         self.open.as_deref()
@@ -604,8 +633,12 @@ impl Transfers {
         if event != Event::Done && !entry.phase.runs() {
             return Vec::new();
         }
-        if matches!(event, Event::Stopped(_)) && !entry.transfer.resumable {
-            entry.transfer.progress = entry.transfer.progress.from_the_start();
+        if matches!(event, Event::Stopped(_)) {
+            if !entry.transfer.resumable {
+                entry.transfer.progress = entry.transfer.progress.from_the_start();
+            }
+            // An import may have held it back again meanwhile, for another game.
+            (entry.program, entry.installer) = asked_for(&entry.transfer);
         }
         let orders = match event {
             // Its run may have looked for what it needs, or failed for want of it, just before
@@ -727,13 +760,20 @@ impl Transfers {
     }
 
     /// Whether a transfer goes on as soon as its carrier is free: what replaces the
-    /// files of a program that may be open waits for its end.
+    /// files of a program that may be open waits for its end, or for that of what else changes
+    /// them.
     fn can_start(&self, entry: &Entry) -> bool {
         let open = self.open.as_deref();
         let program = entry.program.as_ref();
         let may_be_open =
             program.is_some_and(|program| open.is_none_or(|open| open.contains(program)));
-        entry.phase == Phase::Waiting && entry.transfer.hold.is_none() && !may_be_open
+        let changes = |other: &Entry| other.phase.runs() && other.program == entry.program;
+        let is_changing = program
+            .is_some_and(|program| self.is_changing(program) || self.entries.iter().any(changes));
+        entry.phase == Phase::Waiting
+            && entry.transfer.hold.is_none()
+            && !may_be_open
+            && !is_changing
     }
 
     /// One transfer from a drive and one over the network run side by side, each
@@ -814,13 +854,22 @@ impl Entry {
     }
 }
 
+/// The game or the app that a transfer brings or changes, if that is known, and the installer
+/// that the player answers.
+fn asked_for(transfer: &Transfer) -> (Option<GameId>, Option<installers::Subject>) {
+    let moved = Move::of(transfer).map(|moved| moved.game);
+    let recipe = || Subject::of(transfer).map(|subject| GameId::of_recipe(&subject.id));
+    let installer = installers::Subject::of(transfer);
+    let program = moved.or_else(recipe).or_else(|| installer.as_ref()?.game());
+    (program, installer)
+}
+
 fn waiting(transfer: Transfer) -> Entry {
-    let moved = Move::of(&transfer);
-    let installs = || Subject::of(&transfer).map(|subject| GameId::of_recipe(&subject.id));
+    let (program, installer) = asked_for(&transfer);
     Entry {
-        program: moved.map(|moved| moved.game).or_else(installs),
-        leaves: moved.map(|moved| moved.from),
-        installer: installers::Subject::of(&transfer),
+        program,
+        leaves: Move::of(&transfer).map(|moved| moved.from),
+        installer,
         transfer,
         phase: Phase::Waiting,
         drive: None,

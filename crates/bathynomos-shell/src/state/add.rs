@@ -291,7 +291,10 @@ impl Shell {
         let opens = if installs {
             self.installer_waits(id)
         } else {
-            self.installer_of(id).is_some() && !self.recovering
+            hold != Some(Hold::Failed(TransferFailure::DoesNotGoWith))
+                && self.find_installer(id).is_some()
+                && !self.installer_lacks_games_drive(id)
+                && !self.recovering
         };
         [
             (
@@ -492,6 +495,9 @@ impl Shell {
             return Vec::new();
         }
         if action == TransferAction::Open && entry.phase != Phase::Open {
+            if self.installer_awaits_its_game(id) {
+                return Vec::new();
+            }
             self.screen = Screen::Add {
                 dialog: Some(Dialog::new(Confirm::OpenInstaller)),
             };
@@ -578,9 +584,32 @@ impl Shell {
         }
     }
 
+    /// The game of the console that the installer of a transfer goes into.
+    fn installer_game(&self, id: TransferId) -> Option<GameId> {
+        self.transfers.get(id)?.installer.as_ref()?.game()
+    }
+
+    /// Whether the files of the game that an installer goes into are being replaced, which the
+    /// player is told.
+    fn installer_awaits_its_game(&mut self, id: TransferId) -> bool {
+        self.installer_game(id)
+            .and_then(|game| self.library.position(&game))
+            .is_some_and(|game| self.awaits_its_files(game))
+    }
+
+    /// Whether the drive for games of the game that an installer goes into is away.
+    pub fn installer_lacks_games_drive(&self, id: TransferId) -> bool {
+        let game = self.installer_game(id);
+        game.and_then(|game| self.library.position(&game))
+            .is_some_and(|game| self.missing_drive(game).is_some())
+    }
+
     /// The installer of a transfer, on a connected drive.
-    pub fn installer_of(&self, id: TransferId) -> Option<&Candidate> {
-        self.find_installer(id).map(|(_, installer)| installer)
+    pub fn installer_of(&self, id: TransferId) -> Option<Candidate> {
+        let (_, installer) = self.find_installer(id)?;
+        let mut installer = installer.clone();
+        installer.send_to(self.transfers.get(id)?.program);
+        Some(installer)
     }
 
     /// Whether the installer of a transfer has yet to show its first window.
@@ -606,6 +635,8 @@ impl Shell {
     /// An import held back the installer of a game.
     pub(super) fn transfer_held(&mut self, transfer: Transfer) -> Vec<Effect> {
         let (id, title) = (transfer.id, transfer.title.clone());
+        // The player already answers it.
+        let is_open = (self.transfers.get(id)).is_some_and(|entry| entry.phase.runs());
         let kind = match transfer.hold {
             Some(Hold::Failed(_)) => NoticeKind::TransferFailed(title),
             _ => NoticeKind::TransferNeedsPlayer(title),
@@ -614,7 +645,9 @@ impl Shell {
             transfers.hold(transfer);
             Vec::new()
         });
-        self.tell_of_transfer(id, kind);
+        if !is_open {
+            self.tell_of_transfer(id, kind);
+        }
         effects
     }
 
@@ -659,7 +692,14 @@ impl Shell {
             self.tell_installer_waits(id);
             return Vec::new();
         };
-        let place = self.new_games_place();
+        if self.installer_awaits_its_game(id) {
+            return Vec::new();
+        }
+        // A game that it goes into stays where it is.
+        let place = self
+            .installer_game(id)
+            .and_then(|game| self.place_of(Some(&game)))
+            .unwrap_or_else(|| self.new_games_place());
         let effects = self.change_transfers(|transfers| transfers.open_installer(id, drive, place));
         if !effects.is_empty() {
             self.session = Some(Session::new(Program::Installer(id), None));
@@ -1042,6 +1082,15 @@ impl Shell {
                 ..
             } => dialog,
             _ => None,
+        }
+    }
+
+    /// The transfer that the dialog of the page is about.
+    pub fn transfer_asked_about(&self) -> Option<TransferId> {
+        self.transfer_dialog()?;
+        match self.listed_focus()? {
+            Listed::Transfer(id) => Some(id),
+            Listed::Import | Listed::Finished(_) => None,
         }
     }
 

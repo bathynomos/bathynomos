@@ -221,9 +221,12 @@ QtObject {
             //: The questions that a game asks before it installs wait behind home.
             return qsTr("Paused");
         case Shell.TransferNeedsAnswer:
-            return qsTr("Asks questions before it installs");
+            return qsTr("Asks questions");
         case Shell.TransferNotInstalled:
             return qsTr("Couldn't be installed");
+        case Shell.TransferDoesNotGoWith:
+            //: The state of an update or an add-on.
+            return qsTr("Doesn't go with its game");
         case Shell.TransferFinished:
             return WallClock.day(new Date(transfer.added), WallClock.today);
         default:
@@ -255,6 +258,9 @@ QtObject {
         case Shell.TransferNotInstalled:
             //: “Open” is a button.
             return qsTr("Choose “Open” to see what it has to say.");
+        case Shell.TransferDoesNotGoWith:
+            //: Of an update or an add-on.
+            return qsTr("It is for another game, or another version of it.");
         case Shell.TransferOpen:
             //: Of the questions that a game asks before it installs.
             return qsTr("It waits where you left it.");
@@ -323,7 +329,8 @@ QtObject {
         return qsTr("About %1").arg(duration(60 * Math.max(1, Math.round(seconds / 60))));
     }
 
-    function importFailure(reason) {
+    // `game` is the title of the game of the console that it was for; empty without one.
+    function importFailure(reason, game) {
         switch (reason) {
         case Shell.DamagedFile:
             return qsTr("Damaged file");
@@ -331,6 +338,18 @@ QtObject {
             return needsNewerBathynomos;
         case Shell.EncryptedGame:
             return qsTr("Encrypted game");
+        case Shell.DoesNotGoWith:
+            //: An update or an add-on that the installed game doesn't take: %1 is its title.
+            return game !== "" ? qsTr("Doesn't go with %1").arg(game) : qsTr("Its game isn't on the console");
+        case Shell.AfterAnother:
+            //: An update that goes over another one, which failed.
+            return qsTr("Goes after one that wasn't added");
+        case Shell.GameOpen:
+            //: What keeps an update from being added: %1 is the title of the game, which is open.
+            return qsTr("Close %1 first").arg(game);
+        case Shell.ForWhichGame:
+            //: What to do with an update or an add-on whose game isn't known.
+            return qsTr("Choose which game it's for");
         case Shell.NotInstalled:
             return qsTr("Couldn't be installed");
         case Shell.UnreadableFile:
@@ -899,6 +918,11 @@ QtObject {
                 return qsTr("%Ln games not imported", "", others);
             //: %Ln games are on the console; %L1 others are not.
             return qsTr("%Ln games imported · %L1 not imported", "", count).arg(others);
+        case Shell.GamesUpdated:
+            if (others === 0)
+                return qsTr("%Ln games updated", "", count);
+            //: %Ln games of the console were updated; %L1 files were not imported.
+            return qsTr("%Ln games updated · %L1 not imported", "", count).arg(others);
         case Shell.TransferAdded:
             //: %1 is the title of a game or an app that was downloaded: it is on the console.
             return qsTr("%1 was added").arg(name);
@@ -1066,6 +1090,12 @@ QtObject {
         case Shell.NotRemoved:
             //: %1 is the title of a game.
             return qsTr("%1 couldn't be removed").arg(name);
+        case Shell.NotWentBack:
+            //: %1 is the title of a game.
+            return qsTr("%1 couldn't go back to its previous version").arg(name);
+        case Shell.PreviousNotDeleted:
+            //: %1 is the title of a game.
+            return qsTr("The previous version of %1 couldn't be deleted").arg(name);
         case Shell.SaveNotDeleted:
             return qsTr("The save couldn't be deleted");
         case Shell.DriveRemovedInGame:
