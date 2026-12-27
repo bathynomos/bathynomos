@@ -1,6 +1,6 @@
 //! Runs game effects, changes the profiles, holds the inhibitor of sleep
-//! and shutdown, and stores the settings, one at a time, and reports their
-//! outcome as [`Input`]s.
+//! and shutdown, and stores the settings, one at a time but for the closing of
+//! a game, and reports their outcome as [`Input`]s.
 //!
 //! The supervisor runs on its own thread with its own executor, so a slow D-Bus
 //! call never blocks the UI thread. Commands arrive in the order the state
@@ -21,6 +21,12 @@
 //! running, paused or ended, its play time is recorded and `Played` reports the
 //! profile's new history of it, before the end if it ended.
 //!
+//! A game may take a minute to close, so it is stopped beside the commands:
+//! a kill, the settings and what leaves the game alone are served meanwhile.
+//! What concerns the closing game waits for its end, as do a start, and the
+//! release and the taking of the inhibitor: the system goes on only once every
+//! save is written.
+//!
 //! A change of the profiles is answered by its
 //! [`profiles::Report`](crate::profiles::Report). It keeps its turn among the
 //! starts and what follows them, so a game starts for a profile the library
@@ -30,6 +36,7 @@
 //! leaves the game alone.
 
 use std::collections::VecDeque;
+use std::mem;
 use std::pin::pin;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -40,8 +47,8 @@ use bathynomos_games::{
 };
 use bathynomos_machine_report::Machine;
 use bathynomos_recipe::{Kind, Recipe};
-use futures_util::future::{self, Either};
-use futures_util::stream::{self, BoxStream, Fuse};
+use futures_util::future::{self, BoxFuture, Either};
+use futures_util::stream::{self, BoxStream, Fuse, FuturesUnordered};
 use futures_util::{FutureExt, StreamExt};
 use tracing::{error, info, warn};
 
@@ -123,6 +130,23 @@ enum Event {
     /// It has begun to end by itself, and may still write its save.
     Ending(bathynomos_games::Result<()>),
     Ended(bathynomos_games::Result<Exit>),
+}
+
+/// What the supervisor waits for.
+enum Next {
+    Command(Result<Command, async_channel::RecvError>),
+    Event(Event),
+    Closed(Closed),
+}
+
+/// What a game that closes beside the commands was.
+enum Closed {
+    /// The open game, which a `Stop` asked to end.
+    Stopped(bathynomos_games::Result<Exit>),
+    /// The open game, whose end could no longer be watched.
+    Lost,
+    /// A game of a previous shell, which this one cannot show.
+    Stray,
 }
 
 /// The play time of the current game's session, recorded in the library
@@ -227,6 +251,10 @@ pub struct Supervisor<R> {
     controller: ControllerHints,
     owed: Owed,
     current: Option<Game>,
+    /// The games that are being closed.
+    closing: FuturesUnordered<BoxFuture<'static, Closed>>,
+    /// Whether the current game is one of them.
+    closing_current: bool,
     session: Option<Session>,
     /// logind's delay inhibitor for sleep and shutdown, held while the console
     /// is awake.
@@ -252,6 +280,8 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             controller: ControllerHints::default(),
             owed: Owed::Nothing,
             current: None,
+            closing: FuturesUnordered::new(),
+            closing_current: false,
             session: None,
             inhibitor: None,
             report,
@@ -314,10 +344,8 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             .filter(|_| self.current.is_none() && game.profile() == player);
         let Some(index) = index else {
             warn!(unit = %game.unit(), "stopping a game the shell cannot show");
-            match game.stop().await {
-                Ok(exit) => info!(unit = %game.unit(), ?exit, "stopped"),
-                Err(error) => error!(unit = %game.unit(), %error, "cannot stop the game"),
-            }
+            self.closing
+                .push(stop_stray(game).map(|()| Closed::Stray).boxed());
             return None;
         };
         info!(unit = %game.unit(), paused, "recovered a running game");
@@ -348,64 +376,124 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         blocking::unblock(move || engines.buttons_of(&id, system, &library)).await
     }
 
-    /// Serves commands until the channel closes, and reports what happens to
-    /// the game by itself: its saves failing or reaching the storage again,
-    /// the start of its end, and its end.
+    /// Serves commands until the channel closes and every game being closed
+    /// has ended, and reports what happens to the game by itself: its saves
+    /// failing or reaching the storage again, the start of its end, and its end.
     pub async fn run(mut self, commands: async_channel::Receiver<Command>) {
         let mut waiting = VecDeque::new();
+        // Commands that wait for a game to close, in their order.
+        let mut held = VecDeque::new();
+        let mut open = true;
         let mut events = self.watch().await;
         loop {
+            if self.closing.is_empty() && !held.is_empty() {
+                held.append(&mut waiting);
+                waiting = mem::take(&mut held);
+            }
             if let Some(command) = waiting.pop_front() {
-                if self.execute(command, &commands, &mut waiting).await {
+                if !self.closing.is_empty()
+                    && waits_for_closing(&command, self.closing_current, &held)
+                {
+                    held.push_back(command);
+                } else if self.execute(command, &commands, &mut waiting).await {
                     events = self.watch().await;
                 }
                 continue;
             }
-            let next = match future::select(pin!(commands.recv()), events.select_next_some()).await
-            {
-                Either::Left((command, _)) => Either::Left(command),
-                Either::Right((event, _)) => Either::Right(event),
-            };
-            match next {
-                Either::Left(Err(_)) => return,
-                Either::Left(Ok(command)) => {
-                    if self.execute(command, &commands, &mut waiting).await {
-                        events = self.watch().await;
+            if !open && self.closing.is_empty() {
+                return;
+            }
+            let next = {
+                let received = async {
+                    if open {
+                        commands.recv().await
+                    } else {
+                        future::pending().await
                     }
+                };
+                let happened =
+                    future::select(events.select_next_some(), self.closing.select_next_some());
+                match future::select(pin!(received), happened).await {
+                    Either::Left((command, _)) => Next::Command(command),
+                    Either::Right((Either::Left((event, _)), _)) => Next::Event(event),
+                    Either::Right((Either::Right((closed, _)), _)) => Next::Closed(closed),
                 }
-                Either::Right(Event::Save(Ok(error))) => {
-                    (self.report)(Input::SaveError(error));
+            };
+            let rewatch = match next {
+                Next::Command(Ok(command)) => {
+                    waiting.push_back(command);
+                    false
                 }
-                Either::Right(Event::Save(Err(error))) => {
-                    warn!(%error, "cannot read whether the game's saves reach the storage");
+                Next::Command(Err(_)) => {
+                    open = false;
+                    false
                 }
-                Either::Right(Event::Discs(Ok(drive))) => self.report_discs(drive).await,
-                Either::Right(Event::Discs(Err(error))) => {
-                    warn!(%error, "cannot read which disc is in the drive");
-                }
-                Either::Right(Event::Speed(Ok(None))) => {}
-                Either::Right(Event::Speed(Ok(Some(speed)))) => self.record_speed(speed).await,
-                Either::Right(Event::Speed(Err(error))) => {
-                    warn!(%error, "cannot read whether the console keeps up with the game");
-                }
-                Either::Right(Event::Ending(Ok(()))) => (self.report)(Input::GameEnding),
-                Either::Right(Event::Ending(Err(error))) => {
-                    warn!(%error, "cannot tell whether the game is ending");
-                }
-                Either::Right(Event::Ended(result)) => {
-                    let input = match result {
-                        Ok(exit) => Input::GameExited(exit),
-                        Err(error) => {
-                            error!(%error, "lost track of the game unit");
-                            self.end_lost().await;
-                            Input::GameLost
-                        }
-                    };
-                    self.ended(input).await;
-                    events = self.watch().await;
+                Next::Event(event) => self.happened(event).await,
+                Next::Closed(closed) => self.closed(closed).await,
+            };
+            if rewatch {
+                events = self.watch().await;
+            }
+        }
+    }
+
+    /// Reports what happened to the current game; returns whether it changed.
+    async fn happened(&mut self, event: Event) -> bool {
+        match event {
+            Event::Save(Ok(error)) => (self.report)(Input::SaveError(error)),
+            Event::Save(Err(error)) => {
+                warn!(%error, "cannot read whether the game's saves reach the storage");
+            }
+            Event::Discs(Ok(drive)) => self.report_discs(drive).await,
+            Event::Discs(Err(error)) => warn!(%error, "cannot read which disc is in the drive"),
+            Event::Speed(Ok(None)) => {}
+            Event::Speed(Ok(Some(speed))) => self.record_speed(speed).await,
+            Event::Speed(Err(error)) => {
+                warn!(%error, "cannot read whether the console keeps up with the game");
+            }
+            Event::Ending(Ok(())) => (self.report)(Input::GameEnding),
+            Event::Ending(Err(error)) => warn!(%error, "cannot tell whether the game is ending"),
+            Event::Ended(Ok(exit)) => {
+                self.ended(Input::GameExited(exit)).await;
+                return true;
+            }
+            Event::Ended(Err(error)) => {
+                error!(%error, "lost track of the game unit");
+                if let Some(game) = self.current.clone().filter(|_| !self.closing_current) {
+                    self.close_current(end_lost(game).map(|()| Closed::Lost).boxed());
                 }
             }
         }
+        false
+    }
+
+    fn close_current(&mut self, closing: BoxFuture<'static, Closed>) {
+        self.closing_current = true;
+        self.closing.push(closing);
+    }
+
+    /// Reports how a game closed; returns whether the current one changed. One
+    /// whose end was watched has been reported already.
+    async fn closed(&mut self, closed: Closed) -> bool {
+        let input = match closed {
+            Closed::Stray => return false,
+            Closed::Stopped(Ok(exit)) => Input::GameExited(exit),
+            Closed::Stopped(Err(error)) => {
+                self.closing_current = false;
+                if let Some(game) = &self.current {
+                    error!(unit = %game.unit(), %error, "cannot stop the game");
+                    (self.report)(Input::GameStopFailed);
+                }
+                return false;
+            }
+            Closed::Lost => Input::GameLost,
+        };
+        self.closing_current = false;
+        if self.current.is_none() {
+            return false;
+        }
+        self.ended(input).await;
+        true
     }
 
     /// What happens to the current game by itself; nothing without one.
@@ -521,20 +609,11 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 false
             }
             Command::Stop => {
-                let Some(game) = &self.current else {
-                    return false;
-                };
-                match game.stop().await {
-                    Ok(exit) => {
-                        self.ended(Input::GameExited(exit)).await;
-                        true
-                    }
-                    Err(error) => {
-                        error!(unit = %game.unit(), %error, "cannot stop the game");
-                        (self.report)(Input::GameStopFailed);
-                        false
-                    }
+                if let Some(game) = self.current.clone() {
+                    let stopped = async move { Closed::Stopped(game.stop().await) };
+                    self.close_current(stopped.boxed());
                 }
+                false
             }
         }
     }
@@ -647,11 +726,16 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         }
     }
 
-    /// Gives the open game the settings; returns whether it ended instead.
+    /// Gives the open game the settings; returns whether it ended instead. A
+    /// game that is closing is busy with that, and gets them if it stays.
     async fn configure(&mut self) -> bool {
         let Some(game) = &self.current else {
             return false;
         };
+        if self.closing_current {
+            self.owed = self.owed.max(Owed::Change);
+            return false;
+        }
         match game.configure(self.game_settings()).await {
             Ok(taken) => {
                 self.owed = Owed::after(taken);
@@ -744,31 +828,6 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         };
         if let Err(error) = game.kill().await {
             error!(unit = %game.unit(), %error, "cannot kill the game");
-        }
-    }
-
-    /// Ends the game whose end can no longer be watched, so that it does not
-    /// run on unseen once forgotten: a unit that cannot be stopped is killed.
-    async fn end_lost(&self) {
-        let Some(game) = &self.current else {
-            return;
-        };
-        let unit = game.unit();
-        let ended = match game.stop().await {
-            Ok(exit) => Ok(exit),
-            Err(error) => {
-                error!(%unit, %error, "cannot stop the game lost track of");
-                match game.kill().await {
-                    Ok(()) => game.ended().await,
-                    Err(error) => Err(error),
-                }
-            }
-        };
-        match ended {
-            Ok(exit) => info!(%unit, ?exit, "ended the game lost track of"),
-            Err(error) => {
-                error!(%unit, %error, "cannot tell whether the game lost track of has ended")
-            }
         }
     }
 
@@ -937,10 +996,71 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     }
 }
 
-/// Resolves when a stop comes; the other commands until then are left in
-/// `waiting`. Never once the shell closes: a game that starts then goes on,
+/// Whether `command` waits for the games being closed, of which the current one
+/// is one or not. `held` are the commands that wait already.
+fn waits_for_closing(command: &Command, closing_current: bool, held: &VecDeque<Command>) -> bool {
+    let behind_start = held
+        .iter()
+        .any(|command| matches!(command, Command::Start { .. }));
+    match command {
+        // No game starts, and the system does not go on, while one still writes its save.
+        Command::Start { .. } | Command::ReleaseInhibitor | Command::TakeInhibitor => true,
+        Command::Pause | Command::Resume | Command::Stop | Command::ChangeDisc(_) => {
+            closing_current || behind_start
+        }
+        // A start is for the profile that the library had when it was asked.
+        Command::Profile(_) => behind_start,
+        Command::Kill
+        | Command::Shown
+        | Command::ConsoleBusy(_)
+        | Command::ReadSession
+        | Command::SetFavourite { .. }
+        | Command::TellController(_)
+        | Command::StoreSettings(_)
+        | Command::RecordFirstBoot(_) => false,
+    }
+}
+
+async fn stop_stray(game: Game) {
+    match game.stop().await {
+        Ok(exit) => info!(unit = %game.unit(), ?exit, "stopped"),
+        Err(error) => error!(unit = %game.unit(), %error, "cannot stop the game"),
+    }
+}
+
+/// Ends the game whose end can no longer be watched, so that it does not run on
+/// unseen once forgotten: a unit that cannot be stopped is killed.
+async fn end_lost(game: Game) {
+    let unit = game.unit();
+    let ended = match game.stop().await {
+        Ok(exit) => Ok(exit),
+        Err(error) => {
+            error!(%unit, %error, "cannot stop the game lost track of");
+            match game.kill().await {
+                Ok(()) => game.ended().await,
+                Err(error) => Err(error),
+            }
+        }
+    };
+    match ended {
+        Ok(exit) => info!(%unit, ?exit, "ended the game lost track of"),
+        Err(error) => {
+            error!(%unit, %error, "cannot tell whether the game lost track of has ended")
+        }
+    }
+}
+
+/// Resolves when a stop comes, or at once if one is `waiting` already; the other
+/// commands until then are left in `waiting`. Never once the shell closes: a game that starts then goes on,
 /// for the next shell to adopt.
 async fn stop_asked(commands: &async_channel::Receiver<Command>, waiting: &mut VecDeque<Command>) {
+    let asked = waiting
+        .iter()
+        .position(|command| matches!(command, Command::Stop));
+    if let Some(place) = asked {
+        waiting.remove(place);
+        return;
+    }
     while let Ok(command) = commands.recv().await {
         match command {
             Command::Stop => return,
@@ -1003,6 +1123,35 @@ mod tests {
         drop(sender);
         let asked = stop_asked(&commands, &mut waiting).now_or_never();
         assert_eq!(asked, None, "a shell that closes cancels nothing");
+    }
+
+    #[test]
+    fn a_stop_that_waited_with_its_start_cancels_it() {
+        let (sender, commands) = async_channel::unbounded::<Command>();
+        let mut waiting = VecDeque::from([Command::Shown, Command::Stop, Command::Pause]);
+        async_io::block_on(stop_asked(&commands, &mut waiting));
+        assert!(matches!(
+            waiting.make_contiguous(),
+            [Command::Shown, Command::Pause]
+        ));
+        drop(sender);
+    }
+
+    #[test]
+    fn a_closing_game_holds_up_only_what_concerns_it() {
+        let held = VecDeque::new();
+        for command in [
+            Command::Kill,
+            Command::StoreSettings(Settings::default()),
+            Command::Profile(profiles::Request::Remove(ProfileId::generate())),
+        ] {
+            assert!(!waits_for_closing(&command, true, &held), "{command:?}");
+        }
+        for command in [Command::ReleaseInhibitor, Command::TakeInhibitor] {
+            assert!(waits_for_closing(&command, false, &held), "{command:?}");
+        }
+        assert!(waits_for_closing(&Command::Pause, true, &held));
+        assert!(!waits_for_closing(&Command::Pause, false, &held));
     }
 
     #[test]
