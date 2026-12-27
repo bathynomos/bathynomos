@@ -222,6 +222,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::PowerCuts
         | Scenario::Install
         | Scenario::FactoryReset
+        | Scenario::ResetPowerCut
         | Scenario::Recovery => &[GAMEPAD_BINARY],
         Scenario::Wireless => &[
             RADIOS_BINARY,
@@ -477,6 +478,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::PowerCuts => "update".to_owned(),
         Scenario::Install => "install".to_owned(),
         Scenario::FactoryReset => "factory-reset".to_owned(),
+        Scenario::ResetPowerCut => "reset-again".to_owned(),
         Scenario::Recovery => "recover".to_owned(),
         Scenario::InputPlumberKilled => {
             format!("kill-input-plumber /run/payload/{PLAY_RECORDING}")
@@ -1087,7 +1089,7 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
             ),
             Credential::new(format!("systemd.extra-unit.{VERSION_UNIT}"), version_unit()),
         ]),
-        Scenario::PowerCuts => credentials.extend([
+        Scenario::PowerCuts | Scenario::ResetPowerCut => credentials.extend([
             Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
             Credential::new(
                 format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
@@ -1345,7 +1347,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, outputs: &[Output])
                  systemd.wants={GAMEPAD_UNIT}"
             );
         }
-        Scenario::PowerCuts | Scenario::FactoryReset => {
+        Scenario::PowerCuts | Scenario::FactoryReset | Scenario::ResetPowerCut => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={VERSION_UNIT} systemd.wants={GAMEPAD_UNIT}"

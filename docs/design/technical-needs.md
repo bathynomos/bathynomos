@@ -186,7 +186,7 @@ An update read from a USB drive or downloaded is checked before it can be starte
 
 ### Factory reset request
 
-systemd's `systemd-factory-reset-request.service` requests a factory reset for the next boot, after `hearth-update-prepare.service` ([ADR 0028](../adr/0028-updates-and-installation-by-systemd.md)), so that systemd-repart re-creates the state partition (`FactoryReset=yes`) before it is mounted; the unit then restarts the console ([lifecycle.md](lifecycle.md#factory-reset)). State: in the image; requested from Settings. Level 3 goes there with a gamepad while an update is being written, and proves that the same version starts again without the player's data, and leads to the first boot.
+systemd's `systemd-factory-reset-request.service` requests a factory reset for the next boot, after `hearth-update-prepare.service` ([ADR 0028](../adr/0028-updates-and-installation-by-systemd.md)), so that systemd-repart re-creates the state partition (`FactoryReset=yes`) before it is mounted; the unit then restarts the console ([lifecycle.md](lifecycle.md#factory-reset)). State: in the image; requested from Settings. Level 3 goes there with a gamepad while an update is being written, and proves that the same version starts again without the player's data, and leads to the first boot. On a machine started by U-Boot, the system saves the request itself, then its end ([ADR 0100](../adr/0100-the-factory-reset-through-u-boot.md)): on ARM, level 3 cuts the power between the erasing and that save.
 
 ### Installation service
 
