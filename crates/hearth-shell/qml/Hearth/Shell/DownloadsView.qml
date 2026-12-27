@@ -19,6 +19,25 @@ Item {
     readonly property var transfers: shell.transfers
     readonly property bool empty: transfers.length === 0
     readonly property var focused: transfers[shell.transferFocus]
+    // Shown for an entry that left, until its row and its details go.
+    readonly property var gone: ({
+            title: "",
+            games: 0,
+            cover: "",
+            origin: "",
+            drive: "",
+            fromDrive: false,
+            hasOptions: false,
+            state: Shell.TransferWaiting,
+            group: Shell.NextGroup,
+            copied: 0,
+            total: 0,
+            room: 0,
+            free: -1,
+            remaining: -1,
+            speed: -1,
+            finished: -1
+        })
     readonly property real gap: metrics.space6
     readonly property real columnWidth: (width - gap) / 2 - metrics.marginX
 
@@ -144,7 +163,7 @@ Item {
                     y: list.places[index]?.top ?? 0
                     width: list.width
                     metrics: root.metrics
-                    transfer: root.transfers[index]
+                    transfer: root.transfers[index] ?? root.gone
                     header: first ? root.header(transfer.group) : ""
                     gapAbove: first && index > 0 ? root.metrics.space4 : 0
                     focused: root.showsFocus && index === root.shell.transferFocus
@@ -171,7 +190,7 @@ Item {
         height: root.metrics.contentBottom - y
         sourceComponent: DownloadDetails {
             metrics: root.metrics
-            transfer: root.focused
+            transfer: root.focused ?? root.gone
             speeds: root.shell.transferSpeeds
         }
     }
