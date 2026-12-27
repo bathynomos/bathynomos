@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use bathynomos_games::GameId;
 use bathynomos_library::{
-    Candidate, CatalogueAddress, ImportEnd, ImportReport, Interruption, NotImported, Offer,
-    Place as GamesPlace, TransferId,
+    Candidate, CatalogueAddress, FoundRecipe, ImportEnd, ImportReport, Interruption, NotImported,
+    Offer, Place as GamesPlace, RecipeOrigin, TransferId,
 };
 use bathynomos_recipe::Recipe;
 
@@ -826,6 +826,12 @@ impl Import {
         self.bathynomos_apps.is_some()
     }
 
+    /// BathynomOS's own apps in the list that the console has.
+    pub(super) fn bathynomos_apps(&self) -> &[FoundRecipe] {
+        let found = self.bathynomos_apps.as_ref();
+        found.map_or(&[], |found| &found.contents.recipes)
+    }
+
     /// Whether the step is their list.
     pub(super) fn shows_bathynomos_apps(&self) -> bool {
         matches!(self.step, Some(Step::BathynomosApps { .. }))
@@ -1001,6 +1007,7 @@ impl Shell {
 
     /// BathynomOS's own apps are now those of `found`: what shows follows.
     fn bathynomos_apps_read(&mut self, found: Option<Arc<Found>>) {
+        self.app_updates.changed();
         let before = std::mem::replace(&mut self.import.bathynomos_apps, found);
         let now = self.import.bathynomos_apps.clone();
         self.follow_add_rows();
@@ -1440,6 +1447,9 @@ impl Shell {
                 return self.free_space_read();
             }
             Report::BathynomosApps(found) => self.bathynomos_apps_read(found),
+            Report::BathynomosAppsAnswered => {
+                self.app_updates.answered(&RecipeOrigin::BathynomosApps)
+            }
             Report::Rechecked(found) => self.rechecked(found),
             Report::Copying { index } => {
                 if let Some(copying) = &mut self.import.copying {

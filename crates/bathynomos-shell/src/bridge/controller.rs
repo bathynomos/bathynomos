@@ -927,6 +927,8 @@ pub mod ffi {
         ConnectToInstall,
         UpdateFound,
         UpdateOnline,
+        AppUpdate,
+        AppUpdates,
         UpdateDamaged,
         UpdateReady,
         UpdateStopped,

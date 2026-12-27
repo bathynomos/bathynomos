@@ -71,6 +71,8 @@ pub enum LookError {
     Fetch(#[from] FetchFailed),
     #[error("{0}")]
     List(#[from] ListError),
+    #[error("another look is under way, and is made again if it fails")]
+    UnderWay,
 }
 
 /// What a recipe from elsewhere is to the list of BathynomOS's own apps.

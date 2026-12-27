@@ -2401,6 +2401,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Remplace les mouvements par de courts fondus.</translation>
     </message>
     <message>
+        <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
+        <translation>Cherche en ligne, y compris dans vos catalogues, et vous prévient quand il y a une mise à jour. Rien n’est téléchargé sans votre accord.</translation>
+    </message>
+    <message>
         <source>Game picture</source>
         <translation>Image des jeux</translation>
     </message>
@@ -2610,10 +2614,6 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Look for updates</source>
         <translation>Alertes de mise à jour</translation>
-    </message>
-    <message>
-        <source>Tells you when an update is online. Nothing is downloaded until you choose to.</source>
-        <translation>Vous prévient quand une mise à jour est en ligne. Rien n’est téléchargé sans votre accord.</translation>
     </message>
     <message>
         <source>Hold for menu</source>
@@ -3118,6 +3118,19 @@ Leaves out a file that a program can do without.</extracomment>
         <source>%1 is being updated</source>
         <extracomment>%1 is the title of a game or an app.</extracomment>
         <translation>%1 est en cours de mise à jour</translation>
+    </message>
+    <message>
+        <source>Update available for %1 on the page “Add”</source>
+        <extracomment>%1 is the title of a game or an app. “Add” is the title of the page that brings games to the console.</extracomment>
+        <translation>Mise à jour disponible pour %1 sur la page «&#xa0;Ajouter&#xa0;»</translation>
+    </message>
+    <message numerus="yes">
+        <source>Updates available for %Ln games and apps on the page “Add”</source>
+        <extracomment>“Add” is the title of the page that brings games to the console.</extracomment>
+        <translation>
+            <numerusform>Mise à jour disponible pour %Ln&#xa0;jeu ou appli sur la page «&#xa0;Ajouter&#xa0;»</numerusform>
+            <numerusform>Mises à jour disponibles pour %Ln&#xa0;jeux et applis sur la page «&#xa0;Ajouter&#xa0;»</numerusform>
+        </translation>
     </message>
     <message>
         <source>%1 stopped unexpectedly, and your last save is safe</source>

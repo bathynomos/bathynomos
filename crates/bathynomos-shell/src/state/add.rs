@@ -11,6 +11,7 @@ use super::{
     Sleep, Slot, Subject, step_in,
 };
 use crate::moves::{Move, NotMoved};
+use crate::recipes::Subject as Asked;
 
 /// How many of the games that came last the page of the downloads shows.
 const FINISHED: usize = 10;
@@ -545,6 +546,10 @@ impl Shell {
     }
 
     pub(super) fn keep_transfers(&mut self, kept: Vec<Transfer>) -> Vec<Effect> {
+        for transfer in &kept {
+            self.version_asked(transfer);
+        }
+        self.app_updates.transfers_known();
         let connected = self.places();
         let found = self.import.found_on_drives();
         self.change_transfers(|transfers| {
@@ -560,11 +565,20 @@ impl Shell {
         })
     }
 
+    /// The player needs no notice of the version that `transfer` brings.
+    fn version_asked(&mut self, transfer: &Transfer) {
+        if let Some(asked) = Asked::of(transfer) {
+            let program = GameId::of_recipe(&asked.id);
+            self.app_updates.asked(program, asked.revision);
+        }
+    }
+
     pub(super) fn add_transfer(&mut self, transfer: Transfer) -> Vec<Effect> {
         let id = transfer.id;
         if let Some(game) = Move::of(&transfer).and_then(|it| self.library.position(&it.game)) {
             self.notify(NoticeKind::BeingMoved, Subject::Game(game));
         }
+        self.version_asked(&transfer);
         let mut effects = self.change_transfers(|transfers| transfers.add(transfer));
         effects.extend(self.program_asked(id));
         effects.extend(self.read_free_space_again());
@@ -646,6 +660,7 @@ impl Shell {
             self.notify(notice, Subject::Transfer(id));
         }
         if event == Event::Done {
+            self.app_updates.changed();
             effects.push(Effect::ReadFreeSpace);
         }
         effects
@@ -727,6 +742,8 @@ impl Shell {
                 Order::Remove(id) => {
                     self.transfer_runs.remove(&id);
                     self.refused_files.remove(&id);
+                    // It hid what its list has since.
+                    self.app_updates.changed();
                 }
                 Order::Record(_) | Order::PutFirst(_) => {}
             }

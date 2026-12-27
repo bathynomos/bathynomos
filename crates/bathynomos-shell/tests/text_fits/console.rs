@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use bathynomos_design::avatars;
-use bathynomos_games::{ButtonMarks, Engines, SystemId};
+use bathynomos_games::{ButtonMarks, Engines, GameId, SystemId};
 use bathynomos_library::{
     CatalogueAddress, DriveContents, FoundRecipe, Game, GameFiles, InstalledProgram, Interrupt,
     Offer, Parts, Place as GamesPlace, Play, Profile, ProfileName, RecipeOrigin, Save, Usage,
@@ -150,10 +150,15 @@ pub fn longest_address() -> String {
     server + &path
 }
 
-/// The same as [`game`], an app of a catalogue that was removed.
+/// The recipes of the first apps.
+pub const APPS: [&str; 2] = ["example-quest", "example-films"];
+
+/// The same as [`game`], an app of a catalogue.
 fn app(index: usize) -> Result<Game, Box<dyn Error>> {
     let address = CatalogueAddress::parse(&longest_address()).ok_or("no address")?;
+    let known = game(index)?;
     Ok(Game {
+        id: APPS.get(index).map_or(known.id, |id| GameId::of_recipe(id)),
         system: SystemId::Native,
         program: Some(InstalledProgram {
             kind: Kind::App,
@@ -161,7 +166,7 @@ fn app(index: usize) -> Result<Game, Box<dyn Error>> {
             revision: 1,
             touch: false,
         }),
-        ..game(index)?
+        ..known
     })
 }
 
