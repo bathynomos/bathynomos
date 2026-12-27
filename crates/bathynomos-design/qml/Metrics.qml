@@ -65,7 +65,7 @@ QtObject {
     readonly property real homeTileGap: (narrow ? 20 : 28) * unit
     // The page of a title: its cover, and beside it the words and the actions, or
     // only the words where the actions would leave it too little room.
-    // 800 is what four actions take, and 440 the height of a name of two lines, its
+    // 800 is what four round buttons and the main action take, and 440 the height of a name of two lines, its
     // facts and the actions.
     readonly property real itemRoom: viewWidth - 2 * marginX - space7 - 800 * unit
     readonly property bool itemBeside: !narrow && itemRoom >= 440 * unit
@@ -117,7 +117,7 @@ QtObject {
     readonly property real buttonHeight: (narrow ? 68 : 80) * unit
     readonly property real buttonMinWidth: 280 * unit
     readonly property real buttonStackWidth: 440 * unit
-    readonly property real buttonPadding: 40 * unit
+    readonly property real buttonPadding: (narrow ? 20 : 40) * unit
     readonly property real overlayPanelWidth: 640 * unit
     readonly property real dialogWidth: Math.min(800 * unit, viewWidth - 2 * marginX)
     readonly property real choiceWidth: Math.min(640 * unit, viewWidth - 2 * marginX)
@@ -165,6 +165,8 @@ QtObject {
     readonly property real controlTrack: 240 * unit
     readonly property real meterHeight: 12 * unit
     readonly property real hintGlyphGap: 12 * unit
+    // The most that the words of a hint take, for the names in them.
+    readonly property real hintLabelWidth: 0.6 * viewWidth
     readonly property real hintGap: (narrow ? 24 : 36) * unit
     readonly property real noticeHeight: 80 * unit
     readonly property real noticeMaxWidth: Math.min(960 * unit, viewWidth - 2 * marginX)

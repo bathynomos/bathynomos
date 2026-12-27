@@ -7,7 +7,7 @@ SidePanel {
     id: root
 
     required property list<int> entries
-    // The label of an entry, which is given its place too, and its Phosphor name.
+    // The label and the Phosphor name of an entry.
     required property var label
     required property var icon
 
@@ -21,7 +21,7 @@ SidePanel {
             y: root.list.places[index]?.top ?? 0
             width: root.list.width
             metrics: root.metrics
-            text: root.label(modelData, index)
+            text: root.label(modelData)
             icon: root.icon(modelData)
             focused: index === root.focusIndex && root.showsFocus
         }

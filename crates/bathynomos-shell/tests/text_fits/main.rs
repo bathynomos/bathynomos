@@ -549,7 +549,35 @@ fn games_drives(check: &mut Check, scale: UiScale) -> Result<()> {
         "NoticeLayer",
         "notice of a game whose drive is away",
     );
+    game_page_with_drives(check, scale)?;
     game_moves(check, id, &open)
+}
+
+/// The page of a game with everything that can be done with it, and two places to move it to.
+fn game_page_with_drives(check: &mut Check, scale: UiScale) -> Result<()> {
+    let drives = [[1; 16], [2; 16]].map(|id| GamesDrive {
+        id: GamesDriveId::from_bytes(id),
+        model: DISK.into(),
+        size: 2_000_398_934_016,
+        connected: true,
+    });
+    let mut console = Console::new(13, scale)?;
+    let known = DriveReport::Known(drives.to_vec());
+    console.input(Input::Storage(storage::Report::Drive(known)));
+    console.open_options(1);
+    for focus in [
+        "play",
+        "favourite",
+        "buttons",
+        "move",
+        "move elsewhere",
+        "remove",
+    ] {
+        let scene = format!("page of a game among many, {focus}");
+        check.home(&mut console, "GamePage", &scene);
+        console.press(Action::Right);
+    }
+    Ok(())
 }
 
 /// The move of a game to the drive `id`, from its page to its end.
