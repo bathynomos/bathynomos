@@ -10,6 +10,7 @@ exec = [
     "--surround", "{surround}",
     "--fill-screen", "{fill_screen}",
     "--vibration", "{vibration}",
+    "--joining-controller", "1",
     "--gpu-power", "{gpu_power}",
     "--pixel-power", "260",
     "--console-size", "640x448",
