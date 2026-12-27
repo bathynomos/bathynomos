@@ -144,6 +144,8 @@ const LIST_SHARE: f64 = 0.46;
 /// `itemCover`: the part of the width that the cover of a game's page takes, where
 /// the height leaves it.
 const PAGE_COVER_SHARE: f64 = 0.42;
+/// What its words and its line of actions take at least, beside the cover.
+const PAGE_WORDS_WIDTH: f64 = 800.0;
 /// `launchCover`: the part of the height that the cover of a launch takes.
 const LAUNCH_COVER_SHARE: f64 = 0.6;
 /// The first row, under the room of a header.
@@ -495,7 +497,7 @@ impl Home {
             ) > 0
         };
         let below = labelled(bottom);
-        self.draws_hint(frame, BG_BASE)
+        self.shows_hint(frame)
             && bottom - top < self.px(2.0 * ROW_HEIGHT)
             && below == (focused == 0)
     }
@@ -829,6 +831,11 @@ impl Home {
         let left = self.width / 2.0 - self.px(BOOT_MESSAGE_WIDTH) / 2.0;
         let quarter = self.px(BOOT_MESSAGE_WIDTH) / 4.0;
         frame.draws_in(left, top, left + quarter, bottom)
+    }
+
+    /// Whether a hint shows at the bottom right.
+    pub fn shows_hint(&self, frame: &Frame) -> bool {
+        self.draws_hint(frame, BG_BASE)
     }
 
     /// Whether a hint shows at the bottom right, on a ground of one colour.
@@ -1853,7 +1860,8 @@ impl Home {
     /// The side of the cover on the page of a game.
     fn page_cover(&self) -> f64 {
         let height = self.height - self.px(DESCRIPTION_BOTTOM + CONTENT_TOP + SPACE5);
-        (PAGE_COVER_SHARE * self.width).min(height)
+        let room = self.width - self.px(2.0 * MARGIN_X + SPACE7 + PAGE_WORDS_WIDTH);
+        (PAGE_COVER_SHARE * self.width).min(height).min(room)
     }
 
     /// The left of the words of the page of a game.
