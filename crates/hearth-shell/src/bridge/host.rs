@@ -8,7 +8,6 @@ use cxx_qt::{CxxQtThread, Threading};
 
 use crate::bridge::controller::ShellController;
 use crate::covers::Covers;
-use hearth_system::service::notify_watchdog;
 
 #[cxx::bridge(namespace = "hearth")]
 mod ffi {
@@ -41,10 +40,6 @@ mod ffi {
 
         /// The image file of the cover `id`; empty without one.
         fn file(self: &Covers, id: &str) -> Vec<u8>;
-
-        /// On each tick of the watchdog timer.
-        #[cxx_name = "notifyWatchdog"]
-        fn notify_watchdog();
     }
 }
 

@@ -50,6 +50,19 @@ pub fn playstation() -> Vec<u8> {
     iso("PLAYSTATION", Some(PROGRAM))
 }
 
+/// The word that marks the discs of a console, and where it is.
+pub type Mark = (usize, [u8; 4]);
+pub const GAMECUBE: Mark = (0x1C, [0xC2, 0x33, 0x9F, 0x3D]);
+
+/// The start of the disc `number` of a game, from 0, for the console of `mark`.
+pub fn nintendo((at, word): Mark, number: u8) -> Vec<u8> {
+    let mut image = vec![0; SECTOR];
+    image[..6].copy_from_slice(b"GHTE01");
+    image[6] = number;
+    image[at..][..4].copy_from_slice(&word);
+    image
+}
+
 /// The sectors of an image as a drive reads them from a CD in `mode`.
 pub fn raw(image: &[u8], mode: u8) -> Vec<u8> {
     let sectors = image.as_chunks::<SECTOR>().0.iter().map(|data| {

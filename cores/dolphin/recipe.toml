@@ -1,0 +1,115 @@
+systems = ["gc", "wii"]
+source = "https://github.com/libretro/dolphin"
+commit = "28d9a231d98ebafd5f75bb5c5842bc2ac1796f55"
+submodules = true
+# Built libraries for Windows.
+unused_submodules = ["Externals/FFmpeg-bin", "Externals/Qt"]
+# Dolphin is GPL-2.0-or-later, and names version 2 "or later" in nearly every
+# file. The build includes FreeSurround and miniLZO (GPL-2.0-or-later), the
+# disassembler of Bochs and GNU libiconv (LGPL-2.1-or-later), glslang (whose
+# parser is GPL-3.0-or-later with the exception of Bison), curl (curl and
+# ISC), bzip2 (bzip2-1.0.6), Mbed TLS (Apache-2.0), Zstandard, LZ4 and
+# minizip-ng (BSD-3-Clause and Zlib), xxHash (BSD-2-Clause), libspng
+# (BSD-2-Clause and libpng-2.0), FatFs (BSD-1-Clause), KissFFT (BSD-3-Clause),
+# zlib-ng and SFML (Zlib), fmt, ENet, Dear ImGui, ImPlot, pugixml, cpp-ipc,
+# cpp-optparse, expr, tinygltf, watcher and libretro-common (MIT), picojson
+# (BSD-2-Clause) and liblzma (public domain).
+#
+# The options and the patches leave out the services of the network and the real
+# devices that Dolphin itself uses, the keys of a console but for the Wii's common
+# key, and the settings that a real console had written. The network of the Wii
+# stays built in: the game's unit is what has none.
+license = "GPL-3.0-or-later AND GPL-2.0-or-later AND LGPL-2.1-or-later AND Apache-2.0 AND BSD-1-Clause AND BSD-2-Clause AND BSD-3-Clause AND MIT AND Zlib AND CC0-1.0 AND ISC AND libpng-2.0 AND curl AND bzip2-1.0.6 AND LicenseRef-public-domain"
+build = [
+    [
+        "cmake", "-S", ".", "-B", "build",
+        "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_ASM_FLAGS=-MMD",
+        "-DLIBRETRO=ON",
+        "-DUSE_SYSTEM_LIBS=OFF",
+        # minizip-ng looks for this one by itself.
+        "-DCMAKE_DISABLE_FIND_PACKAGE_ZLIBNG=ON",
+        "-DENABLE_BUILTIN_CONSOLE_KEYS=OFF",
+        "-DENABLE_ANALYTICS=OFF",
+        "-DENABLE_AUTOUPDATE=OFF",
+        "-DENABLE_BLUEZ=OFF",
+        "-DENABLE_EGL=OFF",
+        "-DENABLE_HIDAPI=OFF",
+        "-DENABLE_HWDB=OFF",
+        "-DENABLE_LIBUSB=OFF",
+        "-DENABLE_LTO=OFF",
+        "-DENABLE_VULKAN=OFF",
+        "-DENABLE_X11=OFF",
+        "-DUSE_MGBA=OFF",
+        "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--no-undefined",
+    ],
+    # The settings of the games hold codes by many players, for cheating most of all,
+    # without a licence of their own. The patches that no setting turns on go too.
+    [
+        "find", "Data/Sys/GameSettings", "-name", "*.ini",
+        "-exec", "sed", "--in-place", "--regexp-extended",
+        "--expression", "1{x;s/.*//;x}",
+        "--expression", "/^\\[/h",
+        "--expression", "x;/^\\[(ActionReplay|AR_|Gecko|Patches_)/{x;d};x",
+        "{}", "+",
+    ],
+    [
+        "find", "Data/Sys/GameSettings", "-name", "*.ini",
+        "-not", "-exec", "grep", "--quiet", "^\\[OnFrame_Enabled\\]", "{}", ";",
+        "-exec", "sed", "--in-place", "--regexp-extended",
+        "--expression", "1{x;s/.*//;x}",
+        "--expression", "/^\\[/h",
+        "--expression", "x;/^\\[OnFrame\\]/{x;d};x",
+        "{}", "+",
+    ],
+    ["cmake", "--build", "build", "--target", "dolphin_libretro", "--parallel", "{jobs}"],
+    ["strip", "--strip-unneeded", "build/dolphin_libretro.so"],
+]
+output = "build/dolphin_libretro.so"
+license_files = [
+    "COPYING",
+    "LICENSES/GPL-2.0-or-later.txt",
+    "Data/Sys/GC/font-licenses.txt",
+    "docs/codehandler.s",
+    "Externals/FatFs/LICENSE.txt",
+    "Externals/LZO/COPYING",
+    "Externals/SFML/SFML/license.md",
+    "Externals/bzip2/bzip2/LICENSE",
+    "Externals/cpp-ipc/cpp-ipc/LICENSE",
+    "Externals/cpp-optparse/cpp-optparse/LICENSE",
+    "Externals/curl/curl/COPYING",
+    "Externals/enet/enet/LICENSE",
+    "Externals/expr/LICENSE",
+    "Externals/fmt/fmt/LICENSE",
+    "Externals/glslang/glslang/LICENSE.txt",
+    "Externals/imgui/imgui/LICENSE.txt",
+    "Externals/implot/implot/LICENSE",
+    "Externals/liblzma/COPYING",
+    "Externals/libspng/libspng/LICENSE",
+    "Externals/lz4/lz4/lib/LICENSE",
+    "Externals/mbedtls/LICENSE",
+    "Externals/minizip-ng/minizip-ng/LICENSE",
+    "Externals/picojson/LICENSE",
+    "Externals/pugixml/pugixml/LICENSE.md",
+    "Externals/tinygltf/tinygltf/LICENSE",
+    "Externals/watcher/watcher/license",
+    "Externals/xxhash/xxHash/LICENSE",
+    "Externals/zlib-ng/zlib-ng/LICENSE.md",
+    "Externals/zstd/zstd/LICENSE",
+]
+
+[data]
+# Free replacements for the program and the tables in the console's sound
+# processor, and for its fonts, drawn from Droid Sans.
+"Data/Sys/GC" = "dolphin-emu/Sys/GC"
+# What the core changes in its own behaviour for the games that need it.
+"Data/Sys/GameSettings" = "dolphin-emu/Sys/GameSettings"
+# The core tells by this file whether its data are there.
+"Data/Sys/codehandler.bin" = "dolphin-emu/Sys/codehandler.bin"
+"Data/Sys/Shaders/default_pre_post_process.glsl" = "dolphin-emu/Sys/Shaders/default_pre_post_process.glsl"
+# Empty lists and mailboxes, which some Wii games expect the console to have.
+"Data/Sys/Wii/shared2/wc24/nwc24fl.bin" = "dolphin-emu/Sys/Wii/shared2/wc24/nwc24fl.bin"
+"Data/Sys/Wii/shared2/wc24/nwc24fls.bin" = "dolphin-emu/Sys/Wii/shared2/wc24/nwc24fls.bin"
+"Data/Sys/Wii/shared2/wc24/mbox/wc24recv.ctl" = "dolphin-emu/Sys/Wii/shared2/wc24/mbox/wc24recv.ctl"
+"Data/Sys/Wii/shared2/wc24/mbox/wc24recv.mbx" = "dolphin-emu/Sys/Wii/shared2/wc24/mbox/wc24recv.mbx"
+"Data/Sys/Wii/shared2/wc24/mbox/wc24send.ctl" = "dolphin-emu/Sys/Wii/shared2/wc24/mbox/wc24send.ctl"
+"Data/Sys/Wii/shared2/wc24/mbox/wc24send.mbx" = "dolphin-emu/Sys/Wii/shared2/wc24/mbox/wc24send.mbx"

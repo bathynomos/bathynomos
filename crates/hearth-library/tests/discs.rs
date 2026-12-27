@@ -14,7 +14,10 @@ use sha1::{Digest as _, Sha1};
 
 mod image;
 
-use image::{RAW_SECTOR, SECTOR, SECTORS, TRACK, VOLUME, cd_chd, chd, iso, playstation, raw, zip};
+use image::{
+    GAMECUBE, Mark, RAW_SECTOR, SECTOR, SECTORS, TRACK, VOLUME, cd_chd, chd, iso, nintendo,
+    playstation, raw, zip,
+};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -83,12 +86,15 @@ fn found(
     Ok((contents, games))
 }
 
-const BOTH: &[SystemId] = &[SystemId::Ps1, SystemId::Psp];
+const WII: Mark = (0x18, [0x5D, 0x1C, 0x9E, 0xA3]);
+
+/// The consoles whose games are on discs.
+const ALL: &[SystemId] = &[SystemId::Ps1, SystemId::Psp, SystemId::Gc, SystemId::Wii];
 
 #[track_caller]
 fn assert_system(files: &[(&str, &[u8])], system: Option<SystemId>) -> TestResult {
     let names: Vec<_> = files.iter().map(|(name, _)| name).collect();
-    let (contents, games) = found(files, BOTH)?;
+    let (contents, games) = found(files, ALL)?;
     assert_eq!(games, Vec::from_iter(system), "{names:?}");
     let refused: Vec<_> = contents.refused.iter().map(|one| one.reason).collect();
     let expected = match system {
@@ -168,6 +174,86 @@ fn a_psp_disc_is_known_as_it_is_and_compressed() -> TestResult {
 }
 
 #[test]
+fn a_disc_of_the_gamecube_or_the_wii_is_known_in_every_kind_of_file() -> TestResult {
+    let at = |start: &[u8], place: usize, disc: &[u8]| {
+        let mut file = start.to_vec();
+        file.resize(place, 0);
+        [&file, disc].concat()
+    };
+    for (word, number, system) in [(GAMECUBE, 0, SystemId::Gc), (WII, 1, SystemId::Wii)] {
+        let disc = nintendo(word, 0);
+        let gcz = at(&[0x01, 0xC0, 0x0B, 0xB1, number], 0x40, &[]);
+        let files: [(&str, &[u8]); 7] = [
+            ("game.iso", &disc),
+            ("game.GCM", &disc),
+            ("game.ciso", &at(b"CISO", 0x8000, &disc)),
+            ("game.wbfs", &wbfs(&disc)),
+            ("game.wia", &at(b"WIA\x01", 0x58, &disc)),
+            ("game.rvz", &at(b"RVZ\x01", 0x58, &disc)),
+            ("game.gcz", &gcz),
+        ];
+        for file in files {
+            assert_system(&[file], Some(system))?;
+        }
+    }
+    Ok(())
+}
+
+/// A `.wbfs` file that holds the start of a disc.
+fn wbfs(disc: &[u8]) -> Vec<u8> {
+    let mut file = b"WBFS\0\0\0\x04\x09".to_vec();
+    file.resize(0x200, 0);
+    file.extend(disc);
+    file.resize(0x800, 0);
+    file
+}
+
+#[test]
+fn a_wii_disc_cut_into_parts_needs_them_all() -> TestResult {
+    let file = wbfs(&nintendo(WII, 0));
+    let (first, rest) = file.split_at(0x400);
+    let (second, third) = rest.split_at(0x200);
+    let parts = [
+        ("game.wbfs", first),
+        ("GAME.WBF1", second),
+        ("game.wbf2", third),
+    ];
+    assert_system(&parts, Some(SystemId::Wii))?;
+    for lacking in [&parts[..2], &[parts[0], parts[2]]] {
+        let (contents, games) = found(lacking, ALL)?;
+        assert_eq!(games, []);
+        assert_eq!(contents.refused.len(), 1);
+        assert_eq!(contents.refused[0].reason, Reason::Damaged);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_file_that_holds_no_disc_of_the_gamecube_or_the_wii_is_refused() -> TestResult {
+    let files: [(&str, &[u8]); 9] = [
+        ("empty.rvz", b""),
+        ("short.gcm", &nintendo(GAMECUBE, 0)[..0x1F]),
+        ("other.gcm", &psp()),
+        ("plain.rvz", &nintendo(WII, 0)),
+        ("cut.wbfs", b"WBFS\0\0\0\0\x09"),
+        (
+            "endless.wbfs",
+            &[b"WBFS\0\0\0\0\xFF", &[0; 0x20][..]].concat(),
+        ),
+        ("cut.ciso", &[&b"CISO"[..], &[0; 0x20]].concat()),
+        (
+            "triforce.gcz",
+            &[&[0x01, 0xC0, 0x0B, 0xB1, 2][..], &[0; 0x20]].concat(),
+        ),
+        ("cut.gcz", &[0x01, 0xC0, 0x0B, 0xB1]),
+    ];
+    for file in files {
+        assert_system(&[file], None)?;
+    }
+    Ok(())
+}
+
+#[test]
 fn a_chd_file_is_for_the_console_of_its_disc() -> TestResult {
     let track = raw(&playstation(), 2);
     let file = cd_chd(&track, RAW_SECTOR, TRACK);
@@ -215,7 +301,7 @@ fn a_damaged_chd_file_is_refused() -> TestResult {
     let whole = cd_chd(&raw(&playstation(), 2), RAW_SECTOR, TRACK);
     for size in [8, whole.len() / 2] {
         let file = whole[..size].to_vec();
-        let (contents, games) = found(&[("disc.chd", &file)], BOTH)?;
+        let (contents, games) = found(&[("disc.chd", &file)], ALL)?;
         assert!(games.is_empty());
         assert_eq!(contents.refused[0].reason, Reason::Damaged, "{size}");
     }
@@ -248,7 +334,7 @@ fn no_byte_of_a_chd_file_stops_the_library() -> TestResult {
         .iter()
         .map(|(name, file)| (name.as_str(), &file[..]))
         .collect();
-    let (contents, _) = found(&files, BOTH)?;
+    let (contents, _) = found(&files, ALL)?;
     assert_eq!(contents.games.len() + contents.refused.len(), files.len());
     Ok(())
 }
@@ -311,7 +397,7 @@ fn discs_survive_a_lost_database() -> TestResult {
     }
     let library = open(&data, &catalog)?;
     let contents = library
-        .scan(&[drive], BOTH, &Interrupt::new(), |_| {})?
+        .scan(&[drive], ALL, &Interrupt::new(), |_| {})?
         .ok_or("interrupted")?;
     library.import(&contents.games, Place::Console, &Interrupt::new(), |_| {});
     // Those added within one second have no order of their own.
@@ -341,7 +427,7 @@ fn a_disc_is_known_whatever_its_file_is_called() -> TestResult {
     fs::create_dir(&drive)?;
     fs::write(drive.join(OsStr::from_bytes(b"\xE9t\xE9.iso")), psp())?;
     let contents = open(&data, &catalog)?
-        .scan(&[drive], BOTH, &Interrupt::new(), |_| {})?
+        .scan(&[drive], ALL, &Interrupt::new(), |_| {})?
         .ok_or("interrupted")?;
     assert_eq!(contents.games.len(), 1);
     Ok(())
