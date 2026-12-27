@@ -15,6 +15,11 @@ pub struct Controller {
 }
 
 impl Controller {
+    /// `device` for the player at `port`, 0 for the first.
+    pub fn at(port: c_uint, device: c_uint) -> Controller {
+        Controller { port, device }
+    }
+
     /// The libretro `devices` of the console's ports, from the first.
     pub fn of_ports(devices: &[c_uint]) -> Vec<Controller> {
         (0..)

@@ -183,8 +183,10 @@ fn manifest() -> anyhow::Result<Engine> {
 /// The values the core's engine manifest gives for `flag`: the ones the shell
 /// passes to the game host.
 fn manifest_values(flag: &str) -> anyhow::Result<Vec<String>> {
-    Ok(manifest()?
-        .flag_values(flag)
+    let manifest = manifest()?;
+    let system = manifest.systems()[0];
+    Ok(manifest
+        .flag_values(system, flag)
         .into_iter()
         .map(str::to_owned)
         .collect())
