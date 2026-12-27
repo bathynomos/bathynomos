@@ -1307,6 +1307,7 @@ impl FakeInputPlumber {
     /// capabilities were announced, so that the compositor has them first.
     pub fn emit_report(&self, index: u32, report: &[u8]) -> anyhow::Result<()> {
         let path = self.wait_published_target(index)?;
+        let _routing = self.shared.routing.lock_blocking();
         let mode = self.mode(index);
         if mode > 1 {
             bail!("controller {index} in mode {mode} sends no report to a debug target");
