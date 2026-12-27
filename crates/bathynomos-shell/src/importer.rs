@@ -17,8 +17,8 @@ use std::time::Duration;
 use async_io::Timer;
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_library::{
-    Carrier, DriveContents, FoundRecipe, Game, ImportEvent, ImportReport, Interrupt, Interruption,
-    Library, Place as GamesPlace, Transfer,
+    Carrier, DriveContents, FetchFailed, FoundRecipe, Game, ImportEvent, ImportReport, Interrupt,
+    Interruption, Library, LookError, Place as GamesPlace, Transfer,
 };
 use futures_util::StreamExt as _;
 use futures_util::future::{self, Either};
@@ -141,6 +141,8 @@ pub enum Report {
     },
     /// BathynomOS's own apps, those whose recipe the console has; none when their list has none.
     BathynomosApps(Option<Arc<Found>>),
+    /// The server of that list answered. [`Report::BathynomosApps`] follows if it is a newer one.
+    BathynomosAppsAnswered,
     /// What a scan of a drive found, by another list of BathynomOS's own apps.
     Rechecked(Arc<Found>),
     /// Bytes free in each place for games that is connected.
@@ -340,13 +342,26 @@ where
             Command::LookForBathynomosApps(scan) => {
                 let library = Arc::clone(&self.library);
                 let read = self.bathynomos_apps(scan);
+                let report = self.report.clone();
                 blocking::unblock(move || match library.look_for_bathynomos_apps(&|| false) {
-                    Ok(true) => {
-                        read();
-                        info!("a newer list of BathynomOS's apps is offered");
+                    Ok(is_newer) => {
+                        report(Input::Import(Report::BathynomosAppsAnswered));
+                        if is_newer {
+                            read();
+                            info!("a newer list of BathynomOS's apps is offered");
+                        }
                     }
-                    Ok(false) => {}
-                    Err(error) => info!(%error, "no newer list of BathynomOS's apps was read"),
+                    Err(error) => {
+                        info!(%error, "no newer list of BathynomOS's apps was read");
+                        let is_silent = matches!(
+                            error,
+                            LookError::Fetch(FetchFailed::Unreachable | FetchFailed::Stopped)
+                                | LookError::UnderWay
+                        );
+                        if !is_silent {
+                            report(Input::Import(Report::BathynomosAppsAnswered));
+                        }
+                    }
                 })
                 .detach();
             }

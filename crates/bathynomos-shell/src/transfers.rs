@@ -108,7 +108,10 @@ where
         let library = Arc::clone(&self.library);
         match blocking::unblock(move || kept(&library)).await {
             Ok(kept) => (self.report)(Input::Transfers(kept)),
-            Err(error) => error!(%error, "cannot read the transfers"),
+            Err(error) => {
+                error!(%error, "cannot read the transfers");
+                (self.report)(Input::Transfers(Vec::new()));
+            }
         }
         while let Ok(command) = commands.recv().await {
             self.execute(command).await;

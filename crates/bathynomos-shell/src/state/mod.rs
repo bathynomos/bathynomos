@@ -21,6 +21,7 @@
 
 mod add;
 mod airplane;
+mod app_updates;
 mod battery;
 mod catalogues;
 mod clock;
@@ -94,6 +95,7 @@ use crate::storage::{Command as StorageCommand, Report as StorageReport};
 use crate::updates::{self, Update};
 use add::Add;
 use airplane::Radios;
+use app_updates::AppUpdates;
 use battery::{BatteryStatus, Change};
 use catalogues::Catalogues;
 use devices::Pairing;
@@ -1521,6 +1523,7 @@ pub struct Shell {
     storage: Storage,
     drives: Drives,
     catalogues: Catalogues,
+    app_updates: AppUpdates,
     profiles: Profiles,
     /// "Who's playing?", under the switch dialog or quick access or not.
     who_plays: Option<WhoPlays>,
@@ -1668,6 +1671,7 @@ impl Shell {
             storage: Storage::default(),
             drives: Drives::default(),
             catalogues: Catalogues::default(),
+            app_updates: AppUpdates::default(),
             profiles: Profiles::default(),
             who_plays: None,
             update: SystemUpdate::default(),
@@ -2780,6 +2784,7 @@ impl Shell {
                 .filter(|_| self.sleep != Sleep::Asleep),
             self.update_deadline_ms(),
             self.late_download_ms(),
+            self.app_updates_deadline_ms(),
             self.pairing_deadline_ms(),
             self.saves.due_ms().filter(|_| self.tells_save_errors()),
             self.no_controller
@@ -2906,9 +2911,11 @@ impl Shell {
         effects.extend(self.follow_networks());
         effects.extend(self.end_adding_without_dialog());
         effects.extend(self.follow_update_online());
+        effects.extend(self.follow_network_time());
+        effects.extend(self.look_for_app_updates());
+        self.tell_app_updates();
         effects.extend(self.follow_storage(storage_was_shown));
         effects.extend(self.follow_test());
-        effects.extend(self.follow_network_time());
         effects.extend(self.follow_devices());
         effects.extend(self.follow_player_order());
         effects.extend(self.follow_radios());
@@ -3544,6 +3551,9 @@ impl Shell {
                 Vec::new()
             }
             Input::NetworkTime(set) => {
+                if set && !self.network_time {
+                    self.app_updates.ask_the_silent_again();
+                }
                 self.network_time = set;
                 Vec::new()
             }
@@ -4906,6 +4916,7 @@ impl Shell {
         self.no_controller.woke(self.now_ms);
         self.sound_output.woke(self.now_ms);
         self.update.look_again();
+        self.app_updates.look_again();
         let mut effects = vec![Effect::TakeInhibitor, Effect::ReadConsole];
         effects.extend(self.display_changed(DisplayEvent::Woke));
         effects.extend(self.adopt());
@@ -5944,7 +5955,11 @@ impl Shell {
         let connections = self.networks.connections()?;
         let follow = connections.any();
         let before = self.time_connections.replace(connections);
-        (before != self.time_connections).then_some(Effect::FollowNetworkTime(follow))
+        if before == self.time_connections {
+            return None;
+        }
+        self.app_updates.ask_the_silent_again();
+        Some(Effect::FollowNetworkTime(follow))
     }
 
     fn clock_answered(&mut self, command: ClockCommand, taken: bool) {
@@ -6287,6 +6302,7 @@ impl Shell {
                 self.preferences.change(row, forward);
                 if row == SettingsRow::LookForUpdates {
                     self.update.look_again();
+                    self.app_updates.look_again();
                 }
                 vec![Effect::StoreSettings]
             }

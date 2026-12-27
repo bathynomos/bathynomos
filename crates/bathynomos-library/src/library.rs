@@ -210,8 +210,8 @@ pub struct Library {
     pub(crate) preparer: Option<Box<dyn Preparer>>,
     pub(crate) fetcher: Option<Box<dyn Fetcher>>,
     bathynomos_apps: Option<Mutex<BathynomosApps>>,
-    /// Held while a newer list of them is looked for.
-    look_lock: Mutex<()>,
+    /// While a newer list of them is looked for, whether that was asked again meanwhile.
+    look: Mutex<Option<bool>>,
     db: Mutex<Connection>,
     /// Where each drive for games is mounted, of those that are connected.
     pub(crate) drives: Mutex<HashMap<GamesDriveId, Mounted>>,
@@ -262,7 +262,7 @@ impl Library {
             preparer: None,
             fetcher: None,
             bathynomos_apps: None,
-            look_lock: Mutex::new(()),
+            look: Mutex::new(None),
             db: Mutex::new(db),
             drives: Mutex::default(),
             import_lock: Mutex::new(()),
@@ -337,7 +337,9 @@ impl Library {
     }
 
     /// Looks for a newer list of BathynomOS's own apps online, unless another look runs, and says
-    /// whether there was one. Blocks on the network: call it off the UI thread.
+    /// whether there was one. A look that fails is made once more if it was asked again
+    /// meanwhile, as when a network comes back. Blocks on the network: call it off the UI
+    /// thread.
     pub fn look_for_bathynomos_apps(
         &self,
         is_stopped: &dyn Fn() -> bool,
@@ -345,10 +347,23 @@ impl Library {
         let (Some(apps), Some(fetcher)) = (&self.bathynomos_apps, &self.fetcher) else {
             return Ok(false);
         };
-        let Ok(_look) = self.look_lock.try_lock() else {
-            return Ok(false);
-        };
-        BathynomosApps::look_online(apps, fetcher.as_ref(), is_stopped)
+        let look = || self.look.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut under_way = look();
+        if under_way.is_some() {
+            *under_way = Some(true);
+            return Err(LookError::UnderWay);
+        }
+        *under_way = Some(false);
+        drop(under_way);
+        loop {
+            let looked = BathynomosApps::look_online(apps, fetcher.as_ref(), is_stopped);
+            let mut look = look();
+            if looked.is_ok() || *look != Some(true) {
+                *look = None;
+                return looked;
+            }
+            *look = Some(false);
+        }
     }
 
     /// The games of the library, those of a drive that is away included, in no particular

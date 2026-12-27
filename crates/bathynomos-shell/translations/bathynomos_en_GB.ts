@@ -232,5 +232,13 @@
             <numerusform>%Ln games imported · %L1 not imported</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Updates available for %Ln games and apps on the page “Add”</source>
+        <extracomment>“Add” is the title of the page that brings games to the console.</extracomment>
+        <translation>
+            <numerusform>Update available for %Ln game or app on the page “Add”</numerusform>
+            <numerusform>Updates available for %Ln games and apps on the page “Add”</numerusform>
+        </translation>
+    </message>
 </context>
 </TS>

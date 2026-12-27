@@ -215,6 +215,15 @@ fn a_damaged_catalogue_leaves_the_others() -> Result {
     let kept = bench.open()?.all()?;
     let addresses: Vec<_> = kept.into_iter().map(|one| one.address).collect();
     assert_eq!(addresses, slice::from_ref(&bench.address));
+
+    let place = fs::read_dir(&added)?
+        .filter_map(|entry| Some(entry.ok()?.path()))
+        .find(|place| !place.ends_with("empty") && !place.ends_with("moved"))
+        .ok_or("no catalogue")?;
+    fs::write(place.join("address"), b"\xff")?;
+    assert_eq!(catalogues.all()?, []);
+    catalogues.add(&bench.address, None)?;
+    assert_eq!(catalogues.all()?.len(), 1, "it can be added again");
     Ok(())
 }
 

@@ -182,6 +182,10 @@ pub enum NoticeKind {
     UpdateFound(String),
     /// This newer version is online.
     UpdateOnline(String),
+    /// The list that this program came from offers a newer version of it.
+    AppUpdate(String),
+    /// The same for this many programs.
+    AppUpdates(usize),
     /// A USB drive connected holds an update that its signature does not
     /// match.
     UpdateDamaged,
@@ -276,6 +280,8 @@ impl NoticeKind {
             | Self::ConnectToInstall
             | Self::UpdateFound(_)
             | Self::UpdateOnline(_)
+            | Self::AppUpdate(_)
+            | Self::AppUpdates(_)
             | Self::UpdateReady
             | Self::Updated(_)
             | Self::ControllerConnected
@@ -440,6 +446,8 @@ pub enum Subject {
     Update,
     /// The update that is online.
     UpdateOnline,
+    /// The updates of games and apps.
+    AppUpdates,
     /// The installation of the system.
     Installation,
     /// The update that a USB drive holds.
@@ -513,6 +521,13 @@ impl Notices {
             Some(waiting) => *waiting = new,
             None => self.waiting.push_back(new),
         }
+    }
+
+    /// Whether there is a notice about `subject`, shown or waiting.
+    pub fn has(&self, subject: Subject) -> bool {
+        let shown = self.shown.iter().map(|notice| notice.subject);
+        let mut all = shown.chain(self.waiting.iter().map(|waiting| waiting.subject));
+        all.any(|other| other == subject)
     }
 
     /// Withdraws the notice about `subject`, shown or waiting.
