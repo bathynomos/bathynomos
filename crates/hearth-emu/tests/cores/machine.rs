@@ -1,7 +1,7 @@
 //! A core run in the test process with the options of its engine manifest.
 
 use std::ffi::c_uint;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, ensure};
 
@@ -10,11 +10,12 @@ use crate::graphics::Graphics;
 use crate::input::pad::Mapper;
 use crate::libretro::{
     self, CoreLibrary, DEVICE_ANALOG, DEVICE_ID_ANALOG_X, DEVICE_ID_ANALOG_Y,
-    DEVICE_ID_JOYPAD_MASK, DEVICE_INDEX_ANALOG_LEFT, DEVICE_INDEX_ANALOG_RIGHT, DEVICE_JOYPAD,
-    Environment, Frame, Frontend, Geometry, HardwareFrame, Language, OptionOverride, RumbleEffect,
-    Timing,
+    DEVICE_ID_JOYPAD_MASK, DEVICE_INDEX_ANALOG_BUTTON, DEVICE_INDEX_ANALOG_LEFT,
+    DEVICE_INDEX_ANALOG_RIGHT, DEVICE_JOYPAD, Environment, Frame, Frontend, Geometry,
+    HardwareFrame, Language, OptionOverride, RumbleEffect, Timing,
 };
-use crate::{built_directory, core_library, manifest_values};
+use crate::players::Joining;
+use crate::{Played, built_directory, core_library, manifest_values};
 
 /// The device of a pointer over the picture, and what is asked of it: the
 /// position, and whether it presses.
@@ -29,6 +30,8 @@ pub struct Player {
     /// Where the first player's pointer presses, if it does.
     pub pointer: Option<(i16, i16)>,
     pub sound: Vec<i16>,
+    /// Whether the game makes the first player's controller vibrate.
+    pub vibrates: bool,
     /// The rows of the last picture, in the core's pixel format.
     pub picture: Vec<u8>,
 }
@@ -74,6 +77,9 @@ impl Frontend for Player {
             (DEVICE_ANALOG, DEVICE_INDEX_ANALOG_LEFT, DEVICE_ID_ANALOG_Y) => return pad.left.y,
             (DEVICE_ANALOG, DEVICE_INDEX_ANALOG_RIGHT, DEVICE_ID_ANALOG_X) => return pad.right.x,
             (DEVICE_ANALOG, DEVICE_INDEX_ANALOG_RIGHT, DEVICE_ID_ANALOG_Y) => return pad.right.y,
+            (DEVICE_ANALOG, DEVICE_INDEX_ANALOG_BUTTON, id) => {
+                return u16::try_from(id).map_or(0, |button| pad.travel(button));
+            }
             _ => return 0,
         };
         if id == DEVICE_ID_JOYPAD_MASK {
@@ -87,16 +93,37 @@ impl Frontend for Player {
 
     fn timing_changed(&mut self, _: Timing) {}
 
-    fn set_rumble(&mut self, _: c_uint, _: RumbleEffect, _: u16) -> bool {
-        false
+    fn set_rumble(&mut self, port: c_uint, _: RumbleEffect, strength: u16) -> bool {
+        if port == 0 {
+            self.vibrates = strength > 0;
+        }
+        true
     }
 
     fn powered_off(&mut self) {}
 }
 
+/// What Hearth chooses for a game as it starts.
+#[derive(Default)]
+struct Choices<'a> {
+    /// The option that sets the level of the picture.
+    level: Option<&'a str>,
+    language: Language,
+}
+
+impl<'a> Choices<'a> {
+    fn at_level(level: &'a str) -> Choices<'a> {
+        Choices {
+            level: Some(level),
+            ..Choices::default()
+        }
+    }
+}
+
 /// A core running a game.
 // Fields drop in order: the core goes before the context it draws with.
 pub struct Machine {
+    joining: Option<Joining>,
     pub core: libretro::Core,
     /// For a core that draws with the GPU.
     graphics: Option<Graphics>,
@@ -108,101 +135,149 @@ pub struct Machine {
 }
 
 impl Machine {
-    /// Loads `rom` in the core `name` with the options of its engine manifest. No
+    /// Loads `rom` in the core `played` with the options of its engine manifest. No
     /// frame has run yet.
-    pub fn load(
-        name: &str,
+    pub fn load<'a>(
+        played: impl Into<Played<'a>>,
         file_name: &str,
         rom: Vec<u8>,
         pads: Vec<Mapper>,
     ) -> anyhow::Result<Machine> {
-        Self::load_with(name, file_name, rom, pads, None, Language::default())
+        Self::load_with(played.into(), file_name, rom, pads, Choices::default())
     }
 
     /// The same without a controller, for a player who speaks the language of this code.
-    pub fn load_in_language(
-        name: &str,
+    pub fn load_in_language<'a>(
+        played: impl Into<Played<'a>>,
         file_name: &str,
         rom: Vec<u8>,
         code: &str,
     ) -> anyhow::Result<Machine> {
-        Self::load_with(name, file_name, rom, Vec::new(), None, code.into())
+        let choices = Choices {
+            language: code.into(),
+            ..Choices::default()
+        };
+        Self::load_with(played.into(), file_name, rom, Vec::new(), choices)
     }
 
-    /// The same without a controller, at the level that sets `level`.
-    fn load_at_level(
-        name: &str,
-        file_name: &str,
-        rom: &[u8],
-        level: &str,
+    /// Loads a game of several `discs`, with the disc `first`, counted from 1, in the drive.
+    pub fn load_set<'a>(
+        played: impl Into<Played<'a>>,
+        discs: &[Vec<u8>],
+        first: u32,
+        pads: Vec<Mapper>,
     ) -> anyhow::Result<Machine> {
-        let language = Language::default();
-        Self::load_with(
-            name,
-            file_name,
-            rom.to_vec(),
-            Vec::new(),
-            Some(level),
-            language,
+        let directory = tempfile::tempdir()?;
+        let mut list = String::new();
+        for (number, disc) in (1..).zip(discs) {
+            std::fs::write(Self::disc_of_set(directory.path(), number), disc)?;
+            list += &format!("{number}.iso\n");
+        }
+        let content = directory.path().join("game.m3u");
+        std::fs::write(&content, list)?;
+        let choices = Choices::default();
+        Self::start(
+            played.into(),
+            directory,
+            &content,
+            None,
+            first,
+            pads,
+            choices,
         )
     }
 
+    /// The file of the disc `number` of a game of several.
+    pub fn disc_of_set(directory: &Path, number: u32) -> PathBuf {
+        directory.join(format!("{number}.iso"))
+    }
+
+    /// The same, with what Hearth chooses.
     fn load_with(
-        name: &str,
+        played: Played<'_>,
         file_name: &str,
         rom: Vec<u8>,
         pads: Vec<Mapper>,
-        level: Option<&str>,
-        language: Language,
+        choices: Choices<'_>,
     ) -> anyhow::Result<Machine> {
         let directory = tempfile::tempdir()?;
+        let content = directory.path().join(file_name);
+        std::fs::write(&content, &rom)?;
+        Self::start(played, directory, &content, Some(rom), 1, pads, choices)
+    }
+
+    fn start(
+        played: Played<'_>,
+        directory: tempfile::TempDir,
+        content: &Path,
+        data: Option<Vec<u8>>,
+        disc: u32,
+        pads: Vec<Mapper>,
+        choices: Choices<'_>,
+    ) -> anyhow::Result<Machine> {
         let c_path = |path: &Path| std::ffi::CString::new(path.as_os_str().as_encoded_bytes());
-        let options = manifest_values(name, "--option")?
+        let options = manifest_values(played, "--option")?
             .iter()
             .map(String::as_str)
-            .chain(level)
+            .chain(choices.level)
             .map(|option| option.parse::<OptionOverride>())
             .collect::<Result<_, _>>()
             .map_err(anyhow::Error::msg)?;
-        let system = match manifest_values(name, "--system-dir")?.pop() {
+        let system = match manifest_values(played, "--system-dir")?.pop() {
             Some(system) => built_directory(&system)?,
             None => directory.path().to_owned(),
         };
         let environment = Environment::new(c_path(directory.path())?, c_path(&system)?, options)
-            .in_language(language);
-        let library = CoreLibrary::open(&core_library(name)?, environment)?;
-        let file = directory.path().join(file_name);
-        std::fs::write(&file, &rom)?;
-        let mut core = library.load(&file, Some(rom))?;
+            .in_language(choices.language);
+        let mut library = CoreLibrary::open(&core_library(played.core)?, environment)?;
+        if disc > 1 {
+            let path = Self::disc_of_set(directory.path(), disc);
+            ensure!(library.start_with_disc(disc, &path), "the core refused");
+        }
+        let mut core = library.load(content, data)?;
+        let joining = manifest_values(played, "--joining-controller")?
+            .pop()
+            .map(|device| device.parse())
+            .transpose()?
+            .map(Joining::new);
         let mut player = Player {
             pads,
             pointer: None,
             sound: Vec::new(),
+            vibrates: false,
             picture: Vec::new(),
         };
         Ok(Machine {
             graphics: Graphics::start(&mut core, &mut player)?,
             core,
+            joining,
             frame: None,
             player,
             directory,
         })
     }
 
-    /// Checks that each level of the engine manifest of the core `name` makes it draw `rom` at
+    /// Checks that each level of the engine manifest of the core `played` makes it draw `rom` at
     /// the level's scale, where the console's own picture has `size`.
-    pub fn check_levels(
-        name: &str,
+    pub fn check_levels<'a>(
+        played: impl Into<Played<'a>>,
         file_name: &str,
         rom: &[u8],
         size: (u32, u32),
     ) -> anyhow::Result<()> {
-        let levels = manifest_values(name, "--level")?;
-        ensure!(!levels.is_empty(), "{name} has no levels");
+        let played = played.into();
+        let levels = manifest_values(played, "--level")?;
+        ensure!(!levels.is_empty(), "{} has no levels", played.core);
         for level in &levels {
             let (scale, option) = level.split_once(':').context("a level without a scale")?;
             let scale: u32 = scale.parse()?;
-            let mut machine = Self::load_at_level(name, file_name, rom, option)?;
+            let mut machine = Self::load_with(
+                played,
+                file_name,
+                rom.to_vec(),
+                Vec::new(),
+                Choices::at_level(option),
+            )?;
             let (geometry, _) = machine.core.av_info();
             ensure!(
                 (geometry.width, geometry.height) == (size.0 * scale, size.1 * scale),
@@ -212,21 +287,28 @@ impl Machine {
         Ok(())
     }
 
-    /// Checks that the core `name`, which draws `rom` at `size` on its console, goes down from
+    /// Checks that the core `played`, which draws `rom` at `size` on its console, goes down from
     /// each level of its engine manifest to the one below in play, at its next picture.
-    pub fn check_levels_go_down(
-        name: &str,
+    pub fn check_levels_go_down<'a>(
+        played: impl Into<Played<'a>>,
         file_name: &str,
         rom: &[u8],
         size: (u32, u32),
     ) -> anyhow::Result<()> {
-        let levels = manifest_values(name, "--level")?;
+        let played = played.into();
+        let levels = manifest_values(played, "--level")?;
         let mut levels = levels
             .iter()
             .rev()
             .map(|level| level.split_once(':').context("a level without a scale"));
         let (_, richest) = levels.next().context("no levels")??;
-        let mut machine = Self::load_at_level(name, file_name, rom, richest)?;
+        let mut machine = Self::load_with(
+            played,
+            file_name,
+            rom.to_vec(),
+            Vec::new(),
+            Choices::at_level(richest),
+        )?;
         machine.run(30)?;
         for level in levels {
             let (scale, option) = level?;
@@ -250,6 +332,11 @@ impl Machine {
 
     pub fn run(&mut self, frames: usize) -> anyhow::Result<()> {
         for _ in 0..frames {
+            if let Some(joining) = &mut self.joining {
+                let players = self.player.pads.len();
+                self.core
+                    .connect(&joining.arrivals(|player| player < players));
+            }
             if let Some(frame) = self.core.run(&mut self.player)? {
                 self.frame = Some(frame);
             }

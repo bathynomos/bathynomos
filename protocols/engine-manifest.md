@@ -35,6 +35,7 @@ there, one per core, and the image installs each as
 |---|---|---|
 | `systems` | array of system ids | Systems the engine runs. Two manifests claiming the same system are an error: the shell refuses both. |
 | `exec` | array of strings | Command line. An argument that is exactly a placeholder is replaced; any other argument is passed unchanged. |
+| `arguments` | table of arrays | Optional. What follows `exec` for the games of one system, by system id; the placeholders are the same. A system the engine does not list is an error. |
 | `install` | array of strings | Optional. Command line of the program that runs the installer of a game; see [Installing a game](#installing-a-game). |
 | `requires` | table | Optional. What the engine cannot do without; see [Requirements](#requirements). |
 | `saves` | table of tables | How each system keeps its saves; see [Saves](#saves). |
@@ -156,7 +157,8 @@ the same position unless the manifest says otherwise:
   bottom and right face buttons, and X, Y, Z the left shoulder, the top face
   button and the right shoulder, as
   [Genesis Plus GX](https://docs.libretro.com/library/genesis_plus_gx/) places
-  them.
+  them. A trigger tells how far it is pressed to a core that asks for it,
+  whichever RetroPad button it presses; any other button is pressed to its end.
 - `"--dpad-stick", "left"` lets the left stick move the D-pad too, in eight
   directions, for the consoles whose controller has no stick; `"right"` lets the
   right one, for those that have a single stick, such as the PSP. A direction
@@ -173,8 +175,13 @@ And so are the controllers of the emulated console:
   its first frame. A controller the core does not declare for the player
   (`SET_CONTROLLER_INFO`) is not connected, and logged as a warning that names
   it, as an option is.
+- `"--joining-controller", "<device>"` is for a core that connects no controller
+  by itself, and whose games see which ones are there: the first player has the
+  controller `<device>` from the start, and each of the next three from the moment
+  they bring theirs. It stays connected from there on, as a controller that is
+  away comes back to its player.
 
-SwanStation's manifest uses it for two DualShocks (device 261). A DualShock
+SwanStation's manifest uses the first for two DualShocks (device 261). A DualShock
 starts in digital mode, where it answers as the first PlayStation controller
 does, and a game that knows it switches it to analog mode. So a game for the
 first controller, which may ignore one in analog mode, works, and so does a
@@ -259,6 +266,8 @@ and reads controllers as described in [engine input](engine-input.md).
 | `nds` | Nintendo DS | 2 | Breadth and dual screen |
 | `3ds` | Nintendo 3DS | 2 | Breadth and dual screen |
 | `psp` | PlayStation Portable | 1 | Breadth and dual screen |
+| `gc` | GameCube | 1 | More consoles |
+| `wii` | Wii | 1 | More consoles |
 | `pc` | PC (Windows) | 1 | PC games, offline |
 | `native` | Native games and apps, from [recipes](recipe.md) | 1 | Developer mode and polish |
 
@@ -295,7 +304,8 @@ z = "l1"
 
 Buttons: `1`, `2`, `a`, `b`, `c`, `x`, `y`, `z`, `l`, `r`, `mode`, `pause`,
 `cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `l3`, `r3`,
-`select`, `start`.
+`select`, `start`, `plus`, `minus`, and the movements that a button stands for:
+`shake` and `shake-nunchuk`, of the Wii Remote and of its Nunchuk.
 Positions are those of `--button`. Two buttons at one position, in the original
 layout or in the matching one of a family of controllers, are an error. The
 D-pad and the sticks are not listed: they never move. `cargo xtask cores check`
@@ -337,7 +347,7 @@ resume_points = false
 
 | Key | Values | Meaning |
 |---|---|---|
-| `media` | array of `battery-ram`, `command-chip`, `memory-card`, `system-storage` | The save media the system's games use; each game uses one or more of them. Battery RAM is written byte by byte (NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, GBA SRAM games); a chip is written by commands (GBA flash and EEPROM games, a few NES, Game Gear and Game Boy Color games, N64, DS); a memory card (PlayStation); the console's own storage (Nintendo 3DS, PSP). |
+| `media` | array of `battery-ram`, `command-chip`, `memory-card`, `system-storage` | The save media the system's games use; each game uses one or more of them. Battery RAM is written byte by byte (NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, GBA SRAM games); a chip is written by commands (GBA flash and EEPROM games, a few NES, Game Gear and Game Boy Color games, N64, DS); a memory card (PlayStation, GameCube); the console's own storage (Nintendo 3DS, PSP, Wii). |
 | `resume_points` | boolean | Whether the engine can save a resume point for the system. `false` for every system in v1. |
 
 Each profile has its own save directory for a game,

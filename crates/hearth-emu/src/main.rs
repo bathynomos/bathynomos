@@ -13,12 +13,13 @@ mod levels;
 mod libretro;
 mod multitap;
 mod pacing;
+mod players;
 mod save;
 mod touch;
 mod video;
 mod wayland;
 
-use std::ffi::CString;
+use std::ffi::{CString, c_uint};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -46,6 +47,7 @@ use crate::libretro::{
     Controller, Core, CoreLibrary, Environment, Geometry, Language, Memory, OptionOverride,
 };
 use crate::multitap::Multitaps;
+use crate::players::Joining;
 use crate::save::{Medium, SaveDirectory, SettleOrDeadline, Snapshot};
 use crate::touch::{Stylus, TouchScreen};
 use crate::video::layout::Rect;
@@ -150,6 +152,12 @@ struct Cli {
     /// default; given again for the same player, the last one wins.
     #[arg(long = "controller", value_name = "PLAYER=DEVICE")]
     controllers: Vec<Controller>,
+
+    /// The controller of each player, by its libretro device id, for a core that connects none
+    /// by itself: the first player has it from the start, each other one once they have a
+    /// controller.
+    #[arg(long, value_name = "DEVICE")]
+    joining_controller: Option<c_uint>,
 
     /// The file that names the games made for more than two controllers, and
     /// the adapter of each.
@@ -327,7 +335,7 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
 
     restore(&mut core, saves.loaded());
     let frame_format = core.frame_format();
-    let console = Console::new(core, set);
+    let console = Console::new(core, set, cli.joining_controller.map(Joining::new));
     let saves = saves.start(console.media(), Box::new(SettleOrDeadline::new(timing.fps)));
 
     let presentation = Presentation {

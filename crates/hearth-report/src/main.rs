@@ -5,6 +5,7 @@
 //! dark leaves a report too. The power may be cut at any time: everything is on the drive a
 //! few seconds after it happened.
 
+mod cost;
 mod facts;
 mod folder;
 mod session;
@@ -21,6 +22,7 @@ use serde::Serialize;
 use signal_hook::consts::SIGTERM;
 use signal_hook::iterator::Signals;
 
+use crate::cost::Cost;
 use crate::facts::Facts;
 use crate::folder::Folder;
 use crate::session::Session;
@@ -40,6 +42,7 @@ struct Report<'a> {
     #[serde(flatten)]
     facts: &'a Facts,
     session: &'a Session,
+    cost: &'a Cost,
 }
 
 fn main() -> ExitCode {
@@ -68,15 +71,18 @@ fn run() -> anyhow::Result<()> {
 
     let root = Path::new("/");
     let mut session = Session::default();
+    let mut cost = Cost::default();
     let mut folder = Folder::create(&drive, &Facts::read(root).machine.label())?;
     tracing::info!(folder = %folder.path().display(), "writing the report");
     let mut ending = false;
     let mut failure = String::new();
     loop {
         session.follow();
+        cost.follow(root);
         let report = Report {
             facts: &Facts::read(root),
             session: &session,
+            cost: &cost,
         };
         let failures: Vec<String> = [
             folder.write_report(&report),
