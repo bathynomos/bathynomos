@@ -434,6 +434,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+ "toml_parser",
  "tracing",
  "uuid",
  "wayland-client",
@@ -594,7 +595,6 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "toml",
- "toml_parser",
 ]
 
 [[package]]

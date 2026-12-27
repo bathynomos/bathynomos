@@ -7,6 +7,7 @@
 //!
 //! The API is async and executor-agnostic.
 
+mod bounded;
 mod buttons;
 mod control;
 mod fetch;
@@ -24,11 +25,12 @@ mod systemd;
 mod unit;
 mod words;
 
+pub use bounded::read_toml;
 pub use buttons::{
     BackButton, BackButtons, ButtonLayout, ButtonMarks, ButtonPlaces, ButtonsError, ConsoleButtons,
     ControllerHints, GameButton, PadButton, Position, SeenButtons,
 };
-pub use control::{DiscDrive, SaveError, Speed};
+pub use control::{DISC_LIMIT, DiscDrive, SaveError, Speed};
 pub use fetch::Fetch;
 pub use games::{
     App, Error, Game, GameEvent, GameSettings, GameState, Games, Launch, PausedSave, Recovered,

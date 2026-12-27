@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use bathynomos_machine_report::Machine;
 use serde::{Deserialize, Serialize};
 
+use crate::bounded::{read_manifest_file, read_toml};
 use crate::buttons::{ButtonsError, ConsoleButtons, ControllerHints};
 use crate::player_engine::{PlayerEngine, PlayerEngineError, PlayerEngines};
 use crate::requirements::Requirements;
@@ -354,8 +355,9 @@ impl Engine {
         if !is_engine_id(id) {
             return Err(ManifestError::InvalidId(id.to_owned()));
         }
-        let manifest: Manifest =
-            toml::from_str(manifest).map_err(|error| ManifestError::Syntax(error.to_string()))?;
+        let manifest: Manifest = read_toml(manifest)
+            .and_then(toml::Table::try_into)
+            .map_err(|error| ManifestError::Syntax(error.to_string()))?;
         let systems = manifest.systems()?;
         if let Some(&system) = systems.iter().find(|system| system.is_declared()) {
             let system = UnknownSystem(system.to_string());
@@ -795,8 +797,7 @@ fn load_one(path: &Path) -> Result<Engine, ManifestError> {
         .file_stem()
         .and_then(|stem| stem.to_str())
         .ok_or_else(|| ManifestError::InvalidId(path.display().to_string()))?;
-    let manifest =
-        fs::read_to_string(path).map_err(|error| ManifestError::Unreadable(error.to_string()))?;
+    let manifest = read_manifest_file(path)?;
     Engine::parse(id, manifest.as_str())
 }
 
