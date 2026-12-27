@@ -6,6 +6,7 @@ mod drive;
 mod environment;
 mod ffi;
 mod hardware;
+mod language;
 
 use std::ffi::c_uint;
 
@@ -18,6 +19,7 @@ pub use self::ffi::{
     DEVICE_INDEX_ANALOG_LEFT, DEVICE_INDEX_ANALOG_RIGHT, DEVICE_JOYPAD, DEVICE_POINTER,
 };
 pub use self::hardware::{HardwareContext, HardwareFrame};
+pub use self::language::Language;
 
 /// The sample rate the host plays, in Hz, and asks of the cores that can
 /// choose theirs: SameBoy otherwise gives two million samples a second.

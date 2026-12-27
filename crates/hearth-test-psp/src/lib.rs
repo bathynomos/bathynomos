@@ -88,6 +88,7 @@ const IMPORTS: [(&[u8], &[u32]); 7] = [
             0x95FC_253B, // sceUtilityMsgDialogUpdate
             0x50C4_CD57, // sceUtilitySavedataInitStart
             0xD4B9_5FFB, // sceUtilitySavedataUpdate
+            0xA5DA_2406, // sceUtilityGetSystemParamInt
         ],
     ),
     (
@@ -219,8 +220,9 @@ pub struct Change {
     code: &'static [u32],
 }
 
-/// Where the program has opened its new save, where it begins to draw, and where
+/// Where the program begins a first run, has opened its new save and begins to draw, and where
 /// it begins and ends a frame.
+const FRESH: u32 = 0x64;
 const WRITING: u32 = 0x94;
 const DISPLAY: u32 = 0xB4;
 const FRAME: u32 = 0xFC;
@@ -236,6 +238,19 @@ pub const QUIT: Change = Change { at: DISPLAY, code: &[
 pub const CRASH: Change = Change { at: DISPLAY, code: &[
     0x0000_0008, // jr zero                                   ; no memory there
     0x0000_0000, // nop
+] };
+
+/// The red of the upper half is the number of the language in the console's settings. The
+/// program saves nothing.
+#[rustfmt::skip]
+pub const SPEAK: Change = Change { at: FRESH, code: &[
+    0x2404_0008, // li a0, 8                                  ; the language
+    0x3C05_0880, // lui a1, %hi(buffer)
+    0x0E20_1422, // jal setting
+    0x34A5_4260, // ori a1, a1, %lo(buffer)
+    0x3C08_0880, // lui t0, %hi(buffer)
+    0x1000_000E, // b display
+    0x8D11_4260, // lw s1, %lo(buffer)(t0)
 ] };
 
 /// The colour of the upper half goes up by one at each frame.
@@ -256,9 +271,9 @@ pub const HEAVY: Change = Change { at: FRAME_VBLANK, code: &[
     0x3484_5A00, // ori a0, a0, %lo(layers)
     0x0000_2825, // move a1, zero
     0x2406_FFFF, // li a2, -1
-    0x0E20_1422, // jal draw
+    0x0E20_1424, // jal draw
     0x0000_3825, // move a3, zero
-    0x0E20_1424, // jal drawn                                 ; waits for the graphics processor
+    0x0E20_1426, // jal drawn                                 ; waits for the graphics processor
     0x0000_2025, // move a0, zero
     0x0E20_140E, // wait: jal vblank
     0x0000_0000, // nop
@@ -274,7 +289,7 @@ pub const ASK: Change = Change { at: FRAME, code: &[
     0x3484_50A0, // ori a0, a0, %lo(drawing)
     0x0000_2825, // move a1, zero
     0x2406_FFFF, // li a2, -1
-    0x0E20_1422, // jal draw
+    0x0E20_1424, // jal draw
     0x0000_3825, // move a3, zero
     0x3C04_0880, // lui a0, %hi(question)
     0x0E20_141A, // jal ask

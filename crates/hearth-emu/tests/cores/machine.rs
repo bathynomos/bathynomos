@@ -11,7 +11,8 @@ use crate::input::pad::Mapper;
 use crate::libretro::{
     self, CoreLibrary, DEVICE_ANALOG, DEVICE_ID_ANALOG_X, DEVICE_ID_ANALOG_Y,
     DEVICE_ID_JOYPAD_MASK, DEVICE_INDEX_ANALOG_LEFT, DEVICE_INDEX_ANALOG_RIGHT, DEVICE_JOYPAD,
-    Environment, Frame, Frontend, Geometry, HardwareFrame, OptionOverride, RumbleEffect, Timing,
+    Environment, Frame, Frontend, Geometry, HardwareFrame, Language, OptionOverride, RumbleEffect,
+    Timing,
 };
 use crate::{built_directory, core_library, manifest_values};
 
@@ -115,16 +116,44 @@ impl Machine {
         rom: Vec<u8>,
         pads: Vec<Mapper>,
     ) -> anyhow::Result<Machine> {
-        Self::load_with(name, file_name, rom, pads, None)
+        Self::load_with(name, file_name, rom, pads, None, Language::default())
     }
 
-    /// The same, at the level that sets `level`.
+    /// The same without a controller, for a player who speaks the language of this code.
+    pub fn load_in_language(
+        name: &str,
+        file_name: &str,
+        rom: Vec<u8>,
+        code: &str,
+    ) -> anyhow::Result<Machine> {
+        Self::load_with(name, file_name, rom, Vec::new(), None, code.into())
+    }
+
+    /// The same without a controller, at the level that sets `level`.
+    fn load_at_level(
+        name: &str,
+        file_name: &str,
+        rom: &[u8],
+        level: &str,
+    ) -> anyhow::Result<Machine> {
+        let language = Language::default();
+        Self::load_with(
+            name,
+            file_name,
+            rom.to_vec(),
+            Vec::new(),
+            Some(level),
+            language,
+        )
+    }
+
     fn load_with(
         name: &str,
         file_name: &str,
         rom: Vec<u8>,
         pads: Vec<Mapper>,
         level: Option<&str>,
+        language: Language,
     ) -> anyhow::Result<Machine> {
         let directory = tempfile::tempdir()?;
         let c_path = |path: &Path| std::ffi::CString::new(path.as_os_str().as_encoded_bytes());
@@ -139,7 +168,8 @@ impl Machine {
             Some(system) => built_directory(&system)?,
             None => directory.path().to_owned(),
         };
-        let environment = Environment::new(c_path(directory.path())?, c_path(&system)?, options);
+        let environment = Environment::new(c_path(directory.path())?, c_path(&system)?, options)
+            .in_language(language);
         let library = CoreLibrary::open(&core_library(name)?, environment)?;
         let file = directory.path().join(file_name);
         std::fs::write(&file, &rom)?;
@@ -172,8 +202,7 @@ impl Machine {
         for level in &levels {
             let (scale, option) = level.split_once(':').context("a level without a scale")?;
             let scale: u32 = scale.parse()?;
-            let mut machine =
-                Self::load_with(name, file_name, rom.to_vec(), Vec::new(), Some(option))?;
+            let mut machine = Self::load_at_level(name, file_name, rom, option)?;
             let (geometry, _) = machine.core.av_info();
             ensure!(
                 (geometry.width, geometry.height) == (size.0 * scale, size.1 * scale),
@@ -197,8 +226,7 @@ impl Machine {
             .rev()
             .map(|level| level.split_once(':').context("a level without a scale"));
         let (_, richest) = levels.next().context("no levels")??;
-        let mut machine =
-            Self::load_with(name, file_name, rom.to_vec(), Vec::new(), Some(richest))?;
+        let mut machine = Self::load_at_level(name, file_name, rom, richest)?;
         machine.run(30)?;
         for level in levels {
             let (scale, option) = level?;
