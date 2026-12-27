@@ -286,7 +286,9 @@ fn is_enabled(control: &mut File) -> Result<bool> {
         "FunctionFS closed before the host configured the gadget"
     );
     Ok(events[..len]
-        .chunks_exact(EVENT_LEN)
+        .as_chunks::<EVENT_LEN>()
+        .0
+        .iter()
         .any(|event| event[8] == EVENT_ENABLE))
 }
 
