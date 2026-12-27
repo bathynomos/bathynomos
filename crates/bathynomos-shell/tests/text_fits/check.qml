@@ -196,7 +196,7 @@ Window {
         if (all.length === 0)
             fault("no text shows");
         for (const tile of shown(view, "GameTile")) {
-            if (tile.showsTitle && !tile.covered && !Array.from(tile.children).some(child => child instanceof Text && child.visible && child.text === tile.name))
+            if (tile.showsTitle && !tile.covered && !texts(tile, [], whole).some(text => text.item.text === tile.name))
                 fault(`the tile of “${tile.name}” has neither its cover nor its title`);
         }
         for (const recent of shown(view, "RecentView")) {

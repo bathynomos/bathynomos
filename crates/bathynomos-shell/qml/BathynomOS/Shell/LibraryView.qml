@@ -333,7 +333,7 @@ Item {
     }
 
     ScrollIndicator {
-        visible: !root.metrics.narrow
+        visible: !root.metrics.narrow && total > shown
         x: root.width - root.metrics.marginX + root.metrics.space4
         y: grid.y
         height: grid.height
