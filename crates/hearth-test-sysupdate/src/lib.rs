@@ -3,6 +3,8 @@
 //!
 //! It writes nothing: a job ends as a test asks, at once or when it says.
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 use async_io::block_on;
 use zbus::connection::Builder;
 use zbus::object_server::{InterfaceDerefMut, SignalEmitter};
@@ -41,7 +43,12 @@ pub struct Updates {
     pub running: Option<i32>,
     /// How far the version asked about is on the console.
     pub written: Written,
+    /// How the unit that frees the slot ends: `done` or `failed`.
+    pub preparing: &'static str,
     pub writing: Writing,
+    /// The status with which the job ends that has a version start at the next
+    /// boot.
+    pub installing: i32,
 }
 
 impl Default for Updates {
@@ -53,7 +60,9 @@ impl Default for Updates {
             online: Network::default(),
             running: None,
             written: Written::default(),
+            preparing: "done",
             writing: Writing::default(),
+            installing: 0,
         }
     }
 }
@@ -74,6 +83,8 @@ pub enum Network {
 pub enum Written {
     #[default]
     Partly,
+    /// Written, but for a file that is gone since.
+    Incomplete,
     /// Whole, and still to install.
     Acquired,
     Installed,
@@ -99,15 +110,31 @@ impl Default for Writing {
 /// systemd and systemd-sysupdate on a system bus, until it is dropped.
 pub struct FakeSysupdate {
     bus: Connection,
+    asked: Asked,
+}
+
+/// What changes the console, in the order it is asked for.
+type Asked = Arc<Mutex<Vec<String>>>;
+
+fn ask(asked: &Asked, what: impl Into<String>) {
+    let mut asked = asked.lock().unwrap_or_else(PoisonError::into_inner);
+    asked.push(what.into());
 }
 
 impl FakeSysupdate {
-    /// Starts them on the bus at `address`. Every unit succeeds at once, but
-    /// that of an installation, which runs until
-    /// [`FakeSysupdate::end_installation`].
+    /// Starts them on the bus at `address`. Every unit ends at once, but that of
+    /// an installation, which runs until [`FakeSysupdate::end_installation`].
     pub fn start(address: &str, updates: Updates) -> zbus::Result<Self> {
+        let asked = Asked::default();
         let bus = Builder::address(address)
-            .serve_at(SYSTEMD, Systemd { installing: None })
+            .serve_at(
+                SYSTEMD,
+                Systemd {
+                    installing: None,
+                    result: updates.preparing,
+                    asked: Arc::clone(&asked),
+                },
+            )
             .serve_at(
                 SYSUPDATE,
                 Manager {
@@ -119,6 +146,7 @@ impl FakeSysupdate {
                 Target {
                     origin: Origin::Drive,
                     updates: updates.clone(),
+                    asked: Arc::clone(&asked),
                 },
             )
             .serve_at(
@@ -126,13 +154,21 @@ impl FakeSysupdate {
                 Target {
                     origin: Origin::Network,
                     updates,
+                    asked: Arc::clone(&asked),
                 },
             )
             .name("org.freedesktop.systemd1")
             .name("org.freedesktop.sysupdate1")
             .build();
         let bus = block_on(bus)?;
-        Ok(Self { bus })
+        Ok(Self { bus, asked })
+    }
+
+    /// What has been asked for so far that changes the console: each unit
+    /// started, by its name, then `acquire` and `install`.
+    pub fn asked(&self) -> Vec<String> {
+        let asked = self.asked.lock().unwrap_or_else(PoisonError::into_inner);
+        asked.clone()
     }
 
     /// Ends the installation that runs, as `result`: `done` or `failed`.
@@ -182,6 +218,9 @@ type Listed = (
 struct Systemd {
     /// The unit of the installation that runs.
     installing: Option<String>,
+    /// How the job of every other unit ends.
+    result: &'static str,
+    asked: Asked,
 }
 
 #[zbus::interface(name = "org.freedesktop.systemd1.Manager")]
@@ -213,11 +252,12 @@ impl Systemd {
         _mode: &str,
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) -> zbus::fdo::Result<OwnedObjectPath> {
+        ask(&self.asked, name.clone());
         if name.starts_with(INSTALL_UNIT) {
             self.installing = Some(name);
             return Ok(object(INSTALL_JOB));
         }
-        Self::job_removed(&emitter, 1, object(UNIT_JOB), name, "done".into()).await?;
+        Self::job_removed(&emitter, 1, object(UNIT_JOB), name, self.result.into()).await?;
         Ok(object(UNIT_JOB))
     }
 
@@ -289,6 +329,7 @@ enum Origin {
 struct Target {
     origin: Origin,
     updates: Updates,
+    asked: Asked,
 }
 
 impl Target {
@@ -326,11 +367,14 @@ impl Target {
     }
 
     fn describe(&self, version: &str, flags: u64) -> Result<String, Refusal> {
-        let available = flags != OFFLINE && self.newer()? == Some(version);
+        // A source may hold the version that runs too.
+        let held = self.newer()? == Some(version) || version == self.updates.current;
+        let available = flags != OFFLINE && held;
         let partial = self.updates.written == Written::Partly;
         let pending = self.updates.written == Written::Acquired;
+        let incomplete = self.updates.written == Written::Incomplete;
         Ok(format!(
-            r#"{{"version":"{version}","available":{available},"installed":true,"partial":{partial},"pending":{pending},"incomplete":false,"contents":[]}}"#
+            r#"{{"version":"{version}","available":{available},"installed":true,"partial":{partial},"pending":{pending},"incomplete":{incomplete},"contents":[]}}"#
         ))
     }
 
@@ -342,6 +386,7 @@ impl Target {
         #[zbus(object_server)] server: &ObjectServer,
     ) -> Result<(String, u64, OwnedObjectPath), Refusal> {
         let version = self.newest(version)?;
+        ask(&self.asked, "acquire");
         match self.updates.writing {
             Writing::Ends(status) => {
                 let manager = SignalEmitter::new(bus, SYSUPDATE)?;
@@ -365,7 +410,8 @@ impl Target {
         #[zbus(connection)] bus: &Connection,
     ) -> Result<(String, u64, OwnedObjectPath), Refusal> {
         let version = self.newest(version)?;
-        job_ended(bus, 0).await?;
+        ask(&self.asked, "install");
+        job_ended(bus, self.updates.installing).await?;
         Ok((version, JOB_ID, object(JOB)))
     }
 }

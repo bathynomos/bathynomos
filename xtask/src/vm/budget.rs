@@ -41,7 +41,19 @@ impl Memory {
                 shell: 768,
                 game: 320,
             },
+            // Each unplug shows the dialog about the controller over the game: a second window,
+            // which the processor draws here and which stays ready for the next time.
+            Scenario::InputPlumberKilled => Self {
+                shell: 640,
+                ..one_screen
+            },
             Scenario::TwoDiscs => Self {
+                game: 320,
+                ..one_screen
+            },
+            // Its game draws in 3D without a GPU, on more processors, each with memory of its own.
+            Scenario::MachineFit => Self {
+                shell: 704,
                 game: 320,
                 ..one_screen
             },
@@ -51,9 +63,11 @@ impl Memory {
                 game: 1344,
                 ..one_screen
             },
+            // On an output of four times the pixels.
             Scenario::WindowsGame => Self {
+                compositor: 512,
+                shell: 1024,
                 game: 960,
-                ..one_screen
             },
             _ => one_screen,
         }
@@ -133,7 +147,12 @@ impl Usage {
                 must_report(compositor),
             ),
             ("shell", self.shell_bytes, memory.shell, must_report(shell)),
-            ("game", self.game_bytes, memory.game, game_ran),
+            (
+                "game",
+                self.game_bytes,
+                memory.game,
+                game_ran && !scenario.plays_small_program(),
+            ),
         ] {
             let Some(used) = used else {
                 ensure!(!required, "the memory of the {name} was not reported");
@@ -326,6 +345,14 @@ mod tests {
                 .is_ok()
         );
         assert!(error(&usage).contains("shell was not reported"));
+        let without_game = Usage {
+            shell_bytes: Some(1),
+            first_screen_ms: Some(1),
+            ..usage
+        };
+        let check = |scenario| without_game.check(scenario, &once, &once, true, true);
+        assert!(check(Scenario::Play).is_err());
+        assert!(check(Scenario::NativeGame).is_ok());
         let slow = Usage {
             first_screen_ms: Some(300_000),
             shell_bytes: Some(1),

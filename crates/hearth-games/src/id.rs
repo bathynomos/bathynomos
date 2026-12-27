@@ -33,6 +33,13 @@ impl GameId {
         Self(sha256.finalize().into())
     }
 
+    /// The id of a game or an app that the recipe `id` installs, whatever its version
+    /// ([ADR 0041](../../../docs/adr/0041-recipes.md)).
+    pub fn of_recipe(id: &str) -> Self {
+        let recipe = Sha256::new_with_prefix(b"hearth recipe 1\n").chain_update(id);
+        Self(recipe.finalize().into())
+    }
+
     /// Hashes the content file. Reads the whole file: call it off the UI thread.
     pub fn of_file(path: &Path) -> io::Result<Self> {
         let mut hasher = Hasher(Sha256::new());
@@ -84,14 +91,15 @@ impl FromStr for GameId {
             return Err(invalid());
         }
         let mut bytes = [0; 32];
-        for (byte, pair) in bytes.iter_mut().zip(s.as_bytes().chunks_exact(2)) {
+        for (byte, pair) in bytes.iter_mut().zip(s.as_bytes().as_chunks().0) {
             let digit = |c: u8| match c {
                 b'0'..=b'9' => Some(c - b'0'),
                 b'a'..=b'f' => Some(c - b'a' + 10),
                 _ => None,
             };
-            *byte = digit(pair[0])
-                .zip(digit(pair[1]))
+            let &[high, low] = pair;
+            *byte = digit(high)
+                .zip(digit(low))
                 .map(|(high, low)| high << 4 | low)
                 .ok_or_else(invalid)?;
         }

@@ -377,9 +377,9 @@ fn process(stream: &Stream, mix: &mut Mix) {
             room
         };
         size = frames * BYTES_PER_FRAME;
-        for frame in bytes[..size].chunks_exact_mut(BYTES_PER_FRAME) {
-            for (bytes, sample) in frame.chunks_exact_mut(size_of::<f32>()).zip(mix.next()) {
-                bytes.copy_from_slice(&sample.to_le_bytes());
+        for frame in bytes[..size].as_chunks_mut::<BYTES_PER_FRAME>().0 {
+            for (bytes, sample) in frame.as_chunks_mut().0.iter_mut().zip(mix.next()) {
+                *bytes = sample.to_le_bytes();
             }
         }
     }

@@ -3,6 +3,7 @@
 //! geometric checks of home on the captures.
 //!
 //! A console that has no controller asks for one, until two are connected.
+//! One without a controller, but with a touch screen, is used by finger.
 //! One starts from the installation medium, and goes through the installer.
 //! Another starts for the first time, and goes through its first boot. Then,
 //! for each library (no game, 3 games, and more than the recent row holds)
@@ -39,6 +40,7 @@ mod engine;
 mod first_boot;
 mod fixture;
 mod installer;
+mod interruptions;
 pub(crate) mod layout;
 mod lifecycle;
 mod logind;
@@ -47,6 +49,7 @@ mod network;
 mod no_controller;
 mod recovery;
 mod sink;
+mod touch;
 
 use std::ffi::OsString;
 use std::fs::{self, File};
@@ -206,6 +209,8 @@ pub fn run(args: &Args) -> Result<()> {
         "hearth-recovery",
         "-p",
         "hearth-emu",
+        "-p",
+        "hearth-native",
     ]))?;
     let bin = build_dir(&root);
     let out = root.join(&args.out);
@@ -290,6 +295,9 @@ pub fn run(args: &Args) -> Result<()> {
             lost_controllers::capture_all(session, data, catalog, engine.manifests())
         },
     )?;
+    at_each_size("touch", touch::GAMES, &|session, data, catalog| {
+        touch::capture_all(session, data, catalog, engine.manifests())
+    })?;
     let mut plumber = FakeInputPlumber::start(&bus)?;
     plumber.add_device()?;
     plumber.add_device()?;
@@ -308,6 +316,13 @@ pub fn run(args: &Args) -> Result<()> {
         first_boot::complete(data)?;
         lifecycle::capture(session, &engine, data, catalog)
     })?;
+    at_each_size(
+        "interruptions",
+        PLAYED_LIBRARY,
+        &|session, data, catalog| {
+            interruptions::capture_all(session, &plumber, data, catalog, engine.manifests())
+        },
+    )?;
     at_each_size("recovery", recovery::GAMES, &|session, data, catalog| {
         first_boot::complete(data)?;
         recovery::capture_all(session, &plumber, data, catalog, engine.manifests())
@@ -417,8 +432,8 @@ impl Session<'_> {
     /// played, moved to the display and back, and closed, with its options
     /// before it is played and while it is paused,
     /// the dialog of the battery over it, and a slow launch cancelled, or
-    /// into `IMPORT_LIBRARY` an import from a USB drive, then an update of
-    /// the system; returns what the checks found.
+    /// into `IMPORT_LIBRARY` an import from a USB drive, the recipe of another
+    /// one, whose download is damaged, then an update of the system; returns what the checks found.
     fn capture_all(
         &self,
         &StandIns {
@@ -1347,9 +1362,9 @@ impl Session<'_> {
             )?;
             wait_until(
                 || {
-                    Ok(read_log(&shell_log)?
-                        .lines()
-                        .any(|line| line.contains("game ended") && line.contains("exit=Normal")))
+                    let log = read_log(&shell_log)?;
+                    let mut ends = log.lines().filter(|line| line.contains("game ended"));
+                    Ok(ends.any(|line| line.contains("termination=Status(0)")))
                 },
                 "the end of the game's unit",
             )?;
@@ -1411,6 +1426,7 @@ impl Session<'_> {
                 label: "GAMES",
                 size: 64_000_000_000,
                 mounts_at: Some(&drive),
+                for_games: None,
             })?;
             let layout = &layout;
             let step = |step| move |frame: &Frame| layout.shows_import_step(frame, step);
@@ -1440,6 +1456,42 @@ impl Session<'_> {
                 "home after the import",
             )?;
 
+            udisks.plug(&FakeDrive {
+                name: "sdc",
+                bus: "usb",
+                label: "RECIPES",
+                size: 32_000_000_000,
+                mounts_at: Some(&fixture::recipe_drive(data)?),
+                for_games: None,
+            })?;
+            press(plumber, "ui_down")?;
+            press(plumber, "ui_accept")?;
+            capture("add-recipe", STILL, &of_import, "a drive with a recipe")?;
+            press(plumber, "ui_accept")?;
+            let lists_recipe = |frame: &Frame| layout.shows_recipe_cover(frame, cover::HALVES);
+            capture("recipes", STILL, &lists_recipe, "the recipes of the drive")?;
+            press(plumber, "ui_accept")?;
+            capture("recipe", STILL, &of_import, "the page of a recipe")?;
+            press(plumber, "ui_accept")?;
+            capture(
+                "recipe-asked",
+                STILL,
+                &of_import,
+                "the drive after an install",
+            )?;
+            for button in ["ui_back", "ui_up", "ui_accept"] {
+                press(plumber, button)?;
+            }
+            capture(
+                "transfers",
+                STILL,
+                &of_import,
+                "a transfer that needs its drive",
+            )?;
+            udisks.unplug("sdc")?;
+            press(plumber, "ui_back")?;
+            press(plumber, "ui_back")?;
+
             for button in ["ui_down", "ui_right", "ui_accept"] {
                 press(plumber, button)?;
             }
@@ -1456,6 +1508,7 @@ impl Session<'_> {
                 label: "HEARTH",
                 size: 32_000_000_000,
                 mounts_at: Some(&fixture::update_drive(data)?),
+                for_games: None,
             })?;
             let choice = |frame: &Frame| layout.check_stage(frame, 0).is_empty();
             capture("update-found", STILL, &choice, "the update of the drive")?;

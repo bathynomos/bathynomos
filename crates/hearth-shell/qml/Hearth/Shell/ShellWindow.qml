@@ -21,11 +21,15 @@ Rectangle {
     readonly property bool contentReady: (content.item as WindowContent)?.ready ?? false
     // Set by the host once the content can show without a wait.
     property bool prepared: false
+    // Set by the host while the frames take too long for a fade to show.
+    property bool slow: false
     // Whether the window has shown a frame.
     property bool shown: false
     readonly property bool revealed: bootScene.opacity < 1
     readonly property bool shuttingDown: shell.screen === Shell.ShuttingDown
     readonly property bool covered: shuttingDown && !revealed
+    // How far a finger moves before it scrolls, which the host sets.
+    readonly property int touchSlop: primary ? metrics.touchSlop : 0
 
     color: Tokens.bgBase
     onContentReadyChanged: if (contentReady)
@@ -36,6 +40,12 @@ Rectangle {
 
         viewHeight: root.height
         uiScale: root.shell.uiScale
+    }
+
+    Binding {
+        target: Motion
+        property: "reduced"
+        value: root.shell.reducedMotion
     }
 
     Component {
@@ -67,18 +77,11 @@ Rectangle {
 
         anchors.fill: parent
         metrics: metrics
-        opacity: root.shell.screen === Shell.Starting || root.shuttingDown || !root.prepared ? 1 : 0
-        visible: opacity > 0
-
-        Behavior on opacity {
-            // A first screen ready for the first frame shows at once.
-            enabled: root.shown
-
-            NumberAnimation {
-                duration: Tokens.durationSlow
-                easing.type: Tokens.easingMove
-            }
-        }
+        leaving: root.shuttingDown
+        showing: root.shell.screen === Shell.Starting || root.shuttingDown || !root.prepared
+        // A first screen ready for the first frame shows at once.
+        fades: root.shown
+        slow: root.slow
     }
 
     Connections {

@@ -367,9 +367,9 @@ dependencies = [
 
 [[package]]
 name = "blocking"
-version = "1.7.0"
+version = "1.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a70e4329df6cb94385eed412ec92375c3cdd8a6e502493d1229b6414e4036dfa"
+checksum = "e83f8d02be6967315521be875afa792a316e28d57b5a2d401897e2a7921b7f21"
 dependencies = [
  "async-channel",
  "async-task",
@@ -703,6 +703,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "curl"
+version = "0.4.51"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef3ce06df3ac230a4f5c91bfd3e3961cd66f177bd9964c87deb3cce59a54fb7b"
+dependencies = [
+ "curl-sys",
+ "libc",
+ "openssl-probe",
+ "openssl-sys",
+ "schannel",
+ "socket2",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "curl-sys"
+version = "0.4.91+curl-8.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cd39579123e45bf762716bb893d43886ed1cabe6289455be29a4f1d4e37afb06"
+dependencies = [
+ "cc",
+ "libc",
+ "libz-sys",
+ "openssl-sys",
+ "pkg-config",
+ "vcpkg",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -930,6 +960,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "dtoolkit"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fafc9212e876dc19fa61f93879d641fe1397bbbc48fbdeb37cf50bddf24098c5"
+dependencies = [
+ "indexmap",
+ "thiserror 2.0.21",
+ "twox-hash",
+ "zerocopy",
+ "zerocopy-derive",
+]
+
+[[package]]
 name = "either"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1071,6 +1114,21 @@ name = "foldhash"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+
+[[package]]
+name = "foreign-types"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f6f339eb8adc052cd2ca78910fda869aefa38d22d5cb648e6485e4d3fc06f3b1"
+dependencies = [
+ "foreign-types-shared",
+]
+
+[[package]]
+name = "foreign-types-shared"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00b0228411908ca8685dba7fc2cdd70ec9990a6e753e89b6ac91a84c40fbaf4b"
 
 [[package]]
 name = "funty"
@@ -1280,6 +1338,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-app-network"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "hearth-engine",
+ "rustix 1.1.6",
+ "tracing",
+]
+
+[[package]]
 name = "hearth-compositor"
 version = "0.0.0"
 dependencies = [
@@ -1289,6 +1357,7 @@ dependencies = [
  "async-io",
  "calloop",
  "clap",
+ "evdev",
  "futures-lite",
  "hearth-test-inputplumber",
  "libdisplay-info",
@@ -1305,6 +1374,7 @@ dependencies = [
  "wayland-backend",
  "wayland-client",
  "wayland-protocols",
+ "wayland-protocols-misc",
  "wayland-scanner",
  "wayland-server",
  "yaml_serde",
@@ -1319,6 +1389,14 @@ dependencies = [
  "gilrs",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "hearth-decoder"
+version = "0.0.0"
+dependencies = [
+ "libloading 0.9.1",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1348,7 +1426,9 @@ dependencies = [
  "hearth-games",
  "hearth-test-pipewire",
  "hearth-test-ps1",
+ "hearth-test-psp",
  "hearth-test-save",
+ "hearth-test-sega-8-bit",
  "inotify",
  "khronos-egl",
  "libc",
@@ -1408,8 +1488,10 @@ dependencies = [
  "blocking",
  "clap",
  "futures-util",
+ "hearth-engine",
  "hearth-machine-report",
  "hearth-test-save",
+ "openssl",
  "rustix 1.1.6",
  "sd-notify",
  "serde",
@@ -1427,6 +1509,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-gamestream"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "clap",
+ "curl",
+ "hearth-decoder",
+ "if-addrs",
+ "libloading 0.9.1",
+ "roxmltree",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "simple-dns",
+ "socket2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "hearth-library"
 version = "0.0.0"
 dependencies = [
@@ -1439,12 +1543,14 @@ dependencies = [
  "rustix 1.1.6",
  "seccompiler",
  "serde",
+ "serde_json",
  "sha1",
  "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "toml",
  "tracing",
+ "uuid",
  "zip",
 ]
 
@@ -1552,6 +1658,7 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "toml",
+ "toml_parser",
 ]
 
 [[package]]
@@ -1592,6 +1699,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-remote"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "glow",
+ "hearth-decoder",
+ "khronos-egl",
+ "tempfile",
+]
+
+[[package]]
 name = "hearth-report"
 version = "0.0.0"
 dependencies = [
@@ -1626,6 +1744,7 @@ dependencies = [
  "hearth-library",
  "hearth-machine-report",
  "hearth-qt-build",
+ "hearth-recipe",
  "hearth-system",
  "hearth-test-inputplumber",
  "hearth-test-localed",
@@ -1647,7 +1766,10 @@ dependencies = [
  "thiserror 2.0.21",
  "toml",
  "tracing",
+ "unicode-normalization",
+ "xkbcommon",
  "zbus 6.8.0",
+ "zip",
 ]
 
 [[package]]
@@ -1734,11 +1856,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-test-program"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "evdev",
+ "pipewire",
+ "rustix 1.1.6",
+ "wayland-client",
+ "wayland-protocols",
+]
+
+[[package]]
 name = "hearth-test-ps1"
 version = "0.0.0"
 dependencies = [
  "anyhow",
 ]
+
+[[package]]
+name = "hearth-test-psp"
+version = "0.0.0"
 
 [[package]]
 name = "hearth-test-radios"
@@ -1755,6 +1894,10 @@ dependencies = [
 
 [[package]]
 name = "hearth-test-save"
+version = "0.0.0"
+
+[[package]]
+name = "hearth-test-sega-8-bit"
 version = "0.0.0"
 
 [[package]]
@@ -1843,6 +1986,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
 dependencies = [
  "typenum",
+]
+
+[[package]]
+name = "if-addrs"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c0a05c691e1fae256cf7013d99dad472dc52d5543322761f83ec8d47eab40d2b"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2113,6 +2266,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2e126dda6f34391ab7b444f9922055facc83c07a910da3eb16f1e4d9c45dc777"
 
 [[package]]
+name = "libz-sys"
+version = "1.1.33"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fee3f59f4321dab0c78d828942e7aa09d0bd8ad6e78a501977e6bf3d02938045"
+dependencies = [
+ "cc",
+ "libc",
+ "pkg-config",
+ "vcpkg",
+]
+
+[[package]]
 name = "link-cplusplus"
 version = "1.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2343,6 +2508,49 @@ name = "once_cell_polyfill"
 version = "1.70.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
+
+[[package]]
+name = "openssl"
+version = "0.10.83"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5afbb421262f92493420c49d81f59a59357241666f42859ed77403785685df51"
+dependencies = [
+ "bitflags",
+ "cfg-if",
+ "foreign-types",
+ "libc",
+ "openssl-macros",
+ "openssl-sys",
+]
+
+[[package]]
+name = "openssl-macros"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69b95b14a57dba1226deefbd9a1199f14bd1e8fbe47f87166ce2af627c8f7842"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "openssl-probe"
+version = "0.1.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d05e27ee213611ffe7d6348b942e8f942b37114c00cc03cec254295a4a17852e"
+
+[[package]]
+name = "openssl-sys"
+version = "0.9.119"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "22848cd05d6e4ca75458b03a9723dfec6c9d8827032e53a0d1dc32f2a6e06608"
+dependencies = [
+ "cc",
+ "libc",
+ "pkg-config",
+ "vcpkg",
+]
 
 [[package]]
 name = "ordered-stream"
@@ -2750,6 +2958,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
+name = "schannel"
+version = "0.1.31"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
+
+[[package]]
 name = "scoped-tls"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2947,6 +3161,15 @@ name = "simd-adler32"
 version = "0.3.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
+
+[[package]]
+name = "simple-dns"
+version = "0.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8aea2b78df6bbe38fb98d2c8140ada65fb63a314246a0c38626140dd21c69ff7"
+dependencies = [
+ "bitflags",
+]
 
 [[package]]
 name = "slab"
@@ -3184,6 +3407,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "tinyvec"
+version = "1.13.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
 name = "tokio"
 version = "1.55.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3333,6 +3562,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
+
+[[package]]
 name = "typed-path"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3372,6 +3607,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "unicode-segmentation"
@@ -3576,6 +3820,7 @@ checksum = "6e9567599ef23e09b8dad6e429e5738d4509dfc46b3b21f32841a304d16b29c8"
 dependencies = [
  "bitflags",
  "wayland-backend",
+ "wayland-client",
  "wayland-protocols",
  "wayland-scanner",
  "wayland-server",
@@ -3993,6 +4238,7 @@ dependencies = [
  "anyhow",
  "base64",
  "clap",
+ "dtoolkit",
  "goblin",
  "hearth-games",
  "hearth-library",
@@ -4002,7 +4248,9 @@ dependencies = [
  "hearth-test-localed",
  "hearth-test-networkmanager",
  "hearth-test-ps1",
+ "hearth-test-psp",
  "hearth-test-save",
+ "hearth-test-sega-8-bit",
  "hearth-test-sysupdate",
  "hearth-test-timedated",
  "hearth-test-udisks",
@@ -4010,6 +4258,7 @@ dependencies = [
  "png",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "spdx",
  "tempfile",
  "toml",

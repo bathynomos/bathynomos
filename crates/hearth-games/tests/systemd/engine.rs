@@ -11,9 +11,10 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use std::{env, process, thread};
 
+use hearth_engine::unit::notify_stopping;
 use signal_hook::consts::{SIGTERM, SIGUSR1};
 use zbus::object_server::SignalEmitter;
 use zbus::{Guid, interface};
@@ -40,6 +41,10 @@ pub struct Options {
     /// Ignore SIGTERM, and start a child that ignores it too.
     #[arg(long)]
     stubborn: bool,
+    /// Take this long to write the save after SIGTERM, as on a storage that must first take a
+    /// game being imported.
+    #[arg(long, default_value_t = 0)]
+    save_delay_ms: u64,
     /// Exit with this status before reporting ready.
     #[arg(long)]
     exit: Option<i32>,
@@ -86,6 +91,7 @@ pub fn run(options: Options) -> anyhow::Result<()> {
     let listener = UnixListener::bind(Path::new(&runtime_dir).join("game.sock"))?;
     let ignore_pause = options.ignore_pause;
     let save_dir = options.save_dir.clone();
+    let save_delay = Duration::from_millis(options.save_delay_ms);
     let play = Arc::new(Mutex::new(Play {
         paused: false,
         failure: options.save_error.clone(),
@@ -107,15 +113,15 @@ pub fn run(options: Options) -> anyhow::Result<()> {
     thread::spawn(move || {
         if let Some(signal) = signals.forever().next() {
             if signal == SIGTERM {
-                // Best effort, like a real engine: systemd does not require it.
-                sd_notify::notify(&[sd_notify::NotifyState::Stopping]).ok();
+                notify_stopping();
+                thread::sleep(save_delay);
                 process::exit(if locked(&play).error.is_empty() { 0 } else { 7 });
             }
             process::exit(6);
         }
     });
 
-    thread::sleep(std::time::Duration::from_millis(options.ready_delay_ms));
+    thread::sleep(Duration::from_millis(options.ready_delay_ms));
     let mut ready = vec![sd_notify::NotifyState::Ready];
     ready.extend(
         options
@@ -333,6 +339,8 @@ fn serve(listener: UnixListener, ignore_pause: bool, save_dir: &Path, play: Arc<
                 surround: String::new(),
                 fill_screen: false,
                 vibration: false,
+                button_labels: String::new(),
+                confirm_button: String::new(),
                 console_busy: false,
             },
             play: Arc::clone(&play),
@@ -369,6 +377,8 @@ struct Settings {
     surround: String,
     fill_screen: bool,
     vibration: bool,
+    button_labels: String,
+    confirm_button: String,
     console_busy: bool,
 }
 
@@ -380,11 +390,15 @@ impl Settings {
             surround,
             fill_screen,
             vibration,
+            button_labels,
+            confirm_button,
             console_busy,
         } = self;
         fs::write(
             file,
-            format!("{picture} {surround} {fill_screen} {vibration} {console_busy}"),
+            format!(
+                "{picture} {surround} {fill_screen} {vibration} {button_labels} {confirm_button} {console_busy}"
+            ),
         )
         .map_err(|error| zbus::fdo::Error::IOError(error.to_string()))
     }
@@ -487,6 +501,28 @@ impl Game1 {
     #[zbus(property)]
     fn set_vibration(&mut self, value: bool) -> zbus::fdo::Result<()> {
         self.settings.vibration = value;
+        self.settings.write()
+    }
+
+    #[zbus(property)]
+    fn button_labels(&self) -> &str {
+        &self.settings.button_labels
+    }
+
+    #[zbus(property)]
+    fn set_button_labels(&mut self, value: String) -> zbus::fdo::Result<()> {
+        self.settings.button_labels = value;
+        self.settings.write()
+    }
+
+    #[zbus(property)]
+    fn confirm_button(&self) -> &str {
+        &self.settings.confirm_button
+    }
+
+    #[zbus(property)]
+    fn set_confirm_button(&mut self, value: String) -> zbus::fdo::Result<()> {
+        self.settings.confirm_button = value;
         self.settings.write()
     }
 

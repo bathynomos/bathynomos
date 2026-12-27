@@ -2,24 +2,37 @@
 //! to remove, and the saves of the games that are not there any more
 //! (`docs/design/content.md`, "Storage").
 
-use std::cmp::Reverse;
-
 use hearth_games::GameId;
-use hearth_library::{STORAGE_RESERVE, Save, Usage};
+use hearth_library::{Place as GamesPlace, STORAGE_RESERVE, Save, Usage};
 
+use super::games_drives::DriveFocus;
 use super::settings::{Place, Section};
-use super::{Confirm, Effect, NoticeKind, Shell, Subject};
+use super::{Confirm, Effect, MenuOver, NoticeKind, Screen, Shell, Subject};
 use crate::storage::{Command, Report};
 
 /// Free space under which the storage is almost full.
 const ALMOST_FULL: u64 = 2_000_000_000;
 
-/// The room left on the console's storage.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// The room left on the console's storage, from the most to the least.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Room {
+    #[default]
     Enough,
     AlmostFull,
     Full,
+}
+
+impl Room {
+    /// That of a storage with `free` bytes left.
+    fn left(free: u64) -> Self {
+        if free < STORAGE_RESERVE {
+            Self::Full
+        } else if free < ALMOST_FULL {
+            Self::AlmostFull
+        } else {
+            Self::Enough
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -30,6 +43,8 @@ pub(super) struct Storage {
     /// How many commands have yet to be answered: only the answer to the last one
     /// counts, since those before it may not know of a save deleted since.
     unanswered: u32,
+    /// The least room that the player was told of since there was more.
+    told: Room,
 }
 
 impl Storage {
@@ -65,11 +80,55 @@ impl Shell {
     }
 
     pub fn storage_room(&self) -> Room {
-        match self.storage.usage.as_ref().map(|usage| usage.free) {
-            Some(free) if free < STORAGE_RESERVE => Room::Full,
-            Some(free) if free < ALMOST_FULL => Room::AlmostFull,
-            Some(_) | None => Room::Enough,
+        let usage = self.storage.usage.as_ref();
+        usage.map_or(Room::Enough, |usage| Room::left(usage.free))
+    }
+
+    /// Tells the player that the storage fills up, outside of a game and of Import,
+    /// which says itself what does not fit.
+    pub(super) fn settle_storage_room(&mut self) {
+        let Some(free) = self.drives.free(GamesPlace::Console) else {
+            return;
+        };
+        // The room it leaves is read before its end.
+        if self.import.copying().is_some() {
+            return;
         }
+        let room = Room::left(free);
+        if room <= self.storage.told {
+            self.storage.told = room;
+            return;
+        }
+        let can_tell = match &self.screen {
+            Screen::QuickAccess {
+                over: MenuOver::FirstBoot | MenuOver::Installer { .. },
+                ..
+            } => false,
+            Screen::Home { .. }
+            | Screen::Settings { .. }
+            | Screen::Add { .. }
+            | Screen::Profiles { .. }
+            | Screen::QuickAccess { .. } => {
+                self.current_launch().is_none() && !self.import_open() && !self.makes_room()
+            }
+            Screen::Starting
+            | Screen::FirstBoot
+            | Screen::Installer { .. }
+            | Screen::Import { .. }
+            | Screen::Launching(_)
+            | Screen::Playing
+            | Screen::ShuttingDown => false,
+        };
+        if !can_tell {
+            return;
+        }
+        self.storage.told = room;
+        let kind = if room == Room::Full {
+            NoticeKind::StorageFilled
+        } else {
+            NoticeKind::StorageAlmostFull(free)
+        };
+        self.notify(kind, Subject::Storage);
     }
 
     /// The bytes taken by neither games nor saves, once measured. What goes or comes
@@ -80,9 +139,7 @@ impl Shell {
 
     /// The games on the console, the largest first.
     pub fn storage_games(&self) -> Vec<usize> {
-        let mut games = self.library.rows().to_vec();
-        games.sort_by_key(|&game| Reverse(self.library.get(game).map(|game| game.size)));
-        games
+        self.games_in(GamesPlace::Console)
     }
 
     /// The save that a dialog asks to delete, whether a menu is over it or not.
@@ -133,9 +190,12 @@ impl Shell {
         }
     }
 
-    pub(super) fn storage_reported(&mut self, report: Report) {
+    pub(super) fn storage_reported(&mut self, report: Report) -> Vec<Effect> {
         match report {
-            Report::SaveNotDeleted => self.notify(NoticeKind::SaveNotDeleted, Subject::Console),
+            Report::SaveNotDeleted => {
+                self.notify(NoticeKind::SaveNotDeleted, Subject::Console);
+                Vec::new()
+            }
             Report::Measured(usage) => {
                 self.storage.unanswered = self.storage.unanswered.saturating_sub(1);
                 // A game that leaves may still be on the disk: its end measures again.
@@ -143,8 +203,8 @@ impl Shell {
                     && !self.import.removes_games()
                     && let Some(usage) = usage
                 {
-                    let games = self.library.rows().iter();
-                    let games = games.filter_map(|&game| self.library.get(game));
+                    let games = self.storage_games().into_iter();
+                    let games = games.filter_map(|game| self.library.get(game));
                     let saves = usage.saves.iter().map(|save| save.size);
                     self.storage.other = games
                         .map(|game| game.size)
@@ -152,7 +212,10 @@ impl Shell {
                         .fold(usage.total.saturating_sub(usage.free), u64::saturating_sub);
                     self.storage_measured(usage);
                 }
+                let read = self.storage.unanswered == 0 && self.transfers.lacks_room();
+                read.then_some(Effect::ReadFreeSpace).into_iter().collect()
             }
+            Report::Drive(report) => self.drive_reported(report),
         }
     }
 
@@ -211,14 +274,34 @@ impl Shell {
         }
     }
 
-    /// `game`, which was in the list at `row`, left the console: the next one takes
-    /// the focus, or else the one before; without any, the page closes.
-    pub(super) fn storage_game_removed(&mut self, row: usize) {
-        let games = self.storage_games();
-        self.settings_screen.place = games
-            .get(row)
-            .or(games.last())
-            .map_or(Place::Rows, |&game| Place::StorageGames(game));
+    /// The game that a page of Settings lists the games beside, and its place among
+    /// them.
+    pub(super) fn listed_game(&self, game: usize) -> Option<usize> {
+        let games = match self.settings_screen.place() {
+            Place::StorageGames(_) => self.storage_games(),
+            Place::GamesDrive { id, .. } => self.games_on_drive(id),
+            _ => return None,
+        };
+        games.iter().position(|&at| at == game)
+    }
+
+    /// The game that a page of Settings listed at `row` left the library: the next one
+    /// takes the focus, or else the one before; without any, the page closes.
+    pub(super) fn listed_game_removed(&mut self, row: usize) {
+        let next = |games: Vec<usize>| games.get(row).or(games.last()).copied();
+        match self.settings_screen.place() {
+            Place::GamesDrive { id, .. } => match next(self.games_on_drive(id)) {
+                Some(game) => {
+                    let focus = DriveFocus::Game(game);
+                    self.settings_screen.place = Place::GamesDrive { id, focus };
+                }
+                None => self.settle_drive_page(),
+            },
+            _ => {
+                self.settings_screen.place =
+                    next(self.storage_games()).map_or(Place::Rows, Place::StorageGames);
+            }
+        }
     }
 
     /// The player confirmed that the focused save goes: its row does at once.
@@ -233,6 +316,7 @@ impl Shell {
         };
         let Save { profile, game, .. } = usage.saves.remove(row);
         self.focus_save(row);
+        self.transfers.storage_freed();
         self.storage.ask(Command::DeleteSave { profile, game })
     }
 }

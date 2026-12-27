@@ -4,14 +4,23 @@
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use cxx::UniquePtr;
+use cxx_qt::QObject;
+use cxx_qt::casting::Upcast;
+use cxx_qt_lib::QObjectMutPtr;
 use hearth_design::avatars;
 use hearth_games::{ButtonMarks, Engines, SystemId};
-use hearth_library::{DriveContents, Game, Interrupt, Play, Profile, ProfileName, Save, Usage};
+use hearth_library::{
+    DriveContents, FoundRecipe, Game, GameFiles, Interrupt, Parts, Place, Play, Profile,
+    ProfileName, Save, Usage,
+};
+use hearth_recipe::{Kind, Recipe};
 use hearth_shell::audio;
+use hearth_shell::bridge::controller::ffi::QAbstractListModel;
 use hearth_shell::clock::{self, Date, Time};
 use hearth_shell::controller::{Services, ShellController};
 use hearth_shell::drives::{Drive, DriveId};
@@ -41,6 +50,8 @@ pub const HEADPHONES: &str = "Bang & Olufsen Beoplay H100 Wireless Noise Cancell
 pub const DISPLAY: &str = "Goldstar Company Ltd OLED65C3PLA Television in the Living Room";
 pub const DRIVE: &str = "HOLIDAY BACKUP DRIVE OF THE WHOLE FAMILY 2027";
 pub const ARCHIVE: &str = "every game of the attic, sorted and checked twice.hearth";
+/// What a recipe calls a file of the player's.
+pub const FILE: &str = "The main data file of your own copy, original edition";
 /// As wide as 16 letters come.
 pub const PROFILE: &str = "WWWWWWWWWWWWWWWW";
 
@@ -85,11 +96,15 @@ pub fn wifi(networks: Vec<Network>) -> Wifi {
     }
 }
 
-/// Every engine manifest of `cores/`.
+/// Every engine manifest of `cores/`, and the one of native programs.
 fn engines() -> Result<Engines, Box<dyn Error>> {
-    let cores = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cores");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dir = tempfile::tempdir()?;
-    for entry in fs::read_dir(cores)? {
+    fs::copy(
+        root.join("image/native/engine.toml"),
+        dir.path().join("native.toml"),
+    )?;
+    for entry in fs::read_dir(root.join("cores"))? {
         let core = entry?;
         let manifest = core.path().join("engine.toml");
         if manifest.exists() {
@@ -101,7 +116,7 @@ fn engines() -> Result<Engines, Box<dyn Error>> {
 }
 
 /// Game `index` of the console: long names, then short ones.
-fn game(index: usize) -> Result<Game, Box<dyn Error>> {
+pub fn game(index: usize) -> Result<Game, Box<dyn Error>> {
     let title = match index {
         0 => GAME.to_owned(),
         1 => OTHER_GAME.to_owned(),
@@ -112,15 +127,38 @@ fn game(index: usize) -> Result<Game, Box<dyn Error>> {
         // The console whose controller has the most buttons.
         system: SystemId::Ps1,
         title,
-        content: PathBuf::from(format!("/library/games/{index}/game.chd")),
-        content_dir: None,
+        place: Place::Console,
+        files: Some(GameFiles {
+            content: PathBuf::from(format!("/library/games/{index}/game.chd")),
+            content_dir: None,
+        }),
         installed: false,
+        program: None,
+        touch: false,
         cover: None,
         size: 734_003_200 - index as u64,
         added: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
         slow: index == 0,
     })
 }
+
+/// The same as [`game`], an app.
+fn app(index: usize) -> Result<Game, Box<dyn Error>> {
+    Ok(Game {
+        system: SystemId::Native,
+        program: Some(Kind::App),
+        ..game(index)?
+    })
+}
+
+/// What the console holds: apps, then games.
+fn titles(games: usize, apps: usize) -> Result<Vec<Game>, Box<dyn Error>> {
+    let apps_first = (0..apps).map(app).chain((apps..apps + games).map(game));
+    apps_first.collect()
+}
+
+/// Platforms of long and short names, one of two screens among them.
+pub const PLATFORMS: [SystemId; 4] = [SystemId::Ps1, SystemId::Nds, SystemId::Snes, SystemId::Md];
 
 /// The history of game `index`: the first two were played.
 fn play(index: usize) -> Play {
@@ -149,7 +187,7 @@ pub fn found(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
         Ok(contents.ok_or("the scan was interrupted")?)
     };
     fs::write(drive[0].join(format!("{OTHER_GAME}.gba")), "known")?;
-    library.import(&read()?.games, &Interrupt::new(), |_| {});
+    library.import(&read()?.games, Place::Console, &Interrupt::new(), |_| {});
     for title in [GAME, "Copper Tide", "Moss Hollow", "Opal Ridge", "Quartz"] {
         fs::write(drive[0].join(format!("{title}.gba")), title)?;
     }
@@ -160,6 +198,67 @@ pub fn found(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
     Ok(Arc::new(Found {
         scan,
         contents: read()?,
+    }))
+}
+
+/// What the scan of a drive finds that holds a recipe alone, with long words: it
+/// needs one file, which the drive has twice, and can do without another.
+pub fn with_recipe(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
+    let recipe = format!(
+        r#"
+format = 1
+id = "example-quest"
+revision = 2
+type = "app"
+title = "{GAME}"
+version = "2027.01.15-preview"
+licence = "GPL-3.0-or-later"
+sources = "https://quest.example/sources"
+build = "modified"
+builder = "{PROFILE}"
+network = true
+drives = true
+exec = ["{{program}}/quest", "--name={{player}}", "{{file:original}}", "{{file:patch}}"]
+
+[[download]]
+url = "https://quest.example/quest.tar"
+size = 98765432100
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+kind = "tar"
+unpacked = 98765432100
+from = "{NETWORK}"
+licence = "MIT"
+sources = "https://quest.example/library"
+
+[[file]]
+id = "original"
+label = "{FILE}"
+extensions = ["exa"]
+
+[[file]]
+id = "patch"
+label = "Its patch"
+extensions = ["pat"]
+optional = true
+"#
+    );
+    let drive = Path::new("/run/media/drive");
+    let copies = vec![drive.join(ARCHIVE), drive.join(format!("2 {ARCHIVE}"))];
+    let found = FoundRecipe {
+        path: drive.join("quest.hearth-recipe"),
+        digest: [0; 32],
+        recipe: Recipe::parse(&recipe)?,
+        parts: Parts {
+            downloads: vec![vec![drive.join("quest.tar")]],
+            offered: vec![copies, Vec::new()],
+        },
+    };
+    Ok(Arc::new(Found {
+        scan,
+        contents: DriveContents {
+            recipes: vec![found],
+            ..DriveContents::default()
+        },
     }))
 }
 
@@ -180,6 +279,18 @@ pub struct Console {
 }
 
 impl Console {
+    /// The controller as QML takes it.
+    pub fn object(&mut self) -> QObjectMutPtr {
+        let model: Pin<&mut QAbstractListModel> = self.controller.pin_mut().upcast_pin();
+        let object: Pin<&mut QObject> = model.upcast_pin();
+        // SAFETY: the only engine that gets it goes before the console does, and uses
+        // it while the console runs nothing else.
+        #[allow(unsafe_code)]
+        unsafe {
+            QObjectMutPtr::from_raw(std::ptr::from_mut(object.get_unchecked_mut()))
+        }
+    }
+
     /// A console with `games` games and two controllers, at home.
     pub fn new(games: usize, scale: UiScale) -> Result<Self, Box<dyn Error>> {
         Self::prepared(games, scale, |_| {})
@@ -187,13 +298,13 @@ impl Console {
 
     /// A console without games, at `step` of the first boot.
     pub fn first_boot(step: Step, scale: UiScale) -> Result<Self, Box<dyn Error>> {
-        Self::started(0, 1, scale, Some(Input::FirstBoot(step)), |_| {})
+        Self::started(vec![], 1, scale, Some(Input::FirstBoot(step)), |_| {})
     }
 
     /// A console that started from the installation medium.
     pub fn installer(scale: UiScale) -> Result<Self, Box<dyn Error>> {
         let found = Input::Installer(Installation::Nothing);
-        Self::started(0, 1, scale, Some(found), |_| {})
+        Self::started(vec![], 1, scale, Some(found), |_| {})
     }
 
     /// The same as [`Console::new`], with `profiles` profiles.
@@ -202,7 +313,51 @@ impl Console {
         profiles: usize,
         scale: UiScale,
     ) -> Result<Self, Box<dyn Error>> {
-        Self::started(games, profiles, scale, None, |_| {})
+        Self::started(titles(games, 0)?, profiles, scale, None, |_| {})
+    }
+
+    /// The same as [`Console::with_profiles`], with `apps` apps before the games.
+    pub fn with_apps(
+        apps: usize,
+        games: usize,
+        profiles: usize,
+        scale: UiScale,
+    ) -> Result<Self, Box<dyn Error>> {
+        Self::started(titles(games, apps)?, profiles, scale, None, |_| {})
+    }
+
+    /// The same as [`Console::new`], with a game of each of [`PLATFORMS`] first,
+    /// and every game a favourite.
+    pub fn with_platforms(games: usize, scale: UiScale) -> Result<Self, Box<dyn Error>> {
+        let mut titles = titles(games, 0)?;
+        for (title, system) in titles.iter_mut().zip(PLATFORMS) {
+            title.system = system;
+        }
+        let ids: Vec<_> = titles.iter().map(|title| title.id).collect();
+        let mut console = Self::started(titles, 1, scale, None, |_| {})?;
+        let profile = profile(0)?.id;
+        for (index, game) in ids.into_iter().enumerate() {
+            let play = Play {
+                favourite: true,
+                ..play(index)
+            };
+            console.input(Input::Marked {
+                profile,
+                game,
+                play,
+            });
+        }
+        Ok(console)
+    }
+
+    /// The end of a session of game `index`.
+    pub fn record(&mut self, index: usize) -> Result<(), Box<dyn Error>> {
+        let game = game(index)?.id;
+        self.input(Input::Played {
+            game,
+            play: play(0),
+        });
+        Ok(())
     }
 
     /// The same as [`Console::new`], its state `prepare`d.
@@ -211,17 +366,29 @@ impl Console {
         scale: UiScale,
         prepare: impl FnOnce(&mut Shell),
     ) -> Result<Self, Box<dyn Error>> {
-        Self::started(games, 1, scale, None, prepare)
+        Self::started(titles(games, 0)?, 1, scale, None, prepare)
+    }
+
+    /// An app used by touch in front, without a controller.
+    pub fn in_a_touch_app(scale: UiScale) -> Result<Self, Box<dyn Error>> {
+        let app = Game {
+            touch: true,
+            ..app(0)?
+        };
+        let mut console = Self::started(vec![app], 1, scale, None, |_| {})?;
+        console.play();
+        console.input(Input::TouchScreen(true));
+        console.lose_controllers();
+        Ok(console)
     }
 
     fn started(
-        games: usize,
+        games: Vec<Game>,
         profiles: usize,
         scale: UiScale,
         setup: Option<Input>,
         prepare: impl FnOnce(&mut Shell),
     ) -> Result<Self, Box<dyn Error>> {
-        let games = (0..games).map(game).collect::<Result<Vec<_>, _>>()?;
         let ids = games.iter().map(|game| game.id);
         let history = ids.enumerate().map(|(index, id)| (id, play(index)));
         let history = history.collect();
@@ -279,9 +446,12 @@ impl Console {
             sounds: sounds::channel().0,
             brightness: async_channel::unbounded().0,
             language: async_channel::unbounded().0,
+            charge_limit: async_channel::unbounded().0,
             clock: async_channel::unbounded().0,
             importer: async_channel::unbounded().0,
             storage: async_channel::unbounded().0,
+            transfers: async_channel::unbounded().0,
+            recipes: async_channel::unbounded().0,
             updates: async_channel::unbounded().0,
             installer: async_channel::unbounded().0,
             bluetooth: async_channel::unbounded().0,

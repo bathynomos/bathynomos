@@ -13,20 +13,28 @@ use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
-use std::{env, process};
+use std::{env, process, thread};
 
 use futures_util::future::{self, Either};
 use futures_util::{Stream, StreamExt};
 use hearth_games::{
-    ButtonMarks, DiscDrive, Engine, Error, Exit, Game, GameEvent, GameId, GameSettings, GameState,
-    Games, Launch, PausedSave, Picture, PictureSettings, ProfileId, ProgramSettings, Recovered,
-    SaveError, Surround, SystemId, Termination, UnitName,
+    ButtonMarks, ControllerHints, DiscDrive, Engine, Error, Exit, Game, GameEvent, GameId,
+    GameSettings, GameState, Games, Launch, PausedSave, Picture, PictureSettings, ProfileId,
+    ProgramSettings, Recovered, SaveError, Surround, SystemId, Termination, UnitName,
 };
 use zbus::{Connection, proxy};
 
 use crate::engine::{CACHE_FILE, PAUSE_RECEIVED, REPORT, SETTINGS_RECEIVED, TRACK, open_device};
 
 const ENGINE_ID: &str = "probe";
+
+/// How long a game may take to end when the storage decides: an engine may ask for a minute to
+/// write its save.
+const SAVE_LIMIT: Duration = Duration::from_secs(70);
+
+/// How long systemd may take to unload a unit that has ended.
+const UNLOAD_LIMIT: Duration = Duration::from_secs(10);
+const UNLOAD_POLL: Duration = Duration::from_millis(20);
 
 /// The engines that `level2` runs games on.
 pub const ENGINE_IDS: [&str; 2] = [ENGINE_ID, "native"];
@@ -287,8 +295,10 @@ fn program_settings() -> ProgramSettings {
         language: "fr",
         interface_size: "standard",
         reduced_motion: false,
-        button_marks: ButtonMarks::Xbox,
-        confirms_right: false,
+        controller: ControllerHints {
+            marks: ButtonMarks::Xbox,
+            confirms_right: false,
+        },
         player: "-Zoé".to_owned(),
     }
 }
@@ -331,6 +341,7 @@ pub fn run(player_data: PathBuf, windows_game: Option<&Path>) -> anyhow::Result<
         run.disc_changed().await;
         run.uncooperative().await;
         run.stubborn().await;
+        run.slow_save().await;
         run.killed().await;
         run.watched().await;
         run.failed_save().await;
@@ -495,6 +506,8 @@ impl Run {
             gpu_power: None,
             vulkan: None,
             program: &program_settings(),
+            network: false,
+            app: None,
         };
         let game = self.games.start(launch, cancelled).await?;
         self.save_dirs.insert(game.unit().clone(), save_dir);
@@ -553,24 +566,33 @@ impl Run {
         Ok(())
     }
 
+    /// Every unit has ended. systemd unloads one soon after the last reference to it goes, not
+    /// at once.
     fn no_unit_left(&self) -> Outcome {
-        let output = Command::new("systemctl")
-            .args([
-                "--user",
-                "list-units",
-                "--all",
-                "--plain",
-                "--no-legend",
-                "hearth-game-*.service",
-                "hearth-install-*.service",
-            ])
-            .output()
-            .map_err(fail)?;
-        let listed = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        if listed.is_empty() {
-            Ok(())
-        } else {
-            Err(format!("units left: {listed}"))
+        let deadline = Instant::now() + UNLOAD_LIMIT;
+        loop {
+            let output = Command::new("systemctl")
+                .args([
+                    "--user",
+                    "list-units",
+                    "--all",
+                    "--plain",
+                    "--no-legend",
+                    "hearth-game-*.service",
+                    "hearth-install-*.service",
+                ])
+                .output()
+                .map_err(fail)?;
+            let listed = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+            if listed.is_empty() {
+                return Ok(());
+            }
+            let ended =
+                |unit: &str| matches!(unit.split_whitespace().nth(2), Some("inactive" | "failed"));
+            if !listed.lines().all(ended) || Instant::now() > deadline {
+                return Err(format!("units left: {listed}"));
+            }
+            thread::sleep(UNLOAD_POLL);
         }
     }
 
@@ -619,10 +641,18 @@ impl Run {
     }
 
     async fn stop_with(&self, game: &Game, expected: Exit) -> Outcome {
-        match within(Duration::from_secs(7), game.stop())
-            .await?
-            .map_err(fail)?
-        {
+        let exit = within(Duration::from_secs(7), game.stop()).await?;
+        self.ended_with(exit.map_err(fail)?, expected)
+    }
+
+    /// Stops a game whose engine waits for the storage.
+    async fn stop_saved(&self, game: &Game) -> Outcome {
+        let exit = within(SAVE_LIMIT, game.stop()).await?;
+        self.ended_with(exit.map_err(fail)?, Exit::Normal)
+    }
+
+    fn ended_with(&self, exit: Exit, expected: Exit) -> Outcome {
+        match exit {
             exit if exit == expected => self.no_unit_left(),
             exit => Err(format!("exit {exit:?}, expected {expected:?}")),
         }
@@ -757,6 +787,10 @@ impl Run {
             let settings = GameSettings {
                 picture,
                 vibration: true,
+                controller: ControllerHints {
+                    marks: ButtonMarks::Nintendo,
+                    confirms_right: true,
+                },
                 console_busy: true,
             };
             if !game.configure(settings).await.map_err(fail)? {
@@ -770,7 +804,7 @@ impl Run {
                 }
                 Ok(())
             };
-            expect_received("soft blurred true true true")?;
+            expect_received("soft blurred true true nintendo right true")?;
             self.expect_state(&game, GameState::Frozen).await?;
             let owed = GameSettings {
                 vibration: false,
@@ -779,7 +813,7 @@ impl Run {
             if !game.resume(Some(owed)).await.map_err(fail)? {
                 return Err("the engine did not take the settings it was owed".to_owned());
             }
-            expect_received("soft blurred true false true")?;
+            expect_received("soft blurred true false nintendo right true")?;
             self.expect_state(&game, GameState::Running).await?;
             self.stop_normally(&game).await
         }
@@ -845,6 +879,7 @@ impl Run {
             let settings = GameSettings {
                 picture: PictureSettings::default(),
                 vibration: true,
+                controller: ControllerHints::default(),
                 console_busy: false,
             };
             if game.configure(settings).await.map_err(fail)? {
@@ -882,6 +917,42 @@ impl Run {
         }
         .await;
         self.record("stop-guaranteed", stopped);
+        self.clean_up();
+    }
+
+    /// The engine asks for more than the 5 s of the unit to write the save, whether the shell
+    /// stops the game or the game ends by itself.
+    async fn slow_save(&mut self) {
+        let options = ["--save-delay-ms", "6000"];
+        let stopped = async {
+            let game = self.start(&options).await.map_err(fail)?;
+            let begun = Instant::now();
+            self.stop_saved(&game).await?;
+            took_the_time(begun.elapsed())
+        }
+        .await;
+        self.record("stop-slow-save", stopped);
+        self.clean_up();
+
+        let ended = async {
+            let game = self.start(&options).await.map_err(fail)?;
+            let begun = Instant::now();
+            // The engine ends without systemd having stopped the unit.
+            let unit = game.unit().to_string();
+            systemctl(&["kill", "--kill-whom=main", "--signal=SIGTERM", &unit])?;
+            within(Duration::from_secs(3), game.ending())
+                .await?
+                .map_err(fail)?;
+            match game.pause().await {
+                Err(Error::Ending) => {}
+                result => return Err(format!("a pause gave {result:?}")),
+            }
+            let exit = within(SAVE_LIMIT, game.ended()).await?.map_err(fail)?;
+            self.ended_with(exit, Exit::Normal)?;
+            took_the_time(begun.elapsed())
+        }
+        .await;
+        self.record("end-slow-save", ended);
         self.clean_up();
     }
 
@@ -1151,6 +1222,14 @@ impl Run {
 
 fn reroot(root: &Path, path: &Path) -> PathBuf {
     root.join(path.strip_prefix("/").unwrap_or(path))
+}
+
+/// Fails when the engine did not take the time it was told to write its save.
+fn took_the_time(elapsed: Duration) -> Outcome {
+    if elapsed < Duration::from_secs(6) {
+        return Err(format!("ended after {elapsed:?}"));
+    }
+    Ok(())
 }
 
 fn systemctl(args: &[&str]) -> Outcome {

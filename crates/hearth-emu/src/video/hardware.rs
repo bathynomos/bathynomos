@@ -254,7 +254,7 @@ unsafe fn create_target(
 ) -> anyhow::Result<(glow::Framebuffer, glow::Texture)> {
     // SAFETY: guaranteed by the caller.
     unsafe {
-        let texture = create_texture(gl, glow::RGBA8, size)?;
+        let texture = create_texture(gl, glow::RGBA8, size, glow::NEAREST)?;
         let framebuffer = gl
             .create_framebuffer()
             .map_err(anyhow::Error::msg)
@@ -279,8 +279,9 @@ unsafe fn create_target(
     }
 }
 
-/// Creates a texture for a picture of `size` pixels of the format `internal`, to read
-/// texel by texel: a core's framebuffer, or the host's copy of a frame.
+/// Creates a texture for a picture of `size` pixels of the format `internal`, read
+/// between its texels as `filter` says: a core's framebuffer, or the host's copy of a
+/// frame.
 ///
 /// # Safety
 /// An OpenGL ES 3 context with `gl`'s functions is current.
@@ -288,6 +289,7 @@ pub unsafe fn create_texture(
     gl: &glow::Context,
     internal: u32,
     size: (u32, u32),
+    filter: u32,
 ) -> anyhow::Result<glow::Texture> {
     let width = i32::try_from(size.0).context("texture width")?;
     let height = i32::try_from(size.1).context("texture height")?;
@@ -298,8 +300,8 @@ pub unsafe fn create_texture(
             .map_err(anyhow::Error::msg)
             .context("no texture")?;
         gl.bind_texture(glow::TEXTURE_2D, Some(texture));
-        for filter in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
-            gl.tex_parameter_i32(glow::TEXTURE_2D, filter, glow::NEAREST as i32);
+        for parameter in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
+            gl.tex_parameter_i32(glow::TEXTURE_2D, parameter, filter as i32);
         }
         gl.tex_storage_2d(glow::TEXTURE_2D, 1, internal, width, height);
         gl.bind_texture(glow::TEXTURE_2D, None);

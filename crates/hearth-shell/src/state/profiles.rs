@@ -493,6 +493,16 @@ impl Shell {
         }
     }
 
+    /// Focuses the profile at `index` of "Who's playing?"; false for none.
+    pub(super) fn focus_who_plays(&mut self, index: usize) -> bool {
+        let profile = self.profiles.ids().get(index).copied();
+        let Some((who, profile)) = self.who_plays.as_mut().zip(profile) else {
+            return false;
+        };
+        who.profile = profile;
+        true
+    }
+
     pub(super) fn act_who_plays(
         &mut self,
         who: WhoPlays,
@@ -766,6 +776,7 @@ impl Shell {
             Report::Removed { profile, player } => {
                 self.profiles.list.retain(|listed| listed.id != profile);
                 self.profiles.removing.remove(&profile);
+                self.transfers.storage_freed();
                 let mut effects = player.map_or(Vec::new(), |player| self.player_changed(player));
                 effects.extend(self.continue_launch());
                 effects
@@ -858,7 +869,10 @@ impl Shell {
             return Vec::new();
         };
         let focused = self.recent().slot(self.home.recent_focus);
+        let in_tab = self.focused_in_library();
         self.library.set_history(history);
+        self.home.library_focus = 0;
+        self.follow_in_tab(in_tab);
         if let Some(super::Slot::Game(_)) = focused {
             self.home.recent_focus = 0;
             self.follow_in_row(focused);

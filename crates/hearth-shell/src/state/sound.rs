@@ -10,7 +10,8 @@ use super::installer::Installer;
 use super::profiles::ProfilesAccept;
 use super::{
     Accepts, Act, CriticalDialog, Effect, FirstBoot, Home, ImportStep, MenuEntry, MenuOver, Mode,
-    Outcome, PowerRequest, ProfileRow, ProfilesPlace, RowKind, Screen, SettingsScreen, Shell,
+    Outcome, PowerRow, ProfileRow, ProfilesPlace, RowKind, Screen, SettingsScreen, Shell,
+    SortingRow,
 };
 
 /// The focus or a value moves with one sound at most in this long while a
@@ -35,7 +36,7 @@ pub(super) struct Scene {
     who_plays: Option<(usize, usize)>,
     menu_entry: Option<MenuEntry>,
     disc_menu: Option<usize>,
-    power_menu: Option<PowerRequest>,
+    power_menu: Option<PowerRow>,
     lost_dialog: bool,
     critical_dialog: Option<CriticalDialog>,
     screen_choice: Option<Mode>,
@@ -49,6 +50,7 @@ struct ImportScene {
     step: Option<ImportStep>,
     drive: Option<usize>,
     game: Option<usize>,
+    storage: bool,
     /// The first line shown of the games not imported.
     line: Option<usize>,
 }
@@ -68,14 +70,16 @@ impl Scene {
         matches!(self.screen, Screen::QuickAccess { .. })
     }
 
-    fn options(&self) -> bool {
+    /// Whether a panel is over home: the options of a game, or "Sort and filter".
+    fn panel(&self) -> bool {
         matches!(
             self.screen,
             Screen::Home {
                 options: Some(_),
                 ..
             }
-        )
+        ) || self.screen == Screen::HOME && self.home.sorting.is_some()
+            || self.add.is_some_and(Add::options_open)
     }
 
     fn launching(&self) -> bool {
@@ -89,10 +93,12 @@ impl Scene {
         )
     }
 
-    /// Whether quick access or the options of a game closed since.
+    /// Whether quick access or a panel closed since.
     fn closed_a_panel(&self, after: &Self) -> bool {
         self.quick_access() && !after.quick_access()
-            || self.options() && after.screen == Screen::HOME
+            || self.panel()
+                && !after.panel()
+                && (after.screen == Screen::HOME || after.screen == self.screen)
     }
 
     /// Whether another element has the focus, on another screen or not.
@@ -148,6 +154,7 @@ impl Shell {
                 step: self.import.step(),
                 drive: self.import.focused_drive(),
                 game: self.import.focused_game(),
+                storage: self.import.storage_focused(),
                 line: self.import.outcome().map(Outcome::first_line),
             },
             profiles: ProfilesScene {
@@ -193,7 +200,9 @@ impl Shell {
                     None
                 }
                 Accepts::Row(row) if row.kind() == RowKind::Toggle => Some(Sound::Toggle),
-                Accepts::Import(ImportAccept::Toggle(_)) => Some(Sound::Toggle),
+                Accepts::Import(ImportAccept::Toggle(_))
+                | Accepts::Favourite(_)
+                | Accepts::Sorting(SortingRow::NeverPlayed) => Some(Sound::Toggle),
                 _ => Some(Sound::Accept),
             },
             Act::Back if before.closed_a_panel(&after) => Some(Sound::PanelClose),
@@ -248,7 +257,7 @@ impl Shell {
     /// The sound of the button that opens the options panel of a game and
     /// closes it.
     pub(super) fn options_answer(&self, before: &Scene) -> Option<Sound> {
-        match (before.options(), self.scene().options()) {
+        match (before.panel(), self.scene().panel()) {
             (false, true) => Some(Sound::PanelOpen),
             (true, false) => Some(Sound::PanelClose),
             _ => None,
@@ -262,7 +271,9 @@ impl Shell {
             Reply::Boundary(_) => Some(Sound::Boundary),
             Reply::Done(_) => Some(Sound::Accept),
             Reply::Cancelled => Some(Sound::Back),
-            Reply::Nothing | Reply::Arranged(_) => input.is_press().then_some(Sound::Move),
+            Reply::Nothing | Reply::Arranged(_) | Reply::SideChanged => {
+                input.is_press().then_some(Sound::Move)
+            }
         }
     }
 

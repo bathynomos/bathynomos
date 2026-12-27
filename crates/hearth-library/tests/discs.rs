@@ -9,7 +9,7 @@ use std::path::Path;
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
 use hearth_games::SystemId;
-use hearth_library::{DriveContents, Interrupt, Library, Reason};
+use hearth_library::{DriveContents, Interrupt, Library, Place, Reason};
 use sha1::{Digest as _, Sha1};
 
 mod image;
@@ -38,7 +38,7 @@ fn cso(image: &[u8]) -> Result<Vec<u8>, std::io::Error> {
     header.extend([1, 0, 0, 0]);
     let mut body = Vec::new();
     let start = header.len() + 4 * (blocks + 1);
-    for (index, block) in padded.chunks_exact(BLOCK).enumerate() {
+    for (index, block) in padded.as_chunks::<BLOCK>().0.iter().enumerate() {
         let stored = if index == 0 { 1 << 31 } else { 0 };
         header.extend(((start + body.len()) as u32 | stored).to_le_bytes());
         if index == 0 {
@@ -77,7 +77,7 @@ fn found(
     let contents = library
         .scan(&[drive], systems, &Interrupt::new(), |_| {})?
         .ok_or("interrupted")?;
-    let report = library.import(&contents.games, &Interrupt::new(), |_| {});
+    let report = library.import(&contents.games, Place::Console, &Interrupt::new(), |_| {});
     assert_eq!(report.not_imported.len(), 0);
     let games = library.games()?.iter().map(|game| game.system).collect();
     Ok((contents, games))
@@ -104,7 +104,9 @@ fn the_disc_of_a_sheet_is_told_in_every_size_of_sector() -> TestResult {
     let playstation = playstation();
     let raw = raw(&playstation, 2);
     let short: Vec<u8> = raw
-        .chunks_exact(RAW_SECTOR)
+        .as_chunks::<RAW_SECTOR>()
+        .0
+        .iter()
         .flat_map(|sector| &sector[16..])
         .copied()
         .collect();
@@ -311,7 +313,7 @@ fn discs_survive_a_lost_database() -> TestResult {
     let contents = library
         .scan(&[drive], BOTH, &Interrupt::new(), |_| {})?
         .ok_or("interrupted")?;
-    library.import(&contents.games, &Interrupt::new(), |_| {});
+    library.import(&contents.games, Place::Console, &Interrupt::new(), |_| {});
     // Those added within one second have no order of their own.
     let games = |library: &Library| -> hearth_library::Result<Vec<_>> {
         let mut games = library.games()?;
@@ -322,7 +324,7 @@ fn discs_survive_a_lost_database() -> TestResult {
     assert_eq!(imported.len(), files.len());
     let mut dates = Vec::new();
     for game in &imported {
-        dates.push(fs::metadata(&game.content)?.modified()?);
+        dates.push(fs::metadata(&game.reachable_files()?.content)?.modified()?);
     }
     dates.dedup();
     assert_eq!(dates.len(), 1, "each file has the date of the import");

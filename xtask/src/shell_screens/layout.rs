@@ -14,6 +14,8 @@ use anyhow::{Context, Result, ensure};
 
 /// `bgBase`, the screen background: design-system.md, "Colour".
 const BG_BASE: [u8; 3] = [0x10, 0x11, 0x13];
+/// The flame of the logo.
+const FLAME: [u8; 3] = [0xff, 0x7a, 0x33];
 /// `bgRaised`, an empty slot and the Library tile.
 const BG_RAISED: [u8; 3] = [0x18, 0x19, 0x1c];
 /// `focusRing`.
@@ -22,6 +24,8 @@ const FOCUS_RING: [u8; 3] = [0xff, 0xff, 0xff];
 pub const SUCCESS: [u8; 3] = [0x5f, 0xd3, 0x8d];
 /// `warning`.
 pub const WARNING: [u8; 3] = [0xf2, 0xc1, 0x4e];
+/// `danger`.
+pub const DANGER: [u8; 3] = [0xff, 0x6b, 0x6b];
 /// `bgElevated`: a system button, the selected section of Settings, the
 /// active tab, a dialog, and a focused row inside its frame.
 const BG_ELEVATED: [u8; 3] = [0x22, 0x24, 0x28];
@@ -40,6 +44,8 @@ const MARGIN_TOP: f64 = 40.0;
 const MARGIN_BOTTOM: f64 = 36.0;
 /// `glyphSize`, the height of the line of the hints.
 const GLYPH_SIZE: f64 = 48.0;
+/// `hintGap`, between two hints.
+const HINT_GAP: f64 = 36.0;
 /// `statusBarHeight`.
 const STATUS_BAR_HEIGHT: f64 = 52.0;
 /// `homeTile`.
@@ -120,6 +126,7 @@ const BOOT_MESSAGE_WIDTH: f64 = 960.0;
 const CHOICE_WIDTH: f64 = 640.0;
 /// `panelArt`.
 const PANEL_ART: f64 = 96.0;
+const ROW_ART: f64 = 56.0;
 /// `stepDot`, also the gap between two, and `stepDotActive`.
 const STEP_DOT: f64 = 12.0;
 const STEP_DOT_ACTIVE: f64 = 36.0;
@@ -205,10 +212,13 @@ const TABBED_CONTENT_TOP: f64 = 224.0;
 const KEYBOARD_MAX_HEIGHT: f64 = 520.0;
 const TEXT_FIELD_WIDTH: f64 = 960.0;
 const TEXT_FIELD_ZONE: f64 = 220.0;
-/// Around the middle of the screen, room for the wordmark, set in
-/// `wordmarkSize`: half its width and half its height.
-const WORDMARK_ROOM_X: f64 = 160.0;
-const WORDMARK_ROOM_Y: f64 = 50.0;
+/// The logo of the boot scene, whose H is `bootLogoSize` high: half the width
+/// of the name, half its height, from its left edge to the middle of the
+/// flame, and the room around it.
+const LOGO_HALF_WIDTH: f64 = 326.0;
+const LOGO_HALF_HEIGHT: f64 = 75.0;
+const LOGO_FLAME: f64 = 60.6;
+const LOGO_MARGIN: f64 = 10.0;
 
 /// The stand-in controllers, each a player dot at the bottom left.
 pub const CONTROLLERS: usize = 2;
@@ -297,7 +307,12 @@ impl Frame {
     /// Whether the frame is `lit` shown at `level`, from 0 (black) to 1.
     pub fn is_at_level(&self, lit: &Self, level: f64) -> bool {
         let tolerance = REDRAWN_TEXT * level + ROUNDING;
-        let mut pixels = self.pixels.chunks_exact(4).zip(lit.pixels.chunks_exact(4));
+        let mut pixels = self
+            .pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(lit.pixels.as_chunks::<4>().0);
         self.pixels.len() == lit.pixels.len()
             && pixels.all(|(shown, lit)| {
                 (shown.iter().zip(lit).take(3)).all(|(&shown, &lit)| {
@@ -415,17 +430,31 @@ impl Home {
             && frame.is_background(self.px(MARGIN_X) + INSET, self.row_middle()) == Some(false)
     }
 
-    /// Whether the frame is the boot scene: the wordmark in the middle of the
-    /// background, and nothing else.
+    /// Whether the frame is the boot scene: the logo from its first letter to
+    /// its last, the flame in its H, in the middle of the background, and
+    /// nothing else.
     pub fn shows_boot_scene(&self, frame: &Frame) -> bool {
         let (x, y) = (self.width / 2.0, self.height / 2.0);
-        let (left, right) = (x - self.px(WORDMARK_ROOM_X), x + self.px(WORDMARK_ROOM_X));
-        let (top, bottom) = (y - self.px(WORDMARK_ROOM_Y), y + self.px(WORDMARK_ROOM_Y));
-        frame.draws_in(left, top, right, bottom)
+        let (half_width, half_height) = (self.px(LOGO_HALF_WIDTH), self.px(LOGO_HALF_HEIGHT));
+        let margin = self.px(LOGO_MARGIN);
+        let (left, right) = (x - half_width - margin, x + half_width + margin);
+        let (top, bottom) = (y - half_height - margin, y + half_height + margin);
+        let flame = (
+            x - half_width + self.px(LOGO_FLAME),
+            y + half_height - margin,
+        );
+        frame.draws_in(left, top, left + 3.0 * margin, bottom)
+            && frame.draws_in(right - 3.0 * margin, top, right, bottom)
+            && frame.is(flame.0, flame.1, FLAME) == Some(true)
             && !frame.draws_in(0.0, 0.0, self.width, top)
             && !frame.draws_in(0.0, bottom, self.width, self.height)
             && !frame.draws_in(0.0, top, left, bottom)
             && !frame.draws_in(right, top, self.width, bottom)
+    }
+
+    /// Whether the flame of the boot scene is out: the background alone.
+    pub fn shows_flame_out(&self, frame: &Frame) -> bool {
+        !frame.draws_in(0.0, 0.0, self.width, self.height)
     }
 
     /// Whether the failure screen shows with its row `focused`, of two: a frame
@@ -657,6 +686,95 @@ impl Home {
         brightness(frame) < brightness(home)
     }
 
+    /// Where a finger goes, as fractions of the output's width and height.
+    fn place(&self, x: f64, y: f64) -> (f64, f64) {
+        (x / self.width, y / self.height)
+    }
+
+    /// On the recent row, at a fraction of the output's width.
+    pub fn row_place(&self, x: f64) -> (f64, f64) {
+        self.place(x * self.width, self.row_middle())
+    }
+
+    /// The middle of the first tile of the recent row, scrolled to its start.
+    pub fn first_tile(&self) -> (f64, f64) {
+        self.place(self.px(MARGIN_X + HOME_TILE / 2.0), self.row_middle())
+    }
+
+    /// The middle of the last of `tiles` in the recent row, scrolled to its
+    /// end.
+    pub fn last_tile(&self, tiles: usize) -> (f64, f64) {
+        let left = self.tile_left(tiles - 1, self.first(tiles - 1, tiles));
+        self.place(left + self.px(HOME_TILE / 2.0), self.row_middle())
+    }
+
+    /// Whether the recent row is scrolled to its start: nothing shows in the
+    /// left margin, unlike once it is scrolled.
+    pub fn shows_row_start(&self, frame: &Frame) -> bool {
+        let y = self.row_middle();
+        !frame.draws_in(0.0, y, self.px(MARGIN_X - HOME_TILE_GAP) - INSET, y + 1.0)
+    }
+
+    /// Whether the recent row is scrolled to the end of `tiles`: nothing
+    /// follows the last one, unlike while there is more.
+    pub fn shows_row_end(&self, frame: &Frame, tiles: usize) -> bool {
+        let after = self.tile_left(tiles, self.first(tiles - 1, tiles));
+        let y = self.row_middle();
+        !frame.draws_in(
+            after - self.px(HOME_TILE_GAP) + INSET,
+            y,
+            self.width,
+            y + 1.0,
+        )
+    }
+
+    /// Whether the focused tile is the one at the left margin, wherever the
+    /// recent row is scrolled.
+    pub fn check_focus_at_margin(&self, frame: &Frame) -> Vec<String> {
+        let grown = self.grown(HOME_TILE, TILE_FOCUS_SCALE);
+        if self.ringed(frame, self.px(MARGIN_X), self.row_middle(), grown) == Some(true) {
+            Vec::new()
+        } else {
+            vec!["the tile at the margin has no focus ring".to_owned()]
+        }
+    }
+
+    /// Whether the recent row is without its focus, scrolled out of view.
+    pub fn check_no_focus(&self, frame: &Frame) -> Vec<String> {
+        let y = self.row_middle();
+        if frame.holds(0.0, y, self.width, y + 1.0, FOCUS_RING) {
+            vec!["the row shows its focus, scrolled out of view".to_owned()]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The middle of a hint at the bottom right, counted from the right.
+    pub fn hint(&self, frame: &Frame, from_right: usize) -> Option<(f64, f64)> {
+        let right = self.width - self.px(MARGIN_X);
+        let bottom = self.height - self.px(MARGIN_BOTTOM);
+        let ground = frame.colour(right + INSET, bottom)?;
+        let gap = self.px(HINT_GAP) - 2.0 * INSET;
+        let (mut end, mut start) = (right, right);
+        let mut passed = 0;
+        let mut x = right;
+        while x > 0.0 {
+            x -= 1.0;
+            if frame.differs_in(x, bottom - self.px(GLYPH_SIZE), x + 1.0, bottom, ground) {
+                if start - x > gap {
+                    if passed == from_right {
+                        break;
+                    }
+                    passed += 1;
+                    end = x;
+                }
+                start = x;
+            }
+        }
+        (passed == from_right)
+            .then(|| self.place((start + end) / 2.0, bottom - self.px(GLYPH_SIZE / 2.0)))
+    }
+
     /// Whether a hint shows at the bottom right.
     pub fn shows_hint(&self, frame: &Frame) -> bool {
         let right = self.width - self.px(MARGIN_X);
@@ -740,6 +858,16 @@ impl Home {
         frame.is_background(x, y) == Some(false)
     }
 
+    /// Whether home shows at any interface size, with no layer over it: the
+    /// first button of its system row, on the shape of the row.
+    pub fn shows_open_home(&self, frame: &Frame) -> bool {
+        let row = SYSTEM_BUTTONS as f64 * (SYSTEM_BUTTON + SYSTEM_BUTTON_GAP) - SYSTEM_BUTTON_GAP;
+        let button = self.width / 2.0 - self.px(row / 2.0);
+        let y = self.system_row_top() + self.px(SYSTEM_BUTTON / 2.0);
+        frame.is(button + self.px(SPACE3), y, BG_ELEVATED) == Some(true)
+            && frame.is(button - self.px(SPACE3) + INSET, y, BG_RAISED) == Some(true)
+    }
+
     /// The system row: its buttons on their shape, centred, the one at
     /// `focus` alone focused, with its label under it, and nothing beside
     /// them.
@@ -819,8 +947,20 @@ impl Home {
     /// Whether the cover of the game being imported, in two halves of one
     /// colour each, fills its tile at the start of the control column.
     pub fn shows_imported_cover(&self, frame: &Frame, halves: [[u8; 3]; 2]) -> bool {
-        let left = self.width / 2.0 + self.px(STAGE_CONTROL_OFFSET) + INSET;
-        let right = left + self.px(PANEL_ART) - 2.0 * INSET;
+        self.shows_cover(frame, 0.0, PANEL_ART, halves)
+    }
+
+    /// Whether a row of the control column starts with the cover of a recipe,
+    /// in two halves of one colour each.
+    pub fn shows_recipe_cover(&self, frame: &Frame, halves: [[u8; 3]; 2]) -> bool {
+        self.shows_cover(frame, ROW_PADDING, ROW_ART, halves)
+    }
+
+    /// Whether a cover `size` wide shows `start` after the start of the control
+    /// column, at any height.
+    fn shows_cover(&self, frame: &Frame, start: f64, size: f64, halves: [[u8; 3]; 2]) -> bool {
+        let edge = self.width / 2.0 + self.px(STAGE_CONTROL_OFFSET) + self.px(start);
+        let (left, right) = (edge + INSET, edge + self.px(size) - INSET);
         (0..frame.height).map(f64::from).any(|y| {
             [left, right]
                 .into_iter()
@@ -1566,7 +1706,7 @@ impl Home {
         let top = self.px(MARGIN_TOP);
         self.shows_a_notice(frame)
             && frame.holds(
-                self.width / 2.0,
+                self.width / 4.0,
                 top,
                 self.width - self.px(MARGIN_X),
                 top + self.px(NOTICE_HEIGHT),

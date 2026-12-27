@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, ensure};
 use evdev::{AbsoluteAxisCode, EventType, InputEvent, KeyCode};
 
-use crate::gadget::Gadget;
+use crate::gadget::{self, Gadget};
 use crate::recording::Recording;
 use crate::xpad::Pad;
 
@@ -91,10 +91,20 @@ impl Controller {
         })
     }
 
+    pub fn unplug(&mut self) -> Result<()> {
+        gadget::unplug().context("unplugging the USB gamepad")
+    }
+
+    pub fn plug_in(&mut self) -> Result<()> {
+        self.gadget
+            .plug_in()
+            .context("plugging the USB gamepad in again")
+    }
+
     /// Fails if udev gives the player's session the gamepad itself, whose input games must get
-    /// from InputPlumber alone.
-    pub fn check_out_of_reach(&self) -> Result<()> {
-        self.gadget.wait_driver()?;
+    /// from InputPlumber alone. The guest's driver has up to `limit` to take the gamepad.
+    pub fn check_out_of_reach(&self, limit: Duration) -> Result<()> {
+        self.gadget.wait_driver(limit)?;
         udevadm(&["settle"])?;
         for node in self.gadget.nodes()? {
             let properties = udevadm(&["info", "--query=property", &node])?;

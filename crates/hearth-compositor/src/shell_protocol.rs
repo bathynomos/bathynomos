@@ -31,6 +31,7 @@ pub enum ShellRole {
     Home,
     Overlay,
     Notice,
+    Keyboard,
 }
 
 /// Per-surface storage of the role; it lasts as long as the surface.
@@ -96,9 +97,9 @@ impl GlobalDispatch<HearthShellV1, ShellGlobal> for State {
         shell.confirm_button(protocol_place(state.hearth.confirm_place()));
         shell.button_labels(protocol_labels(state.hearth.button_labels));
         state.hearth.bind_controllers(&shell);
-        for keyboard in state.hearth.keyboards.connected() {
-            shell.keyboard(keyboard.id, keyboard.syspath.clone());
-        }
+        state.hearth.keyboards.tell_all(&shell);
+        shell.primary_touch(state.hearth.touch.on_primary().into());
+        shell.app_plays(state.hearth.app_plays().into());
         for (output, level) in state.hearth.unsettled_levels() {
             send_output_level_to(&shell, output, level);
         }
@@ -137,6 +138,7 @@ impl Dispatch<HearthShellV1, ()> for State {
                     WEnum::Value(hearth_shell_v1::Role::Home) => ShellRole::Home,
                     WEnum::Value(hearth_shell_v1::Role::Overlay) => ShellRole::Overlay,
                     WEnum::Value(hearth_shell_v1::Role::Notice) => ShellRole::Notice,
+                    WEnum::Value(hearth_shell_v1::Role::Keyboard) => ShellRole::Keyboard,
                     WEnum::Unknown(_) => {
                         shell.post_error(hearth_shell_v1::Error::Role, "unknown role");
                         return;
@@ -233,6 +235,9 @@ impl Dispatch<HearthShellV1, ()> for State {
             hearth_shell_v1::Request::SetVibration { enabled } => {
                 state.hearth.inputplumber.set_vibration(enabled != 0);
             }
+            hearth_shell_v1::Request::TurnOffBuiltInKeyboards { off } => {
+                state.turn_off_built_in_keyboards(off != 0);
+            }
             hearth_shell_v1::Request::StopVibration => state.hearth.inputplumber.stop_vibration(),
             hearth_shell_v1::Request::SetConfirmButton { choice } => {
                 let choice = match choice.into_result() {
@@ -255,6 +260,7 @@ impl Dispatch<HearthShellV1, ()> for State {
         if state.hearth.shell.as_ref() == Some(shell) {
             tracing::info!("shell gone");
             state.hearth.shell = None;
+            state.turn_off_built_in_keyboards(false);
             state.hearth.shell_pressed.clear();
             state.hearth.controller_objects.clear();
             state.hearth.display_objects.clear();
@@ -469,6 +475,12 @@ fn send_retained_frame_to(shell: &HearthShellV1, output: &Output) {
 pub fn send_confirm_button(hearth: &Hearth) {
     if let Some(shell) = &hearth.shell {
         shell.confirm_button(protocol_place(hearth.confirm_place()));
+    }
+}
+
+pub fn send_app_plays(hearth: &Hearth) {
+    if let Some(shell) = &hearth.shell {
+        shell.app_plays(hearth.app_plays().into());
     }
 }
 

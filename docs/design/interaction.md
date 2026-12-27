@@ -8,7 +8,7 @@ The shell receives semantic actions from the compositor ([`hearth-shell-v1`](../
 |---|---|---|
 | `accept` | A | Activate the focused element. The bottom face button, or the right one of a Nintendo controller ([Confirm button](#confirm-button)) |
 | `back` | B | Go back one level ([Button grammar](navigation.md#button-grammar)). The other one of these two buttons |
-| `option` | ≡ | Options of the focused game (game options panel); nothing elsewhere |
+| `option` | ≡ | Options of what has the focus ([Button grammar](navigation.md#button-grammar)); nothing where it has none |
 | `action` | Y | The screen's single action: sort and filter in the library, edit the focused profile in Profiles, back to the layout of Settings for the [buttons of a game](content.md#buttons-of-a-game); nothing elsewhere |
 | `context`, `select` | | No effect, but for `context` in text entry |
 | `up`, `down`, `left`, `right` | | Move focus; adjust a focused value with left and right |
@@ -64,26 +64,26 @@ A, B, X and Y are the same drawings in the set's Xbox and Nintendo Switch folder
 
 ## Touch
 
-To build ([ADR 0058](../adr/0058-home-by-touch.md)); text entry has its own rules ([keyboard.md](keyboard.md#touch)). A finger opens a game or an app from home, and an app has its own button to leave it. Everything else asks for a controller or a keyboard. The system has no gesture: over a game or an app every touch goes to the program, and none leaves it.
+[ADR 0058](../adr/0058-home-by-touch.md); text entry has its own rules ([keyboard.md](keyboard.md#touch)). A finger opens a game or an app from home, and an app has its own button to leave it. Everything else asks for a controller or a keyboard. The system has no gesture: over a game or an app every touch goes to the program, but on the panel of the [keyboard over it](keyboard.md#over-a-program), and none leaves it.
 
 | Where | Gesture | Effect |
 |---|---|---|
-| Home, the library | Tap a tile | The focus moves to it, then it does what A does on it. Without a controller or a keyboard, a tile that would start or resume a game, or an app that is not used by touch, shows the [no-controller state](feedback.md#no-controller) instead |
+| Home, the library | Tap a tile | The focus moves to it, then it does what A does on it. Without a controller or a keyboard, a tile that would start or resume a game, or an app that is not used by touch, and the tile of a download, shows the [no-controller state](feedback.md#no-controller) instead |
 | | Drag the row or the grid | It scrolls, and the focus stays where it is |
-| The library | Tap a tab | It opens, as with L1 and R1 |
+| The library | Tap a tab | It opens, as with L1 and R1. The open one does nothing |
 | Home | Tap a round button | With a controller or a keyboard connected, as A. Without, the no-controller state |
 | The no-controller state over home, the library or an app used by touch | Tap anywhere | It closes, with the layers under it that a finger does not use |
 | The library, a launch that can be cancelled, and the layers of the next line that show it | Tap the hint of B | Back, Cancel |
-| "Who's playing?", the dialog that closes the open game to start another, the power menu, the critical battery dialog | Tap a profile, a row or a button | The focus moves to it, then it does what A does on it. With a controller or a keyboard connected, the first tap on a choice that closes a game only gives it the focus, even if it had it already, and a second tap chooses it. Nothing while a game is in front |
+| "Who's playing?", the dialog that closes the open game to start another, the power menu, the critical battery dialog | Tap a profile, a row or a button | The focus moves to it, then it does what A does on it. With a controller or a keyboard connected, the first tap on a choice that closes a game only gives it the focus, even if it had it already, and a second tap chooses it. Nothing while a game, or an app that is not used by touch, is in front, nor under the dialog about a [lost controller](feedback.md#controller-lost-during-a-game). Back on a power menu that the power key opened closes it with quick access under it |
 
-- **When a tap acts.** On the lift of a finger that has not left the element nor moved further than `touchSlop`; one that did scrolls or does nothing. The element is drawn pressed as soon as the finger lands. A second finger does nothing until the first one lifts.
-- **Focus.** It stays drawn, and a controller answers after a touch as before it. If a finger scrolled the focus out of view, a direction scrolls back to it and moves it, and A only scrolls back to it.
+- **When a tap acts.** On the lift of a finger that has not left the element nor moved further than `touchSlop`; one that did scrolls or does nothing, even if it comes back. The element is drawn pressed as soon as the finger lands. A second finger does nothing until the first one lifts.
+- **Focus.** It stays drawn, and a controller answers after a touch as before it. If a finger scrolled the focus out of view, a direction scrolls back to it and moves it, and A and ≡ only scroll back to it. A press, or a change of what is in front, stops a scroll under way, and the finger does nothing more until it lifts.
 - **Sizes.** What a finger takes is at least `touchTarget` high and wide, also where the drawing is smaller, and two of them never overlap. That is the height of a row and of a button, less than a [key](keyboard.md#sizes) has, because they are much wider.
 - **Sound.** A tap sounds as A does; the move of the focus that comes with it is silent.
 
 ## Built-in keyboard
 
-To build ([ADR 0058](../adr/0058-home-by-touch.md)). While the machine says that its keyboard is folded back, no key types, in Hearth or in a program, and a key that was held is released. The power and volume keys still act. The keyboard comes back as the machine is opened. It stays on in the first boot, the installer and the failure screen, while there is neither a controller nor a touch screen on the primary output, and with "Turn off the keyboard when folded" off, in Settings > Controllers. Nothing announces the change: what the player did with the machine says it.
+While the machine says that its keyboard is folded back, no key types, in Hearth or in a program, and a key that was held is released ([ADR 0058](../adr/0058-home-by-touch.md)). The power, volume and mute keys still act. The keyboard comes back as the machine is opened. It stays on in the first boot, the installer and the failure screen, while there is neither a controller nor a touch screen on the primary output, and with "Turn off the keyboard when folded" off, in Settings > Controllers. Nothing announces the change: what the player did with the machine says it.
 
 ## Navigation repeat
 

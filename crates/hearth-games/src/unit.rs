@@ -29,7 +29,8 @@ const COMPOSITOR_UNIT: &str = "hearth-compositor.service";
 /// Time the engine has to load its content and report ready.
 const START_TIMEOUT_USEC: u64 = 60_000_000;
 
-/// Time the engine has to write its save after SIGTERM before systemd kills the unit.
+/// Time the engine has after SIGTERM before systemd kills the unit, unless it asks for more to
+/// write its save.
 const STOP_TIMEOUT_USEC: u64 = 5_000_000;
 
 /// SIGKILL, for an engine that asks systemd to watch it (`WATCHDOG_USEC=`) and stops sending
@@ -116,7 +117,7 @@ impl RuntimePaths {
     }
 
     /// Directory of every engine's cache, which a game sees empty but for its own engine's.
-    fn engines_cache_dir(&self) -> String {
+    pub(crate) fn engines_cache_dir(&self) -> String {
         format!("{}/{ENGINES_CACHE}", self.cache_root)
     }
 
@@ -145,19 +146,32 @@ impl RuntimePaths {
         format!("{}/game.sock", self.unit_dir(unit))
     }
 
-    fn pipewire_socket(&self) -> String {
-        format!("{}/pipewire-0", self.runtime_dir)
+    /// Where an engine asks for the network of its program.
+    fn network_socket(&self) -> String {
+        format!("{}/hearth-app-network", self.runtime_dir)
+    }
+
+    /// The image's socket for games, which gives them no microphone and no say over the outputs,
+    /// in the place where a program looks for PipeWire.
+    fn sound(&self) -> Bind {
+        (
+            format!("{}/pipewire-games", self.runtime_dir),
+            format!("{}/pipewire-0", self.runtime_dir),
+            true,
+            MS_REC,
+        )
     }
 
     /// Directories a game sees empty: `/run`, which holds the runtime directory and every
     /// system socket; `/dev/shm`, which `PrivateDevices=` shares with the host; `/var`, which
-    /// holds the journal and the core dumps, readable by the player's user; the player data,
-    /// which holds other games' saves and the library; and the engines' caches, which hold
-    /// every other engine's cache wherever the cache root lies. Only entries bound back in
-    /// are visible.
+    /// holds the journal and the core dumps, readable by the player's user; `/media`, where the
+    /// drives for games are mounted; the player data, which holds other games' saves and the
+    /// library; and the engines' caches, which hold every other engine's cache wherever the
+    /// cache root lies. Only entries bound back in are visible.
     fn emptied(&self) -> impl Iterator<Item = String> {
         let outside_run = self.runtime_dir != "/run" && !self.runtime_dir.starts_with("/run/");
-        ["/run".to_owned(), "/dev/shm".to_owned(), "/var".to_owned()]
+        ["/run", "/dev/shm", "/var", "/media"]
+            .map(str::to_owned)
             .into_iter()
             .chain(outside_run.then(|| self.runtime_dir.clone()))
             .chain([self.player_data.clone(), self.engines_cache_dir()])
@@ -211,7 +225,7 @@ pub(crate) fn is_apart(dir: &str, runtime_dir: &str) -> bool {
 }
 
 /// The sockets a game of `system` may create, in a network of its own that leads nowhere.
-fn address_families(system: SystemId) -> &'static [&'static str] {
+pub(crate) fn address_families(system: SystemId) -> &'static [&'static str] {
     match system {
         // Without netlink, the controllers a Windows program sees have no force feedback, and
         // Proton then sees none at all; Windows programs talk to each other through the local
@@ -235,6 +249,10 @@ pub(crate) struct UnitPlan<'a> {
     /// The game's file, or the directory of its files.
     pub files: &'a str,
     pub save_dir: &'a str,
+    /// Whether the unit has the USB drives.
+    pub drives: bool,
+    /// Whether its engine can ask for the console's network.
+    pub network: bool,
     pub paths: &'a RuntimePaths,
 }
 
@@ -279,7 +297,15 @@ impl UnitPlan<'_> {
                     format!("{ENV_ENGINE}={}", self.engine),
                 ]),
             ),
-            ("BindReadOnlyPaths", Variant::from(vec![bind(self.files)])),
+            (
+                "BindReadOnlyPaths",
+                Variant::from(
+                    std::iter::once(bind(self.files))
+                        .chain(self.drives.then(drives))
+                        .chain(self.network.then(resolver))
+                        .collect::<Vec<_>>(),
+                ),
+            ),
             (
                 "BindPaths",
                 Variant::from(
@@ -290,11 +316,12 @@ impl UnitPlan<'_> {
                         bind_optional(JOURNAL_SOCKET),
                         bind(&self.paths.unit_dir(self.unit)),
                         bind(&self.paths.engine_cache_dir(self.engine)),
-                        bind_optional(&self.paths.pipewire_socket()),
+                        self.paths.sound(),
                         bind_optional("/dev/input"),
                     ]
                     .into_iter()
                     .chain(render_nodes.iter().map(|node| bind_optional(node)))
+                    .chain(self.network.then(|| bind(&self.paths.network_socket())))
                     .collect::<Vec<_>>(),
                 ),
             ),
@@ -308,9 +335,30 @@ impl UnitPlan<'_> {
                 ),
             ),
         ];
-        properties.extend(confinement(self.system, self.paths));
+        let network = Network::Apart(address_families(self.system));
+        properties.extend(confinement(&network, self.paths));
         properties
     }
+}
+
+/// Where udisks2 mounts the drives; the image creates it.
+const MOUNTS_DIR: &str = "/run/media";
+
+/// Where a program that reads the USB drives sees them. One plugged in later comes there too.
+pub const DRIVES_DIR: &str = "/run/hearth/drives";
+
+fn drives() -> Bind {
+    (MOUNTS_DIR.to_owned(), DRIVES_DIR.to_owned(), false, MS_REC)
+}
+
+/// What a program with a network finds where `/etc/resolv.conf` leads.
+fn resolver() -> Bind {
+    (
+        "/usr/lib/hearth/program-resolv.conf".to_owned(),
+        "/run/systemd/resolve/stub-resolv.conf".to_owned(),
+        false,
+        MS_REC,
+    )
 }
 
 /// An entry of `BindPaths=`: its source, its place in the unit, whether it may be missing,
@@ -340,7 +388,11 @@ fn exec(program: &str, command: &[String]) -> Variant<'static> {
 
 /// The part of the sandbox that every unit has: what it sees of the console is what other
 /// properties bind back.
-fn confinement(system: SystemId, paths: &RuntimePaths) -> Vec<(&'static str, Variant<'static>)> {
+fn confinement(network: &Network, paths: &RuntimePaths) -> Vec<(&'static str, Variant<'static>)> {
+    let (is_apart, address_families) = match network {
+        Network::Apart(families) => (true, *families),
+        Network::Console => (false, &["AF_INET", "AF_INET6", "AF_NETLINK"][..]),
+    };
     vec![
         ("PrivateUsers", Variant::from(true)),
         ("PrivateIPC", Variant::from(true)),
@@ -349,14 +401,14 @@ fn confinement(system: SystemId, paths: &RuntimePaths) -> Vec<(&'static str, Var
         ("ProtectSystem", Variant::from("strict")),
         ("ProtectHome", Variant::from("tmpfs")),
         ("PrivateDevices", Variant::from(true)),
-        ("PrivateNetwork", Variant::from(true)),
+        ("PrivateNetwork", Variant::from(is_apart)),
         ("ProtectControlGroups", Variant::from(true)),
         ("RestrictNamespaces", Variant::from(ALLOWED_NAMESPACES)),
         (
             "RestrictAddressFamilies",
             Variant::from((
                 true,
-                address_families(system)
+                address_families
                     .iter()
                     .map(|&family| family.to_owned())
                     .collect::<Vec<_>>(),
@@ -374,10 +426,21 @@ fn confinement(system: SystemId, paths: &RuntimePaths) -> Vec<(&'static str, Var
     ]
 }
 
-/// Where an installation sees the files of its installer, and nothing else.
+/// The network of a unit.
+pub(crate) enum Network {
+    /// One of its own, which leads nowhere, with the sockets that the unit may create.
+    Apart(&'static [&'static str]),
+    /// That of the console, with the sockets that reach a server.
+    Console,
+}
+
+/// Where `/etc/resolv.conf` leads, while the network service runs.
+const RESOLVER: &str = "/run/systemd/resolve/stub-resolv.conf";
+
+/// Where an installation sees the files it reads, and nothing else.
 const INSTALLER_DIR: &str = "/run/hearth-installer";
 
-/// Where an installation sees the installer's file `path`.
+/// Where an installation sees the file `path`.
 pub(crate) fn installer_path(path: &str) -> String {
     let name = path.rsplit('/').next().unwrap_or(path);
     format!("{INSTALLER_DIR}/{name}")
@@ -392,8 +455,8 @@ const CPU_WEIGHT_IDLE: u64 = 0;
 /// The kernel takes an installation before a game when the memory is full.
 const INSTALLATION_OOM_SCORE: i32 = 1000;
 
-/// SIGKILL: what an installation has written is thrown away, and SIGTERM does nothing to
-/// PID 1 of a namespace that does not handle it.
+/// SIGKILL: nothing that an installation has written needs an orderly end, and SIGTERM does
+/// nothing to PID 1 of a namespace that does not handle it.
 const INSTALLATION_KILL_SIGNAL: i32 = 9;
 
 /// Everything an installation unit is started from.
@@ -402,10 +465,17 @@ pub(crate) struct InstallationPlan<'a> {
     pub program: &'a str,
     /// The command line, program first.
     pub command: Vec<String>,
-    pub engine: &'a str,
-    /// The files of the installer.
+    /// The engine that installs, whose cache the unit has.
+    pub engine: Option<&'a str>,
+    /// The files it reads.
     pub files: &'a [&'a str],
+    /// The directory it reads, at its own place, where the one it writes in can be.
+    pub content_dir: Option<&'a str>,
+    /// The directory it writes in.
     pub staging_dir: &'a str,
+    pub network: Network,
+    /// Most bytes of each file that it writes.
+    pub file_limit: Option<u64>,
     pub paths: &'a RuntimePaths,
 }
 
@@ -413,10 +483,13 @@ impl InstallationPlan<'_> {
     /// Properties for `StartTransientUnit`: the sandbox of a game, without the display, the
     /// sound, the controllers and the GPU.
     pub(crate) fn properties(&self) -> Vec<(&'static str, Variant<'static>)> {
+        let resolver = matches!(self.network, Network::Console).then(|| bind_optional(RESOLVER));
         let files: Vec<Bind> = self
             .files
             .iter()
             .map(|file| ((*file).to_owned(), installer_path(file), false, MS_REC))
+            .chain(self.content_dir.map(bind))
+            .chain(resolver)
             .collect();
         let mut properties = vec![
             ("Description", Variant::from("Hearth installation")),
@@ -434,23 +507,26 @@ impl InstallationPlan<'_> {
                 "RuntimeDirectory",
                 Variant::from(vec![self.unit.as_str().to_owned()]),
             ),
-            (
-                "CacheDirectory",
-                Variant::from(vec![format!("{ENGINES_CACHE}/{}", self.engine)]),
-            ),
             ("BindReadOnlyPaths", Variant::from(files)),
-            (
-                "BindPaths",
-                Variant::from(vec![
-                    bind(self.staging_dir),
-                    bind(&self.paths.notify_socket()),
-                    bind_optional(JOURNAL_SOCKET),
-                    bind(&self.paths.unit_dir(self.unit)),
-                    bind(&self.paths.engine_cache_dir(self.engine)),
-                ]),
-            ),
         ];
-        properties.extend(confinement(SystemId::Pc, self.paths));
+        let mut written = vec![
+            bind(self.staging_dir),
+            bind(&self.paths.notify_socket()),
+            bind_optional(JOURNAL_SOCKET),
+            bind(&self.paths.unit_dir(self.unit)),
+        ];
+        if let Some(engine) = self.engine {
+            properties.push((
+                "CacheDirectory",
+                Variant::from(vec![format!("{ENGINES_CACHE}/{engine}")]),
+            ));
+            written.push(bind(&self.paths.engine_cache_dir(engine)));
+        }
+        properties.push(("BindPaths", Variant::from(written)));
+        if let Some(limit) = self.file_limit {
+            properties.push(("LimitFSIZE", Variant::from(limit)));
+        }
+        properties.extend(confinement(&self.network, self.paths));
         properties
     }
 }
@@ -472,9 +548,10 @@ pub enum Exit {
     Crashed(Termination),
 }
 
-/// How the main process of a crashed unit terminated.
+/// How the main process of a unit terminated.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Termination {
+    /// An exit with this status, 0 included.
     Status(i32),
     Signal(i32),
     /// No main process status was recorded.
@@ -486,18 +563,26 @@ const CLD_EXITED: i32 = 1;
 const CLD_KILLED: i32 = 2;
 const CLD_DUMPED: i32 = 3;
 
-impl Exit {
-    /// Classifies a failed unit from its `ExecMainCode` and `ExecMainStatus`.
+impl Termination {
+    /// Reads the `ExecMainCode` and the `ExecMainStatus` of a unit that ended.
     pub(crate) fn of_main_process(code: i32, status: i32) -> Self {
-        match (code, status) {
-            (CLD_EXITED, 0) => Self::Normal,
-            (CLD_EXITED, 2) => Self::ContentUnreadable,
-            (CLD_EXITED, 4) => Self::GpuFailed,
-            (CLD_EXITED, 6) => Self::DisplayLost,
-            (CLD_EXITED, 7) => Self::SaveFailed,
-            (CLD_EXITED, status) => Self::Crashed(Termination::Status(status)),
-            (CLD_KILLED | CLD_DUMPED, signal) => Self::Crashed(Termination::Signal(signal)),
-            _ => Self::Crashed(Termination::Unknown),
+        match code {
+            CLD_EXITED => Self::Status(status),
+            CLD_KILLED | CLD_DUMPED => Self::Signal(status),
+            _ => Self::Unknown,
+        }
+    }
+}
+
+impl From<Termination> for Exit {
+    fn from(termination: Termination) -> Self {
+        match termination {
+            Termination::Status(0) => Self::Normal,
+            Termination::Status(2) => Self::ContentUnreadable,
+            Termination::Status(4) => Self::GpuFailed,
+            Termination::Status(6) => Self::DisplayLost,
+            Termination::Status(7) => Self::SaveFailed,
+            other => Self::Crashed(other),
         }
     }
 }
@@ -542,23 +627,24 @@ mod tests {
         }
     }
 
+    fn of_main_process(code: i32, status: i32) -> Exit {
+        Termination::of_main_process(code, status).into()
+    }
+
     #[test]
     fn exit_statuses_are_classified() {
-        assert_eq!(Exit::of_main_process(CLD_EXITED, 0), Exit::Normal);
-        assert_eq!(
-            Exit::of_main_process(CLD_EXITED, 2),
-            Exit::ContentUnreadable
-        );
-        assert_eq!(Exit::of_main_process(CLD_EXITED, 4), Exit::GpuFailed);
-        assert_eq!(Exit::of_main_process(CLD_EXITED, 6), Exit::DisplayLost);
-        assert_eq!(Exit::of_main_process(CLD_EXITED, 7), Exit::SaveFailed);
+        assert_eq!(of_main_process(CLD_EXITED, 0), Exit::Normal);
+        assert_eq!(of_main_process(CLD_EXITED, 2), Exit::ContentUnreadable);
+        assert_eq!(of_main_process(CLD_EXITED, 4), Exit::GpuFailed);
+        assert_eq!(of_main_process(CLD_EXITED, 6), Exit::DisplayLost);
+        assert_eq!(of_main_process(CLD_EXITED, 7), Exit::SaveFailed);
     }
 
     #[test]
     fn other_statuses_are_crashes() {
         for status in [1, 3, 5, 8, 127, 255] {
             assert_eq!(
-                Exit::of_main_process(CLD_EXITED, status),
+                of_main_process(CLD_EXITED, status),
                 Exit::Crashed(Termination::Status(status))
             );
         }
@@ -569,7 +655,7 @@ mod tests {
         for code in [CLD_KILLED, CLD_DUMPED] {
             for signal in [2, 4, 6, 9, 11] {
                 assert_eq!(
-                    Exit::of_main_process(code, signal),
+                    of_main_process(code, signal),
                     Exit::Crashed(Termination::Signal(signal)),
                     "code {code}, signal {signal}"
                 );
@@ -581,7 +667,7 @@ mod tests {
     fn an_unknown_code_is_a_crash_without_cause() {
         for code in [0, 4, 5, 6, -1] {
             assert_eq!(
-                Exit::of_main_process(code, 0),
+                of_main_process(code, 0),
                 Exit::Crashed(Termination::Unknown),
                 "code {code}"
             );
@@ -594,6 +680,8 @@ mod tests {
         paths: RuntimePaths,
         content: String,
         save_dir: String,
+        drives: bool,
+        network: bool,
     }
 
     impl Fixture {
@@ -608,6 +696,8 @@ mod tests {
                 ),
                 content: "/games/a.gba".into(),
                 save_dir: "/saves/a".into(),
+                drives: false,
+                network: false,
             }
         }
 
@@ -624,6 +714,8 @@ mod tests {
                 engine: "hearth-emu",
                 files: &self.content,
                 save_dir: &self.save_dir,
+                drives: self.drives,
+                network: self.network,
                 paths: &self.paths,
             };
             Ok(plan.properties())
@@ -734,6 +826,53 @@ mod tests {
         Ok(())
     }
 
+    /// The probes under systemd try only some of them.
+    #[test]
+    fn a_game_and_an_installation_are_confined_by_the_same_means() -> TestResult {
+        let fixture = Fixture {
+            system: SystemId::Pc,
+            ..Fixture::new()
+        };
+        let game = fixture.properties()?;
+        for (name, value) in [
+            ("PrivateUsers", Variant::from(true)),
+            ("PrivateIPC", Variant::from(true)),
+            ("PrivatePIDs", Variant::from("yes")),
+            ("PrivateTmp", Variant::from(true)),
+            ("ProtectSystem", Variant::from("strict")),
+            ("ProtectHome", Variant::from("tmpfs")),
+            ("PrivateDevices", Variant::from(true)),
+            ("PrivateNetwork", Variant::from(true)),
+        ] {
+            assert_eq!(find(&game, name)?, &value, "{name}");
+        }
+
+        let network = || Network::Apart(address_families(SystemId::Pc));
+        let unit = UnitName::generate_installation();
+        let installation = InstallationPlan {
+            unit: &unit,
+            program: "/usr/bin/hearth-pc",
+            command: vec!["/usr/bin/hearth-pc".to_owned()],
+            engine: Some("pc"),
+            files: &["/run/media/drive/setup.msi"],
+            content_dir: None,
+            staging_dir: "/games/staging",
+            network: network(),
+            file_limit: None,
+            paths: &fixture.paths,
+        }
+        .properties();
+        for (name, value) in confinement(&network(), &fixture.paths) {
+            assert_eq!(find(&game, name)?, &value, "{name} of a game");
+            assert_eq!(
+                find(&installation, name)?,
+                &value,
+                "{name} of an installation"
+            );
+        }
+        Ok(())
+    }
+
     #[test]
     fn exec_start_runs_the_command() -> TestResult {
         let properties = Fixture::new().properties()?;
@@ -785,6 +924,13 @@ mod tests {
             MS_REC,
         ));
         assert!(binds.contains(&journal), "the journal socket is not bound");
+        let sound = Variant::from((
+            "/run/user/1000/pipewire-games".to_owned(),
+            "/run/user/1000/pipewire-0".to_owned(),
+            true,
+            MS_REC,
+        ));
+        assert!(binds.contains(&sound), "the sound of games is not bound");
         Ok(())
     }
 
@@ -800,6 +946,45 @@ mod tests {
     }
 
     #[test]
+    fn a_program_that_reads_the_drives_sees_them_where_recipes_say() -> TestResult {
+        let mut fixture = Fixture::new();
+        fixture.drives = true;
+        let drives = (
+            "/run/media".to_owned(),
+            "/run/hearth/drives".to_owned(),
+            false,
+            MS_REC,
+        );
+        assert_eq!(
+            elements(&fixture.properties()?, "BindReadOnlyPaths")?,
+            [bind("/games/a.gba"), drives.into()]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_program_with_a_network_can_ask_for_it_and_finds_the_resolver() -> TestResult {
+        let mut fixture = Fixture::new();
+        let socket = bind("/run/user/1000/hearth-app-network");
+        assert!(!elements(&fixture.properties()?, "BindPaths")?.contains(&socket));
+        fixture.network = true;
+        let properties = fixture.properties()?;
+        assert!(elements(&properties, "BindPaths")?.contains(&socket));
+        let resolver = (
+            "/usr/lib/hearth/program-resolv.conf".to_owned(),
+            "/run/systemd/resolve/stub-resolv.conf".to_owned(),
+            false,
+            MS_REC,
+        );
+        assert_eq!(
+            elements(&properties, "BindReadOnlyPaths")?,
+            [bind("/games/a.gba"), resolver.into()]
+        );
+        assert_eq!(find(&properties, "PrivateNetwork")?, &Variant::from(true));
+        Ok(())
+    }
+
+    #[test]
     fn runtime_directory_and_player_data_are_emptied_and_the_unit_owns_its_own() -> TestResult {
         let fixture = Fixture::new();
         let properties = fixture.properties()?;
@@ -809,6 +994,7 @@ mod tests {
                 ("/run".to_owned(), String::new()),
                 ("/dev/shm".to_owned(), String::new()),
                 ("/var".to_owned(), String::new()),
+                ("/media".to_owned(), String::new()),
                 ("/var/lib/hearth".to_owned(), String::new()),
                 (
                     "/var/lib/hearth/.cache/hearth/engines".to_owned(),
@@ -885,6 +1071,7 @@ mod tests {
                 ("/run".to_owned(), String::new()),
                 ("/dev/shm".to_owned(), String::new()),
                 ("/var".to_owned(), String::new()),
+                ("/media".to_owned(), String::new()),
                 ("/var/lib/hearth".to_owned(), String::new()),
                 ("/srv/cache/hearth/engines".to_owned(), String::new()),
             ])
@@ -915,6 +1102,39 @@ mod tests {
         }
         assert!(!is_apart("/home/player", "/home/player/run"));
         assert!(!is_apart("/home/player/run/x", "/home/player/run"));
+    }
+
+    #[test]
+    fn the_network_of_the_console_comes_with_its_resolver() -> TestResult {
+        let paths = Fixture::new().paths;
+        for (network, is_console) in [
+            (Network::Apart(&["AF_UNIX"]), false),
+            (Network::Console, true),
+        ] {
+            let file_limit = is_console.then_some(4096);
+            let properties = InstallationPlan {
+                unit: &UnitName::generate_installation(),
+                program: "/usr/bin/curl",
+                command: Vec::new(),
+                engine: None,
+                files: &[],
+                content_dir: None,
+                staging_dir: "/var/lib/hearth/incoming",
+                network,
+                file_limit,
+                paths: &paths,
+            }
+            .properties();
+            let is_apart = Variant::from(!is_console);
+            assert_eq!(find(&properties, "PrivateNetwork")?, &is_apart);
+            let resolver = bind_optional(RESOLVER);
+            let read = elements(&properties, "BindReadOnlyPaths")?;
+            assert_eq!(read.contains(&resolver.into()), is_console);
+            let limit = properties.iter().find(|(name, _)| *name == "LimitFSIZE");
+            let limit = limit.map(|(_, limit)| limit);
+            assert_eq!(limit, file_limit.map(Variant::from).as_ref());
+        }
+        Ok(())
     }
 
     #[test]

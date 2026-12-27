@@ -2,6 +2,7 @@
 
 mod budget;
 mod film;
+mod games_drive;
 mod guest;
 mod journal;
 mod output;
@@ -35,10 +36,11 @@ use serde_json::json;
 
 use self::budget::Usage;
 use self::film::Film;
+use self::games_drive::GamesDrive;
 use self::output::Output;
 use self::picture::{Content, Picture};
 use self::power::PowerCuts;
-use self::qemu::{Accel, Firmware};
+use self::qemu::{ARM64_FLASH_SIZE, Accel, Firmware};
 use self::qmp::Qmp;
 use self::receiver::{Excerpt, JournalFiles, JournalReceiver};
 use self::release::Release;
@@ -150,6 +152,10 @@ pub struct Args {
     /// Name of the results directory under out/vm [default: the twin or scenario name]
     #[arg(long)]
     label: Option<String>,
+    /// U-Boot that starts the machine instead of its UEFI firmware, as built by
+    /// tests/u-boot/build.sh; for ARM.
+    #[arg(long, value_name = "PATH")]
+    u_boot: Option<PathBuf>,
     /// QEMU accelerator; auto selects KVM when /dev/kvm is usable.
     #[arg(long, value_enum, default_value_t = AccelChoice::Auto)]
     accel: AccelChoice,
@@ -276,6 +282,11 @@ impl ResultsDir {
         self.0.join("usb-drive.img")
     }
 
+    /// Drive that the games drive scenario prepares for games.
+    fn games_drive(&self) -> PathBuf {
+        self.0.join("games-drive.img")
+    }
+
     /// What the internal disk holds before the scenarios that start a USB drive.
     fn used_disk(&self) -> PathBuf {
         self.0.join("used-disk.img")
@@ -325,7 +336,7 @@ struct Vm(Child);
 /// stopped when dropped.
 struct BluetoothDevices {
     process: Child,
-    /// The socket that QEMU gives the guest as the adapter's serial port.
+    /// The socket that QEMU gives the guest as the adapter's USB serial converter.
     adapter: PathBuf,
 }
 
@@ -415,6 +426,8 @@ struct Summary<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     sound: Option<&'a Sound>,
     usage: &'a Usage,
+    /// Tells a slow runner from a slow Hearth: those of CI are not all the same.
+    host_processor: Option<&'a str>,
     passed: bool,
     failure: Option<String>,
 }
@@ -471,10 +484,16 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         None => args.outputs.clone(),
     };
     output::validate(&outputs)?;
+    let accel = match args.accel {
+        AccelChoice::Auto => Accel::detect(),
+        AccelChoice::Kvm => Accel::Kvm,
+        AccelChoice::Tcg => Accel::Tcg,
+    };
     let machine = Machine {
         outputs: &outputs,
         controllers: twin.as_ref().map_or(0, |twin| twin.controllers),
         late_graphics: twin.as_ref().is_some_and(|twin| twin.late_graphics),
+        emulated: accel == Accel::Tcg,
     };
 
     let television = if args.scenario.unplugs_television() {
@@ -551,20 +570,17 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
             "the firmware of an ARM machine is built without Secure Boot, which this scenario tests"
         );
     }
+    if args.u_boot.is_some() && Arch::HOST != Arch::Arm64 {
+        bail!("only an ARM machine starts through U-Boot");
+    }
     results.prepare()?;
 
-    let accel = match args.accel {
-        AccelChoice::Auto => Accel::detect(),
-        AccelChoice::Kvm => Accel::Kvm,
-        AccelChoice::Tcg => Accel::Tcg,
-    };
     let (default_timeout, shutdown_timeout) = match accel {
         Accel::Kvm => (120, 60),
         Accel::Tcg => (600, 180),
     };
     let timeout = Duration::from_secs(args.timeout.unwrap_or(default_timeout));
 
-    let firmware = Firmware::find(Arch::HOST)?;
     let certificate = args
         .certificate
         .clone()
@@ -575,7 +591,20 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
             certificate.display()
         );
     }
-    firmware.trust(&certificate, &results.vars())?;
+    let firmware_code = match &args.u_boot {
+        Some(u_boot) => {
+            // U-Boot keeps its variables on the boot partition.
+            File::create(results.vars())
+                .and_then(|vars| vars.set_len(ARM64_FLASH_SIZE))
+                .context("failed to create the second flash memory")?;
+            u_boot.clone()
+        }
+        None => {
+            let firmware = Firmware::find(Arch::HOST)?;
+            firmware.trust(&certificate, &results.vars())?;
+            firmware.code
+        }
+    };
     let used_disk = results.used_disk();
     let disk_content = if args.scenario.starts_usb_drive() {
         make_used_disk(&image, &used_disk)?;
@@ -628,8 +657,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         }
         _ => None,
     };
-    let mut credentials =
-        guest::credentials(args.scenario, machine, journal.port(), accel == Accel::Tcg);
+    let mut credentials = guest::credentials(args.scenario, machine, journal.port());
     if let Some(release) = &release {
         credentials.extend(guest::release_credentials(&release.certificate));
     }
@@ -648,12 +676,12 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         cpu_model: twin.as_ref().and_then(|twin| twin.cpu.as_deref()),
         memory_mib: args.memory,
         cpus: args.cpus,
-        firmware_code: &firmware.code,
+        firmware_code: &firmware_code,
         results,
         payload: payload.as_deref(),
         usb_drive: usb_drive.as_deref(),
         bluetooth: bluetooth.as_ref().map(|devices| devices.adapter.as_path()),
-        cable: wireless || release.is_some(),
+        cable: args.scenario.has_a_cable() || release.is_some(),
         release: release.as_ref().map(|release| release.command.as_str()),
         keyboard,
         touch_screen: touch_screen.is_some(),
@@ -687,10 +715,12 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
             .collect::<Vec<_>>()
             .join(" "),
     };
+    let processor = host_processor();
     println!(
-        "booting {} as {description} with {} ({}s timeout), results in {}",
+        "booting {} as {description} with {} on {} ({}s timeout), results in {}",
         image.display(),
         accel.name(),
+        processor.as_deref().unwrap_or("an unnamed processor"),
         timeout.as_secs(),
         results.0.display()
     );
@@ -702,6 +732,9 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         .transpose()?;
 
     let mut screenshots = Vec::new();
+    let mut games_drive = (args.scenario == Scenario::GamesDrive)
+        .then(|| GamesDrive::create(results.games_drive()))
+        .transpose()?;
     let mut television =
         television.map(|(_, output)| Television::new(results.television_socket(), output.mode));
     let (verdict, mut observations) = watch(
@@ -729,6 +762,17 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
                 .as_mut()
                 .context("the scenario leaves the television plugged in")?
                 .plug(request == Request::PlugTelevision),
+            Request::UnplugGamesDrive | Request::PlugGamesDrive => {
+                let drive = games_drive
+                    .as_mut()
+                    .context("the scenario has no drive for games")?;
+                let mut qmp = Qmp::connect(&results.qmp_socket())?;
+                if request == Request::PlugGamesDrive {
+                    drive.plug_in(&mut qmp)
+                } else {
+                    drive.unplug(&mut qmp)
+                }
+            }
             Request::Touch { row, column } => {
                 let output = touch_screen.context("the machine has no touch screen")?;
                 let point = text_entry::cell_centre(output.logical_size(), (row, column));
@@ -779,7 +823,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         }))
     };
     vm.kill();
-    let filmed = film.map_or(Ok(()), Film::check);
+    let filmed = film.map_or(Ok(()), |film| film.check(machine.emulated));
     for record in journal.finish() {
         journal_files.append(&record)?;
         observations.record(&record.entry);
@@ -814,6 +858,10 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
             .map(|err| format!("{err:#}"))
             .or_else(|| filmed.err().map(|err| format!("{err:#}")))
             .or_else(|| check_collected(results, &observations.core_dumps))
+            .or_else(|| {
+                let message = observations.overdue_inhibitor.as_ref()?;
+                Some(format!("logind stopped waiting for a program: {message}"))
+            })
             .or_else(|| {
                 let plays = args.scenario.plays();
                 let starts = args.scenario.game_starts();
@@ -876,6 +924,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         play: args.scenario.plays().then_some(&observations.play),
         sound: sound.as_ref().and_then(|sound| sound.as_ref().ok()),
         usage: &observations.usage,
+        host_processor: processor.as_deref(),
         passed: failure.is_none(),
         failure,
     };
@@ -887,6 +936,16 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
     .with_context(|| format!("failed to write {}", summary_path.display()))?;
     report(&summary, excerpt, &results.0)?;
     Ok(power_cuts.len() as u32)
+}
+
+/// The model of the host's processor, which Linux does not name on every architecture.
+fn host_processor() -> Option<String> {
+    let cpuinfo = fs::read_to_string("/proc/cpuinfo").ok()?;
+    let (_, model) = cpuinfo
+        .lines()
+        .filter_map(|line| line.split_once(':'))
+        .find(|(key, _)| key.trim() == "model name")?;
+    Some(model.trim().to_owned())
 }
 
 /// Records the guest journal until the scenario is decided, QEMU exits or `timeout`
@@ -1049,7 +1108,7 @@ fn check_played(
     sound: &Result<Sound>,
 ) -> Result<()> {
     let ran = match scenario {
-        Scenario::Profiles => players::check(&results.guest())?,
+        Scenario::Profiles | Scenario::NativeGame => players::check(scenario, &results.guest())?,
         _ => save::check(scenario, &results.guest_saves())?,
     };
     match sound {

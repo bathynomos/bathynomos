@@ -10,10 +10,10 @@ publish.workspace = true
 [dependencies]
 async-io = "2"
 async-lock = "3"
-blocking = "1"
+blocking.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hearth-machine-report = { path = "../hearth-machine-report" }
-rustix = { version = "1", features = ["pipe"] }
+rustix = { version = "1", features = ["fs", "pipe"] }
 serde = { version = "1", features = ["derive"] }
 sha2 = "0.11"
 thiserror.workspace = true
@@ -27,7 +27,9 @@ zbus = { version = "6", features = ["p2p"] }
 [dev-dependencies]
 anyhow.workspace = true
 clap.workspace = true
+hearth-engine = { path = "../hearth-engine" }
 hearth-test-save = { path = "../hearth-test-save" }
+openssl = "0.10"
 rustix = { version = "1", features = ["event", "process"] }
 sd-notify = "0.5"
 signal-hook = "0.3"

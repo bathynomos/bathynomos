@@ -26,7 +26,7 @@ Entries are navigation entries with icons from the [icon table](design-system.md
 | Not running, another game suspended | Play `play` · Favourite `star` · Game details `info` with `caret-right` · Buttons `game-controller` with `caret-right` · Remove game `trash`, after a `space4` gap | as above |
 
 - **Resume** and **Play** do what A does on the tile ([experience.md](experience.md#journeys)). With two profiles or more, Play first asks ["Who's playing?"](experience.md#whos-playing), in a dialog beside the panel, and B there returns to the panel with Play focused; Resume never asks. While another game is suspended, Play then opens the switch dialog, which stands there too.
-- **Favourite**: a toggle row; A switches it (hint "Add to favourites" or "Remove from favourites"), the panel stays open, the Favourites tab appears or disappears behind it. The row is [hidden](navigation.md#within-a-screen) while the console holds 12 games or fewer, since the Favourites tab cannot show then. Stored in the library database, for the current profile. Milestone: Library and import.
+- **Favourite**: a toggle row; A switches it (hint "Add to favourites" or "Remove from favourites"), the panel stays open, the Favourites tab appears or disappears behind it. The row is [hidden](navigation.md#within-a-screen) while the console holds 12 games and apps or fewer, since the Favourites tab cannot show then, and for an app. Stored in the library database, for the current profile. Milestone: Library and import.
 - **Game details** and **Buttons**, the rows with `caret-right`, open [Game details](#game-details) and [Buttons of a game](#buttons-of-a-game); B there returns to this panel with the row focused. Buttons is [hidden](navigation.md#within-a-screen) for a game whose engine places no buttons.
 - **Close game** opens the close dialog of [experience.md](experience.md#close-a-game) over the panel; Cancel returns to the panel.
 - **Remove game** opens [Remove a game](#remove-a-game) over the panel. It is [hidden](navigation.md#within-a-screen) while the game is suspended or closing: a running game is closed first.
@@ -37,11 +37,11 @@ A console can lack what every game of a system needs, such as a feature of its g
 
 ### Focus and hints
 
-Focus starts on the first entry every time (Resume, Play, or Game details without either). Resume clears the stack to Home ([Clearing](navigation.md#navigation-stack)); Play closes the panel first: a launch shows its spinner on the tile underneath. Hints: B Back, A Choose. Back: B closes the panel and returns focus to the tile; ≡ closes it too, as the button that opened it. HOME closes it and goes to home's recent row; held, quick access over the panel ([navigation.md](navigation.md#ways-back-and-exceptions)).
+Focus starts on the first entry every time (Resume or Play where one shows). Resume clears the stack to Home ([Clearing](navigation.md#navigation-stack)); Play closes the panel first: a launch shows its spinner on the tile underneath. Hints: B Back, A Choose. Back: B closes the panel and returns focus to the tile; ≡ closes it too, as the button that opened it. HOME closes it and goes to home's recent row; held, quick access over the panel ([navigation.md](navigation.md#ways-back-and-exceptions)).
 
 ## Sort and filter
 
-T5 Panel from the left, opened with Y in the library (screen action "Sort and filter"). Milestone: Library and import. Each section header repeats the chosen value of its rows ("Sort by · Last played"); a `panelFade` fade shows under the panel header while the list scrolls and another above the panel's hints. Every choice is a single choice, drawn as everywhere ([Row](design-system.md#components)): the chosen row shows `check` on the right. The one exception is "Never played", a toggle row. No rule lines: a SectionHeader or a `space4` gap separates groups. The panel opens unscrolled, with focus on its first row ("Last played") every time it opens. Y closes it, as the button that opened it.
+T5 Panel from the left, opened with Y in the library (screen action "Sort and filter"), on the tabs All, Favourites and Two screens, which share its values. Milestone: Library and import. Each section header repeats the chosen value of its rows ("Sort by · Last played"); a `panelFade` fade shows under the panel header while the list scrolls and another above the panel's hints. Every choice is a single choice, drawn as everywhere ([Row](design-system.md#components)): the chosen row shows `check` on the right. The one exception is "Never played", a toggle row. No rule lines: a SectionHeader or a `space4` gap separates groups. The panel opens unscrolled, with focus on its first row ("Last played") every time it opens. Y closes it, as the button that opened it.
 
 | Section | Rows | Control | Default |
 |---|---|---|---|
@@ -50,10 +50,10 @@ T5 Panel from the left, opened with Y in the library (screen action "Sort and fi
 | Original platform | All · then one row per platform that has at least one game, in alphabetical order | One choice | All |
 | — | Reset (last, after the sections) | A restores the defaults; shown only when a value differs from its default | — |
 
-- The original platform section exists only when the library holds games of two platforms or more. It is the last section and the only place outside game details where platform names appear ([experience.md](experience.md#principles)). Names are the plain product names of the system table, translated where the product had a regional name (unverified: list of names and the regional rule, such as "Mega Drive" or "Genesis", needs a decision).
+- The original platform section exists only when the library holds games of two platforms or more. It is the last section and the only place outside game details where platform names appear ([experience.md](experience.md#principles)). Names are the plain product names of the system table, translated where the product had a regional name (unverified: list of names and the regional rule, such as "Mega Drive" or "Genesis", needs a decision). A native game has no original platform: it shows under "All" alone.
 - Changes apply at once; the grid updates behind the panel without moving the focused game if it is still shown, otherwise focus goes to the first tile.
 - The count "<n> games shown" is a caption line at the end of the list, after the last section and Reset.
-- The status bar count reads "<n> of <total> games" while a filter is active, "<total> games" otherwise.
+- The status bar count reads "<n> of <total> games" while a filter is active, "<total> games" otherwise; the total is that of the tab.
 - The sort persists across restarts (shell settings). Filters reset when the player leaves the library.
 - Jump (L2, R2): by letter or by page, as in the [button grammar](navigation.md#button-grammar).
 - **No result**: the grid area shows "No games match these filters." in body type, left-aligned at the grid's first column. Nothing is focusable: the hint bar shows B only, and Y, drawn in the library header, reopens sort and filter.
@@ -130,55 +130,110 @@ T6 Dialog over the profile's page: its avatar, "Delete <name>?", "Its saves and 
 
 T9 Controller. Status bar title: "Buttons". Opened from game options. Milestone: Library and import. What the buttons of the player's controller do in one game ([ADR 0034](../adr/0034-button-layouts-of-games.md)).
 
-The page starts from the controller in the player's hands, as the Switch, the PlayStation 5 and the Xbox do: the player presses a button they can see, and chooses what it does. The controller last used is [drawn](assets.md) in the middle, Xbox's for an unknown one, without the signs on its face buttons.
+The page starts from the controller in the player's hands, as the Switch, the PlayStation 5 and the Xbox do: the player presses a button they can see, and chooses what it does. The controller last used is [drawn](assets.md#drawings-of-controllers) in the middle, Xbox's for an unknown one, without the signs on its face buttons. A machine with a [sheet](../adr/0071-the-controls-a-machine-has.md) has the buttons that the sheet lists, and no other: back buttons on a Steam Deck, no L3 nor R3 without sticks. Any other controller has the twelve of its drawing. When the player takes another controller that lacks the focused button, focus goes to the layout. The press that shows the other controller acts from there.
 
 | Element | Text | Control | Description |
 |---|---|---|---|
 | Button layout, above the controller | Same as Settings (default) · Original layout · Matching labels · Custom, once the player has made one | Left and right | One line for the layout shown: "The choice of Buttons in games, in Settings." · "Each button is where the game's own controller had it." · "A is on the button marked A, when your controller has one." · "The buttons you chose for this game." |
-| One callout for each button of the controller, on its side of the drawing and joined to it by a line. Left: select, L2, L1, L3. Right: start, R2, R1, the face buttons from the top one round to the bottom one, R3 | The [glyph](interaction.md#button-glyphs) of the button and what it does in the game, by the mark on the game's own controller: "A", "Start", "Cross"; "–" in `textTertiary` when it does nothing | A opens the list below | The glyph, then "on your controller is A in this game." or "on your controller does nothing in this game." |
+| One callout for each button of the controller, on its side of the drawing and joined to it by a line. Left: select, L2, L1, L3. Right: start, R2, R1, the face buttons from the top one round to the bottom one, R3. A machine with a sheet has its own order, in which no two lines cross; back buttons are a group of their own | The [glyph](interaction.md#button-glyphs) of the button and what it does in the game, by the mark on the game's own controller: "A", "Start", "Cross"; "–" in `textTertiary` when it does nothing | A opens the list below | The glyph, then "on your controller is A in this game." or "on your controller does nothing in this game." |
 
 The D-pad has a callout too, "Directions", which never takes focus: the directions of the game stay on the D-pad and the left stick. To build: the controls of the stylus of a game with a touch screen say so, instead of "–", and the stick that moves it has a callout ([engine input](../../protocols/engine-input.md#touch)). The four face buttons share one line and the ring around them. The focused button is lit on the drawing, and its line is white.
 
-Up and down move along a side, left and right cross to the callout of the same rank on the other, or its last one; the directions do not count. Up from the first callout goes to the layout, and down from there to the first at the left.
+Up and down move along a side, left and right cross to the callout of the same rank on the other, or its last one; the directions do not count. Up from the first callout goes to the layout, and down from there to the first at the left, or at the right when the left has none. A side too long for its text, as on a Steam Deck with a larger interface size, scrolls by whole callouts with the focus, whichever side has it, and has a ScrollIndicator beside it.
 
 **The list**, a T6 dialog as wide as `choiceWidth`: the glyph of the button, then "acts in this game as", and the buttons of the game's own console, each with the glyph of the one that does it now. It opens on what the button does now, marked "Current", or on the first. The focused row says what choosing it does: "Trades with", as the two buttons trade places so that every button of the console stays within reach, or "Taken from" when the button did nothing. A chooses, B changes nothing. The layout becomes Custom, made from the places on screen, in place of the Custom layout made before, if any.
 
+**A back button** does nothing until the player chooses. Its list starts with "Nothing", and a choice takes nothing from the button that does the same: the row says "Also on" before its glyph. The choice leaves the layout as it is and holds under any of them.
+
 The layout applies at once, to the paused game too, and is kept by game id in the settings file of the console. Custom is kept while another layout is chosen, and holds one place for each button, the same on every controller, while the others follow the marks of each. When the buttons an engine gives a console change, a Custom layout made before no longer fits and the game goes back to Same as Settings.
 
-Hints: Y Reset, unless the layout is Same as Settings, which it goes back to; B Back; Adjust on the layout, A Choose on a button. Back: B returns to game options with the row focused.
+Hints: Y Reset, unless the layout is Same as Settings and no back button has a choice, which it goes back to; B Back; Adjust on the layout, A Choose on a button. Back: B returns to game options with the row focused.
 
 ## Add
 
 T4 Stage. Milestone: Developer mode and polish. Every place a game can come from, in one list ([ADR 0051](../adr/0051-one-place-to-add-games-and-apps.md)). A row shows once something is behind it, so the page grows with the milestones.
 
-Entry point: Home > Add (system row). Title "Add", body "Choose where your games come from." Focus is on the first row, then on the row that opened the page above it.
+Entry point: Home > Add (system row). Title "Add", body "Choose where your games come from." Focus is on Downloads while something comes to the console, unless a drive holds new games and none is being copied from, otherwise on "USB drive", then on the row that opened the page above it.
 
 | Row | Shown | Value | Opens |
 |---|---|---|---|
-| Transfers, icon `download-simple` `caret-right` | While a copy runs | The share copied ("42 %") | [Transfers](#transfers) |
-| USB drive, icon `usb` `caret-right` | Always | "<n> new games" or "No new games" once the drives are read, those that cannot be read aside; nothing without a readable drive, nor while a copy runs | [Import](#import), in the state the drives lead to |
+| Downloads, icon `download-simple` `caret-right` | Always | The share that is done of all that comes ("42 %"); nothing when nothing does | [Downloads](#downloads) |
+| USB drive, icon `usb` `caret-right` | Always | "<n> new games" once the drives are read, those that cannot be read aside, "<n> to install" when they hold no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks, otherwise "No new games"; nothing without a readable drive, nor while a copy runs | [Import](#import), in the state the drives lead to |
 
-Hints: B Back, A Choose. When the copy ends while the page shows, the row Transfers goes, and the focus on it moves to USB drive.
+In a control group narrower than `buttonStackWidth` the rows have no icon. Hints: B Back, A Choose.
 
-## Transfers
+## Downloads
 
-T4 Stage. Milestone: Developer mode and polish. What is being brought to the console. An import of several games is one transfer.
+T3 List, in two columns; T4 Stage while empty. Milestone: Developer mode and polish. What comes to the console, from a drive or over a network, what waits, and what came ([ADR 0051](../adr/0051-one-place-to-add-games-and-apps.md#the-page-of-the-downloads)). An import of several games is one entry.
 
-Title "Transfers", body "Keep the USB drive connected until the end. You can go back home and play while games are copied." Control group: one row per transfer. Its cover at the start (`rowArt`, as in Import's Choose), its title ("<n> games" when it brings several) with its size at the right; under them, in caption type, a line "USB drive “<label>”" ("USB drive" without a label; the label elided when it does not fit), then a line "<percent> %", and "About <duration>" at the right under the rule of Import's Copy. A on it opens Import's Copy, where it is stopped.
+Entry points: Home > Add > Downloads, the tile of a game that comes on [home](experience.md#home), and [quick access](experience.md#quick-access). Title "Downloads", and after it on the same baseline, in label type, `textTertiary`, "212 GB free": what the downloads leave free on the console, those that lack room aside, read every minute and when something comes or goes. Focus is on the download whose tile was pressed, otherwise on the first entry.
 
-Hints: B Back, A Choose. When the last transfer ends, the list closes and Add shows; its end is told as that of any copy ([Drive events](#drive-events-notice-layer)). Under an import opened from the list, only the list goes: the import stays to show its end, and leads back to Add.
+**Left column, the list.** Four groups, each under its name in caption type, `textTertiary`; one without an entry does not show:
+
+| Group | Entries |
+|---|---|
+| "Needs you" | What failed or needs the player |
+| "In progress" | What copies or is installed, the import first |
+| "Up next" | What waits or is paused, in the order of their turns |
+| "Finished" | The last ten games and apps added to the library, the last one first |
+
+A row has the cover (`rowArt`), the title ("<n> games" for an import of several) with the percentage at the right, and a line in caption type. Once something of it came, a ProgressBar `sliderTrack` high closes it, in `textDisabled` while the player paused it. The line:
+
+| State | Line |
+|---|---|
+| Copies over a network | "48 MB/s · About 6 min"; "Downloading" while the speed is not known |
+| Copies from a drive | "Copying · About 2 min" |
+| For its turn, for its origin, paused | "Waiting", "Waiting for the network" or "Paused", then its size: "Waiting · 12.1 GB" |
+| Installing | "Installing", over a bar without a share |
+| Needs the player, failed | The reason, in `warning` ([below](#a-download)) |
+| Finished | The day it came, then its size: "Yesterday · 940 MB" |
+
+Where both parts of a line do not fit, the first one shows alone.
+
+**Right column, the focused entry**, from the top: its cover (`libraryTile`) with its title and its origin ("USB drive “<label>”" for a drive); the percentage in heading type with the time left at the right, over a ProgressBar; while it copies, its speed, "Last minute", and the graph of its speed ([SpeedGraph](design-system.md#components)); then the rows "Downloaded" ("Copied" from a drive), "28.4 GB of 45.8 GB", and "Size on the console" when that differs. Where the interface is large, the cover is half as wide, and the graph takes the height that is left, or goes. What copies from a drive says under its bar "Keep the USB drive connected until the end." A finished one keeps its cover, its title and its size.
+
+**A** does the likeliest thing at once, and its hint says which: Pause, Resume, Continue, Try again, Free up space or Do this one first, or Options where none applies. On the import it opens Import's Copy, where it is stopped, and on a finished entry it plays, as on home, which then shows that game focused. **≡** opens [the options](#a-download) of a download. Hints: ≡ Options, B Back, then A. B returns to what opened the page.
+
+**Empty** (nothing comes, and the console has no title): icon `download-simple`, title "No downloads", body "The games you add show here, with their progress.", button "Add games", which opens Add.
+
+The list follows what happens. The focus stays on its entry when it changes group; when it ends, the focus goes to the next one, otherwise to the previous one, and to a finished one only when nothing else is left.
+
+### A download
+
+What comes over a network, or from a recipe. Its states, and what its options hold beside Remove:
+
+| State | Text | Options |
+|---|---|---|
+| For its turn | "Waiting" | Do this one first, when another over the same carrier comes before it; not for a new version of a program that is open, which waits for its end |
+| For its origin | "Waiting for the network"; for a drive, "Needs its USB drive" in `warning` | — |
+| Copying | "Downloading", or "Copying" from a drive | Pause (for a network it can go on from) |
+| Paused | "Paused" | Resume |
+| Installing | "Installing" | — |
+| Needs the player | "Needs other files", "Needs its USB drive", or "Needs the games drive" for [one that keeps games](../adr/0057-games-on-a-second-drive.md) | Continue |
+| Failed | "Damaged file", "Not enough space", "Needs a newer Hearth", "The drive can't be read" or "Couldn't be prepared" | Try again, after Free up space when it lacked room |
+
+- **A way out.** In the right column, what needs the player or failed shows its reason beside a `warning` icon, then a sentence that says what to do: "Remove a game you no longer play: it goes on by itself.", "Connect the drive again: it goes on by itself.", and so on, with "Free space", that of the place where it goes, under the sizes when it lacked room.
+- **Options.** ≡ opens a T5 Panel from the left, under the cover, the title, the origin and the size, and closes it: Free up space `hard-drive`, Resume and Continue `play`, Try again `arrow-clockwise`, Pause `pause`, Do this one first `arrow-fat-line-up`, then, with several downloads, Pause all `pause` and Resume all `play`, and Remove `trash`. Focus is on the first one. An action closes the panel; an entry that no longer applies leaves it, by stable focus. The panel closes when its download ends.
+- **Do this one first** gives it the turn: the one that was copying over the network waits behind it, and goes on from where it was. What cannot be paused keeps its turn, and the download comes next.
+- **Free up space** opens Settings > Storage on "Games on the console", or on the drive where the download goes. What lacked room goes on by itself once enough was removed for it, games or saves.
+- **Continue** on a download that needs other files opens [the page of its recipe](#the-page-of-a-recipe) when a connected drive has it. One that needs its drive, or waits for it, goes on by itself once the drive is back, or another with the same recipe file and the files chosen from it. Removing a program from the console removes its download too.
+- **Remove** takes the download off the list at once while nothing was received. Otherwise it asks first, in a T6 dialog: "Stop adding <title>?", "What was already copied is deleted.", buttons Cancel (focused), Remove.
+- **Room.** What does not fit, with what the others and a running import have still to write, is refused where it is asked, with the text of [Import](#import)'s Choose.
+- **Notices**, Info with the `download-simple` icon, 6 s, none while the page is on screen: "<title> was added". The two that need the player are Warnings: "<title> needs you to continue" and "<title> couldn't be added". A start, a pause or a wait for the network gives none.
+- **Power.** Only a copy from a drive is a [write in progress](navigation.md#system-events). A download is interrupted by a sleep, a restart or a power off, and goes on afterwards.
 
 ## Import
 
 T4 Stage for the steps, notice for drive events. Milestone: Library and import. The drive is mounted read-only by udisks2; Hearth never writes to it. Three steps (Choose, Copy, Done) carry the step indicator.
 
-Entry points: Home > Add > USB drive, a transfer from a drive in [Transfers](#transfers), Settings > Games > Import games, and first boot's "Import <n> games". Each opens the state the drives lead to: the copy while one runs; otherwise, with a drive mounted, Reading, which the result of the scan replaces at once when it has ended (Choose when games were found), or Several drives; with no drive, No drive.
+Entry points: Home > Add > USB drive, a copy from a drive in [Downloads](#downloads), Settings > Games > Import games, and first boot's "Import <n> games". Each opens the state the drives lead to: the copy while one runs; otherwise, with a drive mounted, Reading, which the result of the scan replaces at once when it has ended (Choose when games were found), or Several drives; with no drive, No drive.
 
 ### Drive events (notice layer)
 
 | Event | Text | Duration |
 |---|---|---|
 | Drive inserted, games found | "USB drive connected · <n> games to import" ("· no new games" when all are on the console) | 6 s |
+| Drive inserted, no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks | "USB drive connected · <title>", "USB drive connected · <n> to install" for several | 6 s |
 | Drive inserted, nothing importable and no update; not shown over an app that [reads the drives](../adr/0041-recipes.md#the-drives-an-app-reads) | "USB drive connected · no games found" | 6 s |
 | Drive inserted, update newer than the running version found | "Version <v> is on the USB drive, ready to install from Settings > System" ([update](lifecycle.md#update)) | 6 s |
 | Drive inserted, update that its signature does not match | "The update on this USB drive is damaged" (Warning class, `warning` icon) | 6 s |
@@ -198,11 +253,11 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 | Unreadable drive | "This USB drive can't be read" | "Prepare it on a computer as described in the help, then copy your games again." | Button "How to prepare the drive" | B Back, A Open |
 | Nothing found | "No games found" | "Hearth looks for games anywhere on the drive." | Button "How to prepare the drive" | B Back, A Open |
 | Several drives | "Choose a USB drive" | "Several USB drives are connected." | One row per drive: the `usb` icon, its label (or "USB drive" without one), value its size | B Back, A Choose |
-| Choose (step 1) | "<n> new games" (or "No new games") | "On the USB drive “<label>”. Choose the games to copy to the console." ("Choose the games to copy from the USB drive to the console." without a label) then "Free space after import: <size>" | Button "Import <k> games · <size>" (focused), then section "On the drive": one row per game, its cover at the start (`rowArt`, cropped square, radius `radiusSmall`; a game without a cover gets the plain tile of [GameTile](design-system.md#components), without the title the row already shows), then the title, size and a toggle right; games already on the console last, toggle off, value "Already on the console". A new game [beyond the console](#games-beyond-the-console) has its toggle off too, value "Can't run on this console", and can still be included. A on a game row includes or excludes it. While the selection does not fit, the body adds, in `warning` with the `warning` icon, "Not enough space: <size> needed, <size> free. Exclude some games, or remove games from the console." (without ", or remove games from the console" when the row below does not show), the button is greyed ([Unavailable elements](navigation.md#within-a-screen): A on it shows the notice "Not enough space on the console") and a row "Manage storage" `caret-right` follows it, unless the console holds no game ([Unavailable elements](navigation.md#within-a-screen)); the button is enabled, and the row goes, once the selection fits. With no game selected the button reads "Import games" and is greyed too, with the reason line "No game is included" and the notice "Include a game to import it" | B Back, A Import <k> games, Choose on Manage storage, or Include / Exclude on a game row |
-| Copy (step 2) | "Importing games" | "Keep the USB drive connected until the end. You can go back home and play while games are copied." | The game being copied: its cover (`panelArt`, or a plain tile as in Choose), then its title (heading) and "Game <i> of <k>" beside it; progress bar for the whole import, then one line: "<percent> % · <size> of <size>" at the start and, after 5 s of copying, "About <duration>" at the end, from the measured rate (for example "42 % · 540 MB of 1.3 GB", "About 2 min"); button "Stop importing" | B Back, A Stop importing |
-| Done (step 3) | "<n> games imported" (or "No games imported") | "They are at the front of home. You can unplug the drive." ("It is at the front of home. …" with one, "You can unplug the drive." with none) | Button "OK" (focused); row "Already on the console" with "<n> games" when any; section "Not imported": one row per file, its file name left (ellipsis in the middle), the reason right; no row is focusable, and a list longer than the screen scrolls ([Read-only lists](navigation.md#within-a-screen)) | B OK; L2 R2 Page when the list is longer than the screen |
+| Choose (step 1) | "<n> new games" (or "No new games") | "On the USB drive “<label>”. Choose the games to import." ("Choose the games to import from the USB drive." without a label) then "Free space after import: <size>" | Button "Import <k> games · <size>" (focused), then section "On the drive": one row per game, its cover at the start (`rowArt`, cropped square, radius `radiusSmall`; a game without a cover gets the plain tile of [GameTile](design-system.md#components), without the title the row already shows), then the title, size and a toggle right; games already on the console last, toggle off, value "Already on the console". A new game [beyond the console](#games-beyond-the-console) has its toggle off too, value "Can't run on this console", and can still be included. A on a game row includes or excludes it. While the selection does not fit, the body adds, in `warning` with the `warning` icon, "Not enough space: <size> needed, <size> free. Exclude some games, or remove others to make room." (without ", or remove others to make room" when the row below does not show), the button is greyed ([Unavailable elements](navigation.md#within-a-screen): A on it shows the notice "Not enough space for these games") and a row "Manage storage" `caret-right` follows it, unless the place the games go to holds none ([Unavailable elements](navigation.md#within-a-screen)); the button is enabled, and the row goes, once the selection fits. With no game selected the button reads "Import games" and is greyed too, with the reason line "No game is included" and the notice "Include a game to import it" | B Back, A Import <k> games, Choose on Manage storage or a recipe, or Include / Exclude on a game row |
+| Copy (step 2) | "Importing games" | "Keep the USB drive connected until the end. You can go back home and play while games are copied." ("Keep both drives connected until the end. …" when the games go to a [drive](#games-drives)) | The game being copied: its cover (`panelArt`, or a plain tile as in Choose), then its title (heading) and "Game <i> of <k>" beside it; progress bar for the whole import, then one line: "<percent> % · <size> of <size>" at the start and, after 5 s of copying, "About <duration>" at the end, from the measured rate (for example "42 % · 540 MB of 1.3 GB", "About 2 min"); button "Stop importing" | B Back, A Stop importing |
+| Done (step 3) | "<n> games imported" (or "No games imported") | "They are at the front of home. You can unplug the USB drive." ("It is at the front of home. …" with one, "You can unplug the USB drive." with none) | Button "OK" (focused); row "Already on the console" with "<n> games" when any; section "Not imported": one row per file, its file name left (ellipsis in the middle), the reason right; no row is focusable, and a list longer than the screen scrolls ([Read-only lists](navigation.md#within-a-screen)) | B OK; L2 R2 Page when the list is longer than the screen |
 | Drive removed | "The USB drive was removed" | "<n> of <k> games were imported. Plug the drive back in to import the rest." | Button "OK" | B OK |
-| Storage full | "Storage is full" | "<n> of <k> games were imported.", then "Remove games to make room." when the row shows | Row "Manage storage" `caret-right` (focused; [hidden](navigation.md#within-a-screen) when the console holds no game), then button "OK" | B OK, A Choose on the row |
+| Storage full | "Storage is full" ("The drive for games is full" when the games go to [one](#games-drives)) | "<n> of <k> games were imported.", then "Remove games to make room." when the row shows | Row "Manage storage" `caret-right` (focused; [hidden](navigation.md#within-a-screen) when the place the games go to holds none), then button "OK" | B OK, A Choose on the row |
 
 - **Titles** of raw files are cleaned file names (experience.md rule) until the library knows better; a `.hearth` package gives its own title and art. Other games take as cover a PNG or JPEG image with the same name next to them, and otherwise get the plain tile ([ADR 0021](../adr/0021-game-visuals.md)).
 - **Already on the console**: before copying, a candidate whose name and size match a game imported earlier is marked "Already on the console" (unverified heuristic, [ADR 0018](../adr/0018-game-library.md)); during the copy the game id (SHA-256) decides. A game found identical after copying is discarded and counted in "Already on the console", not as a failure. Two identical files on one drive are listed once.
@@ -226,10 +281,46 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 - **Drive removed before the copy**: when it is the drive the state reads (Reading, Unreadable drive, Nothing found, Choose), the import closes to the screen it was opened from, with the notice "USB drive removed" ([feedback.md](feedback.md#usb-drives)). On Several drives the state stays and the list updates, focus by stable focus; when one drive remains, Reading replaces the state for that drive.
 - **Drive removed mid-copy**: the partial file is deleted; games already moved stay. For a game of several files, the files already copied are kept, and importing it again goes on from them ([ADR 0031](../adr/0031-games-of-several-files.md)). Plugging the drive back in returns to Choose once it is read, where the imported games are now "Already on the console"; a drive without games shows its notice instead. A drive that was connected before the shell started gives no notice.
 - **Leaving during the copy**: B returns to the screen Import was opened from; the copy continues at low I/O priority and ends with a notice. Opening Import again shows the copy. A game started meanwhile is not slowed perceptibly (unverified, needs measurement on a hardware twin).
-- **Back**: the states replace one another on the stack, so B from every state returns to the screen Import was opened from (Add, Transfers, Settings > Games, or Home after first boot); a copy in progress continues. Once a copy has ended on screen, home shows next with the focus on the first game imported, if any. HOME goes home, and a copy continues there too; held, it opens quick access.
-- **Storage full, then Manage storage.** When the player comes back from Manage storage with enough space for the games not imported and the import's drive still mounted (`read-drive-mounted`), Choose replaces Storage full, with those games selected. A drive removed meanwhile shows Drive removed instead.
-- **Manage storage** is a row wherever it appears. From Import it opens the "Games on the console" page of [Storage](#storage), the same page as in Settings, shown without the Settings navigation column; B returns to Import; removing the import's drive closes it, and the import follows its own drive-removed rule ([Events of a node](navigation.md#navigation-stack)).
+- **Back**: the states replace one another on the stack, so B from every state returns to the screen Import was opened from (Add, Downloads, Settings > Games, or Home after first boot); a copy in progress continues. Once a copy has ended on screen, home shows next with the focus on the first game imported, if any. HOME goes home, and a copy continues there too; held, it opens quick access.
+- **After Manage storage.** When the player comes back after removing a game, with the import's drive still mounted (`read-drive-mounted`), the drive is read again and Choose follows, also after Storage full, with the games not imported that were chosen still selected. A drive removed meanwhile shows Drive removed instead.
+- **Manage storage** is a row wherever it appears. From Import it opens the "Games on the console" page of [Storage](#storage), or the page of the [drive](#games-drives) that the games go to, the same page as in Settings, on the largest game, shown without the Settings navigation column; B returns to Import; removing the import's drive closes it, and the import follows its own drive-removed rule ([Events of a node](navigation.md#navigation-stack)).
 - **Power during the copy.** The copy is a [write in progress](navigation.md#system-events): the power key shows the notice "Wait until the import finishes", the sleep timer does not fire, a closed lid lets the copy end before the console sleeps, and the critical battery dialog offers only "OK", never "Stop importing", while the copy continues. At UPower's action level the console powers off ([feedback.md](feedback.md#critical-battery)) and the copy ends as when the drive is removed mid-copy (above).
+
+### Recipes on a drive
+
+A drive can also hold [recipes](../adr/0041-recipes.md), each of which installs a game or an app. In Choose they come after the games, under the section "Games and apps to install": one row per recipe, its cover at the start as for a game, its title, a value and `caret-right`. The value is the size of its downloads, "Being added" while it is in the [downloads](#downloads), or "Already on the console". A on the row opens [the page of a recipe](#the-page-of-a-recipe).
+
+A drive with recipes and no game shows Choose too, without the button and the section of the games, and without the step indicator: its title is "Games and apps to install", its body "On the USB drive “<label>”. Choose what to add to the console." ("Choose what to add to the console from the USB drive." without a label), and the first recipe has the focus.
+
+The notice of a drive that brings programs the console lacks and no new game reads "USB drive connected · <title>" for one, "USB drive connected · <n> to install" for several. The row USB drive of [Add](#add) then has the value "<n> to install".
+
+### The page of a recipe
+
+T4 Stage. Developer mode and polish. What a recipe installs, and the files that the player supplies for it.
+
+Title: the title of the program, on three lines at most. Body: "Game · version <v>" or "App · version <v>", then, on the lines under it, "The console has a newer version." when it does; "Uses the network."; for an app, "Can read everything on the USB drives you connect."; "Receives the name of your profile." when the recipe passes it on. Under them, in `warning` with the `warning` icon, what the program said when it refused the files chosen before, until the console restarts.
+
+Control group: the button "Install · <size>", focused, or "Update · <size>" for a newer version than the one on the console; then the section "Your files", one row per file of the recipe: its label, what is chosen as the list of its files names it, and `caret-right`. Without a choice the value is "To choose", "None" for a file that can be left out, or "Not found" when neither the drive nor the console has one. `space4` under the last row, in caption type in `textSecondary`, one line each, shown whole once the last row has the focus: "Licence: <licence>", or "Several licences"; who built the program when its project did not, "Built by <name>, not by the project that makes it." or "Changed and built by <name>, not by the project that makes it."; "Some of its parts are published by <names>." A file that the program already has, or that is the only one offered, is chosen at first.
+
+The button is greyed ([Unavailable elements](navigation.md#within-a-screen)) while something keeps the program from being installed. The reason shows under it and is the notice of A on it, the first of:
+
+| Reason | Text |
+|---|---|
+| What the console has is being read, or the program was just asked for | "The USB drive is being read" |
+| That cannot be read | "The USB drive can't be read" |
+| The program is in the downloads, not held back | "Already in the downloads" |
+| The console has, or had, an app of the same id and the recipe is of a game, or the other way | "It can't replace what the console has under the same name" |
+| The drive lacks a download of the recipe | "The USB drive lacks the file <name>" |
+| A file that is needed is not chosen | "A file is missing: <label>" |
+| The console has this version, with these files | "Already on the console" |
+| The program is open | "Close it before you replace it" |
+| It does not fit, with what the downloads have still to write, but for one held back that it takes the place of | "Not enough space to install it" |
+
+- **Install** asks for the program: it joins the [downloads](#downloads), in place of one held back for the same program, and the page closes on what opened it. When the console has another version of the program, or kept its saves, a T6 dialog asks first: "Install <title>?" or "Update <title>?", then "It takes the place of the version on the console. It will have its saves." ("This version is older than the one on the console, and takes its place. …"; "The console kept its saves from before. What this drive installs will have them." when the program was removed; "data" instead of "saves" for an app), buttons Cancel (focused), Install or Update.
+- **A file's row** opens the list of what matches it, a T4 page with the label as its title and "Choose what <title> will use." as its body: one row per file: its name, with the drive under it; "The one already used" for the one that the program has; the title of its game for one of the library, followed by the name of the file when that game has several; "On the console" under both; "None" last, for a file that can be left out; a check on the one chosen, which has the focus. A chooses and goes back. With nothing to list, A on the file's row shows the notice "There is no such file on the USB drive or the console".
+- **While the program is installed** over another version, its game or app cannot be opened: the notice "<title> is being updated" says so. It can while the transfer waits for its turn or its drive. A transfer waits, in its turn, for the program it replaces to be closed.
+
+Hints: B Back, A Install or Update on the button, Choose on a row.
 
 ### Import help
 
@@ -246,10 +337,10 @@ Hints: B Back.
 T6 Dialog over the panel or page that opened it. Milestone: Library and import.
 
 - Art, title "Remove <title>?", subtitle the size on the console.
-- Body: "The game will be deleted from the console. Its save is kept and comes back if you import the game again." With two profiles or more, the second sentence is "Every player's save is kept and comes back if you import the game again."
+- Body: "The game will be deleted from the console. Its save is kept and comes back if you add the game again." With two profiles or more, the second sentence is "Every player's save is kept and comes back if you add the game again." For an app: "The app will be deleted from the console. Its data is kept and comes back if you install the app again.", or "Every player's data is kept and comes back if you install the app again."
 - Buttons: Cancel (focused), Remove.
 - Remove deletes the game's files and its library entry, not its saves (kept by profile and game id), nor any profile's history of it. The dialog, the game details page and the game options panel close together; the tile disappears and focus follows [stable focus](navigation.md#navigation-stack) on the grid or row. Opened from Settings > Storage, only the dialog closes and the list follows stable focus. No notice on success; on failure: notice "<title> couldn't be removed", 6 s.
-- Not offered for a suspended or [closing](navigation.md#end-of-a-game) game: game options and game details have no Remove entry for it, and Settings > Storage greys its row ([Storage](#storage)).
+- Not offered for a game whose [drive](#games-drives) is not connected, nor for a suspended or [closing](navigation.md#end-of-a-game) game: game options and game details have no Remove entry for it, and Settings > Storage greys its row ([Storage](#storage)).
 - Back: B or Cancel returns to the panel or page with "Remove game" focused.
 
 Saves of removed games are listed in [Storage](#storage) ("Saves without a game") and can be deleted there.
@@ -297,7 +388,7 @@ The three "Game picture" settings are global; the picture itself is described in
 | Confirm button | Follow the controller, Bottom button | Follow the controller | "A Nintendo controller confirms with A, on the right. Bottom button confirms at the same place on every controller." | Library and import | shell; compositor ([ADR 0044](../adr/0044-confirm-follows-the-controller.md)) |
 | Buttons in games | Original layout, Matching labels | Original layout | "Original layout keeps each button where the game's own controller had it. Matching labels puts A on the button marked A, when your controller has one." | Library and import | shell; compositor ([technical-needs.md](technical-needs.md#buttons-games-see)) |
 | Vibration | Toggle | On | "Lets games make controllers vibrate." | Library and import, unverified ([technical-needs.md](technical-needs.md#rumble)) | shell; compositor; game host |
-| Turn off the keyboard when folded † | Toggle | On | "The keyboard stays off while it is folded back behind the screen." (hidden without a built-in keyboard, and on a machine that does not tell when it is folded) | To build | shell; compositor ([ADR 0058](../adr/0058-home-by-touch.md)) |
+| Turn off the keyboard when folded † | Toggle | On | "The keyboard stays off while it is folded back behind the screen." (hidden without a built-in keyboard, and on a machine that does not tell when it is folded) | Profiles, keyboard and touch | shell; compositor ([ADR 0058](../adr/0058-home-by-touch.md)) |
 | Change player order † | Opens [Change player order](#change-player-order); shown with two controllers or more | — | "Choose which controller is player 1, 2 and so on." | Library and import; in the image, unverified ([technical-needs.md](technical-needs.md#player-order-request)) | compositor |
 | Pair a controller † `caret-right` | Page, [feedback.md](feedback.md#bluetooth-pairing); greyed while airplane mode keeps Bluetooth off, with the reason line "Bluetooth is off in airplane mode", which A shows as a notice | — | "Connects a wireless controller or keyboard by Bluetooth." (hidden without a Bluetooth adapter) | Network and wireless | BlueZ |
 | *Paired devices* (section) † | One row per controller or keyboard paired by Bluetooth, by name: the icon of its type, its name, value "Controller <n>" while it plays, "Connected" or "Not connected", `caret-right`; opens its [page](#controller-page) | — | shown while Bluetooth is on and any is paired; the last rows, since the list grows | Network and wireless | BlueZ |
@@ -350,6 +441,8 @@ Each page in this section returns to its row with B. A list page (language, time
 
 | Row | Control | Description | Milestone | Owner |
 |---|---|---|---|---|
+| *Battery* (section) | Shows with the row under it | | | |
+| Charge limit | Toggle, off; shows where UPower says that a battery of the console has a charge limit | "Stops charging at <n> %, so that the battery stays in good condition for longer.", or "Stops charging before the battery is full, so that it stays in good condition for longer." when only the battery knows the level, or two batteries have different ones | Developer mode and polish | UPower, which keeps it |
 | *Software* (section) | | | | |
 | System update `caret-right` | Opens [the stage of the update](lifecycle.md#update), on the step it is at | "Update online or from a USB drive." | Installable and updatable, then Network and wireless | systemd-sysupdate |
 | Look for updates | Toggle, on a console with the hardware for a network | On. "Tells you when an update is online. Nothing is downloaded until you choose to." | Network and wireless | shell ([lifecycle.md](lifecycle.md#update)) |
@@ -513,20 +606,42 @@ When the connection starts or ends while the page shows, the first row changes i
 
 ## Storage
 
-Settings > Storage. T3. Milestone: Library and import. All values describe the console's data partition; no path is shown.
+Settings > Storage. T3. Milestone: Library and import. The values describe the console's data partition, but for those of [the drives for games](#games-drives); no path is shown.
 
 | Row | Value | Action |
 |---|---|---|
-| Games on the console `caret-right` | "<size> · <n> games" | Page: every game, largest first, title left, size right; A opens [Remove a game](#remove-a-game), except on the suspended game, whose row is [greyed](navigation.md#within-a-screen) with the reason line "Close <title> first", or "<title> is closing" while it [closes](navigation.md#end-of-a-game) (A shows the line as a notice); description "Games, largest first. Choose one to remove it." Removing the last game closes the page ([opener gone](navigation.md#navigation-stack)). With no game the row is read-only, value "0 games", without `caret-right` ([Unavailable elements](navigation.md#within-a-screen)) |
+| Games on the console `caret-right` | "<size> · <n> games" | Page: every game on the console's own storage, largest first, title left, size right; A opens [Remove a game](#remove-a-game), except on the suspended game, whose row is [greyed](navigation.md#within-a-screen) with the reason line "Close <title> first", or "<title> is closing" while it [closes](navigation.md#end-of-a-game) (A shows the line as a notice); description "Games, largest first. Choose one to remove it." Removing the last game closes the page ([opener gone](navigation.md#navigation-stack)). With no game the row is read-only, value "0 games", without `caret-right` ([Unavailable elements](navigation.md#within-a-screen)) |
 | Saves | size, of every profile | read-only |
 | Saves without a game `caret-right` † | "<n> saves · <size>" (hidden when none, [Unavailable elements](navigation.md#within-a-screen)) | Page: one row per save, whichever profile it belongs to, the game's last known title ("Unknown game" when it is lost) and size; with two profiles or more, a second line in caption type, `textSecondary`, names the save's profile, its avatar `captionLine` wide `space2` before the name. A opens a T6 dialog "Delete the save of <title>?" ("Delete the save of an unknown game?"), with the profile's avatar and name as its subtitle under the same condition, "It can't be recovered.", Cancel (focused), Delete, which deletes that profile's save only; on failure, the row comes back with the notice "The save couldn't be deleted", 6 s. Deleting the last save closes the page ([opener gone](navigation.md#navigation-stack)) |
 | System and other data | size | read-only: everything else on the partition (settings, logs, caches) |
 | Free space | size | read-only |
+| New games go to † | "This console" or the name of a drive (hidden with no drive for games connected) | Left and right change it: the console, then each drive for games that is connected. Developer mode and polish |
 | (usage bar) | "<used> used of <total>" and a [ProgressBar](design-system.md#components) without percentage for used space, under the last row, so the first row sits at the same y as the first navigation row | — |
 
 - While sizes are measured, values read "Calculating…"; the bar appears with the first measurement. The page never blocks.
 - **Almost full** (threshold in [feedback.md](feedback.md#storage)): a line in label type, in `warning`, with the `warning` icon, under the bar, "Storage is almost full. Remove games you no longer play." Full: "Storage is full. Games can't save until you make room." ([feedback.md](feedback.md#storage) has what a game does when its save cannot be written).
 - Back and HOME as in the shared rules.
+
+### Games drives
+
+Milestone: Developer mode and polish ([ADR 0057](../adr/0057-games-on-a-second-drive.md)). Under the rows above, two groups with a header, each hidden when it is empty. A drive is named by its model, "Unnamed drive" without one.
+
+| Header | Row | Value | Action |
+|---|---|---|---|
+| Drives for games | each drive that the console prepared, connected or not `caret-right` | "<size> free", "Not connected" or "Can't be read" | The page of the drive; read-only for a drive inside the console that holds no game |
+| Keep games on another drive | each other whole drive, inside the console or not, but the one the console runs from | size, or "Preparing…" | The dialog below; description "Erases the drive, then keeps games on it. Saves stay on the console." Greyed during a [write in progress](navigation.md#system-events), whose notice A shows |
+
+**Erase** is a T6 Dialog: title "Erase <drive> to keep games on it?", its size as the subtitle, body "Everything on it will be erased.", after "It holds games that this console doesn't know." when it does, buttons Cancel (focused) and Erase. The drive takes a while: it is a write in progress, its row reads "Preparing…", and the end is a notice, "The drive is ready, and new games go to it" or "The drive couldn't be prepared for games". New games go to it from then on. The dialog closes if the drive is removed.
+
+**The page of a drive** is titled with its name. Its first row is "Eject" while the drive is connected and can be removed, or "Forget this drive" while it is not connected; its games follow, largest first, with their sizes.
+
+- **A game** opens [Remove a game](#remove-a-game), as on the page of the console's games. While the drive is not connected the games are greyed, and the description says "Connect the drive to play its games.", or "This drive can't be read. To use it again, forget it, then erase it."
+- **Eject** makes the drive safe to remove, then the notice "The drive can be removed now", or "The drive couldn't be ejected". While a game of it is open, A shows the notice "Close <title> first"; while an import copies to it, that of the write in progress.
+- **Forget this drive** opens a T6 Dialog: title "Forget <drive>?", its size as the subtitle, body "Its games will be removed from this console. Their saves are kept.", buttons Cancel (focused) and Forget, which closes the dialog and the page. The dialog closes if the drive is connected again.
+
+**A game whose drive is not connected** stays on home and in the library, its art under the scrim with the `hard-drive` icon. A on it shows the notice "Connect the drive <name> to play this game". It has no Remove entry.
+
+**A drive that goes while its game is open** closes the game, with the notice "<title> was closed because its drive was removed". A question about a game of it (to remove it, to close another game for it, who plays it) closes. An import that copies to it ends, as Done, with the title "The drive for games was removed" and the body "<n> of <k> games were imported. Connect it again to import the rest." Neither costs a save: saves are on the console.
 
 ## About
 

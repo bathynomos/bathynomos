@@ -1,6 +1,8 @@
 //! Home: the recent row and the library grid, and the focus on each.
 
-use super::Direction;
+use hearth_library::TransferId;
+
+use super::{Direction, Filter, SortingRow};
 
 /// Slots of the recent row: games first, then empty slots. Past this many
 /// games, the Library tile follows them.
@@ -12,6 +14,40 @@ pub enum HomeView {
     #[default]
     Recent,
     Library,
+}
+
+/// A tab of the library, which shows while it holds something.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum LibraryTab {
+    #[default]
+    Games,
+    /// The games that the current profile marked.
+    Favourites,
+    /// The [`ROW_SLOTS`] games added last, the newest first.
+    RecentlyAdded,
+    /// The games made for two screens.
+    TwoScreens,
+    /// The last opened first.
+    Apps,
+}
+
+impl LibraryTab {
+    pub const ALL: [Self; 5] = [
+        Self::Games,
+        Self::Favourites,
+        Self::RecentlyAdded,
+        Self::TwoScreens,
+        Self::Apps,
+    ];
+
+    /// Whether the player chooses its order and its filters; the others have an
+    /// order of their own.
+    pub(super) fn is_sorted(self) -> bool {
+        match self {
+            Self::Games | Self::Favourites | Self::TwoScreens => true,
+            Self::RecentlyAdded | Self::Apps => false,
+        }
+    }
 }
 
 /// A round button of home: the current profile's, above the recent row, then
@@ -29,6 +65,8 @@ pub enum SystemButton {
 impl SystemButton {
     /// The system row.
     const ROW: [Self; 3] = [Self::Add, Self::Settings, Self::Power];
+    /// All of them, from the top of home.
+    const ALL: [Self; 4] = [Self::Profile, Self::Add, Self::Settings, Self::Power];
 }
 
 /// An element of the recent row.
@@ -36,32 +74,42 @@ impl SystemButton {
 pub enum Slot {
     /// A game, by its library position.
     Game(usize),
+    /// A game that comes to the console: it leads to the downloads.
+    Transfer(TransferId),
     /// A slot with no game: focusable, nothing acts on it.
     Empty,
     /// The way into the library, past [`ROW_SLOTS`] games.
     Library,
 }
 
-/// The recent row: [`ROW_SLOTS`] slots, the games first, then the Library
-/// tile when the console holds more games than the slots.
+/// The recent row: [`ROW_SLOTS`] slots, the games and those that come first, then
+/// the Library tile when there are more than the slots.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecentRow {
-    games: Vec<usize>,
+    filled: Vec<Slot>,
     library_tile: bool,
 }
 
 impl RecentRow {
-    /// The row of a library of `len` games, from its games in row order.
-    pub fn new(order: impl IntoIterator<Item = usize>, len: usize) -> Self {
+    /// The row of the games `order`, with those that come after the first of them.
+    pub fn new(
+        order: impl IntoIterator<Item = usize>,
+        coming: impl IntoIterator<Item = TransferId>,
+    ) -> Self {
+        let mut games = order.into_iter().map(Slot::Game);
+        let first = games.next();
+        let coming = coming.into_iter().map(Slot::Transfer);
+        let mut all = first.into_iter().chain(coming).chain(games);
         Self {
-            games: order.into_iter().take(ROW_SLOTS).collect(),
-            library_tile: len > ROW_SLOTS,
+            filled: all.by_ref().take(ROW_SLOTS).collect(),
+            library_tile: all.next().is_some(),
         }
     }
 
-    /// The games, in order, before the empty slots or the Library tile.
-    pub fn games(&self) -> &[usize] {
-        &self.games
+    /// The games and those that come, in order, before the empty slots or the
+    /// Library tile.
+    pub fn filled(&self) -> &[Slot] {
+        &self.filled
     }
 
     pub fn library_tile(&self) -> bool {
@@ -74,11 +122,20 @@ impl RecentRow {
     }
 
     pub fn slot(&self, index: usize) -> Option<Slot> {
-        match self.games.get(index) {
-            Some(&game) => Some(Slot::Game(game)),
+        match self.filled.get(index) {
+            Some(&slot) => Some(slot),
             None if index == ROW_SLOTS && self.library_tile => Some(Slot::Library),
             None if index < ROW_SLOTS => Some(Slot::Empty),
             None => None,
+        }
+    }
+
+    /// Where a game, one that comes or the Library tile is.
+    pub fn place(&self, slot: Slot) -> Option<usize> {
+        match slot {
+            Slot::Game(_) | Slot::Transfer(_) => self.filled.iter().position(|&at| at == slot),
+            Slot::Library => self.library_tile.then_some(ROW_SLOTS),
+            Slot::Empty => None,
         }
     }
 }
@@ -95,16 +152,23 @@ pub struct Home {
     /// The button that takes the focus when it comes down to the system row:
     /// the one that had it last.
     system_button: SystemButton,
-    /// A row of the library.
+    pub library_tab: LibraryTab,
+    /// A place in the tab of the library.
     pub library_focus: usize,
+    pub filter: Filter,
+    /// The focused row of the panel that sorts and filters the library, while
+    /// it is open.
+    pub sorting: Option<SortingRow>,
     /// Columns of the library grid, as the view lays it out.
     pub columns: usize,
+    /// The rows of the grid that show in full.
+    pub rows: usize,
 }
 
 impl Home {
     /// Shows the recent row with `focus` focused.
     pub fn show_recent(&mut self, focus: usize) {
-        self.view = HomeView::Recent;
+        self.leave_library();
         self.system_focus = None;
         self.recent_focus = focus;
     }
@@ -116,10 +180,25 @@ impl Home {
         self.recent_focus = 0;
     }
 
-    /// Opens the library on its first tile: leaving it by B discards its
-    /// focus.
-    pub fn open_library(&mut self) {
+    /// Opens the library on the first tile of `tab`: leaving it by B discards
+    /// its focus.
+    pub fn open_library(&mut self, tab: LibraryTab) {
         self.view = HomeView::Library;
+        self.show_tab(tab);
+    }
+
+    /// Shows the recent row as it was. The library forgets its filters.
+    pub fn leave_library(&mut self) {
+        self.view = HomeView::Recent;
+        self.filter = Filter::default();
+        self.sorting = None;
+    }
+
+    /// Shows a tab of the library on its first tile, without the panel that
+    /// sorts if it does not sort that tab.
+    pub fn show_tab(&mut self, tab: LibraryTab) {
+        self.sorting.take_if(|_| !tab.is_sorted());
+        self.library_tab = tab;
         self.library_focus = 0;
     }
 
@@ -163,18 +242,47 @@ impl Home {
         self.system_button = button;
     }
 
-    /// Moves in the grid of a library of `len` games; false at an edge.
+    /// Focuses the round button at `index`; false for none.
+    pub(super) fn focus_button_at(&mut self, index: usize) -> bool {
+        match SystemButton::ALL.get(index) {
+            Some(SystemButton::Profile) => self.system_focus = Some(SystemButton::Profile),
+            Some(&button) => self.focus_button(button),
+            None => return false,
+        }
+        true
+    }
+
+    /// Moves in the grid of a tab of `len` tiles; false at an edge.
     pub fn move_library(&mut self, direction: Direction, len: usize) -> bool {
         step_in_grid(self.library_focus, len, self.columns.max(1), direction)
             .inspect(|&focus| self.library_focus = focus)
             .is_some()
     }
 
-    /// Keeps both focuses on an existing element after the row or the
-    /// library changed length.
-    pub fn clamp(&mut self, row_len: usize, library_len: usize) {
+    /// Moves by a page in the grid of a tab of `len` tiles, in the same column,
+    /// or on the last tile when the last row does not reach it; false on the
+    /// first and on the last row.
+    pub fn turn_page(&mut self, forward: bool, len: usize) -> bool {
+        let columns = self.columns.max(1);
+        let page = self.rows.max(1);
+        let (row, column) = (self.library_focus / columns, self.library_focus % columns);
+        let Some(last) = len.checked_sub(1) else {
+            return false;
+        };
+        let to = if forward {
+            (row + page).min(last / columns)
+        } else {
+            row.saturating_sub(page)
+        };
+        self.library_focus = (to * columns + column).min(last);
+        to != row
+    }
+
+    /// Keeps both focuses on an existing element after the row or the tab of
+    /// the library changed length.
+    pub fn clamp(&mut self, row_len: usize, tab_len: usize) {
         self.recent_focus = self.recent_focus.min(row_len.saturating_sub(1));
-        self.library_focus = self.library_focus.min(library_len.saturating_sub(1));
+        self.library_focus = self.library_focus.min(tab_len.saturating_sub(1));
     }
 }
 
@@ -215,7 +323,7 @@ mod tests {
 
     #[test]
     fn the_row_has_twelve_slots_games_first() {
-        let row = RecentRow::new([4, 1, 7], 3);
+        let row = RecentRow::new([4, 1, 7], []);
         assert_eq!(row.elements(), ROW_SLOTS);
         assert_eq!(row.slot(0), Some(Slot::Game(4)));
         assert_eq!(row.slot(2), Some(Slot::Game(7)));
@@ -227,24 +335,45 @@ mod tests {
 
     #[test]
     fn an_empty_console_has_twelve_empty_slots() {
-        let row = RecentRow::new([], 0);
+        let row = RecentRow::new([], []);
         assert_eq!(row.elements(), ROW_SLOTS);
         assert!((0..ROW_SLOTS).all(|index| row.slot(index) == Some(Slot::Empty)));
     }
 
     #[test]
     fn twelve_games_fill_the_row_without_the_library_tile() {
-        let row = RecentRow::new(0..ROW_SLOTS, ROW_SLOTS);
+        let row = RecentRow::new(0..ROW_SLOTS, []);
         assert_eq!(row.elements(), ROW_SLOTS);
         assert!((0..ROW_SLOTS).all(|index| row.slot(index) == Some(Slot::Game(index))));
         assert!(!row.library_tile());
     }
 
     #[test]
+    fn a_game_that_comes_follows_the_first_one() -> Result<(), Box<dyn std::error::Error>> {
+        let comes: TransferId = "7".parse()?;
+        let row = RecentRow::new([4, 1], [comes]);
+        assert_eq!(
+            row.filled(),
+            [Slot::Game(4), Slot::Transfer(comes), Slot::Game(1)]
+        );
+        assert_eq!(row.place(Slot::Game(1)), Some(2));
+        assert_eq!(
+            RecentRow::new([], [comes]).slot(0),
+            Some(Slot::Transfer(comes))
+        );
+
+        let full = RecentRow::new(0..ROW_SLOTS, [comes]);
+        assert!(full.library_tile(), "the last game is in the library alone");
+        assert_eq!(full.place(Slot::Game(ROW_SLOTS - 1)), None);
+        assert_eq!(full.place(Slot::Library), Some(ROW_SLOTS));
+        Ok(())
+    }
+
+    #[test]
     fn past_twelve_games_the_twelve_first_then_the_library_tile() {
-        let row = RecentRow::new(0..16, 16);
+        let row = RecentRow::new(0..16, []);
         assert_eq!(row.elements(), ROW_SLOTS + 1);
-        assert_eq!(row.games(), (0..ROW_SLOTS).collect::<Vec<_>>());
+        assert!((0..ROW_SLOTS).all(|index| row.slot(index) == Some(Slot::Game(index))));
         assert_eq!(row.slot(ROW_SLOTS), Some(Slot::Library));
         assert_eq!(row.slot(ROW_SLOTS + 1), None);
     }
@@ -310,7 +439,7 @@ mod tests {
             library_focus: 5,
             ..Home::default()
         };
-        home.open_library();
+        home.open_library(LibraryTab::Games);
         assert_eq!((home.view, home.library_focus), (HomeView::Library, 0));
     }
 
@@ -340,8 +469,29 @@ mod tests {
     }
 
     #[test]
+    fn a_page_keeps_the_column_and_stops_at_the_ends() {
+        let mut home = Home {
+            columns: 6,
+            rows: 2,
+            library_focus: 5,
+            ..Home::default()
+        };
+        assert!(home.turn_page(true, 28));
+        assert_eq!(home.library_focus, 17);
+        assert!(home.turn_page(true, 28));
+        assert_eq!(home.library_focus, 27, "the last row holds four games");
+        assert!(!home.turn_page(true, 28));
+        assert!(home.turn_page(false, 28));
+        assert_eq!(home.library_focus, 15);
+        assert!(home.turn_page(false, 28));
+        assert_eq!(home.library_focus, 3);
+        assert!(!home.turn_page(false, 28));
+    }
+
+    #[test]
     fn an_empty_library_has_no_focus_to_move() {
         let mut home = Home::default();
+        assert!(!home.turn_page(true, 0) && !home.turn_page(false, 0));
         for direction in [
             Direction::Up,
             Direction::Down,

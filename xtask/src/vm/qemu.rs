@@ -30,6 +30,10 @@ pub const GPU_ID: &str = "gpu0";
 /// Id of the console's disk, by which QMP reports its statistics.
 pub const DISK_ID: &str = "disk0";
 
+/// The server on the network of the cable, as `tests/program` knows it.
+const SERVER: &str = "10.0.2.100:80";
+const GREETING: &str = "reached";
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Accel {
@@ -84,6 +88,9 @@ const ARM64_FIRMWARE: &[(&str, &str)] = &[(
     "/usr/share/AAVMF/AAVMF_CODE.fd",
     "/usr/share/AAVMF/AAVMF_VARS.fd",
 )];
+
+/// Size of each of the two flash memories of QEMU's ARM machine.
+pub const ARM64_FLASH_SIZE: u64 = 64 * 1024 * 1024;
 
 impl Firmware {
     /// Uses `HEARTH_OVMF_CODE` and `HEARTH_OVMF_VARS` if set, else the first installed pair.
@@ -146,9 +153,10 @@ pub struct Config<'a> {
     pub payload: Option<&'a Path>,
     /// Disk image plugged in as a removable USB drive.
     pub usb_drive: Option<&'a Path>,
-    /// Socket of an emulated Bluetooth adapter, plugged into the second serial port.
+    /// Socket of an emulated Bluetooth adapter, plugged in behind a USB serial converter.
     pub bluetooth: Option<&'a Path>,
-    /// Whether a cable leads to a network, which goes no further than its own addresses.
+    /// Whether a cable leads to a network, which goes no further than its own addresses, with a
+    /// server that says [`GREETING`] on [`SERVER`].
     pub cable: bool,
     /// What answers on that network in place of the server of the releases: a command, run
     /// for each connection.
@@ -271,11 +279,13 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
     }
     push("-nic", "none".to_owned());
     if config.cable {
-        let server = config.release.map_or_else(String::new, |command| {
+        let mut network =
+            format!("user,id=cable,restrict=on,guestfwd=tcp:{SERVER}-cmd:echo {GREETING}");
+        if let Some(command) = config.release {
             let address = release::ADDRESS;
-            format!(",guestfwd=tcp:{address}:443-cmd:{}", escape(command))
-        });
-        push("-netdev", format!("user,id=cable,restrict=on{server}"));
+            network += &format!(",guestfwd=tcp:{address}:443-cmd:{}", escape(command));
+        }
+        push("-netdev", network);
         push("-device", "virtio-net-pci,netdev=cable,romfile=".to_owned());
     }
     push(
@@ -315,7 +325,13 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
                 escape(&adapter.display().to_string())
             ),
         );
-        push("-serial", "chardev:bluetooth".to_owned());
+        // Not a serial port of the machine: it takes one byte at a time from the guest's
+        // processor, and the sound for headphones then holds up the kernel's other work there,
+        // frames included.
+        push(
+            "-device",
+            "usb-serial,bus=usb.0,chardev=bluetooth".to_owned(),
+        );
     }
     push(
         "-qmp",
@@ -591,7 +607,7 @@ mod tests {
             results: &results,
             payload: None,
             usb_drive: None,
-            bluetooth: None,
+            bluetooth: Some(Path::new("/r/bluetooth.sock")),
             cable: true,
             release: Some("serve '/a,b'"),
             keyboard: true,
@@ -614,7 +630,9 @@ mod tests {
         assert_eq!(option_values(&args, "-d"), ["cpu_reset"]);
         assert_eq!(
             option_values(&args, "-netdev"),
-            ["user,id=cable,restrict=on,guestfwd=tcp:10.0.2.100:443-cmd:serve '/a,,b'"]
+            [
+                "user,id=cable,restrict=on,guestfwd=tcp:10.0.2.100:80-cmd:echo reached,guestfwd=tcp:10.0.2.100:443-cmd:serve '/a,,b'"
+            ]
         );
         assert_eq!(
             option_values(&args, "-device"),
@@ -625,6 +643,14 @@ mod tests {
                 "qemu-xhci,id=usb",
                 "usb-audio,bus=usb.0,audiodev=audio0",
                 "vhost-vsock-pci,guest-cid=3",
+                "usb-serial,bus=usb.0,chardev=bluetooth",
+            ]
+        );
+        assert_eq!(
+            option_values(&args, "-chardev"),
+            [
+                "file,id=serial0,path=/r/serial.log",
+                "socket,id=bluetooth,path=/r/bluetooth.sock",
             ]
         );
         assert_eq!(option_values(&args, "-virtfs").len(), 1);

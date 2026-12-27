@@ -38,7 +38,7 @@ Two drivers exist, each a pair of a kernel part and a part for games. Read on 20
 ## Consequences
 - Every image and update grows by about 70 MB, on machines without such a card too.
 - The firmware for an older interface of the driver, 535, is left out: the kernel takes 570 where both exist.
-- On a laptop with two GPUs, Windows games now take the NVIDIA card, since DXVK prefers a card of its own. The pictures then cross from one GPU to the other, which is unverified. The size of the game is still worked out from the other GPU.
+- On a laptop with two GPUs, Windows games now take the NVIDIA card, since DXVK prefers a card of its own. The pictures then cross from one GPU to the other, which is unverified. The size of the game is still worked out from the other GPU. [0081](0081-a-machine-with-two-gpus.md) settles which GPU each game takes.
 - One GPU has displays: of a card and the processor's GPU, the one that the firmware started with, or the processor's if it has a display and the card's driver comes after the wait. A display plugged into the other stays dark. Lighting those of every GPU is the next part of the milestone.
 - A driver that removes the firmware's framebuffer and then fails to start its card leaves the display on that card dark.
 - `nouveau` does not count the work of a game, so a Windows game is measured without counters, as [0048](0048-what-a-machine-can-run.md) says.

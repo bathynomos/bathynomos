@@ -201,7 +201,8 @@ impl Mounts {
         Ok(())
     }
 
-    /// Shows the directory `source` at `target` too, as it is mounted there.
+    /// Shows the file or the directory `source` at `target` too, as it is mounted
+    /// there.
     pub fn bind(&mut self, source: &Path, target: &Path) -> anyhow::Result<()> {
         let mount = || -> rustix::io::Result<()> {
             let flags = OpenTreeFlags::OPEN_TREE_CLONE | OpenTreeFlags::OPEN_TREE_CLOEXEC;
@@ -230,7 +231,9 @@ impl Mounts {
         Ok(())
     }
 
-    /// Takes the mounts apart.
+    /// Takes the mounts apart. The kernel then syncs the whole file system of
+    /// each upper directory, with what the rest of the console has pending on
+    /// it.
     pub fn unmount(&mut self) -> anyhow::Result<()> {
         while let Some(mount) = self.0.pop() {
             unmount(&mount, UnmountFlags::DETACH)

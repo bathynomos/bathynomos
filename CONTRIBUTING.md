@@ -8,6 +8,7 @@ Hearth is young and changes quickly. Before you start on anything larger than a 
 |---|---|
 | `crates/` | The compositor, the shell, the game host and the game library, in Rust, with the interface in QML |
 | `cores/` | The libretro cores: where each comes from, how it is built and how Hearth runs it |
+| `libraries/` | The libraries that Hearth builds itself, from recipes like those of the cores |
 | `protocols/` | The interfaces between the components |
 | `image/` | The definition of the system image |
 | `tests/` | Hardware twins, virtual controllers and a test game for the virtual machines |
@@ -23,6 +24,7 @@ You need Linux and [rustup](https://rustup.rs/), which installs the Rust version
 
 ```sh
 cargo test --workspace --locked
+cargo test -p hearth-shell --test text_fits --locked   # after a change of a screen or of a text
 ```
 
 This tests the logic, and also starts the real programs on a display held in memory, so it needs neither a graphics card nor a spare machine.

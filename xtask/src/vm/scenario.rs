@@ -10,6 +10,7 @@ use std::fmt;
 use std::path::Path;
 
 use clap::ValueEnum;
+use hearth_test_sega_8_bit::System;
 use serde::{Serialize, Serializer};
 
 use super::budget::Usage;
@@ -73,7 +74,7 @@ const SESSION_RESTARTS: u32 = 3;
 
 /// System unit that waits for the first screen of a version on trial, and restarts the
 /// machine when the shell fails.
-const CONFIRM_UNIT: &str = "hearth-confirm-boot.service";
+pub const CONFIRM_UNIT: &str = "hearth-confirm-boot.service";
 
 /// User unit of the scenarios that follow the player's data, which writes or checks it, the
 /// `SYSLOG_IDENTIFIER` it logs under, and what it logs.
@@ -104,6 +105,8 @@ const GAMEPAD_IDENTIFIER: &str = "hearth-test-gamepad";
 /// What it logs to ask the harness for a television unplugged, or plugged in.
 const UNPLUG_TELEVISION: &str = "unplug the television";
 const PLUG_TELEVISION: &str = "plug the television in";
+const UNPLUG_GAMES_DRIVE: &str = "unplug the drive for games";
+const PLUG_GAMES_DRIVE: &str = "plug the drive for games in";
 /// Start of what it logs to ask for a finger on a key of the on-screen keyboard; the row and
 /// the column of the key follow.
 const TOUCH_PREFIX: &str = "touch ";
@@ -125,17 +128,25 @@ const UPDATED: &str = "the system is updated";
 const ROLLED_BACK: &str = "the update did not start";
 const ENGINE_IDENTIFIER: &str = "hearth-emu";
 const WINDOWS_ENGINE_IDENTIFIER: &str = "hearth-pc";
+const NATIVE_ENGINE_IDENTIFIER: &str = "hearth-native";
 const GAME_LAUNCHED: &str = "game launched";
 const GAME_RESUMED: &str = "game resumed";
 const ENGINE_STARTING: &str = "starting";
 const ENGINE_EXITING: &str = "save written; exiting";
-const WINDOWS_ENGINE_EXITING: &str = "exiting";
+/// The same, from the engines that keep no save of their own.
+const PROGRAM_EXITING: &str = "exiting";
 
 /// Prefix of the transient user units of games.
 pub const GAME_UNIT_PREFIX: &str = "hearth-game-";
 
 /// `MESSAGE_ID` of logind's entry about the power key held past its long press.
 const POWER_KEY_LONG_PRESS_MESSAGE_ID: &str = "3e0117101eb243c1b9a50db3494ab10b";
+
+const LOGIND_UNIT: &str = "systemd-logind.service";
+
+/// Start of logind's message about a program that still delayed a sleep or a shutdown at the end
+/// of `InhibitDelayMaxSec`. It has no `MESSAGE_ID`.
+const OVERDUE_INHIBITOR: &str = "Delay lock is active ";
 
 /// Trips from the game to home and back in the round trips scenario.
 pub const ROUND_TRIPS: u32 = 50;
@@ -147,7 +158,10 @@ const ROUND_TRIP_PICTURES: [&str; 3] = [GAME_PICTURE, "quick-access", "home"];
 /// Names of pictures it asks for in the import scenario: the games to choose from, then home.
 /// The picture of what became of them differs from the first by a few words only.
 pub const HOME_IMPORTED_PICTURE: &str = "home-imported";
-const IMPORT_PICTURES: [&str; 2] = ["import", HOME_IMPORTED_PICTURE];
+const IMPORT_PICTURES: [&str; 3] = ["import", HOME_IMPORTED_PICTURE, "game-to-remove"];
+/// The pictures it asks for in the games drive scenario that show each another screen: the
+/// question before the drive is erased, then as in the import scenario.
+const GAMES_DRIVE_PICTURES: [&str; 3] = ["drive-to-erase", "import", HOME_IMPORTED_PICTURE];
 /// The pictures it asks for in the two screens scenario, with a button held: before the
 /// television is unplugged, while it is, and once it is plugged in again.
 pub const PANEL_ALONE_PICTURE: &str = "panel-alone";
@@ -163,8 +177,54 @@ const TWO_DISCS_PICTURES: [&str; 4] = [
     SECOND_DISC_PICTURE,
 ];
 
+/// A console of the several consoles scenario, whose game is played, closed, then played again.
+/// Its game fills the picture with a colour, and with another once it finds its save.
+pub struct Console {
+    /// Names of the pictures of the game, of which the gamepad's drive is given the first.
+    pub first_picture: &'static str,
+    pub again_picture: &'static str,
+    pub colours: [[u8; 3]; 2],
+}
+
+/// The consoles, in the order of the titles of their games, which is that of home.
+pub const CONSOLES: [Console; 2] = [
+    Console {
+        first_picture: "game-gear",
+        again_picture: "game-gear-again",
+        colours: System::GameGear.colours(),
+    },
+    Console {
+        first_picture: "master-system",
+        again_picture: "master-system-again",
+        colours: System::MasterSystem.colours(),
+    },
+];
+const SEVERAL_CONSOLES_PICTURES: [&str; 5] = [
+    "import",
+    CONSOLES[0].first_picture,
+    CONSOLES[0].again_picture,
+    CONSOLES[1].first_picture,
+    CONSOLES[1].again_picture,
+];
+
+/// The pictures it asks for in the scenario of a game that fits the machine: the games to choose
+/// from, home once the console refused to start one, then the details of the game it does not keep
+/// up with.
+const MACHINE_FIT_PICTURES: [&str; 3] = ["import", "refused", "too-slow"];
+
 /// The pictures it asks for in the profiles scenario that show each another screen.
 const PROFILES_PICTURES: [&str; 3] = ["profile-pictures", "name-by-touch", "who-plays-first"];
+
+/// The pictures it asks for in the native game scenario that show each another screen. That of
+/// the recipes of the drive differs from the page of one by a few words and a button only.
+const NATIVE_GAME_PICTURES: [&str; 6] = [
+    "recipe",
+    "home-installed",
+    "profile-pictures",
+    "name-by-touch",
+    "who-plays-first",
+    "program-keyboard",
+];
 
 /// What the compositor logs when InputPlumber announces a controller, and when it
 /// cannot take a controller's input away from games.
@@ -269,7 +329,8 @@ pub enum Scenario {
     Controller,
     /// The compositor boots as in `boot`, and the player's session sets the time zone and
     /// the language, which the shell follows, and mounts a USB drive without a prompt,
-    /// read-only, after a writable mount is refused.
+    /// read-only, after a writable mount is refused. Headphones plugged into a sound card take
+    /// its sound from the speakers, and give it back once unplugged.
     Services,
     /// The compositor boots as in `boot` on a machine without a keyboard. The shell misses a
     /// controller, pairs a Bluetooth gamepad over a simulated radio and is driven by it at its
@@ -300,11 +361,17 @@ pub enum Scenario {
     ShellKilled,
     /// With a gamepad alone, the first boot of a console without games, in which the player
     /// chooses the language, the time zone and the time format, leads to the import of those of
-    /// a USB drive. A damaged package is refused; the first of the others shows on
-    /// home at once, with its cover, is played, and closed from quick access. After a restart
-    /// of the console, which kept these choices, it finds its save, is played again, and ends as
-    /// the console powers off.
+    /// a USB drive. A damaged package is refused; the first of the others shows on home at once,
+    /// with its cover, is played, closed from quick access, removed, and imported again from the
+    /// drive, which stayed plugged in. After a restart of the console, which kept these choices,
+    /// it finds its save, is played again, and ends as the console powers off.
     Import,
+    /// As `import`, but a second drive is plugged in and prepared for games from Settings
+    /// first, and the game goes to it. That drive is unplugged during play, which closes the
+    /// game. The console restarts without it, and asks for it when the player chooses the
+    /// game. Once it is back, the game finds its save and is played until the power key is
+    /// held.
+    GamesDrive,
     /// As `import`, but the drive holds the installer of a Windows game of several files, which
     /// draws with Direct3D: it is installed, and left for home and played on before it is
     /// closed.
@@ -313,13 +380,29 @@ pub enum Scenario {
     /// quick access, the player changes to the second, and the same game carries on with it.
     /// The game has no sound and keeps no save.
     TwoDiscs,
+    /// As `import`, with a game for each of several consoles: the player plays each, closes it,
+    /// then plays it again, and it finds its save. The games have no sound.
+    SeveralConsoles,
+    /// As `import`, on a machine whose processor lacks what one of the games asks for: that game is
+    /// not chosen, and does not start once imported all the same. The other, a PSP game, starts at
+    /// its console's size. Played for some minutes, it is drawn larger at its next start, and still
+    /// is after the restart. The player then makes its scene far too heavy, three times: it is
+    /// drawn smaller, and its page says that it runs slower than it should.
+    MachineFit,
     /// With a gamepad, the player gives the profile of the console a name, then adds another
     /// one, whose name a finger types on the touch screen. The first plays the game of the
     /// library, then the second, then the first again, until the power key is held. Each profile
     /// must have its own save, play time and last play date of the game.
     Profiles,
+    /// As `profiles`, on a console without games: with the gamepad, the player first installs a
+    /// native game from the recipe of a USB drive, which asks for a file that the drive has and
+    /// prepares it. No player may find the save of the other. The game reaches the network that
+    /// a cable brings, and no loopback address of the console, on which only the resolver listens.
+    /// The first player types into it with the on-screen keyboard at the end.
+    NativeGame,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
-    /// comes back with the gamepad, and the player plays on and goes to home and back.
+    /// comes back with the gamepad, and the player plays on. The game then waits each time the
+    /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
     InputPlumberKilled,
 }
 
@@ -340,40 +423,74 @@ impl Scenario {
                 | Self::RoundTrips
                 | Self::ShellKilled
                 | Self::Import
+                | Self::GamesDrive
                 | Self::WindowsGame
                 | Self::TwoDiscs
+                | Self::SeveralConsoles
+                | Self::MachineFit
                 | Self::Profiles
+                | Self::NativeGame
                 | Self::InputPlumberKilled
         )
     }
 
-    /// Times the game is started; every start but the last ends as the player closes the game.
+    /// Times the game is started, in the last boot of a scenario that restarts the console; every
+    /// start but the last ends as the player closes the game.
     pub fn game_starts(self) -> usize {
         match self {
-            Self::Profiles => 3,
+            Self::Profiles | Self::NativeGame => 3,
+            Self::SeveralConsoles => 2 * CONSOLES.len(),
+            Self::MachineFit => 4,
             _ => 1,
         }
     }
 
+    /// Times the game is started before the scenario restarts the console; every one ends as the
+    /// player closes the game.
+    fn starts_before_restart(self) -> usize {
+        match self {
+            Self::MachineFit => 2,
+            _ => 1,
+        }
+    }
+
+    /// Whether its game uses too little for systemd to say how much ([`super::budget`]).
+    pub fn plays_small_program(self) -> bool {
+        matches!(self, Self::NativeGame)
+    }
+
+    /// Whether a cable leads to a network.
+    pub fn has_a_cable(self) -> bool {
+        matches!(self, Self::Wireless | Self::NativeGame)
+    }
+
     /// Whether a finger touches the screen.
     pub fn touches(self) -> bool {
-        self == Self::Profiles
+        matches!(self, Self::Profiles | Self::NativeGame)
     }
 
     /// Whether the game it plays is given a recording, and keeps in its save and in its sound
     /// what it saw of it.
     pub fn plays_recording(self) -> bool {
-        self.plays() && self != Self::TwoDiscs
+        self.plays()
+            && !matches!(
+                self,
+                Self::TwoDiscs | Self::SeveralConsoles | Self::MachineFit
+            )
     }
 
     /// Whether the player imports the games of a USB drive.
     pub fn imports(self) -> bool {
-        matches!(self, Self::Import | Self::TwoDiscs | Self::WindowsGame)
-    }
-
-    /// Whether the player closes the game and restarts the console, then plays it again.
-    fn closes_the_game(self) -> bool {
-        matches!(self, Self::Import | Self::WindowsGame)
+        matches!(
+            self,
+            Self::Import
+                | Self::GamesDrive
+                | Self::TwoDiscs
+                | Self::SeveralConsoles
+                | Self::MachineFit
+                | Self::WindowsGame
+                | Self::NativeGame
+        )
     }
 
     /// Names of the pictures taken during the scenario that show each another screen.
@@ -381,9 +498,13 @@ impl Scenario {
         match self {
             Self::RoundTrips | Self::WindowsGame => &ROUND_TRIP_PICTURES,
             Self::Import => &IMPORT_PICTURES,
+            Self::GamesDrive => &GAMES_DRIVE_PICTURES,
             Self::TwoScreens => &TWO_SCREENS_PICTURES,
             Self::TwoDiscs => &TWO_DISCS_PICTURES,
+            Self::SeveralConsoles => &SEVERAL_CONSOLES_PICTURES,
+            Self::MachineFit => &MACHINE_FIT_PICTURES,
             Self::Profiles => &PROFILES_PICTURES,
+            Self::NativeGame => &NATIVE_GAME_PICTURES,
             _ => &[],
         }
     }
@@ -423,10 +544,18 @@ impl Scenario {
         matches!(self, Self::Install | Self::SelfTest)
     }
 
+    /// Whether it plays a game, restarts the console and plays that game again.
+    pub fn plays_after_restart(self) -> bool {
+        matches!(
+            self,
+            Self::Import | Self::GamesDrive | Self::MachineFit | Self::WindowsGame
+        )
+    }
+
     /// Whether the guest restarts by itself.
     pub fn restarts(self) -> bool {
         self.updates()
-            || self.closes_the_game()
+            || self.plays_after_restart()
             || matches!(self, Self::Install | Self::Recovery)
             || (self.ends_before_session() && self != Self::AlteredKernel)
     }
@@ -453,6 +582,8 @@ pub struct Machine<'a> {
     pub controllers: u32,
     /// Whether the driver of the graphics card loads after the initrd, and slowly.
     pub late_graphics: bool,
+    /// Whether QEMU emulates the processor.
+    pub emulated: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]
@@ -535,6 +666,9 @@ pub struct Observations {
     /// The firmware refused to start the kernel image.
     pub kernel_refused: bool,
     pub play: Play,
+    /// What logind said, in any boot, of a sleep or a shutdown that no longer waited for a
+    /// program.
+    pub overdue_inhibitor: Option<String>,
     pub usage: Usage,
     /// Boot ids seen, in order.
     boot_ids: Vec<String>,
@@ -584,7 +718,7 @@ impl Play {
         } else if is_game(unit)
             && let Some(exiting) = match identifier {
                 Some(ENGINE_IDENTIFIER) => Some(ENGINE_EXITING),
-                Some(WINDOWS_ENGINE_IDENTIFIER) => Some(WINDOWS_ENGINE_EXITING),
+                Some(WINDOWS_ENGINE_IDENTIFIER | NATIVE_ENGINE_IDENTIFIER) => Some(PROGRAM_EXITING),
                 _ => None,
             }
         {
@@ -813,6 +947,7 @@ impl Observations {
             *self = Self {
                 boots: std::mem::take(&mut self.boots),
                 boot_ids: std::mem::take(&mut self.boot_ids),
+                overdue_inhibitor: self.overdue_inhibitor.take(),
                 usage: std::mem::take(&mut self.usage).after_restart(),
                 ..Self::default()
             };
@@ -821,7 +956,9 @@ impl Observations {
         if self.play.record(entry) {
             return;
         }
-        if let Some((pid, frame)) = first_frame(entry) {
+        if let Some(message) = overdue_inhibitor(entry) {
+            self.overdue_inhibitor = Some(message.to_owned());
+        } else if let Some((pid, frame)) = first_frame(entry) {
             self.run(pid).first_frames.push(frame);
         } else if let Some((pid, connector)) = primary_output(entry) {
             self.run(pid).primary = Some(connector);
@@ -1042,11 +1179,13 @@ fn boot_and_unit(
 ///   drive is done and the game was resumed as often as the scenario goes home; the shell
 ///   starts twice in shell killed, and the television is the primary output again in two
 ///   screens. They fail if the drive or a game unit fails, or the game host exits during play.
-///   Profiles passes the same way, with three starts of the game and an exit after each of the
-///   first two.
-/// - Import and Windows game pass once the gamepad's drive closed the game and restarted the
-///   guest, and the second boot passes as Play does. They fail in the first boot if a game
-///   unit fails, the game is launched twice, or the session fails as in Play.
+///   Profiles and several consoles pass the same way, with more starts of a game and an exit
+///   after each but the last.
+/// - Import, machine fit and Windows game pass once the gamepad's drive closed the game and
+///   restarted the guest, and the second boot passes as Play does. They fail in the first boot if
+///   a game unit fails, the game is launched more often than the scenario starts it, or the
+///   session fails as in Play. Machine fit starts the game twice in the first boot, and four
+///   times in the second, with an exit after each of the first three.
 /// - No session passes once the sentence shows, after the restarts that the session is
 ///   allowed.
 ///
@@ -1185,17 +1324,24 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Import
+        | Scenario::GamesDrive
         | Scenario::WindowsGame
         | Scenario::TwoDiscs
+        | Scenario::SeveralConsoles
+        | Scenario::MachineFit
         | Scenario::Profiles
+        | Scenario::NativeGame
         | Scenario::InputPlumberKilled => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }
             let play = &observations.play;
-            if scenario.closes_the_game() {
+            if scenario.plays_after_restart() {
                 match observations.boot_ids.len() {
-                    0 | 1 => return closed_before_restart(machine, observations, &complete),
+                    0 | 1 => {
+                        let starts = scenario.starts_before_restart();
+                        return closed_before_restart(machine, observations, &complete, starts);
+                    }
                     2 => {}
                     boots => {
                         return Verdict::Failed(format!(
@@ -1515,13 +1661,17 @@ fn closed_before_restart(
     machine: Machine<'_>,
     observations: &Observations,
     complete: &[u32],
+    starts: usize,
 ) -> Verdict {
     let play = &observations.play;
     if play.game_unit_failed {
         return Verdict::Failed("a game unit failed".to_owned());
     }
-    if play.games_launched > 1 || play.engines.len() > 1 {
-        return Verdict::Failed("the game was launched more than once".to_owned());
+    if play.games_launched > starts || play.engines.len() > starts {
+        return Verdict::Failed(format!(
+            "the game was launched more than {}",
+            times(starts as u32)
+        ));
     }
     match session(machine, observations, complete, 1) {
         Verdict::Passed => Verdict::Pending,
@@ -1582,6 +1732,13 @@ fn check_run(outputs: &[Output], run: &CompositorRun) -> Result<bool, String> {
         ));
     }
     Ok(complete)
+}
+
+/// logind's message, if `entry` says that a delay ran out.
+fn overdue_inhibitor(entry: &Entry) -> Option<&str> {
+    let message = entry.text("MESSAGE")?;
+    (entry.text("_SYSTEMD_UNIT") == Some(LOGIND_UNIT) && message.starts_with(OVERDUE_INHIBITOR))
+        .then_some(message)
 }
 
 /// The compositor process and first frame of an entry of the compositor unit whose whole
@@ -1764,6 +1921,10 @@ pub enum Request<'a> {
     UnplugTelevision,
     /// `plug the television in`
     PlugTelevision,
+    /// `unplug the drive for games`
+    UnplugGamesDrive,
+    /// `plug the drive for games in`
+    PlugGamesDrive,
     /// `touch <row> <column>`: a finger on that key of the on-screen keyboard. The gamepad waits
     /// until the finger has left it.
     Touch { row: u8, column: u8 },
@@ -1775,6 +1936,8 @@ impl fmt::Display for Request<'_> {
             Self::Capture(name) => write!(f, "take the picture {name}"),
             Self::UnplugTelevision => f.write_str(UNPLUG_TELEVISION),
             Self::PlugTelevision => f.write_str(PLUG_TELEVISION),
+            Self::UnplugGamesDrive => f.write_str(UNPLUG_GAMES_DRIVE),
+            Self::PlugGamesDrive => f.write_str(PLUG_GAMES_DRIVE),
             Self::Touch { row, column } => write!(f, "{TOUCH_PREFIX}{row} {column}"),
         }
     }
@@ -1790,6 +1953,8 @@ pub fn request(entry: &Entry) -> Option<Request<'_>> {
     match entry.text("MESSAGE")? {
         UNPLUG_TELEVISION => Some(Request::UnplugTelevision),
         PLUG_TELEVISION => Some(Request::PlugTelevision),
+        UNPLUG_GAMES_DRIVE => Some(Request::UnplugGamesDrive),
+        PLUG_GAMES_DRIVE => Some(Request::PlugGamesDrive),
         message if let Some(key) = message.strip_prefix(TOUCH_PREFIX) => {
             let (row, column) = key.split_once(' ')?;
             Some(Request::Touch {
@@ -1976,6 +2141,7 @@ mod tests {
             outputs,
             controllers: 0,
             late_graphics: false,
+            emulated: false,
         }
     }
 
@@ -2011,6 +2177,23 @@ mod tests {
         let mut booted = vec![frame_1(P1), frame_2(P1), started(), shell_started()];
         booted.extend(entries);
         booted
+    }
+
+    #[test]
+    fn the_gamepad_s_drive_asks_for_every_picture_of_the_consoles() {
+        let asked: Vec<String> = CONSOLES
+            .iter()
+            .flat_map(|console| {
+                let first = console.first_picture;
+                [first.to_owned(), format!("{first}-again")]
+            })
+            .collect();
+        let named: Vec<_> = CONSOLES
+            .iter()
+            .flat_map(|console| [console.first_picture, console.again_picture])
+            .collect();
+        assert_eq!(named, asked);
+        assert_eq!(SEVERAL_CONSOLES_PICTURES[1..], asked);
     }
 
     #[test]
@@ -2276,6 +2459,7 @@ mod tests {
             outputs: &outputs,
             controllers: 1,
             late_graphics: false,
+            emulated: false,
         };
         let boot = |extra| evaluate(Scenario::Boot, handheld, &observe(&after_boot(extra)));
         assert_eq!(boot(vec![]), Verdict::Pending);
@@ -2630,6 +2814,16 @@ mod tests {
                 GAMEPAD_UNIT,
                 "plug the television in",
                 Some(Request::PlugTelevision),
+            ),
+            (
+                GAMEPAD_UNIT,
+                "unplug the drive for games",
+                Some(Request::UnplugGamesDrive),
+            ),
+            (
+                GAMEPAD_UNIT,
+                "plug the drive for games in",
+                Some(Request::PlugGamesDrive),
             ),
             (
                 GAMEPAD_UNIT,
@@ -3359,13 +3553,34 @@ mod tests {
     }
 
     #[test]
+    fn a_delay_of_logind_that_runs_out_is_kept_after_a_restart() {
+        let message = "Delay lock is active (UID 1000/hearth, PID 812/hearth-shell) but inhibitor \
+                       timeout is reached.";
+        let said_by = |unit| {
+            observe(&[
+                entry(&[
+                    ("_BOOT_ID", "first"),
+                    ("_SYSTEMD_UNIT", unit),
+                    ("MESSAGE", message),
+                ]),
+                entry(&[("_BOOT_ID", "second")]),
+            ])
+        };
+        assert_eq!(
+            said_by(LOGIND_UNIT).overdue_inhibitor.as_deref(),
+            Some(message)
+        );
+        assert_eq!(said_by("user@1000.service").overdue_inhibitor, None);
+    }
+
+    #[test]
     fn an_imported_game_is_closed_then_played_after_a_restart_until_power_off() {
         for (scenario, identifier, exiting) in [
             (Scenario::Import, ENGINE_IDENTIFIER, ENGINE_EXITING),
             (
                 Scenario::WindowsGame,
                 WINDOWS_ENGINE_IDENTIFIER,
-                WINDOWS_ENGINE_EXITING,
+                PROGRAM_EXITING,
             ),
         ] {
             let engine = |message| logged(GAME_UNIT, identifier, ENGINE, message);
@@ -3404,33 +3619,77 @@ mod tests {
     }
 
     #[test]
-    fn profiles_need_three_starts_of_the_game_and_its_save_after_each() {
+    fn a_game_fits_the_machine_after_two_starts_a_restart_and_four_more() {
         let host = |pid, message| logged(GAME_UNIT, ENGINE_IDENTIFIER, pid, message);
-        let mut entries = after_boot(vec![]);
-        for pid in ["1200", "1300"] {
-            entries.extend([
+        let boot = |id| entry(&[("_BOOT_ID", id), ("MESSAGE", "Linux version")]);
+        let closed = |pid| {
+            [
                 launched(),
                 host(pid, ENGINE_STARTING),
                 host(pid, ENGINE_EXITING),
-            ]);
-        }
-        entries.push(gamepad_done());
-        assert_eq!(verdict(Scenario::Profiles, &entries), Verdict::Pending);
-        entries.extend([launched(), host("1400", ENGINE_STARTING)]);
-        assert_eq!(verdict(Scenario::Profiles, &entries), Verdict::Passed);
-        let mut exited = entries.clone();
-        exited.push(host("1400", ENGINE_EXITING));
-        assert!(matches!(
-            verdict(Scenario::Profiles, &exited),
-            Verdict::Failed(reason) if reason.contains("1400 exited during play")
+            ]
+        };
+        let too_many = |entries: &[Entry], reason: &str| {
+            let mut entries = entries.to_vec();
+            entries.push(launched());
+            matches!(
+                verdict(Scenario::MachineFit, &entries),
+                Verdict::Failed(failure) if failure.contains(reason)
+            )
+        };
+        let mut entries = vec![boot("a")];
+        entries.extend(after_boot(
+            ["1200", "1300"].into_iter().flat_map(closed).collect(),
         ));
-        entries.extend([long_press(), host("1400", ENGINE_EXITING)]);
-        assert_eq!(observe(&entries).play.check_power_off(3), None);
-        let unsaved = entries.iter().filter(|entry| {
-            entry.text("_PID") != Some("1200") || entry.text("MESSAGE") != Some(ENGINE_EXITING)
-        });
-        let unsaved: Vec<Entry> = unsaved.cloned().collect();
-        assert!(observe(&unsaved).play.check_power_off(3).is_some());
+        assert_eq!(verdict(Scenario::MachineFit, &entries), Verdict::Pending);
+        assert!(too_many(&entries, "launched more than twice"));
+        entries.push(boot("b"));
+        entries.extend(after_boot(
+            ["1200", "1300", "1400"]
+                .into_iter()
+                .flat_map(closed)
+                .collect(),
+        ));
+        entries.push(gamepad_done());
+        assert_eq!(verdict(Scenario::MachineFit, &entries), Verdict::Pending);
+        entries.extend([launched(), host("1500", ENGINE_STARTING)]);
+        assert_eq!(verdict(Scenario::MachineFit, &entries), Verdict::Passed);
+        assert!(too_many(&entries, "launched more than 4 times"));
+    }
+
+    #[test]
+    fn profiles_need_three_starts_of_the_game_and_its_save_after_each() {
+        for (scenario, identifier, exiting) in [
+            (Scenario::Profiles, ENGINE_IDENTIFIER, ENGINE_EXITING),
+            (
+                Scenario::NativeGame,
+                NATIVE_ENGINE_IDENTIFIER,
+                PROGRAM_EXITING,
+            ),
+        ] {
+            let host = |pid, message| logged(GAME_UNIT, identifier, pid, message);
+            let mut entries = after_boot(vec![]);
+            for pid in ["1200", "1300"] {
+                entries.extend([launched(), host(pid, ENGINE_STARTING), host(pid, exiting)]);
+            }
+            entries.push(gamepad_done());
+            assert_eq!(verdict(scenario, &entries), Verdict::Pending);
+            entries.extend([launched(), host("1400", ENGINE_STARTING)]);
+            assert_eq!(verdict(scenario, &entries), Verdict::Passed);
+            let mut exited = entries.clone();
+            exited.push(host("1400", exiting));
+            assert!(matches!(
+                verdict(scenario, &exited),
+                Verdict::Failed(reason) if reason.contains("1400 exited during play")
+            ));
+            entries.extend([long_press(), host("1400", exiting)]);
+            assert_eq!(observe(&entries).play.check_power_off(3), None);
+            let unsaved = entries.iter().filter(|entry| {
+                entry.text("_PID") != Some("1200") || entry.text("MESSAGE") != Some(exiting)
+            });
+            let unsaved: Vec<Entry> = unsaved.cloned().collect();
+            assert!(observe(&unsaved).play.check_power_off(3).is_some());
+        }
     }
 
     #[test]

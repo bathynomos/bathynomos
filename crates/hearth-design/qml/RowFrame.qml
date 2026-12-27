@@ -14,15 +14,18 @@ Rectangle {
     property real leadingWidth: icon !== "" ? metrics.iconRow : 0
     property bool focused: false
     property bool selected: false
+    property bool touched: false
     // Whether the row is greyed: a pending request holds it, or what it does
     // is not possible.
     property bool held: false
     property color tint: held ? Tokens.textDisabled : Tokens.textPrimary
     // The height of its lines of text.
     property real textHeight: metrics.bodyLine
-    // For a RowList: the gap above the row, then the header above it.
+    // For a RowList: the gap above the row, then the header above it, and what
+    // is under it.
     property real gapAbove: 0
     property real headerHeight: 0
+    property real footerHeight: 0
     // Where the content starts, past what leads it.
     readonly property real contentX: metrics.rowPadding + (leadingWidth > 0 ? leadingWidth + metrics.iconGap : 0)
 
@@ -31,6 +34,7 @@ Rectangle {
     transform: Lift {
         target: root
         focused: root.focused
+        touched: root.touched
         pressScale: Tokens.rowPressScale
     }
     color: focused || selected ? Tokens.bgElevated : "transparent"

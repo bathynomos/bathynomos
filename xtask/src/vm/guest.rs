@@ -10,11 +10,12 @@ use vsock::VMADDR_CID_HOST;
 use super::output::Output;
 use super::release;
 use super::scenario::{
-    COMPOSITOR_UNIT, DATA_IDENTIFIER, DATA_INTACT, DATA_LOST, DATA_UNIT, DATA_WRITTEN,
-    FAILURE_UNIT, GAMEPAD_UNIT, GAMES_CHECK_IDENTIFIER, GAMES_CHECK_UNIT, INSTALLED_UNIT,
-    MEDIUM_UNIT, Machine, RECOVERY_UNIT, ROUND_TRIPS, SERVICES_UNIT, SHELL_UNIT, Scenario,
-    VERSION_IDENTIFIER, VERSION_UNIT, WIRELESS_UNIT,
+    COMPOSITOR_UNIT, CONFIRM_UNIT, CONSOLES, DATA_IDENTIFIER, DATA_INTACT, DATA_LOST, DATA_UNIT,
+    DATA_WRITTEN, FAILURE_UNIT, GAMEPAD_UNIT, GAMES_CHECK_IDENTIFIER, GAMES_CHECK_UNIT,
+    INSTALLED_UNIT, MEDIUM_UNIT, Machine, RECOVERY_UNIT, ROUND_TRIPS, SERVICES_UNIT, SHELL_UNIT,
+    Scenario, VERSION_IDENTIFIER, VERSION_UNIT, WIRELESS_UNIT,
 };
+use crate::arch::Arch;
 
 /// 9p mount tag of the results share exported by QEMU.
 pub const RESULTS_MOUNT_TAG: &str = "hearth-results";
@@ -51,6 +52,29 @@ RequiresMountsFor=/run/hearthvm /var/lib/systemd/coredump
 Type=oneshot
 RemainAfterExit=yes
 ExecStop=-/usr/bin/cp --recursive --no-preserve=ownership /var/lib/systemd/coredump /run/hearthvm/
+";
+
+/// Guest unit that writes the state of the kernel to the journal each time the compositor
+/// reports a frame that did not reach its output: the interrupts and the time of each CPU, its
+/// timers and what it runs, and the blocked tasks. The interrupts are read again a second after
+/// the rest: next to the timers due, they tell whether a CPU still takes its timer interrupt.
+pub const LATE_FRAMES_SERVICE: &str = "hearth-vm-late-frames.service";
+
+const LATE_FRAMES_SERVICE_UNIT: &str = "\
+[Unit]
+Description=Report the state of the kernel when a frame is late
+# systemd.wants= on the kernel command line also applies in the initrd.
+ConditionPathExists=!/etc/initrd-release
+
+[Service]
+ExecStart=/usr/bin/sh -c '\
+journalctl --follow --lines=0 --output=cat _COMM=hearth-composit | \
+while read -r line; do \
+case \"$$line\" in *\"has not reached its output\"*) \
+cat /proc/interrupts /proc/stat; \
+for key in q w l; do echo $$key > /proc/sysrq-trigger; done; \
+sleep 1; cat /proc/interrupts;; \
+esac; done'
 ";
 
 /// User unit of the scenarios that break the compositor from outside.
@@ -148,14 +172,27 @@ const DAMAGED_PACKAGE: &str = "import/damaged.hearth";
 const TWO_SCREEN_TEST_ROM: &str = "two-screens/hearth-test.nds";
 const FIRST_TEST_DISC: &str = "two-discs/hearth-test (Disc 1).chd";
 const SECOND_TEST_DISC: &str = "two-discs/hearth-test (Disc 2).chd";
+const GAME_GEAR_ROM: &str = "several-consoles/Game Gear.gg";
+const MASTER_SYSTEM_ROM: &str = "several-consoles/Master System.sms";
+const HEAVY_GAME: &str = "machine-fit/heavy.cso";
+const REFUSED_GAME: &str = "machine-fit/refused.3ds";
+
+/// The drive of the native game scenario: its recipe, what the recipe downloads, and the
+/// player's file.
+const RECIPE: &str = "native-game/test-program.hearth-recipe";
+const RECIPE_DOWNLOAD: &str = "native-game/hearth-test-program.tar.gz";
+const PLAYERS_FILE: &str = "native-game/original.dat";
 
 /// Folders of the payload that hold the games to import, and those of the import, two
-/// screens, two discs and Windows game scenarios.
+/// screens, two discs, several consoles, machine fit, Windows game and native game scenarios.
 const PAYLOAD_GAMES: &str = "games";
 const PAYLOAD_IMPORT: &str = "import";
 const PAYLOAD_TWO_SCREENS: &str = "two-screens";
 const PAYLOAD_TWO_DISCS: &str = "two-discs";
+const PAYLOAD_SEVERAL_CONSOLES: &str = "several-consoles";
+const PAYLOAD_MACHINE_FIT: &str = "machine-fit";
 const PAYLOAD_WINDOWS_INSTALLER: &str = "windows-installer";
+const PAYLOAD_NATIVE_GAME: &str = "native-game";
 
 /// Files the wireless scenario expects in the payload besides the access point's tools and
 /// settings: the checks, built like the gamepad, and for the host the Bluetooth devices with
@@ -213,13 +250,23 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             IMPORTED_PACKAGE,
             DAMAGED_PACKAGE,
         ],
+        Scenario::GamesDrive => &[GAMEPAD_BINARY, PLAY_RECORDING, TEST_ROM],
         Scenario::WindowsGame => &[
             GAMEPAD_BINARY,
             PLAY_RECORDING,
             WINDOWS_INSTALLER,
             VULKAN_DRIVER,
         ],
+        Scenario::NativeGame => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            RECIPE,
+            RECIPE_DOWNLOAD,
+            PLAYERS_FILE,
+        ],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
+        Scenario::SeveralConsoles => &[GAMEPAD_BINARY, GAME_GEAR_ROM, MASTER_SYSTEM_ROM],
+        Scenario::MachineFit => &[GAMEPAD_BINARY, HEAVY_GAME, REFUSED_GAME],
         Scenario::Boot
         | Scenario::Services
         | Scenario::Crash
@@ -240,7 +287,10 @@ pub fn games_folder(scenario: Scenario) -> &'static str {
     match scenario {
         Scenario::TwoScreens => PAYLOAD_TWO_SCREENS,
         Scenario::TwoDiscs => PAYLOAD_TWO_DISCS,
+        Scenario::SeveralConsoles => PAYLOAD_SEVERAL_CONSOLES,
+        Scenario::MachineFit => PAYLOAD_MACHINE_FIT,
         Scenario::WindowsGame => PAYLOAD_WINDOWS_INSTALLER,
+        Scenario::NativeGame => PAYLOAD_NATIVE_GAME,
         Scenario::Import => PAYLOAD_IMPORT,
         _ => PAYLOAD_GAMES,
     }
@@ -315,6 +365,29 @@ fn vulkan_manifest_tmpfiles() -> String {
     file(VULKAN_DRIVER_MANIFEST, &manifest.to_string())
 }
 
+/// The wired connection of the image, with the router and the name server that a home network
+/// announces, and that QEMU leaves out of a network that leads nowhere. Neither answers, but
+/// NetworkManager starts the resolver of the console only for a name server, and a program
+/// reaches that resolver through its default route.
+fn home_network_tmpfiles() -> String {
+    let profile = format!(
+        "{WIRED_CONNECTION}\n[ipv4]\nmethod=auto\nroute1=0.0.0.0/0,{ROUTER}\ndns={NAME_SERVER};\n"
+    );
+    // NetworkManager ignores a profile that others can read.
+    format!(
+        "d {RUNTIME_CONNECTIONS} 0700 root root -\n\
+         f~ {RUNTIME_CONNECTIONS}/hearth-wired.nmconnection 0600 root root - {}\n",
+        BASE64.encode(profile)
+    )
+}
+
+const WIRED_CONNECTION: &str = include_str!(
+    "../../../image/mkosi.extra/usr/lib/NetworkManager/system-connections/hearth-wired.nmconnection"
+);
+const RUNTIME_CONNECTIONS: &str = "/run/NetworkManager/system-connections";
+const ROUTER: &str = "10.0.2.2";
+const NAME_SERVER: &str = "10.0.2.3";
+
 /// System unit that imports the payload's games into the player's library, as the
 /// player, before the session starts.
 const LIBRARY_SERVICE: &str = "hearth-vm-library.service";
@@ -355,19 +428,20 @@ RemainAfterExit=yes
 ExecStop=/usr/bin/cp --recursive --no-preserve=ownership /var/lib/hearth/saves /var/lib/hearth/library /run/hearthvm/
 ";
 
-/// System unit of the scenarios that use a gamepad: plugs a USB gamepad into the guest's
-/// dummy host controller and replays a recording through it or drives the console with it.
-/// The gamepad stays plugged in once that is done: like the saves' unit, this one starts
-/// before the player's user manager and stops after it. Unplugged while the console stops,
-/// it would make the compositor set an intercept mode that InputPlumber refuses without
-/// polkit. An update is applied in every boot until the new version starts, but once in
-/// rollback.
+/// System unit of the scenarios that use a gamepad: plugs a USB gamepad into a virtual host
+/// controller of the guest and replays a recording through it or drives the console with it.
+/// The gamepad stays plugged in once that is done: like the saves' unit, this one starts before
+/// the player's user manager and stops after it. Unplugged while the console stops, it would
+/// make the compositor set an intercept mode that InputPlumber refuses without polkit. An
+/// update is applied in every boot until the new version starts, but once in rollback.
 fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
-    let options = if machine.controllers > 0 {
-        "--handheld "
-    } else {
-        ""
-    };
+    let mut options = String::new();
+    if machine.controllers > 0 {
+        options.push_str("--handheld ");
+    }
+    if machine.emulated {
+        options.push_str("--emulated ");
+    }
     let mode = match scenario {
         Scenario::Play => format!("play /run/payload/{PLAY_RECORDING} --seconds {PLAY_SECONDS}"),
         Scenario::TwoScreens => {
@@ -378,8 +452,15 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         }
         Scenario::ShellKilled => format!("kill-shell /run/payload/{PLAY_RECORDING}"),
         Scenario::Import => format!("import /run/payload/{PLAY_RECORDING}"),
+        Scenario::GamesDrive => format!("games-drive /run/payload/{PLAY_RECORDING}"),
         Scenario::WindowsGame => format!("windows-game /run/payload/{PLAY_RECORDING}"),
+        Scenario::NativeGame => format!("native-game /run/payload/{PLAY_RECORDING}"),
         Scenario::TwoDiscs => "two-discs".to_owned(),
+        Scenario::SeveralConsoles => {
+            let names = CONSOLES.map(|console| console.first_picture);
+            format!("several-consoles {}", names.join(" "))
+        }
+        Scenario::MachineFit => "machine-fit".to_owned(),
         Scenario::Profiles => format!("profiles /run/payload/{PLAY_RECORDING}"),
         Scenario::Update | Scenario::Rollback => "update --pictured".to_owned(),
         Scenario::OnlineUpdate => "update --online --pictured".to_owned(),
@@ -414,18 +495,70 @@ Before=hearth-session.service user@1000.service
 
 [Service]
 Type=exec
-ExecStartPre=/usr/bin/modprobe --all dummy_hcd libcomposite usb_f_fs
+ExecStartPre=/usr/bin/modprobe --all usbip-vudc vhci-hcd libcomposite usb_f_fs
 {before}ExecStart=/run/payload/{GAMEPAD_BINARY} {options}{mode}
+ExecStop=/run/payload/{GAMEPAD_BINARY} unplug
 ",
         scenario
     )
 }
 
+/// System unit of the services scenario: a sound card with speakers and a headphone jack, before
+/// the session starts. It is the kernel's loopback card, with the controls that tell the sound
+/// server of both.
+const SOUND_CARD_SERVICE: &str = "hearth-vm-sound-card.service";
+
+/// The controls, as `alsactl` saves them, and where the guest finds them.
+const SOUND_CARD_CONTROLS: &str = include_str!("../../../tests/sound-card/headphones.state");
+const SOUND_CARD_CONTROLS_PATH: &str = "/run/hearth-vm-sound-card.state";
+
+fn sound_card_unit() -> String {
+    format!(
+        "\
+[Unit]
+Description=Sound card with a headphone jack (VM services scenario)
+ConditionPathExists=!/etc/initrd-release
+Before=hearth-session.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/modprobe snd-aloop
+ExecStart=/usr/bin/alsactl --no-ucm --no-init-fallback --file {SOUND_CARD_CONTROLS_PATH} restore Loopback
+"
+    )
+}
+
+/// Commands of a user unit that wait for the sound card to play through its speakers, then for
+/// headphones to take the sound once plugged in, and give it back once unplugged. The image has
+/// no grep.
+fn use_headphones() -> String {
+    let wait_for = |route: &str| {
+        format!(
+            "ExecStart=/usr/bin/timeout 30 sh -c 'until case $$(pw-cli enum-params alsa_card.platform-snd_aloop.0 Route) in *analog-output-{route}*) ;; *) false ;; esac; do sleep 0.2; done'\n"
+        )
+    };
+    let jack = |plugged: &str| {
+        format!(
+            "ExecStart=/usr/bin/amixer --quiet --card Loopback cset \"iface=CARD,name='Headphone Jack'\" {plugged}\n"
+        )
+    };
+    [
+        wait_for("speaker"),
+        jack("on"),
+        wait_for("headphones"),
+        jack("off"),
+        wait_for("speaker"),
+    ]
+    .concat()
+}
+
 /// User unit of the services scenario: does, as the shell will, what the player's session
 /// may do without a prompt, and checks that a USB drive cannot be mounted writable. The
 /// shell mounts the drive as soon as it sees it: the unit checks that mount, then ends it,
-/// once the shell no longer reads the drive, to ask for its own. systemd would expand `$`,
-/// so the shell's own are written `$$`.
+/// once the shell no longer reads the drive, to ask for its own. Last, headphones are plugged
+/// in and out.
+///
+/// systemd would expand `$`, so the shell's own are written `$$`.
 fn services_unit() -> String {
     let drive = format!("/dev/disk/by-label/{USB_DRIVE_LABEL}");
     let device_unit = format!("dev-disk-by\\x2dlabel-{USB_DRIVE_LABEL}.device");
@@ -433,6 +566,7 @@ fn services_unit() -> String {
         "/usr/bin/findmnt --source LABEL={USB_DRIVE_LABEL} --options ro,+nosuid,+nodev,+noexec"
     );
     let wait_for_the_mount = wait_for_the_mount();
+    let use_headphones = use_headphones();
     format!(
         "\
 [Unit]
@@ -450,7 +584,7 @@ ExecStart=/usr/bin/timeout 30 sh -c 'until udisksctl unmount --no-user-interacti
 ExecStart=/usr/bin/sh -c 'if out=$$(udisksctl mount --no-user-interaction --block-device {drive} --options rw 2>&1); then exit 1; fi; case $$out in *\"not allowed\"*) ;; *) echo \"$$out\" >&2; exit 1;; esac'
 ExecStart=/usr/bin/udisksctl mount --no-user-interaction --block-device {drive}
 ExecStart={read_only}
-"
+{use_headphones}"
     )
 }
 
@@ -498,6 +632,7 @@ fn installed_unit() -> String {
     };
     let language_chosen = holds_line("completed = \"language\"", FIRST_BOOT_RECORD);
     let in_french = holds_line("LANG=fr_FR.UTF-8", "/etc/locale.conf");
+    let [[verity, system], _] = Arch::HOST.slots();
     format!(
         "\
 [Unit]
@@ -509,7 +644,7 @@ Type=oneshot
 ExecStart=/usr/bin/test -O {FIRST_BOOT_RECORD}
 ExecStart={language_chosen}
 ExecStart={in_french}
-ExecStart=/usr/bin/test -e /sys/block/dm-0/slaves/vda2 -a -e /sys/block/dm-0/slaves/vda3
+ExecStart=/usr/bin/test -e /sys/block/dm-0/slaves/vda{verity} -a -e /sys/block/dm-0/slaves/vda{system}
 "
     )
 }
@@ -570,19 +705,20 @@ ExecStart=/usr/bin/rm /run/hearth/vm-restart-network
 ExecStart=/usr/bin/systemctl restart NetworkManager.service
 ";
 
-/// System unit of the wireless scenario: the Bluetooth adapter on the second serial port,
-/// which `bluetooth.py` emulates on the host.
+/// System unit of the wireless scenario: the Bluetooth adapter that `bluetooth.py` emulates on
+/// the host, behind a USB serial converter.
 const ADAPTER_SERVICE: &str = "hearth-vm-bluetooth-adapter.service";
 
 const ADAPTER_SERVICE_UNIT: &str = "\
 [Unit]
-Description=Bluetooth adapter on a serial port (VM wireless scenario)
+Description=Bluetooth adapter behind a USB serial converter (VM wireless scenario)
 ConditionPathExists=!/etc/initrd-release
 RequiresMountsFor=/run/payload
 
 [Service]
 Type=exec
-ExecStart=/run/payload/radios/btattach --bredr /dev/ttyS1 --protocol h4 --speed 115200
+ExecStartPre=/usr/bin/udevadm wait --timeout=60 /dev/ttyUSB0
+ExecStart=/run/payload/radios/btattach --bredr /dev/ttyUSB0 --protocol h4 --speed 115200
 ";
 
 /// Drop-in of the network services in the wireless scenario: they start only once the
@@ -625,6 +761,8 @@ const WRITE_UPDATE_UNIT: &str = "hearth-vm-write-update.service";
 /// User unit of the factory reset scenario, which the gamepad's drive starts: starts the
 /// update that the shell found on the USB drive, and says once it writes to the free slot.
 fn write_update_unit() -> String {
+    // The system partition that is not running on a disk that was never updated.
+    let [_, [_, free_slot]] = Arch::HOST.slots();
     format!(
         "\
 [Unit]
@@ -634,13 +772,10 @@ Description=Write the update on the USB drive (VM factory reset scenario)
 Type=oneshot
 TimeoutStartSec=90
 SyslogIdentifier=hearth-vm-write-update
-ExecStart=/usr/bin/sh -c 'free=$$(lsblk -no PARTTYPE {FREE_SLOT}); test -n \"$$free\" || exit 1; updatectl --no-ask-password update & until [ \"$$(lsblk -no PARTTYPE {FREE_SLOT})\" != \"$$free\" ]; do sleep 0.1; done; echo update being written; wait'
+ExecStart=/usr/bin/sh -c 'free=$$(lsblk -no PARTTYPE /dev/vda{free_slot}); test -n \"$$free\" || exit 1; updatectl --no-ask-password update & until [ \"$$(lsblk -no PARTTYPE /dev/vda{free_slot})\" != \"$$free\" ]; do sleep 0.1; done; echo update being written; wait'
 "
     )
 }
-
-/// The system partition that is not running on a disk that was never updated.
-const FREE_SLOT: &str = "/dev/vda5";
 
 /// User unit of the scenarios that follow the player's data: writes a file among it if there
 /// is none, and checks it otherwise, before the shell shows the home from which the gamepad
@@ -862,23 +997,37 @@ const EMULATED_LIMITS: &str =
 /// The same for the graphics card, which the session waits for.
 const EMULATED_GPU_LIMIT: &str = "[Unit]\nJobRunningTimeoutSec=200\n";
 
-/// tmpfiles.d lines that give the watched units [`EMULATED_LIMITS`].
+/// The same for the first screen of a version on trial.
+const EMULATED_CONFIRMATION_LIMIT: &str = "[Unit]\nJobTimeoutSec=1200\n";
+
+/// The same for how long logind waits for the shell before it powers off.
+const EMULATED_INHIBITOR_LIMIT: &str = "[Login]\nInhibitDelayMaxSec=50\n";
+
+/// Settings of logind, which apply after the image's when their file name sorts after its own.
+const LOGIND_DROP_INS: &str = "/run/systemd/logind.conf.d";
+
+/// tmpfiles.d lines that give the watched units [`EMULATED_LIMITS`], and logind
+/// [`EMULATED_INHIBITOR_LIMIT`].
 fn emulated_limits_tmpfiles() -> String {
     let drop_ins = WATCHED_UNITS.map(|unit| {
         let drop_ins = format!("{RUNTIME_USER_UNITS}/{unit}.d");
         directory(&drop_ins) + &file(&format!("{drop_ins}/50-vm-emulated.conf"), EMULATED_LIMITS)
     });
-    directory(RUNTIME_USER_UNITS) + &drop_ins.concat()
+    [
+        directory(RUNTIME_USER_UNITS),
+        drop_ins.concat(),
+        directory(LOGIND_DROP_INS),
+        file(
+            &format!("{LOGIND_DROP_INS}/60-vm-emulated.conf"),
+            EMULATED_INHIBITOR_LIMIT,
+        ),
+    ]
+    .concat()
 }
 
 /// All credentials needed to run `scenario` on `outputs`, with the journal forwarded to the host
-/// on vsock port `journal_port`. `emulated` tells that QEMU emulates the processor.
-pub fn credentials(
-    scenario: Scenario,
-    machine: Machine<'_>,
-    journal_port: u32,
-    emulated: bool,
-) -> Vec<Credential> {
+/// on vsock port `journal_port`.
+pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) -> Vec<Credential> {
     let mut credentials = vec![
         Credential::new(
             "journal.forward_to_socket",
@@ -889,6 +1038,10 @@ pub fn credentials(
             format!("systemd.extra-unit.{RESULTS_SERVICE}"),
             RESULTS_SERVICE_UNIT,
         ),
+        Credential::new(
+            format!("systemd.extra-unit.{LATE_FRAMES_SERVICE}"),
+            LATE_FRAMES_SERVICE_UNIT,
+        ),
     ];
     credentials.extend(panel_rules(machine.outputs));
     credentials.extend(slow_graphics_rule(machine.late_graphics));
@@ -898,10 +1051,17 @@ pub fn credentials(
         | Scenario::DamagedSystem
         | Scenario::AlteredKernel
         | Scenario::SelfTest => {}
-        Scenario::Services => credentials.push(Credential::new(
-            "tmpfiles.extra",
-            session_unit_tmpfiles(SERVICES_UNIT, &services_unit()),
-        )),
+        Scenario::Services => credentials.extend([
+            Credential::new(
+                format!("systemd.extra-unit.{SOUND_CARD_SERVICE}"),
+                sound_card_unit(),
+            ),
+            Credential::new(
+                "tmpfiles.extra",
+                file(SOUND_CARD_CONTROLS_PATH, SOUND_CARD_CONTROLS)
+                    + &session_unit_tmpfiles(SERVICES_UNIT, &services_unit()),
+            ),
+        ]),
         Scenario::Update | Scenario::Rollback => {
             credentials.extend([
                 Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
@@ -1035,7 +1195,10 @@ pub fn credentials(
                 session_unit_tmpfiles(WIRELESS_UNIT, &wireless_unit()),
             ),
         ]),
-        Scenario::Controller | Scenario::TwoDiscs => credentials.extend([
+        Scenario::Controller
+        | Scenario::TwoDiscs
+        | Scenario::SeveralConsoles
+        | Scenario::MachineFit => credentials.extend([
             Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
             Credential::new(
                 format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
@@ -1062,7 +1225,7 @@ pub fn credentials(
                 gamepad_unit(scenario, machine),
             ),
         ]),
-        Scenario::Import | Scenario::WindowsGame => {
+        Scenario::Import | Scenario::GamesDrive | Scenario::WindowsGame | Scenario::NativeGame => {
             credentials.extend([
                 Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
                 Credential::new(
@@ -1074,6 +1237,9 @@ pub fn credentials(
                     gamepad_unit(scenario, machine),
                 ),
             ]);
+            if scenario == Scenario::NativeGame {
+                credentials.push(Credential::new("tmpfiles.extra", home_network_tmpfiles()));
+            }
             if scenario == Scenario::WindowsGame {
                 credentials.extend([
                     Credential::new(
@@ -1119,10 +1285,14 @@ pub fn credentials(
             ]);
         }
     }
-    if emulated {
+    if machine.emulated {
         credentials.push(Credential::new(
             "systemd.unit-dropin.dev-hearth-gpu.device~60-vm-emulated",
             EMULATED_GPU_LIMIT,
+        ));
+        credentials.push(Credential::new(
+            format!("systemd.unit-dropin.{CONFIRM_UNIT}~60-vm-emulated"),
+            EMULATED_CONFIRMATION_LIMIT,
         ));
         let limits = emulated_limits_tmpfiles();
         match credentials
@@ -1150,7 +1320,9 @@ pub fn release_credentials(certificate: &str) -> [Credential; 2] {
 /// Extra kernel command line arguments, handed to systemd-stub. `serial_port` takes the
 /// kernel's messages.
 pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_>) -> String {
-    let mut cmdline = format!("console={serial_port} systemd.wants={RESULTS_SERVICE}");
+    let mut cmdline = format!(
+        "console={serial_port} systemd.wants={RESULTS_SERVICE} systemd.wants={LATE_FRAMES_SERVICE}"
+    );
     match scenario {
         // The initrd reads only `rd.` options for its own units.
         Scenario::InitrdFailure => {
@@ -1193,7 +1365,14 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
                 " systemd.wants={PAYLOAD_SERVICE} systemd.wants={VULKAN_SERVICE}"
             );
         }
-        Scenario::Controller | Scenario::Install | Scenario::TwoDiscs => {
+        Scenario::Services => {
+            let _ = write!(cmdline, " systemd.wants={SOUND_CARD_SERVICE}");
+        }
+        Scenario::Controller
+        | Scenario::Install
+        | Scenario::TwoDiscs
+        | Scenario::SeveralConsoles
+        | Scenario::MachineFit => {
             let _ = write!(cmdline, " systemd.wants={GAMEPAD_UNIT}");
         }
         Scenario::Wireless => {
@@ -1215,7 +1394,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
                  systemd.wants={GAMEPAD_UNIT}"
             );
         }
-        Scenario::Import | Scenario::WindowsGame => {
+        Scenario::Import | Scenario::GamesDrive | Scenario::WindowsGame | Scenario::NativeGame => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={SAVES_SERVICE} systemd.wants={GAMEPAD_UNIT}"
@@ -1231,8 +1410,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         | Scenario::DamagedSystem
         | Scenario::AlteredKernel
         | Scenario::NoSession
-        | Scenario::SelfTest
-        | Scenario::Services => {}
+        | Scenario::SelfTest => {}
     }
     if machine.late_graphics || machine.outputs.iter().any(|output| output.built_in) {
         let _ = write!(cmdline, " systemd.wants={UDEV_CREDENTIALS_SERVICE}");
@@ -1293,6 +1471,7 @@ mod tests {
             outputs,
             controllers,
             late_graphics: false,
+            emulated: false,
         }
     }
 
@@ -1314,6 +1493,7 @@ mod tests {
         assert_eq!(
             kernel_cmdline("ttyS0", Scenario::Boot, machine(&outputs, 0)),
             "console=ttyS0 systemd.wants=hearth-vm-results.service \
+             systemd.wants=hearth-vm-late-frames.service \
              video=Virtual-1:panel_orientation=right_side_up"
         );
         assert!(
@@ -1323,6 +1503,10 @@ mod tests {
             kernel_cmdline("ttyS0", Scenario::Games, machine(&outputs[1..], 0)).ends_with(
                 " systemd.wants=hearth-vm-payload.service systemd.wants=hearth-vm-vulkan.service"
             )
+        );
+        assert!(
+            kernel_cmdline("ttyS0", Scenario::Services, machine(&outputs[1..], 0))
+                .ends_with(" systemd.wants=hearth-vm-sound-card.service")
         );
     }
 
@@ -1342,7 +1526,7 @@ mod tests {
             "udev.rules.90-hearth-vm-panels",
             "SUBSYSTEM==\"drm\", KERNEL==\"card*-Virtual-1\", ENV{HEARTH_BUILT_IN}=\"1\"\n",
         );
-        assert!(credentials(Scenario::Boot, machine(&outputs, 0), 1024, false).contains(&rules));
+        assert!(credentials(Scenario::Boot, machine(&outputs, 0), 1024).contains(&rules));
         assert!(
             kernel_cmdline("ttyS0", Scenario::Boot, machine(&outputs, 0))
                 .contains(UDEV_CREDENTIALS_SERVICE)
@@ -1357,7 +1541,7 @@ mod tests {
                 late_graphics,
                 ..machine(&outputs, 0)
             };
-            let slow = credentials(Scenario::Boot, machine, 1024, false)
+            let slow = credentials(Scenario::Boot, machine, 1024)
                 .iter()
                 .any(|credential| credential.name == "udev.rules.10-hearth-vm-slow-graphics");
             assert_eq!(slow, late_graphics);
@@ -1429,8 +1613,15 @@ mod tests {
     #[test]
     fn an_emulated_machine_gets_more_time_beside_what_the_scenario_installs() {
         for scenario in [Scenario::Boot, Scenario::Crash] {
-            let real = credentials(scenario, machine(&[], 0), 1024, false);
-            let emulated = credentials(scenario, machine(&[], 0), 1024, true);
+            let real = credentials(scenario, machine(&[], 0), 1024);
+            let emulated = credentials(
+                scenario,
+                Machine {
+                    emulated: true,
+                    ..machine(&[], 0)
+                },
+                1024,
+            );
             let tmpfiles = |credentials: &[Credential]| -> Vec<String> {
                 credentials
                     .iter()
@@ -1448,12 +1639,18 @@ mod tests {
             "f~ /run/systemd/user/hearth-shell.service.d/50-vm-emulated.conf 0644 root root - ";
         let content = lines.lines().find_map(|line| line.strip_prefix(shell));
         assert_eq!(content.map(decode).as_deref(), Some(EMULATED_LIMITS));
+        let logind = "f~ /run/systemd/logind.conf.d/60-vm-emulated.conf 0644 root root - ";
+        let content = lines.lines().find_map(|line| line.strip_prefix(logind));
+        assert_eq!(
+            content.map(decode).as_deref(),
+            Some(EMULATED_INHIBITOR_LIMIT)
+        );
     }
 
     #[test]
     fn credentials_carry_units_and_crash_tmpfiles() {
         let names = |scenario| -> Vec<String> {
-            credentials(scenario, machine(&[], 0), 1024, false)
+            credentials(scenario, machine(&[], 0), 1024)
                 .into_iter()
                 .map(|credential| credential.name)
                 .collect()
@@ -1464,6 +1661,7 @@ mod tests {
                 "journal.forward_to_socket",
                 "systemd.extra-unit.run-hearthvm.mount",
                 "systemd.extra-unit.hearth-vm-results.service",
+                "systemd.extra-unit.hearth-vm-late-frames.service",
             ]
         );
         assert_eq!(
@@ -1471,7 +1669,7 @@ mod tests {
             Some("tmpfiles.extra")
         );
         assert_eq!(
-            names(Scenario::Games)[3..],
+            names(Scenario::Games)[4..],
             [
                 "systemd.extra-unit.run-payload.mount",
                 "systemd.extra-unit.hearth-vm-payload.service",
@@ -1502,10 +1700,18 @@ mod tests {
             (Scenario::Import, IMPORTED_COVER),
             (Scenario::Import, IMPORTED_PACKAGE),
             (Scenario::Import, DAMAGED_PACKAGE),
+            (Scenario::GamesDrive, TEST_ROM),
             (Scenario::TwoScreens, TWO_SCREEN_TEST_ROM),
             (Scenario::TwoDiscs, FIRST_TEST_DISC),
             (Scenario::TwoDiscs, SECOND_TEST_DISC),
+            (Scenario::SeveralConsoles, GAME_GEAR_ROM),
+            (Scenario::SeveralConsoles, MASTER_SYSTEM_ROM),
+            (Scenario::MachineFit, HEAVY_GAME),
+            (Scenario::MachineFit, REFUSED_GAME),
             (Scenario::WindowsGame, WINDOWS_INSTALLER),
+            (Scenario::NativeGame, RECIPE),
+            (Scenario::NativeGame, RECIPE_DOWNLOAD),
+            (Scenario::NativeGame, PLAYERS_FILE),
         ] {
             assert!(payload_files(scenario).contains(&game));
             assert!(game.starts_with(&format!("{}/", games_folder(scenario))));
@@ -1530,7 +1736,7 @@ mod tests {
 
     #[test]
     fn journal_is_forwarded_to_the_host_over_vsock() {
-        let credentials = credentials(Scenario::Boot, machine(&[], 0), 1024, false);
+        let credentials = credentials(Scenario::Boot, machine(&[], 0), 1024);
         assert_eq!(
             credentials.first(),
             Some(&Credential::new(

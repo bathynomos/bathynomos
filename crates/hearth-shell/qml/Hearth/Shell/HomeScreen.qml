@@ -22,7 +22,7 @@ WindowContent {
         if (shell.installerOpen)
             return `installer, step ${shell.installerStep}`;
         if (shell.addOpen)
-            return shell.transfersOpen ? "transfers" : "add";
+            return shell.transfersOpen ? "downloads" : "add";
         if (shell.importOpen)
             return `import, step ${shell.importStep}`;
         if (shell.profilesOpen)
@@ -57,7 +57,7 @@ WindowContent {
     readonly property bool setupOpen: shell.firstBootOpen || shell.installerOpen
     // Whether no layer is over home, so that it shows its focus. A launch is
     // not a layer: the chosen tile stays focused.
-    readonly property bool showsFocus: !layered && !shell.optionsOpen && !shell.textEntry.open
+    readonly property bool showsFocus: !layered && !shell.optionsOpen && shell.sortingFocus < 0 && !shell.transferOptionsOpen && !shell.textEntry.open
     // Whether a dialog or quick access is over what the window shows.
     readonly property bool layered: shell.screen === Shell.QuickAccess || shell.homeDialog !== Shell.NoDialog || shell.whoPlaysFocus >= 0 || shell.systemLayerOpen
 
@@ -65,7 +65,7 @@ WindowContent {
     function playHint(game) {
         return {
             button: HintBar.Accept,
-            label: game === shell.suspendedGame ? qsTr("Resume") : qsTr("Play")
+            label: game === shell.suspendedGame ? qsTr("Resume") : shell.titleIsApp(game) ? qsTr("Open") : qsTr("Play")
         };
     }
 
@@ -76,12 +76,6 @@ WindowContent {
 
         viewHeight: root.height
         uiScale: root.shell.uiScale
-    }
-
-    Binding {
-        target: Motion
-        property: "reduced"
-        value: root.shell.reducedMotion
     }
 
     Connections {
@@ -120,6 +114,8 @@ WindowContent {
                 shell: root.shell
                 metrics: metrics
                 active: root.takesFocus && root.recentOpen && root.shell.systemFocus !== Shell.ProfileButton
+                takesTouch: root.takesFocus && root.recentOpen
+                finger: root.finger
                 showsFocus: root.showsFocus
                 visible: root.recentOpen
             }
@@ -130,6 +126,7 @@ WindowContent {
                 metrics: metrics
                 hintsLeft: hintBar.x
                 active: root.takesFocus && root.libraryOpen
+                finger: root.finger
                 showsFocus: root.showsFocus
                 visible: root.libraryOpen
             }
@@ -218,9 +215,20 @@ WindowContent {
                 anchors.fill: parent
                 shell: root.shell
                 metrics: metrics
-                active: root.takesFocus && root.shell.addOpen
+                active: root.takesFocus && root.shell.addOpen && !root.shell.transfersOpen
                 showsFocus: root.showsFocus
-                visible: root.shell.addOpen
+                visible: root.shell.addOpen && !root.shell.transfersOpen
+            }
+
+            DownloadsView {
+                id: downloads
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.takesFocus && root.shell.addOpen && root.shell.transfersOpen
+                showsFocus: root.showsFocus
+                visible: root.shell.addOpen && root.shell.transfersOpen
             }
 
             ImportView {
@@ -286,7 +294,7 @@ WindowContent {
                         if (root.shell.profilesOpen || firstBoot.picturesOpen)
                             return profiles.title;
                         if (root.shell.detailsOpen)
-                            return qsTr("Game details");
+                            return root.shell.titleIsApp(root.shell.optionsGame) ? qsTr("App details") : qsTr("Game details");
                         if (root.shell.buttonsOpen)
                             //: Where the buttons of a game are on the controller.
                             return qsTr("Buttons");
@@ -300,7 +308,14 @@ WindowContent {
                     metrics: metrics
                     textStyle: UiText.Label
                     color: Tokens.textTertiary
-                    text: Strings.gameCount(root.shell.libraryGames)
+                    text: {
+                        const total = root.shell.libraryTotal;
+                        if (root.shell.libraryTab === Shell.AppsTab)
+                            return Strings.titleCount(0, total);
+                        if (root.shell.libraryFiltered && root.shell.sortingOffered)
+                            return Strings.filteredCount(root.shell.libraryOrder.length, total);
+                        return Strings.gameCount(total);
+                    }
                 }
             }
 
@@ -333,6 +348,8 @@ WindowContent {
                 metrics: metrics
                 buttonLabels: root.shell.buttonLabels
                 confirmsRight: root.shell.confirmsRight
+                takesTouch: root.libraryOpen || root.shell.launchCancellable
+                onBackTapped: finger => root.shell.touchBack(finger)
                 hints: {
                     const open = {
                         button: HintBar.Accept,
@@ -371,7 +388,7 @@ WindowContent {
                     if (root.settingsOpen)
                         return settings.hints;
                     if (root.shell.addOpen)
-                        return addView.hints;
+                        return root.shell.transfersOpen ? downloads.hints : addView.hints;
                     if (root.shell.importOpen)
                         return importView.hints;
                     if (root.shell.profilesOpen)
@@ -384,7 +401,7 @@ WindowContent {
                         return [back, open];
                     if (recent.focusedGame >= 0)
                         return [options, root.playHint(recent.focusedGame)];
-                    return recent.libraryFocused ? [open] : [];
+                    return recent.libraryFocused || recent.focusedComing !== null ? [open] : [];
                 }
             }
 
@@ -393,6 +410,21 @@ WindowContent {
                 shell: root.shell
                 metrics: metrics
                 open: root.shell.optionsOpen && !root.gamePageOpen
+                showsFocus: !root.layered
+            }
+
+            SortingPanel {
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                showsFocus: !root.layered
+            }
+
+            TransferOptions {
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                open: root.shell.transferOptionsOpen
                 showsFocus: !root.layered
             }
         }
@@ -417,6 +449,7 @@ WindowContent {
         shell: root.shell
         metrics: metrics
         kind: Shell.SwitchDialog
+        takesTouch: true
         dialog: root.shell.homeDialog
         focusIndex: root.shell.homeDialogFocus
         active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
@@ -458,6 +491,18 @@ WindowContent {
         active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
     }
 
+    ForgetDriveDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    PrepareDriveDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
     RemoveProfileDialog {
         shell: root.shell
         metrics: metrics
@@ -468,6 +513,18 @@ WindowContent {
         shell: root.shell
         metrics: metrics
         active: !root.layered
+    }
+
+    RemoveTransferDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    ReplaceProgramDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.ImportScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
     }
 
     StopImportDialog {
