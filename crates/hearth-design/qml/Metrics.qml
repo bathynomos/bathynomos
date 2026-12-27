@@ -104,6 +104,7 @@ QtObject {
     readonly property real toggleWidth: 64 * unit
     readonly property real toggleHeight: 36 * unit
     readonly property real sliderTrack: 8 * unit
+    readonly property real speedGraph: 140 * unit
     readonly property real sliderKnob: 28 * unit
     readonly property real sliderValueWidth: 112 * unit
     readonly property real controlTrack: 240 * unit

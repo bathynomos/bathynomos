@@ -153,50 +153,80 @@ Hints: Y Reset, unless the layout is Same as Settings and no back button has a c
 
 T4 Stage. Milestone: Developer mode and polish. Every place a game can come from, in one list ([ADR 0051](../adr/0051-one-place-to-add-games-and-apps.md)). A row shows once something is behind it, so the page grows with the milestones.
 
-Entry point: Home > Add (system row). Title "Add", body "Choose where your games come from." Focus is on "USB drive" when a drive holds new games and none is being copied from, otherwise on the first row, then on the row that opened the page above it.
+Entry point: Home > Add (system row). Title "Add", body "Choose where your games come from." Focus is on Downloads while something comes to the console, unless a drive holds new games and none is being copied from, otherwise on "USB drive", then on the row that opened the page above it.
 
 | Row | Shown | Value | Opens |
 |---|---|---|---|
-| Transfers, icon `download-simple` `caret-right` | While the list holds a transfer | The share of all the transfers that is done ("42 %") | [Transfers](#transfers) |
+| Downloads, icon `download-simple` `caret-right` | Always | The share that is done of all that comes ("42 %"); nothing when nothing does | [Downloads](#downloads) |
 | USB drive, icon `usb` `caret-right` | Always | "<n> new games" once the drives are read, those that cannot be read aside, "<n> to install" when they hold no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks, otherwise "No new games"; nothing without a readable drive, nor while a copy runs | [Import](#import), in the state the drives lead to |
 
-Hints: B Back, A Choose. When the copy ends while the page shows, the row Transfers goes, and the focus on it moves to USB drive.
+In a control group narrower than `buttonStackWidth` the rows have no icon. Hints: B Back, A Choose.
 
-## Transfers
+## Downloads
 
-T4 Stage. Milestone: Developer mode and polish. What is being brought to the console. An import of several games is one transfer.
+T3 List, in two columns; T4 Stage while empty. Milestone: Developer mode and polish. What comes to the console, from a drive or over a network, what waits, and what came ([ADR 0051](../adr/0051-one-place-to-add-games-and-apps.md#the-page-of-the-downloads)). An import of several games is one entry.
 
-Title "Transfers", body "Keep the USB drive connected until the end. You can go back home and play while games are copied." Control group: one row per transfer. Its cover at the start (`rowArt`, as in Import's Choose), its title ("<n> games" when it brings several) with its size at the right; under them, in caption type, a line "USB drive “<label>”" ("USB drive" without a label; the label elided when it does not fit), then a line "<percent> %", and "About <duration>" at the right under the rule of Import's Copy. A on it opens Import's Copy, where it is stopped.
+Entry points: Home > Add > Downloads, the tile of a game that comes on [home](experience.md#home), and [quick access](experience.md#quick-access). Title "Downloads", and after it on the same baseline, in label type, `textTertiary`, "212 GB free": what the downloads leave free on the console, those that lack room aside, read every minute and when something comes or goes. Focus is on the download whose tile was pressed, otherwise on the first entry.
 
-Hints: B Back, A Choose. When the last transfer ends, the list closes and Add shows; its end is told as that of any copy ([Drive events](#drive-events-notice-layer)). Under an import opened from the list, only the list goes: the import stays to show its end, and leads back to Add.
+**Left column, the list.** Four groups, each under its name in caption type, `textTertiary`; one without an entry does not show:
+
+| Group | Entries |
+|---|---|
+| "Needs you" | What failed or needs the player |
+| "In progress" | What copies or is installed, the import first |
+| "Up next" | What waits or is paused, in the order of their turns |
+| "Finished" | The last ten games and apps added to the library, the last one first |
+
+A row has the cover (`rowArt`), the title ("<n> games" for an import of several) with the percentage at the right, and a line in caption type. Once something of it came, a ProgressBar `sliderTrack` high closes it, in `textDisabled` while the player paused it. The line:
+
+| State | Line |
+|---|---|
+| Copies over a network | "48 MB/s · About 6 min"; "Downloading" while the speed is not known |
+| Copies from a drive | "Copying · About 2 min" |
+| For its turn, for its origin, paused | "Waiting", "Waiting for the network" or "Paused", then its size: "Waiting · 12.1 GB" |
+| Installing | "Installing", over a bar without a share |
+| Needs the player, failed | The reason, in `warning` ([below](#a-download)) |
+| Finished | The day it came, then its size: "Yesterday · 940 MB" |
+
+Where both parts of a line do not fit, the first one shows alone.
+
+**Right column, the focused entry**, from the top: its cover (`libraryTile`) with its title and its origin ("USB drive “<label>”" for a drive); the percentage in heading type with the time left at the right, over a ProgressBar; while it copies, its speed, "Last minute", and the graph of its speed ([SpeedGraph](design-system.md#components)); then the rows "Downloaded" ("Copied" from a drive), "28.4 GB of 45.8 GB", and "Size on the console" when that differs. Where the interface is large, the cover is half as wide, and the graph takes the height that is left, or goes. What copies from a drive says under its bar "Keep the USB drive connected until the end." A finished one keeps its cover, its title and its size.
+
+**A** does the likeliest thing at once, and its hint says which: Pause, Resume, Continue, Try again, Free up space or Do this one first, or Options where none applies. On the import it opens Import's Copy, where it is stopped, and on a finished entry it plays, as on home, which then shows that game focused. **≡** opens [the options](#a-download) of a download. Hints: ≡ Options, B Back, then A. B returns to what opened the page.
+
+**Empty** (nothing comes, and the console has no title): icon `download-simple`, title "No downloads", body "The games you add show here, with their progress.", button "Add games", which opens Add.
+
+The list follows what happens. The focus stays on its entry when it changes group; when it ends, the focus goes to the next one, otherwise to the previous one, and to a finished one only when nothing else is left.
 
 ### A download
 
-A transfer that comes over a network, or from a recipe, has a row of the same shape. The title and the size stay; the second line names its origin, and the third tells its state, on as many lines as it takes:
+What comes over a network, or from a recipe. Its states, and what its options hold beside Remove:
 
-| State | Third line | Entries of its options |
+| State | Text | Options |
 |---|---|---|
-| For its turn | "Waiting" | Remove |
-| For its origin | "Waiting for the network"; for a drive, "Needs the drive it was asked from" in `warning` | Remove |
-| Copying | "<percent> %", and "About <duration>" at the right | Pause (for a network it can go on from), Remove |
-| Paused | "Paused · <percent> %" | Resume, Remove |
-| Installing | "Installing" | Remove |
-| Needs the player, in `warning` | "Needs other files", or "Needs the drive it was asked from" | Continue, Remove |
-| Failed, in `warning` | "Damaged file", "Not enough space", "Needs a newer Hearth", "The drive can't be read" or "Couldn't be prepared" | Try again, Remove |
+| For its turn | "Waiting" | Do this one first, when another over the same carrier comes before it; not for a new version of a program that is open, which waits for its end |
+| For its origin | "Waiting for the network"; for a drive, "Needs its USB drive" in `warning` | — |
+| Copying | "Downloading", or "Copying" from a drive | Pause (for a network it can go on from) |
+| Paused | "Paused" | Resume |
+| Installing | "Installing" | — |
+| Needs the player | "Needs other files", "Needs its USB drive", or "Needs the games drive" for [one that keeps games](../adr/0057-games-on-a-second-drive.md) | Continue |
+| Failed | "Damaged file", "Not enough space", "Needs a newer Hearth", "The drive can't be read" or "Couldn't be prepared" | Try again, after Free up space when it lacked room |
 
-- **Options.** A on the row opens a T5 Panel from the left, under the cover, the title, the origin and the size, with these entries: Pause `pause`, Resume and Continue `play`, Try again `arrow-clockwise`, Remove `trash`. Focus is on the first one. An action closes the panel; an entry that no longer applies leaves it, by stable focus. The panel closes when its transfer ends.
-- **Continue** on a transfer that needs other files opens [the page of its recipe](#the-page-of-a-recipe) when a connected drive has it. A transfer that needs its drive, or waits for it, goes on by itself once the drive is back, or another with the same recipe file and the files chosen from it. Removing a program from the console removes its transfer too.
-- **Remove** takes the transfer off the list at once while nothing was received. Otherwise it asks first, in a T6 dialog: "Stop adding <title>?", "What was already copied is deleted.", buttons Cancel (focused), Remove.
-- **Body.** The sentence about the USB drive shows only while a transfer copies from one. Otherwise the body is "You can go back home and play while games are added."
+- **A way out.** In the right column, what needs the player or failed shows its reason beside a `warning` icon, then a sentence that says what to do: "Remove a game you no longer play: it goes on by itself.", "Connect the drive again: it goes on by itself.", and so on, with "Free space", that of the place where it goes, under the sizes when it lacked room.
+- **Options.** ≡ opens a T5 Panel from the left, under the cover, the title, the origin and the size, and closes it: Free up space `hard-drive`, Resume and Continue `play`, Try again `arrow-clockwise`, Pause `pause`, Do this one first `arrow-fat-line-up`, then, with several downloads, Pause all `pause` and Resume all `play`, and Remove `trash`. Focus is on the first one. An action closes the panel; an entry that no longer applies leaves it, by stable focus. The panel closes when its download ends.
+- **Do this one first** gives it the turn: the one that was copying over the network waits behind it, and goes on from where it was. What cannot be paused keeps its turn, and the download comes next.
+- **Free up space** opens Settings > Storage on "Games on the console", or on the drive where the download goes. What lacked room goes on by itself once enough was removed for it, games or saves.
+- **Continue** on a download that needs other files opens [the page of its recipe](#the-page-of-a-recipe) when a connected drive has it. One that needs its drive, or waits for it, goes on by itself once the drive is back, or another with the same recipe file and the files chosen from it. Removing a program from the console removes its download too.
+- **Remove** takes the download off the list at once while nothing was received. Otherwise it asks first, in a T6 dialog: "Stop adding <title>?", "What was already copied is deleted.", buttons Cancel (focused), Remove.
 - **Room.** What does not fit, with what the others and a running import have still to write, is refused where it is asked, with the text of [Import](#import)'s Choose.
-- **Notices**, Info with the `download-simple` icon, 6 s, none while the list is on screen: "<title> was added". The two that need the player are Warnings: "<title> needs you to continue" and "<title> couldn't be added". A start, a pause or a wait for the network gives none.
+- **Notices**, Info with the `download-simple` icon, 6 s, none while the page is on screen: "<title> was added". The two that need the player are Warnings: "<title> needs you to continue" and "<title> couldn't be added". A start, a pause or a wait for the network gives none.
 - **Power.** Only a copy from a drive is a [write in progress](navigation.md#system-events). A download is interrupted by a sleep, a restart or a power off, and goes on afterwards.
 
 ## Import
 
 T4 Stage for the steps, notice for drive events. Milestone: Library and import. The drive is mounted read-only by udisks2; Hearth never writes to it. Three steps (Choose, Copy, Done) carry the step indicator.
 
-Entry points: Home > Add > USB drive, a transfer from a drive in [Transfers](#transfers), Settings > Games > Import games, and first boot's "Import <n> games". Each opens the state the drives lead to: the copy while one runs; otherwise, with a drive mounted, Reading, which the result of the scan replaces at once when it has ended (Choose when games were found), or Several drives; with no drive, No drive.
+Entry points: Home > Add > USB drive, a copy from a drive in [Downloads](#downloads), Settings > Games > Import games, and first boot's "Import <n> games". Each opens the state the drives lead to: the copy while one runs; otherwise, with a drive mounted, Reading, which the result of the scan replaces at once when it has ended (Choose when games were found), or Several drives; with no drive, No drive.
 
 ### Drive events (notice layer)
 
@@ -251,14 +281,14 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 - **Drive removed before the copy**: when it is the drive the state reads (Reading, Unreadable drive, Nothing found, Choose), the import closes to the screen it was opened from, with the notice "USB drive removed" ([feedback.md](feedback.md#usb-drives)). On Several drives the state stays and the list updates, focus by stable focus; when one drive remains, Reading replaces the state for that drive.
 - **Drive removed mid-copy**: the partial file is deleted; games already moved stay. For a game of several files, the files already copied are kept, and importing it again goes on from them ([ADR 0031](../adr/0031-games-of-several-files.md)). Plugging the drive back in returns to Choose once it is read, where the imported games are now "Already on the console"; a drive without games shows its notice instead. A drive that was connected before the shell started gives no notice.
 - **Leaving during the copy**: B returns to the screen Import was opened from; the copy continues at low I/O priority and ends with a notice. Opening Import again shows the copy. A game started meanwhile is not slowed perceptibly (unverified, needs measurement on a hardware twin).
-- **Back**: the states replace one another on the stack, so B from every state returns to the screen Import was opened from (Add, Transfers, Settings > Games, or Home after first boot); a copy in progress continues. Once a copy has ended on screen, home shows next with the focus on the first game imported, if any. HOME goes home, and a copy continues there too; held, it opens quick access.
+- **Back**: the states replace one another on the stack, so B from every state returns to the screen Import was opened from (Add, Downloads, Settings > Games, or Home after first boot); a copy in progress continues. Once a copy has ended on screen, home shows next with the focus on the first game imported, if any. HOME goes home, and a copy continues there too; held, it opens quick access.
 - **After Manage storage.** When the player comes back after removing a game, with the import's drive still mounted (`read-drive-mounted`), the drive is read again and Choose follows, also after Storage full, with the games not imported that were chosen still selected. A drive removed meanwhile shows Drive removed instead.
 - **Manage storage** is a row wherever it appears. From Import it opens the "Games on the console" page of [Storage](#storage), or the page of the [drive](#games-drives) that the games go to, the same page as in Settings, on the largest game, shown without the Settings navigation column; B returns to Import; removing the import's drive closes it, and the import follows its own drive-removed rule ([Events of a node](navigation.md#navigation-stack)).
 - **Power during the copy.** The copy is a [write in progress](navigation.md#system-events): the power key shows the notice "Wait until the import finishes", the sleep timer does not fire, a closed lid lets the copy end before the console sleeps, and the critical battery dialog offers only "OK", never "Stop importing", while the copy continues. At UPower's action level the console powers off ([feedback.md](feedback.md#critical-battery)) and the copy ends as when the drive is removed mid-copy (above).
 
 ### Recipes on a drive
 
-A drive can also hold [recipes](../adr/0041-recipes.md), each of which installs a game or an app. In Choose they come after the games, under the section "Games and apps to install": one row per recipe, its cover at the start as for a game, its title, a value and `caret-right`. The value is the size of its downloads, "Being added" while it is in the list of [transfers](#transfers), or "Already on the console". A on the row opens [the page of a recipe](#the-page-of-a-recipe).
+A drive can also hold [recipes](../adr/0041-recipes.md), each of which installs a game or an app. In Choose they come after the games, under the section "Games and apps to install": one row per recipe, its cover at the start as for a game, its title, a value and `caret-right`. The value is the size of its downloads, "Being added" while it is in the [downloads](#downloads), or "Already on the console". A on the row opens [the page of a recipe](#the-page-of-a-recipe).
 
 A drive with recipes and no game shows Choose too, without the button and the section of the games, and without the step indicator: its title is "Games and apps to install", its body "On the USB drive “<label>”. Choose what to add to the console." ("Choose what to add to the console from the USB drive." without a label), and the first recipe has the focus.
 
@@ -278,15 +308,15 @@ The button is greyed ([Unavailable elements](navigation.md#within-a-screen)) whi
 |---|---|
 | What the console has is being read, or the program was just asked for | "The USB drive is being read" |
 | That cannot be read | "The USB drive can't be read" |
-| The program is in the list of transfers, not held back | "Already in the transfers" |
+| The program is in the downloads, not held back | "Already in the downloads" |
 | The console has, or had, an app of the same id and the recipe is of a game, or the other way | "It can't replace what the console has under the same name" |
 | The drive lacks a download of the recipe | "The USB drive lacks the file <name>" |
 | A file that is needed is not chosen | "A file is missing: <label>" |
 | The console has this version, with these files | "Already on the console" |
 | The program is open | "Close it before you replace it" |
-| It does not fit, with what the transfers have still to write, but for one held back that it takes the place of | "Not enough space to install it" |
+| It does not fit, with what the downloads have still to write, but for one held back that it takes the place of | "Not enough space to install it" |
 
-- **Install** asks for the program: it joins the list of [transfers](#transfers), in place of one held back for the same program, and the page closes on what opened it. When the console has another version of the program, or kept its saves, a T6 dialog asks first: "Install <title>?" or "Update <title>?", then "It takes the place of the version on the console. It will have its saves." ("This version is older than the one on the console, and takes its place. …"; "The console kept its saves from before. What this drive installs will have them." when the program was removed; "data" instead of "saves" for an app), buttons Cancel (focused), Install or Update.
+- **Install** asks for the program: it joins the [downloads](#downloads), in place of one held back for the same program, and the page closes on what opened it. When the console has another version of the program, or kept its saves, a T6 dialog asks first: "Install <title>?" or "Update <title>?", then "It takes the place of the version on the console. It will have its saves." ("This version is older than the one on the console, and takes its place. …"; "The console kept its saves from before. What this drive installs will have them." when the program was removed; "data" instead of "saves" for an app), buttons Cancel (focused), Install or Update.
 - **A file's row** opens the list of what matches it, a T4 page with the label as its title and "Choose what <title> will use." as its body: one row per file: its name, with the drive under it; "The one already used" for the one that the program has; the title of its game for one of the library, followed by the name of the file when that game has several; "On the console" under both; "None" last, for a file that can be left out; a check on the one chosen, which has the focus. A chooses and goes back. With nothing to list, A on the file's row shows the notice "There is no such file on the USB drive or the console".
 - **While the program is installed** over another version, its game or app cannot be opened: the notice "<title> is being updated" says so. It can while the transfer waits for its turn or its drive. A transfer waits, in its turn, for the program it replaces to be closed.
 

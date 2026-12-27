@@ -9,6 +9,8 @@ Rectangle {
     required property Metrics metrics
     // From 0 to 1; negative while unknown.
     required property real share
+    // Whether it stands still because the player paused the task.
+    property bool held: false
     property bool reducedMotion: false
     // Where the sliding part is, from 0 to 1.
     property real slide: 0
@@ -25,7 +27,7 @@ Rectangle {
         height: parent.height
         radius: height / 2
         visible: root.share !== 0
-        color: Tokens.accent
+        color: root.held ? Tokens.textDisabled : Tokens.accent
     }
 
     SequentialAnimation on slide {

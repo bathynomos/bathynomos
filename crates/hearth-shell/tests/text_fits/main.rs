@@ -1412,7 +1412,7 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
     console.plug(1);
     console.import(Report::FreeSpace(vec![(
         Place::Console,
-        STORAGE_RESERVE + 1_234_567_890,
+        (STORAGE_RESERVE + 1_234_567_890).cast_signed(),
     )]));
     console.import(scanned(Some(Arc::clone(&found))));
     check.home(&mut console, "ImportChoice", "import choosing games");
@@ -1424,7 +1424,10 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
             &format!("import on game {row}"),
         );
     }
-    console.import(Report::FreeSpace(vec![(Place::Console, STORAGE_RESERVE)]));
+    console.import(Report::FreeSpace(vec![(
+        Place::Console,
+        STORAGE_RESERVE.cast_signed(),
+    )]));
     check.home(&mut console, "ImportChoice", "import without room");
     for _ in &found.contents.games {
         console.press(Action::Up);
@@ -1468,13 +1471,13 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
         "the origins of games during a copy",
     );
     console.press(Action::Accept);
-    check.home(&mut console, "AddView", "the transfers");
+    check.home(&mut console, "DownloadsView", "the downloads during a copy");
     console.press(Action::Accept);
     console.press(Action::Accept);
     check.home(&mut console, "StopImportDialog", "import stopping");
     let mut console = copy(Some(GAME))?;
     console.presses(&[Action::Back, Action::Up, Action::Accept]);
-    check.home(&mut console, "AddView", "the transfer of one game");
+    check.home(&mut console, "DownloadsView", "the copy of one game");
     let refused: Vec<NotImported> = found.contents.refused.clone();
     for (scene, end, not_imported) in [
         ("import done", ImportEnd::Completed, refused),
@@ -1517,7 +1520,7 @@ fn recipes(check: &mut Check, scale: UiScale) -> Result<()> {
         console.plug(1);
         console.import(Report::FreeSpace(vec![(
             Place::Console,
-            STORAGE_RESERVE + 987_654_321_000,
+            (STORAGE_RESERVE + 987_654_321_000).cast_signed(),
         )]));
         console.import(Report::Scanned {
             drive,
@@ -1561,7 +1564,10 @@ fn recipes(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "RecipePage", "the files for a recipe");
     console.presses(&[Action::Down, Action::Accept, Action::Up]);
     check.home(&mut console, "RecipePage", "a recipe to install");
-    console.import(Report::FreeSpace(vec![(Place::Console, STORAGE_RESERVE)]));
+    console.import(Report::FreeSpace(vec![(
+        Place::Console,
+        STORAGE_RESERVE.cast_signed(),
+    )]));
     check.home(&mut console, "RecipePage", "a recipe without room");
 
     for (revision, installed) in [(1, false), (1, true), (3, true)] {
@@ -1611,6 +1617,7 @@ fn downloads(check: &mut Check, scale: UiScale) -> Result<()> {
     let open = |transfers: &[Transfer]| -> Result<Console> {
         let mut console = Console::new(1, scale)?;
         console.input(Input::Transfers(transfers.to_vec()));
+        console.import(Report::FreeSpace(vec![(Place::Console, 12_300_000_000)]));
         console.presses(&[Action::Down, Action::Accept, Action::Accept]);
         Ok(console)
     };
@@ -1624,10 +1631,10 @@ fn downloads(check: &mut Check, scale: UiScale) -> Result<()> {
         console.input(Input::Tick);
     }
     console.input(Input::Transfer(id, TransferRun::FIRST, received));
-    check.home(&mut console, "AddView", "downloads");
-    console.press(Action::Accept);
+    check.home(&mut console, "DownloadsView", "downloads");
+    console.press(Action::Option);
     check.home(&mut console, "TransferOptions", "options of a download");
-    console.presses(&[Action::Down, Action::Accept]);
+    console.presses(&[Action::Down, Action::Down, Action::Accept]);
     check.home(
         &mut console,
         "RemoveTransferDialog",
@@ -1657,14 +1664,32 @@ fn downloads(check: &mut Check, scale: UiScale) -> Result<()> {
         scenes.push((format!("{hold:?}"), open(&[held])?));
     }
     for (scene, mut console) in scenes {
-        check.home(&mut console, "AddView", &format!("a download, {scene}"));
-        console.press(Action::Accept);
+        check.home(
+            &mut console,
+            "DownloadsView",
+            &format!("a download, {scene}"),
+        );
+        console.press(Action::Option);
         check.home(
             &mut console,
             "TransferOptions",
             &format!("options of a download, {scene}"),
         );
     }
+
+    let mut console = open(&transfers)?;
+    console.presses(&[Action::Down, Action::Option]);
+    check.home(
+        &mut console,
+        "TransferOptions",
+        "options of a download that waits",
+    );
+    let mut console = Console::new(0, scale)?;
+    console.presses(&[Action::Down, Action::Accept, Action::Up, Action::Accept]);
+    check.home(&mut console, "DownloadsView", "no downloads");
+    let mut console = Console::new(1, scale)?;
+    console.presses(&[Action::Down, Action::Accept, Action::Up, Action::Accept]);
+    check.home(&mut console, "DownloadsView", "finished downloads");
 
     for event in [
         TransferEvent::Done,

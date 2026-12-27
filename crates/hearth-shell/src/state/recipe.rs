@@ -402,7 +402,7 @@ impl Shell {
             .filter(|entry| entry.transfer.place == place)
             .map(|entry| entry.transfer.progress.to_write)
             .fold(0, u64::saturating_add);
-        let free = self.free_in(place)?.saturating_add(given_back);
+        let free = self.free_with(place, given_back)?;
         (page.sizes().room > free).then_some(RecipeRefusal::NoRoom)
     }
 

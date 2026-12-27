@@ -248,7 +248,7 @@ impl Shell {
                 focus == DialogButton::Confirm
                     && !matches!(confirm, Confirm::Switch { to } if is_by_touch(to))
             }
-            Accepts::System(_) => true,
+            Accepts::System(_) | Accepts::Downloads => true,
             _ => false,
         }
     }
