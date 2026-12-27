@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use async_io::Timer;
 use async_lock::OnceCell;
 use futures_util::future::{self, Either};
 use futures_util::stream::{self, BoxStream, SelectAll};
@@ -19,7 +20,7 @@ use futures_util::{FutureExt, Stream, StreamExt};
 use zbus::proxy::CacheProperties;
 use zbus::{Connection, OwnedObjectPath, Variant};
 
-use crate::control::{DiscDrive, Game1Proxy, SaveError, Speed};
+use crate::control::{DISC_LIMIT, DiscDrive, Game1Proxy, SaveError, Speed};
 use crate::manifest::{Control, Placeholders};
 use crate::security_context::{SecurityContext, SecurityContextError};
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};
@@ -31,6 +32,10 @@ use crate::{
     ControllerHints, Engine, Exit, GameId, PictureSettings, ProfileId, ProgramSettings, SystemId,
     Termination,
 };
+
+/// How long a unit told to stop has to end: the 5 s of the unit, then the minute that an honest
+/// engine asks for to write its save.
+const STOP_GRACE: Duration = Duration::from_secs(65);
 
 /// Time a cooperative engine has to answer the shell.
 const COOPERATION_BUDGET: Duration = Duration::from_secs(2);
@@ -532,11 +537,7 @@ impl Games {
         let manager = &self.0.manager;
         let path = manager.load_unit(unit.as_str()).await?;
         let handle = UnitHandle::open(manager, unit.clone(), path, None).await?;
-        if handle.frozen().await? {
-            ignore_unloaded(manager.thaw_unit(unit.as_str()).await)?;
-        }
-        ignore_unloaded(manager.stop_unit(unit.as_str(), "replace").await)?;
-        handle.ended().await?;
+        handle.stop().await?;
         Ok(())
     }
 }
@@ -782,6 +783,34 @@ impl UnitHandle {
     async fn ending(&self) -> Result<()> {
         self.wait_active_state(|state| matches!(state, "deactivating" | "inactive" | "failed"))
             .await?;
+        Ok(())
+    }
+
+    /// Stops the unit, thawed first if frozen, and waits until it has ended: killed, if it has
+    /// not once [`STOP_GRACE`] is over.
+    async fn stop(&self) -> Result<Exit> {
+        if self.frozen().await? {
+            ignore_unloaded(self.manager.thaw_unit(self.name.as_str()).await)?;
+        }
+        self.end_asked.store(true, Ordering::Relaxed);
+        ignore_unloaded(self.manager.stop_unit(self.name.as_str(), "replace").await)?;
+        let ended = pin!(self.wait_inactive());
+        match future::select(ended, Timer::after(STOP_GRACE)).await {
+            Either::Left((ended, _)) => ended?,
+            Either::Right(_) => {
+                tracing::warn!(unit = %self.name, "still there, killing it");
+                self.kill().await?;
+            }
+        }
+        self.ended().await
+    }
+
+    async fn kill(&self) -> Result<()> {
+        self.end_asked.store(true, Ordering::Relaxed);
+        let killed = self
+            .manager
+            .kill_unit(self.name.as_str(), "all", KILL_SIGNAL);
+        ignore_unloaded(killed.await)?;
         Ok(())
     }
 
@@ -1207,29 +1236,17 @@ impl Game {
     }
 
     /// Stops the unit and waits until it has ended. The engine gets SIGTERM and 5 s, or
-    /// the time it asks for to write its save; systemd then kills every process left in the unit.
+    /// the time it asks for to write its save; systemd then kills every process left in the
+    /// unit. An engine that keeps asking for more is killed after [`STOP_GRACE`].
     pub async fn stop(&self) -> Result<Exit> {
         let _operation = self.0.operation.lock().await;
-        let unit = &self.0.unit;
-        if unit.frozen().await? {
-            ignore_unloaded(unit.manager.thaw_unit(unit.name.as_str()).await)?;
-        }
-        unit.end_asked.store(true, Ordering::Relaxed);
-        ignore_unloaded(unit.manager.stop_unit(unit.name.as_str(), "replace").await)?;
-        unit.ended().await
+        self.0.unit.stop().await
     }
 
     /// Has systemd kill every process of the unit, without the time [`Game::stop`] gives the
     /// engine; [`Game::ended`] then tells when it has ended.
     pub async fn kill(&self) -> Result<()> {
-        let unit = &self.0.unit;
-        unit.end_asked.store(true, Ordering::Relaxed);
-        ignore_unloaded(
-            unit.manager
-                .kill_unit(unit.name.as_str(), "all", KILL_SIGNAL)
-                .await,
-        )?;
-        Ok(())
+        self.0.unit.kill().await
     }
 
     /// Waits until the unit begins to end: its engine may still write the save.
@@ -1275,13 +1292,7 @@ impl Game {
         let error = watch.receive_disc_error_changed().await.map(drop);
         let drive = stream::select(disc, error).then(move |()| {
             let watch = watch.clone();
-            async move {
-                Ok(DiscDrive {
-                    discs: watch.discs().await?,
-                    disc: watch.disc().await?,
-                    failed: watch.disc_error().await?,
-                })
-            }
+            async move { read_disc_drive(&watch).await }
         });
         drive.right_stream()
     }
@@ -1384,6 +1395,22 @@ impl Game {
     }
 }
 
+/// The disc drive that the engine `game` reports. Its number of discs becomes a list in the
+/// shell, so one over [`DISC_LIMIT`] is refused.
+async fn read_disc_drive(game: &Game1Proxy<'_>) -> zbus::Result<DiscDrive> {
+    let discs = game.discs().await?;
+    if discs > DISC_LIMIT {
+        return Err(zbus::Error::Failure(format!(
+            "{discs} discs, over {DISC_LIMIT}"
+        )));
+    }
+    Ok(DiscDrive {
+        discs,
+        disc: game.disc().await?,
+        failed: game.disc_error().await?,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1403,6 +1430,51 @@ mod tests {
             "",
         ] {
             assert!(absolute_utf8(Path::new(refused)).is_err(), "{refused}");
+        }
+    }
+
+    /// A drive of as many discs as it says.
+    struct Engine(u32);
+
+    #[zbus::interface(name = "org.bathynomos.Game1")]
+    impl Engine {
+        #[zbus(property)]
+        fn discs(&self) -> u32 {
+            self.0
+        }
+
+        #[zbus(property)]
+        fn disc(&self) -> u32 {
+            1
+        }
+
+        #[zbus(property)]
+        fn disc_error(&self) -> bool {
+            false
+        }
+    }
+
+    /// What is read of an engine that reports `discs` discs, over a connection of its own.
+    fn read_from(discs: u32) -> zbus::Result<DiscDrive> {
+        zbus::block_on(async {
+            let (engine, shell) = UnixStream::pair()?;
+            let engine = zbus::connection::Builder::unix_stream(engine)
+                .server(zbus::Guid::generate())
+                .p2p()
+                .serve_at("/org/bathynomos/Game1", Engine(discs))
+                .build();
+            let shell = zbus::connection::Builder::unix_stream(shell).p2p().build();
+            let (_engine, shell) = future::try_join(engine, shell).await?;
+            read_disc_drive(&Game1Proxy::new(&shell).await?).await
+        })
+    }
+
+    #[test]
+    fn a_drive_of_more_discs_than_a_game_can_have_is_refused() {
+        let read = read_from(DISC_LIMIT).map(|drive| drive.discs);
+        assert_eq!(read.ok(), Some(DISC_LIMIT));
+        for discs in [DISC_LIMIT + 1, u32::MAX] {
+            assert!(read_from(discs).is_err(), "{discs}");
         }
     }
 }

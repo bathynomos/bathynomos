@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use std::{env, process, thread};
 
-use bathynomos_engine::unit::notify_stopping;
+use bathynomos_engine::unit::{extend_timeout, notify_stopping};
 use signal_hook::consts::{SIGTERM, SIGUSR1};
 use zbus::object_server::SignalEmitter;
 use zbus::{Guid, interface};
@@ -45,6 +45,9 @@ pub struct Options {
     /// game being imported.
     #[arg(long, default_value_t = 0)]
     save_delay_ms: u64,
+    /// After SIGTERM, ask for more time every second and never exit.
+    #[arg(long)]
+    never_ends: bool,
     /// Exit with this status before reporting ready.
     #[arg(long)]
     exit: Option<i32>,
@@ -92,6 +95,7 @@ pub fn run(options: Options) -> anyhow::Result<()> {
     let ignore_pause = options.ignore_pause;
     let save_dir = options.save_dir.clone();
     let save_delay = Duration::from_millis(options.save_delay_ms);
+    let never_ends = options.never_ends;
     let play = Arc::new(Mutex::new(Play {
         paused: false,
         failure: options.save_error.clone(),
@@ -114,6 +118,12 @@ pub fn run(options: Options) -> anyhow::Result<()> {
         if let Some(signal) = signals.forever().next() {
             if signal == SIGTERM {
                 notify_stopping();
+                if never_ends {
+                    loop {
+                        extend_timeout(Duration::from_secs(5));
+                        thread::sleep(Duration::from_secs(1));
+                    }
+                }
                 thread::sleep(save_delay);
                 process::exit(if locked(&play).error.is_empty() { 0 } else { 7 });
             }

@@ -34,7 +34,7 @@ const LIST_NAME: &str = "game.m3u";
 const LIST_LIMIT: u64 = 64 * 1024;
 
 /// Most discs a set has.
-const DISC_LIMIT: usize = 99;
+const DISC_LIMIT: usize = bathynomos_games::DISC_LIMIT as usize;
 
 /// The console and the files of the disc whose image or sheet, `entry`, is at `path`: that
 /// one first.
