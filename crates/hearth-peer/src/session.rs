@@ -135,12 +135,18 @@ pub(crate) fn begin(hub: &Arc<Hub>, connection: Connection, opened_by: PublicKey
 
 /// Tells the other end of what changed here, once for all that changed meanwhile.
 async fn tell(session: Arc<Session>) {
-    session.meeting().await;
-    loop {
-        session.changed.notified().await;
-        if session.ask(&Request::Changed).await.is_err() && session.connection.is_closed() {
-            return;
+    let telling = async {
+        session.meeting().await;
+        loop {
+            session.changed.notified().await;
+            if let Err(error) = session.ask(&Request::Changed).await {
+                tracing::debug!(%error, "a device is not told that something changed");
+            }
         }
+    };
+    tokio::select! {
+        () = telling => {}
+        _ = session.connection.closed() => {}
     }
 }
 
@@ -344,8 +350,7 @@ async fn look(hub: &Arc<Hub>, session: &Session, seen: &mut Seen) -> Result<bool
         // The saves that this device gives follow from the players it knows.
         own = hub.store(Store::overview).await?;
     }
-    exchange!(Marks, learn_marks);
-    exchange!(Layouts, learn_layouts);
+    // Before the rest, which must not hold them up if it cannot be read.
     let mut is_whole = true;
     if differs(&own, &theirs, seen, Part::Saves) {
         is_whole = fetch_saves(hub, session).await?;
@@ -353,6 +358,8 @@ async fn look(hub: &Arc<Hub>, session: &Session, seen: &mut Seen) -> Result<bool
             saw(&theirs, seen, Part::Saves);
         }
     }
+    exchange!(Marks, learn_marks);
+    exchange!(Layouts, learn_layouts);
     fetch_game_lists(hub, session, (&own, &theirs), seen).await?;
     exchange!(Wanted, learn_wanted);
     Ok(is_whole)
@@ -387,9 +394,11 @@ async fn fetch_saves(hub: &Arc<Hub>, session: &Session) -> Result<bool, Pause> {
         let (mut stop, mut report) = (hub.until_over(), |_| {});
         match transfer::bring(hub, session, &item, &mut stop, &mut report).await {
             Ok(true) => hub.took_in(Part::Saves, &session.connection.peer).await,
+            Ok(false) | Err(Failure::Gone | Failure::Refused) => {}
             // Until something changes, here or there, it would be the same again.
-            Ok(false)
-            | Err(Failure::Gone | Failure::NoRoom | Failure::Refused | Failure::Damaged) => {}
+            Err(failure @ (Failure::NoRoom | Failure::Damaged)) => {
+                tracing::warn!(?failure, "a save of another device is not taken in");
+            }
             Err(Failure::Cut) if session.connection.is_closed() => {
                 return Err(RequestError::Lost.into());
             }

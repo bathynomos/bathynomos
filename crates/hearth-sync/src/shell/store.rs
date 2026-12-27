@@ -5,7 +5,7 @@ use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::{io, thread};
 
-use hearth_peer::{ASK_LIMIT, Item, Reception, Services, Store, StoreError, StoreResult};
+use hearth_peer::{ASK_LIMIT, Item, Services, Store, StoreError, StoreResult};
 use rustix::fs::{OFlags, fcntl_getfl};
 
 use super::sinks::Sinks;
@@ -103,11 +103,8 @@ impl Server {
             }
             Call::Receive { from, offer } => {
                 let item = offer.item();
-                let reception = store.receive(&from, *offer)?;
-                if let Reception::Missing(files) = &reception {
-                    self.sinks.miss(&item, files);
-                }
-                Reply::Reception(reception)
+                let receive = || store.receive(&from, *offer);
+                Reply::Reception(self.sinks.offer(&item, receive)?)
             }
             Call::Sink { item, digest } => {
                 let open = || store.sink(&item, &digest);

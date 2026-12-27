@@ -23,6 +23,7 @@ use hearth_id::is_bidi_format;
 use serde::{Deserialize, Serialize};
 
 use crate::key::{PublicKey, SecretKey, Signature};
+use crate::pairing::holds;
 
 /// Entries that a list holds at most, far above what a home needs. With the limits below, a
 /// full list fits in one request: a stolen console that fills it keeps no removal away.
@@ -67,6 +68,9 @@ pub struct Device {
     /// The key by which it proves itself on the network. The program that faces the network
     /// holds this one alone.
     pub transport: PublicKey,
+    /// The transport key signed by `key`, as the [`Introduction`](crate::Introduction) of the
+    /// device gave it. So whoever writes its entry can give it no other.
+    pub proof: Signature,
     pub kind: DeviceKind,
     pub name: String,
     /// Grows each time the entry of the device is written again.
@@ -137,6 +141,8 @@ pub enum ListError {
 pub struct Changes {
     pub added: Vec<Device>,
     pub removed: Vec<Device>,
+    /// The devices that are now of another kind, which another console said.
+    pub of_another_kind: Vec<Device>,
     /// Whether anything is to be stored, and passed on.
     pub changed: bool,
 }
@@ -395,7 +401,17 @@ impl DeviceList {
 
         let after: BTreeMap<PublicKey, Device> =
             self.devices().map(|d| (d.key, d.clone())).collect();
+        let of_another_kind = after
+            .values()
+            .filter(|device| {
+                before
+                    .get(&device.key)
+                    .is_some_and(|known| known.kind != device.kind)
+            })
+            .cloned()
+            .collect();
         Changes {
+            of_another_kind,
             added: difference(&after, &before),
             removed: difference(&before, &after)
                 .into_iter()
@@ -533,8 +549,8 @@ impl DeviceList {
     }
 
     /// Whether an entry of `device` signed by `by` fits. In a full list, one of a device in
-    /// takes the place of a device set aside: whoever filled it and was removed keeps nobody
-    /// out.
+    /// takes the place of a device that no console in signed, set aside or removed: whoever
+    /// filled it and was removed keeps nobody out.
     fn make_room(&mut self, device: &Device, by: &PublicKey) -> bool {
         let replaces = self
             .entries
@@ -548,20 +564,38 @@ impl DeviceList {
         if !self.vouched.contains(by) {
             return false;
         }
-        // One that removed another is needed for its removal to count elsewhere.
+        // One that removed a device of the home is needed for its removal to count elsewhere.
+        let needed: BTreeSet<&PublicKey> = self
+            .removals
+            .iter()
+            .filter(|(key, _)| self.is_vouched_for(key))
+            .flat_map(|(_, removals)| removals.keys())
+            .collect();
         let dropped = self
             .entries
             .keys()
-            .rfind(|key| {
-                self.is_undecided(key)
-                    && **key != device.key
-                    && !self
-                        .removals
-                        .values()
-                        .any(|removals| removals.contains_key(*key))
-            })
+            .rfind(|key| **key != device.key && !self.is_vouched_for(key) && !needed.contains(*key))
             .copied();
-        dropped.is_some_and(|key| self.entries.remove(&key).is_some())
+        // Without its entry, the removal of a device tells the others nothing.
+        dropped.is_some_and(|key| {
+            self.removals.remove(&key);
+            self.entries.remove(&key).is_some()
+        })
+    }
+
+    /// Whether a device is in, or was added by a console that is.
+    fn is_vouched_for(&self, key: &PublicKey) -> bool {
+        self.vouched.contains(key)
+            || self.entries.get(key).is_some_and(|entries| {
+                entries.keys().any(|(by, _)| {
+                    *by == self.own
+                        || self.vouched.contains(by)
+                            && self
+                                .present
+                                .get(by)
+                                .is_some_and(|device| device.kind == DeviceKind::Console)
+                })
+            })
     }
 
     /// Puts an entry in the place of an older one of the same device by the same signer.
@@ -638,7 +672,7 @@ fn read_removal(statement: &Statement) -> Option<PublicKey> {
 }
 
 fn is_valid(device: &Device) -> bool {
-    is_device_name(&device.name) && device.key != device.transport
+    is_device_name(&device.name) && holds(&device.key, &device.transport, &device.proof)
 }
 
 /// Whether a device can have this name: it shows on the other consoles.

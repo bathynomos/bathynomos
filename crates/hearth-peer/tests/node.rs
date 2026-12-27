@@ -72,8 +72,8 @@ async fn two_devices_pair_and_stay_connected() -> TestResult {
     assert_eq!(digits, same);
     assert_eq!(with.key, one.id());
 
-    one.node()?.answer_pairing(true);
-    other.node()?.answer_pairing(true);
+    one.node()?.answer_pairing(digits, true);
+    other.node()?.answer_pairing(digits, true);
     assert_eq!(wait_paired(&mut one).await?, other.id());
     // One end leaves the page at once: the other still learns that both agreed.
     one.node()?.close_pairing();
@@ -97,10 +97,10 @@ async fn a_player_who_says_no_ends_it_for_both() -> TestResult {
     let mut one = Member::console("One").await?;
     let mut other = Member::console("Other").await?;
     both_look(&one, &other).await?;
-    one.wait_digits().await?;
+    let (digits, _) = one.wait_digits().await?;
     other.wait_digits().await?;
-    one.node()?.answer_pairing(true);
-    other.node()?.answer_pairing(false);
+    one.node()?.answer_pairing(digits, true);
+    other.node()?.answer_pairing(digits, false);
     assert_eq!(wait_failure(&mut one).await?, PairingFailure::Different);
     assert_eq!(wait_failure(&mut other).await?, PairingFailure::Different);
 
@@ -149,8 +149,8 @@ async fn two_players_who_choose_each_other_at_once_pair_once() -> TestResult {
         let (digits, _) = one.wait_digits().await?;
         let (same, _) = other.wait_digits().await?;
         assert_eq!(digits, same);
-        one.node()?.answer_pairing(true);
-        other.node()?.answer_pairing(true);
+        one.node()?.answer_pairing(digits, true);
+        other.node()?.answer_pairing(digits, true);
         for member in [&mut one, &mut other] {
             let outcome = member.wait_for("the end of the pairing", |event| match event {
                 Event::Paired { .. } => Some(Ok(())),

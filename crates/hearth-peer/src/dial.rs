@@ -313,14 +313,6 @@ async fn reach(hub: &Arc<Hub>, target: &Target, addresses: Vec<SocketAddr>) {
         }
         match call(hub, address).await {
             Ok(()) => return,
-            Err(TransportError::Removed) => {
-                if let Target::Device(key) = target
-                    && let Some(peer) = hub.peer(key)
-                {
-                    hub.removed_by(&peer);
-                }
-                return;
-            }
             Err(error) => tracing::debug!(%error, "a device of the home is not there"),
         }
     }

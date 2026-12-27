@@ -8,6 +8,7 @@ mod memory;
 use std::io::{Read as _, Write as _};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -34,6 +35,8 @@ struct Shell {
     client: Client,
     notices: Receiver<Notice>,
     listener: UnixListener,
+    /// How many times the shell had the program stopped.
+    stops: Arc<AtomicUsize>,
     _runtime_dir: TempDir,
 }
 
@@ -58,11 +61,20 @@ impl Shell {
         let runtime_dir = TempDir::new()?;
         let socket = runtime_dir.path().join(SOCKET_NAME);
         let listener = UnixListener::bind(&socket)?;
-        let (client, notices) = Client::start(socket, &settings()?, store, Arc::new(Echo))?;
+        let stops = Arc::new(AtomicUsize::new(0));
+        let stop = Box::new({
+            let stops = Arc::clone(&stops);
+            move || {
+                stops.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            }
+        });
+        let (client, notices) = Client::start(socket, stop, &settings()?, store, Arc::new(Echo))?;
         Ok(Self {
             client,
             notices,
             listener,
+            stops,
             _runtime_dir: runtime_dir,
         })
     }
@@ -222,17 +234,23 @@ fn the_failures_of_the_store_keep_their_meaning() -> TestResult {
     Ok(())
 }
 
-/// A store in which `game` waits to be put in place, by a commit that runs `during`.
+/// A store in which a game waits to be put in place, by a commit that runs `during`.
 fn waiting(during: impl Fn() + Send + Sync + 'static) -> TestResult<(Arc<Memory>, Item)> {
-    let giver = memory()?;
-    let game = Item::Game(giver.add_game(&[("game.gba", b"a game")])?);
-    let offer = giver.offer(&game)?.ok_or("no offer")?;
     let mut store = memory()?;
     store.during_commit = Box::new(during);
-    let digest = missing(store.receive(&device()?, offer)?)?;
-    store.sink(&game, &digest)?.write_all(b"a game")?;
-    store.received(&game, &digest)?;
+    let game = receive_game(&store, b"a game")?;
     Ok((Arc::new(store), game))
+}
+
+/// Has `store` receive a game, whole but not yet in place.
+fn receive_game(store: &Memory, content: &[u8]) -> TestResult<Item> {
+    let giver = memory()?;
+    let game = Item::Game(giver.add_game(&[("game.gba", content)])?);
+    let offer = giver.offer(&game)?.ok_or("no offer")?;
+    let digest = missing(store.receive(&device()?, offer)?)?;
+    store.sink(&game, &digest)?.write_all(content)?;
+    store.received(&game, &digest)?;
+    Ok(game)
 }
 
 #[test]
@@ -366,6 +384,7 @@ fn is_left(what: impl FnOnce(&UnixStream) -> TestResult) -> TestResult<bool> {
         while shell.notices.recv_blocking()? != Notice::Ended {}
         drop(link);
         remote(&shell.program()?)?.overview()?;
+        assert_eq!(shell.stops.load(Ordering::SeqCst), 1);
     }
     Ok(is_left)
 }
@@ -421,12 +440,12 @@ fn a_hostile_program_is_left() -> TestResult {
 
 #[test]
 fn a_program_that_asks_too_much_at_once_is_left() -> TestResult {
-    let (store, game) = waiting(|| thread::sleep(Duration::from_secs(2)))?;
-    let shell = Shell::new(store)?;
+    let (store, _) = waiting(|| thread::sleep(Duration::from_secs(2)))?;
+    let shell = Shell::new(store.clone())?;
     let link = shell.program()?;
     for id in 0..=u64::try_from(CALLS_AT_ONCE)? {
-        // Those that find the item gone are over at once.
-        let call = Call::Commit(game.clone());
+        // One item at a time is put in place, so each call has its own.
+        let call = Call::Commit(receive_game(&store, &id.to_be_bytes())?);
         Frame::new(Kind::Call, id, &call)?.write(&link)?;
     }
     assert_eq!(shell.notices.recv_blocking()?, Notice::Ended);

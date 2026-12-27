@@ -163,7 +163,10 @@ fn obey(node: &Node, command: Command) {
         Command::ClosePairing => node.close_pairing(),
         Command::Pair(with) => node.pair(with),
         Command::PairAt(address) => node.pair_at(address),
-        Command::AnswerPairing(digits_are_the_same) => node.answer_pairing(digits_are_the_same),
+        Command::AnswerPairing {
+            digits,
+            are_the_same,
+        } => node.answer_pairing(digits, are_the_same),
         Command::Fetch(game) => node.fetch(game),
         Command::StopFetching { game, forget } => node.stop_fetching(&game, forget),
         Command::HoldGames(held) => node.hold_games(held),

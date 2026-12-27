@@ -18,7 +18,7 @@ use async_channel::Receiver;
 use hearth_peer::{
     Device, DeviceKind, Digits, Event, Introduction, Item, NodeSettings, PublicKey, SecretKey,
 };
-use hearth_sync::{Client, Notice, SOCKET_NAME};
+use hearth_sync::{Client, Notice, SOCKET_NAME, Stop};
 use memory::{Echo, Memory, TestResult};
 use tempfile::TempDir;
 
@@ -90,16 +90,19 @@ impl Console {
     pub fn with_program(name: &'static str, path: PathBuf) -> TestResult<Self> {
         let program = Program::start(path)?;
         let socket = program.runtime_dir.path().join(SOCKET_NAME);
-        let mut console = Self::at(name, socket, ([127, 0, 0, 1], 0).into(), false)?;
+        // It ends by itself, which the tests check.
+        let stop = Box::new(|| Ok(()));
+        let mut console = Self::at(name, socket, stop, ([127, 0, 0, 1], 0).into(), false)?;
         console.program = Some(program);
         console.wait_started()?;
         Ok(console)
     }
 
-    /// One whose program starts when something connects to `socket`.
+    /// One whose program starts when something connects to `socket`, and ends with `stop`.
     pub fn at(
         name: &'static str,
         socket: PathBuf,
+        stop: Stop,
         address: SocketAddr,
         is_announced: bool,
     ) -> TestResult<Self> {
@@ -112,7 +115,8 @@ impl Console {
             is_announced,
         };
         let store = Arc::new(Memory::new(key.public())?);
-        let (client, notices) = Client::start(socket, &settings, store.clone(), Arc::new(Echo))?;
+        let (client, notices) =
+            Client::start(socket, stop, &settings, store.clone(), Arc::new(Echo))?;
         Ok(Self {
             key,
             name,
@@ -175,6 +179,7 @@ impl Console {
             }) => Some(Device {
                 key: with.key,
                 transport: *transport,
+                proof: with.proof,
                 kind: DeviceKind::Console,
                 name: with.name.clone(),
                 version: 1,
@@ -230,8 +235,8 @@ pub fn pair(one: &Console, other: &Console) -> TestResult {
         }
     };
     assert_eq!(digits, other.wait_digits()?);
-    one.client()?.answer_pairing(true);
-    other.client()?.answer_pairing(true);
+    one.client()?.answer_pairing(digits, true);
+    other.client()?.answer_pairing(digits, true);
     assert_eq!(one.sign_paired()?, other.id());
     assert_eq!(other.sign_paired()?, one.id());
     one.client()?.close_pairing();

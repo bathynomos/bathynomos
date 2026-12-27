@@ -72,11 +72,23 @@ impl Revision {
             Relation::Older => false,
             Relation::Apart => self.id < other.id,
         };
-        let id = if is_self { self.id } else { other.id };
+        if is_self {
+            self.over(other)
+        } else {
+            other.over(self)
+        }
+    }
+
+    /// This revision once it takes the place of `other`.
+    #[must_use]
+    pub(crate) fn over(&self, other: &Self) -> Self {
         let mut ancestors = &self.ancestors | &other.ancestors;
-        ancestors.extend([self.id, other.id]);
-        ancestors.remove(&id);
-        Self { id, ancestors }
+        ancestors.insert(other.id);
+        ancestors.remove(&self.id);
+        Self {
+            id: self.id,
+            ancestors,
+        }
     }
 }
 

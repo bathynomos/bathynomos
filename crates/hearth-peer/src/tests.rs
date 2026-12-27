@@ -197,6 +197,40 @@ async fn one_device_pairs_at_a_time() -> TestResult {
 }
 
 #[tokio::test]
+async fn whoever_leaves_with_the_digits_tries_only_a_few_times() -> TestResult {
+    let mut one = Member::console("One").await?;
+    one.node()?.open_pairing();
+    let stranger = Stranger::new()?;
+    let introduction = stranger.introduction("Stranger");
+    let mut given = 0;
+    loop {
+        let (connection, _sending, mut receiving) = stranger
+            .ask_to_pair(&one, &introduction, &Random::generate()?)
+            .await?;
+        let reply: Value = wire::receive(&mut receiving, LIMIT).await?;
+        if reply == json!({ "no": "busy" }) {
+            break;
+        }
+        // The stranger now knows the digits, and the player saw nothing.
+        given += 1;
+        connection.close(crate::transport::Closing::Done);
+        assert_eq!(
+            next_step(&mut one).await?,
+            Event::PairingFailed(PairingFailure::Lost)
+        );
+    }
+    assert_eq!(given, 3);
+    one.node()?.close_pairing();
+    one.node()?.open_pairing();
+    let (_connection, _sending, mut receiving) = stranger
+        .ask_to_pair(&one, &introduction, &Random::generate()?)
+        .await?;
+    let reply: Value = wire::receive(&mut receiving, LIMIT).await?;
+    assert_eq!(reply["pair"]["introduction"]["name"], "One");
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_device_that_says_nothing_is_given_up() -> TestResult {
     let mut one = Member::console("One").await?;
     one.node()?.open_pairing();

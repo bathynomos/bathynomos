@@ -294,9 +294,9 @@ impl Node {
         }
     }
 
-    /// The player compared the digits of [`Event::Compare`].
-    pub fn answer_pairing(&self, digits_are_the_same: bool) {
-        self.0.hub.meeting.answer(digits_are_the_same);
+    /// The player compared `digits`, those of [`Event::Compare`].
+    pub fn answer_pairing(&self, digits: Digits, are_the_same: bool) {
+        self.0.hub.meeting.answer(digits, are_the_same);
     }
 
     /// Brings a game from whichever device has this version, now or when one appears. The node

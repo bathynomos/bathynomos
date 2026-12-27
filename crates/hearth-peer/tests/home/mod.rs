@@ -118,9 +118,11 @@ impl Member {
     }
 
     pub fn device(&self) -> Device {
+        let transport = self.transport.public();
         Device {
             key: self.id(),
-            transport: self.transport.public(),
+            transport,
+            proof: Introduction::new(&self.key, &transport, self.kind, &self.name).proof,
             kind: self.kind,
             name: self.name.clone(),
             version: 1,

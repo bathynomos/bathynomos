@@ -7,8 +7,8 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use hearth_peer::{
-    Answer, CandidateId, CoverSize, Friend, GameKey, GameList, Introduction, Item, KeyError,
-    Layout, Marks, NodeSettings, Offer, Overview, Player, PublicKey, Reception, Request,
+    Answer, CandidateId, CoverSize, Digits, Friend, GameKey, GameList, Introduction, Item,
+    KeyError, Layout, Marks, NodeSettings, Offer, Overview, Player, PublicKey, Reception, Request,
     RequestError, SaveHead, SaveKey, SaveOffer, SecretKey, Statements, StoreError, Wanted,
 };
 use hearth_save::Digest;
@@ -73,7 +73,7 @@ pub(crate) enum Command {
     ClosePairing,
     Pair(CandidateId),
     PairAt(SocketAddr),
-    AnswerPairing(bool),
+    AnswerPairing { digits: Digits, are_the_same: bool },
     Fetch(GameKey),
     StopFetching { game: GameKey, forget: bool },
     HoldGames(bool),

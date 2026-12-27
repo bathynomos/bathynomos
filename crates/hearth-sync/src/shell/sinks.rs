@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
 
-use hearth_peer::{Item, MissingFile, StoreError, StoreResult};
+use hearth_peer::{Item, Reception, StoreError, StoreResult};
 use hearth_save::Digest;
 
 use crate::lease::{has_writers, reader};
@@ -30,10 +30,20 @@ pub(super) struct Sinks(Mutex<State>);
 #[derive(Default)]
 struct State {
     open: Vec<Sink>,
-    /// The files that were found whole, or are being checked.
+    /// The files that were found whole.
     whole: HashMap<Item, HashSet<Digest>>,
+    /// The files that are being checked, which must not change meanwhile.
+    checking: HashSet<(Item, Digest)>,
+    /// The items of which the store is asked what it lacks.
+    offered: HashSet<Item>,
     /// The items that are being put in place.
     committing: HashSet<Item>,
+}
+
+impl State {
+    fn is_checked(&self, item: &Item) -> bool {
+        self.checking.iter().any(|(of, _)| of == item)
+    }
 }
 
 struct Sink {
@@ -56,7 +66,10 @@ impl Sinks {
             .whole
             .get(item)
             .is_some_and(|whole| whole.contains(digest));
-        if is_whole || state.committing.contains(item) {
+        if is_whole
+            || state.checking.contains(&(item.clone(), *digest))
+            || state.committing.contains(item)
+        {
             return Err(other("the file is already whole"));
         }
         if state.open.len() >= AT_ONCE {
@@ -78,13 +91,34 @@ impl Sinks {
         Ok(file)
     }
 
-    /// The store lacks these files, whatever it had of them before.
-    pub(super) fn miss(&self, item: &Item, files: &[MissingFile]) {
-        if let Some(whole) = lock(&self.0).whole.get_mut(item) {
+    /// Has `receive` say which files of an item the store lacks, whatever it had of them
+    /// before: these may be written again. None of them is checked meanwhile, or it could be
+    /// written after that.
+    pub(super) fn offer(
+        &self,
+        item: &Item,
+        receive: impl FnOnce() -> StoreResult<Reception>,
+    ) -> StoreResult<Reception> {
+        {
+            let mut state = lock(&self.0);
+            if state.is_checked(item)
+                || state.committing.contains(item)
+                || !state.offered.insert(item.clone())
+            {
+                return Err(other("the item is not ready"));
+            }
+        }
+        let reception = receive();
+        let mut state = lock(&self.0);
+        state.offered.remove(item);
+        if let Ok(Reception::Missing(files)) = &reception
+            && let Some(whole) = state.whole.get_mut(item)
+        {
             for file in files {
                 whole.remove(&file.digest);
             }
         }
+        reception
     }
 
     /// Has `check` look at a file that the program says is whole.
@@ -94,19 +128,20 @@ impl Sinks {
         digest: &Digest,
         check: impl FnOnce() -> StoreResult<()>,
     ) -> StoreResult<()> {
+        let checked = (item.clone(), *digest);
         self.once_closed(
             |sink| sink.item == *item && sink.digest == *digest,
-            |state| {
-                state.whole.entry(item.clone()).or_default().insert(*digest);
-            },
-        )?;
-        let checked = check();
-        if checked.is_err()
-            && let Some(whole) = lock(&self.0).whole.get_mut(item)
-        {
-            whole.remove(digest);
+            |state| !state.offered.contains(item) && state.checking.insert(checked.clone()),
+        )?
+        .then_some(())
+        .ok_or_else(|| other("the item is not ready"))?;
+        let result = check();
+        let mut state = lock(&self.0);
+        state.checking.remove(&checked);
+        if result.is_ok() {
+            state.whole.entry(checked.0).or_default().insert(checked.1);
         }
-        checked
+        result
     }
 
     /// Has `commit` put an item in place, or drop it.
@@ -118,9 +153,13 @@ impl Sinks {
         self.once_closed(
             |sink| sink.item == *item,
             |state| {
-                state.committing.insert(item.clone());
+                !state.is_checked(item)
+                    && !state.offered.contains(item)
+                    && state.committing.insert(item.clone())
             },
-        )?;
+        )?
+        .then_some(())
+        .ok_or_else(|| other("the item is not ready"))?;
         let finished = commit();
         let mut state = lock(&self.0);
         state.committing.remove(item);
@@ -132,11 +171,11 @@ impl Sinks {
 
     /// Waits until the program has closed the files that `is_meant` tells, then does `then`
     /// before it can be given another.
-    fn once_closed(
+    fn once_closed<T>(
         &self,
         is_meant: impl Fn(&Sink) -> bool,
-        then: impl FnOnce(&mut State),
-    ) -> StoreResult<()> {
+        then: impl FnOnce(&mut State) -> T,
+    ) -> StoreResult<T> {
         let mut waited = Duration::ZERO;
         loop {
             {
@@ -147,8 +186,7 @@ impl Sinks {
                 }
                 if !is_written {
                     state.open.retain(|sink| !is_meant(sink));
-                    then(&mut state);
-                    return Ok(());
+                    return Ok(then(&mut state));
                 }
             }
             if waited >= CLOSING {
@@ -169,7 +207,7 @@ mod tests {
     use std::io::Write as _;
 
     use hearth_id::GameId;
-    use hearth_peer::GameKey;
+    use hearth_peer::{GameKey, MissingFile};
 
     use super::*;
 
@@ -181,6 +219,14 @@ mod tests {
             game,
             version: Digest::of(b"version"),
         }))
+    }
+
+    fn missing(digest: Digest) -> Reception {
+        Reception::Missing(vec![MissingFile {
+            digest,
+            size: 4,
+            held: 0,
+        }])
     }
 
     fn open() -> StoreResult<File> {
@@ -209,6 +255,20 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_is_being_checked_is_not_given_again() -> TestResult {
+        let (sinks, item, digest) = (Sinks::default(), item()?, Digest::of(b"file"));
+        drop(sinks.give(&item, &digest, open)?);
+        sinks.check(&item, &digest, || {
+            assert!(sinks.offer(&item, || Ok(missing(digest))).is_err());
+            assert!(sinks.give(&item, &digest, open).is_err());
+            assert!(sinks.check(&item, &digest, || Ok(())).is_err());
+            assert!(sinks.finish(&item, || Ok(())).is_err());
+            Ok(())
+        })?;
+        Ok(())
+    }
+
+    #[test]
     fn a_file_that_is_damaged_or_gone_is_written_again() -> TestResult {
         let (sinks, item, digest) = (Sinks::default(), item()?, Digest::of(b"file"));
         drop(sinks.give(&item, &digest, open)?);
@@ -216,14 +276,10 @@ mod tests {
         assert!(matches!(damaged, Err(StoreError::Damaged)));
         drop(sinks.give(&item, &digest, open)?);
         sinks.check(&item, &digest, || Ok(()))?;
-        sinks.miss(
-            &item,
-            &[MissingFile {
-                digest,
-                size: 4,
-                held: 0,
-            }],
-        );
+        sinks.offer(&item, || {
+            assert!(sinks.check(&item, &digest, || Ok(())).is_err());
+            Ok(missing(digest))
+        })?;
         sinks.give(&item, &digest, open)?;
         Ok(())
     }

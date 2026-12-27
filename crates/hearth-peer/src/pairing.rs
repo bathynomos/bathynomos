@@ -4,7 +4,8 @@
 //! holds the transport key it presents. The digits come from the keys of both and from a
 //! random value of each. The device that asked commits to its own before it learns the
 //! other's, as in Bluetooth's numeric comparison, so a machine in the middle has one chance
-//! in a million, and cannot look for keys that give the same digits on both screens.
+//! in a million each time, and cannot look for keys that give the same digits on both screens.
+//! How many times it may try is the business of [`meeting`](crate::meeting).
 //!
 //! ```text
 //! asking                                  asked
@@ -49,8 +50,13 @@ impl Introduction {
 
     /// Whether the device that proved `transport` holds the key it names.
     pub fn is_proven(&self, transport: &PublicKey) -> bool {
-        self.key != *transport && self.key.verifies(PROOF, transport.as_bytes(), &self.proof)
+        holds(&self.key, transport, &self.proof)
     }
+}
+
+/// Whether `proof` says that `transport` is the transport key of the device `key`.
+pub(crate) fn holds(key: &PublicKey, transport: &PublicKey, proof: &Signature) -> bool {
+    key != transport && key.verifies(PROOF, transport.as_bytes(), proof)
 }
 
 /// The random value of one end.

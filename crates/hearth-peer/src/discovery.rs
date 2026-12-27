@@ -1,9 +1,10 @@
 //! Finding the other devices with DNS-SD over multicast DNS (`_hearth._udp`).
 //!
-//! What is announced tells a stranger nothing but that a device of Hearth is there: its name
-//! is random and new at each start, and the devices that know its transport key recognise it
-//! by a [`Tag`], which says nothing to the others. Nothing here is proven: an address is only
-//! somewhere to try, and the keys say who answers.
+//! What is announced tells a stranger only that a device of Hearth is there: its name is random
+//! and new at each start, and the devices that know its transport key recognise it by a [`Tag`],
+//! which says nothing to the others. A stranger who connects does learn that key, since a
+//! server shows its own first in TLS 1.3, and can recognise the device from then on. Nothing
+//! here is proven: an address is only somewhere to try, and the keys say who answers.
 
 use std::collections::BTreeSet;
 use std::net::{IpAddr, SocketAddr, SocketAddrV6};

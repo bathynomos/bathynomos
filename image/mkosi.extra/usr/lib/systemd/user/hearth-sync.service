@@ -1,8 +1,8 @@
 [Unit]
 Description=Hearth: the other devices of the home
 # The shell connects only while a device is paired or being paired (ADR 0070),
-# and the program ends with its connection. It goes with the shell even if it
-# does not end by itself.
+# and the program ends with its connection. The shell also stops this unit after
+# each connection, and it goes with the shell, even if it does not end by itself.
 PartOf=hearth-shell.service
 # The shell connects again after a delay that grows: a limit here would only
 # close the socket for good.
@@ -51,8 +51,8 @@ RestrictRealtime=yes
 RestrictSUIDSGID=yes
 LockPersonality=yes
 MemoryDenyWriteExecute=yes
-# No new local socket: those of other programs, the bus among them, cannot be
-# reached even by an abstract name. Netlink lists the addresses of the console.
+# No new local socket, so that those of other programs, the bus among them,
+# cannot be connected to. Netlink lists the addresses of the console.
 RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK
 SystemCallArchitectures=native
 SystemCallErrorNumber=EPERM

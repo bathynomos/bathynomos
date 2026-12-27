@@ -12,30 +12,30 @@ pub struct Shared<T> {
     pub revision: Revision,
 }
 
-impl<T: Clone + PartialEq> Shared<T> {
-    /// What two devices both end with. When both changed the value, `both_moved` gives the
-    /// one kept, whatever the order of the two; without an answer, it is that of the
-    /// smaller id: arbitrary, and the same everywhere.
+impl<T: Clone> Shared<T> {
+    /// What two devices both end with, whichever merges first: one of the two, with its own id,
+    /// so that an id never names two values. When both changed the value, one that `prevails`
+    /// is kept over one that does not. Otherwise it is that of the smaller id: arbitrary, and
+    /// the same everywhere.
     #[must_use]
-    pub fn merged(&self, other: &Self, both_moved: impl FnOnce(&T, &T) -> Option<T>) -> Self {
-        let relation = self.revision.relation(&other.revision);
-        let revision = self.revision.joined(&other.revision);
-        let latest = match relation {
-            Relation::Same | Relation::Newer => self.value.clone(),
-            Relation::Older => other.value.clone(),
-            Relation::Apart if self.value == other.value => self.value.clone(),
-            Relation::Apart => both_moved(&self.value, &other.value).unwrap_or_else(|| {
-                let kept = if revision.id == self.revision.id {
-                    self
-                } else {
-                    other
-                };
-                kept.value.clone()
-            }),
+    pub fn merged(&self, other: &Self, prevails: impl Fn(&T) -> bool) -> Self {
+        let is_self = match self.revision.relation(&other.revision) {
+            Relation::Same | Relation::Newer => true,
+            Relation::Older => false,
+            Relation::Apart => match (prevails(&self.value), prevails(&other.value)) {
+                (true, false) => true,
+                (false, true) => false,
+                _ => self.revision.id < other.revision.id,
+            },
+        };
+        let (kept, left) = if is_self {
+            (self, other)
+        } else {
+            (other, self)
         };
         Self {
-            value: latest,
-            revision,
+            value: kept.value.clone(),
+            revision: kept.revision.over(&left.revision),
         }
     }
 }
@@ -57,8 +57,8 @@ mod tests {
     fn the_later_value_wins() -> io::Result<()> {
         let first = after(&Revision::from_all([])?, true)?;
         let second = after(&first.revision, false)?;
-        assert_eq!(first.merged(&second, |_, _| None), second);
-        assert_eq!(second.merged(&first, |_, _| None), second);
+        assert_eq!(first.merged(&second, |_| false), second);
+        assert_eq!(second.merged(&first, |_| false), second);
         Ok(())
     }
 
@@ -66,12 +66,17 @@ mod tests {
     fn a_tie_ends_the_same_on_both_sides() -> io::Result<()> {
         let first = Revision::from_all([])?;
         let (yes, no) = (after(&first, true)?, after(&first, false)?);
-        let merged = yes.merged(&no, |_, _| None);
-        assert_eq!(merged, no.merged(&yes, |_, _| None));
+        let merged = yes.merged(&no, |_| false);
+        assert_eq!(merged, no.merged(&yes, |_| false));
         assert_eq!(merged.value, yes.revision.id < no.revision.id);
-        let stays = |one: &bool, other: &bool| Some(*one || *other);
-        assert!(yes.merged(&no, stays).value);
-        assert_eq!(yes.merged(&no, stays), no.merged(&yes, stays));
+        // Each merges in its turn, and the second one reads what the first one already holds.
+        for (yes, no) in [(&yes, &no), (&after(&first, true)?, &after(&first, false)?)] {
+            let merged = yes.merged(no, |value| *value);
+            assert!(merged.value);
+            assert_eq!(merged.revision.id, yes.revision.id);
+            assert_eq!(no.merged(yes, |value| *value), merged);
+            assert_eq!(no.merged(&merged, |value| *value), merged);
+        }
         Ok(())
     }
 }

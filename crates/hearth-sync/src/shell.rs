@@ -13,8 +13,8 @@ use std::{io, thread};
 
 use async_channel::{Receiver, Sender};
 use hearth_peer::{
-    Answer, CandidateId, Event, Friend, GameKey, NodeSettings, PublicKey, Request, RequestError,
-    Services, Store,
+    Answer, CandidateId, Digits, Event, Friend, GameKey, NodeSettings, PublicKey, Request,
+    RequestError, Services, Store,
 };
 
 use crate::frame::{End, Frame, FrameError, Kind};
@@ -45,6 +45,12 @@ const LONGEST_DELAY: Duration = Duration::from_secs(120);
 
 /// A program that stood this long starts again at once.
 const STANDING: Duration = Duration::from_secs(600);
+
+/// Ends the program that the socket started, if one is there, and waits until it is gone. One
+/// that was taken over ends by itself neither with its link nor when it is asked to, and would
+/// stay on the network, or answer in the place of the next one: only whoever started it can end
+/// it. In the image, this stops the unit `hearth-sync.service`. Blocks.
+pub type Stop = Box<dyn Fn() -> io::Result<()> + Send>;
 
 /// What the program tells the shell.
 #[derive(Clone, PartialEq, Debug)]
@@ -89,9 +95,11 @@ struct Session {
 }
 
 impl Client {
-    /// Has the program started by connecting to `socket`, again each time that it ends.
+    /// Has the program started by connecting to `socket`, again each time that it ends. `stop`
+    /// is called after each connection, and nothing connects again before it succeeds.
     pub fn start(
         socket: PathBuf,
+        stop: Stop,
         settings: &NodeSettings,
         store: Arc<dyn Store>,
         services: Arc<dyn Services>,
@@ -100,6 +108,7 @@ impl Client {
         let shared = Arc::new(Shared::default());
         let link = Link {
             socket,
+            stop,
             start: Start::new(settings),
             server: Arc::new(Server::new(store, services)),
             shared: Arc::clone(&shared),
@@ -139,8 +148,11 @@ impl Client {
         self.tell(&Command::PairAt(address));
     }
 
-    pub fn answer_pairing(&self, digits_are_the_same: bool) {
-        self.tell(&Command::AnswerPairing(digits_are_the_same));
+    pub fn answer_pairing(&self, digits: Digits, are_the_same: bool) {
+        self.tell(&Command::AnswerPairing {
+            digits,
+            are_the_same,
+        });
     }
 
     pub fn fetch(&self, game: GameKey) {
@@ -196,8 +208,12 @@ impl Client {
         let Some(session) = &mut state.session else {
             return;
         };
-        if let Command::AnswerPairing(digits_are_the_same) = command {
-            session.pairing.answer(*digits_are_the_same);
+        if let Command::AnswerPairing {
+            digits,
+            are_the_same,
+        } = command
+        {
+            session.pairing.answer(*digits, *are_the_same);
         }
         match Frame::new(Kind::Command, 0, command) {
             Ok(frame) => session.outbox.send(frame),
@@ -223,6 +239,7 @@ impl Drop for Client {
 /// What the thread that reads the link holds.
 struct Link {
     socket: PathBuf,
+    stop: Stop,
     start: Start,
     server: Arc<Server>,
     shared: Arc<Shared>,
@@ -250,14 +267,20 @@ impl Link {
                 // Fails once the client is dropped.
                 let _ = self.notices.send_blocking(Notice::Ended);
             }
+            if let Err(error) = &end {
+                tracing::warn!(%error, "hearth-sync is gone, and is started again");
+            }
+            while let Err(error) = (self.stop)() {
+                tracing::error!(%error, "hearth-sync cannot be stopped");
+                if self.is_dropped_within(LONGEST_DELAY) {
+                    return;
+                }
+            }
             if begin.elapsed() >= STANDING {
                 delay = FIRST_DELAY;
             }
             if self.is_dropped_within(delay) {
                 return;
-            }
-            if let Err(error) = end {
-                tracing::warn!(%error, "hearth-sync is gone, and is started again");
             }
             delay = (delay * 2).min(LONGEST_DELAY);
         }

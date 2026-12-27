@@ -1,6 +1,7 @@
 use super::*;
 use crate::key::KeyError;
 use crate::message::REQUEST_LIMIT;
+use crate::pairing::Introduction;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -14,9 +15,11 @@ struct Member {
 impl Member {
     fn new(name: &str, kind: DeviceKind) -> Result<Self, KeyError> {
         let key = SecretKey::generate()?;
+        let transport = SecretKey::generate()?.public();
         let device = Device {
             key: key.public(),
-            transport: SecretKey::generate()?.public(),
+            transport,
+            proof: Introduction::new(&key, &transport, kind, name).proof,
             kind,
             name: name.to_owned(),
             version: 1,
@@ -219,7 +222,7 @@ fn what_a_removed_device_signs_afterwards_brings_nobody_in() -> TestResult {
     // Nor does it change what a device in is.
     let forged = Device {
         name: "Forged".to_owned(),
-        transport: thief.device.transport,
+        kind: DeviceKind::Application,
         version: 1000,
         ..b.device.clone()
     };
@@ -411,6 +414,40 @@ fn a_new_name_reaches_every_console() -> TestResult {
 }
 
 #[test]
+fn a_console_changes_no_key_of_another_and_its_kind_is_told() -> TestResult {
+    let mut a = Member::console("A")?;
+    let mut b = Member::console("B")?;
+    let mut thief = Member::console("Thief")?;
+    pair(&mut a, &mut b)?;
+    pair(&mut a, &mut thief)?;
+    let lie = |device: Device| -> Result<Statements, ListError> {
+        Ok(Statements {
+            entries: vec![Statement::sign(&thief.key, ENTRY, &device)?],
+            ..Statements::default()
+        })
+    };
+    let last = Device {
+        version: u32::MAX,
+        ..b.device.clone()
+    };
+    let other_key = Device {
+        transport: thief.device.transport,
+        ..last.clone()
+    };
+    assert_eq!(a.list.merge(&lie(other_key)?), Changes::default());
+    assert_eq!(a.list.by_transport(&b.device.transport), Some(&b.device));
+
+    let other_kind = Device {
+        kind: DeviceKind::Application,
+        ..last
+    };
+    let changes = a.list.merge(&lie(other_kind.clone())?);
+    assert_eq!(changes.of_another_kind, [other_kind]);
+    assert!(changes.added.is_empty() && changes.removed.is_empty());
+    Ok(())
+}
+
+#[test]
 fn damaged_forged_and_oversized_statements_count_for_nothing() -> TestResult {
     let mut a = Member::console("A")?;
     let mut b = Member::console("B")?;
@@ -524,8 +561,6 @@ fn a_full_list_still_removes_whoever_filled_it() -> TestResult {
             held.removals.push(Statement::sign(by, REMOVAL, &removed)?);
         }
     }
-    let count = held.removals.len();
-    held.removals.truncate(count / 2);
     a.list.merge(&held);
     b.list.merge(&held);
     let c = Member::console("C")?;

@@ -44,9 +44,9 @@ The plan was made for two consoles and an optional server. A home may have sever
 
 A console that also starts another system is absent from the home while that one runs.
 
-- **A home is a list of devices**: for each, its public key, kind, name, and the console that added it, whose signature covers the entry. No member is the master.
+- **A home is a list of devices**: for each, its public key, the key by which it proves itself on the network, which it signed itself, its kind, its name, and the console that added it, whose signature covers the entry. No member is the master, and none can give another a key.
 - **A device joins once, on any console, and the others learn it from the list.** Only consoles add devices. `hearth-home` can remove one, in its terminal.
-- **One page in Settings, "My devices", and two gestures.** Between two devices with a screen, the six digits of #244, confirmed on both. With a phone, the QR code of 0047. The home service shows its digits in its terminal.
+- **One page in Settings, "My devices", and two gestures.** Between two devices with a screen, the six digits of #244, confirmed on both. A console takes no more attempts from others after three that ended before its player compared the digits, until the page is opened again: whoever is between the two could otherwise try until both show the same. With a phone, the QR code of 0047. The home service shows its digits in its terminal.
 - **The player decides the kind**, on the console that adds: "Add <name> as a console? It will receive the saves of the players you choose." What a device says of itself only words the question. A QR code never adds a console or a home service. Rights follow from the kind alone.
 - **Consoles and the home service hold the whole list.** Any other device holds only the names and keys of these, passes nothing on, and is never told that a save exists.
 - **A browser is not a member.** Its key is valid for one page of one console (0047), so it is added to that console alone and shown there on "My devices". An application is a member.
@@ -60,7 +60,7 @@ A console that also starts another system is absent from the home while that one
 - **Once a console has heard of a removal, it accepts nothing more signed by that key.** The page of a removal lists every device that the removed one had added and asks for each whether it stays; the answer spreads with the removal, and that console signs again the entry of each device that stays.
 - **Its games leave "All my games".** A request or a transfer goes with it only when no remaining member has that version.
 - **Two consoles that removed each other are both out**, until one that is still in adds one again. A thief can so put a console out, never read more than what the stolen one held.
-- **Every addition and removal shows a notice** on every console that hears of it.
+- **Every addition, removal and change of kind shows a notice** on every console that hears of it.
 - **A member that was off goes on accepting the removed device** until it hears of it. The page says which ones have not.
 - **It does not sign the device out of a media server.** The page says so, and offers to revoke its key where the server allows it.
 

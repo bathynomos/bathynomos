@@ -5,6 +5,10 @@
 //! Each connection stays open while the player adds a device, and either end may ask the other
 //! who it is, or to pair. One attempt goes on at a time. When both players choose each other
 //! at once, the attempt of the device with the smaller transport key goes on.
+//!
+//! The device that is asked gives its random value first, so whoever asks knows the digits
+//! before this device can show them, and could leave and ask again until they suit it. So only
+//! [`MAX_UNANSWERED`] attempts in a row may end without the player having compared their digits.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
@@ -39,6 +43,14 @@ const LOOK_EVERY: Duration = Duration::from_secs(2);
 
 /// Connections at once: anyone on the network can open some meanwhile.
 const MAX_CONNECTIONS: usize = 32;
+
+/// Connections at once with one address, so that a single machine cannot hold every place. Two
+/// devices that find each other at once have two.
+const MAX_FROM_ONE_ADDRESS: usize = 8;
+
+/// Attempts of other devices that were given the random value of this one, and that the player
+/// answered in no way, before it takes no more of them until the page is opened again.
+const MAX_UNANSWERED: u32 = 3;
 
 /// Requests of one connection answered at once.
 const MAX_REQUESTS: usize = 4;
@@ -101,6 +113,9 @@ struct State {
     /// The announcements behind which there is a connection, or an attempt at one.
     called: BTreeSet<String>,
     attempt: Option<Attempt>,
+    /// How many attempts were given the random value of this device since the player last
+    /// compared digits.
+    unanswered: u32,
 }
 
 /// The pairing under way.
@@ -109,6 +124,8 @@ struct Attempt {
     with: PublicKey,
     /// Whether this device asked, and shows no digits yet.
     is_asking: bool,
+    /// The digits that it shows.
+    digits: Option<Digits>,
     answer: Option<oneshot::Sender<bool>>,
     halt: watch::Sender<bool>,
 }
@@ -127,6 +144,7 @@ impl State {
             number,
             with,
             is_asking,
+            digits: None,
             answer: Some(sender),
             halt,
         });
@@ -256,13 +274,21 @@ impl Meeting {
         });
     }
 
-    /// The player compared the digits.
-    pub(crate) fn answer(&self, are_the_same: bool) {
-        let answer = lock(&self.state)
-            .attempt
-            .as_mut()
-            .filter(|attempt| !attempt.is_asking)
-            .and_then(|attempt| attempt.answer.take());
+    /// The player compared `digits`. Another attempt may have come since they were shown, which
+    /// the answer says nothing of.
+    pub(crate) fn answer(&self, digits: Digits, are_the_same: bool) {
+        let answer = {
+            let mut state = lock(&self.state);
+            let answer = state
+                .attempt
+                .as_mut()
+                .filter(|attempt| attempt.digits == Some(digits))
+                .and_then(|attempt| attempt.answer.take());
+            if answer.is_some() {
+                state.unanswered = 0;
+            }
+            answer
+        };
         if let Some(answer) = answer {
             // Nobody waits for it if the other end just left.
             let _is_heard = answer.send(are_the_same);
@@ -288,7 +314,7 @@ impl Meeting {
     /// Whether an attempt that the device `with` asks for goes on here.
     fn accept(&self, own: &PublicKey, with: PublicKey) -> Result<Course, Obstacle> {
         let mut state = lock(&self.state);
-        if !state.is_open {
+        if !state.is_open || state.unanswered >= MAX_UNANSWERED {
             return Err(Obstacle::Busy);
         }
         if let Some(present) = &state.attempt {
@@ -303,13 +329,21 @@ impl Meeting {
         Ok(state.begin(with, false))
     }
 
-    /// The attempt of this number shows its digits, if it still goes on.
-    fn shows(&self, number: u64) -> bool {
+    /// The random value of this device is about to be given.
+    fn gives_random(&self) {
+        lock(&self.state).unanswered += 1;
+    }
+
+    /// The attempt of this number shows `digits`, if it still goes on.
+    fn shows(&self, number: u64, digits: Digits) -> bool {
         let mut state = lock(&self.state);
         let attempt = state.attempt.as_mut();
         attempt
             .filter(|attempt| attempt.number == number)
-            .map(|attempt| attempt.is_asking = false)
+            .map(|attempt| {
+                attempt.is_asking = false;
+                attempt.digits = Some(digits);
+            })
             .is_some()
     }
 
@@ -388,7 +422,15 @@ pub(crate) fn receive(hub: &Arc<Hub>, connection: Connection) {
 fn enter(hub: &Arc<Hub>, connection: Connection, name: Option<String>) -> bool {
     let number = {
         let mut state = lock(&hub.meeting.state);
-        if !state.is_open || state.connections.len() >= MAX_CONNECTIONS {
+        let address = connection.address().ip();
+        let from_there = state
+            .connections
+            .values()
+            .filter(|other| other.address().ip() == address);
+        if !state.is_open
+            || from_there.count() >= MAX_FROM_ONE_ADDRESS
+            || state.connections.len() >= MAX_CONNECTIONS
+        {
             connection.close(Closing::Refused);
             return false;
         }
@@ -405,7 +447,14 @@ fn enter(hub: &Arc<Hub>, connection: Connection, name: Option<String>) -> bool {
                 state.introduced.insert(number, introduction);
                 Some(state.candidates())
             }
-            None => None,
+            None => {
+                // It would hold its place for as long as it answers. One that already ended
+                // keeps the reason that it has, which an attempt may still tell.
+                if !connection.is_closed() {
+                    connection.close(Closing::Refused);
+                }
+                None
+            }
         };
         if let Some(candidates) = candidates {
             host.tell(Event::Candidates(candidates));
@@ -530,7 +579,7 @@ async fn attempt(
             with,
             streams,
         } = agreeing.await?;
-        if !hub.meeting.shows(number) {
+        if !hub.meeting.shows(number, digits) {
             return Err(PairingFailure::Lost);
         }
         hub.tell(Event::Compare {
@@ -613,6 +662,7 @@ async fn asked(
         introduction: hub.introduction.clone(),
         random: own_random,
     };
+    hub.meeting.gives_random();
     link.within(wire::send(&mut sending, &reply, LIMIT)).await?;
     let theirs: Random = link.within(wire::receive(&mut receiving, LIMIT)).await?;
     let side = Side {

@@ -10,6 +10,9 @@ both ends. What crosses it is of the types of `hearth-peer`.
   0600. The shell connects while a device is paired or being paired, and at no
   other time. This starts `hearth-sync.service`, which serves one connection
   and ends with it, so nothing listens on the network without the shell.
+- **The end**: once a connection is over, the shell stops the service and waits
+  until it is gone, before it connects again or leaves. A program that was taken
+  over would otherwise stay on the network, and answer in the place of the next.
 - **Again**: when the program ends first, the shell connects again after
   250 ms, then after twice as long each time, up to two minutes, and from the
   beginning once a program stood for ten minutes. The units have no limit of
@@ -70,14 +73,15 @@ wants. The end of the shell enforces the following.
   device, which could otherwise cut the link at will, for instance with JSON
   one level too deep.
 - **A device is paired** only when the player confirmed its digits: `Paired`
-  must follow `Compare` and the answer of the player, for the same
-  introduction, which proves the transport key. Names are checked before they
-  are shown.
+  must follow `Compare` and the answer of the player, which names the digits,
+  for the same introduction, which proves the transport key. Names are checked
+  before they are shown.
 - **A file to read** is refused by the shell if its descriptor could write.
 - **A file to write** is checked only once nobody has it open for writing,
   which the kernel tells by granting a read lease, and is not given again
-  after that. The same holds for all the files of an item before it is
-  committed. The program closes a file before it calls `received`.
+  after that, nor while it is checked. The same holds for all the files of an
+  item before it is committed. An item is offered, checked or put in place, one
+  at a time. The program closes a file before it calls `received`.
 - **What remains.** The program is believed when it says which device something
   comes from. One that was taken over can do what any paired device can, show
   digits of its choice, and read the saves and the games that the store offers.

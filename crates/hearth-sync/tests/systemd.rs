@@ -9,6 +9,7 @@
 
 mod home;
 
+use std::collections::HashSet;
 use std::env;
 use std::ffi::OsStr;
 use std::fs::{self, File};
@@ -39,6 +40,7 @@ fn main() -> ExitCode {
         Some(probe) if probe == "probe" => {
             probe_sandbox(&arguments.map(PathBuf::from).collect::<Vec<_>>()).map(|()| true)
         }
+        Some(stay) if stay == "stay" => stay_after_the_link().map(|()| true),
         Some(_) => Err("usage: systemd".into()),
     };
     match result {
@@ -54,7 +56,7 @@ fn main() -> ExitCode {
 fn run() -> TestResult<bool> {
     let runtime_dir = PathBuf::from(env::var_os("XDG_RUNTIME_DIR").ok_or("no user session")?);
     let socket = runtime_dir.join(SOCKET_NAME);
-    let checks: [(&str, TestResult); 4] = [
+    let checks: [(&str, TestResult); 5] = [
         (
             "listens-only-for-the-shell",
             listens_only_for_the_shell(&socket),
@@ -62,6 +64,10 @@ fn run() -> TestResult<bool> {
         (
             "starts-again-after-a-crash",
             starts_again_after_a_crash(&socket),
+        ),
+        (
+            "ends-a-program-that-stays",
+            ends_a_program_that_stays(&runtime_dir, &socket),
         ),
         (
             "exchanges-saves-and-games",
@@ -131,6 +137,61 @@ fn exchanges_saves_and_games(socket: &Path) -> TestResult {
     Ok(())
 }
 
+/// A program that was taken over leaves its link and stays, to answer in the place of the next.
+fn ends_a_program_that_stays(runtime_dir: &Path, socket: &Path) -> TestResult {
+    let program = env::current_exe()?;
+    in_its_place(runtime_dir, &format!("{} stay", program.display()), || {
+        let console = Console::at(
+            "Console",
+            socket.to_owned(),
+            Box::new(stop),
+            (any_address(), 0).into(),
+            true,
+        )?;
+        let mut seen = HashSet::new();
+        wait_for("another program", || {
+            let process = property("MainPID")?;
+            if process != "0" {
+                seen.insert(process);
+            }
+            Ok(seen.len() > 1)
+        })?;
+        drop(console);
+        wait_for("the program to end", || Ok(!is_active()?))
+    })
+}
+
+/// Runs in the place of the program: ends each link that it is given, and never ends.
+fn stay_after_the_link() -> TestResult {
+    let listener = UnixListener::from(io::stdin().as_fd().try_clone_to_owned()?);
+    loop {
+        listener.accept()?;
+    }
+}
+
+/// Does `check` while the unit runs `command` in the place of its program.
+fn in_its_place<T>(
+    runtime_dir: &Path,
+    command: &str,
+    check: impl FnOnce() -> TestResult<T>,
+) -> TestResult<T> {
+    let drop_in = runtime_dir
+        .join("systemd/user")
+        .join(format!("{SERVICE}.d"));
+    fs::create_dir_all(&drop_in)?;
+    fs::write(
+        drop_in.join("probe.conf"),
+        format!("[Service]\nExecStart=\nExecStart={command}\n"),
+    )?;
+    let checked = systemctl(["daemon-reload"]).and_then(|()| {
+        wait_for("the program not to run", || Ok(!is_active()?))?;
+        check()
+    });
+    fs::remove_dir_all(&drop_in)?;
+    systemctl(["daemon-reload"])?;
+    checked
+}
+
 /// Runs this program in the place of the other, with the same sandbox.
 fn sees_nothing_of_the_console(runtime_dir: &Path, socket: &Path) -> TestResult {
     let hidden = [
@@ -159,25 +220,14 @@ fn sees_nothing_of_the_console(runtime_dir: &Path, socket: &Path) -> TestResult 
         command.push(' ');
         command.push_str(path.to_str().ok_or("a path is not text")?);
     }
-    let drop_in = runtime_dir
-        .join("systemd/user")
-        .join(format!("{SERVICE}.d"));
-    fs::create_dir_all(&drop_in)?;
-    fs::write(
-        drop_in.join("probe.conf"),
-        format!("[Service]\nExecStart=\nExecStart={command}\n"),
-    )?;
-    let report = systemctl(["daemon-reload"]).and_then(|()| {
-        wait_for("the program not to run", || Ok(!is_active()?))?;
+    let report = in_its_place(runtime_dir, &command, || {
         let mut link = UnixStream::connect(socket)?;
         link.set_read_timeout(Some(LIMIT))?;
         let mut report = String::new();
         link.read_to_string(&mut report)?;
         Ok(report)
-    });
-    fs::remove_dir_all(&drop_in)?;
-    systemctl(["daemon-reload"])?;
-    match report?.as_str() {
+    })?;
+    match report.as_str() {
         "" => Err("the probe said nothing".into()),
         "sound" => Ok(()),
         faults => Err(faults.replace('\n', "; ").into()),
@@ -243,9 +293,14 @@ fn any_address() -> IpAddr {
 /// A console whose program is the unit.
 fn console(socket: &Path) -> TestResult<Console> {
     let address = (any_address(), 0).into();
-    let mut console = Console::at("Console", socket.to_owned(), address, true)?;
+    let mut console = Console::at("Console", socket.to_owned(), Box::new(stop), address, true)?;
     console.wait_started()?;
     Ok(console)
+}
+
+/// Ends the program as the shell does.
+fn stop() -> io::Result<()> {
+    systemctl(["stop", SERVICE]).map_err(|error| io::Error::other(error.to_string()))
 }
 
 /// Whether a socket of this network is bound to `port` over UDP.

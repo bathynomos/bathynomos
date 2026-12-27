@@ -40,6 +40,12 @@ const KEEP_ALIVE: Duration = Duration::from_secs(5);
 /// Requests that the other end may have open at once.
 const REQUESTS_AT_ONCE: u32 = 16;
 
+/// Bytes that the other end may send before this one reads them. A device that pairs says
+/// little, and anyone may open a connection to pair: what they send unread must stay small.
+const UNREAD: u32 = 64 << 10;
+/// The same once the other end is known, for the files that it gives.
+const UNREAD_OF_A_KNOWN_DEVICE: u32 = 16 << 20;
+
 /// What comes before the 32 bytes of an Ed25519 key in its SubjectPublicKeyInfo (RFC 8410).
 const SPKI_PREFIX: [u8; 12] = [
     0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
@@ -111,13 +117,18 @@ pub enum TransportError {
     Unreachable(String),
 }
 
+/// The codes of QUIC for the alerts of TLS (RFC 9000, 20.1).
+const CRYPTO_ERRORS: std::ops::Range<u64> = 0x100..0x200;
+
+/// Why an established connection ended. What ends one before it is established was said by
+/// nobody known: see [`Transport::connect`].
 impl From<ConnectionError> for TransportError {
     fn from(error: ConnectionError) -> Self {
         let code = match &error {
             ConnectionError::ApplicationClosed(closed) => closed.error_code,
             // A key refused in the handshake.
             ConnectionError::ConnectionClosed(closed)
-                if closed.error_code.to_string().contains("crypto") =>
+                if CRYPTO_ERRORS.contains(&u64::from(closed.error_code)) =>
             {
                 return Self::Refused;
             }
@@ -245,7 +256,10 @@ impl Transport {
             .endpoint
             .connect_with(config.clone(), mapped(address, &self.endpoint)?, "hearth")
             .map_err(|error| TransportError::Unreachable(error.to_string()))?
-            .await?;
+            .await
+            // Until the other end has proved its key, anyone may close the connection, with
+            // any code.
+            .map_err(|error| TransportError::Unreachable(error.to_string()))?;
         self.admitted(connection)
     }
 
@@ -293,7 +307,9 @@ impl Transport {
             return refuse(Closing::Refused, TransportError::SameKey);
         }
         match (purpose, self.access.standing(&peer)) {
-            (Use::Exchange, Standing::Known) => {}
+            (Use::Exchange, Standing::Known) => {
+                connection.set_receive_window(VarInt::from_u32(UNREAD_OF_A_KNOWN_DEVICE));
+            }
             (Use::Exchange, Standing::Removed) => {
                 return refuse(Closing::Removed, TransportError::Refused);
             }
@@ -413,7 +429,9 @@ fn transport_config() -> Result<Arc<TransportConfig>, TransportError> {
         .max_idle_timeout(Some(silence))
         .keep_alive_interval(Some(KEEP_ALIVE))
         .max_concurrent_bidi_streams(VarInt::from_u32(REQUESTS_AT_ONCE))
-        .max_concurrent_uni_streams(VarInt::from_u32(0));
+        .max_concurrent_uni_streams(VarInt::from_u32(0))
+        .datagram_receive_buffer_size(None)
+        .receive_window(VarInt::from_u32(UNREAD));
     Ok(Arc::new(config))
 }
 
