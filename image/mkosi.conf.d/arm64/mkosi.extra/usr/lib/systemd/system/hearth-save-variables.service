@@ -11,8 +11,7 @@ Type=oneshot
 TimeoutStartSec=60
 # The first four bytes are the attributes of the variable.
 ExecStart=/usr/bin/dd if=/sys/firmware/efi/efivars/VarToFile-b2ac5fc9-92b7-4acd-aeac-11e818c3130c of=/boot/ubootefi.new bs=128K iflag=skip_bytes skip=4 conv=fsync status=none
-# The mark stays if the card may hold either file.
-ExecStart=/usr/bin/touch /run/hearth-variables-unsure
+# From here the card may hold a request. Who saves a file without one removes this mark.
+ExecStart=/usr/bin/touch /run/hearth-reset-may-be-saved
 ExecStart=/usr/bin/mv --force --no-target-directory /boot/ubootefi.new /boot/ubootefi.var
 ExecStart=/usr/bin/sync --file-system /boot
-ExecStart=/usr/bin/rm /run/hearth-variables-unsure

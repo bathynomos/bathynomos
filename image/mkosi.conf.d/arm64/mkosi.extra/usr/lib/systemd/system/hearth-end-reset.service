@@ -10,3 +10,4 @@ AssertPathExists=!/sys/firmware/efi/efivars/FactoryResetRequest-8cf2644b-4b0b-42
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/systemctl start hearth-save-variables.service
+ExecStart=/usr/bin/rm --force /run/hearth-reset-may-be-saved

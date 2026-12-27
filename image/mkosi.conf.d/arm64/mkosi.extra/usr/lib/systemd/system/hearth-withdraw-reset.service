@@ -8,4 +8,6 @@ Type=oneshot
 # withdraws none.
 ExecStart=/usr/bin/rm --force /run/systemd/factory-reset-complete
 ExecStart=/usr/lib/systemd/systemd-factory-reset cancel
-ExecStartPost=/usr/bin/systemctl start hearth-save-variables.service
+# A save under way may have read the request already: it starts again.
+ExecStart=/usr/bin/systemctl restart hearth-save-variables.service
+ExecStart=/usr/bin/rm --force /run/hearth-reset-may-be-saved
