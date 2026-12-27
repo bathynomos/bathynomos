@@ -34,12 +34,23 @@ Window {
         };
     }
 
+    // The items under `item`; of a list, only the rows that it has placed. It makes others
+    // ahead of time, not drawn and maybe half made.
+    function under(item) {
+        const list = item.parent;
+        if (!(list instanceof ListView || list instanceof GridView) || item !== list.contentItem)
+            return Array.from(item.children);
+        return Array.from({
+            length: list.count
+        }, (_, index) => list.itemAtIndex(index)).filter(made => made !== null);
+    }
+
     // Positioners, layouts and lists place their items before a frame is drawn, and
     // none is here.
     function lay(item) {
         if (!item.visible)
             return;
-        for (const child of item.children)
+        for (const child of under(item))
             lay(child);
         if (typeof item.forceLayout === "function")
             item.forceLayout();
@@ -91,11 +102,11 @@ Window {
         if (!item.visible || item.opacity === 0)
             return [];
         const found = String(item).startsWith(`${type}_`) ? [item] : [];
-        return found.concat(...Array.from(item.children).map(child => shown(child, type)));
+        return found.concat(...under(item).map(child => shown(child, type)));
     }
 
     function hasFocus(item) {
-        return item.visible && item.opacity > 0 && (item.focused === true || Array.from(item.children).some(hasFocus));
+        return item.visible && item.opacity > 0 && (item.focused === true || under(item).some(hasFocus));
     }
 
     // The texts that show under `item`, each with the frames around it, the
@@ -135,7 +146,7 @@ Window {
             };
         }
         let found = [];
-        for (const child of item.children)
+        for (const child of under(item))
             found = found.concat(texts(child, frames, clip));
         return found;
     }
