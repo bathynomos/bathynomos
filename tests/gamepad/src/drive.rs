@@ -12,6 +12,7 @@ use crate::Machine;
 use crate::controller::{Controller, Press};
 use crate::journal::{Event, Journal};
 use crate::recording::Recording;
+use crate::rest::{self, Service};
 
 const HOME_SHOWN: Event = shell("home shown");
 const GAME_LAUNCHED: Event = shell("game launched");
@@ -81,6 +82,8 @@ const UPDATE_BEING_WRITTEN: Event = Event {
 
 /// The unit of InputPlumber.
 pub const INPUT_PLUMBER: &str = "inputplumber.service";
+
+const SHELL: &str = "hearth-shell.service";
 
 /// The options of systemctl that select the player's service manager.
 const PLAYER: [&str; 2] = ["--user", "--machine=hearth@.host"];
@@ -690,7 +693,7 @@ impl Driver {
     /// the focus.
     pub fn install_program(&mut self) -> Result<()> {
         self.engine = Engine::Native;
-        // Add is under the recent row, the drive is its one row, and the recipe that of Import.
+        // Add is under the recent row, where the drive has the focus, and the recipe that of Import.
         self.press_all(&[Press::Down, Press::A, Press::A])?;
         self.capture("recipes")?;
         self.controller.press(Press::A)?;
@@ -712,6 +715,21 @@ impl Driver {
         }
         println!("played for {}s", length.as_secs());
         Ok(())
+    }
+
+    /// Checks that the shell and InputPlumber leave the processor to the game in front.
+    pub fn check_rest(&self) -> Result<()> {
+        thread::sleep(REST_TIME);
+        rest::check(&[
+            Service {
+                name: SHELL,
+                manager: &PLAYER,
+            },
+            Service {
+                name: INPUT_PLUMBER,
+                manager: &[],
+            },
+        ])
     }
 
     /// From the game to home with a press of HOME, and back with A on its tile.
@@ -1024,10 +1042,7 @@ impl Driver {
 
     /// Kills the shell as a crash would, and waits for its replacement.
     pub fn kill_shell(&mut self) -> Result<()> {
-        systemctl(
-            &PLAYER,
-            &["kill", "--signal=SIGKILL", "hearth-shell.service"],
-        )?;
+        systemctl(&PLAYER, &["kill", "--signal=SIGKILL", SHELL])?;
         println!("shell killed");
         self.wait(&[SHELL_READY])
     }

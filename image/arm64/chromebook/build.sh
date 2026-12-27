@@ -1,12 +1,12 @@
 #!/bin/sh
-# Builds what the firmware of a Chromebook with a Snapdragon 7c starts, and
-# installs it into the image: U-Boot (GPL-2.0) with the device trees of
-# these machines, in the format of a ChromeOS kernel (ADR 0082). Called by
-# third-party.sh.
+# Builds what the firmware of a Chromebook starts, and installs it into the
+# image: one U-Boot (GPL-2.0) for each family of processors, with the device
+# trees of its machines, in the format of a ChromeOS kernel (ADR 0082, 0097).
+# Called by third-party.sh.
 #
 # The firmware picks the device tree of the machine, completes it, and passes it
-# on with U-Boot, which looks for Hearth's boot loader on a USB drive, then on
-# the internal storage.
+# on with the U-Boot of its family, which looks for Hearth's boot loader on a USB
+# drive, then on the internal storage.
 #
 # The patches are dropped once a release of U-Boot includes them.
 #
@@ -28,20 +28,43 @@ git -C "$work/vboot" fetch --quiet --depth 1 \
 git -C "$work/vboot" checkout --quiet FETCH_HEAD
 test "$(git -C "$work/vboot" rev-parse HEAD)" = "$vboot"
 
-cd "$work/u-boot"
-git apply "$chromebook"/patches/*.patch
-cp "$chromebook/u-boot.config" board/qualcomm/hearth.config
-cp "$chromebook/u-boot.env" board/qualcomm/hearth.env
-make qcom_defconfig hearth.config
-make --jobs "$(nproc)" DEVICE_TREE=qcom/sc7180-trogdor-lazor-r9
-# The firmware adds this field of the header, the offset of a kernel from the start of
-# the memory, and refuses an address out of it.
-test "$(od --address-radix=n --format=u8 --skip-bytes=8 --read-bytes=8 u-boot-nodtb.bin)" -eq 0
-for tree in dts/upstream/src/arm64/qcom/sc7180-trogdor-*.dtb; do
-    set -- "$@" -b "$tree"
-done
-tools/mkimage -f auto -A arm64 -O linux -T kernel -C none -a 0 -e 0 -n U-Boot \
-    -d u-boot-nodtb.bin "$@" "$work/u-boot.fit"
+# Builds the U-Boot of the family $1 from the configuration $2, and the device
+# trees whose path starts with $3. U-Boot reads a file at the address $4 before it
+# starts it, or finds a place itself. Each family has its own sources: the notices
+# are read from what the build leaves there.
+build_family() {
+    source="$work/$1"
+    git -C "$work/u-boot" worktree add --quiet --detach "$source"
+    cd "$source"
+    git apply "$chromebook"/patches/*.patch
+    cp "$chromebook/u-boot.config" board/hearth.config
+    cp "$chromebook/u-boot.env" board/hearth.env
+    if [ -n "$4" ]; then
+        echo "kernel_addr_r=$4" >> board/hearth.env
+    fi
+    trees=
+    for tree in dts/upstream/src/arm64/"$3"*.dts; do
+        tree="${tree#dts/upstream/src/arm64/}"
+        tree="${tree%.dts}"
+        trees="$trees $tree"
+    done
+    make "$2_defconfig" hearth.config
+    make --jobs "$(nproc)" DEVICE_TREE="$tree" CONFIG_OF_LIST="$trees" \
+        u-boot-nodtb.bin dtbs tools
+
+    mkdir -p "$work/families/$1"
+    cp u-boot-nodtb.bin dts/upstream/src/arm64/"$3"*.dtb "$work/families/$1"
+    "$XTASK" licenses u-boot --source "$source" --trees "${3#*/}" \
+        --machines "chromebook-$1" --destdir "$DESTDIR"
+}
+
+build_family sc7180 qcom qcom/sc7180-trogdor- ''
+build_family rk3399 chromebook_rk3399 rockchip/rk3399-gru- 0x02000000
+build_family mt8183 chromebook_mt8183 mediatek/mt8183-kukui- 0x44000000
+
+"$XTASK" chromebook-fit --families "$work/families" --output "$work/u-boot.its"
+# mkimage calls the compiler of device trees, which U-Boot builds for itself.
+PATH="$work/sc7180/scripts/dtc:$PATH" "$work/sc7180/tools/mkimage" -f "$work/u-boot.its" "$work/u-boot.fit"
 
 cd "$work/vboot"
 # Its warnings are errors by default, and it calls functions that OpenSSL 3 deprecates.
@@ -62,5 +85,3 @@ usr="$DESTDIR/usr"
 install -D --mode=0644 "$kernel" "$usr/lib/hearth/chromebook.kernel"
 install -D --mode=0644 "$SRCDIR/image/mkosi.conf.d/arm64/mkosi.repart/05-chromebook.conf" \
     "$usr/lib/hearth/install.repart.d/05-chromebook.conf"
-"$XTASK" licenses u-boot --source "$work/u-boot" --trees sc7180-trogdor- \
-    --machines chromebook --destdir "$DESTDIR"

@@ -45,6 +45,8 @@ Item {
             return "sun";
         case Shell.AirplaneEntry:
             return "airplane";
+        case Shell.DownloadsEntry:
+            return "download-simple";
         case Shell.SleepEntry:
             return "moon";
         case Shell.PowerEntry:
@@ -69,6 +71,8 @@ Item {
             return qsTr("Screen");
         case Shell.AirplaneEntry:
             return Strings.airplaneMode;
+        case Shell.DownloadsEntry:
+            return Strings.downloads;
         case Shell.SleepEntry:
             //: Puts the console to sleep.
             return qsTr("Sleep");
@@ -237,7 +241,17 @@ Item {
                         metrics: metrics
                         text: root.label(entry.modelData)
                         icon: root.icon(entry.modelData)
-                        value: entry.modelData === Shell.ScreenRow ? Strings.displayMode(root.shell.screenChoice) : ""
+                        value: {
+                            switch (entry.modelData) {
+                            case Shell.ScreenRow:
+                                return Strings.displayMode(root.shell.screenChoice);
+                            case Shell.DownloadsEntry:
+                                return Strings.percent(root.shell.downloadShare);
+                            default:
+                                return "";
+                            }
+                        }
+                        cycles: entry.modelData === Shell.ScreenRow
                         valueMaxWidth: metrics.panelValueMaxWidth
                         toggles: entry.modelData === Shell.AirplaneEntry
                         on: root.shell.airplaneMode

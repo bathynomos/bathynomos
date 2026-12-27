@@ -34,6 +34,8 @@ pub enum Command {
         carrier: Carrier,
         hold: Option<Hold>,
     },
+    /// Writes down that it comes before all the others.
+    PutFirst(TransferId),
     /// Interrupts it, deletes its partial files and forgets it.
     Remove(TransferId),
 }
@@ -126,6 +128,13 @@ where
                     blocking::unblock(move || library.record_transfer(id, carrier, hold)).await;
                 if let Err(error) = recorded {
                     error!(%error, "cannot record a transfer");
+                }
+            }
+            Command::PutFirst(id) => {
+                let library = Arc::clone(&self.library);
+                if let Err(error) = blocking::unblock(move || library.put_transfer_first(id)).await
+                {
+                    error!(%error, "cannot record which transfer comes first");
                 }
             }
             Command::Remove(id) => self.remove(id),

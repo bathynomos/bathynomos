@@ -103,6 +103,12 @@ impl Kernel {
     /// The driver of a device with these identifiers, the most precise first.
     pub fn driver(&self, compatible: &[&str]) -> Option<Driver<'_>> {
         let declared = compatible.iter().find_map(|&device| {
+            // The identifier of `sdw20217010d00` also has the versions of the bus and of the
+            // device, which no driver asks for.
+            let device = device
+                .strip_prefix("sdw")
+                .and_then(|id| id.get(1..9))
+                .unwrap_or(device);
             if self.built_in.contains(device) {
                 Some(Driver::BuiltIn)
             } else {
@@ -127,13 +133,21 @@ fn creator(alias: &str) -> Option<&str> {
 }
 
 /// The identifier that `alias` stands for: `qcom,adreno` for `of:N*T*Cqcom,adreno`, and
-/// `pci1de4,1` for `pci:v00001DE4d00000001sv*sd*bc*sc*i*`.
+/// `pci1de4,1` for `pci:v00001DE4d00000001sv*sd*bc*sc*i*`. On a SoundWire bus, `0217010d`
+/// for `sdw:m0217p010Dv*c*`.
 fn device(alias: &str) -> Option<String> {
     if let Some(alias) = alias.strip_prefix("pci:v") {
         let number = |text: Option<&str>| u32::from_str_radix(text?, 16).ok();
         let maker = number(alias.get(..8))?;
         let device = number(alias.get(8..)?.strip_prefix('d')?.get(..8))?;
         return Some(format!("pci{maker:x},{device:x}"));
+    }
+    if let Some(alias) = alias.strip_prefix("sdw:m") {
+        return Some(alias.get(..9)?.replace('p', "").to_ascii_lowercase());
+    }
+    if let Some(alias) = alias.strip_prefix("slim:") {
+        let (maker, device) = alias.split_once(':')?;
+        return Some(format!("slim{maker},{}", device.strip_suffix(":*")?));
     }
     let (_, device) = alias.strip_prefix("of:")?.split_once("T*C")?;
     Some(device.strip_suffix("C*").unwrap_or(device).to_owned())
@@ -170,4 +184,22 @@ fn read(path: &Path) -> Result<Vec<u8>> {
 
 fn read_text(path: &Path) -> Result<String> {
     fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_alias_stands_for_the_identifier_of_a_device_tree() {
+        for (alias, expected) in [
+            ("of:N*T*Cqcom,adrenoC*", Some("qcom,adreno")),
+            ("pci:v00001DE4d00000001sv*sd*bc*sc*i*", Some("pci1de4,1")),
+            ("sdw:m0217p010Dv*c*", Some("0217010d")),
+            ("slim:217:250:*", Some("slim217,250")),
+            ("usb:v1", None),
+        ] {
+            assert_eq!(device(alias).as_deref(), expected, "{alias}");
+        }
+    }
 }

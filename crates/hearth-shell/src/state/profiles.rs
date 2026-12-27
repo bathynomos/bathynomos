@@ -776,6 +776,7 @@ impl Shell {
             Report::Removed { profile, player } => {
                 self.profiles.list.retain(|listed| listed.id != profile);
                 self.profiles.removing.remove(&profile);
+                self.transfers.storage_freed();
                 let mut effects = player.map_or(Vec::new(), |player| self.player_changed(player));
                 effects.extend(self.continue_launch());
                 effects

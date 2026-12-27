@@ -496,8 +496,6 @@ impl Hearth {
             self.redraw_scheduled = true;
             self.loop_handle
                 .insert_idle(|state| state.redraw_queued_outputs());
-            // Idle callbacks run after the loop wakes up; make sure it does.
-            self.loop_signal.wakeup();
         }
     }
 
@@ -932,7 +930,8 @@ impl State {
     /// from, tells the shell of the keyboards, of the posture and of a touch
     /// screen on the primary output, forgets the surfaces of clients that are
     /// gone, sends the events queued for clients, and pings the watchdog if a
-    /// ping is due.
+    /// ping is due. Runs once before the first dispatch too, for what was asked
+    /// for by then.
     pub fn after_dispatch(&mut self) {
         self.hearth.forget_dead_surfaces();
         self.hearth.follow_app();
@@ -957,6 +956,12 @@ impl State {
         self.flush_clients();
         let stalled = self.hearth.stalled_output().is_some();
         self.hearth.service.ping_if_due(stalled);
+        // Idle callbacks run at the end of a dispatch, once the loop has
+        // woken up. Those asked for while events are dispatched have run by
+        // now; one asked for since then would wait for the next event.
+        if self.hearth.redraw_scheduled {
+            self.hearth.loop_signal.wakeup();
+        }
     }
 
     /// Sends the events queued for clients.

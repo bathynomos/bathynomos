@@ -18,6 +18,7 @@ Hearth's code, its shell and its cores are compiled and tested on ARM, but there
 |---|---|---|
 | Machines with UEFI | As a PC | What their graphics allow |
 | Chromebooks with a Snapdragon 7c (`trogdor`) | ChromeOS firmware in developer mode, then U-Boot in a ChromeOS kernel partition ([0082](0082-how-a-chromebook-starts.md), not tried on a machine) | Every core: OpenGL ES 3.2 |
+| Chromebooks with a Rockchip RK3399 or a MediaTek MT8183 | The same partition, with a U-Boot for each processor ([0097](0097-one-partition-for-several-chromebooks.md), not tried on a machine). Those with a MediaTek MT8186 are to follow | What their graphics allow |
 | Raspberry Pi 4, 400 and Compute Module 4 | U-Boot, as a file of the boot partition ([0067](0067-how-a-raspberry-pi-4-starts.md), not tried on a machine) | All but the Nintendo 3DS: OpenGL ES 3.1 |
 | Anbernic with an Allwinner H700 | U-Boot, 256 KiB into the card | All but the Nintendo 3DS. Its screen stays dark with the official kernel: the device trees of 7.4 still describe neither the display engine nor the panel ([#259](https://github.com/hearth-console/hearth/issues/259)) |
 

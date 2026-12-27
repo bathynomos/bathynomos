@@ -104,6 +104,11 @@ QtObject {
         return total > 0 ? Math.floor(100 * done / total) : 0;
     }
 
+    function speed(bytes) {
+        //: A speed; %1 is a size, such as "36 MB", that comes each second.
+        return qsTr("%1/s").arg(size(bytes));
+    }
+
     // How much of a transfer is done.
     function share(done, total) {
         return percent(wholePercent(done, total));
@@ -121,9 +126,14 @@ QtObject {
         return label !== "" ? qsTr("USB drive “%1”").arg(label) : qsTr("USB drive");
     }
 
-    // Whether a transfer goes on only once the player does something.
-    function transferNeedsPlayer(state) {
-        return state >= Shell.TransferNeedsFiles;
+    // Where one of `ShellController.transfers` comes from.
+    function origin(transfer) {
+        return transfer.origin !== "" ? transfer.origin : drive(transfer.drive);
+    }
+
+    // The name of what `ShellController.transfers` has.
+    function transferTitle(transfer) {
+        return transfer.title !== "" ? transfer.title : gameCount(transfer.games);
     }
 
     // What becomes of a transfer, as `ShellController.transfers` has it.
@@ -135,18 +145,18 @@ QtObject {
         case Shell.TransferWaitingForNetwork:
             return qsTr("Waiting for the network");
         case Shell.TransferPaused:
-            //: A download that the player paused; %1 is the percentage done.
-            return qsTr("Paused · %1").arg(share(transfer.copied, transfer.total));
+            //: The state of a download that the player paused.
+            return qsTr("Paused");
         case Shell.TransferInstalling:
             return qsTr("Installing");
         case Shell.TransferNeedsFiles:
             //: Another set of files than those that the player chose is needed to go on.
             return qsTr("Needs other files");
         case Shell.TransferNeedsDrive:
-            return qsTr("Needs the drive it was asked from");
+            return qsTr("Needs its USB drive");
         case Shell.TransferNeedsGamesDrive:
             //: The drive that keeps games, where a transfer goes.
-            return qsTr("Needs the drive where it goes");
+            return qsTr("Needs the games drive");
         case Shell.TransferDamaged:
             return qsTr("Damaged file");
         case Shell.TransferTooLarge:
@@ -157,8 +167,62 @@ QtObject {
             return qsTr("The drive can't be read");
         case Shell.TransferNotPrepared:
             return qsTr("Couldn't be prepared");
+        case Shell.TransferFinished:
+            return WallClock.day(new Date(transfer.added), WallClock.today);
         default:
-            return share(transfer.copied, transfer.total);
+            //: The state of what comes from a USB drive.
+            return transfer.fromDrive ? qsTr("Copying") : qsTr("Downloading");
+        }
+    }
+
+    // How a transfer that failed or needs the player goes on; empty for the
+    // others.
+    function transferHelp(state) {
+        switch (state) {
+        case Shell.TransferNeedsFiles:
+            return qsTr("The files you chose don't match. Connect the drive with the right ones, then continue.");
+        case Shell.TransferNeedsDrive:
+        case Shell.TransferNeedsGamesDrive:
+            return qsTr("Connect the drive again: it goes on by itself.");
+        case Shell.TransferDamaged:
+            return qsTr("Part of it arrived damaged. Trying again fetches it anew.");
+        case Shell.TransferTooLarge:
+            return qsTr("Remove a game you no longer play: it goes on by itself.");
+        case Shell.TransferTooRecent:
+            return qsTr("Update Hearth, then try again.");
+        case Shell.TransferDriveUnreadable:
+            return qsTr("Try another USB port, or another drive.");
+        case Shell.TransferNotPrepared:
+            return qsTr("Try again. If it fails once more, remove it and add it again.");
+        default:
+            return "";
+        }
+    }
+
+    // What A or an entry of the options does to a transfer, as `TransferOption`.
+    function transferOption(option) {
+        switch (option) {
+        case Shell.PauseTransfer:
+            return qsTr("Pause");
+        case Shell.PutTransferFirst:
+            //: Puts a download before the others that wait.
+            return qsTr("Do this one first");
+        case Shell.PauseAllTransfers:
+            return qsTr("Pause all");
+        case Shell.ResumeAllTransfers:
+            return qsTr("Resume all");
+        case Shell.FreeSpaceForTransfer:
+            //: Opens the list of what takes room on the console.
+            return qsTr("Free up space");
+        case Shell.RetryTransfer:
+            return qsTr("Try again");
+        case Shell.RemoveTransfer:
+            //: Takes a transfer off the list.
+            return qsTr("Remove");
+        case Shell.ContinueTransfer:
+            return qsTr("Continue");
+        default:
+            return qsTr("Resume");
         }
     }
 
@@ -390,6 +454,8 @@ QtObject {
     readonly property string bluetoothNeeded: qsTr("The controller you're using needs Bluetooth")
     readonly property string networkSetsClock: qsTr("The network sets the clock")
     readonly property string waitForDevice: qsTr("Wait for the other device")
+    //: The page of what is being downloaded or copied to the console.
+    readonly property string downloads: qsTr("Downloads")
     readonly property string airplaneMode: qsTr("Airplane mode")
     //: What a network being joined does, or a device being paired.
     readonly property string connecting: qsTr("Connecting…")
@@ -677,7 +743,7 @@ QtObject {
             //: %1 describes a file that the player owns, such as "Your copy of the game".
             return qsTr("A file is missing: %1").arg(name);
         case Shell.RecipeUnderWay:
-            return qsTr("Already in the transfers");
+            return qsTr("Already in the downloads");
         case Shell.RecipeInstalled:
             return qsTr("Already on the console");
         case Shell.RecipeOtherKind:

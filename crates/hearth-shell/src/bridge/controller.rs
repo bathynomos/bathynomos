@@ -121,8 +121,7 @@ pub mod ffi {
         UsbDriveRow,
     }
 
-    /// What becomes of a transfer. From `TransferNeedsFiles` on, it waits for
-    /// the player.
+    /// What becomes of a transfer.
     #[qenum]
     #[namespace = "hearth::Shell"]
     enum TransferState {
@@ -139,6 +138,18 @@ pub mod ffi {
         TransferTooRecent,
         TransferDriveUnreadable,
         TransferNotPrepared,
+        /// It is on the console.
+        TransferFinished,
+    }
+
+    /// The part of the page of the downloads that an entry is in, in their order.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum TransferGroup {
+        NeedsPlayerGroup,
+        CurrentGroup,
+        NextGroup,
+        FinishedGroup,
     }
 
     /// An entry of the options of a transfer.
@@ -149,6 +160,11 @@ pub mod ffi {
         ContinueTransfer,
         RetryTransfer,
         PauseTransfer,
+        PutTransferFirst,
+        PauseAllTransfers,
+        ResumeAllTransfers,
+        /// Opens the storage in Settings.
+        FreeSpaceForTransfer,
         RemoveTransfer,
     }
 
@@ -479,6 +495,7 @@ pub mod ffi {
         KeyboardEntry,
         ChangeDisc,
         CloseGame,
+        DownloadsEntry,
         SleepEntry,
         PowerEntry,
     }
@@ -976,6 +993,9 @@ pub mod ffi {
         #[base = QAbstractListModel]
         #[qproperty(Screen, screen, READ = screen, NOTIFY = screen_changed)]
         #[qproperty(bool, library_open, READ = library_open, NOTIFY = library_open_changed)]
+        #[qproperty(QList_QVariant, coming_games, READ = coming_games, NOTIFY = coming_games_changed)]
+        #[qproperty(i32, download_share, READ = download_share, NOTIFY = download_share_changed)]
+        #[qproperty(f64, free_space, READ = free_space, NOTIFY = free_space_changed)]
         #[qproperty(QList_i32, recent_games, READ = recent_games, NOTIFY = recent_games_changed)]
         #[qproperty(i32, recent_focus, READ = recent_focus, NOTIFY = recent_focus_changed)]
         #[qproperty(i32, recent_slots, READ = recent_slots, NOTIFY = recent_slots_changed)]
@@ -1116,6 +1136,8 @@ pub mod ffi {
         #[qproperty(i32, add_new_games, READ = add_new_games, NOTIFY = add_changed)]
         #[qproperty(QList_QVariant, transfers, READ = transfers, NOTIFY = add_changed)]
         #[qproperty(i32, transfer_focus, READ = transfer_focus, NOTIFY = add_changed)]
+        #[qproperty(i32, transfer_action, READ = transfer_action, NOTIFY = add_changed)]
+        #[qproperty(QList_QVariant, transfer_speeds, READ = transfer_speeds, NOTIFY = transfer_speeds_changed)]
         #[qproperty(bool, transfer_options_open, READ = transfer_options_open, NOTIFY = add_changed)]
         #[qproperty(QMap_QString_QVariant, option_transfer, READ = option_transfer, NOTIFY = add_changed)]
         #[qproperty(QList_i32, transfer_options, READ = transfer_options, NOTIFY = add_changed)]
@@ -1247,6 +1269,14 @@ pub mod ffi {
         fn library_open(self: &ShellController) -> bool;
         /// The games of the recent row; empty slots follow them.
         fn recent_games(self: &ShellController) -> QList_i32;
+        /// The games that come to the console and have a tile in the recent row, each
+        /// `{ slot: int, title: string, cover: string, percent: int }`, with -1 at
+        /// their place in `recentGames`.
+        fn coming_games(self: &ShellController) -> QList_QVariant;
+        /// How much of all that comes is there, in percents; -1 while nothing comes.
+        fn download_share(self: &ShellController) -> i32;
+        /// Bytes free on the console for something new; -1 while unknown.
+        fn free_space(self: &ShellController) -> f64;
         /// A position in the recent row, of `recentSlots` elements.
         fn recent_focus(self: &ShellController) -> i32;
         /// The elements of the recent row: its slots, then the Library
@@ -1533,14 +1563,26 @@ pub mod ffi {
         fn add_new_games(self: &ShellController) -> i32;
         /// How many programs they bring, from recipes, that the console lacks.
         fn add_programs(self: &ShellController) -> i32;
-        /// The transfers, each `{ title: string, games: int, cover: string, origin:
-        /// string, drive: string, fromDrive: bool, state: TransferState, copied:
-        /// real, total: real, remaining: int }`: `title` is empty for several
-        /// games, `origin` for a drive, `drive` for one without a label, and
-        /// `remaining` is in seconds, -1 while it is not known.
+        /// The entries of the page of the downloads while it is open, each
+        /// `{ title: string, games: int, cover: string, origin: string,
+        /// drive: string, fromDrive: bool, hasOptions: bool,
+        /// state: TransferState, group: TransferGroup, copied: real,
+        /// total: real, room: real, free: real, remaining: int, speed: real,
+        /// finished: int, added: int }`. `title` is empty for several games,
+        /// `origin` for a drive, `drive` for one without a label. `room` is
+        /// what it takes on the storage, and `free` what it may take there, -1
+        /// while unknown. `remaining` is in seconds and `speed`
+        /// in bytes a second, both -1 while unknown. `finished` is the title
+        /// that came, -1 for the others, and `added` when it came, in
+        /// milliseconds.
         fn transfers(self: &ShellController) -> QList_QVariant;
-        /// A position among them; -1 while the list is closed.
+        /// A position among them; -1 while the list is closed or empty.
         fn transfer_focus(self: &ShellController) -> i32;
+        /// What A does on the focused transfer, as `TransferOption`; -1 for none.
+        fn transfer_action(self: &ShellController) -> i32;
+        /// The bytes a second of the focused transfer over the last minute, a sample
+        /// a second, the oldest first.
+        fn transfer_speeds(self: &ShellController) -> QList_QVariant;
         fn transfer_options_open(self: &ShellController) -> bool;
         /// The transfer whose options are open, or were last, as in `transfers`.
         fn option_transfer(self: &ShellController) -> QMap_QString_QVariant;
@@ -1830,6 +1872,14 @@ pub mod ffi {
         fn library_open_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn recent_games_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn coming_games_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn transfer_speeds_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn download_share_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn free_space_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn recent_focus_changed(self: Pin<&mut ShellController>);
         #[qsignal]
