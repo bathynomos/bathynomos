@@ -785,11 +785,6 @@
         <translation>Sa description contient une erreur.</translation>
     </message>
     <message>
-        <source>Can&apos;t be used</source>
-        <extracomment>An engine that BathynomOS cannot run.</extracomment>
-        <translation>Inutilisable</translation>
-    </message>
-    <message>
         <source>It runs the next game that you start. Each engine keeps its own saves.</source>
         <translation>Il fera tourner le prochain jeu lancé. Chaque moteur garde ses propres sauvegardes.</translation>
     </message>
@@ -4657,6 +4652,11 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Uses the network.</source>
         <extracomment>A program that a recipe installs, or an engine that the player adds.</extracomment>
         <translation>Utilise le réseau.</translation>
+    </message>
+    <message>
+        <source>Can&apos;t be used</source>
+        <extracomment>An engine that BathynomOS cannot run, or a game that nothing on the console runs.</extracomment>
+        <translation>Inutilisable</translation>
     </message>
 </context>
 <context>

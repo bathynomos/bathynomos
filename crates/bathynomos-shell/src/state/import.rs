@@ -1610,7 +1610,7 @@ impl Shell {
         let removed = kept.is_none();
         if let Some(game) = kept {
             self.add_game(game);
-            if let Some(game) = self.library.position(&id) {
+            if let Some(game) = self.library.index_of(&id) {
                 self.notify(NoticeKind::NotRemoved, Subject::Game(game));
             }
         }

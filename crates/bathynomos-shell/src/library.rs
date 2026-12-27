@@ -412,6 +412,16 @@ impl Library {
             .find(|&index| self.games[index].id == *id)
     }
 
+    /// The indexes of the games on the console and its drives, those that no engine runs
+    /// among them, in title order.
+    pub fn kept(&self) -> Vec<usize> {
+        let mut games: Vec<_> = (0..self.games.len())
+            .filter(|index| !self.removed.contains(index))
+            .collect();
+        games.sort_by_cached_key(|&index| title_order(&self.games[index]));
+        games
+    }
+
     /// The indexes of the games, in title order.
     pub fn rows(&self) -> &[usize] {
         &self.rows
@@ -474,12 +484,14 @@ impl Library {
         }
     }
 
-    /// Stops listing the game at `index`; returns its id and the row it had.
-    pub fn remove(&mut self, index: usize) -> Option<(GameId, usize)> {
-        let row = self.row(index)?;
-        self.rows.remove(row);
-        self.removed.insert(index);
-        Some((self.games[index].id, row))
+    /// The game at `index`, listed or not, is no longer there; returns its id.
+    pub fn remove(&mut self, index: usize) -> Option<GameId> {
+        let id = self.games.get(index)?.id;
+        if !self.removed.insert(index) {
+            return None;
+        }
+        self.rows.retain(|&listed| listed != index);
+        Some(id)
     }
 
     /// Replaces the profile's history of a game; returns the game's index if
@@ -739,7 +751,7 @@ pub(crate) mod tests {
             HashMap::new(),
         );
         let id = game(0)?.id;
-        assert_eq!(library.remove(0), Some((id, 0)));
+        assert_eq!(library.remove(0), Some(id));
         assert_eq!(library.remove(0), None);
         assert_eq!((library.rows(), library.len()), ([1].as_slice(), 1));
         assert_eq!(library.position(&id), None);
@@ -764,12 +776,16 @@ pub(crate) mod tests {
             ],
             HashMap::new(),
         );
-        assert_eq!(library.remove(2), Some((game(2)?.id, 2)));
+        assert_eq!(library.remove(2), Some(game(2)?.id));
         library.set_systems(Systems::known(&[SystemId::Gba]));
         assert_eq!(library.rows(), [0]);
         assert_eq!(library.position(&game(1)?.id), None);
         assert!(library.get(1).is_some(), "its index stays");
         assert_eq!(library.add(nes(3, "Contra")?), None, "nothing runs it yet");
+        assert_eq!(library.kept(), [0, 3, 1], "it is there all the same");
+        let mut removing = library.clone();
+        assert_eq!(removing.remove(1), Some(game(1)?.id));
+        assert_eq!(removing.kept(), [0, 3]);
 
         library.set_systems(Systems::known(&[SystemId::Gba, SystemId::Nes]));
         assert_eq!(library.rows(), [0, 3, 1], "without the game removed");
