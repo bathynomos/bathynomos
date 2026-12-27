@@ -13,6 +13,7 @@ use bathynomos_machine_report::Machine;
 use inotify::{Inotify, WatchMask};
 use tracing::{error, info};
 
+use crate::engines::InUse;
 use crate::state::Input;
 
 /// Room for a few changes of the directory at once.
@@ -20,29 +21,28 @@ const EVENTS: usize = 1024;
 
 /// Reports the systems beyond this machine, as soon as it is known and each time it is asked
 /// again, which follows a start of the compositor.
-pub async fn watch(engines: Engines, report: impl Fn(Input)) {
+pub async fn watch(engines: InUse, report: impl Fn(Input)) {
     let followed = match Machine::report() {
-        Ok(path) => {
-            follow(&path, || {
-                let machine = Machine::read()
-                    .inspect_err(|error| info!(%error, "nothing is known of the machine"));
-                let beyond =
-                    machine.map_or_else(|_| Vec::new(), |machine| engines.beyond(&machine));
-                if !beyond.is_empty() {
-                    info!(
-                        ?beyond,
-                        "the machine lacks what the engines of these systems need"
-                    );
-                }
-                report(Input::Beyond(beyond));
-            })
-            .await
-        }
+        Ok(path) => follow(&path, || report_beyond(&engines.get(), &report)).await,
         Err(error) => Err(error.into()),
     };
     if let Err(error) = followed {
         error!("cannot follow what the machine can run: {error:#}");
     }
+}
+
+/// Reports the systems of `engines` beyond this machine, as far as it is known.
+pub fn report_beyond(engines: &Engines, report: &impl Fn(Input)) {
+    let machine =
+        Machine::read().inspect_err(|error| info!(%error, "nothing is known of the machine"));
+    let beyond = machine.map_or_else(|_| Vec::new(), |machine| engines.beyond(&machine));
+    if !beyond.is_empty() {
+        info!(
+            ?beyond,
+            "the machine lacks what the engines of these systems need"
+        );
+    }
+    report(Input::Beyond(beyond));
 }
 
 /// Calls `changed` once, then each time that the file at `path` is written or removed.

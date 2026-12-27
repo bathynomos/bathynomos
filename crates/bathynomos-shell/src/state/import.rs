@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use bathynomos_games::GameId;
 use bathynomos_library::{
-    Candidate, CatalogueAddress, FoundRecipe, ImportEnd, ImportReport, Interruption, NotImported,
-    Offer, Place as GamesPlace, RecipeOrigin, TransferId,
+    Candidate, CatalogueAddress, FoundEngine, FoundRecipe, ImportEnd, ImportReport, Interruption,
+    NotImported, Offer, Place as GamesPlace, RecipeOrigin, TransferId,
 };
 use bathynomos_recipe::Recipe;
 
@@ -48,6 +48,8 @@ enum Scan {
 struct Source {
     drive: Drive,
     scan: Scan,
+    /// The engines that its last scan found, which stay listed while it is read again.
+    engines: Vec<FoundEngine>,
     /// The result of the scan has yet to be announced.
     announce: bool,
 }
@@ -553,6 +555,20 @@ impl Import {
     /// The connected drives, in the order they were connected.
     pub fn drives(&self) -> impl ExactSizeIterator<Item = &Drive> {
         self.drives.iter().map(|source| &source.drive)
+    }
+
+    /// The engines on the connected drives, with their drives.
+    pub fn engines(&self) -> impl Iterator<Item = (DriveId, &FoundEngine)> {
+        self.drives.iter().flat_map(|source| {
+            let id = source.drive.id;
+            source.engines.iter().map(move |engine| (id, engine))
+        })
+    }
+
+    /// Whether a drive is being read.
+    pub fn reads(&self) -> bool {
+        let mut scans = self.drives.iter().map(|source| &source.scan);
+        scans.any(|scan| matches!(scan, Scan::Running { .. }))
     }
 
     /// The position of the focused drive, of several.
@@ -1152,6 +1168,10 @@ impl Shell {
     }
 
     fn start_import(&mut self) -> Vec<Effect> {
+        if self.engine_work.is_under_way() {
+            self.ask_to_wait();
+            return Vec::new();
+        }
         let (_, total) = self.import.selection();
         if let Some(kind) = self.import_refusal() {
             self.notify(kind, Subject::Import);
@@ -1228,6 +1248,7 @@ impl Shell {
                         announce: drive.plugged_in,
                         drive,
                         scan,
+                        engines: Vec::new(),
                     }
                 }
             };
@@ -1426,6 +1447,9 @@ impl Shell {
             }
             Report::Scanned { drive, scan, found } => {
                 if let Some(source) = self.import.running(drive, scan) {
+                    source.engines = found
+                        .as_ref()
+                        .map_or_else(Vec::new, |found| found.contents.engines.clone());
                     source.scan = found.clone().map_or(Scan::Unreadable, Scan::Ended);
                     self.scanned(drive);
                     // A list of BathynomOS's own apps may come with one.
@@ -1567,8 +1591,16 @@ impl Shell {
         if let Some(Step::Ended(outcome)) = &mut self.import.step {
             outcome.made_room = true;
         }
+        self.scan_drives_unless_copying();
+    }
+
+    /// What the drives hold for the console changed: they are read again, at the end of
+    /// the import if one runs.
+    pub(super) fn scan_drives_unless_copying(&mut self) -> Vec<Effect> {
         if self.import.copying.is_none() {
-            self.scan_drives_again();
+            self.scan_drives_again()
+        } else {
+            Vec::new()
         }
     }
 
@@ -1586,10 +1618,7 @@ impl Shell {
             self.transfers.storage_freed();
         }
         let mut effects = self.measure_storage();
-        // The end of an import has the drives read again.
-        if self.import.copying.is_none() {
-            effects.extend(self.scan_drives_again());
-        }
+        effects.extend(self.scan_drives_unless_copying());
         effects
     }
 

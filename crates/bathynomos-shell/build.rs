@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `BathynomOS.Shell` QML module.
-const QML_FILES: [&str; 133] = [
+const QML_FILES: [&str; 136] = [
     "qml/BathynomOS/Shell/ShellWindow.qml",
     "qml/BathynomOS/Shell/WindowContent.qml",
     "qml/BathynomOS/Shell/HomeScreen.qml",
@@ -89,6 +89,8 @@ const QML_FILES: [&str; 133] = [
     "qml/BathynomOS/Shell/WhoPlaysDialog.qml",
     "qml/BathynomOS/Shell/RemoveGameDialog.qml",
     "qml/BathynomOS/Shell/DeleteSaveDialog.qml",
+    "qml/BathynomOS/Shell/EngineDialog.qml",
+    "qml/BathynomOS/Shell/EnginePages.qml",
     "qml/BathynomOS/Shell/StorageUsage.qml",
     "qml/BathynomOS/Shell/RemoveProfileDialog.qml",
     "qml/BathynomOS/Shell/StageTemplate.qml",
@@ -146,6 +148,7 @@ const QML_FILES: [&str; 133] = [
     "qml/BathynomOS/Shell/LevelRow.qml",
     "qml/BathynomOS/Shell/LevelIndicator.qml",
     "qml/BathynomOS/Shell/LevelValue.qml",
+    "qml/BathynomOS/Shell/LongLaunch.qml",
     "qml/BathynomOS/Shell/LostControllers.qml",
     "qml/BathynomOS/Shell/SystemDialog.qml",
     "qml/BathynomOS/Shell/ChoiceRow.qml",

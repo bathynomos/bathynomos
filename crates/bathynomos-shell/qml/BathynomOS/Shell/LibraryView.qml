@@ -34,7 +34,11 @@ Item {
     readonly property real gridRoom: (metrics.narrow ? metrics.libraryNameTop - metrics.space3 + ringRoom : metrics.contentBottom) - grid.y
     // The rows that show in full.
     readonly property int fullRows: Math.floor((gridRoom - 2 * ringRoom + metrics.libraryGap) / cellHeight)
-    readonly property var platforms: shell.systems().filter(system => Strings.platform(system) !== "").sort((one, other) => Strings.platform(one).localeCompare(Strings.platform(other)))
+    // The places in `shell.platforms` of those that have a name, by name.
+    readonly property var platformOrder: {
+        const names = shell.platforms.map(entry => Strings.platform(entry.system, entry.name));
+        return [...names.keys()].filter(place => names[place] !== "").sort((one, other) => names[one].localeCompare(names[other]));
+    }
     readonly property int pageRows: Math.max(1, fullRows)
     readonly property int pages: Math.ceil(grid.count / (columns * pageRows))
     readonly property real pageHeight: pageRows * cellHeight
@@ -94,10 +98,10 @@ Item {
     onColumnsChanged: reportGrid()
     onFullRowsChanged: reportGrid()
     onPageRowsChanged: followFocus()
-    onPlatformsChanged: shell.setPlatformOrder(platforms)
+    onPlatformOrderChanged: shell.setPlatformOrder(platformOrder)
     Component.onCompleted: {
         reportGrid();
-        shell.setPlatformOrder(platforms);
+        shell.setPlatformOrder(platformOrder);
     }
 
     Connections {

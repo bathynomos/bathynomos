@@ -1,6 +1,6 @@
-//! The save of the test ROM, or of the Windows or native test game, exported from the guest as it
-//! powers off. It proves what the journal cannot: that the game ran, that the gamepad reached
-//! it, and that the save was written.
+//! The save of the test ROM, of the Windows or native test game or of the test engine, exported
+//! from the guest as it powers off. It proves what the journal cannot: that the game ran, that
+//! the gamepad reached it, and that the save was written.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -23,6 +23,10 @@ const PRESSES: usize = 12;
 /// Length of `tests/gamepad/recordings/play.rec`, and the buttons it presses.
 pub const RECORDING_SECONDS: u32 = 27;
 const RECORDING_PRESSES: u32 = 42;
+
+/// What follows the id of a game in the name of its save directory for the engine of
+/// `tests/program`.
+const ENGINE_SUFFIX: &str = ".test-engine";
 
 /// Ticks of `tests/windows/game.c` and `tests/program`, which add a byte to `played` at each.
 const TICKS_PER_SECOND: u32 = 10;
@@ -61,7 +65,7 @@ impl Save {
 
     /// Reads the save of the Windows test game, the one game under `saves`.
     fn read_windows(saves: &Path) -> Result<Self> {
-        let game = one_game(saves)?;
+        let game = one_save::<GameId>(saves)?;
         Self::read_lengths(
             &bathynomos_test_save::installed_windows_picture(&game),
             &bathynomos_test_save::windows_data(&game, "played"),
@@ -76,6 +80,16 @@ impl Save {
             &game.join("program/picture"),
             &home.join("played"),
             &home.join("presses"),
+        )
+    }
+
+    /// Reads the save of the game of the test engine, the one that engine has under `saves`.
+    fn read_engine(saves: &Path) -> Result<Self> {
+        let game = one_save::<GameOfEngine>(saves)?;
+        Self::read_lengths(
+            &game.join("picture"),
+            &game.join("played"),
+            &game.join("presses"),
         )
     }
 
@@ -125,11 +139,25 @@ impl Save {
     }
 }
 
-/// The save directory of the one game under `saves`, `<profile id>/<game id>/`.
-fn one_game(saves: &Path) -> Result<PathBuf> {
+/// The name of the save directory of a game for the test engine.
+struct GameOfEngine;
+
+impl FromStr for GameOfEngine {
+    type Err = anyhow::Error;
+
+    fn from_str(name: &str) -> Result<Self> {
+        let game = name.strip_suffix(ENGINE_SUFFIX);
+        game.context("the save is of another engine")?
+            .parse::<GameId>()?;
+        Ok(Self)
+    }
+}
+
+/// The one directory `<profile id>/<name>/` under `saves` whose name is a `Name`.
+fn one_save<Name: FromStr>(saves: &Path) -> Result<PathBuf> {
     let mut games = Vec::new();
     for profile in directories_of::<ProfileId>(saves)? {
-        games.extend(directories_of::<GameId>(&profile)?);
+        games.extend(directories_of::<Name>(&profile)?);
     }
     match <[PathBuf; 1]>::try_from(games) {
         Ok([game]) => Ok(game),
@@ -162,7 +190,7 @@ fn played(scenario: Scenario) -> u32 {
         | Scenario::Import
         | Scenario::GamesDrive => 2 * RECORDING_SECONDS,
         // Twice before the console restarts, then once.
-        Scenario::WindowsGame => 3 * RECORDING_SECONDS,
+        Scenario::WindowsGame | Scenario::PlayerEngine => 3 * RECORDING_SECONDS,
         _ => RECORDING_SECONDS,
     }
 }
@@ -172,9 +200,12 @@ fn played(scenario: Scenario) -> u32 {
 pub fn check(scenario: Scenario, saves: &Path) -> Result<u32> {
     let (save, starts) = match scenario {
         Scenario::WindowsGame => (Save::read_windows(saves)?, 2),
-        Scenario::BathynomosApp | Scenario::Catalogue => (Save::read_native(&one_game(saves)?)?, 1),
-        Scenario::Import | Scenario::GamesDrive => (Save::read(&one_game(saves)?)?, 2),
-        _ => (Save::read(&one_game(saves)?)?, 1),
+        Scenario::PlayerEngine => (Save::read_engine(saves)?, 2),
+        Scenario::BathynomosApp | Scenario::Catalogue => {
+            (Save::read_native(&one_save::<GameId>(saves)?)?, 1)
+        }
+        Scenario::Import | Scenario::GamesDrive => (Save::read(&one_save::<GameId>(saves)?)?, 2),
+        _ => (Save::read(&one_save::<GameId>(saves)?)?, 1),
     };
     save.check(starts, played(scenario))?;
     Ok(save.seconds)
@@ -243,7 +274,7 @@ mod tests {
     #[test]
     fn exactly_one_game_must_have_a_save() -> Result<()> {
         let saves = tempfile::tempdir()?;
-        let read = |saves: &Path| one_game(saves).and_then(|game| Save::read(&game));
+        let read = |saves: &Path| one_save::<GameId>(saves).and_then(|game| Save::read(&game));
         let error = |saves: &Path| read(saves).err().map(|error| error.to_string());
         let none = Some("0 games have saves, expected one".to_owned());
         assert_eq!(error(saves.path()), none);
@@ -263,6 +294,11 @@ mod tests {
             Some("2 games have saves, expected one")
         );
         assert!(read(&saves.path().join("missing")).is_err());
+
+        let of_engine = profile.join(format!("{}{ENGINE_SUFFIX}", "0".repeat(64)));
+        fs::create_dir(&of_engine)?;
+        fs::create_dir(profile.join(format!("{}.other", "0".repeat(64))))?;
+        assert_eq!(one_save::<GameOfEngine>(saves.path())?, of_engine);
         Ok(())
     }
 }

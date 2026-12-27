@@ -8,6 +8,7 @@ use std::os::unix::fs::DirBuilderExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::pin::pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -19,12 +20,12 @@ use zbus::proxy::CacheProperties;
 use zbus::{Connection, OwnedObjectPath, Variant};
 
 use crate::control::{DiscDrive, Game1Proxy, SaveError, Speed};
-use crate::manifest::Placeholders;
+use crate::manifest::{Control, Placeholders};
 use crate::security_context::{SecurityContext, SecurityContextError};
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};
 use crate::unit::{
-    ENV_ENGINE, ENV_GAME, ENV_PROFILE, INSTALLATION_PATTERN, PATTERN, RuntimePaths, UnitName,
-    UnitPlan, is_apart,
+    ENV_CONTROL, ENV_ENGINE, ENV_GAME, ENV_PROFILE, INSTALLATION_PATTERN, NO_CONTROL, PATTERN,
+    RuntimePaths, UnitName, UnitPlan, is_apart,
 };
 use crate::{
     ControllerHints, Engine, Exit, GameId, PictureSettings, ProfileId, ProgramSettings, SystemId,
@@ -207,6 +208,11 @@ impl Games {
         })))
     }
 
+    /// Directory where the games of `engine` keep their cache, for its removal.
+    pub fn engine_cache_dir(&self, engine: &str) -> PathBuf {
+        self.0.paths.engine_cache_dir(engine).into()
+    }
+
     /// Starts a game. Returns once the engine is ready and its control socket connected.
     /// Refused while another game unit is loaded. A unit whose start fails is stopped
     /// before this returns, and so is one whose start is `cancelled` before it is ready,
@@ -260,6 +266,9 @@ impl Games {
             .recursive(true)
             .mode(0o700)
             .create(paths.wayland_dir())?;
+        if let Some(player) = engine.player() {
+            fs::create_dir_all(player.data_dir())?;
+        }
         let security_context = {
             let socket = paths.wayland_socket(&unit);
             let app_id = engine.id().to_owned();
@@ -289,6 +298,8 @@ impl Games {
             game,
             profile,
             engine: engine.id(),
+            control: engine.control(),
+            player: engine.player(),
             files,
             save_dir,
             drives: app.is_some_and(|app| app.drives),
@@ -308,6 +319,7 @@ impl Games {
                         game,
                         profile,
                         engine: engine.id().to_owned(),
+                        control: engine.control(),
                     };
                     Game::attach(handle, identity, paths).await
                 }
@@ -436,8 +448,16 @@ impl Games {
         Ok(Some(match handle.settle().await? {
             Settled::Exited(exit) => identity.exited(exit),
             Settled::Active => {
-                // A frozen engine cannot accept the control connection.
                 let frozen = handle.frozen().await?;
+                if identity.control == Control::None {
+                    let game = Game::attach(handle, identity, paths).await?;
+                    return Ok(Some(if frozen {
+                        Recovered::Paused(game, PausedSave::Unanswered)
+                    } else {
+                        Recovered::Running(game)
+                    }));
+                }
+                // A frozen engine cannot accept the control connection.
                 if frozen {
                     manager.thaw_unit(handle.name.as_str()).await?;
                 }
@@ -615,6 +635,7 @@ struct Identity {
     game: GameId,
     profile: ProfileId,
     engine: String,
+    control: Control,
 }
 
 impl Identity {
@@ -628,6 +649,23 @@ impl Identity {
     }
 }
 
+/// How the program of a unit with this environment is controlled.
+fn control_of(environment: &[String]) -> Control {
+    let none = format!("{ENV_CONTROL}={NO_CONTROL}");
+    if environment.contains(&none) {
+        Control::None
+    } else {
+        Control::Game1
+    }
+}
+
+/// How a unit ended.
+#[derive(Clone, Copy, Debug)]
+struct End {
+    termination: Termination,
+    exit: Exit,
+}
+
 /// A loaded game unit, kept loaded by a reference of this client until its exit is read.
 #[derive(Debug)]
 pub(crate) struct UnitHandle {
@@ -639,8 +677,10 @@ pub(crate) struct UnitHandle {
     /// `PropertiesChanged` signal may not have updated yet.
     unit: UnitProxy<'static>,
     service: ServiceProxy<'static>,
+    /// Whether this client asked for the end of the unit.
+    end_asked: AtomicBool,
     security_context: Mutex<Option<SecurityContext>>,
-    termination: OnceCell<Termination>,
+    end: OnceCell<End>,
     released: OnceCell<()>,
 }
 
@@ -673,8 +713,9 @@ impl UnitHandle {
             watch,
             unit,
             service,
+            end_asked: AtomicBool::new(false),
             security_context: Mutex::new(security_context),
-            termination: OnceCell::new(),
+            end: OnceCell::new(),
             released: OnceCell::new(),
         })
     }
@@ -707,6 +748,7 @@ impl UnitHandle {
                 game,
                 profile,
                 engine: engine.to_owned(),
+                control: control_of(&environment),
             }),
             _ => Err(Error::ForeignUnit(self.name.clone())),
         }
@@ -744,37 +786,48 @@ impl UnitHandle {
 
     /// Waits until the unit has ended.
     async fn ended(&self) -> Result<Exit> {
-        self.terminated().await.map(Exit::from)
+        self.wait_inactive().await?;
+        self.exit().await
     }
 
     /// Waits until the unit has ended, whose program need not be an engine.
     pub(crate) async fn terminated(&self) -> Result<Termination> {
-        if self.termination.get().is_none() {
+        self.wait_inactive().await?;
+        Ok(self.end().await?.termination)
+    }
+
+    async fn wait_inactive(&self) -> Result<()> {
+        if self.end.get().is_none() {
             self.wait_active_state(|state| matches!(state, "inactive" | "failed"))
                 .await?;
         }
-        self.termination().await
+        Ok(())
     }
 
     async fn exit(&self) -> Result<Exit> {
-        self.termination().await.map(Exit::from)
+        Ok(self.end().await?.exit)
     }
 
     /// How the ended unit's main process terminated, read once, then the unit is released.
-    async fn termination(&self) -> Result<Termination> {
-        let termination = *self
-            .termination
+    async fn end(&self) -> Result<End> {
+        let end = *self
+            .end
             .get_or_try_init(|| async {
-                let termination = Termination::of_main_process(
-                    self.service.exec_main_code().await?,
-                    self.service.exec_main_status().await?,
-                );
-                tracing::info!(unit = %self.name, ?termination, "game ended");
-                Ok::<_, Error>(termination)
+                let code = self.service.exec_main_code().await?;
+                let status = self.service.exec_main_status().await?;
+                let termination = Termination::of_main_process(code, status);
+                let exit = match control_of(&self.service.environment().await?) {
+                    Control::Game1 => Exit::from(termination),
+                    Control::None => {
+                        Exit::of_program(code, status, self.end_asked.load(Ordering::Relaxed))
+                    }
+                };
+                tracing::info!(unit = %self.name, ?termination, ?exit, "game ended");
+                Ok::<_, Error>(End { termination, exit })
             })
             .await?;
         self.release().await?;
-        Ok(termination)
+        Ok(end)
     }
 
     /// Drops this client's reference on the ended unit, resets it if it failed, and removes
@@ -928,7 +981,8 @@ pub struct GameSettings {
     pub console_busy: bool,
 }
 
-/// A game unit and the engine's control connection. Clones share the unit.
+/// A game unit and the engine's control connection, if it has one: an engine without it is
+/// paused by the freeze alone, and takes nothing that it could be told. Clones share the unit.
 #[derive(Clone, Debug)]
 pub struct Game(Arc<GameInner>);
 
@@ -936,6 +990,15 @@ pub struct Game(Arc<GameInner>);
 struct GameInner {
     unit: UnitHandle,
     identity: Identity,
+    link: Option<Link>,
+    /// Pause, resume, configure, change of disc and stop each read the freezer state, then act
+    /// on it.
+    operation: async_lock::Mutex<()>,
+}
+
+/// The control connection of an engine.
+#[derive(Debug)]
+struct Link {
     /// Cached from the moment it connects: its property streams feed [`Game::events`],
     /// [`Game::save_errors`], [`Game::speed`] and [`Game::disc_drive`], also while the engine
     /// is frozen and cannot be asked.
@@ -943,41 +1006,47 @@ struct GameInner {
     /// Uncached: `SaveError` is read as the engine holds it when `Pause` returns, which a
     /// cache, updated from signals on another task, does not guarantee.
     control: Game1Proxy<'static>,
-    /// Pause, resume, configure, change of disc and stop each read the freezer state, then act
-    /// on it.
-    operation: async_lock::Mutex<()>,
+}
+
+impl Link {
+    /// Connects to the engine that listens on `socket`.
+    async fn connect(socket: String) -> Result<Self> {
+        let stream = blocking::unblock(move || UnixStream::connect(socket)).await?;
+        let connection = zbus::connection::Builder::unix_stream(stream)
+            .p2p()
+            .build()
+            .await?;
+        let watch = Game1Proxy::builder(&connection)
+            .cache_properties(CacheProperties::Yes)
+            .build()
+            .await?;
+        let control = Game1Proxy::builder(&connection)
+            .cache_properties(CacheProperties::No)
+            .build()
+            .await?;
+        Ok(Self { watch, control })
+    }
 }
 
 impl Game {
-    /// Connects to the engine of a running, thawed unit, within the cooperation budget.
+    /// Connects to the engine of a running unit, within the cooperation budget. The unit is
+    /// thawed, unless nothing can be asked of its engine.
     async fn attach(unit: UnitHandle, identity: Identity, paths: &RuntimePaths) -> Result<Self> {
-        let socket = paths.control_socket(&unit.name);
-        let connect = async {
-            let stream = blocking::unblock(move || UnixStream::connect(socket)).await?;
-            let connection = zbus::connection::Builder::unix_stream(stream)
-                .p2p()
-                .build()
-                .await?;
-            let watch = Game1Proxy::builder(&connection)
-                .cache_properties(CacheProperties::Yes)
-                .build()
-                .await?;
-            let control = Game1Proxy::builder(&connection)
-                .cache_properties(CacheProperties::No)
-                .build()
-                .await?;
-            Ok::<_, Error>((watch, control))
-        };
-        let budget = async_io::Timer::after(COOPERATION_BUDGET);
-        let (watch, control) = match future::select(pin!(connect), budget).await {
-            Either::Left((proxies, _)) => proxies?,
-            Either::Right(_) => return Err(Error::ControlTimeout(unit.name.clone())),
+        let link = match identity.control {
+            Control::None => None,
+            Control::Game1 => {
+                let connect = Link::connect(paths.control_socket(&unit.name));
+                let budget = async_io::Timer::after(COOPERATION_BUDGET);
+                match future::select(pin!(connect), budget).await {
+                    Either::Left((link, _)) => Some(link?),
+                    Either::Right(_) => return Err(Error::ControlTimeout(unit.name.clone())),
+                }
+            }
         };
         Ok(Self(Arc::new(GameInner {
             unit,
             identity,
-            watch,
-            control,
+            link,
             operation: async_lock::Mutex::new(()),
         })))
     }
@@ -1003,8 +1072,9 @@ impl Game {
     /// Whether the engine reports itself paused, read within the cooperation budget; `None`
     /// if it did not answer.
     async fn engine_paused(&self) -> Option<bool> {
+        let link = self.0.link.as_ref()?;
         let budget = async_io::Timer::after(COOPERATION_BUDGET);
-        match future::select(pin!(self.0.control.state()), budget).await {
+        match future::select(pin!(link.control.state()), budget).await {
             Either::Left((Ok(state), _)) => Some(state == "paused"),
             Either::Left((Err(error), _)) => {
                 tracing::warn!(unit = %self.0.unit.name, "State failed: {error}");
@@ -1031,12 +1101,17 @@ impl Game {
         if unit.frozen().await? {
             return Ok(PausedSave::AlreadyPaused);
         }
-        let control = &self.0.control;
-        let save = async {
-            control.pause().await?;
-            control.save_error().await
+        let answer = match &self.0.link {
+            Some(Link { control, .. }) => {
+                let save = async {
+                    control.pause().await?;
+                    control.save_error().await
+                };
+                unit.obeyed("Pause", save).await?
+            }
+            None => None,
         };
-        let save = match unit.obeyed("Pause", save).await? {
+        let save = match answer {
             Some(error) => match SaveError::from_property(&error) {
                 None => PausedSave::Written,
                 Some(error) => PausedSave::Unwritten(error),
@@ -1060,7 +1135,9 @@ impl Game {
             Some(settings) => self.write(settings).await?,
             None => true,
         };
-        unit.obeyed("Resume", self.0.control.resume()).await?;
+        if let Some(link) = &self.0.link {
+            unit.obeyed("Resume", link.control.resume()).await?;
+        }
         Ok(taken)
     }
 
@@ -1068,6 +1145,9 @@ impl Game {
     /// A frozen unit is thawed for that time: a paused engine stays paused, and draws the
     /// picture the game comes back with. [`Error::Ended`] if the game ended instead.
     pub async fn configure(&self, settings: GameSettings) -> Result<bool> {
+        if self.0.link.is_none() {
+            return Ok(true);
+        }
         self.thawed(self.write(settings)).await
     }
 
@@ -1075,7 +1155,10 @@ impl Game {
     /// returns whether it took the request; [`Game::disc_drive`] tells what comes of it. A
     /// paused game changes it once resumed. [`Error::Ended`] if the game ended instead.
     pub async fn change_disc(&self, disc: u32) -> Result<bool> {
-        let write = self.0.control.set_disc(disc);
+        let Some(link) = &self.0.link else {
+            return Ok(false);
+        };
+        let write = link.control.set_disc(disc);
         let write = self.0.unit.obeyed("Setting the disc", write);
         Ok(self.thawed(write).await?.is_some())
     }
@@ -1095,15 +1178,18 @@ impl Game {
         Ok(answer)
     }
 
-    /// Writes the settings to the engine's properties; returns whether it took them all.
+    /// Writes the settings to the engine's properties; returns whether it took them all. An
+    /// engine that nothing can be asked of has none to take.
     async fn write(&self, settings: GameSettings) -> Result<bool> {
+        let Some(Link { control, .. }) = &self.0.link else {
+            return Ok(true);
+        };
         let GameSettings {
             picture,
             vibration,
             controller,
             console_busy,
         } = settings;
-        let control = &self.0.control;
         let writes = async {
             control.set_picture(picture.picture.as_str()).await?;
             control.set_surround(picture.surround.as_str()).await?;
@@ -1127,6 +1213,7 @@ impl Game {
         if unit.frozen().await? {
             ignore_unloaded(unit.manager.thaw_unit(unit.name.as_str()).await)?;
         }
+        unit.end_asked.store(true, Ordering::Relaxed);
         ignore_unloaded(unit.manager.stop_unit(unit.name.as_str(), "replace").await)?;
         unit.ended().await
     }
@@ -1135,6 +1222,7 @@ impl Game {
     /// engine; [`Game::ended`] then tells when it has ended.
     pub async fn kill(&self) -> Result<()> {
         let unit = &self.0.unit;
+        unit.end_asked.store(true, Ordering::Relaxed);
         ignore_unloaded(
             unit.manager
                 .kill_unit(unit.name.as_str(), "all", KILL_SIGNAL)
@@ -1158,24 +1246,33 @@ impl Game {
     pub async fn save_errors(
         &self,
     ) -> impl Stream<Item = zbus::Result<Option<SaveError>>> + Send + use<> {
-        let changes = self.0.watch.receive_save_error_changed().await;
+        let changes = match &self.0.link {
+            Some(link) => link.watch.receive_save_error_changed().await.left_stream(),
+            None => stream::empty().right_stream(),
+        };
         changes.then(|change| async move { Ok(SaveError::from_property(&change.get().await?)) })
     }
 
     /// Whether the console keeps up with the game, or `None` while its engine cannot tell: as
     /// it stands when the stream starts, then at each change.
     pub async fn speed(&self) -> impl Stream<Item = zbus::Result<Option<Speed>>> + Send + use<> {
-        let changes = self.0.watch.receive_speed_changed().await;
+        let changes = match &self.0.link {
+            Some(link) => link.watch.receive_speed_changed().await.left_stream(),
+            None => stream::empty().right_stream(),
+        };
         changes.then(|change| async move { Ok(Speed::from_property(&change.get().await?)) })
     }
 
     /// The disc drive of the game's console, as it stands when the stream starts, then at each
     /// change; nothing from an engine that has none.
     pub async fn disc_drive(&self) -> impl Stream<Item = zbus::Result<DiscDrive>> + Send + use<> {
-        let watch = self.0.watch.clone();
+        let Some(Link { watch, .. }) = &self.0.link else {
+            return stream::empty().left_stream();
+        };
+        let watch = watch.clone();
         let disc = watch.receive_disc_changed().await.map(drop);
         let error = watch.receive_disc_error_changed().await.map(drop);
-        stream::select(disc, error).then(move |()| {
+        let drive = stream::select(disc, error).then(move |()| {
             let watch = watch.clone();
             async move {
                 Ok(DiscDrive {
@@ -1184,7 +1281,8 @@ impl Game {
                     failed: watch.disc_error().await?,
                 })
             }
-        })
+        });
+        drive.right_stream()
     }
 
     /// The current state first, then changes of state, play time and save errors, then the
@@ -1207,14 +1305,15 @@ impl Game {
                 .map(|_| Ok(Change::Freezer))
                 .boxed(),
         );
-        changes.push(
-            self.0
-                .watch
-                .receive_play_time_changed()
-                .await
-                .then(|change| async move { change.get().await.map(Change::PlayTime) })
-                .boxed(),
-        );
+        if let Some(link) = &self.0.link {
+            changes.push(
+                link.watch
+                    .receive_play_time_changed()
+                    .await
+                    .then(|change| async move { change.get().await.map(Change::PlayTime) })
+                    .boxed(),
+            );
+        }
         changes.push(
             self.save_errors()
                 .await

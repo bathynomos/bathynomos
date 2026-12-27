@@ -1,0 +1,11 @@
+format = 1
+id = "test-engine"
+name = "Test Engine"
+control = "none"
+import_dir = "imported"
+systems = ["x-test"]
+exec = ["{engine_dir}/bin/bathynomos-test-program", "engine", "--data={engine_data}", "--saves={save_dir}", "{content}"]
+
+[system.x-test]
+name = "Test System"
+extensions = ["htst"]

@@ -307,6 +307,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Keyboard: Backspace; caret left, right | `backspace`; `caret-left-fill`, `caret-right-fill` |
 | Keyboard: Shift off, one capital, locked | `arrow-fat-up-bold`, `arrow-fat-up`, `arrow-fat-line-up` |
 | Keyboard: show, hide the password | `eye`, `eye-slash` |
+| A file, a folder of a USB drive | `file`, `folder` |
 
 Feature specifications name icons by these Phosphor names only.
 
@@ -320,6 +321,7 @@ For each element, ask whether a picture would help the player find it among seve
 - A player profile shows its avatar beside its name, in a dialog's title and subtitle included. The profile that a notice is about is not named, and the notice keeps its status icon.
 - In a row, a connected controller shows its [player dot](#sizes), and any other device (headphones, display, USB drive) the icon of its type. So does every row of a list of paired devices, connected or not, so that its icons align.
 - In a row, a Wi-Fi network shows the icon of its signal.
+- In a row, a folder or a file of a USB drive shows its icon, which tells one from the other.
 
 **An entry of a first-level list has an icon**: the system row, the sections of Settings, quick access and the power menu. A new list of that kind follows them.
 

@@ -11,8 +11,8 @@ use std::thread;
 
 use bathynomos_games::SystemId;
 use bathynomos_library::{
-    BathynomosApps, DriveContents, FetchFailed, Fetcher, Interrupt, Library, ListError, LookError,
-    NotInstalled, Offer, Place, Reason, Standing,
+    BathynomosApps, DriveContents, FetchFailed, Fetcher, GameTypes, Interrupt, Library, ListError,
+    LookError, NotInstalled, Offer, Place, Reason, Standing,
 };
 use sha2::{Digest as _, Sha256};
 use tempfile::TempDir;
@@ -477,7 +477,12 @@ type Version = (String, u64);
 /// The recipes that a scan of the directory `drive` takes, but for those outdated, and why it
 /// refuses the others.
 fn scanned(library: &Library, drive: PathBuf) -> Result<(Vec<Version>, Vec<Reason>)> {
-    let scan = library.scan(&[drive], &[SystemId::Native], &Interrupt::new(), |_| {})?;
+    let scan = library.scan(
+        &[drive],
+        &GameTypes::known(&[SystemId::Native]),
+        &Interrupt::new(),
+        |_| {},
+    )?;
     let DriveContents {
         recipes, refused, ..
     } = scan.ok_or("interrupted")?;
@@ -526,7 +531,12 @@ fn a_drive_has_bathynomos_apps_only_by_a_list_of_bathynomos() -> TestResult {
     }
     let interrupt = Interrupt::new();
     let drive = [bench.path("drive")];
-    let scan = library.scan(&drive, &[SystemId::Native], &interrupt, |_| {})?;
+    let scan = library.scan(
+        &drive,
+        &GameTypes::known(&[SystemId::Native]),
+        &interrupt,
+        |_| {},
+    )?;
     let recipes = scan.ok_or("interrupted")?.recipes;
     let old = recipes
         .iter()
@@ -545,7 +555,12 @@ fn a_drive_has_bathynomos_apps_only_by_a_list_of_bathynomos() -> TestResult {
     assert_eq!(found.parts.downloads, [Vec::<PathBuf>::new()]);
 
     fs::write(bench.path("drive/films"), "films")?;
-    let scan = library.scan(&drive, &[SystemId::Native], &interrupt, |_| {})?;
+    let scan = library.scan(
+        &drive,
+        &GameTypes::known(&[SystemId::Native]),
+        &interrupt,
+        |_| {},
+    )?;
     let recipes = scan.ok_or("interrupted")?.recipes;
     let current = recipes.iter().find(|found| found.offer == Offer::Current);
     let installed = library.install_program(
@@ -566,7 +581,12 @@ fn a_drive_has_bathynomos_apps_only_by_a_list_of_bathynomos() -> TestResult {
     let books = fs::read_to_string(&list)?.replace("bathynomos-films", "bathynomos-books");
     fs::write(&list, books)?;
     bench.sign("drive/six", "key")?;
-    let scan = library.scan(&drive, &[SystemId::Native], &interrupt, |_| {})?;
+    let scan = library.scan(
+        &drive,
+        &GameTypes::known(&[SystemId::Native]),
+        &interrupt,
+        |_| {},
+    )?;
     let recipes = scan.ok_or("interrupted")?.recipes;
     let films = recipes
         .iter()

@@ -6,8 +6,8 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
-use bathynomos_games::{ENGINES_DIR, Engines, SystemId};
-use bathynomos_library::{DISC_READER, ImportEnd, Interrupt, Library, Place};
+use bathynomos_games::{ENGINES_DIR, Engines};
+use bathynomos_library::{DISC_READER, GameTypes, ImportEnd, Interrupt, Library, Place};
 use clap::Parser;
 
 #[derive(Parser)]
@@ -28,17 +28,13 @@ struct Args {
 fn main() -> Result<()> {
     let args = Args::parse();
     let engines = Engines::load(&args.engines).context("loading the engines")?;
-    let systems: Vec<SystemId> = SystemId::ALL
-        .into_iter()
-        .filter(|&system| engines.for_system(system).is_some())
-        .collect();
     let library = Library::open(&args.data_dir, &args.catalog, Path::new(DISC_READER))
         .context("opening the library")?;
     let interrupt = Interrupt::new();
     let contents = library
         .scan(
             std::slice::from_ref(&args.games),
-            &systems,
+            &GameTypes::of(&engines),
             &interrupt,
             |_| {},
         )?

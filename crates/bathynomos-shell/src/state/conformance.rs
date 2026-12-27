@@ -42,12 +42,13 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{Key, Placed};
-use bathynomos_games::{Exit, Position};
+use bathynomos_games::{Engine, Exit, Position};
 use bathynomos_library::{
-    Answer, Candidate, Carrier, Catalogue, CatalogueAddress, DriveContents, FoundRecipe, GameFiles,
-    GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, Interruption, KnownProgram,
-    MAX_PROFILES, Need, Place as GamesPlace, Prospect, RecipeOrigin, STORAGE_RESERVE, Save,
-    Transfer, TransferFailure, TransferProgress, Usage,
+    Answer, Candidate, Carrier, Catalogue, CatalogueAddress, DriveContents, DriveEntry,
+    DriveFolder, EngineFiles, FoundEngine, FoundRecipe, GameFiles, GamesDrive, GamesDriveId, Hold,
+    ImportEnd, ImportReport, Interruption, KnownProgram, MAX_PROFILES, Need, Place as GamesPlace,
+    Prospect, RecipeOrigin, STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress,
+    Usage,
 };
 use bathynomos_wireless::bluetooth::{Adapter, DeviceId, Kind};
 use bathynomos_wireless::network::{
@@ -65,10 +66,13 @@ use crate::clock::{City, Region, time_zones};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::importer::tests::{Finding, found};
 use crate::importer::{self, Found, Report};
+use crate::library::InstalledEngine;
 use crate::library::tests::{
     library, library_of_apps, library_of_two_platforms, library_with_buttons,
 };
 use crate::moves::NotMoved;
+use crate::player_engines;
+use crate::player_engines::tests::with_engine;
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::tests::with_recipes;
@@ -82,7 +86,16 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 104] = [
+const IMPLEMENTED: [&str; 113] = [
+    DEVELOPER_MODE,
+    ENGINES,
+    ADD_ENGINES,
+    ADD_ENGINE,
+    STOP_ENGINE,
+    ENGINE_PAGE,
+    ENGINE_FILES,
+    STOP_FILES,
+    REMOVE_ENGINE,
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -301,6 +314,8 @@ struct Plan {
     /// Whether it has a catalogue, and a network that leads to others, or drives with the
     /// address of one.
     catalogues: bool,
+    /// Whether they hold an engine for developer mode.
+    engines: bool,
 }
 
 const INSTALLER: Plan = Plan {
@@ -335,6 +350,7 @@ const INSTALLER: Plan = Plan {
     catalogues: false,
     downloads: false,
     recipes: false,
+    engines: false,
     updates: false,
     timers: ATTENDED,
     controllers: false,
@@ -343,7 +359,63 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 55] = [
+const PLANS: [Plan; 56] = [
+    // Over developer mode and the engine of a drive, added and not.
+    Plan {
+        games: 1,
+        first_boot: None,
+        installer: None,
+        starts: &[
+            Start {
+                path: &SETTINGS_SYSTEM,
+                node: SETTINGS,
+                game_open: false,
+            },
+            Start {
+                path: &ENGINE_FOUND,
+                node: ADD_ENGINES,
+                game_open: false,
+            },
+            Start {
+                path: &ENGINE_SHOWN,
+                node: ENGINE_PAGE,
+                game_open: false,
+            },
+            Start {
+                path: &FILE_CHOSEN,
+                node: ENGINE_FILES,
+                game_open: false,
+            },
+        ],
+        depth: 4,
+        displays: false,
+        can_sleep: true,
+        power_key_held: true,
+        system_row: true,
+        drives: true,
+        profiles: 1,
+        profile_button: false,
+        options: false,
+        battery: false,
+        updates: false,
+        timers: ATTENDED,
+        controllers: false,
+        players: false,
+        networks: false,
+        network_time: false,
+        bluetooth: false,
+        discs: false,
+        saves: false,
+        beyond: false,
+        downloads: false,
+        recipes: false,
+        engines: true,
+        games_drive: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        programs: false,
+        sorting: false,
+    },
     Plan {
         games: 1,
         installer: None,
@@ -436,6 +508,7 @@ const PLANS: [Plan; 55] = [
         system_row: true,
         drives: true,
         recipes: true,
+        engines: false,
         ..INSTALLER
     },
     Plan {
@@ -498,6 +571,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -548,6 +622,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -588,6 +663,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -629,6 +705,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -670,6 +747,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -714,6 +792,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -751,6 +830,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -799,6 +879,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         bathynomos_apps: false,
         catalogues: false,
+        engines: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -840,6 +921,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         bathynomos_apps: false,
         catalogues: false,
+        engines: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -884,6 +966,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         bathynomos_apps: false,
         catalogues: false,
+        engines: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -923,6 +1006,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -982,6 +1066,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1034,6 +1119,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         bathynomos_apps: false,
         catalogues: false,
+        engines: false,
         programs: false,
         sorting: false,
     },
@@ -1085,6 +1171,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         bathynomos_apps: false,
         catalogues: false,
+        engines: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -1142,6 +1229,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1176,6 +1264,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1209,6 +1298,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1243,6 +1333,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1287,6 +1378,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1324,6 +1416,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1362,6 +1455,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1400,6 +1494,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1435,6 +1530,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1468,6 +1564,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1510,6 +1607,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1550,6 +1648,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1587,6 +1686,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1624,6 +1724,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1661,6 +1762,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1697,6 +1799,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         bathynomos_apps: false,
         catalogues: false,
+        engines: false,
         updates: true,
         timers: ATTENDED,
         controllers: false,
@@ -1739,6 +1842,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1777,6 +1881,7 @@ const PLANS: [Plan; 55] = [
         saves: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1815,6 +1920,7 @@ const PLANS: [Plan; 55] = [
         catalogues: false,
         downloads: false,
         recipes: false,
+        engines: false,
         network_time: false,
         saves: false,
         beyond: false,
@@ -1859,6 +1965,7 @@ const PLANS: [Plan; 55] = [
         network_time: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: true,
         bathynomos_apps: false,
@@ -1901,6 +2008,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1941,6 +2049,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         bathynomos_apps: false,
         catalogues: false,
+        engines: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -1987,6 +2096,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         bathynomos_apps: false,
         catalogues: false,
+        engines: false,
         bluetooth: true,
         programs: false,
         sorting: false,
@@ -2032,6 +2142,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         bathynomos_apps: false,
         catalogues: false,
+        engines: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -2069,6 +2180,7 @@ const PLANS: [Plan; 55] = [
         saves: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2107,6 +2219,7 @@ const PLANS: [Plan; 55] = [
         saves: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2144,6 +2257,7 @@ const PLANS: [Plan; 55] = [
         saves: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2182,6 +2296,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2227,6 +2342,7 @@ const PLANS: [Plan; 55] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2273,6 +2389,7 @@ const PLANS: [Plan; 55] = [
         games_drive: true,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2313,6 +2430,7 @@ const PLANS: [Plan; 55] = [
         games_drive: true,
         downloads: false,
         recipes: false,
+        engines: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2364,6 +2482,7 @@ const PLANS: [Plan; 55] = [
         recipes: false,
         bathynomos_apps: false,
         catalogues: false,
+        engines: false,
         timers: DEFAULT_TIMERS,
         controllers: false,
         players: false,
@@ -2495,6 +2614,58 @@ const SETTINGS_STORAGE_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_STORAGE.le
     then(SUSPENDED, SETTINGS_STORAGE);
 const SETTINGS_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_OPEN.len()] =
     then(SUSPENDED, SETTINGS_OPEN);
+/// Its rows of System, on a console without a network, on the one of developer mode.
+const SETTINGS_SYSTEM: [Symbol; SETTINGS_OPEN.len() + 7] = then(
+    SETTINGS_OPEN,
+    [
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::Move(Direction::Down),
+        Symbol::Move(Direction::Down),
+    ],
+);
+/// The engine of a drive, on the page that adds it.
+const ENGINE_FOUND: [Symbol; SETTINGS_SYSTEM.len() + 8] = then(
+    SETTINGS_SYSTEM,
+    [
+        Symbol::A,
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+        Symbol::A,
+        Symbol::Plug,
+        Symbol::Scanned(Scanned::Games),
+    ],
+);
+/// Its own page, once it is added.
+const ENGINE_SHOWN: [Symbol; ENGINE_FOUND.len() + 7] = then(
+    ENGINE_FOUND,
+    [
+        Symbol::A,
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+        Symbol::EngineAdded,
+        Symbol::B,
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+    ],
+);
+/// The page that imports the files that it needs, with one chosen.
+const FILE_CHOSEN: [Symbol; ENGINE_SHOWN.len() + 6] = then(
+    ENGINE_SHOWN,
+    [
+        Symbol::A,
+        Symbol::FolderRead,
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+        Symbol::Move(Direction::Up),
+        Symbol::Move(Direction::Up),
+    ],
+);
 /// The page of the downloads, opened from the page "Add".
 const TRANSFERS_OPEN: [Symbol; 3] = [Symbol::Move(Direction::Down), Symbol::A, Symbol::A];
 /// The dialog that removes the first of two downloads, which received something:
@@ -2784,6 +2955,15 @@ const ABOUT_DRIVES: [&str; 5] = [
 /// What the rows of the devices, and of the networks, open.
 const OPENED_BY_DEVICES: [&str; 3] = [CONTROLLER_PAGE, HEADPHONES_PAGE, PAIRING];
 const OPENED_BY_NETWORKS: [&str; 4] = [NETWORK_PAGE, JOINING, JOIN_FAILED, TEXT_ENTRY];
+const DEVELOPER_MODE: &str = "Turn on developer mode";
+const ENGINES: &str = "Engines";
+const ADD_ENGINES: &str = "Add an engine";
+const ADD_ENGINE: &str = "Add engine";
+const STOP_ENGINE: &str = "Stop adding engine";
+const ENGINE_PAGE: &str = "Engine page";
+const ENGINE_FILES: &str = "Engine files";
+const STOP_FILES: &str = "Stop importing files";
+const REMOVE_ENGINE: &str = "Remove engine";
 const NETWORK_PAGE: &str = "Network page";
 const FORGET_NETWORK: &str = "Forget network";
 const JOINING: &str = "Joining network";
@@ -3145,8 +3325,8 @@ struct Element {
     /// What the graph calls the elements that behave alike, such as the
     /// `value` of `row:value`.
     class: Option<&'static str>,
-    /// Whether it is one level into its node, where B goes back out.
-    inner: bool,
+    /// How many levels into its node it is; B goes back out of each.
+    level: usize,
     /// Whether it holds the current value of its node.
     current: bool,
     /// Whether a fresh entry that is not by position starts on it.
@@ -3166,7 +3346,7 @@ impl Element {
             kind,
             name: None,
             class: None,
-            inner: false,
+            level: 0,
             current: false,
             starts: false,
             asks_for: None,
@@ -3264,7 +3444,7 @@ impl Element {
             SettingsRow::GamesDrive(index) => {
                 let id = shell.games_drives().get(index).map(|drive| drive.id);
                 return Self {
-                    inner: true,
+                    level: 1,
                     ..Self::listed("games-drive", id, false)
                 };
             }
@@ -3272,7 +3452,7 @@ impl Element {
                 let disks = shell.preparable_disks();
                 let name = disks.get(index).map(|disk| &disk.name);
                 return Self {
-                    inner: true,
+                    level: 1,
                     ..Self::listed("disk", name, false)
                 };
             }
@@ -3284,6 +3464,8 @@ impl Element {
         }
         Self {
             class: match row.kind() {
+                // It asks first.
+                RowKind::Toggle if row == SettingsRow::DeveloperMode => None,
                 RowKind::Value => Some("value"),
                 RowKind::Toggle => Some("toggle"),
                 RowKind::Network => Some("network"),
@@ -3298,6 +3480,7 @@ impl Element {
                 | RowKind::KeptSaves
                 | RowKind::GamesDrive
                 | RowKind::Disk
+                | RowKind::Engines
                 | RowKind::ReadOnly => None,
             },
             ..Self::named(
@@ -3347,6 +3530,8 @@ impl Element {
                     SettingsRow::SystemUpdate => "System update",
                     SettingsRow::LookForUpdates => "Look for updates",
                     SettingsRow::About => "About",
+                    SettingsRow::DeveloperMode => "Developer mode",
+                    SettingsRow::Engines => "Engines",
                     SettingsRow::FactoryReset => "Factory reset",
                 },
             )
@@ -3414,6 +3599,11 @@ fn view(shell: &Shell) -> View {
             Confirm::ForgetDevice => (FORGET_DEVICE, "Forget"),
             Confirm::CompareCode => (COMPARE_CODE, "Pair"),
             Confirm::TypeCode => (TYPE_CODE, ""),
+            Confirm::DeveloperMode => (DEVELOPER_MODE, "Turn on"),
+            Confirm::AddEngine => (ADD_ENGINE, "Add"),
+            Confirm::StopEngine => (STOP_ENGINE, "Stop"),
+            Confirm::StopFiles => (STOP_FILES, "Stop"),
+            Confirm::RemoveEngine => (REMOVE_ENGINE, "Remove"),
         };
         let button = |button: &DialogButton| {
             let name = match button {
@@ -3556,7 +3746,7 @@ fn view(shell: &Shell) -> View {
             View {
                 node: match spinner {
                     Spinner::Waiting { .. } => LAUNCHING,
-                    Spinner::Shown => LAUNCHING_SPINNER,
+                    Spinner::Shown { .. } => LAUNCHING_SPINNER,
                 },
                 elements: vec![Element::game(*game)],
                 focus: elements.get(focus).cloned(),
@@ -3722,6 +3912,32 @@ fn section_after_move(shell: &Shell, direction: Direction) -> Option<Section> {
     sections.get(beside).copied()
 }
 
+/// The rows of the page that imports files for an engine.
+fn engine_files(shell: &Shell) -> Vec<Element> {
+    let drives = shell.drive_roots();
+    let several = drives.count() > 1;
+    let Some(browser) = shell.file_browser().filter(|it| it.level() > 0) else {
+        return shell
+            .drive_roots()
+            .map(|(drive, _)| Element::listed("drive", drive.id, false))
+            .collect();
+    };
+    let import = Element {
+        id: format!("row:Import files of {:?}", browser.folder()),
+        ..Element::named("row", "Import files")
+    };
+    let level = browser.level() - usize::from(!several);
+    let entries = browser.entries().iter();
+    let entries = entries.map(|entry| {
+        let class = if entry.folder { "folder" } else { "file" };
+        Element::listed(class, &entry.path, false)
+    });
+    std::iter::once(import)
+        .chain(entries)
+        .map(|element| Element { level, ..element })
+        .collect()
+}
+
 fn settings_view(shell: &Shell) -> View {
     if let Some(view) = clock_view(shell) {
         return view;
@@ -3853,6 +4069,52 @@ fn settings_view(shell: &Shell) -> View {
                 node: GAMES_DRIVE,
                 elements: shell.drive_page(id).iter().map(row).collect(),
                 focus: Some(row(&focus)),
+            };
+        }
+        Place::Engines(focused) => {
+            let engines = shell.library.installed_engines().iter();
+            let engines = engines.map(|engine| Element::listed("engine", &engine.id, false));
+            let add = Element::named("row", "Add an engine");
+            let shared = shell.library.shared_systems().iter();
+            let choices = shared.map(|shared| Element::listed("value", shared.system, false));
+            let elements: Vec<_> = std::iter::once(add).chain(engines).chain(choices).collect();
+            return View {
+                node: ENGINES,
+                focus: elements.get(focused).cloned(),
+                elements,
+            };
+        }
+        Place::AddEngine(focused) => {
+            let elements: Vec<_> = shell
+                .engines_found()
+                .map(|(drive, found)| Element::listed("engine-file", (drive, &found.path), false))
+                .collect();
+            return View {
+                node: ADD_ENGINES,
+                focus: elements.get(focused).cloned(),
+                elements,
+            };
+        }
+        Place::Engine(_, focused) => {
+            let row = |row| {
+                let name = match row {
+                    EngineRow::ImportFiles => "Import files",
+                    EngineRow::Remove => "Remove this engine",
+                };
+                Element::named("row", name)
+            };
+            return View {
+                node: ENGINE_PAGE,
+                elements: shell.engine_rows().iter().copied().map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
+        Place::EngineFiles(focused) => {
+            let elements = engine_files(shell);
+            return View {
+                node: ENGINE_FILES,
+                focus: elements.get(focused).cloned(),
+                elements,
             };
         }
         Place::Pairing => {
@@ -4412,7 +4674,7 @@ fn home_elements(shell: &Shell) -> (&'static str, Vec<Element>, usize) {
             };
             elements.extend(
                 ["Add", "Settings", "Power", "Profile"].map(|button| Element {
-                    inner: true,
+                    level: 1,
                     ..Element::named("button", button)
                 }),
             );
@@ -4591,6 +4853,7 @@ struct Expect<'a> {
     bathynomos_apps_offered: bool,
     downloads: DownloadConditions,
     recipe: RecipeConditions,
+    engines: EngineConditions,
     /// Whether a connected drive holds an update.
     update_found: bool,
     updating: bool,
@@ -4658,6 +4921,24 @@ struct RecipeConditions {
     known: bool,
     asks: bool,
     offered: bool,
+}
+
+/// What it asks of the engines that the player brings.
+#[derive(Clone, Copy)]
+struct EngineConditions {
+    developer_mode: bool,
+    installed: bool,
+    on_drive: bool,
+    under_way: bool,
+    /// Whether the focused one is being copied.
+    copied: bool,
+    /// Whether nothing keeps the focused one as it is.
+    free: bool,
+    takes_files: bool,
+    files_chosen: bool,
+    shares: bool,
+    folder_shown: bool,
+    folder_read: bool,
 }
 
 /// What the graph asks of the controllers.
@@ -4784,7 +5065,11 @@ impl Expect<'_> {
             "no-controller" => self.alone,
             "critical-battery-open" => self.on_stack(BATTERY_CRITICAL),
             "write-in-progress" => {
-                self.copying || self.updating || self.installing || self.downloads.reads_drive
+                self.copying
+                    || self.updating
+                    || self.installing
+                    || self.downloads.reads_drive
+                    || self.engines.under_way
             }
             "copy-running" => self.copying,
             "bathynomos-apps-offered" => self.bathynomos_apps_offered,
@@ -4808,6 +5093,17 @@ impl Expect<'_> {
             "program-known" => self.recipe.known,
             "files-asked" => self.recipe.asks,
             "supplies-offered" => self.recipe.offered,
+            "developer-mode" => self.engines.developer_mode,
+            "engine-installed" => self.engines.installed,
+            "system-shared" => self.engines.shares,
+            "engine-on-drive" => self.engines.on_drive,
+            "engine-under-way" => self.engines.under_way,
+            "engine-copied" => self.engines.copied,
+            "engine-free" => self.engines.free,
+            "engine-takes-files" => self.engines.takes_files,
+            "files-chosen" => self.engines.files_chosen,
+            "folder-shown" => self.engines.folder_shown,
+            "folder-read" => self.engines.folder_read,
             "download-failed" => self.downloads.failed,
             "download-received" => self.downloads.received,
             "update-found" => self.update_found,
@@ -5040,7 +5336,7 @@ impl Expect<'_> {
         if self.waits(node) {
             return Ok(self.same());
         }
-        if node.back_inner && self.focus.is_some_and(|focus| focus.inner) {
+        if node.back_inner && self.focus.is_some_and(|focus| focus.level > 0) {
             return Ok(self.moved());
         }
         match node.back.as_str() {
@@ -5383,6 +5679,11 @@ fn check_fresh(rule: &str, view: &View, asked: Option<&str>) -> Result<(), Strin
         chosen
             .or(view.elements.first())
             .map(|element| element.id.as_str())
+    } else if rule == "first-listed" {
+        let listed = view.elements.iter().find(|element| element.class.is_some());
+        listed
+            .or(view.elements.first())
+            .map(|element| element.id.as_str())
     } else if rule == "primary-action" || rule == "primary-or-first" {
         let buttons = || {
             view.elements
@@ -5483,8 +5784,9 @@ fn check_return(
 
 /// Whether focus went one level into the node, or back out.
 fn check_moved(before: &View, after: &View) -> Result<(), String> {
-    let inner = |view: &View| view.focus.as_ref().map(|focus| focus.inner);
-    if inner(after).is_some_and(|after| Some(!after) == inner(before)) {
+    let level = |view: &View| view.focus.as_ref().map(|focus| focus.level);
+    let across = |(before, after): (usize, usize)| before.abs_diff(after) == 1;
+    if level(before).zip(level(after)).is_some_and(across) {
         Ok(())
     } else {
         Err(format!(
@@ -5614,6 +5916,24 @@ struct World {
     opening: Option<(ScanId, String)>,
     /// On a console with a drive for games.
     places: Option<Places>,
+    /// The engines of the player, where the drives hold one.
+    engines: Option<Engines>,
+}
+
+/// What the console did with the engine of the drives.
+#[derive(Debug, Clone, Copy, Default, Hash)]
+struct Engines {
+    installed: bool,
+    /// The drive that it is copied from.
+    copying: Option<DriveId>,
+    /// The drive that the files for it are copied from.
+    supplying: Option<DriveId>,
+}
+
+impl Engines {
+    fn at_work(self) -> bool {
+        self.copying.is_some() || self.supplying.is_some()
+    }
 }
 
 /// The drives for games of the walk, and those that could be.
@@ -5926,6 +6246,10 @@ enum Symbol {
     /// The recipe of the program chosen comes, or not.
     RecipeGiven,
     RecipeMissing,
+    /// The engine being copied is installed, or the files for it are copied.
+    EngineAdded,
+    /// The folder of a drive that the player opened is read.
+    FolderRead,
 }
 
 impl Symbol {
@@ -5949,7 +6273,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 77] = [
+const SYMBOLS: [Symbol; 79] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -6027,6 +6351,8 @@ const SYMBOLS: [Symbol; 77] = [
     Symbol::CatalogueRefused,
     Symbol::RecipeGiven,
     Symbol::RecipeMissing,
+    Symbol::EngineAdded,
+    Symbol::FolderRead,
 ];
 
 /// What a symbol is in the graph.
@@ -6101,6 +6427,11 @@ impl State {
             Origin::Drive(drive) => self.place(drive).map(Origin::Drive),
             Origin::Online => Some(origin),
         });
+        if let Some(engines) = &mut world.engines {
+            for drive in [&mut engines.copying, &mut engines.supplying] {
+                *drive = drive.and_then(|drive| self.place(drive));
+            }
+        }
         let removed = self.on_stack(IMPORT_DRIVE_REMOVED);
         for (id, drive) in (0..).map(DriveId).zip(world.drives.iter_mut().flatten()) {
             drive.id = id;
@@ -6134,6 +6465,8 @@ impl State {
             // The same all along a walk.
             platform_order: _,
             narrow: _,
+            // They tell where the buttons of the open game are, not where anything leads.
+            open_buttons: _,
             home,
             screen,
             asked_text,
@@ -6165,6 +6498,7 @@ impl State {
             who_plays,
             // They tell where buttons are, not where anything leads.
             game_layouts: _,
+            engine_choices,
             marks: _,
             machine: _,
             confirms_right: _,
@@ -6251,10 +6585,18 @@ impl State {
             storage,
             // The world keeps what they are.
             drives: _,
+            // The world tells what becomes of them.
+            systems_due: _,
+            engine_work: _,
+            // Its hash is below.
+            file_browser: _,
+            // Only what is being read counts, not how many times something was.
+            last_listing: _,
         } = &self.shell;
         let mut hasher = DefaultHasher::new();
         radios.hash(&mut hasher);
         network_time.hash(&mut hasher);
+        engine_choices.get(&SystemId::Gba).hash(&mut hasher);
         // The order of the games' last plays, not their times.
         library.rows().hash(&mut hasher);
         let mut played: Vec<_> = library
@@ -6321,7 +6663,8 @@ impl State {
             over: MenuOver::Launching(launch),
             ..
         } = &mut screen
-            && let Spinner::Waiting { at } = &mut launch.spinner
+            && let Spinner::Waiting { at } | Spinner::Shown { long_at: Some(at) } =
+                &mut launch.spinner
         {
             *at = 0;
         }
@@ -6380,6 +6723,7 @@ impl State {
             pairing.hash_place(self.now, &mut hasher);
         }
         preferences.airplane.hash(&mut hasher);
+        preferences.developer_mode.hash(&mut hasher);
         let choices = (
             (language, chosen_language),
             preferences.ui_scale,
@@ -6423,6 +6767,16 @@ impl State {
         let adding = self.shell.adding().map(std::mem::discriminant);
         (self.shell.catalogues_open(), adding).hash(&mut hasher);
         (self.shell.shelf_row(), self.shell.catalogue_focus()).hash(&mut hasher);
+        self.shell
+            .file_browser()
+            .map(|browser| {
+                let chosen =
+                    (0..browser.entries().len()).filter(|&entry| browser.has_chosen(entry));
+                let drive = browser.drive().and_then(|drive| self.place(drive));
+                let reading = matches!(browser.listing(), Listing::Reading(_));
+                (browser.level(), drive, reading, chosen.collect::<Vec<_>>())
+            })
+            .hash(&mut hasher);
         transfers.hash(&mut hasher);
         // The world tells the rest of the import.
         let read = self.read_drive().and_then(|drive| self.place(drive));
@@ -6552,6 +6906,7 @@ impl State {
             bathynomos_apps_offered: import.has_bathynomos_apps(),
             downloads: self.download_conditions(),
             recipe: self.recipe_conditions(),
+            engines: self.engine_conditions(),
             update_found: self.world.updates
                 && self
                     .world
@@ -6688,6 +7043,46 @@ impl State {
         }
     }
 
+    fn engine_conditions(&self) -> EngineConditions {
+        let focused = self.shell.focused_file();
+        let id = match focused {
+            Some((_, found)) => found.engine.as_ref().ok().map(Engine::id),
+            None => self.shell.shown_engine().map(|engine| engine.id.as_str()),
+        };
+        EngineConditions {
+            developer_mode: self.shell.preferences().developer_mode,
+            installed: !self.shell.library.installed_engines().is_empty(),
+            on_drive: self.shell.engines_found().next().is_some(),
+            under_way: self.world.engines.is_some_and(Engines::at_work),
+            copied: focused.is_some_and(|(drive, _)| {
+                self.world
+                    .engines
+                    .is_some_and(|it| it.copying == Some(drive))
+            }) || self.shell.file_browser().is_some()
+                && self.world.engines.is_some_and(|it| it.supplying.is_some()),
+            takes_files: self
+                .shell
+                .shown_engine()
+                .is_some_and(InstalledEngine::takes_files),
+            shares: !self.shell.library.shared_systems().is_empty(),
+            folder_shown: self
+                .shell
+                .file_browser()
+                .is_some_and(|browser| browser.level() > 0),
+            folder_read: self
+                .shell
+                .file_browser()
+                .is_some_and(|browser| !browser.entries().is_empty()),
+            files_chosen: self
+                .shell
+                .file_browser()
+                .is_some_and(|browser| browser.chosen().next().is_some()),
+            free: !self.shell.writing()
+                && focused.is_none_or(|(_, found)| self.shell.conflicts_with(found).is_none())
+                && id.is_some_and(|id| self.shell.engine_held_by(id).is_none()),
+        }
+    }
+
     fn network_conditions(&self) -> NetworkConditions {
         let focused = self.shell.focused_network();
         let standing = focused.map(|(_, standing)| standing);
@@ -6788,6 +7183,7 @@ impl State {
             Some(SettingsRow::Wifi) => self.shell.wifi_on(),
             Some(SettingsRow::AirplaneMode) => self.shell.airplane_mode(),
             Some(SettingsRow::Bluetooth) => self.shell.bluetooth_wanted(),
+            Some(SettingsRow::DeveloperMode) => preferences.developer_mode,
             _ => false,
         }
     }
@@ -6851,6 +7247,9 @@ impl State {
                 }));
             }
         }
+        for effect in &effects {
+            self.engine_effect(effect);
+        }
         if self.shell.import().recipe().is_none() {
             self.world.looking = None;
         }
@@ -6886,6 +7285,74 @@ impl State {
                 },
             });
         }
+    }
+
+    /// The console does at once what `effect` asks of the engines of the player,
+    /// but for a copy, which goes on until a symbol ends it.
+    fn engine_effect(&mut self, effect: &Effect) {
+        let copied = self.shell.copied_engine().map(|(drive, ..)| drive);
+        let supplied = self.shell.files_to_supply().map(|(drive, ..)| drive);
+        let Some(engines) = &mut self.world.engines else {
+            return;
+        };
+        match effect {
+            Effect::StoreSettings => self.report_engines(),
+            Effect::AddEngine => engines.copying = copied,
+            Effect::SupplyEngine => engines.supplying = supplied,
+            Effect::StopEngine if engines.supplying.is_some() => {
+                self.files_supplied(ImportEnd::Interrupted(Interruption::Stopped));
+            }
+            Effect::StopEngine => self.engine_copied(Err(player_engines::Failure::Interrupted(
+                Interruption::Stopped,
+            ))),
+            Effect::RemoveEngine(_) => {
+                engines.installed = false;
+                self.report_engines();
+                let removed = player_engines::Report::Removed { gone: true };
+                self.handle(Input::PlayerEngine(removed));
+            }
+            _ => {}
+        }
+    }
+
+    /// The copy of the files for an engine ends.
+    fn files_supplied(&mut self, end: ImportEnd) {
+        if let Some(engines) = &mut self.world.engines {
+            engines.supplying = None;
+        }
+        let copied = usize::from(end == ImportEnd::Completed);
+        self.handle(Input::PlayerEngine(player_engines::Report::Supplied(
+            EngineFiles {
+                end,
+                copied,
+                not_copied: Vec::new(),
+            },
+        )));
+    }
+
+    /// The copy of an engine ends.
+    fn engine_copied(&mut self, result: Result<(), player_engines::Failure>) {
+        if let Some(engines) = &mut self.world.engines {
+            engines.copying = None;
+            engines.installed |= result.is_ok();
+        }
+        self.report_engines();
+        self.handle(Input::PlayerEngine(player_engines::Report::Installed(
+            result,
+        )));
+    }
+
+    /// The engines in use follow developer mode and what is installed.
+    fn report_engines(&mut self) {
+        let found = self.found.contents.engines.first();
+        let installed = found
+            .and_then(|found| found.engine.as_ref().ok())
+            .filter(|_| self.shell.preferences().developer_mode)
+            .filter(|_| self.world.engines.is_some_and(|it| it.installed));
+        let systems = Systems::known(&SystemId::ALL)
+            .with_installed(installed.cloned())
+            .sharing(SystemId::Gba);
+        self.handle(Input::Systems(systems));
     }
 
     /// BlueZ carries `command` out. A pairing asks at once for a code, if it
@@ -7198,7 +7665,8 @@ impl State {
             id: drive.id,
             label: None,
             size: 0,
-            mounts: vec!["/run/media/drive".into()],
+            mounts: vec![format!("/run/media/{}", drive.id.0).into()],
+            labels: BTreeMap::new(),
             plugged_in: true,
         });
         let drives = drives.collect();
@@ -7765,6 +8233,7 @@ impl State {
                     || self.world.copying.is_some()
                     || self.world.updating.is_some()
                     || self.shell.transfers().blocks_power()
+                    || self.world.engines.is_some_and(Engines::at_work)
                 {
                     return None;
                 }
@@ -7822,6 +8291,8 @@ impl State {
             | Symbol::OnlineAnswer
             | Symbol::Installed
             | Symbol::InstallFailed
+            | Symbol::EngineAdded
+            | Symbol::FolderRead
                 if asleep || self.shell.screen == Screen::ShuttingDown =>
             {
                 return None;
@@ -7867,6 +8338,22 @@ impl State {
                 let copied = self.world.copying == Some(gone);
                 if copied {
                     self.copy_ends(ImportEnd::Interrupted(Interruption::DriveRemoved));
+                }
+                if self
+                    .world
+                    .engines
+                    .is_some_and(|it| it.copying == Some(gone))
+                {
+                    self.engine_copied(Err(player_engines::Failure::Interrupted(
+                        Interruption::DriveRemoved,
+                    )));
+                }
+                if self
+                    .world
+                    .engines
+                    .is_some_and(|it| it.supplying == Some(gone))
+                {
+                    self.files_supplied(ImportEnd::Interrupted(Interruption::DriveRemoved));
                 }
                 if self.world.updating == Some(Origin::Drive(gone)) {
                     self.update_ends(updates::Report::Stopped(Failure::NotWritten));
@@ -8033,6 +8520,46 @@ impl State {
                 } else {
                     Happening::Unseen
                 });
+            }
+            Symbol::FolderRead => {
+                let browser = self.shell.file_browser()?;
+                let Listing::Reading(id) = *browser.listing() else {
+                    return None;
+                };
+                let entry = |name, folder| {
+                    Some(DriveEntry {
+                        path: browser.folder()?.join(name),
+                        folder,
+                        size: 1,
+                    })
+                };
+                let read = DriveFolder {
+                    entries: vec![entry("folder", true)?, entry("file", false)?],
+                    cut: false,
+                };
+                self.handle(Input::PlayerEngine(player_engines::Report::Listed(
+                    id,
+                    Some(read),
+                )));
+                return Some(Happening::Event(&["folder-read"]));
+            }
+            Symbol::EngineAdded => {
+                let engines = self.world.engines?;
+                if engines.supplying.is_some() {
+                    self.files_supplied(ImportEnd::Completed);
+                    return Some(Happening::Event(if self.on_stack(STOP_FILES) {
+                        &["engine-files-imported"]
+                    } else {
+                        &["notice"]
+                    }));
+                }
+                engines.copying?;
+                self.engine_copied(Ok(()));
+                return Some(Happening::Event(if self.on_stack(STOP_ENGINE) {
+                    &["engine-added"]
+                } else {
+                    &["notice"]
+                }));
             }
             Symbol::Installed | Symbol::InstallFailed => {
                 if !self.shell.installing() {
@@ -8225,11 +8752,12 @@ impl State {
         {
             return Some(&["countdown-end"]);
         }
-        if shell
-            .current_launch()
-            .is_some_and(|launch| matches!(launch.spinner, Spinner::Waiting { at } if at <= now_ms))
-        {
-            return Some(&["one-second"]);
+        match shell.current_launch().map(|launch| launch.spinner) {
+            Some(Spinner::Waiting { at }) if at <= now_ms => return Some(&["one-second"]),
+            Some(Spinner::Shown { long_at: Some(at) }) if at <= now_ms => {
+                return Some(&["thirty-seconds"]);
+            }
+            _ => {}
         }
         shell
             .session
@@ -8821,6 +9349,7 @@ fn walk(
             }),
             saves,
             places,
+            engines: plan.engines.then(Engines::default),
             ..World::default()
         },
         behind_home: false,
@@ -9112,6 +9641,17 @@ fn step(
     if state.shell.bluetooth_wanted() && !next.shell.bluetooth_wanted() {
         later.push(Happening::OpenersGone(&OPENED_BY_DEVICES));
     }
+    // The engine that a dialog is about is not on a drive any more.
+    let file = |(drive, found): (_, &FoundEngine)| (drive, found.path.clone());
+    let asked = state.shell.focused_file().map(file);
+    if asked.is_some_and(|asked| !next.shell.engines_found().map(file).any(|it| it == asked)) {
+        later.push(Happening::OpenersGone(&[ADD_ENGINE, STOP_ENGINE]));
+    }
+    // The copy that a dialog would stop ended with its drive.
+    let supplying = |shell: &Shell| shell.files_to_supply().is_some();
+    if symbol == Symbol::Unplug && supplying(&state.shell) && !supplying(&next.shell) {
+        later.push(Happening::OpenersGone(&[STOP_FILES]));
+    }
     let gives_way = |shell: &Shell| shell.writing() && !shell.request_pending();
     if gives_way(&next.shell) && !gives_way(&state.shell) && state.on_stack(POWER_MENU) {
         later.push(Happening::Event(&["write-started"]));
@@ -9215,6 +9755,12 @@ fn step(
             root.cleared = false;
         }
     }
+    if symbol == Symbol::FolderRead {
+        // Its focus goes to what it holds.
+        for entry in stack.iter_mut().filter(|entry| entry.node == ENGINE_FILES) {
+            entry.cleared = true;
+        }
+    }
     if [Symbol::Adapter, Symbol::SecondPlayer, Symbol::GamesDrive].contains(&symbol) {
         // The rows that go with it give the focus to others, which keep it.
         let rows = settings_view(&next.shell).elements;
@@ -9277,8 +9823,9 @@ fn step(
             )
         })?;
     // Quick access that loses its focused entry with the game shows as if
-    // opened anew.
-    let gone_fresh = matches!(happening, Happening::GameEnd(_)) && after.node == graph.quick_access;
+    // opened anew, and so do the files of a drive that gives way to another.
+    let gone_fresh = matches!(happening, Happening::GameEnd(_)) && after.node == graph.quick_access
+        || symbol == Symbol::Unplug && after.node == ENGINE_FILES;
     if symbol == Symbol::Joined && after.node == SETTINGS {
         // The row of the network joined takes the focus.
         let joined = next
@@ -9404,6 +9951,7 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
         contents: DriveContents::default(),
     })?;
     let found = found(&drive)?;
+    let engines = with_engine(&found)?;
     let mut reached = BTreeSet::new();
     let mut failures = Vec::new();
     for (node, on) in GAPS {
@@ -9451,6 +9999,8 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
                                 &bathynomos_apps
                             } else if plan.recipes {
                                 &recipes
+                            } else if plan.engines {
+                                &engines
                             } else {
                                 &found
                             };
