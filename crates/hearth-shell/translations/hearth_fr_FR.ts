@@ -790,6 +790,23 @@
         <translation>Boutons</translation>
     </message>
     <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Remove from favourites</source>
+        <translation>Retirer des favoris</translation>
+    </message>
+    <message>
+        <source>Add to favourites</source>
+        <translation>Ajouter aux favoris</translation>
+    </message>
+    <message>
+        <source>Favourite</source>
+        <extracomment>A row that is on for a game that the player marked as a favourite.</extracomment>
+        <translation>Favori</translation>
+    </message>
+    <message>
         <source>Can&apos;t run on this console</source>
         <translation>Ne fonctionne pas sur cette console</translation>
     </message>
@@ -1307,12 +1324,35 @@
 <context>
     <name>LibraryView</name>
     <message>
+        <source>Favourites</source>
+        <translation>Favoris</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <translation>Ajoutés récemment</translation>
+    </message>
+    <message>
+        <source>Two screens</source>
+        <extracomment>The games made for a console with two screens.</extracomment>
+        <translation>Deux écrans</translation>
+    </message>
+    <message>
         <source>Apps</source>
         <translation>Applis</translation>
     </message>
     <message>
         <source>Games</source>
+        <extracomment>Every game, beside the tab of the apps.</extracomment>
         <translation>Jeux</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>games</comment>
+        <translation>Tous</translation>
+    </message>
+    <message>
+        <source>No games match these filters.</source>
+        <translation>Aucun jeu ne correspond à ces filtres.</translation>
     </message>
 </context>
 <context>
@@ -1432,17 +1472,6 @@
         <source>Tap to close.</source>
         <extracomment>Closes the message of a missing controller.</extracomment>
         <translation>Touchez l’écran pour fermer.</translation>
-    </message>
-</context>
-<context>
-    <name>OptionsPanel</name>
-    <message>
-        <source>Back</source>
-        <translation>Retour</translation>
-    </message>
-    <message>
-        <source>Choose</source>
-        <translation>Choisir</translation>
     </message>
 </context>
 <context>
@@ -1665,7 +1694,19 @@
     </message>
 </context>
 <context>
+    <name>ProgramKeyboard</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+</context>
+<context>
     <name>QuickAccess</name>
+    <message>
+        <source>Keyboard</source>
+        <extracomment>Opens the on-screen keyboard over a program.</extracomment>
+        <translation>Clavier</translation>
+    </message>
     <message>
         <source>Change disc</source>
         <extracomment>Opens the list of the discs of a game that comes on several.</extracomment>
@@ -2475,6 +2516,70 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
 </context>
 <context>
+    <name>SidePanel</name>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+</context>
+<context>
+    <name>SortingPanel</name>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Last played</source>
+        <extracomment>An order of games: the last played first.</extracomment>
+        <translation>Dernière partie</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <extracomment>An order of games: by their names.</extracomment>
+        <translation>Nom</translation>
+    </message>
+    <message>
+        <source>Play time</source>
+        <extracomment>An order of games: the longest played first.</extracomment>
+        <translation>Temps de jeu</translation>
+    </message>
+    <message>
+        <source>Never played</source>
+        <extracomment>Shows only the games that the player never played.</extracomment>
+        <translation>Jamais joué</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>platforms</comment>
+        <extracomment>The games of every platform.</extracomment>
+        <translation>Toutes</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <extracomment>Puts back the order and the filters of the library.</extracomment>
+        <translation>Réinitialiser</translation>
+    </message>
+    <message>
+        <source>Sort by · %1</source>
+        <extracomment>%1 is the order chosen, such as &quot;Last played&quot;.</extracomment>
+        <translation>Trier par · %1</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <extracomment>The header of what leaves games out of the library.</extracomment>
+        <translation>Filtres</translation>
+    </message>
+    <message>
+        <source>Original platform · %1</source>
+        <extracomment>%1 is the platform chosen, such as &quot;Game Boy&quot;, or &quot;All&quot;.</extracomment>
+        <translation>Plateforme d’origine · %1</translation>
+    </message>
+</context>
+<context>
     <name>StopImportDialog</name>
     <message>
         <source>Stop</source>
@@ -2530,6 +2635,31 @@ Leaves out a file that a program can do without.</extracomment>
         <extracomment>A length of time under an hour, in minutes: &quot;47 min&quot;.</extracomment>
         <translation>%1&#xa0;min</translation>
     </message>
+    <message>
+        <source>Close</source>
+        <extracomment>Closes the on-screen keyboard, over a program.</extracomment>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Sort and filter</source>
+        <extracomment>The panel, and the button that opens it, for the order and the filters of the library.</extracomment>
+        <translation>Trier et filtrer</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games shown</source>
+        <translation>
+            <numerusform>%Ln jeu affiché</numerusform>
+            <numerusform>%Ln jeux affichés</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%L1 of %Ln games</source>
+        <extracomment>%L1 is how many games the filters leave, of all those there are.</extracomment>
+        <translation>
+            <numerusform>%L1 sur %Ln jeu</numerusform>
+            <numerusform>%L1 sur %Ln jeux</numerusform>
+        </translation>
+    </message>
     <message numerus="yes">
         <source>%Ln apps</source>
         <translation>
@@ -2572,6 +2702,16 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Both</source>
         <extracomment>The screens in use: the external display and the console&apos;s own.</extracomment>
         <translation>Les deux</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <extracomment>On the key of the on-screen keyboard that does what Enter does in a program.</extracomment>
+        <translation>Entrée</translation>
+    </message>
+    <message>
+        <source>Move the keyboard</source>
+        <extracomment>The spoken name of the key that moves the on-screen keyboard to the other side of the screen: from the bottom to the top, and back.</extracomment>
+        <translation>Déplacer le clavier</translation>
     </message>
     <message>
         <source>%1 couldn&apos;t save its data because storage is full. Its latest changes will be lost.</source>

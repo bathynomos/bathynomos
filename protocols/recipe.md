@@ -75,7 +75,7 @@ A key that is not below is an error, so a key added later raises `format`.
 | `title` | A text. |
 | `version` | The version of the program, shown in the details. |
 | `cover` | Optional. The path of the cover in the file. |
-| `network` | Optional, `false` by default. Whether the program has a network. |
+| `network` | Optional, `false` by default. Whether the program has a network: the internet and the home network, by connections that it makes itself. Nothing reaches what it listens on, and multicast does not pass. |
 | `drives` | Optional, for apps, `false` by default. Whether it reads the USB drives. |
 | `touch` | Optional, for apps, `false` by default. Whether it can be used by touch alone, with a button to quit that a finger reaches from anywhere in it; the program then ends with the status 0 ([ADR 0058](../docs/adr/0058-home-by-touch.md)). |
 | `keyboard` | Optional, for apps. `on-request`: the program enables `text-input-v3` only for a field the player chose, and the on-screen keyboard then opens by itself. |

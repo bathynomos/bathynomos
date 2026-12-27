@@ -62,7 +62,9 @@ use crate::clock::{City, Region, time_zones};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::importer::tests::{Finding, found};
 use crate::importer::{Found, Report};
-use crate::library::tests::{library, library_with_buttons};
+use crate::library::tests::{
+    library, library_of_apps, library_of_two_platforms, library_with_buttons,
+};
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::tests::with_recipes;
@@ -76,7 +78,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 94] = [
+const IMPLEMENTED: [&str; 96] = [
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -151,10 +153,12 @@ const IMPLEMENTED: [&str; 94] = [
     PROFILE_PAGE,
     PROFILE_PICTURE,
     PROFILES,
+    PROGRAM_KEYBOARD,
     REMOVE_GAME,
     REMOVE_PROFILE,
     SETTINGS,
     SHUTTING_DOWN,
+    SORTING,
     ZONE_REGIONS,
     ZONE_CITIES,
     STOP_IMPORTING,
@@ -175,8 +179,7 @@ const IMPLEMENTED: [&str; 94] = [
 /// Elements of the implemented nodes that the shell does not show yet: a
 /// node and the `on` value of its actions. One that shows fails the walk
 /// until it leaves this list.
-const GAPS: [(&str, &str); 8] = [
-    (GAME_OPTIONS, "row:toggle"),
+const GAPS: [(&str, &str); 7] = [
     ("Quick access", "row:Layout"),
     (SETTINGS, "row:Button layout"),
     (SETTINGS, "row:Screen arrangement"),
@@ -186,12 +189,9 @@ const GAPS: [(&str, &str); 8] = [
     (ABOUT, "row:Open-source licences"),
 ];
 /// Buttons of the implemented nodes that the shell does not take yet.
-const BUTTON_GAPS: [(&str, &str); 13] = [
+const BUTTON_GAPS: [(&str, &str); 10] = [
     (LANGUAGE, "L2"),
     (LANGUAGE, "R2"),
-    (HOME_LIBRARY, "Y"),
-    (HOME_LIBRARY, "L2"),
-    (HOME_LIBRARY, "R2"),
     (IMPORT_DONE, "L2"),
     (IMPORT_DONE, "R2"),
     (ZONE_CITIES, "L2"),
@@ -277,6 +277,11 @@ struct Plan {
     /// Whether the last game is on a drive for games, which comes and goes, with
     /// another drive to prepare.
     games_drive: bool,
+    /// Whether they are apps that ask for the keyboard.
+    programs: bool,
+    /// Whether the walk marks favourites, and changes the tab, the order and
+    /// the filters of the library. Its games are of two platforms then.
+    sorting: bool,
     /// Whether two downloads are in the list of transfers at first.
     downloads: bool,
     /// Whether the USB drives hold recipes.
@@ -309,6 +314,8 @@ const INSTALLER: Plan = Plan {
     beyond: false,
     saves: false,
     games_drive: false,
+    programs: false,
+    sorting: false,
     downloads: false,
     recipes: false,
     updates: false,
@@ -319,7 +326,7 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 50] = [
+const PLANS: [Plan; 52] = [
     Plan {
         games: 1,
         installer: None,
@@ -406,6 +413,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: ROW_SLOTS + 1,
@@ -452,6 +461,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 1,
@@ -488,6 +499,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // The power key opens the power menu instead.
     Plan {
@@ -525,6 +538,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // The power key held opens it where a press asks for sleep.
     Plan {
@@ -562,6 +577,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 1,
@@ -602,6 +619,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 1,
@@ -635,6 +654,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 1,
@@ -680,6 +701,8 @@ const PLANS: [Plan; 50] = [
         timers: ATTENDED,
         controllers: false,
         players: false,
+        programs: false,
+        sorting: false,
     },
     // "Who's playing?" comes before every game that starts.
     Plan {
@@ -717,6 +740,8 @@ const PLANS: [Plan; 50] = [
         timers: ATTENDED,
         controllers: false,
         players: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 2,
@@ -757,6 +782,8 @@ const PLANS: [Plan; 50] = [
         timers: ATTENDED,
         controllers: false,
         players: false,
+        programs: false,
+        sorting: false,
     },
     // One less than a console holds.
     Plan {
@@ -791,6 +818,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 1,
@@ -846,6 +875,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // Over an update online, beside those of the drives.
     Plan {
@@ -892,6 +923,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: ROW_SLOTS + 1,
@@ -942,6 +975,8 @@ const PLANS: [Plan; 50] = [
         timers: ATTENDED,
         controllers: false,
         players: false,
+        programs: false,
+        sorting: false,
     },
     // The options of a game with several profiles, one of them waiting to
     // become the current one or not.
@@ -994,6 +1029,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // The console left alone, where it can sleep and where it cannot.
     Plan {
@@ -1024,6 +1061,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 1,
@@ -1053,6 +1092,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // Asleep before its screen turns off.
     Plan {
@@ -1083,6 +1124,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 1,
@@ -1123,6 +1166,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 0,
@@ -1156,6 +1201,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // A name to type, and the pictures.
     Plan {
@@ -1190,6 +1237,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // Resumed: the steps before were not shown in this boot.
     Plan {
@@ -1224,6 +1273,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // The only controller goes and comes back, where the console can sleep and
     // where it cannot.
@@ -1255,6 +1306,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 1,
@@ -1284,6 +1337,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // A critical battery: where the console can sleep, where it cannot, during
     // a write, and in the first boot.
@@ -1322,6 +1377,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 1,
@@ -1358,6 +1415,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 1,
@@ -1391,6 +1450,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 1,
@@ -1424,6 +1485,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 1,
@@ -1457,6 +1520,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // One too low for an update and for an installation.
     Plan {
@@ -1491,6 +1556,8 @@ const PLANS: [Plan; 50] = [
         timers: ATTENDED,
         controllers: false,
         players: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         displays: false,
@@ -1527,6 +1594,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // The discs of the game in front.
     Plan {
@@ -1561,6 +1630,87 @@ const PLANS: [Plan; 50] = [
         saves: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
+    },
+    // An app that asks for the keyboard.
+    Plan {
+        games: 1,
+        first_boot: None,
+        installer: None,
+        starts: &[Start {
+            path: &PLAYED,
+            node: "Playing",
+            game_open: true,
+        }],
+        depth: 6,
+        displays: false,
+        can_sleep: false,
+        power_key_held: false,
+        system_row: false,
+        drives: false,
+        profiles: 1,
+        profile_button: false,
+        options: false,
+        battery: false,
+        updates: false,
+        timers: ATTENDED,
+        controllers: false,
+        players: false,
+        networks: false,
+        bluetooth: false,
+        discs: false,
+        programs: true,
+        sorting: false,
+        downloads: false,
+        recipes: false,
+        network_time: false,
+        saves: false,
+        beyond: false,
+        games_drive: false,
+    },
+    // Over the library, whose games are marked, sorted and filtered.
+    Plan {
+        games: ROW_SLOTS + 1,
+        first_boot: None,
+        installer: None,
+        starts: &[
+            Start {
+                path: &LIBRARY,
+                node: HOME_LIBRARY,
+                game_open: false,
+            },
+            Start {
+                path: &SORTING_SUSPENDED,
+                node: SORTING,
+                game_open: true,
+            },
+        ],
+        depth: 4,
+        displays: false,
+        can_sleep: false,
+        power_key_held: false,
+        system_row: false,
+        drives: false,
+        profiles: 1,
+        profile_button: false,
+        options: true,
+        battery: false,
+        updates: false,
+        timers: ATTENDED,
+        controllers: false,
+        players: false,
+        networks: false,
+        saves: false,
+        bluetooth: false,
+        discs: false,
+        beyond: false,
+        network_time: false,
+        downloads: false,
+        recipes: false,
+        programs: false,
+        sorting: true,
+        games_drive: false,
     },
     // On a console that lacks what its games need.
     Plan {
@@ -1598,6 +1748,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // Over the networks, one to join, one known and one the console cannot
     // join, beside one that does not show its name.
@@ -1633,6 +1785,8 @@ const PLANS: [Plan; 50] = [
         downloads: false,
         recipes: false,
         bluetooth: false,
+        programs: false,
+        sorting: false,
     },
     // Over the controllers and the headphones, some paired and others to pair,
     // with airplane mode to keep Bluetooth off.
@@ -1675,6 +1829,8 @@ const PLANS: [Plan; 50] = [
         downloads: false,
         recipes: false,
         bluetooth: true,
+        programs: false,
+        sorting: false,
     },
     // Over the controllers of two players, with a game open and without one.
     Plan {
@@ -1716,6 +1872,8 @@ const PLANS: [Plan; 50] = [
         downloads: false,
         recipes: false,
         bluetooth: false,
+        programs: false,
+        sorting: false,
     },
     // Over a game that the second of two players leaves and joins again.
     Plan {
@@ -1750,6 +1908,8 @@ const PLANS: [Plan; 50] = [
         saves: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // Over the clock, which the network's time sets.
     Plan {
@@ -1784,6 +1944,8 @@ const PLANS: [Plan; 50] = [
         saves: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 0,
@@ -1817,6 +1979,8 @@ const PLANS: [Plan; 50] = [
         saves: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // Over airplane mode, with both radios.
     Plan {
@@ -1851,6 +2015,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // Over what fills the storage, with a game open and without one.
     Plan {
@@ -1892,6 +2058,8 @@ const PLANS: [Plan; 50] = [
         games_drive: false,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // Drives for games, one of which comes and goes with a game open or without,
     // from its row in Settings, then from the tile of its game.
@@ -1934,6 +2102,8 @@ const PLANS: [Plan; 50] = [
         games_drive: true,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     Plan {
         games: 2,
@@ -1970,6 +2140,8 @@ const PLANS: [Plan; 50] = [
         games_drive: true,
         downloads: false,
         recipes: false,
+        programs: false,
+        sorting: false,
     },
     // Profiles, a change of profile that waits and "Who's playing?", left
     // alone.
@@ -2018,6 +2190,8 @@ const PLANS: [Plan; 50] = [
         timers: DEFAULT_TIMERS,
         controllers: false,
         players: false,
+        programs: false,
+        sorting: false,
     },
 ];
 
@@ -2096,6 +2270,9 @@ const LIBRARY: [Symbol; ROW_SLOTS + 1] = {
     path
 };
 const LIBRARY_SUSPENDED: [Symbol; SUSPENDED.len() + LIBRARY.len()] = then(SUSPENDED, LIBRARY);
+/// "Sort and filter", over the library of a console with a paused game.
+const SORTING_SUSPENDED: [Symbol; LIBRARY_SUSPENDED.len() + 1] =
+    then(LIBRARY_SUSPENDED, [Symbol::Y]);
 /// Settings, opened from the system row.
 const SETTINGS_OPEN: [Symbol; 3] = [
     Symbol::Move(Direction::Down),
@@ -2375,6 +2552,7 @@ const SHUTTING_DOWN: &str = "Shutting down";
 const NO_CONTROLLER: &str = "No-controller state";
 const SETTINGS: &str = "Settings";
 const GAME_OPTIONS: &str = "Game options";
+const SORTING: &str = "Sort and filter";
 const GAME_DETAILS: &str = "Game details";
 const REMOVE_GAME: &str = "Remove game";
 const STORAGE_GAMES: &str = "Storage games";
@@ -2428,6 +2606,7 @@ const FORGET_NETWORK: &str = "Forget network";
 const JOINING: &str = "Joining network";
 const JOIN_FAILED: &str = "Join failed";
 const TEXT_ENTRY: &str = "Text entry";
+const PROGRAM_KEYBOARD: &str = "Keyboard over a program";
 const DATE_AND_TIME: &str = "Date and time page";
 const FIRST_BOOT_LANGUAGE: &str = "First boot: Language";
 const FIRST_BOOT_CONTROLLER: &str = "First boot: Controller";
@@ -2484,6 +2663,7 @@ struct Graph {
     root: String,
     quick_access: String,
     playing: String,
+    over_game: Vec<String>,
     nodes: HashMap<String, Node>,
     globals: Vec<Global>,
 }
@@ -2662,6 +2842,7 @@ impl Graph {
             root: required(meta, "root")?,
             quick_access: required(meta, "quick_access")?,
             playing: required(meta, "playing")?,
+            over_game: strings(meta.get("over_game")),
             nodes,
             globals,
         })
@@ -3120,7 +3301,7 @@ fn view(shell: &Shell) -> View {
         };
     }
     if let Some((_, entry)) = shell.text_entry().filter(|_| shell.is_typing()) {
-        return text_entry_view(entry);
+        return text_entry_view(TEXT_ENTRY, entry);
     }
     match &shell.screen {
         Screen::Starting => View {
@@ -3168,6 +3349,15 @@ fn view(shell: &Shell) -> View {
             options: Some(options),
             dialog: None,
         } => options_view(shell, options),
+        Screen::Home { .. } if let Some(focused) = shell.sorting() => View {
+            node: SORTING,
+            elements: shell
+                .sorting_rows()
+                .into_iter()
+                .map(|row| sorting_element(shell, row))
+                .collect(),
+            focus: Some(sorting_element(shell, focused)),
+        },
         Screen::Home {
             options: None,
             dialog: None,
@@ -3196,11 +3386,14 @@ fn view(shell: &Shell) -> View {
                 focus: elements.get(focus).cloned(),
             }
         }
-        Screen::Playing => View {
-            node: "Playing",
-            elements: Vec::new(),
-            focus: None,
-        },
+        Screen::Playing => shell.program_keyboard().map_or(
+            View {
+                node: "Playing",
+                elements: Vec::new(),
+                focus: None,
+            },
+            |entry| text_entry_view(PROGRAM_KEYBOARD, entry),
+        ),
         Screen::QuickAccess { dialog: None, .. } => {
             let entry = |entry| match entry {
                 MenuEntry::Volume => Element::named("row", "Volume"),
@@ -3210,6 +3403,7 @@ fn view(shell: &Shell) -> View {
                     class: Some("toggle"),
                     ..Element::named("row", "Airplane mode")
                 },
+                MenuEntry::Keyboard => Element::named("entry", "Keyboard"),
                 MenuEntry::ChangeDisc => Element::named("entry", "Change disc"),
                 MenuEntry::CloseGame => Element::named("entry", "Close game"),
                 MenuEntry::Sleep => Element::named("entry", "Sleep"),
@@ -3226,14 +3420,14 @@ fn view(shell: &Shell) -> View {
 
 /// Text entry, whose keys are its elements. The graph names the one the focus
 /// starts on.
-fn text_entry_view(entry: &TextEntry) -> View {
+fn text_entry_view(node: &'static str, entry: &TextEntry) -> View {
     let key = |(index, placed): (usize, &Placed)| Element {
         class: (placed.key == Key::Char('g')).then_some("G"),
         ..Element::unnamed("key", index)
     };
     let elements: Vec<_> = entry.keys().iter().enumerate().map(key).collect();
     View {
-        node: TEXT_ENTRY,
+        node,
         focus: entry.focus().and_then(|focus| elements.get(focus).cloned()),
         elements,
     }
@@ -3317,6 +3511,12 @@ fn options_view(shell: &Shell, options: &Options) -> View {
         let name = match entry {
             GameOption::Play if shell.suspended_game() == Some(options.game) => "Resume",
             GameOption::Play => "Play",
+            GameOption::Favourite => {
+                return Element {
+                    class: Some("toggle"),
+                    ..Element::named("row", "Favourite")
+                };
+            }
             GameOption::Details => "Game details",
             GameOption::Buttons => "Buttons",
             GameOption::Close => "Close game",
@@ -3328,6 +3528,20 @@ fn options_view(shell: &Shell, options: &Options) -> View {
         node: GAME_OPTIONS,
         elements: shell.option_entries().into_iter().map(entry).collect(),
         focus: Some(entry(options.focus)),
+    }
+}
+
+fn sorting_element(shell: &Shell, row: SortingRow) -> Element {
+    match row {
+        SortingRow::Sort(sort) => Element::choice(sort, shell.preferences().library_sort == sort),
+        SortingRow::Platform(platform) => {
+            Element::choice(platform, shell.home().filter.platform == platform)
+        }
+        SortingRow::NeverPlayed => Element {
+            class: Some("toggle"),
+            ..Element::named("row", "Never played")
+        },
+        SortingRow::Reset => Element::named("row", "Reset"),
     }
 }
 
@@ -4039,6 +4253,7 @@ struct Expect<'a> {
     runs: bool,
     /// Whether `game` has a layout of the buttons of its own.
     values_changed: bool,
+    tab_sorted: bool,
     /// The games of the library.
     games: usize,
     /// Whether there are saves of games that are not on the console.
@@ -4048,6 +4263,10 @@ struct Expect<'a> {
     focusable_section: bool,
     /// Whether the open game has several discs.
     discs: bool,
+    /// Whether it is an app that asks for the keyboard.
+    programs: bool,
+    /// Whether the keyboard is open over it.
+    program_keyboard: bool,
     /// Whether an external display is connected beside the console's panel.
     external: bool,
     /// Whether the console's own panel is on, which has a backlight.
@@ -4307,8 +4526,11 @@ impl Expect<'_> {
             "game-runs" => self.runs,
             "values-changed" => self.values_changed,
             "more-than-row" => self.games > ROW_SLOTS,
+            "tab-sorted" => self.tab_sorted,
             "screen-choice" => self.external,
             "several-discs" => self.discs,
+            "takes-keyboard" | "asks-for-keyboard" => self.programs,
+            "program-keyboard-open" => self.program_keyboard,
             // The walks open no app used by touch.
             "touch-app-in-front" | "leaves-app" => false,
             "disc-in-drive" => self.focus.is_some_and(|focus| focus.current),
@@ -4662,7 +4884,7 @@ impl Expect<'_> {
         {
             stack.pop();
         }
-        if global.over_menu_if_playing && self.top() == self.graph.playing {
+        if global.over_menu_if_playing && self.graph.over_game.iter().any(|id| id == self.top()) {
             stack.push(Entry::new(&self.graph.quick_access));
         }
         if global.closes_layers {
@@ -4686,6 +4908,8 @@ impl Expect<'_> {
             (Happening::Press, Symbol::Y) => self.press("Y"),
             (Happening::Press, Symbol::L1) => self.press("L1"),
             (Happening::Press, Symbol::R1) => self.press("R1"),
+            (Happening::Press, Symbol::L2) => self.press("L2"),
+            (Happening::Press, Symbol::R2) => self.press("R2"),
             (Happening::Press | Happening::Unseen, _) => Ok(self.same()),
             (Happening::Event(names), _) => self.event(names)?.ok_or_else(|| unknown(&names)),
             (Happening::OpenersGone(opened), _) => self.openers_gone(opened),
@@ -4974,6 +5198,12 @@ struct World {
     requested: Option<Option<String>>,
     /// Whether the games are of several discs.
     discs: bool,
+    /// Whether they are apps that ask for the keyboard.
+    programs: bool,
+    /// Whether the walk marks favourites and arranges the library.
+    sorting: bool,
+    /// Whether the app in front has a field for text.
+    field: bool,
     /// Whether an external display is connected beside the console's panel;
     /// none on a console whose displays stay as they are.
     external: Option<bool>,
@@ -5245,9 +5475,11 @@ enum Symbol {
     Options,
     /// Y, where the shell takes it.
     Y,
-    /// The next two, where it takes them.
+    /// The next four, where it takes them.
     L1,
     R1,
+    L2,
+    R2,
     Move(Direction),
     Tick,
     Started,
@@ -5308,6 +5540,8 @@ enum Symbol {
     Adapter,
     /// The player types a text that the entry takes, and ends it.
     Text,
+    /// The app in front enables a field for text, or leaves it.
+    Field,
     /// The join under way ends well, or the name looked for is found.
     Joined,
     WrongPassword,
@@ -5346,13 +5580,15 @@ impl Symbol {
                 | Self::Options
                 | Self::Y
                 | Self::L1
+                | Self::L2
+                | Self::R2
                 | Self::R1
                 | Self::Move(_)
         )
     }
 }
 
-const SYMBOLS: [Symbol; 68] = [
+const SYMBOLS: [Symbol; 71] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -5363,6 +5599,8 @@ const SYMBOLS: [Symbol; 68] = [
     Symbol::Y,
     Symbol::L1,
     Symbol::R1,
+    Symbol::L2,
+    Symbol::R2,
     Symbol::Move(Direction::Up),
     Symbol::Move(Direction::Down),
     Symbol::Move(Direction::Left),
@@ -5407,6 +5645,7 @@ const SYMBOLS: [Symbol; 68] = [
     Symbol::Paired,
     Symbol::Adapter,
     Symbol::Text,
+    Symbol::Field,
     Symbol::Joined,
     Symbol::WrongPassword,
     Symbol::JoinFailed,
@@ -5523,9 +5762,12 @@ impl State {
     fn key(&self) -> u64 {
         let Shell {
             library,
+            // The same all along a walk.
+            platform_order: _,
             home,
             screen,
             asked_text,
+            program_keyboard,
             settings_screen,
             networks,
             pairing,
@@ -5644,6 +5886,12 @@ impl State {
         for (_, index) in played {
             index.hash(&mut hasher);
         }
+        preferences.library_sort.hash(&mut hasher);
+        library
+            .rows()
+            .iter()
+            .filter(|&&index| library.play(index).favourite)
+            .for_each(|index| index.hash(&mut hasher));
         for (id, history) in &self.histories {
             let mut played: Vec<_> = history
                 .iter()
@@ -5675,9 +5923,17 @@ impl State {
             (asked.entry.ready(), profiles.focused_name() != Some(name))
         });
         typed.hash(&mut hasher);
+        (
+            self.shell.program_keyboard().is_some(),
+            program_keyboard.has_field,
+            self.world.field,
+        )
+            .hash(&mut hasher);
         let mut stack = self.stack.clone();
         for entry in &mut stack {
-            entry.focus.take_if(|_| entry.node == TEXT_ENTRY);
+            entry
+                .focus
+                .take_if(|_| [TEXT_ENTRY, PROGRAM_KEYBOARD].contains(&entry.node.as_str()));
         }
         let mut screen = *screen;
         if let Screen::Launching(launch)
@@ -5844,8 +6100,12 @@ impl State {
                 .is_some_and(|unit| unit.closing() && game.is_none_or(|game| game == unit.game)),
             runs: game.is_none_or(|game| self.shell.runs(game)),
             buttons_placed: game.is_some_and(|game| self.shell.library.buttons(game).is_some()),
-            values_changed: game
-                .is_some_and(|game| self.shell.layout_choice(game) != LayoutChoice::Console),
+            values_changed: if self.shell.sorting().is_some() {
+                self.shell.sorting_rows().contains(&SortingRow::Reset)
+            } else {
+                game.is_some_and(|game| self.shell.layout_choice(game) != LayoutChoice::Console)
+            },
+            tab_sorted: self.shell.sorting_offered(),
             games: self.shell.library.len(),
             orphan_saves: !self.shell.kept_saves().is_empty(),
             games_drives: GamesDriveConditions {
@@ -5859,6 +6119,8 @@ impl State {
             },
             focusable_section: self.shell.settings_row().is_some(),
             discs: self.world.discs,
+            programs: self.world.programs,
+            program_keyboard: self.shell.program_keyboard().is_some(),
             external: self.world.external == Some(true),
             panel: self.world.panel,
             can_sleep: self.world.can_sleep,
@@ -6076,6 +6338,12 @@ impl State {
         if let Some(game) = import.focused_game() {
             return import.is_included(game);
         }
+        if self.shell.sorting().is_some() {
+            return self.shell.home().filter.never_played;
+        }
+        if let Some(options) = self.shell.options() {
+            return self.shell.library.play(options.game).favourite;
+        }
         let preferences = self.shell.preferences();
         match self.shell.settings_row() {
             Some(SettingsRow::FillScreen) => preferences.picture.fill_screen,
@@ -6116,6 +6384,22 @@ impl State {
                 self.handle(Input::Profile(report));
             } else if let Effect::LimitCharge(on) = effect {
                 self.handle(Input::ChargeLimit(Some(charge_limit(*on))));
+            } else if let Effect::SetFavourite { game, favourite } = effect
+                && let Some(id) = self.shell.library.get(*game).map(|game| game.id)
+            {
+                let play = Play {
+                    favourite: *favourite,
+                    ..self.shell.library.play(*game)
+                };
+                self.histories
+                    .entry(self.current)
+                    .or_default()
+                    .insert(id, play);
+                self.handle(Input::Marked {
+                    profile: self.current,
+                    game: id,
+                    play,
+                });
             } else if let Effect::RemoveGame(game) = effect {
                 self.world.room_made |= self.shell.import().step().is_some();
                 self.handle(Input::Import(Report::Removed {
@@ -6793,7 +7077,27 @@ impl State {
         // The keys of text entry have tests of their own.
         let typing = self.shell.is_typing();
         match symbol {
-            Symbol::A | Symbol::Move(_) if typing => return None,
+            Symbol::A | Symbol::Move(_) if typing || node == PROGRAM_KEYBOARD => return None,
+            Symbol::A
+                if !self.world.sorting
+                    && self.shell.options().is_some_and(|it| {
+                        node == GAME_OPTIONS && it.focus == GameOption::Favourite
+                    }) =>
+            {
+                return None;
+            }
+            Symbol::Field if !self.world.programs || !self.shell.program_has_focus() => {
+                return None;
+            }
+            Symbol::Field => {
+                self.world.field = !self.world.field;
+                self.handle(Input::ProgramField(self.world.field));
+                return Some(Happening::Event(if self.world.field {
+                    &["field-enabled"]
+                } else {
+                    &["field-disabled"]
+                }));
+            }
             Symbol::Text if asleep || idle || !typing => return None,
             Symbol::Text => {
                 for character in "password".chars() {
@@ -6909,12 +7213,20 @@ impl State {
             Symbol::Quick => self.press(Action::Quick),
             Symbol::Options if !self.world.options => return None,
             Symbol::Options => self.press(Action::Option),
+            // They multiply the states: one plan has them.
+            Symbol::Y | Symbol::L2 | Symbol::R2 if node == HOME_LIBRARY && !self.world.sorting => {
+                return None;
+            }
             Symbol::Y if BUTTON_GAPS.contains(&(node, "Y")) => return None,
             Symbol::Y => self.press(Action::Action),
             Symbol::L1 if BUTTON_GAPS.contains(&(node, "L1")) => return None,
             Symbol::L1 => self.press(Action::L1),
             Symbol::R1 if BUTTON_GAPS.contains(&(node, "R1")) => return None,
             Symbol::R1 => self.press(Action::R1),
+            Symbol::L2 if BUTTON_GAPS.contains(&(node, "L2")) => return None,
+            Symbol::L2 => self.press(Action::L2),
+            Symbol::R2 if BUTTON_GAPS.contains(&(node, "R2")) => return None,
+            Symbol::R2 => self.press(Action::R2),
             Symbol::Move(direction) => self.press(match direction {
                 Direction::Up => Action::Up,
                 Direction::Down => Action::Down,
@@ -7460,6 +7772,8 @@ impl State {
             Symbol::Started if !unit.started => {
                 current.started = true;
                 let launched = self.launched();
+                self.world.field = false;
+                self.handle(Input::AsksForKeyboard(self.world.programs));
                 self.handle(Input::GameStarted {
                     instance: unit.name,
                 });
@@ -7751,6 +8065,10 @@ fn walk(
     ) = plan.timers;
     let mut library = if plan.options {
         library_with_buttons(plan.games).map_err(|error| error.to_string())?
+    } else if plan.sorting {
+        library_of_two_platforms(plan.games).map_err(|error| error.to_string())?
+    } else if plan.programs {
+        library_of_apps(plan.games).map_err(|error| error.to_string())?
     } else {
         library(plan.games).map_err(|error| error.to_string())?
     };
@@ -7781,7 +8099,12 @@ fn walk(
         plan.first_boot,
         plan.installer.is_some(),
     );
-    shell.handle(0, Input::LibraryColumns(COLUMNS));
+    let grid = Input::LibraryGrid {
+        columns: COLUMNS,
+        rows: 1,
+    };
+    shell.handle(0, grid);
+    shell.handle(0, Input::PlatformOrder(SystemId::ALL.into()));
     // Each tab of the pictures in one row.
     let pictures = COLLECTIONS.map(|collection| collection.pictures.len());
     shell.handle(0, Input::AvatarColumns(pictures.into_iter().sum()));
@@ -7908,6 +8231,8 @@ fn walk(
         sessions: 0,
         world: World {
             discs: plan.discs,
+            programs: plan.programs,
+            sorting: plan.sorting,
             external: plan.displays.then_some(false),
             panel: plan.displays,
             can_sleep: plan.can_sleep,
@@ -8323,6 +8648,16 @@ fn step(
             focus.take_if(|focus| focus.id.ends_with(":Remove game"));
         }
     }
+    if next.shell.home.view == HomeView::Library {
+        // A tile that the filters hide, or that left the tab, gives the focus to
+        // another, which keeps it.
+        let (_, tiles, _) = home_elements(&next.shell);
+        for entry in stack.iter_mut().filter(|entry| entry.node == HOME_LIBRARY) {
+            entry
+                .focus
+                .take_if(|focus| tiles.iter().all(|tile| tile.id != focus.id));
+        }
+    }
     if symbol == Symbol::Paired
         && let Some(settings) = stack.iter_mut().find(|entry| entry.node == SETTINGS)
     {
@@ -8395,7 +8730,7 @@ fn step(
                 ))
             }
         }
-        Entered::Same if matches!(symbol, Symbol::Move(_)) => Ok(()),
+        Entered::Same if matches!(symbol, Symbol::Move(_) | Symbol::L2 | Symbol::R2) => Ok(()),
         Entered::Same => {
             let stored = Focused::of(before);
             check_return(
@@ -8454,7 +8789,7 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
             let button = edge.button.as_str();
             let pressed = match button {
                 "A" | "option" | "left-right" | "up-down" => true,
-                "Y" | "L1" | "R1" => !BUTTON_GAPS.contains(&(id, button)),
+                "Y" | "L1" | "R1" | "L2" | "R2" => !BUTTON_GAPS.contains(&(id, button)),
                 _ => false,
             };
             if !pressed && !button.starts_with("event:") {
