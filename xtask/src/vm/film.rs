@@ -316,7 +316,7 @@ mod tests {
         assert!(film_the_end(false).is_err());
     }
 
-    /// What the frames of a film show, from the colours of the lines of its pictures.
+    /// What the frames of a film show, from the colours of the four bands of its pictures.
     fn filmed(pictures: &[[[u8; 3]; 4]]) -> Result<Vec<Shown>> {
         let dir = tempfile::tempdir()?;
         let dump = dir.path().join("dump.ppm");
@@ -328,8 +328,10 @@ mod tests {
             before: None,
             frames: Vec::new(),
         };
-        for lines in pictures {
-            fs::write(&dump, [b"P6\n1 4\n255\n", lines.as_flattened()].concat())?;
+        for bands in pictures {
+            let lines = bands.map(|colour| [colour; 25]);
+            let pixels = lines.as_flattened().as_flattened();
+            fs::write(&dump, [b"P6\n1 100\n255\n", pixels].concat())?;
             reel.push(Picture::read_ppm(&dump, &output)?, false, PathBuf::new());
         }
         Ok(reel.frames.iter().map(|frame| frame.shown).collect())

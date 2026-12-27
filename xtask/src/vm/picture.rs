@@ -44,6 +44,10 @@ const MIDDLE: [usize; 2] = [13, 87];
 /// button takes. Its square takes 6%.
 const HELD_BUTTON_SHARE: usize = 3;
 
+/// Lines in which old and new pixels may mix in a picture read during its copy to the graphics
+/// card. Three have been seen.
+const MIXED_LINES: usize = 8;
+
 /// Smallest difference of a channel that counts: a step of the 15-bit colours of the test
 /// game.
 const COLOUR_STEP: u8 = 8;
@@ -312,9 +316,8 @@ impl Picture {
             .is_some_and(|rest| rest.iter().all(|&pixel| !differ(pixel, BLACK)))
     }
 
-    /// What follows the first lines of `after` in the picture, if it starts with them. As the
-    /// card is read during the copy, old and new pixels may mix over a line's length: it is
-    /// left out.
+    /// What follows the first lines of `after` in the picture, if it starts with them, without
+    /// the lines where old and new pixels mix.
     fn uncopied(&self, after: &Self) -> Option<&[Colour]> {
         if (self.width, self.height) != (after.width, after.height) {
             return None;
@@ -326,7 +329,7 @@ impl Picture {
             .take_while(|&(&a, &b)| !differ(a, b))
             .count();
         self.pixels
-            .get(copied + self.width..)
+            .get(copied + MIXED_LINES * self.width..)
             .filter(|rest| copied >= self.width && !rest.is_empty())
     }
 
@@ -800,9 +803,14 @@ mod tests {
             };
             let expected = (over_before, over_black);
             assert_eq!(torn(&[[0, 40, 160, 100]]), expected);
-            let mixed = [[90, 40, 160, 41], [20, 41, 160, 42], [0, 42, 160, 100]];
+            let mixed = [
+                [90, 40, 160, 41],
+                [120, 41, 160, 42],
+                [20, 42, 160, 43],
+                [0, 43, 160, 100],
+            ];
             assert_eq!(torn(&mixed), expected);
-            for whole in [[0, 40, 160, 60], [0, 0, 160, 100], [0, 99, 160, 100]] {
+            for whole in [[0, 40, 160, 60], [0, 0, 160, 100], [0, 93, 160, 100]] {
                 assert_eq!(torn(&[whole]), (false, false), "{whole:?}");
             }
         }
