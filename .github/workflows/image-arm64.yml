@@ -60,7 +60,7 @@ jobs:
       - name: The machines and their modules are those of the packages
         run: |
           mkdir "$RUNNER_TEMP/packages"
-          for package in linux-aarch64 linux-firmware-other linux-firmware-qcom; do
+          for package in linux-aarch64 linux-firmware-other linux-firmware-qcom alsa-ucm-conf; do
             # Each lies beside its signature.
             tar --extract --file "$(find /srv/packages -name "$package-[0-9]*" ! -name '*.sig')" \
               --directory "$RUNNER_TEMP/packages"

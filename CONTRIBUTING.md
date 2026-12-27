@@ -24,6 +24,7 @@ You need Linux and [rustup](https://rustup.rs/), which installs the Rust version
 
 ```sh
 cargo test --workspace --locked
+cargo test -p hearth-shell --test text_fits --locked   # after a change of a screen or of a text
 ```
 
 This tests the logic, and also starts the real programs on a display held in memory, so it needs neither a graphics card nor a spare machine.

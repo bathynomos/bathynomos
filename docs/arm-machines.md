@@ -90,6 +90,135 @@ Machines that lack a single driver, or a single file of firmware for their GPU.
 | `wanchanglong,w552793baa` | 1 |
 | `xinpeng,xpp055c272` | 1 |
 
+## Sound
+
+What the machines expected to start can be expected to play, by their best sound card. Without a profile of `alsa-ucm-conf`, the sound server knows neither which controls open the way to an output nor when headphones are plugged in, and many cards stay silent. A machine counted for HDMI may have an analog output too, without a profile.
+
+| Sound | Machines |
+|---|---|
+| Speakers and headphones, and the jack switches between them | 82 |
+| One kind of analog output, with a profile | 37 |
+| Speakers and headphones, without a jack that the profile knows | 6 |
+| Only HDMI, DisplayPort or S/PDIF, which need no profile | 111 |
+| Without a profile | 5 |
+| Without a driver or the firmware of a part | 33 |
+| Only HDMI or S/PDIF, without a driver of a part | 26 |
+| No sound card that the command knows | 13 |
+
+### Speakers and headphones, and the jack switches between them
+
+| Driver | Card | Outputs named in the device tree | Machines |
+|---|---|---|---|
+| `SC7180` | `sc7180-rt5682-max98357a-1mic` | speakers, headphones | 27: Google Homestar (rev2); Google Homestar (rev3); Google Homestar (rev4+); Google Lazor (rev1 - 2); Google Lazor (rev1 - 2) with KB Backlight; Google Lazor (rev1 - 2) with LTE; Google Lazor (rev3 - 8); Google Lazor (rev3 - 8) with KB Backlight; Google Lazor (rev3 - 8) with LTE; Google Lazor (rev9); Google Lazor (rev9) with KB Backlight; Google Lazor (rev9) with LTE; Google Lazor Limozeen (rev4 - rev8); Google Lazor Limozeen (rev9); Google Lazor Limozeen without Touchscreen (rev4); Google Lazor Limozeen without Touchscreen (rev5 - rev8); Google Lazor Limozeen without Touchscreen (rev9); Google Pazquel (Parade); Google Pazquel (Parade,LTE); Google Pazquel (TI); Google Pazquel (TI,LTE); Google Quackingstick (rev0+); Google Quackingstick (rev0+) with LTE; Google Trogdor (rev1+); Google Trogdor (rev1+) with LTE; Google Wormdingler rev1+ BOE panel board; Google Wormdingler rev1+ INX panel board |
+| `mt8183_mt6358_t` | `mt8183_mt6358_ts3a227_max98357` | speakers, headphones | 12: Google burnet board; Google cozmo board; Google juniper sku16 board; Google kappa board; Google kenzo sku17 board; Google pico board; Google pico6 board; Google willow board sku1; MediaTek kodama sku16 board; MediaTek kodama sku272 board; MediaTek kodama sku288 board; MediaTek kodama sku32 board |
+| `SC7180` | `sc7180-rt5682s-max98357a-1mic` | speakers, headphones | 10: Google Kingoftown; Google Lazor (rev10+); Google Lazor (rev10+) with KB Backlight; Google Lazor (rev10+) with LTE; Google Lazor Limozeen (rev10+); Google Lazor Limozeen without Touchscreen (rev10+); Google Pazquel (Parade,LTE); Google Pazquel (Parade,WIFI-only); Google Wormdingler rev1+ (BOE, rt5682s); Google Wormdingler rev1+ (INX, rt5682s) |
+| `SC7180` | `sc7180-rt5682-max98357a-2mic` | speakers, headphones | 6: Google Pompom (rev1); Google Pompom (rev1) with LTE; Google Pompom (rev2); Google Pompom (rev2) with LTE; Google Pompom (rev3+); Google Pompom (rev3+) with LTE |
+| `mt8183_da7219_r` | `mt8183_da7219_rt1015p` | speakers, headphones | 6: Google fennel sku1 board; Google fennel sku6 board; Google fennel14 sku0 board; Google katsu board; Google makomo sku0 board; MediaTek kakadu board |
+| `rk3399-gru-soun` | `rk3399-gru-sound` |  | 5: Google Bob; Google Kevin; Google Scarlet |
+| `mt8183_mt6358_t` | `mt8183_mt6358_ts3a227_rt1015p` | speakers, headphones | 3: Google fennel sku7 board; Google fennel14 sku2 board; Google makomo sku1 board |
+| `mt8183_da7219_m` | `mt8183_da7219_max98357` | speakers, headphones | 2: Google damu board; Google willow board sku0 |
+| `simple-card` | `rk817_ext` | speakers, headphones | 2: Anbernic RG353PS; GameForce Chi |
+| `x1e80100` | `X1E80100-CRD` | speakers, headphones | 2: Qualcomm Technologies, Inc. X1E80100 CRD; Qualcomm Technologies, Inc. X1P42100 CRD |
+| `x1e80100` | `X1E80100-EVK` | speakers, headphones | 2: Qualcomm Technologies, Inc. Hamoa IoT EVK; Qualcomm Technologies, Inc. Purwa IoT EVK |
+| `x1e80100` | `X1E80100-LENOVO-Thinkpad-T14s` | speakers, headphones | 2: Lenovo ThinkPad T14s Gen 6 (LCD); Lenovo ThinkPad T14s Gen 6 (OLED) |
+| `sc8280xp` | `SC8280XP-LENOVO-X13S` | speakers, headphones | 1: Lenovo ThinkPad X13s |
+| `simple-card` | `rockchip,es8316-codec` | speakers, headphones | 1: Pine64 Pinebook Pro |
+| `x1e80100` | `X1E001DE-DEVKIT` | headphones | 1: Qualcomm Technologies, Inc. X1E001DE Snapdragon Devkit for Windows |
+
+### One kind of analog output, with a profile
+
+| Driver | Card | Outputs named in the device tree | Machines |
+|---|---|---|---|
+| `rk3588-es8316` | `rk3588-es8316` | headphones | 14: ArmSoM Sige7; ArmSoM W3; CoolPi CM5 GenBook; RK3588 CoolPi CM5 EVB; RK3588S CoolPi 4 Model B; Radxa ROCK 5 ITX; Radxa ROCK 5A; Radxa ROCK 5B; Radxa ROCK 5B+; Radxa ROCK 5C; Radxa ROCK 5T |
+| `gx-sound-card` | `P230-Q200` | line out | 9: Amlogic Meson GXM (S912) Q200 Development Board; Amlogic Meson GXM (S912) Q201 Development Board; Beelink GT1 Ultimate; MeCool KIII Pro; Minix Neo U9-H; Tanix TX9 Pro; Tronsmart Vega S96; Ugoos AM3; WeTek Core 2 |
+| `SC7180` | `sc7180-adau7002-max98357a` | speakers | 4: Google CoachZ (rev1 - 2); Google CoachZ (rev1 - 2) with LTE; Google CoachZ (rev3+); Google CoachZ (rev3+) with LTE |
+| `apq8096` | `DB820c` |  | 2: Qualcomm Technologies, Inc. DB820c |
+| `mt8183_mt6358_t` | `mt8183_mt6358_ts3a227_max98357` | speakers | 2: MediaTek krane sku0 board; MediaTek krane sku176 board |
+| `mt8183_mt6358_t` | `mt8183_mt6358_ts3a227_rt1015p` | speakers | 2: Google katsu sku38 board; MediaTek kakadu board sku22 |
+| `sdm845` | `DB845c` | speakers | 2: Thundercomm Dragonboard 845c |
+| `gx-sound-card` | `LIBRETECH-PC` | speakers | 1: Libre Computer AML-S912-PC |
+| `x1e80100` | `X1E80100-LENOVO-Yoga-Slim7x` | speakers | 1: Lenovo Yoga Slim 7x |
+
+### Speakers and headphones, without a jack that the profile knows
+
+| Driver | Card | Outputs named in the device tree | Machines |
+|---|---|---|---|
+| `DB410c` | `DB410c` |  | 3: Qualcomm Technologies, Inc. APQ 8016 SBC |
+| `simple-card` | `rk817_ext` | headphones | 3: Powkiddy RGB10MAX3; Powkiddy RGB20SX; Powkiddy RGB30 |
+
+### Without a profile
+
+| Driver | Card | Outputs named in the device tree | Machines |
+|---|---|---|---|
+| `gx-sound-card` | `KHADAS-VIM2` |  | 1: Khadas VIM2 |
+| `gx-sound-card` | `NEXBOX-A1` |  | 1: NEXBOX A1 |
+| `samsung-gt510` | `samsung-gt510` |  | 1: Samsung Galaxy Tab A 9.7 (2015) |
+| `simple-card` | `RK3588 EVB1 Audio` | speakers, headphones | 1: Rockchip RK3588 EVB1 V10 Board |
+| `simple-card` | `rockchip,es8388` | headphones | 1: Firefly Station M3 |
+
+### Without a driver or the firmware of a part
+
+| Driver | Card | Outputs named in the device tree | Machines |
+|---|---|---|---|
+| `sof-mt8186_rt10` | `sof-mt8186_rt1019_rt5682s` | speakers, headphones | 12: Google Magneton board; Google Ponyta sku0 board; Google Ponyta sku1 board; Google Rusty board; Google Steelix board; Google Tentacool board; Google Tentacruel board |
+| `sof-mt8186_rt56` | `sof-mt8186_rt5650` | speakers, headphones | 3: Google chinchou CZ1104CM2A/CZ1204CM2A; Google chinchou CZ1104FM2A/CZ1204FM2A; Google chinchou CZ1104FM2A/CZ1204FM2A/CZ1104CM2A/CZ1204CM2A |
+| `axg-sound-card` | `ODROID-N2` | line out | 2: Hardkernel ODROID-N2; Hardkernel ODROID-N2Plus |
+| `qcm2290` | `Qualcomm-RB1-WSA8815-Speaker-DMIC0` | speakers | 2: Qualcomm Technologies, Inc. Robotics RB1 |
+| `axg-sound-card` | `BPI-M5` | line out | 1: Banana Pi BPI-M5 |
+| `axg-sound-card` | `LC-ALTA` | line out | 1: Libre Computer AML-A311D-CC Alta |
+| `axg-sound-card` | `LC-SOLITUDE` | line out | 1: Libre Computer AML-S905D3-CC Solitude |
+| `axg-sound-card` | `MNT-REFORM2-BPI-CM4` | speakers, headphones | 1: MNT Reform 2 with BPI-CM4 Module |
+| `axg-sound-card` | `SEI510` |  | 1: SEI Robotics SEI510 |
+| `axg-sound-card` | `SEI610` |  | 1: SEI Robotics SEI610 |
+| `axg-sound-card` | `U200` | line out | 1: Amlogic Meson G12A U200 Development Board |
+| `samsung-a2015` | `samsung-a2015` |  | 1: Samsung Galaxy Tab A 8.0 (2015) |
+| `simple-card` | `realtek,rt5616-codec` | headphones | 1: FriendlyElec CM3588 NAS |
+| `simple-card` | `realtek,rt5651-codec` | headphones | 1: OPEN AI LAB EAIDK-610 |
+| `simple-card` | `rockchip_es8323` | speakers, headphones | 1: Firefly ITX-3588J |
+| `sof-mt8186_rt56` | `sof-mt8186_rt5650` | headphones | 1: Google squirtle board |
+| `sof-mt8186_rt56` | `sof-mt8186_rt5682s_max98360` | speakers, headphones | 1: Google Voltorb board |
+| `x1e80100` | `X1E80100-QCP` | speakers, headphones | 1: Qualcomm Technologies, Inc. X1E80100 QCP |
+
+### Only HDMI or S/PDIF, without a driver of a part
+
+| Driver | Card | Outputs named in the device tree | Machines |
+|---|---|---|---|
+| `axg-sound-card` | `A95XF3-AIR` |  | 2: Shenzhen CYX Industrial Co., Ltd A95XF3-AIR |
+| `axg-sound-card` | `BPI-M2S` |  | 2: BananaPi M2S |
+| `axg-sound-card` | `DREAMBOX` |  | 2: Dreambox One; Dreambox Two |
+| `axg-sound-card` | `KHADAS-VIM3` |  | 2: Khadas VIM3 |
+| `axg-sound-card` | `X96-AIR` |  | 2: Shenzhen Amediatech Technology Co., Ltd X96 Air |
+| `axg-sound-card` | `fbx8am` |  | 2: Freebox Player Pop |
+| `axg-sound-card` | `BPI-CM4IO` |  | 1: BananaPi BPI-CM4IO Baseboard with BPI-CM4 Module |
+| `axg-sound-card` | `BPI-M2-PRO` |  | 1: Banana Pi BPI-M2-PRO |
+| `axg-sound-card` | `G12B-KHADAS-VIM3L` |  | 1: Khadas VIM3L |
+| `axg-sound-card` | `GSKING-X` |  | 1: Beelink GS-King X |
+| `axg-sound-card` | `GTKING` |  | 1: Beelink GT-King |
+| `axg-sound-card` | `GTKING-PRO` |  | 1: Beelink GT-King Pro |
+| `axg-sound-card` | `H96-MAX` |  | 1: Shenzhen Haochuangyi Technology Co., Ltd H96 Max |
+| `axg-sound-card` | `ODROID-C4` |  | 1: Hardkernel ODROID-C4 |
+| `axg-sound-card` | `ODROID-HC4` |  | 1: Hardkernel ODROID-HC4 |
+| `axg-sound-card` | `ODROID-N2L` |  | 1: Hardkernel ODROID-N2L |
+| `axg-sound-card` | `RADXA-ZERO` |  | 1: Radxa Zero |
+| `axg-sound-card` | `RADXA-ZERO2` |  | 1: Radxa Zero2 |
+| `axg-sound-card` | `UGOOS-AM6` |  | 1: Ugoos AM6 |
+| `axg-sound-card` | `X96-MAX` |  | 1: Shenzhen Amediatech Technology Co., Ltd X96 Max |
+
+### One step away from sound
+
+Cards that lack a single driver, or a single file of firmware.
+
+| Device or file | Machines |
+|---|---|
+| `amlogic,g12a-audio-clkc` | 22 |
+| `amlogic,sm1-audio-clkc` | 11 |
+| `qcom,qcm2290-lpass-lpi-pinctrl` | 2 |
+| `everest,es8323` | 1 |
+| `nxp,tfa9895` | 1 |
+| `qcom/x1e80100/X1E80100-QCP-tplg.bin` | 1 |
+| `realtek,rt5616` | 1 |
+| `realtek,rt5651` | 1 |
+
 ## Left out
 
 By the first thing they lack in their device tree.

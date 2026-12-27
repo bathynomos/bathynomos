@@ -1,9 +1,9 @@
 #!/bin/bash
 # Builds the libretro cores (ADR 0022) and InputPlumber from their pinned
-# sources, and installs them into the image, with Proton on x86-64 and U-Boot on
-# ARM. Called by mkosi.build.chroot.
+# sources, and installs them into the image, with Proton on x86-64 and what starts
+# the machines on ARM. Called by mkosi.build.chroot.
 #
-# Each build but U-Boot's stays in the build directory and is made again only when
+# Each build but ARM's stays in the build directory and is made again only when
 # its own sources change, or what they are all built with: the date of the packages,
 # which also fixes the version of every library, and the build packages of mkosi.conf.
 set -euo pipefail
@@ -45,5 +45,6 @@ case $ARCHITECTURE in
         image/arm64/chromebook/build.sh
         image/arm64/sound-profiles.sh
         image/arm64/raspberry-pi/build.sh
+        image/arm64/rmtfs.sh
         ;;
 esac
