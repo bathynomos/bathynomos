@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Shapes
 import Hearth.Design
 
-// A game's tile: its cover, cropped square to fill it, or without one a
-// plain tile with its title. A launch that takes long shows a spinner over a
+// A game's tile: its cover, cropped square to fill it, or a plain tile with its
+// title when it has none that can be read. A launch that takes long shows a spinner over a
 // scrim.
 Rectangle {
     id: root
@@ -26,6 +26,8 @@ Rectangle {
     // Width over height of the cover; 1 without one.
     readonly property real coverRatio: art.drawn ? art.implicitWidth / Math.max(1, art.implicitHeight) : 1
     property int titleStyle: UiText.Heading
+    // Whether the tile has a cover, or will once it is read.
+    readonly property bool covered: cover.toString() !== "" && art.status !== Image.Error
     // Whether the cover is on its way.
     readonly property bool loading: art.status === Image.Loading
 
@@ -86,7 +88,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: root.metrics.space4
-        visible: root.showsTitle && root.cover.toString() === ""
+        visible: root.showsTitle && !root.covered
         metrics: root.metrics
         textStyle: root.titleStyle
         text: root.name

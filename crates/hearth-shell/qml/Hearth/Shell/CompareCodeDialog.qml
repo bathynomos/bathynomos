@@ -26,6 +26,6 @@ QuestionDialog {
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
         //: %1 is the name of a Bluetooth device, %2 a code of six digits.
-        text: qsTr("Check that %1 shows %2.").arg(root.shell.codedDevice).arg(root.shell.pairingCode)
+        text: Strings.filled(qsTr("Check that %1 shows %2."), [root.shell.codedDevice, root.shell.pairingCode])
     }
 }

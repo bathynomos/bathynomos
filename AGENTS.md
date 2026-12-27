@@ -26,6 +26,7 @@ Working rules for agents and humans.
 - An action from another repository is named by the full commit of a release, with its version in a comment (`uses: actions/checkout@<commit> # v4.4.0`): a tag can be moved.
 - `unsafe` is confined to named modules; every block carries a `// SAFETY:` comment.
 - No test hooks in product binaries. The harness acts from outside: signals, systemd, virtual devices.
+- A PR that adds something to the system says what it costs on the smallest machine, with 1 GB of memory: memory, wake-ups during a game, size in the image. Its reviewer checks the figures against the [targets](docs/adr/0098-memory-for-the-game-first.md#targets), and a PR that saves some lowers the limit in the same change.
 - No line-count budgets. Structure prevents giant files, not a cap.
 - No copied status files: progress lives in the forge's issues and milestones.
 - A string of the interface is a whole sentence or label, never assembled from pieces, with a `//:` comment for translators when it has values or its English is ambiguous ([ADR 0030](docs/adr/0030-interface-translations.md)). A new or changed one comes with its translations: `cargo xtask translations update`, then fill in the `translations/` of its crate.

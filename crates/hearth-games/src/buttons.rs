@@ -60,6 +60,13 @@ pub enum GameButton {
     Z,
     L,
     R,
+    /// Marked `+` and `-`.
+    Plus,
+    Minus,
+    /// No button of the Wii Remote: the player shakes it, or the Nunchuk.
+    Shake,
+    #[serde(rename = "shake-nunchuk")]
+    ShakeNunchuk,
     Mode,
     /// On the console itself, for the Master System.
     Pause,
