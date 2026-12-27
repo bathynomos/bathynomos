@@ -45,13 +45,14 @@ use self::qmp::Qmp;
 use self::receiver::{Excerpt, JournalFiles, JournalReceiver};
 use self::release::Release;
 use self::scenario::{
-    Boot, CompositorRun, CoreDump, Machine, Observations, Request, Scenario, Verdict,
+    Boot, CompositorRun, CoreDump, Machine, Observations, Request, Scenario, TouchTarget, Verdict,
 };
 use self::sound::Sound;
 use self::television::Television;
 use self::twin::{Dmi, TWINS_DIR, Twin};
 use crate::arch::Arch;
 use crate::disk::{self, BOOT_PARTITION};
+use crate::shell_screens::layout::Home;
 use crate::{
     boot_key, installer, recreate_dir, repo_root, run_command, self_test, spawn_error, text_entry,
 };
@@ -668,8 +669,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         _ => None,
     };
     let kernel_cmdline = guest::kernel_cmdline(Arch::HOST.serial_port(), args.scenario, machine);
-    let wireless = args.scenario == Scenario::Wireless;
-    let keyboard = !wireless;
+    let keyboard = args.scenario.has_keyboard();
     let qemu_args = qemu::args(&qemu::Config {
         arch: Arch::HOST,
         accel,
@@ -773,9 +773,17 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
                     drive.unplug(&mut qmp)
                 }
             }
-            Request::Touch { row, column } => {
+            Request::Touch(target) => {
                 let output = touch_screen.context("the machine has no touch screen")?;
-                let point = text_entry::cell_centre(output.logical_size(), (row, column));
+                let size = output.logical_size();
+                let at = |(x, y)| (f64::from(size.0) * x, f64::from(size.1) * y);
+                let point = match target {
+                    TouchTarget::Key { row, column } => {
+                        text_entry::cell_centre(size, (row, column))
+                    }
+                    TouchTarget::FirstTile => at(Home::of_size(size).first_tile()),
+                    TouchTarget::Middle => at((0.5, 0.5)),
+                };
                 let mut qmp = Qmp::connect(&results.qmp_socket())?;
                 touch::tap(&mut qmp, output, point)?;
                 let touched = results.touched();
@@ -921,7 +929,10 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         boots: &observations.boots,
         power_cuts: &power_cuts,
         controllers_connected: observations.controllers_connected,
-        play: args.scenario.plays().then_some(&observations.play),
+        play: args
+            .scenario
+            .launches_a_program()
+            .then_some(&observations.play),
         sound: sound.as_ref().and_then(|sound| sound.as_ref().ok()),
         usage: &observations.usage,
         host_processor: processor.as_deref(),

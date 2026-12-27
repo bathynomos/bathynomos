@@ -48,12 +48,12 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0042](0042-a-shared-interface-library.md) | Hearth's interface library is shared from its repository | accepted, amended |
 | [0043](0043-cores-that-draw-with-vulkan.md) | Cores may draw with Vulkan, and the host copies their picture into its own texture | accepted, amended by 0081 |
 | [0044](0044-confirm-follows-the-controller.md) | Confirm is the button the controller's maker uses, unless the player keeps the bottom one | accepted |
-| [0045](0045-one-kernel-with-a-tracked-series.md) | One kernel for every machine, Arch's with a short tracked series of patches | accepted, amended by 0050 |
+| [0045](0045-one-kernel-with-a-tracked-series.md) | One kernel for every machine, Arch's with a short tracked series of patches | accepted, amended by 0050 and 0069 |
 | [0046](0046-saves-and-profiles-across-consoles.md) | Saves and profiles that another console recognises | accepted, amended by 0070 |
 | [0047](0047-a-phone-as-second-screen.md) | A phone, a tablet or a laptop as the second screen | accepted, amended by 0053 and 0070 |
 | [0048](0048-what-a-machine-can-run.md) | What a machine can run is read from its drivers, then measured in play | accepted, amended by 0080 and 0081 |
 | [0049](0049-updates-over-the-network.md) | Updates over the network come from the latest release, by the path of the USB drive | accepted, extended by 0060 |
-| [0050](0050-an-image-for-64-bit-arm.md) | One image for 64-bit ARM, built like the other | accepted, amended by 0059, completed by 0067, 0082 and 0097 |
+| [0050](0050-an-image-for-64-bit-arm.md) | One image for 64-bit ARM, built like the other | accepted, amended by 0059 and 0069, completed by 0067, 0082 and 0097 |
 | [0051](0051-one-place-to-add-games-and-apps.md) | One place to add games and apps, one list of transfers | accepted, amended by 0056 and 0070 |
 | [0052](0052-hearths-own-apps.md) | Hearth offers its own apps, from a signed list | accepted, amended |
 | [0053](0053-catalogues-for-every-player.md) | Catalogues are open to every player, player engines stay in developer mode | accepted |
@@ -72,6 +72,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0066](0066-games-of-a-computer.md) | The games of a computer are played by an engine of Hearth | accepted, partly built |
 | [0067](0067-how-a-raspberry-pi-4-starts.md) | A Raspberry Pi 4 starts through U-Boot | accepted, not tried on a machine |
 | [0068](0068-the-wifi-firmware-of-a-chromebook.md) | The Wi-Fi of a Snapdragon 7c Chromebook takes its firmware from ChromeOS | accepted, not tried on a machine |
+| [0069](0069-a-family-with-a-kernel-of-its-own.md) | A family of machines can have its own kernel, in an image of its own | proposed |
 | [0070](0070-one-home-of-paired-devices.md) | One home of paired devices, and one keeper for each thing they share | accepted, not built |
 | [0071](0071-the-controls-a-machine-has.md) | The controls of a machine come from a sheet of data | accepted, not built |
 | [0072](0072-keeping-every-part-current.md) | Every part is listed, and what depends on Hearth is tried against it | accepted |
