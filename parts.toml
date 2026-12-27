@@ -171,6 +171,52 @@ follow = { nothing = "a release candidate, until v2027.01 is out; its releases a
 test = "The scenario `rollback` of the ARM image, which starts through U-Boot; a Chromebook for its patches"
 
 [[part]]
+name = "Changes to U-Boot for the H700 handhelds"
+source = "https://github.com/u-boot/u-boot"
+version = { files = ["image/arm64/fetch-u-boot.sh"], text = "# v{}: the first release" }
+commit = { files = ["image/arm64/fetch-u-boot.sh"], text = "commit={}" }
+patches = "image/arm64/h700/loaders/patches"
+follow = { nothing = "they follow the U-Boot of the ARM image" }
+test = "The build of the family `h700`; a console with each kind of memory"
+
+[[part]]
+name = "Trusted Firmware-A, in the boot loaders of the H700 handhelds"
+source = "https://github.com/TrustedFirmware-A/trusted-firmware-a"
+version = { files = ["image/arm64/h700/loaders/build.sh"], text = "# v{} commit=" }
+commit = { files = ["image/arm64/h700/loaders/build.sh"], text = "commit={}" }
+follow = { releases = "v{}" }
+test = "A console: no virtual machine has an H700"
+
+[[part]]
+name = "Linux for the H700 handhelds"
+source = "https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git"
+version = { files = ["image/arm64/h700/packages/linux/PKGBUILD"], text = "pkgver={}" }
+digests = { "image/arm64/h700/packages/linux/PKGBUILD" = ["sha256sums=({})"] }
+patches = "image/arm64/h700/packages/linux/patches"
+follow = { nothing = "it is the version of Arch Linux ARM's kernel, whose configuration it takes: its build fails with another" }
+test = "The scenarios of the image of the family `h700`, which show neither its screen nor its sound; a console"
+
+[[part]]
+name = "Commands of the panels of the H700 handhelds"
+source = "https://github.com/ROCKNIX/distribution"
+version = { files = ["image/arm64/h700/packages/linux/PKGBUILD"], text = "/ROCKNIX/distribution/{}" }
+commit = { files = ["image/arm64/h700/packages/linux/PKGBUILD"], text = "/ROCKNIX/distribution/{}" }
+digests = { "image/arm64/h700/packages/linux/PKGBUILD" = [
+    " rg28xx:{}",
+    " rg34xx:{}",
+    " rg34xx-sp:{}",
+    " rg34xx-sp-v2:{}",
+    " rg35xx-plus:{}",
+    " rg35xx-plus-rev6:{}",
+    " rg35xx-sp-v2:{}",
+    " rg40xx:{}",
+    " rg40xx-v2:{}",
+    " rgcubexx:{}",
+] }
+follow = { nothing = "each is for one panel, which does not change" }
+test = "A console with each panel"
+
+[[part]]
 name = "vboot_reference, which signs the partition of a Chromebook"
 source = "https://chromium.googlesource.com/chromiumos/platform/vboot_reference"
 version = { files = ["image/arm64/chromebook/build.sh"], text = "vboot={}" }

@@ -6,6 +6,7 @@ mod chromebook_fit;
 mod cores;
 mod cover;
 mod disk;
+mod family;
 mod image;
 mod installer;
 mod licenses;
@@ -49,6 +50,8 @@ enum Task {
     Update(update::Args),
     /// Make the installation medium from the disk image.
     Installer(installer::Args),
+    /// Make the image to write to a card for a machine of a family (ADR 0069).
+    Card(family::CardArgs),
     /// Prepare the files of a release, and sign them.
     Release(release::Args),
     /// Make the drive that tests a machine from the disk image.
@@ -89,6 +92,7 @@ fn main() -> ExitCode {
         Task::Image(args) => image::run(&args),
         Task::Update(args) => update::run(&args),
         Task::Installer(args) => installer::run(&args),
+        Task::Card(args) => family::card(&args),
         Task::Release(args) => release::run(&args),
         Task::SelfTest(args) => self_test::run(&args),
         Task::Sources(args) => sources::run(&args),

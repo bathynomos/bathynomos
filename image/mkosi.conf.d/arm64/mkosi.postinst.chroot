@@ -1,12 +1,12 @@
 #!/bin/sh
 # Puts the kernel of Arch Linux ARM where Arch's is, and mkosi looks for it. The
 # device trees beside it are not used: a machine's comes with its boot loader
-# (ADR 0082).
+# (ADR 0082), or in the kernel image for a family of its own (ADR 0069).
 set -eu
 
 modules=$(echo /usr/lib/modules/*)
 mv /boot/Image "$modules/vmlinuz"
-rm -r /boot/*
+rm -rf /boot/*
 
 # Of the 593 MB of firmware for Qualcomm's chips, that of the GPUs: the files at the
 # top, and the one that each maker signs. And that of a Snapdragon 7c's video decoder.
