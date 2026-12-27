@@ -613,10 +613,10 @@ starts. On SIGTERM it ends the game, sends `STOPPING=1`, then
 The time is for the storage, which may first have to take everything else that
 is pending on it, such as a game being imported; without it, systemd kills the
 unit 5 s after the stop. An engine gets no more than that minute: however often
-it asks again, a unit still there 65 s after the shell asked for the stop is
-killed. The engine does the same by itself when the game turns its console off,
-as a Nintendo DS game can, or goes back to the console's menu, as a Nintendo 3DS
-game can (`RETRO_ENVIRONMENT_SHUTDOWN`): the player is back where closing the
+it asks again, a unit still there 65 s after it was told to stop, or after it
+said by itself that it is stopping, is killed. The engine does the same by
+itself when the game turns its console off, as a Nintendo DS game can, or goes
+back to the console's menu, as a Nintendo 3DS game can (`RETRO_ENVIRONMENT_SHUTDOWN`): the player is back where closing the
 game leads. A core that fails must crash instead, so that the player is told. It
 sends both before every exit that writes a save.
 
