@@ -1,0 +1,20 @@
+[Unit]
+Description=Keep the Wi-Fi firmware of the Hearth installed on /dev/%I
+# The installer takes it from the boot partition before it erases the disk, if
+# ChromeOS is no longer there to give it (ADR 0068).
+ConditionKernelCommandLine=hearth.installer
+ConditionFirmware=device-tree-compatible(qcom,sc7180)
+ConditionPathExists=/dev/hearth/boot/%I
+ConditionPathExists=!/run/hearth-firmware/sc7180-trogdor
+After=hearth-chromeos-firmware@ROOT\x2dA.service hearth-chromeos-firmware@ROOT\x2dB.service
+
+[Service]
+Type=oneshot
+# Mounted for this service alone, so that nothing holds the disk afterwards.
+MountImages=/dev/hearth/boot/%I:/run/hearth-installed:root:ro,nosuid,nodev,noexec
+RuntimeDirectory=hearth-firmware
+RuntimeDirectoryPreserve=yes
+ExecCondition=/usr/bin/test -d /run/hearth-installed/firmware/qcom/sc7180-trogdor
+# Under its name only once it is whole.
+ExecStart=/usr/bin/cp --recursive --no-target-directory /run/hearth-installed/firmware/qcom/sc7180-trogdor /run/hearth-firmware/%I
+ExecStart=/usr/bin/mv --no-target-directory /run/hearth-firmware/%I /run/hearth-firmware/sc7180-trogdor
