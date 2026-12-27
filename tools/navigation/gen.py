@@ -610,6 +610,7 @@ SETTINGS = [
            actions=[accept("row:section", "Choose", when="section-has-focusable-row",
                            effect="enter the content column, as right does"),
                     *(accept(f"row:{row}", "Choose", target) for row, target in SETTINGS_ROWS),
+                    accept("row:Physical keyboard", "Choose", "Physical keyboard page", when="keyboard-listed"),
                     *(accept("row:System update", "Choose", f"Update ({state})", when=when)
                       for state, when in UPDATE_STEPS.items()),
                     accept("row:Games on the console", "Choose", "Storage games", when="not own-storage-empty"),
@@ -723,6 +724,7 @@ SETTINGS = [
            event("opener-gone", "pop", effect="the drive was removed: the dialog closes without acting")),
     single_choice("Language page", "content.md#language-and-region", "row:language", "apply the language",
                   *language_jump()),
+    single_choice("Physical keyboard page", "content.md#language-and-region", "row:layout", "keep the layout"),
     page("Time zone: regions", "content.md#language-and-region",
          accept("row:region", "Choose", "Time zone: cities"), fresh="current-value", phase=[SHELL, FIRST_BOOT]),
     single_choice("Time zone: cities", "content.md#language-and-region", "row:city",

@@ -119,6 +119,8 @@ pub struct Hearth {
     /// Runs while InputPlumber may still bring the controllers back.
     pub interruption_timer: Option<RegistrationToken>,
     pub keyboards: Keyboards,
+    /// The layout and variant of the keymap, once the shell has named them.
+    pub keyboard_layout: Option<(String, String)>,
     pub controller_objects: HashMap<ControllerId, HearthControllerV1>,
     /// The raw input of one controller, while the shell reads it.
     pub input_stream: Option<InputStream>,
@@ -297,6 +299,7 @@ impl Hearth {
             controllers: Registry::default(),
             interruption_timer: None,
             keyboards: Keyboards::default(),
+            keyboard_layout: None,
             controller_objects: HashMap::new(),
             input_stream: None,
             next_input_stream: 0,

@@ -1374,6 +1374,7 @@ dependencies = [
  "cxx-qt-lib",
  "hearth-qt-build",
  "serde",
+ "unicode-normalization",
 ]
 
 [[package]]
