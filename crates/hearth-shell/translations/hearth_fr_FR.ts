@@ -1282,10 +1282,6 @@
         <translation>Effacer et installer</translation>
     </message>
     <message>
-        <source>Cancel</source>
-        <translation>Annuler</translation>
-    </message>
-    <message>
         <source>Erase %1?</source>
         <extracomment>%1 is an internal drive of the console: its name and its size.</extracomment>
         <translation>Effacer «&#xa0;%1&#xa0;»&#xa0;?</translation>
@@ -3018,7 +3014,7 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>%1 h</source>
         <extracomment>A length of time in hours: &quot;2 h&quot;.</extracomment>
-        <translation>%1 h</translation>
+        <translation>%1&#xa0;h</translation>
     </message>
     <message>
         <source>%1 couldn&apos;t save because storage is full. Progress since its last successful save will be lost.</source>
@@ -3140,8 +3136,8 @@ Leaves out a file that a program can do without.</extracomment>
     <message numerus="yes">
         <source>At least %Ln characters</source>
         <translation>
-            <numerusform>Au moins %Ln caractère</numerusform>
-            <numerusform>Au moins %Ln caractères</numerusform>
+            <numerusform>Au moins %Ln&#xa0;caractère</numerusform>
+            <numerusform>Au moins %Ln&#xa0;caractères</numerusform>
         </translation>
     </message>
     <message>
@@ -3425,11 +3421,11 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>12-hour</source>
-        <translation>12 heures</translation>
+        <translation>12&#xa0;heures</translation>
     </message>
     <message>
         <source>24-hour</source>
-        <translation>24 heures</translation>
+        <translation>24&#xa0;heures</translation>
     </message>
     <message>
         <source>Adjust</source>
@@ -3922,6 +3918,24 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Remove a game you no longer play: it goes on by itself.</source>
         <translation>Supprimez un jeu auquel vous ne jouez plus&#xa0;: la suite se fait toute seule.</translation>
+    </message>
+    <message>
+        <source>GameCube</source>
+        <translation>GameCube</translation>
+    </message>
+    <message>
+        <source>Wii</source>
+        <translation>Wii</translation>
+    </message>
+    <message>
+        <source>Shake</source>
+        <extracomment>What a button does in place of a movement: shaking the Wii Remote.</extracomment>
+        <translation>Secouer</translation>
+    </message>
+    <message>
+        <source>Shake Nunchuk</source>
+        <extracomment>What a button does in place of a movement: shaking the Nunchuk of the Wii.</extracomment>
+        <translation>Secouer le Nunchuk</translation>
     </message>
 </context>
 <context>

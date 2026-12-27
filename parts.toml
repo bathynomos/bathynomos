@@ -26,6 +26,10 @@ name = "blastem"
 follow = { branch = "libretro" }
 
 [[core]]
+name = "dolphin"
+follow = { branch = "master" }
+
+[[core]]
 name = "gearsystem"
 follow = { releases = "{}" }
 
@@ -151,6 +155,8 @@ digests = { "image/fetch-catalogs.sh" = [
     "{} md.dat",
     "{} sms.dat",
     "{} gg.dat",
+    "{} gc.dat",
+    "{} wii.dat",
     "{} nds.dat",
     "{} LICENSE",
 ] }

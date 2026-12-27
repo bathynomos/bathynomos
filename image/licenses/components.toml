@@ -22,6 +22,10 @@ name = "BlastEm"
 directory = "blastem"
 
 [[component]]
+name = "Dolphin"
+directory = "dolphin"
+
+[[component]]
 name = "Gearsystem"
 directory = "gearsystem"
 
@@ -205,6 +209,11 @@ directory = "raspberrypi-firmware"
 license = "LicenseRef-Broadcom"
 
 [[component]]
+name = "Programs of Rockchip that start the memory"
+directory = "rockchip-rkbin"
+license = "LicenseRef-Rockchip"
+
+[[component]]
 name = "qrtr"
 directory = "qrtr"
 license = "BSD-3-Clause"
@@ -217,7 +226,7 @@ license = "BSD-3-Clause"
 [[component]]
 name = "Trusted Firmware-A"
 directory = "trusted-firmware-a"
-license = "BSD-3-Clause"
+license = "BSD-3-Clause AND (Apache-2.0 WITH LLVM-exception)"
 
 [[component]]
 name = "U-Boot"

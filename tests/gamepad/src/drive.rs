@@ -276,6 +276,9 @@ const REST_TIME: Duration = Duration::from_secs(2);
 /// The drive of a PlayStation takes some six seconds to start and to read what the game of two
 /// discs shows; this leaves room for a slow machine.
 const DISC_READ_TIME: Duration = Duration::from_secs(15);
+/// The game of a Wii shows its picture once it has connected the Wii Remotes, after some four
+/// seconds; this leaves room for a slow machine.
+const CONSOLE_START_TIME: Duration = Duration::from_secs(10);
 /// Longer than the play that `hearth-emu` takes to tell that the machine has power to spare, five
 /// minutes, and that a start is too slow, two minutes, each by stretches of 15 seconds, the first
 /// ten seconds left out. A tenth of the light stretches may miss frames, which happens on a busy
@@ -716,7 +719,7 @@ impl Driver {
         Ok(())
     }
 
-    /// Checks that the shell and InputPlumber leave the processor to the game in front.
+    /// Checks that the console leaves the processor and the memory to the game in front.
     pub fn check_rest(&self) -> Result<()> {
         thread::sleep(REST_TIME);
         rest::check(&[
@@ -728,7 +731,8 @@ impl Driver {
                 name: INPUT_PLUMBER,
                 manager: &[],
             },
-        ])
+        ])?;
+        rest::check_memory()
     }
 
     /// From the game to home with a press of HOME, and back with A on its tile.
@@ -892,6 +896,12 @@ impl Driver {
     /// As `capture`, once the game has read the disc in the drive.
     pub fn capture_disc(&mut self, name: &str) -> Result<()> {
         thread::sleep(DISC_READ_TIME);
+        self.capture(name)
+    }
+
+    /// As `capture`, once the game that has just been launched shows its picture.
+    pub fn capture_start(&mut self, name: &str) -> Result<()> {
+        thread::sleep(CONSOLE_START_TIME);
         self.capture(name)
     }
 

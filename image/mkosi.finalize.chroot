@@ -19,6 +19,10 @@ chmod 0600 /usr/lib/NetworkManager/system-connections/*.nmconnection
 trust extract --comment --format=pem-bundle --filter=ca-anchors --overwrite \
     --purpose=server-auth /usr/lib/hearth/tls-ca-bundle.pem
 
+# The index of the libraries, to which a link in /etc leads, too: made once here, not at
+# the first start of each version, which would wait for it.
+ldconfig -X -C /usr/lib/hearth/ld.so.cache
+
 factory=/usr/share/factory/etc
 mkdir -p "$factory"
 cp --archive /etc/. "$factory/"

@@ -1,0 +1,56 @@
+From 256e39f669dc63c01cc3d3462c1093f4ed3f39c9 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 17:29:44 +0000
+Subject: [PATCH 07/12] Hand over frames of the resolution that is asked for in
+ play
+
+With OpenGL, frames kept the size of the first resolution, since only the
+frontend that makes a new context got others.
+---
+ Source/Core/DolphinLibretro/Main.cpp                  |  6 ++++--
+ .../DolphinLibretro/VideoContexts/GLContextLR.cpp     | 11 ++++++++---
+ .../Core/DolphinLibretro/VideoContexts/GLContextLR.h  |  1 +
+ 3 files changed, 13 insertions(+), 5 deletions(-)
+
+diff --git a/Source/Core/DolphinLibretro/Main.cpp b/Source/Core/DolphinLibretro/Main.cpp
+index 19436c5..1261575 100644
+--- a/Source/Core/DolphinLibretro/Main.cpp
++++ b/Source/Core/DolphinLibretro/Main.cpp
+@@ -372,4 +372,6 @@ void retro_run(void)
+   {
+-    g_Config.iEFBScale = Libretro::Options::GetCached<int>(
+-      Libretro::Options::gfx_settings::EFB_SCALE);
++    Config::SetBase(Config::GFX_EFB_SCALE, Libretro::Options::GetCached<int>(
++      Libretro::Options::gfx_settings::EFB_SCALE));
++    if (g_presenter && Config::Get(Config::MAIN_GFX_BACKEND) == "OGL")
++      g_presenter->ResizeSurface();
+ 
+diff --git a/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.cpp b/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.cpp
+index a3f108e..4280dc0 100644
+--- a/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.cpp
++++ b/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.cpp
+@@ -319,5 +319,3 @@ bool GLContextLR::Initialize(const WindowSystemInfo& wsi, bool stereo, bool core
+ {
+-  const int efbScale = Libretro::Options::GetCached<int>(Libretro::Options::gfx_settings::EFB_SCALE, 1);
+-  m_backbuffer_width = Libretro::Video::GetAdjustedBaseWidth() * efbScale;
+-  m_backbuffer_height = Libretro::Video::GetAdjustedBaseHeight() * efbScale;
++  Update();
+ 
+@@ -347,2 +345,9 @@ bool GLContextLR::Initialize(const WindowSystemInfo& wsi, bool stereo, bool core
+ 
++void GLContextLR::Update()
++{
++  const int efbScale = Libretro::Options::GetCached<int>(Libretro::Options::gfx_settings::EFB_SCALE, 1);
++  m_backbuffer_width = Libretro::Video::GetAdjustedBaseWidth() * efbScale;
++  m_backbuffer_height = Libretro::Video::GetAdjustedBaseHeight() * efbScale;
++}
++
+ void GLContextLR::Swap()
+diff --git a/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.h b/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.h
+index 1bf7a79..3f8dcc3 100644
+--- a/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.h
++++ b/Source/Core/DolphinLibretro/VideoContexts/GLContextLR.h
+@@ -16,2 +16,3 @@ public:
+   bool Initialize(const WindowSystemInfo& wsi, bool stereo, bool core) override;
++  void Update() override;
+   bool IsInitialized() const { return m_initialized; }
