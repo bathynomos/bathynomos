@@ -34,7 +34,7 @@ What a second GPU costs:
 - **No setting.** The measurements correct a wrong choice at the next start.
 
 ### NVIDIA
-The image has the kernel's open driver, `nouveau`, its firmware, and Mesa's drivers over it ([0080](0080-the-open-driver-for-nvidia-cards.md)). An NVIDIA card is a GPU like the others: it lights its displays once the compositor opens every GPU, a Windows game takes it, and `DRI_PRIME` gives it an emulated game. The driver gives no clock, so its power is worked out from a low one. All of this is unverified on a card.
+The x86-64 image has the kernel's open driver, `nouveau`, its firmware, and Mesa's drivers over it ([0080](0080-the-open-driver-for-nvidia-cards.md)). An NVIDIA card is a GPU like the others: it lights its displays once the compositor opens every GPU, a Windows game takes it, and `DRI_PRIME` gives it an emulated game. The driver gives no clock, so its power is worked out from a low one. All of this is unverified on a card.
 
 ## Proof without a machine
 - Level 1: the choice is a function of the report and of the display, tested on reports of two GPUs: a laptop, a computer whose card has the television, a card weaker than the processor's GPU, one without a power, a game that was slow on the first GPU.

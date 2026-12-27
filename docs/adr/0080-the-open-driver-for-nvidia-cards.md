@@ -21,7 +21,7 @@ Two drivers exist, each a pair of a kernel part and a part for games. Read on 20
 - **Without firmware and NVK**, as until now, a card since Turing is not accelerated: Mesa draws OpenGL on these with Zink, which needs NVK.
 
 ## Decision
-- **The image has the open driver**: the firmware of `linux-firmware-nvidia` and NVK. One stack, Mesa, draws on every GPU, so the paths that the virtual machines exercise in the compositor and the engines are those that these cards take.
+- **The x86-64 image has the open driver**: the firmware of `linux-firmware-nvidia` and NVK. The ARM image has neither. One stack, Mesa, draws on every GPU, so the paths that the virtual machines exercise in the compositor and the engines are those that these cards take.
 - **Hearth supports cards from Turing on.** Earlier ones start with the same driver, but keep the low clock of their start: they show the interface, and games as they can. Nothing refuses them, and nothing is promised.
 - **The driver is not in the initrd.** Its firmware would add about 65 MiB to the kernel image, which every machine reads at every start. It loads from `/usr`, and the firmware's picture stays until then.
 - **The session waits for the driver of the card that shows the firmware's picture**, and takes for it neither the framebuffer of the firmware nor another card, as that of the processor. That framebuffer is a device with a connector, which disappears when the real driver loads. A compositor that had opened it was left without a display: this is reproduced in a VM. It concerns the GPUs of Intel driven by `xe` too, whose driver is not in the initrd either (unverified on one). The driver removes the framebuffer a moment before its card is ready, and another card that is ready just then ends the wait too early. A PC whose card has no driver, or one that fails, starts after the 20 seconds that the session gives the card, on the firmware's framebuffer if it is still there.
@@ -36,7 +36,7 @@ Two drivers exist, each a pair of a kernel part and a part for games. Read on 20
 - **An image apart for these cards**, as other systems have. The player would have to know which one to take, and changing the card would mean installing again.
 
 ## Consequences
-- Every image and update grows by about 70 MB, on machines without such a card too.
+- Every x86-64 image and update grows by about 70 MB, on machines without such a card too.
 - The firmware for an older interface of the driver, 535, is left out: the kernel takes 570 where both exist.
 - On a laptop with two GPUs, Windows games now take the NVIDIA card, since DXVK prefers a card of its own. The pictures then cross from one GPU to the other, which is unverified. The size of the game is still worked out from the other GPU. [0081](0081-a-machine-with-two-gpus.md) settles which GPU each game takes.
 - One GPU has displays: of a card and the processor's GPU, the one that the firmware started with, or the processor's if it has a display and the card's driver comes after the wait. A display plugged into the other stays dark. Lighting those of every GPU is the next part of the milestone.
