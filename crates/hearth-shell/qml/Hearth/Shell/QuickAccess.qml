@@ -279,7 +279,7 @@ Item {
             anchors.right: parent.right
             anchors.top: header.bottom
             height: metrics.panelFade
-            opacity: Math.min(1, entries.contentY / height)
+            opacity: Math.min(1, entries.scroll / height)
             gradient: Gradient {
                 GradientStop {
                     position: 0

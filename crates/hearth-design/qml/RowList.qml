@@ -4,14 +4,17 @@ import Hearth.Design
 // The rows of a list, one under the other at their own heights, each at the
 // `top` of its place. When they do not fit they scroll by whole rows, the
 // focused one with one row of context on each side. The scroll stops for each
-// row at the `stop` of its place: its top, or that of the header above it.
-Flickable {
+// row at the `stop` of its place: its top, or that of the header above it. Not a
+// Flickable, which would leave that place when its size changes: its last one ends
+// with the last row, and here the last stop may leave room under it.
+Item {
     id: root
 
+    default property alias content: column.data
     required property Metrics metrics
     required property int focusIndex
     // The rows, in order; one may have a `gapAbove`, a `headerHeight` and a `footerHeight`.
-    readonly property var items: Array.from(contentItem.children).filter(item => !(item instanceof Repeater))
+    readonly property var items: Array.from(column.children).filter(item => !(item instanceof Repeater))
     // A `{ top, bottom, stop }` for each row.
     property var places: {
         let end = 0;
@@ -29,6 +32,7 @@ Flickable {
     // Under the last row.
     property real endRoom: 0
     property real scroll: 0
+    readonly property real contentHeight: listEnd()
 
     function listEnd() {
         return places.length > 0 ? places[places.length - 1].bottom + endRoom : 0;
@@ -50,9 +54,6 @@ Flickable {
     onHeightChanged: followFocus()
 
     clip: true
-    interactive: false
-    contentHeight: listEnd()
-    contentY: scroll
 
     Behavior on scroll {
         enabled: !Motion.reduced
@@ -61,5 +62,13 @@ Flickable {
             spring: Tokens.scrollSpring
             damping: Tokens.scrollDamping
         }
+    }
+
+    Item {
+        id: column
+
+        y: -root.scroll
+        width: root.width
+        height: root.contentHeight
     }
 }

@@ -2970,6 +2970,10 @@ struct Element {
 
 impl Element {
     fn unnamed(kind: &'static str, id: impl std::fmt::Debug) -> Self {
+        Self::identified(kind, format!("{kind}:{id:?}"))
+    }
+
+    fn identified(kind: &'static str, id: String) -> Self {
         Self {
             kind,
             name: None,
@@ -2978,7 +2982,7 @@ impl Element {
             current: false,
             starts: false,
             asks_for: None,
-            id: format!("{kind}:{id:?}"),
+            id,
         }
     }
 
@@ -3028,8 +3032,7 @@ impl Element {
     fn named(kind: &'static str, name: &'static str) -> Self {
         Self {
             name: Some(name),
-            id: format!("{kind}:{name}"),
-            ..Self::unnamed(kind, name)
+            ..Self::identified(kind, [kind, ":", name].concat())
         }
     }
 
@@ -3192,11 +3195,12 @@ impl Element {
     /// Whether an action's `on` value accepts the element: the kind alone,
     /// or the kind and the name or the class.
     fn accepted_by(&self, on: &str) -> bool {
-        on == self.kind
-            || [self.name, self.class]
-                .into_iter()
-                .flatten()
-                .any(|name| on == format!("{}:{name}", self.kind))
+        match on.split_once(':') {
+            Some((kind, name)) => {
+                kind == self.kind && [self.name, self.class].contains(&Some(name))
+            }
+            None => on == self.kind,
+        }
     }
 }
 
