@@ -72,7 +72,9 @@ use hearth_games::{
     ButtonLayout, ButtonMarks, ButtonPlaces, ControllerHints, Exit, GameButton, GameId, Position,
     ProfileId, ProgramSettings, SaveError, SeenButtons, SystemId,
 };
-use hearth_library::{Game, GamesDriveId, Play, Profile, Transfer, TransferId};
+use hearth_library::{
+    Game, GamesDriveId, Place as GamesPlace, Play, Profile, Transfer, TransferId,
+};
 use hearth_wireless::{bluetooth, network as wireless};
 
 use crate::clock::{ClockCommand, Date, Time, TimeZones};
@@ -81,6 +83,7 @@ use crate::importer::Report;
 use crate::installation::{self, Disk};
 use crate::language::Language;
 use crate::library::Library;
+use crate::moves::NotMoved;
 use crate::profiles::{Report as ProfileReport, Request as ProfileRequest};
 use crate::recipes;
 use crate::settings::{GameLayout, HourCycle, LayoutChoice, Preferences, Settings};
@@ -510,6 +513,8 @@ pub enum Input {
     Transfers(Vec<Transfer>),
     /// The library accepted a transfer that the player asked for.
     TransferAdded(Transfer),
+    /// The transfer that [`Effect::MoveGame`] asked for is not in the list.
+    NotMoved(GameId, NotMoved),
     /// What becomes of the recipe whose page is open, or of its files.
     Recipe(recipes::Report),
     /// What a run of a transfer tells of it.
@@ -683,6 +688,12 @@ pub enum Effect {
     /// Deletes a game from the console, but for its saves and its history.
     /// `Report::Removed` answers it.
     RemoveGame(GameId),
+    /// Asks for the transfer that moves a game. Answered by [`Input::TransferAdded`] or
+    /// [`Input::NotMoved`].
+    MoveGame {
+        game: GameId,
+        to: GamesPlace,
+    },
     /// `Report::FreeSpace` answers it.
     ReadFreeSpace,
     /// `Input::Storage` answers it.
@@ -1303,6 +1314,10 @@ enum Accepts {
     Close {
         game: usize,
     },
+    MoveGame {
+        game: usize,
+        to: GamesPlace,
+    },
     RemoveGame(usize),
     StorageGame {
         game: usize,
@@ -1802,7 +1817,7 @@ impl Shell {
     /// The entries of the options panel; none while it is closed.
     pub fn option_entries(&self) -> Vec<GameOption> {
         self.options().map_or_else(Vec::new, |options| {
-            Options::entries(self.game_conditions(options.game))
+            Options::entries(&self.game_conditions(options.game))
         })
     }
 
@@ -1814,6 +1829,7 @@ impl Shell {
             markable: self.recent().library_tile()
                 && !self.library.get(game).is_some_and(Game::is_app),
             has_buttons: self.library.buttons(game).is_some(),
+            moves_to: self.places_to_move(game),
         }
     }
 
@@ -2650,6 +2666,7 @@ impl Shell {
                     | Input::Storage(_)
                     | Input::Transfer(..)
                     | Input::TransferAdded(_)
+                    | Input::NotMoved(..)
                     | Input::Recipe(_)
                     | Input::TransferOriginBack(_)
                     | Input::Bluetooth(_)
@@ -2757,7 +2774,7 @@ impl Shell {
         if let Some(game) = self.options().map(|options| options.game) {
             let conditions = self.game_conditions(game);
             if let Some(options) = self.options_mut() {
-                options.settle(conditions);
+                options.settle(&conditions);
             }
         }
         let other_layers = self.layers() != layers;
@@ -3441,6 +3458,10 @@ impl Shell {
             Input::Recipe(report) => self.recipe_reported(report),
             Input::Transfers(kept) => self.keep_transfers(kept),
             Input::TransferAdded(transfer) => self.add_transfer(transfer),
+            Input::NotMoved(game, why) => {
+                self.move_refused(&game, why);
+                Vec::new()
+            }
             Input::Transfer(id, run, event) => self.transfer_reported(id, run, event),
             Input::TransferOriginBack(id) => self.transfer_origin_back(id),
             Input::ImportLines(lines) => {
@@ -4012,6 +4033,10 @@ impl Shell {
                 },
                 GameOption::Favourite => Accepts::Favourite(options.game),
                 GameOption::Details | GameOption::Buttons => Accepts::GamePage(options.focus),
+                GameOption::Move(to) => Accepts::MoveGame {
+                    game: options.game,
+                    to,
+                },
                 GameOption::Close => Accepts::Close { game: options.game },
                 GameOption::Remove => Accepts::RemoveGame(options.game),
             },
@@ -4326,6 +4351,8 @@ impl Shell {
             (NoticeKind::WaitForInstallation, Subject::Installation)
         } else if self.preparing_disk().is_some() {
             (NoticeKind::WaitForDrive, Subject::GamesDrives)
+        } else if self.transfers.moves_now() {
+            (NoticeKind::WaitForMove, Subject::Import)
         } else {
             (NoticeKind::WaitForImport, Subject::Import)
         };
@@ -5111,7 +5138,7 @@ impl Shell {
                 None => {
                     self.screen = Screen::home(
                         self.focused_game()
-                            .map(|game| Options::new(game, self.game_conditions(game))),
+                            .map(|game| Options::new(game, &self.game_conditions(game))),
                     )
                 }
             }
@@ -5129,7 +5156,7 @@ impl Shell {
                 Vec::new()
             }
             Act::Move(direction @ (Direction::Up | Direction::Down)) => {
-                if options.move_focus(direction, self.game_conditions(options.game)) {
+                if options.move_focus(direction, &self.game_conditions(options.game)) {
                     self.screen = Screen::home(Some(options));
                     Vec::new()
                 } else {
@@ -5153,6 +5180,7 @@ impl Shell {
                     self.screen = Screen::home(Some(options));
                     Vec::new()
                 }
+                GameOption::Move(place) => self.ask_to_move(options.game, place),
                 GameOption::Close => {
                     self.ask(Confirm::Close);
                     Vec::new()
@@ -6094,7 +6122,12 @@ impl Shell {
         let id = self.library.get(game).map(|game| game.id);
         let awaits = id.is_some_and(|id| self.is_being_installed(&id));
         if awaits {
-            self.notify(NoticeKind::BeingInstalled, Subject::Game(game));
+            let kind = if id.is_some_and(|id| self.is_being_moved(&id)) {
+                NoticeKind::BeingMoved
+            } else {
+                NoticeKind::BeingInstalled
+            };
+            self.notify(kind, Subject::Game(game));
         }
         awaits
     }

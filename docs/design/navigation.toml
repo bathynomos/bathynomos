@@ -904,6 +904,13 @@ target = "Game buttons"
 hint = "Choose"
 [[node.action]]
 button = "A"
+on = "entry:Move"
+when = "not game-suspended, not game-closing, not game-drive-away, game-can-move"
+target = "pop"
+effect = "the move of the game joins the transfers"
+hint = "Choose"
+[[node.action]]
+button = "A"
 on = "entry:Close game"
 when = "game-suspended"
 target = "Confirm (close)"

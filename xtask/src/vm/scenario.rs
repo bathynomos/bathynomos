@@ -161,8 +161,13 @@ const ROUND_TRIP_PICTURES: [&str; 3] = [GAME_PICTURE, "quick-access", "home"];
 pub const HOME_IMPORTED_PICTURE: &str = "home-imported";
 const IMPORT_PICTURES: [&str; 3] = ["import", HOME_IMPORTED_PICTURE, "game-to-remove"];
 /// The pictures it asks for in the games drive scenario that show each another screen: the
-/// question before the drive is erased, then as in the import scenario.
-const GAMES_DRIVE_PICTURES: [&str; 3] = ["drive-to-erase", "import", HOME_IMPORTED_PICTURE];
+/// question before the drive is erased, then as in the import scenario, and the options of the game before it moves.
+const GAMES_DRIVE_PICTURES: [&str; 4] = [
+    "drive-to-erase",
+    "import",
+    HOME_IMPORTED_PICTURE,
+    "game-to-move",
+];
 /// The pictures it asks for in the two screens scenario, with a button held: before the
 /// television is unplugged, while it is, and once it is plugged in again.
 pub const PANEL_ALONE_PICTURE: &str = "panel-alone";
@@ -400,8 +405,8 @@ pub enum Scenario {
     /// As `import`, but a second drive is plugged in and prepared for games from Settings
     /// first, and the game goes to it. That drive is unplugged during play, which closes the
     /// game. The console restarts without it, and asks for it when the player chooses the
-    /// game. Once it is back, the game finds its save and is played until the power key is
-    /// held.
+    /// game. Once it is back, the player moves the game to the console, and the drive goes
+    /// again: the game finds its save and is played until the power key is held.
     GamesDrive,
     /// As `import`, but the drive holds the installer of a Windows game of several files, which
     /// draws with Direct3D: it is installed, and left for home and played on before it is

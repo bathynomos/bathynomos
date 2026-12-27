@@ -28,6 +28,8 @@ Item {
             drive: "",
             fromDrive: false,
             hasOptions: false,
+            moves: false,
+            place: -1,
             state: Shell.TransferWaiting,
             group: Shell.NextGroup,
             copied: 0,
@@ -74,7 +76,7 @@ Item {
             return shell.titleIsApp(focused.finished) ? qsTr("Open") : qsTr("Play");
         }
         if (shell.transferAction >= 0)
-            return Strings.transferOption(shell.transferAction);
+            return Strings.transferOption(shell.transferAction, focused);
         return focused.hasOptions ? qsTr("Options") : qsTr("Choose");
     }
 
@@ -189,6 +191,7 @@ Item {
         width: root.columnWidth - root.metrics.space3
         height: root.metrics.contentBottom - y
         sourceComponent: DownloadDetails {
+            shell: root.shell
             metrics: root.metrics
             transfer: root.focused ?? root.gone
             speeds: root.shell.transferSpeeds
