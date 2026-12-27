@@ -1,7 +1,7 @@
 //! The engines that the player brings
 //! ([ADR 0020](../../../docs/adr/0020-offline-first-and-player-engines.md#player-engines)).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -13,6 +13,7 @@ use toml::Table;
 use crate::manifest::{Arg, Manifest, ManifestError, RefusedManifest, command_line, is_engine_id};
 use crate::names::{is_bidi_format, is_storable};
 use crate::system::SystemId;
+use crate::words::{Words, WordsError};
 use crate::{Engine, Engines};
 
 /// The manifest of a player engine, in its directory.
@@ -22,7 +23,7 @@ pub const ENGINE_MANIFEST: &str = "engine.toml";
 const FORMAT: i64 = 1;
 
 /// The keys that only the manifest of a player engine has, beside `format`.
-const OWN_KEYS: [&str; 5] = ["id", "name", "network", "import_dir", "system"];
+const OWN_KEYS: [&str; 6] = ["id", "name", "network", "import_dir", "system", "settings"];
 
 /// Longest id of a player engine, in bytes.
 const ID_LIMIT: usize = 32;
@@ -123,8 +124,10 @@ pub enum PlayerEngineError {
     ProgramOutside,
     #[error("the argument {0:?} has a brace without its other")]
     UnbalancedBrace(String),
-    #[error("the argument {0:?} starts with the name of the player, which could be an option")]
+    #[error("the argument {0:?} may start with the name of the player, which could be an option")]
     PlayerFirst(String),
+    #[error("settings.language {0}")]
+    Language(WordsError),
 }
 
 /// The keys that only the manifest of a player engine has.
@@ -138,6 +141,15 @@ struct OwnKeys {
     import_dir: Option<String>,
     #[serde(default)]
     system: HashMap<String, SystemTable>,
+    #[serde(default)]
+    settings: SettingsTable,
+}
+
+/// The engine's words for the values of the settings that it can translate.
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SettingsTable {
+    language: Option<BTreeMap<String, String>>,
 }
 
 #[derive(Deserialize)]
@@ -212,7 +224,13 @@ impl Engine {
             import_dir,
             systems: declared(&systems, own.system, known_extensions)?,
         };
-        let command = command(manifest.exec.clone(), &player)?;
+        let language = own
+            .settings
+            .language
+            .map(Words::try_from)
+            .transpose()
+            .map_err(PlayerEngineError::Language)?;
+        let command = command(manifest.exec.clone(), &player, language.as_ref())?;
         Self::new(&own.id, manifest, systems, command, Some(player))
     }
 }
@@ -285,7 +303,11 @@ fn declared(
 }
 
 /// The program of `exec`, which is one of the engine's own files, and its arguments.
-fn command(exec: Vec<String>, player: &PlayerEngine) -> Result<(String, Vec<Arg>), ManifestError> {
+fn command(
+    exec: Vec<String>,
+    player: &PlayerEngine,
+    language: Option<&Words>,
+) -> Result<(String, Vec<Arg>), ManifestError> {
     let mut exec = exec;
     let program = exec.first_mut().ok_or(ManifestError::EmptyExec)?;
     let path = program
@@ -293,11 +315,16 @@ fn command(exec: Vec<String>, player: &PlayerEngine) -> Result<(String, Vec<Arg>
         .filter(|path| is_storable(path) && !path.contains(['{', '}']))
         .ok_or(PlayerEngineError::ProgramOutside)?;
     *program = format!("{}/{path}", player.dir);
-    command_line(exec, |arg| argument(arg, player))
+    command_line(exec, |arg| argument(arg, player, language))
 }
 
 /// An argument whose placeholders, unlike those of BathynomOS's own engines, can be a part of it.
-fn argument(text: String, player: &PlayerEngine) -> Result<Arg, ManifestError> {
+/// `language` has the engine's words for the languages.
+fn argument(
+    text: String,
+    player: &PlayerEngine,
+    language: Option<&Words>,
+) -> Result<Arg, ManifestError> {
     let unbalanced = || PlayerEngineError::UnbalancedBrace(text.clone());
     let mut parts = Vec::new();
     let mut rest = text.as_str();
@@ -314,6 +341,7 @@ fn argument(text: String, player: &PlayerEngine) -> Result<Arg, ManifestError> {
         parts.push(match placeholder {
             "{engine_dir}" => Arg::Literal(player.dir.clone()),
             "{engine_data}" => Arg::Literal(player.data_dir.clone()),
+            "{language}" => Arg::Language(language.cloned()),
             _ => Arg::parse(placeholder.to_owned())?,
         });
         rest = after;
@@ -321,7 +349,10 @@ fn argument(text: String, player: &PlayerEngine) -> Result<Arg, ManifestError> {
     if !rest.is_empty() || parts.is_empty() {
         parts.push(Arg::Literal(rest.to_owned()));
     }
-    if parts.first() == Some(&Arg::Player) {
+    // The engine's word for a language can be empty, which leaves the name first.
+    let may_start_with_name = matches!(parts.first(), Some(Arg::Player | Arg::Language(_)))
+        && parts.contains(&Arg::Player);
+    if may_start_with_name {
         return Err(PlayerEngineError::PlayerFirst(text).into());
     }
     Ok(match parts.len() {
@@ -495,6 +526,7 @@ impl Engine {
 mod tests {
     use super::*;
     use crate::manifest::{Control, Placeholders};
+    use crate::system::UnknownSystem;
     use crate::{ButtonMarks, ControllerHints, PictureSettings, ProgramSettings};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -524,6 +556,33 @@ extensions = ["exa", "ex2"]
 
     fn parse(manifest: &str) -> Result<Engine, ManifestError> {
         Engine::parse_player(manifest, &dirs(Path::new("/data")), &KNOWN)
+    }
+
+    /// The command line of `engine` for a game of the example's system, on a console in
+    /// `language`.
+    fn command_in(language: &'static str, engine: &Engine) -> Result<Vec<String>, UnknownSystem> {
+        Ok(engine.command(&Placeholders {
+            system: "x-example".parse()?,
+            content: "/games/a {system}.exa",
+            files: "/games",
+            installed: false,
+            save_dir: "/saves/a",
+            picture: PictureSettings::default(),
+            vibration: true,
+            gpu_power: None,
+            gpu: None,
+            vulkan: None,
+            program: &ProgramSettings {
+                language,
+                interface_size: "large",
+                reduced_motion: false,
+                controller: ControllerHints {
+                    marks: ButtonMarks::Xbox,
+                    confirms_right: false,
+                },
+                player: "{content}".to_owned(),
+            },
+        }))
     }
 
     /// The error of the example with `from` replaced by `to`.
@@ -558,28 +617,7 @@ extensions = ["exa", "ex2"]
                 extensions: vec!["exa".to_owned(), "ex2".to_owned()],
             }]
         );
-        let command = engine.command(&Placeholders {
-            system,
-            content: "/games/a {system}.exa",
-            files: "/games",
-            installed: false,
-            save_dir: "/saves/a",
-            picture: PictureSettings::default(),
-            vibration: true,
-            gpu_power: None,
-            gpu: None,
-            vulkan: None,
-            program: &ProgramSettings {
-                language: "fr",
-                interface_size: "large",
-                reduced_motion: false,
-                controller: ControllerHints {
-                    marks: ButtonMarks::Xbox,
-                    confirms_right: false,
-                },
-                player: "{content}".to_owned(),
-            },
-        });
+        let command = command_in("fr", &engine)?;
         assert_eq!(
             command,
             [
@@ -761,10 +799,47 @@ extensions = ["exa", "ex2"]
             refusal("{content}", "--x={unheard-of}")?,
             ManifestError::UnknownPlaceholder("{unheard-of}".to_owned())
         );
-        for argument in ["{player}", "{player}.txt"] {
+        for argument in ["{player}", "{player}.txt", "{language}{player}"] {
             assert_eq!(
                 refusal("--name={player}", argument)?,
                 PlayerEngineError::PlayerFirst(argument.to_owned()).into()
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_language_is_given_in_the_engines_own_words() -> TestResult {
+        const TABLE: &str = "[settings.language]\nother = \"english\"\nfr = \"french\"\n";
+        for (table, language, word) in [
+            (TABLE, "fr", "--lang=french"),
+            (TABLE, "de", "--lang=english"),
+            ("", "fr", "--lang=fr"),
+        ] {
+            let manifest = EXAMPLE.replace("--name={player}", "--lang={language}") + table;
+            let command = command_in(language, &parse(&manifest)?)?;
+            assert_eq!(command[4], word, "{language} with {table:?}");
+        }
+        parse(&format!("{EXAMPLE}{TABLE}"))?;
+        Ok(())
+    }
+
+    #[test]
+    fn refuses_settings_that_cannot_be_translated() -> TestResult {
+        for (table, error) in [
+            ("fr = \"french\"", WordsError::NoOther),
+            ("other = \"a\\u0000\"", WordsError::NullCharacter),
+        ] {
+            assert_eq!(
+                parse(&format!("{EXAMPLE}[settings.language]\n{table}\n")).err(),
+                Some(PlayerEngineError::Language(error).into())
+            );
+        }
+        for setting in ["picture", "player", "unheard-of"] {
+            let manifest = format!("{EXAMPLE}[settings.{setting}]\nother = \"a\"\n");
+            assert!(
+                matches!(parse(&manifest), Err(ManifestError::Syntax(_))),
+                "{setting}"
             );
         }
         Ok(())

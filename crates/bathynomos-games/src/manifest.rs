@@ -12,6 +12,7 @@ use crate::buttons::{ButtonsError, ConsoleButtons, ControllerHints};
 use crate::player_engine::{PlayerEngine, PlayerEngineError, PlayerEngines};
 use crate::requirements::Requirements;
 use crate::system::{SystemId, UnknownSystem};
+use crate::words::Words;
 
 /// Directory of the engine manifests shipped by the image.
 pub const ENGINES_DIR: &str = "/usr/share/bathynomos/engines";
@@ -32,7 +33,8 @@ pub(crate) enum Arg {
     Gpu,
     GpuPower,
     Vulkan,
-    Language,
+    /// In the engine's own words, if it gives them.
+    Language(Option<Words>),
     InterfaceSize,
     ReducedMotion,
     ButtonLabels,
@@ -121,7 +123,7 @@ impl Arg {
             "{gpu}" => Self::Gpu,
             "{gpu_power}" => Self::GpuPower,
             "{vulkan}" => Self::Vulkan,
-            "{language}" => Self::Language,
+            "{language}" => Self::Language(None),
             "{interface_size}" => Self::InterfaceSize,
             "{reduced_motion}" => Self::ReducedMotion,
             "{button_labels}" => Self::ButtonLabels,
@@ -148,7 +150,13 @@ impl Arg {
             Self::Gpu => known(values.gpu),
             Self::GpuPower => known(values.gpu_power),
             Self::Vulkan => known(values.vulkan),
-            Self::Language => values.program.language.to_owned(),
+            Self::Language(words) => {
+                let language = values.program.language;
+                words
+                    .as_ref()
+                    .map_or(language, |words| words.word(language))
+                    .to_owned()
+            }
             Self::InterfaceSize => values.program.interface_size.to_owned(),
             Self::ReducedMotion => values.program.reduced_motion.to_string(),
             Self::ButtonLabels => values.program.controller.marks.as_str().to_owned(),

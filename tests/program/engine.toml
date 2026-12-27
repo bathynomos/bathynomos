@@ -4,8 +4,12 @@ name = "Test Engine"
 control = "none"
 import_dir = "imported"
 systems = ["x-test"]
-exec = ["{engine_dir}/bin/bathynomos-test-program", "engine", "--data={engine_data}", "--saves={save_dir}", "{content}"]
+exec = ["{engine_dir}/bin/bathynomos-test-program", "engine", "--data={engine_data}", "--saves={save_dir}", "--language={language}", "{content}"]
 
 [system.x-test]
 name = "Test System"
 extensions = ["htst"]
+
+[settings.language]
+other = "another"
+en = "english"
