@@ -1550,6 +1550,36 @@ fn a_held_jump_repeats() -> TestResult {
 }
 
 #[test]
+fn a_held_jump_goes_through_the_cities_to_the_last_letter() -> Result<(), Box<dyn std::error::Error>>
+{
+    let mut console = first_boot(Step::DateAndTime)?;
+    console.input(Input::TimeZone("Antarctica/Vostok".into()));
+    console.press(Action::Accept);
+    console.input(Input::TimeZones(crate::clock::time_zones(
+        Language::default(),
+    )?));
+    assert_eq!(console.press(Action::R2), [], "the regions have no jump");
+    console.press(Action::Accept);
+    let city = |console: &Console| {
+        let lists = console.shell.zone_lists()?;
+        Some(lists.cities().get(lists.city()?)?.id.clone())
+    };
+    assert_eq!(
+        console.press(Action::L2),
+        [Effect::ShowLetter("T".to_owned())]
+    );
+    assert_eq!(city(&console).as_deref(), Some("Antarctica/Troll"));
+    assert_eq!(console.sound(Action::L2), Some(Sound::Move));
+    console.input(Input::Pressed(Action::R2));
+    console.wait(REPEAT_DELAY_MS);
+    assert_eq!(city(&console).as_deref(), Some("Antarctica/Vostok"));
+    console.input(Input::Released(Action::R2));
+    let down = Effect::Boundary(Some(Direction::Down));
+    assert_eq!(console.press(Action::R2), [down]);
+    Ok(())
+}
+
+#[test]
 fn sort_and_filter_is_a_layer_of_the_library() -> TestResult {
     let mut console = arranged(13, 0, &[])?;
     let first = Some(SortingRow::Sort(LibrarySort::LastPlayed));
