@@ -560,22 +560,44 @@ impl Library {
 
     /// Removes the engine `id`, none of whose games runs, with what it keeps and its cache,
     /// the directory `cache`. The saves of its games stay. A removal cut short is completed
-    /// by calling this again. Waits for the import that runs.
+    /// by calling this again, or by [`Library::clear_leftovers`] once the engine has left
+    /// where the engines are. Waits for the import that runs.
     pub fn remove_engine(&self, id: &str, cache: &Path) -> io::Result<()> {
         let _import = lock(&self.import_lock);
         let dirs = self.engine_dirs();
         let removed = self.console().incoming_dir().join("removed-engine");
         remove_if_there(&removed)?;
-        remove_if_there(&dirs.data.join(id))?;
         remove_if_there(cache)?;
+        // The engine leaves first: it is never listed without its files.
         match fs::rename(dirs.engines.join(id), &removed) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-            Err(_) => return Ok(()),
-            Ok(()) => info!(engine = id, "player engine removed"),
+            Ok(()) => {
+                sync_dir(&dirs.engines)?;
+                info!(engine = id, "player engine removed");
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
         }
-        // It is gone, whatever becomes of its files: the next removal takes what is left.
-        if let Err(error) = sync_dir(&dirs.engines).and_then(|()| remove_tree(&removed)) {
+        // It is gone, whatever becomes of its files: the next start takes what is left.
+        let deleted = remove_if_there(&removed).and_then(|()| remove_if_there(&dirs.data.join(id)));
+        if let Err(error) = deleted {
             error!(engine = id, %error, "files of a removed engine are left");
+        }
+        Ok(())
+    }
+
+    /// Deletes what an engine that is no longer there kept, which a removal cut short left.
+    pub(crate) fn clear_engine_data(&self) -> io::Result<()> {
+        let dirs = self.engine_dirs();
+        let kept = match fs::read_dir(&dirs.data) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            kept => kept?,
+        };
+        for entry in kept {
+            let entry = entry?;
+            if !dirs.engines.join(entry.file_name()).try_exists()? {
+                info!(path = %entry.path().display(), "deleting what a removed engine kept");
+                remove_tree(&entry.path())?;
+            }
         }
         Ok(())
     }
