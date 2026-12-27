@@ -2342,7 +2342,9 @@ pub mod ffi {
         /// The translation into it, which lives as long as the process.
         fn translation(self: &ShellController) -> &[u8];
         /// Once, on the first frame of the first screen.
-        fn started(self: &ShellController);
+        fn started(self: Pin<&mut ShellController>);
+        /// On each tick of the watchdog timer.
+        fn alive(self: &ShellController);
 
         /// `hearth_shell_v1.action`.
         fn action(self: Pin<&mut ShellController>, action: ShellAction, pressed: bool, time: u32);
