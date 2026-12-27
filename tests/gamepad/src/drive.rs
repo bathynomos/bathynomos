@@ -731,13 +731,14 @@ impl Driver {
         self.controller.press(Press::A)?;
         self.capture("recipe")?;
         // The one file of the drive that can be the player's is chosen.
-        self.install_recipe()?;
+        self.install_recipe(&[Press::A])?;
         self.capture("home-installed")
     }
 
-    /// From a recipe, whose Install has the focus, installs its program and goes back to home.
-    fn install_recipe(&mut self) -> Result<()> {
-        self.controller.press(Press::A)?;
+    /// From a recipe, whose Install has the focus, installs its program with the presses `confirm`
+    /// and goes back to home.
+    fn install_recipe(&mut self, confirm: &[Press]) -> Result<()> {
+        self.press_all(confirm)?;
         self.wait_up_to(IMPORT_TIMEOUT, &[PROGRAM_INSTALLED], &[])?;
         self.press_all(&[Press::B, Press::B, Press::Up])
     }
@@ -745,6 +746,16 @@ impl Driver {
     /// From home, installs the app of the one recipe of the USB drive, which holds games too, and
     /// goes back to home, where it has the focus.
     pub fn install_app(&mut self) -> Result<()> {
+        self.install_app_with(&[Press::A])
+    }
+
+    /// Does as [`Self::install_app`] with an app that has been removed. Its data was kept, which a
+    /// dialog says, with the focus on Cancel.
+    pub fn install_app_again(&mut self) -> Result<()> {
+        self.install_app_with(&[Press::A, Press::Right, Press::A])
+    }
+
+    fn install_app_with(&mut self, confirm: &[Press]) -> Result<()> {
         // Add is under the recent row, where the drive has the focus. The recipe is under the
         // games.
         self.press_all(&[Press::Down, Press::A, Press::A])?;
@@ -752,7 +763,7 @@ impl Driver {
         self.press_all(&[Press::Down; LIST_END])?;
         self.controller.press(Press::A)?;
         thread::sleep(REST_TIME);
-        self.install_recipe()?;
+        self.install_recipe(confirm)?;
         // The app came first, and the focus stayed on the tile where it was.
         self.press_all(&[Press::Left; LIST_END])
     }

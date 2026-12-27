@@ -61,7 +61,7 @@ fn play_round(driver: &mut Driver, recording: &Recording) -> Result<Answers> {
     driver.focus_after(GAMES)?;
     driver.remove_program()?;
     answers.count("remove", driver);
-    driver.install_app()?;
+    driver.install_app_again()?;
     answers.count("install", driver);
     driver.sleep_on_home()?;
     answers.count("sleep", driver);
