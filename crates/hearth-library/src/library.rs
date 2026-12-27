@@ -68,7 +68,8 @@ const GAME_COLUMNS: &str = "id, system, title, extension, entry, cover, size, ad
     EXISTS (SELECT 1 FROM setups WHERE game = id) AS is_setup,
     EXISTS (SELECT 1 FROM slow_games WHERE game = id) AS is_slow,
     installed, (SELECT drive FROM drive_games WHERE game = id) AS drive,
-    (SELECT kind FROM programs WHERE game = id) AS program";
+    (SELECT kind FROM programs WHERE game = id) AS program,
+    EXISTS (SELECT 1 FROM touch_apps WHERE game = id) AS touch";
 
 /// Whether the game of a row of `games` is on the console or on a drive.
 pub(crate) const IN_LIBRARY: &str =
@@ -109,6 +110,8 @@ pub struct Game {
     pub installed: bool,
     /// What a native program is, according to its recipe.
     pub program: Option<Kind>,
+    /// Whether it is an app that can be used by touch alone.
+    pub touch: bool,
     /// The cover image (PNG or JPEG), when the game came with one.
     pub cover: Option<PathBuf>,
     /// Size of the game's files, in bytes.
@@ -181,6 +184,8 @@ pub(crate) struct ProgramRecord {
     /// Where the recipe came from.
     pub origin: String,
     pub revision: u64,
+    /// Whether it can be used by touch alone.
+    pub touch: bool,
 }
 
 /// The game library. Methods take `&self` and may be called from several threads: an
@@ -444,8 +449,8 @@ impl Library {
         let place = self.place_of(id)?.unwrap_or_default();
         let root = self.root_of(place).ok_or(Error::DriveAway)?;
         self.delete_game_dir(id, &root)?;
-        self.set_place(id, None)?;
         self.delete_cover(id);
+        self.set_place(id, None)?;
         Ok(true)
     }
 
@@ -504,6 +509,15 @@ impl Library {
             .flatten())
     }
 
+    /// Whether the library knows a game, wherever its files are.
+    fn is_recorded(&self, id: &GameId) -> Result<bool> {
+        Ok(self.db().query_row(
+            "SELECT EXISTS (SELECT 1 FROM games WHERE id = ?1)",
+            [id.to_string()],
+            |row| row.get(0),
+        )?)
+    }
+
     /// What the recipe of a program was, whether it is still installed or not.
     pub(crate) fn program_record(&self, id: &GameId) -> Result<Option<ProgramRecord>> {
         let record = |row: &Row<'_>| {
@@ -511,12 +525,15 @@ impl Library {
                 kind: kind_of(&row.get::<_, String>("kind")?),
                 origin: row.get("origin")?,
                 revision: row.get::<_, i64>("revision")?.cast_unsigned(),
+                touch: row.get("touch")?,
             })
         };
         Ok(self
             .db()
             .query_row(
-                "SELECT kind, origin, revision FROM programs WHERE game = ?1",
+                "SELECT kind, origin, revision,
+                     EXISTS (SELECT 1 FROM touch_apps WHERE game = ?1) AS touch
+                 FROM programs WHERE game = ?1",
                 [id.to_string()],
                 |row| decoded(record(row)),
             )
@@ -534,7 +551,8 @@ impl Library {
         let installed = programs::of_recipe(game.id, &recipe, cover, game.added);
         let known_cover = game.cover.as_deref().and_then(ArtFormat::of_path);
         let is_whole = known.as_ref().is_some_and(|known| {
-            (known.kind, known.revision) == (recipe.kind, recipe.revision)
+            (known.kind, known.revision, known.touch)
+                == (recipe.kind, recipe.revision, recipe.touch)
                 && game.title == installed.title
                 && known_cover == cover
         });
@@ -597,8 +615,9 @@ impl Library {
             .join(format!("{id}.{}", art.extension()))
     }
 
-    /// Deletes the cover of a game that left its drive, and what a power cut left of a
-    /// copy of it. One that stays is deleted when the library next opens.
+    /// Deletes the cover of a game on a drive, and what a power cut left of a copy of it.
+    /// A game that leaves its drive loses its cover first and its place next: without a
+    /// place, it keeps the cover.
     pub(crate) fn delete_cover(&self, id: &GameId) {
         self.delete_other_covers(id, None);
     }
@@ -840,17 +859,27 @@ impl Library {
         Ok(true)
     }
 
-    /// Deletes the covers of games that are on no drive.
+    /// Deletes the covers of games that are on the console or have no record, and what a
+    /// power cut left of copies. A recorded game without a place keeps its cover: the power
+    /// cut may have come once its files were on a drive, which gives it back its place when
+    /// it connects.
     fn delete_stray_covers(&self) -> Result<()> {
         for entry in fs::read_dir(self.root.join("covers"))? {
-            let name = entry?.file_name();
+            let entry = entry?;
+            let name = entry.file_name();
             let id = name.to_str().map(format::stem).map(str::parse::<GameId>);
             let Some(Ok(id)) = id else {
                 warn!(?name, "not a cover; left in place");
                 continue;
             };
-            if !matches!(self.place_of(&id)?, Some(Place::Drive(_))) {
+            if !self.is_recorded(&id)? || self.place_of(&id)? == Some(Place::Console) {
                 self.delete_cover(&id);
+            } else if entry
+                .path()
+                .extension()
+                .is_some_and(|kind| kind == PARTIAL_COVER)
+            {
+                fs::remove_file(entry.path())?;
             }
         }
         Ok(())
@@ -888,6 +917,7 @@ impl Library {
                 .get::<_, Option<String>>("program")?
                 .as_deref()
                 .map(kind_of),
+            touch: row.get("touch")?,
             cover: cover.and_then(|art| match place {
                 Place::Console => Some(dir?.join(art.file_name())),
                 Place::Drive(_) => Some(self.cover_path(&id, art)),
@@ -981,6 +1011,7 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
         db.execute("INSERT INTO setups (game) VALUES (?1)", [&id])?;
     }
     db.execute("DELETE FROM programs WHERE game = ?1", [&id])?;
+    db.execute("DELETE FROM touch_apps WHERE game = ?1", [&id])?;
     if let Some(program) = &game.program {
         db.execute(
             "INSERT INTO programs (game, kind, origin, revision) VALUES (?1, ?2, ?3, ?4)",
@@ -991,6 +1022,9 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
                 program.revision.cast_signed()
             ],
         )?;
+        if program.touch {
+            db.execute("INSERT INTO touch_apps (game) VALUES (?1)", [&id])?;
+        }
     }
     db.execute("DELETE FROM disc_files WHERE game = ?1", [&id])?;
     if !game.disc_files.is_empty() {

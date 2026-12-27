@@ -265,16 +265,41 @@ fn a_drive_that_comes_back_is_reconciled() -> TestResult {
     ))?;
     assert_eq!(console.library.games()?.len(), 2);
     assert!(console.connect()?);
-    let mut titles: Vec<_> = console
-        .library
-        .games()?
-        .into_iter()
-        .map(|game| game.title)
-        .collect();
-    titles.sort();
+    let mut games = console.library.games()?;
+    games.sort_by(|one, other| one.title.cmp(&other.title));
+    let titles: Vec<_> = games.iter().map(|game| game.title.as_str()).collect();
     assert_eq!(titles, ["kept", "unplaced"]);
+    for game in &games {
+        assert_eq!(fs::read(game.cover.as_ref().ok_or("no cover")?)?, PNG);
+    }
     assert!(unknown.exists());
     assert_eq!(fs::read_dir(console.path("drive/incoming"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn a_start_deletes_only_the_covers_that_no_game_can_need() -> TestResult {
+    let console = Console::new()?;
+    let drive = console.drive()?;
+    for content in ["on the drive", "without a place"] {
+        console.game_at(drive, content)?;
+    }
+    let covers = console.path("hearth/library/covers");
+    let partial = format!("{}.partial", id_of("on the drive"));
+    fs::write(covers.join(partial), PNG)?;
+    fs::write(covers.join(format!("{}.png", id_of("unknown"))), PNG)?;
+    let console = console.reopen_after(&format!(
+        "DELETE FROM drive_games WHERE game = '{}'",
+        id_of("without a place")
+    ))?;
+    let mut left: Vec<_> = fs::read_dir(console.path("hearth/library/covers"))?
+        .map(|entry| entry.map(|entry| entry.file_name().into_string()))
+        .collect::<Result<Result<_, _>, _>>()?
+        .map_err(|name| format!("{name:?}"))?;
+    left.sort();
+    let mut expected = ["on the drive", "without a place"].map(|it| format!("{}.png", id_of(it)));
+    expected.sort();
+    assert_eq!(left, expected);
     Ok(())
 }
 

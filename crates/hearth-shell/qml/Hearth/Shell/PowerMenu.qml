@@ -19,6 +19,8 @@ DialogTemplate {
             return "moon";
         case Shell.Restart:
             return "arrow-clockwise";
+        case Shell.HomeRow:
+            return "house";
         default:
             return "power";
         }
@@ -31,14 +33,31 @@ DialogTemplate {
             return qsTr("Sleep");
         case Shell.Restart:
             return qsTr("Restart");
+        case Shell.HomeRow:
+            //: Goes back to the home screen.
+            return qsTr("Home");
         default:
             return qsTr("Power off");
         }
     }
 
+    // Of what the open game or app loses. Short, since four rows leave it two lines
+    // at the largest interface size.
+    function warning() {
+        const app = shell.titleIsApp(game);
+        switch (shell.saveError) {
+        case Shell.StorageFull:
+            return app ? qsTr("Storage is full: restarting or powering off loses what the app couldn't save.") : qsTr("Storage is full: restarting or powering off loses what the game couldn't save.");
+        case Shell.OtherSaveError:
+            return app ? qsTr("Restarting or powering off closes the app and loses what it couldn't save.") : qsTr("Restarting or powering off closes the game and loses what it couldn't save.");
+        default:
+            return app ? qsTr("Restarting or powering off closes the app.") : qsTr("Restarting or powering off closes the game. Progress since its last save will be lost.");
+        }
+    }
+
     shown: here && shell.powerFocus >= 0
     active: shown && !shell.criticalInFront && !shell.lostDialogOverPowerMenu
-    takesTouch: !shell.layersOverGame
+    takesTouch: shell.systemLayersTakeTouch
     hints: shell.requestPending ? [] : [
         {
             button: HintBar.Back,
@@ -93,19 +112,11 @@ DialogTemplate {
 
     UiText {
         width: parent.width
-        visible: root.game >= 0
+        visible: root.game >= 0 && root.shell.powerRows.includes(Shell.Restart)
         metrics: root.metrics
         textStyle: UiText.Label
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
-        text: {
-            if (root.game < 0)
-                return "";
-            const name = root.shell.titleName(root.game);
-            //: %1 is the title of the open game or app.
-            const closes = qsTr("Restarting or powering off closes %1.").arg(name);
-            const lost = Strings.lostByClosing(root.shell.saveError, name, root.shell.titleIsApp(root.game));
-            return lost === "" ? closes : closes + " " + lost;
-        }
+        text: root.game >= 0 ? root.warning() : ""
     }
 }

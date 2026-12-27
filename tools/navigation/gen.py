@@ -16,6 +16,7 @@ SHELL, FIRST_BOOT, INSTALLER = "shell", "first-boot", "installer"
 SETUP = [SHELL, FIRST_BOOT, INSTALLER]
 
 ROOT, START, QUICK_ACCESS, PLAYING = "Home Recent", "Boot", "Quick access", "Playing"
+PROGRAM_KEYBOARD = "Keyboard over a program"
 ASLEEP, SHUTTING_DOWN = "Asleep", "Shutting down"
 MENU_IF_PLAYING = "quick-access-if-playing"
 REQUEST_SLEEP = "request sleep from logind"
@@ -166,8 +167,14 @@ EVENTS = [
                 when="not write-in-progress, not request-pending, not no-controller", over=MENU_IF_PLAYING),
     GlobalEvent("power-key-held", SETUP, when="not write-in-progress, not request-pending, no-controller",
                 effect="nothing: nobody can use the power menu"),
-    GlobalEvent("power-key-held", [SHELL, INSTALLER], target="Notice", when="write-in-progress",
+    GlobalEvent("power-key-held", [SHELL, INSTALLER], target="Notice",
+                when="write-in-progress, not touch-app-in-front",
                 effect="the notice Wait until <operation> finishes; nothing else"),
+    GlobalEvent("power-key-held", [SHELL], target="Notice", when="write-in-progress, touch-app-in-front, no-controller",
+                effect="the notice Wait until <operation> finishes; nobody can use the power menu"),
+    GlobalEvent("power-key-held", [SHELL], target="Power menu",
+                when="write-in-progress, touch-app-in-front, not request-pending, not no-controller",
+                over=MENU_IF_PLAYING, effect="the menu has Home alone; notice Wait until <operation> finishes"),
     GlobalEvent("prepare-for-sleep", [SHELL], target=ASLEEP, when="not write-in-progress",
                 effect="logind starts sleep, whoever asked: a Sleep choice, the power key, the sleep timer, the lid",
                 closes_layers=True),
@@ -187,6 +194,9 @@ EVENTS = [
                 effect=REQUEST_SLEEP),
     GlobalEvent("no-controller", SETUP, target="No-controller state",
                 effect="never within 5 s of the first screen or of waking"),
+    GlobalEvent("field-enabled", [SHELL], target=PROGRAM_KEYBOARD, when="playing, asks-for-keyboard",
+                effect="never within 0.5 s of the focus coming back to an app that had a field"),
+    GlobalEvent("field-disabled", [SHELL], effect="nothing but with the keyboard open"),
     GlobalEvent("controller-lost", [SHELL], target="Controller lost", when="game-in-front, not request-pending",
                 effect="after waking or an interruption, only once the controllers had the time to come back"),
     GlobalEvent("suspended-game-ended", [SHELL],
@@ -314,6 +324,12 @@ LAUNCH_FAILED = event("game-failed", "pop", effect="return to the screen that la
 LAUNCH_STOP_FAILED = event("stop-failed", "pop",
                            effect="the suspended game that had to close first is still open: return to the screen "
                                   "that launched the game, tile focused; notice")
+GAME_ENDS = [
+    event("game-exited", ROOT, clears_stack=True, effect="notice when it is a failure"),
+    event("game-failed", ROOT, clears_stack=True,
+          effect="the game cannot go on, though its unit may still run: a pause or resume failed, its picture is gone, "
+                 "the supervisor lost it, or home came to the front unasked. The shell makes sure that the unit ends; "
+                 "notice")]
 LAUNCH_SLEEP = event("prepare-for-sleep", ASLEEP, closes_layers=True,
                      effect="the launch is cancelled and Asleep replaces it: waking shows the screen that launched "
                             "the game, tile focused")
@@ -337,7 +353,7 @@ HOME = [
                     accept("button:Power", "Open", when="write-in-progress", effect=WAIT_NOTICE)]),
     screen("Home Library", "T2", "experience.md#library", ret="opener",
            actions=[*GAME_ACTIONS,
-                    press("Y", "Sort and filter", "Sort and filter", hint_in="header"),
+                    press("Y", "Sort and filter", "Sort and filter", hint_in="header", when="tab-sorted"),
                     press("L1", "", effect="previous tab; focus on its first tile", hint_in="header"),
                     press("R1", "", effect="next tab; focus on its first tile", hint_in="header"),
                     press("L2", "", effect="previous letter, or page when the sort is not by name"),
@@ -402,15 +418,18 @@ HOME = [
                     LAUNCH_STOP_FAILED, LAUNCH_SLEEP]),
     screen(PLAYING, "none", "experience.md#states-and-transitions", "none", "fresh", back="none",
            back_reason="The game receives B.",
-           actions=[event("game-exited", ROOT, clears_stack=True, effect="notice when it is a failure"),
-                    event("game-failed", ROOT, clears_stack=True,
-                          effect="the game cannot go on, though its unit may still run: a pause or resume failed, its "
-                                 "picture is gone, the supervisor lost it, or home came to the front unasked. The "
-                                 "shell makes sure that the unit ends; notice")]),
+           actions=GAME_ENDS),
+    screen(PROGRAM_KEYBOARD, "none", "keyboard.md#over-a-program", "fixed:key:G", back_hint="Close",
+           back_inner="Over the accented forms of a letter, B closes them.",
+           actions=[press("A", "Type", effect="press the focused key: the program gets what it types"),
+                    event("field-enabled", effect="nothing: the keyboard is open"),
+                    event("field-disabled", "pop"), *GAME_ENDS]),
     layer(QUICK_ACCESS, "T5", "experience.md#quick-access", "fixed:row:Volume", "opener",
           menu="close", phase=SETUP,
           actions=[*held(
               request("entry:Sleep", "Choose", "sleep", "sleep-available, not write-in-progress", REQUEST_SLEEP),
+              accept("entry:Keyboard", "Choose", PROGRAM_KEYBOARD, closes_layers=True,
+                     when="game-in-front, takes-keyboard, not program-keyboard-open"),
               accept("entry:Change disc", "Choose", "Change disc", when="game-in-front, several-discs"),
               accept("entry:Close game", "Choose", "Confirm (close)", when="game-open"),
               accept("entry:Power", "Choose", "Power menu", when="not write-in-progress"),
@@ -429,14 +448,18 @@ HOME = [
                    accept("row:choice", "Choose", PLAYING, when="not disc-in-drive", clears_stack=True,
                           effect="put the disc in the drive of the game's console")]),
     layer("Power menu", "T6", "lifecycle.md#power-menu", menu="close-all", menu_else="open", phase=SETUP,
-          actions=[*held(request("row:Sleep", "Choose", "sleep", "sleep-available", REQUEST_SLEEP),
-                         request("row:Restart", "Choose", "restart"),
-                         request("row:Power off", "Choose", "power-off")),
+          actions=[*held(request("row:Sleep", "Choose", "sleep", "sleep-available, not power-blocked",
+                                 REQUEST_SLEEP),
+                         request("row:Restart", "Choose", "restart", "not power-blocked"),
+                         request("row:Power off", "Choose", "power-off", "not power-blocked"),
+                         accept("row:Home", "Choose", ROOT, when="leaves-app", clears_stack=True)),
                    event("sleep-timer", when="sleep-available, not write-in-progress, not request-pending",
                          effect=REQUEST_SLEEP + ", after 10 s without a press"),
-                   event("write-started", "pop",
+                   event("write-started", "pop", when="not leaves-app",
                          effect="a copy that waited for its turn has it, and no request is pending any more; notice "
                                 "Wait until <operation> finishes"),
+                   event("write-started", when="leaves-app",
+                         effect="Home alone stays, and takes the focus; notice Wait until <operation> finishes"),
                    event("request-refused", effect="the matching notice; the menu stays")]),
     screen(ASLEEP, "none", "lifecycle.md#sleep-and-wake", "none", "none", back="none", home="none", menu="none",
            phase="sleep", event="prepare-for-sleep",
@@ -1063,7 +1086,7 @@ def node_lines(n):
 def render():
     meta = table("[meta]", [
         ("version", VERSION), ("root", ROOT), ("start", START), ("quick_access", QUICK_ACCESS), ("playing", PLAYING),
-        ("writes", WRITES), ("sections", SECTIONS)])
+        ("over_game", [PLAYING, PROGRAM_KEYBOARD]), ("writes", WRITES), ("sections", SECTIONS)])
     blocks = [HEADER + [""] + meta]
     blocks += [table("[[global_event]]", [
         ("event", g.event), ("phases", g.phases), ("when", g.when), ("target", g.target), ("over", g.over),

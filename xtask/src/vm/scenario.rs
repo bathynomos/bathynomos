@@ -142,6 +142,12 @@ pub const GAME_UNIT_PREFIX: &str = "hearth-game-";
 /// `MESSAGE_ID` of logind's entry about the power key held past its long press.
 const POWER_KEY_LONG_PRESS_MESSAGE_ID: &str = "3e0117101eb243c1b9a50db3494ab10b";
 
+const LOGIND_UNIT: &str = "systemd-logind.service";
+
+/// Start of logind's message about a program that still delayed a sleep or a shutdown at the end
+/// of `InhibitDelayMaxSec`. It has no `MESSAGE_ID`.
+const OVERDUE_INHIBITOR: &str = "Delay lock is active ";
+
 /// Trips from the game to home and back in the round trips scenario.
 pub const ROUND_TRIPS: u32 = 50;
 
@@ -211,12 +217,13 @@ const PROFILES_PICTURES: [&str; 3] = ["profile-pictures", "name-by-touch", "who-
 
 /// The pictures it asks for in the native game scenario that show each another screen. That of
 /// the recipes of the drive differs from the page of one by a few words and a button only.
-const NATIVE_GAME_PICTURES: [&str; 5] = [
+const NATIVE_GAME_PICTURES: [&str; 6] = [
     "recipe",
     "home-installed",
     "profile-pictures",
     "name-by-touch",
     "who-plays-first",
+    "program-keyboard",
 ];
 
 /// What the compositor logs when InputPlumber announces a controller, and when it
@@ -389,7 +396,9 @@ pub enum Scenario {
     Profiles,
     /// As `profiles`, on a console without games: with the gamepad, the player first installs a
     /// native game from the recipe of a USB drive, which asks for a file that the drive has and
-    /// prepares it. No player may find the save of the other.
+    /// prepares it. No player may find the save of the other. The game reaches the network that
+    /// a cable brings, and no loopback address of the console, on which only the resolver listens.
+    /// The first player types into it with the on-screen keyboard at the end.
     NativeGame,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
@@ -448,6 +457,11 @@ impl Scenario {
     /// Whether its game uses too little for systemd to say how much ([`super::budget`]).
     pub fn plays_small_program(self) -> bool {
         matches!(self, Self::NativeGame)
+    }
+
+    /// Whether a cable leads to a network.
+    pub fn has_a_cable(self) -> bool {
+        matches!(self, Self::Wireless | Self::NativeGame)
     }
 
     /// Whether a finger touches the screen.
@@ -650,6 +664,9 @@ pub struct Observations {
     /// The firmware refused to start the kernel image.
     pub kernel_refused: bool,
     pub play: Play,
+    /// What logind said, in any boot, of a sleep or a shutdown that no longer waited for a
+    /// program.
+    pub overdue_inhibitor: Option<String>,
     pub usage: Usage,
     /// Boot ids seen, in order.
     boot_ids: Vec<String>,
@@ -928,6 +945,7 @@ impl Observations {
             *self = Self {
                 boots: std::mem::take(&mut self.boots),
                 boot_ids: std::mem::take(&mut self.boot_ids),
+                overdue_inhibitor: self.overdue_inhibitor.take(),
                 usage: std::mem::take(&mut self.usage).after_restart(),
                 ..Self::default()
             };
@@ -936,7 +954,9 @@ impl Observations {
         if self.play.record(entry) {
             return;
         }
-        if let Some((pid, frame)) = first_frame(entry) {
+        if let Some(message) = overdue_inhibitor(entry) {
+            self.overdue_inhibitor = Some(message.to_owned());
+        } else if let Some((pid, frame)) = first_frame(entry) {
             self.run(pid).first_frames.push(frame);
         } else if let Some((pid, connector)) = primary_output(entry) {
             self.run(pid).primary = Some(connector);
@@ -1710,6 +1730,13 @@ fn check_run(outputs: &[Output], run: &CompositorRun) -> Result<bool, String> {
         ));
     }
     Ok(complete)
+}
+
+/// logind's message, if `entry` says that a delay ran out.
+fn overdue_inhibitor(entry: &Entry) -> Option<&str> {
+    let message = entry.text("MESSAGE")?;
+    (entry.text("_SYSTEMD_UNIT") == Some(LOGIND_UNIT) && message.starts_with(OVERDUE_INHIBITOR))
+        .then_some(message)
 }
 
 /// The compositor process and first frame of an entry of the compositor unit whose whole
@@ -3519,6 +3546,27 @@ mod tests {
         assert!(never_exited.play.check_power_off(1).is_some());
         let no_long_press = observe(&played(vec![gamepad_done()]));
         assert!(no_long_press.play.check_power_off(1).is_some());
+    }
+
+    #[test]
+    fn a_delay_of_logind_that_runs_out_is_kept_after_a_restart() {
+        let message = "Delay lock is active (UID 1000/hearth, PID 812/hearth-shell) but inhibitor \
+                       timeout is reached.";
+        let said_by = |unit| {
+            observe(&[
+                entry(&[
+                    ("_BOOT_ID", "first"),
+                    ("_SYSTEMD_UNIT", unit),
+                    ("MESSAGE", message),
+                ]),
+                entry(&[("_BOOT_ID", "second")]),
+            ])
+        };
+        assert_eq!(
+            said_by(LOGIND_UNIT).overdue_inhibitor.as_deref(),
+            Some(message)
+        );
+        assert_eq!(said_by("user@1000.service").overdue_inhibitor, None);
     }
 
     #[test]

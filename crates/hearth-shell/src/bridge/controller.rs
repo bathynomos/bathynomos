@@ -252,6 +252,7 @@ pub mod ffi {
         /// One for each of `headphones`.
         HeadphonesRow,
         VibrationRow,
+        FoldedKeyboardRow,
         /// One for each of `unpaired_controllers`.
         ControllerRow,
         PlayerOrderRow,
@@ -449,7 +450,22 @@ pub mod ffi {
     #[namespace = "hearth::Shell"]
     enum LibraryTab {
         GamesTab,
+        FavouritesTab,
+        RecentlyAddedTab,
+        TwoScreensTab,
         AppsTab,
+    }
+
+    /// The rows of the panel that sorts and filters the library.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum SortingRow {
+        LastPlayedRow,
+        NameRow,
+        PlayTimeRow,
+        NeverPlayedRow,
+        PlatformRow,
+        ResetRow,
     }
 
     /// The entries of quick access.
@@ -460,6 +476,7 @@ pub mod ffi {
         ScreenRow,
         BrightnessRow,
         AirplaneEntry,
+        KeyboardEntry,
         ChangeDisc,
         CloseGame,
         SleepEntry,
@@ -471,6 +488,7 @@ pub mod ffi {
     #[namespace = "hearth::Shell"]
     enum GameOption {
         PlayOption,
+        FavouriteOption,
         DetailsOption,
         ButtonsOption,
         CloseOption,
@@ -557,6 +575,7 @@ pub mod ffi {
         Sleep,
         Restart,
         PowerOff,
+        HomeRow,
     }
 
     /// Which screens are on beside an external display.
@@ -966,6 +985,12 @@ pub mod ffi {
         #[qproperty(QList_i32, library_tabs, READ = library_tabs, NOTIFY = library_tabs_changed)]
         #[qproperty(LibraryTab, library_tab, READ = library_tab, NOTIFY = library_tab_changed)]
         #[qproperty(i32, library_focus, READ = library_focus, NOTIFY = library_focus_changed)]
+        #[qproperty(QList_i32, library_order, READ = library_order, NOTIFY = library_order_changed)]
+        #[qproperty(i32, library_total, READ = library_total, NOTIFY = library_total_changed)]
+        #[qproperty(bool, library_filtered, READ = library_filtered, NOTIFY = sorting_changed)]
+        #[qproperty(bool, sorting_offered, READ = sorting_offered, NOTIFY = sorting_changed)]
+        #[qproperty(QList_QVariant, sorting_rows, READ = sorting_rows, NOTIFY = sorting_changed)]
+        #[qproperty(i32, sorting_focus, READ = sorting_focus, NOTIFY = sorting_changed)]
         #[qproperty(i32, library_game, READ = library_game, NOTIFY = library_game_changed)]
         #[qproperty(i32, suspended_game, READ = suspended_game, NOTIFY = suspended_game_changed)]
         #[qproperty(i32, session_game, READ = session_game, NOTIFY = session_game_changed)]
@@ -1011,6 +1036,7 @@ pub mod ffi {
         #[qproperty(bool, lost_dialog_over_power_menu, READ = lost_dialog_over_power_menu, NOTIFY = lost_dialog_over_power_menu_changed)]
         #[qproperty(QList_i32, lost_players, READ = lost_players, NOTIFY = lost_players_changed)]
         #[qproperty(bool, layers_over_game, READ = layers_over_game, NOTIFY = layers_over_game_changed)]
+        #[qproperty(bool, system_layers_take_touch, READ = system_layers_take_touch, NOTIFY = system_layers_take_touch_changed)]
         #[qproperty(i32, volume, READ = volume, NOTIFY = volume_changed)]
         #[qproperty(bool, muted, READ = muted, NOTIFY = muted_changed)]
         #[qproperty(i32, battery_percent, READ = battery_percent, NOTIFY = battery_changed)]
@@ -1157,6 +1183,8 @@ pub mod ffi {
         #[qproperty(bool, interface_sounds, READ = interface_sounds, NOTIFY = interface_sounds_changed)]
         #[qproperty(QString, keyboard_layout, READ = keyboard_layout, NOTIFY = keyboard_layout_changed)]
         #[qproperty(bool, vibration, READ = vibration, NOTIFY = vibration_changed)]
+        #[qproperty(bool, turn_off_folded_keyboard, READ = turn_off_folded_keyboard, NOTIFY = turn_off_folded_keyboard_changed)]
+        #[qproperty(bool, built_in_keyboards_off, READ = built_in_keyboards_off, NOTIFY = built_in_keyboards_off_changed)]
         #[qproperty(bool, reduced_motion, READ = reduced_motion, NOTIFY = reduced_motion_changed)]
         #[qproperty(bool, look_for_updates, READ = look_for_updates, NOTIFY = look_for_updates_changed)]
         #[qproperty(QList_i32, settings_sections, READ = settings_sections, NOTIFY = settings_sections_changed)]
@@ -1210,6 +1238,8 @@ pub mod ffi {
         #[qproperty(QString, processor, READ = processor, CONSTANT)]
         #[qproperty(i32, memory_gb, READ = memory_gb, CONSTANT)]
         #[qproperty(*mut TextEntryView, text_entry, READ = text_entry, CONSTANT)]
+        #[qproperty(*mut TextEntryView, program_keyboard, READ = program_keyboard, CONSTANT)]
+        #[qproperty(bool, program_keyboard_at_top, READ = program_keyboard_at_top, NOTIFY = program_keyboard_at_top_changed)]
         type ShellController = super::ShellControllerRust;
 
         fn screen(self: &ShellController) -> Screen;
@@ -1230,6 +1260,20 @@ pub mod ffi {
         fn library_tabs(self: &ShellController) -> QList_i32;
         fn library_tab(self: &ShellController) -> LibraryTab;
         fn library_focus(self: &ShellController) -> i32;
+        /// The games that the tab shows, in its order.
+        fn library_order(self: &ShellController) -> QList_i32;
+        /// How many games the tab holds, those that the filters hide included.
+        fn library_total(self: &ShellController) -> i32;
+        /// Whether the filters may hide some games.
+        fn library_filtered(self: &ShellController) -> bool;
+        /// Whether the tab can be sorted and filtered.
+        fn sorting_offered(self: &ShellController) -> bool;
+        /// The rows of the panel "Sort and filter": `{ row: SortingRow,
+        /// platform: System, chosen: bool }`, `platform` -1 for a row that is
+        /// about none; once it has closed, those it showed last.
+        fn sorting_rows(self: &ShellController) -> QList_QVariant;
+        /// The focused one of `sortingRows`; -1 while the panel is closed.
+        fn sorting_focus(self: &ShellController) -> i32;
         /// The game at `library_focus`; -1 without one.
         fn library_game(self: &ShellController) -> i32;
         /// The game A resumes; -1 for none.
@@ -1267,7 +1311,8 @@ pub mod ffi {
         /// The focused entry of `optionEntries`.
         fn option_focus(self: &ShellController) -> i32;
         /// What the panel and the details page tell of the game: `{ system:
-        /// System, size: int, added: int, playSeconds: int, lastPlayed: int }`,
+        /// System, size: int, added: int, playSeconds: int, lastPlayed: int,
+        /// favourite: bool }`,
         /// sizes in bytes and moments in milliseconds since the Unix epoch,
         /// without `lastPlayed` for a game never played.
         fn option_title(self: &ShellController) -> QMap_QString_QVariant;
@@ -1334,6 +1379,9 @@ pub mod ffi {
         /// Whether the power menu or a dialog of the system is over the game
         /// without quick access, in whose window they show.
         fn layers_over_game(self: &ShellController) -> bool;
+        /// Whether the power menu and the dialog of a critical battery answer
+        /// a finger.
+        fn system_layers_take_touch(self: &ShellController) -> bool;
         /// In percent; -1 without an output.
         fn volume(self: &ShellController) -> i32;
         fn muted(self: &ShellController) -> bool;
@@ -1646,6 +1694,11 @@ pub mod ffi {
         fn keyboard_layout(self: &ShellController) -> QString;
         /// Whether games may make controllers vibrate.
         fn vibration(self: &ShellController) -> bool;
+        /// Whether the player wants the built-in keyboard off while it is
+        /// folded back.
+        fn turn_off_folded_keyboard(self: &ShellController) -> bool;
+        /// Whether the built-in keyboards are off.
+        fn built_in_keyboards_off(self: &ShellController) -> bool;
         /// Whether the interface fades where it would move.
         fn reduced_motion(self: &ShellController) -> bool;
         /// Whether the console looks for updates online by itself.
@@ -1761,7 +1814,13 @@ pub mod ffi {
         fn memory_gb(self: &ShellController) -> i32;
         /// Text entry over home, and whether it is open.
         fn text_entry(self: &ShellController) -> *mut TextEntryView;
+        /// The keyboard over a program, and whether it is open.
+        fn program_keyboard(self: &ShellController) -> *mut TextEntryView;
+        /// Whether it is at the top of the screen.
+        fn program_keyboard_at_top(self: &ShellController) -> bool;
 
+        #[qsignal]
+        fn program_keyboard_at_top_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn screen_changed(self: Pin<&mut ShellController>);
         /// `locale` and `translation` changed.
@@ -1787,6 +1846,15 @@ pub mod ffi {
         fn library_tab_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn library_focus_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn library_order_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn library_total_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn sorting_changed(self: Pin<&mut ShellController>);
+        /// `Effect::ShowLetter`.
+        #[qsignal]
+        fn letter_reached(self: Pin<&mut ShellController>, letter: &QString);
         #[qsignal]
         fn library_game_changed(self: Pin<&mut ShellController>);
         #[qsignal]
@@ -1861,6 +1929,8 @@ pub mod ffi {
         fn lost_players_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn layers_over_game_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn system_layers_take_touch_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn volume_changed(self: Pin<&mut ShellController>);
         #[qsignal]
@@ -2007,6 +2077,10 @@ pub mod ffi {
         #[qsignal]
         fn vibration_changed(self: Pin<&mut ShellController>);
         #[qsignal]
+        fn turn_off_folded_keyboard_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn built_in_keyboards_off_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
         fn reduced_motion_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn look_for_updates_changed(self: Pin<&mut ShellController>);
@@ -2034,6 +2108,13 @@ pub mod ffi {
         /// (false).
         #[qsignal]
         fn no_controller_requested(self: Pin<&mut ShellController>, mapped: bool);
+        /// `Effect::MapKeyboard` (true) and `Effect::UnmapKeyboard` (false).
+        #[qsignal]
+        fn keyboard_requested(self: Pin<&mut ShellController>, mapped: bool);
+        /// A press of `Effect::Type`: the key of `keymap` that does it, by its
+        /// evdev code, and the character it types, if any.
+        #[qsignal]
+        fn typed(self: Pin<&mut ShellController>, character: &QString, code: u32, shift: bool);
         /// `Effect::MapNotices` (true) and `Effect::UnmapNotices` (false).
         #[qsignal]
         fn notices_requested(self: Pin<&mut ShellController>, mapped: bool);
@@ -2106,9 +2187,16 @@ pub mod ffi {
         /// version does not know.
         #[qinvokable]
         fn avatar_source(self: &ShellController, name: &QString) -> QUrl;
-        /// The number of columns the view lays out in the library grid.
+        /// The columns the view lays out in the library grid, and the rows that
+        /// show in full.
         #[qinvokable]
-        fn set_library_columns(self: Pin<&mut ShellController>, columns: i32);
+        fn set_library_grid(self: Pin<&mut ShellController>, columns: i32, rows: i32);
+        /// Every `System`.
+        #[qinvokable]
+        fn systems(self: &ShellController) -> QList_i32;
+        /// The systems that have a name, in the order of their names.
+        #[qinvokable]
+        fn set_platform_order(self: Pin<&mut ShellController>, platforms: &QList_i32);
         /// The number of columns the view lays out in the grid of pictures.
         #[qinvokable]
         fn set_avatar_columns(self: Pin<&mut ShellController>, columns: i32);
@@ -2229,6 +2317,10 @@ pub mod ffi {
         fn set_confirms_right(self: Pin<&mut ShellController>, right: bool);
         /// `ext_idle_notification_v1`, of input alone.
         fn input_idle(self: Pin<&mut ShellController>, idle: bool);
+        /// `zwp_input_method_v2.activate` (true) and `deactivate` (false).
+        fn program_field(self: Pin<&mut ShellController>, enabled: bool);
+        /// The keymap of the keys of `typed`, in the text format of XKB.
+        fn keymap(self: &ShellController) -> QString;
         /// `hearth_shell_v1.app_plays`.
         fn app_plays(self: Pin<&mut ShellController>, plays: bool);
         /// `hearth_shell_v1.game_mapped`.
@@ -2265,9 +2357,17 @@ pub mod ffi {
         /// `hearth_shell_v1.controllers_done`.
         fn controllers_done(self: Pin<&mut ShellController>);
         /// `hearth_shell_v1.keyboard`.
-        fn keyboard_connected(self: Pin<&mut ShellController>, id: u32, syspath: &QString);
+        fn keyboard_connected(
+            self: Pin<&mut ShellController>,
+            id: u32,
+            syspath: &QString,
+            built_in: bool,
+        );
         /// `hearth_shell_v1.keyboard_removed`.
         fn keyboard_removed(self: Pin<&mut ShellController>, id: u32);
+        /// `hearth_shell_v1.posture`; `folded` means nothing unless it is
+        /// `known`.
+        fn posture_changed(self: Pin<&mut ShellController>, known: bool, folded: bool);
         /// `hearth_shell_v1.primary_touch`.
         fn primary_touch(self: Pin<&mut ShellController>, present: bool);
         /// `hearth_shell_v1.display`, with the events of its object.

@@ -48,7 +48,7 @@ use crate::scene::CompositorImage;
 use crate::service::Service;
 use crate::stage::Stage;
 use crate::windows::{ClientKind, Game, Toplevel};
-use crate::{display_source, game_protocol, shell_protocol};
+use crate::{display_source, game_protocol, shell_protocol, text};
 
 /// Name of the Wayland socket in `$XDG_RUNTIME_DIR`. It is part of the
 /// session's contract: client units set `WAYLAND_DISPLAY` to it.
@@ -248,6 +248,7 @@ impl Hearth {
                 .get_data::<ClientState>()
                 .is_some_and(|data| data.kind == ClientKind::Shell)
         });
+        text::create_globals(&display_handle);
         shell_protocol::create_global(&display_handle);
         game_protocol::create_global(&display_handle);
         let activity = Activity::new(&display_handle, &loop_handle);
@@ -928,9 +929,10 @@ impl State {
 
     /// Runs after every dispatch of the event loop: moves keyboard focus
     /// where the layout put it, cancels the touches it took a toplevel away
-    /// from, tells the shell of a touch screen on the primary output, forgets
-    /// the surfaces of clients that are gone, sends the events queued for
-    /// clients, and pings the watchdog if a ping is due.
+    /// from, tells the shell of the keyboards, of the posture and of a touch
+    /// screen on the primary output, forgets the surfaces of clients that are
+    /// gone, sends the events queued for clients, and pings the watchdog if a
+    /// ping is due.
     pub fn after_dispatch(&mut self) {
         self.hearth.forget_dead_surfaces();
         self.hearth.follow_app();
@@ -944,6 +946,7 @@ impl State {
             keyboard.set_focus(self, focus, SERIAL_COUNTER.next_serial());
         }
         self.cancel_misplaced_touches();
+        self.hearth.follow_keyboards();
         self.hearth.follow_primary_touch();
         let backend = &self.backend;
         self.hearth

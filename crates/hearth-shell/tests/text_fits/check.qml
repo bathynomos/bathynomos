@@ -152,6 +152,11 @@ Item {
             fault(`${shows} does not show`);
         if (named.some(item => item.showsFocus === true && !hasFocus(item)))
             fault(`${shows} shows no focus`);
+        for (const dialog of named.filter(item => item instanceof DialogLayer)) {
+            const above = box(view, 0, 0, view.width, dialog.metrics.contentBottom);
+            if (shown(dialog, "DialogCard").some(card => !holds(above, box(card, 0, 0, card.width, card.height))))
+                fault(`${shows} runs over the hints`);
+        }
         const all = texts(view, [], {
             left: 0,
             top: 0,
@@ -216,7 +221,7 @@ Item {
                 height: height
             };
             // As once its window shows.
-            if (["QuickAccess", "NoController"].includes(view))
+            if (["QuickAccess", "NoController", "ProgramKeyboard"].includes(view))
                 properties.mapped = true;
             const item = component.createObject(root, properties);
             if (item === null) {
