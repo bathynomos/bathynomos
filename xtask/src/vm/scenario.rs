@@ -445,6 +445,11 @@ impl Scenario {
         )
     }
 
+    /// Whether the player starts a game, or an app.
+    pub fn launches_a_program(self) -> bool {
+        self.plays() || self == Self::TouchApp
+    }
+
     /// Times the game is started, in the last boot of a scenario that restarts the console; every
     /// start but the last ends as the player closes the game.
     pub fn game_starts(self) -> usize {
@@ -3746,6 +3751,11 @@ mod tests {
         assert_eq!(verdict(Scenario::TouchApp, &entries), Verdict::Pending);
         entries.push(engine(PROGRAM_EXITING));
         assert_eq!(verdict(Scenario::TouchApp, &entries), Verdict::Passed);
+        entries.push(launched());
+        assert!(matches!(
+            verdict(Scenario::TouchApp, &entries),
+            Verdict::Failed(failure) if failure.contains("more than once")
+        ));
     }
 
     #[test]

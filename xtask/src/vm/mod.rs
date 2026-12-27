@@ -927,7 +927,9 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         boots: &observations.boots,
         power_cuts: &power_cuts,
         controllers_connected: observations.controllers_connected,
-        play: (args.scenario.plays() || args.scenario == Scenario::TouchApp)
+        play: args
+            .scenario
+            .launches_a_program()
             .then_some(&observations.play),
         sound: sound.as_ref().and_then(|sound| sound.as_ref().ok()),
         usage: &observations.usage,
