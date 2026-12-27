@@ -6964,6 +6964,7 @@ impl State {
         };
         Usage {
             saves: self.world.saves.iter().map(save).collect(),
+            previous: HashMap::new(),
             free: STORAGE_RESERVE,
             total: 2 * STORAGE_RESERVE,
         }

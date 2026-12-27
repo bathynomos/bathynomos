@@ -8548,6 +8548,7 @@ impl Console {
     fn measured(&mut self, saves: &[Save], free: u64) -> Vec<Effect> {
         self.input(Input::Storage(storage::Report::Measured(Some(Usage {
             saves: saves.to_vec(),
+            previous: HashMap::new(),
             free,
             total: 100_000_000_000,
         }))))
@@ -19237,6 +19238,7 @@ fn a_disk_is_erased_after_a_question_then_takes_the_new_games() -> TestResult {
         [
             Effect::StoreSettings,
             Effect::ReadFreeSpace,
+            Effect::Storage(storage::Command::Measure),
             Effect::MapNotices,
         ]
     );
@@ -19908,6 +19910,55 @@ fn a_question_about_a_game_closes_with_its_drive() -> TestResult {
     assert_eq!(console.settings_confirm(), None);
     assert_eq!(console.press(Action::Accept), []);
     assert_eq!(console.shell.library().len(), ON_DRIVE + 1);
+    Ok(())
+}
+
+#[test]
+fn a_game_counts_with_the_previous_version_that_it_keeps() -> TestResult {
+    let mut library = sized(&[5, 30, 20])?;
+    library.update(&Game {
+        size: 30,
+        ..on_drive(1, DRIVE, true)?
+    });
+    let shell = ready(Shell::new(attended()), library, players(1));
+    let mut console = Console::with(shell);
+    console.open_storage(&[]);
+    assert_eq!(console.shell.storage_games(), [2, 0]);
+    let taken = 100_000_000_000 - STORAGE_RESERVE;
+    console.input(Input::Storage(storage::Report::Measured(Some(Usage {
+        saves: Vec::new(),
+        previous: HashMap::from([(game(0)?.id, 40), (game(1)?.id, 7)]),
+        free: STORAGE_RESERVE,
+        total: 100_000_000_000,
+    }))));
+    assert_eq!(console.shell.storage_games(), [0, 2]);
+    let sizes = [0, 1, 2].map(|game| console.shell.size_taken(game));
+    assert_eq!(sizes, [45, 37, 20]);
+    assert_eq!(console.shell.storage_other(), taken - 65);
+    Ok(())
+}
+
+#[test]
+fn the_page_of_a_game_counts_the_previous_version_that_it_read() -> ImportResult {
+    let mut console = Console::for_windows(1)?;
+    let size = console.shell.size_taken(0);
+    console.open_page(game(0)?.id, updates_of_a_game(1));
+    assert_eq!(console.shell.size_taken(0), size + 1);
+    Ok(())
+}
+
+#[test]
+fn a_drive_that_comes_back_is_measured_with_the_storage_that_shows() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.open_storage(&[]);
+    console.find_drives(vec![partition(DRIVE, true)], &["sda"]);
+    console.drive(DriveReport::Known(vec![known_drive(DRIVE, true)]));
+    let effects = console.drive(DriveReport::Connected {
+        id: DRIVE,
+        games: vec![on_drive(ON_DRIVE, DRIVE, true)?],
+    });
+    let measure = Effect::Storage(storage::Command::Measure);
+    assert!(effects.contains(&measure), "{effects:?}");
     Ok(())
 }
 

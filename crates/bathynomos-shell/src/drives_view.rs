@@ -5,7 +5,7 @@ use cxx_qt_lib::{QList, QString, QVariant};
 
 use crate::bridge::controller::ffi;
 use crate::controller::{
-    QVariantMap, ShellController, bytes, index, list, map, maps, optional_index,
+    QVariantMap, ShellController, byte_list, bytes, index, list, map, maps, optional_index,
 };
 use crate::installation::Disk;
 use crate::state::{Confirm, DriveAction, Place, Shell};
@@ -39,6 +39,8 @@ struct DriveView {
     action: ffi::DriveAction,
     /// The largest first.
     games: Vec<i32>,
+    /// What each takes, in bytes.
+    games_sizes: Vec<u64>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -64,7 +66,8 @@ impl DrivesView {
                 .collect(),
             drives: drives
                 .iter()
-                .map(|drive| DriveView {
+                .map(|drive| (drive, shell.games_on_drive(drive.id)))
+                .map(|(drive, games)| DriveView {
                     name: drive.model.clone(),
                     size: drive.size,
                     connected: shell.drive_connected(drive.id),
@@ -75,11 +78,8 @@ impl DrivesView {
                         Some(DriveAction::Eject) => ffi::DriveAction::EjectDrive,
                         Some(DriveAction::Forget) => ffi::DriveAction::ForgetDrive,
                     },
-                    games: shell
-                        .games_on_drive(drive.id)
-                        .into_iter()
-                        .map(index)
-                        .collect(),
+                    games_sizes: games.iter().map(|&game| shell.size_taken(game)).collect(),
+                    games: games.into_iter().map(index).collect(),
                 })
                 .collect(),
             page: match shell.settings_screen().place() {
@@ -128,7 +128,7 @@ pub fn place_position(shell: &Shell, place: bathynomos_library::Place) -> i32 {
 }
 
 impl DriveView {
-    fn entries(&self) -> [(&'static str, QVariant); 7] {
+    fn entries(&self) -> [(&'static str, QVariant); 8] {
         [
             ("name", QVariant::from(&QString::from(self.name.as_str()))),
             ("size", QVariant::from(&bytes(self.size))),
@@ -137,6 +137,7 @@ impl DriveView {
             ("free", QVariant::from(&self.free.map_or(-1.0, bytes))),
             ("action", QVariant::from(&self.action.repr)),
             ("games", QVariant::from(&list(self.games.iter().copied()))),
+            ("gamesSizes", QVariant::from(&byte_list(&self.games_sizes))),
         ]
     }
 }

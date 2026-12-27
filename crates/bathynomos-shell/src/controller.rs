@@ -1183,7 +1183,7 @@ impl ShellController {
     }
 
     pub(crate) fn title_size(&self, game: i32) -> f64 {
-        self.title(game).map_or(0.0, |title| bytes(title.size))
+        usize::try_from(game).map_or(0.0, |game| bytes(self.shell.size_taken(game)))
     }
 
     pub(crate) fn title_cover(&self, game: i32) -> QUrl {
@@ -4308,11 +4308,13 @@ impl ProgramOriginView {
 }
 
 impl TitleView {
-    fn of(shell: &Shell, game: &Game, play: Play, runs: bool) -> Self {
-        Self {
-            runs,
+    fn of(shell: &Shell, index: usize) -> Option<Self> {
+        let library = shell.library();
+        let (game, play) = (library.get(index)?, library.play(index));
+        Some(Self {
+            runs: shell.runs(index),
             system: system(game.system),
-            size: game.size,
+            size: shell.size_taken(index),
             added: unix_ms(game.added),
             play_seconds: play.play_time.as_secs(),
             last_played: play.last_played.map(unix_ms),
@@ -4320,7 +4322,7 @@ impl TitleView {
             slow: game.slow,
             origin: (game.program.as_ref())
                 .map(|program| ProgramOriginView::of(shell, &program.origin)),
-        }
+        })
     }
 }
 
@@ -4696,15 +4698,7 @@ impl View {
                 })
                 .collect(),
             option_entries: option_entries.into_iter().map(game_option).collect(),
-            option_title: options.map(|options| options.game).and_then(|game| {
-                let library = shell.library();
-                Some(TitleView::of(
-                    shell,
-                    library.get(game)?,
-                    library.play(game),
-                    shell.runs(game),
-                ))
-            }),
+            option_title: options.and_then(|options| TitleView::of(shell, options.game)),
             additions: AdditionsView::of(shell),
             buttons_page: ButtonsPageView::of(shell),
             button_labels: button_labels(shell.marks()),
@@ -5719,6 +5713,12 @@ fn unix_ms(time: SystemTime) -> i64 {
         .ok()
         .and_then(|since| i64::try_from(since.as_millis()).ok())
         .unwrap_or_default()
+}
+
+/// Numbers of bytes as a list of QML's `real`.
+pub(crate) fn byte_list(sizes: &[u64]) -> QList<f64> {
+    let sizes: Vec<_> = sizes.iter().copied().map(bytes).collect();
+    QList::from(&sizes)
 }
 
 pub(crate) fn list(values: impl Iterator<Item = i32>) -> QList<i32> {

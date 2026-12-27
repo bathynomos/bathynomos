@@ -1,6 +1,7 @@
 //! A console without a screen: the real state and its controller, driven by the
 //! inputs of a player and of the system.
 
+use std::collections::HashMap;
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -705,6 +706,7 @@ impl Console {
         self.open_section(3);
         self.input(Input::Storage(storage::Report::Measured(Some(Usage {
             saves,
+            previous: HashMap::new(),
             free,
             total: 512_000_000_000,
         }))));

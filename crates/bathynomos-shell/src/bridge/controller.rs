@@ -26,6 +26,7 @@ pub mod ffi {
         type QHash_i32_QByteArray = cxx_qt_lib::QHash<cxx_qt_lib::QHashPair_i32_QByteArray>;
         include!("cxx-qt-lib/qlist.h");
         type QList_i32 = cxx_qt_lib::QList<i32>;
+        type QList_f64 = cxx_qt_lib::QList<f64>;
         type QList_bool = cxx_qt_lib::QList<bool>;
         type QList_u32 = cxx_qt_lib::QList<u32>;
         type QList_QVariant = cxx_qt_lib::QList<cxx_qt_lib::QVariant>;
@@ -1398,7 +1399,7 @@ pub mod ffi {
         #[qproperty(QString, joined_network, READ = joined_network, NOTIFY = network_changed)]
         #[qproperty(bool, looks_for_name, READ = looks_for_name, NOTIFY = network_changed)]
         #[qproperty(JoinError, join_error, READ = join_error, NOTIFY = network_changed)]
-        #[qproperty(f64, storage_games_size, READ = storage_games_size, NOTIFY = storage_changed)]
+        #[qproperty(QList_f64, storage_games_sizes, READ = storage_games_sizes, NOTIFY = storage_changed)]
         #[qproperty(QList_i32, storage_games, READ = storage_games, NOTIFY = storage_changed)]
         #[qproperty(f64, storage_saves, READ = storage_saves, NOTIFY = storage_changed)]
         #[qproperty(f64, storage_other, READ = storage_other, NOTIFY = storage_changed)]
@@ -2039,10 +2040,10 @@ pub mod ffi {
         fn looks_for_name(self: &ShellController) -> bool;
         /// Why the join failed.
         fn join_error(self: &ShellController) -> JoinError;
-        /// What the games on the console take, in bytes.
-        fn storage_games_size(self: &ShellController) -> f64;
         /// The games on the console, the largest first.
         fn storage_games(self: &ShellController) -> QList_i32;
+        /// What each of them takes, in bytes.
+        fn storage_games_sizes(self: &ShellController) -> QList_f64;
         /// What the saves take, what the rest does, what is free, and the size of
         /// the storage, in bytes; -1 until it is measured.
         fn storage_saves(self: &ShellController) -> f64;

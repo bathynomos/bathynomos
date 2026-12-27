@@ -274,7 +274,7 @@ impl Shell {
                     .is_some_and(|game| game.place == place)
             })
             .collect();
-        games.sort_by_key(|&game| Reverse(self.library.get(game).map(|game| game.size)));
+        games.sort_by_key(|&game| Reverse(self.size_taken(game)));
         games
     }
 
@@ -643,6 +643,7 @@ impl Shell {
             effects.push(Effect::StoreSettings);
         }
         effects.push(Effect::ReadFreeSpace);
+        effects.extend(self.measure_storage());
         effects.extend(self.change_transfers(|transfers| transfers.drive_back(id)));
         effects.extend(self.look_again());
         effects

@@ -10,7 +10,7 @@
 //! The files that both versions have are links to the same ones, which nothing ever writes.
 //! A step makes a whole directory for the game, which changes places with the one there.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::os::unix::fs::MetadataExt as _;
@@ -227,6 +227,10 @@ impl WindowsGame {
         previous_dir(&self.root, &self.game.id)
     }
 
+    fn previous_files(&self) -> PathBuf {
+        self.previous_dir().join(files_dir(&self.game))
+    }
+
     fn states(&self) -> impl Iterator<Item = &State> {
         [Some(&self.state), self.previous.as_ref()]
             .into_iter()
@@ -292,7 +296,7 @@ impl Library {
         let Some(game) = self.windows_game(id)? else {
             return Ok(Additions::default());
         };
-        let previous_files = game.previous_dir().join(files_dir(&game.game));
+        let previous_files = game.previous_files();
         let WindowsGame {
             state, previous, ..
         } = game;
@@ -317,6 +321,24 @@ impl Library {
                 .collect(),
             previous,
         })
+    }
+
+    /// The bytes that the previous version of each game that keeps one takes by itself.
+    pub(crate) fn previous_sizes(&self) -> Result<HashMap<GameId, u64>> {
+        let mut sizes = HashMap::new();
+        for game in self.windows_games()? {
+            if game.previous.is_none() {
+                continue;
+            }
+            let id = game.game.id;
+            match size_alone(&game.previous_files()) {
+                Ok(size) => {
+                    sizes.insert(id, size);
+                }
+                Err(error) => warn!(game = %id, %error, "cannot measure a previous version"),
+            }
+        }
+        Ok(sizes)
     }
 
     /// Gives a game the files of its previous version, which is then its only one. What the

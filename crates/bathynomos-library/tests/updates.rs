@@ -1,7 +1,7 @@
 //! Patches, extensions and newer versions of Windows games: which game each goes into, what
 //! the game then is, and the way back.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -353,6 +353,10 @@ fn going_back_brings_the_game_before_the_import() -> TestResult {
     assert_eq!(previous.version.as_deref(), Some("1.0"));
     // The texts "1.0" and "old", which only that version has.
     assert_eq!(previous.size, 6);
+    assert_eq!(
+        console.library.usage()?.previous,
+        HashMap::from([(before.id, 6)])
+    );
 
     let console = console.restart()?;
     let game = console.library.go_back(&before.id)?;
@@ -381,6 +385,7 @@ fn the_previous_version_goes_alone() -> TestResult {
     console.install(&["quest_patch_2"])?;
     assert!(console.library.delete_previous(&id)?);
     assert_eq!(console.library.additions(&id)?.previous, None);
+    assert!(console.library.usage()?.previous.is_empty());
     assert_eq!(console.text("same")?, "same");
     let same = console.game_dir(&id).join("setup").join(QUEST).join("same");
     assert_eq!(fs::metadata(same)?.nlink(), 1);
