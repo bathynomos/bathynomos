@@ -57,11 +57,6 @@ impl Memory {
                 game: 768,
                 ..one_screen
             },
-            // The memory of a GameCube or a Wii, and the code that Dolphin translates for it.
-            Scenario::SeveralConsoles => Self {
-                game: 768,
-                ..one_screen
-            },
             // Its game draws in 3D without a GPU, on more processors, each with memory of its own.
             Scenario::MachineFit => Self {
                 shell: 704,
