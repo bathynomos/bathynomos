@@ -30,7 +30,6 @@ use hearth_shell::installation::Found as Installation;
 use hearth_shell::language::Language;
 use hearth_shell::library::Library;
 use hearth_shell::settings::{Settings, UiScale};
-use hearth_shell::sounds;
 use hearth_shell::state::{
     Action, Configuration, Connection, ControllerBattery, ControllerEvent, Display, DisplayEvent,
     Identity, Input, ScanId, Shell, Volume,
@@ -443,7 +442,7 @@ impl Console {
             supervisor: async_channel::unbounded().0,
             power: async_channel::unbounded().0,
             volume: audio::channel().0,
-            sounds: sounds::channel().0,
+            sounds: pipewire::channel::channel().0,
             brightness: async_channel::unbounded().0,
             language: async_channel::unbounded().0,
             charge_limit: async_channel::unbounded().0,

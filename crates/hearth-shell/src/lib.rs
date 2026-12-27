@@ -32,7 +32,6 @@ pub mod paths;
 pub mod profiles;
 pub mod recipes;
 pub mod settings;
-pub mod sounds;
 pub mod state;
 pub mod storage;
 mod storage_view;

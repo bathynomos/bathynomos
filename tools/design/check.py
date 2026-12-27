@@ -6,7 +6,7 @@ Tokens, Metrics and Motion alone hold values (docs/design/design-system.md). A s
 may be a share or a multiple of another, such as `width / 2`, and 0, 1 and 2 may stand in
 a calculation. Alone, 1 is only the width or height of an item that takes a place and
 draws nothing. A drawing in units of its own, scaled as a whole, is
-in DRAWINGS.
+in DRAWINGS, as is the picture that tests a screen, whose colours are what it tests.
 """
 
 import re
@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 
 VALUES = {"Tokens.qml", "Metrics.qml", "Motion.qml"}
-DRAWINGS = {"ControllerDrawing.qml"}
+DRAWINGS = {"ControllerDrawing.qml", "TestPattern.qml"}
 
 SIZE = re.compile(
     r"\b(?:(?:[\w.]*(?:[wW]idth|(?<!line)[hH]eight|[sS]pacing|[rR]adius|[mM]argins?|[pP]adding|[gG]ap)"
