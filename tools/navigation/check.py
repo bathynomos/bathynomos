@@ -51,7 +51,7 @@ ROW_ROLES = {"value", "toggle", "field", "choice"}
 ROW_FAMILIES = {"controller", "controller-button", "disk", "drive", "game", "game-button", "games-drive", "save",
                 "language", "layout", "region", "city", "component", "size", "output", "network", "device-with-display",
                 "keyboard", "gamepad", "audio-device", "transfer", "download", "recipe", "file", "supply",
-                "catalogue", "program", "source"}
+                "catalogue", "program", "source", "folder", "engine", "engine-file"}
 LABEL = re.compile(r"^[A-Z]")
 TARGET_KEYWORDS = {"pop", "flow-opener", "pop-layers"}
 FIRST_INCOMPLETE = "first-incomplete-step:"
@@ -92,6 +92,7 @@ TYPES = {"meta": "a table", "global_event": "a list of tables", "node": "a list 
 TOGGLE_VERBS = {"Turn on": "Turn off", "Include": "Exclude", "Add to favourites": "Remove from favourites"}
 STATE_HINTS = {"game": ("game-suspended", {"Play": "Resume"}, True),
                "row:toggle": ("toggled-on", TOGGLE_VERBS, True),
+               "row:Developer mode": ("toggled-on", TOGGLE_VERBS, True),
                "row:controller": ("focused-row-confirmed", {"Check": "Next"}, False)}
 ROLE_HINTS = {"tile": {"Open"}, "entry": {"Choose"}, "entry:Move": {"Move to <place>"}, "row": {"Choose"}, "row:field": {"Edit"},
               "row:download": {"Free up space", "Resume", "Continue", "Try again", "Pause", "Do this one first",

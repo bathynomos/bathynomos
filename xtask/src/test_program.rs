@@ -2,15 +2,18 @@
 //! writes the USB drive that installs each: its recipe, what the recipe downloads, and the
 //! player's file of the game. Then writes what offers the program as one of BathynomOS's own apps: a
 //! list that an image ships, and a release with a newer one, signed by a key made for the run. And
-//! what offers it in a catalogue: the files of its server, and a USB drive with its address.
+//! what offers it in a catalogue: the files of its server, and a USB drive with its address. And a USB drive that has it as an
+//! engine that the player brings, with a game and the file that it needs.
 
-use std::fs::{self, Permissions};
+use std::fs::{self, File, Permissions};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context as _, Result};
 use sha2::{Digest, Sha256};
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
 
 use crate::shell_screens::build_dir;
 use crate::update::{gpg, make_key};
@@ -41,6 +44,11 @@ const APP: Kind = Kind {
 
 /// A file that the recipe of the game asks the player for.
 const PLAYERS_FILE: &str = "original.dat";
+/// The manifest of the engine, and the game that it runs.
+const ENGINE_MANIFEST: &str = "engine.toml";
+/// Before the player's file by name, as the game is: the scenario takes the last one.
+const ENGINE: &str = "engine.bathynomos-engine";
+const ENGINE_GAME: &str = "game.htst";
 
 /// The same program as an app, whose recipe asks for no file, but for its id and revision.
 const LISTED_APP: &str = "listed-app.toml";
@@ -81,6 +89,18 @@ pub fn run() -> Result<()> {
     let catalogue = output.join("catalogue");
     write_catalogue(&sources, &catalogue)?;
     println!("The test program in a catalogue: {}", catalogue.display());
+
+    let drive = output.join("engine-drive");
+    fs::create_dir(&drive)?;
+    write_engine(
+        &sources.join(ENGINE_MANIFEST),
+        &build_dir(&root).join(PROGRAM),
+        &drive.join(ENGINE),
+    )?;
+    for file in [ENGINE_GAME, PLAYERS_FILE] {
+        fs::copy(sources.join(file), drive.join(file))?;
+    }
+    println!("USB drive of the test engine: {}", drive.display());
     Ok(())
 }
 
@@ -112,6 +132,24 @@ fn write_drive(kind: &Kind, sources: &Path, output: &Path) -> Result<()> {
         path(&drive)?,
         path(&recipe)?,
     ])
+}
+
+/// Packs `program` with `manifest` as the engine `path`.
+fn write_engine(manifest: &Path, program: &Path, path: &Path) -> Result<()> {
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let mut archive = ZipWriter::new(File::create(path)?);
+    let entries = [
+        (ENGINE_MANIFEST.to_owned(), manifest, 0o644),
+        (format!("bin/{PROGRAM}"), program, 0o755),
+    ];
+    for (name, source, mode) in entries {
+        archive.start_file(name, options.unix_permissions(mode))?;
+        let mut source =
+            File::open(source).with_context(|| format!("failed to read {}", source.display()))?;
+        std::io::copy(&mut source, &mut archive)?;
+    }
+    archive.finish()?;
+    Ok(())
 }
 
 /// Writes what offers the program as one of BathynomOS's own apps into `output`: in `image`, the

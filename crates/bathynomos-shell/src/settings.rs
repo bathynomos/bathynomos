@@ -1,14 +1,14 @@
 //! The console-wide settings: those the shell applies to games, and those
 //! of its own interface; and the file that keeps them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io;
 use std::path::Path;
 
 use bathynomos_design::text_entry::Arrangement;
 use bathynomos_games::{
-    BackButtons, ButtonLayout, ButtonPlaces, GameId, Picture, PictureSettings, Surround,
+    BackButtons, ButtonLayout, ButtonPlaces, GameId, Picture, PictureSettings, Surround, SystemId,
 };
 use bathynomos_library::GamesDriveId;
 use serde::de::DeserializeOwned;
@@ -26,6 +26,9 @@ pub struct Settings {
     pub displays: Memory,
     /// The buttons of the games that do not follow the console's setting.
     pub game_layouts: BTreeMap<GameId, GameLayout>,
+    /// The ids of the engines of the player's that run a system in place of the one that
+    /// would without a choice.
+    pub engine_choices: HashMap<SystemId, String>,
 }
 
 /// Where the buttons of one game are, and what repeats them.
@@ -190,6 +193,8 @@ pub struct Preferences {
     pub reduced_motion: bool,
     /// Whether the console looks for updates online by itself.
     pub look_for_updates: bool,
+    /// Whether the engines that the player brings are in use.
+    pub developer_mode: bool,
     /// None until the player chooses: the one of the language.
     pub hour_cycle: Option<HourCycle>,
     /// Where the player put the letters of the on-screen keyboard; none
@@ -230,6 +235,7 @@ impl Default for Preferences {
             turn_off_folded_keyboard: true,
             reduced_motion: false,
             look_for_updates: true,
+            developer_mode: false,
             hour_cycle: None,
             keyboard: None,
             library_sort: LibrarySort::default(),
@@ -258,6 +264,7 @@ struct Stored {
     turn_off_folded_keyboard: bool,
     reduced_motion: bool,
     look_for_updates: bool,
+    developer_mode: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     time_format: Option<HourCycle>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -273,6 +280,8 @@ struct Stored {
     displays: Vec<StoredDisplay>,
     /// By game id.
     game_buttons: BTreeMap<String, GameLayout>,
+    /// By system id.
+    engines: BTreeMap<String, String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -348,6 +357,7 @@ impl Settings {
                 .take("turn-off-folded-keyboard", default.turn_off_folded_keyboard),
             reduced_motion: reader.take("reduced-motion", default.reduced_motion),
             look_for_updates: reader.take("look-for-updates", default.look_for_updates),
+            developer_mode: reader.take("developer-mode", default.developer_mode),
             hour_cycle: reader.take("time-format", default.hour_cycle),
             keyboard: reader.take("keyboard", default.keyboard),
             library_sort: reader.take("library-sort", default.library_sort),
@@ -383,10 +393,25 @@ impl Settings {
                 }
             })
             .collect();
+        let engine_choices = reader
+            .take::<BTreeMap<String, toml::Value>>("engines", BTreeMap::new())
+            .into_iter()
+            .filter_map(|(system, engine)| {
+                let engine = reader.read("engines", engine)?;
+                match system.parse() {
+                    Ok(system) => Some((system, engine)),
+                    Err(error) => {
+                        warn!(file = %file.display(), %error, "the choice of an engine is ignored");
+                        None
+                    }
+                }
+            })
+            .collect();
         Self {
             preferences,
             displays,
             game_layouts,
+            engine_choices,
         }
     }
 
@@ -405,6 +430,7 @@ impl Settings {
             turn_off_folded_keyboard,
             reduced_motion,
             look_for_updates,
+            developer_mode,
             hour_cycle,
             keyboard,
             library_sort,
@@ -427,6 +453,7 @@ impl Settings {
             turn_off_folded_keyboard,
             reduced_motion,
             look_for_updates,
+            developer_mode,
             time_format: hour_cycle,
             keyboard,
             library_sort,
@@ -445,6 +472,11 @@ impl Settings {
                 .game_layouts
                 .iter()
                 .map(|(game, layout)| (game.to_string(), layout.clone()))
+                .collect(),
+            engines: self
+                .engine_choices
+                .iter()
+                .map(|(system, engine)| (system.to_string(), engine.clone()))
                 .collect(),
         };
         files::replace(file, &stored)
@@ -629,6 +661,7 @@ mod tests {
             turn_off_folded_keyboard: false,
             reduced_motion: true,
             look_for_updates: false,
+            developer_mode: true,
             hour_cycle: Some(HourCycle::Twelve),
             keyboard: Some(Arrangement::Qwertz),
             library_sort: LibrarySort::PlayTime,
@@ -651,6 +684,7 @@ mod tests {
             ),
             (Key::Connector("HDMI-A-1".into()), Mode::ThisScreen),
         ];
+        settings.engine_choices = HashMap::from([(SystemId::Gba, "a-runner".into())]);
         let custom = toml::from_str("a = \"south\"\nb = \"r1\"")?;
         settings.game_layouts = BTreeMap::from([
             (
@@ -732,6 +766,11 @@ layout = "a layout of a newer version"
 
 [game-buttons.not-a-game]
 layout = "original"
+
+[engines]
+gba = "a-runner"
+nes = 4
+not-a-system = "a-runner"
 "#,
         )?;
         let settings = Settings::load(&file);
@@ -754,6 +793,7 @@ layout = "original"
                 turn_off_folded_keyboard: false,
                 reduced_motion: true,
                 look_for_updates: false,
+                developer_mode: false,
                 hour_cycle: None,
                 keyboard: Some(Arrangement::Azerty),
                 library_sort: LibrarySort::PlayTime,
@@ -779,6 +819,10 @@ layout = "original"
                     Mode::Both
                 ),
             ]
+        );
+        assert_eq!(
+            settings.engine_choices,
+            HashMap::from([(SystemId::Gba, "a-runner".into())])
         );
         let custom = toml::from_str("a = \"l1\"\nb = \"east\"")?;
         assert_eq!(

@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, Packed, SystemId, Unpacking};
 use bathynomos_library::{
-    Carrier, CatalogueAddress, DriveContents, FetchFailed, Fetcher, FoundRecipe, Game,
+    Carrier, CatalogueAddress, DriveContents, FetchFailed, Fetcher, FoundRecipe, Game, GameTypes,
     GamesDriveId, InstallProgress, Interrupt, Interruption, Library, NotInstalled,
     PreparationFailed, Preparer, Reason, RecipeOrigin, Transfer, TransferId, TransferRequest,
     UnpackFailed, Unpacker,
@@ -227,9 +227,12 @@ impl Place {
 
     fn scan_for(&self, systems: &[SystemId]) -> Result<DriveContents, Boxed> {
         let interrupt = Interrupt::new();
-        let scanned = self
-            .library
-            .scan(&[self.drive()], systems, &interrupt, |_| {})?;
+        let scanned = self.library.scan(
+            &[self.drive()],
+            &GameTypes::known(systems),
+            &interrupt,
+            |_| {},
+        )?;
         Ok(scanned.ok_or("the scan was interrupted")?)
     }
 

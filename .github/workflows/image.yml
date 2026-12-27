@@ -317,6 +317,7 @@ jobs:
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
           install -D --mode=0644 --target-directory=out/payload/touch-app out/program/app-drive/*
           cp --recursive out/program/bathynomos-app out/program/catalogue out/payload/
+          install -D --mode=0644 --target-directory=out/payload/player-engine out/program/engine-drive/*
           # Direct3D needs Vulkan, for which the image has drivers for graphics processors only.
           install -D --mode=0644 /usr/lib/libvulkan_lvp.so out/payload/libvulkan_lvp.so
 
@@ -472,6 +473,10 @@ jobs:
       - name: A catalogue is added from the address on a USB drive, and its app is installed from its server
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario catalogue --label catalogue --payload out/payload --timeout 600
+
+      - name: With a gamepad alone, an engine that the player brings is added and supplied, and its game finds its save after a restart
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario player-engine --label player-engine --payload out/payload --timeout 600
 
       - name: The shell is killed during play and the game carries on
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

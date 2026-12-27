@@ -203,10 +203,15 @@ pub const CATALOGUE_SERVER: &str = "catalogue/server";
 const CATALOGUE_ADDRESS: &str = "catalogue/drive/test.bathynomos-source";
 const CATALOGUE_INDEX: &str = "catalogue/server/index.toml";
 const CATALOGUE_DOWNLOAD: &str = "catalogue/server/bathynomos-test-program.tar.gz";
+/// The drive of the player engine scenario: the engine, a game that only it runs, and the file
+/// that it needs, which is the last one by name.
+const PLAYER_ENGINE: &str = "player-engine/engine.bathynomos-engine";
+const GAME_OF_ENGINE: &str = "player-engine/game.htst";
+const FILE_OF_ENGINE: &str = "player-engine/original.dat";
 
 /// Folders of the payload that hold the games to import, and those of the import, two
-/// screens, two discs, several consoles, machine fit, Windows game, native game, touch app and
-/// catalogue scenarios.
+/// screens, two discs, several consoles, machine fit, Windows game, native game, touch app,
+/// catalogue and player engine scenarios.
 const PAYLOAD_GAMES: &str = "games";
 const PAYLOAD_IMPORT: &str = "import";
 const PAYLOAD_TWO_SCREENS: &str = "two-screens";
@@ -217,6 +222,7 @@ const PAYLOAD_WINDOWS_INSTALLER: &str = "windows-installer";
 const PAYLOAD_NATIVE_GAME: &str = "native-game";
 const PAYLOAD_TOUCH_APP: &str = "touch-app";
 const PAYLOAD_CATALOGUE: &str = "catalogue/drive";
+const PAYLOAD_PLAYER_ENGINE: &str = "player-engine";
 
 /// Files the wireless scenario expects in the payload besides the access point's tools and
 /// settings: the checks, built like the gamepad, and for the host the Bluetooth devices with
@@ -304,6 +310,13 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             CATALOGUE_INDEX,
             CATALOGUE_DOWNLOAD,
         ],
+        Scenario::PlayerEngine => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            PLAYER_ENGINE,
+            GAME_OF_ENGINE,
+            FILE_OF_ENGINE,
+        ],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
         Scenario::SeveralConsoles => &[
             GAMEPAD_BINARY,
@@ -340,6 +353,7 @@ pub fn games_folder(scenario: Scenario) -> &'static str {
         Scenario::NativeGame => PAYLOAD_NATIVE_GAME,
         Scenario::TouchApp => PAYLOAD_TOUCH_APP,
         Scenario::Catalogue => PAYLOAD_CATALOGUE,
+        Scenario::PlayerEngine => PAYLOAD_PLAYER_ENGINE,
         Scenario::Import => PAYLOAD_IMPORT,
         _ => PAYLOAD_GAMES,
     }
@@ -518,6 +532,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::TouchApp => "touch-app".to_owned(),
         Scenario::BathynomosApp => format!("bathynomos-app /run/payload/{PLAY_RECORDING}"),
         Scenario::Catalogue => format!("catalogue /run/payload/{PLAY_RECORDING}"),
+        Scenario::PlayerEngine => format!("player-engine /run/payload/{PLAY_RECORDING}"),
         Scenario::TwoDiscs => "two-discs".to_owned(),
         Scenario::SeveralConsoles => {
             let names = CONSOLES.map(|console| console.first_picture);
@@ -1298,7 +1313,8 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
         | Scenario::NativeGame
         | Scenario::TouchApp
         | Scenario::BathynomosApp
-        | Scenario::Catalogue => {
+        | Scenario::Catalogue
+        | Scenario::PlayerEngine => {
             credentials.extend([
                 Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
                 Credential::new(
@@ -1481,7 +1497,8 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         | Scenario::NativeGame
         | Scenario::TouchApp
         | Scenario::BathynomosApp
-        | Scenario::Catalogue => {
+        | Scenario::Catalogue
+        | Scenario::PlayerEngine => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={SAVES_SERVICE} systemd.wants={GAMEPAD_UNIT}"
@@ -1807,10 +1824,18 @@ mod tests {
             (Scenario::NativeGame, PLAYERS_FILE),
             (Scenario::TouchApp, APP_RECIPE),
             (Scenario::TouchApp, APP_DOWNLOAD),
+            (Scenario::PlayerEngine, PLAYER_ENGINE),
+            (Scenario::PlayerEngine, GAME_OF_ENGINE),
+            (Scenario::PlayerEngine, FILE_OF_ENGINE),
         ] {
             assert!(payload_files(scenario).contains(&game));
             assert!(game.starts_with(&format!("{}/", games_folder(scenario))));
         }
+        assert!(
+            [PLAYER_ENGINE, GAME_OF_ENGINE]
+                .iter()
+                .all(|other| *other < FILE_OF_ENGINE)
+        );
         for scenario in [Scenario::Play, Scenario::TwoScreens] {
             assert!(library_unit(scenario).contains(&format!(
                 "ExecStart=/run/payload/{LIBRARY_BINARY} /run/payload/{}\n",

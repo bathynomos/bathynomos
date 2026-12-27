@@ -851,6 +851,7 @@ dependencies = [
  "evdev",
  "pipewire",
  "rustix 1.1.6",
+ "signal-hook",
  "wayland-client",
  "wayland-protocols",
 ]

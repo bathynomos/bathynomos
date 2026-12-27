@@ -1,119 +1,20 @@
 //! Engine manifests: `/usr/share/bathynomos/engines/<id>.toml`.
 
 use std::collections::HashMap;
-use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::str::FromStr;
 
 use bathynomos_machine_report::Machine;
 use serde::{Deserialize, Serialize};
 
 use crate::buttons::{ButtonsError, ConsoleButtons, ControllerHints};
+use crate::player_engine::{PlayerEngine, PlayerEngineError, PlayerEngines};
 use crate::requirements::Requirements;
+use crate::system::{SystemId, UnknownSystem};
 
 /// Directory of the engine manifests shipped by the image.
 pub const ENGINES_DIR: &str = "/usr/share/bathynomos/engines";
-
-/// A system BathynomOS runs games for.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum SystemId {
-    Gba,
-    Gb,
-    Gbc,
-    Nes,
-    Snes,
-    Md,
-    /// Master System.
-    Sms,
-    /// Game Gear.
-    Gg,
-    Ps1,
-    Nds,
-    N3ds,
-    Psp,
-    /// GameCube.
-    Gc,
-    Wii,
-    /// Dreamcast.
-    Dc,
-    /// Windows games.
-    Pc,
-    /// Native games and apps, installed from recipes.
-    Native,
-}
-
-impl SystemId {
-    pub const ALL: [Self; 17] = [
-        Self::Gba,
-        Self::Gb,
-        Self::Gbc,
-        Self::Nes,
-        Self::Snes,
-        Self::Md,
-        Self::Sms,
-        Self::Gg,
-        Self::Ps1,
-        Self::Nds,
-        Self::N3ds,
-        Self::Psp,
-        Self::Gc,
-        Self::Wii,
-        Self::Dc,
-        Self::Pc,
-        Self::Native,
-    ];
-
-    /// The id used in manifests and in the `{system}` placeholder.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Gba => "gba",
-            Self::Gb => "gb",
-            Self::Gbc => "gbc",
-            Self::Nes => "nes",
-            Self::Snes => "snes",
-            Self::Md => "md",
-            Self::Sms => "sms",
-            Self::Gg => "gg",
-            Self::Ps1 => "ps1",
-            Self::Nds => "nds",
-            Self::N3ds => "3ds",
-            Self::Psp => "psp",
-            Self::Gc => "gc",
-            Self::Wii => "wii",
-            Self::Dc => "dc",
-            Self::Pc => "pc",
-            Self::Native => "native",
-        }
-    }
-
-    /// Whether its console has two screens.
-    pub fn has_two_screens(self) -> bool {
-        matches!(self, Self::Nds | Self::N3ds)
-    }
-}
-
-impl fmt::Display for SystemId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
-#[error("unknown system id {0:?}")]
-pub struct UnknownSystem(pub String);
-
-impl FromStr for SystemId {
-    type Err = UnknownSystem;
-
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        Self::ALL
-            .into_iter()
-            .find(|system| system.as_str() == s)
-            .ok_or_else(|| UnknownSystem(s.to_owned()))
-    }
-}
 
 /// One argument of an engine's command line.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -137,6 +38,8 @@ pub(crate) enum Arg {
     ButtonLabels,
     ConfirmButton,
     Player,
+    /// Several, one after the other in a single argument.
+    Joined(Vec<Arg>),
 }
 
 /// One argument of the command line that installs a game.
@@ -204,7 +107,7 @@ impl InstallerKind {
 }
 
 impl Arg {
-    fn parse(arg: String) -> Result<Self, ManifestError> {
+    pub(crate) fn parse(arg: String) -> Result<Self, ManifestError> {
         Ok(match arg.as_str() {
             "{content}" => Self::Content,
             "{content_dir}" => Self::ContentDir,
@@ -227,6 +130,32 @@ impl Arg {
             _ if is_placeholder(&arg) => return Err(ManifestError::UnknownPlaceholder(arg)),
             _ => Self::Literal(arg),
         })
+    }
+
+    /// The argument for one game.
+    fn value(&self, values: &Placeholders<'_>) -> String {
+        match self {
+            Self::Literal(arg) => arg.clone(),
+            Self::Content => values.content.to_owned(),
+            Self::ContentDir => values.files.to_owned(),
+            Self::System => values.system.as_str().to_owned(),
+            Self::SaveDir => values.save_dir.to_owned(),
+            Self::Picture => values.picture.picture.as_str().to_owned(),
+            Self::Surround => values.picture.surround.as_str().to_owned(),
+            Self::FillScreen => values.picture.fill_screen.to_string(),
+            Self::Vibration => values.vibration.to_string(),
+            Self::Installed => values.installed.to_string(),
+            Self::Gpu => known(values.gpu),
+            Self::GpuPower => known(values.gpu_power),
+            Self::Vulkan => known(values.vulkan),
+            Self::Language => values.program.language.to_owned(),
+            Self::InterfaceSize => values.program.interface_size.to_owned(),
+            Self::ReducedMotion => values.program.reduced_motion.to_string(),
+            Self::ButtonLabels => values.program.controller.marks.as_str().to_owned(),
+            Self::ConfirmButton => values.program.controller.confirm_button().to_owned(),
+            Self::Player => values.program.player.clone(),
+            Self::Joined(parts) => parts.iter().map(|part| part.value(values)).collect(),
+        }
     }
 }
 
@@ -339,6 +268,55 @@ pub struct SystemSaves {
     pub resume_points: bool,
 }
 
+/// How the shell and a running engine work together.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Control {
+    /// Through `org.bathynomos.Game1`, which the engine serves.
+    #[default]
+    Game1,
+    /// Not at all: the engine is a program that knows nothing of BathynomOS.
+    None,
+}
+
+/// The keys that every manifest can have.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Manifest {
+    systems: Vec<String>,
+    pub exec: Vec<String>,
+    #[serde(default)]
+    pub arguments: HashMap<String, Vec<String>>,
+    pub install: Option<Vec<String>>,
+    pub prepare: Option<Vec<String>>,
+    #[serde(default)]
+    pub control: Control,
+    #[serde(default)]
+    saves: HashMap<String, SystemSaves>,
+    #[serde(default)]
+    buttons: HashMap<String, ConsoleButtons>,
+    #[serde(default)]
+    requires: Requirements,
+}
+
+impl Manifest {
+    /// The systems listed, each once.
+    pub(crate) fn systems(&self) -> Result<Vec<SystemId>, ManifestError> {
+        if self.systems.is_empty() {
+            return Err(ManifestError::NoSystem);
+        }
+        let mut systems = Vec::with_capacity(self.systems.len());
+        for system in &self.systems {
+            let system = system.parse().map_err(ManifestError::UnknownSystem)?;
+            if systems.contains(&system) {
+                return Err(ManifestError::RepeatedSystem(system));
+            }
+            systems.push(system);
+        }
+        Ok(systems)
+    }
+}
+
 /// An engine, as described by its manifest.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Engine {
@@ -346,6 +324,9 @@ pub struct Engine {
     systems: Vec<SystemId>,
     saves: HashMap<SystemId, SystemSaves>,
     buttons: HashMap<SystemId, ConsoleButtons>,
+    control: Control,
+    /// What only an engine that the player brought has.
+    player: Option<PlayerEngine>,
     requirements: Requirements,
     /// Absolute path of the program, `exec[0]`.
     program: String,
@@ -360,43 +341,35 @@ pub struct Engine {
 }
 
 impl Engine {
-    /// Parses the manifest of engine `id`.
+    /// Parses the manifest of engine `id`, one of those that BathynomOS ships.
     pub fn parse(id: &str, manifest: &str) -> Result<Self, ManifestError> {
-        #[derive(Deserialize)]
-        #[serde(deny_unknown_fields)]
-        struct Raw {
-            systems: Vec<String>,
-            exec: Vec<String>,
-            #[serde(default)]
-            arguments: HashMap<String, Vec<String>>,
-            install: Option<Vec<String>>,
-            prepare: Option<Vec<String>>,
-            #[serde(default)]
-            saves: HashMap<String, SystemSaves>,
-            #[serde(default)]
-            buttons: HashMap<String, ConsoleButtons>,
-            #[serde(default)]
-            requires: Requirements,
-        }
-
         if !is_engine_id(id) {
             return Err(ManifestError::InvalidId(id.to_owned()));
         }
-        let raw: Raw =
+        let manifest: Manifest =
             toml::from_str(manifest).map_err(|error| ManifestError::Syntax(error.to_string()))?;
-        if raw.systems.is_empty() {
-            return Err(ManifestError::NoSystem);
+        let systems = manifest.systems()?;
+        if let Some(&system) = systems.iter().find(|system| system.is_declared()) {
+            let system = UnknownSystem(system.to_string());
+            return Err(ManifestError::UnknownSystem(system));
         }
-        let mut systems = Vec::with_capacity(raw.systems.len());
-        for system in raw.systems {
-            let system = system.parse().map_err(ManifestError::UnknownSystem)?;
-            if systems.contains(&system) {
-                return Err(ManifestError::RepeatedSystem(system));
-            }
-            systems.push(system);
+        let command = command_line(manifest.exec.clone(), Arg::parse)?;
+        Self::new(id, manifest, systems, command, None)
+    }
+
+    /// The engine `id`, whose `exec` is `command`.
+    pub(crate) fn new(
+        id: &str,
+        manifest: Manifest,
+        systems: Vec<SystemId>,
+        (program, args): (String, Vec<Arg>),
+        player: Option<PlayerEngine>,
+    ) -> Result<Self, ManifestError> {
+        if manifest.control == Control::None && !manifest.saves.is_empty() {
+            return Err(ManifestError::SavesWithoutControl);
         }
-        let mut saves = HashMap::with_capacity(raw.saves.len());
-        for (system, system_saves) in raw.saves {
+        let mut saves = HashMap::with_capacity(manifest.saves.len());
+        for (system, system_saves) in manifest.saves {
             let system: SystemId = system.parse().map_err(ManifestError::UnknownSystem)?;
             if !systems.contains(&system) {
                 return Err(ManifestError::SavesOfUnlistedSystem(system));
@@ -406,8 +379,8 @@ impl Engine {
             }
             saves.insert(system, system_saves);
         }
-        let mut buttons = HashMap::with_capacity(raw.buttons.len());
-        for (system, console) in raw.buttons {
+        let mut buttons = HashMap::with_capacity(manifest.buttons.len());
+        for (system, console) in manifest.buttons {
             let system: SystemId = system.parse().map_err(ManifestError::UnknownSystem)?;
             if !systems.contains(&system) {
                 return Err(ManifestError::ButtonsOfUnlistedSystem(system));
@@ -417,9 +390,8 @@ impl Engine {
                 .map_err(|error| ManifestError::Buttons { system, error })?;
             buttons.insert(system, console);
         }
-        let (program, args) = command_line(raw.exec, Arg::parse)?;
-        let mut system_args = HashMap::with_capacity(raw.arguments.len());
-        for (system, args) in raw.arguments {
+        let mut system_args = HashMap::with_capacity(manifest.arguments.len());
+        for (system, args) in manifest.arguments {
             let system: SystemId = system.parse().map_err(ManifestError::UnknownSystem)?;
             if !systems.contains(&system) {
                 return Err(ManifestError::ArgumentsOfUnlistedSystem(system));
@@ -427,11 +399,11 @@ impl Engine {
             let args = args.into_iter().map(Arg::parse).collect::<Result<_, _>>()?;
             system_args.insert(system, args);
         }
-        let install = raw
+        let install = manifest
             .install
             .map(|install| command_line(install, InstallArg::parse))
             .transpose()?;
-        let prepare = raw
+        let prepare = manifest
             .prepare
             .map(|prepare| command_line(prepare, PrepareArg::parse))
             .transpose()?;
@@ -440,7 +412,9 @@ impl Engine {
             systems,
             saves,
             buttons,
-            requirements: raw.requires,
+            requirements: manifest.requires,
+            control: manifest.control,
+            player,
             program,
             args,
             system_args,
@@ -449,13 +423,22 @@ impl Engine {
         })
     }
 
-    /// The engine id: the manifest's file stem.
+    /// The engine id: the manifest's file stem, or the one a player engine gives itself.
     pub fn id(&self) -> &str {
         &self.id
     }
 
     pub fn systems(&self) -> &[SystemId] {
         &self.systems
+    }
+
+    /// What the engine says of itself, if the player brought it.
+    pub fn player(&self) -> Option<&PlayerEngine> {
+        self.player.as_ref()
+    }
+
+    pub(crate) fn control(&self) -> Control {
+        self.control
     }
 
     /// How the engine keeps `system`'s saves, if its manifest says.
@@ -507,7 +490,7 @@ impl Engine {
     }
 
     /// Absolute path of the engine's program.
-    pub(crate) fn program(&self) -> &str {
+    pub fn program(&self) -> &str {
         &self.program
     }
 
@@ -553,27 +536,7 @@ impl Engine {
 
     /// The command line for one game, program first, placeholders replaced.
     pub(crate) fn command(&self, values: &Placeholders<'_>) -> Vec<String> {
-        let args = self.args(values.system).map(|arg| match arg {
-            Arg::Literal(arg) => arg.clone(),
-            Arg::Content => values.content.to_owned(),
-            Arg::ContentDir => values.files.to_owned(),
-            Arg::System => values.system.as_str().to_owned(),
-            Arg::SaveDir => values.save_dir.to_owned(),
-            Arg::Picture => values.picture.picture.as_str().to_owned(),
-            Arg::Surround => values.picture.surround.as_str().to_owned(),
-            Arg::FillScreen => values.picture.fill_screen.to_string(),
-            Arg::Vibration => values.vibration.to_string(),
-            Arg::Installed => values.installed.to_string(),
-            Arg::Gpu => known(values.gpu),
-            Arg::GpuPower => known(values.gpu_power),
-            Arg::Vulkan => known(values.vulkan),
-            Arg::Language => values.program.language.to_owned(),
-            Arg::InterfaceSize => values.program.interface_size.to_owned(),
-            Arg::ReducedMotion => values.program.reduced_motion.to_string(),
-            Arg::ButtonLabels => values.program.controller.marks.as_str().to_owned(),
-            Arg::ConfirmButton => values.program.controller.confirm_button().to_owned(),
-            Arg::Player => values.program.player.clone(),
-        });
+        let args = self.args(values.system).map(|arg| arg.value(values));
         std::iter::once(self.program.clone()).chain(args).collect()
     }
 }
@@ -584,7 +547,7 @@ fn known(value: Option<impl ToString>) -> String {
 }
 
 /// The program of a command line and its arguments, parsed by `parse`.
-fn command_line<T>(
+pub(crate) fn command_line<T>(
     line: Vec<String>,
     parse: impl Fn(String) -> Result<T, ManifestError>,
 ) -> Result<(String, Vec<T>), ManifestError> {
@@ -596,8 +559,9 @@ fn command_line<T>(
     Ok((program, line.map(parse).collect::<Result<_, _>>()?))
 }
 
-/// Engine ids name units' app id and the journal; keep them to a portable set.
-fn is_engine_id(id: &str) -> bool {
+/// Whether `id` has the form of the id of an engine. Ids name units' app id, directories and
+/// the journal: they keep to a portable set.
+pub fn is_engine_id(id: &str) -> bool {
     !id.is_empty()
         && id
             .bytes()
@@ -618,6 +582,10 @@ pub enum ManifestError {
     RepeatedSystem(SystemId),
     #[error("saves of system {0}, which is not listed")]
     SavesOfUnlistedSystem(SystemId),
+    #[error(
+        "an engine that does not serve BathynomOS's control interface promises nothing of saves"
+    )]
+    SavesWithoutControl,
     #[error("no save medium for system {0}")]
     NoSaveMedium(SystemId),
     #[error("buttons of system {0}, which is not listed")]
@@ -639,6 +607,8 @@ pub enum ManifestError {
     SystemClaimedTwice { system: SystemId, other: String },
     #[error("unreadable: {0}")]
     Unreadable(String),
+    #[error(transparent)]
+    Player(#[from] PlayerEngineError),
 }
 
 /// A manifest the shell refused.
@@ -646,12 +616,22 @@ pub enum ManifestError {
 pub struct RefusedManifest {
     pub path: PathBuf,
     pub error: ManifestError,
+    /// The engine it describes, if it could be read.
+    pub engine: Option<Engine>,
 }
 
-/// The engines of the image, by the systems they run.
+impl RefusedManifest {
+    /// The id of the engine if the player brought it: the name of its directory.
+    pub fn player_engine_id(&self) -> Option<&str> {
+        self.path.parent()?.file_name()?.to_str()
+    }
+}
+
+/// The engines, by the systems they run: those of the image, and those the player brought.
 #[derive(Clone, Default, Debug)]
 pub struct Engines {
     by_system: HashMap<SystemId, Engine>,
+    player: PlayerEngines,
     refused: Vec<RefusedManifest>,
 }
 
@@ -675,7 +655,11 @@ impl Engines {
         for path in paths {
             match load_one(&path) {
                 Ok(engine) => parsed.push((path, engine)),
-                Err(error) => refused.push(RefusedManifest { path, error }),
+                Err(error) => refused.push(RefusedManifest {
+                    path,
+                    error,
+                    engine: None,
+                }),
             }
         }
         let engines = Self::from_parsed(parsed, refused);
@@ -706,7 +690,11 @@ impl Engines {
         let mut by_system = HashMap::new();
         for ((path, engine), conflict) in parsed.into_iter().zip(conflict) {
             match conflict {
-                Some(error) => refused.push(RefusedManifest { path, error }),
+                Some(error) => refused.push(RefusedManifest {
+                    path,
+                    error,
+                    engine: Some(engine),
+                }),
                 None => {
                     for &system in &engine.systems {
                         by_system.insert(system, engine.clone());
@@ -715,13 +703,21 @@ impl Engines {
             }
         }
         refused.sort_by(|a, b| a.path.cmp(&b.path));
-        Self { by_system, refused }
+        Self {
+            by_system,
+            player: PlayerEngines::default(),
+            refused,
+        }
+    }
+
+    /// These engines with `player`, those that the player brought.
+    pub fn with_player_engines(self, player: PlayerEngines) -> Self {
+        Self { player, ..self }
     }
 
     /// The systems whose engine needs something that `machine` lacks.
     pub fn beyond(&self, machine: &Machine) -> Vec<SystemId> {
-        SystemId::ALL
-            .into_iter()
+        self.systems()
             .filter(|&system| {
                 self.for_system(system).is_some_and(|engine| {
                     !engine.requirements.are_met(machine, std::env::consts::ARCH)
@@ -730,12 +726,57 @@ impl Engines {
             .collect()
     }
 
-    /// The engine that runs `system`, if one was accepted.
+    /// The engine that runs `system`: the one the player chose, else BathynomOS's own, else the
+    /// first that the player brought.
     pub fn for_system(&self, system: SystemId) -> Option<&Engine> {
+        self.player
+            .chosen_for(system)
+            .or_else(|| self.by_system.get(&system))
+            .or_else(|| self.player.first_for(system))
+    }
+
+    /// BathynomOS's own engine for `system`, whichever the player chose. It runs the installers of
+    /// Windows games.
+    pub fn shipped_for(&self, system: SystemId) -> Option<&Engine> {
         self.by_system.get(&system)
     }
 
-    /// The manifests refused at load time, by path.
+    /// The systems an engine runs: those BathynomOS knows, then those that player engines declare.
+    pub fn systems(&self) -> impl Iterator<Item = SystemId> {
+        SystemId::ALL
+            .into_iter()
+            .filter(|&system| self.for_system(system).is_some())
+            .chain(self.player.declared_systems())
+    }
+
+    /// The systems that several engines run, each with its engines: BathynomOS's own first, then
+    /// the player's by id. The first is the one that runs it until the player chooses.
+    pub fn shared_systems(&self) -> impl Iterator<Item = (SystemId, Vec<&Engine>)> {
+        self.systems().filter_map(|system| {
+            let own = self.shipped_for(system).into_iter();
+            let engines: Vec<_> = own.chain(self.player.running(system)).collect();
+            (engines.len() > 1).then_some((system, engines))
+        })
+    }
+
+    /// The engines the player brought.
+    pub fn player_engines(&self) -> &PlayerEngines {
+        &self.player
+    }
+
+    /// The engine of this id, whether it runs a system now or not.
+    pub fn engine(&self, id: &str) -> Option<&Engine> {
+        let mut engines = self.by_system.values().chain(self.player.engines());
+        engines.find(|engine| engine.id == id)
+    }
+
+    /// Whether `id` is that of an engine of the image, even one whose manifest is refused.
+    pub fn has_engine(&self, id: &str) -> bool {
+        let refused = |refused: &RefusedManifest| refused.path.file_stem() == Some(id.as_ref());
+        self.by_system.values().any(|engine| engine.id == id) || self.refused.iter().any(refused)
+    }
+
+    /// The manifests of the image refused at load time, by path.
     pub fn refused(&self) -> &[RefusedManifest] {
         &self.refused
     }
@@ -851,21 +892,6 @@ exec = [
     }
 
     #[test]
-    fn system_ids_round_trip() -> TestResult {
-        let expected = [
-            "gba", "gb", "gbc", "nes", "snes", "md", "sms", "gg", "ps1", "nds", "3ds", "psp", "gc",
-            "wii", "dc", "pc", "native",
-        ];
-        assert_eq!(SystemId::ALL.map(SystemId::as_str), expected);
-        for system in SystemId::ALL {
-            assert_eq!(system.as_str().parse::<SystemId>()?, system);
-            assert_eq!(system.to_string(), system.as_str());
-        }
-        assert_eq!("3ds".parse::<SystemId>()?, SystemId::N3ds);
-        Ok(())
-    }
-
-    #[test]
     fn the_engine_for_windows_games_gets_the_directory_of_the_game() -> TestResult {
         let engine = Engine::parse("proton", include_str!("../../../image/proton/engine.toml"))?;
         assert_eq!(engine.systems(), [SystemId::Pc]);
@@ -929,15 +955,6 @@ exec = [
             Some(("/usr/bin/bathynomos-pc", line.map(str::to_owned).to_vec()))
         );
         Ok(())
-    }
-
-    #[test]
-    fn unknown_system_id_is_rejected() {
-        assert_eq!(
-            "GBA".parse::<SystemId>(),
-            Err(UnknownSystem("GBA".to_owned()))
-        );
-        assert!("".parse::<SystemId>().is_err());
     }
 
     #[test]
@@ -1155,13 +1172,15 @@ gba = ["--option", "b=2"]
     }
 
     #[test]
-    fn refuses_an_unknown_system() {
-        assert_eq!(
-            Engine::parse("e", &manifest("\"gba\", \"saturn\"")),
-            Err(ManifestError::UnknownSystem(UnknownSystem(
-                "saturn".to_owned()
-            )))
-        );
+    fn refuses_an_unknown_system_or_one_that_a_player_engine_declares() {
+        for system in ["saturn", "x-example"] {
+            assert_eq!(
+                Engine::parse("e", &manifest(&format!("\"gba\", \"{system}\""))),
+                Err(ManifestError::UnknownSystem(UnknownSystem(
+                    system.to_owned()
+                )))
+            );
+        }
     }
 
     #[test]
@@ -1476,23 +1495,17 @@ gba = ["--option", "b=2"]
             engines.for_system(SystemId::Md).map(Engine::id),
             Some("three")
         );
+        let refused = engines.refused().iter();
+        let refused: Vec<_> = refused.map(|it| (it.path.clone(), &it.error)).collect();
+        let claimed = |other: &str| ManifestError::SystemClaimedTwice {
+            system: SystemId::Gba,
+            other: other.to_owned(),
+        };
         assert_eq!(
-            engines.refused(),
+            refused,
             [
-                RefusedManifest {
-                    path: dir.path().join("one.toml"),
-                    error: ManifestError::SystemClaimedTwice {
-                        system: SystemId::Gba,
-                        other: "two".to_owned(),
-                    },
-                },
-                RefusedManifest {
-                    path: dir.path().join("two.toml"),
-                    error: ManifestError::SystemClaimedTwice {
-                        system: SystemId::Gba,
-                        other: "one".to_owned(),
-                    },
-                },
+                (dir.path().join("one.toml"), &claimed("two")),
+                (dir.path().join("two.toml"), &claimed("one")),
             ]
         );
         Ok(())

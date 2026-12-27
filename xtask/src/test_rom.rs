@@ -245,7 +245,7 @@ mod tests {
     use std::slice;
 
     use bathynomos_games::SystemId;
-    use bathynomos_library::{DISC_READER, Interrupt, Library, Place, Reason};
+    use bathynomos_library::{DISC_READER, GameTypes, Interrupt, Library, Place, Reason};
 
     use super::*;
 
@@ -264,7 +264,7 @@ mod tests {
         let contents = library
             .scan(
                 slice::from_ref(&drive),
-                &[SystemId::Gba],
+                &GameTypes::known(&[SystemId::Gba]),
                 &interrupt,
                 |_| {},
             )?

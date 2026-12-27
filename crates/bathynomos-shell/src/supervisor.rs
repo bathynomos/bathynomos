@@ -35,8 +35,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use bathynomos_games::{
-    App, ControllerHints, DiscDrive, Engines, Exit, Game, GameId, GameSettings, Games, Launch,
-    PausedSave, ProfileId, ProgramSettings, Recovered, SaveError, Speed, SystemId,
+    App, ConsoleButtons, ControllerHints, DiscDrive, Exit, Game, GameId, GameSettings, Games,
+    Launch, PausedSave, ProfileId, ProgramSettings, Recovered, SaveError, Speed, SystemId,
 };
 use bathynomos_machine_report::Machine;
 use bathynomos_recipe::{Kind, Recipe};
@@ -45,6 +45,7 @@ use futures_util::stream::{self, BoxStream, Fuse};
 use futures_util::{FutureExt, StreamExt};
 use tracing::{error, info, warn};
 
+use crate::engines::{InUse, Wanted};
 use crate::first_boot::{self, Step};
 use crate::importer::clear_caches;
 use crate::library::Library;
@@ -90,7 +91,8 @@ pub enum Command {
     },
     /// Gives the open game the buttons of the controller last used.
     TellController(ControllerHints),
-    /// Stores the settings, and gives the open game those of games.
+    /// Stores the settings, gives the open game those of games, and puts in use the
+    /// engines that developer mode asks for.
     StoreSettings(Settings),
     /// Records that the first boot is done up to a step.
     RecordFirstBoot(Step),
@@ -219,7 +221,7 @@ impl Owed {
 pub struct Supervisor<R> {
     games: Games,
     library: Arc<bathynomos_library::Library>,
-    engines: Engines,
+    engines: InUse,
     paths: Paths,
     settings: Settings,
     controller: ControllerHints,
@@ -232,11 +234,11 @@ pub struct Supervisor<R> {
     report: R,
 }
 
-impl<R: Fn(Input)> Supervisor<R> {
+impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     pub fn new(
         games: Games,
         library: Arc<bathynomos_library::Library>,
-        engines: Engines,
+        engines: InUse,
         paths: Paths,
         settings: Settings,
         report: R,
@@ -256,7 +258,7 @@ impl<R: Fn(Input)> Supervisor<R> {
         }
     }
 
-    /// Adopts the game a previous shell left running, if `games` lists it and
+    /// Adopts the game a previous shell left running, if `games` has it, listed or not, and
     /// `player`, the current profile, plays it; others are stopped, since
     /// nothing could show them. A unit that cannot be read is logged and left
     /// to the next recovery. Reports the games that ended meanwhile, then
@@ -286,7 +288,7 @@ impl<R: Fn(Input)> Supervisor<R> {
                             exit,
                         } => {
                             info!(%game, %profile, engine, ?exit, "a game ended while no shell ran");
-                            if let Some(game) = games.position(&game) {
+                            if let Some(game) = games.index_of(&game) {
                                 (self.report)(Input::EndedUnwatched { game, exit });
                             }
                         }
@@ -308,7 +310,7 @@ impl<R: Fn(Input)> Supervisor<R> {
         player: ProfileId,
     ) -> Option<RecoveredGame> {
         let index = games
-            .position(&game.id())
+            .index_of(&game.id())
             .filter(|_| self.current.is_none() && game.profile() == player);
         let Some(index) = index else {
             warn!(unit = %game.unit(), "stopping a game the shell cannot show");
@@ -329,10 +331,21 @@ impl<R: Fn(Input)> Supervisor<R> {
         let title = games.get(index).cloned();
         let recipe = blocking::unblock(move || library.recipe(&title?)).await;
         self.tell_needs(recipe.as_ref());
+        let system = games.get(index).map(|title| title.system);
+        let buttons = self.buttons_of(game.engine(), system).await;
+        (self.report)(Input::OpenButtons(buttons));
         self.session = Some(Session::new(game.profile(), game.id(), !paused));
         self.current = Some(game);
         self.owed = Owed::Settings;
         Some(recovered)
+    }
+
+    /// The buttons of `system` as the engine `id` places them, in use or not.
+    async fn buttons_of(&self, id: &str, system: Option<SystemId>) -> Option<ConsoleButtons> {
+        let system = system?;
+        let (engines, library) = (self.engines.clone(), Arc::clone(&self.library));
+        let id = id.to_owned();
+        blocking::unblock(move || engines.buttons_of(&id, system, &library)).await
     }
 
     /// Serves commands until the channel closes, and reports what happens to
@@ -567,8 +580,20 @@ impl<R: Fn(Input)> Supervisor<R> {
             error!(%error, "cannot store the settings");
         }
         let before = self.game_settings();
+        let wanted = Wanted::by(&settings);
+        let changes_engines = wanted != Wanted::by(&self.settings);
         self.settings = settings;
+        if changes_engines {
+            self.change_engines(wanted).await;
+        }
         before != self.game_settings() && self.owed != Owed::Settings && self.configure().await
+    }
+
+    /// The open game keeps the engine that it started with.
+    async fn change_engines(&self, wanted: Wanted) {
+        let (engines, library) = (self.engines.clone(), Arc::clone(&self.library));
+        let report = self.report.clone();
+        blocking::unblock(move || engines.follow(wanted, &library, report)).await;
     }
 
     /// Gives the open game the buttons of the controller, once it resumes if it
@@ -848,21 +873,24 @@ impl<R: Fn(Input)> Supervisor<R> {
         if self.current.is_some() {
             return Err(StartError::Busy);
         }
-        let engine = self
-            .engines
+        let engines = self.engines.get();
+        let engine = engines
             .for_system(title.system)
             .ok_or(StartError::NoEngine(title.system))?;
         let files = title.reachable_files()?;
         let library = Arc::clone(&self.library);
         let game = title.clone();
+        let player_engine = engine.player().map(|_| engine.id().to_owned());
         let (save_dir, recipe) = blocking::unblock(move || {
             library
-                .create_save_dir(&profile, &game.id)
+                .create_save_dir(&profile, &game.id, player_engine.as_deref())
                 .map(|save_dir| (save_dir, library.recipe(&game)))
         })
         .await?;
         let save_dir = save_dir.ok_or(StartError::NoProfile(profile))?;
         self.tell_needs(recipe.as_ref());
+        let buttons = engine.buttons(title.system).cloned();
+        (self.report)(Input::OpenButtons(buttons));
         // Read at each start: it is written again when the compositor starts again.
         let machine = Machine::read().unwrap_or_else(|error| {
             warn!(%error, "nothing is known of the machine");

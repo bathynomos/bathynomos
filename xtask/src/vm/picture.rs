@@ -183,7 +183,8 @@ impl Content {
                 Scenario::WindowsGame
                 | Scenario::NativeGame
                 | Scenario::BathynomosApp
-                | Scenario::Catalogue => Self::White,
+                | Scenario::Catalogue
+                | Scenario::PlayerEngine => Self::White,
                 Scenario::MachineFit => Self::PspGame,
                 _ => Self::Game,
             }

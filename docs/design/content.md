@@ -503,6 +503,8 @@ Each page in this section returns to its row with B. A list page (language, phys
 | System update `caret-right` | Opens [the stage of the update](lifecycle.md#update), on the step it is at | "Update online or from a USB drive." | Installable and updatable, then Network and wireless | systemd-sysupdate |
 | Look for updates | Toggle, on a console with the hardware for a network | On. "Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to." | Network and wireless | shell ([lifecycle.md](lifecycle.md#update)) |
 | About `caret-right` | [About](#about) | — | One game | — |
+| Developer mode | Toggle, off by default, see [Developer mode](#developer-mode) | "Runs games with engines that you bring." | Developer mode and polish | shell |
+| Engines `caret-right` † | Opens [Engines](#engines) (shown while developer mode is on) | "Add, remove and choose the engines that you bring." | Developer mode and polish | shell |
 | Factory reset `caret-right` | Page, [lifecycle.md](lifecycle.md#factory-reset) | "Erases games, profiles, saves and settings." | Installable and updatable | `/var` reset |
 
 ## Controller pages
@@ -722,3 +724,64 @@ Paragraphs (descriptions, body text, text pages such as legal notices and a lice
 The licence list names components, emulator cores included, by their project names. This is a legal obligation and one of the deliberate exceptions to checklist item 26 ([experience.md](experience.md#principles)); it is reachable only from About.
 
 Back: from a text page to its row; from the list to the About row; from About to the System section.
+
+## Developer mode
+
+Settings > System. T3. Milestone: Developer mode and polish. The player adds engines of their own to the console ([ADR 0020](../adr/0020-offline-first-and-player-engines.md), [ADR 0073](../adr/0073-what-a-player-engine-may-declare.md)). These pages are the only ones that say "engine", and they show an engine by the name its manifest gives, or by its id when BathynomOS refuses to read it. Outside of them its games are games like any other: no screen says which engine runs a game.
+
+**Turning it on** opens a T6 dialog, "Turn on developer mode?", "BathynomOS doesn't check the engines that you add. They run apart from your other games and their saves, without a network.", buttons Cancel (focused), Turn on. The toggle moves once Turn on is chosen, and the focus is back on it.
+
+**Turning it off** asks nothing, since nothing is lost. The row Engines goes. The games that only an engine of the player runs leave home and the library, with their files and saves kept, and come back with developer mode. A game that is open stays open until it ends.
+
+### Engines
+
+Heading: "Engines". The row in Settings says "Add, remove and choose the engines that you bring."
+
+| Row | Shown | Value | Action |
+|---|---|---|---|
+| Add an engine `caret-right` | Always | — | Opens [Add an engine](#add-an-engine) |
+| One row per engine, by name `caret-right` | With any engine | Its systems by name, or "Can't be used" | Opens the [engine page](#engine-page) |
+| *Which engine runs* (section) | One row per system that BathynomOS's engine and one of the player's both run, or two of the player's | The name of the engine in use, "BathynomOS" for its own | A choice in place, as any [value](experience.md#settings). Its explanation is "It runs the next game that you start. Each engine keeps its own saves.": an open game keeps its engine, with its buttons, and [ADR 0073](../adr/0073-what-a-player-engine-may-declare.md) has the saves. The choice of an engine that goes stands if it comes back |
+
+### Add an engine
+
+A list of the engine files on the drives, found by the scan that finds games. The row that opens it says "Copies one from a USB drive. The name of its file ends in .bathynomos-engine."
+
+- A row shows the engine's name, its systems and its size. A opens a T6 dialog, "Add <name>?", "BathynomOS doesn't check it. An engine that needs a keyboard or a mouse can't be used.", buttons Cancel (focused), Add. When an engine with the same id is there, the dialog is "Replace <name>?", "Its files, your games and your saves stay.", with the button Replace.
+- An engine that can't be added is greyed and has its file name, and "Can't be used" in place of its systems. The reason is its explanation, and the notice of A on it: "Damaged file", "Needs a system update", "Not an engine that BathynomOS can run". One that does not fit is refused when it is added, with the notice "<name> wasn't added · Not enough space". An engine that takes the same games as another on the console, under another id, can't be added either, since BathynomOS would use neither: its row has its own name, and the reason is "Remove <name> first: it takes the same games". While a game of the engine to replace is open, the row is [greyed](navigation.md#within-a-screen) with "Close <title> first".
+- While it is copied its row has the percentage as its value, and B leaves the copy running. A on it opens a T6 dialog, "Stop adding <name>?", "What was copied is deleted.", buttons Cancel (focused), Stop. While it replaces another, a game that the one replaced may run can't start. It is a [write in progress](navigation.md#system-events). It ends with the notice "<name> is ready". If the drive goes, the notice is "USB drive removed · <name> wasn't added", and nothing stays of it.
+- Without an engine to show, a sentence takes the place of the rows: "Plug in a USB drive that holds an engine.", "Reading the USB drive" or "No engine on the USB drive."
+
+### Engine page
+
+Heading: the engine's name, in heading type.
+
+| Row | Shown | Value | Action |
+|---|---|---|---|
+| Can't be used | When its manifest is refused | The reason: "It needs a newer BathynomOS.", "It asks for a network, which engines don't have.", "It takes the same games as <name>. Remove one of them." or "Its description has a mistake." | Read-only. The exact error goes in the journal, for the author of the engine |
+| Runs | When it can be used | Its systems by name | Read-only |
+| Space used | Always, unless it can't be measured | The size of the engine and of what it keeps, "Calculating…" until it is known | Read-only |
+| Import files `caret-right` | When the engine takes files | The percentage, while files are copied | Opens [Import files](#import-files) |
+| Remove this engine | Always | — | See below |
+
+**Remove this engine** opens a T6 dialog, "Remove <name>?", "What it keeps on the console is deleted. Its games stay on the console with their saves, and can't be played until another engine runs them.", buttons Cancel (focused), Remove. While one of its games is open the row is greyed, with "Close <title> first".
+
+### Import files
+
+Heading: "Import files", or the name of the folder shown. The folders, then the files, by name; those that are hidden and the links of the drive are left out. BathynomOS doesn't know what an engine needs, and says so: "Choose the files that <name> needs. BathynomOS doesn't look at what they are."
+
+- A folder shows its first 1,000 entries. When it holds more, the explanation is "This folder holds too many files to show them all. Put those that <name> needs in a folder of their own."
+- With several drives, or several file systems on one, the page starts with their list, each with its own name; with one, in its folder. A on a folder opens it, with the focus on its first row, and B goes back up with the focus on the folder left, then to the drives if they were listed, then to the engine page.
+- A on a file includes or excludes it. The first row is "Import <k> files", with their size. While nothing is chosen it is "Import files", [greyed](navigation.md#within-a-screen) with "Include a file to import it", or with what keeps files from being imported, if something does. The choice is of one folder, and is lost on leaving it.
+- While a game that the engine may run is open, the first row is greyed with "Close <title> first".
+- While the files are copied, the first row is "Importing files" with the percentage, which the row of the engine page has too, and B leaves the copy running. A on the first row opens a T6 dialog, "Stop importing files?", "The files already copied stay.", buttons Cancel (focused), Stop. It is a [write in progress](navigation.md#system-events), and a game that the engine may run can't start meanwhile.
+- Files of the same names are replaced without a question.
+- The end is a notice, "<n> files imported", with "· <k> not imported" when some failed. While their folder still shows, each of those has its reason under its name.
+- If the drive goes, the page returns to the list of the drives, or to "Plug in the USB drive that holds the files." The notice of a copy is then "USB drive removed · <n> files imported".
+- Without a file to show, a sentence takes the place of the files: "Reading the USB drive", "This folder can't be read." or "This folder is empty."
+
+### Games of a declared system
+
+They are imported with the others. A game takes its title from its package or its file name, and has the plain tile. The name the engine gives the system is used wherever the library names a system.
+
+Such a game may take minutes before its first window, since its engine may prepare it: the [launch](experience.md#start-a-game) says that it is long, and nothing ends it but the player.

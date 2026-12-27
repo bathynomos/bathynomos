@@ -5,13 +5,14 @@ use std::collections::VecDeque;
 
 use bathynomos_design::sounds::Sound;
 use bathynomos_games::{Exit, SaveError};
-use bathynomos_library::TransferId;
+use bathynomos_library::{Reason, TransferId};
 
 use super::displays::DisplayName;
 use super::recipe::RecipeRefusal;
 use super::sound_output::SoundOutput;
 use crate::catalogues::NoRecipe;
 use crate::drives::DriveId;
+use crate::player_engines::Failure;
 
 /// How long an info notice of one part shows.
 pub const INFO_MS: u64 = 3000;
@@ -140,6 +141,25 @@ pub enum NoticeKind {
     },
     /// The games chosen do not fit on the console.
     NotEnoughSpace,
+    /// The engine cannot be added, for this reason.
+    EngineRefused(Reason),
+    /// The engine of this name was added.
+    EngineReady(String),
+    EngineNotAdded(String, Failure),
+    EngineNotRemoved(String),
+    /// No file is chosen for the engine.
+    NoFileChosen,
+    /// The files that an engine needs were copied, or not.
+    FilesImported {
+        imported: usize,
+        not_imported: usize,
+    },
+    /// The drive that held them was removed.
+    FilesInterrupted {
+        imported: usize,
+    },
+    /// The engine takes the same games as the one of this name, which is installed.
+    EngineTakesGamesOf(String),
     /// No game is chosen.
     NothingSelected,
     /// The program of a recipe cannot be installed.
@@ -174,6 +194,8 @@ pub enum NoticeKind {
     WaitForUpdate,
     /// Nor while the system is installed.
     WaitForInstallation,
+    /// Nor while an engine is added or removed.
+    WaitForEngine,
     /// The battery is too low to start an update.
     ConnectToUpdate,
     /// Nor an installation.
@@ -266,6 +288,13 @@ impl NoticeKind {
             | Self::GameMoved(_)
             | Self::NotEnoughSpace
             | Self::NothingSelected
+            | Self::EngineRefused(_)
+            | Self::EngineTakesGamesOf(_)
+            | Self::NoFileChosen
+            | Self::FilesImported { .. }
+            | Self::FilesInterrupted { .. }
+            | Self::EngineReady(_)
+            | Self::EngineNotAdded(..)
             | Self::CannotInstall(_)
             | Self::NoRecipe(_)
             | Self::CatalogueNotAdded
@@ -276,6 +305,7 @@ impl NoticeKind {
             | Self::WaitForImport
             | Self::WaitForUpdate
             | Self::WaitForInstallation
+            | Self::WaitForEngine
             | Self::ConnectToUpdate
             | Self::ConnectToInstall
             | Self::UpdateFound(_)
@@ -335,6 +365,7 @@ impl NoticeKind {
             | Self::DriveNotEjected
             | Self::DriveNotForgotten
             | Self::ChargeLimitUnchanged
+            | Self::EngineNotRemoved(_)
             | Self::DiscNotChanged
             | Self::SleepFailed
             | Self::RestartFailed
@@ -373,6 +404,10 @@ impl NoticeKind {
             | Self::NotEnoughSpace
             | Self::NothingSelected
             | Self::GameBeyondConsole
+            | Self::EngineRefused(_)
+            | Self::EngineTakesGamesOf(_)
+            | Self::NoFileChosen
+            | Self::EngineReady(_)
             | Self::CannotInstall(_)
             | Self::NoRecipe(_)
             | Self::CatalogueNotAdded
@@ -383,6 +418,7 @@ impl NoticeKind {
             | Self::WaitForImport
             | Self::WaitForUpdate
             | Self::WaitForInstallation
+            | Self::WaitForEngine
             | Self::ConnectToUpdate
             | Self::ConnectToInstall
             | Self::Updated(_)
@@ -440,6 +476,8 @@ pub enum Subject {
     Transfer(TransferId),
     /// The catalogues.
     Catalogue,
+    /// The engines that the player brings.
+    Engines,
     /// The players.
     Profiles,
     /// The update of the system.

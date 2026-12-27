@@ -235,6 +235,10 @@ pub mod ffi {
         AtStorageGames,
         AtKeptSaves,
         AtGamesDrive,
+        AtEngines,
+        AtAddEngine,
+        AtEngine,
+        AtEngineFiles,
         AtLanguage,
         AtPhysicalKeyboard,
         AtDateAndTime,
@@ -310,6 +314,8 @@ pub mod ffi {
         SystemUpdateRow,
         LookForUpdatesRow,
         AboutRow,
+        DeveloperModeRow,
+        EnginesRow,
         FactoryResetRow,
     }
 
@@ -622,6 +628,8 @@ pub mod ffi {
         Dreamcast,
         Pc,
         Native,
+        /// One that BathynomOS does not know: an engine of the player's runs it.
+        Declared,
     }
 
     /// The rows of the power menu.
@@ -658,6 +666,8 @@ pub mod ffi {
         DeleteSaveDialog,
         ForgetDriveDialog,
         PrepareDriveDialog,
+        /// A question about developer mode or an engine (`engineQuestion`).
+        EngineDialog,
         StopImportDialog,
         ReplaceProgramDialog,
         RemoveTransferDialog,
@@ -800,6 +810,52 @@ pub mod ffi {
         NotCopied,
     }
 
+    /// Why an engine that the player installed cannot be used.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum EngineProblem {
+        NoProblem,
+        EngineNeedsNewerBathynomos,
+        EngineNeedsNetwork,
+        EngineTakesSameGames,
+        EngineHasMistake,
+    }
+
+    /// What is known of the USB drives that may hold engines.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum EngineDrives {
+        NoDrives,
+        ReadingDrives,
+        DrivesRead,
+    }
+
+    /// What `EngineDialog` asks.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum EngineQuestion {
+        NoQuestion,
+        TurnOnDeveloperMode,
+        AddEngine,
+        ReplaceEngine,
+        StopEngine,
+        StopFiles,
+        RemoveEngine,
+    }
+
+    /// What the page that imports files for an engine shows.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum EngineFilesPage {
+        NoDriveForFiles,
+        DrivesForFiles,
+        ReadingFolder,
+        UnreadableFolder,
+        FolderRead,
+        /// Read, but it holds more than what shows.
+        FolderCut,
+    }
+
     /// Why the open game's last save failed.
     #[qenum]
     #[namespace = "bathynomos::Shell"]
@@ -842,6 +898,15 @@ pub mod ffi {
         GamesDriveUnreadable,
         WaitForDrive,
         WaitForMove,
+        EngineRefused,
+        EngineTakesGamesOf,
+        EngineReady,
+        EngineNotAdded,
+        EngineDriveRemoved,
+        EngineNotRemoved,
+        NoFileChosen,
+        FilesImported,
+        FilesInterrupted,
         DiscNotChanged,
         SleepFailed,
         RestartFailed,
@@ -923,6 +988,7 @@ pub mod ffi {
         Charged,
         WaitForUpdate,
         WaitForInstallation,
+        WaitForEngine,
         ConnectToUpdate,
         ConnectToInstall,
         UpdateFound,
@@ -1129,6 +1195,7 @@ pub mod ffi {
         #[qproperty(i32, library_total, READ = library_total, NOTIFY = library_total_changed)]
         #[qproperty(bool, library_filtered, READ = library_filtered, NOTIFY = sorting_changed)]
         #[qproperty(bool, sorting_offered, READ = sorting_offered, NOTIFY = sorting_changed)]
+        #[qproperty(QList_QVariant, platforms, READ = platforms, NOTIFY = platforms_changed)]
         #[qproperty(QList_QVariant, sorting_rows, READ = sorting_rows, NOTIFY = sorting_changed)]
         #[qproperty(i32, sorting_focus, READ = sorting_focus, NOTIFY = sorting_changed)]
         #[qproperty(i32, library_game, READ = library_game, NOTIFY = library_game_changed)]
@@ -1137,6 +1204,7 @@ pub mod ffi {
         #[qproperty(SaveError, save_error, READ = save_error, NOTIFY = save_error_changed)]
         #[qproperty(i32, launched_game, READ = launched_game, NOTIFY = launched_game_changed)]
         #[qproperty(i32, spinner_game, READ = spinner_game, NOTIFY = spinner_game_changed)]
+        #[qproperty(bool, launch_is_long, READ = launch_is_long, NOTIFY = launch_is_long_changed)]
         #[qproperty(bool, launch_cancellable, READ = launch_cancellable, NOTIFY = launch_cancellable_changed)]
         #[qproperty(Dialog, home_dialog, READ = home_dialog, NOTIFY = home_dialog_changed)]
         #[qproperty(i32, home_dialog_focus, READ = home_dialog_focus, NOTIFY = home_dialog_focus_changed)]
@@ -1373,6 +1441,20 @@ pub mod ffi {
         #[qproperty(QList_QVariant, disks, READ = disks, NOTIFY = drives_changed)]
         #[qproperty(QMap_QString_QVariant, forgotten_drive, READ = forgotten_drive, NOTIFY = drives_changed)]
         #[qproperty(QMap_QString_QVariant, asked_disk, READ = asked_disk, NOTIFY = drives_changed)]
+        #[qproperty(bool, developer_mode, READ = developer_mode, NOTIFY = engines_changed)]
+        #[qproperty(QList_QVariant, engines, READ = engines, NOTIFY = engines_changed)]
+        #[qproperty(QList_QVariant, chosen_engines, READ = chosen_engines, NOTIFY = engines_changed)]
+        #[qproperty(QList_QVariant, found_engines, READ = found_engines, NOTIFY = engines_changed)]
+        #[qproperty(EngineDrives, engine_drives, READ = engine_drives, NOTIFY = engines_changed)]
+        #[qproperty(QMap_QString_QVariant, shown_engine, READ = shown_engine, NOTIFY = engines_changed)]
+        #[qproperty(EngineFilesPage, engine_files_page, READ = engine_files_page, NOTIFY = engines_changed)]
+        #[qproperty(QString, engine_folder, READ = engine_folder, NOTIFY = engines_changed)]
+        #[qproperty(QList_QVariant, engine_files, READ = engine_files, NOTIFY = engine_files_changed)]
+        #[qproperty(QMap_QString_QVariant, focused_file, READ = focused_file, NOTIFY = engines_changed)]
+        #[qproperty(i32, chosen_files, READ = chosen_files, NOTIFY = engines_changed)]
+        #[qproperty(f64, chosen_files_size, READ = chosen_files_size, NOTIFY = engines_changed)]
+        #[qproperty(EngineQuestion, engine_question, READ = engine_question, NOTIFY = engines_changed)]
+        #[qproperty(QString, asked_engine, READ = asked_engine, NOTIFY = engines_changed)]
         #[qproperty(bool, airplane_mode, READ = airplane_mode, NOTIFY = devices_changed)]
         #[qproperty(bool, bluetooth_on, READ = bluetooth_on, NOTIFY = devices_changed)]
         #[qproperty(bool, bluetooth_needed, READ = bluetooth_needed, NOTIFY = devices_changed)]
@@ -1435,9 +1517,12 @@ pub mod ffi {
         fn library_filtered(self: &ShellController) -> bool;
         /// Whether the tab can be sorted and filtered.
         fn sorting_offered(self: &ShellController) -> bool;
+        /// The systems that a game may be of, as maps: `system`, and the `name` that an
+        /// engine gives it, empty for one that BathynomOS knows.
+        fn platforms(self: &ShellController) -> QList_QVariant;
         /// The rows of the panel "Sort and filter": `{ row: SortingRow,
-        /// platform: System, chosen: bool }`, `platform` -1 for a row that is
-        /// about none; once it has closed, those it showed last.
+        /// platform: System, platformName: string, chosen: bool }`, `platform` -1
+        /// for a row that is about none; once it has closed, those it showed last.
         fn sorting_rows(self: &ShellController) -> QList_QVariant;
         /// The focused one of `sortingRows`; -1 while the panel is closed.
         fn sorting_focus(self: &ShellController) -> i32;
@@ -1453,6 +1538,8 @@ pub mod ffi {
         fn launched_game(self: &ShellController) -> i32;
         /// The game whose tile shows the spinner; -1 for none.
         fn spinner_game(self: &ShellController) -> i32;
+        /// The launch says that it takes longer than usual.
+        fn launch_is_long(self: &ShellController) -> bool;
         /// Whether B cancels the launch: once its spinner shows.
         fn launch_cancellable(self: &ShellController) -> bool;
         /// The dialog over the home window, kept under quick access.
@@ -1479,7 +1566,7 @@ pub mod ffi {
         /// The focused entry of `optionEntries`.
         fn option_focus(self: &ShellController) -> i32;
         /// What the page tells of the game: `{ system:
-        /// System, size: int, added: int, playSeconds: int, lastPlayed: int,
+        /// System, systemName: string, size: int, added: int, playSeconds: int, lastPlayed: int,
         /// favourite: bool, program: bool, bathynomoss: bool, catalogue: string }`,
         /// sizes in bytes and moments in milliseconds since the Unix epoch,
         /// without `lastPlayed` for a game never played. `program` tells one that
@@ -1999,6 +2086,42 @@ pub mod ffi {
         /// `name` and `size` of the drive that `ForgetDriveDialog` is about, which
         /// stands likewise.
         fn forgotten_drive(self: &ShellController) -> QMap_QString_QVariant;
+        fn developer_mode(self: &ShellController) -> bool;
+        /// The engines that the player installed, as maps: `name`, `systems`, a list of
+        /// maps of a `system` and the `name` that the engine gives it, empty for one that
+        /// BathynomOS knows, `problem` (an `EngineProblem`), and `other`, the engine that takes
+        /// the same games, for that problem.
+        fn engines(self: &ShellController) -> QList_QVariant;
+        /// The systems that several engines run, as maps: `system`, and `engine`, the name
+        /// of the one that runs its games, empty for BathynomOS's own.
+        fn chosen_engines(self: &ShellController) -> QList_QVariant;
+        /// Those on the USB drives, as maps: `name` and `systems`, as above, `size` in
+        /// bytes, `failure` (an `ImportFailure`), or -1 when it can be added, `copied` and
+        /// `total`, in bytes, or -1 unless it is copied, and `held`, whether the open game
+        /// keeps it from replacing the one installed.
+        fn found_engines(self: &ShellController) -> QList_QVariant;
+        fn engine_drives(self: &ShellController) -> EngineDrives;
+        /// The engine whose page shows, as in `engines`, with `size`, in bytes or -1
+        /// until it is measured, `measurable`, false once that failed, `held`, whether the
+        /// open game keeps it, `takesFiles`, and `copied` and `total`, in bytes, or -1
+        /// unless files are copied for it.
+        fn shown_engine(self: &ShellController) -> QMap_QString_QVariant;
+        fn engine_files_page(self: &ShellController) -> EngineFilesPage;
+        /// The name of the folder shown; empty for that of a drive without a name, or
+        /// without a folder.
+        fn engine_folder(self: &ShellController) -> QString;
+        /// The drives, or what the folder holds, as maps: `name`, which may be empty for a
+        /// drive, `folder`, `size` in bytes or -1, `chosen`, and `failure` (an
+        /// `ImportFailure`), why the last import left the file out, or -1.
+        fn engine_files(self: &ShellController) -> QList_QVariant;
+        /// That in focus; empty when none is.
+        fn focused_file(self: &ShellController) -> QMap_QString_QVariant;
+        fn chosen_files(self: &ShellController) -> i32;
+        fn chosen_files_size(self: &ShellController) -> f64;
+        /// What `EngineDialog` asks, and the engine it is about; they stand while it
+        /// fades out.
+        fn engine_question(self: &ShellController) -> EngineQuestion;
+        fn asked_engine(self: &ShellController) -> QString;
         fn airplane_mode(self: &ShellController) -> bool;
         /// Whether Bluetooth is to be on, which only airplane mode changes.
         fn bluetooth_on(self: &ShellController) -> bool;
@@ -2096,6 +2219,8 @@ pub mod ffi {
         #[qsignal]
         fn library_total_changed(self: Pin<&mut ShellController>);
         #[qsignal]
+        fn platforms_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
         fn sorting_changed(self: Pin<&mut ShellController>);
         /// `Effect::ShowLetter`.
         #[qsignal]
@@ -2112,6 +2237,8 @@ pub mod ffi {
         fn launched_game_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn spinner_game_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn launch_is_long_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn launch_cancellable_changed(self: Pin<&mut ShellController>);
         #[qsignal]
@@ -2298,6 +2425,10 @@ pub mod ffi {
         #[qsignal]
         fn drives_changed(self: Pin<&mut ShellController>);
         #[qsignal]
+        fn engines_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn engine_files_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
         fn network_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn settings_focus_changed(self: Pin<&mut ShellController>);
@@ -2450,10 +2581,7 @@ pub mod ffi {
         /// focus moves otherwise.
         #[qinvokable]
         fn set_narrow(self: Pin<&mut ShellController>, narrow: bool);
-        /// Every `System`.
-        #[qinvokable]
-        fn systems(self: &ShellController) -> QList_i32;
-        /// The systems that have a name, in the order of their names.
+        /// The places in `platforms` of those that have a name, in the order of their names.
         #[qinvokable]
         fn set_platform_order(self: Pin<&mut ShellController>, platforms: &QList_i32);
         /// The number of columns the view lays out in the grid of pictures.

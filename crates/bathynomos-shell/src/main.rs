@@ -19,12 +19,13 @@ use bathynomos_shell::bridge::host::Host;
 use bathynomos_shell::catalogues;
 use bathynomos_shell::controller::{Services, ShellController};
 use bathynomos_shell::covers::Covers;
+use bathynomos_shell::engines::{InUse, Wanted};
 use bathynomos_shell::first_boot::Step;
 use bathynomos_shell::importer::{Finds, Importer};
 use bathynomos_shell::installation::Found;
 use bathynomos_shell::installers::{Fetchers, Installers, Preparers, Unpackers};
 use bathynomos_shell::language;
-use bathynomos_shell::library::Library;
+use bathynomos_shell::library::{Library, Systems};
 use bathynomos_shell::logind::Inhibit;
 use bathynomos_shell::moves::Moves;
 use bathynomos_shell::paths::{
@@ -37,8 +38,8 @@ use bathynomos_shell::state::{Input, Shell};
 use bathynomos_shell::supervisor::{Command, Supervisor};
 use bathynomos_shell::transfers::Transfers;
 use bathynomos_shell::{
-    audio, backlight, clock, drives, first_boot, installation, logind, machine, storage, updates,
-    upower,
+    audio, backlight, clock, drives, first_boot, installation, logind, machine, player_engines,
+    storage, updates, upower,
 };
 use bathynomos_system::{journal, service};
 use bathynomos_wireless::{bluetooth, network};
@@ -152,6 +153,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (bluetooth, bluetooth_commands) = async_channel::unbounded();
     let (network, network_commands) = async_channel::unbounded();
     let (importer, imports) = async_channel::unbounded();
+    let (engine_work, engine_commands) = async_channel::unbounded();
     let (storage, storage_commands) = async_channel::unbounded();
     let (transfers, orders) = async_channel::unbounded();
     let (recipes, recipe_commands) = async_channel::unbounded();
@@ -161,6 +163,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let under_way = installer.clone();
     let finds = Finds::default();
     let supervised = settings.clone();
+    let wanted = Wanted::by(&settings);
     let update_files = updates::Files {
         source: cli.updates,
         record: paths.update.clone(),
@@ -173,7 +176,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         .spawn(move || {
             async_io::block_on(async move {
                 let (opened, language, installation) =
-                    future::join3(open(&paths), language::current(), async {
+                    future::join3(open(&paths, wanted), language::current(), async {
                         if installs {
                             Some(installation::found().await)
                         } else {
@@ -258,7 +261,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 };
                 let importer = Importer::new(
                     Arc::clone(&store),
-                    library.systems().to_vec(),
+                    library.types().clone(),
                     finds.clone(),
                     games.engines_cache(),
                     report.clone(),
@@ -274,6 +277,17 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     ),
                     report.clone(),
                     stay_awake,
+                );
+                let engine_report = report.clone();
+                let engine_games = games.clone();
+                let player_engines = player_engines::serve(
+                    Arc::clone(&store),
+                    engines.clone(),
+                    engine_commands,
+                    report.clone(),
+                    move |report| engine_report(Input::PlayerEngine(report)),
+                    stay_awake,
+                    move |id| engine_games.engine_cache_dir(id),
                 );
                 let recipe_store = Arc::clone(&store);
                 let recipe_report = report.clone();
@@ -298,7 +312,6 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 let (holds, held) = async_channel::unbounded();
                 let storage = storage::Storage {
                     library: Arc::clone(&store),
-                    systems: library.systems().into(),
                     holds,
                     open_drive: drives::open_root,
                 };
@@ -334,8 +347,9 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                             async {
                                 // An installation of a shell before this one may still write.
                                 let _ = recovery.recv().await;
-                                future::join4(
+                                future::join5(
                                     importer.serve(imports),
+                                    player_engines,
                                     carried.serve(orders),
                                     recipes::serve(
                                         recipe_store,
@@ -402,6 +416,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         charge_limit,
         clock,
         importer,
+        engines: engine_work,
         recipes,
         storage,
         transfers,
@@ -438,7 +453,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
 
 /// What the supervisor works with, and what the interface starts with.
 struct Opened {
-    engines: Engines,
+    engines: InUse,
     games: Games,
     store: Arc<bathynomos_library::Library>,
     /// The console does without them if they cannot be read.
@@ -449,10 +464,11 @@ struct Opened {
     first_step: Option<Step>,
 }
 
-/// Loads the engines, opens the library and connects to systemd: without
-/// them the shell has nothing to offer. Reads the games, the profiles
-/// with the current one's history, and the first boot's record.
-async fn open(paths: &Paths) -> anyhow::Result<Opened> {
+/// Loads the engines, with the player's in developer mode, opens the library
+/// and connects to systemd: without them the shell has nothing to offer. Reads
+/// the games, the profiles with the current one's history, and the first
+/// boot's record.
+async fn open(paths: &Paths, wanted: Wanted) -> anyhow::Result<Opened> {
     let engines = Engines::load(&paths.engines)
         .with_context(|| format!("cannot load the engines in {}", paths.engines.display()))?;
     let (data, catalog) = (paths.data.clone(), paths.catalog.clone());
@@ -487,14 +503,15 @@ async fn open(paths: &Paths) -> anyhow::Result<Opened> {
         .await
         .inspect_err(|error| error!(%error, "cannot open the catalogues"))
         .ok();
-    let ((profiles, player), titles) = blocking::unblock(move || {
+    let ((profiles, player), titles, engines) = blocking::unblock(move || {
         let profiles = profiles::open(&reader)?;
-        Ok::<_, bathynomos_library::Error>((profiles, reader.games()?))
+        let engines = InUse::load(engines, wanted, &reader);
+        Ok::<_, bathynomos_library::Error>((profiles, reader.games()?, engines))
     })
     .await
     .context("cannot read the library")?;
     Ok(Opened {
-        library: Library::playable(titles, player.history, &engines),
+        library: Library::playable(titles, player.history, Systems::of(&engines.get())),
         profiles,
         player: player.profile,
         engines,

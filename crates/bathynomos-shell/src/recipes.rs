@@ -534,7 +534,7 @@ pub(crate) mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use bathynomos_games::SystemId;
-    use bathynomos_library::{DISC_READER, Fetcher, GamesDriveId, Hold, Offer, Parts};
+    use bathynomos_library::{DISC_READER, Fetcher, GameTypes, GamesDriveId, Hold, Offer, Parts};
     use bathynomos_recipe::Recipe;
     use tempfile::TempDir;
     use zip::ZipWriter;
@@ -705,7 +705,12 @@ optional = true
             archive.finish()?;
             let contents = self
                 .library
-                .scan(&[drive], &[SystemId::Native], &Interrupt::new(), |_| {})?
+                .scan(
+                    &[drive],
+                    &GameTypes::known(&[SystemId::Native]),
+                    &Interrupt::new(),
+                    |_| {},
+                )?
                 .ok_or("interrupted")?;
             assert_eq!(contents.recipes.len(), 1);
             Ok(Arc::new(Found {

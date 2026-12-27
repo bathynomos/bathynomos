@@ -7,8 +7,8 @@ use std::sync::LazyLock;
 
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{
-    DriveContents, Game, ImportEnd, ImportEvent, ImportReport, Interrupt, Interruption, Library,
-    Place, Reason,
+    DriveContents, Game, GameTypes, ImportEnd, ImportEvent, ImportReport, Interrupt, Interruption,
+    Library, Place, Reason,
 };
 use rusqlite::Connection;
 use sha1::Sha1;
@@ -105,7 +105,12 @@ impl Console {
     fn scan(&self) -> Result<DriveContents, Box<dyn std::error::Error>> {
         Ok(self
             .library
-            .scan(&[self.drive()], &SYSTEMS, &Interrupt::new(), |_| {})?
+            .scan(
+                &[self.drive()],
+                &GameTypes::known(&SYSTEMS),
+                &Interrupt::new(),
+                |_| {},
+            )?
             .ok_or("scan interrupted")?)
     }
 
@@ -133,7 +138,7 @@ impl Console {
         let profile = self.library.create_profile("1")?.id;
         let dir = self
             .library
-            .create_save_dir(&profile, &game)?
+            .create_save_dir(&profile, &game, None)?
             .ok_or("no such profile")?;
         fs::write(dir.join("save.0"), b"progress")?;
         Ok(profile)
@@ -717,7 +722,7 @@ fn numbered_discs_of_a_console_that_does_not_change_them_stay_apart() -> TestRes
         .library
         .scan(
             &[console.drive()],
-            &[SystemId::Ps1, SystemId::Psp],
+            &GameTypes::known(&[SystemId::Ps1, SystemId::Psp]),
             &Interrupt::new(),
             |_| {},
         )?
@@ -806,7 +811,12 @@ fn scan_with_windows(console: &Console) -> Result<DriveContents, Box<dyn std::er
     let systems = &[SystemId::Ps1, SystemId::Pc];
     Ok(console
         .library
-        .scan(&[console.drive()], systems, &Interrupt::new(), |_| {})?
+        .scan(
+            &[console.drive()],
+            &GameTypes::known(systems),
+            &Interrupt::new(),
+            |_| {},
+        )?
         .ok_or("scan interrupted")?)
 }
 

@@ -413,7 +413,12 @@ mod tests {
 
         let interrupt = Interrupt::new();
         let found = library
-            .scan(&[drive], &[SystemId::Gba], &interrupt, |_| {})?
+            .scan(
+                &[drive],
+                &crate::GameTypes::known(&[SystemId::Gba]),
+                &interrupt,
+                |_| {},
+            )?
             .ok_or("interrupted")?;
         let mut during = Vec::new();
         library.import(&found.games, Place::Console, &interrupt, |_| {
