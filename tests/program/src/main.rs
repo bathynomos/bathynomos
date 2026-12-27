@@ -37,6 +37,9 @@ const IMPORTED: &str = "imported/original.dat";
 /// The content of the engine's game.
 const GAME: &str = "a game of the test system\n";
 
+/// The engine's own word for the language of the scenario's console.
+const LANGUAGE: &str = "english";
+
 /// What the engine says as it starts, and as it ends because it was asked to.
 const STARTING: &str = "starting";
 const EXITING: &str = "exiting";
@@ -58,6 +61,9 @@ enum Command {
         /// Where the player's saves of the game go.
         #[arg(long)]
         saves: PathBuf,
+        /// The language of the console, in the engine's own words.
+        #[arg(long)]
+        language: String,
         content: PathBuf,
     },
 }
@@ -79,8 +85,9 @@ fn main() -> Result<()> {
         Command::Engine {
             data,
             saves,
+            language,
             content,
-        } => run_engine(&data, &saves, &content),
+        } => run_engine(&data, &saves, &language, &content),
         Command::Videos { drives } => play_videos(&drives),
     }
 }
@@ -97,7 +104,7 @@ fn play_videos(drives: &Path) -> Result<()> {
     window::show(Input::Videos(first, &mut next), || Ok(()))
 }
 
-fn run_engine(data: &Path, saves: &Path, content: &Path) -> Result<()> {
+fn run_engine(data: &Path, saves: &Path, language: &str, content: &Path) -> Result<()> {
     let mut stops = Signals::new([SIGTERM])?;
     beside_the_window(move || {
         if stops.forever().next().is_some() {
@@ -107,6 +114,7 @@ fn run_engine(data: &Path, saves: &Path, content: &Path) -> Result<()> {
         Ok(())
     });
     println!("{STARTING}");
+    ensure!(language == LANGUAGE, "the language is {language:?}");
     check_content(content, GAME)?;
     check_content(&data.join(IMPORTED), ORIGINAL)?;
     beside_the_window(network::check_absent);

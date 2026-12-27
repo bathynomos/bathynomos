@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::num::NonZeroU64;
 
-use bathynomos_games::{Position, is_storable};
+use bathynomos_games::{Position, Words, is_storable};
 use serde::Deserialize;
 use serde::de::Error as _;
 use toml_parser::Source;
@@ -14,7 +14,7 @@ use crate::command::{Part, Setting, Template};
 use crate::text::line_fault;
 use crate::{
     Action, ArchiveFormat, Build, Content, Download, Kind, Layer, LayerPath, Licence, Marks,
-    Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, Text, Words,
+    Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, Text,
 };
 
 /// The newest format of a recipe this version reads, with every one before it.
@@ -746,21 +746,13 @@ fn words(
     is_app: bool,
 ) -> Result<BTreeMap<Setting, Words>> {
     raw.into_iter()
-        .map(|(name, mut by_value)| {
+        .map(|(name, by_value)| {
             let setting = Setting::parse(&name)
                 .filter(|&setting| setting != Setting::Player && (is_app || !setting.is_for_apps()))
                 .ok_or_else(|| invalid(format!("there is no setting {name:?} to translate")))?;
-            let other = by_value.remove("other").ok_or_else(|| {
-                invalid(format!("settings.{name} lacks other, for any other value"))
-            })?;
-            need(
-                !by_value
-                    .values()
-                    .chain([&other])
-                    .any(|word| word.contains('\0')),
-                || format!("settings.{name} has a null character"),
-            )?;
-            Ok((setting, Words { by_value, other }))
+            let words = Words::try_from(by_value)
+                .map_err(|error| invalid(format!("settings.{name} {error}")))?;
+            Ok((setting, words))
         })
         .collect()
 }

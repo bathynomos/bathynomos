@@ -13,7 +13,7 @@ mod text;
 
 use std::collections::BTreeMap;
 
-use bathynomos_games::Position;
+use bathynomos_games::{Position, Words};
 
 pub use command::{Command, FILES, HOME, PROGRAM, SettingValues};
 use command::{Setting, Template};
@@ -258,12 +258,4 @@ pub struct Shared {
     pub title: Text,
     /// Below the home directory.
     pub place: String,
-}
-
-/// The program's words for the values of a setting.
-#[derive(Clone, PartialEq, Eq, Debug)]
-struct Words {
-    by_value: BTreeMap<String, String>,
-    /// For any other value.
-    other: String,
 }
