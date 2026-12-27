@@ -57,6 +57,7 @@ use hearth_test_ps1::game::{self, Rgb, Television};
 use rustix::process::Signal;
 
 use crate::support::harness::{self, Frame, Game as Running, Launch, Session, wait_until};
+use crate::support::kept::{Run, read_kept_save};
 
 /// One game at a time: they share a few CPU cores with software rendering
 /// and real-time audio.
@@ -311,6 +312,41 @@ fn swanstation_runs_a_disc_in_one_file() -> anyhow::Result<()> {
     })?;
     game.connect()?;
     NTSC.wait_for(&session, game::FIRST, &game)
+}
+
+#[test]
+fn a_kept_playstation_save_is_read() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let library = core_library()?;
+    let arguments = manifest_arguments()?;
+    let disc = game::disc(NTSC.television)?;
+    let companions = [(IMAGE_NAME, disc.image.as_slice())];
+    read_kept_save(
+        "ps1",
+        |session, run| {
+            let launch = Launch {
+                core: &library,
+                system: "ps1",
+                file_name: "game.cue",
+                content: &disc.cue,
+                options: &arguments.iter().map(String::as_str).collect::<Vec<_>>(),
+                cache: None,
+            };
+            let running = session.start_game_with(&launch, &companions)?;
+            running.connect()?;
+            let shown = match run {
+                Run::First => game::FIRST,
+                Run::Kept => game::AGAIN,
+            };
+            NTSC.wait_for(session, shown, &running)?;
+            Ok(running)
+        },
+        |session| {
+            session.save_dir().is_ok_and(|saves| {
+                hearth_test_save::saved_ram(&saves).is_some_and(|card| game::is_saved(&card))
+            })
+        },
+    )
 }
 
 #[test]

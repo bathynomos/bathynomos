@@ -16,6 +16,7 @@ use crate::controls::{self, Control};
 use crate::games::{BLACK, Rgb};
 use crate::machine::Machine;
 use crate::support::harness::{self, Frame, Game, Launch, Session, wait_until};
+use crate::support::kept::{Run, read_kept_save};
 use crate::video::layout;
 use crate::{SERIAL, core_library, game_loaded_field, manifest_arguments};
 
@@ -180,6 +181,28 @@ fn start_game_with(
         options: &arguments.iter().map(String::as_str).collect::<Vec<_>>(),
         cache,
     })
+}
+
+#[test]
+fn a_kept_psp_save_is_read() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let content = game(None);
+    read_kept_save(
+        "psp",
+        |session, run| {
+            let game = start_game(session, &content)?;
+            game.connect()?;
+            let shown = match run {
+                Run::First => FIRST,
+                Run::Kept => AGAIN,
+            };
+            session
+                .capture_until(|frame| shows(frame, picture(), screen(shown, 0, CENTRE)))
+                .with_context(|| format!("log:\n{}", game.log()))?;
+            Ok(game)
+        },
+        is_saved,
+    )
 }
 
 #[test]

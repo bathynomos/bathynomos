@@ -24,6 +24,10 @@ gpg --homedir ~/hearth-keys/update --export --output image/release-key/update.pg
 
 The licences of what Hearth contains ask for its sources to be public ([sources.md](sources.md)). GitHub creates their package as private. On the [page of its settings](https://github.com/orgs/hearth-console/packages/container/hearth%2Fsources/settings), under "Danger Zone", change the visibility to public. A release stops until it is.
 
+## Once: freeze the saves
+
+Before the first release, once no change to an engine or a core is left to merge, write the [kept saves](../crates/hearth-test-save/saves/README.md) again, merge them, and release from there. No later release writes them again.
+
 ## Each time
 
 1. **Rehearse.** Start the workflow `release` on `main` with the version, as `1.2.0`, and leave "rehearsal" ticked. It publishes nothing.
