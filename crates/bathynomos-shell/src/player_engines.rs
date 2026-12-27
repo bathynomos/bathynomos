@@ -197,7 +197,9 @@ pub async fn serve<R, T, A, H, C>(
             Command::Remove(id) => {
                 let work = work.clone();
                 blocking::unblock(move || {
+                    let awake = (work.stay_awake)();
                     let gone = work.remove(&id);
+                    drop(awake);
                     (work.tell)(Report::Removed { gone });
                 })
                 .detach();
@@ -298,6 +300,7 @@ pub(crate) mod tests {
     use std::fs::{self, File};
     use std::io::Write as _;
     use std::path::Path;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::Duration;
 
     use bathynomos_games::Engines;
@@ -429,6 +432,8 @@ pub(crate) mod tests {
         fs::create_dir(&cache)?;
 
         let engines = InUse::load(Engines::default(), developer_mode(), &library);
+        // How many times the console was kept awake.
+        let holds = Arc::new(AtomicUsize::new(0));
         let (sender, commands) = async_channel::unbounded();
         let (reports, received) = async_channel::unbounded();
         let served = serve(
@@ -442,7 +447,12 @@ pub(crate) mod tests {
                     let _ = reports.try_send(report);
                 }
             },
-            || (),
+            {
+                let holds = Arc::clone(&holds);
+                move || {
+                    holds.fetch_add(1, Ordering::Relaxed);
+                }
+            },
             {
                 let cache = cache.clone();
                 move |_: &str| cache.clone()
@@ -499,8 +509,10 @@ pub(crate) mod tests {
                 "it is on the storage"
             );
 
+            let held = holds.load(Ordering::Relaxed);
             let remove = Command::Remove("example-runner".into());
             assert_eq!(asked(remove).await?, Report::Removed { gone: true });
+            assert_eq!(holds.load(Ordering::Relaxed), held + 1, "kept awake");
             assert!(declared(&engines).is_empty());
             assert!(!supplied.exists() && !cache.exists());
             Ok(())
