@@ -261,11 +261,15 @@ name = "Example Runner"
 control = "none"
 import_dir = "user"
 systems = ["x-example"]
-exec = ["{engine_dir}/bin/runner", "--data={engine_data}", "--saves", "{save_dir}", "{content}"]
+exec = ["{engine_dir}/bin/runner", "--data={engine_data}", "--saves", "{save_dir}", "--language={language}", "{content}"]
 
 [system.x-example]
 name = "Example System"
 extensions = ["exa"]
+
+[settings.language]
+other = "english"
+fr = "french"
 ```
 
 It takes the keys above but `arguments`, `install` and `prepare`, and these, which a
@@ -279,6 +283,7 @@ manifest of BathynomOS cannot have:
 | `network` | boolean | `false` by default. An engine that has `true` is refused until BathynomOS can give a game a network. |
 | `import_dir` | string | Optional. Where the files that the player imports for the engine go, a plain relative path under `{engine_data}`. |
 | `system` | table of tables | The systems that BathynomOS does not know, one table for each `x-` system of `systems`. |
+| `settings` | table of tables | Optional. `[settings.language]`, and no other: the engine's word for each language, and `other` for any language not listed, which it must have. |
 
 A declared system has an id of at most 32 characters that starts with `x-`, a
 `name` of at most 60, and `extensions`: those of its games, 1 to 16 lowercase
@@ -286,7 +291,9 @@ letters and digits each, none of which BathynomOS uses. `systems` may also list
 systems that BathynomOS knows, except `native`.
 
 `exec` takes the placeholders above and two more. They can be a part of an
-argument, and an argument never starts with `{player}`:
+argument. One that has `{player}` starts with neither it nor `{language}`, since
+the player may have typed an option. With `[settings.language]`, `{language}` is
+the engine's word for the language of the console, as in [a recipe](recipe.md#placeholders):
 
 | Placeholder | Value |
 |---|---|
