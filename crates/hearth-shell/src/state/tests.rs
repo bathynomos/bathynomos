@@ -3237,6 +3237,20 @@ fn a_notice_that_arrives_while_asleep_shows_on_waking() -> TestResult {
 }
 
 #[test]
+fn a_sleep_that_the_kernel_refuses_shows_its_notice_and_the_game_goes_on() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.play(0, UNIT);
+    console.input(Input::GoingToSleep);
+    let effects = console.input(Input::StayedAwake);
+    assert!(effects.contains(&Effect::TakeInhibitor));
+    assert!(effects.contains(&Effect::ResumeGame));
+    assert!(effects.contains(&Effect::MapNotices));
+    let kinds: Vec<_> = console.shell.notices().iter().map(|it| &it.kind).collect();
+    assert_eq!(kinds, [&NoticeKind::SleepFailed]);
+    Ok(())
+}
+
+#[test]
 fn a_refused_sleep_shows_its_notice() -> TestResult {
     let mut console = Console::new(20)?;
     console.input(Input::PowerKey { pressed: true });

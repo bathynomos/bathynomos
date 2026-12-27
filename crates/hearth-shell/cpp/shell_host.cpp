@@ -604,7 +604,7 @@ ShellHost::~ShellHost() = default;
 
 void ShellHost::startWatchdog(std::int32_t intervalMs)
 {
-    connect(&m_watchdog, &QTimer::timeout, this, [] { notifyWatchdog(); });
+    connect(&m_watchdog, &QTimer::timeout, this, [this] { m_controller.alive(); });
     m_watchdog.start(intervalMs);
 }
 

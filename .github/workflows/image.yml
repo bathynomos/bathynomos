@@ -514,6 +514,10 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario crash --label crash
 
+      - name: The session waits for a graphics driver that loads late
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin late-graphics
+
       - name: Compositor crash while the shell starts
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario early-crash --label early-crash
@@ -624,8 +628,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # With the memory of the smallest machines.
           - scenario: play
             twin: steam-deck-lcd
+            memory: 1024
           # On a television and the console's own panel at once.
           - scenario: two-screens
             twin: steam-deck-docked
@@ -644,7 +650,7 @@ jobs:
         uses: ./.github/actions/vm-setup
 
       - name: Play with a gamepad, then power off
-        run: target/debug/xtask vm --twin ${{ matrix.twin }} --scenario ${{ matrix.scenario }} --label ${{ matrix.scenario }} --payload out/payload --timeout ${{ matrix.timeout || 900 }} --cpus ${{ matrix.cpus || 2 }}
+        run: target/debug/xtask vm --twin ${{ matrix.twin }} --scenario ${{ matrix.scenario }} --label ${{ matrix.scenario }} --payload out/payload --timeout ${{ matrix.timeout || 900 }} --cpus ${{ matrix.cpus || 2 }} --memory ${{ matrix.memory || 2048 }}
 
       - name: Upload VM results
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

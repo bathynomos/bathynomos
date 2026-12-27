@@ -735,7 +735,7 @@ impl Driver {
         Ok(())
     }
 
-    /// Checks that the shell and InputPlumber leave the processor to the game in front.
+    /// Checks that the console leaves the processor and the memory to the game in front.
     pub fn check_rest(&self) -> Result<()> {
         thread::sleep(REST_TIME);
         rest::check(&[
@@ -747,7 +747,8 @@ impl Driver {
                 name: INPUT_PLUMBER,
                 manager: &[],
             },
-        ])
+        ])?;
+        rest::check_memory()
     }
 
     /// From the game to home with a press of HOME, and back with A on its tile.

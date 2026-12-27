@@ -413,6 +413,8 @@ pub enum Input {
     GoingToSleep,
     /// logind's `PrepareForSleep(false)`: the system woke up.
     Woke,
+    /// The same, but the kernel refused to suspend.
+    StayedAwake,
     /// Whether logind can put the console to sleep; no until it says so.
     SleepAvailable(bool),
     /// logind refused what an [`Effect::Request`] asked.
@@ -2650,6 +2652,11 @@ impl Shell {
         .min()
     }
 
+    /// Whether the compositor has told that no display is connected.
+    pub fn has_no_display(&self) -> bool {
+        self.displays.none_connected()
+    }
+
     pub fn handle(&mut self, now_ms: u64, input: Input) -> Vec<Effect> {
         self.now_ms = now_ms;
         self.sound = None;
@@ -2659,6 +2666,7 @@ impl Shell {
             || matches!(
                 input,
                 Input::Woke
+                    | Input::StayedAwake
                     | Input::ShutdownCancelled
                     | Input::ScreenReady
                     | Input::Recovered(_)
@@ -3290,6 +3298,10 @@ impl Shell {
             Input::GameExited(exit) => self.ended(Some(exit)),
             Input::GoingToSleep => self.going_to_sleep(),
             Input::Woke => self.woke(),
+            Input::StayedAwake => {
+                self.request_failed(Asked::Power(PowerRequest::Sleep));
+                self.woke()
+            }
             Input::SleepAvailable(available) => {
                 self.sleep_available = available;
                 Vec::new()

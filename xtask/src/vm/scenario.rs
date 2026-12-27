@@ -633,6 +633,8 @@ pub struct Machine<'a> {
     pub outputs: &'a [Output],
     /// Controllers built into the machine.
     pub controllers: u32,
+    /// Whether the driver of the graphics card loads after the initrd, and slowly.
+    pub late_graphics: bool,
     /// Whether QEMU emulates the processor.
     pub emulated: bool,
 }
@@ -2248,6 +2250,7 @@ mod tests {
         Machine {
             outputs,
             controllers: 0,
+            late_graphics: false,
             emulated: false,
         }
     }
@@ -2565,6 +2568,7 @@ mod tests {
         let handheld = Machine {
             outputs: &outputs,
             controllers: 1,
+            late_graphics: false,
             emulated: false,
         };
         let boot = |extra| evaluate(Scenario::Boot, handheld, &observe(&after_boot(extra)));

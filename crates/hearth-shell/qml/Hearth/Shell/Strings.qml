@@ -29,6 +29,13 @@ QtObject {
     //: Beside the button that types: held on a letter, it shows its accented forms.
     readonly property string holdForAccents: qsTr("Hold for accents")
 
+    // `text` with `values` in place of %1, %2 and so on. Unlike those of
+    // arg(), a value stays as it is when it has such a marker itself, as the
+    // name of a file or of a device can.
+    function filled(text, values) {
+        return text.replace(/%([1-9])/g, (marker, place) => values[place - 1] ?? marker);
+    }
+
     function gameCount(count) {
         return qsTr("%Ln games", "", count);
     }
