@@ -626,9 +626,11 @@ jobs:
         include:
           - scenario: play
             twin: steam-deck-lcd
-          # On a television and the console's own panel at once.
+          # On a television and the console's own panel at once. The processors draw both: two
+          # of the slowest that GitHub gives do not keep up.
           - scenario: two-screens
             twin: steam-deck-docked
+            cpus: 4
           # Its games go down and up in size over several starts of some minutes each. The
           # processors draw them: two of them miss frames at 1080p, and no size goes up then. A
           # smaller display and more processors leave a wide margin.
