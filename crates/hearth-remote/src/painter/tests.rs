@@ -134,10 +134,7 @@ impl Window {
                 glow::PixelPackData::Slice(Some(&mut bytes)),
             );
         }
-        let pixels: Vec<[u8; 4]> = bytes
-            .chunks_exact(4)
-            .map(|pixel| [pixel[0], pixel[1], pixel[2], pixel[3]])
-            .collect();
+        let (pixels, _) = bytes.as_chunks::<4>();
         let lines = pixels.chunks(width as usize).rev();
         Ok(lines.map(<[_]>::to_vec).collect())
     }

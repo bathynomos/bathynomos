@@ -402,8 +402,8 @@ fn process(stream: &pw::stream::Stream, state: &mut CallbackState) {
             }
             let samples = &mut state.scratch[..frames * CHANNELS];
             state.shared.fill(samples);
-            for (target, sample) in bytes.chunks_exact_mut(size_of::<f32>()).zip(samples.iter()) {
-                target.copy_from_slice(&sample.to_le_bytes());
+            for (target, sample) in bytes.as_chunks_mut().0.iter_mut().zip(samples.iter()) {
+                *target = sample.to_le_bytes();
             }
             frames
         }
