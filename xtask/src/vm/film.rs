@@ -4,6 +4,10 @@
 //! of the outputs takes can be missed. What the firmware and the kernel show before
 //! Hearth's first picture is kept, not checked: a compositor that starts with black cannot
 //! be told from them.
+//!
+//! The driver of QEMU's standard VGA card copies each picture into the card's memory, first
+//! line first. A picture taken during the copy, known by the next one, is not checked as one
+//! that Hearth drew: it only tells what the card showed before.
 
 use std::fs::{self, File};
 use std::io::BufWriter;
@@ -31,8 +35,37 @@ struct Reel {
     output: Output,
     /// The output's place on the GPU.
     head: usize,
+    /// The picture of the last frame.
     last: Option<Picture>,
+    /// The picture of the frame before it.
+    before: Option<Picture>,
     frames: Vec<Frame>,
+}
+
+impl Reel {
+    /// Adds the frame of `picture`, which differs from the last one. If the last one was taken
+    /// while the card received `picture`, its frame counts for what the card showed before.
+    fn push(&mut self, picture: Picture, powering_off: bool, path: PathBuf) {
+        if let Some(last) = self.last.take() {
+            let is_torn = |before| last.is_torn_between(before, &picture);
+            if self.before.as_ref().is_some_and(is_torn) {
+                self.frames.pop();
+            } else {
+                if last.is_torn_over_black(&picture)
+                    && let Some(frame) = self.frames.last_mut()
+                {
+                    frame.shown = Shown::Nothing;
+                }
+                self.before = Some(last);
+            }
+        }
+        self.frames.push(Frame {
+            shown: picture.shown(),
+            powering_off,
+            path,
+        });
+        self.last = Some(picture);
+    }
 }
 
 /// A picture unlike the one before it.
@@ -62,6 +95,7 @@ impl Film {
                 output: output.clone(),
                 head,
                 last: None,
+                before: None,
                 frames: Vec::new(),
             })
             .collect();
@@ -148,12 +182,7 @@ fn film(
                 .map_err(Into::into)
                 .and_then(|file| picture.write_png(BufWriter::new(file)))
                 .with_context(|| format!("failed to write {}", path.display()))?;
-            reel.frames.push(Frame {
-                shown: picture.shown(),
-                powering_off,
-                path,
-            });
-            reel.last = Some(picture);
+            reel.push(picture, powering_off, path);
         }
         sleep(INTERVAL);
     }
@@ -273,6 +302,7 @@ mod tests {
             output: parse("Virtual-1=1920x1080"),
             head: 0,
             last: None,
+            before: None,
             frames: Vec::new(),
         };
         let dir = Path::new("film");
@@ -284,6 +314,55 @@ mod tests {
     fn the_film_ends_with_qemu_only_once_the_power_key_is_held() {
         assert!(film_the_end(true).is_ok());
         assert!(film_the_end(false).is_err());
+    }
+
+    /// What the frames of a film show, from the colours of the lines of its pictures.
+    fn filmed(pictures: &[[[u8; 3]; 4]]) -> Result<Vec<Shown>> {
+        let dir = tempfile::tempdir()?;
+        let dump = dir.path().join("dump.ppm");
+        let output = parse("Virtual-1=1920x1080");
+        let mut reel = Reel {
+            output: output.clone(),
+            head: 0,
+            last: None,
+            before: None,
+            frames: Vec::new(),
+        };
+        for lines in pictures {
+            fs::write(&dump, [b"P6\n1 4\n255\n", lines.as_flattened()].concat())?;
+            reel.push(Picture::read_ppm(&dump, &output)?, false, PathBuf::new());
+        }
+        Ok(reel.frames.iter().map(|frame| frame.shown).collect())
+    }
+
+    #[test]
+    fn a_picture_taken_during_a_copy_tells_what_was_before() -> Result<()> {
+        use Shown::{Background, Nothing, Other, Screen};
+        const GROUND: [u8; 3] = [0x10, 0x11, 0x13];
+        const BLACK: [u8; 3] = [0; 3];
+        const TEXT: [u8; 3] = [0xff; 3];
+        let console = [TEXT; 4];
+        let background = [GROUND; 4];
+        let screen = [GROUND, GROUND, GROUND, TEXT];
+        let other = [GROUND, TEXT, TEXT, GROUND];
+        let over_black = [GROUND, BLACK, BLACK, BLACK];
+        let over_screen = [GROUND, TEXT, GROUND, TEXT];
+        for (pictures, shown) in [
+            (
+                &[console, over_black, background][..],
+                &[Other, Nothing, Background][..],
+            ),
+            (
+                &[screen, over_black, background],
+                &[Screen, Nothing, Background],
+            ),
+            (&[screen, over_screen, other], &[Screen, Screen]),
+            (&[screen, background, other], &[Screen, Background, Screen]),
+            (&[screen, [BLACK; 4], other], &[Screen, Nothing, Screen]),
+        ] {
+            assert_eq!(filmed(pictures)?, shown, "{pictures:?}");
+        }
+        Ok(())
     }
 
     #[test]
