@@ -2,7 +2,8 @@ import QtQuick
 import Hearth.Design
 import Hearth.Shell
 
-// What can be done with one transfer, in a panel from the left over the list.
+// What can be done with one transfer, in a panel from the left over the page of the
+// downloads.
 OptionsPanel {
     id: root
 
@@ -14,37 +15,28 @@ OptionsPanel {
     icon: entry => {
         switch (entry) {
         case Shell.PauseTransfer:
+        case Shell.PauseAllTransfers:
             return "pause";
+        case Shell.PutTransferFirst:
+            return "arrow-fat-line-up";
+        case Shell.FreeSpaceForTransfer:
+            return "hard-drive";
         case Shell.RetryTransfer:
             return "arrow-clockwise";
         case Shell.RemoveTransfer:
-            return "trash";
+            return root.transfer.moves ? "x" : "trash";
         default:
             return "play";
         }
     }
 
-    label: entry => {
-        switch (entry) {
-        case Shell.PauseTransfer:
-            return qsTr("Pause");
-        case Shell.RetryTransfer:
-            return qsTr("Try again");
-        case Shell.RemoveTransfer:
-            //: Takes a transfer off the list.
-            return qsTr("Remove");
-        case Shell.ContinueTransfer:
-            return qsTr("Continue");
-        default:
-            return qsTr("Resume");
-        }
-    }
+    label: entry => Strings.transferOption(entry, root.transfer)
 
     header: PanelHeader {
         width: parent.width
         metrics: root.metrics
         name: root.transfer.title ?? ""
-        captions: root.transfer.title === undefined ? [] : [root.transfer.origin, Strings.size(root.transfer.total)]
+        captions: root.transfer.title === undefined ? [] : [Strings.origin(root.shell, root.transfer), Strings.size(root.transfer.total)]
 
         GameTile {
             width: root.metrics.panelArt

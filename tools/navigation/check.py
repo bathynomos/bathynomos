@@ -92,7 +92,9 @@ TOGGLE_VERBS = {"Turn on": "Turn off", "Include": "Exclude", "Add to favourites"
 STATE_HINTS = {"game": ("game-suspended", {"Play": "Resume"}, True),
                "row:toggle": ("toggled-on", TOGGLE_VERBS, True),
                "row:controller": ("focused-row-confirmed", {"Check": "Next"}, False)}
-ROLE_HINTS = {"tile": {"Open"}, "entry": {"Choose"}, "row": {"Choose"}, "row:field": {"Edit"}}
+ROLE_HINTS = {"tile": {"Open"}, "entry": {"Choose"}, "row": {"Choose"}, "row:field": {"Edit"},
+              "row:download": {"Free up space", "Resume", "Continue", "Try again", "Pause", "Do this one first",
+                               "Options"}}
 EDITING_HINTS = {"A": "Keep", "up-down": "Adjust"}
 EDITING_BACK_HINT = "Cancel"
 

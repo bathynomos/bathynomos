@@ -24,6 +24,8 @@ pub struct Pinned {
     commit: String,
     /// Whether it is built with them.
     pub submodules: bool,
+    /// Those that it is not built with.
+    pub unused_submodules: Vec<String>,
 }
 
 impl Pinned {
@@ -36,7 +38,7 @@ impl Pinned {
         let checkout = Checkout::fetch(&self.address, "commit", &self.commit, work.join("git"))?;
         checkout.copy(directory)?;
         if self.submodules {
-            checkout.copy_submodules(directory, &[], work)?;
+            checkout.copy_submodules(directory, &self.unused_submodules, work)?;
         }
         if directory.join("Cargo.lock").is_file() {
             vendor(directory, &directory.join("vendor"))?;
@@ -74,6 +76,7 @@ pub fn read(root: &Path, elsewhere: &BTreeMap<String, String>) -> Result<(Vec<Pi
             name: file_name(&part.name),
             commit,
             submodules: part.submodules,
+            unused_submodules: part.unused_submodules,
         });
     }
     let proton = proton.with_context(|| format!("parts.toml has no {}", PROTON.0))?;

@@ -12,6 +12,7 @@ use hearth_recipe::PlayerFile;
 
 use super::add::vertical;
 use super::import::Import;
+use super::transfers;
 use super::{Act, Confirm, Dialog, Effect, NoticeKind, Screen, Shell, Subject as NoticeSubject};
 use crate::importer::Found;
 use crate::recipes::{Command, Find, Look, NotAsked, Report, Subject};
@@ -377,7 +378,7 @@ impl Shell {
         if page.reading == Reading::Failed {
             return Some(RecipeRefusal::Unreadable);
         }
-        if self.is_to_be_installed(&id) {
+        if self.is_in_transfers(&id) {
             return Some(RecipeRefusal::UnderWay);
         }
         if page.is_of_other_kind() {
@@ -398,11 +399,11 @@ impl Shell {
             .transfers
             .entries()
             .iter()
-            .filter(|entry| entry.program == Some(id) && entry.transfer.hold.is_some())
-            .filter(|entry| entry.transfer.place == place)
+            .filter(|entry| entry.program == Some(id) && entry.leaves.is_none())
+            .filter(|entry| entry.transfer.hold.is_some() && entry.transfer.place == place)
             .map(|entry| entry.transfer.progress.to_write)
             .fold(0, u64::saturating_add);
-        let free = self.free_in(place)?.saturating_add(given_back);
+        let free = self.free_with(place, given_back)?;
         (page.sizes().room > free).then_some(RecipeRefusal::NoRoom)
     }
 
@@ -451,10 +452,28 @@ impl Shell {
         entries.any(|entry| entry.program == Some(*program) && entry.phase.has_turn())
     }
 
+    /// Whether a transfer takes the files of `game` to another place now.
+    pub(super) fn is_being_moved(&self, game: &GameId) -> bool {
+        let mut entries = self.transfers.entries().iter();
+        entries.any(|entry| {
+            entry.program == Some(*game) && entry.leaves.is_some() && entry.phase.has_turn()
+        })
+    }
+
     /// Whether a transfer that nothing holds back installs `program`, now or later.
     pub fn is_to_be_installed(&self, program: &GameId) -> bool {
-        let mut entries = self.transfers.entries().iter();
-        entries.any(|entry| entry.program == Some(*program) && entry.transfer.hold.is_none())
+        self.listed_about(program)
+            .any(|entry| entry.leaves.is_none())
+    }
+
+    /// Whether one installs or moves it.
+    fn is_in_transfers(&self, program: &GameId) -> bool {
+        self.listed_about(program).next().is_some()
+    }
+
+    fn listed_about(&self, program: &GameId) -> impl Iterator<Item = &transfers::Entry> {
+        let entries = self.transfers.entries().iter();
+        entries.filter(|entry| entry.program == Some(*program) && entry.transfer.hold.is_none())
     }
 
     pub(super) fn act_recipe(&mut self, action: Act, repeat: bool) -> Vec<Effect> {

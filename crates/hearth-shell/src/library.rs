@@ -230,7 +230,14 @@ impl Library {
 
     /// Every game, the last added first. Equal times keep the library's order.
     pub fn games_by_date_added(&self) -> Vec<usize> {
-        let mut games = self.games();
+        let mut games = self.by_date_added();
+        games.retain(|&index| !self.games[index].is_app());
+        games
+    }
+
+    /// The same, with the apps.
+    pub fn by_date_added(&self) -> Vec<usize> {
+        let mut games = self.rows.clone();
         games.sort_by_key(|&index| Reverse(self.games[index].added));
         games
     }

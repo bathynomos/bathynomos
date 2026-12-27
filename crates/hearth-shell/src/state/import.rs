@@ -14,10 +14,10 @@ use hearth_recipe::Recipe;
 use super::games_drives::DriveFocus;
 use super::recipe::{RecipePage, RecipeRow};
 use super::settings::{Place, SettingsScreen};
-use super::transfers::Rate;
+use super::transfers::Speed;
 use super::{
-    Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Shell, Subject,
-    step_in,
+    Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Shell, Slot,
+    Subject, step_in,
 };
 use crate::drives::{Drive, DriveId};
 use crate::importer::{Found, Report};
@@ -115,10 +115,11 @@ pub struct Copying {
     place: GamesPlace,
     index: usize,
     copied: u64,
-    /// Bytes of `copied` that were there when the import started.
+    /// Bytes of `copied` that were there when the import started, which took no
+    /// time.
     kept: u64,
     total: u64,
-    started_ms: u64,
+    speed: Speed,
     /// The player stopped it: it is about to end.
     stopping: bool,
     /// The drive that the games go to went.
@@ -167,13 +168,13 @@ impl Copying {
         (self.copied, self.total)
     }
 
-    /// The seconds left at the rate so far; none until it is steady.
-    fn remaining_seconds(&self, now_ms: u64) -> Option<u64> {
-        let rate = Rate {
-            since_ms: self.started_ms,
-            from: self.kept,
-        };
-        rate.remaining_seconds(now_ms, self.copied, self.total)
+    fn follow_late(&mut self, now_ms: u64) {
+        let done = self.copied.saturating_sub(self.kept);
+        self.speed.follow_late(now_ms, done);
+    }
+
+    pub fn speed(&self) -> &Speed {
+        &self.speed
     }
 }
 
@@ -352,6 +353,13 @@ pub struct Import {
 }
 
 impl Import {
+    /// Follows a copy that tells nothing.
+    pub(super) fn follow_late_copy(&mut self, now_ms: u64) {
+        if let Some(copying) = &mut self.copying {
+            copying.follow_late(now_ms);
+        }
+    }
+
     /// A scan of `drive`, which takes the place of any before, and what asks
     /// for it, unless it waits.
     fn scan(&mut self, drive: &Drive) -> (Scan, Option<Effect>) {
@@ -871,7 +879,9 @@ impl Shell {
 
     /// The seconds the copy still takes; none until its rate is steady.
     pub fn import_remaining(&self) -> Option<u64> {
-        self.import.copying()?.remaining_seconds(self.now_ms)
+        let copying = self.import.copying()?;
+        let left = copying.total.saturating_sub(copying.copied);
+        copying.speed.remaining_seconds(left)
     }
 
     pub(super) fn open_import(&mut self) -> Vec<Effect> {
@@ -980,7 +990,7 @@ impl Shell {
             copied: 0,
             kept: 0,
             total,
-            started_ms: self.now_ms,
+            speed: Speed::new(self.now_ms, 0),
             stopping: false,
             place_gone: false,
             last_before_removal: None,
@@ -1216,7 +1226,10 @@ impl Shell {
                     return found.map_or_else(Vec::new, |found| self.recipes_found(&found));
                 }
             }
-            Report::FreeSpace(free) => self.drives.set_free(free),
+            Report::FreeSpace(free) => {
+                self.drives.set_free(free);
+                return self.free_space_read();
+            }
             Report::Copying { index } => {
                 if let Some(copying) = &mut self.import.copying {
                     copying.index = index;
@@ -1231,6 +1244,9 @@ impl Shell {
                     copying.copied = copied;
                     copying.kept = kept;
                     copying.total = total;
+                    copying
+                        .speed
+                        .follow(self.now_ms, copied.saturating_sub(kept));
                 }
             }
             // Its removal has yet to come: it goes again.
@@ -1242,7 +1258,22 @@ impl Shell {
                 {
                     game.files = None;
                 }
+                let index = self.library.position(&id);
+                let left = index
+                    .and_then(|index| self.library.get(index))
+                    .is_some_and(|before| before.place != game.place);
+                let row = index
+                    .filter(|&index| left && self.focused_listed_game() == Some(index))
+                    .and_then(|index| self.listed_game(index));
                 let mut effects = self.add_game(game);
+                if let Some(row) = row {
+                    self.swallow_settings_accept();
+                    self.listed_game_removed(row);
+                }
+                if left {
+                    // The open page of a recipe may take files from where the game was.
+                    effects.extend(self.look_again());
+                }
                 effects.extend(self.storage_game_added(id));
                 return effects;
             }
@@ -1256,7 +1287,7 @@ impl Shell {
     /// in a notice when its screen is closed. The drives are read again: what
     /// they hold may be on the console now.
     fn import_ended(&mut self, report: ImportReport) -> Vec<Effect> {
-        let listed = self.listed();
+        let listed = self.listed_if_open();
         let Some(copying) = self.import.copying.take() else {
             return Vec::new();
         };
@@ -1320,11 +1351,15 @@ impl Shell {
     /// The removal of a game ended; one that could not go shows again.
     fn game_removed(&mut self, id: GameId, kept: Option<hearth_library::Game>) -> Vec<Effect> {
         self.import.removing.remove(&id);
+        let removed = kept.is_none();
         if let Some(game) = kept {
             self.add_game(game);
             if let Some(game) = self.library.position(&id) {
                 self.notify(NoticeKind::NotRemoved, Subject::Game(game));
             }
+        }
+        if removed {
+            self.transfers.storage_freed();
         }
         let mut effects = self.measure_storage();
         // The end of an import has the drives read again.
@@ -1351,10 +1386,11 @@ impl Shell {
 
     /// Home will show with the focus on the first of the games `imported`.
     fn focus_imported(&mut self, imported: &[GameId]) {
-        let first = self.recent().games().iter().position(|&game| {
-            self.library
-                .get(game)
-                .is_some_and(|game| imported.contains(&game.id))
+        let first = self.recent().filled().iter().position(|slot| match *slot {
+            Slot::Game(game) => {
+                (self.library.get(game)).is_some_and(|game| imported.contains(&game.id))
+            }
+            _ => false,
         });
         if let Some(slot) = first {
             self.home.show_recent(slot);

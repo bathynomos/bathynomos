@@ -469,8 +469,7 @@ Item {
         case Shell.FreeSpaceRow:
             return measured(shell.storageFree);
         case Shell.NewGamesPlaceRow:
-            //: Where new games are kept: on this console.
-            return shell.newGamesDrive < 0 ? qsTr("This console") : Strings.driveName(shell.gamesDrives[shell.newGamesDrive]);
+            return Strings.gamesPlace(shell, shell.newGamesDrive);
         case Shell.GamesDriveRow:
             return drive ? driveRoom(drive) : "";
         case Shell.DiskRow:

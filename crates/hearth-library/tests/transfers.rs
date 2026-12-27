@@ -21,9 +21,8 @@ fn open(root: &Path) -> hearth_library::Result<Library> {
 
 /// Bytes free on the console.
 fn free(library: &Library) -> Result<u64, Box<dyn std::error::Error>> {
-    Ok(library
-        .free_space(Place::Console)?
-        .ok_or("the console is away")?)
+    let free = library.free_space(Place::Console)?;
+    Ok(u64::try_from(free.ok_or("the console is away")?)?)
 }
 
 fn request(title: &str, room: u64) -> TransferRequest {
@@ -79,6 +78,35 @@ fn a_restart_keeps_the_list_in_the_order_it_was_asked() -> TestResult {
 }
 
 #[test]
+fn the_transfer_put_first_last_leads_the_list_after_a_restart() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let library = open(dir.path())?;
+    let mut ids = Vec::new();
+    for title in ["One", "Two", "Three", "Four"] {
+        let transfer = library.add_transfer(&request(title, 0), &[])?;
+        ids.push(transfer.ok_or("no room")?.id);
+    }
+    let [one, two, three, four] = ids[..] else {
+        return Err("a transfer is missing".into());
+    };
+    for id in [three, four, three] {
+        assert!(library.put_transfer_first(id)?);
+    }
+    drop(library);
+
+    let library = open(dir.path())?;
+    let listed = || -> hearth_library::Result<Vec<_>> {
+        let transfers = library.transfers()?.into_iter();
+        Ok(transfers.map(|transfer| transfer.id).collect())
+    };
+    assert_eq!(listed()?, [three, four, one, two]);
+    assert!(library.remove_transfer(three)?);
+    assert_eq!(listed()?, [four, one, two]);
+    assert!(!library.put_transfer_first(three)?);
+    Ok(())
+}
+
+#[test]
 fn a_removed_transfer_never_gives_its_id_to_another() -> TestResult {
     let dir = tempfile::tempdir()?;
     let library = open(dir.path())?;
@@ -123,6 +151,22 @@ fn a_transfer_is_accepted_only_with_room_for_every_other() -> TestResult {
             .is_some()
     );
     assert_eq!(library.transfers()?.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn the_free_space_tells_what_the_transfers_lack() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let library = open(dir.path())?;
+    let before = free(&library)?;
+    let transfer = library.add_transfer(&request("Too large", 1_000), &[])?;
+    let progress = TransferProgress {
+        received: 0,
+        to_write: before + 1_000_000_000_000,
+    };
+    library.record_progress(transfer.ok_or("no room")?.id, progress)?;
+    let left = library.free_space(Place::Console)?.ok_or("away")?;
+    assert!(left < -500_000_000_000, "{left}");
     Ok(())
 }
 
@@ -248,6 +292,6 @@ fn an_import_to_a_drive_that_is_away_leaves_its_room() -> TestResult {
     library.import(&found.games, place, &interrupt, |_| {});
     library.connect_drive(&id, &root, fs::File::open(&root)?)?;
     let left = library.free_space(place)?.ok_or("the drive is away")?;
-    assert!(left > size);
+    assert!(u64::try_from(left)? > size);
     Ok(())
 }

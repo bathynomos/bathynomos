@@ -158,6 +158,9 @@ enum Mode {
     /// Installs the program of the recipe on the USB drive on the empty console, then goes on as
     /// `profiles` does, and types into the program.
     NativeGame { recording: PathBuf },
+    /// Installs the app of the recipe on the USB drive on the empty console, then opens and quits
+    /// it by touch, with the gamepad unplugged.
+    TouchApp,
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, unplugs the gamepad and plugs it in several times, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
@@ -283,6 +286,7 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                 let mut driver = Driver::start(machine)?;
                 driver.choose_game_without_its_drive()?;
                 driver.plug_games_drive_in()?;
+                driver.move_first_game_to_the_console()?;
                 driver.launch_first_game()?;
                 driver.replay(&recording)?;
                 driver
@@ -362,10 +366,10 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                     driver.close_game()?;
                 }
                 driver.launch_game_after(played)?;
-                driver.capture(name)?;
+                driver.capture_start(name)?;
                 driver.close_game()?;
                 driver.launch_game_after(0)?;
-                driver.capture(&format!("{name}-again"))?;
+                driver.capture_start(&format!("{name}-again"))?;
             }
             driver
         }
@@ -396,6 +400,12 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             driver.install_program()?;
             play_in_turn(&mut driver, &recording)?;
             driver.type_into_the_program()?;
+            driver
+        }
+        Mode::TouchApp => {
+            let mut driver = Driver::start_with_drive(machine)?;
+            driver.install_program()?;
+            driver.use_app_by_touch()?;
             driver
         }
         Mode::KillInputPlumber { recording } => {

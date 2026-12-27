@@ -1,0 +1,161 @@
+From 7431a2ac1ae23a4153abc160c38aaf62b3a0a57e Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 19:58:27 +0000
+Subject: [PATCH 11/12] IOS/FS: keep a file until what replaces it is whole
+
+A game writes its save elsewhere, then puts it in the place of the one before.
+The old one was deleted first, and with a redirect, whose files can be on another
+file system, the new one was then copied: an interruption between the two lost
+both. The new one is now copied beside the old one, and replaces it at once.
+
+Nor was it kept to whom the files of a redirect belong, so that a title no longer
+owned its save from its second start on. They now belong to the owner of the
+directory that the redirect stands for, unless a new one is set.
+---
+ Source/Core/Core/IOS/FS/FileSystem.h       |  4 ++
+ Source/Core/Core/IOS/FS/HostBackend/FS.cpp | 71 +++++++++++-----------
+ Source/Core/Core/IOS/FS/HostBackend/FS.h   |  3 +
+ Source/Core/Core/WiiRoot.cpp               |  4 +-
+ 4 files changed, 47 insertions(+), 35 deletions(-)
+
+diff --git a/Source/Core/Core/IOS/FS/FileSystem.h b/Source/Core/Core/IOS/FS/FileSystem.h
+index cf9bf8c..8a75e68 100644
+--- a/Source/Core/Core/IOS/FS/FileSystem.h
++++ b/Source/Core/Core/IOS/FS/FileSystem.h
+@@ -81,4 +81,8 @@ struct NandRedirect
+   // An absolute host filesystem path the above should be redirected to.
+   std::string target_path;
++
++  // Whom what is in it belongs to, since its metadata are not saved.
++  Uid uid = 0;
++  Gid gid = 0;
+ };
+ 
+diff --git a/Source/Core/Core/IOS/FS/HostBackend/FS.cpp b/Source/Core/Core/IOS/FS/HostBackend/FS.cpp
+index 3026b29..2cb2cc4 100644
+--- a/Source/Core/Core/IOS/FS/HostBackend/FS.cpp
++++ b/Source/Core/Core/IOS/FS/HostBackend/FS.cpp
+@@ -39,5 +39,6 @@ HostFileSystem::HostFilename HostFileSystem::BuildFilename(const std::string& wi
+     {
+       std::string relative_to_redirect = wii_path.substr(redirect.source_path.size());
+-      return HostFilename{redirect.target_path + Common::EscapePath(relative_to_redirect), true};
++      return HostFilename{redirect.target_path + Common::EscapePath(relative_to_redirect), true,
++                          redirect.uid, redirect.gid};
+     }
+   }
+@@ -265,4 +266,6 @@ HostFileSystem::FstEntry* HostFileSystem::GetFstEntryForPath(const std::string&
+       entry->name = component;
+       entry->data.modes = {Mode::ReadWrite, Mode::ReadWrite, Mode::ReadWrite};
++      entry->data.uid = host_file.uid;
++      entry->data.gid = host_file.gid;
+     }
+   }
+@@ -514,40 +517,38 @@ ResultCode HostFileSystem::Rename(Uid uid, Gid gid, const std::string& old_path,
+   const std::string& host_new_path = host_new_info.host_path;
+ 
+-  // If there is already something of the same type at the new path, delete it.
+-  if (File::Exists(host_new_path))
++  // Something at the new path is only replaced by something of the same type.
++  const bool is_file = File::IsFile(host_old_path);
++  const bool replaces = File::Exists(host_new_path);
++  if (replaces && is_file != File::IsFile(host_new_path))
++    return ResultCode::Invalid;
++
++  // Between a redirect and the rest, the source and target may be on different file systems. The
++  // source is then copied beside the target first, so that what it replaces is whole until then,
++  // under a name too long for the emulated system to see.
++  const bool is_copied = host_old_info.is_redirect != host_new_info.is_redirect;
++  const std::string host_source_path =
++      is_copied ? host_new_path + ".replacement" : host_old_path;
++  if (is_copied && !File::Copy(host_old_path, host_source_path, true))
+   {
+-    const bool old_is_file = File::IsFile(host_old_path);
+-    const bool new_is_file = File::IsFile(host_new_path);
+-    if (old_is_file && new_is_file)
+-      File::Delete(host_new_path);
+-    else if (!old_is_file && !new_is_file)
+-      File::DeleteDirRecursively(host_new_path);
+-    else
+-      return ResultCode::Invalid;
++    ERROR_LOG_FMT(IOS_FS, "Copying {} to {} failed", host_old_path, host_source_path);
++    File::Delete(host_source_path);
++    return ResultCode::NotFound;
+   }
+ 
+-  if (!File::Rename(host_old_path, host_new_path))
++  // The rename itself replaces a file.
++  if (replaces && !is_file)
++    File::DeleteDirRecursively(host_new_path);
++
++  if (!File::Rename(host_source_path, host_new_path))
+   {
+-    if (host_old_info.is_redirect || host_new_info.is_redirect)
+-    {
+-      // If either path is a redirect, the source and target may be on a different partition or
+-      // device, so a simple rename may not work. Fall back to Copy & Delete and see if that works.
+-      if (!File::CopyRegularFile(host_old_path, host_new_path))
+-      {
+-        ERROR_LOG_FMT(IOS_FS, "Copying {} to {} in Rename fallback failed", host_old_path,
+-                      host_new_path);
+-        return ResultCode::NotFound;
+-      }
+-      if (!File::Delete(host_old_path))
+-      {
+-        ERROR_LOG_FMT(IOS_FS, "Deleting {} in Rename fallback failed", host_old_path);
+-        return ResultCode::Invalid;
+-      }
+-    }
+-    else
+-    {
+-      ERROR_LOG_FMT(IOS_FS, "Rename {} to {} - failed", host_old_path, host_new_path);
+-      return ResultCode::NotFound;
+-    }
++    ERROR_LOG_FMT(IOS_FS, "Rename {} to {} - failed", host_source_path, host_new_path);
++    return ResultCode::NotFound;
++  }
++
++  if (is_copied && !(is_file ? File::Delete(host_old_path) :
++                               File::DeleteDirRecursively(host_old_path)))
++  {
++    ERROR_LOG_FMT(IOS_FS, "Deleting {} after its copy failed", host_old_path);
++    return ResultCode::Invalid;
+   }
+ 
+@@ -555,5 +556,7 @@ ResultCode HostFileSystem::Rename(Uid uid, Gid gid, const std::string& old_path,
+   new_entry->name = split_new_path.file_name;
+ 
+-  // Finally, remove the child from the old parent and move it to the new parent.
++  // Finally, remove the child from the old parent and move it to the new parent. The new entry may
++  // have moved the old parent.
++  old_parent = GetFstEntryForPath(split_old_path.parent);
+   const auto it =
+       std::ranges::find(old_parent->children, split_old_path.file_name, &FstEntry::name);
+diff --git a/Source/Core/Core/IOS/FS/HostBackend/FS.h b/Source/Core/Core/IOS/FS/HostBackend/FS.h
+index c54c17b..5352086 100644
+--- a/Source/Core/Core/IOS/FS/HostBackend/FS.h
++++ b/Source/Core/Core/IOS/FS/HostBackend/FS.h
+@@ -90,4 +90,7 @@ private:
+     std::string host_path;
+     bool is_redirect;
++    /// Whom it belongs to unless its metadata tell.
++    Uid uid = 0;
++    Gid gid = 0;
+   };
+   HostFilename BuildFilename(const std::string& wii_path) const;
+diff --git a/Source/Core/Core/WiiRoot.cpp b/Source/Core/Core/WiiRoot.cpp
+index 0f3397f..5196323 100644
+--- a/Source/Core/Core/WiiRoot.cpp
++++ b/Source/Core/Core/WiiRoot.cpp
+@@ -362,6 +362,8 @@ void InitializeWiiFileSystemContents(
+       }
+     }
++    const auto metadata = fs->GetMetadata(IOS::PID_KERNEL, IOS::PID_KERNEL, source_path);
+     s_nand_redirects.emplace_back(IOS::HLE::FS::NandRedirect{
+-        std::move(source_path), std::move(save_redirect->m_target_path)});
++        std::move(source_path), std::move(save_redirect->m_target_path),
++        metadata ? metadata->uid : 0, metadata ? metadata->gid : IOS::HLE::FS::Gid{0}});
+     fs->SetNandRedirects(s_nand_redirects);
+   }
+-- 
+2.43.0
+

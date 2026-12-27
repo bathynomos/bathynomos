@@ -71,7 +71,9 @@ use hearth_games::{
     ButtonLayout, ButtonMarks, ButtonPlaces, ControllerHints, Exit, GameButton, GameId, Position,
     ProfileId, ProgramSettings, SaveError, SeenButtons, SystemId,
 };
-use hearth_library::{Game, GamesDriveId, Play, Profile, Transfer, TransferId};
+use hearth_library::{
+    Game, GamesDriveId, Place as GamesPlace, Play, Profile, Transfer, TransferId,
+};
 use hearth_wireless::{bluetooth, network as wireless};
 
 use crate::clock::{ClockCommand, Date, Time, TimeZones};
@@ -80,6 +82,7 @@ use crate::importer::Report;
 use crate::installation::{self, Disk};
 use crate::language::Language;
 use crate::library::Library;
+use crate::moves::NotMoved;
 use crate::profiles::{Report as ProfileReport, Request as ProfileRequest};
 use crate::recipes;
 use crate::settings::{GameLayout, HourCycle, LayoutChoice, PhysicalLayout, Preferences, Settings};
@@ -109,7 +112,7 @@ use storage::Storage;
 use touch::Touched;
 use transfers::{Event, Order, Run, RunId, Transfers};
 
-pub use add::{AddRow, Listed, TransferAction};
+pub use add::{AddRow, Group, Listed, TransferAction};
 pub use battery::{Battery, Charge, ChargeLimit, CriticalButton, CriticalDialog, Warning};
 pub use clock::{ClockRow, Edited, Editor, Field, ZoneLists};
 pub use controller_test::{ControllerTest, TestAxis, TestButton, TestEvent};
@@ -145,8 +148,8 @@ pub use sound_output::{SETTLE_MS, SoundOutput};
 pub use storage::Room;
 pub use touch::{Element, List, Touch};
 pub use transfers::{
-    Entry, Event as TransferEvent, Order as TransferOrder, Phase, REMAINING_AFTER_MS,
-    RunId as TransferRun, Step as TransferStep, Stopped as TransferStopped,
+    Entry, Event as TransferEvent, Order as TransferOrder, Phase, RunId as TransferRun, Speed,
+    Step as TransferStep, Stopped as TransferStopped,
 };
 pub use update::{OnlineSearch, Origin, Progress, Stop, SystemUpdate, UpdateButton, UpdateStep};
 
@@ -508,6 +511,8 @@ pub enum Input {
     Transfers(Vec<Transfer>),
     /// The library accepted a transfer that the player asked for.
     TransferAdded(Transfer),
+    /// The transfer that [`Effect::MoveGame`] asked for is not in the list.
+    NotMoved(GameId, NotMoved),
     /// What becomes of the recipe whose page is open, or of its files.
     Recipe(recipes::Report),
     /// What a run of a transfer tells of it.
@@ -681,6 +686,12 @@ pub enum Effect {
     /// Deletes a game from the console, but for its saves and its history.
     /// `Report::Removed` answers it.
     RemoveGame(GameId),
+    /// Asks for the transfer that moves a game. Answered by [`Input::TransferAdded`] or
+    /// [`Input::NotMoved`].
+    MoveGame {
+        game: GameId,
+        to: GamesPlace,
+    },
     /// `Report::FreeSpace` answers it.
     ReadFreeSpace,
     /// `Input::Storage` answers it.
@@ -756,6 +767,8 @@ pub enum MenuEntry {
     /// Lists the discs of the game in front.
     ChangeDisc,
     CloseGame,
+    /// Opens the page of the downloads, over home.
+    Downloads,
     Sleep,
     /// Opens the power menu.
     Power,
@@ -1284,6 +1297,8 @@ enum Accepts {
         game: usize,
         open: Option<usize>,
     },
+    /// Opens the page of the downloads.
+    Downloads,
     Library,
     GamePage(GameOption),
     /// Marks the game as a favourite, or no longer does.
@@ -1296,6 +1311,10 @@ enum Accepts {
     Choose(Position, GameButton),
     Close {
         game: usize,
+    },
+    MoveGame {
+        game: usize,
+        to: GamesPlace,
     },
     RemoveGame(usize),
     StorageGame {
@@ -1326,7 +1345,7 @@ enum Accepts {
     AddRow(AddRow),
     /// Shows the import, or what can be done with the focused transfer.
     Listed(Listed),
-    TransferAction(TransferAction),
+    TransferAction(TransferId, TransferAction),
     Import(ImportAccept),
     Profiles(ProfilesAccept),
     Reset(ResetButton),
@@ -1809,7 +1828,7 @@ impl Shell {
     /// The entries of the options panel; none while it is closed.
     pub fn option_entries(&self) -> Vec<GameOption> {
         self.options().map_or_else(Vec::new, |options| {
-            Options::entries(self.game_conditions(options.game))
+            Options::entries(&self.game_conditions(options.game))
         })
     }
 
@@ -1821,6 +1840,7 @@ impl Shell {
             markable: self.recent().library_tile()
                 && !self.library.get(game).is_some_and(Game::is_app),
             has_buttons: self.library.buttons(game).is_some(),
+            moves_to: self.places_to_move(game),
         }
     }
 
@@ -1911,7 +1931,7 @@ impl Shell {
     fn focused_game(&self) -> Option<usize> {
         match self.focused_slot()? {
             Slot::Game(game) => Some(game),
-            Slot::Library | Slot::Empty => None,
+            Slot::Transfer(_) | Slot::Library | Slot::Empty => None,
         }
     }
 
@@ -2043,7 +2063,7 @@ impl Shell {
     }
 
     /// The recent row: the open game once it leads, then the others by most
-    /// recent activity.
+    /// recent activity, with the games that come after the first one.
     pub fn recent(&self) -> RecentRow {
         let open = self
             .session
@@ -2056,14 +2076,15 @@ impl Shell {
                 .into_iter()
                 .filter(|&game| Some(game) != open),
         );
-        RecentRow::new(order, self.library.len())
+        RecentRow::new(order, self.coming())
     }
 
     /// The entries of quick access; none while it is closed. Close game
     /// shows while a game is open, Keyboard over a program until it is open,
     /// Change disc over a game of several discs, Screen while there is a choice
     /// of screens, Airplane mode on a console to carry, with a radio.
-    /// Sleep and Power hide while something is written.
+    /// Downloads shows while something comes. Sleep and Power hide while something
+    /// is written.
     pub fn menu_entries(&self) -> Vec<MenuEntry> {
         if !matches!(self.screen, Screen::QuickAccess { .. }) {
             return Vec::new();
@@ -2080,6 +2101,7 @@ impl Shell {
             (MenuEntry::Keyboard, self.program_keyboard_offered()),
             (MenuEntry::ChangeDisc, self.discs().is_some()),
             (MenuEntry::CloseGame, game_open),
+            (MenuEntry::Downloads, self.downloads_offered()),
             (MenuEntry::Sleep, self.sleep_offered()),
             (MenuEntry::Power, !self.writing()),
         ]
@@ -2138,6 +2160,11 @@ impl Shell {
     /// The focused disc of their list; none while it is closed.
     pub fn disc_menu(&self) -> Option<usize> {
         self.disc_menu
+    }
+
+    /// While something comes, but over a launch, which nothing else follows.
+    fn downloads_offered(&self) -> bool {
+        self.is_downloading() && self.is_set_up() && self.current_launch().is_none()
     }
 
     /// The console does not sleep before it is set up, nor during a write.
@@ -2607,6 +2634,7 @@ impl Shell {
                 .next_deadline_ms(self.now_ms)
                 .filter(|_| self.sleep != Sleep::Asleep),
             self.update_deadline_ms(),
+            self.late_download_ms(),
             self.pairing_deadline_ms(),
             self.saves.due_ms().filter(|_| self.tells_save_errors()),
             self.no_controller
@@ -2644,6 +2672,7 @@ impl Shell {
                     | Input::Storage(_)
                     | Input::Transfer(..)
                     | Input::TransferAdded(_)
+                    | Input::NotMoved(..)
                     | Input::Recipe(_)
                     | Input::TransferOriginBack(_)
                     | Input::Bluetooth(_)
@@ -2751,7 +2780,7 @@ impl Shell {
         if let Some(game) = self.options().map(|options| options.game) {
             let conditions = self.game_conditions(game);
             if let Some(options) = self.options_mut() {
-                options.settle(conditions);
+                options.settle(&conditions);
             }
         }
         let other_layers = self.layers() != layers;
@@ -3432,6 +3461,10 @@ impl Shell {
             Input::Recipe(report) => self.recipe_reported(report),
             Input::Transfers(kept) => self.keep_transfers(kept),
             Input::TransferAdded(transfer) => self.add_transfer(transfer),
+            Input::NotMoved(game, why) => {
+                self.move_refused(&game, why);
+                Vec::new()
+            }
             Input::Transfer(id, run, event) => self.transfer_reported(id, run, event),
             Input::TransferOriginBack(id) => self.transfer_origin_back(id),
             Input::ImportLines(lines) => {
@@ -3470,11 +3503,17 @@ impl Shell {
             self.follow_in_row(in_row);
             return vec![Effect::TitleChanged { game }];
         }
-        if self.library.add(game).is_none() {
+        let listed = self.listed_if_open();
+        // It takes the place of the transfer that brought it.
+        let brought = in_row.filter(
+            |slot| matches!(slot, Slot::Transfer(id) if self.transfers.brings(*id, &game.id)),
+        );
+        let Some(added) = self.library.add(game) else {
             return Vec::new();
-        }
+        };
         self.follow_in_tab(in_tab);
-        self.follow_in_row(in_row);
+        self.follow_in_row(brought.map_or(in_row, |_| Some(Slot::Game(added))));
+        self.follow_list(&listed);
         Vec::new()
     }
 
@@ -3504,13 +3543,15 @@ impl Shell {
         let listed = self.listed_game(game);
         let in_row = self.recent().slot(self.home.recent_focus);
         let in_tab = self.focused_in_library();
+        let in_list = self.listed_if_open();
         let (id, _) = self.library.remove(game)?;
+        self.follow_list(&in_list);
         self.forget_gone_platform();
         self.follow_in_tab(in_tab);
         self.follow_in_row(in_row);
         let row = self.recent();
         if in_row == Some(Slot::Game(game)) && !row.library_tile() {
-            let last = row.games().len().saturating_sub(1);
+            let last = row.filled().len().saturating_sub(1);
             self.home.recent_focus = self.home.recent_focus.min(last);
         }
         if self.home.view == HomeView::Library && !row.library_tile() {
@@ -3578,16 +3619,24 @@ impl Shell {
         }
     }
 
+    /// Puts the focus of home on `game`, in the recent row or else in the library.
+    fn focus_on_home(&mut self, game: usize) {
+        let slot = Slot::Game(game);
+        if self.recent().place(slot).is_some() {
+            self.home.show_recent(0);
+            self.follow_in_row(Some(slot));
+            return;
+        }
+        let holds = |tab: &LibraryTab| self.titles_of(*tab).contains(&game);
+        let tab = LibraryTab::ALL.into_iter().find(holds);
+        self.home.open_library(tab.unwrap_or_default());
+        self.follow_in_tab(Some(game));
+    }
+
     /// Moves the focus of the recent row, which was on `slot`, to its new
     /// place there.
     fn follow_in_row(&mut self, slot: Option<Slot>) {
-        let row = self.recent();
-        let place = match slot {
-            Some(Slot::Game(game)) => row.games().iter().position(|&at| at == game),
-            Some(Slot::Library) => Some(row.elements() - 1),
-            Some(Slot::Empty) | None => None,
-        };
-        if let Some(place) = place {
+        if let Some(place) = slot.and_then(|slot| self.recent().place(slot)) {
             self.home.recent_focus = place;
         }
     }
@@ -3831,6 +3880,7 @@ impl Shell {
                 Action::Option => {
                     let before = self.scene();
                     self.toggle_options();
+                    self.toggle_transfer_options();
                     self.sound = self.options_answer(&before);
                     Vec::new()
                 }
@@ -3985,6 +4035,10 @@ impl Shell {
                 },
                 GameOption::Favourite => Accepts::Favourite(options.game),
                 GameOption::Details | GameOption::Buttons => Accepts::GamePage(options.focus),
+                GameOption::Move(to) => Accepts::MoveGame {
+                    game: options.game,
+                    to,
+                },
                 GameOption::Close => Accepts::Close { game: options.game },
                 GameOption::Remove => Accepts::RemoveGame(options.game),
             },
@@ -4004,6 +4058,7 @@ impl Shell {
                         game,
                         open: self.suspended_game(),
                     },
+                    Some(Slot::Transfer(_)) => Accepts::Downloads,
                     Some(Slot::Library) => Accepts::Library,
                     Some(Slot::Empty) | None => Accepts::Nothing,
                 }
@@ -4298,6 +4353,8 @@ impl Shell {
             (NoticeKind::WaitForInstallation, Subject::Installation)
         } else if self.preparing_disk().is_some() {
             (NoticeKind::WaitForDrive, Subject::GamesDrives)
+        } else if self.transfers.moves_now() {
+            (NoticeKind::WaitForMove, Subject::Import)
         } else {
             (NoticeKind::WaitForImport, Subject::Import)
         };
@@ -4675,6 +4732,7 @@ impl Shell {
         {
             self.notify(NoticeKind::SoundOn(output), Subject::Sound);
         }
+        self.follow_late_downloads();
         let mut effects = self.closing_deadlines();
         if let Some(dialog) = self.critical_dialog
             && let Some(request) = dialog.due(now_ms)
@@ -5082,7 +5140,7 @@ impl Shell {
                 None => {
                     self.screen = Screen::home(
                         self.focused_game()
-                            .map(|game| Options::new(game, self.game_conditions(game))),
+                            .map(|game| Options::new(game, &self.game_conditions(game))),
                     )
                 }
             }
@@ -5100,7 +5158,7 @@ impl Shell {
                 Vec::new()
             }
             Act::Move(direction @ (Direction::Up | Direction::Down)) => {
-                if options.move_focus(direction, self.game_conditions(options.game)) {
+                if options.move_focus(direction, &self.game_conditions(options.game)) {
                     self.screen = Screen::home(Some(options));
                     Vec::new()
                 } else {
@@ -5124,6 +5182,7 @@ impl Shell {
                     self.screen = Screen::home(Some(options));
                     Vec::new()
                 }
+                GameOption::Move(place) => self.ask_to_move(options.game, place),
                 GameOption::Close => {
                     self.ask(Confirm::Close);
                     Vec::new()
@@ -5363,6 +5422,10 @@ impl Shell {
         match (self.home.view, action) {
             (HomeView::Recent, Act::Accept) => match self.recent().slot(self.home.recent_focus) {
                 Some(Slot::Game(game)) => self.activate(game),
+                Some(Slot::Transfer(id)) => {
+                    self.open_downloads(Some(id));
+                    Vec::new()
+                }
                 Some(Slot::Library) => {
                     let first = self.library_tabs().first().copied();
                     self.home.open_library(first.unwrap_or_default());
@@ -6013,14 +6076,20 @@ impl Shell {
             Vec::new()
         } else if self.open_game() == Some(game) {
             self.resume_from_home()
-        } else if !self.runs(game) {
-            self.notify(NoticeKind::GameBeyondConsole, Subject::Game(game));
-            Vec::new()
-        } else if self.asks_for_drive(game) || self.ask_who_plays(game) {
+        } else if self.refuses_to_start(game) || self.ask_who_plays(game) {
             Vec::new()
         } else {
             self.play(game)
         }
+    }
+
+    /// Tells why `game` cannot start, if it cannot.
+    fn refuses_to_start(&mut self, game: usize) -> bool {
+        if !self.runs(game) {
+            self.notify(NoticeKind::GameBeyondConsole, Subject::Game(game));
+            return true;
+        }
+        self.asks_for_drive(game) || self.awaits_its_files(game)
     }
 
     /// Tells to connect the drive of `game`, if it is away.
@@ -6058,7 +6127,12 @@ impl Shell {
         let id = self.library.get(game).map(|game| game.id);
         let awaits = id.is_some_and(|id| self.is_being_installed(&id));
         if awaits {
-            self.notify(NoticeKind::BeingInstalled, Subject::Game(game));
+            let kind = if id.is_some_and(|id| self.is_being_moved(&id)) {
+                NoticeKind::BeingMoved
+            } else {
+                NoticeKind::BeingInstalled
+            };
+            self.notify(kind, Subject::Game(game));
         }
         awaits
     }
@@ -6356,6 +6430,11 @@ impl Shell {
                     Vec::new()
                 }
                 Some(MenuEntry::AirplaneMode) => self.switch_airplane_mode(),
+                Some(MenuEntry::Downloads) => {
+                    let effects = self.go_home();
+                    self.open_downloads(None);
+                    effects
+                }
                 Some(MenuEntry::Sleep) => self.request(PowerRequest::Sleep),
                 Some(MenuEntry::Power) => {
                     self.open_power_menu(false);

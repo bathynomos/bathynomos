@@ -909,11 +909,12 @@ fn stopping_discards_the_game_being_copied() -> TestResult {
 fn a_game_larger_than_the_free_space_is_skipped() -> TestResult {
     let console = Console::new()?;
     console.put("large.gba", b"")?;
+    let free = console.library.free_space(Place::Console)?.ok_or("away")?;
     // Sparse: it takes no room on the drive.
     fs::File::options()
         .write(true)
         .open(console.drive.join("large.gba"))?
-        .set_len(console.library.free_space(Place::Console)?.ok_or("away")?)?;
+        .set_len(free.try_into()?)?;
     console.put("small.gba", b"small")?;
     let report = console.import_all()?;
     assert_eq!(report.end, ImportEnd::Completed);

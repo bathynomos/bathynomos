@@ -22,7 +22,7 @@ WindowContent {
         if (shell.installerOpen)
             return `installer, step ${shell.installerStep}`;
         if (shell.addOpen)
-            return shell.transfersOpen ? "transfers" : "add";
+            return shell.transfersOpen ? "downloads" : "add";
         if (shell.importOpen)
             return `import, step ${shell.importStep}`;
         if (shell.profilesOpen)
@@ -215,9 +215,20 @@ WindowContent {
                 anchors.fill: parent
                 shell: root.shell
                 metrics: metrics
-                active: root.takesFocus && root.shell.addOpen
+                active: root.takesFocus && root.shell.addOpen && !root.shell.transfersOpen
                 showsFocus: root.showsFocus
-                visible: root.shell.addOpen
+                visible: root.shell.addOpen && !root.shell.transfersOpen
+            }
+
+            DownloadsView {
+                id: downloads
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.takesFocus && root.shell.addOpen && root.shell.transfersOpen
+                showsFocus: root.showsFocus
+                visible: root.shell.addOpen && root.shell.transfersOpen
             }
 
             ImportView {
@@ -377,7 +388,7 @@ WindowContent {
                     if (root.settingsOpen)
                         return settings.hints;
                     if (root.shell.addOpen)
-                        return addView.hints;
+                        return root.shell.transfersOpen ? downloads.hints : addView.hints;
                     if (root.shell.importOpen)
                         return importView.hints;
                     if (root.shell.profilesOpen)
@@ -390,7 +401,7 @@ WindowContent {
                         return [back, open];
                     if (recent.focusedGame >= 0)
                         return [options, root.playHint(recent.focusedGame)];
-                    return recent.libraryFocused ? [open] : [];
+                    return recent.libraryFocused || recent.focusedComing !== null ? [open] : [];
                 }
             }
 

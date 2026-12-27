@@ -68,7 +68,7 @@ A, B, X and Y are the same drawings in the set's Xbox and Nintendo Switch folder
 
 | Where | Gesture | Effect |
 |---|---|---|
-| Home, the library | Tap a tile | The focus moves to it, then it does what A does on it. Without a controller or a keyboard, a tile that would start or resume a game, or an app that is not used by touch, shows the [no-controller state](feedback.md#no-controller) instead |
+| Home, the library | Tap a tile | The focus moves to it, then it does what A does on it. Without a controller or a keyboard, a tile that would start or resume a game, or an app that is not used by touch, and the tile of a download, shows the [no-controller state](feedback.md#no-controller) instead |
 | | Drag the row or the grid | It scrolls, and the focus stays where it is |
 | The library | Tap a tab | It opens, as with L1 and R1. The open one does nothing |
 | Home | Tap a round button | With a controller or a keyboard connected, as A. Without, the no-controller state |

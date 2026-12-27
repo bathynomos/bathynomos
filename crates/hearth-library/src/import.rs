@@ -16,11 +16,11 @@ use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::MutexGuard;
 use std::sync::atomic::Ordering;
-use std::time::SystemTime;
+use std::sync::{MutexGuard, TryLockError};
+use std::time::{Duration, SystemTime};
 
-use hearth_games::GameId;
+use hearth_games::{GameId, SystemId};
 use rustix::fs::{CWD, RenameFlags, renameat_with, statvfs};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
@@ -29,7 +29,6 @@ use tracing::{error, info, warn};
 use crate::catalog::Catalog;
 use crate::cover::{ArtFormat, PARTIAL_COVER};
 use crate::discs;
-use crate::format::GameFormat;
 use crate::interrupt::{Interrupt, Interruption, REMOVAL_REPORTED_WITHIN};
 use crate::library::{Error, Game, Installed, Library, Result, lock, remove_tree, sync_dir};
 use crate::package::{self, Archive, Package, PackageError};
@@ -41,6 +40,9 @@ use crate::scan::{Candidate, NotImported, Reason, Source};
 pub const STORAGE_RESERVE: u64 = 512_000_000;
 
 const BUFFER: usize = 1 << 20;
+
+/// How often an import that waits for its turn looks whether it has it.
+const TURN_CHECKED_EVERY: Duration = Duration::from_millis(100);
 
 /// What an import reports while it runs.
 #[derive(Debug)]
@@ -144,7 +146,19 @@ impl Library {
         interrupt: &Interrupt,
         mut on_event: impl FnMut(ImportEvent<'_>),
     ) -> ImportReport {
-        let _import = lock(&self.import_lock);
+        let mut report = ImportReport {
+            end: ImportEnd::Completed,
+            imported: Vec::new(),
+            already_on_console: 0,
+            not_imported: Vec::new(),
+        };
+        let _import = match self.import_turn(interrupt) {
+            Ok(turn) => turn,
+            Err(interruption) => {
+                report.end = ImportEnd::Interrupted(interruption);
+                return report;
+            }
+        };
         self.importing.store(true, Ordering::Relaxed);
         let mut catalog = Catalog::new(self.catalog_dir());
         // One time for all of them, so that they come by title among the last ones added.
@@ -155,12 +169,6 @@ impl Library {
             .fold(0, u64::saturating_add);
         let mut copied = 0u64;
         let mut kept = 0u64;
-        let mut report = ImportReport {
-            end: ImportEnd::Completed,
-            imported: Vec::new(),
-            already_on_console: 0,
-            not_imported: Vec::new(),
-        };
         let Some(root) = self.root_of(place) else {
             self.importing.store(false, Ordering::Relaxed);
             report.end = ImportEnd::Interrupted(Interruption::DriveRemoved);
@@ -258,18 +266,34 @@ impl Library {
         report
     }
 
+    /// Waits for what copies games to end, or to be interrupted.
+    fn import_turn(&self, interrupt: &Interrupt) -> Result<MutexGuard<'_, ()>, Interruption> {
+        loop {
+            match self.import_lock.try_lock() {
+                Ok(turn) => return Ok(turn),
+                Err(TryLockError::Poisoned(held)) => return Ok(held.into_inner()),
+                Err(TryLockError::WouldBlock) => {
+                    if let Some(interruption) = interrupt.wait(TURN_CHECKED_EVERY) {
+                        return Err(interruption);
+                    }
+                }
+            }
+        }
+    }
+
     /// Bytes free at `place` for something new, [`STORAGE_RESERVE`] included on the console:
     /// neither what an import that runs has still to copy, nor what the transfers have still
-    /// to write. None while its drive is away.
-    pub fn free_space(&self, place: Place) -> Result<Option<u64>> {
+    /// to write. Below zero by what these lack. None while its drive is away.
+    pub fn free_space(&self, place: Place) -> Result<Option<i64>> {
         self.root_of(place)
             .map(|root| self.free_at(&root))
             .transpose()
     }
 
-    pub(crate) fn free_at(&self, root: &Root) -> Result<u64> {
+    pub(crate) fn free_at(&self, root: &Root) -> Result<i64> {
+        let signed = |bytes| i64::try_from(bytes).unwrap_or(i64::MAX);
         let promised = self.promised(root.place)?;
-        Ok(self.space_beside_import(root)?.saturating_sub(promised))
+        Ok(signed(self.space_beside_import(root)?) - signed(promised))
     }
 
     /// The same, with what the transfers have still to write. A copy cut short counts as
@@ -415,8 +439,8 @@ impl Library {
             Source::File { .. } | Source::Folder { .. } | Source::ZipEntry { .. } => None,
         };
         let (source_name, source_size) = candidate.source_key();
-        let known = if format == GameFormat::SET {
-            self.completed_by(&data)?
+        let known = if format.is_set() {
+            self.completed_by(format.system, &data)?
         } else {
             None
         };
@@ -454,7 +478,7 @@ impl Library {
             cover,
             size: setup.as_ref().map_or(candidate.size(), |setup| setup.size),
             added,
-            disc_files: if format.system == discs::SYSTEM {
+            disc_files: if discs::SYSTEMS.contains(&format.system) {
                 &data
             } else {
                 &[]
@@ -516,14 +540,14 @@ impl Library {
         Ok(installed)
     }
 
-    /// The game on discs that a set whose data files are `data` completes, one whose data
+    /// The game of `system` that a set whose data files are `data` completes, one whose data
     /// files it holds all, and whether that game holds all of the set's already. Of
     /// several, a game already whole on the console comes first, then one with a save, then
     /// the one with the most files, then the one of the earliest disc.
-    fn completed_by(&self, data: &[[u8; 32]]) -> Result<Option<(GameId, bool)>> {
+    fn completed_by(&self, system: SystemId, data: &[[u8; 32]]) -> Result<Option<(GameId, bool)>> {
         let set: HashSet<_> = data.iter().copied().collect();
         let games: Vec<_> = self
-            .disc_games()?
+            .disc_games(system)?
             .into_iter()
             .filter(|(_, files)| files.is_subset(&set))
             .collect();

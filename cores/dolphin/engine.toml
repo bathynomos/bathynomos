@@ -1,0 +1,108 @@
+systems = ["gc", "wii"]
+exec = [
+    "/usr/bin/hearth-emu",
+    "--core", "/usr/lib/libretro/dolphin_libretro.so",
+    "--system-dir", "/usr/share/hearth/cores/dolphin",
+    "--system", "{system}",
+    "--save-dir", "{save_dir}",
+    "--picture", "{picture}",
+    "--surround", "{surround}",
+    "--fill-screen", "{fill_screen}",
+    "--vibration", "{vibration}",
+    "--gpu-power", "{gpu_power}",
+    # An estimate, until it is measured on a real GPU.
+    "--pixel-power", "260",
+    "--console-size", "640x528",
+    "--level", "1:dolphin_efb_scale=1",
+    "--level", "2:dolphin_efb_scale=2",
+    "--level", "3:dolphin_efb_scale=3",
+    "--level", "4:dolphin_efb_scale=4",
+    "--level", "5:dolphin_efb_scale=5",
+    "--level", "6:dolphin_efb_scale=6",
+    "--level", "7:dolphin_efb_scale=7",
+    "--level", "8:dolphin_efb_scale=8",
+    "--option", "dolphin_renderer=Hardware",
+    "--option", "dolphin_osd_enabled=disabled",
+    "--option", "dolphin_log_popups_enabled=disabled",
+    "--option", "dolphin_cheats_enabled=disabled",
+    "--option", "dolphin_cheats_import=disabled",
+    "--option", "dolphin_skip_gc_bios=enabled",
+    # Some games read what they drew, which the core leaves out to go faster.
+    "--option", "dolphin_efb_access_enable=enabled",
+    "--option", "dolphin_enable_rumble=enabled",
+    "--option", "dolphin_enable_gamecube_mic=disabled",
+    "--option", "dolphin_default_mouse_bindings_enabled=disabled",
+    "--option", "dolphin_dsu_enabled=disabled",
+    # The right stick moves the pointer of the Remote.
+    "--option", "dolphin_ir_mode=0",
+    "{content}",
+]
+
+[arguments]
+gc = [
+    "--joining-controller", "1",
+    "--button", "south=a",
+    "--button", "west=b",
+    "--button", "east=x",
+    "--button", "north=y",
+    "--button", "r1=r",
+    "--button", "l1=none",
+    "--button", "l3=none",
+    "--button", "r3=none",
+    "--button", "select=none",
+]
+# The core has the buttons of the Remote and of the Nunchuk on a RetroPad: A on
+# a, B on b, C on x, Z on y, 1 on start, 2 on select, - on l and + on r. The
+# Remote is shaken with r2 and the Nunchuk with l2.
+wii = [
+    "--joining-controller", "769",
+    "--button", "south=a",
+    "--button", "r2=b",
+    "--button", "l2=y",
+    "--button", "l1=x",
+    "--button", "start=r",
+    "--button", "select=l",
+    "--button", "north=start",
+    "--button", "east=select",
+    "--button", "west=r2",
+    "--button", "r1=l2",
+    "--button", "l3=none",
+    "--button", "r3=none",
+]
+
+# The core asks for OpenGL ES 3.0 or later.
+[requires]
+opengl-es = "3.0"
+
+[saves.gc]
+media = ["memory-card"]
+resume_points = false
+
+[saves.wii]
+media = ["system-storage"]
+resume_points = false
+
+[buttons.gc.original]
+a = "south"
+b = "west"
+x = "east"
+y = "north"
+z = "r1"
+l = "l2"
+r = "r2"
+start = "start"
+
+[buttons.wii.original]
+a = "south"
+b = "r2"
+c = "l1"
+z = "l2"
+1 = "north"
+2 = "east"
+plus = "start"
+minus = "select"
+shake = "west"
+shake-nunchuk = "r1"
+
+[buttons.wii.matching]
+2 = "r2"

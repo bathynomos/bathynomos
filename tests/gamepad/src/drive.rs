@@ -23,6 +23,7 @@ const SHELL_READY: Event = shell("ready");
 /// The disks that may be erased, when the shell starts and each time one comes or goes.
 const DISKS_LISTED: Event = shell("disks");
 const GAMES_DRIVE_CONNECTED: Event = shell("drive for games connected");
+const GAMES_DRIVE_GONE: Event = shell("drive for games disconnected");
 const DRIVE_READ: Event = shell("USB drive read");
 const IMPORT_FINISHED: Event = shell("import finished");
 const DAMAGED_GAME_REFUSED: Event = Event {
@@ -42,6 +43,7 @@ const SAID_SLOW: Event = Event {
     ..shell("whether the console keeps up is recorded")
 };
 const GAME_REMOVED: Event = shell("game removed");
+const GAME_MOVED: Event = shell("game moved");
 /// The other game is already there, and the package is as damaged as before.
 const REMOVED_GAME_IMPORTED: Event = Event {
     fields: &[("IMPORTED", "1"), ("FAILED", "1")],
@@ -276,6 +278,9 @@ const REST_TIME: Duration = Duration::from_secs(2);
 /// The drive of a PlayStation takes some six seconds to start and to read what the game of two
 /// discs shows; this leaves room for a slow machine.
 const DISC_READ_TIME: Duration = Duration::from_secs(15);
+/// The game of a Wii shows its picture once it has connected the Wii Remotes, after some four
+/// seconds; this leaves room for a slow machine.
+const CONSOLE_START_TIME: Duration = Duration::from_secs(10);
 /// Longer than the play that `hearth-emu` takes to tell that the machine has power to spare, five
 /// minutes, and that a start is too slow, two minutes, each by stretches of 15 seconds, the first
 /// ten seconds left out. A tenth of the light stretches may miss frames, which happens on a busy
@@ -298,8 +303,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// Directory shared with the harness, which creates `captured-<name>` there once it has
 /// taken the picture that `capture <name>` asked for.
 const RESULTS_DIR: &str = "/run/hearthvm";
-/// File that it creates there once a finger has pressed the key that `touch <row> <column>`
-/// asked for.
+/// File that it creates there once a finger has touched what `touch <target>` asked for.
 const TOUCHED: &str = "touched";
 
 type Key = (u8, u8);
@@ -688,12 +692,26 @@ impl Driver {
         self.wait(&[GAMES_DRIVE_CONNECTED])
     }
 
+    /// Moves the first game of home's row from its drive to the console, and has the harness
+    /// unplug the drive.
+    pub fn move_first_game_to_the_console(&mut self) -> Result<()> {
+        // Move to this console is over Remove game, the last of the options.
+        self.controller.press(Press::Menu)?;
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.controller.press(Press::Up)?;
+        self.capture("game-to-move")?;
+        self.controller.press(Press::A)?;
+        self.wait(&[GAME_MOVED])?;
+        println!("unplug the drive for games");
+        self.wait(&[GAMES_DRIVE_GONE])
+    }
+
     /// From the home of a console without games, installs the program of the one recipe of the
     /// USB drive, with a picture of each screen on the way, and goes back to home, where it has
     /// the focus.
     pub fn install_program(&mut self) -> Result<()> {
         self.engine = Engine::Native;
-        // Add is under the recent row, the drive is its one row, and the recipe that of Import.
+        // Add is under the recent row, where the drive has the focus, and the recipe that of Import.
         self.press_all(&[Press::Down, Press::A, Press::A])?;
         self.capture("recipes")?;
         self.controller.press(Press::A)?;
@@ -866,6 +884,25 @@ impl Driver {
         Ok(())
     }
 
+    /// Without a controller or a keyboard, opens the app that has the focus on home, and quits it,
+    /// with a finger alone. The gamepad then comes back.
+    pub fn use_app_by_touch(&mut self) -> Result<()> {
+        self.controller.unplug()?;
+        self.wait(&[GAMEPAD_GONE])?;
+        self.capture("no-controller")?;
+        // A tap anywhere closes the state that asks for a controller.
+        self.ask("touch the middle", TOUCHED)?;
+        self.capture("home-without-controller")?;
+        self.ask("touch the first tile", TOUCHED)?;
+        self.wait(&[GAME_LAUNCHED])?;
+        self.capture("app")?;
+        self.ask("touch the middle", TOUCHED)?;
+        self.wait(&[GAME_ENDED])?;
+        self.capture("home-after-app")?;
+        self.controller.plug_in()?;
+        self.wait(&[GAMEPAD_REGISTERED, INPUT_TO_SHELL])
+    }
+
     /// Has the harness press `key` of the on-screen keyboard with a finger.
     fn touch(&mut self, (row, column): Key) -> Result<()> {
         self.ask(&format!("touch {row} {column}"), TOUCHED)
@@ -874,6 +911,12 @@ impl Driver {
     /// As `capture`, once the game has read the disc in the drive.
     pub fn capture_disc(&mut self, name: &str) -> Result<()> {
         thread::sleep(DISC_READ_TIME);
+        self.capture(name)
+    }
+
+    /// As `capture`, once the game that has just been launched shows its picture.
+    pub fn capture_start(&mut self, name: &str) -> Result<()> {
+        thread::sleep(CONSOLE_START_TIME);
         self.capture(name)
     }
 

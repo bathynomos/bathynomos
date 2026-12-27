@@ -2,16 +2,32 @@
 //! origin makes of it
 //! ([ADR 0051](../../../../docs/adr/0051-one-place-to-add-games-and-apps.md)).
 
+use std::collections::{BTreeMap, VecDeque};
+
 use hearth_games::GameId;
 use hearth_library::{
     Carrier, GamesDriveId, Hold, Need, Place, Transfer, TransferFailure, TransferId,
     TransferProgress,
 };
 
+use crate::moves::Move;
 use crate::recipes::Subject;
 
+/// Between two samples of a [`Speed`].
+const SAMPLE_MS: u64 = 1000;
+
+/// The samples that a [`Speed`] keeps: a minute.
+pub const SPEED_SAMPLES: usize = 60;
+
+/// Those that tell the speed now.
+const NOW_SAMPLES: usize = 3;
+
+/// Those that it takes to tell the time left.
+const STEADY_SAMPLES: usize = 5;
+
 /// How long a transfer runs before the time left is told.
-pub const REMAINING_AFTER_MS: u64 = 5000;
+#[cfg(test)]
+pub const REMAINING_AFTER_MS: u64 = SAMPLE_MS * STEADY_SAMPLES as u64;
 
 /// What becomes of a transfer that nothing holds back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -34,31 +50,95 @@ impl Phase {
 pub struct Entry {
     pub transfer: Transfer,
     pub phase: Phase,
-    /// The program whose files it puts in place, if it installs one.
+    /// The program or the game whose files it puts in place, if there is one.
     pub program: Option<GameId>,
+    /// Where it takes the game from, if it moves one.
+    pub leaves: Option<Place>,
     /// Its origin, or a drive that it needs, was told to be back since its run started.
     origin_came: bool,
+    /// Room was made since it lacked some.
+    retries: bool,
 }
 
-/// How fast a transfer goes since it started, or went on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Rate {
-    pub since_ms: u64,
-    /// The bytes that it had then.
-    pub from: u64,
+/// How fast bytes come, a sample a second over the last minute.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Speed {
+    /// Bytes a second, the oldest first.
+    samples: VecDeque<u64>,
+    /// Where the next sample starts, and the bytes that were there then.
+    since_ms: u64,
+    from: u64,
 }
 
-impl Rate {
-    /// The seconds left of `total` once `done`; none until the rate is steady.
-    pub fn remaining_seconds(self, now_ms: u64, done: u64, total: u64) -> Option<u64> {
+impl Speed {
+    pub fn new(now_ms: u64, done: u64) -> Self {
+        Self {
+            samples: VecDeque::new(),
+            since_ms: now_ms,
+            from: done,
+        }
+    }
+
+    /// Takes the samples that are due once `done` bytes are there. Seconds that passed
+    /// without a word share what came in them.
+    pub fn follow(&mut self, now_ms: u64, done: u64) {
         let elapsed = now_ms.saturating_sub(self.since_ms);
-        let moved = done.saturating_sub(self.from);
-        if elapsed < REMAINING_AFTER_MS || moved == 0 {
+        let seconds = usize::try_from(elapsed / SAMPLE_MS).unwrap_or(usize::MAX);
+        if seconds == 0 {
+            return;
+        }
+        let moved = u128::from(done.saturating_sub(self.from));
+        let rate = moved * u128::from(SAMPLE_MS) / u128::from(elapsed);
+        let rate = u64::try_from(rate).unwrap_or(u64::MAX);
+        let new = seconds.min(SPEED_SAMPLES);
+        let kept = SPEED_SAMPLES - new;
+        self.samples
+            .drain(..self.samples.len().saturating_sub(kept));
+        self.samples.extend(std::iter::repeat_n(rate, new));
+        self.since_ms = now_ms;
+        self.from = done;
+    }
+
+    /// Follows it when a sample is late.
+    pub fn follow_late(&mut self, now_ms: u64, done: u64) {
+        if self.late_ms().is_some_and(|at| now_ms >= at) {
+            self.follow(now_ms, done);
+        }
+    }
+
+    /// When a sample is late: nothing told of the bytes for two of them. None once
+    /// nothing came for as long as the samples tell.
+    pub fn late_ms(&self) -> Option<u64> {
+        let told = self.samples.len() < SPEED_SAMPLES || self.samples.iter().any(|&rate| rate > 0);
+        told.then(|| self.since_ms + 2 * SAMPLE_MS)
+    }
+
+    /// Bytes a second, the oldest first; at most [`SPEED_SAMPLES`].
+    pub fn samples(&self) -> impl Iterator<Item = u64> {
+        self.samples.iter().copied()
+    }
+
+    /// Bytes a second now, over the last samples so that it can be read.
+    pub fn now(&self) -> Option<u64> {
+        self.mean(NOW_SAMPLES)
+    }
+
+    /// The seconds that `left` bytes take; none until the speed is steady, nor while
+    /// nothing comes.
+    pub fn remaining_seconds(&self, left: u64) -> Option<u64> {
+        if self.samples.len() < STEADY_SAMPLES {
             return None;
         }
-        let left = u128::from(total.saturating_sub(done));
-        let ms = left * u128::from(elapsed) / u128::from(moved);
-        u64::try_from(ms / 1000).ok()
+        left.checked_div(self.mean(SPEED_SAMPLES)?)
+    }
+
+    fn mean(&self, last: usize) -> Option<u64> {
+        let last = self.samples.len().min(last);
+        let sum: u128 = (self.samples.iter().rev().take(last))
+            .map(|&sample| u128::from(sample))
+            .sum();
+        let mean = sum.checked_div(last as u128)?;
+        u64::try_from(mean).ok()
     }
 }
 
@@ -68,10 +148,10 @@ impl Rate {
 pub struct RunId(u64);
 
 /// The last run of a transfer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Run {
     pub id: RunId,
-    pub rate: Rate,
+    pub speed: Speed,
 }
 
 impl RunId {
@@ -120,13 +200,15 @@ pub enum Order {
     Interrupt(TransferId),
     /// Writes down what carries it and what holds it back.
     Record(TransferId),
+    /// Writes down that it comes before all the others.
+    PutFirst(TransferId),
     /// Interrupts it, deletes its partial files and takes it off the list.
     Remove(TransferId),
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub struct Transfers {
-    /// In the order they were asked.
+    /// Those put first, then the others in the order they were asked.
     entries: Vec<Entry>,
     /// A program that uses the network is in front.
     network_taken: bool,
@@ -139,7 +221,8 @@ pub struct Transfers {
 
 impl Transfers {
     /// The list as the library kept it, whose transfers go on by themselves. What some of them
-    /// needed may have come before the list: `is_there` tells.
+    /// needed may have come before the list, and a drive for games may have gone: `is_there`
+    /// tells.
     pub fn keep(
         &mut self,
         kept: Vec<Transfer>,
@@ -148,10 +231,15 @@ impl Transfers {
         let mut orders = Vec::new();
         self.entries = kept.into_iter().map(waiting).collect();
         for Entry { transfer, .. } in &mut self.entries {
-            if let Some(Hold::Needs(need)) = transfer.hold
-                && is_there(transfer, need)
-            {
-                transfer.hold = None;
+            let hold = match transfer.hold {
+                Some(Hold::Needs(need)) if !is_there(transfer, need) => continue,
+                None | Some(Hold::Needs(_)) => {
+                    (!is_there(transfer, Need::GamesDrive)).then_some(Hold::Needs(Need::GamesDrive))
+                }
+                Some(Hold::Paused | Hold::Failed(_)) => continue,
+            };
+            if hold != transfer.hold {
+                transfer.hold = hold;
                 orders.push(Order::Record(transfer.id));
             }
         }
@@ -197,18 +285,126 @@ impl Transfers {
         self.then_turns(vec![Order::Record(id)])
     }
 
+    /// Whether another transfer of the same carrier has the turn that this one waits for,
+    /// or comes before it.
+    pub fn can_go_first(&self, entry: &Entry) -> bool {
+        let ahead = |other: &Entry| {
+            other.transfer.carrier == entry.transfer.carrier && other.transfer.hold.is_none()
+        };
+        let mut before =
+            (self.entries.iter()).take_while(|other| other.transfer.id != entry.transfer.id);
+        self.can_start(entry)
+            && (before.any(ahead)
+                || self
+                    .entries
+                    .iter()
+                    .any(|other| Self::can_pause(other) && ahead(other)))
+    }
+
+    /// Puts a transfer before all the others. The one that has its turn gives it, if it can
+    /// go on later from where it stops, or else keeps it to its end.
+    pub fn put_first(&mut self, id: TransferId) -> Vec<Order> {
+        let Some(at) = (self.entries.iter())
+            .position(|entry| entry.transfer.id == id)
+            .filter(|&at| self.can_go_first(&self.entries[at]))
+        else {
+            return Vec::new();
+        };
+        self.entries[..=at].rotate_right(1);
+        let carrier = self.entries[0].transfer.carrier;
+        let mut orders = vec![Order::PutFirst(id)];
+        for entry in &mut self.entries {
+            if entry.transfer.carrier == carrier && Self::can_pause(entry) {
+                entry.phase = Phase::Waiting;
+                orders.push(Order::Interrupt(entry.transfer.id));
+            }
+        }
+        self.then_turns(orders)
+    }
+
+    /// Whether [`Self::pause_all`] changes something.
+    pub fn can_pause_all(&self) -> bool {
+        self.entries.iter().any(Self::would_pause)
+    }
+
+    /// Pauses what comes over the network: what copies, and what waits to.
+    pub fn pause_all(&mut self) -> Vec<Order> {
+        let mut orders = Vec::new();
+        for entry in &mut self.entries {
+            if Self::would_pause(entry) {
+                if entry.phase.has_turn() {
+                    orders.push(Order::Interrupt(entry.transfer.id));
+                }
+                orders.extend(entry.hold(Hold::Paused));
+            }
+        }
+        self.then_turns(orders)
+    }
+
+    /// Whether the player paused a transfer.
+    pub fn can_resume_all(&self) -> bool {
+        (self.entries.iter()).any(|entry| entry.transfer.hold == Some(Hold::Paused))
+    }
+
+    /// Resumes what the player paused.
+    pub fn resume_all(&mut self) -> Vec<Order> {
+        self.release(|entry| entry.transfer.hold == Some(Hold::Paused))
+    }
+
+    /// Whether a transfer failed for want of storage.
+    pub fn lacks_room(&self) -> bool {
+        self.entries.iter().any(Entry::lacks_room)
+    }
+
+    /// Bytes that the transfers without room at `place` have still to write there.
+    pub fn lacking_room(&self, place: Place) -> u64 {
+        (self.entries.iter())
+            .filter(|entry| entry.lacks_room() && entry.transfer.place == place)
+            .map(|entry| entry.transfer.progress.to_write)
+            .fold(0, u64::saturating_add)
+    }
+
+    /// Something leaves the storage: what lacked room tries again once it fits.
+    pub fn storage_freed(&mut self) {
+        for entry in &mut self.entries {
+            entry.retries = entry.lacks_room();
+        }
+    }
+
+    /// The places have `free` bytes left beside what the transfers have still to write,
+    /// or lack as many.
+    pub fn room_read(&mut self, mut free: BTreeMap<Place, i64>) -> Vec<Order> {
+        for (place, free) in &mut free {
+            *free = free
+                .saturating_add_unsigned(self.lacking_room(*place))
+                .saturating_sub_unsigned(place.reserve());
+        }
+        self.release(|entry| {
+            let Some(free) = free.get_mut(&entry.transfer.place) else {
+                return false;
+            };
+            let left = free.saturating_sub_unsigned(entry.transfer.progress.to_write);
+            let goes_on = entry.retries && entry.lacks_room() && left >= 0;
+            if goes_on {
+                *free = left;
+            }
+            goes_on
+        })
+    }
+
     pub fn remove(&mut self, id: TransferId) -> Vec<Order> {
         let listed = self.entries.len();
         self.entries.retain(|entry| entry.transfer.id != id);
         if self.entries.len() == listed {
             return Vec::new();
         }
+        self.storage_freed();
         self.then_turns(vec![Order::Remove(id)])
     }
 
-    /// Removes those that go to `place`, which is no more.
-    pub fn remove_to(&mut self, place: Place) -> Vec<Order> {
-        self.remove_those(|entry| entry.transfer.place == place)
+    /// Removes those that go to `place`, which is no more, or leave it.
+    pub fn remove_about(&mut self, place: Place) -> Vec<Order> {
+        self.remove_those(|entry| entry.uses(place))
     }
 
     /// Removes those of `program`, which leaves the console.
@@ -221,6 +417,7 @@ impl Transfers {
             .into_iter()
             .partition::<Vec<_>, _>(is_gone);
         self.entries = kept;
+        self.storage_freed();
         let removed = gone.iter().map(|entry| Order::Remove(entry.transfer.id));
         self.then_turns(removed.collect())
     }
@@ -266,22 +463,29 @@ impl Transfers {
         self.then_turns(orders.into_iter().collect())
     }
 
-    /// The drive for games `id` is connected: the transfers that go there can.
+    /// The drive for games `id` is connected: the transfers that go there, or leave it, can.
     pub fn drive_back(&mut self, id: GamesDriveId) -> Vec<Order> {
         let there = Place::Drive(id);
         let entries = self.entries.iter_mut();
         let orders = entries
-            .filter(|entry| entry.transfer.place == there)
+            .filter(|entry| entry.uses(there))
             .filter_map(|entry| entry.comes_back(Need::GamesDrive))
             .collect();
         self.then_turns(orders)
     }
 
-    /// Whether a transfer writes to `place` now.
-    pub fn write_to(&self, place: Place) -> bool {
+    /// Whether a transfer writes to `place` now, or takes a game from it.
+    pub fn use_now(&self, place: Place) -> bool {
         self.entries
             .iter()
-            .any(|entry| entry.phase.has_turn() && entry.transfer.place == place)
+            .any(|entry| entry.phase.has_turn() && entry.uses(place))
+    }
+
+    /// Whether a game is on its way to another place.
+    pub fn moves_now(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.phase.has_turn() && entry.leaves.is_some())
     }
 
     /// An event that crossed an interruption or a removal is dropped.
@@ -297,9 +501,12 @@ impl Transfers {
             entry.transfer.progress = entry.transfer.progress.from_the_start();
         }
         let orders = match event {
-            // Its run may have looked for what it needs just before it came.
+            // Its run may have looked for what it needs, or failed for want of it, just before
+            // it came.
             Event::Stopped(
-                Stopped::OriginGone | Stopped::Needs(Need::Drive | Need::GamesDrive),
+                Stopped::OriginGone
+                | Stopped::Needs(Need::Drive | Need::GamesDrive)
+                | Stopped::Failed(TransferFailure::CannotPrepare | TransferFailure::UnreadableDrive),
             ) if entry.origin_came => {
                 entry.phase = Phase::Waiting;
                 Vec::new()
@@ -325,7 +532,11 @@ impl Transfers {
             Event::Stopped(Stopped::Needs(need)) => entry.hold(Hold::Needs(need)),
             Event::Stopped(Stopped::Failed(failure)) => entry.hold(Hold::Failed(failure)),
             Event::Done => {
+                let moved = entry.leaves.is_some();
                 self.entries.retain(|entry| entry.transfer.id != id);
+                if moved {
+                    self.storage_freed();
+                }
                 vec![Order::Remove(id)]
             }
         };
@@ -352,10 +563,33 @@ impl Transfers {
         self.entries.iter().find(|entry| entry.transfer.id == id)
     }
 
+    /// Whether a transfer puts the files of `program` in place.
+    pub fn brings(&self, id: TransferId, program: &GameId) -> bool {
+        (self.get(id)).is_some_and(|entry| entry.program.as_ref() == Some(program))
+    }
+
     fn entry(&mut self, id: TransferId) -> Option<&mut Entry> {
         self.entries
             .iter_mut()
             .find(|entry| entry.transfer.id == id)
+    }
+
+    fn would_pause(entry: &Entry) -> bool {
+        entry.transfer.hold.is_none()
+            && entry.transfer.carrier == Carrier::Network
+            && (Self::can_pause(entry) || !entry.phase.has_turn())
+    }
+
+    /// Lets go on those that `goes_on` tells.
+    fn release(&mut self, mut goes_on: impl FnMut(&Entry) -> bool) -> Vec<Order> {
+        let mut orders = Vec::new();
+        for entry in &mut self.entries {
+            if goes_on(entry) {
+                entry.transfer.hold = None;
+                orders.push(Order::Record(entry.transfer.id));
+            }
+        }
+        self.then_turns(orders)
     }
 
     fn then_turns(&mut self, mut orders: Vec<Order>) -> Vec<Order> {
@@ -363,8 +597,18 @@ impl Transfers {
         orders
     }
 
+    /// Whether a transfer goes on as soon as its carrier is free: what replaces the
+    /// files of a program that may be open waits for its end.
+    fn can_start(&self, entry: &Entry) -> bool {
+        let open = self.open.as_deref();
+        let program = entry.program.as_ref();
+        let may_be_open =
+            program.is_some_and(|program| open.is_none_or(|open| open.contains(program)));
+        entry.phase == Phase::Waiting && entry.transfer.hold.is_none() && !may_be_open
+    }
+
     /// One transfer from a drive and one over the network run side by side, each
-    /// the first asked of those that can.
+    /// the first of the list that can.
     fn give_turns(&mut self) -> Vec<Order> {
         let mut orders = Vec::new();
         for carrier in [Carrier::Drive, Carrier::Network] {
@@ -377,18 +621,9 @@ impl Transfers {
             if taken {
                 continue;
             }
-            let open = self.open.as_deref();
-            let may_be_open = |entry: &Entry| {
-                let program = entry.program.as_ref();
-                program.is_some_and(|program| open.is_none_or(|open| open.contains(program)))
-            };
-            let next = self.entries.iter_mut().find(|entry| {
-                of_carrier(entry)
-                    && entry.phase == Phase::Waiting
-                    && entry.transfer.hold.is_none()
-                    && !may_be_open(entry)
-            });
-            if let Some(entry) = next {
+            let next =
+                (self.entries.iter()).position(|entry| of_carrier(entry) && self.can_start(entry));
+            if let Some(entry) = next.map(|at| &mut self.entries[at]) {
                 entry.phase = Phase::Copying;
                 entry.origin_came = false;
                 orders.push(Order::Start(entry.transfer.id));
@@ -399,6 +634,10 @@ impl Transfers {
 }
 
 impl Entry {
+    fn uses(&self, place: Place) -> bool {
+        self.transfer.place == place || self.leaves == Some(place)
+    }
+
     /// What the transfer waited for is there: `need`, or its origin.
     fn comes_back(&mut self, need: Need) -> Option<Order> {
         self.origin_came = self.phase.has_turn();
@@ -412,20 +651,28 @@ impl Entry {
         None
     }
 
+    fn lacks_room(&self) -> bool {
+        self.transfer.hold == Some(Hold::Failed(TransferFailure::NotEnoughSpace))
+    }
+
     fn hold(&mut self, hold: Hold) -> Vec<Order> {
         self.transfer.hold = Some(hold);
         self.phase = Phase::Waiting;
+        self.retries = false;
         vec![Order::Record(self.transfer.id)]
     }
 }
 
 fn waiting(transfer: Transfer) -> Entry {
-    let subject = Subject::of(&transfer);
+    let moved = Move::of(&transfer);
+    let installs = || Subject::of(&transfer).map(|subject| GameId::of_recipe(&subject.id));
     Entry {
+        program: moved.map(|moved| moved.game).or_else(installs),
+        leaves: moved.map(|moved| moved.from),
         transfer,
         phase: Phase::Waiting,
-        program: subject.map(|subject| GameId::of_recipe(&subject.id)),
         origin_came: false,
+        retries: false,
     }
 }
 
@@ -472,7 +719,7 @@ pub(super) mod tests {
         let kept = asked(&carriers)?;
         let ids: Vec<_> = kept.iter().map(|transfer| transfer.id).collect();
         let mut transfers = Transfers::default();
-        let orders = transfers.keep(kept, |_, _| false);
+        let orders = transfers.keep(kept, |_, need| need == Need::GamesDrive);
         let ids = ids.try_into().map_err(|_| "a transfer was refused")?;
         Ok((transfers, ids, orders))
     }
@@ -494,6 +741,166 @@ pub(super) mod tests {
         );
         assert_eq!(transfers.remove(a), []);
         Ok(())
+    }
+
+    #[test]
+    fn the_one_put_first_takes_the_turn_of_a_download() -> TestResult {
+        let (mut transfers, [a, b, c], _) = list([Carrier::Network; 3])?;
+        assert!(!transfers.can_go_first(&transfers.entries()[0]));
+        assert_eq!(
+            transfers.put_first(c),
+            [Order::PutFirst(c), Order::Interrupt(a), Order::Start(c)]
+        );
+        assert_eq!(transfers.put_first(c), [], "it has the turn");
+        transfers.event(c, Event::Step(Step::Installing));
+        assert_eq!(
+            transfers.put_first(b),
+            [Order::PutFirst(b)],
+            "one that installs keeps its turn"
+        );
+        assert_eq!(
+            transfers.event(c, Event::Done),
+            [Order::Remove(c), Order::Start(b)]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_copy_from_a_drive_keeps_its_turn() -> TestResult {
+        let (mut transfers, [_, b, c], _) = list([Carrier::Drive; 3])?;
+        assert_eq!(transfers.put_first(c), [Order::PutFirst(c)]);
+        assert_eq!(transfers.entries()[0].transfer.id, c);
+        assert!(!transfers.can_go_first(&transfers.entries()[0]));
+        assert_eq!(transfers.remove(b), [Order::Remove(b)]);
+        Ok(())
+    }
+
+    #[test]
+    fn all_the_downloads_pause_and_resume_at_once() -> TestResult {
+        use Carrier::{Drive, Network};
+        let (mut transfers, [a, b, c], _) = list([Network, Network, Drive])?;
+        assert!(transfers.can_pause_all() && !transfers.can_resume_all());
+        assert_eq!(
+            transfers.pause_all(),
+            [Order::Interrupt(a), Order::Record(a), Order::Record(b)]
+        );
+        assert!(!transfers.can_pause_all() && transfers.can_resume_all());
+        assert!(transfers.blocks_power(), "the drive goes on");
+        transfers.remove(c);
+        assert_eq!(
+            transfers.resume_all(),
+            [Order::Record(a), Order::Record(b), Order::Start(a)]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn what_starts_from_the_beginning_only_waits_while_it_is_paused() -> TestResult {
+        let (mut transfers, [a, b], _) = list([Carrier::Network; 2])?;
+        transfers.entries[1].transfer.resumable = false;
+        assert_eq!(
+            transfers.pause_all(),
+            [Order::Interrupt(a), Order::Record(a), Order::Record(b)],
+            "none takes the turn of the other"
+        );
+        transfers.remove(a);
+        transfers.resume_all();
+        assert!(!transfers.can_pause_all(), "it would start over");
+        Ok(())
+    }
+
+    #[test]
+    fn nothing_gives_its_turn_to_the_update_of_an_open_program() -> TestResult {
+        let (mut transfers, [_, b], _) = list([Carrier::Network; 2])?;
+        let program = GameId::of_recipe("example");
+        transfers.entries[1].program = Some(program);
+        transfers.set_open(Some(vec![program]));
+        assert_eq!(transfers.put_first(b), []);
+        transfers.set_open(Some(Vec::new()));
+        assert!(transfers.can_go_first(&transfers.entries()[1]));
+        Ok(())
+    }
+
+    #[test]
+    fn what_lacked_room_goes_on_once_it_fits() -> TestResult {
+        let (mut transfers, [a, b], _) = list([Carrier::Network; 2])?;
+        let full = Event::Stopped(Stopped::Failed(TransferFailure::NotEnoughSpace));
+        transfers.event(a, full);
+        transfers.pause(b);
+        let reserve = i64::try_from(Place::Console.reserve())?;
+        let beside = |bytes| BTreeMap::from([(Place::Console, reserve + bytes)]);
+        assert_eq!(transfers.room_read(beside(0)), [], "nothing was freed");
+        transfers.storage_freed();
+        assert_eq!(transfers.room_read(beside(-1)), [], "too little");
+        assert_eq!(transfers.room_read(BTreeMap::new()), [], "elsewhere");
+        let goes_on = [Order::Record(a), Order::Start(a)];
+        assert_eq!(transfers.room_read(beside(0)), goes_on);
+        transfers.event(a, full);
+        assert_eq!(transfers.room_read(beside(0)), [], "it tried since");
+        Ok(())
+    }
+
+    #[test]
+    fn a_game_that_moved_leaves_its_room_to_what_lacked_some() -> TestResult {
+        let mut kept = asked(&[Carrier::Drive, Carrier::Network])?;
+        kept[0].place = Place::Drive(GamesDriveId::from_bytes([1; 16]));
+        kept[0].subject = Move {
+            game: GameId::of_recipe("example"),
+            from: Place::Console,
+        }
+        .subject()?;
+        let [moved, full] = [kept[0].id, kept[1].id];
+        let mut transfers = Transfers::default();
+        transfers.keep(kept, |_, _| true);
+        transfers.set_open(Some(Vec::new()));
+        let stopped = Stopped::Failed(TransferFailure::NotEnoughSpace);
+        transfers.event(full, Event::Stopped(stopped));
+        transfers.event(moved, Event::Done);
+        let free = BTreeMap::from([(Place::Console, i64::try_from(Place::Console.reserve())?)]);
+        let goes_on = [Order::Record(full), Order::Start(full)];
+        assert_eq!(transfers.room_read(free), goes_on);
+        Ok(())
+    }
+
+    #[test]
+    fn room_for_one_goes_to_the_first_that_lacked_it() -> TestResult {
+        let (mut transfers, [a, b], _) = list([Carrier::Network, Carrier::Drive])?;
+        let full = Event::Stopped(Stopped::Failed(TransferFailure::NotEnoughSpace));
+        for id in [a, b] {
+            transfers.event(id, full);
+        }
+        transfers.storage_freed();
+        let needs = transfers.entries()[1].transfer.progress.to_write;
+        let left = i64::try_from(Place::Console.reserve())? - i64::try_from(needs)?;
+        let free = BTreeMap::from([(Place::Console, left)]);
+        assert_eq!(
+            transfers.room_read(free),
+            [Order::Record(a), Order::Start(a)]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_speed_has_a_sample_a_second_over_the_last_minute() {
+        let mut speed = Speed::new(0, 100);
+        assert_eq!((speed.now(), speed.remaining_seconds(10)), (None, None));
+        speed.follow(999, 150);
+        assert_eq!(speed.samples().count(), 0);
+        speed.follow(1000, 200);
+        speed.follow(3000, 600);
+        assert_eq!(speed.samples().collect::<Vec<_>>(), [100, 200, 200]);
+        assert_eq!(speed.now(), Some(166));
+        assert_eq!(speed.remaining_seconds(500), None, "too early to tell");
+        speed.follow(5000, 600);
+        assert_eq!(speed.now(), Some(66));
+        assert_eq!(speed.remaining_seconds(500), Some(5));
+        assert_eq!(speed.late_ms(), Some(7000));
+        speed.follow(1_000_000, 600);
+        assert_eq!(speed.samples().count(), SPEED_SAMPLES);
+        assert_eq!(speed.remaining_seconds(500), None, "nothing comes");
+        assert_eq!(speed.late_ms(), None, "nothing more to tell");
+        speed.follow(1_001_000, 700);
+        assert_eq!(speed.late_ms(), Some(1_003_000));
     }
 
     #[test]
@@ -586,7 +993,7 @@ pub(super) mod tests {
         kept[0].resumable = false;
         let (id, whole) = (kept[0].id, kept[0].progress);
         let mut transfers = Transfers::default();
-        transfers.keep(kept, |_, _| false);
+        transfers.keep(kept, |_, need| need == Need::GamesDrive);
         let most = TransferProgress {
             received: 9,
             to_write: 1,

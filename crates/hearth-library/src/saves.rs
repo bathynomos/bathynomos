@@ -158,7 +158,7 @@ impl Library {
     pub fn usage(&self) -> Result<Usage> {
         Ok(Usage {
             saves: self.saves()?,
-            free: self.free_at(&self.console())?,
+            free: u64::try_from(self.free_at(&self.console())?).unwrap_or(0),
             total: space(self.root())?.total,
         })
     }

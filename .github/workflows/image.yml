@@ -87,7 +87,7 @@ jobs:
             ^crates/hearth-games/tests/systemd/
             ^crates/hearth-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
             ^crates/hearth-(machine|recovery|system)/src/
-            ^crates/hearth-test-(ps1|psp|sega-8-bit)/
+            ^crates/hearth-test-(gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
             ^tests/
@@ -192,8 +192,8 @@ jobs:
     needs: scope
     if: ${{ inputs.version || (needs.scope.outputs.image == 'true' && github.event_name != 'pull_request') }}
     runs-on: ubuntu-24.04
-    # The image takes up to an hour of it when every core and InputPlumber is compiled.
-    timeout-minutes: 120
+    # The image takes up to an hour and a half of it when every core and InputPlumber is compiled.
+    timeout-minutes: 150
     outputs:
       vm-inputs: ${{ steps.vm-inputs.outputs.artifact-id }}
     container: &arch
@@ -320,6 +320,7 @@ jobs:
           install -D --mode=0644 "out/windows/Hearth Test Setup.msi" "out/payload/windows-installer/Hearth Test Setup.msi"
           cargo --locked xtask test-program
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
+          install -D --mode=0644 --target-directory=out/payload/touch-app out/program/app-drive/*
           # Direct3D needs Vulkan, for which the image has drivers for graphics processors only.
           install -D --mode=0644 /usr/lib/libvulkan_lvp.so out/payload/libvulkan_lvp.so
 
@@ -342,7 +343,9 @@ jobs:
           install -D --mode=0644 --target-directory=out/payload/import out/roms/hearth-test.gba out/roms/hearth-test.png out/roms/packaged.hearth out/roms/damaged.hearth
           install -D --mode=0644 out/roms/two-screens.nds out/payload/two-screens/hearth-test.nds
           install -D --mode=0644 out/roms/game-gear.gg "out/payload/several-consoles/Game Gear.gg"
+          install -D --mode=0644 out/roms/gamecube.iso out/payload/several-consoles/GameCube.iso
           install -D --mode=0644 out/roms/master-system.sms "out/payload/several-consoles/Master System.sms"
+          install -D --mode=0644 out/roms/wii.iso out/payload/several-consoles/Wii.iso
           for disc in 1 2; do
             install -D --mode=0644 "out/roms/two-discs (Disc $disc).chd" "out/payload/two-discs/hearth-test (Disc $disc).chd"
           done
@@ -394,7 +397,7 @@ jobs:
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario import --label import --memory 1024 --payload out/payload --timeout 900
 
-      - name: A second drive is prepared for games with a gamepad, played from, unplugged during play and found again after a restart
+      - name: A second drive is prepared for games with a gamepad, played from, unplugged during play and found again after a restart, and its game moved to the console
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario games-drive --label games-drive --payload out/payload --timeout 600
 
@@ -405,6 +408,10 @@ jobs:
       - name: A native game is installed from the recipe of a USB drive, and each of two players finds a save of their own
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario native-game --label native-game --payload out/payload --timeout 600
+
+      - name: Without a controller, an app is opened and quit by touch on a convertible laptop
+        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
+        run: target/debug/xtask vm --twin convertible-laptop --scenario touch-app --label touch-app --payload out/payload --timeout 600
 
       - name: The shell is killed during play and the game carries on
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
@@ -548,7 +555,7 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario two-discs --label two-discs --payload out/payload --timeout 600
 
-      - name: Games of a Game Gear and a Master System are imported and played, and find their saves
+      - name: Games of a Game Gear, a GameCube, a Master System and a Wii are imported and played, and find their saves
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario several-consoles --label several-consoles --payload out/payload --timeout 600
 

@@ -97,7 +97,7 @@ pub enum Report {
         found: Option<Arc<Found>>,
     },
     /// Bytes free in each place for games that is connected.
-    FreeSpace(Vec<(Place, u64)>),
+    FreeSpace(Vec<(Place, i64)>),
     /// The import copies its `index`th game (from 0).
     Copying {
         index: usize,

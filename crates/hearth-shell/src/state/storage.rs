@@ -212,7 +212,8 @@ impl Shell {
                         .fold(usage.total.saturating_sub(usage.free), u64::saturating_sub);
                     self.storage_measured(usage);
                 }
-                Vec::new()
+                let read = self.storage.unanswered == 0 && self.transfers.lacks_room();
+                read.then_some(Effect::ReadFreeSpace).into_iter().collect()
             }
             Report::Drive(report) => self.drive_reported(report),
         }
@@ -284,7 +285,19 @@ impl Shell {
         games.iter().position(|&at| at == game)
     }
 
-    /// The game that a page of Settings listed at `row` left the library: the next one
+    /// The game of the focused row of such a page.
+    pub(super) fn focused_listed_game(&self) -> Option<usize> {
+        match self.settings_screen.place() {
+            Place::StorageGames(game)
+            | Place::GamesDrive {
+                focus: DriveFocus::Game(game),
+                ..
+            } => Some(game),
+            _ => None,
+        }
+    }
+
+    /// The game that a page of Settings listed at `row` left it: the next one
     /// takes the focus, or else the one before; without any, the page closes.
     pub(super) fn listed_game_removed(&mut self, row: usize) {
         let next = |games: Vec<usize>| games.get(row).or(games.last()).copied();
@@ -315,6 +328,7 @@ impl Shell {
         };
         let Save { profile, game, .. } = usage.saves.remove(row);
         self.focus_save(row);
+        self.transfers.storage_freed();
         self.storage.ask(Command::DeleteSave { profile, game })
     }
 }

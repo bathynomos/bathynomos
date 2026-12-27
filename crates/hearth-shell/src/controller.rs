@@ -47,7 +47,7 @@ use crate::covers;
 use crate::devices_view::DevicesView;
 use crate::drawing::{Drawing, Tone};
 use crate::drives::DriveId;
-use crate::drives_view::DrivesView;
+use crate::drives_view::{DrivesView, place_position};
 use crate::first_boot_view::FirstBootView;
 use crate::hid::Link;
 use crate::importer::{self, Found};
@@ -65,13 +65,13 @@ use crate::state::{
     self, AddRow, Battery, ButtonsFocus, ButtonsPage, Charge, ChargeLimit, Configuration, Confirm,
     Connection, ControllerEvent, ControllerTest, Copying, Dialog, Display, DisplayEvent,
     DisplayName, Edited, Effect, Element, Entry, FlamePhase, GameButtons, GameOption, GamePage,
-    HomeView, Identity, ImportStep, Input, KeyboardEvent, Level, LibraryTab, Light, LightChange,
-    List, Listed, MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice, NoticeKind, NoticeTone,
-    OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest, PowerRow, ProfileRow, ProfilesPlace,
-    Progress, Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen, Section, SettingsRow, Shell,
-    Side, SortingRow, SoundOutput, Step, Stop, Subject, Supply, SupplyFrom, SystemButton,
-    TestEvent, TextSubject, Touch, TransferAction, TransferOrder, UpdateStep, Warning,
-    physical_keyboards,
+    Group, HomeView, Identity, ImportStep, Input, KeyboardEvent, Level, LibraryTab, Light,
+    LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice,
+    NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest, PowerRow,
+    ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen,
+    Section, SettingsRow, Shell, Side, Slot, SortingRow, SoundOutput, Speed, Step, Stop, Subject,
+    Supply, SupplyFrom, SystemButton, TestEvent, TextSubject, Touch, TransferAction, TransferOrder,
+    UpdateStep, Warning, physical_keyboards,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
@@ -284,6 +284,22 @@ impl ShellController {
                 Self::recent_games_changed,
             ),
             (
+                before.coming_games != after.coming_games,
+                Self::coming_games_changed,
+            ),
+            (
+                before.transfer_speeds != after.transfer_speeds,
+                Self::transfer_speeds_changed,
+            ),
+            (
+                before.download_share != after.download_share,
+                Self::download_share_changed,
+            ),
+            (
+                before.free_space != after.free_space,
+                Self::free_space_changed,
+            ),
+            (
                 before.recent_focus != after.recent_focus,
                 Self::recent_focus_changed,
             ),
@@ -386,7 +402,8 @@ impl ShellController {
                 Self::options_game_changed,
             ),
             (
-                before.option_entries != after.option_entries,
+                (&before.option_entries, &before.option_places)
+                    != (&after.option_entries, &after.option_places),
                 Self::option_entries_changed,
             ),
             (
@@ -864,6 +881,13 @@ impl ShellController {
             Effect::RemoveGame(game) => {
                 return self.ask_importer(importer::Command::Remove(game));
             }
+            Effect::MoveGame { game, to } => {
+                let command = transfers::Command::Move { game, to };
+                if self.services.transfers.try_send(command).is_err() {
+                    error!("nothing carries the transfers any more");
+                }
+                return;
+            }
             Effect::ReadFreeSpace => {
                 return self.ask_importer(importer::Command::ReadFreeSpace);
             }
@@ -942,6 +966,7 @@ impl ShellController {
                 None => return,
             },
             TransferOrder::Interrupt(id) => transfers::Command::Interrupt(id),
+            TransferOrder::PutFirst(id) => transfers::Command::PutFirst(id),
             TransferOrder::Remove(id) => transfers::Command::Remove(id),
             TransferOrder::Record(id) => match self.shell.transfers().get(id) {
                 Some(entry) => transfers::Command::Record {
@@ -1644,6 +1669,10 @@ impl ShellController {
         entries
     }
 
+    pub(crate) fn option_places(&self) -> QList<i32> {
+        self.view.option_places.iter().copied().collect()
+    }
+
     pub(crate) fn option_focus(&self) -> i32 {
         self.view.option_focus
     }
@@ -2074,6 +2103,31 @@ impl ShellController {
 
     pub(crate) fn transfer_focus(&self) -> i32 {
         self.view.add.transfer_focus
+    }
+
+    pub(crate) fn transfer_action(&self) -> i32 {
+        self.view.add.action
+    }
+
+    pub(crate) fn transfer_speeds(&self) -> QList<QVariant> {
+        self.view
+            .transfer_speeds
+            .iter()
+            .map(QVariant::from)
+            .collect()
+    }
+
+    pub(crate) fn free_space(&self) -> f64 {
+        self.view.free_space
+    }
+
+    pub(crate) fn download_share(&self) -> i32 {
+        self.view.download_share
+    }
+
+    pub(crate) fn coming_games(&self) -> QList<QVariant> {
+        let games = self.view.coming_games.iter().map(ComingGame::to_qt);
+        games.map(|game| QVariant::from(&game)).collect()
     }
 
     pub(crate) fn transfer_options_open(&self) -> bool {
@@ -2612,6 +2666,13 @@ struct View {
     language: Language,
     library_open: bool,
     recent_games: Vec<i32>,
+    coming_games: Vec<ComingGame>,
+    /// Bytes a second of the focused transfer, the oldest first.
+    transfer_speeds: Vec<f64>,
+    /// Of all that comes, in percents; -1 while nothing does.
+    download_share: i32,
+    /// Bytes on the console; -1 while unknown.
+    free_space: f64,
     recent_focus: i32,
     recent_slots: i32,
     library_tile: bool,
@@ -2639,6 +2700,7 @@ struct View {
     details_open: bool,
     options_game: i32,
     option_entries: Vec<ffi::GameOption>,
+    option_places: Vec<i32>,
     option_focus: i32,
     option_title: Option<TitleView>,
     buttons_page: ButtonsPageView,
@@ -2905,19 +2967,42 @@ struct AddView {
     new_games: i32,
     programs: i32,
     transfers: Vec<TransferView>,
-    /// A position among them; -1 while the list is closed.
+    /// A position among them; -1 while the list is closed or empty.
     transfer_focus: i32,
+    /// What A does on the focused transfer; -1 for none.
+    action: i32,
     options: TransferOptionsView,
+}
+
+fn transfer_speeds(shell: &Shell) -> Vec<f64> {
+    let speed = match shell.listed_focus() {
+        Some(Listed::Import) => shell.import().copying().map(Copying::speed),
+        Some(Listed::Transfer(id)) => shell.transfer_speed(id),
+        Some(Listed::Finished(_)) | None => None,
+    };
+    speed.map_or_else(Vec::new, |speed| speed.samples().map(bytes).collect())
 }
 
 impl AddView {
     fn of(shell: &Shell) -> Self {
-        let rows = shell.add_rows();
+        let rows = AddRow::ALL;
         let focus = shell.add_focus();
-        let listed = shell.listed();
+        let list = shell.transfers_open();
+        let listed = if list { shell.listed() } else { Vec::new() };
+        let focused = shell.listed_focus();
+        let action = match focused {
+            Some(Listed::Transfer(id)) => shell.main_action(id).map(|action| {
+                let hold = shell
+                    .transfers()
+                    .get(id)
+                    .and_then(|entry| entry.transfer.hold);
+                transfer_option(action, hold).repr
+            }),
+            Some(Listed::Import | Listed::Finished(_)) | None => None,
+        };
         Self {
             open: shell.add_open(),
-            list: shell.transfers_open(),
+            list,
             rows: rows.iter().copied().map(add_row).collect(),
             focus: optional_index(rows.iter().position(|&row| Some(row) == focus)),
             new_games: optional_index(shell.import().counted_new_games()),
@@ -2927,10 +3012,9 @@ impl AddView {
                 .filter_map(|&listed| TransferView::of(shell, listed))
                 .collect(),
             transfer_focus: optional_index(
-                listed
-                    .iter()
-                    .position(|&listed| Some(listed) == shell.listed_focus()),
+                listed.iter().position(|&listed| Some(listed) == focused),
             ),
+            action: action.unwrap_or(-1),
             options: TransferOptionsView::of(shell),
         }
     }
@@ -2967,7 +3051,7 @@ impl TransferOptionsView {
         let Some((entry, focus)) = shell.transfer_options() else {
             return Self::default();
         };
-        let entries = TransferAction::of(entry);
+        let entries = shell.transfer_actions(entry);
         Self {
             is_open: true,
             transfer: TransferView::of(shell, Listed::Transfer(entry.transfer.id)),
@@ -3004,10 +3088,26 @@ struct TransferView {
     /// The label of the drive.
     drive: String,
     from_drive: bool,
+    /// Whether ≡ opens its options.
+    has_options: bool,
+    /// Whether it moves a game that the console has, to `place`.
+    moves: bool,
+    place: i32,
     state: ffi::TransferState,
     copied_bytes: f64,
     total_bytes: f64,
+    /// What it takes on the storage once it is there.
+    room_bytes: f64,
+    /// What is free where it goes; -1 while unknown.
+    free_bytes: f64,
     remaining_seconds: i32,
+    /// Bytes a second; -1 while unknown.
+    speed: f64,
+    group: ffi::TransferGroup,
+    /// The title that came; -1 for what is still to come.
+    finished: i32,
+    /// When it came.
+    added: Option<i64>,
 }
 
 impl TransferView {
@@ -3016,14 +3116,50 @@ impl TransferView {
             Listed::Import => Self::of_import(shell),
             Listed::Transfer(id) => {
                 let entry = shell.transfers().get(id)?;
-                Some(Self::of_entry(entry, shell.transfer_remaining(id)))
+                let free = shell.free_for_transfer(&entry.transfer);
+                Some(Self {
+                    free_bytes: free.map_or(-1.0, bytes),
+                    remaining_seconds: optional_seconds(shell.transfer_remaining(id)),
+                    speed: bytes_a_second(shell.transfer_speed(id)),
+                    group: transfer_group(shell.group(listed)),
+                    ..Self::of_entry(shell, entry)
+                })
+            }
+            Listed::Finished(id) => {
+                let position = shell.library().position(&id)?;
+                Some(Self::of_title(shell.library().get(position)?, position))
             }
         }
     }
 
-    fn of_entry(entry: &Entry, remaining: Option<u64>) -> Self {
+    fn of_title(game: &Game, position: usize) -> Self {
+        Self {
+            title: game.title.clone(),
+            games: 1,
+            cover: cover_url(game).to_string(),
+            origin: String::new(),
+            drive: String::new(),
+            from_drive: false,
+            has_options: false,
+            moves: false,
+            place: -1,
+            state: ffi::TransferState::TransferFinished,
+            copied_bytes: bytes(game.size),
+            total_bytes: bytes(game.size),
+            room_bytes: bytes(game.size),
+            free_bytes: -1.0,
+            remaining_seconds: -1,
+            speed: -1.0,
+            group: ffi::TransferGroup::FinishedGroup,
+            finished: index(position),
+            added: Some(unix_ms(game.added)),
+        }
+    }
+
+    fn of_entry(shell: &Shell, entry: &Entry) -> Self {
         let transfer = &entry.transfer;
-        let from_drive = transfer.carrier == Carrier::Drive;
+        let moves = entry.leaves.is_some();
+        let from_drive = transfer.carrier == Carrier::Drive && !moves;
         let (origin, drive) = if from_drive {
             (String::new(), transfer.origin.clone())
         } else {
@@ -3040,10 +3176,23 @@ impl TransferView {
             origin,
             drive,
             from_drive,
+            has_options: true,
             state: transfer_state(entry),
             copied_bytes: bytes(transfer.progress.received),
             total_bytes: bytes(transfer.size),
-            remaining_seconds: optional_seconds(remaining),
+            room_bytes: bytes(transfer.progress.from_the_start().to_write),
+            free_bytes: -1.0,
+            remaining_seconds: -1,
+            speed: -1.0,
+            group: ffi::TransferGroup::NextGroup,
+            finished: -1,
+            added: None,
+            moves,
+            place: if moves {
+                place_position(shell, transfer.place)
+            } else {
+                -1
+            },
         }
     }
 
@@ -3066,10 +3215,19 @@ impl TransferView {
             origin: String::new(),
             drive: copying.label().unwrap_or_default().into(),
             from_drive: true,
+            has_options: false,
+            moves: false,
+            place: -1,
             state: ffi::TransferState::TransferCopying,
             copied_bytes: bytes(copied),
             total_bytes: bytes(total),
+            room_bytes: bytes(total),
+            free_bytes: -1.0,
             remaining_seconds: import_remaining(shell),
+            speed: bytes_a_second(Some(copying.speed())),
+            group: ffi::TransferGroup::CurrentGroup,
+            finished: -1,
+            added: None,
         })
     }
 
@@ -3083,14 +3241,84 @@ impl TransferView {
             ("origin", text(&self.origin)),
             ("drive", text(&self.drive)),
             ("fromDrive", QVariant::from(&self.from_drive)),
+            ("hasOptions", QVariant::from(&self.has_options)),
+            ("moves", QVariant::from(&self.moves)),
+            ("place", QVariant::from(&self.place)),
             ("state", QVariant::from(&self.state.repr)),
             ("copied", QVariant::from(&self.copied_bytes)),
             ("total", QVariant::from(&self.total_bytes)),
+            ("room", QVariant::from(&self.room_bytes)),
+            ("free", QVariant::from(&self.free_bytes)),
             ("remaining", QVariant::from(&self.remaining_seconds)),
+            ("speed", QVariant::from(&self.speed)),
+            ("group", QVariant::from(&self.group.repr)),
+            ("finished", QVariant::from(&self.finished)),
         ] {
             transfer.insert(QString::from(name), value);
         }
+        if let Some(added) = &self.added {
+            transfer.insert(QString::from("added"), QVariant::from(added));
+        }
         transfer
+    }
+}
+
+/// A game that comes to the console and has a tile on home.
+#[derive(Clone, PartialEq)]
+struct ComingGame {
+    /// Its place in the recent row.
+    slot: i32,
+    title: String,
+    cover: String,
+    percent: i32,
+}
+
+impl ComingGame {
+    fn of(shell: &Shell, (slot, at): (usize, Slot)) -> Option<Self> {
+        let Slot::Transfer(id) = at else {
+            return None;
+        };
+        let entry = shell.transfers().get(id)?;
+        let view = TransferView::of_entry(shell, entry);
+        Some(Self {
+            slot: index(slot),
+            title: view.title,
+            cover: view.cover,
+            percent: whole_percent(entry.transfer.progress.received, entry.transfer.size),
+        })
+    }
+
+    fn to_qt(&self) -> QMap<QMapPair_QString_QVariant> {
+        let mut game = QMap::<QMapPair_QString_QVariant>::default();
+        for (name, value) in [
+            ("slot", QVariant::from(&self.slot)),
+            ("title", QVariant::from(&QString::from(&self.title))),
+            ("cover", QVariant::from(&QString::from(&self.cover))),
+            ("percent", QVariant::from(&self.percent)),
+        ] {
+            game.insert(QString::from(name), value);
+        }
+        game
+    }
+}
+
+/// The whole percents of `total` that are done.
+fn whole_percent(done: u64, total: u64) -> i32 {
+    let percent = u128::from(done.min(total)) * 100 / u128::from(total.max(1));
+    i32::try_from(percent).unwrap_or(100)
+}
+
+/// -1 while unknown.
+fn bytes_a_second(speed: Option<&Speed>) -> f64 {
+    speed.and_then(Speed::now).map_or(-1.0, bytes)
+}
+
+fn transfer_group(group: Group) -> ffi::TransferGroup {
+    match group {
+        Group::NeedsPlayer => ffi::TransferGroup::NeedsPlayerGroup,
+        Group::Current => ffi::TransferGroup::CurrentGroup,
+        Group::Next => ffi::TransferGroup::NextGroup,
+        Group::Finished => ffi::TransferGroup::FinishedGroup,
     }
 }
 
@@ -3129,7 +3357,11 @@ fn transfer_state(entry: &Entry) -> ffi::TransferState {
 
 fn transfer_option(action: TransferAction, hold: Option<Hold>) -> ffi::TransferOption {
     match (action, hold) {
+        (TransferAction::FreeSpace, _) => ffi::TransferOption::FreeSpaceForTransfer,
         (TransferAction::Pause, _) => ffi::TransferOption::PauseTransfer,
+        (TransferAction::PutFirst, _) => ffi::TransferOption::PutTransferFirst,
+        (TransferAction::PauseAll, _) => ffi::TransferOption::PauseAllTransfers,
+        (TransferAction::ResumeAll, _) => ffi::TransferOption::ResumeAllTransfers,
         (TransferAction::Remove, _) => ffi::TransferOption::RemoveTransfer,
         (TransferAction::GoOn, Some(Hold::Failed(_))) => ffi::TransferOption::RetryTransfer,
         (TransferAction::GoOn, Some(Hold::Needs(_))) => ffi::TransferOption::ContinueTransfer,
@@ -3721,7 +3953,9 @@ impl NoticeView {
             (
                 NoticeKind::TransferAdded(title)
                 | NoticeKind::TransferNeedsPlayer(title)
-                | NoticeKind::TransferFailed(title),
+                | NoticeKind::TransferFailed(title)
+                | NoticeKind::GameMoved(title)
+                | NoticeKind::MoveFailed(title),
                 _,
             ) => title.clone(),
             (NoticeKind::ProgramFound(title), _) => title.clone(),
@@ -3852,7 +4086,23 @@ impl View {
                     ..
                 }
             ),
-            recent_games: recent.games().iter().copied().map(index).collect(),
+            recent_games: (recent.filled().iter())
+                .map(|slot| match *slot {
+                    Slot::Game(game) => index(game),
+                    Slot::Transfer(_) | Slot::Empty | Slot::Library => -1,
+                })
+                .collect(),
+            transfer_speeds: transfer_speeds(shell),
+            coming_games: (recent.filled().iter().copied().enumerate())
+                .filter_map(|slot| ComingGame::of(shell, slot))
+                .collect(),
+            free_space: shell.free_on_console().map_or(-1.0, bytes),
+            download_share: if shell.is_downloading() {
+                let (done, total) = shell.download_progress();
+                whole_percent(done, total)
+            } else {
+                -1
+            },
             recent_focus: index(home.recent_focus),
             recent_slots: index(recent.elements()),
             library_tile: recent.library_tile(),
@@ -3887,6 +4137,13 @@ impl View {
                     .iter()
                     .position(|&entry| entry == options.focus)
             })),
+            option_places: option_entries
+                .iter()
+                .filter_map(|&entry| match entry {
+                    GameOption::Move(place) => Some(place_position(shell, place)),
+                    _ => None,
+                })
+                .collect(),
             option_entries: option_entries.into_iter().map(game_option).collect(),
             option_title: options.map(|options| options.game).and_then(|game| {
                 let library = shell.library();
@@ -4077,6 +4334,7 @@ impl View {
         if !self.options_open {
             self.options_game = before.options_game;
             self.option_entries.clone_from(&before.option_entries);
+            self.option_places.clone_from(&before.option_places);
             self.option_focus = before.option_focus;
             self.option_title.clone_from(&before.option_title);
         }
@@ -4204,6 +4462,7 @@ fn menu_entry(entry: MenuEntry) -> ffi::MenuEntry {
         MenuEntry::Keyboard => ffi::MenuEntry::KeyboardEntry,
         MenuEntry::ChangeDisc => ffi::MenuEntry::ChangeDisc,
         MenuEntry::CloseGame => ffi::MenuEntry::CloseGame,
+        MenuEntry::Downloads => ffi::MenuEntry::DownloadsEntry,
         MenuEntry::Sleep => ffi::MenuEntry::SleepEntry,
         MenuEntry::Power => ffi::MenuEntry::PowerEntry,
     }
@@ -4215,6 +4474,7 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
         GameOption::Favourite => ffi::GameOption::FavouriteOption,
         GameOption::Details => ffi::GameOption::DetailsOption,
         GameOption::Buttons => ffi::GameOption::ButtonsOption,
+        GameOption::Move(_) => ffi::GameOption::MoveOption,
         GameOption::Close => ffi::GameOption::CloseOption,
         GameOption::Remove => ffi::GameOption::RemoveOption,
     }
@@ -4234,6 +4494,8 @@ fn system(system: SystemId) -> ffi::System {
         SystemId::Nds => ffi::System::NintendoDs,
         SystemId::N3ds => ffi::System::Nintendo3ds,
         SystemId::Psp => ffi::System::PlayStationPortable,
+        SystemId::Gc => ffi::System::GameCube,
+        SystemId::Wii => ffi::System::Wii,
         SystemId::Pc => ffi::System::Pc,
         SystemId::Native => ffi::System::Native,
     }
@@ -4495,6 +4757,10 @@ fn game_button_mark(button: ConsoleButton) -> ffi::GameButtonMark {
         ConsoleButton::Z => ffi::GameButtonMark::MarkZ,
         ConsoleButton::L => ffi::GameButtonMark::MarkL,
         ConsoleButton::R => ffi::GameButtonMark::MarkR,
+        ConsoleButton::Plus => ffi::GameButtonMark::MarkPlus,
+        ConsoleButton::Minus => ffi::GameButtonMark::MarkMinus,
+        ConsoleButton::Shake => ffi::GameButtonMark::MarkShake,
+        ConsoleButton::ShakeNunchuk => ffi::GameButtonMark::MarkShakeNunchuk,
         ConsoleButton::Mode => ffi::GameButtonMark::MarkMode,
         ConsoleButton::Pause => ffi::GameButtonMark::MarkPause,
         ConsoleButton::Cross => ffi::GameButtonMark::MarkCross,
@@ -4634,6 +4900,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::ChargeLimitUnchanged => ffi::NoticeKind::ChargeLimitUnchanged,
         NoticeKind::GamesDriveUnreadable => ffi::NoticeKind::GamesDriveUnreadable,
         NoticeKind::WaitForDrive => ffi::NoticeKind::WaitForDrive,
+        NoticeKind::WaitForMove => ffi::NoticeKind::WaitForMove,
         NoticeKind::DiscNotChanged => ffi::NoticeKind::DiscNotChanged,
         NoticeKind::SleepFailed => ffi::NoticeKind::SleepFailed,
         NoticeKind::RestartFailed => ffi::NoticeKind::RestartFailed,
@@ -4668,6 +4935,10 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::CannotInstall(refusal) => recipe_refusal(refusal),
         NoticeKind::NothingToSupply => ffi::NoticeKind::NothingToSupply,
         NoticeKind::BeingInstalled => ffi::NoticeKind::BeingInstalled,
+        NoticeKind::BeingMoved => ffi::NoticeKind::BeingMoved,
+        NoticeKind::GameMoved(_) => ffi::NoticeKind::GameMoved,
+        NoticeKind::MoveFailed(_) => ffi::NoticeKind::MoveFailed,
+        NoticeKind::NoRoomToMove => ffi::NoticeKind::NoRoomToMove,
         NoticeKind::WaitForImport => ffi::NoticeKind::WaitForImport,
         NoticeKind::ProfileNotAdded => ffi::NoticeKind::ProfileNotAdded,
         NoticeKind::ProfileNotChanged => ffi::NoticeKind::ProfileNotChanged,
@@ -4988,10 +5259,14 @@ mod tests {
             assert_eq!(import.found, Some(found.clone()));
             let position = i32::try_from(index)?;
             assert_eq!((import.index, import.copying), (position, position + 1));
-            let transfers = View::of(&shell).add.transfers;
-            assert_eq!(transfers.len(), 1);
-            assert_eq!((transfers[0].title.as_str(), transfers[0].games), ("", 2));
         }
+        for action in [Action::Back, Action::Up, Action::Accept] {
+            shell.handle(SETTLED_MS, Input::Pressed(action));
+            shell.handle(SETTLED_MS, Input::Released(action));
+        }
+        let transfers = View::of(&shell).add.transfers;
+        assert!(transfers[1..].iter().all(|transfer| transfer.finished >= 0));
+        assert_eq!((transfers[0].title.as_str(), transfers[0].games), ("", 2));
         Ok(())
     }
 
