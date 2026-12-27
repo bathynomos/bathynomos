@@ -301,8 +301,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// Directory shared with the harness, which creates `captured-<name>` there once it has
 /// taken the picture that `capture <name>` asked for.
 const RESULTS_DIR: &str = "/run/hearthvm";
-/// File that it creates there once a finger has pressed the key that `touch <row> <column>`
-/// asked for.
+/// File that it creates there once a finger has touched what `touch <target>` asked for.
 const TOUCHED: &str = "touched";
 
 type Key = (u8, u8);
@@ -867,6 +866,25 @@ impl Driver {
         // The shell then stores the time played and the profile, and home shows.
         thread::sleep(REST_TIME);
         Ok(())
+    }
+
+    /// Without a controller or a keyboard, opens the app that has the focus on home, and quits it,
+    /// with a finger alone. The gamepad then comes back.
+    pub fn use_app_by_touch(&mut self) -> Result<()> {
+        self.controller.unplug()?;
+        self.wait(&[GAMEPAD_GONE])?;
+        self.capture("no-controller")?;
+        // A tap anywhere closes the state that asks for a controller.
+        self.ask("touch the middle", TOUCHED)?;
+        self.capture("home-without-controller")?;
+        self.ask("touch the first tile", TOUCHED)?;
+        self.wait(&[GAME_LAUNCHED])?;
+        self.capture("app")?;
+        self.ask("touch the middle", TOUCHED)?;
+        self.wait(&[GAME_ENDED])?;
+        self.capture("home-after-app")?;
+        self.controller.plug_in()?;
+        self.wait(&[GAMEPAD_REGISTERED, INPUT_TO_SHELL])
     }
 
     /// Has the harness press `key` of the on-screen keyboard with a finger.
