@@ -10,7 +10,7 @@ const MAX_CANDIDATES: usize = 64;
 /// confirmed.
 #[derive(Default)]
 pub(crate) struct Pairing {
-    compared: Option<(Digits, Introduction)>,
+    compared: Option<(Digits, Box<Introduction>)>,
     is_confirmed: bool,
 }
 
@@ -68,11 +68,11 @@ mod tests {
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
     fn device(name: &str) -> Result<(Introduction, PublicKey), Box<dyn std::error::Error>> {
-        let transport = SecretKey::generate()?.public();
+        let transport = SecretKey::generate()?;
         let key = SecretKey::generate()?;
         Ok((
             Introduction::new(&key, &transport, DeviceKind::Console, name),
-            transport,
+            transport.public(),
         ))
     }
 
@@ -91,13 +91,13 @@ mod tests {
         let random = Random::generate()?;
         Ok(Event::Compare {
             digits: Digits::new((&side, &random), (&side, &random)),
-            with: with.clone(),
+            with: Box::new(with.clone()),
         })
     }
 
     fn paired(with: &Introduction, transport: PublicKey) -> Event {
         Event::Paired {
-            with: with.clone(),
+            with: Box::new(with.clone()),
             transport,
             address: ([127, 0, 0, 1], 1).into(),
         }

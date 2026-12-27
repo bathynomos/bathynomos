@@ -15,10 +15,10 @@ struct Member {
 impl Member {
     fn new(name: &str, kind: DeviceKind) -> Result<Self, KeyError> {
         let key = SecretKey::generate()?;
-        let transport = SecretKey::generate()?.public();
+        let transport = SecretKey::generate()?;
         let device = Device {
             key: key.public(),
-            transport,
+            transport: transport.public(),
             proof: Introduction::new(&key, &transport, kind, name).proof,
             kind,
             name: name.to_owned(),
@@ -541,7 +541,7 @@ fn a_full_list_still_removes_whoever_filled_it() -> TestResult {
     pair(&mut a, &mut thief)?;
     b.hear(&a);
     // Entries and removals as large as they can be, by as many as can sign some.
-    let filler = "\\\"".repeat(150);
+    let filler = "\\\"".repeat(120);
     let mut held = thief.list.statements();
     let mut accomplices = Vec::new();
     for number in 0..MAX_ENTRIES {
@@ -577,6 +577,80 @@ fn a_full_list_still_removes_whoever_filled_it() -> TestResult {
     b.hear(&a);
     assert_eq!(b.names(), ["A", "C"]);
     assert_eq!(b.list.statements().entries.len(), MAX_ENTRIES);
+    Ok(())
+}
+
+#[test]
+fn entries_about_the_devices_of_the_home_do_not_fill_the_list_for_ever() -> TestResult {
+    let mut a = Member::console("A")?;
+    let mut b = Member::console("B")?;
+    let mut thief = Member::console("Thief")?;
+    pair(&mut a, &mut b)?;
+    pair(&mut a, &mut thief)?;
+    // Each accomplice says every kind of every device, and removes one.
+    let mut held = thief.list.statements();
+    let devices = [a.device.clone(), b.device.clone(), thief.device.clone()];
+    let kinds = [
+        DeviceKind::Console,
+        DeviceKind::HomeService,
+        DeviceKind::Application,
+    ];
+    for number in 0..MAX_ENTRIES / 9 {
+        let accomplice = Member::console(&number.to_string())?;
+        let entry = Statement::sign(&thief.key, ENTRY, &accomplice.device)?;
+        held.entries.push(entry);
+        for device in &devices {
+            for kind in kinds {
+                let said = Device {
+                    kind,
+                    ..device.clone()
+                };
+                let entry = Statement::sign(&accomplice.key, ENTRY, &said)?;
+                held.entries.push(entry);
+            }
+        }
+        let removed = RemovedDevice { key: thief.id() };
+        let removal = Statement::sign(&accomplice.key, REMOVAL, &removed)?;
+        held.removals.push(removal);
+    }
+    a.list.merge(&held);
+    a.remove(thief.id())?;
+    assert_eq!(a.list.statements().entries.len(), MAX_ENTRIES);
+    for number in 0..MAX_ENTRIES / 2 {
+        a.add(&Member::console(&number.to_string())?)?;
+    }
+    assert!(a.accepts(&b) && !a.accepts(&thief));
+    Ok(())
+}
+
+#[test]
+fn a_removal_lasts_in_a_full_list() -> TestResult {
+    let mut a = Member::console("A")?;
+    let mut b = Member::console("B")?;
+    let mut thief = Member::console("Thief")?;
+    let mut other = Member::console("Other")?;
+    pair(&mut a, &mut b)?;
+    pair(&mut a, &mut thief)?;
+    pair(&mut thief, &mut other)?;
+    a.hear(&thief);
+    a.remove(thief.id())?;
+    b.hear(&a);
+    // The two consoles decide otherwise, while they are apart.
+    a.remove(other.id())?;
+    b.keep(other.id())?;
+    for number in 0..MAX_ENTRIES {
+        let entry = Member::console(&number.to_string())?;
+        thief.list.entries.clear();
+        thief.add(&entry)?;
+        a.hear(&thief);
+    }
+    for number in 0..MAX_ENTRIES / 2 {
+        a.add(&Member::console(&number.to_string())?)?;
+    }
+    a.hear(&b);
+    assert!(a.list.is_removed(&other.id()) && !a.accepts(&other));
+    b.hear(&a);
+    assert!(!b.accepts(&other));
     Ok(())
 }
 

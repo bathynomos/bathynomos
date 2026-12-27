@@ -36,7 +36,7 @@ pub use node::{
     Candidate, CandidateId, Event, Friend, Node, NodeSettings, PairingFailure, Part, RequestError,
     Services, TransferFailure, TransferState,
 };
-pub use pairing::{Digits, Introduction, Random, Side};
+pub use pairing::{Digits, Introduction, Proof, Random, Side};
 pub use shared::{
     CoverSize, GameKey, GameList, GameOffer, Layout, ListedGame, Marks, PlayTime, Player,
     PlayerLook, SaveHead, SaveKey, SaveOffer, Wanted,

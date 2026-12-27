@@ -1,12 +1,15 @@
 //! The files that the program is given to write.
 //!
 //! The store checks a file once it is whole, and the program must not change it afterwards.
-//! So it is checked only when nobody can write it any more, and is not given again.
+//! So it is checked only when nobody can write it any more, and is not given again. An item is
+//! offered, written to, checked or put in place, one at a time: what one of these finds holds
+//! until the next. A program that was replaced may leave one under way, which the next program
+//! waits for.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::os::fd::AsFd as _;
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
@@ -23,27 +26,20 @@ const AT_ONCE: usize = 64;
 const CLOSING: Duration = Duration::from_secs(2);
 const LOOK_AGAIN: Duration = Duration::from_millis(20);
 
-/// Kept from one program to the next, since one that was taken over may outlive its link.
 #[derive(Default)]
-pub(super) struct Sinks(Mutex<State>);
+pub(super) struct Sinks {
+    state: Mutex<State>,
+    /// Told when an item is free again.
+    freed: Condvar,
+}
 
 #[derive(Default)]
 struct State {
     open: Vec<Sink>,
     /// The files that were found whole.
     whole: HashMap<Item, HashSet<Digest>>,
-    /// The files that are being checked, which must not change meanwhile.
-    checking: HashSet<(Item, Digest)>,
-    /// The items of which the store is asked what it lacks.
-    offered: HashSet<Item>,
-    /// The items that are being put in place.
-    committing: HashSet<Item>,
-}
-
-impl State {
-    fn is_checked(&self, item: &Item) -> bool {
-        self.checking.iter().any(|(of, _)| of == item)
-    }
+    /// The items of which something is under way.
+    busy: HashSet<Item>,
 }
 
 struct Sink {
@@ -53,7 +49,30 @@ struct Sink {
     file: File,
 }
 
+/// An item that nothing else touches, until this is dropped.
+struct Turn<'a> {
+    sinks: &'a Sinks,
+    item: &'a Item,
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        lock(&self.sinks.state).busy.remove(self.item);
+        self.sinks.freed.notify_all();
+    }
+}
+
 impl Sinks {
+    /// Waits until nothing is under way with `item`.
+    fn turn<'a>(&'a self, item: &'a Item) -> Turn<'a> {
+        let mut state = self
+            .freed
+            .wait_while(lock(&self.state), |state| state.busy.contains(item))
+            .unwrap_or_else(PoisonError::into_inner);
+        state.busy.insert(item.clone());
+        Turn { sinks: self, item }
+    }
+
     /// The file that `open` opens for the program to write.
     pub(super) fn give(
         &self,
@@ -61,15 +80,13 @@ impl Sinks {
         digest: &Digest,
         open: impl FnOnce() -> StoreResult<File>,
     ) -> StoreResult<File> {
-        let mut state = lock(&self.0);
+        let _turn = self.turn(item);
+        let mut state = lock(&self.state);
         let is_whole = state
             .whole
             .get(item)
             .is_some_and(|whole| whole.contains(digest));
-        if is_whole
-            || state.checking.contains(&(item.clone(), *digest))
-            || state.committing.contains(item)
-        {
+        if is_whole {
             return Err(other("the file is already whole"));
         }
         if state.open.len() >= AT_ONCE {
@@ -81,7 +98,6 @@ impl Sinks {
         if state.open.len() >= AT_ONCE {
             return Err(other("too many files are being written"));
         }
-        // Under the lock, so that no file is opened while its item is put in place.
         let file = open()?;
         state.open.push(Sink {
             item: item.clone(),
@@ -92,33 +108,22 @@ impl Sinks {
     }
 
     /// Has `receive` say which files of an item the store lacks, whatever it had of them
-    /// before: these may be written again. None of them is checked meanwhile, or it could be
-    /// written after that.
+    /// before: these may be written again.
     pub(super) fn offer(
         &self,
         item: &Item,
         receive: impl FnOnce() -> StoreResult<Reception>,
     ) -> StoreResult<Reception> {
-        {
-            let mut state = lock(&self.0);
-            if state.is_checked(item)
-                || state.committing.contains(item)
-                || !state.offered.insert(item.clone())
-            {
-                return Err(other("the item is not ready"));
-            }
-        }
-        let reception = receive();
-        let mut state = lock(&self.0);
-        state.offered.remove(item);
-        if let Ok(Reception::Missing(files)) = &reception
-            && let Some(whole) = state.whole.get_mut(item)
+        let _turn = self.turn(item);
+        let reception = receive()?;
+        if let Reception::Missing(files) = &reception
+            && let Some(whole) = lock(&self.state).whole.get_mut(item)
         {
             for file in files {
                 whole.remove(&file.digest);
             }
         }
-        reception
+        Ok(reception)
     }
 
     /// Has `check` look at a file that the program says is whole.
@@ -128,20 +133,12 @@ impl Sinks {
         digest: &Digest,
         check: impl FnOnce() -> StoreResult<()>,
     ) -> StoreResult<()> {
-        let checked = (item.clone(), *digest);
-        self.once_closed(
-            |sink| sink.item == *item && sink.digest == *digest,
-            |state| !state.offered.contains(item) && state.checking.insert(checked.clone()),
-        )?
-        .then_some(())
-        .ok_or_else(|| other("the item is not ready"))?;
-        let result = check();
-        let mut state = lock(&self.0);
-        state.checking.remove(&checked);
-        if result.is_ok() {
-            state.whole.entry(checked.0).or_default().insert(checked.1);
-        }
-        result
+        let _turn = self.turn(item);
+        self.wait_closed(|sink| sink.item == *item && sink.digest == *digest)?;
+        check()?;
+        let mut state = lock(&self.state);
+        state.whole.entry(item.clone()).or_default().insert(*digest);
+        Ok(())
     }
 
     /// Has `commit` put an item in place, or drop it.
@@ -150,43 +147,26 @@ impl Sinks {
         item: &Item,
         commit: impl FnOnce() -> StoreResult<()>,
     ) -> StoreResult<()> {
-        self.once_closed(
-            |sink| sink.item == *item,
-            |state| {
-                !state.is_checked(item)
-                    && !state.offered.contains(item)
-                    && state.committing.insert(item.clone())
-            },
-        )?
-        .then_some(())
-        .ok_or_else(|| other("the item is not ready"))?;
-        let finished = commit();
-        let mut state = lock(&self.0);
-        state.committing.remove(item);
-        if finished.is_ok() {
-            state.whole.remove(item);
-        }
-        finished
+        let _turn = self.turn(item);
+        self.wait_closed(|sink| sink.item == *item)?;
+        commit()?;
+        lock(&self.state).whole.remove(item);
+        Ok(())
     }
 
-    /// Waits until the program has closed the files that `is_meant` tells, then does `then`
-    /// before it can be given another.
-    fn once_closed<T>(
-        &self,
-        is_meant: impl Fn(&Sink) -> bool,
-        then: impl FnOnce(&mut State) -> T,
-    ) -> StoreResult<T> {
+    /// Waits until the program has closed the files that `is_meant` tells.
+    fn wait_closed(&self, is_meant: impl Fn(&Sink) -> bool) -> StoreResult<()> {
         let mut waited = Duration::ZERO;
         loop {
             {
-                let mut state = lock(&self.0);
+                let mut state = lock(&self.state);
                 let mut is_written = false;
                 for sink in state.open.iter().filter(|sink| is_meant(sink)) {
                     is_written |= has_writers(&sink.file)?;
                 }
                 if !is_written {
                     state.open.retain(|sink| !is_meant(sink));
-                    return Ok(then(&mut state));
+                    return Ok(());
                 }
             }
             if waited >= CLOSING {
@@ -205,6 +185,7 @@ fn other(text: &str) -> StoreError {
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     use hearth_id::GameId;
     use hearth_peer::{GameKey, MissingFile};
@@ -246,26 +227,40 @@ mod tests {
             sinks.give(&item, &digest, open).is_err(),
             "a file that was checked is not written again"
         );
-        sinks.finish(&item, || {
-            assert!(sinks.give(&item, &Digest::of(b"other"), open).is_err());
-            Ok(())
-        })?;
+        sinks.finish(&item, || Ok(()))?;
         sinks.give(&item, &digest, open)?;
         Ok(())
     }
 
     #[test]
-    fn a_file_that_is_being_checked_is_not_given_again() -> TestResult {
+    fn a_file_that_is_being_checked_is_offered_and_given_only_afterwards() -> TestResult {
         let (sinks, item, digest) = (Sinks::default(), item()?, Digest::of(b"file"));
         drop(sinks.give(&item, &digest, open)?);
-        sinks.check(&item, &digest, || {
-            assert!(sinks.offer(&item, || Ok(missing(digest))).is_err());
-            assert!(sinks.give(&item, &digest, open).is_err());
-            assert!(sinks.check(&item, &digest, || Ok(())).is_err());
-            assert!(sinks.finish(&item, || Ok(())).is_err());
+        let is_checked = AtomicBool::new(false);
+        thread::scope(|scope| {
+            let mut others = Vec::new();
+            sinks.check(&item, &digest, || {
+                // As when a program that was replaced left this under way.
+                others.push(scope.spawn(|| {
+                    let offered = sinks.offer(&item, || {
+                        assert!(is_checked.load(Ordering::SeqCst));
+                        Ok(Reception::AlreadyHere)
+                    });
+                    assert!(matches!(offered, Ok(Reception::AlreadyHere)));
+                }));
+                others.push(scope.spawn(|| {
+                    assert!(sinks.give(&item, &digest, open).is_err());
+                    assert!(is_checked.load(Ordering::SeqCst));
+                }));
+                thread::sleep(Duration::from_millis(50));
+                is_checked.store(true, Ordering::SeqCst);
+                Ok(())
+            })?;
+            for other in others {
+                assert!(other.join().is_ok());
+            }
             Ok(())
-        })?;
-        Ok(())
+        })
     }
 
     #[test]
@@ -276,10 +271,7 @@ mod tests {
         assert!(matches!(damaged, Err(StoreError::Damaged)));
         drop(sinks.give(&item, &digest, open)?);
         sinks.check(&item, &digest, || Ok(()))?;
-        sinks.offer(&item, || {
-            assert!(sinks.check(&item, &digest, || Ok(())).is_err());
-            Ok(missing(digest))
-        })?;
+        sinks.offer(&item, || Ok(missing(digest)))?;
         sinks.give(&item, &digest, open)?;
         Ok(())
     }

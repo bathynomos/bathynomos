@@ -11,7 +11,7 @@
 //! [`MAX_UNANSWERED`] attempts in a row may end without the player having compared their digits.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -41,10 +41,11 @@ const PATIENCE_WITH_THE_PLAYER: Duration = Duration::from_secs(120);
 /// Between two looks at who else adds a device.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 
-/// Connections at once: anyone on the network can open some meanwhile.
+/// Connections at once: anyone on the network can open some meanwhile. Those that this device
+/// opens have as many places of their own.
 const MAX_CONNECTIONS: usize = 32;
 
-/// Connections at once with one address, so that a single machine cannot hold every place. Two
+/// Connections at once from one address, so that a single machine cannot hold every place. Two
 /// devices that find each other at once have two.
 const MAX_FROM_ONE_ADDRESS: usize = 8;
 
@@ -61,7 +62,7 @@ const MAX_REQUESTS: usize = 4;
 enum Opening {
     Introduce,
     Pair {
-        introduction: Introduction,
+        introduction: Box<Introduction>,
         commitment: Digest,
     },
 }
@@ -71,7 +72,7 @@ enum Opening {
 enum Reply {
     No(Obstacle),
     Pair {
-        introduction: Introduction,
+        introduction: Box<Introduction>,
         random: Random,
     },
 }
@@ -258,8 +259,9 @@ impl Meeting {
                 Ok(connection) => {
                     if enter(&host, connection.clone(), None) {
                         host.meeting.ask(&host, connection);
+                        return;
                     }
-                    return;
+                    PairingFailure::Lost
                 }
                 Err(TransportError::Refused) => PairingFailure::Refused,
                 Err(TransportError::SameKey) => PairingFailure::SameKey,
@@ -314,7 +316,7 @@ impl Meeting {
     /// Whether an attempt that the device `with` asks for goes on here.
     fn accept(&self, own: &PublicKey, with: PublicKey) -> Result<Course, Obstacle> {
         let mut state = lock(&self.state);
-        if !state.is_open || state.unanswered >= MAX_UNANSWERED {
+        if !state.is_open {
             return Err(Obstacle::Busy);
         }
         if let Some(present) = &state.attempt {
@@ -325,6 +327,9 @@ impl Meeting {
                 return Err(Obstacle::Crossed);
             }
             present.halt.send_replace(true);
+        } else if state.unanswered >= MAX_UNANSWERED {
+            // The player chose nobody here, unlike above.
+            return Err(Obstacle::Busy);
         }
         Ok(state.begin(with, false))
     }
@@ -412,25 +417,42 @@ async fn call(hub: &Hub, address: SocketAddr) -> Result<Connection, TransportErr
         .map_err(|_| TransportError::Unreachable("it takes too long".to_owned()))?
 }
 
-/// Takes in a connection that another device opened.
+/// Takes in a connection that another device opened, if there is still room for it.
 pub(crate) fn receive(hub: &Arc<Hub>, connection: Connection) {
-    enter(hub, connection, None);
+    let has_room = {
+        let state = lock(&hub.meeting.state);
+        let network = network_of(connection.address().ip());
+        let from_there = state
+            .connections
+            .values()
+            .filter(|other| network_of(other.address().ip()) == network);
+        from_there.count() < MAX_FROM_ONE_ADDRESS && state.connections.len() < MAX_CONNECTIONS
+    };
+    if has_room {
+        enter(hub, connection, None);
+    } else {
+        connection.close(Closing::Refused);
+    }
 }
 
-/// Follows a connection until it ends, if there is still room for it. `name` is that of the
+/// What one machine cannot change of its address: with IPv6, it takes as many as it wants in
+/// the network of its first 64 bits.
+fn network_of(address: IpAddr) -> IpAddr {
+    match address.to_canonical() {
+        IpAddr::V6(address) => {
+            let [a, b, c, d, ..] = address.segments();
+            Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0).into()
+        }
+        address => address,
+    }
+}
+
+/// Follows a connection until it ends, unless the page was closed. `name` is that of the
 /// announcement that led to it.
 fn enter(hub: &Arc<Hub>, connection: Connection, name: Option<String>) -> bool {
     let number = {
         let mut state = lock(&hub.meeting.state);
-        let address = connection.address().ip();
-        let from_there = state
-            .connections
-            .values()
-            .filter(|other| other.address().ip() == address);
-        if !state.is_open
-            || from_there.count() >= MAX_FROM_ONE_ADDRESS
-            || state.connections.len() >= MAX_CONNECTIONS
-        {
+        if !state.is_open {
             connection.close(Closing::Refused);
             return false;
         }
@@ -556,7 +578,7 @@ async fn reply(
 /// What both ends came to, before the players compare it.
 struct Agreed {
     digits: Digits,
-    with: Introduction,
+    with: Box<Introduction>,
     streams: (SendStream, RecvStream),
 }
 
@@ -616,7 +638,7 @@ async fn asking(hub: &Hub, connection: &Connection) -> Result<Agreed, PairingFai
     let (own, own_random) = (hub.side(), random()?);
     let (mut sending, mut receiving) = link.within(connection.streams().open_bi()).await?;
     let opening = Opening::Pair {
-        introduction: hub.introduction.clone(),
+        introduction: Box::new(hub.introduction.clone()),
         commitment: own_random.commitment(&own),
     };
     link.within(wire::send(&mut sending, &opening, LIMIT))
@@ -651,7 +673,7 @@ async fn asking(hub: &Hub, connection: &Connection) -> Result<Agreed, PairingFai
 async fn asked(
     hub: &Hub,
     connection: &Connection,
-    with: Introduction,
+    with: Box<Introduction>,
     commitment: Digest,
     (mut sending, mut receiving): (SendStream, RecvStream),
 ) -> Result<Agreed, PairingFailure> {
@@ -659,7 +681,7 @@ async fn asked(
     let link = Link(connection);
     let (own, own_random) = (hub.side(), random()?);
     let reply = Reply::Pair {
-        introduction: hub.introduction.clone(),
+        introduction: Box::new(hub.introduction.clone()),
         random: own_random,
     };
     hub.meeting.gives_random();

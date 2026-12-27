@@ -5,10 +5,12 @@ mod home;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use home::{Error, Member, TestResult, bytes, game, introduce, player};
 use quinn::RecvStream;
 use serde_json::{Value, json};
+use tokio::time::timeout;
 
 use crate::devices::{DeviceKind, Statements};
 use crate::key::SecretKey;
@@ -46,8 +48,7 @@ impl Stranger {
     }
 
     fn introduction(&self, name: &str) -> Introduction {
-        let transport = self.transport_key.public();
-        Introduction::new(&self.key, &transport, DeviceKind::Console, name)
+        Introduction::new(&self.key, &self.transport_key, DeviceKind::Console, name)
     }
 
     fn side(&self) -> Side {
@@ -193,6 +194,27 @@ async fn one_device_pairs_at_a_time() -> TestResult {
         next_step(&mut one).await?,
         Event::PairingFailed(PairingFailure::Lost)
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_stranger_can_leave_little_unread() -> TestResult {
+    let (one, other) = (Stranger::new()?, Stranger::new()?);
+    one.guests.set([other.transport_key.public()], []);
+    other.guests.set([one.transport_key.public()], []);
+    let sent = bytes(1, 1 << 20);
+    for (purpose, fits) in [(Use::Pairing, false), (Use::Exchange, true)] {
+        let arriving = async {
+            let arrival = other.transport.next().await.ok_or("closed")?;
+            Ok::<_, Error>(other.transport.admit(arrival).await?)
+        };
+        let address = ([127, 0, 0, 1], other.transport.port()?).into();
+        let connecting = async { Ok(one.transport.connect(address, purpose).await?) };
+        let (_unread, connection) = tokio::try_join!(arriving, connecting)?;
+        let (mut sending, _receiving) = connection.streams().open_bi().await?;
+        let sent = timeout(Duration::from_secs(1), sending.write_all(&sent)).await;
+        assert_eq!(sent.is_ok(), fits, "{purpose:?}");
+    }
     Ok(())
 }
 

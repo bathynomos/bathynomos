@@ -125,12 +125,12 @@ pub enum Event {
     /// The digits to show and compare, and who the other end says it is.
     Compare {
         digits: Digits,
-        with: Introduction,
+        with: Box<Introduction>,
     },
     /// Both players confirmed. The user of [`Node`] then signs the entry of the device and
     /// calls [`Node::devices_changed`].
     Paired {
-        with: Introduction,
+        with: Box<Introduction>,
         transport: PublicKey,
         address: SocketAddr,
     },

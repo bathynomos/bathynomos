@@ -25,13 +25,39 @@ use crate::devices::DeviceKind;
 use crate::key::{KeyError, PublicKey, SecretKey, Signature};
 
 const PROOF: &str = "transport";
+const PROOF_BY_TRANSPORT: &str = "identity";
+
+/// That the two keys of a device belong together: each signed the other. With one alone, a
+/// device could claim the transport key of another, or be given one that is not its own.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Proof {
+    /// The transport key, signed by the key that names the device.
+    by_key: Signature,
+    /// The key that names the device, signed by the transport key.
+    by_transport: Signature,
+}
+
+impl Proof {
+    fn new(key: &SecretKey, transport: &SecretKey) -> Self {
+        Self {
+            by_key: key.sign(PROOF, transport.public().as_bytes()),
+            by_transport: transport.sign(PROOF_BY_TRANSPORT, key.public().as_bytes()),
+        }
+    }
+
+    /// Whether `key` and `transport` are those of one device.
+    pub(crate) fn joins(&self, key: &PublicKey, transport: &PublicKey) -> bool {
+        key != transport
+            && key.verifies(PROOF, transport.as_bytes(), &self.by_key)
+            && transport.verifies(PROOF_BY_TRANSPORT, key.as_bytes(), &self.by_transport)
+    }
+}
 
 /// Who a device says it is, with the proof that its two keys belong together.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Introduction {
     pub key: PublicKey,
-    /// The transport key, signed by `key`.
-    pub proof: Signature,
+    pub proof: Proof,
     /// What it says it is. It only words the question: the player decides.
     pub kind: DeviceKind,
     pub name: String,
@@ -39,10 +65,10 @@ pub struct Introduction {
 
 impl Introduction {
     /// The introduction of the device that holds `key`, whose connections prove `transport`.
-    pub fn new(key: &SecretKey, transport: &PublicKey, kind: DeviceKind, name: &str) -> Self {
+    pub fn new(key: &SecretKey, transport: &SecretKey, kind: DeviceKind, name: &str) -> Self {
         Self {
             key: key.public(),
-            proof: key.sign(PROOF, transport.as_bytes()),
+            proof: Proof::new(key, transport),
             kind,
             name: name.to_owned(),
         }
@@ -50,13 +76,8 @@ impl Introduction {
 
     /// Whether the device that proved `transport` holds the key it names.
     pub fn is_proven(&self, transport: &PublicKey) -> bool {
-        holds(&self.key, transport, &self.proof)
+        self.proof.joins(&self.key, transport)
     }
-}
-
-/// Whether `proof` says that `transport` is the transport key of the device `key`.
-pub(crate) fn holds(key: &PublicKey, transport: &PublicKey, proof: &Signature) -> bool {
-    key != transport && key.verifies(PROOF, transport.as_bytes(), proof)
 }
 
 /// The random value of one end.
@@ -172,15 +193,27 @@ mod tests {
     #[test]
     fn an_introduction_proves_its_own_transport_key_alone() -> TestResult {
         let key = SecretKey::generate()?;
-        let transport = SecretKey::generate()?.public();
-        let introduction = Introduction::new(&key, &transport, DeviceKind::Console, "Console");
+        let transport_key = SecretKey::generate()?;
+        let transport = transport_key.public();
+        let introduction = Introduction::new(&key, &transport_key, DeviceKind::Console, "Console");
         assert!(introduction.is_proven(&transport));
         assert!(!introduction.is_proven(&SecretKey::generate()?.public()));
         let stolen = Introduction {
             key: SecretKey::generate()?.public(),
-            ..introduction
+            ..introduction.clone()
         };
         assert!(!stolen.is_proven(&transport));
+        // A device that claims the transport key of another has no signature of it.
+        let own = SecretKey::generate()?;
+        let claimed = Introduction {
+            proof: Proof {
+                by_key: own.sign(PROOF, transport.as_bytes()),
+                by_transport: introduction.proof.by_transport,
+            },
+            key: own.public(),
+            ..stolen
+        };
+        assert!(!claimed.is_proven(&transport));
         Ok(())
     }
 }

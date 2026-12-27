@@ -44,7 +44,7 @@ fn settings() -> TestResult<NodeSettings> {
     let transport = SecretKey::generate()?;
     let introduction = Introduction::new(
         &SecretKey::generate()?,
-        &transport.public(),
+        &transport,
         DeviceKind::Console,
         "Console",
     );
@@ -393,10 +393,15 @@ fn is_left(what: impl FnOnce(&UnixStream) -> TestResult) -> TestResult<bool> {
 fn a_hostile_program_is_left() -> TestResult {
     type What = Box<dyn FnOnce(&UnixStream) -> TestResult>;
     let with = SecretKey::generate()?;
-    let transport = SecretKey::generate()?.public();
+    let transport = SecretKey::generate()?;
     let paired = Event::Paired {
-        with: Introduction::new(&with, &transport, DeviceKind::Console, "Other"),
-        transport,
+        with: Box::new(Introduction::new(
+            &with,
+            &transport,
+            DeviceKind::Console,
+            "Other",
+        )),
+        transport: transport.public(),
         address: ([127, 0, 0, 1], 1).into(),
     };
     let write = |bytes: Vec<u8>| -> What { Box::new(move |mut link| Ok(link.write_all(&bytes)?)) };
@@ -540,7 +545,8 @@ fn an_offer_that_is_too_deep_does_not_end_the_link() -> TestResult {
 fn a_client_that_is_dropped_ends_the_program() -> TestResult {
     let shell = Shell::new(Arc::new(memory()?))?;
     let link = shell.program()?;
-    drop(shell.client);
+    shell.client.end();
+    assert_eq!(shell.stops.load(Ordering::SeqCst), 1);
     assert!(matches!(
         Frame::read(&link, End::Program),
         Err(FrameError::Ended)

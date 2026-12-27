@@ -4,12 +4,13 @@
 mod sinks;
 mod store;
 
+use std::io;
 use std::net::{Shutdown, SocketAddr};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
-use std::{io, thread};
 
 use async_channel::{Receiver, Sender};
 use hearth_peer::{
@@ -65,12 +66,13 @@ pub enum Notice {
     Ended,
 }
 
-/// The program, for as long as this is kept: once dropped, the program ends, and nothing
-/// listens on the network. Its methods are those of [`Node`](hearth_peer::Node), return at
+/// The program, for as long as this is kept. Once it is dropped the program ends, a little
+/// later: [`Self::end`] waits for it. Its methods are those of [`Node`](hearth_peer::Node), return at
 /// once, and do nothing while the program is not there, which [`Notice::Started`] ends.
 pub struct Client {
     shared: Arc<Shared>,
     notices: Sender<Notice>,
+    keeper: Option<JoinHandle<()>>,
 }
 
 #[derive(Default)]
@@ -114,10 +116,25 @@ impl Client {
             shared: Arc::clone(&shared),
             notices: notices.clone(),
         };
-        thread::Builder::new()
+        let keeper = thread::Builder::new()
             .name("sync-link".to_owned())
             .spawn(move || link.keep())?;
-        Ok((Self { shared, notices }, receiver))
+        let client = Self {
+            shared,
+            notices,
+            keeper: Some(keeper),
+        };
+        Ok((client, receiver))
+    }
+
+    /// Ends the program and waits until it is gone: to do before the shell leaves, or starts
+    /// another client, which the end of this one would otherwise stop. Blocks.
+    pub fn end(mut self) {
+        let keeper = self.keeper.take();
+        drop(self);
+        if let Some(Err(_)) = keeper.map(JoinHandle::join) {
+            tracing::error!("the thread that keeps hearth-sync failed");
+        }
     }
 
     pub fn devices_changed(&self) {
@@ -263,16 +280,19 @@ impl Link {
                     false
                 }
             };
+            if let Err(error) = &end {
+                tracing::warn!(%error, "hearth-sync is gone, and is started again");
+            }
+            let mut stopped = (self.stop)();
             if has_started {
                 // Fails once the client is dropped.
                 let _ = self.notices.send_blocking(Notice::Ended);
             }
-            if let Err(error) = &end {
-                tracing::warn!(%error, "hearth-sync is gone, and is started again");
-            }
-            while let Err(error) = (self.stop)() {
+            while let Err(error) = stopped {
                 tracing::error!(%error, "hearth-sync cannot be stopped");
-                if self.is_dropped_within(LONGEST_DELAY) {
+                let is_dropped = self.is_dropped_within(LONGEST_DELAY);
+                stopped = (self.stop)();
+                if is_dropped {
                     return;
                 }
             }

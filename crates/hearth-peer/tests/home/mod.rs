@@ -82,12 +82,7 @@ impl Member {
         timeout(LIMIT, freed).await?;
         let settings = NodeSettings {
             transport: SecretKey::from_pkcs8(self.transport.to_pkcs8())?,
-            introduction: Introduction::new(
-                &self.key,
-                &self.transport.public(),
-                self.kind,
-                &self.name,
-            ),
+            introduction: Introduction::new(&self.key, &self.transport, self.kind, &self.name),
             address: self.address,
             is_announced: self.is_announced,
         };
@@ -118,11 +113,10 @@ impl Member {
     }
 
     pub fn device(&self) -> Device {
-        let transport = self.transport.public();
         Device {
             key: self.id(),
-            transport,
-            proof: Introduction::new(&self.key, &transport, self.kind, &self.name).proof,
+            transport: self.transport.public(),
+            proof: Introduction::new(&self.key, &self.transport, self.kind, &self.name).proof,
             kind: self.kind,
             name: self.name.clone(),
             version: 1,
@@ -207,7 +201,7 @@ impl Member {
 
     pub async fn wait_digits(&mut self) -> Result<(Digits, Introduction), Error> {
         self.wait_for("the digits", |event| match event {
-            Event::Compare { digits, with } => Some((digits, with)),
+            Event::Compare { digits, with } => Some((digits, *with)),
             _ => None,
         })
         .await

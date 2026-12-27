@@ -23,7 +23,7 @@ use hearth_id::is_bidi_format;
 use serde::{Deserialize, Serialize};
 
 use crate::key::{PublicKey, SecretKey, Signature};
-use crate::pairing::holds;
+use crate::pairing::Proof;
 
 /// Entries that a list holds at most, far above what a home needs. With the limits below, a
 /// full list fits in one request: a stolen console that fills it keeps no removal away.
@@ -68,9 +68,9 @@ pub struct Device {
     /// The key by which it proves itself on the network. The program that faces the network
     /// holds this one alone.
     pub transport: PublicKey,
-    /// The transport key signed by `key`, as the [`Introduction`](crate::Introduction) of the
-    /// device gave it. So whoever writes its entry can give it no other.
-    pub proof: Signature,
+    /// As the [`Introduction`](crate::Introduction) of the device gave it, so that whoever
+    /// writes its entry can give it no other transport key.
+    pub proof: Proof,
     pub kind: DeviceKind,
     pub name: String,
     /// Grows each time the entry of the device is written again.
@@ -548,8 +548,8 @@ impl DeviceList {
             .any(|removals| removals.get(&statement.by) == Some(statement))
     }
 
-    /// Whether an entry of `device` signed by `by` fits. In a full list, one of a device in
-    /// takes the place of a device that no console in signed, set aside or removed: whoever
+    /// Whether an entry of `device` signed by `by` fits. In a full list, one signed by a console
+    /// in takes the place of one signed by no such console, about whichever device: whoever
     /// filled it and was removed keeps nobody out.
     fn make_room(&mut self, device: &Device, by: &PublicKey) -> bool {
         let replaces = self
@@ -561,41 +561,93 @@ impl DeviceList {
             return true;
         }
         self.settle();
-        if !self.vouched.contains(by) {
+        if !self.may_add(by) {
             return false;
         }
-        // One that removed a device of the home is needed for its removal to count elsewhere.
-        let needed: BTreeSet<&PublicKey> = self
-            .removals
-            .iter()
-            .filter(|(key, _)| self.is_vouched_for(key))
-            .flat_map(|(_, removals)| removals.keys())
-            .collect();
-        let dropped = self
-            .entries
-            .keys()
-            .rfind(|key| **key != device.key && !self.is_vouched_for(key) && !needed.contains(*key))
-            .copied();
-        // Without its entry, the removal of a device tells the others nothing.
-        dropped.is_some_and(|key| {
-            self.removals.remove(&key);
-            self.entries.remove(&key).is_some()
-        })
+        let Some((key, place)) = self.least_needed(&device.key) else {
+            return false;
+        };
+        if let Some(entries) = self.entries.get_mut(&key) {
+            entries.remove(&place);
+            if entries.is_empty() {
+                self.entries.remove(&key);
+                // Without its entry, the removal of a device tells the others nothing.
+                self.removals.remove(&key);
+            }
+        }
+        true
     }
 
-    /// Whether a device is in, or was added by a console that is.
-    fn is_vouched_for(&self, key: &PublicKey) -> bool {
-        self.vouched.contains(key)
-            || self.entries.get(key).is_some_and(|entries| {
-                entries.keys().any(|(by, _)| {
-                    *by == self.own
-                        || self.vouched.contains(by)
-                            && self
-                                .present
-                                .get(by)
-                                .is_some_and(|device| device.kind == DeviceKind::Console)
-                })
+    /// An entry that says nothing the home needs, other than those of the device `except`.
+    fn least_needed(&self, except: &PublicKey) -> Option<(PublicKey, (PublicKey, DeviceKind))> {
+        // The removals of devices of the home count elsewhere only with the entries of those
+        // that signed them.
+        let removers: BTreeSet<&PublicKey> = self
+            .removals
+            .iter()
+            .filter(|(key, _)| self.was_added(key))
+            .flat_map(|(_, removals)| removals.keys())
+            .collect();
+        self.entries
+            .iter()
+            .filter(|(key, _)| *key != except)
+            .find_map(|(key, entries)| {
+                let kept = if self.was_added(key) {
+                    None
+                } else if self.vouched.contains(key) {
+                    // It stays in the place of the one that had added it.
+                    return None;
+                } else {
+                    self.last_trace(key, entries, removers.contains(key))
+                };
+                let place = entries
+                    .keys()
+                    .find(|(by, kind)| !self.may_add(by) && kept != Some((*by, *kind)))?;
+                Some((*key, *place))
             })
+    }
+
+    /// The entry to keep of a device that no console in added: one is enough for its removal by
+    /// a console in to last, or for a removal that it signed itself to count, if a device of the
+    /// home had added it.
+    fn last_trace(
+        &self,
+        key: &PublicKey,
+        entries: &Entries,
+        is_remover: bool,
+    ) -> Option<(PublicKey, DeviceKind)> {
+        let last = |is_meant: &dyn Fn(&(PublicKey, DeviceKind)) -> bool| {
+            entries
+                .iter()
+                .filter(|(place, _)| is_meant(place))
+                .max_by_key(|(_, entry)| entry.order())
+                .map(|(place, _)| *place)
+        };
+        let counts = |(by, kind): &(PublicKey, DeviceKind)| kind.is_keeper() && self.was_added(by);
+        if is_remover && let Some(place) = last(&counts) {
+            return Some(place);
+        }
+        let is_removed_here = self
+            .removals
+            .get(key)
+            .is_some_and(|removals| removals.keys().any(|by| self.may_add(by)));
+        is_removed_here.then(|| last(&|_| true)).flatten()
+    }
+
+    /// Whether a console in, or this device, signed an entry of `key`. The devices of the home
+    /// are so, those removed since included.
+    fn was_added(&self, key: &PublicKey) -> bool {
+        *key == self.own
+            || self
+                .entries
+                .get(key)
+                .is_some_and(|entries| entries.keys().any(|(by, _)| self.may_add(by)))
+    }
+
+    /// Whether the entries that `by` signs count here.
+    fn may_add(&self, by: &PublicKey) -> bool {
+        let is_console = |device: &Device| device.kind == DeviceKind::Console;
+        *by == self.own || self.vouched.contains(by) && self.present.get(by).is_some_and(is_console)
     }
 
     /// Puts an entry in the place of an older one of the same device by the same signer.
@@ -672,7 +724,7 @@ fn read_removal(statement: &Statement) -> Option<PublicKey> {
 }
 
 fn is_valid(device: &Device) -> bool {
-    is_device_name(&device.name) && holds(&device.key, &device.transport, &device.proof)
+    is_device_name(&device.name) && device.proof.joins(&device.key, &device.transport)
 }
 
 /// Whether a device can have this name: it shows on the other consoles.

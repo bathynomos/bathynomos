@@ -11,7 +11,8 @@ both ends. What crosses it is of the types of `hearth-peer`.
   other time. This starts `hearth-sync.service`, which serves one connection
   and ends with it, so nothing listens on the network without the shell.
 - **The end**: once a connection is over, the shell stops the service and waits
-  until it is gone, before it connects again or leaves. A program that was taken
+  until it is gone, before it connects again. When it leaves, it does the same
+  with `Client::end`. A program that was taken
   over would otherwise stay on the network, and answer in the place of the next.
 - **Again**: when the program ends first, the shell connects again after
   250 ms, then after twice as long each time, up to two minutes, and from the
@@ -80,8 +81,8 @@ wants. The end of the shell enforces the following.
 - **A file to write** is checked only once nobody has it open for writing,
   which the kernel tells by granting a read lease, and is not given again
   after that, nor while it is checked. The same holds for all the files of an
-  item before it is committed. An item is offered, checked or put in place, one
-  at a time. The program closes a file before it calls `received`.
+  item before it is committed. An item is offered, written to, checked or put in
+  place, one at a time: a call waits for the one before. The program closes a file before it calls `received`.
 - **What remains.** The program is believed when it says which device something
   comes from. One that was taken over can do what any paired device can, show
   digits of its choice, and read the saves and the games that the store offers.

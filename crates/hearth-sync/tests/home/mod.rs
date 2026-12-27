@@ -109,7 +109,7 @@ impl Console {
         let key = SecretKey::generate()?;
         let transport = SecretKey::generate()?;
         let settings = NodeSettings {
-            introduction: Introduction::new(&key, &transport.public(), DeviceKind::Console, name),
+            introduction: Introduction::new(&key, &transport, DeviceKind::Console, name),
             transport,
             address,
             is_announced,
