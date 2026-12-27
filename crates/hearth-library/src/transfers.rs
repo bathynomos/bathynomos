@@ -175,7 +175,8 @@ const COLUMNS: &str = "id, title, cover IS NOT NULL, origin, subject, carrier, r
                        received, to_write, hold, drive";
 
 impl Library {
-    /// The transfers, in the order they were asked. A row that does not decode is left out.
+    /// The transfers: those put first, the last one first, then the others in the order they
+    /// were asked. A row that does not decode is left out.
     pub fn transfers(&self) -> Result<Vec<Transfer>> {
         Ok(listed(&self.db())?)
     }
@@ -250,6 +251,16 @@ impl Library {
         Ok(changed == 1)
     }
 
+    /// Puts a transfer before all the others. False when the list has no such transfer.
+    pub fn put_transfer_first(&self, id: TransferId) -> Result<bool> {
+        let changed = self.db().execute(
+            "INSERT OR REPLACE INTO transfers_first (transfer)
+             SELECT id FROM transfers WHERE id = ?1",
+            [id.0],
+        )?;
+        Ok(changed == 1)
+    }
+
     /// Records how far a transfer is. False when the list has no such transfer.
     pub fn record_progress(&self, id: TransferId, progress: TransferProgress) -> Result<bool> {
         let changed = self.db().execute(
@@ -296,10 +307,14 @@ impl Library {
 }
 
 fn listed(db: &Connection) -> rusqlite::Result<Vec<Transfer>> {
-    db.prepare(&format!("SELECT {COLUMNS} FROM transfers ORDER BY id"))?
-        .query_map([], |row| decoded(transfer_of_row(row)))?
-        .filter_map(rusqlite::Result::transpose)
-        .collect()
+    db.prepare(&format!(
+        "SELECT {COLUMNS} FROM transfers
+         LEFT JOIN transfers_first ON transfer = id
+         ORDER BY rank DESC NULLS LAST, id"
+    ))?
+    .query_map([], |row| decoded(transfer_of_row(row)))?
+    .filter_map(rusqlite::Result::transpose)
+    .collect()
 }
 
 fn to_write(db: &Connection, place: Place) -> rusqlite::Result<u64> {

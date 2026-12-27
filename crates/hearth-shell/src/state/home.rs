@@ -1,5 +1,7 @@
 //! Home: the recent row and the library grid, and the focus on each.
 
+use hearth_library::TransferId;
+
 use super::{Direction, Filter, SortingRow};
 
 /// Slots of the recent row: games first, then empty slots. Past this many
@@ -72,32 +74,42 @@ impl SystemButton {
 pub enum Slot {
     /// A game, by its library position.
     Game(usize),
+    /// A game that comes to the console: it leads to the downloads.
+    Transfer(TransferId),
     /// A slot with no game: focusable, nothing acts on it.
     Empty,
     /// The way into the library, past [`ROW_SLOTS`] games.
     Library,
 }
 
-/// The recent row: [`ROW_SLOTS`] slots, the games first, then the Library
-/// tile when the console holds more games than the slots.
+/// The recent row: [`ROW_SLOTS`] slots, the games and those that come first, then
+/// the Library tile when there are more than the slots.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecentRow {
-    games: Vec<usize>,
+    filled: Vec<Slot>,
     library_tile: bool,
 }
 
 impl RecentRow {
-    /// The row of a library of `len` games, from its games in row order.
-    pub fn new(order: impl IntoIterator<Item = usize>, len: usize) -> Self {
+    /// The row of the games `order`, with those that come after the first of them.
+    pub fn new(
+        order: impl IntoIterator<Item = usize>,
+        coming: impl IntoIterator<Item = TransferId>,
+    ) -> Self {
+        let mut games = order.into_iter().map(Slot::Game);
+        let first = games.next();
+        let coming = coming.into_iter().map(Slot::Transfer);
+        let mut all = first.into_iter().chain(coming).chain(games);
         Self {
-            games: order.into_iter().take(ROW_SLOTS).collect(),
-            library_tile: len > ROW_SLOTS,
+            filled: all.by_ref().take(ROW_SLOTS).collect(),
+            library_tile: all.next().is_some(),
         }
     }
 
-    /// The games, in order, before the empty slots or the Library tile.
-    pub fn games(&self) -> &[usize] {
-        &self.games
+    /// The games and those that come, in order, before the empty slots or the
+    /// Library tile.
+    pub fn filled(&self) -> &[Slot] {
+        &self.filled
     }
 
     pub fn library_tile(&self) -> bool {
@@ -110,11 +122,20 @@ impl RecentRow {
     }
 
     pub fn slot(&self, index: usize) -> Option<Slot> {
-        match self.games.get(index) {
-            Some(&game) => Some(Slot::Game(game)),
+        match self.filled.get(index) {
+            Some(&slot) => Some(slot),
             None if index == ROW_SLOTS && self.library_tile => Some(Slot::Library),
             None if index < ROW_SLOTS => Some(Slot::Empty),
             None => None,
+        }
+    }
+
+    /// Where a game, one that comes or the Library tile is.
+    pub fn place(&self, slot: Slot) -> Option<usize> {
+        match slot {
+            Slot::Game(_) | Slot::Transfer(_) => self.filled.iter().position(|&at| at == slot),
+            Slot::Library => self.library_tile.then_some(ROW_SLOTS),
+            Slot::Empty => None,
         }
     }
 }
@@ -302,7 +323,7 @@ mod tests {
 
     #[test]
     fn the_row_has_twelve_slots_games_first() {
-        let row = RecentRow::new([4, 1, 7], 3);
+        let row = RecentRow::new([4, 1, 7], []);
         assert_eq!(row.elements(), ROW_SLOTS);
         assert_eq!(row.slot(0), Some(Slot::Game(4)));
         assert_eq!(row.slot(2), Some(Slot::Game(7)));
@@ -314,24 +335,45 @@ mod tests {
 
     #[test]
     fn an_empty_console_has_twelve_empty_slots() {
-        let row = RecentRow::new([], 0);
+        let row = RecentRow::new([], []);
         assert_eq!(row.elements(), ROW_SLOTS);
         assert!((0..ROW_SLOTS).all(|index| row.slot(index) == Some(Slot::Empty)));
     }
 
     #[test]
     fn twelve_games_fill_the_row_without_the_library_tile() {
-        let row = RecentRow::new(0..ROW_SLOTS, ROW_SLOTS);
+        let row = RecentRow::new(0..ROW_SLOTS, []);
         assert_eq!(row.elements(), ROW_SLOTS);
         assert!((0..ROW_SLOTS).all(|index| row.slot(index) == Some(Slot::Game(index))));
         assert!(!row.library_tile());
     }
 
     #[test]
+    fn a_game_that_comes_follows_the_first_one() -> Result<(), Box<dyn std::error::Error>> {
+        let comes: TransferId = "7".parse()?;
+        let row = RecentRow::new([4, 1], [comes]);
+        assert_eq!(
+            row.filled(),
+            [Slot::Game(4), Slot::Transfer(comes), Slot::Game(1)]
+        );
+        assert_eq!(row.place(Slot::Game(1)), Some(2));
+        assert_eq!(
+            RecentRow::new([], [comes]).slot(0),
+            Some(Slot::Transfer(comes))
+        );
+
+        let full = RecentRow::new(0..ROW_SLOTS, [comes]);
+        assert!(full.library_tile(), "the last game is in the library alone");
+        assert_eq!(full.place(Slot::Game(ROW_SLOTS - 1)), None);
+        assert_eq!(full.place(Slot::Library), Some(ROW_SLOTS));
+        Ok(())
+    }
+
+    #[test]
     fn past_twelve_games_the_twelve_first_then_the_library_tile() {
-        let row = RecentRow::new(0..16, 16);
+        let row = RecentRow::new(0..16, []);
         assert_eq!(row.elements(), ROW_SLOTS + 1);
-        assert_eq!(row.games(), (0..ROW_SLOTS).collect::<Vec<_>>());
+        assert!((0..ROW_SLOTS).all(|index| row.slot(index) == Some(Slot::Game(index))));
         assert_eq!(row.slot(ROW_SLOTS), Some(Slot::Library));
         assert_eq!(row.slot(ROW_SLOTS + 1), None);
     }

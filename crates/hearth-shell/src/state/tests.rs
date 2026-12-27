@@ -23,6 +23,7 @@ use super::battery::CRITICAL_COUNT_MS;
 use super::devices::NOTHING_FOUND_MS;
 use super::recipe::{RecipePage, RecipeRefusal};
 use super::sleep_flame::FLAME_MS;
+use super::transfers::REMAINING_AFTER_MS;
 use super::update::RETRY_MS;
 use super::*;
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
@@ -335,7 +336,7 @@ impl Console {
 
     /// The games of the recent row, in order.
     fn recent(&self) -> Vec<usize> {
-        self.shell.recent().games().to_vec()
+        recent_games(&self.shell)
     }
 
     /// Opens the library from its tile at the end of the recent row.
@@ -480,6 +481,16 @@ fn the_recent_row_lists_games_by_last_play_then_the_library_tile() -> TestResult
     Ok(())
 }
 
+/// The games of the recent row, in order.
+fn recent_games(shell: &Shell) -> Vec<usize> {
+    let filled = shell.recent().filled().to_vec();
+    let game = |slot| match slot {
+        Slot::Game(game) => Some(game),
+        _ => None,
+    };
+    filled.into_iter().filter_map(game).collect()
+}
+
 #[test]
 fn a_game_added_last_comes_before_older_games_never_played() -> TestResult {
     let shell = opened(
@@ -489,7 +500,7 @@ fn a_game_added_last_comes_before_older_games_never_played() -> TestResult {
         ),
         Settings::default(),
     );
-    assert_eq!(shell.recent().games(), [1, 0, 2]);
+    assert_eq!(recent_games(&shell), [1, 0, 2]);
     Ok(())
 }
 
@@ -498,7 +509,7 @@ fn an_empty_console_shows_twelve_empty_slots_the_first_focused() -> TestResult {
     let mut console = Console::new(0)?;
     let row = console.shell.recent();
     assert_eq!(
-        (row.elements(), row.games(), row.library_tile()),
+        (row.elements(), row.filled(), row.library_tile()),
         (ROW_SLOTS, &[][..], false)
     );
     assert_eq!(console.shell.home().recent_focus, 0);
@@ -3313,7 +3324,7 @@ fn a_restarted_shell_watches_a_running_game_in_front() -> TestResult {
         [Effect::GameShown]
     );
     assert_eq!(shell.screen(), &Screen::Playing);
-    assert_eq!(shell.recent().games()[0], 2);
+    assert_eq!(recent_games(&shell)[0], 2);
     Ok(())
 }
 
@@ -3400,7 +3411,7 @@ fn a_restarted_shell_keeps_a_game_suspended_behind_home() -> TestResult {
         assert_eq!(shell.screen(), &home());
         assert_eq!(shell.suspended_game(), Some(1));
         assert_eq!(shell.home().recent_focus, 0);
-        assert_eq!(shell.recent().games()[0], 1);
+        assert_eq!(recent_games(&shell)[0], 1);
     }
     Ok(())
 }
@@ -5735,7 +5746,7 @@ fn a_button_with_nothing_to_copy_or_no_room_says_so() -> ImportResult {
     let first = games.contents.games[0].size();
     console.import(Report::FreeSpace(vec![(
         GamesPlace::Console,
-        STORAGE_RESERVE + first,
+        (STORAGE_RESERVE + first).cast_signed(),
     )]));
     assert!(!console.shell.selection_fits());
     console.settle();
@@ -5810,7 +5821,7 @@ fn the_transfers_show_while_games_are_copied() -> ImportResult {
     let mut console = Console::new(3)?;
     console.press(Action::Down);
     console.press(Action::Accept);
-    assert_eq!(console.shell.add_rows(), [AddRow::UsbDrive]);
+    assert_eq!(console.shell.add_focus(), Some(AddRow::UsbDrive));
     console.press(Action::Back);
     console.press(Action::Back);
     console.copy(&games);
@@ -5829,9 +5840,8 @@ fn the_transfers_show_while_games_are_copied() -> ImportResult {
 
     console.import(Report::Finished(report_of(ImportEnd::Completed, 2)?));
     assert_eq!(*console.screen(), Screen::Add { dialog: None });
-    assert!(!console.shell.transfers_open(), "nothing is left to list");
-    assert_eq!(console.shell.add_rows(), [AddRow::UsbDrive]);
-    assert_eq!(console.shell.add_focus(), Some(AddRow::UsbDrive));
+    assert!(console.shell.transfers_open());
+    assert!(!console.shell.listed().contains(&Listed::Import));
     assert_eq!(
         console.kinds(),
         [NoticeKind::ImportFinished {
@@ -5882,30 +5892,189 @@ fn downloads(
 }
 
 #[test]
-fn a_transfer_is_paused_and_resumed_from_its_options() -> ImportResult {
+fn a_transfer_is_paused_and_resumed_at_once_or_from_its_options() -> ImportResult {
     let (mut console, ids) = downloads(1)?;
     let options = |console: &Console| console.shell.transfer_options().map(|(_, focus)| focus);
-    console.press(Action::Accept);
+    let pause = [Order::Interrupt(ids[0]), Order::Record(ids[0])].map(Effect::Transfer);
+    let resume = [Order::Record(ids[0]), Order::Start(ids[0])].map(Effect::Transfer);
+    assert_eq!(console.press(Action::Accept), pause);
+    assert_eq!(console.press(Action::Accept), resume);
+
+    console.press(Action::Option);
     assert_eq!(options(&console), Some(TransferAction::Pause));
-    assert_eq!(
-        console.press(Action::Accept),
-        [Order::Interrupt(ids[0]), Order::Record(ids[0])].map(Effect::Transfer)
-    );
+    assert_eq!(console.press(Action::Accept), pause);
     assert_eq!(options(&console), None);
-    console.press(Action::Accept);
+    console.press(Action::Option);
     assert_eq!(options(&console), Some(TransferAction::GoOn));
+    console.press(Action::Option);
+    assert_eq!(options(&console), None, "the same button closes them");
+    Ok(())
+}
+
+#[test]
+fn a_transfer_that_waits_is_put_first() -> ImportResult {
+    let (mut console, ids) = downloads(3)?;
+    console.press(Action::Down);
+    console.press(Action::Down);
+    let effects = console.press(Action::Accept);
+    assert!(effects.contains(&Effect::Transfer(Order::PutFirst(ids[2]))));
+    let ids = [ids[2], ids[0], ids[1]].map(Listed::Transfer);
+    assert_eq!(console.shell.listed()[..3], ids);
+    assert_eq!(console.shell.listed_focus(), Some(ids[0]));
+    Ok(())
+}
+
+#[test]
+fn a_transfer_without_room_leads_to_the_games_on_the_console() -> ImportResult {
+    let (mut console, ids) = downloads(1)?;
+    let full = hearth_library::TransferFailure::NotEnoughSpace;
+    console.transfer(ids[0], Event::Stopped(TransferStopped::Failed(full)));
     assert_eq!(
-        console.press(Action::Accept),
-        [Order::Record(ids[0]), Order::Start(ids[0])].map(Effect::Transfer)
+        console.shell.group(Listed::Transfer(ids[0])),
+        Group::NeedsPlayer
     );
+    console.settle();
+    let measure = Effect::Storage(crate::storage::Command::Measure);
+    assert!(console.press(Action::Accept).contains(&measure));
+    assert_eq!(*console.screen(), Screen::SETTINGS);
+    assert_eq!(
+        console.shell.settings_row(),
+        Some(SettingsRow::GamesOnConsole)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_transfer_without_room_goes_on_once_it_fits() -> ImportResult {
+    let (mut console, ids) = downloads(1)?;
+    let full = hearth_library::TransferFailure::NotEnoughSpace;
+    console.transfer(ids[0], Event::Stopped(TransferStopped::Failed(full)));
+    let start = Effect::Transfer(Order::Start(ids[0]));
+    let beside = |bytes: i64| {
+        let left = STORAGE_RESERVE.cast_signed() + bytes;
+        Report::FreeSpace(vec![(GamesPlace::Console, left)])
+    };
+    let needs = console.shell.transfers().entries()[0].transfer.clone();
+    console.import(beside(-4));
+    let free = console.shell.free_for_transfer(&needs);
+    let room = needs.progress.to_write - 4;
+    assert_eq!(free, Some(room));
+    let on_console = console.shell.free_on_console();
+    assert_eq!(on_console, Some(STORAGE_RESERVE + room));
+    assert!(!console.import(beside(0)).contains(&start), "none removed");
+    console.import(Report::Removed {
+        id: game(0)?.id,
+        kept: None,
+    });
+    assert!(!console.import(beside(-1)).contains(&start));
+    assert!(console.import(beside(0)).contains(&start));
+    Ok(())
+}
+
+#[test]
+fn a_finished_game_that_cannot_start_leaves_the_page_open() -> ImportResult {
+    let mut console = Console::new(3)?;
+    for action in [Action::Down, Action::Accept, Action::Up, Action::Accept] {
+        console.press(action);
+    }
+    console.input(beyond());
+    console.press(Action::Accept);
+    assert!(console.shell.transfers_open());
+    assert_eq!(console.kinds(), [NoticeKind::GameBeyondConsole]);
+    Ok(())
+}
+
+#[test]
+fn a_game_that_comes_has_a_tile_that_leads_to_the_downloads() -> ImportResult {
+    let mut console = Console::new(3)?;
+    let transfers = transfers::tests::asked(&[hearth_library::Carrier::Network; 3])?;
+    let ids: Vec<_> = transfers.iter().map(|transfer| transfer.id).collect();
+    console.input(Input::Transfers(transfers));
+    let coming = [ids[0], ids[1]].map(Slot::Transfer);
+    assert_eq!(console.shell.recent().filled()[1..3], coming);
+    console.press(Action::Right);
+    console.press(Action::Right);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.listed_focus(), Some(Listed::Transfer(ids[1])));
+    console.press(Action::Back);
+    assert_eq!(*console.screen(), home());
+    assert_eq!(console.shell.home().recent_focus, 2);
+    console.press(Action::Left);
+    for action in [Action::Accept, Action::Accept] {
+        console.press(action);
+    }
+    assert_eq!(console.shell.recent().filled()[1], coming[1], "one paused");
+    for action in [Action::Accept, Action::Back] {
+        console.press(action);
+    }
+    let focused = console.shell.recent();
+    let focused = focused.slot(console.shell.home().recent_focus);
+    assert_eq!(focused, Some(coming[0]), "on its tile again");
+    Ok(())
+}
+
+#[test]
+fn a_finished_game_starts_from_the_downloads() -> ImportResult {
+    let mut console = Console::new(3)?;
+    for action in [Action::Down, Action::Accept, Action::Up, Action::Accept] {
+        console.press(action);
+    }
+    let finished = console.shell.listed_focus();
+    assert!(matches!(finished, Some(Listed::Finished(_))));
+    let effects = console.press(Action::Accept);
+    assert!(
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::StartGame { .. }))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_finished_game_that_leaves_the_page_gives_the_focus_to_its_neighbour() -> ImportResult {
+    let mut console = Console::new(12)?;
+    for action in [Action::Down, Action::Accept, Action::Up, Action::Accept] {
+        console.press(action);
+    }
+    for _ in 1..10 {
+        console.press(Action::Down);
+    }
+    let listed = console.shell.listed();
+    assert_eq!(console.shell.listed_focus(), listed.last().copied());
+    let new = hearth_library::Game {
+        added: std::time::SystemTime::now(),
+        ..game(12)?
+    };
+    console.import(Report::Imported(new));
+    let now = console.shell.listed();
+    assert_eq!(now[1..], listed[..9]);
+    assert_eq!(console.shell.listed_focus(), now.last().copied());
+    Ok(())
+}
+
+#[test]
+fn an_empty_page_of_downloads_leads_to_the_origins() -> ImportResult {
+    let mut console = Console::new(0)?;
+    for action in [Action::Down, Action::Accept, Action::Up, Action::Accept] {
+        console.press(action);
+    }
+    assert!(console.shell.transfers_open());
+    assert_eq!(console.shell.listed_focus(), None);
+    console.press(Action::Accept);
+    assert!(!console.shell.transfers_open());
+    assert_eq!(console.shell.add_focus(), Some(AddRow::UsbDrive));
     Ok(())
 }
 
 #[test]
 fn a_transfer_with_something_received_is_removed_once_confirmed() -> ImportResult {
     let (mut console, ids) = downloads(2)?;
-    console.press(Action::Down);
-    console.press(Action::Accept);
+    for action in [Action::Down, Action::Option] {
+        console.press(action);
+    }
+    while console.shell.transfer_options().map(|(_, focus)| focus) != Some(TransferAction::Remove) {
+        console.press(Action::Down);
+    }
     assert_eq!(
         console.press(Action::Accept),
         [Effect::Transfer(Order::Remove(ids[1]))],
@@ -5920,7 +6089,7 @@ fn a_transfer_with_something_received_is_removed_once_confirmed() -> ImportResul
             to_write: 9,
         })),
     );
-    for action in [Action::Accept, Action::Down, Action::Accept] {
+    for action in [Action::Option, Action::Down, Action::Accept] {
         assert_eq!(console.press(action), []);
     }
     let asks = Some(Dialog::new(Confirm::RemoveTransfer));
@@ -5931,7 +6100,10 @@ fn a_transfer_with_something_received_is_removed_once_confirmed() -> ImportResul
         [Effect::Transfer(Order::Remove(ids[0]))]
     );
     assert_eq!(*console.screen(), Screen::Add { dialog: None });
-    assert_eq!(console.shell.add_focus(), Some(AddRow::UsbDrive));
+    assert!(matches!(
+        console.shell.listed_focus(),
+        Some(Listed::Finished(_))
+    ));
     Ok(())
 }
 
@@ -5943,7 +6115,7 @@ fn what_crossed_an_interruption_does_not_count() -> ImportResult {
         hearth_library::TransferFailure::DamagedFile,
     ));
     // Paused, then resumed.
-    for _ in 0..4 {
+    for _ in 0..2 {
         console.press(Action::Accept);
     }
     assert_ne!(console.shell.transfer_run(ids[0]), Some(before));
@@ -6031,7 +6203,7 @@ fn a_notice_tells_what_becomes_of_a_transfer_while_the_list_is_closed() -> Impor
 #[test]
 fn the_options_of_a_transfer_close_when_the_console_sleeps() -> ImportResult {
     let (mut console, _) = downloads(1)?;
-    console.press(Action::Accept);
+    console.press(Action::Option);
     assert!(console.shell.transfer_options().is_some());
     console.input(Input::GoingToSleep);
     assert_eq!(console.shell.transfer_options(), None);
@@ -6040,7 +6212,7 @@ fn the_options_of_a_transfer_close_when_the_console_sleeps() -> ImportResult {
 }
 
 #[test]
-fn the_time_left_of_a_transfer_counts_from_its_last_start() -> ImportResult {
+fn the_speed_of_a_transfer_counts_from_its_last_start() -> ImportResult {
     let (mut console, ids) = downloads(1)?;
     let received = |received| {
         Event::Step(TransferStep::Progress(hearth_library::TransferProgress {
@@ -6052,13 +6224,12 @@ fn the_time_left_of_a_transfer_counts_from_its_last_start() -> ImportResult {
     console.transfer(ids[0], received(5));
     assert_eq!(console.shell.transfer_remaining(ids[0]), Some(5));
     console.press(Action::Accept);
-    console.press(Action::Accept);
     assert_eq!(console.shell.transfer_remaining(ids[0]), None);
     console.press(Action::Accept);
-    console.press(Action::Accept);
-    console.now += 2 * REMAINING_AFTER_MS;
-    console.transfer(ids[0], received(6));
-    assert_eq!(console.shell.transfer_remaining(ids[0]), Some(40));
+    console.now += 2000;
+    console.transfer(ids[0], received(9));
+    let speed = console.shell.transfer_speed(ids[0]).ok_or("it stopped")?;
+    assert_eq!(speed.samples().collect::<Vec<_>>(), [2, 2]);
     Ok(())
 }
 
@@ -6087,10 +6258,10 @@ fn the_sleep_timer_waits_for_a_download_but_on_the_battery() -> ImportResult {
 #[test]
 fn what_is_open_over_a_transfer_closes_when_it_ends() -> ImportResult {
     let (mut console, ids) = downloads(2)?;
-    console.press(Action::Accept);
+    console.press(Action::Option);
     console.transfer(ids[0], Event::Step(TransferStep::Installing));
     let options = console.shell.transfer_options().map(|(_, focus)| focus);
-    assert_eq!(options, Some(TransferAction::Remove), "it cannot pause");
+    assert_eq!(options, Some(TransferAction::PauseAll), "it cannot pause");
     console.transfer(ids[0], Event::Done);
     assert_eq!(console.shell.transfer_options(), None);
     assert_eq!(console.shell.listed_focus(), Some(Listed::Transfer(ids[1])));
@@ -6113,7 +6284,7 @@ fn an_import_opened_from_the_transfers_shows_its_end_over_the_page() -> ImportRe
     console.settle();
     console.press(Action::Accept);
     assert_eq!(*console.screen(), Screen::Add { dialog: None });
-    assert_eq!(console.shell.add_focus(), Some(AddRow::UsbDrive));
+    assert!(console.shell.transfers_open());
     Ok(())
 }
 
@@ -6185,7 +6356,7 @@ impl Console {
         let look = look_in(&effects, GamesPlace::Console);
         assert_eq!(look.find, find);
         assert!(effects.contains(&Effect::ReadFreeSpace));
-        self.import(Report::FreeSpace(vec![(GamesPlace::Console, u64::MAX)]));
+        self.import(Report::FreeSpace(vec![(GamesPlace::Console, i64::MAX)]));
         let report = recipes::Report::Prospect(look, Some(prospect));
         self.input(Input::Recipe(report));
         self.settle();
@@ -6353,9 +6524,7 @@ fn a_program_refused_for_its_files_takes_the_place_of_its_first_transfer() -> Im
     console.press(Action::Up);
     assert_eq!(console.shell.add_focus(), Some(AddRow::Transfers));
     console.press(Action::Accept);
-    console.press(Action::Accept);
-    let options = console.shell.transfer_options().map(|(_, focus)| focus);
-    assert_eq!(options, Some(TransferAction::GoOn));
+    assert_eq!(console.shell.main_action(id), Some(TransferAction::GoOn));
     let look = look_in(&console.press(Action::Accept), GamesPlace::Console);
     assert_eq!(console.step(), Some(ImportStep::Recipe));
     assert_eq!(console.shell.recipe_said(), Some("Not this copy"));
@@ -6418,6 +6587,32 @@ fn with_an_update() -> Result<(Console, hearth_library::Transfer), Box<dyn std::
         position: 1,
     };
     Ok((console, program_transfer(1, &find)?))
+}
+
+#[test]
+fn a_game_takes_the_focus_of_the_tile_that_brought_it() -> ImportResult {
+    let find = Find {
+        found: drive_with_recipes()?,
+        position: 1,
+    };
+    let transfer = program_transfer(1, &find)?;
+    let tile = Slot::Transfer(transfer.id);
+    let mut console = Console::new(3)?;
+    console.input(Input::TransferAdded(transfer));
+    console.press(Action::Right);
+    let focused = |console: &Console| {
+        let recent = console.shell.recent();
+        recent.slot(console.shell.home().recent_focus)
+    };
+    assert_eq!(focused(&console), Some(tile));
+    let brought = hearth_library::Game {
+        id: GameId::of_recipe("example-films"),
+        added: std::time::SystemTime::now(),
+        ..game(3)?
+    };
+    console.import(Report::Imported(brought));
+    assert_eq!(focused(&console), Some(Slot::Game(3)));
+    Ok(())
 }
 
 #[test]
@@ -6570,7 +6765,7 @@ fn a_transfer_leaves_its_room_to_the_one_that_takes_its_place() -> ImportResult 
     let find = console.open_recipe(1, prospect);
     console.import(Report::FreeSpace(vec![(
         GamesPlace::Console,
-        STORAGE_RESERVE + 5,
+        (STORAGE_RESERVE + 5).cast_signed(),
     )]));
     assert_eq!(console.shell.recipe_refusal(), Some(RecipeRefusal::NoRoom));
     let mut held = program_transfer(1, &find)?;
@@ -6725,7 +6920,7 @@ fn games_come_to_home_one_by_one_while_the_copy_goes_on_behind_it() -> ImportRes
     console.press(Action::Quick);
     assert_eq!(
         console.shell.menu_entries(),
-        [MenuEntry::Volume],
+        [MenuEntry::Volume, MenuEntry::Downloads],
         "neither sleep nor power off during a write"
     );
     console.press(Action::Back);
@@ -7224,7 +7419,10 @@ fn a_full_storage_ends_the_copy() -> ImportResult {
 
 /// The bytes that the games of the console leave to others.
 fn free(bytes: u64) -> Report {
-    Report::FreeSpace(vec![(GamesPlace::Console, STORAGE_RESERVE + bytes)])
+    Report::FreeSpace(vec![(
+        GamesPlace::Console,
+        (STORAGE_RESERVE + bytes).cast_signed(),
+    )])
 }
 
 #[test]
@@ -16476,6 +16674,21 @@ fn what_needs_a_controller_says_so() -> TestResult {
 }
 
 #[test]
+fn the_tile_of_a_download_asks_for_a_controller() -> ImportResult {
+    let mut console = Console::by_touch_alone(3)?;
+    let transfers = transfers::tests::asked(&[hearth_library::Carrier::Network])?;
+    console.input(Input::Transfers(transfers));
+    assert!(matches!(
+        console.shell.recent().slot(1),
+        Some(Slot::Transfer(_))
+    ));
+    console.tap(List::RecentRow, 1);
+    assert_eq!(*console.screen(), home());
+    assert!(console.shell.no_controller().is_some());
+    Ok(())
+}
+
+#[test]
 fn the_last_controller_gone_from_home_is_missed_until_a_tap() -> TestResult {
     let mut console = Console::by_touch_alone(20)?;
     console.connect(1, None);
@@ -16931,6 +17144,25 @@ fn a_disk_that_goes_is_not_erased() -> TestResult {
 }
 
 #[test]
+fn the_downloads_leave_the_games_of_a_forgotten_drive() -> ImportResult {
+    let mut console = with_a_drive()?;
+    let new = Game {
+        added: std::time::SystemTime::now(),
+        ..on_drive(20, DRIVE, true)?
+    };
+    let gone = Some(Listed::Finished(new.id));
+    console.import(Report::Imported(new));
+    for action in [Action::Down, Action::Accept, Action::Up, Action::Accept] {
+        console.press(action);
+    }
+    assert_eq!(console.shell.listed_focus(), gone);
+    console.drive(DriveReport::Known(Vec::new()));
+    let focus = console.shell.listed_focus().ok_or("the focus is lost")?;
+    assert!(console.shell.listed().contains(&focus));
+    Ok(())
+}
+
+#[test]
 fn a_game_whose_drive_is_away_asks_for_it() -> TestResult {
     let mut console = with_a_drive()?;
     console.drive(DriveReport::Known(vec![known_drive(DRIVE, false)]));
@@ -17167,7 +17399,7 @@ fn the_page_of_a_recipe_follows_the_drive_where_its_program_goes() -> ImportResu
         Input::Recipe(report)
     };
     console.import(Report::FreeSpace(vec![
-        (GamesPlace::Console, STORAGE_RESERVE + 10),
+        (GamesPlace::Console, (STORAGE_RESERVE + 10).cast_signed()),
         (on_drive, 5),
     ]));
     console.input(prospect(&first, 10));
@@ -17588,9 +17820,15 @@ fn a_storage_that_fills_up_is_told_once_until_there_is_room_again() -> TestResul
         [NoticeKind::StorageAlmostFull(1_400_000_000)]
     );
     assert_eq!(left(1_300_000_000), []);
-    assert_eq!(left(STORAGE_RESERVE - 1), [NoticeKind::StorageFilled]);
+    assert_eq!(
+        left(STORAGE_RESERVE.cast_signed() - 1),
+        [NoticeKind::StorageFilled]
+    );
     assert_eq!(left(1_300_000_000), []);
-    assert_eq!(left(STORAGE_RESERVE - 1), [NoticeKind::StorageFilled]);
+    assert_eq!(
+        left(STORAGE_RESERVE.cast_signed() - 1),
+        [NoticeKind::StorageFilled]
+    );
     assert_eq!(left(2_000_000_000), []);
     assert_eq!(
         left(1_999_999_999),

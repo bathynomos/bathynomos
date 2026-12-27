@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `Hearth.Shell` QML module.
-const QML_FILES: [&str; 111] = [
+const QML_FILES: [&str; 114] = [
     "qml/Hearth/Shell/ShellWindow.qml",
     "qml/Hearth/Shell/WindowContent.qml",
     "qml/Hearth/Shell/HomeScreen.qml",
@@ -46,7 +46,10 @@ const QML_FILES: [&str; 111] = [
     "qml/Hearth/Shell/DateRow.qml",
     "qml/Hearth/Shell/TimeRow.qml",
     "qml/Hearth/Shell/AddView.qml",
-    "qml/Hearth/Shell/TransferRow.qml",
+    "qml/Hearth/Shell/DownloadDetails.qml",
+    "qml/Hearth/Shell/DownloadRow.qml",
+    "qml/Hearth/Shell/DownloadsView.qml",
+    "qml/Hearth/Shell/SpeedGraph.qml",
     "qml/Hearth/Shell/ImportView.qml",
     "qml/Hearth/Shell/ImportChoice.qml",
     "qml/Hearth/Shell/ImportHelp.qml",

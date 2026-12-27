@@ -312,10 +312,13 @@ def play(on, hint, **kw):
             accept(on, hint, WHO, when=here + "not game-suspended, several-profiles")]
 
 
-GAME_ACTIONS = [
+PLAY_ACTIONS = [
     *play("game", "Play"),
     accept("game", "Play", when="not game-suspended, not game-runs", effect="notice This console can't run this game"),
     accept("game", "Resume", PLAYING, when="game-suspended", clears_stack=True),
+]
+GAME_ACTIONS = [
+    *PLAY_ACTIONS,
     press("option", "Options", "Game options", on="game"),
 ]
 GAME_MAPPED = event("game-mapped", PLAYING, clears_stack=True,
@@ -346,6 +349,7 @@ HOME = [
                       "Back.",
            actions=[*GAME_ACTIONS,
                     accept("button:Profile", "Open", "Profiles"),
+                    accept("tile:Download", "Open", "Downloads", when="download-comes"),
                     accept("tile:Library", "Open", "Home Library", when="more-than-row"),
                     accept("button:Add", "Open", "Add"),
                     accept("button:Settings", "Open", "Settings"),
@@ -432,6 +436,8 @@ HOME = [
                      when="game-in-front, takes-keyboard, not program-keyboard-open"),
               accept("entry:Change disc", "Choose", "Change disc", when="game-in-front, several-discs"),
               accept("entry:Close game", "Choose", "Confirm (close)", when="game-open"),
+              accept("entry:Downloads", "Choose", "Downloads", when="transfers-listed, not launching",
+                     clears_stack=True),
               accept("entry:Power", "Choose", "Power menu", when="not write-in-progress"),
               *toggle("Turn on", "Turn off", when="airplane-mode-offered", effect="switch airplane mode"),
               press("left-right", "Adjust", on="row:Screen", when="screen-choice",
@@ -596,7 +602,7 @@ def single_choice(id, spec, on, effect, *actions, target="pop", **kw):
 
 
 SETTINGS = [
-    screen("Settings", "T3", "content.md#settings",
+    screen("Settings", "T3", "content.md#settings", "asked-or-first",
            back_inner="From the content column, B moves focus to the navigation column; "
                       "B from the navigation column leaves Settings.",
            actions=[accept("row:section", "Choose", when="section-has-focusable-row",
@@ -767,36 +773,69 @@ def manage_storage(*lacks_room):
                          "games not imported that were chosen stay so")]
 
 
+PUT_FIRST = "it takes the turn of the others, and the focus follows it"
+HAS_TURN = "the download goes on once it has its turn"
+
+
+DOWNLOAD_STATES = [
+    # The state, what it offers, where that leads from the page if anywhere, and its effect.
+    ("download-lacks-room", "Free up space", "Settings", "Settings opens on the games on the console, or on the drive where the download goes"),
+    ("download-paused", "Resume", None, HAS_TURN),
+    ("download-needs-player, not recipe-connected", "Continue", None, HAS_TURN),
+    ("download-needs-player, recipe-connected", "Continue", "Recipe", None),
+    ("download-failed", "Try again", None, HAS_TURN),
+    ("download-pausable", "Pause", None, "pause the download"),
+    ("download-can-go-first", "Do this one first", None, PUT_FIRST),
+]
+
+
+def download_entries():
+    """What the options of a download hold for each of its states."""
+    return [accept(f"entry:{label}", "Choose", target or "pop", when=when, effect=effect,
+                   clears_stack=target == "Settings", closes_layers=target == "Recipe")
+            for when, label, target, effect in DOWNLOAD_STATES]
+
+
+def download_presses():
+    """What A does at once on the page: what the first state that holds offers, or else it opens the options."""
+    before, presses = [], []
+    for when, label, target, effect in DOWNLOAD_STATES:
+        state = when.partition(",")[0]
+        others = [f"not {other}" for other in before if other != state]
+        presses.append(accept("row:download", label, target, when=", ".join([when, *others]), effect=effect,
+                              clears_stack=target == "Settings"))
+        before += [state] * (state not in before)
+    return [*presses, accept("row:download", "Options", "Transfer options",
+                             when=", ".join(["downloads-listed", *(f"not {state}" for state in before)]))]
+
+
 def import_state(name, *actions, step=None, fresh="primary-action", **kw):
     return Node("Import: " + name, "step", "T4", "content.md#import", fresh, "opener", back="flow-opener",
                 flow="Import", step=step, actions=list(actions), **kw)
 
 
 IMPORT = [
-    screen("Add", "T4", "content.md#add", "usb-drive-if-new-games", "opener",
-           actions=[accept("row:Transfers", "Choose", "Transfers", when="transfers-listed"),
+    screen("Add", "T4", "content.md#add", "downloads-or-usb-drive", "opener",
+           actions=[accept("row:Downloads", "Choose", "Downloads"),
                     *import_entry("row:USB drive", "Choose")]),
-    screen("Transfers", "T4", "content.md#transfers", ret="stable-id",
-           actions=[accept("row:transfer", "Choose", "Import: Copy", when="copy-running"),
-                    accept("row:download", "Choose", "Transfer options", when="downloads-listed"),
-                    event("opener-gone", "pop",
-                          effect="the last transfer ended: the list closes, and leaves the stack under an import that "
-                                 "it opened, which stays to show its end; stable focus under it")]),
+    screen("Downloads", "T3", "content.md#downloads", "asked-or-first", "stable-id",
+           actions=[accept("button:Add games", "Open", "Add", when="no-downloads", clears_stack=True),
+                    accept("row:transfer", "Choose", "Import: Copy", when="copy-running"),
+                    *download_presses(),
+                    press("option", "Options", "Transfer options", on="row:download", when="downloads-listed"),
+                    *(replace(action, clears_stack=True) if action.target else action for action in PLAY_ACTIONS)]),
     layer("Transfer options", "T5", "content.md#a-download", ret="opener",
-          actions=[accept("entry:Pause", "Choose", "pop", when="download-pausable", effect="pause the transfer"),
-                   accept("entry:Resume", "Choose", "pop", when="download-paused",
-                          effect="the transfer goes on once it has its turn"),
-                   accept("entry:Continue", "Choose", "pop", when="download-needs-player, not recipe-connected",
-                          effect="the transfer goes on once it has its turn"),
-                   accept("entry:Continue", "Choose", "Recipe", when="download-needs-player, recipe-connected",
-                          closes_layers=True),
-                   accept("entry:Try again", "Choose", "pop", when="download-failed",
-                          effect="the transfer goes on once it has its turn"),
+          actions=[*download_entries(),
+                   accept("entry:Pause all", "Choose", "pop", when="several-downloads, downloads-pausable",
+                          effect="pause every download"),
+                   accept("entry:Resume all", "Choose", "pop", when="several-downloads, downloads-paused",
+                          effect="resume every download that the player paused"),
                    accept("entry:Remove", "Choose", "Remove transfer", when="download-received"),
-                   accept("entry:Remove", "Choose", "pop", when="not download-received", effect="remove the transfer"),
+                   accept("entry:Remove", "Choose", "pop", when="not download-received", effect="remove the download"),
+                   press("option", "", "pop"),
                    OPENER_GONE]),
     dialog("Remove transfer", "content.md#a-download",
-           accept("button:Remove", "Remove", "pop-to:Transfers", effect="remove the transfer and what it received"),
+           accept("button:Remove", "Remove", "pop-to:Downloads", effect="remove the download and what it received"),
            OPENER_GONE),
     import_state("No drive", HELP, event("drive-present", "Import: Reading"),
                  event("several-drives", "Import: Several drives")),
@@ -848,7 +887,7 @@ IMPORT = [
                     accept("row:file", "Choose", "Recipe file", when="files-asked, supplies-offered"),
                     accept("row:file", "Choose", when="files-asked, not supplies-offered",
                            effect="notice There is no such file on the USB drive or the console"),
-                    event("program-asked", "pop", effect="the program is in the list of transfers"),
+                    event("program-asked", "pop", effect="the program is in the downloads"),
                     event("drive-removed", "pop", when="read-drive, not import-on-stack",
                           effect="the drive it reads is gone; notice USB drive removed"),
                     OPENER_GONE]),

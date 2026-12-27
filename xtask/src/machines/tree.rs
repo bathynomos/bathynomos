@@ -18,9 +18,31 @@ const PROVIDERS: [(&str, &str); 7] = [
     ("resets", "#reset-cells"),
 ];
 
+/// Properties of a sound card, or of a link in it, that name its parts.
+const SOUND_PARTS: [&str; 9] = [
+    "audio-aux-devs",
+    "aux-devs",
+    "mediatek,adsp",
+    "mediatek,hdmi-codec",
+    "mediatek,headset-codec",
+    "mediatek,platform",
+    "rockchip,codec",
+    "rockchip,cpu",
+    "simple-audio-card,aux-devs",
+];
+
 pub struct Tree {
     nodes: Vec<Node>,
     by_phandle: HashMap<u32, usize>,
+}
+
+/// The devices that make a sound card.
+#[derive(Default)]
+pub struct SoundParts {
+    pub devices: Vec<usize>,
+    /// Those of them that turn the sound into what an output takes, but for those that the
+    /// driver of the card finds by itself.
+    pub codecs: Vec<usize>,
 }
 
 struct Node {
@@ -101,20 +123,8 @@ impl Tree {
     pub fn needs(&self, node: usize, linked: bool) -> Vec<usize> {
         let mut found: Vec<usize> = self.nodes[node].parent.into_iter().collect();
         for (name, value) in &self.nodes[node].properties {
-            let cells = cells(value);
             if let Some((_, size)) = PROVIDERS.iter().find(|(provider, _)| provider == name) {
-                let mut rest = cells.as_slice();
-                while let Some((phandle, arguments)) = rest.split_first() {
-                    let Some(&provider) = self.by_phandle.get(phandle) else {
-                        break;
-                    };
-                    found.push(provider);
-                    let count = self.nodes[provider].properties.get(*size);
-                    let count = count.and_then(|value| self::cells(value).first().copied());
-                    rest = arguments
-                        .get(count.unwrap_or(0) as usize..)
-                        .unwrap_or_default();
-                }
+                found.extend(self.providers(value, size));
             } else if name.ends_with("-supply")
                 || matches!(
                     name.as_str(),
@@ -123,7 +133,7 @@ impl Tree {
                 || is_pins(name)
             {
                 found.extend(
-                    cells
+                    cells(value)
                         .first()
                         .and_then(|phandle| self.by_phandle.get(phandle)),
                 );
@@ -132,13 +142,82 @@ impl Tree {
         if linked {
             self.add_linked(node, &mut found);
         }
-        let mut devices: Vec<_> = found
-            .into_iter()
-            .filter_map(|node| self.device_of(node))
-            .collect();
+        let mut devices = self.devices_of(&found);
         devices.sort_unstable();
         devices.dedup();
         devices
+    }
+
+    /// The nodes that `value` lists as phandles, each with the number of arguments that its
+    /// property `size` gives.
+    fn providers(&self, value: &[u8], size: &str) -> Vec<usize> {
+        let cells = cells(value);
+        let mut found = Vec::new();
+        let mut rest = cells.as_slice();
+        while let Some((phandle, arguments)) = rest.split_first() {
+            let Some(&provider) = self.by_phandle.get(phandle) else {
+                break;
+            };
+            found.push(provider);
+            let count = self.nodes[provider].properties.get(size);
+            let count = count.and_then(|value| self::cells(value).first().copied());
+            rest = arguments
+                .get(count.unwrap_or(0) as usize..)
+                .unwrap_or_default();
+        }
+        found
+    }
+
+    /// The parts of the sound card `node`.
+    pub fn sound_parts(&self, node: usize) -> SoundParts {
+        let mut parts = SoundParts::default();
+        self.add_sound_parts(node, &mut parts);
+        for found in [&mut parts.devices, &mut parts.codecs] {
+            found.sort_unstable();
+            found.dedup();
+        }
+        parts
+    }
+
+    fn add_sound_parts(&self, node: usize, parts: &mut SoundParts) {
+        for (name, value) in &self.nodes[node].properties {
+            let found = match name.as_str() {
+                "sound-dai" => self.providers(value, "#sound-dai-cells"),
+                "dais" => {
+                    let ports = self.providers(value, "");
+                    let mut codecs = Vec::new();
+                    for &port in &ports {
+                        self.add_linked(port, &mut codecs);
+                    }
+                    parts.codecs.extend(self.devices_of(&codecs));
+                    codecs.into_iter().chain(ports).collect()
+                }
+                name if SOUND_PARTS.contains(&name) => self.providers(value, ""),
+                _ => continue,
+            };
+            let found = self.devices_of(&found);
+            if name == "sound-dai" && self.is_codec(node) {
+                parts.codecs.extend(&found);
+            }
+            parts.devices.extend(found);
+        }
+        for &child in &self.nodes[node].children {
+            if self.nodes[child].enabled {
+                self.add_sound_parts(child, parts);
+            }
+        }
+    }
+
+    /// Whether `node`, in a sound card, is the end of a link that converts the sound.
+    fn is_codec(&self, node: usize) -> bool {
+        let name = self.name(node);
+        let name = name.rsplit_once(',').map_or(name, |(_, name)| name);
+        name.starts_with("codec")
+    }
+
+    fn devices_of(&self, nodes: &[usize]) -> Vec<usize> {
+        let devices = nodes.iter().filter_map(|&node| self.device_of(node));
+        devices.collect()
     }
 
     /// Whether a device in use is at the other end of a video link of `node`.
@@ -178,7 +257,12 @@ impl Tree {
         at.filter(|&node| node != 0)
     }
 
-    fn strings(&self, node: usize, property: &str) -> Vec<&str> {
+    pub fn has(&self, node: usize, property: &str) -> bool {
+        self.nodes[node].properties.contains_key(property)
+    }
+
+    /// The texts of `property`, none if `node` lacks it.
+    pub fn strings(&self, node: usize, property: &str) -> Vec<&str> {
         let value = self.nodes[node].properties.get(property);
         value
             .and_then(|value| str::from_utf8(value).ok())

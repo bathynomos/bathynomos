@@ -597,6 +597,15 @@ impl SettingsScreen {
         }
     }
 
+    /// The screen opened on a row of `section`.
+    pub(super) fn at(section: Section, row: SettingsRow) -> Self {
+        Self {
+            section,
+            place: Place::Rows,
+            focused: BTreeMap::from([(section, row)]),
+        }
+    }
+
     pub fn section(&self) -> Section {
         self.section
     }

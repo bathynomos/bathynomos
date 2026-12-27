@@ -138,6 +138,7 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `sliderTrack`, `sliderKnob`, `sliderValueWidth` | 8, 28, 112 | Slider and level indicator track; width of the right-aligned value of a level row or a controller test row |
 | `controlTrack` | 240 | Fixed width of the bar of a controller test row |
 | `meterHeight` | 12 | ProgressBar |
+| `speedGraph` | 140 | SpeedGraph, high |
 | `tabPaddingX`, `tabPaddingY` | 26, 8 | Tabs |
 | `tabBarTop`, `tabbedContentTop` | 122, 224 | T2 with tabs: top of the tab bar; top of the first row |
 | `hintGlyphGap`, `hintGap` | 12, 36 | Hint bar |
@@ -184,8 +185,8 @@ Sizes are `Metrics` names; colours are `Tokens` names.
 | **Toggle** | `toggleWidth` x `toggleHeight` track; on: `accent` track, `textOnAccent` knob. |
 | **Slider** | Track `sliderTrack` high in `strokeStrong`, fill `accent`, knob `sliderKnob`. Steps of 5 %. |
 | **Level row** | A Row for Volume and Brightness: icon (`iconRow`), `iconGap`, a Slider track filling the remaining width, then the value, right-aligned in a column at least `sliderValueWidth` wide that also holds "Muted", tabular figures. The text label is not drawn and stays the row's accessible name. All tracks start at the same x. Focused as a Row; the slider keeps its colours. |
-| **ProgressBar** | Track `meterHeight` high in `strokeStrong`, fully rounded, fill `accent`, no knob; when it reports a share, the percentage beneath in label type, `textSecondary`, tabular figures (update, installation, import); the storage bar shows no percentage. In a Row or on a tile, it is `sliderTrack` high and has no percentage beneath. |
-| **Speed graph** | On the page of downloads only, in its right column: the last minute, filled in `strokeStrong` under a line in `accent`, the speed above it at the left in label type with tabular figures and the period at the right in `textSecondary`. Redrawn once a second, while the page shows. |
+| **ProgressBar** | Track `meterHeight` high in `strokeStrong`, fully rounded, fill `accent`, no knob; when it reports a share, the percentage beneath in label type, `textSecondary`, tabular figures (update, installation, import); the storage bar shows no percentage. In a list or on a tile it is `sliderTrack` high, and on a tile its track is `bgElevated`; held by the player, its fill is `textDisabled`. |
+| **SpeedGraph** | The speed of a download over the last minute, a sample a second, the last one at the right: a line `calloutLineLit` wide in `accent` over its area in `strokeStrong`, `speedGraph` high, as wide as its column. It is redrawn once a second, while the page shows. The highest sample meets the top. No axis and no number: the speed is written over it. |
 | **Button** | At least `buttonHeight` high, pill (radius `buttonHeight` / 2), label type, label centred, horizontal padding `buttonPadding`, at least `buttonMinWidth` wide; buttons stacked with other buttons are all as wide as the longest label among them asks, at least `buttonStackWidth` and at most the width of their column. A label longer than its button wraps, and the button grows ([Room for text](#room-for-text)). A button's fill at rest is `stroke`, whatever it does. Focused: `focusFill` with `textOnFocus` text. The main action of T11 has its icon at `iconRow` before its label, `space3` apart; no other button has one. |
 | **ActionRow** | The actions of T11, `space6` apart: a Button with its icon, then round buttons drawn as SystemButtons, each with its name of one or two words centred `space3` under it in label type, `textSecondary`, `textPrimary` when focused. |
 | **Key** | A share of the [keyboard](keyboard.md) less `keyGap`, radius `radiusMedium`. Characters, Space and the ":" key of an address are `bgElevated`, the other keys `bgRaised`. A character, that ":" included, is in heading type; "Space", "Done", the name of the arrangement and that of the other page in label type; the rest are icons at `iconRow`, alone, as on any keyboard. The button that presses the key stands before them, `space2` apart. Pressed: `focusFill` with `textOnFocus` at once, back in `durationFast`. Focused: the same fill with the FocusRing, which leaves while the key is held. Shift shows an outlined arrow when off and a filled one for one capital; locked, it stays drawn as pressed, its arrow underlined. The forms of a letter are keys on a `bgOverlay` strip, the keyboard under them dimmed as by `scrim`. |
@@ -227,7 +228,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 |---|---|
 | Library; Settings > Games | `squares-four` |
 | Add, on home | `plus` |
-| Transfers; notices of an import; "Download", among an item's actions | `download-simple` |
+| Downloads; notices of an import; "Download", among an item's actions | `download-simple` |
 | Controllers (status bar on T4, Home's bottom left, Settings section, pairing row) | `game-controller` |
 | Keyboard, in the row of a device | `keyboard` |
 | Wi-Fi connected (status area) | `wifi-high` |
@@ -249,7 +250,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Quick access: Power | `power` |
 | Mark of a tile whose device is off | `power` |
 | Power menu: Sleep, Restart, Power off, Home | `moon`, `arrow-clockwise`, `power`, `house` |
-| Options of a transfer: Pause, Resume and Continue, Try again, Remove | `pause`, `play`, `arrow-clockwise`, `trash` |
+| Options of a download: Pause, Resume and Continue, Try again, Do this one first, Free up space, Remove | `pause`, `play`, `arrow-clockwise`, `arrow-fat-line-up`, `hard-drive`, `trash` |
 | Game options: Favourite, Game details, Buttons, Remove game | `star`, `info`, `game-controller`, `trash` |
 | Avatar of a profile without a known picture | `user` |
 | Add a profile; "My list", among an item's actions | `plus` |

@@ -260,16 +260,17 @@ impl Library {
 
     /// Bytes free at `place` for something new, [`STORAGE_RESERVE`] included on the console:
     /// neither what an import that runs has still to copy, nor what the transfers have still
-    /// to write. None while its drive is away.
-    pub fn free_space(&self, place: Place) -> Result<Option<u64>> {
+    /// to write. Below zero by what these lack. None while its drive is away.
+    pub fn free_space(&self, place: Place) -> Result<Option<i64>> {
         self.root_of(place)
             .map(|root| self.free_at(&root))
             .transpose()
     }
 
-    pub(crate) fn free_at(&self, root: &Root) -> Result<u64> {
+    pub(crate) fn free_at(&self, root: &Root) -> Result<i64> {
+        let signed = |bytes| i64::try_from(bytes).unwrap_or(i64::MAX);
         let promised = self.promised(root.place)?;
-        Ok(self.space_beside_import(root)?.saturating_sub(promised))
+        Ok(signed(self.space_beside_import(root)?) - signed(promised))
     }
 
     /// The same, with what the transfers have still to write. A copy cut short counts as

@@ -28,9 +28,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # One test, as long as all the others together.
+          # Two tests of the shell, each as long as all the others together.
           - crates: navigation of the shell
             test: '--package hearth-shell --lib -- state::conformance::'
+          - crates: texts of the shell
+            test: '--package hearth-shell --test text_fits'
           - crates: all others
             save-cache: ${{ inputs.save-cache }}
             test: '--workspace --exclude hearth-emu -- --skip state::conformance::'

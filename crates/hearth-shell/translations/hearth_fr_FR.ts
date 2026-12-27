@@ -41,11 +41,6 @@
         <translation>Choisir</translation>
     </message>
     <message>
-        <source>Transfers</source>
-        <extracomment>A row of the page &quot;Add&quot;: opens the list of what is being copied to the console.</extracomment>
-        <translation>Transferts</translation>
-    </message>
-    <message>
         <source>USB drive</source>
         <translation>Clé USB</translation>
     </message>
@@ -66,16 +61,8 @@
         <translation>Ajouter</translation>
     </message>
     <message>
-        <source>Keep the USB drive connected until the end. You can go back home and play while games are copied.</source>
-        <translation>Laissez la clé USB branchée jusqu’à la fin. Vous pouvez revenir à l’accueil et jouer pendant la copie.</translation>
-    </message>
-    <message>
         <source>Choose where your games come from.</source>
         <translation>Choisissez d’où viennent vos jeux.</translation>
-    </message>
-    <message>
-        <source>You can go back home and play while games are added.</source>
-        <translation>Vous pouvez revenir à l’accueil et jouer pendant l’ajout des jeux.</translation>
     </message>
 </context>
 <context>
@@ -387,6 +374,118 @@
         <source>Disc %L1</source>
         <extracomment>%1 is the number written on a disc of a game.</extracomment>
         <translation>Disque %L1</translation>
+    </message>
+</context>
+<context>
+    <name>DownloadDetails</name>
+    <message>
+        <source>Last minute</source>
+        <extracomment>Over a graph of the speed of a download.</extracomment>
+        <translation>Dernière minute</translation>
+    </message>
+    <message>
+        <source>Copied</source>
+        <extracomment>How much of a game was copied from a USB drive, or downloaded.</extracomment>
+        <translation>Copié</translation>
+    </message>
+    <message>
+        <source>Downloaded</source>
+        <translation>Téléchargé</translation>
+    </message>
+    <message>
+        <source>%1 of %2</source>
+        <extracomment>%1 is the size that is there, %2 that of the whole.</extracomment>
+        <translation>%1 sur %2</translation>
+    </message>
+    <message>
+        <source>Size on the console</source>
+        <translation>Taille sur la console</translation>
+    </message>
+    <message>
+        <source>Free space</source>
+        <translation>Espace libre</translation>
+    </message>
+    <message>
+        <source>Keep the USB drive connected until the end.</source>
+        <translation>Laissez la clé USB branchée jusqu’à la fin.</translation>
+    </message>
+</context>
+<context>
+    <name>DownloadRow</name>
+    <message>
+        <source>%1 · %2</source>
+        <extracomment>The state of a download, such as &quot;Waiting&quot;, and its size.</extracomment>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <comment>speed and time left</comment>
+        <extracomment>The speed of a download, or &quot;Copying&quot;, and the time left, such as &quot;About 6 min&quot;.</extracomment>
+        <translation>%1 · %2</translation>
+    </message>
+</context>
+<context>
+    <name>DownloadsView</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Options</source>
+        <translation>Options</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Reprendre</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Jouer</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Needs you</source>
+        <extracomment>Over the downloads that failed or wait for the player.</extracomment>
+        <translation>À régler</translation>
+    </message>
+    <message>
+        <source>In progress</source>
+        <extracomment>Over the downloads under way.</extracomment>
+        <translation>En cours</translation>
+    </message>
+    <message>
+        <source>Up next</source>
+        <extracomment>Over the downloads that wait for their turn.</extracomment>
+        <translation>À suivre</translation>
+    </message>
+    <message>
+        <source>Finished</source>
+        <extracomment>Over the downloads that ended.</extracomment>
+        <translation>Terminés</translation>
+    </message>
+    <message>
+        <source>No downloads</source>
+        <translation>Aucun téléchargement</translation>
+    </message>
+    <message>
+        <source>Add games</source>
+        <translation>Ajouter des jeux</translation>
+    </message>
+    <message>
+        <source>%1 free</source>
+        <extracomment>The free space on the console; %1 is a size, such as &quot;212 GB&quot;.</extracomment>
+        <translation>%1 libres</translation>
+    </message>
+    <message>
+        <source>The games you add show here, with their progress.</source>
+        <translation>Les jeux que vous ajoutez apparaissent ici, avec leur progression.</translation>
     </message>
 </context>
 <context>
@@ -2684,9 +2783,9 @@ Leaves out a file that a program can do without.</extracomment>
         </translation>
     </message>
     <message>
-        <source>Needs the drive where it goes</source>
+        <source>Needs the games drive</source>
         <extracomment>The drive that keeps games, where a transfer goes.</extracomment>
-        <translation>Disque de destination requis</translation>
+        <translation>Disque de jeux requis</translation>
     </message>
     <message>
         <source>External</source>
@@ -2747,10 +2846,6 @@ Leaves out a file that a program can do without.</extracomment>
         <source>A file is missing: %1</source>
         <extracomment>%1 describes a file that the player owns, such as &quot;Your copy of the game&quot;.</extracomment>
         <translation>Il manque un fichier&#xa0;: %1</translation>
-    </message>
-    <message>
-        <source>Already in the transfers</source>
-        <translation>Déjà dans les transferts</translation>
     </message>
     <message>
         <source>Already on the console</source>
@@ -3085,7 +3180,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Needs a newer Hearth</source>
-        <translation>Nécessite une version plus récente de Hearth</translation>
+        <translation>Hearth n’est pas à jour</translation>
     </message>
     <message>
         <source>Encrypted game</source>
@@ -3698,11 +3793,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>En attente du réseau</translation>
     </message>
     <message>
-        <source>Paused · %1</source>
-        <extracomment>A download that the player paused; %1 is the percentage done.</extracomment>
-        <translation>En pause · %1</translation>
-    </message>
-    <message>
         <source>Installing</source>
         <translation>Installation</translation>
     </message>
@@ -3712,8 +3802,8 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Autres fichiers requis</translation>
     </message>
     <message>
-        <source>Needs the drive it was asked from</source>
-        <translation>Clé USB d’origine requise</translation>
+        <source>Needs its USB drive</source>
+        <translation>Clé USB à rebrancher</translation>
     </message>
     <message>
         <source>The drive can&apos;t be read</source>
@@ -3738,6 +3828,101 @@ Leaves out a file that a program can do without.</extracomment>
         <extracomment>%1 is the title of a game or an app.</extracomment>
         <translation>%1&#xa0;: ajout impossible</translation>
     </message>
+    <message>
+        <source>%1/s</source>
+        <extracomment>A speed; %1 is a size, such as &quot;36 MB&quot;, that comes each second.</extracomment>
+        <translation>%1/s</translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <extracomment>The state of a download that the player paused.</extracomment>
+        <translation>En pause</translation>
+    </message>
+    <message>
+        <source>Copying</source>
+        <extracomment>The state of what comes from a USB drive.</extracomment>
+        <translation>Copie</translation>
+    </message>
+    <message>
+        <source>Downloading</source>
+        <translation>Téléchargement</translation>
+    </message>
+    <message>
+        <source>The files you chose don&apos;t match. Connect the drive with the right ones, then continue.</source>
+        <translation>Les fichiers choisis ne correspondent pas. Branchez la clé qui contient les bons, puis continuez.</translation>
+    </message>
+    <message>
+        <source>Connect the drive again: it goes on by itself.</source>
+        <translation>Rebranchez la clé&#xa0;: la suite se fait toute seule.</translation>
+    </message>
+    <message>
+        <source>Part of it arrived damaged. Trying again fetches it anew.</source>
+        <translation>Une partie est arrivée abîmée. Réessayez pour la récupérer à nouveau.</translation>
+    </message>
+    <message>
+        <source>Update Hearth, then try again.</source>
+        <translation>Mettez Hearth à jour, puis réessayez.</translation>
+    </message>
+    <message>
+        <source>Try another USB port, or another drive.</source>
+        <translation>Essayez un autre port USB, ou une autre clé.</translation>
+    </message>
+    <message>
+        <source>Try again. If it fails once more, remove it and add it again.</source>
+        <translation>Réessayez. Si l’échec se répète, retirez-le puis ajoutez-le à nouveau.</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Mettre en pause</translation>
+    </message>
+    <message>
+        <source>Do this one first</source>
+        <extracomment>Puts a download before the others that wait.</extracomment>
+        <translation>Faire celui-ci d’abord</translation>
+    </message>
+    <message>
+        <source>Pause all</source>
+        <translation>Tout mettre en pause</translation>
+    </message>
+    <message>
+        <source>Resume all</source>
+        <translation>Tout reprendre</translation>
+    </message>
+    <message>
+        <source>Free up space</source>
+        <extracomment>Opens the list of what takes room on the console.</extracomment>
+        <translation>Libérer de l’espace</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Réessayer</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <extracomment>Takes a transfer off the list.</extracomment>
+        <translation>Retirer</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Continuer</translation>
+    </message>
+    <message>
+        <source>Resume</source>
+        <translation>Reprendre</translation>
+    </message>
+    <message>
+        <source>Downloads</source>
+        <extracomment>The page of what is being downloaded or copied to the console.</extracomment>
+        <translation>Téléchargements</translation>
+    </message>
+    <message>
+        <source>Already in the downloads</source>
+        <translation>Déjà dans les téléchargements</translation>
+    </message>
+    <message>
+        <source>Remove a game you no longer play: it goes on by itself.</source>
+        <translation>Supprimez un jeu auquel vous ne jouez plus&#xa0;: la suite se fait toute seule.</translation>
+    </message>
 </context>
 <context>
     <name>TextEntryScreen</name>
@@ -3758,30 +3943,6 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Time zone</source>
         <translation>Fuseau horaire</translation>
-    </message>
-</context>
-<context>
-    <name>TransferOptions</name>
-    <message>
-        <source>Pause</source>
-        <translation>Mettre en pause</translation>
-    </message>
-    <message>
-        <source>Try again</source>
-        <translation>Réessayer</translation>
-    </message>
-    <message>
-        <source>Remove</source>
-        <extracomment>Takes a transfer off the list.</extracomment>
-        <translation>Retirer</translation>
-    </message>
-    <message>
-        <source>Continue</source>
-        <translation>Continuer</translation>
-    </message>
-    <message>
-        <source>Resume</source>
-        <translation>Reprendre</translation>
     </message>
 </context>
 <context>

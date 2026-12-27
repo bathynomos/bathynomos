@@ -42,7 +42,9 @@ reuse lint
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked   # levels 1 and 2
+cargo test -p hearth-shell --test text_fits --locked   # after a change of a screen or of a text, 10 minutes
 cargo clippy -p hearth-emu --test cores --test cores-ps1 --locked -- -D warnings   # `--all-targets` skips it
+cargo clippy -p hearth-shell --test text_fits --locked -- -D warnings   # skipped too
 cargo clippy -p hearth-games --test systemd --locked -- -D warnings   # skipped too; the checks themselves run in CI
 cargo clippy -p hearth-design -p hearth-controller --no-default-features --all-targets --locked -- -D warnings   # as an application without Qt or controllers uses them
 HEARTH_CORES_DIR=<built cores> cargo test -p hearth-emu --test cores --test cores-ps1 --locked   # CI only
@@ -54,7 +56,7 @@ cargo xtask parts check   # every part fetched from elsewhere is in parts.toml, 
 cargo xtask licenses hearth   # every crate of Hearth's programs has an allowed licence and its text
 cargo xtask cores build --toolchain <system> --destdir <dir>   # CI only: installs the cores, building those that changed
 cargo xtask libraries check   # recipes of `libraries/`; `build` installs them, with the options of `cores build`
-cargo xtask machines --packages <dir>   # at a new date of the ARM packages: the machines they start, from the kernel and firmware packages unpacked in <dir>, after `depmod`
+cargo xtask machines --packages <dir>   # at a new date of the ARM packages: the machines they start and their sound, from the packages of the kernel, of its firmware and of alsa-ucm-conf unpacked in <dir>, after `depmod`
 cargo xtask translations check   # every string of the interface in every language; `update` extracts new ones
 cargo xtask shell-screens --games-dir <dir>   # captures of the shell under the headless compositor, a game played included; needs systemd 257 or later and PipeWire with a sink in the user session
 cargo xtask text-entry   # the on-screen keyboard under the headless compositor, typed on and timed

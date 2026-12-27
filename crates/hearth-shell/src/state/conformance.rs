@@ -56,7 +56,7 @@ use hearth_wireless::network::{
 
 use super::settings::CLOCK_ROWS;
 use super::tests::{KEYBOARD, opening_for};
-use super::transfers::Phase;
+use super::transfers::{Entry as TransferEntry, Phase};
 use super::*;
 use crate::clock::{City, Region, time_zones};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
@@ -93,7 +93,7 @@ const IMPLEMENTED: [&str; 96] = [
     JOIN_FAILED,
     ABOUT,
     ADD,
-    TRANSFERS,
+    DOWNLOADS,
     TRANSFER_OPTIONS,
     REMOVE_TRANSFER,
     ADD_PROFILE,
@@ -280,7 +280,7 @@ struct Plan {
     /// Whether the walk marks favourites, and changes the tab, the order and
     /// the filters of the library. Its games are of two platforms then.
     sorting: bool,
-    /// Whether two downloads are in the list of transfers at first.
+    /// Whether two downloads are under way at first.
     downloads: bool,
     /// Whether the USB drives hold recipes.
     recipes: bool,
@@ -358,7 +358,7 @@ const PLANS: [Plan; 52] = [
         starts: &[
             Start {
                 path: &TRANSFERS_OPEN,
-                node: TRANSFERS,
+                node: DOWNLOADS,
                 game_open: false,
             },
             Start {
@@ -367,10 +367,11 @@ const PLANS: [Plan; 52] = [
                 game_open: false,
             },
         ],
-        depth: 5,
+        depth: 4,
         displays: false,
         power_key_held: false,
         system_row: true,
+        options: true,
         downloads: true,
         ..INSTALLER
     },
@@ -2348,14 +2349,16 @@ const SETTINGS_STORAGE_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_STORAGE.le
     then(SUSPENDED, SETTINGS_STORAGE);
 const SETTINGS_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_OPEN.len()] =
     then(SUSPENDED, SETTINGS_OPEN);
-/// The list of transfers, opened from the page "Add".
+/// The page of the downloads, opened from the page "Add".
 const TRANSFERS_OPEN: [Symbol; 3] = [Symbol::Move(Direction::Down), Symbol::A, Symbol::A];
-/// The dialog that removes the first of two downloads, which received something.
-const DOWNLOAD_REMOVED: [Symbol; TRANSFERS_OPEN.len() + 4] = then(
+/// The dialog that removes the first of two downloads, which received something:
+/// Remove is the last of its options.
+const DOWNLOAD_REMOVED: [Symbol; TRANSFERS_OPEN.len() + 5] = then(
     TRANSFERS_OPEN,
     [
         Symbol::Received,
-        Symbol::A,
+        Symbol::Options,
+        Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::A,
     ],
@@ -2385,9 +2388,9 @@ const PROGRAM_REPLACED: [Symbol; RECIPE_READ.len() + 5] = then(
         Symbol::A,
     ],
 );
-/// The page of the second recipe again, from the list of transfers: its program
+/// The page of the second recipe again, from the page of the downloads: its program
 /// refused the files.
-const OTHER_FILES: [Symbol; PROGRAM_REPLACED.len() + 11] = then(
+const OTHER_FILES: [Symbol; PROGRAM_REPLACED.len() + 10] = then(
     PROGRAM_REPLACED,
     [
         Symbol::Move(Direction::Right),
@@ -2396,7 +2399,6 @@ const OTHER_FILES: [Symbol; PROGRAM_REPLACED.len() + 11] = then(
         Symbol::TransferNeeds,
         Symbol::B,
         Symbol::Move(Direction::Up),
-        Symbol::A,
         Symbol::A,
         Symbol::A,
         Symbol::Looked,
@@ -2630,7 +2632,7 @@ const INSTALLER_INSTALLING: &str = "Installer: Installing";
 const INSTALLER_DONE: &str = "Installer: Done";
 const INSTALLER_FAILED: &str = "Installer: Failed";
 const ADD: &str = "Add";
-const TRANSFERS: &str = "Transfers";
+const DOWNLOADS: &str = "Downloads";
 const TRANSFER_OPTIONS: &str = "Transfer options";
 const REMOVE_TRANSFER: &str = "Remove transfer";
 const IMPORT_READING: &str = "Import: Reading";
@@ -2959,8 +2961,10 @@ struct Element {
     inner: bool,
     /// Whether it holds the current value of its node.
     current: bool,
-    /// Whether it leads to a drive with new games, while none is copied from.
-    new_games: bool,
+    /// Whether a fresh entry that is not by position starts on it.
+    starts: bool,
+    /// The element that the node it opens starts on, in place of the first one.
+    asks_for: Option<String>,
     id: String,
 }
 
@@ -2972,7 +2976,8 @@ impl Element {
             class: None,
             inner: false,
             current: false,
-            new_games: false,
+            starts: false,
+            asks_for: None,
             id: format!("{kind}:{id:?}"),
         }
     }
@@ -3407,6 +3412,7 @@ fn view(shell: &Shell) -> View {
                 MenuEntry::Keyboard => Element::named("entry", "Keyboard"),
                 MenuEntry::ChangeDisc => Element::named("entry", "Change disc"),
                 MenuEntry::CloseGame => Element::named("entry", "Close game"),
+                MenuEntry::Downloads => Element::named("entry", "Downloads"),
                 MenuEntry::Sleep => Element::named("entry", "Sleep"),
                 MenuEntry::Power => Element::named("entry", "Power"),
             };
@@ -3951,49 +3957,80 @@ fn zones_view(shell: &Shell, lists: &ZoneLists) -> View {
     }
 }
 
-/// The page "Add", or its list of transfers.
+/// The row that Settings starts on when it opens to free up space for `entry`.
+fn asked_storage(entry: &TransferEntry, action: Option<TransferAction>) -> Option<String> {
+    action.filter(|&action| action == TransferAction::FreeSpace)?;
+    Some(match entry.transfer.place {
+        GamesPlace::Console => Element::named("row", "Games on the console").id,
+        GamesPlace::Drive(id) => Element::listed("games-drive", Some(id), false).id,
+    })
+}
+
+/// The page "Add", or the page of the downloads.
 fn add_view(shell: &Shell) -> View {
     if let Some((entry, focus)) = shell.transfer_options() {
-        let option = |action| {
-            Element::named(
+        let option = |action| Element {
+            asks_for: asked_storage(entry, Some(action)),
+            ..Element::named(
                 "entry",
                 match (action, entry.transfer.hold) {
                     (TransferAction::Pause, _) => "Pause",
                     (TransferAction::GoOn, Some(Hold::Failed(_))) => "Try again",
                     (TransferAction::GoOn, Some(Hold::Needs(_))) => "Continue",
                     (TransferAction::GoOn, _) => "Resume",
+                    (TransferAction::FreeSpace, _) => "Free up space",
+                    (TransferAction::PutFirst, _) => "Do this one first",
+                    (TransferAction::PauseAll, _) => "Pause all",
+                    (TransferAction::ResumeAll, _) => "Resume all",
                     (TransferAction::Remove, _) => "Remove",
                 },
             )
         };
-        let actions = TransferAction::of(entry).iter();
+        let actions = shell.transfer_actions(entry).into_iter();
         return View {
             node: TRANSFER_OPTIONS,
-            elements: actions.copied().map(option).collect(),
+            elements: actions.map(option).collect(),
             focus: Some(option(focus)),
         };
     }
-    if let Some(focus) = shell.listed_focus() {
-        let transfer = |listed| match listed {
+    if shell.transfers_open() {
+        let entry = |listed| match listed {
             Listed::Import => Element::listed("transfer", 0, false),
-            Listed::Transfer(id) => Element::listed("download", id, false),
+            Listed::Transfer(id) => Element {
+                asks_for: (shell.transfers().get(id))
+                    .and_then(|entry| asked_storage(entry, shell.main_action(id))),
+                ..Element::listed("download", id, false)
+            },
+            Listed::Finished(id) => {
+                Element::game(shell.library.position(&id).unwrap_or(usize::MAX))
+            }
         };
+        let add = || Element::named("button", "Add games");
+        let mut elements: Vec<_> = shell.listed().into_iter().map(entry).collect();
+        if elements.is_empty() {
+            elements.push(add());
+        }
         return View {
-            node: TRANSFERS,
-            elements: shell.listed().into_iter().map(transfer).collect(),
-            focus: Some(transfer(focus)),
+            node: DOWNLOADS,
+            elements,
+            focus: Some(shell.listed_focus().map_or_else(add, entry)),
         };
     }
+    let new_games = shell.import().copying().is_none() && shell.import().new_games() > 0;
+    let on_downloads = shell.is_downloading() && !new_games;
     let row = |row: &AddRow| match row {
-        AddRow::Transfers => Element::named("row", "Transfers"),
+        AddRow::Transfers => Element {
+            starts: on_downloads,
+            ..Element::named("row", "Downloads")
+        },
         AddRow::UsbDrive => Element {
-            new_games: shell.import().copying().is_none() && shell.import().new_games() > 0,
+            starts: !on_downloads,
             ..Element::named("row", "USB drive")
         },
     };
     View {
         node: ADD,
-        elements: shell.add_rows().iter().map(row).collect(),
+        elements: AddRow::ALL.iter().map(row).collect(),
         focus: shell.add_focus().as_ref().map(row),
     }
 }
@@ -4115,6 +4152,11 @@ fn home_elements(shell: &Shell) -> (&'static str, Vec<Element>, usize) {
                 .filter_map(|index| row.slot(index).map(|slot| (index, slot)))
                 .map(|(index, slot)| match slot {
                     Slot::Game(game) => Element::game(game),
+                    Slot::Transfer(id) => Element {
+                        id: format!("tile:{id:?}"),
+                        asks_for: Some(Element::listed("download", id, false).id),
+                        ..Element::named("tile", "Download")
+                    },
                     Slot::Empty => Element::unnamed("slot", index),
                     Slot::Library => Element::named("tile", "Library"),
                 })
@@ -4177,7 +4219,7 @@ struct Focused {
 impl Focused {
     fn of(view: &View) -> Option<Self> {
         let id = view.focus.as_ref()?.id.clone();
-        let primary = check_fresh("primary-action", view).is_ok();
+        let primary = check_fresh("primary-action", view, None).is_ok();
         Some(Self { id, primary })
     }
 }
@@ -4325,10 +4367,17 @@ struct Expect<'a> {
     controllers: ControllerConditions,
 }
 
-/// What the graph asks of the list of transfers.
+/// What the graph asks of the page of the downloads.
 #[derive(Clone, Copy)]
 struct DownloadConditions {
     listed: bool,
+    /// Whether a tile of home shows one.
+    comes: bool,
+    several: bool,
+    any_pausable: bool,
+    any_paused: bool,
+    lacks_room: bool,
+    can_go_first: bool,
     pausable: bool,
     paused: bool,
     needs_player: bool,
@@ -4475,6 +4524,13 @@ impl Expect<'_> {
             "copy-running" => self.copying,
             "transfers-listed" => self.copying || self.downloads.listed,
             "downloads-listed" => self.downloads.listed,
+            "no-downloads" => !self.copying && !self.downloads.listed && self.games == 0,
+            "download-comes" => self.downloads.comes,
+            "several-downloads" => self.downloads.several,
+            "downloads-pausable" => self.downloads.any_pausable,
+            "downloads-paused" => self.downloads.any_paused,
+            "download-lacks-room" => self.downloads.lacks_room,
+            "download-can-go-first" => self.downloads.can_go_first,
             "download-pausable" => self.downloads.pausable,
             "download-paused" => self.downloads.paused,
             "download-needs-player" => self.downloads.needs_player,
@@ -5025,8 +5081,9 @@ impl Expect<'_> {
     }
 }
 
-/// Whether focus follows the rule `rule` of `entry.fresh`.
-fn check_fresh(rule: &str, view: &View) -> Result<(), String> {
+/// Whether focus follows the rule `rule` of `entry.fresh`; `asked` is the element that the
+/// action which opened the node asked for.
+fn check_fresh(rule: &str, view: &View, asked: Option<&str>) -> Result<(), String> {
     let focus = view.focus.as_ref().map(|focus| focus.id.as_str());
     let expected = if rule == "none" {
         None
@@ -5038,11 +5095,11 @@ fn check_fresh(rule: &str, view: &View) -> Result<(), String> {
             .find(|element| element.current)
             .or(view.elements.first())
             .map(|element| element.id.as_str())
-    } else if rule == "usb-drive-if-new-games" {
-        let drive = view.elements.iter().find(|element| element.new_games);
-        drive
-            .or(view.elements.first())
-            .map(|element| element.id.as_str())
+    } else if rule == "downloads-or-usb-drive" {
+        let row = view.elements.iter().find(|element| element.starts);
+        row.map(|element| element.id.as_str())
+    } else if rule == "asked-or-first" {
+        asked.or(view.elements.first().map(|first| first.id.as_str()))
     } else if rule == "primary-action" {
         let buttons = || {
             view.elements
@@ -5119,8 +5176,9 @@ fn check_return(
                 {
                     // Another primary action may show: it takes the focus of the
                     // one before.
-                    let follows =
-                        *primary && fresh == "primary-action" && check_fresh(fresh, view).is_ok();
+                    let follows = *primary
+                        && fresh == "primary-action"
+                        && check_fresh(fresh, view, None).is_ok();
                     if focus == Some(id) || follows {
                         Ok(())
                     } else {
@@ -5129,13 +5187,13 @@ fn check_return(
                         ))
                     }
                 }
-                Some(_) if gone_fresh => check_fresh(fresh, view),
+                Some(_) if gone_fresh => check_fresh(fresh, view, None),
                 // Stable focus applies: not walked.
                 _ => Ok(()),
             }
         }
-        "fresh" => check_fresh(fresh, view),
-        "current-value" => check_fresh(rule, view),
+        "fresh" => check_fresh(fresh, view, None),
+        "current-value" => check_fresh(rule, view, None),
         other => Err(format!("the return rule `{other}` is not walked yet")),
     }
 }
@@ -5561,6 +5619,7 @@ enum Symbol {
     Installing,
     TransferNeeds,
     TransferFailed,
+    TransferLacksRoom,
     TransferDone,
     /// What the console has for the recipe of the page is read.
     Looked,
@@ -5589,7 +5648,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 71] = [
+const SYMBOLS: [Symbol; 72] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -5658,6 +5717,7 @@ const SYMBOLS: [Symbol; 71] = [
     Symbol::Installing,
     Symbol::TransferNeeds,
     Symbol::TransferFailed,
+    Symbol::TransferLacksRoom,
     Symbol::TransferDone,
     Symbol::Looked,
     Symbol::ProgramAsked,
@@ -6085,6 +6145,10 @@ impl State {
                     ..
                 },
             ) if self.shell.settings_open() => Some(game),
+            _ if self.shell.downloads_shown() => match self.shell.listed_focus() {
+                Some(Listed::Finished(id)) => self.shell.library.position(&id),
+                Some(Listed::Import | Listed::Transfer(_)) | None => None,
+            },
             _ => self.shell.focused_game(),
         };
         Expect {
@@ -6225,12 +6289,20 @@ impl State {
 
     fn download_conditions(&self) -> DownloadConditions {
         let entry = self.shell.listed_focus().and_then(|focus| match focus {
-            Listed::Import => None,
+            Listed::Import | Listed::Finished(_) => None,
             Listed::Transfer(id) => self.shell.transfers().get(id),
         });
+        let transfers = self.shell.transfers();
+        let row = self.shell.recent();
         let hold = entry.and_then(|entry| entry.transfer.hold);
         DownloadConditions {
-            listed: !self.shell.transfers().entries().is_empty(),
+            listed: !transfers.entries().is_empty(),
+            comes: (row.filled().iter()).any(|slot| matches!(slot, Slot::Transfer(_))),
+            several: transfers.entries().len() > 1,
+            any_pausable: transfers.can_pause_all(),
+            any_paused: transfers.can_resume_all(),
+            lacks_room: hold == Some(Hold::Failed(TransferFailure::NotEnoughSpace)),
+            can_go_first: entry.is_some_and(|entry| transfers.can_go_first(entry)),
             pausable: entry.is_some_and(Transfers::can_pause),
             paused: hold == Some(Hold::Paused),
             needs_player: matches!(hold, Some(Hold::Needs(_))),
@@ -6243,7 +6315,7 @@ impl State {
                     .iter()
                     .flatten()
                     .any(|drive| drive.scanned == Some(Scanned::Games)),
-            reads_drive: self.shell.transfers().blocks_power(),
+            reads_drive: transfers.blocks_power(),
         }
     }
 
@@ -7470,6 +7542,7 @@ impl State {
             | Symbol::Installing
             | Symbol::TransferNeeds
             | Symbol::TransferFailed
+            | Symbol::TransferLacksRoom
             | Symbol::TransferDone => {
                 let mut entries = self.shell.transfers().entries().iter();
                 let entry = entries.find(|entry| entry.phase == Phase::Copying)?;
@@ -7485,6 +7558,9 @@ impl State {
                     }
                     Symbol::TransferFailed => {
                         Event::Stopped(TransferStopped::Failed(TransferFailure::DamagedFile))
+                    }
+                    Symbol::TransferLacksRoom => {
+                        Event::Stopped(TransferStopped::Failed(TransferFailure::NotEnoughSpace))
                     }
                     _ => Event::Done,
                 };
@@ -7512,12 +7588,17 @@ impl State {
                 let listed = self.shell.transfers();
                 let mut asked = self.asked.iter();
                 let transfer = asked.find(|transfer| listed.get(transfer.id).is_none())?;
-                let recipe = &find.recipe()?.recipe;
+                let found = find.recipe()?;
+                let subject = recipes::Subject {
+                    id: found.recipe.id.clone(),
+                    revision: found.recipe.revision,
+                    digest: found.digest,
+                    files: BTreeMap::new(),
+                    brought: 0,
+                    replaces: None,
+                };
                 let transfer = Transfer {
-                    subject: format!(
-                        r#"{{"id":"{}","revision":{},"files":{{}},"replaces":null}}"#,
-                        recipe.id, recipe.revision
-                    ),
+                    subject: serde_json::to_string(&subject).ok()?,
                     ..transfer.clone()
                 };
                 let opened = self.shell.import().recipe().is_some();
@@ -8136,7 +8217,10 @@ fn walk(
     let games = found.contents.games.iter();
     let new_games = games.filter(|game| !game.already_on_console());
     let needed: u64 = new_games.map(Candidate::size).sum();
-    let free = Report::FreeSpace(vec![(GamesPlace::Console, STORAGE_RESERVE + needed - 1)]);
+    let free = Report::FreeSpace(vec![(
+        GamesPlace::Console,
+        (STORAGE_RESERVE + needed - 1).cast_signed(),
+    )]);
     shell.handle(0, Input::Import(free));
     if plan.downloads {
         let kept = transfers::tests::asked(&[Carrier::Network; 2]);
@@ -8291,7 +8375,7 @@ fn walk(
     }
     let checked = graph.node(first.node).and_then(|node| {
         origin.expect(graph, &first).check_elements(&first)?;
-        check_fresh(&node.fresh, &first)
+        check_fresh(&node.fresh, &first, None)
     });
     if let Err(error) = checked {
         result.failures.push(format!("at start: {error}"));
@@ -8400,7 +8484,7 @@ fn settle_root(graph: &Graph, shell: &Shell, stack: &mut [Entry]) -> Result<(), 
         focus: elements.get(focus).cloned(),
         elements,
     };
-    check_fresh(&graph.node(&root.node)?.fresh, &home)?;
+    check_fresh(&graph.node(&root.node)?.fresh, &home, None)?;
     root.focus = Focused::of(&home);
     root.cleared = false;
     Ok(())
@@ -8562,23 +8646,6 @@ fn step(
     if state.shell.listed_focus().is_some_and(ended) {
         later.push(Happening::OpenersGone(&[TRANSFER_OPTIONS, REMOVE_TRANSFER]));
     }
-    // The last transfer ended: the list closes. Under an import that it opened,
-    // it alone leaves the stack.
-    if !state.shell.listed().is_empty() && next.shell.listed().is_empty() {
-        let stack = &mut outcome.stack;
-        let list = stack.iter().position(|entry| entry.node == TRANSFERS);
-        match list {
-            Some(list)
-                if stack[list + 1..]
-                    .iter()
-                    .any(|entry| entry.node.starts_with("Import: ")) =>
-            {
-                stack.remove(list);
-            }
-            Some(_) => later.push(Happening::OpenersGone(&[TRANSFERS])),
-            None => {}
-        }
-    }
     let pending = next.shell.request_pending();
     let follow = |outcome: Outcome, happening| -> Result<Outcome, String> {
         let later = Expect {
@@ -8638,9 +8705,28 @@ fn step(
         }
         _ => {}
     }
+    let pressed = before
+        .focus
+        .as_ref()
+        .filter(|_| matches!(symbol, Symbol::A | Symbol::OtherA));
     let after = view(&next.shell);
     let node = graph.node(after.node)?;
     let mut stack = outcome.stack;
+    if let Some(played) = pressed.filter(|played| played.kind == "game")
+        && before.node == DOWNLOADS
+        && let Some(root) = stack.first_mut().filter(|root| root.cleared)
+    {
+        // Home shows the game that the page of the downloads starts, focused.
+        let (node, tiles, _) = home_elements(&next.shell);
+        if tiles.iter().any(|tile| tile.id == played.id) {
+            node.clone_into(&mut root.node);
+            root.focus = Some(Focused {
+                id: played.id.clone(),
+                primary: false,
+            });
+            root.cleared = false;
+        }
+    }
     if [Symbol::Adapter, Symbol::SecondPlayer, Symbol::GamesDrive].contains(&symbol) {
         // The rows that go with it give the focus to others, which keep it.
         let rows = settings_view(&next.shell).elements;
@@ -8707,9 +8793,10 @@ fn step(
             primary: false,
         });
     }
+    let asked = pressed.and_then(|element| element.asks_for.as_deref());
     match outcome.entered {
-        Entered::Fresh => check_fresh(&node.fresh, &after),
-        Entered::Return | Entered::Same if top.cleared => check_fresh(&node.fresh, &after),
+        Entered::Fresh => check_fresh(&node.fresh, &after, asked),
+        Entered::Return | Entered::Same if top.cleared => check_fresh(&node.fresh, &after, None),
         // Idle and a sleep give the focus back as it was, whatever the
         // node says of a return.
         Entered::Return if before.node == IDLE || symbol == Symbol::Wake => check_return(

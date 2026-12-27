@@ -72,6 +72,12 @@ use crate::state::{FrameId, Hearth, State};
 /// Scan-out formats, in order of preference.
 const COLOR_FORMATS: [Fourcc; 2] = [Fourcc::Xrgb8888, Fourcc::Argb8888];
 
+/// The primary plane may show a client's buffer in any format it accepts, not
+/// only in the one the compositor draws in: a game's buffer rarely has the
+/// modifier the compositor chose.
+const FRAME_FLAGS: FrameFlags =
+    FrameFlags::DEFAULT.union(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY);
+
 type OutputManager = DrmOutputManager<
     GbmAllocator<DrmDeviceFd>,
     GbmFramebufferExporter<DrmDeviceFd>,
@@ -106,6 +112,9 @@ struct Gpu {
     /// can only be turned off once it is back.
     retired: Vec<Surface>,
     dmabuf_global: DmabufGlobal,
+    /// What `dmabuf_global` tells a client that asks which buffers to
+    /// allocate.
+    default_feedback: DmabufFeedback,
     notifier: RegistrationToken,
     /// Snapshots of the shell's home toplevels, whose textures belong to
     /// this renderer and go with it.
@@ -140,7 +149,9 @@ struct Surface {
 
 /// The dmabuf feedback sent to the surfaces shown on one output: `scanout`
 /// to those the CRTC's planes show directly, so their clients allocate
-/// buffers the planes accept; `render` to the others.
+/// buffers the planes accept; `render` to the others. `render` is the
+/// default feedback itself and not an equal one, which would be compared
+/// with it format by format at each frame.
 struct SurfaceFeedback {
     render: DmabufFeedback,
     scanout: DmabufFeedback,
@@ -274,7 +285,7 @@ impl Drm {
 
         let result = surface
             .drm_output
-            .render_frame(&mut gpu.renderer, &elements, BG_BASE, FrameFlags::DEFAULT)
+            .render_frame(&mut gpu.renderer, &elements, BG_BASE, FRAME_FLAGS)
             .context("cannot render a frame")?;
         let is_empty = result.is_empty;
         if let Some(feedback) = &surface.feedback {
@@ -423,12 +434,16 @@ impl Drm {
                 _ => self.node,
             }
         });
-        let feedback = DmabufFeedbackBuilder::new(render_node.dev_id(), renderer.dmabuf_formats())
-            .build()
-            .context("cannot describe the dmabuf formats")?;
+        let default_feedback =
+            DmabufFeedbackBuilder::new(render_node.dev_id(), renderer.dmabuf_formats())
+                .build()
+                .context("cannot describe the dmabuf formats")?;
         let dmabuf_global = hearth
             .dmabuf_state
-            .create_global_with_default_feedback::<State>(&hearth.display_handle, &feedback);
+            .create_global_with_default_feedback::<State>(
+                &hearth.display_handle,
+                &default_feedback,
+            );
 
         let card = path
             .file_name()
@@ -469,6 +484,7 @@ impl Drm {
             surfaces: HashMap::new(),
             retired: Vec::new(),
             dmabuf_global,
+            default_feedback,
             notifier,
             snapshots: Snapshots::default(),
         }));
@@ -631,13 +647,7 @@ impl Gpu {
             (surface.device_fd().dev_id(), formats)
         });
         let scanout_device = scanout_device.context("cannot identify the KMS device")?;
-        let main_device = self.render_node.dev_id();
-        let builder = DmabufFeedbackBuilder::new(main_device, render_formats.clone());
-        let render = builder
-            .clone()
-            .build()
-            .context("cannot describe the render formats")?;
-        let scanout = builder
+        let scanout = DmabufFeedbackBuilder::new(self.render_node.dev_id(), render_formats)
             .add_preference_tranche(
                 scanout_device,
                 Some(linux_dmabuf::zwp_linux_dmabuf_feedback_v1::TrancheFlags::Scanout),
@@ -645,7 +655,10 @@ impl Gpu {
             )
             .build()
             .context("cannot describe the scan-out formats")?;
-        Ok(SurfaceFeedback { render, scanout })
+        Ok(SurfaceFeedback {
+            render: self.default_feedback.clone(),
+            scanout,
+        })
     }
 
     /// Clears the CRTC of every output that is off. Smithay commits a frame

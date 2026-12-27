@@ -79,6 +79,7 @@ impl Scene {
                 ..
             }
         ) || self.screen == Screen::HOME && self.home.sorting.is_some()
+            || self.add.is_some_and(Add::options_open)
     }
 
     fn launching(&self) -> bool {
@@ -95,7 +96,9 @@ impl Scene {
     /// Whether quick access or a panel closed since.
     fn closed_a_panel(&self, after: &Self) -> bool {
         self.quick_access() && !after.quick_access()
-            || self.panel() && after.screen == Screen::HOME && !after.panel()
+            || self.panel()
+                && !after.panel()
+                && (after.screen == Screen::HOME || after.screen == self.screen)
     }
 
     /// Whether another element has the focus, on another screen or not.

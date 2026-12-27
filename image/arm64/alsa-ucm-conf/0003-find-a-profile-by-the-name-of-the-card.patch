@@ -1,0 +1,35 @@
+Subject: [PATCH] ucm.conf: look for a profile by the name of the card too
+
+A card of a machine with a device tree has the name that the tree gives it, and
+its profile is found by its long name, which is the same one. When the firmware
+has DMI tables, snd_soc_set_dmi_name() of Linux replaces the long name by the
+names of the machine in them. U-Boot makes such tables from the device tree when
+it starts UEFI programs, so the same machine lost its profile, depending on what
+started it.
+
+---
+diff --git a/ucm2/ucm.conf b/ucm2/ucm.conf
+--- a/ucm2/ucm.conf
++++ b/ucm2/ucm.conf
+@@ -49,6 +49,7 @@ If.driver {
+ 		# The probed path when hw-card is found:
+ 		#
+ 		#   ucm2/conf.d/[${CardDriver}|${KernelDriver}]/${CardLongName}.conf
++		#   ucm2/conf.d/[${CardDriver}|${KernelDriver}]/${CardName}.conf
+ 		#   ucm2/conf.d/[${CardDriver}|${KernelDriver}]/[${CardDriver}|${KernelDriver}].conf
+ 		#   ucm2/${KernelModule}/${KernelModule}.conf (obsolete)
+ 		#   ucm2/${CardDriver}/${CardLongName}.conf (obsolete)
+@@ -76,7 +77,13 @@ If.driver {
+ 					Directory "conf.d/${var:Driver}"
+ 					File "${CardLongName}.conf"
+ 				}
++				# Linux replaces the long name by the names in the DMI tables when the
++				# firmware has some, as U-Boot does on machines with a device tree.
+ 				UseCasePath.confd2 {
++					Directory "conf.d/${var:Driver}"
++					File "${CardName}.conf"
++				}
++				UseCasePath.confd3 {
+ 					Directory "conf.d/${var:Driver}"
+ 					File "${var:Driver}.conf"
+ 				}
