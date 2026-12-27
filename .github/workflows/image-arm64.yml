@@ -10,6 +10,7 @@ on:
       - .github/workflows/image-arm64.yml
       - image/arm64/**
       - image/mkosi.conf.d/arm64/**
+      - image/mkosi.profiles/h700/**
       - tests/u-boot/**
       - xtask/src/machines/**
       - docs/arm-machines.md
@@ -43,9 +44,9 @@ jobs:
     permissions:
       contents: read
       packages: read
-    container:
+    container: &container
       # The packages of the date in image/mkosi.conf.d/arm64.
-      image: ghcr.io/hearth-console/hearth/arm64-packages@sha256:939a172e5acdc18382a4f0313b3659777c9136b78fca863f16ee00a2b52fbfcb
+      image: ghcr.io/hearth-console/hearth/arm64-packages@sha256:dcc8780708600fb40e7f469501836fe574bdf14f9c17389e01bad09aed16c2bb
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -122,11 +123,80 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  family:
+    name: Build the image of ${{ matrix.family }} and start it
+    # No release holds the image of a family yet (ADR 0069).
+    if: ${{ !github.event.pull_request.draft && !inputs.version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The families of ADR 0069.
+        family: [h700]
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      packages: read
+    container: *container
+    env:
+      FAMILY: ${{ matrix.family }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Restore the packages and the boot loaders of the family
+        id: built
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &built out/families
+          key: family-${{ matrix.family }}-${{ hashFiles(format('image/arm64/{0}/**', matrix.family), 'image/arm64/fetch-u-boot.sh', 'image/mkosi.conf', 'image/mkosi.conf.d/arm64/mkosi.conf') }}
+          # What an older one holds of the same recipes is not built again.
+          restore-keys: family-${{ matrix.family }}-
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+      - name: Build image
+        run: cargo --locked xtask image --family "$FAMILY" --workspace-dir "$RUNNER_TEMP/mkosi"
+      - name: Save the packages and the boot loaders of the family
+        if: ${{ !cancelled() && steps.built.outputs.cache-hit != 'true' && hashFiles('out/families/*/packages.inputs') != '' && hashFiles('out/families/*/loaders.inputs') != '' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *built
+          key: ${{ steps.built.outputs.cache-primary-key }}
+      - name: The console starts on a 1080p TV
+        run: target/debug/xtask vm --twin tv-1080p --image "out/image/$FAMILY/prod/hearth.raw" --cpus 4
+      - name: Compress the image
+        run: zstd -T0 -10 "out/image/$FAMILY/prod/hearth.raw" -o "out/hearth-$FAMILY.raw.zst"
+      - name: Build an update
+        run: cargo --locked xtask update 999.0.0 --family "$FAMILY" --workspace-dir "$RUNNER_TEMP/mkosi"
+      - name: Build the virtual gamepad
+        run: |
+          cargo build --package hearth-test-gamepad --release --locked
+          install -D --mode=0755 target/release/hearth-test-gamepad out/payload/hearth-test-gamepad
+      - name: Build U-Boot for the virtual machine
+        run: tests/u-boot/build.sh
+      - name: The previous version is back after an update that does not start, through U-Boot
+        run: target/debug/xtask vm --twin tv-1080p --scenario rollback --label rollback --image "out/image/$FAMILY/prod/hearth.raw" --update out/update --payload out/payload --u-boot out/u-boot/flash.bin --cpus 4 --timeout 3600
+      - name: Upload the image, the boot loaders and the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: family-${{ matrix.family }}
+          path: |
+            out/hearth-*.raw.zst
+            out/families/*/loaders/
+            out/vm/*/summary.json
+            out/vm/*/*.png
+            out/vm/*/film/
+            out/vm/*/*.log
+            out/vm/*/journal.*
+            out/vm/*/guest/
+          compression-level: 0
+          if-no-files-found: ignore
+          retention-days: 7
+
   report:
     name: Report a failed night
     # A build that runs out of time ends as cancelled, not as failed.
-    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.build.result != 'success' }}
-    needs: build
+    if: ${{ !cancelled() && github.event_name == 'schedule' && (needs.build.result != 'success' || needs.family.result != 'success') }}
+    needs: [build, family]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

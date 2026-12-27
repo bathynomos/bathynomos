@@ -75,6 +75,8 @@ cargo xtask installer             # the installation medium, from the built imag
 cargo xtask release pack|sign     # the files of a release (docs/releasing.md)
 cargo xtask sources list|publish  # the sources of what the images hold (docs/sources.md); CI only
 cargo xtask self-test             # the drive that tests a machine, from the built image
+cargo xtask image --family <name>            # the image of machines with a kernel of their own (ADR 0069); CI only
+cargo xtask card <family> <machine>          # the card of one of them, from that image; --self-test for the one that tests it
 ```
 
 `main` is the unstable line, and only snapshots of it that pass every scenario are published (ADR 0033). CI has four stages:
