@@ -805,10 +805,12 @@ impl Home {
         frame.is(self.width * x, self.height * y, FOCUS_FILL) == Some(true)
     }
 
-    /// Whether the text in the middle takes more than a third of the width.
+    /// Whether the text in the middle takes half of the width of a column of text.
     pub fn shows_wide_text(&self, frame: &Frame) -> bool {
         let (top, bottom) = (self.height * 0.4, self.height * 0.65);
-        frame.draws_in(self.width / 4.0, top, self.width / 3.0, bottom)
+        let left = self.width / 2.0 - self.px(BOOT_MESSAGE_WIDTH) / 2.0;
+        let quarter = self.px(BOOT_MESSAGE_WIDTH) / 4.0;
+        frame.draws_in(left, top, left + quarter, bottom)
     }
 
     /// Whether a hint shows at the bottom right.
