@@ -1,0 +1,528 @@
+Carry the local wireless through the frontend
+
+The console's local wireless leaves the emulator through a room: a server, and
+a client that only the desktop and Android programs start, over ENet. In the
+libretro core no console ever met another one. The core now has a room member
+of its own, whose room is the session of libretro's packet interface: two
+consoles, no server, no socket and no thread.
+
+- Packets are exchanged between two slices of emulation, several times a frame,
+  on the frontend's thread. An exchange of the game costs a third of what it
+  does with one poll a frame.
+- The two consoles tell each other their MAC address and console ID before the
+  first packet. If one of them is the same, as after a copy of the save data,
+  the console that joins takes new ones, for good.
+- A game without the files of a console has a friend code seed of 0, the same
+  on all consoles. It is now made from the MAC address, as was done already for
+  the one game known to need it.
+- When the session ends, a client finds its connection lost and a host finds
+  its clients gone, as out of range. The service had no notion of it. A session
+  can start again while the game runs.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/src/citra_libretro/CMakeLists.txt b/src/citra_libretro/CMakeLists.txt
+index 5a589f351..22614c980 100644
+--- a/src/citra_libretro/CMakeLists.txt
++++ b/src/citra_libretro/CMakeLists.txt
+@@ -18,3 +18,5 @@ add_library(citra_libretro_common OBJECT
+         video_views.cpp
+-        video_views.h)
++        video_views.h
++        wireless.cpp
++        wireless.h)
+ 
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+index aec5c0663..e9fc1d13e 100644
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -36,2 +36,3 @@
+ #include "citra_libretro/video_views.h"
++#include "citra_libretro/wireless.h"
+ 
+@@ -371,2 +372,3 @@ void retro_run() {
+     while (!emu_instance->emu_window->HasSubmittedFrame()) {
++        LibRetro::Wireless::Poll();
+         auto result = Core::System::GetInstance().RunLoop();
+@@ -407,2 +409,5 @@ void retro_run() {
+     }
++
++    // What the last slice sent leaves now, not with the next frame.
++    LibRetro::Wireless::Poll();
+ }
+diff --git a/src/citra_libretro/environment.cpp b/src/citra_libretro/environment.cpp
+index 311d42d4c..d346b1407 100644
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -13,2 +13,3 @@
+ #include "video_views.h"
++#include "wireless.h"
+ 
+@@ -134,2 +135,6 @@ bool SetControllerInfo(const retro_controller_info info[]) {
+ 
++bool SetNetpacketInterface(const retro_netpacket_callback* callbacks) {
++    return environ_cb(RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE, (void*)callbacks);
++}
++
+ bool SetPixelFormat(const retro_pixel_format fmt) {
+@@ -271,2 +276,4 @@ void OnConfigureEnvironment() {
+     SetControllerInfo(ports);
++
++    SetNetpacketInterface(&Wireless::callbacks);
+ }
+diff --git a/src/citra_libretro/environment.h b/src/citra_libretro/environment.h
+index 7bb208f9e..3b66867a3 100644
+--- a/src/citra_libretro/environment.h
++++ b/src/citra_libretro/environment.h
+@@ -78,2 +78,5 @@ bool SetMemoryMaps(const retro_memory_map* map);
+ 
++/// Offers to exchange packets with another instance of the core.
++bool SetNetpacketInterface(const retro_netpacket_callback* callbacks);
++
+ /// Sets the framebuffer pixel format.
+diff --git a/src/citra_libretro/wireless.cpp b/src/citra_libretro/wireless.cpp
+new file mode 100644
+index 000000000..ab4ded1c7
+--- /dev/null
++++ b/src/citra_libretro/wireless.cpp
+@@ -0,0 +1,271 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#include <atomic>
++#include <functional>
++#include <memory>
++#include <mutex>
++#include <set>
++#include <string>
++#include <utility>
++#include <vector>
++
++#include "citra_libretro/wireless.h"
++#include "common/logging/log.h"
++#include "core/core.h"
++#include "core/hle/service/cfg/cfg.h"
++#include "network/network.h"
++#include "network/packet.h"
++
++using namespace Network;
++
++namespace {
++
++using State = RoomMember::State;
++
++template <typename T>
++using CallbackSet = std::set<RoomMember::CallbackHandle<T>>;
++
++/// The console whose client ID is 0 started the frontend's session, the other one joins it.
++constexpr u16 HostId = 0;
++
++retro_netpacket_send_t send_packet;
++retro_netpacket_poll_receive_t poll_receive;
++u16 client_id;
++
++// What the frontend told since the last poll. It may tell it between two calls of retro_run, and
++// the console must learn it between two slices of emulation.
++bool started;
++bool stopped;
++std::vector<std::vector<u8>> inbox;
++
++// Download Play reads the state and sends packets on threads of its own.
++std::atomic<State> state{State::Idle};
++MacAddress mac_address;
++std::vector<Packet> outbox;
++std::mutex outbox_mutex;
++
++CallbackSet<State> state_callbacks;
++CallbackSet<WifiPacket> wifi_packet_callbacks;
++
++void Start(u16 id, retro_netpacket_send_t send_fn, retro_netpacket_poll_receive_t poll_fn) {
++    send_packet = send_fn;
++    poll_receive = poll_fn;
++    client_id = id;
++    started = true;
++}
++
++void Receive(const void* data, std::size_t size, u16) {
++    const auto* bytes = static_cast<const u8*>(data);
++    inbox.emplace_back(bytes, bytes + size);
++}
++
++void Stop() {
++    send_packet = nullptr;
++    poll_receive = nullptr;
++    started = false;
++    stopped = true;
++    inbox.clear();
++}
++
++void Send(Packet&& packet) {
++    std::scoped_lock lock{outbox_mutex};
++    outbox.push_back(std::move(packet));
++}
++
++std::vector<Packet> TakeOutbox() {
++    std::scoped_lock lock{outbox_mutex};
++    return std::exchange(outbox, {});
++}
++
++template <typename T>
++void Invoke(const CallbackSet<T>& callbacks, const T& data) {
++    for (const auto& callback : callbacks) {
++        (*callback)(data);
++    }
++}
++
++template <typename T>
++RoomMember::CallbackHandle<T> Bind(CallbackSet<T>& callbacks,
++                                   std::function<void(const T&)>&& callback) {
++    auto handle = std::make_shared<std::function<void(const T&)>>(std::move(callback));
++    callbacks.insert(handle);
++    return handle;
++}
++
++void SetState(State new_state) {
++    if (state != new_state) {
++        state = new_state;
++        Invoke(state_callbacks, new_state);
++    }
++}
++
++void SendIdentity(RoomMessageTypes type) {
++    auto& system = Core::System::GetInstance();
++    Packet packet;
++    packet << static_cast<u8>(type) << Service::CFG::GetConsoleMacAddress(system)
++           << Service::CFG::GetConsoleIdHash(system);
++    Send(std::move(packet));
++}
++
++/// Gives this console a new MAC address and a new console ID, for good.
++void RenewIdentity() {
++    const auto cfg = Service::CFG::GetModule(Core::System::GetInstance());
++    cfg->GetMacAddress() = Service::CFG::GenerateRandomMAC();
++    cfg->SaveMacAddress();
++    const auto [random_number, console_id] = cfg->GenerateConsoleUniqueId();
++    cfg->SetConsoleUniqueId(random_number, console_id);
++    cfg->UpdateConfigNANDSavegame();
++}
++
++void Join() {
++    mac_address = Service::CFG::GetConsoleMacAddress(Core::System::GetInstance());
++    SetState(State::Joined);
++}
++
++/// The answer of the host. Two consoles that started from copies of the same data have the same
++/// identity, which games take for one player: the one that joins changes its own.
++void HandleJoinSuccess(Packet& packet) {
++    auto& system = Core::System::GetInstance();
++    MacAddress mac;
++    std::string hash;
++    packet >> mac >> hash;
++    if (mac == Service::CFG::GetConsoleMacAddress(system) ||
++        hash == Service::CFG::GetConsoleIdHash(system)) {
++        LOG_INFO(Network, "The other console has the identity of this one, which takes a new one");
++        RenewIdentity();
++    }
++    Join();
++}
++
++void HandleWifiPacket(Packet& packet, const std::vector<u8>& data) {
++    // The ID of the message, the type and the channel, then the two addresses.
++    constexpr std::size_t header_size = 3 + 2 * sizeof(MacAddress);
++    WifiPacket wifi_packet;
++    u8 type;
++    packet >> type >> wifi_packet.channel >> wifi_packet.transmitter_address >>
++        wifi_packet.destination_address;
++    if (!packet || state != State::Joined ||
++        (wifi_packet.destination_address != mac_address &&
++         wifi_packet.destination_address != BroadcastMac)) {
++        return;
++    }
++    wifi_packet.type = static_cast<WifiPacket::PacketType>(type);
++    wifi_packet.data.assign(data.begin() + header_size, data.end());
++    Invoke(wifi_packet_callbacks, wifi_packet);
++}
++
++void HandlePacket(const std::vector<u8>& data) {
++    Packet packet;
++    packet.Append(data.data(), data.size());
++    u8 id{};
++    packet >> id;
++    switch (id) {
++    case IdJoinRequest:
++        SendIdentity(IdJoinSuccess);
++        Join();
++        break;
++    case IdJoinSuccess:
++        HandleJoinSuccess(packet);
++        break;
++    case IdWifiPacket:
++        HandleWifiPacket(packet, data);
++        break;
++    }
++}
++
++} // namespace
++
++namespace LibRetro::Wireless {
++
++const retro_netpacket_callback callbacks{
++    .start = Start,
++    .receive = Receive,
++    .stop = Stop,
++    .protocol_version = "azahar-wireless-1",
++};
++
++void Poll() {
++    if (std::exchange(stopped, false)) {
++        SetState(State::Idle);
++        TakeOutbox();
++    }
++    if (std::exchange(started, false) && client_id != HostId) {
++        SendIdentity(IdJoinRequest);
++    }
++    if (poll_receive) {
++        poll_receive();
++    }
++    for (const auto& data : std::exchange(inbox, {})) {
++        HandlePacket(data);
++    }
++    for (const auto& packet : TakeOutbox()) {
++        if (send_packet) {
++            send_packet(RETRO_NETPACKET_RELIABLE | RETRO_NETPACKET_FLUSH_HINT, packet.GetData(),
++                        packet.GetDataSize(), RETRO_NETPACKET_BROADCAST);
++        }
++    }
++}
++
++} // namespace LibRetro::Wireless
++
++// The member of the room of the other programs, whose room is the session of the frontend: it has
++// two consoles, no server and no socket.
++namespace Network {
++
++class RoomMember::RoomMemberImpl {};
++
++RoomMember::RoomMember() = default;
++
++RoomMember::~RoomMember() = default;
++
++std::weak_ptr<RoomMember> GetRoomMember() {
++    static const auto room_member = std::make_shared<RoomMember>();
++    return room_member;
++}
++
++RoomMember::State RoomMember::GetState() const {
++    return state;
++}
++
++bool RoomMember::IsConnected() const {
++    return state == State::Joined;
++}
++
++const MacAddress& RoomMember::GetMacAddress() const {
++    return mac_address;
++}
++
++void RoomMember::SendWifiPacket(const WifiPacket& wifi_packet) {
++    Packet packet;
++    packet << static_cast<u8>(IdWifiPacket) << static_cast<u8>(wifi_packet.type)
++           << wifi_packet.channel << wifi_packet.transmitter_address
++           << wifi_packet.destination_address;
++    packet.Append(wifi_packet.data.data(), wifi_packet.data.size());
++    Send(std::move(packet));
++}
++
++void RoomMember::SendGameInfo(const GameInfo&) {}
++
++RoomMember::CallbackHandle<RoomMember::State> RoomMember::BindOnStateChanged(
++    std::function<void(const State&)> callback) {
++    return Bind(state_callbacks, std::move(callback));
++}
++
++RoomMember::CallbackHandle<WifiPacket> RoomMember::BindOnWifiPacketReceived(
++    std::function<void(const WifiPacket&)> callback) {
++    return Bind(wifi_packet_callbacks, std::move(callback));
++}
++
++template <>
++void RoomMember::Unbind(CallbackHandle<State> handle) {
++    state_callbacks.erase(handle);
++}
++
++template <>
++void RoomMember::Unbind(CallbackHandle<WifiPacket> handle) {
++    wifi_packet_callbacks.erase(handle);
++}
++
++} // namespace Network
+diff --git a/src/citra_libretro/wireless.h b/src/citra_libretro/wireless.h
+new file mode 100644
+index 000000000..82f869853
+--- /dev/null
++++ b/src/citra_libretro/wireless.h
+@@ -0,0 +1,20 @@
++// Copyright 2026 Citra Emulator Project / Azahar Emulator Project
++// Licensed under GPLv3 or any later version
++// Refer to the LICENSE.txt file included.
++
++#pragma once
++
++#include "libretro.h"
++
++namespace LibRetro::Wireless {
++
++/// What carries the console's local wireless to another console: the frontend's packet interface.
++extern const retro_netpacket_callback callbacks;
++
++/**
++ * Exchanges the waiting packets, and tells the console when the link starts or ends. To be called
++ * on the frontend's thread, during retro_run and between two slices of emulation.
++ */
++void Poll();
++
++} // namespace LibRetro::Wireless
+diff --git a/src/core/hle/service/nwm/nwm_uds.cpp b/src/core/hle/service/nwm/nwm_uds.cpp
+index 8285ef4c0..522d63be4 100644
+--- a/src/core/hle/service/nwm/nwm_uds.cpp
++++ b/src/core/hle/service/nwm/nwm_uds.cpp
+@@ -578,2 +578,69 @@ void NWM_UDS::OnWifiPacketReceived(const Network::WifiPacket& packet) {
+ 
++void NWM_UDS::OnRoomStateChanged(const Network::RoomMember::State& state) {
++    using State = Network::RoomMember::State;
++    if (state == State::Joined || state == State::Moderator) {
++        UpdateMacAddress();
++    } else if (state == State::Idle) {
++        HandleConnectionLost();
++    }
++}
++
++/// The friend code seed of a console without one: a MAC address is as unique.
++static u64 GetFriendCodeSeed(const MacAddress& mac_address) {
++    u64 seed{};
++    std::memcpy(&seed, mac_address.data(), mac_address.size());
++    return seed;
++}
++
++void NWM_UDS::UpdateMacAddress() {
++    auto& shared_page = system.Kernel().GetSharedPageHandler();
++    const u64 old_seed = GetFriendCodeSeed(shared_page.GetMacAddress());
++    const MacAddress mac_address = GetMacAddress();
++    shared_page.SetMacAddress(mac_address);
++
++    std::scoped_lock lock(connection_status_mutex);
++    if (current_node.friend_code_seed == old_seed) {
++        current_node.friend_code_seed = GetFriendCodeSeed(mac_address);
++    }
++    if (connection_status.status == NetworkStatus::ConnectedAsHost) {
++        network_info.host_mac_address = mac_address;
++        node_info[0].friend_code_seed = current_node.friend_code_seed;
++    }
++}
++
++void NWM_UDS::HandleConnectionLost() {
++    {
++        std::scoped_lock lock(beacon_mutex);
++        received_beacons.clear();
++    }
++
++    std::scoped_lock lock(connection_status_mutex);
++    if (connection_status.status == NetworkStatus::NotConnected || !initialized) {
++        return;
++    }
++
++    if (connection_status.status == NetworkStatus::ConnectedAsHost) {
++        // The network stays, without its clients.
++        Network::WifiPacket deauth;
++        while (!node_map.empty()) {
++            deauth.transmitter_address = node_map.begin()->first;
++            HandleDeauthenticationFrame(deauth);
++        }
++        return;
++    }
++
++    const u16 node_id = connection_status.network_node_id;
++    connection_status = {};
++    connection_status.status = NetworkStatus::NotConnected;
++    connection_status.status_change_reason = NetworkStatusChangeReason::ConnectionLost;
++    connection_status.network_node_id = node_id;
++    node_map.clear();
++    SignalEventAsync(connection_status_event);
++
++    for (auto& bind_node : channel_data) {
++        SignalEventAsync(bind_node.second.event);
++    }
++    channel_data.clear();
++}
++
+ boost::optional<Network::MacAddress> NWM_UDS::GetNodeMacAddress(u16 dest_node_id, u8 flags) {
+@@ -730,2 +797,7 @@ void NWM_UDS::CheckSpoofFriendCodeSeed(Kernel::HLERequestContext& ctx, NodeInfo&
+     }
++    // No console has a seed of 0, which a game gets here without the files of a console, and which
++    // would make all players the same one.
++    if (node.friend_code_seed == 0) {
++        node.friend_code_seed = GetFriendCodeSeed(GetMacAddress());
++    }
+ }
+@@ -1738,2 +1810,4 @@ NWM_UDS::NWM_UDS(Core::System& system) : ServiceFramework("nwm::UDS"), system(sy
+             [this](const Network::WifiPacket& packet) { OnWifiPacketReceived(packet); });
++        room_state_changed = room_member->BindOnStateChanged(
++            [this](const Network::RoomMember::State& state) { OnRoomStateChanged(state); });
+     } else {
+@@ -1744,4 +1818,6 @@ NWM_UDS::NWM_UDS(Core::System& system) : ServiceFramework("nwm::UDS"), system(sy
+ NWM_UDS::~NWM_UDS() {
+-    if (auto room_member = Network::GetRoomMember().lock())
++    if (auto room_member = Network::GetRoomMember().lock()) {
+         room_member->Unbind(wifi_packet_received);
++        room_member->Unbind(room_state_changed);
++    }
+ 
+diff --git a/src/core/hle/service/nwm/nwm_uds.h b/src/core/hle/service/nwm/nwm_uds.h
+index b06b0017f..968d47e18 100644
+--- a/src/core/hle/service/nwm/nwm_uds.h
++++ b/src/core/hle/service/nwm/nwm_uds.h
+@@ -567,2 +567,11 @@ private:
+ 
++    /// Callback to follow the connection to the room, which can start and end while a game runs.
++    void OnRoomStateChanged(const Network::RoomMember::State& state);
++
++    /// Takes the MAC address given by the room, or by the console again.
++    void UpdateMacAddress();
++
++    /// Handles the other consoles going out of range, all at once.
++    void HandleConnectionLost();
++
+     boost::optional<Network::MacAddress> GetNodeMacAddress(u16 dest_node_id, u8 flags);
+@@ -642,2 +651,5 @@ private:
+ 
++    // Callback identifier for the OnRoomStateChanged event.
++    Network::RoomMember::CallbackHandle<Network::RoomMember::State> room_state_changed;
++
+     // Mutex to synchronize access to the connection status between the emulation thread and the
+diff --git a/src/network/CMakeLists.txt b/src/network/CMakeLists.txt
+index 5c5789b87..a7cc8ca84 100644
+--- a/src/network/CMakeLists.txt
++++ b/src/network/CMakeLists.txt
+@@ -6,3 +6,2 @@ add_library(network STATIC EXCLUDE_FROM_ALL
+     artic_base/artic_base_common.h
+-    network.cpp
+     network.h
+@@ -11,5 +10,3 @@ add_library(network STATIC EXCLUDE_FROM_ALL
+     precompiled_headers.h
+-    room.cpp
+     room.h
+-    room_member.cpp
+     room_member.h
+@@ -21,2 +18,11 @@ add_library(network STATIC EXCLUDE_FROM_ALL
+ 
++# The libretro core has a room member of its own, which goes through the frontend.
++if (NOT ENABLE_LIBRETRO)
++    target_sources(network PRIVATE
++        network.cpp
++        room.cpp
++        room_member.cpp
++    )
++endif()
++
+ create_target_directory_groups(network)

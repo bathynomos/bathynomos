@@ -1,0 +1,70 @@
+Open no socket
+
+With the wireless switch on, which ad hoc play needs, a game could also reach the
+internet, and the core look up names and ask for updates of its server list. The
+functions that make a socket or look up a name now fail inside the core. A game
+that tries sees no network.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/libretro/CMakeLists.txt b/libretro/CMakeLists.txt
+index cd2999ff..1aa42e82 100644
+--- a/libretro/CMakeLists.txt
++++ b/libretro/CMakeLists.txt
+@@ -2,6 +2,7 @@
+ set(LIBRETRO_SRCS
+ 	libretro.cpp
+ 	LibretroAdhocLink.cpp
++	LibretroNoNetwork.cpp
+ 	LibretroGraphicsContext.cpp
+ 	LibretroGLContext.cpp
+ 	LibretroGLCoreContext.cpp
+@@ -43,6 +44,8 @@ if(NOT MSVC)
+    	target_link_libraries(ppsspp_libretro objc "-Wl,-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/libretro.osx.def")
+    else()
+    	target_link_libraries(ppsspp_libretro "-Wl,-Bsymbolic")
++   	# See LibretroNoNetwork.cpp.
++   	target_link_libraries(ppsspp_libretro "-Wl,--wrap=socket,--wrap=getaddrinfo,--wrap=gethostbyname,--wrap=getifaddrs")
+    endif()
+ endif()
+ target_link_libraries(ppsspp_libretro Core ${CMAKE_THREAD_LIBS_INIT})
+diff --git a/libretro/LibretroNoNetwork.cpp b/libretro/LibretroNoNetwork.cpp
+new file mode 100644
+index 00000000..35dd34ec
+--- /dev/null
++++ b/libretro/LibretroNoNetwork.cpp
+@@ -0,0 +1,34 @@
++// The core reaches no network. Ad hoc play goes through the frontend (LibretroAdhocLink.cpp), and the rest
++// that would open a socket or look up a name - infrastructure, the ad hoc server, downloads - finds none:
++// the linker (--wrap) puts these functions in the place of the system's.
++
++#include <cerrno>
++
++#include <ifaddrs.h>
++#include <netdb.h>
++#include <sys/socket.h>
++
++extern "C" {
++
++int __wrap_socket(int, int, int) {
++	errno = EACCES;
++	return -1;
++}
++
++int __wrap_getaddrinfo(const char *, const char *, const struct addrinfo *, struct addrinfo **res) {
++	*res = nullptr;
++	return EAI_FAIL;
++}
++
++struct hostent *__wrap_gethostbyname(const char *) {
++	h_errno = NO_RECOVERY;
++	return nullptr;
++}
++
++int __wrap_getifaddrs(struct ifaddrs **ifap) {
++	*ifap = nullptr;
++	errno = EACCES;
++	return -1;
++}
++
++}

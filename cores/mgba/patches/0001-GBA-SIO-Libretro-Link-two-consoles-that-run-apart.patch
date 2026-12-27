@@ -1,0 +1,981 @@
+From d2b42527d0224702a16f05499b1c749daa90d5be Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 01:09:03 +0000
+Subject: [PATCH] GBA SIO, Libretro: Link two consoles that run apart
+
+The lockstep driver needs both consoles in one process. This driver links two
+that exchange packets: each counts the cycles it emulates, the one that drives
+the clock of the serial port says how far it has come, and the other never
+passes that point, so every transfer reaches it at the cycle it starts at. It
+handles the multiplayer mode and both normal modes for any game.
+
+The libretro port offers it through the netpacket interface. When the other
+console stays silent, retro_run() returns after 10 ms with the frame before
+and goes on from there at the next call.
+
+Each transfer waits for one round trip to the other console, so this is for
+two consoles on one machine or very close to each other.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ include/mgba/internal/gba/sio/netlink.h | 101 ++++
+ src/gba/CMakeLists.txt                  |   1 +
+ src/gba/sio/netlink.c                   | 625 ++++++++++++++++++++++++
+ src/platform/libretro/libretro.c        | 140 ++++++
+ 4 files changed, 867 insertions(+)
+ create mode 100644 include/mgba/internal/gba/sio/netlink.h
+ create mode 100644 src/gba/sio/netlink.c
+
+diff --git a/include/mgba/internal/gba/sio/netlink.h b/include/mgba/internal/gba/sio/netlink.h
+new file mode 100644
+index 000000000..7a621a56b
+--- /dev/null
++++ b/include/mgba/internal/gba/sio/netlink.h
+@@ -0,0 +1,101 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++#ifndef GBA_SIO_NETLINK_H
++#define GBA_SIO_NETLINK_H
++
++#include <mgba-util/common.h>
++
++CXX_GUARD_START
++
++#include <mgba/core/timing.h>
++#include <mgba/internal/gba/sio.h>
++
++#define GBA_NETLINK_QUEUE 32
++
++// The multiplayer cable between two consoles that run in different processes,
++// over anything that carries whole packets in order without losing any.
++//
++// Each console counts the cycles it emulates. One of them leads: it is the one
++// that drives the clock of the serial port. It says how far it has come, and
++// the other never passes that point while a transfer can reach it, so each
++// transfer reaches it at the very cycle it starts at. The leader waits only at
++// the end of a transfer, for the word of the other.
++struct GBASIONetLinkState {
++	int mode;
++	uint16_t siocnt;
++};
++
++struct GBASIONetLinkMessage {
++	unsigned type;
++	uint64_t time;
++	struct GBASIONetLinkState state;
++	uint32_t data;
++	uint32_t extra;
++};
++
++struct GBASIONetLink {
++	struct GBASIODriver d;
++	struct mTimingEvent event;
++
++	// Sends a packet to the other console
++	void (*send)(struct GBASIONetLink*, const void* data, size_t size);
++	// Hands over the packets that have arrived, through GBASIONetLinkReceive
++	void (*poll)(struct GBASIONetLink*);
++	// The same, but gives them some time to arrive. Returns false once the
++	// emulation has to return to its caller without going on.
++	bool (*wait)(struct GBASIONetLink*);
++
++	bool plugged;
++	bool connected;
++	bool leader;
++	bool engaged;
++	bool realign;
++	bool start;
++	bool inEvent;
++	// The emulation cannot go on before the other console answers
++	bool stalled;
++	// That of the video when the frame began
++	uint32_t frameCounter;
++	int id;
++
++	uint64_t time;
++	int32_t lastCycle;
++	uint64_t sentTime;
++	uint64_t peerTime;
++
++	struct GBASIONetLinkState self;
++	struct GBASIONetLinkState peer;
++
++	struct {
++		bool active;
++		bool waiting;
++		int mode;
++		// Which of the words is that of this console, as it can change with the
++		// cable before the transfer is over
++		int player;
++		uint32_t id;
++		uint64_t finish;
++		uint32_t data[2];
++	} transfer;
++
++	struct GBASIONetLinkMessage queue[GBA_NETLINK_QUEUE];
++	unsigned queueRead;
++	unsigned queueSize;
++};
++
++void GBASIONetLinkCreate(struct GBASIONetLink*);
++
++// Plugs in the cable, of which player 0 is the parent and player 1 the child.
++void GBASIONetLinkPlug(struct GBASIONetLink*, int playerId);
++void GBASIONetLinkUnplug(struct GBASIONetLink*);
++void GBASIONetLinkGreet(struct GBASIONetLink*);
++void GBASIONetLinkReceive(struct GBASIONetLink*, const void* data, size_t size);
++
++// Runs up to the end of a frame. Returns false if it could not get there
++// because the other console did not answer: the next call goes on from there.
++bool GBASIONetLinkRunFrame(struct GBASIONetLink*);
++
++CXX_GUARD_END
++
++#endif
+diff --git a/src/gba/CMakeLists.txt b/src/gba/CMakeLists.txt
+index 71ab7bbb1..4b78b80b2 100644
+--- a/src/gba/CMakeLists.txt
++++ b/src/gba/CMakeLists.txt
+@@ -32,6 +32,7 @@ set(SOURCE_FILES
+ 	sharkport.c
+ 	sio.c
+ 	sio/gbp.c
++	sio/netlink.c
+ 	timer.c
+ 	video.c)
+ 
+diff --git a/src/gba/sio/netlink.c b/src/gba/sio/netlink.c
+new file mode 100644
+index 000000000..9b9481255
+--- /dev/null
++++ b/src/gba/sio/netlink.c
+@@ -0,0 +1,625 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++#include <mgba/internal/gba/sio/netlink.h>
++
++#include <mgba/internal/arm/arm.h>
++#include <mgba/internal/gba/gba.h>
++#include <mgba/internal/gba/io.h>
++
++#define PACKET_SIZE 24
++#define PROTOCOL_VERSION 1
++// How often the leader says how far it has come
++#define TIME_INTERVAL 4096
++// By how many cycles the vertical blanks of the two consoles can differ
++#define FRAME_DRIFT 32
++// The extra word of a transfer: its id above its length
++#define TRANSFER_CYCLES_MASK 0xFFFFF
++#define TRANSFER_ID_SHIFT 20
++#define NO_DATA 0xFFFFFFFF
++
++enum {
++	MSG_HELLO = 1,
++	MSG_TIME,  // Nothing more happens before this time
++	MSG_STATE, // The mode of the serial port changed
++	MSG_START, // A transfer starts: its length, the word of the leader
++	MSG_DATA,  // The word of the other console for this transfer
++	MSG_LEAD,  // The other console leads from now on
++};
++
++static bool GBASIONetLinkInit(struct GBASIODriver*);
++static void GBASIONetLinkDeinit(struct GBASIODriver*);
++static void GBASIONetLinkReset(struct GBASIODriver*);
++static void GBASIONetLinkSetMode(struct GBASIODriver*, enum GBASIOMode);
++static bool GBASIONetLinkHandlesMode(struct GBASIODriver*, enum GBASIOMode);
++static int GBASIONetLinkConnectedDevices(struct GBASIODriver*);
++static int GBASIONetLinkDeviceId(struct GBASIODriver*);
++static uint16_t GBASIONetLinkWriteSIOCNT(struct GBASIODriver*, uint16_t);
++static bool GBASIONetLinkStart(struct GBASIODriver*);
++static void _event(struct mTiming*, void* context, uint32_t cyclesLate);
++
++void GBASIONetLinkCreate(struct GBASIONetLink* link) {
++	memset(link, 0, sizeof(*link));
++	link->d.init = GBASIONetLinkInit;
++	link->d.deinit = GBASIONetLinkDeinit;
++	link->d.reset = GBASIONetLinkReset;
++	link->d.setMode = GBASIONetLinkSetMode;
++	link->d.handlesMode = GBASIONetLinkHandlesMode;
++	link->d.connectedDevices = GBASIONetLinkConnectedDevices;
++	link->d.deviceId = GBASIONetLinkDeviceId;
++	link->d.writeSIOCNT = GBASIONetLinkWriteSIOCNT;
++	link->d.start = GBASIONetLinkStart;
++	link->event.context = link;
++	link->event.name = "GBA SIO Network Link";
++	link->event.callback = _event;
++	link->event.priority = 0x80;
++}
++
++static uint64_t _now(struct GBASIONetLink* link) {
++	int32_t cycle = mTimingCurrentTime(&link->d.p->p->timing);
++	link->time += (int32_t) ((uint32_t) cycle - link->lastCycle);
++	link->lastCycle = cycle;
++	return link->time;
++}
++
++static void _schedule(struct GBASIONetLink* link, int32_t when) {
++	struct mTiming* timing = &link->d.p->p->timing;
++	mTimingDeschedule(timing, &link->event);
++	mTimingSchedule(timing, &link->event, when);
++}
++
++static void _wake(struct GBASIONetLink* link) {
++	if (!link->inEvent && link->d.p) {
++		_schedule(link, 0);
++	}
++}
++
++static void _send(struct GBASIONetLink* link, unsigned type, uint64_t time, uint32_t data, uint32_t extra) {
++	uint32_t packet[PACKET_SIZE / 4];
++	STORE_32LE(type | (link->self.mode << 8) | (link->self.siocnt << 16), 0, packet);
++	STORE_32LE((uint32_t) time, 4, packet);
++	STORE_32LE((uint32_t) (time >> 32), 8, packet);
++	STORE_32LE(data, 12, packet);
++	STORE_32LE(extra, 16, packet);
++	STORE_32LE(PROTOCOL_VERSION, 20, packet);
++	link->send(link, packet, sizeof(packet));
++	if (time > link->sentTime) {
++		link->sentTime = time;
++	}
++}
++
++static bool _isNormal(int mode) {
++	return mode == GBA_SIO_NORMAL_8 || mode == GBA_SIO_NORMAL_32;
++}
++
++static bool _drivesClock(const struct GBASIONetLinkState* state) {
++	return _isNormal(state->mode) && GBASIONormalIsSc(state->siocnt);
++}
++
++// Whether a transfer of one console can reach the other
++static bool _isEngaged(const struct GBASIONetLink* link) {
++	if (!link->connected || link->self.mode != link->peer.mode) {
++		return false;
++	}
++	if (link->self.mode == GBA_SIO_MULTI) {
++		return true;
++	}
++	return _isNormal(link->self.mode) && _drivesClock(&link->self) != _drivesClock(&link->peer);
++}
++
++// Whether this console should lead: the parent does, unless the child drives
++// the clock of a normal transfer.
++static bool _shouldLead(const struct GBASIONetLink* link) {
++	bool child = _isEngaged(link) && link->self.mode != GBA_SIO_MULTI && _drivesClock(link->id ? &link->self : &link->peer);
++	return child == (link->id == 1);
++}
++
++static int _player(const struct GBASIONetLink* link) {
++	if (link->transfer.active) {
++		return link->transfer.player;
++	}
++	return link->connected ? link->id : 0;
++}
++
++static bool _isReady(const struct GBASIONetLink* link) {
++	return !link->connected || link->peer.mode == GBA_SIO_MULTI;
++}
++
++static uint16_t _lines(const struct GBASIONetLink* link, enum GBASIOMode mode, uint16_t siocnt) {
++	switch (mode) {
++	case GBA_SIO_MULTI:
++		siocnt = GBASIOMultiplayerSetReady(siocnt, _isReady(link));
++		siocnt = GBASIOMultiplayerSetSlave(siocnt, link->id || !link->connected);
++		siocnt = GBASIOMultiplayerSetId(siocnt, _player(link));
++		break;
++	case GBA_SIO_NORMAL_8:
++	case GBA_SIO_NORMAL_32:
++		if (link->connected && _isNormal(link->peer.mode)) {
++			siocnt = GBASIONormalSetSi(siocnt, GBASIONormalGetIdleSo(link->peer.siocnt));
++		} else {
++			siocnt = GBASIONormalFillSi(siocnt);
++		}
++		break;
++	default:
++		break;
++	}
++	return siocnt;
++}
++
++static void _updateLines(struct GBASIONetLink* link) {
++	struct GBASIO* sio = link->d.p;
++	sio->siocnt = _lines(link, sio->mode, sio->siocnt);
++	if (sio->mode == GBA_SIO_MULTI) {
++		sio->rcnt = GBASIORegisterRCNTSetSd(sio->rcnt, _isReady(link));
++		sio->rcnt = GBASIORegisterRCNTSetSi(sio->rcnt, link->id || !link->connected);
++	}
++}
++
++// How many cycles ago the last vertical blank began
++static int32_t _phase(struct GBASIONetLink* link) {
++	struct GBAVideo* video = &link->d.p->p->video;
++	int32_t until = video->event.when - mTimingCurrentTime(&link->d.p->p->timing);
++	int32_t phase;
++	if (GBARegisterDISPSTATIsInHblank(link->d.p->p->memory.io[GBA_REG(DISPSTAT)])) {
++		phase = VIDEO_HORIZONTAL_LENGTH - until;
++	} else {
++		phase = VIDEO_HDRAW_LENGTH - until;
++	}
++	phase += (video->vcount + VIDEO_VERTICAL_TOTAL_PIXELS - GBA_VIDEO_VERTICAL_PIXELS) % VIDEO_VERTICAL_TOTAL_PIXELS * VIDEO_HORIZONTAL_LENGTH;
++	return phase % VIDEO_TOTAL_LENGTH;
++}
++
++// Gives this console the time of day of the other: the start of a vertical
++// blank is a whole number of frames. If both frames end together, no console
++// waits for the next frame of the other to end its own. With drift, it only
++// makes up for what got lost since.
++static void _align(struct GBASIONetLink* link, bool drift) {
++	int32_t ahead = _now(link) % VIDEO_TOTAL_LENGTH;
++	int32_t change = (_phase(link) + VIDEO_TOTAL_LENGTH - ahead) % VIDEO_TOTAL_LENGTH;
++	if (drift) {
++		if (change > VIDEO_TOTAL_LENGTH / 2) {
++			change -= VIDEO_TOTAL_LENGTH;
++		}
++		if (change > VIDEO_HORIZONTAL_LENGTH || change < -VIDEO_HORIZONTAL_LENGTH) {
++			return;
++		}
++	} else if (change && !link->leader && link->time >= VIDEO_TOTAL_LENGTH) {
++		// A console that follows must not get past the leader
++		change -= VIDEO_TOTAL_LENGTH;
++	}
++	link->time += change;
++	link->transfer.finish += change;
++}
++
++static uint32_t _readData(struct GBASIO* sio) {
++	switch (sio->mode) {
++	case GBA_SIO_MULTI:
++		return sio->p->memory.io[GBA_REG(SIOMLT_SEND)];
++	case GBA_SIO_NORMAL_8:
++		return sio->p->memory.io[GBA_REG(SIODATA8)] & 0xFF;
++	default:
++		return sio->p->memory.io[GBA_REG(SIODATA32_LO)] | (sio->p->memory.io[GBA_REG(SIODATA32_HI)] << 16);
++	}
++}
++
++static void _startTransfer(struct GBASIONetLink* link) {
++	struct GBASIO* sio = link->d.p;
++	uint64_t now = _now(link);
++	bool shared = _isEngaged(link);
++	int32_t cycles = GBASIOTransferCycles(sio->mode, sio->siocnt, shared ? 1 : 0);
++	link->start = false;
++	link->transfer.active = true;
++	link->transfer.waiting = shared;
++	link->transfer.mode = sio->mode;
++	link->transfer.player = link->connected ? link->id : 0;
++	link->transfer.finish = now + cycles;
++	link->transfer.data[link->transfer.player] = _readData(sio);
++	link->transfer.data[!link->transfer.player] = NO_DATA;
++	if (shared) {
++		++link->transfer.id;
++		_send(link, MSG_START, now, link->transfer.data[link->transfer.player], (link->transfer.id << TRANSFER_ID_SHIFT) | cycles);
++		link->sentTime = link->transfer.finish;
++	}
++}
++
++static void _joinTransfer(struct GBASIONetLink* link, const struct GBASIONetLinkMessage* message) {
++	struct GBASIO* sio = link->d.p;
++	if (sio->mode != (enum GBASIOMode) message->state.mode || _drivesClock(&link->self)) {
++		_send(link, MSG_DATA, _now(link), NO_DATA, message->extra >> TRANSFER_ID_SHIFT);
++		return;
++	}
++	uint32_t cycles = message->extra & TRANSFER_CYCLES_MASK;
++	link->peerTime = message->time + cycles;
++	link->transfer.player = link->id;
++	link->transfer.data[link->id] = _readData(sio);
++	link->transfer.data[!link->id] = message->data;
++	_send(link, MSG_DATA, message->time, link->transfer.data[link->id], message->extra >> TRANSFER_ID_SHIFT);
++	if (sio->mode == GBA_SIO_MULTI) {
++		sio->p->memory.io[GBA_REG(SIOMULTI0)] = 0xFFFF;
++		sio->p->memory.io[GBA_REG(SIOMULTI1)] = 0xFFFF;
++		sio->p->memory.io[GBA_REG(SIOMULTI2)] = 0xFFFF;
++		sio->p->memory.io[GBA_REG(SIOMULTI3)] = 0xFFFF;
++		sio->siocnt = GBASIOMultiplayerFillBusy(sio->siocnt);
++		sio->rcnt = GBASIORegisterRCNTClearSc(sio->rcnt);
++	} else if (!GBASIONormalIsStart(sio->siocnt)) {
++		return;
++	}
++	link->transfer.active = true;
++	link->transfer.waiting = false;
++	link->transfer.mode = sio->mode;
++	link->transfer.finish = link->peerTime;
++}
++
++static void _finishTransfer(struct GBASIONetLink* link) {
++	struct GBASIO* sio = link->d.p;
++	uint32_t late = _now(link) - link->transfer.finish;
++	uint32_t data = link->transfer.data[!link->transfer.player];
++	switch (link->transfer.mode) {
++	case GBA_SIO_MULTI: {
++		uint16_t multi[4] = { link->transfer.data[0], link->transfer.data[1], 0xFFFF, 0xFFFF };
++		GBASIOMultiplayerFinishTransfer(sio, multi, late);
++		break;
++	}
++	case GBA_SIO_NORMAL_8:
++		GBASIONormal8FinishTransfer(sio, data, late);
++		break;
++	case GBA_SIO_NORMAL_32:
++		GBASIONormal32FinishTransfer(sio, data, late);
++		break;
++	default:
++		break;
++	}
++	link->transfer.active = false;
++	_updateLines(link);
++}
++
++static void _handle(struct GBASIONetLink* link, const struct GBASIONetLinkMessage* message) {
++	link->peer = message->state;
++	switch (message->type) {
++	case MSG_START:
++		_joinTransfer(link, message);
++		break;
++	case MSG_DATA:
++		if (link->transfer.waiting && message->extra == (link->transfer.id & 0xFFF)) {
++			link->transfer.data[!link->transfer.player] = message->data;
++			link->transfer.waiting = false;
++		}
++		break;
++	case MSG_LEAD:
++		link->leader = true;
++		if (message->time > _now(link)) {
++			link->time += (message->time - link->time) / VIDEO_TOTAL_LENGTH * VIDEO_TOTAL_LENGTH;
++		}
++		link->sentTime = _now(link);
++		break;
++	default:
++		break;
++	}
++	_updateLines(link);
++}
++
++static void _updateState(struct GBASIONetLink* link) {
++	struct GBASIO* sio = link->d.p;
++	int mode = sio->mode;
++	uint16_t siocnt = sio->siocnt & 0x9;
++	if (!_isNormal(mode)) {
++		siocnt = 0;
++	}
++	if (link->self.mode != mode || link->self.siocnt != siocnt) {
++		link->self.mode = mode;
++		link->self.siocnt = siocnt;
++		if (link->connected) {
++			_send(link, MSG_STATE, _now(link), 0, 0);
++		}
++	}
++	if (_isNormal(sio->mode) && !GBASIONormalIsSc(sio->siocnt)) {
++		// It only gets ready for a transfer that the other console starts
++		link->start = false;
++	}
++	if (link->transfer.active && link->transfer.mode != (int) sio->mode) {
++		link->transfer.active = false;
++		link->transfer.waiting = false;
++	}
++}
++
++// Sets the clock of a console that follows by whole frames, which changes
++// nothing for its game, so that it is not far from the leader.
++static void _catchUp(struct GBASIONetLink* link) {
++	uint64_t now = _now(link);
++	uint64_t target = link->peerTime;
++	uint64_t allowed = 2 * VIDEO_TOTAL_LENGTH;
++	uint64_t late = VIDEO_TOTAL_LENGTH;
++	if (link->queueSize) {
++		const struct GBASIONetLinkMessage* message = &link->queue[link->queueRead];
++		target = message->time;
++		allowed = VIDEO_TOTAL_LENGTH;
++		if (message->type == MSG_START) {
++			// This console went on alone before the other drove the clock. A few
++			// cycles late is not that: instructions do not end when events begin.
++			late = (message->extra & TRANSFER_CYCLES_MASK) / 2;
++		}
++	}
++	if (link->transfer.active) {
++		return;
++	}
++	if (now >= target + VIDEO_TOTAL_LENGTH) {
++		link->time -= (now - target) / VIDEO_TOTAL_LENGTH * VIDEO_TOTAL_LENGTH;
++		now = link->time;
++	}
++	if (now > target + late && now >= VIDEO_TOTAL_LENGTH) {
++		link->time -= VIDEO_TOTAL_LENGTH;
++	} else if (now + allowed <= target) {
++		link->time += ((target - now - allowed) / VIDEO_TOTAL_LENGTH + 1) * VIDEO_TOTAL_LENGTH;
++	}
++}
++
++// Follows what the modes of both consoles say
++static void _updateEngaged(struct GBASIONetLink* link) {
++	bool engaged = _isEngaged(link);
++	if (engaged && !link->engaged && !link->leader && !link->transfer.active) {
++		_align(link, false);
++	}
++	link->engaged = engaged;
++	if (engaged && !link->leader) {
++		_catchUp(link);
++	}
++}
++
++// Handles the messages whose time has come
++static void _handleMessages(struct GBASIONetLink* link) {
++	while (link->queueSize) {
++		struct GBASIONetLinkMessage message = link->queue[link->queueRead];
++		if (!link->engaged) {
++			link->peer = message.state;
++		}
++		_updateEngaged(link);
++		if (link->engaged && !link->leader && !link->start && message.time > _now(link)) {
++			break;
++		}
++		link->queueRead = (link->queueRead + 1) % GBA_NETLINK_QUEUE;
++		--link->queueSize;
++		_handle(link, &message);
++	}
++	_updateEngaged(link);
++}
++
++// Does all that can be done now. Returns whether the console can go on.
++static bool _step(struct GBASIONetLink* link) {
++	if (link->realign) {
++		link->realign = false;
++		_align(link, false);
++	}
++	_updateState(link);
++	_handleMessages(link);
++	if (link->connected && link->leader && !link->transfer.active && !_shouldLead(link)) {
++		link->leader = false;
++		link->peerTime = _now(link);
++		_send(link, MSG_LEAD, link->peerTime, 0, 0);
++	}
++	if (link->start && !link->transfer.active) {
++		if (link->engaged && !link->leader) {
++			return false;
++		}
++		_startTransfer(link);
++	}
++	if (link->transfer.active && _now(link) >= link->transfer.finish) {
++		if (link->transfer.waiting && link->connected) {
++			return false;
++		}
++		_finishTransfer(link);
++	}
++	if (!link->engaged || link->leader || link->transfer.active || _now(link) < link->peerTime) {
++		return true;
++	}
++	// The frame of the leader can end a few cycles before this one does
++	return _phase(link) >= VIDEO_TOTAL_LENGTH - FRAME_DRIFT;
++}
++
++static int32_t _untilNext(struct GBASIONetLink* link) {
++	uint64_t now = _now(link);
++	uint64_t next = now + VIDEO_TOTAL_LENGTH;
++	if (link->transfer.active && link->transfer.finish < next) {
++		next = link->transfer.finish;
++	}
++	if (link->connected && link->leader) {
++		if (link->self.mode == GBA_SIO_MULTI || _drivesClock(&link->self)) {
++			if (now >= link->sentTime + TIME_INTERVAL) {
++				_send(link, MSG_TIME, now, 0, 0);
++			}
++			if (link->sentTime + TIME_INTERVAL < next) {
++				next = link->sentTime + TIME_INTERVAL;
++			}
++		}
++	} else if (link->engaged) {
++		if (!link->transfer.active && link->peerTime < next) {
++			next = link->peerTime;
++		}
++		if (link->queueSize && link->queue[link->queueRead].time < next) {
++			next = link->queue[link->queueRead].time;
++		}
++	}
++	return next > now ? next - now : 1;
++}
++
++static bool _isFrameOver(const struct GBASIONetLink* link) {
++	return link->d.p->p->video.frameCounter != link->frameCounter;
++}
++
++static void _event(struct mTiming* timing, void* context, uint32_t cyclesLate) {
++	UNUSED(timing);
++	UNUSED(cyclesLate);
++	struct GBASIONetLink* link = context;
++	link->inEvent = true;
++	if (link->connected) {
++		link->poll(link);
++	}
++	bool ready;
++	while (!(ready = _step(link))) {
++		// At the end of a frame, the caller comes back soon anyway
++		if (_isFrameOver(link) || !link->wait(link)) {
++			break;
++		}
++	}
++	link->inEvent = false;
++	if (ready) {
++		_schedule(link, _untilNext(link));
++		return;
++	}
++	// Leave the CPU where it is and come back here first
++	link->stalled = true;
++	_schedule(link, 0);
++	GBAInterrupt(link->d.p->p);
++}
++
++bool GBASIONetLinkInit(struct GBASIODriver* driver) {
++	struct GBASIONetLink* link = (struct GBASIONetLink*) driver;
++	link->lastCycle = mTimingCurrentTime(&driver->p->p->timing);
++	link->realign = true;
++	_schedule(link, 0);
++	return true;
++}
++
++void GBASIONetLinkDeinit(struct GBASIODriver* driver) {
++	struct GBASIONetLink* link = (struct GBASIONetLink*) driver;
++	mTimingDeschedule(&driver->p->p->timing, &link->event);
++}
++
++void GBASIONetLinkReset(struct GBASIODriver* driver) {
++	struct GBASIONetLink* link = (struct GBASIONetLink*) driver;
++	link->transfer.active = false;
++	link->transfer.waiting = false;
++	link->start = false;
++	GBASIONetLinkInit(driver);
++}
++
++void GBASIONetLinkSetMode(struct GBASIODriver* driver, enum GBASIOMode mode) {
++	UNUSED(mode);
++	_wake((struct GBASIONetLink*) driver);
++}
++
++bool GBASIONetLinkHandlesMode(struct GBASIODriver* driver, enum GBASIOMode mode) {
++	UNUSED(driver);
++	return mode == GBA_SIO_MULTI || _isNormal(mode);
++}
++
++int GBASIONetLinkConnectedDevices(struct GBASIODriver* driver) {
++	return ((struct GBASIONetLink*) driver)->connected ? 1 : 0;
++}
++
++int GBASIONetLinkDeviceId(struct GBASIODriver* driver) {
++	return _player((struct GBASIONetLink*) driver);
++}
++
++uint16_t GBASIONetLinkWriteSIOCNT(struct GBASIODriver* driver, uint16_t value) {
++	struct GBASIONetLink* link = (struct GBASIONetLink*) driver;
++	if (driver->p->mode == GBA_SIO_MULTI) {
++		// The parent alone starts transfers, and nothing but its end stops one
++		value = GBASIOMultiplayerSetBusy(value, link->start || link->transfer.active);
++	}
++	_wake(link);
++	return _lines(link, driver->p->mode, value);
++}
++
++bool GBASIONetLinkStart(struct GBASIODriver* driver) {
++	struct GBASIONetLink* link = (struct GBASIONetLink*) driver;
++	// The new value of SIOCNT comes with the call to writeSIOCNT that follows
++	link->start = true;
++	return false;
++}
++
++void GBASIONetLinkPlug(struct GBASIONetLink* link, int playerId) {
++	link->plugged = true;
++	link->connected = false;
++	link->id = playerId;
++	link->leader = !playerId;
++	link->engaged = false;
++	link->peerTime = 0;
++	link->sentTime = 0;
++	link->realign = true;
++	link->queueSize = 0;
++	link->peer.mode = GBA_SIO_GPIO;
++	GBASIONetLinkGreet(link);
++	_wake(link);
++}
++
++void GBASIONetLinkGreet(struct GBASIONetLink* link) {
++	_send(link, MSG_HELLO, _now(link), 0, 0);
++}
++
++void GBASIONetLinkUnplug(struct GBASIONetLink* link) {
++	// A transfer goes on alone, and the word of the other is never read
++	link->plugged = false;
++	link->connected = false;
++	link->engaged = false;
++	link->transfer.waiting = false;
++	link->queueSize = 0;
++	if (link->d.p) {
++		_updateLines(link);
++	}
++	_wake(link);
++}
++
++void GBASIONetLinkReceive(struct GBASIONetLink* link, const void* data, size_t size) {
++	if (!link->plugged || size < PACKET_SIZE) {
++		return;
++	}
++	struct GBASIONetLinkMessage message;
++	uint32_t word;
++	uint32_t time[2];
++	LOAD_32LE(word, 0, data);
++	message.type = word & 0xFF;
++	message.state.mode = (word >> 8) & 0xFF;
++	message.state.siocnt = word >> 16;
++	LOAD_32LE(time[0], 4, data);
++	LOAD_32LE(time[1], 8, data);
++	message.time = time[0] | ((uint64_t) time[1] << 32);
++	LOAD_32LE(message.data, 12, data);
++	LOAD_32LE(message.extra, 16, data);
++
++	if (message.type == MSG_HELLO) {
++		if (!link->connected) {
++			link->connected = true;
++			GBASIONetLinkGreet(link);
++		}
++	} else if (!link->connected) {
++		return;
++	}
++	if (!link->leader && message.time > link->peerTime) {
++		link->peerTime = message.time;
++	}
++	if (message.type != MSG_TIME) {
++		if (link->queueSize) {
++			// Of several changes of mode in a row, only the last one matters. All
++			// else that can be on its way at one time fits in the queue.
++			struct GBASIONetLinkMessage* last = &link->queue[(link->queueRead + link->queueSize - 1) % GBA_NETLINK_QUEUE];
++			if (last->type == MSG_STATE && message.type == MSG_STATE) {
++				*last = message;
++				return;
++			}
++		}
++		if (link->queueSize == GBA_NETLINK_QUEUE) {
++			mLOG(GBA_SIO, ERROR, "Too many messages from the other console");
++			return;
++		}
++		link->queue[(link->queueRead + link->queueSize) % GBA_NETLINK_QUEUE] = message;
++		++link->queueSize;
++	}
++	_wake(link);
++}
++
++bool GBASIONetLinkRunFrame(struct GBASIONetLink* link) {
++	struct GBA* gba = link->d.p->p;
++	link->frameCounter = gba->video.frameCounter;
++	link->stalled = false;
++	if (link->engaged) {
++		// Some events of the emulated video come a few cycles late, and that adds up
++		_align(link, true);
++	}
++	while (!_isFrameOver(link) && !link->stalled) {
++		ARMRunLoop(gba->cpu);
++	}
++	if (link->connected && link->leader && _now(link) > link->sentTime) {
++		_send(link, MSG_TIME, _now(link), 0, 0);
++	}
++	return _isFrameOver(link);
++}
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+index abed4cc7c..f19d89a76 100644
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -24,6 +24,7 @@
+ #include <mgba/gba/core.h>
+ #include <mgba/gba/interface.h>
+ #include <mgba/internal/gba/gba.h>
++#include <mgba/internal/gba/sio/netlink.h>
+ #endif
+ #include <mgba-util/memory.h>
+ #include <mgba-util/vfs.h>
+@@ -44,6 +45,22 @@ FS_Archive sdmcArchive;
+ 
+ #include "libretro_core_options.h"
+ 
++#ifdef M_CORE_GBA
++#include <sched.h>
++#include <time.h>
++
++/* How long, in microseconds, retro_run() waits for the other console before it
++ * returns without having finished the frame: in all, and in a row without a
++ * word from it. The second is a little more than half a frame: when the two
++ * consoles start their frames at different times, the one that waits longer
++ * gives up a frame once, and from then on the other waits for less. */
++#define LINK_WAIT_MAX    16000
++#define LINK_SILENCE_MAX 10000
++/* The other console answers within this time when it runs on the same machine:
++ * do not sleep before */
++#define LINK_SPIN        500
++#endif
++
+ #define GBA_AUDIO_CHUNK_FRAMES 1024
+ #define GB_SAMPLES 512
+ /* An alpha factor of 1/180 is *somewhat* equivalent
+@@ -131,6 +148,14 @@ static bool audioLowPassEnabled = false;
+ static int32_t audioLowPassRange = 0;
+ static int32_t audioLowPassLeftPrev = 0;
+ static int32_t audioLowPassRightPrev = 0;
++#ifdef M_CORE_GBA
++static struct GBASIONetLink netLink;
++static retro_netpacket_send_t netpacketSend;
++static retro_netpacket_poll_receive_t netpacketPoll;
++static bool linkHeard;
++static int64_t linkWaited;
++static int64_t linkSilence;
++#endif
+ 
+ static const int keymap[] = {
+ 	RETRO_DEVICE_ID_JOYPAD_A,
+@@ -1278,6 +1303,93 @@ static void _doDeferredSetup(void) {
+ 	deferredSetup = false;
+ }
+ 
++#ifdef M_CORE_GBA
++static int64_t _linkTime(void) {
++	struct timespec ts;
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	return ts.tv_sec * INT64_C(1000000) + ts.tv_nsec / 1000;
++}
++
++static void _linkSend(struct GBASIONetLink* link, const void* buffer, size_t size) {
++	if (netpacketSend) {
++		netpacketSend(RETRO_NETPACKET_RELIABLE | RETRO_NETPACKET_FLUSH_HINT, buffer, size, link->id ? 0 : RETRO_NETPACKET_BROADCAST);
++	}
++}
++
++static void _linkPoll(struct GBASIONetLink* link) {
++	UNUSED(link);
++	if (netpacketPoll) {
++		netpacketPoll();
++	}
++}
++
++/* Only time spent in here counts, as the frontend may be paused between two
++ * calls to retro_run() */
++static bool _linkWait(struct GBASIONetLink* link) {
++	int64_t start = _linkTime();
++	linkHeard = false;
++	_linkPoll(link);
++	if (linkHeard) {
++		linkSilence = 0;
++	} else if (linkSilence < LINK_SPIN) {
++		sched_yield();
++	} else {
++		const struct timespec nap = { 0, 50000 };
++		nanosleep(&nap, NULL);
++	}
++	int64_t waited = _linkTime() - start;
++	linkWaited += waited;
++	linkSilence += waited;
++	return linkWaited < LINK_WAIT_MAX && linkSilence < LINK_SILENCE_MAX;
++}
++
++static void RETRO_CALLCONV _netpacketStart(uint16_t clientId, retro_netpacket_send_t send, retro_netpacket_poll_receive_t poll) {
++	if (deferredSetup) {
++		_doDeferredSetup();
++	}
++	netpacketSend = send;
++	netpacketPoll = poll;
++	if (!netLink.d.p) {
++		/* The cable stays once it was used, plugged in or not: a game must
++		 * not find another kind of port when the link ends */
++		GBASIONetLinkCreate(&netLink);
++		netLink.send = _linkSend;
++		netLink.poll = _linkPoll;
++		netLink.wait = _linkWait;
++		core->setPeripheral(core, mPERIPH_GBA_LINK_PORT, &netLink.d);
++	}
++	GBASIONetLinkPlug(&netLink, clientId ? 1 : 0);
++}
++
++static void RETRO_CALLCONV _netpacketReceive(const void* buffer, size_t size, uint16_t clientId) {
++	UNUSED(clientId);
++	linkHeard = true;
++	GBASIONetLinkReceive(&netLink, buffer, size);
++}
++
++static void RETRO_CALLCONV _netpacketStop(void) {
++	if (netLink.d.p) {
++		GBASIONetLinkUnplug(&netLink);
++	}
++	netpacketSend = NULL;
++	netpacketPoll = NULL;
++}
++
++static bool RETRO_CALLCONV _netpacketConnected(uint16_t clientId) {
++	if (clientId > 1) {
++		return false;
++	}
++	GBASIONetLinkGreet(&netLink);
++	return true;
++}
++
++static void RETRO_CALLCONV _netpacketDisconnected(uint16_t clientId) {
++	UNUSED(clientId);
++	GBASIONetLinkUnplug(&netLink);
++	GBASIONetLinkPlug(&netLink, 0);
++}
++#endif
++
+ unsigned retro_api_version(void) {
+ 	return RETRO_API_VERSION;
+ }
+@@ -1669,6 +1781,14 @@ void retro_run(void) {
+       updateAudioLatency = false;
+    }
+ 
++#ifdef M_CORE_GBA
++	bool stalled = false;
++	if (netLink.plugged) {
++		linkWaited = 0;
++		linkSilence = 0;
++		stalled = !GBASIONetLinkRunFrame(&netLink);
++	} else
++#endif
+ 	core->runFrame(core);
+ 	unsigned width, height;
+ 	core->currentVideoSize(core, &width, &height);
+@@ -1692,6 +1812,13 @@ void retro_run(void) {
+ 		}
+ 	}
+ 
++#ifdef M_CORE_GBA
++	if (stalled) {
++		/* The picture is not finished */
++		skipFrame = true;
++	}
++#endif
++
+ 	if (!skipFrame) {
+ #if defined(COLOR_16_BIT) && defined(COLOR_5_6_5)
+ 		if (videoPostProcess) {
+@@ -2067,6 +2194,16 @@ bool retro_load_game(const struct retro_game_info* game) {
+ 		core->setPeripheral(core, mPERIPH_GBA_LUMINANCE, &lux);
+ 		biosName = "gba_bios.bin";
+ 
++		static const struct retro_netpacket_callback netpacket = {
++			.start = _netpacketStart,
++			.receive = _netpacketReceive,
++			.stop = _netpacketStop,
++			.connected = _netpacketConnected,
++			.disconnected = _netpacketDisconnected,
++			.protocol_version = "mgba-gba-1",
++		};
++		environCallback(RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE, (void*) &netpacket);
++
+ 	}
+ #endif
+ 
+@@ -2126,6 +2263,9 @@ void retro_unload_game(void) {
+ 	}
+ 	mCoreConfigDeinit(&core->config);
+ 	core->deinit(core);
++#ifdef M_CORE_GBA
++	memset(&netLink, 0, sizeof(netLink));
++#endif
+ 	mappedMemoryFree(data, dataSize);
+ 	data = 0;
+ 	mappedMemoryFree(savedata, GBA_SIZE_FLASH1M);
+-- 
+2.43.0
+

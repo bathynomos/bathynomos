@@ -1,0 +1,1179 @@
+From 02bf2c9334773a111d4adf96b51b69bc4bbd8599 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 01:09:19 +0000
+Subject: [PATCH] GBA SIO, Libretro: Add the Wireless Adapter
+
+The cable cannot stand the delay of a network, as each of its transfers waits
+for the other console. The Wireless Adapter can: a game talks to the adapter
+in its own port, which answers at once, and only the packets the two adapters
+exchange cross the network. The host may send a few packets ahead of their
+answers, so there is one for each frame although each comes late.
+
+One client can join the host. The new core option "Link Device" chooses what
+is in the port when a session starts. The cable stays the default.
+
+Written from the public documentation of the adapter, named in the source.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ include/mgba/internal/gba/sio/netlink.h       |  18 +-
+ include/mgba/internal/gba/sio/wireless.h      |  96 +++
+ src/gba/CMakeLists.txt                        |   1 +
+ src/gba/sio/netlink.c                         | 129 +++-
+ src/gba/sio/wireless.c                        | 675 ++++++++++++++++++
+ src/platform/libretro/libretro.c              |  10 +-
+ src/platform/libretro/libretro_core_options.h |  14 +
+ 7 files changed, 934 insertions(+), 9 deletions(-)
+ create mode 100644 include/mgba/internal/gba/sio/wireless.h
+ create mode 100644 src/gba/sio/wireless.c
+
+diff --git a/include/mgba/internal/gba/sio/netlink.h b/include/mgba/internal/gba/sio/netlink.h
+index 7a621a56b..cc1be3c2c 100644
+--- a/include/mgba/internal/gba/sio/netlink.h
++++ b/include/mgba/internal/gba/sio/netlink.h
+@@ -10,6 +10,7 @@ CXX_GUARD_START
+ 
+ #include <mgba/core/timing.h>
+ #include <mgba/internal/gba/sio.h>
++#include <mgba/internal/gba/sio/wireless.h>
+ 
+ #define GBA_NETLINK_QUEUE 32
+ 
+@@ -79,6 +80,18 @@ struct GBASIONetLink {
+ 		uint32_t data[2];
+ 	} transfer;
+ 
++	// The Wireless Adapter, when it is in the port instead of the cable
++	struct GBASIOWireless wireless;
++	struct {
++		bool present;
++		bool active;
++		bool si;
++		uint64_t siUntil;
++		bool transfer;
++		uint64_t finish;
++		uint32_t word;
++	} adapter;
++
+ 	struct GBASIONetLinkMessage queue[GBA_NETLINK_QUEUE];
+ 	unsigned queueRead;
+ 	unsigned queueSize;
+@@ -86,8 +99,9 @@ struct GBASIONetLink {
+ 
+ void GBASIONetLinkCreate(struct GBASIONetLink*);
+ 
+-// Plugs in the cable, of which player 0 is the parent and player 1 the child.
+-void GBASIONetLinkPlug(struct GBASIONetLink*, int playerId);
++// Plugs in the cable, of which player 0 is the parent and player 1 the child,
++// or the Wireless Adapter.
++void GBASIONetLinkPlug(struct GBASIONetLink*, int playerId, bool wireless);
+ void GBASIONetLinkUnplug(struct GBASIONetLink*);
+ void GBASIONetLinkGreet(struct GBASIONetLink*);
+ void GBASIONetLinkReceive(struct GBASIONetLink*, const void* data, size_t size);
+diff --git a/include/mgba/internal/gba/sio/wireless.h b/include/mgba/internal/gba/sio/wireless.h
+new file mode 100644
+index 000000000..4ceb372a9
+--- /dev/null
++++ b/include/mgba/internal/gba/sio/wireless.h
+@@ -0,0 +1,96 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++#ifndef GBA_SIO_WIRELESS_H
++#define GBA_SIO_WIRELESS_H
++
++#include <mgba-util/common.h>
++
++CXX_GUARD_START
++
++#include <mgba/core/log.h>
++
++#define GBA_WIRELESS_QUEUE 32
++#define GBA_WIRELESS_MAX_WORDS 32
++#define GBA_WIRELESS_MAX_BYTES 90
++#define GBA_WIRELESS_PACKET_MAX (8 + GBA_WIRELESS_MAX_BYTES)
++
++mLOG_DECLARE_CATEGORY(GBA_WIRELESS);
++
++// The Wireless Adapter, with at most one other adapter in range.
++//
++// What a console says is in the air for a while in any case, so nothing here
++// keeps two consoles in step: packets take the time they take, and the games
++// already cope with it. Times are cycles that this console emulated.
++struct GBASIOWirelessData {
++	uint64_t time; // When it was sent, by the clock of the sender
++	uint8_t size;
++	uint8_t bytes[GBA_WIRELESS_MAX_BYTES];
++};
++
++struct GBASIOWireless {
++	// Sends a packet to the other adapter
++	void (*send)(struct GBASIOWireless*, const void* data, size_t size);
++	void* context;
++
++	// The protocol between the console and its adapter
++	int phase;
++	uint32_t lastWord;
++	uint8_t command;
++	unsigned length;
++	unsigned position;
++	uint32_t words[GBA_WIRELESS_MAX_WORDS];
++	uint64_t waitStart;
++
++	// The radio
++	int role;
++	bool open;
++	bool inRange;
++	uint16_t deviceId;
++	uint32_t seed;
++	uint8_t waitFrames;
++	uint8_t tries;
++	uint32_t broadcast[6];
++	uint64_t nextBroadcast;
++	uint32_t lastSent[GBA_WIRELESS_MAX_WORDS];
++
++	// The other adapter
++	bool found;
++	uint64_t foundTime;
++	uint16_t foundId;
++	uint8_t foundSlot;
++	uint32_t foundBroadcast[6];
++	uint16_t peerId; // Of the host for a client, of the client for a host
++	uint64_t connectTime;
++	bool lost;
++	int lostReason;
++
++	struct GBASIOWirelessData queue[GBA_WIRELESS_QUEUE];
++	unsigned queueRead;
++	unsigned queueSize;
++	uint64_t readTime;
++	uint64_t readSentTime;
++	unsigned unanswered;
++	unsigned answers;
++};
++
++void GBASIOWirelessInit(struct GBASIOWireless*);
++void GBASIOWirelessReset(struct GBASIOWireless*);
++
++// Whether this word is the first of a game that looks for an adapter
++bool GBASIOWirelessIsSought(const struct GBASIOWireless*, uint32_t word);
++// The console drives the clock: it sends a word and gets one
++uint32_t GBASIOWirelessTransfer(struct GBASIOWireless*, uint32_t word, uint64_t now);
++// Whether the adapter drives the clock, and has a word for the console
++bool GBASIOWirelessDrivesClock(const struct GBASIOWireless*);
++bool GBASIOWirelessHasWord(struct GBASIOWireless*, uint64_t now);
++uint32_t GBASIOWirelessNextWord(struct GBASIOWireless*);
++
++void GBASIOWirelessReceive(struct GBASIOWireless*, const void* data, size_t size, uint64_t now);
++// To call about once a frame
++void GBASIOWirelessUpdate(struct GBASIOWireless*, uint64_t now);
++void GBASIOWirelessOutOfRange(struct GBASIOWireless*);
++
++CXX_GUARD_END
++
++#endif
+diff --git a/src/gba/CMakeLists.txt b/src/gba/CMakeLists.txt
+index 4b78b80b2..2b449ffb6 100644
+--- a/src/gba/CMakeLists.txt
++++ b/src/gba/CMakeLists.txt
+@@ -33,6 +33,7 @@ set(SOURCE_FILES
+ 	sio.c
+ 	sio/gbp.c
+ 	sio/netlink.c
++	sio/wireless.c
+ 	timer.c
+ 	video.c)
+ 
+diff --git a/src/gba/sio/netlink.c b/src/gba/sio/netlink.c
+index 9b9481255..0430ee1a5 100644
+--- a/src/gba/sio/netlink.c
++++ b/src/gba/sio/netlink.c
+@@ -17,6 +17,12 @@
+ #define TRANSFER_CYCLES_MASK 0xFFFFF
+ #define TRANSFER_ID_SHIFT 20
+ #define NO_DATA 0xFFFFFFFF
++// How often to look whether the Wireless Adapter has something to say
++#define WIRELESS_INTERVAL 2048
++// How long the console has to get ready for a word that the adapter clocks in
++#define WIRELESS_WORD_CYCLES 768
++// How long the adapter waits for the console to agree that a word is over
++#define WIRELESS_HANDSHAKE_CYCLES (GBA_ARM7TDMI_FREQUENCY / 1250)
+ 
+ enum {
+ 	MSG_HELLO = 1,
+@@ -25,6 +31,7 @@ enum {
+ 	MSG_START, // A transfer starts: its length, the word of the leader
+ 	MSG_DATA,  // The word of the other console for this transfer
+ 	MSG_LEAD,  // The other console leads from now on
++	MSG_RADIO, // From one Wireless Adapter to the other
+ };
+ 
+ static bool GBASIONetLinkInit(struct GBASIODriver*);
+@@ -35,7 +42,9 @@ static bool GBASIONetLinkHandlesMode(struct GBASIODriver*, enum GBASIOMode);
+ static int GBASIONetLinkConnectedDevices(struct GBASIODriver*);
+ static int GBASIONetLinkDeviceId(struct GBASIODriver*);
+ static uint16_t GBASIONetLinkWriteSIOCNT(struct GBASIODriver*, uint16_t);
++static uint16_t GBASIONetLinkWriteRCNT(struct GBASIODriver*, uint16_t);
+ static bool GBASIONetLinkStart(struct GBASIODriver*);
++static void _sendRadio(struct GBASIOWireless*, const void* data, size_t size);
+ static void _event(struct mTiming*, void* context, uint32_t cyclesLate);
+ 
+ void GBASIONetLinkCreate(struct GBASIONetLink* link) {
+@@ -48,7 +57,11 @@ void GBASIONetLinkCreate(struct GBASIONetLink* link) {
+ 	link->d.connectedDevices = GBASIONetLinkConnectedDevices;
+ 	link->d.deviceId = GBASIONetLinkDeviceId;
+ 	link->d.writeSIOCNT = GBASIONetLinkWriteSIOCNT;
++	link->d.writeRCNT = GBASIONetLinkWriteRCNT;
+ 	link->d.start = GBASIONetLinkStart;
++	GBASIOWirelessInit(&link->wireless);
++	link->wireless.send = _sendRadio;
++	link->wireless.context = link;
+ 	link->event.context = link;
+ 	link->event.name = "GBA SIO Network Link";
+ 	link->event.callback = _event;
+@@ -134,7 +147,9 @@ static uint16_t _lines(const struct GBASIONetLink* link, enum GBASIOMode mode, u
+ 		break;
+ 	case GBA_SIO_NORMAL_8:
+ 	case GBA_SIO_NORMAL_32:
+-		if (link->connected && _isNormal(link->peer.mode)) {
++		if (link->adapter.active) {
++			siocnt = GBASIONormalSetSi(siocnt, link->adapter.si);
++		} else if (link->connected && _isNormal(link->peer.mode)) {
+ 			siocnt = GBASIONormalSetSi(siocnt, GBASIONormalGetIdleSo(link->peer.siocnt));
+ 		} else {
+ 			siocnt = GBASIONormalFillSi(siocnt);
+@@ -298,9 +313,69 @@ static void _handle(struct GBASIONetLink* link, const struct GBASIONetLinkMessag
+ 	_updateLines(link);
+ }
+ 
++static void _sendRadio(struct GBASIOWireless* wireless, const void* data, size_t size) {
++	struct GBASIONetLink* link = wireless->context;
++	uint8_t packet[4 + GBA_WIRELESS_PACKET_MAX];
++	STORE_32LE(MSG_RADIO, 0, packet);
++	memcpy(&packet[4], data, size);
++	link->send(link, packet, size + 4);
++}
++
++// Lets the Wireless Adapter and the console exchange words
++static void _updateWireless(struct GBASIONetLink* link) {
++	struct GBASIO* sio = link->d.p;
++	uint64_t now = _now(link);
++	bool ready = sio->mode == GBA_SIO_NORMAL_32;
++	GBASIOWirelessUpdate(&link->wireless, now);
++	if (link->adapter.active && !ready && sio->mode != GBA_SIO_GPIO) {
++		link->adapter.active = false;
++	}
++	if (!ready) {
++		link->adapter.transfer = false;
++		return;
++	}
++	if (link->start && GBASIONormalIsSc(sio->siocnt)) {
++		uint32_t word = _readData(sio);
++		if (link->adapter.present && !link->adapter.active && GBASIOWirelessIsSought(&link->wireless, word)) {
++			link->adapter.active = true;
++		}
++		if (link->adapter.active) {
++			link->start = false;
++			link->adapter.transfer = true;
++			link->adapter.word = GBASIOWirelessTransfer(&link->wireless, word, now);
++			link->adapter.finish = now + GBASIOTransferCycles(sio->mode, sio->siocnt, 0);
++		}
++	}
++	if (!link->adapter.active) {
++		return;
++	}
++	if (link->adapter.transfer && now >= link->adapter.finish) {
++		link->adapter.transfer = false;
++		if (GBASIONormalIsSc(sio->siocnt)) {
++			link->adapter.si = true;
++			link->adapter.siUntil = now + WIRELESS_HANDSHAKE_CYCLES;
++		}
++		GBASIONormal32FinishTransfer(sio, link->adapter.word, now - link->adapter.finish);
++	}
++	if (GBASIONormalIsSc(sio->siocnt)) {
++		if (link->adapter.si && now >= link->adapter.siUntil) {
++			link->adapter.si = false;
++		}
++	} else {
++		link->start = false;
++		if (!link->adapter.transfer && GBASIONormalIsStart(sio->siocnt) && !GBASIONormalIsIdleSo(sio->siocnt) && GBASIOWirelessHasWord(&link->wireless, now)) {
++			link->adapter.transfer = true;
++			link->adapter.word = GBASIOWirelessNextWord(&link->wireless);
++			link->adapter.finish = now + WIRELESS_WORD_CYCLES;
++		}
++	}
++	_updateLines(link);
++}
++
+ static void _updateState(struct GBASIONetLink* link) {
+ 	struct GBASIO* sio = link->d.p;
+-	int mode = sio->mode;
++	// With an adapter in the port there is no cable
++	int mode = link->adapter.present ? GBA_SIO_GPIO : sio->mode;
+ 	uint16_t siocnt = sio->siocnt & 0x9;
+ 	if (!_isNormal(mode)) {
+ 		siocnt = 0;
+@@ -387,8 +462,11 @@ static void _handleMessages(struct GBASIONetLink* link) {
+ static bool _step(struct GBASIONetLink* link) {
+ 	if (link->realign) {
+ 		link->realign = false;
+-		_align(link, false);
++		if (!link->adapter.present) {
++			_align(link, false);
++		}
+ 	}
++	_updateWireless(link);
+ 	_updateState(link);
+ 	_handleMessages(link);
+ 	if (link->connected && link->leader && !link->transfer.active && !_shouldLead(link)) {
+@@ -438,6 +516,13 @@ static int32_t _untilNext(struct GBASIONetLink* link) {
+ 			next = link->queue[link->queueRead].time;
+ 		}
+ 	}
++	if (link->adapter.active) {
++		if (link->adapter.transfer) {
++			next = link->adapter.finish < next ? link->adapter.finish : next;
++		} else if (now + WIRELESS_INTERVAL < next && (link->adapter.si || GBASIOWirelessDrivesClock(&link->wireless))) {
++			next = now + WIRELESS_INTERVAL;
++		}
++	}
+ 	return next > now ? next - now : 1;
+ }
+ 
+@@ -489,6 +574,9 @@ void GBASIONetLinkReset(struct GBASIODriver* driver) {
+ 	link->transfer.active = false;
+ 	link->transfer.waiting = false;
+ 	link->start = false;
++	link->adapter.active = false;
++	link->adapter.transfer = false;
++	GBASIOWirelessReset(&link->wireless);
+ 	GBASIONetLinkInit(driver);
+ }
+ 
+@@ -516,10 +604,29 @@ uint16_t GBASIONetLinkWriteSIOCNT(struct GBASIODriver* driver, uint16_t value) {
+ 		// The parent alone starts transfers, and nothing but its end stops one
+ 		value = GBASIOMultiplayerSetBusy(value, link->start || link->transfer.active);
+ 	}
++	if (link->adapter.active && driver->p->mode == GBA_SIO_NORMAL_32) {
++		// Between two words, both sides raise and lower a line in turn
++		if (!GBASIONormalIsSc(value)) {
++			link->adapter.si = GBASIONormalIsIdleSo(value);
++		} else if (GBASIONormalIsIdleSo(value) && !GBASIONormalIsIdleSo(driver->p->siocnt)) {
++			link->adapter.si = false;
++		}
++	}
+ 	_wake(link);
+ 	return _lines(link, driver->p->mode, value);
+ }
+ 
++uint16_t GBASIONetLinkWriteRCNT(struct GBASIODriver* driver, uint16_t value) {
++	struct GBASIONetLink* link = (struct GBASIONetLink*) driver;
++	if (driver->p->mode == GBA_SIO_GPIO && GBASIORegisterRCNTIsSdDirection(value) && GBASIORegisterRCNTIsSd(value) && !GBASIORegisterRCNTIsSd(driver->p->rcnt)) {
++		GBASIOWirelessReset(&link->wireless);
++		link->adapter.active = false;
++		link->adapter.si = false;
++		link->adapter.transfer = false;
++	}
++	return value;
++}
++
+ bool GBASIONetLinkStart(struct GBASIODriver* driver) {
+ 	struct GBASIONetLink* link = (struct GBASIONetLink*) driver;
+ 	// The new value of SIOCNT comes with the call to writeSIOCNT that follows
+@@ -527,10 +634,12 @@ bool GBASIONetLinkStart(struct GBASIODriver* driver) {
+ 	return false;
+ }
+ 
+-void GBASIONetLinkPlug(struct GBASIONetLink* link, int playerId) {
++void GBASIONetLinkPlug(struct GBASIONetLink* link, int playerId, bool wireless) {
+ 	link->plugged = true;
+ 	link->connected = false;
+ 	link->id = playerId;
++	link->adapter.present = wireless;
++	link->adapter.active = link->adapter.active && wireless;
+ 	link->leader = !playerId;
+ 	link->engaged = false;
+ 	link->peerTime = 0;
+@@ -553,6 +662,7 @@ void GBASIONetLinkUnplug(struct GBASIONetLink* link) {
+ 	link->engaged = false;
+ 	link->transfer.waiting = false;
+ 	link->queueSize = 0;
++	GBASIOWirelessOutOfRange(&link->wireless);
+ 	if (link->d.p) {
+ 		_updateLines(link);
+ 	}
+@@ -560,13 +670,21 @@ void GBASIONetLinkUnplug(struct GBASIONetLink* link) {
+ }
+ 
+ void GBASIONetLinkReceive(struct GBASIONetLink* link, const void* data, size_t size) {
+-	if (!link->plugged || size < PACKET_SIZE) {
++	if (!link->plugged || size < 4) {
+ 		return;
+ 	}
+ 	struct GBASIONetLinkMessage message;
+ 	uint32_t word;
+ 	uint32_t time[2];
+ 	LOAD_32LE(word, 0, data);
++	if (word == MSG_RADIO && link->connected) {
++		GBASIOWirelessReceive(&link->wireless, (const uint8_t*) data + 4, size - 4, _now(link));
++		_wake(link);
++		return;
++	}
++	if (size < PACKET_SIZE) {
++		return;
++	}
+ 	message.type = word & 0xFF;
+ 	message.state.mode = (word >> 8) & 0xFF;
+ 	message.state.siocnt = word >> 16;
+@@ -579,6 +697,7 @@ void GBASIONetLinkReceive(struct GBASIONetLink* link, const void* data, size_t s
+ 	if (message.type == MSG_HELLO) {
+ 		if (!link->connected) {
+ 			link->connected = true;
++			link->wireless.inRange = true;
+ 			GBASIONetLinkGreet(link);
+ 		}
+ 	} else if (!link->connected) {
+diff --git a/src/gba/sio/wireless.c b/src/gba/sio/wireless.c
+new file mode 100644
+index 000000000..e993c5d61
+--- /dev/null
++++ b/src/gba/sio/wireless.c
+@@ -0,0 +1,675 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this
++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
++#include <mgba/internal/gba/sio/wireless.h>
++
++#include <mgba/internal/gba/gba.h>
++#include <mgba/internal/gba/video.h>
++
++// Written from the documentation of the adapter:
++//  - https://github.com/afska/gba-link-connection/blob/master/docs/wireless_adapter.md
++//  - https://blog.kuiper.dev/gba-wireless-adapter
++//  - https://problemkaputt.de/gbatek.htm#gbawirelessadapter
++
++mLOG_DEFINE_CATEGORY(GBA_WIRELESS, "GBA Wireless Adapter", "gba.sio.wireless");
++
++#define FRAME ((uint64_t) VIDEO_TOTAL_LENGTH)
++#define SECOND ((uint64_t) GBA_ARM7TDMI_FREQUENCY)
++#define IDLE_WORD 0x80000000
++#define COMMAND_WORD 0x99660000
++
++// How long a packet of the host and the answers of the clients are in the air
++#define AIR_TIME (FRAME / 6)
++#define BROADCAST_INTERVAL (SECOND / 2)
++#define BROADCAST_EXPIRY (3 * SECOND)
++#define CONNECT_EXPIRY (3 * SECOND)
++
++// On the real adapter, the answer of a client is there as soon as the host has
++// sent. Here it takes its time. Up to WINDOW packets of the host go out without
++// one, so that there is an answer for each frame although each is late. From
++// then on the host waits for a client that has always answered.
++#define WINDOW 6
++#define STEADY 8
++#define ANSWER_TIME (10 * FRAME)
++
++enum {
++	PHASE_OFF = 0,
++	PHASE_LOGIN,
++	PHASE_COMMAND,
++	PHASE_PARAMETERS,
++	PHASE_ACKNOWLEDGE,
++	PHASE_RESPONSE,
++	PHASE_WAIT,
++	PHASE_EVENT,
++};
++
++enum {
++	ROLE_NONE = 0,
++	ROLE_HOST,
++	ROLE_CONNECTING,
++	ROLE_CLIENT,
++};
++
++enum {
++	COMMAND_HELLO = 0x10,
++	COMMAND_SIGNAL_LEVEL = 0x11,
++	COMMAND_VERSION = 0x12,
++	COMMAND_SYSTEM_STATUS = 0x13,
++	COMMAND_SLOT_STATUS = 0x14,
++	COMMAND_CONFIG_STATUS = 0x15,
++	COMMAND_BROADCAST = 0x16,
++	COMMAND_SETUP = 0x17,
++	COMMAND_START_HOST = 0x19,
++	COMMAND_POLL_CONNECTIONS = 0x1A,
++	COMMAND_END_HOST = 0x1B,
++	COMMAND_BROADCAST_READ_START = 0x1C,
++	COMMAND_BROADCAST_READ_POLL = 0x1D,
++	COMMAND_BROADCAST_READ_END = 0x1E,
++	COMMAND_CONNECT = 0x1F,
++	COMMAND_IS_CONNECTED = 0x20,
++	COMMAND_FINISH_CONNECTION = 0x21,
++	COMMAND_SEND_DATA = 0x24,
++	COMMAND_SEND_DATA_WAIT = 0x25,
++	COMMAND_RECEIVE_DATA = 0x26,
++	COMMAND_WAIT = 0x27,
++	COMMAND_DISCONNECT = 0x30,
++	COMMAND_RETRANSMIT_WAIT = 0x37,
++	COMMAND_BYE = 0x3D,
++};
++
++enum {
++	EVENT_TIMEOUT = 0x27,
++	EVENT_DATA = 0x28,
++	EVENT_DISCONNECTED = 0x29,
++};
++
++enum {
++	ERROR_STATE = -1,
++	ERROR_COMMAND = -2,
++};
++
++enum {
++	RADIO_BROADCAST = 1, // id: of the host, extra: next slot
++	RADIO_SILENCE,       // The host takes no more clients
++	RADIO_CONNECT,       // id: of the host
++	RADIO_ACCEPT,        // id: given to the client
++	RADIO_REFUSE,
++	RADIO_DISCONNECT,
++	RADIO_DATA,
++};
++
++static void _radio(struct GBASIOWireless* wireless, int type, uint16_t id, uint64_t time, const void* data, size_t size) {
++	uint8_t packet[GBA_WIRELESS_PACKET_MAX];
++	if (!wireless->inRange) {
++		return;
++	}
++	STORE_32LE(type | (size << 8) | (id << 16), 0, packet);
++	// Only the difference between two times is of use
++	STORE_32LE((uint32_t) time, 4, packet);
++	if (size) {
++		memcpy(&packet[8], data, size);
++	}
++	wireless->send(wireless, packet, 8 + size);
++}
++
++static uint16_t _newId(struct GBASIOWireless* wireless, uint64_t now) {
++	do {
++		wireless->seed = wireless->seed * 0x41C64E6D + (uint32_t) now + 0x3039;
++	} while (!(wireless->seed >> 16));
++	return wireless->seed >> 16;
++}
++
++static void _clearLink(struct GBASIOWireless* wireless) {
++	wireless->peerId = 0;
++	wireless->lost = false;
++	wireless->queueSize = 0;
++	wireless->unanswered = 0;
++	wireless->answers = 0;
++	wireless->readTime = 0;
++	wireless->readSentTime = 0;
++}
++
++void GBASIOWirelessInit(struct GBASIOWireless* wireless) {
++	memset(wireless, 0, sizeof(*wireless));
++	wireless->phase = PHASE_LOGIN;
++}
++
++void GBASIOWirelessReset(struct GBASIOWireless* wireless) {
++	if (wireless->role == ROLE_CLIENT || (wireless->role == ROLE_HOST && wireless->peerId)) {
++		_radio(wireless, RADIO_DISCONNECT, 0, 0, NULL, 0);
++	}
++	if (wireless->open) {
++		_radio(wireless, RADIO_SILENCE, 0, 0, NULL, 0);
++	}
++	wireless->phase = PHASE_LOGIN;
++	wireless->lastWord = 0;
++	wireless->length = 0;
++	wireless->position = 0;
++	wireless->role = ROLE_NONE;
++	wireless->open = false;
++	wireless->deviceId = 0;
++	wireless->waitFrames = 0;
++	wireless->tries = 0;
++	_clearLink(wireless);
++}
++
++static void _sendBroadcast(struct GBASIOWireless* wireless, uint64_t now) {
++	uint8_t data[28];
++	unsigned i;
++	STORE_32LE(wireless->peerId ? 1 : 0, 0, data);
++	for (i = 0; i < 6; ++i) {
++		STORE_32LE(wireless->broadcast[i], 4 + i * 4, data);
++	}
++	_radio(wireless, RADIO_BROADCAST, wireless->deviceId, now, data, sizeof(data));
++	wireless->nextBroadcast = now + BROADCAST_INTERVAL;
++}
++
++// The size of a packet of data, from its first word
++static unsigned _dataSize(const struct GBASIOWireless* wireless, uint32_t header) {
++	if (wireless->role == ROLE_HOST) {
++		return header & 0x7F;
++	}
++	return (header >> 8) & 0x1F;
++}
++
++static int _sendData(struct GBASIOWireless* wireless, uint64_t now) {
++	if (wireless->role != ROLE_HOST && wireless->role != ROLE_CLIENT) {
++		return ERROR_STATE;
++	}
++	unsigned size = _dataSize(wireless, wireless->lastSent[0]);
++	if (size > (wireless->role == ROLE_HOST ? GBA_WIRELESS_MAX_BYTES : 16)) {
++		return 0;
++	}
++	uint8_t data[GBA_WIRELESS_MAX_BYTES];
++	unsigned i;
++	for (i = 0; i < size; ++i) {
++		data[i] = wireless->lastSent[1 + i / 4] >> (8 * (i & 3));
++	}
++	if (wireless->peerId && !wireless->lost) {
++		_radio(wireless, RADIO_DATA, wireless->peerId, now, data, size);
++		++wireless->unanswered;
++	}
++	return 0;
++}
++
++static const struct GBASIOWirelessData* _nextData(const struct GBASIOWireless* wireless, uint64_t now) {
++	if (!wireless->queueSize) {
++		return NULL;
++	}
++	const struct GBASIOWirelessData* data = &wireless->queue[wireless->queueRead];
++	if (wireless->role == ROLE_CLIENT && wireless->readTime) {
++		// Packets that were sent a frame apart can arrive together, but games
++		// expect them a frame apart. If there are many, gain on them slowly.
++		uint32_t apart = (uint32_t) data->time - (uint32_t) wireless->readSentTime;
++		if (apart > FRAME) {
++			apart = FRAME;
++		}
++		apart -= apart / (wireless->queueSize > 2 ? 4 : 16);
++		if (now < wireless->readTime + apart) {
++			return NULL;
++		}
++	}
++	return data;
++}
++
++static int _receiveData(struct GBASIOWireless* wireless, uint64_t now) {
++	const struct GBASIOWirelessData* data = _nextData(wireless, now);
++	memset(wireless->words, 0, sizeof(wireless->words));
++	if (!data) {
++		return 1;
++	}
++	wireless->words[0] = data->size << (wireless->role == ROLE_HOST ? 8 : 0);
++	unsigned i;
++	for (i = 0; i < data->size; ++i) {
++		wireless->words[1 + i / 4] |= data->bytes[i] << (8 * (i & 3));
++	}
++	wireless->readTime = now;
++	wireless->readSentTime = data->time;
++	wireless->queueRead = (wireless->queueRead + 1) % GBA_WIRELESS_QUEUE;
++	--wireless->queueSize;
++	return 1 + (data->size + 3) / 4;
++}
++
++// Returns how many words the adapter answers, or an error
++static int _command(struct GBASIOWireless* wireless, uint64_t now) {
++	uint32_t* words = wireless->words;
++	int i;
++	mLOG(GBA_WIRELESS, DEBUG, "Command %02X, %u words, first %08X", wireless->command, wireless->length, wireless->length ? words[0] : 0);
++	switch (wireless->command) {
++	case COMMAND_HELLO:
++		return 0;
++	case COMMAND_BYE:
++		GBASIOWirelessReset(wireless);
++		// The answer still goes out
++		return 0;
++	case COMMAND_SIGNAL_LEVEL:
++		words[0] = 0;
++		if (wireless->peerId && !wireless->lost && (wireless->role == ROLE_HOST || wireless->role == ROLE_CLIENT)) {
++			words[0] = 0xFF;
++		}
++		return 1;
++	case COMMAND_VERSION:
++		words[0] = 0x00830117;
++		return 1;
++	case COMMAND_SYSTEM_STATUS:
++		words[0] = wireless->deviceId;
++		switch (wireless->role) {
++		case ROLE_HOST:
++			words[0] |= (wireless->open ? 2 : 1) << 24;
++			break;
++		case ROLE_CONNECTING:
++			words[0] = 4 << 24;
++			break;
++		case ROLE_CLIENT:
++			words[0] |= (5 << 24) | (1 << 16);
++			break;
++		default:
++			words[0] = 0;
++			break;
++		}
++		return 1;
++	case COMMAND_SLOT_STATUS:
++		words[0] = wireless->role == ROLE_HOST && wireless->open ? (wireless->peerId ? 1 : 0) : 0xFF;
++		words[1] = wireless->peerId;
++		return wireless->role == ROLE_HOST && wireless->peerId ? 2 : 1;
++	case COMMAND_CONFIG_STATUS:
++		memset(words, 0, 8 * sizeof(*words));
++		if (wireless->role != ROLE_HOST) {
++			words[6] = 0x101;
++			return 7;
++		}
++		memcpy(words, wireless->broadcast, sizeof(wireless->broadcast));
++		words[6] = 0x003C0000 | (wireless->tries << 8) | wireless->waitFrames;
++		words[7] = 0x101;
++		return 8;
++	case COMMAND_BROADCAST:
++		if (wireless->length >= 6) {
++			memcpy(wireless->broadcast, words, sizeof(wireless->broadcast));
++			if (wireless->open) {
++				_sendBroadcast(wireless, now);
++			}
++		}
++		return 0;
++	case COMMAND_SETUP:
++		if (wireless->length) {
++			wireless->waitFrames = words[0];
++			wireless->tries = words[0] >> 8;
++		}
++		return 0;
++	case COMMAND_START_HOST:
++		if (wireless->role == ROLE_CLIENT || wireless->role == ROLE_CONNECTING) {
++			return ERROR_STATE;
++		}
++		if (wireless->role == ROLE_NONE) {
++			_clearLink(wireless);
++			wireless->deviceId = _newId(wireless, now);
++			wireless->role = ROLE_HOST;
++		}
++		wireless->open = true;
++		_sendBroadcast(wireless, now);
++		return 0;
++	case COMMAND_END_HOST:
++	case COMMAND_POLL_CONNECTIONS:
++		if (wireless->role != ROLE_HOST || !wireless->open) {
++			return ERROR_STATE;
++		}
++		words[0] = wireless->peerId;
++		i = wireless->peerId ? 1 : 0;
++		if (wireless->command == COMMAND_END_HOST) {
++			wireless->open = false;
++			_radio(wireless, RADIO_SILENCE, 0, now, NULL, 0);
++			if (!wireless->peerId) {
++				wireless->role = ROLE_NONE;
++			}
++		}
++		return i;
++	case COMMAND_BROADCAST_READ_START:
++		return 0;
++	case COMMAND_BROADCAST_READ_POLL:
++	case COMMAND_BROADCAST_READ_END:
++		if (!wireless->found) {
++			return 0;
++		}
++		words[0] = wireless->foundId | (wireless->foundSlot << 16);
++		memcpy(&words[1], wireless->foundBroadcast, sizeof(wireless->foundBroadcast));
++		return 7;
++	case COMMAND_CONNECT:
++		if (wireless->role == ROLE_HOST) {
++			return ERROR_STATE;
++		}
++		_clearLink(wireless);
++		wireless->role = ROLE_CONNECTING;
++		wireless->peerId = words[0];
++		wireless->connectTime = now;
++		_radio(wireless, RADIO_CONNECT, wireless->peerId, now, NULL, 0);
++		return 0;
++	case COMMAND_IS_CONNECTED:
++	case COMMAND_FINISH_CONNECTION:
++		switch (wireless->role) {
++		case ROLE_HOST:
++			return ERROR_STATE;
++		case ROLE_CLIENT:
++			words[0] = wireless->deviceId;
++			break;
++		case ROLE_CONNECTING:
++			words[0] = 0x01000000;
++			break;
++		default:
++			words[0] = 0x02000000;
++			break;
++		}
++		if (wireless->command == COMMAND_FINISH_CONNECTION && wireless->role != ROLE_CLIENT) {
++			words[0] = 0x01000000;
++			wireless->role = ROLE_NONE;
++			_clearLink(wireless);
++		}
++		return 1;
++	case COMMAND_SEND_DATA:
++	case COMMAND_SEND_DATA_WAIT:
++		if (!wireless->length) {
++			return 0;
++		}
++		// With the size only, what was sent before goes out again
++		memcpy(wireless->lastSent, words, wireless->length * sizeof(*words));
++		return _sendData(wireless, now);
++	case COMMAND_RETRANSMIT_WAIT:
++		// Nothing gets lost on the way to the other adapter
++		return wireless->role == ROLE_HOST || wireless->role == ROLE_CLIENT ? 0 : ERROR_STATE;
++	case COMMAND_WAIT:
++		return 0;
++	case COMMAND_RECEIVE_DATA:
++		if (wireless->role != ROLE_HOST && wireless->role != ROLE_CLIENT) {
++			return ERROR_STATE;
++		}
++		return _receiveData(wireless, now);
++	case COMMAND_DISCONNECT:
++		if (!(words[0] & 1)) {
++			return 0;
++		}
++		if ((wireless->role == ROLE_HOST && wireless->peerId) || wireless->role == ROLE_CLIENT) {
++			_radio(wireless, RADIO_DISCONNECT, wireless->peerId, now, NULL, 0);
++			_clearLink(wireless);
++			if (wireless->role == ROLE_CLIENT || !wireless->open) {
++				wireless->role = ROLE_NONE;
++			}
++		}
++		return 0;
++	default:
++		mLOG(GBA_WIRELESS, STUB, "Unknown command %02X", wireless->command);
++		return ERROR_COMMAND;
++	}
++}
++
++static void _runCommand(struct GBASIOWireless* wireless, uint64_t now) {
++	int length = _command(wireless, now);
++	wireless->phase = PHASE_ACKNOWLEDGE;
++	wireless->position = 0;
++	if (length < 0) {
++		wireless->command = 0xEE;
++		wireless->words[0] = -length;
++		length = 1;
++	} else {
++		wireless->command |= 0x80;
++	}
++	wireless->length = length;
++}
++
++bool GBASIOWirelessIsSought(const struct GBASIOWireless* wireless, uint32_t word) {
++	return wireless->phase == PHASE_LOGIN && (word & 0xFFFF) == 0x494E;
++}
++
++uint32_t GBASIOWirelessTransfer(struct GBASIOWireless* wireless, uint32_t word, uint64_t now) {
++	uint32_t answer = IDLE_WORD;
++	switch (wireless->phase) {
++	case PHASE_LOGIN:
++		// Each side sends a part of a name along with the opposite of what
++		// it last got
++		answer = wireless->lastWord ? (word << 16) | (~wireless->lastWord & 0xFFFF) : 0;
++		wireless->lastWord = word;
++		if ((word & 0xFFFF) == 0x8001) {
++			wireless->phase = PHASE_COMMAND;
++		}
++		break;
++	case PHASE_COMMAND:
++		if ((word & 0xFFFF0000) != COMMAND_WORD) {
++			break;
++		}
++		wireless->command = word;
++		wireless->length = (word >> 8) & 0xFF;
++		wireless->position = 0;
++		if (wireless->length) {
++			wireless->phase = PHASE_PARAMETERS;
++		} else {
++			_runCommand(wireless, now);
++		}
++		break;
++	case PHASE_PARAMETERS:
++		if (wireless->position < GBA_WIRELESS_MAX_WORDS) {
++			wireless->words[wireless->position] = word;
++		}
++		++wireless->position;
++		if (wireless->position == wireless->length) {
++			if (wireless->length > GBA_WIRELESS_MAX_WORDS) {
++				wireless->length = GBA_WIRELESS_MAX_WORDS;
++			}
++			_runCommand(wireless, now);
++		}
++		break;
++	case PHASE_ACKNOWLEDGE:
++		answer = COMMAND_WORD | (wireless->length << 8) | wireless->command;
++		switch (wireless->command & 0x7F) {
++		case COMMAND_SEND_DATA_WAIT:
++		case COMMAND_WAIT:
++		case COMMAND_RETRANSMIT_WAIT:
++			wireless->phase = PHASE_WAIT;
++			wireless->waitStart = now;
++			break;
++		default:
++			wireless->phase = wireless->length ? PHASE_RESPONSE : PHASE_COMMAND;
++			break;
++		}
++		if (wireless->command == (COMMAND_BYE | 0x80)) {
++			wireless->phase = PHASE_OFF;
++		}
++		break;
++	case PHASE_RESPONSE:
++		answer = wireless->words[wireless->position];
++		++wireless->position;
++		if (wireless->position == wireless->length) {
++			wireless->phase = PHASE_COMMAND;
++		}
++		break;
++	default:
++		break;
++	}
++	return answer;
++}
++
++bool GBASIOWirelessDrivesClock(const struct GBASIOWireless* wireless) {
++	return wireless->phase == PHASE_WAIT || wireless->phase == PHASE_EVENT;
++}
++
++static void _tell(struct GBASIOWireless* wireless, int event, bool hasDetail, uint32_t detail) {
++	wireless->phase = PHASE_EVENT;
++	wireless->position = 0;
++	wireless->length = 0;
++	wireless->words[wireless->length++] = COMMAND_WORD | (hasDetail ? 0x100 : 0) | event;
++	if (hasDetail) {
++		wireless->words[wireless->length++] = detail;
++	}
++	// The answer of the console comes along with this one
++	wireless->words[wireless->length++] = IDLE_WORD;
++}
++
++bool GBASIOWirelessHasWord(struct GBASIOWireless* wireless, uint64_t now) {
++	if (wireless->phase == PHASE_EVENT) {
++		return true;
++	}
++	if (wireless->phase != PHASE_WAIT) {
++		return false;
++	}
++	uint64_t waited = now - wireless->waitStart;
++	switch (wireless->role) {
++	case ROLE_HOST:
++		if (waited < AIR_TIME) {
++			return false;
++		}
++		if (wireless->peerId && wireless->lost) {
++			_tell(wireless, EVENT_DATA, true, 0x100);
++			return true;
++		}
++		if (wireless->queueSize) {
++			_tell(wireless, EVENT_DATA, false, 0);
++			return true;
++		}
++		if (wireless->peerId && wireless->answers >= STEADY && wireless->unanswered > WINDOW) {
++			if (waited < ANSWER_TIME && (!wireless->waitFrames || waited + FRAME < wireless->waitFrames * FRAME)) {
++				return false;
++			}
++			wireless->answers = 0;
++			wireless->unanswered = 0;
++		}
++		_tell(wireless, EVENT_DATA, false, 0);
++		return true;
++	case ROLE_CLIENT:
++		if (_nextData(wireless, now)) {
++			_tell(wireless, EVENT_DATA, false, 0);
++			return true;
++		}
++		if (!wireless->lost || wireless->queueSize) {
++			break;
++		}
++		wireless->role = ROLE_NONE;
++		_tell(wireless, EVENT_DISCONNECTED, true, (wireless->lostReason << 8) | 0xF);
++		return true;
++	default:
++		break;
++	}
++	if (wireless->waitFrames && waited >= wireless->waitFrames * FRAME) {
++		_tell(wireless, EVENT_TIMEOUT, false, 0);
++		return true;
++	}
++	return false;
++}
++
++uint32_t GBASIOWirelessNextWord(struct GBASIOWireless* wireless) {
++	uint32_t word = wireless->words[wireless->position];
++	++wireless->position;
++	if (wireless->position == wireless->length) {
++		wireless->phase = PHASE_COMMAND;
++	}
++	return word;
++}
++
++static void _lose(struct GBASIOWireless* wireless, int reason) {
++	if (wireless->role == ROLE_CONNECTING) {
++		wireless->role = ROLE_NONE;
++	} else if (wireless->peerId) {
++		wireless->lost = true;
++		wireless->lostReason = reason;
++	}
++}
++
++void GBASIOWirelessReceive(struct GBASIOWireless* wireless, const void* packet, size_t size, uint64_t now) {
++	if (size < 8) {
++		return;
++	}
++	uint32_t header;
++	uint32_t time;
++	LOAD_32LE(header, 0, packet);
++	LOAD_32LE(time, 4, packet);
++	uint16_t id = header >> 16;
++	size_t dataSize = (header >> 8) & 0xFF;
++	const uint8_t* data = (const uint8_t*) packet + 8;
++	if (dataSize > size - 8 || dataSize > GBA_WIRELESS_MAX_BYTES) {
++		return;
++	}
++
++	unsigned i;
++	switch (header & 0xFF) {
++	case RADIO_BROADCAST:
++		if (dataSize < 28) {
++			return;
++		}
++		wireless->found = true;
++		wireless->foundTime = now;
++		wireless->foundId = id;
++		wireless->foundSlot = data[0];
++		for (i = 0; i < 6; ++i) {
++			LOAD_32LE(wireless->foundBroadcast[i], 4 + i * 4, data);
++		}
++		break;
++	case RADIO_SILENCE:
++		wireless->found = false;
++		break;
++	case RADIO_CONNECT:
++		if (wireless->role == ROLE_HOST && wireless->open && id == wireless->deviceId && (!wireless->peerId || wireless->lost)) {
++			_clearLink(wireless);
++			wireless->peerId = _newId(wireless, now);
++			_radio(wireless, RADIO_ACCEPT, wireless->peerId, now, NULL, 0);
++			_sendBroadcast(wireless, now);
++		} else {
++			_radio(wireless, RADIO_REFUSE, id, now, NULL, 0);
++		}
++		break;
++	case RADIO_ACCEPT:
++		if (wireless->role == ROLE_CONNECTING) {
++			wireless->role = ROLE_CLIENT;
++			wireless->deviceId = id;
++		} else {
++			// The game gave up in the meantime
++			_radio(wireless, RADIO_DISCONNECT, id, now, NULL, 0);
++		}
++		break;
++	case RADIO_REFUSE:
++		if (wireless->role == ROLE_CONNECTING) {
++			wireless->role = ROLE_NONE;
++		}
++		break;
++	case RADIO_DISCONNECT:
++		if (wireless->role != ROLE_CONNECTING) {
++			_lose(wireless, 0);
++		}
++		break;
++	case RADIO_DATA:
++		if ((wireless->role != ROLE_HOST && wireless->role != ROLE_CLIENT) || wireless->lost || id != wireless->deviceId) {
++			break;
++		}
++		wireless->unanswered -= wireless->unanswered ? 1 : 0;
++		wireless->answers += wireless->answers < STEADY ? 1 : 0;
++		if (!dataSize) {
++			break;
++		}
++		if (wireless->queueSize == GBA_WIRELESS_QUEUE) {
++			// The game does not read them, and the adapter would keep the last
++			wireless->queueRead = (wireless->queueRead + 1) % GBA_WIRELESS_QUEUE;
++			--wireless->queueSize;
++		}
++		struct GBASIOWirelessData* entry = &wireless->queue[(wireless->queueRead + wireless->queueSize) % GBA_WIRELESS_QUEUE];
++		entry->time = time;
++		entry->size = dataSize;
++		memcpy(entry->bytes, data, dataSize);
++		++wireless->queueSize;
++		break;
++	default:
++		break;
++	}
++}
++
++void GBASIOWirelessUpdate(struct GBASIOWireless* wireless, uint64_t now) {
++	if (wireless->found && now > wireless->foundTime + BROADCAST_EXPIRY) {
++		wireless->found = false;
++	}
++	if (wireless->open && now >= wireless->nextBroadcast) {
++		_sendBroadcast(wireless, now);
++	}
++	if (wireless->role == ROLE_CONNECTING && now > wireless->connectTime + CONNECT_EXPIRY) {
++		wireless->role = ROLE_NONE;
++	}
++}
++
++void GBASIOWirelessOutOfRange(struct GBASIOWireless* wireless) {
++	wireless->inRange = false;
++	wireless->found = false;
++	_lose(wireless, 1);
++}
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+index f19d89a76..56832621e 100644
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -152,6 +152,7 @@ static int32_t audioLowPassRightPrev = 0;
+ static struct GBASIONetLink netLink;
+ static retro_netpacket_send_t netpacketSend;
+ static retro_netpacket_poll_receive_t netpacketPoll;
++static bool linkWireless;
+ static bool linkHeard;
+ static int64_t linkWaited;
+ static int64_t linkSilence;
+@@ -1358,7 +1359,12 @@ static void RETRO_CALLCONV _netpacketStart(uint16_t clientId, retro_netpacket_se
+ 		netLink.wait = _linkWait;
+ 		core->setPeripheral(core, mPERIPH_GBA_LINK_PORT, &netLink.d);
+ 	}
+-	GBASIONetLinkPlug(&netLink, clientId ? 1 : 0);
++	struct retro_variable var = {
++		.key = "mgba_link_device",
++		.value = 0
++	};
++	linkWireless = environCallback(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value && strcmp(var.value, "wireless") == 0;
++	GBASIONetLinkPlug(&netLink, clientId ? 1 : 0, linkWireless);
+ }
+ 
+ static void RETRO_CALLCONV _netpacketReceive(const void* buffer, size_t size, uint16_t clientId) {
+@@ -1386,7 +1392,7 @@ static bool RETRO_CALLCONV _netpacketConnected(uint16_t clientId) {
+ static void RETRO_CALLCONV _netpacketDisconnected(uint16_t clientId) {
+ 	UNUSED(clientId);
+ 	GBASIONetLinkUnplug(&netLink);
+-	GBASIONetLinkPlug(&netLink, 0);
++	GBASIONetLinkPlug(&netLink, 0, linkWireless);
+ }
+ #endif
+ 
+diff --git a/src/platform/libretro/libretro_core_options.h b/src/platform/libretro/libretro_core_options.h
+index 9bd553bdf..2d05b0886 100644
+--- a/src/platform/libretro/libretro_core_options.h
++++ b/src/platform/libretro/libretro_core_options.h
+@@ -387,6 +387,20 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+       },
+       "0"
+    },
++   {
++      "mgba_link_device",
++      "Link Device",
++      NULL,
++      "What connects two Game Boy Advance consoles in a multiplayer session. The cable works with every game but only on one machine or a very fast network. The Wireless Adapter works with the games that support it, over any network. Read when a session starts.",
++      NULL,
++      NULL,
++      {
++         { "cable",    "Game Link Cable" },
++         { "wireless", "Wireless Adapter" },
++         { NULL, NULL },
++      },
++      "cable"
++   },
+    { NULL, NULL, NULL, NULL, NULL, NULL, {{0}}, NULL },
+ };
+ 
+-- 
+2.43.0
+

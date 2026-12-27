@@ -1,0 +1,27 @@
+Keep the MAC address while the game runs
+
+Without a MAC address in the options the core made a random one, and another each
+time an option changed: a console in a group was no longer the one that had
+joined it. The random one now lasts as long as the core, and is also made when
+the frontend has no options for it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
+index d6d7c1dd..f2cc9470 100644
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -1092,9 +1092,11 @@ static void check_variables(CoreParameter &coreParam)
+          ppsspp_pro_ad_hoc_ipv4[i] = atoi(var.value);
+    }
+ 
+-   if (g_Config.sMACAddress == "00:00:00:00:00:00")
++   if (g_Config.sMACAddress.empty() || g_Config.sMACAddress == "00:00:00:00:00:00")
+    {
+-      g_Config.sMACAddress = CreateRandMAC();
++      // The game may have asked for it already when the options change.
++      static const std::string randomMAC = CreateRandMAC();
++      g_Config.sMACAddress = randomMAC;
+ 
+       for (int i = 0; i < 12; i++)
+       {

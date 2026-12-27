@@ -1,0 +1,58 @@
+Keep the datagrams that come at once
+
+A datagram without room in the buffer of its socket is lost, as on a PSP. There
+they come one after the other, but the packet interface brings those of a frame,
+or of several after a late one, at once: a game that sends 6 KB per frame to a
+buffer of 8 KB lost more than half of them when three frames came together. They
+now wait for room, three frames at most.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/Core/HLE/sceNetAdhoc.cpp b/Core/HLE/sceNetAdhoc.cpp
+index 3b1a494f..9da1d88a 100644
+--- a/Core/HLE/sceNetAdhoc.cpp
++++ b/Core/HLE/sceNetAdhoc.cpp
+@@ -1051,6 +1051,8 @@ struct PdpQueue {
+ 	// From peers that aren't in the peer list yet, see pdpSenderNotListedYet().
+ 	std::deque<PdpDatagram> held;
+ 	u32 heldBytes = 0;
++	// The one the transport gave last, when there was no room for it.
++	std::vector<PdpDatagram> waiting;
+ };
+ 
+ static std::map<const AdhocSocket *, PdpQueue> pdpQueues;
+@@ -1119,7 +1121,20 @@ static void pdpFillQueue(int id) {
+ 		INFO_LOG(Log::sceNet, "PDP socket on port %d: delivered %d datagrams held back until their sender was in the peer list", sock->data.pdp.lport, released);
+ 	}
+ 	// Bounded, so a flood can't stall the emulator thread here. The rest waits for the next call.
+-	for (int i = 0; i < 256 && Transport().PdpTakeDatagram(id, &mac, &port, data); i++) {
++	for (int i = 0; i < 256; i++) {
++#ifdef __LIBRETRO__
++		// What the other console sent in a frame, or in several, comes at once. What has no room yet waits.
++		if (!queue.waiting.empty()) {
++			if (queue.bytes + queue.waiting[0].data.size() > sock->buffer_size) {
++				break;
++			}
++			pdpQueueDatagram(sock, queue.waiting[0].mac, queue.waiting[0].port, queue.waiting[0].data.data(), queue.waiting[0].data.size());
++			queue.waiting.clear();
++		}
++#endif
++		if (!Transport().PdpTakeDatagram(id, &mac, &port, data)) {
++			break;
++		}
+ 		if (!gameMode && pdpSenderNotListedYet(mac)) {
+ 			// No more than the socket's buffer would hold.
+ 			if (queue.heldBytes + data.size() > sock->buffer_size) {
+@@ -1131,6 +1146,12 @@ static void pdpFillQueue(int id) {
+ 			queue.heldBytes += (u32)data.size();
+ 			continue;
+ 		}
++#ifdef __LIBRETRO__
++		if (!gameMode && data.size() <= sock->buffer_size && queue.bytes + data.size() > sock->buffer_size) {
++			queue.waiting.push_back({ mac, port, data });
++			break;
++		}
++#endif
+ 		pdpQueueDatagram(sock, mac, port, data.data(), data.size());
+ 	}
+ }

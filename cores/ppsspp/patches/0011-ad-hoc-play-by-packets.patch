@@ -1,0 +1,916 @@
+Ad hoc play through the packets of the frontend
+
+Two consoles met by a server that the player had to name, over sockets. The core
+now takes libretro's packet interface, and LibretroAdhocLink.cpp stands where the
+client of that server was: each console tells the other who it is, which group it
+is in and what it listens to, so groups, scans and connections need no server.
+Packets wait in a queue and leave on the frontend's thread, after each frame. When
+the link ends, the other console is out of reach: the game sees it leave the
+group. The server built in the core is left out.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/Core/CMakeLists.txt b/Core/CMakeLists.txt
+index 55e2b70e..874937e8 100644
+--- a/Core/CMakeLists.txt
++++ b/Core/CMakeLists.txt
+@@ -741,8 +741,13 @@ endif()
+ 
+ list(APPEND CoreExtraLibs armips)
+ 
++# The libretro core has libretro/LibretroAdhocLink.cpp instead.
++if(NOT LIBRETRO)
++	list(APPEND CoreExtraLibs aemu_postoffice_client aemu_postoffice_server)
++endif()
++
+ target_link_libraries(Core GPU Common chdr kirk cityhash sfmt19937 xbrz xxhash libdeflate rcheevos at3_standalone lua
+-	aemu_postoffice_client aemu_postoffice_server ${CoreExtraLibs} ${CMAKE_DL_LIBS})
++	${CoreExtraLibs} ${CMAKE_DL_LIBS})
+ 
+ # Winsock
+ if(WIN32)
+diff --git a/Core/HLE/proAdhoc.cpp b/Core/HLE/proAdhoc.cpp
+index 711fdf01..2f40bd2c 100644
+--- a/Core/HLE/proAdhoc.cpp
++++ b/Core/HLE/proAdhoc.cpp
+@@ -1439,6 +1439,11 @@ static void StopAdhocctlKeepalive() {
+ }
+ 
+ static void ResolveAdhocServer() {
++#ifdef __LIBRETRO__
++	// There is no server: see libretro/LibretroAdhocLink.cpp.
++	const std::lock_guard<std::mutex> adhoc_server_ip_guard(g_adhocServerIPMutex);
++	g_adhocServerIP.in = g_localhostIP.in;
++#else
+ 	auto n = GetI18NCategory(I18NCat::NETWORKING);
+ 
+ 	// Resolve and cache AdhocServer DNS
+@@ -1468,6 +1473,7 @@ static void ResolveAdhocServer() {
+ 	if (resolved) {
+ 		clearLocalIpCache();
+ 	}
++#endif
+ }
+ 
+ static void AdhocctlLogin(bool resolve, bool bind, struct adhocctl_addr_v4 bindAddr, SceNetAdhocctlAdhocId productCode, SceNetAdhocctlNickname nickname, SceNetEtherAddr mac, bool useUdp) {
+diff --git a/Core/HLE/sceNetAdhoc.cpp b/Core/HLE/sceNetAdhoc.cpp
+index ed200ff6..3b1a494f 100644
+--- a/Core/HLE/sceNetAdhoc.cpp
++++ b/Core/HLE/sceNetAdhoc.cpp
+@@ -1934,6 +1934,7 @@ void __AdhocNotifInit() {
+ 	sendTargetPeers.clear();
+ }
+ 
++#ifndef __LIBRETRO__
+ static void aemu_postoffice_server_log(const char *format, ...) {
+ 	char log_buf[1024] = {0};
+ 	va_list args;
+@@ -1945,6 +1946,7 @@ static void aemu_postoffice_server_log(const char *format, ...) {
+ 	}
+ 	INFO_LOG(Log::sceNet, "%s", log_buf);
+ }
++#endif
+ 
+ void __NetAdhocInit() {
+ 	nextAdhocSocketSlot = 0;
+@@ -1964,6 +1966,7 @@ void __NetAdhocInit() {
+ 	if (relayThread.joinable()) {
+ 		relayThread.join();
+ 	}
++#ifndef __LIBRETRO__
+ 	if (g_Config.bEnableWlan && g_Config.bEnableAdhocServer) {
+ 		adhocServerRunning = true;
+ 		adhocServerThread = std::thread(proAdhocServerThread, SERVER_PORT);
+@@ -2015,6 +2018,7 @@ void __NetAdhocInit() {
+ 			UPnP_Remove(IP_PROTOCOL_TCP, config.port);
+ 		});
+ 	}
++#endif
+ }
+ 
+ u32 sceNetAdhocInit(MIPSState *mips) {
+diff --git a/libretro/CMakeLists.txt b/libretro/CMakeLists.txt
+index 6ec20705..cd2999ff 100644
+--- a/libretro/CMakeLists.txt
++++ b/libretro/CMakeLists.txt
+@@ -1,6 +1,7 @@
+ 
+ set(LIBRETRO_SRCS
+ 	libretro.cpp
++	LibretroAdhocLink.cpp
+ 	LibretroGraphicsContext.cpp
+ 	LibretroGLContext.cpp
+ 	LibretroGLCoreContext.cpp
+diff --git a/libretro/LibretroAdhocLink.cpp b/libretro/LibretroAdhocLink.cpp
+new file mode 100644
+index 00000000..5bedbb6e
+--- /dev/null
++++ b/libretro/LibretroAdhocLink.cpp
+@@ -0,0 +1,735 @@
++// Ad hoc play between two consoles, over libretro's packet interface.
++//
++// This takes the place of the two clients of ext/aemu_postoffice, behind the same functions: the one of
++// the ad hoc server, which tells who is in which group (adhocctl.h), and the one of the relay, which
++// carries PDP and PTP (postoffice_client.h). There is no server: each console tells the other its group
++// and the ports it listens on, and so answers itself, at once, what it would have asked a server.
++//
++// The game's side runs on the thread that emulates the CPU, and a PTP connect on one of its own, while the
++// frontend's functions may only be called on the frontend's thread. So all state is behind one lock, and
++// what is sent waits in a queue for AdhocLinkFrame().
++
++#include <algorithm>
++#include <cstdint>
++#include <cstring>
++#include <deque>
++#include <memory>
++#include <mutex>
++#include <random>
++#include <set>
++#include <vector>
++
++#include "Core/HLE/proAdhoc.h"
++
++#include "ext/aemu_postoffice/client/postoffice_client.h"
++#include "ext/aemu_postoffice/adhocctl/client/adhocctl.h"
++
++#include "LibretroAdhocLink.h"
++
++namespace {
++
++// Raise it when a packet changes. The frontend only links consoles with the same one.
++const char *const PROTOCOL = "ppsspp-adhoc-1";
++
++// The bytes of a connection that may be on their way or unread. More has to wait, as on a PSP whose peer
++// stops reading.
++const size_t PTP_WINDOW = 64 * 1024;
++// What a socket has no room for waits this many frames, then is lost, as it is at once on a PSP: there
++// it doesn't come a frame at a time.
++const int PDP_FRAMES = 3;
++const size_t PDP_QUEUE = 1024;
++const size_t PTP_BACKLOG = 16;
++
++struct Mac {
++	char data[6];
++	bool operator==(const Mac &other) const { return memcmp(data, other.data, sizeof(data)) == 0; }
++};
++
++enum class PacketType : uint8_t {
++	CONSOLE,  // Console
++	LISTEN,   // PortPacket
++	UNLISTEN, // PortPacket
++	PDP,      // PdpPacket, data
++	CONNECT,  // PtpPacket
++	DATA,     // PtpPacket, data
++	READ,     // PtpPacket
++	CLOSE,    // PtpPacket
++};
++
++#pragma pack(push, 1)
++// What a console tells of itself. All zero when it isn't there.
++struct Console {
++	Mac mac;
++	char nickname[128];
++	char game[9];
++	uint8_t inGroup;
++	char group[8];
++	Mac bssid;
++};
++
++struct PortPacket {
++	int32_t port;
++};
++
++struct PdpPacket {
++	int32_t sport, dport;
++};
++
++struct PtpPacket {
++	uint32_t id;        // Given by the console that opened the connection,
++	uint8_t fromOpener; // which is the one that sends this.
++	int32_t sport, dport; // CONNECT
++	uint32_t bytes;       // READ
++};
++#pragma pack(pop)
++
++struct Datagram {
++	Mac mac;
++	int port;
++	std::vector<char> data;
++	int frames = 0; // since it came
++};
++
++struct Pdp {
++	int port;
++	std::deque<Datagram> received;
++};
++
++// One end of a connection. Both are here when the game connects to its own console.
++struct Ptp {
++	uint32_t id;
++	bool opener;
++	bool remote; // the other end is on the other console
++	Mac peer;
++	int peerPort;
++	bool closed = false; // by the other end
++	bool lost = false;   // the link ended under it
++	std::deque<std::vector<char>> received;
++	size_t unread = 0; // sent, and not read by the other end yet
++	size_t read = 0;   // read here, and not told to the other end yet
++};
++
++struct Listener {
++	int port;
++	std::deque<Ptp *> pending;
++};
++
++std::recursive_mutex lock;
++
++retro_netpacket_send_t sendPacket;
++std::deque<std::vector<char>> outgoing;
++
++Console self;
++Console peer;
++bool peerThere;
++std::set<int> peerListens;
++
++bool loggedIn;
++bool newBssid;
++std::deque<adhocctl_event> events;
++
++std::vector<std::unique_ptr<Pdp>> pdps;
++std::vector<std::unique_ptr<Listener>> listeners;
++std::vector<std::unique_ptr<Ptp>> ptps;
++uint32_t nextConnection;
++
++template <typename T>
++std::vector<char> Packet(PacketType type, const T &header, const char *data = nullptr, size_t len = 0) {
++	std::vector<char> packet(1 + sizeof(T) + len);
++	packet[0] = (char)type;
++	memcpy(&packet[1], &header, sizeof(T));
++	if (len) {
++		memcpy(&packet[1 + sizeof(T)], data, len);
++	}
++	return packet;
++}
++
++void ToPeer(std::vector<char> packet) {
++	if (sendPacket) {
++		outgoing.push_back(std::move(packet));
++	}
++}
++
++template <typename T>
++bool Erase(std::vector<std::unique_ptr<T>> &from, const void *handle) {
++	auto it = std::find_if(from.begin(), from.end(), [handle](const std::unique_ptr<T> &item) { return item.get() == handle; });
++	if (it == from.end()) {
++		return false;
++	}
++	from.erase(it);
++	return true;
++}
++
++template <typename T>
++T *FindPort(std::vector<std::unique_ptr<T>> &in, int port) {
++	auto it = std::find_if(in.begin(), in.end(), [port](const std::unique_ptr<T> &item) { return item->port == port; });
++	return it == in.end() ? nullptr : it->get();
++}
++
++// Groups
++
++bool SameGame() {
++	return peerThere && loggedIn && memcmp(self.game, peer.game, sizeof(self.game)) == 0;
++}
++
++bool SameGroup() {
++	return SameGame() && self.inGroup && peer.inGroup && strncmp(self.group, peer.group, sizeof(self.group)) == 0;
++}
++
++// Names the other console in events, where a server gives its IP address. Nothing is sent to it.
++uint32_t ConsoleId(const Console &console) {
++	uint32_t id;
++	memcpy(&id, &console.mac.data[2], sizeof(id));
++	return id;
++}
++
++adhocctl_event Event(int type) {
++	adhocctl_event event{};
++	event.type = type;
++	return event;
++}
++
++void PushPeerJoined() {
++	adhocctl_event event = Event(ADHOCCTL_CLIENT_EVENT_CONNECT);
++	memcpy(event.connect.mac, peer.mac.data, sizeof(event.connect.mac));
++	event.connect.id = ConsoleId(peer);
++	memcpy(event.connect.nickname, peer.nickname, sizeof(event.connect.nickname));
++	events.push_back(event);
++}
++
++void PushPeerLeft(const Console &console) {
++	adhocctl_event event = Event(ADHOCCTL_CLIENT_EVENT_DISCONNECT);
++	event.disconnect.id = ConsoleId(console);
++	events.push_back(event);
++}
++
++// The other console told of itself, or is gone.
++void SetPeer(const Console &console, bool there) {
++	const Console before = peer;
++	const bool wasInGroup = SameGroup();
++	peer = console;
++	peerThere = there;
++	const bool stays = wasInGroup && SameGroup() && before.mac == peer.mac;
++	if (wasInGroup && !stays) {
++		PushPeerLeft(before);
++	}
++	if (!SameGroup()) {
++		return;
++	}
++	if (!stays) {
++		PushPeerJoined();
++	}
++	// Both made the same group before they heard of each other. One BSSID stays, the same on both.
++	if (memcmp(peer.bssid.data, self.bssid.data, sizeof(Mac)) < 0) {
++		self.bssid = peer.bssid;
++		newBssid = true;
++	}
++}
++
++void TellSelf() {
++	ToPeer(Packet(PacketType::CONSOLE, self));
++}
++
++void Greet() {
++	TellSelf();
++	for (auto &listener : listeners) {
++		ToPeer(Packet(PacketType::LISTEN, PortPacket{listener->port}));
++	}
++}
++
++// PDP and PTP
++
++void Handle(const char *packet, size_t len, bool remote);
++
++void ToEnd(bool remote, std::vector<char> packet) {
++	if (remote) {
++		ToPeer(std::move(packet));
++	} else {
++		Handle(packet.data(), packet.size(), false);
++	}
++}
++
++void ToOtherEnd(const Ptp &ptp, PacketType type, const char *data = nullptr, size_t len = 0, uint32_t bytes = 0) {
++	if (!ptp.lost && !ptp.closed) {
++		ToEnd(ptp.remote, Packet(type, PtpPacket{ptp.id, ptp.opener, 0, 0, bytes}, data, len));
++	}
++}
++
++Ptp *FindPtp(const PtpPacket &header, bool remote) {
++	auto it = std::find_if(ptps.begin(), ptps.end(), [&](const std::unique_ptr<Ptp> &ptp) {
++		return ptp->id == header.id && ptp->opener == !header.fromOpener && ptp->remote == remote && !ptp->lost;
++	});
++	return it == ptps.end() ? nullptr : it->get();
++}
++
++Ptp *NewPtp(uint32_t id, bool opener, bool remote, const Mac &mac, int port) {
++	auto ptp = std::make_unique<Ptp>();
++	ptp->id = id;
++	ptp->opener = opener;
++	ptp->remote = remote;
++	ptp->peer = mac;
++	ptp->peerPort = port;
++	ptps.push_back(std::move(ptp));
++	return ptps.back().get();
++}
++
++void HandlePtp(PacketType type, const PtpPacket &header, const char *data, size_t len, bool remote) {
++	if (type == PacketType::CONNECT) {
++		Listener *listener = FindPort(listeners, header.dport);
++		if (!listener || listener->pending.size() >= PTP_BACKLOG || (remote && !SameGroup())) {
++			ToEnd(remote, Packet(PacketType::CLOSE, PtpPacket{header.id, false}));
++			return;
++		}
++		listener->pending.push_back(NewPtp(header.id, false, remote, remote ? peer.mac : self.mac, header.sport));
++		return;
++	}
++	Ptp *ptp = FindPtp(header, remote);
++	if (!ptp) {
++		return;
++	}
++	switch (type) {
++	case PacketType::DATA:
++		if (len) {
++			ptp->received.emplace_back(data, data + len);
++		}
++		break;
++	case PacketType::READ:
++		ptp->unread -= std::min(ptp->unread, (size_t)header.bytes);
++		break;
++	default:
++		ptp->closed = true;
++		break;
++	}
++}
++
++// A packet from the other console, or from this one to itself.
++void Handle(const char *packet, size_t len, bool remote) {
++	if (len < 1) {
++		return;
++	}
++	const PacketType type = (PacketType)packet[0];
++	packet++;
++	len--;
++	auto take = [&](auto &header) {
++		if (len < sizeof(header)) {
++			return false;
++		}
++		memcpy(&header, packet, sizeof(header));
++		packet += sizeof(header);
++		len -= sizeof(header);
++		return true;
++	};
++
++	switch (type) {
++	case PacketType::CONSOLE: {
++		Console console;
++		if (take(console)) {
++			console.nickname[sizeof(console.nickname) - 1] = '\0';
++			const bool greeted = peerThere;
++			SetPeer(console, true);
++			if (!greeted) {
++				// It may not have been there yet to hear of this one.
++				Greet();
++			}
++		}
++		break;
++	}
++	case PacketType::LISTEN:
++	case PacketType::UNLISTEN: {
++		PortPacket header;
++		if (take(header)) {
++			if (type == PacketType::LISTEN) {
++				peerListens.insert(header.port);
++			} else {
++				peerListens.erase(header.port);
++			}
++		}
++		break;
++	}
++	case PacketType::PDP: {
++		PdpPacket header;
++		if (take(header) && (!remote || SameGroup())) {
++			Pdp *pdp = FindPort(pdps, header.dport);
++			if (pdp && pdp->received.size() < PDP_QUEUE && len <= AEMU_POSTOFFICE_PDP_BLOCK_MAX) {
++				pdp->received.push_back({remote ? peer.mac : self.mac, header.sport, std::vector<char>(packet, packet + len)});
++			}
++		}
++		break;
++	}
++	case PacketType::CONNECT:
++	case PacketType::DATA:
++	case PacketType::READ:
++	case PacketType::CLOSE: {
++		PtpPacket header;
++		if (take(header)) {
++			HandlePtp(type, header, packet, len, remote);
++		}
++		break;
++	}
++	}
++}
++
++// The other console is out of range. As on a PSP, connections to it stay up until what is sent on them
++// goes unanswered, which the ad hoc functions time (ptpPeerGone).
++void LosePeer() {
++	SetPeer(Console{}, false);
++	peerListens.clear();
++	outgoing.clear();
++	for (auto &ptp : ptps) {
++		if (ptp->remote) {
++			ptp->lost = true;
++		}
++	}
++}
++
++// The rest runs on the frontend's thread.
++
++void Flush() {
++	std::deque<std::vector<char>> packets;
++	retro_netpacket_send_t send;
++	{
++		std::lock_guard<std::recursive_mutex> guard(lock);
++		send = sendPacket;
++		for (auto &ptp : ptps) {
++			if (ptp->read) {
++				ToOtherEnd(*ptp, PacketType::READ, nullptr, 0, (uint32_t)ptp->read);
++				ptp->read = 0;
++			}
++		}
++		packets.swap(outgoing);
++	}
++	for (auto &packet : packets) {
++		send(RETRO_NETPACKET_RELIABLE, packet.data(), packet.size(), RETRO_NETPACKET_BROADCAST);
++	}
++	if (!packets.empty()) {
++		send(RETRO_NETPACKET_FLUSH_HINT, nullptr, 0, RETRO_NETPACKET_BROADCAST);
++	}
++}
++
++void RETRO_CALLCONV Start(uint16_t, retro_netpacket_send_t send, retro_netpacket_poll_receive_t) {
++	{
++		std::lock_guard<std::recursive_mutex> guard(lock);
++		LosePeer();
++		// What was lost with an earlier link doesn't come back with a new one.
++		for (auto &ptp : ptps) {
++			ptp->closed |= ptp->lost;
++		}
++		sendPacket = send;
++		Greet();
++	}
++	Flush();
++}
++
++void RETRO_CALLCONV Receive(const void *packet, size_t len, uint16_t) {
++	{
++		std::lock_guard<std::recursive_mutex> guard(lock);
++		Handle((const char *)packet, len, true);
++	}
++	Flush();
++}
++
++void RETRO_CALLCONV Stop() {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	sendPacket = nullptr;
++	LosePeer();
++}
++
++} // namespace
++
++namespace Libretro {
++
++void AdhocLinkInit(retro_environment_t environ_cb) {
++	static const retro_netpacket_callback callbacks = { Start, Receive, Stop, nullptr, nullptr, nullptr, PROTOCOL };
++	environ_cb(RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE, (void *)&callbacks);
++}
++
++void AdhocLinkFrame() {
++	{
++		std::lock_guard<std::recursive_mutex> guard(lock);
++		for (auto &pdp : pdps) {
++			for (Datagram &datagram : pdp->received) {
++				datagram.frames++;
++			}
++			while (!pdp->received.empty() && pdp->received.front().frames > PDP_FRAMES) {
++				pdp->received.pop_front();
++			}
++		}
++	}
++	Flush();
++}
++
++} // namespace Libretro
++
++// adhocctl.h
++
++void *create_adhocctl_v1_session_v4(const adhocctl_addr_v4 *, const adhocctl_addr_v4 *, const char *game_code, const char *nickname, const char *mac, bool, bool (*)(void *), void *) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	self = {};
++	memcpy(self.mac.data, mac, sizeof(self.mac.data));
++	memcpy(self.nickname, nickname, sizeof(self.nickname) - 1);
++	memcpy(self.game, game_code, sizeof(self.game));
++	loggedIn = true;
++	newBssid = false;
++	events.clear();
++	TellSelf();
++	return &self;
++}
++
++void destroy_adhocctl_session(void *) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	loggedIn = false;
++	self.inGroup = false;
++	events.clear();
++	TellSelf();
++}
++
++void adhocctl_get_event(void *, adhocctl_event *event_out) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	if (events.empty()) {
++		if (newBssid) {
++			// No event of a server says this.
++			memcpy(parameter.bssid.mac_addr.data, self.bssid.data, sizeof(self.bssid.data));
++			newBssid = false;
++		}
++		*event_out = Event(ADHOCCTL_CLIENT_EVENT_WOULD_BLOCK);
++		return;
++	}
++	*event_out = events.front();
++	events.pop_front();
++}
++
++adhocctl_call_status adhocctl_ping(void *) {
++	return ADHOCCTL_CALL_SUCCESS;
++}
++
++adhocctl_call_status adhocctl_connect(void *, const char *group_name) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	newBssid = false;
++	self.inGroup = true;
++	memcpy(self.group, group_name, sizeof(self.group));
++	if (SameGroup()) {
++		self.bssid = peer.bssid;
++		PushPeerJoined();
++	} else {
++		// A PSP makes up a locally administered address for a new group.
++		std::random_device random;
++		for (char &byte : self.bssid.data) {
++			byte = (char)random();
++		}
++		self.bssid.data[0] = (self.bssid.data[0] & 0xFC) | 0x02;
++	}
++	adhocctl_event event = Event(ADHOCCTL_CLIENT_EVENT_LEADER_MAC);
++	memcpy(event.leader_mac.mac, self.bssid.data, sizeof(event.leader_mac.mac));
++	events.push_back(event);
++	TellSelf();
++	return ADHOCCTL_CALL_SUCCESS;
++}
++
++adhocctl_call_status adhocctl_disconnect(void *) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	self.inGroup = false;
++	TellSelf();
++	return ADHOCCTL_CALL_SUCCESS;
++}
++
++adhocctl_call_status adhocctl_scan(void *) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	if (SameGame() && peer.inGroup) {
++		adhocctl_event event = Event(ADHOCCTL_CLIENT_EVENT_SCAN);
++		memcpy(event.scan.group_name, peer.group, sizeof(event.scan.group_name));
++		memcpy(event.scan.leader_mac, peer.bssid.data, sizeof(event.scan.leader_mac));
++		events.push_back(event);
++	}
++	events.push_back(Event(ADHOCCTL_CLIENT_EVENT_SCAN_COMPLETE));
++	return ADHOCCTL_CALL_SUCCESS;
++}
++
++adhocctl_call_status adhocctl_chat(void *, const char *) {
++	return ADHOCCTL_CALL_SUCCESS;
++}
++
++// postoffice_client.h
++
++int init_aemu_postoffice(bool) {
++	return 0;
++}
++
++int pump_enet_aemu_postoffice() {
++	return 1;
++}
++
++void deinit_aemu_postoffice() {}
++
++void set_close_delay_aemu_postoffice(int) {}
++
++void *pdp_create_v4(const aemu_postoffice_sock_addr *, const char *, int pdp_port, bool, bool, bool (*)(void *), void *, int *state) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	pdps.push_back(std::make_unique<Pdp>());
++	pdps.back()->port = pdp_port;
++	*state = AEMU_POSTOFFICE_CLIENT_OK;
++	return pdps.back().get();
++}
++
++void pdp_delete(void *pdp_handle) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	Erase(pdps, pdp_handle);
++}
++
++int pdp_send(void *pdp_handle, const char *pdp_mac, int pdp_port, const char *buf, int len, bool) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	Mac mac;
++	memcpy(mac.data, pdp_mac, sizeof(mac.data));
++	const bool here = mac == self.mac;
++	if (here || (SameGroup() && mac == peer.mac)) {
++		ToEnd(!here, Packet(PacketType::PDP, PdpPacket{((Pdp *)pdp_handle)->port, pdp_port}, buf, len));
++	}
++	return AEMU_POSTOFFICE_CLIENT_OK;
++}
++
++int pdp_recv(void *pdp_handle, char *pdp_mac, int *pdp_port, char *buf, int *len, bool) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	Pdp *pdp = (Pdp *)pdp_handle;
++	if (pdp->received.empty()) {
++		return AEMU_POSTOFFICE_CLIENT_SESSION_WOULD_BLOCK;
++	}
++	const Datagram &datagram = pdp->received.front();
++	const int room = *len;
++	*len = (int)datagram.data.size();
++	if (*len > room) {
++		return AEMU_POSTOFFICE_CLIENT_SESSION_DATA_TRUNC;
++	}
++	memcpy(pdp_mac, datagram.mac.data, sizeof(datagram.mac.data));
++	*pdp_port = datagram.port;
++	std::copy(datagram.data.begin(), datagram.data.end(), buf);
++	pdp->received.pop_front();
++	return AEMU_POSTOFFICE_CLIENT_OK;
++}
++
++int pdp_peek_next_size(void *pdp_handle) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	const Pdp *pdp = (const Pdp *)pdp_handle;
++	return pdp->received.empty() ? (int)AEMU_POSTOFFICE_CLIENT_SESSION_WOULD_BLOCK : (int)pdp->received.front().data.size();
++}
++
++int pdp_send_buf_not_full(void *) {
++	return 1;
++}
++
++bool pdp_is_dead(void *) {
++	return false;
++}
++
++void *ptp_listen_v4(const aemu_postoffice_sock_addr *, const char *, int ptp_port, bool, bool (*)(void *), void *, int *state) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	listeners.push_back(std::make_unique<Listener>());
++	listeners.back()->port = ptp_port;
++	ToPeer(Packet(PacketType::LISTEN, PortPacket{ptp_port}));
++	*state = AEMU_POSTOFFICE_CLIENT_OK;
++	return listeners.back().get();
++}
++
++void ptp_listen_close(void *ptp_listen_handle) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	Listener *listener = (Listener *)ptp_listen_handle;
++	ToPeer(Packet(PacketType::UNLISTEN, PortPacket{listener->port}));
++	while (!listener->pending.empty()) {
++		ptp_close(listener->pending.front());
++		listener->pending.pop_front();
++	}
++	Erase(listeners, listener);
++}
++
++void *ptp_accept(void *ptp_listen_handle, char *ptp_mac, int *ptp_port, bool, bool, bool (*)(void *), void *, int *state) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	Listener *listener = (Listener *)ptp_listen_handle;
++	if (listener->pending.empty()) {
++		*state = AEMU_POSTOFFICE_CLIENT_SESSION_WOULD_BLOCK;
++		return nullptr;
++	}
++	Ptp *ptp = listener->pending.front();
++	listener->pending.pop_front();
++	memcpy(ptp_mac, ptp->peer.data, sizeof(ptp->peer.data));
++	*ptp_port = ptp->peerPort;
++	*state = AEMU_POSTOFFICE_CLIENT_OK;
++	return ptp;
++}
++
++// Answers at once: a PSP completes a connect by itself when the port is listened on, and refuses it when not.
++// If the port was closed or full meanwhile, the other end closes the connection.
++void *ptp_connect_v4(const aemu_postoffice_sock_addr *, const char *, int ptp_sport, const char *dst_ptp_mac, int ptp_dport, bool, bool, bool (*)(void *), void *, int *state) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	Mac mac;
++	memcpy(mac.data, dst_ptp_mac, sizeof(mac.data));
++	const bool here = mac == self.mac;
++	const bool listened = here ? FindPort(listeners, ptp_dport) != nullptr : SameGroup() && mac == peer.mac && peerListens.count(ptp_dport) != 0;
++	if (!listened) {
++		*state = AEMU_POSTOFFICE_CLIENT_SESSION_NETWORK;
++		return nullptr;
++	}
++	Ptp *ptp = NewPtp(nextConnection++, true, !here, mac, ptp_dport);
++	ToEnd(!here, Packet(PacketType::CONNECT, PtpPacket{ptp->id, true, ptp_sport, ptp_dport}));
++	*state = AEMU_POSTOFFICE_CLIENT_OK;
++	return ptp;
++}
++
++void ptp_close(void *ptp_handle) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	ToOtherEnd(*(Ptp *)ptp_handle, PacketType::CLOSE);
++	Erase(ptps, ptp_handle);
++}
++
++int ptp_send(void *ptp_handle, const char *buf, int len, bool) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	Ptp *ptp = (Ptp *)ptp_handle;
++	if (ptp->closed) {
++		return AEMU_POSTOFFICE_CLIENT_SESSION_DEAD;
++	}
++	if (ptp->lost) {
++		return AEMU_POSTOFFICE_CLIENT_OK;
++	}
++	if (ptp->unread >= PTP_WINDOW) {
++		return AEMU_POSTOFFICE_CLIENT_SESSION_WOULD_BLOCK;
++	}
++	ptp->unread += len;
++	ToOtherEnd(*ptp, PacketType::DATA, buf, len);
++	return AEMU_POSTOFFICE_CLIENT_OK;
++}
++
++int ptp_recv(void *ptp_handle, char *buf, int *len, bool) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	Ptp *ptp = (Ptp *)ptp_handle;
++	if (ptp->received.empty()) {
++		return ptp->closed ? AEMU_POSTOFFICE_CLIENT_SESSION_DEAD : AEMU_POSTOFFICE_CLIENT_SESSION_WOULD_BLOCK;
++	}
++	const std::vector<char> &block = ptp->received.front();
++	const int room = *len;
++	*len = (int)block.size();
++	if (*len > room) {
++		return AEMU_POSTOFFICE_CLIENT_SESSION_DATA_TRUNC;
++	}
++	std::copy(block.begin(), block.end(), buf);
++	ptp->read += block.size();
++	ptp->received.pop_front();
++	return AEMU_POSTOFFICE_CLIENT_OK;
++}
++
++int ptp_peek_next_size(void *ptp_handle) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	const Ptp *ptp = (const Ptp *)ptp_handle;
++	if (!ptp->received.empty()) {
++		return (int)ptp->received.front().size();
++	}
++	return ptp->closed ? AEMU_POSTOFFICE_CLIENT_SESSION_DEAD : 0;
++}
++
++int ptp_send_buf_not_full(void *ptp_handle) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	const Ptp *ptp = (const Ptp *)ptp_handle;
++	return ptp->lost || ptp->unread < PTP_WINDOW;
++}
++
++bool ptp_is_dead(void *ptp_handle) {
++	std::lock_guard<std::recursive_mutex> guard(lock);
++	const Ptp *ptp = (const Ptp *)ptp_handle;
++	return ptp->closed && ptp->received.empty();
++}
+diff --git a/libretro/LibretroAdhocLink.h b/libretro/LibretroAdhocLink.h
+new file mode 100644
+index 00000000..6c527e8c
+--- /dev/null
++++ b/libretro/LibretroAdhocLink.h
+@@ -0,0 +1,13 @@
++#pragma once
++
++#include <libretro.h>
++
++namespace Libretro {
++
++// Ad hoc play with the console at the other end of the frontend's packet interface.
++void AdhocLinkInit(retro_environment_t environ_cb);
++
++// After each frame, on the frontend's thread: hands its packets to the frontend.
++void AdhocLinkFrame();
++
++} // namespace Libretro
+diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
+index f2cc9470..08e0a996 100644
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -66,6 +66,7 @@
+ #include "UI/AudioCommon.h"
+ 
+ #include <libretro.h>
++#include "libretro/LibretroAdhocLink.h"
+ #include "libretro/LibretroGraphicsContext.h"
+ #include "libretro/libretro_core_options.h"
+ 
+@@ -1130,6 +1131,10 @@ static void check_variables(CoreParameter &coreParam)
+    else
+       g_Config.sProAdhocServer = changeProAdhocServer;
+ 
++   // Ad hoc play goes through the frontend (LibretroAdhocLink.cpp), whatever server is named.
++   g_Config.sProAdhocServer = "localhost";
++   g_Config.iAdhocServerRelayMode = (int)AdhocServerRelayMode::AlwaysOn;
++
+    g_Config.bTexHardwareScaling = g_Config.sTextureShaderName != "Off";
+ 
+    if (gpu && (g_Config.iTexScalingType != iTexScalingType_prev
+@@ -1287,6 +1292,8 @@ void retro_init(void)
+    if (environ_cb(RETRO_ENVIRONMENT_GET_INPUT_BITMASKS, NULL))
+       libretro_supports_bitmasks = true;
+ 
++   Libretro::AdhocLinkInit(environ_cb);
++
+    // Builds the pointer to setting lookup, which sceReg's registry mapping uses.
+    g_Config.Init();
+    g_Config.Load("", "");
+@@ -1971,14 +1978,18 @@ void retro_run(void) {
+          EmuThreadStart();
+       }
+ 
+-      if (!EmuThreadRunFrame()) {
++      const bool drawn = EmuThreadRunFrame();
++      Libretro::AdhocLinkFrame();
++      if (!drawn) {
+          // We're done processing the last frame from the emu thread.
+          VsyncSwapIntervalDetect();
+          return;
+       }
+    }
+-   else
++   else {
+       EmuFrame();
++      Libretro::AdhocLinkFrame();
++   }
+ 
+    VsyncSwapIntervalDetect();
+    ctx->SwapBuffers();

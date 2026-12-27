@@ -1,0 +1,1045 @@
+From b408cb3e8ccd275820a69175addbe18b52f85cd1 Mon Sep 17 00:00:00 2001
+From: Hearth contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 23:29:22 +0000
+Subject: [PATCH] Link two consoles without holding retro_run
+
+The local wireless went through libretro's packet interface already, but
+the core waited for each answer inside retro_run, for 25 ms of processor
+time, then lost it:
+
+- A console waiting for a silent host waited again at each 8 us of its
+  own time, so that a frame could last for ever, and an answer slower than
+  25 ms was lost: 20 ms each way lost nearly all.
+- The end of the link during a wait called a null pointer.
+- A console between two frames answered no CMD frame until the next one,
+  which cost the host its own frame at some phases of the two displays.
+- Frames were sent as unreliable, unlike what the emulated clocks need.
+- Frames that the host received while it waited for a reply were dropped,
+  and late replies were taken for frames.
+- A frame of a wrong size was written past the console's buffers.
+- A message about VPNs was shown to the player.
+
+While linked, the console now runs on a stack of its own (libco, which
+libretro-common has, in the public domain). When it needs the other one,
+retro_run waits for half a frame at most, then repeats the last picture,
+and the frame goes on as soon as the packet arrives, even between two
+calls. With the wireless hardware on, each call also begins the next
+frame, which adds a frame of delay to the buttons.
+
+Each console tells the other its wireless clock, so a client knows how far
+it can go when the host has nothing to send, and when its wireless hardware
+goes off or the link ends. A CMD frame that a console passes over without a
+reply is answered with an empty one; a reply names its CMD frame.
+
+A console linked but silent is given up after 250 ms (a reply) or 1 s (the
+host) spent waiting in retro_run, so a pause of both does not count.
+
+Both consoles need this version of the core. Two consoles only.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ cmake/FetchDependencies.cmake              |   4 +-
+ cmake/libretro-common.cmake                |   1 +
+ cmake/patches/melonDS-wireless-clock.patch |  16 ++
+ src/libretro/core/core.cpp                 |  91 ++++++--
+ src/libretro/core/core.hpp                 |  29 ++-
+ src/libretro/libretro.cpp                  |  34 +--
+ src/libretro/net/mp.cpp                    | 250 +++++++++++++--------
+ src/libretro/net/mp.hpp                    |  70 ++++--
+ src/libretro/platform/mp.cpp               | 184 +++++++++++++--
+ 9 files changed, 497 insertions(+), 182 deletions(-)
+ create mode 100644 cmake/patches/melonDS-wireless-clock.patch
+
+diff --git a/cmake/FetchDependencies.cmake b/cmake/FetchDependencies.cmake
+index 3af8e246..a3cb004b 100644
+--- a/cmake/FetchDependencies.cmake
++++ b/cmake/FetchDependencies.cmake
+@@ -45,7 +45,9 @@ endfunction()
+ # Each configure runs this command again, so it starts from the commit's files.
+ fetch_dependency(melonDS "https://github.com/JesseTG/melonDS" "jtg/fix-uninitialized-opengl"
+     PATCH_COMMAND "${GIT_EXECUTABLE}" checkout --quiet HEAD -- .
+-    COMMAND "${GIT_EXECUTABLE}" apply "${CMAKE_SOURCE_DIR}/cmake/patches/melonDS.patch"
++    COMMAND "${GIT_EXECUTABLE}" apply
++        "${CMAKE_SOURCE_DIR}/cmake/patches/melonDS.patch"
++        "${CMAKE_SOURCE_DIR}/cmake/patches/melonDS-wireless-clock.patch"
+ )
+ fetch_dependency(libretro-common "https://github.com/libretro/libretro-common" "fa8a1b5")
+ fetch_dependency("embed-binaries" "https://github.com/andoalon/embed-binaries" "078b62b")
+diff --git a/cmake/libretro-common.cmake b/cmake/libretro-common.cmake
+index 0487266b..e009df5c 100644
+--- a/cmake/libretro-common.cmake
++++ b/cmake/libretro-common.cmake
+@@ -37,6 +37,7 @@ target_sources(libretro-common PRIVATE
+     ${libretro-common_SOURCE_DIR}/gfx/scaler/scaler_filter.c
+     ${libretro-common_SOURCE_DIR}/gfx/scaler/scaler_int.c
+     ${libretro-common_SOURCE_DIR}/hash/lrc_hash.c
++    ${libretro-common_SOURCE_DIR}/libco/libco.c
+     ${libretro-common_SOURCE_DIR}/lists/dir_list.c
+     ${libretro-common_SOURCE_DIR}/lists/file_list.c
+     ${libretro-common_SOURCE_DIR}/lists/linked_list.c
+diff --git a/cmake/patches/melonDS-wireless-clock.patch b/cmake/patches/melonDS-wireless-clock.patch
+new file mode 100644
+index 00000000..bc445148
+--- /dev/null
++++ b/cmake/patches/melonDS-wireless-clock.patch
+@@ -0,0 +1,16 @@
++Tell how far the wireless clock has come, which the link with another console needs.
++
++diff --git a/src/Wifi.h b/src/Wifi.h
++index 61d75354..3ea70f9f 100644
++--- a/src/Wifi.h
+++++ b/src/Wifi.h
++@@ -170,6 +170,9 @@ public:
++     u16 Read(u32 addr);
++     void Write(u32 addr, u16 val);
++ 
+++    // How far the clock that MP frames are stamped with has come
+++    u64 GetTimestamp() const { return USTimestamp; }
+++
++     const u8* GetMAC() const;
++     const u8* GetBSSID() const;
++ 
+diff --git a/src/libretro/core/core.cpp b/src/libretro/core/core.cpp
+index 0d7eef31..6e73d50b 100644
+--- a/src/libretro/core/core.cpp
++++ b/src/libretro/core/core.cpp
+@@ -98,6 +98,7 @@ date::local_seconds LocalTime() noexcept {
+ 
+ MelonDsDs::CoreState::~CoreState() noexcept {
+     ZoneScopedN(TracyFunction);
++    AbandonConsoleFrame();
+     Console = nullptr;
+     melonDS::NDS::Current = nullptr;
+ }
+@@ -126,6 +127,7 @@ retro_system_av_info MelonDsDs::CoreState::GetSystemAvInfo() const noexcept {
+ void MelonDsDs::CoreState::UnloadGame() noexcept {
+     // Just in case the frontend forgets to stop the rumbling
+     _inputState.StopRumble();
++    AbandonConsoleFrame();
+ 
+     if (!Console) {
+         // The console object may be uninitialized
+@@ -177,6 +179,38 @@ void MelonDsDs::CoreState::UninstallDsiwareIfNeeded() noexcept {
+ void MelonDsDs::CoreState::Run() noexcept {
+     ZoneScopedN(TracyFunction);
+ 
++    _running = true;
++    if (_framePhase == FramePhase::None) {
++        BeginFrame();
++    }
++
++    if (_framePhase != FramePhase::None) {
++        if (FinishConsoleFrame()) {
++            _framePhase = FramePhase::None;
++            ShowFrame();
++
++            if (_mpState.IsReady() && _mpState.RadioOn()) {
++                // The other console may need an answer from this one before the frontend calls us again,
++                // so go as far as we can into the next frame.
++                BeginFrame();
++                if (_framePhase == FramePhase::Waiting) {
++                    ResumeConsoleFrame();
++                }
++            }
++        }
++        else {
++            // Show the last picture again
++            glm::uvec2 size = _screenLayout.BufferSize();
++            retro::video_refresh(nullptr, size.x, size.y, 0);
++        }
++    }
++    _running = false;
++}
++
++/// Prepares the console's next frame, unless there's nothing to show yet.
++void MelonDsDs::CoreState::BeginFrame() noexcept {
++    ZoneScopedN(TracyFunction);
++
+     if (_renderState.SoftwareFallbackRequested()) [[unlikely]] {
+         // The OpenGL context the frontend gave us turned out to be unusable.
+         // This has to come before the deferred initialization below,
+@@ -242,33 +276,12 @@ void MelonDsDs::CoreState::Run() noexcept {
+             _shaderCompileTaskId = retro::task::push(ShaderCompileTask());
+         }
+ 
+-        if (!compiling) [[likely]] {
+-            // NDS::RunFrame renders the Nintendo DS state to a framebuffer,
+-            // which is then drawn to the screen by _renderState.Render
+-            {
+-                ZoneScopedN("NDS::RunFrame");
+-                nds.RunFrame();
+-            }
+-
+-            // The Rumble Pak was flipped an unknown number of times during that frame;
+-            // turn those into a single level before anything else can block.
+-            _inputState.UpdateRumble();
+-        }
+-        else {
++        if (compiling) [[unlikely]] {
+             // Nothing is driving the Rumble Pak while the console is stopped
+             _inputState.StopRumble();
+         }
+ 
+-        _renderState.Render(nds, _inputState, Config, _screenLayout);
+-        RenderAudio(*Console);
+-
+-        // Among other things, this is what compiles the shaders
+-        retro::task::check();
+-
+-        if (_renderState.SoftwareFallbackRequested()) [[unlikely]] {
+-            // The OpenGL renderer just proved unusable (most likely while compiling shaders)
+-            FallBackToSoftwareRenderer();
+-        }
++        _framePhase = compiling ? FramePhase::Complete : FramePhase::Waiting;
+     }
+     else {
+         // No frames are running, so nothing is driving the Rumble Pak.
+@@ -276,9 +289,32 @@ void MelonDsDs::CoreState::Run() noexcept {
+     }
+ }
+ 
++void MelonDsDs::CoreState::ShowFrame() noexcept {
++    ZoneScopedN(TracyFunction);
++
++    // The Rumble Pak was flipped an unknown number of times during that frame;
++    // turn those into a single level before anything else can block.
++    _inputState.UpdateRumble();
++
++    // NDS::RunFrame rendered the Nintendo DS state to a framebuffer,
++    // which is now drawn to the screen
++    _renderState.Render(*Console, _inputState, Config, _screenLayout);
++    RenderAudio(*Console);
++
++    // Among other things, this is what compiles the shaders
++    retro::task::check();
++
++    if (_renderState.SoftwareFallbackRequested()) [[unlikely]] {
++        // The OpenGL renderer just proved unusable (most likely while compiling shaders)
++        FallBackToSoftwareRenderer();
++    }
++}
++
+ void MelonDsDs::CoreState::Reset() {
+     ZoneScopedN(TracyFunction);
+ 
++    AbandonConsoleFrame();
++
+     // Flush all data before resetting
+     _timeToFirmwareFlush = 0;
+     _timeToGbaFlush = 0;
+@@ -931,6 +967,11 @@ bool MelonDsDs::CoreState::Serialize(std::span<std::byte> data) const noexcept {
+         retro_assert(Console->GetNDSCart() != nullptr);
+     }
+ #endif
++    if (_frameOnThread) {
++        // A savestate can't hold a frame that waits for another console
++        return false;
++    }
++
+     if (static_cast<ConsoleType>(Console->ConsoleType) == ConsoleType::DSi) {
+         // DSi mode doesn't support savestates right now
+         retro::error("DSi mode does not support saving states");
+@@ -969,6 +1010,10 @@ bool MelonDsDs::CoreState::Unserialize(std::span<const std::byte> data) noexcept
+     }
+ #endif
+ 
++    if (_frameOnThread) {
++        return false;
++    }
++
+     if (static_cast<ConsoleType>(Console->ConsoleType) == ConsoleType::DSi) {
+         // DSi mode doesn't support savestates right now
+         retro::error("DSi mode does not support loading states");
+diff --git a/src/libretro/core/core.hpp b/src/libretro/core/core.hpp
+index 1ad7286f..5f316e3c 100644
+--- a/src/libretro/core/core.hpp
++++ b/src/libretro/core/core.hpp
+@@ -17,6 +17,7 @@
+ #ifndef MELONDSDS_CORE_HPP
+ #define MELONDSDS_CORE_HPP
+ 
++#include <chrono>
+ #include <cstddef>
+ #include <libretro.h>
+ #include <memory>
+@@ -85,12 +86,13 @@ namespace MelonDsDs {
+         int LanRecvPacket(uint8_t* data) noexcept;
+ 
+         void MpStarted(retro_netpacket_send_t send, retro_netpacket_poll_receive_t poll_receive) noexcept;
+-        void MpPacketReceived(const void *buf, size_t len, uint16_t client_id) noexcept;
++        void MpPacketReceived(const void *buf, size_t len) noexcept;
+         void MpStopped() noexcept;
+-        bool MpSendPacket(const Packet &p) noexcept;
++        void MpSetRadio(bool on) noexcept;
++        bool MpSendPacket(Packet&& p) noexcept;
+         std::optional<Packet> MpNextPacket() noexcept;
+-        std::optional<Packet> MpNextPacketBlock() noexcept;
+-        bool MpActive() const noexcept;
++        std::optional<Packet> MpNextHostPacket(bool& hostGone) noexcept;
++        std::optional<Packet> MpNextReply() noexcept;
+ 
+         void WriteNdsSave(std::span<const std::byte> savedata, uint32_t writeoffset, uint32_t writelen) noexcept;
+         void WriteGbaSave(std::span<const std::byte> savedata, uint32_t writeoffset, uint32_t writelen) noexcept;
+@@ -107,6 +109,19 @@ namespace MelonDsDs {
+         static constexpr auto REGEX_OPTIONS = std::regex_constants::ECMAScript | std::regex_constants::optimize;
+         [[gnu::cold]] void ApplyConfig(const CoreConfig& config) noexcept;
+ 
++        enum class FramePhase {
++            None,
++            Waiting, ///< The console is about to start its frame, or it's in the middle of it.
++            Complete, ///< The frame can be shown.
++        };
++
++        void BeginFrame() noexcept;
++        void ShowFrame() noexcept;
++        void ResumeConsoleFrame() noexcept;
++        bool FinishConsoleFrame() noexcept;
++        [[gnu::cold]] void AbandonConsoleFrame() noexcept;
++        void MpWait() noexcept;
++
+         /// Tells the frontend about a change to our video output that \c SET_GEOMETRY can't express:
+         /// a new maximum size (i.e. a new internal resolution),
+         /// or a new OpenGL context (or no longer needing one).
+@@ -164,6 +179,12 @@ namespace MelonDsDs {
+         MicrophoneState _micState {};
+         RenderStateWrapper _renderState {};
+         MpState _mpState {};
++        std::chrono::steady_clock::duration _mpWaited {}; ///< How long the console has been waiting for the other one.
++        FramePhase _framePhase = FramePhase::None;
++        bool _running = false; ///< Whether the console is being run, so packets only need to be queued.
++        bool _frameOnThread = false; ///< Whether the frame under way is on \c _frameThread.
++        void* _frameThread = nullptr; ///< A \c cothread_t.
++        void* _mainThread = nullptr; ///< A \c cothread_t.
+         std::optional<retro::GameInfo> _ndsInfo = std::nullopt;
+         std::optional<retro::GameInfo> _gbaInfo = std::nullopt;
+         std::optional<retro::GameInfo> _gbaSaveInfo = std::nullopt;
+diff --git a/src/libretro/libretro.cpp b/src/libretro/libretro.cpp
+index b56f23aa..6a32a927 100644
+--- a/src/libretro/libretro.cpp
++++ b/src/libretro/libretro.cpp
+@@ -337,7 +337,7 @@ extern "C" void MelonDsDs::MpStarted(uint16_t client_id, retro_netpacket_send_t
+ }
+ 
+ extern "C" void MelonDsDs::MpReceived(const void* buf, size_t len, uint16_t client_id) noexcept {
+-    MelonDsDs::Core.MpPacketReceived(buf, len, client_id);
++    MelonDsDs::Core.MpPacketReceived(buf, len);
+ }
+ 
+ extern "C" void MelonDsDs::MpStopped() noexcept {
+@@ -379,35 +379,21 @@ int Platform::MP_SendReply(u8 *data, int len, u64 timestamp, u16 aid, void*) {
+ }
+ 
+ int Platform::MP_SendAck(u8* data, int len, u64 timestamp, void*) {
+-    return MelonDsDs::Core.MpSendPacket(MelonDsDs::Packet(data, len, timestamp, 0, MelonDsDs::Packet::Type::Cmd)) ? len : 0;
++    return MelonDsDs::Core.MpSendPacket(MelonDsDs::Packet(data, len, timestamp, 0, MelonDsDs::Packet::Type::Ack)) ? len : 0;
+ }
+ 
+ int Platform::MP_RecvHostPacket(u8* data, u64 * timestamp, void*) {
+-    std::optional<MelonDsDs::Packet> o_p = MelonDsDs::Core.MpNextPacketBlock();
+-    return DeconstructPacket(data, timestamp, o_p);
++    bool hostGone;
++    std::optional<MelonDsDs::Packet> o_p = MelonDsDs::Core.MpNextHostPacket(hostGone);
++    return hostGone ? -1 : DeconstructPacket(data, timestamp, o_p);
+ }
+ 
+ u16 Platform::MP_RecvReplies(u8* packets, u64 timestamp, u16 aidmask, void*) {
+-    if(!MelonDsDs::Core.MpActive()) {
++    // There's only one other console, so there's only one reply
++    std::optional<MelonDsDs::Packet> p = MelonDsDs::Core.MpNextReply();
++    if (!p || p->Aid() == 0 || !(aidmask & (1 << p->Aid()))) {
+         return 0;
+     }
+-    u16 ret = 0;
+-    int loops = 0;
+-    while((ret & aidmask) != aidmask) {
+-        std::optional<MelonDsDs::Packet> o_p = MelonDsDs::Core.MpNextPacketBlock();
+-        if(!o_p.has_value()) {
+-            return ret;
+-        }
+-        MelonDsDs::Packet p = std::move(o_p).value();
+-        if(p.Timestamp() < (timestamp - 32)) {
+-            continue;
+-        }
+-        if(p.PacketType() != MelonDsDs::Packet::Type::Reply) {
+-            continue;
+-        }
+-        ret |= 1<<p.Aid();
+-        memcpy(&packets[(p.Aid()-1)*1024], p.Data(), std::min(p.Length(), (uint64_t)1024));
+-        loops++;
+-    }
+-    return ret;
++    memcpy(&packets[(p->Aid()-1)*1024], p->Data(), p->Length());
++    return 1 << p->Aid();
+ }
+diff --git a/src/libretro/net/mp.cpp b/src/libretro/net/mp.cpp
+index caa185d8..0315b602 100644
+--- a/src/libretro/net/mp.cpp
++++ b/src/libretro/net/mp.cpp
+@@ -14,55 +14,66 @@
+     with melonDS DS. If not, see http://www.gnu.org/licenses/.
+ */
+ #include "mp.hpp"
+-#include "environment.hpp"
+-#include <ctime>
++#include <cstring>
+ #include <libretro.h>
+-#include <retro_assert.h>
+ #include <retro_endianness.h>
+ using namespace MelonDsDs;
+ 
+-// How many successive timeouts before
+-// the player gets notified they are not supposed to use a VPN.
+-constexpr int SUCCESSIVE_TIMEOUTS_WARNING = 6;
+-constexpr long RECV_TIMEOUT_MS = 25;
++// melonDS's header before each frame, which has the frame's length at its end
++constexpr size_t FRAME_HEADER_SIZE = 12;
++constexpr size_t FRAME_LENGTH_OFFSET = 10;
++
++// The sizes of melonDS's buffers for received frames
++constexpr size_t MAX_FRAME_SIZE = 2048;
++constexpr size_t MAX_REPLY_SIZE = 1024;
++
++// A console with its transceiver off misses frames; ours finds the latest ones when it's back.
++constexpr size_t MAX_QUEUED_PACKETS = 256;
+ 
+ uint64_t swapToNetwork(uint64_t n) {
+     return swap_if_little64(n);
+ }
+ 
+-Packet Packet::parsePk(const void *buf, uint64_t len) {
+-    // Necessary because arithmetic on void* is forbidden
+-    const char *indexableBuf = (const char *)buf;
+-    const char *data = indexableBuf + HeaderSize;
+-    retro_assert(len >= HeaderSize);
++std::optional<Packet> Packet::parsePk(const void *buf, uint64_t len) {
++    if (len < HeaderSize) {
++        return std::nullopt;
++    }
++
++    const uint8_t *bytes = static_cast<const uint8_t*>(buf);
++    const uint8_t *data = bytes + HeaderSize;
+     size_t dataLen = len - HeaderSize;
+-    uint64_t timestamp = swapToNetwork(*(const uint64_t*)(indexableBuf));
+-    uint8_t aid = *(const uint8_t*)(indexableBuf + 8);
+-    uint8_t type = *(const uint8_t*)(indexableBuf + 9);
+-    // type 2 means cmd frame
+-    // type 1 means reply frame
+-    // type 0 means anything else
+-    retro_assert(type == 2 || type == 1 || type == 0);
+-    Packet::Type pkType;
+-    switch (type) {
+-        case 0:
+-            pkType = Other;
+-            break;
+-        case 1:
+-            pkType = Reply;
+-            break;
+-        case 2:
+-            pkType = Cmd;
+-            break;
++    uint64_t timestamp;
++    memcpy(&timestamp, bytes, sizeof(timestamp));
++    uint8_t aid = bytes[8];
++    uint8_t type = bytes[9];
++    if (type > Off || aid > 15) {
++        return std::nullopt;
++    }
++
++    bool empty = type == Clock || type == Off || (type == Reply && aid == 0);
++    if (empty != (dataLen == 0)) {
++        return std::nullopt;
++    }
++
++    if (!empty) {
++        if (dataLen < FRAME_HEADER_SIZE || dataLen > (type == Reply ? MAX_REPLY_SIZE : MAX_FRAME_SIZE)) {
++            return std::nullopt;
++        }
++
++        uint16_t frameLen = data[FRAME_LENGTH_OFFSET] | (data[FRAME_LENGTH_OFFSET + 1] << 8);
++        if (frameLen != dataLen - FRAME_HEADER_SIZE) {
++            return std::nullopt;
++        }
+     }
+-    return Packet(data, dataLen, timestamp, aid, pkType);
++
++    return Packet(data, dataLen, swapToNetwork(timestamp), aid, static_cast<Packet::Type>(type));
+ }
+ 
+ Packet::Packet(const void *data, uint64_t len, uint64_t timestamp, uint8_t aid, Packet::Type type) :
+-    _data((unsigned char*)data, (unsigned char*)data + len),
+     _timestamp(timestamp),
+     _aid(aid),
+-    _type(type){
++    _type(type),
++    _data((unsigned char*)data, (unsigned char*)data + len) {
+ }
+ 
+ std::vector<uint8_t> Packet::ToBuf() const {
+@@ -71,96 +82,143 @@ std::vector<uint8_t> Packet::ToBuf() const {
+     uint64_t netTimestamp = swapToNetwork(_timestamp);
+     ret.insert(ret.end(), (const char *)&netTimestamp, ((const char *)&netTimestamp) + sizeof(uint64_t));
+     ret.push_back(_aid);
+-    uint8_t numericalType = 0;
+-    switch(_type) {
+-        case Other:
+-            numericalType = 0;
++    ret.push_back(_type);
++    ret.insert(ret.end(), _data.begin(), _data.end());
++    return ret;
++}
++
++void MpState::Start(retro_netpacket_send_t sendFn, retro_netpacket_poll_receive_t pollFn) noexcept {
++    // A new link knows nothing of the one before
++    Stop();
++    _sendFn = sendFn;
++    _pollFn = pollFn;
++}
++
++void MpState::Stop() noexcept {
++    _sendFn = nullptr;
++    _pollFn = nullptr;
++    _peerPresent = false;
++    _peerSilent = false;
++    _peerClock = 0;
++    _sentClock = 0;
++    DropPackets();
++    _replies.clear();
++}
++
++void MpState::Poll() noexcept {
++    if (IsReady()) {
++        _pollFn();
++    }
++}
++
++void MpState::PacketReceived(const void *buf, size_t len) noexcept {
++    std::optional<Packet> p = Packet::parsePk(buf, len);
++    if (!p || !IsReady()) {
++        return;
++    }
++
++    // Whatever comes from the other console tells that its wireless hardware is on, except that it isn't
++    _peerPresent = p->PacketType() != Packet::Off;
++
++    switch (p->PacketType()) {
++        case Packet::Off:
++            _peerSilent = false;
+             break;
+-        case Reply:
+-            numericalType = 1;
++        case Packet::Clock:
++            _peerClock = p->Timestamp();
+             break;
+-        case Cmd:
+-            numericalType = 2;
++        case Packet::Reply:
++            _peerSilent = false;
++            _replies.push_back(std::move(*p));
++            break;
++        default:
++            if (!_radioOn) {
++                break;
++            }
++            if (_packets.size() >= MAX_QUEUED_PACKETS) {
++                _packets.pop_front();
++            }
++            _packets.push_back(std::move(*p));
+             break;
+     }
+-    ret.push_back(numericalType);
+-    ret.insert(ret.end(), _data.begin(), _data.end());
+-    return ret;
+ }
+ 
+-bool MpState::IsReady() const noexcept {
+-    return _sendFn != nullptr && _pollFn != nullptr;
++void MpState::DropPackets() noexcept {
++    _unansweredCmd = std::nullopt;
++    _packets.clear();
+ }
+ 
+-void MpState::SetSendFn(retro_netpacket_send_t sendFn) noexcept {
+-    if (sendFn != nullptr) {
+-        retro::set_warn_message("LAN Multiplayer will NOT work using VPNs or tunnels such as Hamachi!");
++void MpState::SetRadio(bool on) noexcept {
++    if (on == _radioOn) {
++        return;
+     }
+-    _sendFn = sendFn;
+-}
+ 
+-void MpState::SetPollFn(retro_netpacket_poll_receive_t pollFn) noexcept {
+-    _pollFn = pollFn;
++    _radioOn = on;
++    DropPackets();
++    _replies.clear();
++    if (!on && IsReady()) {
++        Send(Packet(nullptr, 0, 0, 0, Packet::Off));
++    }
+ }
+ 
+-void MpState::PacketReceived(const void *buf, size_t len, uint16_t client_id) noexcept {
+-    retro_assert(IsReady());
+-    Packet p = Packet::parsePk(buf, len);
+-    if(p.PacketType() == Packet::Type::Cmd) {
+-        _hostId = client_id;
+-        //retro::debug("Host client id is {}", client_id);
++void MpState::SendClock(uint64_t timestamp) noexcept {
++    if (IsReady() && _radioOn && timestamp != _sentClock) {
++        _sentClock = timestamp;
++        Send(Packet(nullptr, 0, timestamp, 0, Packet::Clock));
+     }
+-    receivedPackets.push(std::move(p));
+ }
+ 
+ std::optional<Packet> MpState::NextPacket() noexcept {
+-    retro_assert(IsReady());
+-    if(receivedPackets.empty()) {
+-        _sendFn(RETRO_NETPACKET_FLUSH_HINT, NULL, 0, RETRO_NETPACKET_BROADCAST);
+-        _pollFn();
++    if (_unansweredCmd) {
++        // The console went past this CMD frame without a reply, e.g. because it isn't in the host's game.
++        // Tell the host, or it would wait for one.
++        SendPacket(Packet(nullptr, 0, 0, 0, Packet::Reply));
+     }
+-    if(receivedPackets.empty()) {
++
++    if (_packets.empty()) {
+         return std::nullopt;
+-    } else {
+-        _timeoutCount = 0;
+-        Packet p = receivedPackets.front();
+-        receivedPackets.pop();
+-        return p;
+     }
++
++    Packet p = std::move(_packets.front());
++    _packets.pop_front();
++    if (p.PacketType() == Packet::Cmd) {
++        _unansweredCmd = p.Timestamp();
++    }
++    return p;
+ }
+ 
+-std::optional<Packet> MpState::NextPacketBlock() noexcept {
+-    retro_assert(IsReady());
+-    if (receivedPackets.empty()) {
+-        for(std::clock_t start = std::clock(); std::clock() < (start + (RECV_TIMEOUT_MS * CLOCKS_PER_SEC / 1000));) {
+-            _sendFn(RETRO_NETPACKET_FLUSH_HINT, NULL, 0, RETRO_NETPACKET_BROADCAST);
+-            _pollFn();
+-            if(!receivedPackets.empty()) {
+-                return NextPacket();
+-            }
++std::optional<Packet> MpState::NextReply() noexcept {
++    while (!_replies.empty()) {
++        Packet p = std::move(_replies.front());
++        _replies.pop_front();
++        if (p.Timestamp() == _sentCmd) {
++            return p;
+         }
+-    } else {
+-        return NextPacket();
++        // Otherwise, it answers a CMD frame that we gave up on
+     }
+-    _timeoutCount++;
+-    if (_timeoutCount >= SUCCESSIVE_TIMEOUTS_WARNING && !_warnedHighLatency) {
+-        retro::set_warn_message("LAN Multiplayer will NOT work using VPNs or tunnels such as Hamachi!");
+-        _warnedHighLatency = true;
+-    }
+-    retro::debug("Timeout while waiting for packet");
+     return std::nullopt;
+ }
+ 
+-void MpState::SendPacket(const Packet &p) noexcept {
+-    retro_assert(IsReady());
+-    uint16_t dest = RETRO_NETPACKET_BROADCAST;
+-    if(p.PacketType() == Packet::Type::Cmd) {
+-        _hostId = std::nullopt;
++void MpState::SendPacket(Packet p) noexcept {
++    if (!IsReady()) {
++        return;
++    }
++
++    if (p.PacketType() == Packet::Cmd) {
++        _sentCmd = p.Timestamp();
+     }
+-    if(p.PacketType() == Packet::Type::Reply && _hostId.has_value()) {
+-        dest = _hostId.value();
++    else if (p.PacketType() == Packet::Reply) {
++        if (!_unansweredCmd) {
++            return;
++        }
++        p.SetTimestamp(*_unansweredCmd);
++        _unansweredCmd = std::nullopt;
+     }
+-    _sendFn(RETRO_NETPACKET_UNSEQUENCED | RETRO_NETPACKET_UNRELIABLE | RETRO_NETPACKET_FLUSH_HINT, p.ToBuf().data(), p.Length() + HeaderSize, dest);
++    Send(p);
+ }
+ 
+-
++void MpState::Send(const Packet &p) noexcept {
++    std::vector<uint8_t> buf = p.ToBuf();
++    // Each frame matters to the emulated clocks, and only makes sense in order
++    _sendFn(RETRO_NETPACKET_RELIABLE | RETRO_NETPACKET_FLUSH_HINT, buf.data(), buf.size(), RETRO_NETPACKET_BROADCAST);
++}
+diff --git a/src/libretro/net/mp.hpp b/src/libretro/net/mp.hpp
+index f6b5dfc2..90c987fa 100644
+--- a/src/libretro/net/mp.hpp
++++ b/src/libretro/net/mp.hpp
+@@ -15,27 +15,37 @@
+ */
+ #pragma once
+ #include <cstdint>
+-#include <queue>
++#include <deque>
+ #include <optional>
+ #include <vector>
+ #include <libretro.h>
+ 
+ namespace MelonDsDs {
+-// timestamp, aid, and isReply, respectively.
++// timestamp, aid, and type, respectively.
+ constexpr size_t HeaderSize = sizeof(uint64_t) + sizeof(uint8_t) + sizeof(uint8_t);
+ 
+ class Packet {
+ public:
+-    enum Type {
+-        Reply, Cmd, Other
++    /// These values are sent to the other console.
++    enum Type : uint8_t {
++        Other = 0,
++        Reply = 1, ///< The answer to a CMD frame, with that frame's timestamp. Empty if the client had none to give.
++        Cmd = 2,
++        Ack = 3,
++        Clock = 4, ///< No frame, just how far the sender's wireless clock has come.
++        Off = 5, ///< The sender turned its wireless hardware off.
+     };
+ 
+-    static Packet parsePk(const void *buf, uint64_t len);
++    /// \return \c nullopt if the other console sent something that the emulated hardware can't take.
++    static std::optional<Packet> parsePk(const void *buf, uint64_t len);
+     explicit Packet(const void *data, uint64_t len, uint64_t timestamp, uint8_t aid, Packet::Type type);
+ 
+     [[nodiscard]] uint64_t Timestamp() const noexcept {
+         return _timestamp;
+     };
++    void SetTimestamp(uint64_t timestamp) noexcept {
++        _timestamp = timestamp;
++    }
+     [[nodiscard]] uint8_t Aid() const noexcept {
+         return _aid;
+     };
+@@ -57,21 +67,47 @@ private:
+     std::vector<uint8_t> _data;
+ };
+ 
++/// The link with the other console, as its wireless hardware sees it.
++/// Nothing here waits; see CoreState::MpWait for that.
+ class MpState {
+ public:
+-    void PacketReceived(const void *buf, size_t len, uint16_t client_id) noexcept;
+-    void SetSendFn(retro_netpacket_send_t sendFn) noexcept;
+-    void SetPollFn(retro_netpacket_poll_receive_t pollFn) noexcept;
+-    bool IsReady() const noexcept;
+-    void SendPacket(const Packet &p) noexcept;
++    void Start(retro_netpacket_send_t sendFn, retro_netpacket_poll_receive_t pollFn) noexcept;
++    void Stop() noexcept;
++    bool IsReady() const noexcept { return _sendFn != nullptr && _pollFn != nullptr; }
++    void Poll() noexcept;
++    void PacketReceived(const void *buf, size_t len) noexcept;
++
++    void SetRadio(bool on) noexcept;
++    bool RadioOn() const noexcept { return _radioOn; }
++    /// \return \c true if there's another console and its wireless hardware is on.
++    bool PeerPresent() const noexcept { return IsReady() && _peerPresent; }
++    /// \return The time up to which the other console has sent everything it had to send.
++    uint64_t PeerClock() const noexcept { return _peerClock; }
++    void SendClock(uint64_t timestamp) noexcept;
++
++    void SendPacket(Packet p) noexcept;
+     std::optional<Packet> NextPacket() noexcept;
+-    std::optional<Packet> NextPacketBlock() noexcept;
++    void DropPackets() noexcept;
++    /// \return The answer to the last CMD frame that this console sent.
++    std::optional<Packet> NextReply() noexcept;
++
++    /// \return \c true if the last CMD frame got no answer in time and none came since,
++    /// i.e. waiting for the next one would be pointless.
++    bool PeerSilent() const noexcept { return _peerSilent; }
++    void SetPeerSilent() noexcept { _peerSilent = true; }
+ private:
+-    bool _warnedHighLatency = false;
+-    int _timeoutCount = 0;
+-    retro_netpacket_send_t _sendFn;
+-    retro_netpacket_poll_receive_t _pollFn;
+-    std::optional<uint16_t> _hostId;
+-    std::queue<Packet> receivedPackets;
++    void Send(const Packet &p) noexcept;
++
++    retro_netpacket_send_t _sendFn = nullptr;
++    retro_netpacket_poll_receive_t _pollFn = nullptr;
++    bool _radioOn = false;
++    bool _peerPresent = false;
++    bool _peerSilent = false;
++    uint64_t _peerClock = 0;
++    uint64_t _sentClock = 0;
++    uint64_t _sentCmd = 0; ///< Timestamp of the last CMD frame we sent.
++    std::optional<uint64_t> _unansweredCmd; ///< Timestamp of the CMD frame that the console was given and didn't answer.
++    std::deque<Packet> _packets;
++    std::deque<Packet> _replies;
+ };
+ }
+diff --git a/src/libretro/platform/mp.cpp b/src/libretro/platform/mp.cpp
+index 30ee4c23..52c2e98b 100644
+--- a/src/libretro/platform/mp.cpp
++++ b/src/libretro/platform/mp.cpp
+@@ -14,14 +14,26 @@
+     with melonDS DS. If not, see http://www.gnu.org/licenses/.
+ */
+ 
++#include <chrono>
++#include <thread>
++#include <libco.h>
++#include <NDS.h>
+ #include <Platform.h>
+ #include "tracy.hpp"
++#include "constants.hpp"
+ #include "core/core.hpp"
+ #include "environment.hpp"
+ #include <fmt/base.h>
+ #include <retro_assert.h>
+ 
+ using namespace melonDS;
++using std::chrono::microseconds;
++using std::chrono::milliseconds;
++using std::chrono::steady_clock;
++
++namespace MelonDsDs {
++    extern CoreState& Core;
++}
+ 
+ constexpr retro_fastforwarding_override FASTFORWARD_OVERRIDE_FORBIDDEN = {
+     1.0f,
+@@ -30,10 +42,25 @@ constexpr retro_fastforwarding_override FASTFORWARD_OVERRIDE_FORBIDDEN = {
+     true,
+ };
+ 
++constexpr unsigned FRAME_THREAD_STACK_SIZE = 4 * 1024 * 1024;
++
++// How long retro_run may wait for the other console before it returns without a new picture.
++// The console isn't stuck in the meantime: it goes on when a packet arrives.
++constexpr microseconds MAX_WAIT_PER_RUN = MelonDsDs::US_PER_FRAME / 2;
++constexpr microseconds POLL_INTERVAL {50};
++
++// How long to wait, in total, for a console that's linked but doesn't answer.
++// Only the time spent waiting in retro_run counts, so pausing the game doesn't matter.
++constexpr milliseconds REPLY_TIMEOUT {250};
++constexpr milliseconds HOST_TIMEOUT {1000};
++
++// How far a console that joined another one's game may fall behind it, in emulated time.
++// The host doesn't leave a client behind unless it gave up on it, and the client can't catch up by itself.
++constexpr microseconds MAX_CLIENT_LAG {500000};
++
+ void MelonDsDs::CoreState::MpStarted(retro_netpacket_send_t send, retro_netpacket_poll_receive_t poll_receive) noexcept {
+     ZoneScopedN(TracyFunction);
+-    _mpState.SetSendFn(send);
+-    _mpState.SetPollFn(poll_receive);
++    _mpState.Start(send, poll_receive);
+     if (retro::set_fastforwarding_override(FASTFORWARD_OVERRIDE_FORBIDDEN)) {
+         retro::info("Disabled fastforwarding for multiplayer");
+     }
+@@ -43,53 +70,176 @@ void MelonDsDs::CoreState::MpStarted(retro_netpacket_send_t send, retro_netpacke
+     retro::info("Starting multiplayer on libretro side");
+ }
+ 
+-void MelonDsDs::CoreState::MpPacketReceived(const void *buf, size_t len, uint16_t client_id) noexcept {
++void MelonDsDs::CoreState::MpPacketReceived(const void *buf, size_t len) noexcept {
+     ZoneScopedN(TracyFunction);
+-    _mpState.PacketReceived(buf, len, client_id);
++    _mpState.PacketReceived(buf, len);
++
++    if (!_running && _framePhase == FramePhase::Waiting && _renderState.GetRenderMode() == RenderMode::Software) {
++        // If this arrived between two frames, the other console may be waiting for our answer right now.
++        // (OpenGL can't be used outside of retro_run.)
++        _running = true;
++        ResumeConsoleFrame();
++        _running = false;
++    }
+ }
+ 
+ void MelonDsDs::CoreState::MpStopped() noexcept {
+     ZoneScopedN(TracyFunction);
+-    _mpState.SetSendFn(nullptr);
+-    _mpState.SetPollFn(nullptr);
++    _mpState.Stop();
+     retro::clear_fastforwarding_override();
+     retro::info("Stopping multiplayer on libretro side");
+ }
+ 
+-bool MelonDsDs::CoreState::MpSendPacket(const MelonDsDs::Packet &p) noexcept {
++/// Runs the console until its frame is complete or it needs something from the other console.
++/// While linked, it runs on a stack of its own, so that it can be left in the middle of a frame.
++void MelonDsDs::CoreState::ResumeConsoleFrame() noexcept {
++    ZoneScopedN(TracyFunction);
++    retro_assert(_framePhase == FramePhase::Waiting);
++
++    if (!_mpState.IsReady() && !_frameOnThread) {
++        Console->RunFrame();
++        _framePhase = FramePhase::Complete;
++        return;
++    }
++
++    if (!_frameThread) {
++        _frameThread = co_create(FRAME_THREAD_STACK_SIZE, [] {
++            while (true) {
++                Core.Console->RunFrame();
++                Core._framePhase = FramePhase::Complete;
++                co_switch(Core._mainThread);
++            }
++        });
++        retro_assert(_frameThread != nullptr);
++    }
++
++    _mainThread = co_active();
++    _frameOnThread = true;
++    co_switch(_frameThread);
++    _frameOnThread = _framePhase == FramePhase::Waiting;
++    _mpState.SendClock(Console->Wifi.GetTimestamp());
++}
++
++/// \return \c false if the other console kept us waiting for too long; the frame goes on later.
++bool MelonDsDs::CoreState::FinishConsoleFrame() noexcept {
++    ZoneScopedN(TracyFunction);
++    const auto start = steady_clock::now();
++    auto last = start;
++    while (_framePhase == FramePhase::Waiting) {
++        ResumeConsoleFrame();
++        if (_framePhase != FramePhase::Waiting) {
++            break;
++        }
++
++        if (last - start >= MAX_WAIT_PER_RUN) {
++            return false;
++        }
++
++        std::this_thread::sleep_for(POLL_INTERVAL);
++        _mpState.Poll();
++        const auto now = steady_clock::now();
++        _mpWaited += now - last;
++        last = now;
++    }
++
++    return true;
++}
++
++/// For when the console is about to be destroyed.
++void MelonDsDs::CoreState::AbandonConsoleFrame() noexcept {
++    if (_frameThread) {
++        co_delete(_frameThread);
++        _frameThread = nullptr;
++    }
++    _frameOnThread = false;
++    _framePhase = FramePhase::None;
++    _mpState.SetRadio(false);
++}
++
++/// Leaves the console's frame until ResumeConsoleFrame is called again.
++void MelonDsDs::CoreState::MpWait() noexcept {
++    co_switch(_mainThread);
++}
++
++void MelonDsDs::CoreState::MpSetRadio(bool on) noexcept {
++    _mpState.SetRadio(on);
++}
++
++bool MelonDsDs::CoreState::MpSendPacket(Packet&& p) noexcept {
+     ZoneScopedN(TracyFunction);
+     if(!_mpState.IsReady()) {
+         return false;
+     }
+-    _mpState.SendPacket(p);
++    _mpState.SendPacket(std::move(p));
+     return true;
+ }
+ 
+ std::optional<MelonDsDs::Packet> MelonDsDs::CoreState::MpNextPacket() noexcept {
+     ZoneScopedN(TracyFunction);
+-    if(!_mpState.IsReady()) {
+-        return std::nullopt;
+-    }
+     return _mpState.NextPacket();
+ }
+ 
+-std::optional<MelonDsDs::Packet> MelonDsDs::CoreState::MpNextPacketBlock() noexcept {
++/// For a console that joined another one's game.
++/// Its clock must not go past the host's, or it would miss the host's next frame.
++/// \param hostGone Set to \c true if there's no host to wait for anymore.
++std::optional<MelonDsDs::Packet> MelonDsDs::CoreState::MpNextHostPacket(bool& hostGone) noexcept {
+     ZoneScopedN(TracyFunction);
+-    if(!_mpState.IsReady()) {
++    hostGone = false;
++    _mpWaited = {};
++    if (Console->Wifi.GetTimestamp() + MAX_CLIENT_LAG.count() < _mpState.PeerClock()) {
++        // What the host sent in the meantime is too old for the game
++        _mpState.DropPackets();
++        hostGone = true;
+         return std::nullopt;
+     }
+-    return _mpState.NextPacketBlock();
++
++    while (true) {
++        if (std::optional<Packet> p = _mpState.NextPacket()) {
++            return p;
++        }
++
++        if (!_mpState.PeerPresent() || !_frameOnThread || _mpWaited > HOST_TIMEOUT) {
++            hostGone = true;
++            return std::nullopt;
++        }
++
++        if (Console->Wifi.GetTimestamp() < _mpState.PeerClock()) {
++            // The host sent nothing up to this point
++            return std::nullopt;
++        }
++
++        MpWait();
++    }
+ }
+ 
+-bool MelonDsDs::CoreState::MpActive() const noexcept {
+-    return _mpState.IsReady();
++std::optional<MelonDsDs::Packet> MelonDsDs::CoreState::MpNextReply() noexcept {
++    ZoneScopedN(TracyFunction);
++    _mpWaited = {};
++    while (true) {
++        if (std::optional<Packet> p = _mpState.NextReply()) {
++            return p;
++        }
++
++        if (!_mpState.PeerPresent() || !_frameOnThread || _mpState.PeerSilent()) {
++            return std::nullopt;
++        }
++
++        if (_mpWaited > REPLY_TIMEOUT) {
++            // Real time passed for nothing; don't do that again for each frame
++            _mpState.SetPeerSilent();
++            return std::nullopt;
++        }
++
++        MpWait();
++    }
+ }
+ 
+-// Not much we can do in Begin and End
+ void Platform::MP_Begin(void*) {
+     ZoneScopedN(TracyFunction);
++    MelonDsDs::Core.MpSetRadio(true);
+ }
+ 
+ void Platform::MP_End(void*) {
+     ZoneScopedN(TracyFunction);
++    MelonDsDs::Core.MpSetRadio(false);
+ }
+-- 
+2.43.0
+

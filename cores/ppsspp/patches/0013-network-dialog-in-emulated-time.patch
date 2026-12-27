@@ -1,0 +1,52 @@
+Count the time of the network dialog in the game
+
+The dialog that joins a group gives up after 15 seconds, of the clock on the
+wall: a pause of the frontend was enough for it to fail. It now counts the time
+of the console.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+
+diff --git a/Core/Dialog/PSPNetconfDialog.cpp b/Core/Dialog/PSPNetconfDialog.cpp
+index ed5f4f34..41a10a0b 100644
+--- a/Core/Dialog/PSPNetconfDialog.cpp
++++ b/Core/Dialog/PSPNetconfDialog.cpp
+@@ -16,11 +16,11 @@
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+ 
+ #include <algorithm>
+-#include "Common/TimeUtil.h"
+ #include "Common/Data/Text/I18n.h"
+ #include "Common/Serialize/Serializer.h"
+ #include "Common/Serialize/SerializeFuncs.h"
+ #include "Core/Config.h"
++#include "Core/CoreTiming.h"
+ #include "Core/MemMapHelpers.h"
+ #include "Core/Util/PPGeDraw.h"
+ #include "Core/HLE/HLE.h"
+@@ -86,7 +86,7 @@ int PSPNetconfDialog::Init(u32 paramAddr) {
+ 	connResult = -1;
+ 	scanInfosAddr = 0;
+ 	scanStep = 0;
+-	startTime = (u64)(time_now_d() * 1000000.0);
++	startTime = CoreTiming::GetGlobalTimeUs();
+ 	showNoWlanNotice_ = !g_Config.bEnableWlan;
+ 
+ 	StartFade(true);
+@@ -118,7 +118,7 @@ int PSPNetconfDialog::Update(int animSpeed) {
+ 	UpdateButtons();
+ 	UpdateCommon();
+ 	auto di = GetI18NCategory(I18NCat::DIALOG);
+-	u64 now = (u64)(time_now_d() * 1000000.0);
++	u64 now = CoreTiming::GetGlobalTimeUs();
+ 	
+ 	std::string json;
+ 	if (!jsonReady_ && PollInfraJsonDownload(&json)) {
+@@ -408,7 +408,7 @@ void PSPNetconfDialog::DoState(PointerWrap &p) {
+ 	if (p.mode == p.MODE_READ) {
+ 		// The connect timeout starts over. The DNS config the json gave isn't in the state, so get
+ 		// it again (it's cached).
+-		startTime = (u64)(time_now_d() * 1000000.0);
++		startTime = CoreTiming::GetGlobalTimeUs();
+ 		jsonReady_ = false;
+ 		if (ReadStatus() != SCE_UTILITY_STATUS_NONE) {
+ 			StartInfraJsonDownload();
