@@ -100,11 +100,6 @@ Item {
         function onLibraryTabChanged() {
             root.followFocus();
         }
-
-        function onLetterReached(letter) {
-            jump.letter = letter;
-            jumpEnd.restart();
-        }
     }
 
     Tabs {
@@ -296,6 +291,10 @@ Item {
         function onBoundaryReached(direction) {
             nudge.play(direction);
         }
+
+        function onLetterReached(letter) {
+            jump.show(letter);
+        }
     }
 
     Rectangle {
@@ -315,43 +314,13 @@ Item {
         }
     }
 
-    // The letter that a jump reached, for a moment over the grid.
-    Item {
+    JumpLetter {
         id: jump
 
-        property string letter: ""
-
-        x: 0
         y: grid.y
         width: parent.width
         height: grid.height
-        visible: jumpEnd.running
-
-        Timer {
-            id: jumpEnd
-
-            interval: Tokens.jumpLetterDuration
-        }
-
-        Rectangle {
-            anchors.fill: parent
-            color: Qt.alpha(Tokens.bgBase, 0.4)
-        }
-
-        Rectangle {
-            anchors.centerIn: parent
-            width: root.metrics.jumpLetter
-            height: width
-            radius: root.metrics.radiusLarge
-            color: Tokens.bgOverlay
-
-            UiText {
-                anchors.centerIn: parent
-                metrics: root.metrics
-                textStyle: UiText.Display
-                text: jump.letter
-            }
-        }
+        metrics: root.metrics
     }
 
     ScrollIndicator {
