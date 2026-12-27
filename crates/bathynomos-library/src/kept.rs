@@ -54,6 +54,9 @@ impl Library {
                 error!(path = %path.display(), %error, "cannot delete what a crash left");
             }
         }
+        if let Err(error) = self.clear_engine_data() {
+            error!(%error, "cannot delete what a removed engine kept");
+        }
         self.clear_downloads(&root)?;
         self.tidy_kept(&root)
     }

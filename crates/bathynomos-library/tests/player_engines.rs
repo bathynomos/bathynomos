@@ -505,6 +505,26 @@ fn an_engine_is_removed_with_what_it_keeps() -> TestResult {
 }
 
 #[test]
+fn what_a_removal_cut_short_left_goes_at_the_next_start() -> TestResult {
+    let place = Place::new()?;
+    let data = place.path("engine-data");
+    place.write("engine", &[("engine.toml", MANIFEST, 0o644), RUNNER])?;
+    assert!(place.install(&Interrupt::new())?.is_ok());
+    fs::create_dir_all(data.join("example-runner"))?;
+    fs::create_dir_all(data.join("gone-runner"))?;
+    fs::write(data.join("gone-runner/kept"), "kept")?;
+    // Power went once the engine had left where the engines are.
+    fs::create_dir_all(place.path("library/incoming/removed-engine"))?;
+
+    place.library.clear_leftovers()?;
+    assert!(!data.join("gone-runner").exists());
+    assert!(data.join("example-runner").exists(), "its engine is there");
+    assert_eq!(fs::read_dir(place.path("library/incoming"))?.count(), 0);
+    assert_eq!(place.loaded()?, ["example-runner"]);
+    Ok(())
+}
+
+#[test]
 fn the_games_of_a_declared_system_are_imported_while_its_engine_is_loaded() -> TestResult {
     let place = Place::new()?;
     place.write("engine", &[("engine.toml", MANIFEST, 0o644), RUNNER])?;
