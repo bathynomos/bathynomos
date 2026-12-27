@@ -309,7 +309,9 @@ pub fn still(socket: &Path, size: Option<Size>, timeout: Duration) -> Result<Opt
         Content::Memory { bytes, .. } => Some(Still {
             size: picture.size(),
             rgba: bytes
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], 255])
                 .collect(),
             time: picture.time(),

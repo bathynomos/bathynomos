@@ -191,7 +191,7 @@ fn push_window<R>(
             .map(OutputRenderElements::Window),
         );
     }
-    if matches!(toplevel.kind, ClientKind::Game(_))
+    if matches!(toplevel.kind, ClientKind::Game { .. })
         && hearth.dialog_of(index).is_none()
         && !(geometry.size == place.size && toplevel.is_opaque())
     {

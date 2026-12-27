@@ -220,7 +220,9 @@ fn the_sound_comes_soon_and_on_time() -> Result<()> {
     for block in &blocks {
         let Some(frame) = block
             .samples
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .position(|frame| frame[0] > 0.5)
         else {
             continue;

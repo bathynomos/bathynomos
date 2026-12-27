@@ -73,7 +73,7 @@ impl Planes {
 
 #[inline(always)]
 fn luma(line: &[u8], y: &mut [u8]) {
-    for (pixel, y) in line.chunks_exact(4).zip(y) {
+    for (pixel, y) in line.as_chunks::<4>().0.iter().zip(y) {
         let sum =
             Y[0] * i32::from(pixel[0]) + Y[1] * i32::from(pixel[1]) + Y[2] * i32::from(pixel[2]);
         *y = ((sum + (16 << 15) + (1 << 14)) >> 15) as u8;
@@ -84,7 +84,11 @@ impl Sums {
     #[inline(always)]
     fn read(&mut self, [first, second]: [&[u8]; 2]) {
         let [blue, green, red] = &mut self.0;
-        let pixels = first.chunks_exact(4).zip(second.chunks_exact(4));
+        let pixels = first
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(second.as_chunks::<4>().0.iter());
         let sums = blue[1..].iter_mut().zip(&mut green[1..]).zip(&mut red[1..]);
         for ((first, second), ((blue, green), red)) in pixels.zip(sums) {
             *blue = i16::from(first[0]) + i16::from(second[0]);

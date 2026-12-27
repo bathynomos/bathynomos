@@ -1,6 +1,7 @@
 //! Level 2: the real compositor binary on virtual outputs, in the
 //! container. Each scenario starts its own compositor.
 
+mod activity;
 mod capture;
 mod capture_client;
 mod client;
@@ -13,9 +14,11 @@ mod focus;
 mod foreground;
 mod game_windows;
 mod harness;
+mod keyboards;
 mod offered_displays;
 mod output_levels;
 mod primary;
+mod program_keyboard;
 mod protocol_errors;
 mod protocols;
 mod retained_frames;

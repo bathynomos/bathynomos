@@ -2,7 +2,7 @@
 //! ([ADR 0022](../../../docs/adr/0022-libretro-cores.md)).
 
 mod build;
-mod compiled;
+pub mod compiled;
 pub mod libraries;
 mod linked;
 mod recipe;
@@ -10,12 +10,13 @@ mod recipe;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use clap::Subcommand;
 use hearth_games::{Engine, SystemId};
 
 use crate::repo_root;
 use recipe::Recipe;
+pub use recipe::is_full_commit;
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -32,7 +33,7 @@ enum Command {
 }
 
 pub fn run(args: &Args) -> Result<()> {
-    let cores = load_all(&repo_root().join("cores"), Core::load)?;
+    let cores = all(&repo_root())?;
     match &args.command {
         Command::Check => {
             for core in &cores {
@@ -45,12 +46,17 @@ pub fn run(args: &Args) -> Result<()> {
     }
 }
 
+/// Every core of the repository at `root`, checked, sorted by name.
+pub fn all(root: &Path) -> Result<Vec<Core>> {
+    load_all(&root.join("cores"), Core::load)
+}
+
 /// What is built from a recipe: its directory's name, its recipe and its patches.
-struct Component {
-    name: String,
-    recipe: Recipe,
+pub struct Component {
+    pub name: String,
+    pub recipe: Recipe,
     /// The files of `patches/`, in the order they are applied to the source.
-    patches: Vec<PathBuf>,
+    pub patches: Vec<PathBuf>,
     /// The files of `licenses/`: licence texts that the source leaves out.
     licenses: Vec<PathBuf>,
     /// Text of `recipe.toml`.
@@ -58,8 +64,8 @@ struct Component {
 }
 
 /// A core: what it is built from, its engine manifest and its list of multitap games.
-struct Core {
-    component: Component,
+pub struct Core {
+    pub component: Component,
     /// Path and text of `engine.toml`.
     engine: (PathBuf, String),
     /// `multitaps.toml`, for the game host's `--multitaps`.
@@ -158,7 +164,7 @@ fn files(dir: &Path) -> Result<Vec<PathBuf>> {
 }
 
 /// The patches of `dir`, sorted by name; none when it does not exist.
-fn patches(dir: &Path) -> Result<Vec<PathBuf>> {
+pub fn patches(dir: &Path) -> Result<Vec<PathBuf>> {
     let patches = files(dir)?;
     for path in &patches {
         ensure!(
@@ -190,24 +196,21 @@ fn check_engine(name: &str, recipe: &Recipe, manifest: &str, multitaps: bool) ->
             engine.buttons(system).is_some(),
             "no `[buttons.{system}]` places the buttons of the system"
         );
+        let library = Some(format!("{LIBRARY_DIR}/{name}_libretro.so"));
+        let data = (!recipe.data.is_empty()).then(|| format!("{DATA_DIR}/{name}"));
+        let multitaps = multitaps.then(|| format!("{MULTITAPS_DIR}/{name}.toml"));
+        for (flag, expected) in [
+            ("--core", library),
+            ("--system-dir", data),
+            ("--multitaps", multitaps),
+        ] {
+            let actual = engine.flag_values(system, flag);
+            ensure!(
+                actual == Vec::from_iter(expected.as_deref()),
+                "`{flag}` must be {expected:?} for {system}, not {actual:?}"
+            );
+        }
     }
-    let library = format!("{LIBRARY_DIR}/{name}_libretro.so");
-    let cores = engine.flag_values("--core");
-    if cores != [library.as_str()] {
-        bail!("`--core` must be {library} once, not {cores:?}");
-    }
-    let expected = (!recipe.data.is_empty()).then(|| format!("{DATA_DIR}/{name}"));
-    let actual = engine.flag_values("--system-dir");
-    ensure!(
-        actual == Vec::from_iter(expected.as_deref()),
-        "`--system-dir` must be {expected:?}, not {actual:?}"
-    );
-    let expected = multitaps.then(|| format!("{MULTITAPS_DIR}/{name}.toml"));
-    let actual = engine.flag_values("--multitaps");
-    ensure!(
-        actual == Vec::from_iter(expected.as_deref()),
-        "`--multitaps` must be {expected:?}, not {actual:?}"
-    );
     Ok(())
 }
 

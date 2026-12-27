@@ -17,6 +17,9 @@ use super::controllers::{Connection, Controller};
 pub const GRACE_MS: u64 = 5000;
 /// The same when InputPlumber went away: its unit starts it again within 15 s.
 pub const INTERRUPTED_GRACE_MS: u64 = 15_000 + GRACE_MS;
+/// After a film, the next one has this long to start before the console waits
+/// for a controller, which would pause it.
+pub const FILM_GRACE_MS: u64 = 30_000;
 /// A gamepad found has this long to be connected as a controller.
 pub const CONNECT_MS: u64 = 30_000;
 /// It then has this long to be pressed.
@@ -93,8 +96,14 @@ struct Failed {
 #[derive(Debug, Clone, Copy)]
 struct Keyboard {
     connection: Connection,
-    /// Whether it drives the interface.
+    /// Whether it drives the interface while it is on.
     drives: bool,
+}
+
+impl Keyboard {
+    fn is_built_in(&self) -> bool {
+        self.connection == Connection::BuiltIn
+    }
 }
 
 /// A controller that drives the interface.
@@ -109,6 +118,8 @@ pub(super) struct NoController {
     /// Until the first screen, no controller is missed.
     started: bool,
     grace_until_ms: Option<u64>,
+    /// The time that the app in front has to go on with the next film.
+    film_grace_until_ms: Option<u64>,
     /// The controllers that drive the interface.
     drivers: BTreeMap<u32, Driver>,
     /// The players of the controllers of other devices, which never drive the
@@ -117,6 +128,7 @@ pub(super) struct NoController {
     /// Those that do not before their first press.
     strangers: BTreeSet<u32>,
     keyboards: BTreeMap<u32, Keyboard>,
+    built_in_keyboards_off: bool,
     /// Whether automatic pairing was asked for.
     listening: bool,
     open: bool,
@@ -149,14 +161,54 @@ impl NoController {
         }
     }
 
+    /// A film ended, whose player may have let the controllers turn off.
+    pub(super) fn film_ended(&mut self, now_ms: u64) {
+        if !self.is_driven() {
+            self.film_grace_until_ms = Some(now_ms + FILM_GRACE_MS);
+        }
+    }
+
+    /// The app that showed films is no longer in front.
+    pub(super) fn film_left(&mut self) {
+        self.film_grace_until_ms = None;
+    }
+
     /// Whether controllers still have the time to come back.
     pub(super) fn in_grace(&self) -> bool {
-        !self.started || self.grace_until_ms.is_some()
+        !self.started || self.grace_until_ms.is_some() || self.film_grace_until_ms.is_some()
+    }
+
+    /// Whether a controller drives the interface.
+    pub(super) fn has_controller(&self) -> bool {
+        !self.drivers.is_empty()
     }
 
     /// Whether a controller or a keyboard drives the interface.
     pub(super) fn is_driven(&self) -> bool {
-        !self.drivers.is_empty() || self.keyboards.values().any(|keyboard| keyboard.drives)
+        self.has_controller() || self.driving_keyboards().next().is_some()
+    }
+
+    /// The keyboards that drive the interface.
+    fn driving_keyboards(&self) -> impl Iterator<Item = &Keyboard> {
+        self.keyboards
+            .values()
+            .filter(|keyboard| self.is_driving(keyboard))
+    }
+
+    fn is_driving(&self, keyboard: &Keyboard) -> bool {
+        keyboard.drives && !(keyboard.is_built_in() && self.built_in_keyboards_off)
+    }
+
+    pub(super) fn has_built_in_keyboard(&self) -> bool {
+        self.keyboards.values().any(Keyboard::is_built_in)
+    }
+
+    pub(super) fn turn_off_built_in_keyboards(&mut self, off: bool) {
+        self.built_in_keyboards_off = off;
+    }
+
+    pub(super) fn built_in_keyboards_off(&self) -> bool {
+        self.built_in_keyboards_off
     }
 
     /// Whether the player of the console plays on another device.
@@ -171,9 +223,8 @@ impl NoController {
             return driver.connection == Connection::Bluetooth;
         }
         let drivers = self.drivers.values().map(|driver| driver.connection);
-        let keyboards = self.keyboards.values().filter(|keyboard| keyboard.drives);
         drivers
-            .chain(keyboards.map(|keyboard| keyboard.connection))
+            .chain(self.driving_keyboards().map(|keyboard| keyboard.connection))
             .all(|connection| connection == Connection::Bluetooth)
     }
 
@@ -358,8 +409,9 @@ impl NoController {
             } => {
                 let drives = self.is_known(connection, address.as_deref());
                 let keyboard = Keyboard { connection, drives };
+                let is_driving = self.is_driving(&keyboard);
                 self.keyboards.insert(id, keyboard);
-                drives
+                is_driving
             }
             KeyboardEvent::Removed { id } => {
                 self.keyboards.remove(&id);
@@ -451,7 +503,9 @@ impl NoController {
     }
 
     pub(super) fn tick(&mut self, now_ms: u64) -> Vec<Command> {
-        self.grace_until_ms.take_if(|until| now_ms >= *until);
+        for grace in [&mut self.grace_until_ms, &mut self.film_grace_until_ms] {
+            grace.take_if(|until| now_ms >= *until);
+        }
         self.failed.take_if(|failed| now_ms >= failed.until_ms);
         let (late, claims) = std::mem::take(&mut self.claims)
             .into_iter()
@@ -472,6 +526,7 @@ impl NoController {
         let claims = self.claims.iter().filter_map(Claim::until_ms);
         self.grace_until_ms
             .into_iter()
+            .chain(self.film_grace_until_ms)
             .chain(self.failed.as_ref().map(|failed| failed.until_ms))
             .chain(claims)
             .min()

@@ -1,12 +1,13 @@
 //! Reading `.hearth-recipe` files: ZIP archives that hold a recipe, its cover and a few
 //! files of its own (`protocols/recipe.md`).
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{self, Read as _};
 use std::path::Path;
 
 use hearth_games::is_storable;
 use hearth_recipe::{Layer, LayerPath, RECIPE, Recipe, RecipeError};
+use sha2::{Digest, Sha256};
 
 use crate::cover::{ArtFormat, COVER_LIMIT};
 use crate::files::go_together;
@@ -17,10 +18,10 @@ pub const RECIPE_EXTENSION: &str = "hearth-recipe";
 
 /// Largest recipe file, in bytes, and largest total of what it holds.
 pub(crate) const FILE_LIMIT: u64 = 16 * 1024 * 1024;
-const CONTENT_LIMIT: u64 = 64 * 1024 * 1024;
+pub(crate) const CONTENT_LIMIT: u64 = 64 * 1024 * 1024;
 
 /// Largest `recipe.toml` read, in bytes.
-const TEXT_LIMIT: u64 = 256 * 1024;
+pub(crate) const TEXT_LIMIT: u64 = 256 * 1024;
 
 /// Why a recipe file is refused. The sentences are for its author.
 #[derive(Debug, thiserror::Error)]
@@ -50,8 +51,50 @@ fn refuse<T>(message: impl Into<String>) -> Result<T, RecipeFileError> {
     Err(RecipeFileError::Content(message.into()))
 }
 
+/// A recipe file, open.
+pub(crate) struct RecipeFile {
+    pub recipe: Recipe,
+    /// Its `recipe.toml`.
+    pub text: String,
+    pub archive: Archive,
+}
+
+impl RecipeFile {
+    /// The files that go over the program: the place of each in the archive, and where it
+    /// goes.
+    pub(crate) fn own_files(&self) -> Vec<(usize, LayerPath)> {
+        (0..self.archive.len())
+            .filter_map(|index| {
+                let name = self.archive.name_for_index(index)?.ok()?;
+                Some((index, layer_file(&name)?))
+            })
+            .collect()
+    }
+}
+
 /// Reads the recipe in the file at `path`, and checks what the file holds beside it.
 pub fn read_recipe(path: &Path) -> Result<Recipe, RecipeFileError> {
+    Ok(open(path)?.recipe)
+}
+
+/// The recipe in the file at `path`, and the SHA-256 of the whole file.
+pub(crate) fn read_with_digest(path: &Path) -> Result<(Recipe, [u8; 32]), RecipeFileError> {
+    let recipe = read_recipe(path)?;
+    let mut whole = Vec::new();
+    File::open(path)?.take(FILE_LIMIT).read_to_end(&mut whole)?;
+    Ok((recipe, Sha256::digest(whole).into()))
+}
+
+/// The cover in the recipe file at `path`, whose recipe was read before.
+pub(crate) fn read_cover(path: &Path) -> Result<Option<Vec<u8>>, RecipeFileError> {
+    let mut file = open(path)?;
+    let cover = file.recipe.cover.as_ref();
+    cover
+        .map(|cover| read_entry(&mut file.archive, cover, COVER_LIMIT))
+        .transpose()
+}
+
+pub(crate) fn open(path: &Path) -> Result<RecipeFile, RecipeFileError> {
     if fs::metadata(path)?.len() > FILE_LIMIT {
         return refuse("the file is over 16 MiB");
     }
@@ -68,7 +111,11 @@ pub fn read_recipe(path: &Path) -> Result<Recipe, RecipeFileError> {
             return refuse("the cover is not a still PNG or JPEG image of at most 4,096 pixels");
         }
     }
-    Ok(recipe)
+    Ok(RecipeFile {
+        recipe,
+        text,
+        archive,
+    })
 }
 
 fn read_entry(archive: &mut Archive, name: &str, limit: u64) -> Result<Vec<u8>, RecipeFileError> {

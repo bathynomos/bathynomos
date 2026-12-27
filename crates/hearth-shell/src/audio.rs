@@ -580,10 +580,14 @@ fn port_of(route: &Object) -> Port {
         return Port::Other;
     };
     let about = |key: &str| {
-        info.get(1..)?.chunks_exact(2).find_map(|pair| match pair {
-            [Value::String(name), Value::String(value)] if name == key => Some(value.as_str()),
-            _ => None,
-        })
+        info.get(1..)?
+            .as_chunks()
+            .0
+            .iter()
+            .find_map(|pair| match pair {
+                [Value::String(name), Value::String(value)] if name == key => Some(value.as_str()),
+                _ => None,
+            })
     };
     match about("port.type") {
         Some("speaker") => Port::Speakers,

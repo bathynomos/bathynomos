@@ -37,7 +37,10 @@ Standard interfaces used instead of private ones:
   `hearth-compositor`.
 - `ext-image-copy-capture-v1` for the pictures of the open game;
   `hearth_capture_v1` only creates its sources.
-- `wp_security_context_v1` to tell game connections from the shell's.
+- `wp_security_context_v1` to tell game connections from the shell's, and
+  those of apps from those of games.
+- `idle-inhibit-unstable-v1`, for apps only, and `ext-idle-notify-v1`, for the
+  shell only ([ADR 0041](../docs/adr/0041-recipes.md#dimming-and-sleep)).
 - `org.freedesktop.systemd1` for game units, freezing and stopping.
 - InputPlumber's D-Bus API on the system bus, used by the compositor only
   ([ADR 0011](../docs/adr/0011-input-focus-in-the-compositor.md)).
@@ -45,8 +48,8 @@ Standard interfaces used instead of private ones:
 Compositor obligations that follow from these contracts:
 
 - A client's security context is recorded when it connects; globals check it
-  in `can_view`. Clients whose context lacks sandbox engine `org.hearth` or
-  an instance id get no `hearth_game_v1`, and their toplevels are not shown.
+  in `can_view`. Clients whose context lacks sandbox engine `org.hearth`, or
+  `org.hearth.app`, or an instance id get no `hearth_game_v1`, and their toplevels are not shown.
 - A game that is not the foreground receives no frame callbacks and no
   focus, and its toplevels carry the `suspended` state. A frozen game reads
   nothing, so the compositor sends it only what it cannot avoid (configure

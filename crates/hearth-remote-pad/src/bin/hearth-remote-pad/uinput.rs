@@ -161,7 +161,9 @@ impl Uinput {
             Err(errno) => return Err(errno.into()),
         };
         Ok(bytes[..length]
-            .chunks_exact(SIZE)
+            .as_chunks::<SIZE>()
+            .0
+            .iter()
             // SAFETY: the bytes are as many as those of an `input_event`, which has no
             // invalid value.
             .map(|bytes| unsafe { bytes.as_ptr().cast::<input_event>().read_unaligned() })
@@ -258,7 +260,13 @@ fn events_of(state: &State) -> Vec<input_event> {
     BUTTONS
         .iter()
         .chain(&[(Button::Home, KeyCode::BTN_MODE)])
-        .map(|&(button, code)| (EventType::KEY, code.0, state.buttons.contains(button).into()))
+        .map(|&(button, code)| {
+            (
+                EventType::KEY,
+                code.0,
+                state.buttons.contains(button).into(),
+            )
+        })
         .chain(axes.map(|(axis, value)| (EventType::ABSOLUTE, axis.0, value)))
         // The end of a report.
         .chain([(EventType::SYNCHRONIZATION, 0, 0)])
@@ -358,7 +366,7 @@ mod tests {
     #[test]
     fn the_image_knows_the_gamepads_by_their_names_and_products() {
         let patch = image!(
-            "inputplumber/patches/0013-feat-manager-take-the-controllers-of-other-devices.patch"
+            "inputplumber/patches/0019-feat-manager-take-the-controllers-of-other-devices.patch"
         );
         let rules = image!("mkosi.extra/usr/lib/udev/rules.d/72-hearth-controllers.rules");
         for (kind, configuration) in [

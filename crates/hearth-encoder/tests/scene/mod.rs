@@ -27,7 +27,12 @@ pub fn draw((width, height): (u32, u32), time: usize) -> Picture {
     let pitch = 4 * width + MARGIN;
     let mut pixels = vec![0xa5; pitch * height];
     for (y, line) in pixels.chunks_exact_mut(pitch).enumerate() {
-        for (x, pixel) in line[..4 * width].chunks_exact_mut(4).enumerate() {
+        for (x, pixel) in line[..4 * width]
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
             let [r, g, b] = colour(x, y, width, height, time);
             pixel[..3].copy_from_slice(&[b, g, r]);
         }

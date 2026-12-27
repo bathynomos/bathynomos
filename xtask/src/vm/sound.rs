@@ -73,8 +73,10 @@ impl Sound {
         let mut block = [0; BLOCK_SAMPLES * 2];
         while read_block(&mut wav, &mut block)? {
             let samples: Vec<i32> = block
-                .chunks_exact(2)
-                .map(|bytes| i32::from(i16::from_le_bytes([bytes[0], bytes[1]])))
+                .as_chunks()
+                .0
+                .iter()
+                .map(|bytes| i32::from(i16::from_le_bytes(*bytes)))
                 .collect();
             let low = samples.iter().copied().min().unwrap_or_default();
             let high = samples.iter().copied().max().unwrap_or_default();

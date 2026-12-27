@@ -1,6 +1,6 @@
 # 0045: One kernel for every machine, Arch's with a short tracked series of patches
 
-Status: accepted (2026-12-23), amends [0001](0001-mkosi-on-pinned-arch.md), which ships Arch's kernel as it is, and [0008](0008-no-in-house-privileged-code.md); amended by [0050](0050-an-image-for-64-bit-arm.md) (the kernel of the ARM image, until the series exists)
+Status: accepted (2026-12-23), amends [0001](0001-mkosi-on-pinned-arch.md), which ships Arch's kernel as it is, and [0008](0008-no-in-house-privileged-code.md); amended by [0050](0050-an-image-for-64-bit-arm.md) (the kernel of the ARM image, until the series exists) and [0069](0069-a-family-with-a-kernel-of-its-own.md) (machines that need another kernel)
 
 ## Context
 A machine must run as well under Hearth as under its maker's system. On the Steam Deck, SteamOS is still ahead, partly because of its kernel. Valve's 7.3.9-valve2 adds 642 commits to the 7.3.9 that Arch's is based on. Sorted by title and by the files they touch, so approximately:
@@ -67,7 +67,7 @@ On 2026-12-23, 18 commits of Valve's tree, six of the first series among them, w
 - **The kernel is built in a job of its own**, only when its recipe, its series or the version changes. The result is kept for later builds, on a pull request too, so that a push that changes something else does not build it again.
 - **Module signatures stay as in Arch's configuration**: made, not enforced. dm-verity is what protects the modules. The key made for each build is thrown away with it.
 - **Out-of-tree modules**, such as NVIDIA's if that driver is chosen, are built against this kernel instead of taken from Arch.
-- **The sources and the series are published** with each release, as the GPL asks.
+- **The sources and the series are published** with each release, as the GPL asks (record 0074).
 - **The fan needs more than its driver**: a service has to drive it as root, and which one is not decided (#225).
 - **The kernel does not close everything**: the firmware of the OLED's audio processor (#221), the tools for the firmware of the controller and the dock (#226), and the correction of each OLED panel (#231) depend on others.
 

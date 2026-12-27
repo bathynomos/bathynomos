@@ -72,7 +72,11 @@ fn next(pictures: &mut Pictures) -> anyhow::Result<(Picture, Frame)> {
     };
     let Size { width, height } = picture.size();
     ensure!(stride == width as usize * 4 && bytes.len() == stride * height as usize);
-    let pixels = bytes.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0], 255]);
+    let pixels = bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .flat_map(|p| [p[2], p[1], p[0], 255]);
     let frame = Frame::new(width, height, pixels.collect());
     Ok((picture, frame))
 }
@@ -311,7 +315,13 @@ fn pictures_that_are_held_are_not_drawn_over() -> anyhow::Result<()> {
         let Content::Memory { bytes, .. } = picture.content() else {
             bail!("the headless compositor has no GPU");
         };
-        ensure!(bytes.chunks_exact(4).all(|pixel| pixel[2] == *red));
+        ensure!(
+            bytes
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|pixel| pixel[2] == *red)
+        );
     }
     held.pop();
     game.client.draw(&window, Fill::Opaque(GAME_B))?;

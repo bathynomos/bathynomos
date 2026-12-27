@@ -162,7 +162,7 @@ mod tests {
         wait(&fence)?;
         let pixels = pixels(&mut renderer, &readback)?;
         assert_eq!(pixels.len(), 64 * 48 * 4);
-        for (index, pixel) in pixels.chunks_exact(4).enumerate() {
+        for (index, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
             let (x, y) = (index % 64, index / 64);
             let is_red = (4..20).contains(&x) && (2..10).contains(&y);
             let want = [0, 0, if is_red { 255 } else { 0 }];

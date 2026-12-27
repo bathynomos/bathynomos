@@ -134,6 +134,8 @@ impl Run {
             gpu_power: None,
             vulkan: None,
             program: &program_settings(),
+            network: false,
+            app: None,
         };
         let start = self.games.start(launch, std::future::pending());
         let game = within(START_LIMIT, start).await?.map_err(fail)?;

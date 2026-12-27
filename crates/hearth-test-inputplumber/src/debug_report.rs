@@ -121,7 +121,7 @@ pub fn report(pressed: &[GamepadButton], axes: &[(GamepadAxis, f64)]) -> Vec<u8>
     }
     for (bit, pair) in [LEFT_STICK_BIT, RIGHT_STICK_BIT]
         .into_iter()
-        .zip(sticks.chunks_exact(2))
+        .zip(sticks.as_chunks::<2>().0)
     {
         for (slot, &value) in pair.iter().enumerate() {
             let at = bit / 8 + slot * 2;

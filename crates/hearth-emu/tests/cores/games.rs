@@ -4,8 +4,10 @@
 //! signature and fills the screen with colour A. No third-party game is
 //! stored or downloaded, and the test controls every byte the core sees.
 
+use hearth_test_sega_8_bit::System;
+
 /// The bytes the games keep in their battery RAM.
-pub const SIGNATURE: &[u8; 4] = b"HRTH";
+pub const SIGNATURE: &[u8; 4] = &hearth_test_sega_8_bit::SIGNATURE;
 
 /// A colour as the headless output shows it.
 pub type Rgb = [u8; 3];
@@ -245,8 +247,8 @@ pub fn gba_rom(program: &[u32]) -> Vec<u8> {
         .iter()
         .fold(0u8, |sum, &b| sum.wrapping_add(b));
     rom[0xBD] = 0u8.wrapping_sub(0x19).wrapping_sub(sum);
-    for (word, bytes) in program.iter().zip(rom[0xC0..].chunks_exact_mut(4)) {
-        bytes.copy_from_slice(&word.to_le_bytes());
+    for (word, bytes) in program.iter().zip(rom[0xC0..].as_chunks_mut().0) {
+        *bytes = word.to_le_bytes();
     }
     rom
 }
@@ -306,8 +308,8 @@ pub fn md_rom(program: &[u8], region: Region) -> Vec<u8> {
     let mut rom = vec![0; SIZE];
     // Vectors: the stack pointer, then every exception starts the program.
     rom[..4].copy_from_slice(&0x00FF_FE00u32.to_be_bytes());
-    for vector in rom[4..0x100].chunks_exact_mut(4) {
-        vector.copy_from_slice(&0x200u32.to_be_bytes());
+    for vector in rom[4..0x100].as_chunks_mut().0 {
+        *vector = 0x200u32.to_be_bytes();
     }
     let text = |rom: &mut [u8], at: usize, len: usize, text: &[u8]| {
         rom[at..at + len].fill(b' ');
@@ -334,8 +336,8 @@ pub fn md_rom(program: &[u8], region: Region) -> Vec<u8> {
     };
     text(&mut rom, 0x1F0, 16, sold_in);
     rom[0x200..0x200 + program.len()].copy_from_slice(program);
-    let checksum = rom[0x200..].chunks_exact(2).fold(0u16, |sum, word| {
-        sum.wrapping_add(u16::from_be_bytes([word[0], word[1]]))
+    let checksum = rom[0x200..].as_chunks().0.iter().fold(0u16, |sum, word| {
+        sum.wrapping_add(u16::from_be_bytes(*word))
     });
     rom[0x18E..0x190].copy_from_slice(&checksum.to_be_bytes());
     rom
@@ -532,6 +534,61 @@ pub fn game_boy_color() -> Game {
         ),
         first: &[[0xFF, 0x00, 0x00]],
         again: &[[0x00, 0x6B, 0xFF]],
+        signature_at: |i| i,
+    }
+}
+
+/// A Master System or Game Gear cartridge, as [`hearth_test_sega_8_bit::rom`] makes it.
+///
+/// Its header does not tell a European game from an American one: the core knows those made
+/// for 50 Hz by their checksum, so one is given that of such a game.
+pub fn sega_8_bit_rom(pause: &[u8], program: &[u8], console: System, region: Region) -> Vec<u8> {
+    /// The CRC-32 of the European "Alien 3" for the Master System.
+    const EUROPEAN: u32 = 0xB618_B144;
+    let mut rom = hearth_test_sega_8_bit::rom(pause, program, console);
+    if region == Region::Europe {
+        set_crc32(&mut rom, EUROPEAN);
+    }
+    rom
+}
+
+/// Changes the last four bytes of `rom` to give it the checksum `wanted`, by
+/// which Gearsystem knows what is special about a game.
+pub fn set_crc32(rom: &mut [u8], wanted: u32) {
+    const POLYNOMIAL: u32 = 0xEDB8_8320;
+    let free = rom.len() - 4;
+    // The checksum runs backwards from `wanted` over four zeros. The bytes are
+    // what separates the register it finds from the one the rest of the file gives.
+    let mut register = !wanted;
+    for _ in 0..32 {
+        register = if register >> 31 == 1 {
+            (register ^ POLYNOMIAL) << 1 | 1
+        } else {
+            register << 1
+        };
+    }
+    let reached = !crc32fast::hash(&rom[..free]);
+    rom[free..].copy_from_slice(&(register ^ reached).to_le_bytes());
+}
+
+pub fn master_system() -> Game {
+    const COLOURS: [Rgb; 2] = System::MasterSystem.colours();
+    Game {
+        file_name: "game.sms",
+        rom: hearth_test_sega_8_bit::game(System::MasterSystem),
+        first: &[COLOURS[0]],
+        again: &[COLOURS[1]],
+        signature_at: |i| i,
+    }
+}
+
+pub fn game_gear() -> Game {
+    const COLOURS: [Rgb; 2] = System::GameGear.colours();
+    Game {
+        file_name: "game.gg",
+        rom: hearth_test_sega_8_bit::game(System::GameGear),
+        first: &[COLOURS[0]],
+        again: &[COLOURS[1]],
         signature_at: |i| i,
     }
 }

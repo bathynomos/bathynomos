@@ -311,8 +311,10 @@ impl Capture {
                     body + size
                 };
                 let samples = wav[body..end]
-                    .chunks_exact(4)
-                    .map(|bytes| f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .map(|bytes| f32::from_le_bytes(*bytes))
                     .collect();
                 return Ok(Capture {
                     samples,

@@ -31,6 +31,8 @@ Item {
 
     function icon(entry) {
         switch (entry) {
+        case Shell.KeyboardEntry:
+            return "keyboard";
         case Shell.ChangeDisc:
             return "disc";
         case Shell.CloseGame:
@@ -43,6 +45,8 @@ Item {
             return "sun";
         case Shell.AirplaneEntry:
             return "airplane";
+        case Shell.DownloadsEntry:
+            return "download-simple";
         case Shell.SleepEntry:
             return "moon";
         case Shell.PowerEntry:
@@ -54,16 +58,21 @@ Item {
 
     function label(entry) {
         switch (entry) {
+        case Shell.KeyboardEntry:
+            //: Opens the on-screen keyboard over a program.
+            return qsTr("Keyboard");
         case Shell.ChangeDisc:
             //: Opens the list of the discs of a game that comes on several.
             return qsTr("Change disc");
         case Shell.CloseGame:
-            return qsTr("Close game");
+            return shell.titleIsApp(game) ? qsTr("Close app") : qsTr("Close game");
         case Shell.ScreenRow:
             //: Which screens are on.
             return qsTr("Screen");
         case Shell.AirplaneEntry:
             return Strings.airplaneMode;
+        case Shell.DownloadsEntry:
+            return Strings.downloads;
         case Shell.SleepEntry:
             //: Puts the console to sleep.
             return qsTr("Sleep");
@@ -232,7 +241,17 @@ Item {
                         metrics: metrics
                         text: root.label(entry.modelData)
                         icon: root.icon(entry.modelData)
-                        value: entry.modelData === Shell.ScreenRow ? Strings.displayMode(root.shell.screenChoice) : ""
+                        value: {
+                            switch (entry.modelData) {
+                            case Shell.ScreenRow:
+                                return Strings.displayMode(root.shell.screenChoice);
+                            case Shell.DownloadsEntry:
+                                return Strings.percent(root.shell.downloadShare);
+                            default:
+                                return "";
+                            }
+                        }
+                        cycles: entry.modelData === Shell.ScreenRow
                         valueMaxWidth: metrics.panelValueMaxWidth
                         toggles: entry.modelData === Shell.AirplaneEntry
                         on: root.shell.airplaneMode
@@ -306,7 +325,7 @@ Item {
                 shell: root.shell
                 metrics: metrics
                 game: root.game
-                captions: [
+                captions: root.shell.titleIsApp(root.game) ? [] : [
                     //: %1 is the total time a game has been played, such as "12 h 40 min".
                     qsTr("Played %1").arg(Strings.duration(root.shell.playedSeconds)),
                     //: %1 is how long a game has been played since it started, such as "47 min".

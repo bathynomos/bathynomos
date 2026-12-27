@@ -20,7 +20,7 @@ use std::sync::MutexGuard;
 use std::sync::atomic::Ordering;
 use std::time::SystemTime;
 
-use hearth_games::GameId;
+use hearth_games::{GameId, SystemId};
 use rustix::fs::{CWD, RenameFlags, renameat_with, statvfs};
 use sha1::Sha1;
 use sha2::{Digest, Sha256};
@@ -29,7 +29,6 @@ use tracing::{error, info, warn};
 use crate::catalog::Catalog;
 use crate::cover::{ArtFormat, PARTIAL_COVER};
 use crate::discs;
-use crate::format::GameFormat;
 use crate::interrupt::{Interrupt, Interruption, REMOVAL_REPORTED_WITHIN};
 use crate::library::{Error, Game, Installed, Library, Result, lock, remove_tree, sync_dir};
 use crate::package::{self, Archive, Package, PackageError};
@@ -166,6 +165,7 @@ impl Library {
             report.end = ImportEnd::Interrupted(Interruption::DriveRemoved);
             return report;
         };
+        *lock(&self.import_left) = (place, total);
         // Since a read last succeeded.
         let mut waited_for_removal = false;
         for (index, candidate) in candidates.iter().enumerate() {
@@ -186,6 +186,8 @@ impl Library {
                     copied = start.saturating_add(bytes);
                     kept_here = there;
                     waited_for_removal = false;
+                    let left = total.saturating_sub(copied);
+                    *lock(&self.import_left) = (place, left);
                     on_event(ImportEvent::Progress {
                         copied,
                         kept: kept + there,
@@ -243,6 +245,7 @@ impl Library {
                 }
             }
         }
+        *lock(&self.import_left) = (place, 0);
         self.importing.store(false, Ordering::Relaxed);
         info!(
             end = ?report.end,
@@ -254,18 +257,33 @@ impl Library {
         report
     }
 
-    /// Bytes free at `place`, [`STORAGE_RESERVE`] included on the console, and those of a
-    /// copy cut short, which is given up when they are needed. None while its drive is away.
-    pub fn free_space(&self, place: Place) -> Result<Option<u64>> {
+    /// Bytes free at `place` for something new, [`STORAGE_RESERVE`] included on the console:
+    /// neither what an import that runs has still to copy, nor what the transfers have still
+    /// to write. Below zero by what these lack. None while its drive is away.
+    pub fn free_space(&self, place: Place) -> Result<Option<i64>> {
         self.root_of(place)
             .map(|root| self.free_at(&root))
             .transpose()
     }
 
-    pub(crate) fn free_at(&self, root: &Root) -> Result<u64> {
-        Ok(space(&root.path)?
+    pub(crate) fn free_at(&self, root: &Root) -> Result<i64> {
+        let signed = |bytes| i64::try_from(bytes).unwrap_or(i64::MAX);
+        let promised = self.promised(root.place)?;
+        Ok(signed(self.space_beside_import(root)?) - signed(promised))
+    }
+
+    /// The same, with what the transfers have still to write. A copy cut short counts as
+    /// free: it is given up when its room is needed.
+    pub(crate) fn space_beside_import(&self, root: &Root) -> Result<u64> {
+        let free = space(&root.path)?
             .free
-            .saturating_add(self.kept_size(root)?))
+            .saturating_add(self.kept_size(root)?);
+        let (place, left) = *lock(&self.import_left);
+        Ok(if place == root.place {
+            free.saturating_sub(left)
+        } else {
+            free
+        })
     }
 
     /// Imports one candidate: its game, with the lock that keeps a removal from it, or
@@ -324,7 +342,10 @@ impl Library {
         interrupt: &Interrupt,
         progress: &mut dyn FnMut(u64),
     ) -> Result<Staged, Failure> {
-        self.make_room(root, candidate.size())?;
+        self.make_room(
+            root,
+            candidate.size().saturating_add(self.promised(root.place)?),
+        )?;
         let source = candidate.path();
         let fail = |failure: CopyFailure| failure.at(source);
         let mut archive = candidate
@@ -394,8 +415,8 @@ impl Library {
             Source::File { .. } | Source::Folder { .. } | Source::ZipEntry { .. } => None,
         };
         let (source_name, source_size) = candidate.source_key();
-        let known = if format == GameFormat::SET {
-            self.completed_by(&data)?
+        let known = if format.is_set() {
+            self.completed_by(format.system, &data)?
         } else {
             None
         };
@@ -433,31 +454,57 @@ impl Library {
             cover,
             size: setup.as_ref().map_or(candidate.size(), |setup| setup.size),
             added,
-            disc_files: if format.system == discs::SYSTEM {
+            disc_files: if discs::SYSTEMS.contains(&format.system) {
                 &data
             } else {
                 &[]
             },
+            program: None,
         };
-        let source = (source_name.as_str(), source_size);
+        let source = Some((source_name.as_str(), source_size));
+        if recorded
+            .as_ref()
+            .is_some_and(|recorded| recorded.place == root.place)
+        {
+            info!(game = %id, "a set of discs completes a game");
+            // Staged under the same names, the old content must not pass for this copy.
+            self.forget_kept()?;
+        }
+        Ok(Some(self.put_in_place(
+            &game,
+            source,
+            root,
+            staging,
+            recorded.as_ref(),
+        )?))
+    }
+
+    /// Moves a game staged under `root` into the library and records it, with the file it
+    /// came from. It takes the place of `recorded`, the game as the library has it. The
+    /// caller holds `commit_lock`.
+    pub(crate) fn put_in_place(
+        &self,
+        game: &Installed<'_>,
+        source: Option<(&str, u64)>,
+        root: &Root,
+        staging: Staging,
+        recorded: Option<&Game>,
+    ) -> Result<Game> {
+        let id = game.id;
         let dir = root.game_dir(&id);
         let old = match recorded {
             Some(recorded) if recorded.place == root.place => {
-                info!(game = %id, "a set of discs completes a game");
-                // Staged under the same names, the old content must not pass for this copy.
-                self.forget_kept()?;
                 staging.sync()?;
-                let replaced = self.replace(&game, source, root, || staging.exchange(&dir));
-                return Ok(Some(replaced?));
+                return self.replace(game, source, root, || staging.exchange(&dir));
             }
             Some(recorded) => self.root_of(recorded.place),
             None => {
-                self.record(&game)?;
+                self.record(game)?;
                 None
             }
         };
         staging.commit(&dir, &root.incoming_dir())?;
-        let installed = self.install_at(&game, root.place, source)?;
+        let installed = self.install_at(game, root.place, source)?;
         if let Some(old) = old
             && let Err(error) = self.delete_game_dir(&id, &old)
         {
@@ -466,17 +513,17 @@ impl Library {
         if root.place == Place::Console {
             self.delete_cover(&id);
         }
-        Ok(Some(installed))
+        Ok(installed)
     }
 
-    /// The game on discs that a set whose data files are `data` completes, one whose data
+    /// The game of `system` that a set whose data files are `data` completes, one whose data
     /// files it holds all, and whether that game holds all of the set's already. Of
     /// several, a game already whole on the console comes first, then one with a save, then
     /// the one with the most files, then the one of the earliest disc.
-    fn completed_by(&self, data: &[[u8; 32]]) -> Result<Option<(GameId, bool)>> {
+    fn completed_by(&self, system: SystemId, data: &[[u8; 32]]) -> Result<Option<(GameId, bool)>> {
         let set: HashSet<_> = data.iter().copied().collect();
         let games: Vec<_> = self
-            .disc_games()?
+            .disc_games(system)?
             .into_iter()
             .filter(|(_, files)| files.is_subset(&set))
             .collect();
@@ -534,6 +581,11 @@ impl Staging {
         sync_dir(&self.path)
     }
 
+    /// Makes everything in the staging directory durable, with the rest of its file system.
+    pub(crate) fn sync_all(&self) -> io::Result<()> {
+        Ok(rustix::fs::syncfs(File::open(&self.path)?)?)
+    }
+
     /// Copies `kept`, the cover of the game that this one completes, in place of `cover`,
     /// the one staged. One that cannot be opened leaves the game with the other.
     pub(crate) fn keep_cover(
@@ -571,7 +623,7 @@ impl Staging {
     }
 
     /// Swaps the staging directory with `place`, in one step.
-    fn exchange(&self, place: &Path) -> io::Result<()> {
+    pub(crate) fn exchange(&self, place: &Path) -> io::Result<()> {
         Ok(renameat_with(
             CWD,
             &self.path,
@@ -727,7 +779,7 @@ pub(crate) fn install_cover(
     Ok(Some(cover.art))
 }
 
-fn is_storage_full(error: &io::Error) -> bool {
+pub(crate) fn is_storage_full(error: &io::Error) -> bool {
     matches!(
         error.kind(),
         io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
@@ -741,6 +793,8 @@ pub(crate) struct Space {
     /// The bytes used, and those available to the session user.
     pub total: u64,
     block: u64,
+    /// Files that can still be created, where the file system has a limit.
+    pub files: Option<u64>,
 }
 
 impl Space {
@@ -760,6 +814,7 @@ pub(crate) fn space(path: &Path) -> io::Result<Space> {
             .saturating_add(stats.f_bavail)
             .saturating_mul(stats.f_frsize),
         block: stats.f_frsize.max(1),
+        files: (stats.f_files > 0).then_some(stats.f_favail),
     })
 }
 
@@ -787,8 +842,9 @@ mod tests {
             size: 1,
             added: SystemTime::UNIX_EPOCH,
             disc_files: &[],
+            program: None,
         };
-        let old = library.install_at(&game("Old"), Place::Console, ("old.chd", 1))?;
+        let old = library.install_at(&game("Old"), Place::Console, Some(("old.chd", 1)))?;
 
         // Without its directory, `games/` cannot be synced.
         let (games, aside) = (library.root().join("games"), dir.path().join("aside"));
@@ -800,7 +856,8 @@ mod tests {
                 fs::rename(&games, &aside)
             }
         };
-        let replaced = library.replace(&game("New"), ("new.chd", 2), &library.console(), exchange);
+        let new = Some(("new.chd", 2));
+        let replaced = library.replace(&game("New"), new, &library.console(), exchange);
         assert!(replaced.is_err());
         assert!(!swapped.get());
         assert_eq!(library.game(&old.id)?, Some(old));

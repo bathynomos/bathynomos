@@ -6,7 +6,7 @@ AssertKernelCommandLine=hearth.installer
 AssertPathExists=/dev/hearth/install/%I
 # systemd-repart skips the boot files without an error if they are missing.
 WantsMountsFor=/boot
-AssertPathExists=/boot/EFI/Linux/hearth_%A.efi
+AssertPathExists=/boot/EFI/Linux/%M_%A.efi
 
 [Service]
 Type=oneshot
@@ -14,5 +14,8 @@ Type=oneshot
 RemainAfterExit=yes
 # The progress that systemd-repart reports, as a sequence of JSON texts.
 StandardOutput=truncate:/run/hearth-install/progress
+# systemd-repart copies the partitions without checking them. A read of all of the
+# system through dm-verity finds a damaged medium while the disk is still whole.
+ExecStartPre=/usr/bin/dd if=/dev/mapper/usr of=/dev/null bs=4M status=none
 # The seed gives each installed disk identifiers of its own.
 ExecStart=/usr/bin/varlinkctl call --more --timeout=infinity /run/systemd/io.systemd.Repart io.systemd.Repart.Run '{"node":"/dev/%I","empty":"force","dryRun":false,"seed":"${INVOCATION_ID}","definitions":["/usr/lib/hearth/install.repart.d"]}'

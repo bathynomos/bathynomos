@@ -12,6 +12,9 @@
 //! tests, since a core that is not run is a core that is not accepted.
 
 mod controls;
+#[path = "../../src/discs.rs"]
+mod discs;
+mod dolphin;
 mod game_boy;
 mod games;
 mod graphics;
@@ -28,6 +31,8 @@ mod machine;
 mod multitap;
 mod n3ds;
 mod nds;
+#[path = "../../src/players.rs"]
+mod players;
 mod psp;
 mod saves;
 #[path = "../../src/touch.rs"]
@@ -76,7 +81,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use anyhow::{Context, ensure};
-use hearth_games::Engine;
+use hearth_games::{Engine, SystemId};
 use rustix::process::Signal;
 
 use crate::games::{BLACK, Game, Rgb};
@@ -148,6 +153,24 @@ const BLASTEM: Core = Core {
     pixel_aspect: (32, 35),
 };
 
+/// The dots of the Master System are those of the NES.
+const GEARSYSTEM: Core = Core {
+    name: "gearsystem",
+    system: "sms",
+    game: games::master_system,
+    visible: (256, 192),
+    pixel_aspect: EIGHT_SEVENTHS,
+};
+
+/// The pixels of the Game Gear fill a 4:3 screen.
+const GEARSYSTEM_GAME_GEAR: Core = Core {
+    system: "gg",
+    game: games::game_gear,
+    visible: (160, 144),
+    pixel_aspect: (6, 5),
+    ..GEARSYSTEM
+};
+
 const SAMEBOY: Core = Core {
     name: "sameboy",
     system: "gb",
@@ -204,11 +227,43 @@ fn core_directory(name: &str) -> PathBuf {
         .join(name)
 }
 
+/// A core, with the system it plays: the first of its engine manifest unless told.
+#[derive(Clone, Copy)]
+pub struct Played<'a> {
+    core: &'a str,
+    system: Option<SystemId>,
+}
+
+impl<'a> From<&'a str> for Played<'a> {
+    fn from(core: &'a str) -> Self {
+        Self { core, system: None }
+    }
+}
+
+impl<'a> From<(&'a str, SystemId)> for Played<'a> {
+    fn from((core, system): (&'a str, SystemId)) -> Self {
+        Self {
+            core,
+            system: Some(system),
+        }
+    }
+}
+
+impl Played<'_> {
+    /// Its engine manifest, and the system that it plays.
+    fn manifest(self) -> anyhow::Result<(Engine, SystemId)> {
+        let manifest = manifest(self.core)?;
+        let system = self.system.unwrap_or(manifest.systems()[0]);
+        Ok((manifest, system))
+    }
+}
+
 /// The values the core's engine manifest, `cores/<name>/engine.toml`, gives for
 /// `flag`: the ones the shell passes to the game host.
-fn manifest_values(name: &str, flag: &str) -> anyhow::Result<Vec<String>> {
-    Ok(manifest(name)?
-        .flag_values(flag)
+fn manifest_values<'a>(played: impl Into<Played<'a>>, flag: &str) -> anyhow::Result<Vec<String>> {
+    let (manifest, system) = played.into().manifest()?;
+    Ok(manifest
+        .flag_values(system, flag)
         .into_iter()
         .map(str::to_owned)
         .collect())
@@ -225,9 +280,10 @@ fn manifest(name: &str) -> anyhow::Result<Engine> {
 /// Everything the core's engine manifest always passes to the game host, but
 /// for the core itself; its data is taken from where they were both built. What
 /// the shell fills in is the harness's to give.
-fn manifest_arguments(name: &str) -> anyhow::Result<Vec<String>> {
+fn manifest_arguments<'a>(played: impl Into<Played<'a>>) -> anyhow::Result<Vec<String>> {
     let mut arguments = Vec::new();
-    for (flag, value) in manifest(name)?.fixed_flags() {
+    let (manifest, system) = played.into().manifest()?;
+    for (flag, value) in manifest.fixed_flags(system) {
         let value = match flag {
             "--core" => continue,
             "--system-dir" => built_directory(value)?.display().to_string(),
@@ -507,6 +563,16 @@ fn mgba_runs_a_gba_game() -> anyhow::Result<()> {
 #[test]
 fn blastem_runs_a_mega_drive_game() -> anyhow::Result<()> {
     run(&BLASTEM, Outputs::One)
+}
+
+#[test]
+fn gearsystem_runs_a_master_system_game() -> anyhow::Result<()> {
+    run(&GEARSYSTEM, Outputs::One)
+}
+
+#[test]
+fn gearsystem_runs_a_game_gear_game() -> anyhow::Result<()> {
+    run(&GEARSYSTEM_GAME_GEAR, Outputs::One)
 }
 
 #[test]

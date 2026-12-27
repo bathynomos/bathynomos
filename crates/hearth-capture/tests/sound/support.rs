@@ -262,7 +262,9 @@ impl Block {
         let mut bytes = vec![0; frames as usize * 8];
         input.read_exact(&mut bytes)?;
         let samples = bytes
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|sample| f32::from_ne_bytes([sample[0], sample[1], sample[2], sample[3]]))
             .collect();
         Ok(Block {

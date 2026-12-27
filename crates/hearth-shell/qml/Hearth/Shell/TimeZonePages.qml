@@ -27,6 +27,8 @@ Item {
     }
 
     Page {
+        id: cities
+
         visible: root.shell.zoneCity >= 0
         title: Strings.zoneRegion(root.shell.zoneRegions[root.shell.zoneRegion] ?? -1)
         rows: root.shell.zoneCities.map((city, i) => ({
@@ -35,5 +37,14 @@ Item {
                     checked: i === root.shell.zoneCurrentCity
                 }))
         focusIndex: root.shell.zoneCity
+    }
+
+    Connections {
+        target: root.shell
+        enabled: root.shell.zoneCity >= 0
+
+        function onLetterReached(letter) {
+            cities.showLetter(letter);
+        }
     }
 }

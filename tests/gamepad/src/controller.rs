@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, ensure};
 use evdev::{AbsoluteAxisCode, EventType, InputEvent, KeyCode};
 
-use crate::gadget::Gadget;
+use crate::gadget::{self, Gadget};
 use crate::recording::Recording;
 use crate::xpad::Pad;
 
@@ -120,7 +120,7 @@ impl Controller {
     }
 
     pub fn unplug(&mut self) -> Result<()> {
-        self.gadget.unplug().context("unplugging the USB gamepad")
+        gadget::unplug().context("unplugging the USB gamepad")
     }
 
     pub fn plug_in(&mut self) -> Result<()> {
@@ -129,9 +129,10 @@ impl Controller {
             .context("plugging the USB gamepad in again")
     }
 
-    /// Fails if udev gives the player's session the gamepad itself.
-    pub fn check_out_of_reach(&self) -> Result<()> {
-        self.gadget.wait_driver()?;
+    /// Fails if udev gives the player's session the gamepad itself. The guest's
+    /// driver has up to `limit` to take the gamepad.
+    pub fn check_out_of_reach(&self, limit: Duration) -> Result<()> {
+        self.gadget.wait_driver(limit)?;
         check_out_of_reach(&self.gadget.nodes()?)
     }
 

@@ -104,6 +104,7 @@ QtObject {
     readonly property real toggleWidth: 64 * unit
     readonly property real toggleHeight: 36 * unit
     readonly property real sliderTrack: 8 * unit
+    readonly property real speedGraph: 140 * unit
     readonly property real sliderKnob: 28 * unit
     readonly property real sliderValueWidth: 112 * unit
     readonly property real controlTrack: 240 * unit
@@ -135,15 +136,16 @@ QtObject {
     readonly property real noticeDrop: 66 * unit
     readonly property real travelEpsilon: 0.1 * unit
     readonly property real burnInShift: 24 * unit
-    readonly property int wordmarkSize: Math.round(72 * unit)
+    readonly property int wordmarkSize: Math.round(52 * unit)
+    readonly property int bootLogoSize: Math.round(150 * unit)
     readonly property real companionArt: 420 * unit
     readonly property int companionClockSize: Math.round(120 * unit)
 
     // A grid in a window `width` pixels wide: as many columns of at least
     // `tile`, `gap` apart, as fit between the `marginX` margins, the tiles
-    // widened to fill the row.
+    // widened to fill the row. Tiles have no size until the window has one.
     function gridColumns(width: real, tile: real, gap: real): int {
-        return Math.max(1, Math.floor((width - 2 * marginX + gap) / (tile + gap)));
+        return tile > 0 ? Math.max(1, Math.floor((width - 2 * marginX + gap) / (tile + gap))) : 1;
     }
 
     function gridTileWidth(width: real, tile: real, gap: real): real {
@@ -174,6 +176,6 @@ QtObject {
 
     // The profiles that `available` holds side by side.
     function profileColumns(available: real): int {
-        return Math.max(8, Math.floor((available + profileTileGap) / (profileTileWidth(available) + profileTileGap)));
+        return profileTile > 0 ? Math.max(8, Math.floor((available + profileTileGap) / (profileTileWidth(available) + profileTileGap))) : 8;
     }
 }

@@ -44,7 +44,8 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Profile button on Home | T1 | [experience.md](experience.md#home) | Profiles, keyboard and touch |
 | Profiles: choose, add, edit, picture, remove; closing a game to change profile | T2 Grid, T3 List, T6 Dialog | [content.md](content.md#profiles) | Profiles, keyboard and touch |
 | Who's playing? | T6 Dialog | [experience.md](experience.md#whos-playing) | Profiles, keyboard and touch |
-| Add: the origins of games; the transfers | T4 Stage | [content.md](content.md#add) | Developer mode and polish |
+| Add: the origins of games | T4 Stage | [content.md](content.md#add) | Developer mode and polish |
+| Downloads: what comes, what waits, what came | T3 List, T5 Panel | [content.md](content.md#downloads) | Developer mode and polish |
 | Import from USB: detect, choose, copy, done, rejected files | T4 Stage, notice | [content.md](content.md#import) | Library and import |
 | Remove a game | T6 Dialog | [content.md](content.md#remove-a-game) | Library and import |
 | Settings: every section and page | T3 List | [content.md](content.md#settings) | From One game to Developer mode and polish |
@@ -58,5 +59,6 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Drives for games: page of a drive, erase, forget | T3 List, T6 Dialog, notice | [content.md](content.md#games-drives), [feedback.md](feedback.md#drives-for-games) | Developer mode and polish |
 | About and legal notices | T3 List | [content.md](content.md#about) | One game |
 | Text entry: a name, a password | T8 | [keyboard.md](keyboard.md) | Profiles, keyboard and touch |
+| Keyboard over a program | None; the panel of the keyboard, at the bottom or the top | [keyboard.md](keyboard.md#over-a-program) | Developer mode and polish |
 | Two-screen layouts and secondary outputs | T7, T5 | [multi-screen.md](multi-screen.md) | Breadth and dual screen |
 | Sound of each moment | — | [design-system.md](design-system.md#sound) | One game |

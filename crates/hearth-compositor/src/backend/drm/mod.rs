@@ -4,12 +4,13 @@
 //! The seat is taken through libseat (logind), so the compositor runs
 //! unprivileged in the user's session. Every display enabled at startup is
 //! configured, panel orientation included, before `Drm::new` returns,
-//! which is before the Wayland socket exists. Keyboards and touch screens are
-//! read through libinput; pointers are ignored, since Hearth never shows a
-//! cursor. System keys (volume, mute, brightness, power) and Super
-//! are taken from the keyboard stream and sent to the shell.
+//! which is before the Wayland socket exists. Keyboards, touch screens and the
+//! tablet mode switch are read through libinput; pointers are ignored, since
+//! Hearth never shows a cursor. System keys (volume, mute, brightness, power)
+//! and Super are taken from the keyboard stream and sent to the shell.
 
 mod connector;
+mod gamepads;
 mod gles;
 
 use std::collections::HashMap;
@@ -29,8 +30,10 @@ use smithay::backend::drm::output::{DrmOutput, DrmOutputManager, DrmOutputRender
 use smithay::backend::drm::{
     DrmDevice, DrmDeviceFd, DrmEvent, DrmEventTime as Time, DrmNode, NodeType,
 };
+use smithay::backend::egl::EGLDevice;
 use smithay::backend::input::{
-    AbsolutePositionEvent, Event, InputEvent, KeyboardKeyEvent, TouchSlot,
+    AbsolutePositionEvent, Event, InputEvent, KeyboardKeyEvent, SwitchState, SwitchToggleEvent,
+    TouchSlot,
 };
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
 use smithay::backend::renderer::element::utils::select_dmabuf_feedback;
@@ -49,6 +52,7 @@ use smithay::output::{Mode, Output, PhysicalProperties, Scale};
 use smithay::reexports::calloop::RegistrationToken;
 use smithay::reexports::drm::control::{Device as ControlDevice, ModeTypeFlags};
 use smithay::reexports::drm::control::{connector as kms, crtc};
+use smithay::reexports::input::event::switch::Switch;
 use smithay::reexports::input::event::touch::TouchEventSlot;
 use smithay::reexports::input::{DeviceCapability, Libinput};
 use smithay::reexports::rustix::fs::OFlags;
@@ -59,10 +63,11 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{DeviceFd, Logical, Point, Raw};
 use smithay::wayland::dmabuf::{DmabufFeedback, DmabufFeedbackBuilder, DmabufGlobal, get_dmabuf};
 
+use self::gamepads::Gamepads;
 use crate::backend::{Backend, RenderOutcome, shared_memory};
 use crate::capture::{Drawn, GpuBuffers, Request};
 use crate::displays::{Description, DisplayDriver};
-use crate::input::keyboards::driver_of_keyboard;
+use crate::input::keyboards::key_device_facts;
 use crate::layout::Layer;
 use crate::orientation::PanelOrientation;
 use crate::retained::{Snapshots, ToplevelId};
@@ -71,6 +76,12 @@ use crate::state::{FrameId, Hearth, State};
 
 /// Scan-out formats, in order of preference.
 const COLOR_FORMATS: [Fourcc; 2] = [Fourcc::Xrgb8888, Fourcc::Argb8888];
+
+/// The primary plane may show a client's buffer in any format it accepts, not
+/// only in the one the compositor draws in: a game's buffer rarely has the
+/// modifier the compositor chose.
+const FRAME_FLAGS: FrameFlags =
+    FrameFlags::DEFAULT.union(FrameFlags::ALLOW_PRIMARY_PLANE_SCANOUT_ANY);
 
 /// Formats of the pictures that are captured, which have no transparency.
 const CAPTURE_FORMATS: [Fourcc; 2] = [Fourcc::Xrgb8888, Fourcc::Xbgr8888];
@@ -92,6 +103,7 @@ pub struct Drm {
     /// The GPU that drives the displays, the only one Hearth opens.
     node: DrmNode,
     gpu: Option<Box<Gpu>>,
+    gamepads: Gamepads,
 }
 
 /// An opened GPU: its KMS device, renderer and lit connectors.
@@ -110,6 +122,9 @@ struct Gpu {
     /// can only be turned off once it is back.
     retired: Vec<Surface>,
     dmabuf_global: DmabufGlobal,
+    /// What `dmabuf_global` tells a client that asks which buffers to
+    /// allocate.
+    default_feedback: DmabufFeedback,
     /// The same for the capture clients.
     capture_global: DmabufGlobal,
     /// The buffers that captures are drawn to.
@@ -148,7 +163,9 @@ struct Surface {
 
 /// The dmabuf feedback sent to the surfaces shown on one output: `scanout`
 /// to those the CRTC's planes show directly, so their clients allocate
-/// buffers the planes accept; `render` to the others.
+/// buffers the planes accept; `render` to the others. `render` is the
+/// default feedback itself and not an equal one, which would be compared
+/// with it format by format at each frame.
 struct SurfaceFeedback {
     render: DmabufFeedback,
     scanout: DmabufFeedback,
@@ -201,6 +218,7 @@ impl Drm {
             libinput: libinput.clone(),
             node,
             gpu: None,
+            gamepads: Gamepads::default(),
         };
 
         let udev = UdevBackend::new(&seat).context("cannot watch udev")?;
@@ -220,6 +238,7 @@ impl Drm {
         );
 
         let loop_handle = hearth.loop_handle.clone();
+        gamepads::watch(&loop_handle)?;
         loop_handle
             .insert_source(udev, |event, _, state| {
                 let State {
@@ -284,7 +303,7 @@ impl Drm {
 
         let result = surface
             .drm_output
-            .render_frame(&mut gpu.renderer, &elements, BG_BASE, FrameFlags::DEFAULT)
+            .render_frame(&mut gpu.renderer, &elements, BG_BASE, FRAME_FLAGS)
             .context("cannot render a frame")?;
         let is_empty = result.is_empty;
         if let Some(feedback) = &surface.feedback {
@@ -451,20 +470,29 @@ impl Drm {
         let renderer = gles::renderer(&gbm)?;
         let render_formats = renderer.egl_context().dmabuf_render_formats().clone();
 
-        let render_node = match self.node.node_with_type(NodeType::Render) {
-            Some(Ok(node)) => node,
-            _ => self.node,
-        };
-        let feedback = DmabufFeedbackBuilder::new(render_node.dev_id(), renderer.dmabuf_formats())
-            .build()
-            .context("cannot describe the dmabuf formats")?;
+        let render_node = render_node(&renderer).unwrap_or_else(|| {
+            match self.node.node_with_type(NodeType::Render) {
+                Some(Ok(node)) => node,
+                _ => self.node,
+            }
+        });
+        let default_feedback =
+            DmabufFeedbackBuilder::new(render_node.dev_id(), renderer.dmabuf_formats())
+                .build()
+                .context("cannot describe the dmabuf formats")?;
         let dmabuf_global = hearth
             .dmabuf_state
-            .create_global_with_default_feedback::<State>(&hearth.display_handle, &feedback);
+            .create_global_with_default_feedback::<State>(
+                &hearth.display_handle,
+                &default_feedback,
+            );
 
         let capture_global = hearth
             .dmabuf_state
-            .create_global_with_default_feedback::<State>(&hearth.capture_display, &feedback);
+            .create_global_with_default_feedback::<State>(
+                &hearth.capture_display,
+                &default_feedback,
+            );
         let capture_buffers = Arc::new(GpuBuffers {
             device: render_node.dev_id(),
             formats: render_formats
@@ -521,6 +549,7 @@ impl Drm {
             surfaces: HashMap::new(),
             retired: Vec::new(),
             dmabuf_global,
+            default_feedback,
             capture_global,
             capture_buffers,
             notifier,
@@ -661,6 +690,16 @@ impl DisplayDriver for Drm {
     }
 }
 
+/// The node of the GPU that `renderer` draws with. It is not always that of the card that drives
+/// the displays: on many ARM chips they are two devices, and only the GPU can render.
+fn render_node(renderer: &GlesRenderer) -> Option<DrmNode> {
+    EGLDevice::device_for_display(renderer.egl_context().display())
+        .and_then(|device| device.try_get_render_node())
+        .inspect_err(|error| tracing::debug!(%error, "EGL names no render node"))
+        .ok()
+        .flatten()
+}
+
 impl Gpu {
     /// Feedback for the surfaces shown through `drm_output`: the scan-out
     /// tranche lists the formats both its planes and the renderer accept.
@@ -679,13 +718,7 @@ impl Gpu {
             (surface.device_fd().dev_id(), formats)
         });
         let scanout_device = scanout_device.context("cannot identify the KMS device")?;
-        let main_device = self.render_node.dev_id();
-        let builder = DmabufFeedbackBuilder::new(main_device, render_formats.clone());
-        let render = builder
-            .clone()
-            .build()
-            .context("cannot describe the render formats")?;
-        let scanout = builder
+        let scanout = DmabufFeedbackBuilder::new(self.render_node.dev_id(), render_formats)
             .add_preference_tranche(
                 scanout_device,
                 Some(linux_dmabuf::zwp_linux_dmabuf_feedback_v1::TrancheFlags::Scanout),
@@ -693,7 +726,10 @@ impl Gpu {
             )
             .build()
             .context("cannot describe the scan-out formats")?;
-        Ok(SurfaceFeedback { render, scanout })
+        Ok(SurfaceFeedback {
+            render: self.default_feedback.clone(),
+            scanout,
+        })
     }
 
     /// Clears the CRTC of every output that is off. Smithay commits a frame
@@ -892,17 +928,32 @@ fn input_event(state: &mut State, event: InputEvent<LibinputInputBackend>) {
                 state.touch_screen_added(device.sysname(), device.output_name());
             }
             if device.has_capability(DeviceCapability::Keyboard)
-                && let Some(syspath) = driver_of_keyboard(device.sysname())
+                && let Some(facts) = key_device_facts(device.sysname())
             {
-                state.keyboard_added(device.sysname(), syspath);
+                state.hearth.key_device_added(device.sysname(), facts);
+            }
+            if device.has_capability(DeviceCapability::Switch)
+                && device.switch_has_switch(Switch::TabletMode) == Ok(true)
+            {
+                state.hearth.hinge_added(device.sysname());
             }
         }
         InputEvent::DeviceRemoved { device } => {
             state.touch_screen_removed(device.sysname());
-            state.keyboard_removed(device.sysname());
+            state.hearth.key_device_removed(device.sysname());
+            state.hearth.hinge_removed(device.sysname());
         }
         InputEvent::Keyboard { event } => {
-            state.keyboard_key(event.key_code(), event.state(), Event::time_msec(&event));
+            let time_ms = Event::time_msec(&event);
+            let device = Event::device(&event);
+            state.keyboard_key(device.sysname(), event.key_code(), event.state(), time_ms);
+        }
+        InputEvent::SwitchToggle { event } => {
+            if event.switch() == Some(Switch::TabletMode) {
+                let folded = SwitchToggleEvent::state(&event) == SwitchState::On;
+                let device = Event::device(&event);
+                state.hearth.hinge_moved(device.sysname(), folded);
+            }
         }
         InputEvent::TouchDown { event } => {
             let device = Event::device(&event);

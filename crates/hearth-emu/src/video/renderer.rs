@@ -40,48 +40,78 @@ void main() {
 const PRECISION: &str = "precision highp float;\nprecision highp int;\n";
 
 const FRAGMENT_SHADER: &str = r"
-uniform vec2 size;
 uniform vec2 prescale;
 in vec2 uv;
 out vec4 color;
-
-vec3 at(ivec2 p) {
-    return texel(clamp(p, ivec2(0), ivec2(size) - 1));
-}
 
 void main() {
     vec2 position = uv * size;
     vec2 centre = fract(position) - 0.5;
     vec2 edge = 0.5 - 0.5 / prescale;
     vec2 sharp = floor(position) + (centre - clamp(centre, -edge, edge)) * prescale + 0.5;
-    vec2 p = sharp - 0.5;
+    color = vec4(filtered(sharp), 1.0);
+}
+";
+
+/// The frame's colour between texels, by the GPU's own filter. The texture can
+/// be larger than the frame, whose edge is kept within it.
+const GPU_FILTER: &str = r"
+vec3 filtered(vec2 position) {
+    vec2 inside = clamp(position, vec2(0.5), size - 0.5);
+    return colour(texture(frame, inside / vec2(textureSize(frame, 0))));
+}
+";
+
+/// The same for a texture that the GPU does not filter.
+const SHADER_FILTER: &str = r"
+vec3 at(ivec2 p) {
+    return texel(clamp(p, ivec2(0), ivec2(size) - 1));
+}
+
+vec3 filtered(vec2 position) {
+    vec2 p = position - 0.5;
     ivec2 i = ivec2(floor(p));
     vec2 w = p - floor(p);
     vec3 top = mix(at(i), at(i + ivec2(1, 0)), w.x);
     vec3 bottom = mix(at(i + ivec2(0, 1)), at(i + ivec2(1, 1)), w.x);
-    color = vec4(mix(top, bottom, w.y), 1.0);
+    return mix(top, bottom, w.y);
 }
 ";
 
-/// Decoding of one texel, per pixel format. 16-bit formats are uploaded as
-/// integers because OpenGL ES has no filterable layout for `0RGB1555`.
+/// How the texture of a frame is stored and filled: the internal format, then
+/// the layout and the type of the core's pixels. `0RGB1555` is stored as
+/// integers because OpenGL ES has no filterable layout for it.
+fn storage(format: FrameFormat) -> (u32, u32, u32) {
+    match format {
+        FrameFormat::Gpu | FrameFormat::Memory(PixelFormat::Xrgb8888) => {
+            (glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE)
+        }
+        FrameFormat::Memory(PixelFormat::Rgb565) => {
+            (glow::RGB565, glow::RGB, glow::UNSIGNED_SHORT_5_6_5)
+        }
+        FrameFormat::Memory(PixelFormat::Xrgb1555) => {
+            (glow::R16UI, glow::RED_INTEGER, glow::UNSIGNED_SHORT)
+        }
+    }
+}
+
+fn is_filterable(format: FrameFormat) -> bool {
+    format != FrameFormat::Memory(PixelFormat::Xrgb1555)
+}
+
+/// Decoding of one texel, per pixel format.
 pub(super) fn texel_function(format: FrameFormat) -> &'static str {
     match format {
         FrameFormat::Memory(PixelFormat::Xrgb8888) => {
             // Little-endian `XRGB8888` reaches the texture as B, G, R, X.
             r"uniform sampler2D frame;
-vec3 texel(ivec2 p) { return texelFetch(frame, p, 0).bgr; }"
+vec3 colour(vec4 texel) { return texel.bgr; }
+vec3 texel(ivec2 p) { return colour(texelFetch(frame, p, 0)); }"
         }
-        FrameFormat::Gpu => {
+        FrameFormat::Gpu | FrameFormat::Memory(PixelFormat::Rgb565) => {
             r"uniform sampler2D frame;
-vec3 texel(ivec2 p) { return texelFetch(frame, p, 0).rgb; }"
-        }
-        FrameFormat::Memory(PixelFormat::Rgb565) => {
-            r"uniform highp usampler2D frame;
-vec3 texel(ivec2 p) {
-    uint v = texelFetch(frame, p, 0).r;
-    return vec3(float(v >> 11u), float((v >> 5u) & 63u), float(v & 31u)) / vec3(31.0, 63.0, 31.0);
-}"
+vec3 colour(vec4 texel) { return texel.rgb; }
+vec3 texel(ivec2 p) { return colour(texelFetch(frame, p, 0)); }"
         }
         FrameFormat::Memory(PixelFormat::Xrgb1555) => {
             r"uniform highp usampler2D frame;
@@ -188,8 +218,13 @@ pub struct Renderer {
 impl Renderer {
     pub fn new(gl: &Rc<glow::Context>, format: FrameFormat) -> anyhow::Result<Renderer> {
         let fragment = format!(
-            "#version 300 es\n{PRECISION}{}\n{FRAGMENT_SHADER}",
-            texel_function(format)
+            "#version 300 es\n{PRECISION}{}\nuniform vec2 size;{}{FRAGMENT_SHADER}",
+            texel_function(format),
+            if is_filterable(format) {
+                GPU_FILTER
+            } else {
+                SHADER_FILTER
+            }
         );
         // SAFETY: the context is current on this thread (`Gpu`), and every
         // object created here belongs to it.
@@ -249,19 +284,14 @@ impl Renderer {
             i32::try_from(frame.width).context("frame width")?,
             i32::try_from(frame.height).context("frame height")?,
         );
-        let (internal, layout, kind) = match frame.format {
-            PixelFormat::Xrgb8888 => (glow::RGBA8, glow::RGBA, glow::UNSIGNED_BYTE),
-            PixelFormat::Rgb565 | PixelFormat::Xrgb1555 => {
-                (glow::R16UI, glow::RED_INTEGER, glow::UNSIGNED_SHORT)
-            }
-        };
+        let (_, layout, kind) = storage(self.format);
         // SAFETY: the context is current; `frame.pixels` covers `height`
         // rows of `row_length` pixels (checked by the libretro layer), which
         // is exactly what the unpack state below makes GL read.
         unsafe {
             let texture = match &self.texture {
                 Some(t) if t.width >= frame.width && t.height >= frame.height => t.texture,
-                _ => self.allocate(gl, internal, frame.width, frame.height)?,
+                _ => self.allocate(gl, frame.width, frame.height)?,
             };
             gl.bind_texture(glow::TEXTURE_2D, Some(texture));
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
@@ -294,7 +324,7 @@ impl Renderer {
         let texture = match &self.texture {
             Some(t) if t.width >= width && t.height >= height => t.texture,
             // SAFETY: the context is current.
-            _ => unsafe { self.allocate(gl, glow::RGBA8, width, height)? },
+            _ => unsafe { self.allocate(gl, width, height)? },
         };
         let copier = match &self.copier {
             Some(copier) => copier,
@@ -440,7 +470,6 @@ impl Renderer {
     unsafe fn allocate(
         &mut self,
         gl: &glow::Context,
-        internal: u32,
         width: u32,
         height: u32,
     ) -> anyhow::Result<glow::Texture> {
@@ -449,7 +478,13 @@ impl Renderer {
             if let Some(old) = self.texture.take() {
                 gl.delete_texture(old.texture);
             }
-            let texture = create_texture(gl, internal, (width, height))?;
+            let (internal, _, _) = storage(self.format);
+            let filter = if is_filterable(self.format) {
+                glow::LINEAR
+            } else {
+                glow::NEAREST
+            };
+            let texture = create_texture(gl, internal, (width, height), filter)?;
             self.texture = Some(Texture {
                 texture,
                 width,
@@ -523,3 +558,6 @@ pub(super) unsafe fn link(
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

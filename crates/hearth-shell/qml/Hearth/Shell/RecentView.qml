@@ -25,6 +25,8 @@ Item {
     readonly property int tiles: shell.recentSlots
     readonly property int focusIndex: shell.recentFocus
     readonly property int focusedGame: !inSystemRow && focusIndex < shell.recentGames.length ? shell.recentGames[focusIndex] : -1
+    // The game that comes and has the focus.
+    readonly property var focusedComing: inSystemRow ? null : comingAt(focusIndex)
     readonly property bool libraryFocused: !inSystemRow && shell.libraryTile && focusIndex === tiles - 1
     readonly property real systemRowTop: height - metrics.systemRowBottom - metrics.systemButton
     readonly property real rowTop: systemRowTop - metrics.homeRowGap - metrics.homeTile
@@ -43,6 +45,11 @@ Item {
     property int loadingCovers: 0
     // What stays behind fades while a game takes the screen.
     readonly property real restOpacity: shell.launchedGame >= 0 ? Tokens.launchDimLevel : 1
+
+    // The game that comes at this place of the row, or null.
+    function comingAt(slot) {
+        return shell.comingGames.find(game => game.slot === slot) ?? null;
+    }
 
     // Scrolls as little as keeps the focused tile between the margins.
     function followFocus() {
@@ -134,6 +141,7 @@ Item {
                     required property int index
                     readonly property bool focused: root.showsFocus && !root.inSystemRow && index === root.focusIndex
                     readonly property int game: index < root.shell.recentGames.length ? root.shell.recentGames[index] : -1
+                    readonly property var coming: root.comingAt(index)
                     readonly property bool library: root.shell.libraryTile && index === root.tiles - 1
                     readonly property bool launched: game >= 0 && game === root.shell.launchedGame
 
@@ -165,7 +173,7 @@ Item {
                         metrics: root.metrics
                         textStyle: UiText.Label
                         elide: Text.ElideRight
-                        text: slot.library ? qsTr("Library") : slot.game >= 0 && root.shell.titleCover(slot.game).toString() !== "" ? root.shell.titleName(slot.game) : ""
+                        text: slot.library ? qsTr("Library") : tile.covered ? tile.name : ""
                         opacity: slot.focused ? 1 : 0
 
                         Behavior on opacity {
@@ -188,11 +196,13 @@ Item {
                         }
 
                         GameTile {
+                            id: tile
+
                             anchors.fill: parent
-                            visible: slot.game >= 0
+                            visible: slot.game >= 0 || slot.coming !== null
                             metrics: root.metrics
-                            name: slot.game >= 0 ? root.shell.titleName(slot.game) : ""
-                            cover: slot.game >= 0 ? root.shell.titleCover(slot.game) : ""
+                            name: slot.coming !== null ? slot.coming.title : slot.game >= 0 ? root.shell.titleName(slot.game) : ""
+                            cover: slot.coming !== null ? slot.coming.cover : slot.game >= 0 ? root.shell.titleCover(slot.game) : ""
                             paused: slot.game >= 0 && slot.game === root.shell.suspendedGame && !slot.launched
                             away: root.shell.awayGames.includes(slot.game)
                             spinner: slot.game >= 0 && slot.game === root.shell.spinnerGame
@@ -200,17 +210,30 @@ Item {
                             onLoadingChanged: root.loadingCovers += loading ? 1 : -1
                         }
 
+                        ProgressBar {
+                            visible: slot.coming !== null
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.margins: root.metrics.space4
+                            height: root.metrics.sliderTrack
+                            metrics: root.metrics
+                            color: Tokens.bgElevated
+                            share: (slot.coming?.percent ?? 0) / 100
+                        }
+
                         LibraryTile {
                             anchors.fill: parent
                             visible: slot.library
                             metrics: root.metrics
-                            count: root.shell.libraryGames
+                            games: root.shell.libraryGames
+                            apps: root.shell.libraryApps
                             focused: slot.focused
                         }
 
                         EmptySlot {
                             anchors.fill: parent
-                            visible: slot.game < 0 && !slot.library
+                            visible: slot.game < 0 && slot.coming === null && !slot.library
                             metrics: root.metrics
                             focused: slot.focused
                         }

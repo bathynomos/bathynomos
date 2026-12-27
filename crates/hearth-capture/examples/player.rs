@@ -145,8 +145,8 @@ fn main() -> Result<()> {
                 size = frames * frame_size;
                 let mut samples = vec![0.0; size / size_of::<f32>()];
                 player.fill(&mut samples);
-                for (to, from) in bytes.chunks_exact_mut(size_of::<f32>()).zip(samples) {
-                    to.copy_from_slice(&from.to_le_bytes());
+                for (to, from) in bytes.as_chunks_mut().0.iter_mut().zip(samples) {
+                    *to = from.to_le_bytes();
                 }
             }
             let chunk = data.chunk_mut();

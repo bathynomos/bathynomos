@@ -9,6 +9,7 @@
 
 mod buttons;
 mod control;
+mod fetch;
 mod games;
 mod id;
 mod installation;
@@ -21,15 +22,17 @@ mod systemd;
 mod unit;
 
 pub use buttons::{
-    ButtonLayout, ButtonMarks, ButtonPlaces, ButtonsError, ConsoleButtons, GameButton, Position,
-    SeenButtons,
+    ButtonLayout, ButtonMarks, ButtonPlaces, ButtonsError, ConsoleButtons, ControllerHints,
+    GameButton, Position, SeenButtons,
 };
 pub use control::{DiscDrive, SaveError, Speed};
+pub use fetch::Fetch;
 pub use games::{
-    Error, Game, GameEvent, GameSettings, GameState, Games, Launch, PausedSave, Recovered, Result,
+    App, Error, Game, GameEvent, GameSettings, GameState, Games, Launch, PausedSave, Recovered,
+    Result,
 };
 pub use id::{GameId, InvalidGameId};
-pub use installation::Installation;
+pub use installation::{Installation, Packed, Preparation, Unpacking};
 pub use manifest::{
     ENGINES_DIR, Engine, Engines, InstallerKind, ManifestError, Picture, PictureSettings,
     ProgramSettings, RefusedManifest, SaveMedium, Surround, SystemId, SystemSaves, UnknownSystem,
@@ -37,4 +40,4 @@ pub use manifest::{
 pub use names::{TITLE_LIMIT, is_bidi_format, is_storable};
 pub use profile::{InvalidProfileId, ProfileId};
 pub use security_context::SecurityContextError;
-pub use unit::{Exit, Termination, UnitName};
+pub use unit::{DRIVES_DIR, Exit, Termination, UnitName};

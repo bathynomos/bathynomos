@@ -26,7 +26,10 @@ use crate::unit::{
     ENV_ENGINE, ENV_GAME, ENV_PROFILE, INSTALLATION_PATTERN, PATTERN, RuntimePaths, UnitName,
     UnitPlan, is_apart,
 };
-use crate::{Engine, Exit, GameId, PictureSettings, ProfileId, ProgramSettings, SystemId};
+use crate::{
+    ControllerHints, Engine, Exit, GameId, PictureSettings, ProfileId, ProgramSettings, SystemId,
+    Termination,
+};
 
 /// Time a cooperative engine has to answer the shell.
 const COOPERATION_BUDGET: Duration = Duration::from_secs(2);
@@ -72,8 +75,17 @@ pub enum Error {
     InstallsNothing(String),
     #[error("the installer failed, or asked for something")]
     InstallerRefused,
+    #[error("engine {0} prepares no files")]
+    PreparesNothing(String),
+    /// With the end of what the program said.
+    #[error("the program refused the player's files")]
+    PreparationRefused(String),
     #[error("the installation failed: {0:?}")]
     InstallationFailed(Exit),
+    #[error("the server cannot be reached, or stopped answering")]
+    Unreachable,
+    #[error("the server does not give the file, or gives a longer one")]
+    NotGiven,
     #[error("the game ended before it was ready: {0:?}")]
     StartFailed(Exit),
     /// Its engine may still write the save.
@@ -118,6 +130,17 @@ pub struct Launch<'a> {
     pub vulkan: Option<bool>,
     /// What a native program can be told besides.
     pub program: &'a ProgramSettings,
+    /// Whether a program of a recipe has the console's network.
+    pub network: bool,
+    /// What it can do as an app; none for a game.
+    pub app: Option<App>,
+}
+
+/// What an app can do that no game does.
+#[derive(Clone, Copy, Debug)]
+pub struct App {
+    /// Whether it reads the USB drives that are mounted, in [`DRIVES_DIR`](crate::DRIVES_DIR).
+    pub drives: bool,
 }
 
 /// A game unit found by [`Games::recover`].
@@ -209,6 +232,8 @@ impl Games {
             gpu_power,
             vulkan,
             program,
+            network,
+            app,
         } = launch;
         if !engine.systems().contains(&system) {
             return Err(Error::UnsupportedSystem {
@@ -240,7 +265,7 @@ impl Games {
             let app_id = engine.id().to_owned();
             let instance_id = unit.as_str().to_owned();
             blocking::unblock(move || {
-                SecurityContext::create(Path::new(&socket), &app_id, &instance_id)
+                SecurityContext::create(Path::new(&socket), app.is_some(), &app_id, &instance_id)
             })
             .await?
         };
@@ -266,6 +291,8 @@ impl Games {
             engine: engine.id(),
             files,
             save_dir,
+            drives: app.is_some_and(|app| app.drives),
+            network,
             paths,
         }
         .properties();
@@ -454,6 +481,11 @@ impl Games {
             .collect())
     }
 
+    /// The directory that holds one directory for the cache of each engine.
+    pub fn engines_cache(&self) -> PathBuf {
+        self.0.paths.engines_cache_dir().into()
+    }
+
     pub(crate) fn paths(&self) -> &RuntimePaths {
         &self.0.paths
     }
@@ -608,7 +640,7 @@ pub(crate) struct UnitHandle {
     unit: UnitProxy<'static>,
     service: ServiceProxy<'static>,
     security_context: Mutex<Option<SecurityContext>>,
-    exit: OnceCell<Exit>,
+    termination: OnceCell<Termination>,
     released: OnceCell<()>,
 }
 
@@ -642,7 +674,7 @@ impl UnitHandle {
             unit,
             service,
             security_context: Mutex::new(security_context),
-            exit: OnceCell::new(),
+            termination: OnceCell::new(),
             released: OnceCell::new(),
         })
     }
@@ -711,30 +743,38 @@ impl UnitHandle {
     }
 
     /// Waits until the unit has ended.
-    pub(crate) async fn ended(&self) -> Result<Exit> {
-        if self.exit.get().is_some() {
-            return self.exit().await;
+    async fn ended(&self) -> Result<Exit> {
+        self.terminated().await.map(Exit::from)
+    }
+
+    /// Waits until the unit has ended, whose program need not be an engine.
+    pub(crate) async fn terminated(&self) -> Result<Termination> {
+        if self.termination.get().is_none() {
+            self.wait_active_state(|state| matches!(state, "inactive" | "failed"))
+                .await?;
         }
-        self.wait_active_state(|state| matches!(state, "inactive" | "failed"))
-            .await?;
-        self.exit().await
+        self.termination().await
+    }
+
+    async fn exit(&self) -> Result<Exit> {
+        self.termination().await.map(Exit::from)
     }
 
     /// How the ended unit's main process terminated, read once, then the unit is released.
-    async fn exit(&self) -> Result<Exit> {
-        let exit = *self
-            .exit
+    async fn termination(&self) -> Result<Termination> {
+        let termination = *self
+            .termination
             .get_or_try_init(|| async {
-                let exit = Exit::of_main_process(
+                let termination = Termination::of_main_process(
                     self.service.exec_main_code().await?,
                     self.service.exec_main_status().await?,
                 );
-                tracing::info!(unit = %self.name, ?exit, "game ended");
-                Ok::<_, Error>(exit)
+                tracing::info!(unit = %self.name, ?termination, "game ended");
+                Ok::<_, Error>(termination)
             })
             .await?;
         self.release().await?;
-        Ok(exit)
+        Ok(termination)
     }
 
     /// Drops this client's reference on the ended unit, resets it if it failed, and removes
@@ -883,6 +923,7 @@ pub struct GameSettings {
     pub picture: PictureSettings,
     /// Whether the game may make controllers vibrate.
     pub vibration: bool,
+    pub controller: ControllerHints,
     /// Whether the console does work of its own, during which nothing is measured of the game.
     pub console_busy: bool,
 }
@@ -1059,6 +1100,7 @@ impl Game {
         let GameSettings {
             picture,
             vibration,
+            controller,
             console_busy,
         } = settings;
         let control = &self.0.control;
@@ -1067,6 +1109,10 @@ impl Game {
             control.set_surround(picture.surround.as_str()).await?;
             control.set_fill_screen(picture.fill_screen).await?;
             control.set_vibration(vibration).await?;
+            control.set_button_labels(controller.marks.as_str()).await?;
+            control
+                .set_confirm_button(controller.confirm_button())
+                .await?;
             control.set_console_busy(console_busy).await
         };
         let taken = self.0.unit.obeyed("Setting the properties", writes).await?;
