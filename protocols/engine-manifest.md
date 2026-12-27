@@ -342,9 +342,11 @@ Each profile has its own save directory for a game,
 nothing of profiles, and keeps there everything a game keeps for a player.
 The directory's content belongs to the engine; the library creates the
 directory and reads the sizes and dates of the files in it, never their
-contents. The name `.revision` in it is reserved for the library
+contents, unless it copies or compares whole saves. Names that begin with a point,
+at the top of it, are reserved for the library
 ([ADR 0046](../docs/adr/0046-saves-and-profiles-across-consoles.md)): an engine
-neither writes nor removes it. `hearth-emu` keeps there one container
+neither writes nor removes them. What an engine calls `<name>.work` there is worth
+nothing once it has exited, and is left out of a copy. `hearth-emu` keeps there one container
 per game and a `core/` directory for files a core writes itself
 ([ADR 0013](../docs/adr/0013-game-saves.md)). A save the core exposes as
 memory is durable within 5 seconds of the game writing it; a file the core
@@ -434,6 +436,15 @@ The library then keeps `setup/` in the directory of the game, whose
 What a recipe downloads is unpacked in such a unit too, without an engine: it
 sees the archive and an empty directory, and may create no socket but
 `AF_UNIX` ones. `bsdtar` or `unsquashfs` reads the archive.
+
+`curl` downloads each file in such a unit, without an engine either. It is the
+one unit with the network of the console: it may create `AF_INET`, `AF_INET6`
+and `AF_NETLINK` sockets, and sees the resolver file of the network service. Of
+the player's files, it sees the directory it writes in, and nothing else.
+`LimitFSIZE` stops it at the most bytes that the file may have. What came of the
+file stays when the download fails or is stopped, and the next one goes on with
+it, unless the server does not give the rest alone: the file is then asked for
+anew.
 
 An engine whose manifest has `prepare` has the programs of its systems prepare
 the player's files, when a recipe says so:
@@ -561,10 +572,10 @@ properties passed to `StartTransientUnit`, so the shell substitutes
 | Content file | read-only (`BindReadOnlyPaths=`) |
 | `{save_dir}` | read-write (`BindPaths=`) |
 | `/run/media`, the mounted USB drives | none, but for an app whose recipe has `drives`: read-only, in `/run/hearth/drives` (`BindReadOnlyPaths=`). A drive plugged in later comes there too, with the options of its mount, which are read-only |
-| `$CACHE_DIRECTORY` | a cache the engine may lose at any time; shared by every game of that engine, never with another engine. It is read-write (`CacheDirectory=` and `BindPaths=`), and the directory of every engine's cache is empty (`TemporaryFileSystem=`) but for this one, wherever the user manager's cache root (`$XDG_CACHE_HOME`, else `$HOME/.cache`) lies |
-| `$XDG_RUNTIME_DIR` | empty, with four entries bound in: the security context socket, the service manager's notification socket `systemd/notify`, the unit's runtime directory and, if present, `pipewire-0`. A bound socket is bound by inode: a game started before a PipeWire restart keeps the old socket and loses sound until it restarts. A client of `pipewire-0` is not restricted by PipeWire: until the image gives games a restricted socket, a game can reach the microphone and the default sink's volume |
+| `$CACHE_DIRECTORY` | a cache the engine may lose at any time; shared by every game of that engine, never with another engine. What an engine keeps there for one game and one player alone goes in `programs/$HEARTH_GAME/$HEARTH_PROFILE`, which Hearth deletes once the game or the player is gone. It is read-write (`CacheDirectory=` and `BindPaths=`), and the directory of every engine's cache is empty (`TemporaryFileSystem=`) but for this one, wherever the user manager's cache root (`$XDG_CACHE_HOME`, else `$HOME/.cache`) lies |
+| `$XDG_RUNTIME_DIR` | empty, with these entries bound in, and one more for a program with a network (see Network): the security context socket, the service manager's notification socket `systemd/notify`, the unit's runtime directory and, if present, `pipewire-0`, which is the socket that the image keeps for games. A client of that socket plays on the outputs, which it sees; it can neither record from a microphone, nor see another client, nor change the volume of an output. Its nodes are streams that play: WirePlumber removes one that records, even what an output plays, that is an output, a microphone or a filter for the console, or that asks for an output for itself alone. A bound socket is bound by inode: a game started before a PipeWire restart keeps the old socket and loses sound until it restarts. |
 | `/dev` | pseudo-devices (`PrivateDevices=yes`) with an empty `/dev/shm` (`TemporaryFileSystem=`), plus, if present, `/dev/input` and the GPUs' render nodes, `/dev/dri/renderD*`, as they are at launch (`BindPaths=` and `DeviceAllow=`; GPU and controller access from the sandbox unverified until level 3). The primary nodes, `/dev/dri/card*`, are left out: a game that opened one while the compositor is away would take the screen. Mesa's Wayland EGL needs only the render node, which the compositor names as the main device of its dmabuf feedback. On a GPU without a render node, games are drawn in software |
-| Network | none (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`). A game of `pc` or `native` may also create `AF_NETLINK` sockets, without which Proton and SDL see no controller, and `AF_INET` and `AF_INET6` ones, which reach only the local address of its own network: Windows programs talk to each other through it |
+| Network | none (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`). A game of `pc` or `native` may also create `AF_NETLINK` sockets, without which Proton and SDL see no controller, and `AF_INET` and `AF_INET6` ones, which reach only the local address of its own network: Windows programs talk to each other through it. For a recipe with `network`, `$XDG_RUNTIME_DIR` also has the socket `hearth-app-network`. An engine that connects to it gets one byte once its network is joined to the console's, for as long as the connection is open, and must do so before it enters a user namespace of its own. The internet and the home network are then in reach, by connections made from the sandbox; the loopback addresses and the abstract sockets of the console are not ([ADR 0083](../docs/adr/0083-the-network-of-a-program.md)). `/run/systemd/resolve/stub-resolv.conf`, where `/etc/resolv.conf` leads, then names the resolver |
 | Home directory | none (`ProtectHome=tmpfs`) |
 | Player data, `/var/lib/hearth` | empty (`TemporaryFileSystem=`): other games' saves and the library are hidden; only the content file, or the directory of a game of several files, and `{save_dir}` are bound back in; the content is read-only ([ADR 0020](../docs/adr/0020-offline-first-and-player-engines.md)) |
 

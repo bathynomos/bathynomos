@@ -2,6 +2,7 @@
 
 #include "hearth-shell/home_window.h"
 
+#include <QtCore/QList>
 #include <QtCore/QObject>
 #include <QtCore/QStringList>
 #include <QtCore/QTimer>
@@ -21,16 +22,17 @@ class QScreen;
 namespace hearth {
 
 class IdleProtocol;
+class ProgramKeyboard;
 class ShellController;
 class ShellProtocol;
-struct Finds;
+struct Covers;
 
 namespace Shell {
 enum class DisplayLight : std::int32_t;
 }
 
 // The Qt side of the shell: the hearth_shell_v1 connection, the home,
-// companion, quick access, no-controller and notice windows, the translation in
+// companion, quick access, no-controller, keyboard and notice windows, the translation in
 // use, keyboard input, the tick timer and the watchdog timer. It holds no
 // application state; it forwards events to the controller and carries out the
 // display effects the controller signals, once the controller has returned
@@ -40,7 +42,7 @@ class ShellHost : public QObject
     Q_OBJECT
 
 public:
-    ShellHost(ShellController &controller, ::rust::Box<Finds> finds);
+    ShellHost(ShellController &controller, ::rust::Box<Covers> covers);
     ~ShellHost() override;
 
     // Binds hearth_shell_v1 on Qt's own Wayland connection; false when the
@@ -60,6 +62,9 @@ private Q_SLOTS:
     void hideMenu();
     void hideNoController();
     void hideNotices();
+    void hideKeyboard();
+    // Fingers beside the keys reach the program.
+    void maskKeyboard();
 
 private:
     friend class ShellProtocol;
@@ -90,10 +95,15 @@ private:
     void showMenu(bool mapped);
     void showNoController(bool mapped);
     void showNotices(bool mapped);
+    void showKeyboard(bool mapped);
+    // Sends the program what the player typed, once no layer of the shell that
+    // slides out has the keyboard focus.
+    void sendTyped();
 
     ShellController &m_controller;
     std::unique_ptr<ShellProtocol> m_protocol;
     std::unique_ptr<IdleProtocol> m_idle;
+    std::unique_ptr<ProgramKeyboard> m_programKeyboard;
     QTranslator m_translator;
     QQmlEngine m_engine;
     HomeWindow m_home;
@@ -102,6 +112,8 @@ private:
     // Another, over the menu.
     QQuickView m_noController;
     QQuickView m_notices;
+    // Over a program.
+    QQuickView m_keyboard;
     // A home toplevel on every enabled output but the primary one.
     std::map<QScreen *, std::unique_ptr<HomeWindow>> m_companions;
     // The connectors of those outputs.
@@ -130,8 +142,16 @@ private:
     bool m_menuMapped = false;
     bool m_noControllerMapped = false;
     bool m_noticesMapped = false;
+    bool m_keyboardMapped = false;
+    struct Typed
+    {
+        QString character;
+        std::uint32_t code;
+        bool shift;
+    };
+    QList<Typed> m_typed;
 };
 
-std::unique_ptr<ShellHost> newShellHost(ShellController &controller, ::rust::Box<Finds> finds);
+std::unique_ptr<ShellHost> newShellHost(ShellController &controller, ::rust::Box<Covers> covers);
 
 } // namespace hearth

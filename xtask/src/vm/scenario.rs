@@ -74,7 +74,7 @@ const SESSION_RESTARTS: u32 = 3;
 
 /// System unit that waits for the first screen of a version on trial, and restarts the
 /// machine when the shell fails.
-const CONFIRM_UNIT: &str = "hearth-confirm-boot.service";
+pub const CONFIRM_UNIT: &str = "hearth-confirm-boot.service";
 
 /// User unit of the scenarios that follow the player's data, which writes or checks it, the
 /// `SYSLOG_IDENTIFIER` it logs under, and what it logs.
@@ -128,17 +128,25 @@ const UPDATED: &str = "the system is updated";
 const ROLLED_BACK: &str = "the update did not start";
 const ENGINE_IDENTIFIER: &str = "hearth-emu";
 const WINDOWS_ENGINE_IDENTIFIER: &str = "hearth-pc";
+const NATIVE_ENGINE_IDENTIFIER: &str = "hearth-native";
 const GAME_LAUNCHED: &str = "game launched";
 const GAME_RESUMED: &str = "game resumed";
 const ENGINE_STARTING: &str = "starting";
 const ENGINE_EXITING: &str = "save written; exiting";
-const WINDOWS_ENGINE_EXITING: &str = "exiting";
+/// The same, from the engines that keep no save of their own.
+const PROGRAM_EXITING: &str = "exiting";
 
 /// Prefix of the transient user units of games.
 pub const GAME_UNIT_PREFIX: &str = "hearth-game-";
 
 /// `MESSAGE_ID` of logind's entry about the power key held past its long press.
 const POWER_KEY_LONG_PRESS_MESSAGE_ID: &str = "3e0117101eb243c1b9a50db3494ab10b";
+
+const LOGIND_UNIT: &str = "systemd-logind.service";
+
+/// Start of logind's message about a program that still delayed a sleep or a shutdown at the end
+/// of `InhibitDelayMaxSec`. It has no `MESSAGE_ID`.
+const OVERDUE_INHIBITOR: &str = "Delay lock is active ";
 
 /// Trips from the game to home and back in the round trips scenario.
 pub const ROUND_TRIPS: u32 = 50;
@@ -206,6 +214,17 @@ const MACHINE_FIT_PICTURES: [&str; 3] = ["import", "refused", "too-slow"];
 
 /// The pictures it asks for in the profiles scenario that show each another screen.
 const PROFILES_PICTURES: [&str; 3] = ["profile-pictures", "name-by-touch", "who-plays-first"];
+
+/// The pictures it asks for in the native game scenario that show each another screen. That of
+/// the recipes of the drive differs from the page of one by a few words and a button only.
+const NATIVE_GAME_PICTURES: [&str; 6] = [
+    "recipe",
+    "home-installed",
+    "profile-pictures",
+    "name-by-touch",
+    "who-plays-first",
+    "program-keyboard",
+];
 
 /// What the compositor logs when InputPlumber announces a controller, and when it
 /// cannot take a controller's input away from games.
@@ -310,7 +329,8 @@ pub enum Scenario {
     Controller,
     /// The compositor boots as in `boot`, and the player's session sets the time zone and
     /// the language, which the shell follows, and mounts a USB drive without a prompt,
-    /// read-only, after a writable mount is refused.
+    /// read-only, after a writable mount is refused. Headphones plugged into a sound card take
+    /// its sound from the speakers, and give it back once unplugged.
     Services,
     /// The compositor boots as in `boot` on a machine without a keyboard. The shell misses a
     /// controller, pairs a Bluetooth gamepad over a simulated radio and is driven by it at its
@@ -374,6 +394,12 @@ pub enum Scenario {
     /// library, then the second, then the first again, until the power key is held. Each profile
     /// must have its own save, play time and last play date of the game.
     Profiles,
+    /// As `profiles`, on a console without games: with the gamepad, the player first installs a
+    /// native game from the recipe of a USB drive, which asks for a file that the drive has and
+    /// prepares it. No player may find the save of the other. The game reaches the network that
+    /// a cable brings, and no loopback address of the console, on which only the resolver listens.
+    /// The first player types into it with the on-screen keyboard at the end.
+    NativeGame,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
     /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
@@ -403,6 +429,7 @@ impl Scenario {
                 | Self::SeveralConsoles
                 | Self::MachineFit
                 | Self::Profiles
+                | Self::NativeGame
                 | Self::InputPlumberKilled
         )
     }
@@ -411,7 +438,7 @@ impl Scenario {
     /// start but the last ends as the player closes the game.
     pub fn game_starts(self) -> usize {
         match self {
-            Self::Profiles => 3,
+            Self::Profiles | Self::NativeGame => 3,
             Self::SeveralConsoles => 2 * CONSOLES.len(),
             Self::MachineFit => 4,
             _ => 1,
@@ -427,9 +454,19 @@ impl Scenario {
         }
     }
 
+    /// Whether its game uses too little for systemd to say how much ([`super::budget`]).
+    pub fn plays_small_program(self) -> bool {
+        matches!(self, Self::NativeGame)
+    }
+
+    /// Whether a cable leads to a network.
+    pub fn has_a_cable(self) -> bool {
+        matches!(self, Self::Wireless | Self::NativeGame)
+    }
+
     /// Whether a finger touches the screen.
     pub fn touches(self) -> bool {
-        self == Self::Profiles
+        matches!(self, Self::Profiles | Self::NativeGame)
     }
 
     /// Whether the game it plays is given a recording, and keeps in its save and in its sound
@@ -452,6 +489,7 @@ impl Scenario {
                 | Self::SeveralConsoles
                 | Self::MachineFit
                 | Self::WindowsGame
+                | Self::NativeGame
         )
     }
 
@@ -466,6 +504,7 @@ impl Scenario {
             Self::SeveralConsoles => &SEVERAL_CONSOLES_PICTURES,
             Self::MachineFit => &MACHINE_FIT_PICTURES,
             Self::Profiles => &PROFILES_PICTURES,
+            Self::NativeGame => &NATIVE_GAME_PICTURES,
             _ => &[],
         }
     }
@@ -541,6 +580,8 @@ pub struct Machine<'a> {
     pub outputs: &'a [Output],
     /// Controllers built into the machine.
     pub controllers: u32,
+    /// Whether QEMU emulates the processor.
+    pub emulated: bool,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize)]
@@ -623,6 +664,9 @@ pub struct Observations {
     /// The firmware refused to start the kernel image.
     pub kernel_refused: bool,
     pub play: Play,
+    /// What logind said, in any boot, of a sleep or a shutdown that no longer waited for a
+    /// program.
+    pub overdue_inhibitor: Option<String>,
     pub usage: Usage,
     /// Boot ids seen, in order.
     boot_ids: Vec<String>,
@@ -672,7 +716,7 @@ impl Play {
         } else if is_game(unit)
             && let Some(exiting) = match identifier {
                 Some(ENGINE_IDENTIFIER) => Some(ENGINE_EXITING),
-                Some(WINDOWS_ENGINE_IDENTIFIER) => Some(WINDOWS_ENGINE_EXITING),
+                Some(WINDOWS_ENGINE_IDENTIFIER | NATIVE_ENGINE_IDENTIFIER) => Some(PROGRAM_EXITING),
                 _ => None,
             }
         {
@@ -901,6 +945,7 @@ impl Observations {
             *self = Self {
                 boots: std::mem::take(&mut self.boots),
                 boot_ids: std::mem::take(&mut self.boot_ids),
+                overdue_inhibitor: self.overdue_inhibitor.take(),
                 usage: std::mem::take(&mut self.usage).after_restart(),
                 ..Self::default()
             };
@@ -909,7 +954,9 @@ impl Observations {
         if self.play.record(entry) {
             return;
         }
-        if let Some((pid, frame)) = first_frame(entry) {
+        if let Some(message) = overdue_inhibitor(entry) {
+            self.overdue_inhibitor = Some(message.to_owned());
+        } else if let Some((pid, frame)) = first_frame(entry) {
             self.run(pid).first_frames.push(frame);
         } else if let Some((pid, connector)) = primary_output(entry) {
             self.run(pid).primary = Some(connector);
@@ -1281,6 +1328,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
         | Scenario::SeveralConsoles
         | Scenario::MachineFit
         | Scenario::Profiles
+        | Scenario::NativeGame
         | Scenario::InputPlumberKilled => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
@@ -1684,6 +1732,13 @@ fn check_run(outputs: &[Output], run: &CompositorRun) -> Result<bool, String> {
     Ok(complete)
 }
 
+/// logind's message, if `entry` says that a delay ran out.
+fn overdue_inhibitor(entry: &Entry) -> Option<&str> {
+    let message = entry.text("MESSAGE")?;
+    (entry.text("_SYSTEMD_UNIT") == Some(LOGIND_UNIT) && message.starts_with(OVERDUE_INHIBITOR))
+        .then_some(message)
+}
+
 /// The compositor process and first frame of an entry of the compositor unit whose whole
 /// message is `first-frame output=<connector> <W>x<H>`.
 fn first_frame(entry: &Entry) -> Option<(u32, FirstFrame)> {
@@ -2083,6 +2138,7 @@ mod tests {
         Machine {
             outputs,
             controllers: 0,
+            emulated: false,
         }
     }
 
@@ -2399,6 +2455,7 @@ mod tests {
         let handheld = Machine {
             outputs: &outputs,
             controllers: 1,
+            emulated: false,
         };
         let boot = |extra| evaluate(Scenario::Boot, handheld, &observe(&after_boot(extra)));
         assert_eq!(boot(vec![]), Verdict::Pending);
@@ -3492,13 +3549,34 @@ mod tests {
     }
 
     #[test]
+    fn a_delay_of_logind_that_runs_out_is_kept_after_a_restart() {
+        let message = "Delay lock is active (UID 1000/hearth, PID 812/hearth-shell) but inhibitor \
+                       timeout is reached.";
+        let said_by = |unit| {
+            observe(&[
+                entry(&[
+                    ("_BOOT_ID", "first"),
+                    ("_SYSTEMD_UNIT", unit),
+                    ("MESSAGE", message),
+                ]),
+                entry(&[("_BOOT_ID", "second")]),
+            ])
+        };
+        assert_eq!(
+            said_by(LOGIND_UNIT).overdue_inhibitor.as_deref(),
+            Some(message)
+        );
+        assert_eq!(said_by("user@1000.service").overdue_inhibitor, None);
+    }
+
+    #[test]
     fn an_imported_game_is_closed_then_played_after_a_restart_until_power_off() {
         for (scenario, identifier, exiting) in [
             (Scenario::Import, ENGINE_IDENTIFIER, ENGINE_EXITING),
             (
                 Scenario::WindowsGame,
                 WINDOWS_ENGINE_IDENTIFIER,
-                WINDOWS_ENGINE_EXITING,
+                PROGRAM_EXITING,
             ),
         ] {
             let engine = |message| logged(GAME_UNIT, identifier, ENGINE, message);
@@ -3577,32 +3655,37 @@ mod tests {
 
     #[test]
     fn profiles_need_three_starts_of_the_game_and_its_save_after_each() {
-        let host = |pid, message| logged(GAME_UNIT, ENGINE_IDENTIFIER, pid, message);
-        let mut entries = after_boot(vec![]);
-        for pid in ["1200", "1300"] {
-            entries.extend([
-                launched(),
-                host(pid, ENGINE_STARTING),
-                host(pid, ENGINE_EXITING),
-            ]);
+        for (scenario, identifier, exiting) in [
+            (Scenario::Profiles, ENGINE_IDENTIFIER, ENGINE_EXITING),
+            (
+                Scenario::NativeGame,
+                NATIVE_ENGINE_IDENTIFIER,
+                PROGRAM_EXITING,
+            ),
+        ] {
+            let host = |pid, message| logged(GAME_UNIT, identifier, pid, message);
+            let mut entries = after_boot(vec![]);
+            for pid in ["1200", "1300"] {
+                entries.extend([launched(), host(pid, ENGINE_STARTING), host(pid, exiting)]);
+            }
+            entries.push(gamepad_done());
+            assert_eq!(verdict(scenario, &entries), Verdict::Pending);
+            entries.extend([launched(), host("1400", ENGINE_STARTING)]);
+            assert_eq!(verdict(scenario, &entries), Verdict::Passed);
+            let mut exited = entries.clone();
+            exited.push(host("1400", exiting));
+            assert!(matches!(
+                verdict(scenario, &exited),
+                Verdict::Failed(reason) if reason.contains("1400 exited during play")
+            ));
+            entries.extend([long_press(), host("1400", exiting)]);
+            assert_eq!(observe(&entries).play.check_power_off(3), None);
+            let unsaved = entries.iter().filter(|entry| {
+                entry.text("_PID") != Some("1200") || entry.text("MESSAGE") != Some(exiting)
+            });
+            let unsaved: Vec<Entry> = unsaved.cloned().collect();
+            assert!(observe(&unsaved).play.check_power_off(3).is_some());
         }
-        entries.push(gamepad_done());
-        assert_eq!(verdict(Scenario::Profiles, &entries), Verdict::Pending);
-        entries.extend([launched(), host("1400", ENGINE_STARTING)]);
-        assert_eq!(verdict(Scenario::Profiles, &entries), Verdict::Passed);
-        let mut exited = entries.clone();
-        exited.push(host("1400", ENGINE_EXITING));
-        assert!(matches!(
-            verdict(Scenario::Profiles, &exited),
-            Verdict::Failed(reason) if reason.contains("1400 exited during play")
-        ));
-        entries.extend([long_press(), host("1400", ENGINE_EXITING)]);
-        assert_eq!(observe(&entries).play.check_power_off(3), None);
-        let unsaved = entries.iter().filter(|entry| {
-            entry.text("_PID") != Some("1200") || entry.text("MESSAGE") != Some(ENGINE_EXITING)
-        });
-        let unsaved: Vec<Entry> = unsaved.cloned().collect();
-        assert!(observe(&unsaved).play.check_power_off(3).is_some());
     }
 
     #[test]

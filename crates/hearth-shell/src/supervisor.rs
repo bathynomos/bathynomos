@@ -42,10 +42,11 @@ use hearth_games::{
     PausedSave, ProfileId, ProgramSettings, Recovered, SaveError, Speed, SystemId,
 };
 use hearth_machine_report::Machine;
-use hearth_recipe::Kind;
+use hearth_recipe::{Kind, Recipe};
 use tracing::{error, info, warn};
 
 use crate::first_boot::{self, Step};
+use crate::importer::clear_caches;
 use crate::library::Library;
 use crate::logind::{self, Inhibit};
 use crate::paths::Paths;
@@ -81,6 +82,12 @@ pub enum Command {
     TakeInhibitor,
     /// Changes the profiles.
     Profile(profiles::Request),
+    /// Marks a game as a favourite of a profile, or no longer does.
+    SetFavourite {
+        profile: ProfileId,
+        game: GameId,
+        favourite: bool,
+    },
     /// Gives the open game the buttons of the controller last used.
     TellController(ControllerHints),
     /// Stores the settings, and gives the open game those of games.
@@ -318,6 +325,10 @@ impl<R: Fn(Input)> Supervisor<R> {
             paused,
             ending: false,
         };
+        let library = Arc::clone(&self.library);
+        let title = games.get(index).cloned();
+        let recipe = blocking::unblock(move || library.recipe(&title?)).await;
+        (self.report)(asks_for_keyboard(recipe.as_ref()));
         self.session = Some(Session::new(game.profile(), game.id(), !paused));
         self.current = Some(game);
         self.owed = Owed::Settings;
@@ -478,6 +489,14 @@ impl<R: Fn(Input)> Supervisor<R> {
                 self.change_profiles(request).await;
                 false
             }
+            Command::SetFavourite {
+                profile,
+                game,
+                favourite,
+            } => {
+                self.set_favourite(profile, game, favourite).await;
+                false
+            }
             Command::TellController(controller) => self.tell_controller(controller).await,
             Command::StoreSettings(settings) => self.store(settings).await,
             Command::RecordFirstBoot(step) => {
@@ -516,7 +535,25 @@ impl<R: Fn(Input)> Supervisor<R> {
             })
         })
         .await;
+        let is_removal = matches!(report, profiles::Report::Removed { .. });
         (self.report)(Input::Profile(report));
+        if is_removal {
+            let (library, caches) = (Arc::clone(&self.library), self.games.engines_cache());
+            blocking::unblock(move || clear_caches(&library, &caches)).detach();
+        }
+    }
+
+    async fn set_favourite(&self, profile: ProfileId, game: GameId, favourite: bool) {
+        let library = Arc::clone(&self.library);
+        match blocking::unblock(move || library.set_favourite(&profile, &game, favourite)).await {
+            Ok(Some(play)) => (self.report)(Input::Marked {
+                profile,
+                game,
+                play,
+            }),
+            Ok(None) => error!(%game, "no such game to mark"),
+            Err(error) => error!(%error, "cannot record a favourite"),
+        }
     }
 
     /// Stores the settings and gives the open game its own; returns whether it
@@ -825,6 +862,7 @@ impl<R: Fn(Input)> Supervisor<R> {
         })
         .await?;
         let save_dir = save_dir.ok_or(StartError::NoProfile(profile))?;
+        (self.report)(asks_for_keyboard(recipe.as_ref()));
         // Read at each start: it is written again when the compositor starts again.
         let machine = Machine::read().unwrap_or_else(|error| {
             warn!(%error, "nothing is known of the machine");
@@ -848,6 +886,7 @@ impl<R: Fn(Input)> Supervisor<R> {
                     gpu_power: machine.gpu_power,
                     vulkan: machine.vulkan,
                     program,
+                    network: recipe.as_ref().is_some_and(|recipe| recipe.network),
                     app: recipe
                         .filter(|recipe| recipe.kind == Kind::App)
                         .map(|recipe| App {
@@ -859,6 +898,10 @@ impl<R: Fn(Input)> Supervisor<R> {
             .await?;
         Ok(game)
     }
+}
+
+fn asks_for_keyboard(recipe: Option<&Recipe>) -> Input {
+    Input::AsksForKeyboard(recipe.is_some_and(|recipe| recipe.keyboard_on_request))
 }
 
 /// Resolves when a stop comes; the other commands until then are left in

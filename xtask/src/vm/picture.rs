@@ -65,8 +65,9 @@ const PLACEHOLDER_TEXT: Colour = [0xaa; 3];
 const PLACEHOLDER_TEXT_SHARE: usize = 1;
 
 /// Share of the width and of the height, in percent and around the centre, that holds the
-/// word of the boot scene. It takes a seventh of the width and a twentieth of the height.
-const BOOT_WORD_AREA: usize = 30;
+/// logo of the boot scene. Its name takes up to half of the width of a 4:3 output, and its H
+/// alone a quarter of the height.
+const BOOT_LOGO_AREA: usize = 50;
 
 /// Smallest share of a screen, in percent, that its background takes. It takes two thirds of
 /// home.
@@ -89,7 +90,7 @@ pub enum Shown {
     Nothing,
     /// The compositor's background alone.
     Background,
-    /// The background and a word in the middle.
+    /// The background and the logo, or what its flame lights of it, in the middle.
     BootScene,
     /// Anything drawn on the background, which still takes a good share.
     Screen,
@@ -112,8 +113,8 @@ pub enum Content {
     Cover,
     /// The test game, upright. The upper screen of the two-screen one is like it.
     Game,
-    /// The Windows test game, which is white and as wide as a 16:9 output.
-    WindowsGame,
+    /// The Windows test game, or the native one: white, and as wide as the output.
+    White,
     /// One line of text in the middle of the background.
     Sentence,
     /// The lower screen of the two-screen test game, upright.
@@ -171,7 +172,7 @@ impl Content {
             && expected_primary(outputs) == Some(output)
         {
             match scenario {
-                Scenario::WindowsGame => Self::WindowsGame,
+                Scenario::WindowsGame | Scenario::NativeGame => Self::White,
                 Scenario::MachineFit => Self::PspGame,
                 _ => Self::Game,
             }
@@ -297,7 +298,7 @@ impl Picture {
         let ground = self.pixels[0];
         let is_background = is_near(ground, BG_BASE);
         let is_central =
-            |at: usize, size: usize| (2 * at).abs_diff(size) * 100 <= size * BOOT_WORD_AREA;
+            |at: usize, size: usize| (2 * at).abs_diff(size) * 100 <= size * BOOT_LOGO_AREA;
         let mut drawn = 0;
         let mut only_central = true;
         for (index, &pixel) in self.pixels.iter().enumerate() {
@@ -342,9 +343,9 @@ impl Picture {
                 self.shows_cover(),
                 "it does not show the cover of the test game",
             ),
-            Content::WindowsGame => (
+            Content::White => (
                 self.flat_colour().is_some_and(|flat| !differ(flat, WHITE)),
-                "it does not show the Windows test game alone",
+                "it does not show the white test game alone",
             ),
             Content::Game => (self.shows_game(), "it does not show the test game upright"),
             Content::Sentence => (
@@ -632,7 +633,7 @@ mod tests {
             Content::Screen,
             Content::Cover,
             Content::Game,
-            Content::WindowsGame,
+            Content::White,
             Content::Sentence,
             Content::LowerScreen { held: false },
             Content::LowerScreen { held: true },
@@ -653,7 +654,7 @@ mod tests {
         );
         assert_eq!(
             accepted(&upright(WHITE, &[])),
-            [Content::Background, Content::WindowsGame]
+            [Content::Background, Content::White]
         );
         assert_eq!(accepted(&home()), [Content::Screen]);
         let [left, right] = cover::HALVES;
@@ -702,16 +703,16 @@ mod tests {
 
     #[test]
     fn tells_the_boot_scene_from_other_pictures() {
-        let word = [70, 48, 90, 52];
+        let logo = [45, 40, 115, 60];
         for (picture, shown) in [
             (upright(BLACK, &[]), Shown::Nothing),
             (placeholder(), Shown::Nothing),
             (upright(HOME, &[]), Shown::Background),
-            (upright(HOME, &[(word, [0xff; 3])]), Shown::BootScene),
-            (upright(HOME, &[(word, PANEL)]), Shown::BootScene),
+            (upright(HOME, &[(logo, [0xff; 3])]), Shown::BootScene),
+            (upright(HOME, &[(logo, PANEL)]), Shown::BootScene),
             (upright([0x14, 0x11, 0x0f], &[]), Shown::Other),
             (upright([0xff; 3], &[]), Shown::Other),
-            (upright(BLACK, &[(word, [0xff; 3])]), Shown::Other),
+            (upright(BLACK, &[(logo, [0xff; 3])]), Shown::Other),
             (upright(BLACK, &[([20, 0, 29, 2], [0xff; 3])]), Shown::Other),
             (upright(HOME, &[([10, 10, 160, 100], BLACK)]), Shown::Other),
             (home(), Shown::Screen),
@@ -862,7 +863,7 @@ mod tests {
         );
         assert_eq!(
             contents(Scenario::WindowsGame, &docked, None),
-            [Content::Off, Content::WindowsGame]
+            [Content::Off, Content::White]
         );
         assert_eq!(
             contents(Scenario::Games, &docked, None),

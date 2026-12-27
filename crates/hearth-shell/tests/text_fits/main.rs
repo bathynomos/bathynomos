@@ -3,9 +3,13 @@
 //! interface size and in each language, laid out at the sizes of screens the
 //! design targets, with names as long as they come. `check.qml` measures them; no
 //! picture is drawn.
+//!
+//! This target is not part of `cargo test --workspace`; run it with
+//! `cargo test -p hearth-shell --test text_fits`.
 
 mod console;
 
+use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::Path;
 use std::process::Command;
@@ -21,18 +25,21 @@ use hearth_design::avatars::COLLECTIONS;
 use hearth_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
 use hearth_games::{Exit, GameId, SaveError, Termination};
 use hearth_library::{
-    Game, GamesDrive, GamesDriveId, ImportEnd, ImportReport, Interruption, MAX_PROFILES,
-    NotImported, Place, STORAGE_RESERVE, Save,
+    Carrier, DISC_READER, FromGame, Game, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport,
+    InstallSizes, Interruption, KnownProgram, Library, MAX_PROFILES, Need, NotImported, Place,
+    Prospect, STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress, TransferRequest,
 };
 use hearth_shell::drives::{DriveId, GamesDrives, GamesPartition};
 use hearth_shell::first_boot::Step;
 use hearth_shell::importer::Report;
 use hearth_shell::installation::{self, Disk};
 use hearth_shell::language::Language;
+use hearth_shell::recipes::{self, Find};
 use hearth_shell::settings::UiScale;
 use hearth_shell::state::{
     Action, Battery, Charge, ChargeLimit, Connection, ControllerEvent, Discs, Input, Level,
-    LevelKey, PowerRequest, ScanId, SoundOutput, TestAxis, TestEvent, TextSubject, Warning,
+    LevelKey, PowerRequest, ScanId, SoundOutput, TestAxis, TestEvent, TextSubject, TransferEvent,
+    TransferRun, TransferStep, TransferStopped, Warning,
 };
 use hearth_shell::storage::{self, DriveReport};
 use hearth_shell::updates;
@@ -41,8 +48,8 @@ use hearth_wireless::bluetooth::{self, Code, Device, DeviceId, Event, Failure};
 use hearth_wireless::network::{self, Link, NetworkId, Security, Signal, Wifi};
 
 use console::{
-    ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, GAME, HEADPHONES, NETWORK, OTHER_GAME, PROFILE,
-    found, network, wifi,
+    ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, NETWORK, OTHER_GAME,
+    PLATFORMS, PROFILE, found, network, wifi, with_recipe,
 };
 
 const CHECK: &str = include_str!("check.qml");
@@ -59,8 +66,8 @@ const SIZES: [&str; 5] = [
 /// The model of a disk, in place of a name.
 const DISK: &str = "Western Digital WD_BLACK SN850X NVMe Solid State Drive";
 /// What a text may be cut short in: names that the interface does not choose.
-const NAMES: [&str; 10] = [
-    GAME, OTHER_GAME, CONTROLLER, HEADPHONES, DISPLAY, DRIVE, ARCHIVE, DISK, NETWORK, PROFILE,
+const NAMES: [&str; 11] = [
+    GAME, OTHER_GAME, CONTROLLER, HEADPHONES, DISPLAY, DRIVE, ARCHIVE, DISK, NETWORK, PROFILE, FILE,
 ];
 /// The most slots before the Library tile.
 const ROW_SLOTS: usize = 12;
@@ -123,13 +130,18 @@ fn fits_at(scale: UiScale) -> Result<()> {
     headphones(&mut check, scale)?;
     airplane_mode(&mut check, scale)?;
     system_update(&mut check, scale)?;
+    library(&mut check, scale)?;
     options(&mut check, scale)?;
+    apps(&mut check, scale)?;
     profiles(&mut check, scale)?;
     quick_access(&mut check, scale)?;
     importing(&mut check, scale)?;
+    recipes(&mut check, scale)?;
+    downloads(&mut check, scale)?;
     installer(&mut check, scale)?;
     first_boots(&mut check, scale)?;
     text(&mut check, scale)?;
+    program_keyboard(&mut check, scale)?;
     notices(&mut check, scale)?;
     no_controller(&mut check, scale)?;
     if check.faults > 0 {
@@ -204,6 +216,11 @@ impl Check {
     fn companion(&mut self, console: &mut Console, scene: &str) {
         self.view(console, "Companion", "Companion", scene);
     }
+
+    /// The companion of home with a title focused, whose art must show.
+    fn companion_title(&mut self, console: &mut Console, scene: &str) {
+        self.view(console, "Companion", "GameTile", scene);
+    }
 }
 
 fn home(check: &mut Check, scale: UiScale) -> Result<()> {
@@ -213,7 +230,7 @@ fn home(check: &mut Check, scale: UiScale) -> Result<()> {
 
     let mut console = Console::new(3, scale)?;
     check.home(&mut console, "RecentView", "home");
-    check.companion(&mut console, "companion with a game played");
+    check.companion_title(&mut console, "companion with a game played");
     console.presses(&[Action::Right; 2]);
     check.companion(&mut console, "companion with a game never played");
     console.press(Action::Down);
@@ -225,17 +242,19 @@ fn home(check: &mut Check, scale: UiScale) -> Result<()> {
     console.presses(&[Action::Right; ROW_SLOTS]);
     check.home(&mut console, "RecentView", "home on the Library tile");
     console.press(Action::Accept);
-    check.home(&mut console, "LibraryView", "library");
-    // The last game has the longest name.
-    console.presses(&[Action::Down; ROW_SLOTS]);
-    console.presses(&[Action::Right; ROW_SLOTS]);
+    // The game played last has the longest name.
     check.home(&mut console, "LibraryView", "library on a long name");
-    // Its hints are longer once it is paused. Home shows then.
+    console.press(Action::Down);
+    check.home(
+        &mut console,
+        "LibraryView",
+        "library on a game never played",
+    );
+    console.press(Action::Up);
+    // The hints are longer once the game is paused. Home shows then.
     console.suspend();
     console.presses(&[Action::Right; ROW_SLOTS]);
     console.press(Action::Accept);
-    console.presses(&[Action::Down; ROW_SLOTS]);
-    console.presses(&[Action::Right; ROW_SLOTS]);
     check.home(&mut console, "LibraryView", "library on a paused game");
 
     let mut console = Console::new(3, scale)?;
@@ -1027,6 +1046,51 @@ fn joins(check: &mut Check, scale: UiScale, wifi: &Wifi) -> Result<()> {
     Ok(())
 }
 
+fn library(check: &mut Check, scale: UiScale) -> Result<()> {
+    let mut console = Console::with_platforms(ROW_SLOTS + 3, scale)?;
+    console.presses(&[Action::Right; ROW_SLOTS]);
+    console.press(Action::Accept);
+    console.press(Action::Option);
+    check.home(&mut console, "GameOptions", "options of a favourite");
+    console.press(Action::Down);
+    check.home(&mut console, "GameOptions", "leaving the favourites");
+    console.press(Action::Option);
+    for tab in ["all games", "favourites", "games added last", "two screens"] {
+        check.home(&mut console, "LibraryView", tab);
+        console.press(Action::R1);
+    }
+    console.presses(&[Action::L1; 3]);
+
+    console.press(Action::Action);
+    check.home(&mut console, "SortingPanel", "sort and filter");
+    console.presses(&[Action::Down; 3]);
+    console.press(Action::Accept);
+    check.home(&mut console, "SortingPanel", "games never played alone");
+    console.press(Action::Action);
+    check.home(&mut console, "LibraryView", "library, filtered");
+    console.press(Action::Action);
+    // Past the filter and the choice of every platform.
+    console.presses(&[Action::Down; 5]);
+    for _ in PLATFORMS {
+        console.press(Action::Accept);
+        check.home(&mut console, "SortingPanel", "a platform chosen");
+        console.press(Action::Down);
+    }
+    check.home(&mut console, "SortingPanel", "putting back the library");
+
+    let mut console = Console::new(ROW_SLOTS + 1, scale)?;
+    console.presses(&[Action::Right; ROW_SLOTS]);
+    console.press(Action::Accept);
+    for index in 0..=ROW_SLOTS {
+        console.record(index)?;
+    }
+    console.press(Action::Action);
+    console.presses(&[Action::Down; 3]);
+    console.presses(&[Action::Accept, Action::Back]);
+    check.home(&mut console, "Tabs", "library without a result");
+    Ok(())
+}
+
 fn options(check: &mut Check, scale: UiScale) -> Result<()> {
     let mut console = Console::new(3, scale)?;
     console.suspend();
@@ -1104,6 +1168,86 @@ fn options(check: &mut Check, scale: UiScale) -> Result<()> {
     );
     console.presses(&[Action::Right, Action::Accept]);
     check.home(&mut console, "RecentView", "home without the game removed");
+    Ok(())
+}
+
+fn apps(check: &mut Check, scale: UiScale) -> Result<()> {
+    let mut console = Console::with_apps(3, 1, 2, scale)?;
+    check.home(&mut console, "RecentView", "home on an app");
+    console.press(Action::Accept);
+    check.home(&mut console, "WhoPlaysDialog", "who opens an app");
+    console.press(Action::Back);
+    console.press(Action::Option);
+    check.home(&mut console, "GameOptions", "options of an app");
+    console.presses(&[Action::Down, Action::Accept]);
+    check.home(&mut console, "GameDetails", "details of an app");
+    console.press(Action::Accept);
+    check.home(
+        &mut console,
+        "RemoveGameDialog",
+        "removing an app of several players",
+    );
+
+    let mut console = Console::with_apps(3, 1, 1, scale)?;
+    console.presses(&[Action::Right, Action::Right, Action::Option]);
+    check.home(
+        &mut console,
+        "GameOptions",
+        "options of an app never opened",
+    );
+    console.presses(&[Action::Down, Action::Down, Action::Accept]);
+    check.home(&mut console, "RemoveGameDialog", "removing an app");
+
+    let mut console = Console::with_apps(3, 1, 1, scale)?;
+    check.companion_title(&mut console, "companion with an app opened");
+    console.presses(&[Action::Right, Action::Right]);
+    check.companion_title(&mut console, "companion with an app never opened");
+
+    let mut console = Console::with_apps(3, 1, 1, scale)?;
+    console.play();
+    check.companion(&mut console, "companion during an app");
+    console.press(Action::Quick);
+    check.menu(&mut console, "RowList", "Quick access over an app");
+    for error in [SaveError::NoSpace, SaveError::Failed] {
+        console.input(Input::SaveError(Some(error)));
+        // Close app, above Sleep and Power.
+        console.presses(&[Action::Down; MENU_ENTRIES]);
+        console.presses(&[Action::Up, Action::Up, Action::Accept]);
+        check.menu(
+            &mut console,
+            "ConfirmDialog",
+            "closing an app that cannot save",
+        );
+        console.press(Action::Back);
+    }
+
+    let mut console = Console::with_apps(3, 1, 1, scale)?;
+    console.suspend();
+    console.presses(&[Action::Right, Action::Accept]);
+    check.home(
+        &mut console,
+        "ConfirmDialog",
+        "closing an app to open another",
+    );
+
+    let mut console = Console::with_apps(3, ROW_SLOTS, 1, scale)?;
+    console.presses(&[Action::Right; ROW_SLOTS]);
+    check.home(
+        &mut console,
+        "RecentView",
+        "home on the Library tile, with apps",
+    );
+    console.press(Action::Accept);
+    check.home(
+        &mut console,
+        "LibraryView",
+        "games beside apps in the library",
+    );
+    // The last tab.
+    console.presses(&[Action::R1; 2]);
+    check.home(&mut console, "LibraryView", "apps in the library");
+    console.presses(&[Action::Back, Action::Left]);
+    check.companion_title(&mut console, "companion with a game, after the apps");
     Ok(())
 }
 
@@ -1358,6 +1502,188 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
     Ok(())
 }
 
+/// A drive that holds a recipe: its row, its page in each state, the list of what
+/// can be supplied and the dialog that replaces a program.
+fn recipes(check: &mut Check, scale: UiScale) -> Result<()> {
+    let (drive, scan) = (DriveId(1), ScanId(1));
+    let looked = |check: &mut Check, known| {
+        let found = with_recipe(scan)?;
+        let find = Find {
+            found: Arc::clone(&found),
+            position: 0,
+        };
+        let mut console = Console::new(1, scale)?;
+        console.presses(&[Action::Down, Action::Accept]);
+        console.plug(1);
+        console.import(Report::FreeSpace(vec![(
+            Place::Console,
+            STORAGE_RESERVE + 987_654_321_000,
+        )]));
+        console.import(Report::Scanned {
+            drive,
+            scan,
+            found: Some(found),
+        });
+        check.home(&mut console, "AddView", "the origins with a recipe");
+        console.press(Action::Accept);
+        check.home(&mut console, "ImportChoice", "a drive with recipes alone");
+        console.press(Action::Accept);
+        check.home(&mut console, "RecipePage", "a recipe being read");
+        let prospect = Prospect {
+            place: Place::Console,
+            known,
+            offered: vec![
+                vec![FromGame {
+                    title: GAME.to_owned(),
+                    path: format!("/library/{ARCHIVE}").into(),
+                }],
+                Vec::new(),
+            ],
+            sizes: InstallSizes {
+                copied: 98_765_432_100,
+                room: 98_765_432_100,
+            },
+        };
+        let first = recipes::Look {
+            find,
+            place: Place::Console,
+            number: 1,
+        };
+        let report = recipes::Report::Prospect(first, Some(prospect));
+        console.input(Input::Recipe(report));
+        Ok::<_, Box<dyn Error>>(console)
+    };
+    let mut console = looked(check, None)?;
+    check.home(&mut console, "RecipePage", "a recipe without its file");
+    console.press(Action::Down);
+    check.home(&mut console, "RecipePage", "a recipe on a file");
+    console.press(Action::Accept);
+    check.home(&mut console, "RecipePage", "the files for a recipe");
+    console.presses(&[Action::Down, Action::Accept, Action::Up]);
+    check.home(&mut console, "RecipePage", "a recipe to install");
+    console.import(Report::FreeSpace(vec![(Place::Console, STORAGE_RESERVE)]));
+    check.home(&mut console, "RecipePage", "a recipe without room");
+
+    for (revision, installed) in [(1, false), (1, true), (3, true)] {
+        let known = KnownProgram {
+            kind: hearth_recipe::Kind::App,
+            revision,
+            installed,
+            files: BTreeMap::new(),
+        };
+        let mut console = looked(check, Some(known))?;
+        console.presses(&[Action::Down, Action::Accept, Action::Accept, Action::Up]);
+        console.press(Action::Accept);
+        let scene = format!("replacing revision {revision}, installed: {installed}");
+        check.home(&mut console, "ReplaceProgramDialog", &scene);
+    }
+    Ok(())
+}
+
+/// Transfers in the list, in each state and with the entries of each.
+fn downloads(check: &mut Check, scale: UiScale) -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let library = Library::open(
+        &dir.path().join("library"),
+        &dir.path().join("catalog"),
+        Path::new(DISC_READER),
+    )?;
+    let asked = |carrier| -> Result<Transfer> {
+        let transfer = library.add_transfer(
+            &TransferRequest {
+                title: GAME.to_owned(),
+                cover: None,
+                origin: NETWORK.to_owned(),
+                subject: String::new(),
+                carrier,
+                resumable: true,
+                place: Place::Console,
+                size: 987_654_321,
+                room: 1000,
+            },
+            &[],
+        )?;
+        transfer.ok_or_else(|| "no room for a transfer".into())
+    };
+    let first = asked(Carrier::Network)?;
+    let transfers = [first.clone(), asked(Carrier::Network)?];
+    let id = first.id;
+    let open = |transfers: &[Transfer]| -> Result<Console> {
+        let mut console = Console::new(1, scale)?;
+        console.input(Input::Transfers(transfers.to_vec()));
+        console.presses(&[Action::Down, Action::Accept, Action::Accept]);
+        Ok(console)
+    };
+    let received = TransferEvent::Step(TransferStep::Progress(TransferProgress {
+        received: 7_340_032,
+        to_write: 1,
+    }));
+
+    let mut console = open(&transfers)?;
+    for _ in 0..3 {
+        console.input(Input::Tick);
+    }
+    console.input(Input::Transfer(id, TransferRun::FIRST, received));
+    check.home(&mut console, "AddView", "downloads");
+    console.press(Action::Accept);
+    check.home(&mut console, "TransferOptions", "options of a download");
+    console.presses(&[Action::Down, Action::Accept]);
+    check.home(
+        &mut console,
+        "RemoveTransferDialog",
+        "a download being removed",
+    );
+
+    let told = |event| -> Result<Console> {
+        let mut console = open(&transfers)?;
+        console.input(Input::Transfer(id, TransferRun::FIRST, event));
+        Ok(console)
+    };
+    let mut scenes = vec![
+        (
+            "waiting for the network".to_owned(),
+            told(TransferEvent::Stopped(TransferStopped::OriginGone))?,
+        ),
+        (
+            "installing".to_owned(),
+            told(TransferEvent::Step(TransferStep::Installing))?,
+        ),
+    ];
+    for hold in Hold::ALL {
+        let held = Transfer {
+            hold: Some(hold),
+            ..first.clone()
+        };
+        scenes.push((format!("{hold:?}"), open(&[held])?));
+    }
+    for (scene, mut console) in scenes {
+        check.home(&mut console, "AddView", &format!("a download, {scene}"));
+        console.press(Action::Accept);
+        check.home(
+            &mut console,
+            "TransferOptions",
+            &format!("options of a download, {scene}"),
+        );
+    }
+
+    for event in [
+        TransferEvent::Done,
+        TransferEvent::Stopped(TransferStopped::Needs(Need::OtherFiles)),
+        TransferEvent::Stopped(TransferStopped::Failed(TransferFailure::DamagedFile)),
+    ] {
+        let mut console = Console::new(1, scale)?;
+        console.input(Input::Transfers(transfers.to_vec()));
+        console.input(Input::Transfer(id, TransferRun::FIRST, event));
+        check.view(
+            &mut console,
+            "NoticeLayer",
+            "NoticeLayer",
+            &format!("notice of a download, {event:?}"),
+        );
+    }
+    Ok(())
+}
+
 fn first_boots(check: &mut Check, scale: UiScale) -> Result<()> {
     let at = |step| Console::first_boot(step, scale);
 
@@ -1375,7 +1701,6 @@ fn first_boots(check: &mut Check, scale: UiScale) -> Result<()> {
         "FirstBootView",
         "first boot, a controller that responds",
     );
-    check.companion(&mut console, "companion during the first boot");
 
     let mut console = at(Step::DateAndTime)?;
     for row in ["time zone", "date", "time", "time format", "next"] {
@@ -1496,6 +1821,30 @@ fn installer(check: &mut Check, scale: UiScale) -> Result<()> {
     Ok(())
 }
 
+fn program_keyboard(check: &mut Check, scale: UiScale) -> Result<()> {
+    let mut console = Console::with_apps(1, 0, 1, scale)?;
+    console.input(Input::AsksForKeyboard(true));
+    console.play();
+    console.input(Input::ProgramField(true));
+    let show = |check: &mut Check, console: &mut Console, scene: &str| {
+        let scene = format!("the keyboard over a program, {scene}");
+        check.view(console, "ProgramKeyboard", "Keyboard", &scene);
+    };
+    show(check, &mut console, "letters");
+    console.press(Action::R2);
+    show(check, &mut console, "symbols");
+    for phase in [Phase::Down, Phase::Up] {
+        console.input(Input::Typing(text_entry::Input::Touch {
+            finger: 0,
+            phase,
+            x: 0.25,
+            y: 0.3,
+        }));
+    }
+    show(check, &mut console, "by touch");
+    Ok(())
+}
+
 fn text(check: &mut Check, scale: UiScale) -> Result<()> {
     for (subject, kind, text) in [
         (TextSubject::Name, Kind::Name, ""),
@@ -1560,6 +1909,18 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
         Exit::SaveFailed,
         Exit::Crashed(Termination::Unknown),
     ] {
+        let mut console = Console::with_apps(3, 0, 1, scale)?;
+        console.input(Input::EndedUnwatched { game: 0, exit });
+        notice(&mut console, &format!("notice of an app, {exit:?}"));
+        let mut console = Console::with_apps(3, 0, 1, scale)?;
+        console.play();
+        console.input(Input::SaveError(Some(SaveError::Failed)));
+        console.input(Input::GameExited(exit));
+        notice(
+            &mut console,
+            &format!("notice of an app, {exit:?} while saves fail"),
+        );
+
         let mut console = Console::new(3, scale)?;
         console.input(Input::EndedUnwatched { game: 0, exit });
         notice(&mut console, &format!("notice of an unwatched {exit:?}"));
@@ -1599,6 +1960,12 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
             console.input(Input::GameExited(Exit::Normal));
         }
         notice(&mut console, &format!("notice of {scene}"));
+    }
+    for error in [SaveError::NoSpace, SaveError::Failed] {
+        let mut console = Console::with_apps(3, 0, 1, scale)?;
+        console.play();
+        console.input(Input::SaveError(Some(error)));
+        notice(&mut console, &format!("notice of an app, {error:?}"));
     }
     for request in [
         PowerRequest::Sleep,

@@ -18,6 +18,8 @@ pub enum List {
     RecentRow,
     /// The round buttons of home, the profile's first.
     HomeButtons,
+    LibraryTabs,
+    /// The tiles of the open tab.
     Library,
 }
 
@@ -106,12 +108,13 @@ impl Shell {
     }
 
     /// Whether a finger can do without a controller: on home, but for the
-    /// options of a game, during a launch, and in an app used by touch. Over
+    /// options of a game and "Sort and filter", during a launch, and in an app used by touch. Over
     /// quick access there, only under the power menu, which answers it.
     pub(super) fn touch_is_enough(&self) -> bool {
         self.touch.screen
             && match self.screen {
-                Screen::Home { options: None, .. } | Screen::Launching(_) => true,
+                Screen::Home { options: None, .. } => self.home.sorting.is_none(),
+                Screen::Launching(_) => true,
                 Screen::Playing => self.touch_app_in_front(),
                 Screen::QuickAccess { .. } => self.power_menu.is_some() && self.over_touch(),
                 _ => false,
@@ -211,6 +214,11 @@ impl Shell {
             return Vec::new();
         }
         self.touch.focus_hidden = None;
+        if element.list == List::LibraryTabs {
+            self.stop_repeat();
+            self.sound = self.move_sound(false);
+            return Vec::new();
+        }
         let accepts = self.accepts();
         if self.no_controller.is_driven() {
             if self.closes_a_game(accepts) && armed != Some(accepts) {
@@ -270,7 +278,9 @@ impl Shell {
                 } => matches!(dialog.confirm, Confirm::Switch { .. }),
                 Screen::Home { options, .. } => {
                     self.who_plays.is_some()
-                        || options.is_none() && self.home.view == HomeView::Library
+                        || options.is_none()
+                            && self.home.sorting.is_none()
+                            && self.home.view == HomeView::Library
                 }
                 Screen::Launching(_) => true,
                 _ => false,
@@ -282,6 +292,7 @@ impl Shell {
             return Vec::new();
         }
         self.touch.misses_controller = false;
+        self.home.sorting = None;
         if let Screen::QuickAccess { over, .. } = self.screen {
             if over == MenuOver::Game {
                 self.power_menu = None;
@@ -334,13 +345,19 @@ impl Shell {
             return list == List::WhoPlays && self.focus_who_plays(index);
         }
         options.is_none()
+            && self.home.sorting.is_none()
             && match (list, self.home.view) {
                 (List::RecentRow, HomeView::Recent) if index < self.recent().elements() => {
                     self.home.show_recent(index);
                     true
                 }
                 (List::HomeButtons, HomeView::Recent) => self.home.focus_button_at(index),
-                (List::Library, HomeView::Library) if index < self.library.len() => {
+                (List::LibraryTabs, HomeView::Library) => {
+                    let tabs = self.library_tabs();
+                    let other = tabs.get(index).filter(|&&tab| tab != self.home.library_tab);
+                    other.inspect(|&&tab| self.home.show_tab(tab)).is_some()
+                }
+                (List::Library, HomeView::Library) if index < self.in_tab().len() => {
                     self.home.library_focus = index;
                     true
                 }

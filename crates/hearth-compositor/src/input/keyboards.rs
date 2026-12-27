@@ -152,7 +152,14 @@ impl Hearth {
 
     /// Follows an input device with keys that appeared.
     pub fn key_device_added(&mut self, name: &str, facts: KeyDeviceFacts) {
-        tracing::info!(name, ?facts, "device with keys connected");
+        match facts.kind {
+            KeyDeviceKind::Keyboard { .. } => {
+                tracing::info!(name, ?facts, "keyboard connected");
+            }
+            KeyDeviceKind::Other => {
+                tracing::info!(name, ?facts, "device with other keys connected");
+            }
+        }
         let id = self.keyboards.next_id;
         self.keyboards.next_id += 1;
         self.keyboards.devices.push(KeyDevice {

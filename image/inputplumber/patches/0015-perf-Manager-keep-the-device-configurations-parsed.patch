@@ -1,0 +1,398 @@
+perf(Manager): keep the device configurations parsed
+
+Every device udev lists, down to each LED and serial port, had all the
+configuration files read and parsed again before it was compared with them,
+which was most of what a start cost. They are now parsed once, and again only
+when one of them, or a directory they are in, has changed. Those for other
+systems are dropped, as the system stays the same while InputPlumber runs.
+
+diff --git a/src/config/device_configs.rs b/src/config/device_configs.rs
+new file mode 100644
+index 0000000..7b3cf75
+--- /dev/null
++++ b/src/config/device_configs.rs
+@@ -0,0 +1,95 @@
++//! Keeps the device configurations parsed from one input device to the next.
++
++use std::{fs, os::unix::fs::MetadataExt, path::PathBuf, sync::Arc};
++
++use procfs::CpuInfo;
++
++use crate::dmi::data::DMIData;
++
++use super::{path::get_multidir_sorted_files, CompositeDeviceConfig};
++
++/// Changes with every write to a file, and with every file a directory gains or loses.
++/// None if nothing can be read at the path.
++#[derive(Debug, PartialEq, Eq)]
++struct Stamp(Option<(u64, u64, u64, i64, i64)>);
++
++impl Stamp {
++    fn of(path: &PathBuf) -> Self {
++        Self(fs::metadata(path).ok().map(|metadata| {
++            (
++                metadata.dev(),
++                metadata.ino(),
++                metadata.size(),
++                metadata.ctime(),
++                metadata.ctime_nsec(),
++            )
++        }))
++    }
++}
++
++/// The parsed device configurations, in load order.
++#[derive(Debug, Default)]
++pub struct DeviceConfigs {
++    directories: Vec<PathBuf>,
++    /// The directories and the files in them, as they were when they were read.
++    stamps: Vec<(PathBuf, Stamp)>,
++    configs: Arc<Vec<(PathBuf, CompositeDeviceConfig)>>,
++}
++
++impl DeviceConfigs {
++    /// Loads every configuration of the given directories. See [get_multidir_sorted_files]
++    /// for their order.
++    pub fn load(directories: &[PathBuf]) -> Self {
++        log::trace!("Loading device configurations");
++        // Taken before reading, so that a change made meanwhile is seen the next time.
++        let mut stamps: Vec<_> = directories
++            .iter()
++            .map(|path| (path.clone(), Stamp::of(path)))
++            .collect();
++        let files = get_multidir_sorted_files(directories, |entry| {
++            entry.path().extension().unwrap_or_default() == "yaml"
++        });
++
++        // Look at each file in the directory and try to load them
++        let mut configs = Vec::with_capacity(files.len());
++        for file in files {
++            log::trace!("Found file: {}", file.display());
++            stamps.push((file.clone(), Stamp::of(&file)));
++            match CompositeDeviceConfig::from_yaml_file(file.display().to_string()) {
++                Ok(config) => configs.push((file, config)),
++                Err(e) => {
++                    log::warn!(
++                        "Failed to parse composite device config '{}': {e}",
++                        file.display()
++                    );
++                }
++            }
++        }
++
++        Self {
++            directories: directories.to_vec(),
++            stamps,
++            configs: Arc::new(configs),
++        }
++    }
++
++    /// Drops the configurations that are for other systems than the given one.
++    pub fn retain_matching_system(&mut self, data: &DMIData, cpu_info: &CpuInfo) {
++        let configs = Arc::make_mut(&mut self.configs);
++        configs.retain(|(_, config)| config.can_match_system(data, cpu_info));
++        configs.shrink_to_fit();
++    }
++
++    /// Returns true if loading the given directories again would give the same configurations.
++    pub fn is_current(&self, directories: &[PathBuf]) -> bool {
++        self.directories == directories
++            && self
++                .stamps
++                .iter()
++                .all(|(path, stamp)| *stamp == Stamp::of(path))
++    }
++
++    pub fn configs(&self) -> Arc<Vec<(PathBuf, CompositeDeviceConfig)>> {
++        self.configs.clone()
++    }
++}
+diff --git a/src/config/device_configs_test.rs b/src/config/device_configs_test.rs
+new file mode 100644
+index 0000000..c6a721b
+--- /dev/null
++++ b/src/config/device_configs_test.rs
+@@ -0,0 +1,95 @@
++use std::{fs, path::PathBuf};
++
++use procfs::{CpuInfo, FromRead};
++
++use crate::dmi::data::DMIData;
++
++use super::device_configs::DeviceConfigs;
++
++/// Directories that are removed at the end of a test.
++struct Directories(Vec<PathBuf>);
++
++impl Directories {
++    fn new(test: &str) -> Self {
++        let base = std::env::temp_dir().join(format!("{test}-{}", std::process::id()));
++        let directories = vec![base.join("etc"), base.join("usr")];
++        for directory in &directories {
++            fs::create_dir_all(directory).unwrap();
++        }
++        Self(directories)
++    }
++
++    fn write(&self, directory: usize, file: &str, name: &str, matches: &str) {
++        let config = format!(
++            "version: 1\nkind: CompositeDevice\nname: {name}\nmatches: {matches}\nsource_devices: []\n"
++        );
++        fs::write(self.0[directory].join(file), config).unwrap();
++    }
++}
++
++impl Drop for Directories {
++    fn drop(&mut self) {
++        let _ = fs::remove_dir_all(self.0[0].parent().unwrap());
++    }
++}
++
++fn names(configs: &DeviceConfigs) -> Vec<String> {
++    let configs = configs.configs();
++    configs.iter().map(|(_, c)| c.name.clone()).collect()
++}
++
++#[test]
++fn configs_are_loaded_again_only_after_a_change() {
++    let directories = Directories::new("inputplumber-changed-configs");
++    directories.write(1, "60-b.yaml", "b", "[]");
++    assert!(!DeviceConfigs::default().is_current(&directories.0));
++
++    let configs = DeviceConfigs::load(&directories.0);
++    assert_eq!(names(&configs), ["b"]);
++    assert!(configs.is_current(&directories.0));
++    assert!(!configs.is_current(&directories.0[..1]));
++
++    // A file that is written again
++    directories.write(1, "60-b.yaml", "changed", "[]");
++    assert!(!configs.is_current(&directories.0));
++    let configs = DeviceConfigs::load(&directories.0);
++    assert_eq!(names(&configs), ["changed"]);
++
++    // A new file, which comes first
++    directories.write(0, "50-a.yaml", "a", "[]");
++    assert!(!configs.is_current(&directories.0));
++    let configs = DeviceConfigs::load(&directories.0);
++    assert_eq!(names(&configs), ["a", "changed"]);
++
++    // A file that does not parse is not read again either, until it is removed
++    fs::write(directories.0[0].join("70-c.yaml"), "name: 1").unwrap();
++    let configs = DeviceConfigs::load(&directories.0);
++    assert_eq!(names(&configs), ["a", "changed"]);
++    assert!(configs.is_current(&directories.0));
++    fs::remove_file(directories.0[0].join("70-c.yaml")).unwrap();
++    assert!(!configs.is_current(&directories.0));
++}
++
++#[test]
++fn configs_of_other_systems_are_dropped() {
++    let directories = Directories::new("inputplumber-other-systems");
++    directories.write(0, "1.yaml", "any", "[]");
++    directories.write(0, "2.yaml", "this", "[{dmi_data: {product_name: Thi*}}]");
++    directories.write(0, "3.yaml", "other", "[{dmi_data: {product_name: Other}}]");
++    // The device can appear later
++    directories.write(
++        0,
++        "4.yaml",
++        "udev",
++        "[{udev: {sys_path: /none, sys_name: a}}]",
++    );
++
++    let mut configs = DeviceConfigs::load(&directories.0);
++    let system = DMIData {
++        product_name: "This".to_string(),
++        ..Default::default()
++    };
++    let cpu_info = CpuInfo::from_read("processor : 0\n\n".as_bytes()).unwrap();
++    configs.retain_matching_system(&system, &cpu_info);
++    assert_eq!(names(&configs), ["any", "this", "udev"]);
++}
+diff --git a/src/config/mod.rs b/src/config/mod.rs
+index 4a8477d..b161eb4 100644
+--- a/src/config/mod.rs
++++ b/src/config/mod.rs
+@@ -1,6 +1,9 @@
+ pub mod capability_map;
+ #[cfg(test)]
+ pub mod config_test;
++pub mod device_configs;
++#[cfg(test)]
++pub mod device_configs_test;
+ pub mod path;
+ 
+ use std::io::{self, Read};
+@@ -911,6 +914,13 @@ impl CompositeDeviceConfig {
+         true
+     }
+ 
++    /// Returns false if the configuration can never match the given system data, which stays
++    /// the same while InputPlumber runs. The devices of 'udev' matches can come and go.
++    pub fn can_match_system(&self, data: &DMIData, cpu_info: &CpuInfo) -> bool {
++        self.matches.iter().any(|config| config.udev.is_some())
++            || self.has_valid_matches(data, cpu_info)
++    }
++
+     /// Returns true if the configuration has a valid set of matches. This will
+     /// return true if ANY match config matches. If this list is empty, it will return true.
+     pub fn has_valid_matches(&self, data: &DMIData, cpu_info: &CpuInfo) -> bool {
+diff --git a/src/input/manager.rs b/src/input/manager.rs
+index a42019b..9a7bd66 100644
+--- a/src/input/manager.rs
++++ b/src/input/manager.rs
+@@ -2,7 +2,8 @@ use core::panic;
+ use std::{
+     collections::{HashMap, HashSet},
+     error::Error,
+-    path::PathBuf,
++    path::{Path, PathBuf},
++    sync::Arc,
+     time::Duration,
+ };
+ 
+@@ -21,9 +22,8 @@ use super::info::DeviceInfo;
+ use super::target::{client::TargetDeviceClient, TargetDeviceClass};
+ use crate::bluetooth::device1::Device1Proxy;
+ use crate::config::{
+-    capability_map::load_capability_mappings,
+-    path::{get_devices_paths, get_multidir_sorted_files},
+-    CompositeDeviceConfig, SourceDevice,
++    capability_map::load_capability_mappings, device_configs::DeviceConfigs,
++    path::get_devices_paths, CompositeDeviceConfig, SourceDevice,
+ };
+ use crate::dbus::interface::{
+     source::{
+@@ -180,6 +180,8 @@ pub struct Manager {
+     /// Mapping of DBus path to its corresponding [CompositeDeviceConfig]
+     /// E.g. {"/org/shadowblip/InputPlumber/CompositeDevice0": <CompositeDeviceConfig>}
+     used_configs: HashMap<String, CompositeDeviceConfig>,
++    /// The device configurations that can match this system
++    device_configs: DeviceConfigs,
+     /// Mapping of target devices to their respective handles
+     /// E.g. {"/org/shadowblip/InputPlumber/devices/target/dbus0": <Handle>}
+     target_devices: HashMap<String, TargetDeviceClient>,
+@@ -308,6 +310,7 @@ impl Manager {
+             source_enumeration_ids: HashMap::new(),
+             target_devices: HashMap::new(),
+             used_configs: HashMap::new(),
++            device_configs: DeviceConfigs::default(),
+             composite_device_sources: HashMap::new(),
+             composite_device_targets: HashMap::new(),
+             composite_device_tasks: Default::default(),
+@@ -793,7 +796,7 @@ impl Manager {
+     /// Create a [CompositeDevice] from the given configuration
+     fn create_composite_device_from_config(
+         &mut self,
+-        path: PathBuf,
++        path: &Path,
+         config: &CompositeDeviceConfig,
+         device: DeviceInfo,
+         driver_type: Option<hidraw::DriverType>,
+@@ -1353,7 +1356,7 @@ impl Manager {
+         // a match that will automatically create a CompositeDevice.
+         let configs = self.load_device_configs().await;
+         log::debug!("Checking unused configs");
+-        for (path, config) in configs {
++        for (path, config) in configs.iter() {
+             log::trace!("Checking if config {path:?} matches device",);
+ 
+             // Check to see if 'auto_manage' is enabled for this config.
+@@ -1369,14 +1372,14 @@ impl Manager {
+                 continue;
+             }
+ 
+-            // Check to see if this configuration matches the system
+-            if !config.has_valid_matches(&self.dmi_data, &self.cpu_info) {
+-                log::trace!("Configuration {path:?} does not match system");
+-                continue;
+-            }
+-
+             // Check if this device matches any source configs
+             if let Some(source_device) = config.get_matching_device(&device) {
++                // Check to see if this configuration matches the system
++                if !config.has_valid_matches(&self.dmi_data, &self.cpu_info) {
++                    log::trace!("Configuration {path:?} does not match system");
++                    continue;
++                }
++
+                 if let Some(ignored) = source_device.ignore {
+                     if ignored {
+                         log::trace!("Event device configured to ignore: {:?}", device);
+@@ -1388,15 +1391,15 @@ impl Manager {
+                     device.kind()
+                 );
+                 let DeviceInfo::Udev(udev) = &device;
+-                let driver_type = get_hidraw_driver_type(&config, udev);
++                let driver_type = get_hidraw_driver_type(config, udev);
+                 if device.kind() == "hidraw" && driver_type.is_none() {
+                     log::warn!("No driver for hidraw interface {id}");
+                     return Ok(());
+                 }
+-                hide_source_device(&config, &device).await;
++                hide_source_device(config, &device).await;
+ 
+                 let dev =
+-                    self.create_composite_device_from_config(path, &config, device, driver_type)?;
++                    self.create_composite_device_from_config(path, config, device, driver_type)?;
+ 
+                 // Get the target input devices from the config
+                 let target_devices_config = config.target_devices.clone();
+@@ -1900,45 +1903,22 @@ impl Manager {
+         Ok(())
+     }
+ 
+-    /// Looks in all default locations for [CompositeDeviceConfig] definitions and
+-    /// load/parse them. Returns an array of these configs which can be used
+-    /// to automatically create a [CompositeDevice].
+-    pub async fn load_device_configs(&self) -> Vec<(PathBuf, CompositeDeviceConfig)> {
+-        let task = task::spawn_blocking(move || {
+-            log::trace!("Loading device configurations");
+-            let mut devices: Vec<(PathBuf, CompositeDeviceConfig)> = Vec::new();
+-            let paths = get_devices_paths();
+-            let files = get_multidir_sorted_files(paths.as_slice(), |entry| {
+-                entry.path().extension().unwrap_or_default() == "yaml"
++    /// Looks in all default locations for [CompositeDeviceConfig] definitions and returns
++    /// those that can be used to automatically create a [CompositeDevice] on this system.
++    /// They are only loaded again once one of their files has changed.
++    async fn load_device_configs(&mut self) -> Arc<Vec<(PathBuf, CompositeDeviceConfig)>> {
++        let directories = get_devices_paths();
++        if !self.device_configs.is_current(&directories) {
++            let task = task::spawn_blocking(move || DeviceConfigs::load(&directories));
++            let mut device_configs = task.await.unwrap_or_else(|e| {
++                log::error!("Failed to run task to list device configs: {e:?}");
++                DeviceConfigs::default()
+             });
+-
+-            // Look at each file in the directory and try to load them
+-            for file in files {
+-                // Try to load the composite device profile
+-                log::trace!("Found file: {}", file.display());
+-                let device = CompositeDeviceConfig::from_yaml_file(file.display().to_string());
+-                let device = match device {
+-                    Ok(dev) => dev,
+-                    Err(e) => {
+-                        log::warn!(
+-                            "Failed to parse composite device config '{}': {e}",
+-                            file.display()
+-                        );
+-                        continue;
+-                    }
+-                };
+-                devices.push((file, device));
+-            }
+-
+-            devices
+-        });
+-
+-        let result = task.await;
+-        if let Err(ref e) = result {
+-            log::error!("Failed to run task to list device configs: {:?}", e);
++            device_configs.retain_matching_system(&self.dmi_data, &self.cpu_info);
++            self.device_configs = device_configs;
+         }
+ 
+-        result.unwrap_or_default()
++        self.device_configs.configs()
+     }
+ 
+     /// Creates a DBus object and return the (active) handle to the listener

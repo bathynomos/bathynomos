@@ -35,6 +35,7 @@ const MAX_RELATIVE_RATIO: f64 = 1.0 + 2.0 * (MAX_DEVIATION + LOCK_TOLERANCE);
 pub struct Producer {
     ring: rtrb::Producer<f32>,
     ring_samples: usize,
+    source_rate: f64,
     resampler: Async<f32>,
     controller: RateController,
     /// How fast the game runs, relative to its own rate.
@@ -50,11 +51,13 @@ fn build_resampler(source_rate: f64) -> Result<Async<f32>> {
         source_rate.is_finite() && source_rate > 0.0,
         "invalid source sample rate {source_rate}"
     );
+    // Two points of a filter this finely sampled err by less than a 16-bit
+    // sample holds; more of them would cost more for nothing heard.
     let parameters = SincInterpolationParameters {
         sinc_len: 128,
         f_cutoff: None,
-        oversampling_factor: 128,
-        interpolation: SincInterpolationType::Cubic,
+        oversampling_factor: 256,
+        interpolation: SincInterpolationType::Linear,
         window: WindowFunction::BlackmanHarris2,
     };
     Async::new_sinc(
@@ -82,6 +85,7 @@ impl Producer {
         Ok(Producer {
             ring,
             ring_samples,
+            source_rate,
             resampler,
             controller: RateController::new(target_frames),
             speed: 1.0,
@@ -163,9 +167,14 @@ impl Producer {
     }
 
     /// Switches to a new source rate. Buffered samples are kept, the
-    /// resampler's history is not.
+    /// resampler's history is not. A core also tells its rate when only that of
+    /// its frames changes: the resampler then carries on.
     pub fn set_source_rate(&mut self, source_rate: f64) -> Result<()> {
+        if source_rate == self.source_rate {
+            return Ok(());
+        }
         self.resampler = build_resampler(source_rate)?;
+        self.source_rate = source_rate;
         self.resampled
             .resize(self.resampler.output_frames_max() * CHANNELS, 0.0);
         Ok(())
@@ -248,6 +257,69 @@ mod tests {
         Ok(())
     }
 
+    /// What is left of a resampled tone without the tone itself, in decibels
+    /// of it.
+    fn residue(samples: &[f32], frequency: f64, rate: f64) -> f64 {
+        let step = std::f64::consts::TAU * frequency / rate;
+        let points = || {
+            samples.iter().enumerate().map(|(n, &sample)| {
+                let (sin, cos) = (step * n as f64).sin_cos();
+                (sin, cos, f64::from(sample))
+            })
+        };
+        let sum = |term: fn((f64, f64, f64)) -> f64| points().map(term).sum::<f64>();
+        let (ss, cc, sc) = (
+            sum(|(s, _, _)| s * s),
+            sum(|(_, c, _)| c * c),
+            sum(|(s, c, _)| s * c),
+        );
+        let (ys, yc) = (sum(|(s, _, y)| y * s), sum(|(_, c, y)| y * c));
+        let determinant = ss * cc - sc * sc;
+        let a = (ys * cc - yc * sc) / determinant;
+        let b = (yc * ss - ys * sc) / determinant;
+        let (tone, rest) = points().fold((0.0, 0.0), |(tone, rest), (s, c, y)| {
+            let fitted = a * s + b * c;
+            (tone + fitted.powi(2), rest + (y - fitted).powi(2))
+        });
+        10.0 * (rest / tone).log10()
+    }
+
+    #[test]
+    fn resampling_adds_less_noise_than_a_16_bit_sample_holds() -> Result<()> {
+        // Of a full-scale tone, in decibels.
+        const NOISE_OF_16_BITS: f64 = -98.0;
+        const RELATIVE_RATIO: f64 = 1.0013;
+        for rate in [31_440.0, 32_768.0, 44_100.0, 48_000.0] {
+            for frequency in [1_000.0, 5_000.0, 10_000.0, 13_000.0] {
+                let mut resampler = build_resampler(rate)?;
+                resampler.set_resample_ratio_relative(RELATIVE_RATIO, false)?;
+                let step = std::f64::consts::TAU * frequency / rate;
+                let input: Vec<f32> = (0..64 * CHUNK_FRAMES)
+                    .flat_map(|n| [(step * n as f64).sin() as f32; CHANNELS])
+                    .collect();
+                let frames = resampler.output_frames_max();
+                let mut output = vec![0.0; frames * CHANNELS];
+                let mut left = Vec::new();
+                for chunk in input.as_chunks::<{ CHUNK_FRAMES * CHANNELS }>().0 {
+                    let input = InterleavedSlice::new(chunk, CHANNELS, CHUNK_FRAMES)?;
+                    let mut resampled =
+                        InterleavedSlice::new_mut(&mut output[..], CHANNELS, frames)?;
+                    let (_, produced) =
+                        resampler.process_into_buffer(&input, &mut resampled, None)?;
+                    left.extend(output[..produced * CHANNELS].iter().step_by(CHANNELS));
+                }
+                // The resampler starts from silence.
+                let steady = &left[2 * CHUNK_FRAMES..];
+                let noise = residue(steady, frequency, f64::from(OUTPUT_RATE) * RELATIVE_RATIO);
+                assert!(
+                    noise < NOISE_OF_16_BITS,
+                    "{noise:.1} dB at {frequency} Hz, from {rate} Hz"
+                );
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn produces_the_expected_number_of_frames() -> Result<()> {
         let (mut producer, mut consumer) = setup(32_768.0)?;
@@ -300,7 +372,7 @@ mod tests {
         let left: Vec<f32> = output.iter().step_by(CHANNELS).copied().collect();
         // The resampler starts from silence. A tone of 1 kHz peaks in every
         // stretch of a millisecond.
-        for (index, period) in left[200..].chunks_exact(48).enumerate() {
+        for (index, period) in left[200..].as_chunks::<48>().0.iter().enumerate() {
             let peak = period.iter().fold(0.0f32, |peak, s| peak.max(s.abs()));
             assert!(peak > 0.45, "peak {peak} at {index} ms");
         }
@@ -333,6 +405,23 @@ mod tests {
         let (mut producer, _consumer) = setup(32_768.0)?;
         assert!(producer.set_source_rate(f64::NAN).is_err());
         assert!(producer.set_source_rate(44_100.0).is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn a_source_rate_that_stays_the_same_leaves_the_sound_whole() -> Result<()> {
+        let tone = sine(1_000.0, 32_768.0, 8 * CHUNK_FRAMES);
+        let play = |told_again: bool| -> Result<Vec<f32>> {
+            let (mut producer, mut consumer) = setup(32_768.0)?;
+            let (first, second) = tone.split_at(tone.len() / 2);
+            producer.push(first);
+            if told_again {
+                producer.set_source_rate(32_768.0)?;
+            }
+            producer.push(second);
+            drain(&mut consumer)
+        };
+        assert_eq!(play(true)?, play(false)?);
         Ok(())
     }
 

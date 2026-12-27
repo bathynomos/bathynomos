@@ -781,7 +781,7 @@ impl Jobs {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, mpsc};
 
     use hearth_test_inputplumber::SystemBus;
     use hearth_test_sysupdate::{DAMAGED, FakeSysupdate, Network, Writing, Written};
@@ -827,6 +827,20 @@ mod tests {
             self.dir.path().join("drive")
         }
 
+        fn files(&self) -> Files {
+            Files {
+                source: self.dir.path().join("update"),
+                record: self.record(),
+            }
+        }
+
+        fn boot() -> Boot {
+            Boot {
+                id: "this".into(),
+                version: "1".into(),
+            }
+        }
+
         fn update(&self) -> Update {
             Update {
                 version: "2".into(),
@@ -839,34 +853,32 @@ mod tests {
 
         /// Starts the shell and has it do `commands`; what it reports.
         fn run(&self, commands: &[Command]) -> Result<Vec<Report>, Box<dyn std::error::Error>> {
+            Ok(self.run_asking(commands)?.0)
+        }
+
+        /// The same, and what it asks of systemd and sysupdate.
+        fn run_asking(
+            &self,
+            commands: &[Command],
+        ) -> Result<(Vec<Report>, Vec<String>), Box<dyn std::error::Error>> {
             let bus = SystemBus::start(self.dir.path())?;
             let reports = Arc::new(Mutex::new(Vec::new()));
             let reported = Arc::clone(&reports);
-            let updates = Updates::new(
-                Files {
-                    source: self.dir.path().join("update"),
-                    record: self.record(),
-                },
-                Boot {
-                    id: "this".into(),
-                    version: "1".into(),
-                },
-                move |report| {
-                    if let Ok(mut reports) = reported.lock() {
-                        reports.push(report);
-                    }
-                },
-            );
+            let updates = Updates::new(self.files(), Self::boot(), move |report| {
+                if let Ok(mut reports) = reported.lock() {
+                    reports.push(report);
+                }
+            });
             let (sender, receiver) = async_channel::unbounded();
             for command in commands {
                 sender.try_send(command.clone())?;
             }
             drop(sender);
-            let _sysupdate = FakeSysupdate::start(bus.address(), self.sysupdate.clone())?;
+            let sysupdate = FakeSysupdate::start(bus.address(), self.sysupdate.clone())?;
             let connect = async || Builder::address(bus.address()).build().await;
             block_on(updates.serve(connect, receiver));
             let reports = reports.lock().map_err(|error| error.to_string())?;
-            Ok(reports.clone())
+            Ok((reports.clone(), sysupdate.asked()))
         }
     }
 
@@ -952,6 +964,71 @@ mod tests {
     }
 
     #[test]
+    fn an_update_is_written_to_a_free_slot_then_made_to_start() -> TestResult {
+        const ASKED: [&str; 3] = [PREPARE, "acquire", "install"];
+        for (preparing, installing, asked, expected) in [
+            (
+                "done",
+                0,
+                3,
+                Report::Ready {
+                    version: "2".into(),
+                },
+            ),
+            ("failed", 0, 1, Report::Stopped(Failure::NotWritten)),
+            ("done", 1, 3, Report::Stopped(Failure::NotWritten)),
+        ] {
+            let console = Console::new(hearth_test_sysupdate::Updates {
+                newer: Some("2"),
+                preparing,
+                installing,
+                ..Default::default()
+            })?;
+            let (reports, told) = console.run_asking(&[Command::Apply(console.update())])?;
+            assert_eq!(told, ASKED[..asked]);
+            assert_eq!(reports.last(), Some(&expected));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_console_does_not_sleep_while_an_update_is_written() -> TestResult {
+        const TIMEOUT: Duration = Duration::from_secs(10);
+        let console = Console::new(hearth_test_sysupdate::Updates {
+            newer: Some("2"),
+            writing: Writing::Waits(50),
+            ..Default::default()
+        })?;
+        let bus = SystemBus::start(console.dir.path())?;
+        let sysupdate = FakeSysupdate::start(bus.address(), console.sysupdate.clone())?;
+        let (_logind, inhibitors) = block_on(logind::stand_in::start(bus.address()))?;
+
+        let (reported, reports) = mpsc::channel();
+        let updates = Updates::new(console.files(), Console::boot(), move |report| {
+            // The test may have ended.
+            let _ = reported.send(report);
+        });
+        let (commands, receiver) = async_channel::unbounded();
+        commands.try_send(Command::Apply(console.update()))?;
+        drop(commands);
+        let address = bus.address().to_owned();
+        let shell = thread::spawn(move || {
+            let connect = async || Builder::address(address.as_str()).build().await;
+            block_on(updates.serve(connect, receiver));
+        });
+
+        let inhibitor = inhibitors.recv_timeout(TIMEOUT)?;
+        let half = |report: &Report| matches!(report, Report::Applying { progress: 50, .. });
+        while !half(&reports.recv_timeout(TIMEOUT)?) {}
+        assert!(inhibitor.is_held(), "released during the writing");
+        sysupdate.end(0)?;
+        inhibitor.wait_release(TIMEOUT)?;
+        shell.join().map_err(|_| "the shell panicked")?;
+        assert_eq!(sysupdate.asked(), [PREPARE, "acquire", "install"]);
+        Ok(())
+    }
+
+    #[test]
     fn a_service_that_leaves_ends_the_update() -> TestResult {
         let console = Console::new(hearth_test_sysupdate::Updates {
             newer: Some("2"),
@@ -1004,6 +1081,7 @@ mod tests {
             (None, Written::Acquired, &ready),
             (Some(0), Written::Acquired, &ready),
             (None, Written::Partly, &stopped),
+            (None, Written::Incomplete, &stopped),
             (Some(1), Written::Partly, &stopped),
         ] {
             let console = Console::new(hearth_test_sysupdate::Updates {

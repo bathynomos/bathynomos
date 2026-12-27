@@ -12,6 +12,10 @@ use std::collections::HashMap;
 
 use hearth_games::{ConsoleButtons, Engines, GameId, SystemId};
 use hearth_library::{Game, Place, Play};
+use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
+
+use crate::settings::LibrarySort;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Library {
@@ -30,8 +34,28 @@ pub struct Library {
     buttons: HashMap<SystemId, ConsoleButtons>,
 }
 
-fn title_order(game: &Game) -> (String, GameId) {
-    (game.title.to_lowercase(), game.id)
+/// Titles that start with no letter come first; the accents of the others count
+/// for nothing.
+fn title_order(game: &Game) -> (bool, String, GameId) {
+    let title = folded(&game.title);
+    (title.starts_with(char::is_alphabetic), title, game.id)
+}
+
+/// `text` without case or accents, as titles are sorted.
+fn folded(text: &str) -> String {
+    text.nfd()
+        .filter(|&character| !is_combining_mark(character))
+        .collect::<String>()
+        .to_lowercase()
+}
+
+/// The letter that a title is sorted under; none for one that starts with no
+/// letter.
+pub fn initial(title: &str) -> Option<String> {
+    let first = folded(title).chars().next()?;
+    first
+        .is_alphabetic()
+        .then(|| first.to_uppercase().collect())
 }
 
 impl Library {
@@ -134,7 +158,7 @@ impl Library {
     }
 
     /// The row of the game at `index`.
-    pub fn row(&self, index: usize) -> Option<usize> {
+    fn row(&self, index: usize) -> Option<usize> {
         self.rows.iter().position(|&game| game == index)
     }
 
@@ -204,6 +228,44 @@ impl Library {
         self.history = history;
     }
 
+    /// Every game, the last added first. Equal times keep the library's order.
+    pub fn games_by_date_added(&self) -> Vec<usize> {
+        let mut games = self.games();
+        games.sort_by_key(|&index| Reverse(self.games[index].added));
+        games
+    }
+
+    /// The games, without the apps, in the order of the library.
+    pub fn games(&self) -> Vec<usize> {
+        let mut games = self.rows.clone();
+        games.retain(|&index| !self.games[index].is_app());
+        games
+    }
+
+    /// Those of `games`, which are in title order, by `sort`: the greatest
+    /// first, and those never played last. Equal ones keep their order.
+    pub fn sorted(&self, mut games: Vec<usize>, sort: LibrarySort) -> Vec<usize> {
+        match sort {
+            LibrarySort::LastPlayed => {
+                games.sort_by_key(|&index| Reverse(self.play(index).last_played));
+            }
+            LibrarySort::Name => {}
+            LibrarySort::PlayTime => {
+                games.sort_by_key(|&index| Reverse(self.play(index).play_time));
+            }
+        }
+        games
+    }
+
+    /// The apps, the last opened first, then those the profile never opened.
+    /// Equal times keep the library's order.
+    pub fn apps_by_opening(&self) -> Vec<usize> {
+        let mut apps = self.rows.clone();
+        apps.retain(|&index| self.games[index].is_app());
+        apps.sort_by_key(|&index| Reverse(self.play(index).last_played));
+        apps
+    }
+
     /// Every game, most recent activity first: its last play or the
     /// time it was added, whichever is later. Equal times keep the library's
     /// order.
@@ -258,6 +320,24 @@ pub(crate) mod tests {
             (0..len).map(game).collect::<Result<_, _>>()?,
             HashMap::new(),
         ))
+    }
+
+    /// A library of `len` apps, all from recipes.
+    pub(crate) fn library_of_apps(len: usize) -> Result<Library, InvalidGameId> {
+        let mut apps = (0..len).map(game).collect::<Result<Vec<_>, _>>()?;
+        for app in &mut apps {
+            app.program = Some(hearth_recipe::Kind::App);
+        }
+        Ok(Library::new(apps, HashMap::new()))
+    }
+
+    /// A library of `len` games, one of three made for two screens.
+    pub(crate) fn library_of_two_platforms(len: usize) -> Result<Library, InvalidGameId> {
+        let mut games = (0..len).map(game).collect::<Result<Vec<_>, _>>()?;
+        for game in games.iter_mut().step_by(3) {
+            game.system = SystemId::Nds;
+        }
+        Ok(Library::new(games, HashMap::new()))
     }
 
     /// The history of a game last played `seconds` after the epoch.
@@ -395,10 +475,7 @@ pub(crate) mod tests {
         let new = titled(2, "metroid")?;
         assert_eq!(library.add(new.clone()), Some(1));
         assert_eq!(library.rows(), [0, 2, 1]);
-        assert_eq!(
-            (library.row(1), library.position(&new.id)),
-            (Some(2), Some(2))
-        );
+        assert_eq!(library.position(&new.id), Some(2));
         assert_eq!(library.add(new.clone()), None, "listed once");
         assert_eq!(library.len(), 3);
         let completed = Game {
@@ -425,6 +502,37 @@ pub(crate) mod tests {
         library.add(game(2)?);
         assert_eq!((library.play(1), library.play(2)), (played(20), played(30)));
         assert_eq!(library.by_activity(), [2, 1, 0]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_title_is_sorted_under_its_first_letter() -> Result<(), InvalidGameId> {
+        let sorted = [
+            ("1942", None),
+            ("«\u{a0}Zone\u{a0}»", None),
+            ("advance", Some("A")),
+            ("Echo", Some("E")),
+            ("Étoile", Some("E")),
+            ("Exit", Some("E")),
+            ("Zone", Some("Z")),
+        ];
+        let mut games = Vec::new();
+        for (index, (title, letter)) in sorted.into_iter().enumerate() {
+            assert_eq!(initial(title).as_deref(), letter, "{title}");
+            games.push(Game {
+                title: title.to_owned(),
+                ..game(sorted.len() - index)?
+            });
+        }
+        games.reverse();
+        let library = Library::new(games, HashMap::new());
+        let titles: Vec<_> = library
+            .rows()
+            .iter()
+            .filter_map(|&index| library.get(index))
+            .map(|game| game.title.as_str())
+            .collect();
+        assert_eq!(titles, sorted.map(|(title, _)| title));
         Ok(())
     }
 

@@ -11,13 +11,15 @@ use std::path::Path;
 use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
 use hearth_qt_build::Qt;
 
-const PROTOCOLS: [&str; 2] = [
+const PROTOCOLS: [&str; 4] = [
     "../../protocols/wayland/hearth-shell-v1.xml",
     "protocols/ext-idle-notify-v1.xml",
+    "protocols/input-method-unstable-v2.xml",
+    "protocols/virtual-keyboard-unstable-v1.xml",
 ];
 
 /// The `Hearth.Shell` QML module.
-const QML_FILES: [&str; 100] = [
+const QML_FILES: [&str; 110] = [
     "qml/Hearth/Shell/ShellWindow.qml",
     "qml/Hearth/Shell/WindowContent.qml",
     "qml/Hearth/Shell/HomeScreen.qml",
@@ -29,6 +31,7 @@ const QML_FILES: [&str; 100] = [
     "qml/Hearth/Shell/GameDetails.qml",
     "qml/Hearth/Shell/PanelGameHeader.qml",
     "qml/Hearth/Shell/NoticeLayer.qml",
+    "qml/Hearth/Shell/SleepFlame.qml",
     "qml/Hearth/Shell/NoController.qml",
     "qml/Hearth/Shell/Companion.qml",
     "qml/Hearth/Shell/RecentView.qml",
@@ -46,7 +49,15 @@ const QML_FILES: [&str; 100] = [
     "qml/Hearth/Shell/ImportView.qml",
     "qml/Hearth/Shell/ImportChoice.qml",
     "qml/Hearth/Shell/ImportHelp.qml",
+    "qml/Hearth/Shell/RecipePage.qml",
+    "qml/Hearth/Shell/ReplaceProgramDialog.qml",
     "qml/Hearth/Shell/StopImportDialog.qml",
+    "qml/Hearth/Shell/OptionsPanel.qml",
+    "qml/Hearth/Shell/SidePanel.qml",
+    "qml/Hearth/Shell/SortingPanel.qml",
+    "qml/Hearth/Shell/PanelHeader.qml",
+    "qml/Hearth/Shell/RemoveTransferDialog.qml",
+    "qml/Hearth/Shell/TransferOptions.qml",
     "qml/Hearth/Shell/UpdateStage.qml",
     "qml/Hearth/Shell/ProfilesView.qml",
     "qml/Hearth/Shell/ProfileTiles.qml",
@@ -82,6 +93,7 @@ const QML_FILES: [&str; 100] = [
     "qml/Hearth/Shell/PowerMenu.qml",
     "qml/Hearth/Shell/PrepareDriveDialog.qml",
     "qml/Hearth/Shell/TextEntryScreen.qml",
+    "qml/Hearth/Shell/ProgramKeyboard.qml",
     "qml/Hearth/Shell/GameArt.qml",
     "qml/Hearth/Shell/GameButtons.qml",
     "qml/Hearth/Shell/ButtonCallout.qml",
@@ -158,12 +170,16 @@ fn main() -> Result<(), Box<dyn Error>> {
             "src/bridge/controller.rs",
             "src/bridge/host.rs",
         ])
-        .cpp_file("cpp/drive_covers.h")
-        .cpp_file("cpp/drive_covers.cpp")
+        .cpp_file("cpp/cover_provider.h")
+        .cpp_file("cpp/cover_provider.cpp")
         .cpp_file("cpp/home_window.h")
         .cpp_file("cpp/home_window.cpp")
         .cpp_file("cpp/language.h")
         .cpp_file("cpp/language.cpp")
+        .cpp_file("cpp/library_tab.h")
+        .cpp_file("cpp/library_tab.cpp")
+        .cpp_file("cpp/program_keyboard.h")
+        .cpp_file("cpp/program_keyboard.cpp")
         .cpp_file("cpp/shell_host.h")
         .cpp_file("cpp/shell_host.cpp")
         .cpp_file("cpp/time_zone.h")

@@ -1,0 +1,18 @@
+Round as the game asks, on ARM
+
+A game that changed how its processor rounds, or what it does with the numbers
+closest to zero, was heard only the next time that the core left the code it
+had translated: until then the processor still had the previous mode.
+
+diff --git a/externals/dynarmic/src/dynarmic/backend/arm64/emit_arm64_a32.cpp b/externals/dynarmic/src/dynarmic/backend/arm64/emit_arm64_a32.cpp
+index 909dde7..7d177b4 100644
+--- a/externals/dynarmic/src/dynarmic/backend/arm64/emit_arm64_a32.cpp
++++ b/externals/dynarmic/src/dynarmic/backend/arm64/emit_arm64_a32.cpp
+@@ -680,6 +680,7 @@ void EmitIR<IR::Opcode::A32SetFpscr>(oaknut::CodeGenerator& code, EmitContext& c
+     code.AND(Wscratch0, Wscratch0, 0x0000'ffff);
+     code.ORR(Wscratch0, Wscratch0, Wscratch1);
+     code.STR(Wscratch0, Xstate, offsetof(A32JitState, upper_location_descriptor));
++    code.MSR(oaknut::SystemReg::FPCR, Xscratch1);
+ 
+     code.MOV(Wscratch0, 0x0800'009f);
+     code.AND(Wscratch0, Wfpscr, Wscratch0);

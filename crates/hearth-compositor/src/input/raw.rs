@@ -243,10 +243,8 @@ impl RawDecoder {
             .ok_or(RawError::Truncated)?;
 
         let mut inputs = Vec::new();
-        for entry in body.chunks_exact(CAPABILITY_LEN) {
-            let &[id_lo, id_hi, value_type, offset_lo, offset_hi] = entry else {
-                return Err(RawError::Truncated);
-            };
+        for entry in body.as_chunks::<CAPABILITY_LEN>().0 {
+            let &[id_lo, id_hi, value_type, offset_lo, offset_hi] = entry;
             let id = u16::from_le_bytes([id_lo, id_hi]);
             let offset = u16::from_le_bytes([offset_lo, offset_hi]);
             let Some((state, expected)) = State::at_rest(id) else {

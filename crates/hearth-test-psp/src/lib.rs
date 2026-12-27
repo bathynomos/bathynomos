@@ -318,8 +318,8 @@ pub const AUTOSAVE: Change = Change { at: FRAME, code: &[
 ] };
 
 fn write_words(target: &mut [u8], words: &[u32]) {
-    for (word, bytes) in words.iter().zip(target.chunks_exact_mut(4)) {
-        bytes.copy_from_slice(&word.to_le_bytes());
+    for (word, bytes) in words.iter().zip(target.as_chunks_mut().0) {
+        *bytes = word.to_le_bytes();
     }
 }
 
@@ -422,7 +422,10 @@ fn image(change: Option<&Change>) -> Vec<u8> {
         &mut image[MODULE as usize + 0x20..],
         &[0, 0, 0, libraries[0], libraries[1]],
     );
-    for stub in image[STUBS as usize..][..8 * function as usize].chunks_exact_mut(8) {
+    for stub in image[STUBS as usize..][..8 * function as usize]
+        .as_chunks_mut::<8>()
+        .0
+    {
         write_words(stub, &[0x03E0_0008, 0]); // jr ra
     }
     image

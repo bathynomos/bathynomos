@@ -247,8 +247,8 @@ pub fn gba_rom(program: &[u32]) -> Vec<u8> {
         .iter()
         .fold(0u8, |sum, &b| sum.wrapping_add(b));
     rom[0xBD] = 0u8.wrapping_sub(0x19).wrapping_sub(sum);
-    for (word, bytes) in program.iter().zip(rom[0xC0..].chunks_exact_mut(4)) {
-        bytes.copy_from_slice(&word.to_le_bytes());
+    for (word, bytes) in program.iter().zip(rom[0xC0..].as_chunks_mut().0) {
+        *bytes = word.to_le_bytes();
     }
     rom
 }
@@ -308,8 +308,8 @@ pub fn md_rom(program: &[u8], region: Region) -> Vec<u8> {
     let mut rom = vec![0; SIZE];
     // Vectors: the stack pointer, then every exception starts the program.
     rom[..4].copy_from_slice(&0x00FF_FE00u32.to_be_bytes());
-    for vector in rom[4..0x100].chunks_exact_mut(4) {
-        vector.copy_from_slice(&0x200u32.to_be_bytes());
+    for vector in rom[4..0x100].as_chunks_mut().0 {
+        *vector = 0x200u32.to_be_bytes();
     }
     let text = |rom: &mut [u8], at: usize, len: usize, text: &[u8]| {
         rom[at..at + len].fill(b' ');
@@ -336,8 +336,8 @@ pub fn md_rom(program: &[u8], region: Region) -> Vec<u8> {
     };
     text(&mut rom, 0x1F0, 16, sold_in);
     rom[0x200..0x200 + program.len()].copy_from_slice(program);
-    let checksum = rom[0x200..].chunks_exact(2).fold(0u16, |sum, word| {
-        sum.wrapping_add(u16::from_be_bytes([word[0], word[1]]))
+    let checksum = rom[0x200..].as_chunks().0.iter().fold(0u16, |sum, word| {
+        sum.wrapping_add(u16::from_be_bytes(*word))
     });
     rom[0x18E..0x190].copy_from_slice(&checksum.to_be_bytes());
     rom

@@ -212,10 +212,14 @@ impl Library {
             place: Place::Drive(*id),
             path: opened(&root),
         };
-        let incoming = dirs.incoming_dir();
-        fs::create_dir_all(&incoming)?;
-        fs::create_dir_all(dirs.games_dir())?;
-        for entry in fs::read_dir(&incoming)? {
+        for dir in [dirs.incoming_dir(), dirs.games_dir()] {
+            fs::create_dir_all(&dir)?;
+            // A link could lead to the console's own files, which would be deleted as leftovers.
+            if !fs::symlink_metadata(&dir)?.is_dir() {
+                return Err(io::Error::from(io::ErrorKind::NotADirectory).into());
+            }
+        }
+        for entry in fs::read_dir(dirs.incoming_dir())? {
             remove_tree(&entry?.path())?;
         }
         self.reconcile_drive(id, &dirs)?;
@@ -237,7 +241,9 @@ impl Library {
         if lock(&self.drives).contains_key(id) {
             return Ok(false);
         }
-        let games = self.games_of_drive(id)?;
+        for game in self.games_of_drive(id)? {
+            self.delete_cover(&game);
+        }
         {
             let mut db = self.db();
             let transaction = db.transaction()?;
@@ -245,14 +251,8 @@ impl Library {
             let forgotten =
                 transaction.execute("DELETE FROM drives WHERE id = ?1", [id.to_string()])?;
             transaction.commit()?;
-            if forgotten == 0 {
-                return Ok(false);
-            }
+            Ok(forgotten > 0)
         }
-        for game in games {
-            self.delete_cover(&game);
-        }
-        Ok(true)
     }
 
     /// The directories of `place`; none while its drive is away.
@@ -306,8 +306,8 @@ impl Library {
         for game in self.games_of_drive(id)? {
             if !self.is_whole(&game, root)? {
                 info!(%game, drive = %id, "the files of a game are gone from its drive");
-                self.set_place(&game, None)?;
                 self.delete_cover(&game);
+                self.set_place(&game, None)?;
                 continue;
             }
             let program = self.game(&game)?;

@@ -55,6 +55,22 @@ impl LayoutChoice {
     pub const PRESETS: [Self; 3] = [Self::Console, Self::Original, Self::Matching];
 }
 
+/// The order of the library's games.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LibrarySort {
+    /// The last played first.
+    #[default]
+    LastPlayed,
+    Name,
+    /// The longest played first.
+    PlayTime,
+}
+
+impl LibrarySort {
+    pub const ALL: [Self; 3] = [Self::LastPlayed, Self::Name, Self::PlayTime];
+}
+
 /// Which button confirms in the interface.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -174,6 +190,7 @@ pub struct Preferences {
     /// Where the player put the letters of the on-screen keyboard; none
     /// follows the language.
     pub keyboard: Option<Arrangement>,
+    pub library_sort: LibrarySort,
     /// None follows the arrangement of the on-screen keyboard.
     pub physical_keyboard: Option<PhysicalLayout>,
     /// None while airplane mode is off.
@@ -210,6 +227,7 @@ impl Default for Preferences {
             look_for_updates: true,
             hour_cycle: None,
             keyboard: None,
+            library_sort: LibrarySort::default(),
             physical_keyboard: None,
             airplane: None,
             new_games_drive: None,
@@ -239,6 +257,7 @@ struct Stored {
     time_format: Option<HourCycle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     keyboard: Option<Arrangement>,
+    library_sort: LibrarySort,
     #[serde(skip_serializing_if = "Option::is_none")]
     physical_keyboard: Option<PhysicalLayout>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -326,6 +345,7 @@ impl Settings {
             look_for_updates: reader.take("look-for-updates", default.look_for_updates),
             hour_cycle: reader.take("time-format", default.hour_cycle),
             keyboard: reader.take("keyboard", default.keyboard),
+            library_sort: reader.take("library-sort", default.library_sort),
             physical_keyboard: reader.take("physical-keyboard", default.physical_keyboard),
             airplane: reader.take("airplane-mode", default.airplane),
             new_games_drive: reader
@@ -382,6 +402,7 @@ impl Settings {
             look_for_updates,
             hour_cycle,
             keyboard,
+            library_sort,
             physical_keyboard,
             airplane,
             new_games_drive,
@@ -403,6 +424,7 @@ impl Settings {
             look_for_updates,
             time_format: hour_cycle,
             keyboard,
+            library_sort,
             physical_keyboard,
             airplane_mode: airplane,
             new_games_drive: new_games_drive.map(|id| id.to_string()),
@@ -602,6 +624,7 @@ mod tests {
             look_for_updates: false,
             hour_cycle: Some(HourCycle::Twelve),
             keyboard: Some(Arrangement::Qwertz),
+            library_sort: LibrarySort::PlayTime,
             physical_keyboard: Some(PhysicalLayout::FrenchSwitzerland),
             airplane: Some(AirplaneMode {
                 wifi: false,
@@ -671,6 +694,7 @@ turn-off-folded-keyboard = false
 reduced-motion = true
 look-for-updates = false
 keyboard = "azerty"
+library-sort = "play-time"
 physical-keyboard = "french-belgium"
 
 [airplane-mode]
@@ -723,6 +747,7 @@ layout = "original"
                 look_for_updates: false,
                 hour_cycle: None,
                 keyboard: Some(Arrangement::Azerty),
+                library_sort: LibrarySort::PlayTime,
                 physical_keyboard: Some(PhysicalLayout::FrenchBelgium),
                 airplane: Some(AirplaneMode {
                     wifi: false,

@@ -6,6 +6,9 @@ use std::num::NonZeroU64;
 
 use hearth_games::{Position, is_storable};
 use serde::Deserialize;
+use serde::de::Error as _;
+use toml_parser::Source;
+use toml_parser::lexer::{Token, TokenKind};
 
 use crate::command::{Part, Setting, Template};
 use crate::text::line_fault;
@@ -20,6 +23,9 @@ const FORMAT: i64 = 2;
 const TOUCH_FORMAT: i64 = 2;
 
 const ID_LIMIT: usize = 64;
+
+/// Most inline tables in one another; the formats have two.
+const NESTING_LIMIT: usize = 2;
 
 /// Most buttons that an action presses together.
 const COMBINATION_LIMIT: usize = 4;
@@ -203,10 +209,43 @@ impl Recipe {
     }
 }
 
+/// Reads a TOML text from anywhere. The parser limits the inline tables in one another, and
+/// the parts of a key, but not what they make together: a few kilobytes can nest thousands of
+/// tables, too deep for the stack of a thread. It also goes on after a bracket that closes
+/// nothing, with the tables still open.
+pub fn read_toml(text: &str) -> std::result::Result<toml::Table, toml::de::Error> {
+    let mut open = Vec::new();
+    let mut tables = 0;
+    let refused = |token: &Token, reason| {
+        let line = 1 + text[..token.span().start()].matches('\n').count();
+        toml::de::Error::custom(format!("line {line}: {reason}"))
+    };
+    for token in Source::new(text).lex() {
+        let opening = match token.kind() {
+            bracket @ (TokenKind::LeftCurlyBracket | TokenKind::LeftSquareBracket) => {
+                open.push(bracket);
+                tables += usize::from(bracket == TokenKind::LeftCurlyBracket);
+                if tables > NESTING_LIMIT {
+                    return Err(refused(&token, "too many tables in one another"));
+                }
+                continue;
+            }
+            TokenKind::RightCurlyBracket => TokenKind::LeftCurlyBracket,
+            TokenKind::RightSquareBracket => TokenKind::LeftSquareBracket,
+            _ => continue,
+        };
+        if open.pop() != Some(opening) {
+            return Err(refused(&token, "a bracket closes nothing"));
+        }
+        tables -= usize::from(opening == TokenKind::LeftCurlyBracket);
+    }
+    toml::from_str(text)
+}
+
 /// The format of the file `name`, at most `newest`, and what its text says beside it.
 pub(crate) fn table(name: &'static str, newest: i64, text: &str) -> Result<(i64, toml::Table)> {
     let mut table: toml::Table =
-        toml::from_str(text).map_err(|error| RecipeError::Syntax(name, error.to_string()))?;
+        read_toml(text).map_err(|error| RecipeError::Syntax(name, error.to_string()))?;
     match table.remove("format").and_then(|value| value.as_integer()) {
         Some(format) if format > newest => Err(RecipeError::NewerFormat(format)),
         Some(format @ 1..) => Ok((format, table)),

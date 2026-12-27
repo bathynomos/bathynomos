@@ -41,16 +41,17 @@ DialogTemplate {
         }
     }
 
-    // Of what the open game loses. Short, since four rows leave it two lines at the
-    // largest interface size.
+    // Of what the open game or app loses. Short, since four rows leave it two lines
+    // at the largest interface size.
     function warning() {
+        const app = shell.titleIsApp(game);
         switch (shell.saveError) {
         case Shell.StorageFull:
-            return qsTr("Storage is full: restarting or powering off loses what the game couldn't save.");
+            return app ? qsTr("Storage is full: restarting or powering off loses what the app couldn't save.") : qsTr("Storage is full: restarting or powering off loses what the game couldn't save.");
         case Shell.OtherSaveError:
-            return qsTr("Restarting or powering off closes the game and loses what it couldn't save.");
+            return app ? qsTr("Restarting or powering off closes the app and loses what it couldn't save.") : qsTr("Restarting or powering off closes the game and loses what it couldn't save.");
         default:
-            return qsTr("Restarting or powering off closes the game. Progress since its last save will be lost.");
+            return app ? qsTr("Restarting or powering off closes the app.") : qsTr("Restarting or powering off closes the game. Progress since its last save will be lost.");
         }
     }
 
@@ -111,11 +112,11 @@ DialogTemplate {
 
     UiText {
         width: parent.width
-        visible: root.game >= 0
+        visible: root.game >= 0 && root.shell.powerRows.includes(Shell.Restart)
         metrics: root.metrics
         textStyle: UiText.Label
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
-        text: root.warning()
+        text: root.game >= 0 ? root.warning() : ""
     }
 }

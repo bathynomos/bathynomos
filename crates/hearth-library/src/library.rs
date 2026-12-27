@@ -126,6 +126,10 @@ impl Game {
     pub fn reachable_files(&self) -> Result<&GameFiles> {
         self.files.as_ref().ok_or(Error::DriveAway)
     }
+
+    pub fn is_app(&self) -> bool {
+        self.program == Some(Kind::App)
+    }
 }
 
 /// Where the files of a game are.
@@ -189,6 +193,8 @@ pub(crate) struct ProgramRecord {
 pub struct Library {
     root: PathBuf,
     saves: PathBuf,
+    /// The earlier saves, which others replaced.
+    pub(crate) history: PathBuf,
     catalog: PathBuf,
     /// The program that reads CHD files.
     pub(crate) disc_reader: PathBuf,
@@ -202,10 +208,12 @@ pub struct Library {
     pub(crate) import_lock: Mutex<()>,
     /// An import runs.
     pub(crate) importing: AtomicBool,
+    /// Bytes that it has still to copy.
+    pub(crate) import_left: Mutex<(Place, u64)>,
     /// Held while a game directory moves into or out of `games/` with its row, so that an
     /// import and a removal of the same game, or of a save of it, never interleave.
     pub(crate) commit_lock: Mutex<()>,
-    /// Held while save directories are created, measured or deleted, so that none is
+    /// Held while saves are created, read, measured, replaced or deleted, so that none is
     /// created for a profile being removed.
     pub(crate) saves_lock: Mutex<()>,
 }
@@ -215,11 +223,11 @@ impl Library {
     /// `catalog` is the directory of catalog files
     /// ([ADR 0018](../../../docs/adr/0018-game-library.md)), and `disc_reader` the program
     /// that runs [`read_disc`](crate::read_disc). Reconciles the database with
-    /// the game files, completes the removal of profiles and saves, and recovers the
-    /// profiles of saves without a record. What a crash left of an import or a removal
-    /// waits for [`Library::clear_leftovers`]. Needs no free space when the library exists.
-    /// Only one `Library` at a time can have a data directory open. Blocks on file I/O:
-    /// call it off the UI thread.
+    /// the game files, completes the removal of profiles and saves and the replacement of
+    /// saves, and recovers the profiles of saves without a record. What a crash left of an
+    /// import or a removal waits for [`Library::clear_leftovers`]. Needs no free space when
+    /// the library exists. Only one `Library` at a time can have a data directory open.
+    /// Blocks on file I/O: call it off the UI thread.
     pub fn open(data: &Path, catalog: &Path, disc_reader: &Path) -> Result<Self> {
         let root = data.join("library");
         let saves = data.join("saves");
@@ -233,6 +241,7 @@ impl Library {
         let library = Self {
             root,
             saves,
+            history: data.join("history"),
             catalog: catalog.to_owned(),
             disc_reader: disc_reader.to_owned(),
             installers: None,
@@ -242,6 +251,7 @@ impl Library {
             drives: Mutex::default(),
             import_lock: Mutex::new(()),
             importing: AtomicBool::new(false),
+            import_left: Mutex::default(),
             commit_lock: Mutex::new(()),
             saves_lock: Mutex::new(()),
         };
@@ -249,6 +259,8 @@ impl Library {
         library.empty_removed_saves()?;
         library.complete_profile_removals()?;
         library.recover_profiles()?;
+        library.resume_replacements();
+        library.delete_unowned_history()?;
         library.report_unknown_saves()?;
         Ok(library)
     }
@@ -356,7 +368,7 @@ impl Library {
 
     /// Adds a play session of `profile` that ended at `ended` and lasted `length`, and
     /// returns the profile's new history of the game. `None` when no such game is installed
-    /// or the console has no such profile.
+    /// or the console has no such profile. An app has the date and no play time.
     pub fn record_session(
         &self,
         profile: &ProfileId,
@@ -367,7 +379,11 @@ impl Library {
         self.write_play(
             &format!(
                 "INSERT INTO plays (profile, game, play_seconds, last_played)
-                 SELECT profiles.id, games.id, ?3, ?4 FROM profiles, games
+                 SELECT profiles.id, games.id,
+                     CASE (SELECT kind FROM programs WHERE game = games.id)
+                         WHEN 'app' THEN 0 ELSE ?3 END,
+                     ?4
+                 FROM profiles, games
                  WHERE profiles.id = ?1 AND removed = 0 AND games.id = ?2 AND {IN_LIBRARY}
                  ON CONFLICT (profile, game) DO UPDATE SET
                      play_seconds = play_seconds + excluded.play_seconds,
@@ -433,8 +449,8 @@ impl Library {
         let place = self.place_of(id)?.unwrap_or_default();
         let root = self.root_of(place).ok_or(Error::DriveAway)?;
         self.delete_game_dir(id, &root)?;
-        self.set_place(id, None)?;
         self.delete_cover(id);
+        self.set_place(id, None)?;
         Ok(true)
     }
 
@@ -491,6 +507,15 @@ impl Library {
             .optional()?
             .flatten()
             .flatten())
+    }
+
+    /// Whether the library knows a game, wherever its files are.
+    fn is_recorded(&self, id: &GameId) -> Result<bool> {
+        Ok(self.db().query_row(
+            "SELECT EXISTS (SELECT 1 FROM games WHERE id = ?1)",
+            [id.to_string()],
+            |row| row.get(0),
+        )?)
     }
 
     /// What the recipe of a program was, whether it is still installed or not.
@@ -590,8 +615,9 @@ impl Library {
             .join(format!("{id}.{}", art.extension()))
     }
 
-    /// Deletes the cover of a game that left its drive, and what a power cut left of a
-    /// copy of it. One that stays is deleted when the library next opens.
+    /// Deletes the cover of a game on a drive, and what a power cut left of a copy of it.
+    /// A game that leaves its drive loses its cover first and its place next: without a
+    /// place, it keeps the cover.
     pub(crate) fn delete_cover(&self, id: &GameId) {
         self.delete_other_covers(id, None);
     }
@@ -833,17 +859,27 @@ impl Library {
         Ok(true)
     }
 
-    /// Deletes the covers of games that are on no drive.
+    /// Deletes the covers of games that are on the console or have no record, and what a
+    /// power cut left of copies. A recorded game without a place keeps its cover: the power
+    /// cut may have come once its files were on a drive, which gives it back its place when
+    /// it connects.
     fn delete_stray_covers(&self) -> Result<()> {
         for entry in fs::read_dir(self.root.join("covers"))? {
-            let name = entry?.file_name();
+            let entry = entry?;
+            let name = entry.file_name();
             let id = name.to_str().map(format::stem).map(str::parse::<GameId>);
             let Some(Ok(id)) = id else {
                 warn!(?name, "not a cover; left in place");
                 continue;
             };
-            if !matches!(self.place_of(&id)?, Some(Place::Drive(_))) {
+            if !self.is_recorded(&id)? || self.place_of(&id)? == Some(Place::Console) {
                 self.delete_cover(&id);
+            } else if entry
+                .path()
+                .extension()
+                .is_some_and(|kind| kind == PARTIAL_COVER)
+            {
+                fs::remove_file(entry.path())?;
             }
         }
         Ok(())

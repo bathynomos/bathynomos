@@ -1,7 +1,7 @@
 //! The transitions of `docs/design/experience.md`, one test per rule.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -10,8 +10,8 @@ use hearth_design::navigation::{REPEAT_DELAY_MS, REPEAT_FAST_AFTER_MS, REPEAT_IN
 use hearth_design::text_entry::{Arrangement, Charset, Edit, Kind, Limit, Phase};
 use hearth_games::{Exit, InvalidGameId, Position, SaveError, Termination};
 use hearth_library::{
-    Game, GamesDrive, GamesDriveId, ImportEnd, ImportReport, Interruption, MAX_PROFILES,
-    NotImported, Place as GamesPlace, STORAGE_RESERVE, Save, Usage,
+    Game, GamesDrive, GamesDriveId, ImportEnd, ImportReport, Interruption, KnownProgram,
+    MAX_PROFILES, NotImported, Place as GamesPlace, Prospect, STORAGE_RESERVE, Save, Usage,
 };
 use hearth_wireless::bluetooth::{self, DeviceId};
 use hearth_wireless::network::{
@@ -21,17 +21,20 @@ use hearth_wireless::network::{
 
 use super::battery::CRITICAL_COUNT_MS;
 use super::devices::NOTHING_FOUND_MS;
+use super::recipe::{RecipePage, RecipeRefusal};
+use super::sleep_flame::FLAME_MS;
 use super::update::RETRY_MS;
 use super::*;
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::importer::tests::{Finding, found};
 use crate::importer::{Found, Report};
 use crate::library::Library;
-use crate::library::tests::{added, game, library, library_with_buttons, played};
+use crate::library::tests::{added, game, library, library_of_apps, library_with_buttons, played};
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
+use crate::recipes::{self, Find};
 use crate::settings::{
-    AirplaneMode, PhysicalLayout, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale,
+    AirplaneMode, LibrarySort, PhysicalLayout, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale,
 };
 use crate::storage::{self, DriveReport};
 use crate::updates::{self, Failure, Update};
@@ -83,6 +86,19 @@ fn panel(game: usize) -> Options {
         suspended: false,
         runs: true,
         removable: true,
+        markable: false,
+        has_buttons: false,
+    };
+    Options::new(game, conditions)
+}
+
+/// [`panel`], in a library with enough games for favourites.
+fn markable(game: usize) -> Options {
+    let conditions = GameConditions {
+        suspended: false,
+        runs: true,
+        removable: true,
+        markable: true,
         has_buttons: false,
     };
     Options::new(game, conditions)
@@ -118,12 +134,13 @@ struct Console {
     lights: Vec<(u32, Light)>,
 }
 
-/// The default settings, without the idle timers.
+/// The default settings, without the idle timers nor the flame around a sleep.
 fn attended() -> Settings {
     let mut settings = Settings::default();
     settings.preferences.screen_off = ScreenOff::Never;
     settings.preferences.sleep_after = SleepAfter::Never;
     settings.preferences.sleep_after_on_tv = SleepAfterOnTv::Never;
+    settings.preferences.reduced_motion = true;
     settings
 }
 
@@ -147,7 +164,11 @@ impl Console {
             milestones: Vec::new(),
             lights: Vec::new(),
         };
-        console.input(Input::LibraryColumns(COLUMNS));
+        console.input(Input::LibraryGrid {
+            columns: COLUMNS,
+            rows: 2,
+        });
+        console.input(Input::PlatformOrder(vec![SystemId::Nds, SystemId::Gba]));
         console.input(Input::DefaultName("Profile %1".into()));
         console.input(Input::Foreground(None));
         console.input(Input::Recovered(None));
@@ -259,6 +280,35 @@ impl Console {
         self.press(Action::Accept)
     }
 
+    /// Shows a tab of the library.
+    fn focus_tab(&mut self, tab: LibraryTab) {
+        for _ in LibraryTab::ALL {
+            self.press(Action::L1);
+        }
+        for _ in self.shell.library_tabs() {
+            if self.shell.home().library_tab == tab {
+                break;
+            }
+            self.press(Action::R1);
+        }
+        assert_eq!(self.shell.home().library_tab, tab);
+    }
+
+    /// Moves to an entry of the options panel.
+    fn focus_option(&mut self, option: GameOption) {
+        for _ in self.shell.option_entries() {
+            if self.focused_option() == Some(option) {
+                break;
+            }
+            self.press(Action::Down);
+        }
+        assert_eq!(self.focused_option(), Some(option));
+    }
+
+    fn focused_option(&self) -> Option<GameOption> {
+        self.shell.options().map(|options| options.focus)
+    }
+
     /// The notices about games, and the games they are about.
     fn notices(&self) -> Vec<(NoticeKind, usize)> {
         self.shell
@@ -270,6 +320,7 @@ impl Console {
                 | Subject::Displays
                 | Subject::Sound
                 | Subject::Import
+                | Subject::Transfer(_)
                 | Subject::Profiles
                 | Subject::Drive(_)
                 | Subject::Update
@@ -307,24 +358,34 @@ impl Console {
         }
     }
 
-    /// Focuses `game` in the library grid, from anywhere on home.
+    /// Focuses `game` in its tab of the library, from anywhere on home.
     fn focus_in_library(&mut self, game: usize) {
         if self.shell.home().view == HomeView::Recent {
             self.open_library();
         }
         assert_eq!(self.shell.home().view, HomeView::Library);
-        while self.shell.home().library_focus / COLUMNS > game / COLUMNS {
+        let is_app = self.shell.library().get(game).is_some_and(Game::is_app);
+        self.focus_tab(if is_app {
+            LibraryTab::Apps
+        } else {
+            LibraryTab::Games
+        });
+        let tab = self.shell.in_tab();
+        let place = tab.iter().position(|&title| title == game);
+        let place = place.unwrap_or_default();
+        while self.shell.home().library_focus / COLUMNS > place / COLUMNS {
             self.press(Action::Up);
         }
-        while self.shell.home().library_focus / COLUMNS < game / COLUMNS {
+        while self.shell.home().library_focus / COLUMNS < place / COLUMNS {
             self.press(Action::Down);
         }
-        while self.shell.home().library_focus > game {
+        while self.shell.home().library_focus > place {
             self.press(Action::Left);
         }
-        while self.shell.home().library_focus < game {
+        while self.shell.home().library_focus < place {
             self.press(Action::Right);
         }
+        assert_eq!(self.shell.focused_game(), Some(game));
     }
 
     /// The game's unit ends: the supervisor reports it, the compositor
@@ -971,6 +1032,539 @@ fn a_launch_leaves_the_row_until_the_game_hides_home() -> TestResult {
     Ok(())
 }
 
+/// The library open on a console whose titles after the first `games` are apps.
+fn library_with_apps(games: usize, len: usize) -> Result<Console, InvalidGameId> {
+    let mut titles = (0..len).map(game).collect::<Result<Vec<_>, _>>()?;
+    for title in &mut titles[games..] {
+        title.program = Some(hearth_recipe::Kind::App);
+    }
+    let library = Library::new(titles, HashMap::new());
+    let mut console = Console::with(opened(library, attended()));
+    console.open_library();
+    Ok(console)
+}
+
+/// The tab of the library, what it holds and the place of its focus.
+fn tab(console: &Console) -> (LibraryTab, Vec<usize>, usize) {
+    let home = console.shell.home();
+    (home.library_tab, console.shell.in_tab(), home.library_focus)
+}
+
+#[test]
+fn games_and_apps_have_a_tab_each_in_the_library() -> TestResult {
+    let mut console = library_with_apps(11, 14)?;
+    let games: Vec<_> = (0..11).collect();
+    assert_eq!(tab(&console), (LibraryTab::Games, games.clone(), 0));
+    let left = Effect::Boundary(Some(Direction::Left));
+    assert_eq!(console.press(Action::L1), [left]);
+    console.press(Action::Right);
+    console.focus_tab(LibraryTab::Apps);
+    assert_eq!(tab(&console), (LibraryTab::Apps, vec![11, 12, 13], 0));
+
+    console.press(Action::Right);
+    console.input(Input::Played {
+        game: game(12)?.id,
+        play: played(1),
+    });
+    assert_eq!(
+        tab(&console),
+        (LibraryTab::Apps, vec![12, 11, 13], 0),
+        "the last opened comes first, and keeps the focus"
+    );
+    assert_eq!(console.shell.focused_game(), Some(12));
+    let right = Effect::Boundary(Some(Direction::Right));
+    assert_eq!(console.press(Action::R1), [right]);
+    console.focus_tab(LibraryTab::Games);
+    assert_eq!(tab(&console), (LibraryTab::Games, games, 0));
+    Ok(())
+}
+
+#[test]
+fn a_tab_that_empties_gives_way_to_the_first() -> TestResult {
+    let mut console = library_with_apps(13, 14)?;
+    console.focus_tab(LibraryTab::Apps);
+    assert_eq!(
+        remove_focused(&mut console),
+        [Effect::RemoveGame(game(13)?.id)]
+    );
+    assert_eq!(
+        console.shell.library_tabs(),
+        [LibraryTab::Games, LibraryTab::RecentlyAdded]
+    );
+    assert_eq!(tab(&console), (LibraryTab::Games, (0..13).collect(), 0));
+    assert_eq!(console.shell.home().view, HomeView::Library);
+    Ok(())
+}
+
+#[test]
+fn a_console_with_apps_alone_opens_the_library_on_them() -> TestResult {
+    let console = library_with_apps(0, 13)?;
+    assert_eq!(console.shell.library_tabs(), [LibraryTab::Apps]);
+    assert_eq!(tab(&console).0, LibraryTab::Apps);
+    Ok(())
+}
+
+/// The library open on `len` games, one of three made for two screens. The
+/// greater its index, the later a game was added; the first `favourites` ones
+/// are marked, and `history` holds seconds after the epoch.
+fn arranged(
+    len: usize,
+    favourites: usize,
+    history: &[(usize, u64)],
+) -> Result<Console, InvalidGameId> {
+    let mut titles = Vec::new();
+    for index in 0..len {
+        let mut title = super::super::library::tests::added(index, index as u64)?;
+        if index % 3 == 0 {
+            title.system = SystemId::Nds;
+        }
+        titles.push(title);
+    }
+    let mut plays = HashMap::new();
+    for title in &titles[..favourites] {
+        let play = Play {
+            favourite: true,
+            ..Play::default()
+        };
+        plays.insert(title.id, play);
+    }
+    for &(index, seconds) in history {
+        let favourite = index < favourites;
+        let play = Play {
+            favourite,
+            ..played(seconds)
+        };
+        plays.insert(titles[index].id, play);
+    }
+    let mut console = Console::with(opened(Library::new(titles, plays), attended()));
+    console.open_library();
+    Ok(console)
+}
+
+impl Console {
+    /// Opens "Sort and filter" and chooses a row, which stays focused.
+    fn arrange(&mut self, row: SortingRow) -> Vec<Effect> {
+        if self.shell.sorting().is_none() {
+            self.press(Action::Action);
+        }
+        let rows = self.shell.sorting_rows();
+        self.presses(Action::Up, rows.len());
+        for _ in rows {
+            if self.shell.sorting() == Some(row) {
+                break;
+            }
+            self.press(Action::Down);
+        }
+        assert_eq!(self.shell.sorting(), Some(row));
+        self.press(Action::Accept)
+    }
+}
+
+#[test]
+fn a_game_marked_as_a_favourite_has_its_tab() -> TestResult {
+    let mut console = arranged(13, 0, &[])?;
+    assert!(
+        !console
+            .shell
+            .library_tabs()
+            .contains(&LibraryTab::Favourites)
+    );
+    console.press(Action::Option);
+    console.focus_option(GameOption::Favourite);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::SetFavourite {
+            game: 0,
+            favourite: true
+        }]
+    );
+    let play = Play {
+        favourite: true,
+        ..Play::default()
+    };
+    let game = game(0)?.id;
+    assert_eq!(
+        console.input(Input::Marked {
+            profile: profile(0).id,
+            game,
+            play,
+        }),
+        []
+    );
+    assert_eq!(console.focused_option(), Some(GameOption::Favourite));
+    console.press(Action::Option);
+    console.focus_tab(LibraryTab::Favourites);
+    assert_eq!(tab(&console), (LibraryTab::Favourites, vec![0], 0));
+
+    console.press(Action::Option);
+    console.focus_option(GameOption::Favourite);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::SetFavourite {
+            game: 0,
+            favourite: false
+        }]
+    );
+    let play = Play::default();
+    console.input(Input::Marked {
+        profile: profile(0).id,
+        game,
+        play,
+    });
+    assert_eq!(tab(&console).0, LibraryTab::Games, "its tab is empty");
+    assert_eq!(console.focused_option(), Some(GameOption::Favourite));
+    Ok(())
+}
+
+#[test]
+fn a_mark_leaves_the_time_of_the_open_game_to_record() -> TestResult {
+    let mut console = Console::new(13)?;
+    console.suspend(0, UNIT);
+    let unrecorded = Duration::from_secs(5);
+    console.input(Input::SessionLength {
+        length: unrecorded,
+        unrecorded,
+    });
+    let before = console.shell.play_time();
+    let play = Play {
+        favourite: true,
+        ..console.shell.library().play(0)
+    };
+    console.input(Input::Marked {
+        profile: profile(0).id,
+        game: game(0)?.id,
+        play,
+    });
+    assert_eq!(console.shell.play_time(), before);
+    Ok(())
+}
+
+#[test]
+fn a_mark_is_for_the_profile_that_made_it() -> TestResult {
+    let mut console = arranged(13, 0, &[])?;
+    let game = game(0)?.id;
+    let play = Play {
+        favourite: true,
+        ..Play::default()
+    };
+    let profile = profile(1).id;
+    console.input(Input::Marked {
+        profile,
+        game,
+        play,
+    });
+    assert!(!console.shell.library().play(0).favourite);
+    Ok(())
+}
+
+#[test]
+fn the_library_shows_its_first_tile_when_another_profile_hides_the_focused_one() -> TestResult {
+    let titles = (0..14).map(game).collect::<Result<Vec<_>, _>>()?;
+    let marked = |games: &[usize]| {
+        let play = Play {
+            favourite: true,
+            ..Play::default()
+        };
+        let marks = games.iter().map(|&game| (titles[game].id, play));
+        marks.collect::<HashMap<_, _>>()
+    };
+    let library = Library::new(titles.clone(), marked(&[1, 2, 3]));
+    let shell = ready(Shell::new(attended()), library, players(2));
+    let mut console = Console::with(shell);
+    console.open_library();
+    console.focus_tab(LibraryTab::Favourites);
+    console.presses(Action::Right, 2);
+    assert_eq!(tab(&console).2, 2);
+    let history = marked(&[5, 6, 7]);
+    console.profiles(ProfileReport::MadeCurrent(Player {
+        profile: profile(1).id,
+        history,
+    }));
+    assert_eq!(tab(&console), (LibraryTab::Favourites, vec![5, 6, 7], 0));
+    Ok(())
+}
+
+#[test]
+fn sort_and_filter_closes_when_the_console_sleeps_or_the_menu_closes_the_game() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.suspend(0, UNIT);
+    console.open_library();
+    console.press(Action::Action);
+    console.input(Input::GoingToSleep);
+    assert_eq!(console.shell.sorting(), None);
+    assert_eq!(console.shell.home().view, HomeView::Library);
+
+    let mut console = Console::new(20)?;
+    console.suspend(0, UNIT);
+    console.open_library();
+    console.press(Action::Action);
+    assert!(console.shell.sorting().is_some());
+    console.press(Action::Quick);
+    console.choose(MenuEntry::CloseGame);
+    console.press(Action::Right);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::StopGame, Effect::UnmapMenu]
+    );
+    assert_eq!(console.shell.sorting(), None);
+    Ok(())
+}
+
+#[test]
+fn sort_and_filter_stays_when_the_paused_game_ends() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.suspend(0, UNIT);
+    console.open_library();
+    console.press(Action::Action);
+    let row = console.shell.sorting();
+    assert!(row.is_some());
+    console.end(Exit::Normal);
+    assert_eq!(console.shell.sorting(), row);
+    assert_eq!(console.shell.home().view, HomeView::Library);
+    Ok(())
+}
+
+#[test]
+fn favourites_need_a_library_and_a_game() -> TestResult {
+    let mut few = Console::new(ROW_SLOTS)?;
+    few.press(Action::Option);
+    assert!(!few.shell.option_entries().contains(&GameOption::Favourite));
+    let mut console = library_with_apps(11, 14)?;
+    console.focus_tab(LibraryTab::Apps);
+    console.press(Action::Option);
+    assert!(
+        !console
+            .shell
+            .option_entries()
+            .contains(&GameOption::Favourite)
+    );
+    Ok(())
+}
+
+#[test]
+fn the_tabs_hold_the_last_added_and_the_games_for_two_screens() -> TestResult {
+    let mut console = arranged(14, 0, &[(1, 9)])?;
+    console.focus_tab(LibraryTab::RecentlyAdded);
+    let newest: Vec<_> = (2..14).rev().collect();
+    assert_eq!(tab(&console).1, newest);
+    console.press(Action::Action);
+    assert_eq!(console.shell.sorting(), None, "its order is its own");
+
+    console.focus_tab(LibraryTab::TwoScreens);
+    assert_eq!(tab(&console).1, [0, 3, 6, 9, 12]);
+    Ok(())
+}
+
+#[test]
+fn the_player_chooses_the_order_of_the_library() -> TestResult {
+    let mut console = arranged(14, 0, &[(4, 30), (9, 20), (2, 10)])?;
+    assert_eq!(tab(&console).1[..5], [4, 9, 2, 0, 1], "the last played");
+    console.press(Action::Right);
+    assert_eq!(
+        console.arrange(SortingRow::Sort(LibrarySort::Name)),
+        [Effect::StoreSettings]
+    );
+    assert_eq!(
+        tab(&console),
+        (LibraryTab::Games, (0..14).collect(), 9),
+        "the focus stays on its game"
+    );
+    assert_eq!(
+        console.arrange(SortingRow::Sort(LibrarySort::Name)),
+        [],
+        "already so"
+    );
+    console.press(Action::Action);
+    assert_eq!(console.shell.sorting(), None);
+    console.press(Action::Back);
+    console.press(Action::Accept);
+    assert_eq!(tab(&console).1[0], 0, "the order is kept");
+    Ok(())
+}
+
+#[test]
+fn the_filters_hide_games_until_the_player_leaves_the_library() -> TestResult {
+    let mut console = arranged(14, 0, &[(0, 30), (1, 20)])?;
+    let nds = SortingRow::Platform(Some(SystemId::Nds));
+    assert_eq!(console.arrange(SortingRow::NeverPlayed), []);
+    assert_eq!(tab(&console), (LibraryTab::Games, (2..14).collect(), 0));
+    console.arrange(nds);
+    assert_eq!(tab(&console).1, [3, 6, 9, 12]);
+    assert_eq!(console.shell.titles_in_tab(), 14);
+    assert!(console.shell.is_filtered());
+
+    console.arrange(SortingRow::Reset);
+    assert_eq!(tab(&console).1.len(), 14);
+    assert_eq!(
+        console.shell.sorting(),
+        Some(SortingRow::Platform(Some(SystemId::Gba))),
+        "the last row, as Reset went"
+    );
+    console.arrange(nds);
+    console.presses(Action::Back, 2);
+    assert_eq!(console.shell.home().view, HomeView::Recent);
+    console.press(Action::Accept);
+    assert!(!console.shell.is_filtered());
+    Ok(())
+}
+
+#[test]
+fn filters_may_leave_nothing_to_focus() -> TestResult {
+    let history: Vec<_> = (0..13).map(|index| (index, 1)).collect();
+    let mut console = arranged(13, 0, &history)?;
+    console.arrange(SortingRow::NeverPlayed);
+    console.press(Action::Back);
+    assert_eq!(tab(&console), (LibraryTab::Games, vec![], 0));
+    assert_eq!(console.press(Action::Accept), []);
+    assert_eq!(console.press(Action::Option), []);
+    assert_eq!(*console.screen(), Screen::HOME);
+    assert_eq!(
+        console.press(Action::R2),
+        [Effect::Boundary(Some(Direction::Down))]
+    );
+    console.press(Action::R1);
+    assert_eq!(tab(&console).1.len(), ROW_SLOTS, "a tab that has no filter");
+    Ok(())
+}
+
+#[test]
+fn a_platform_goes_with_its_last_game() -> TestResult {
+    let mut titles = (0..14).map(game).collect::<Result<Vec<_>, _>>()?;
+    titles[13].system = SystemId::Nds;
+    let library = Library::new(titles, HashMap::new());
+    let mut console = Console::with(opened(library, attended()));
+    console.open_library();
+    let platforms = |console: &Console| {
+        let mut rows = console.shell.sorting_rows();
+        rows.retain(|row| matches!(row, SortingRow::Platform(_)));
+        rows
+    };
+    assert_eq!(
+        platforms(&console),
+        [None, Some(SystemId::Nds), Some(SystemId::Gba)].map(SortingRow::Platform)
+    );
+    console.arrange(SortingRow::Platform(Some(SystemId::Nds)));
+    console.press(Action::Back);
+    remove_focused(&mut console);
+    assert_eq!(platforms(&console), []);
+    assert!(!console.shell.is_filtered());
+    assert_eq!(tab(&console).1.len(), 13);
+    Ok(())
+}
+
+#[test]
+fn the_panel_keeps_its_focus_when_a_drive_comes_back_without_a_platform() -> TestResult {
+    for reset in [false, true] {
+        let mut titles = (0..14).map(game).collect::<Result<Vec<_>, _>>()?;
+        titles[0].system = SystemId::Nds;
+        titles[0].place = GamesPlace::Drive(DRIVE);
+        let mut console = Console::with(opened(Library::new(titles, HashMap::new()), attended()));
+        console.open_library();
+        let platform = SortingRow::Platform(Some(SystemId::Nds));
+        console.arrange(platform);
+        if reset {
+            console.press(Action::Down);
+            console.press(Action::Down);
+            assert_eq!(console.shell.sorting(), Some(SortingRow::Reset));
+        }
+        console.connect_drive(true)?;
+        let rows = console.shell.sorting_rows();
+        assert!(!rows.contains(&platform));
+        assert_eq!(console.shell.sorting(), Some(SortingRow::NeverPlayed));
+        assert!(!console.shell.is_filtered());
+    }
+    Ok(())
+}
+
+#[test]
+fn the_panel_goes_to_all_platforms_when_the_focused_one_goes() -> TestResult {
+    let mut titles = (0..14).map(game).collect::<Result<Vec<_>, _>>()?;
+    titles[0].system = SystemId::Nds;
+    titles[0].place = GamesPlace::Drive(DRIVE);
+    titles[1].system = SystemId::Pc;
+    let mut console = Console::with(opened(Library::new(titles, HashMap::new()), attended()));
+    let order = vec![SystemId::Nds, SystemId::Gba, SystemId::Pc];
+    console.input(Input::PlatformOrder(order));
+    console.open_library();
+    let platform = SortingRow::Platform(Some(SystemId::Nds));
+    console.arrange(platform);
+    console.connect_drive(true)?;
+    assert!(!console.shell.sorting_rows().contains(&platform));
+    assert_eq!(console.shell.sorting(), Some(SortingRow::Platform(None)));
+    Ok(())
+}
+
+#[test]
+fn a_jump_goes_by_letter_by_name_and_by_page_otherwise() -> TestResult {
+    let mut titles = (0..20).map(game).collect::<Result<Vec<_>, _>>()?;
+    for (index, title) in titles.iter_mut().enumerate() {
+        let letter = if index < 7 { "Alpha" } else { "Beta" };
+        title.title = format!("{letter} {index:02}");
+    }
+    let library = Library::new(titles, HashMap::new());
+    let mut console = Console::with(opened(library, attended()));
+    console.open_library();
+    assert_eq!(console.press(Action::R2), []);
+    assert_eq!(tab(&console).2, 2 * COLUMNS, "a page of two rows");
+    console.press(Action::L2);
+    assert_eq!(tab(&console).2, 0);
+
+    console.arrange(SortingRow::Sort(LibrarySort::Name));
+    assert_eq!(console.press(Action::R2), [], "the panel has the input");
+    console.press(Action::Back);
+    assert_eq!(
+        console.press(Action::R2),
+        [Effect::ShowLetter("B".to_owned())]
+    );
+    assert_eq!(tab(&console).2, 7);
+    let down = Effect::Boundary(Some(Direction::Down));
+    assert_eq!(console.press(Action::R2), [down]);
+    assert_eq!(
+        console.press(Action::L2),
+        [Effect::ShowLetter("A".to_owned())]
+    );
+    assert_eq!(tab(&console).2, 0);
+    Ok(())
+}
+
+#[test]
+fn a_held_jump_repeats() -> TestResult {
+    let mut console = Console::new(80)?;
+    console.open_library();
+    console.input(Input::Pressed(Action::R2));
+    console.wait(REPEAT_DELAY_MS);
+    assert_eq!(tab(&console).2, 4 * COLUMNS);
+    console.input(Input::Released(Action::R2));
+    console.wait(2 * REPEAT_DELAY_MS);
+    assert_eq!(tab(&console).2, 4 * COLUMNS);
+    Ok(())
+}
+
+#[test]
+fn sort_and_filter_is_a_layer_of_the_library() -> TestResult {
+    let mut console = arranged(13, 0, &[])?;
+    let first = Some(SortingRow::Sort(LibrarySort::LastPlayed));
+    assert_eq!(console.sound(Action::Action), Some(Sound::PanelOpen));
+    assert_eq!(console.shell.sorting(), first);
+    console.press(Action::Option);
+    assert_eq!(*console.screen(), Screen::HOME, "≡ does nothing");
+    console.press(Action::R1);
+    assert_eq!(console.shell.home().library_tab, LibraryTab::Games);
+    assert_eq!(console.shell.sorting(), first);
+    assert_eq!(console.sound(Action::Action), Some(Sound::PanelClose));
+    assert_eq!(console.shell.sorting(), None);
+
+    console.press(Action::Action);
+    console.press(Action::Quick);
+    console.press(Action::Action);
+    console.press(Action::Quick);
+    assert_eq!(console.shell.sorting(), first, "under quick access");
+    console.press(Action::Guide);
+    assert_eq!(console.shell.sorting(), None);
+    assert_eq!(console.shell.home().view, HomeView::Recent);
+    Ok(())
+}
+
 #[test]
 fn the_focus_of_the_row_follows_its_game_when_its_play_is_recorded() -> TestResult {
     let mut console = Console::new(10)?;
@@ -1015,13 +1609,17 @@ fn a_game_that_the_console_lacks_something_for_has_no_play() -> TestResult {
     console.input(beyond());
     assert_eq!(
         console.shell.option_entries(),
-        [GameOption::Details, GameOption::Remove]
+        [
+            GameOption::Favourite,
+            GameOption::Details,
+            GameOption::Remove
+        ]
     );
     let focus = |console: &Console| console.shell.options().map(|options| options.focus);
     assert_eq!(focus(&console), Some(GameOption::Details));
     console.press(Action::Option);
     console.press(Action::Option);
-    assert_eq!(focus(&console), Some(GameOption::Details), "opened again");
+    assert_eq!(focus(&console), Some(GameOption::Favourite), "opened again");
     Ok(())
 }
 
@@ -1644,6 +2242,22 @@ fn a_save_that_fails_as_the_game_is_suspended_is_told_over_home_once() -> TestRe
 }
 
 #[test]
+fn failing_saves_are_not_told_as_the_flame_rises() -> TestResult {
+    let mut console = playing_by_the_flame()?;
+    console.input(Input::SaveError(Some(SaveError::NoSpace)));
+    console.input(Input::GoingToSleep);
+    console.wait(SAVE_ERROR_EVERY_MS - 1);
+    console.input(Input::Woke);
+    console.wait(FLAME_MS);
+    assert_eq!(console.notices(), []);
+    console.wait(SAVE_ERROR_EVERY_MS - 1);
+    assert_eq!(console.notices(), [], "the time starts anew");
+    console.wait(1);
+    assert_eq!(console.notices(), [(NOT_SAVED, 1)]);
+    Ok(())
+}
+
+#[test]
 fn a_game_closed_without_its_save_written_says_so() -> TestResult {
     let mut console = Console::new(20)?;
     console.suspend(3, UNIT);
@@ -2136,6 +2750,186 @@ fn sleep_pauses_the_game_until_the_wake() -> TestResult {
     Ok(())
 }
 
+/// A console whose flame shows around a sleep, its game in front.
+fn playing_by_the_flame() -> Result<Console, InvalidGameId> {
+    let mut console = handheld(20)?;
+    console.shell.preferences.reduced_motion = false;
+    console.play(1, UNIT);
+    console.lights();
+    Ok(console)
+}
+
+#[test]
+fn the_flame_calms_down_before_a_sleep_and_rises_before_the_game_resumes() -> TestResult {
+    let mut console = playing_by_the_flame()?;
+    assert_eq!(
+        console.input(Input::GoingToSleep),
+        [Effect::PauseGame, Effect::MapNotices]
+    );
+    assert_eq!(console.shell.flame_phase(), FlamePhase::Calms);
+    assert_eq!(console.wait(FLAME_MS - 1), []);
+    assert_eq!(console.lights(), [], "the flame is seen");
+    assert_eq!(console.wait(1), [Effect::ReleaseInhibitor]);
+    assert_eq!(console.lights(), [(PANEL, Light::Off)]);
+    assert_eq!(console.shell.flame_phase(), FlamePhase::Embers);
+
+    assert_eq!(
+        console.input(Input::Woke),
+        [Effect::TakeInhibitor, Effect::ReadConsole]
+    );
+    assert_eq!(console.shell.flame_phase(), FlamePhase::Rises);
+    assert_eq!(console.lights(), [(PANEL, Light::Lit)]);
+    assert_eq!(console.wait(FLAME_MS - 1), [], "the game waits, unseen");
+    assert_eq!(console.wait(1), [Effect::ResumeGame, Effect::UnmapNotices]);
+    assert_eq!(console.shell.flame_phase(), FlamePhase::Out);
+    Ok(())
+}
+
+#[test]
+fn a_sleep_given_up_while_the_flame_calms_down_lets_nothing_go() -> TestResult {
+    let mut console = playing_by_the_flame()?;
+    console.input(Input::GoingToSleep);
+    console.wait(FLAME_MS / 2);
+    console.input(Input::Woke);
+    assert_eq!(console.shell.flame_phase(), FlamePhase::Rises);
+    assert_eq!(
+        console.wait(FLAME_MS),
+        [Effect::ResumeGame, Effect::UnmapNotices]
+    );
+    assert_eq!(console.lights(), []);
+    Ok(())
+}
+
+#[test]
+fn a_flame_that_nobody_sees_does_not_hold_the_sleep() -> TestResult {
+    let mut closed = playing_by_the_flame()?;
+    closed.input(Input::Display(DisplayEvent::LidClosed(true)));
+    let mut dimmed = left_alone()?;
+    dimmed.shell.preferences.reduced_motion = false;
+    dimmed.wait(2 * MINUTE_MS - DIM_LEAD_MS);
+    let mut off = left_alone()?;
+    off.shell.preferences.reduced_motion = false;
+    off.wait(2 * MINUTE_MS);
+    for mut console in [closed, dimmed, off] {
+        let effects = console.input(Input::GoingToSleep);
+        assert!(effects.contains(&Effect::ReleaseInhibitor));
+        assert_eq!(console.shell.flame_phase(), FlamePhase::Embers);
+        console.input(Input::Woke);
+        assert_eq!(console.shell.flame_phase(), FlamePhase::Rises);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_closed_lid_does_not_hide_the_flame_of_a_television() -> TestResult {
+    let mut console = handheld(20)?;
+    console.shell.preferences.reduced_motion = false;
+    console.dock();
+    console.input(Input::Display(DisplayEvent::LidClosed(true)));
+    let effects = console.input(Input::GoingToSleep);
+    assert!(!effects.contains(&Effect::ReleaseInhibitor));
+    assert_eq!(console.shell.flame_phase(), FlamePhase::Calms);
+    Ok(())
+}
+
+#[test]
+fn nothing_acts_under_the_flame() -> TestResult {
+    let mut console = handheld(20)?;
+    console.shell.preferences.reduced_motion = false;
+    console.input(Input::GoingToSleep);
+    console.press(Action::Accept);
+    console.wait(FLAME_MS);
+    console.input(Input::Woke);
+    for action in [Action::Accept, Action::Accept, Action::Quick, Action::Right] {
+        assert_eq!(console.press(action), []);
+    }
+    assert_eq!(console.screen(), &home());
+    assert_eq!(console.shell.home().recent_focus, 0);
+    console.wait(FLAME_MS);
+    console.press(Action::Right);
+    assert_eq!(console.shell.home().recent_focus, 1);
+    Ok(())
+}
+
+#[test]
+fn a_finger_that_lands_under_the_flame_does_nothing() -> TestResult {
+    let mut console = handheld(20)?;
+    console.shell.preferences.reduced_motion = false;
+    console.input(Input::TouchScreen(true));
+    console.settle();
+    console.input(Input::GoingToSleep);
+    console.wait(FLAME_MS);
+    console.input(Input::Woke);
+    console.input(Input::Touch(Touch::Landed { finger: FINGER }));
+    console.wait(FLAME_MS);
+    let element = Element {
+        list: List::RecentRow,
+        index: 1,
+    };
+    let tapped = Touch::Tapped {
+        finger: FINGER,
+        element,
+    };
+    assert_eq!(console.input(Input::Touch(tapped)), []);
+    assert_eq!(console.screen(), &home());
+    Ok(())
+}
+
+#[test]
+fn a_dialog_opened_under_the_flame_takes_no_accept_as_it_appears() -> TestResult {
+    let mut console = handheld(20)?;
+    console.shell.preferences.reduced_motion = false;
+    console.input(Input::SleepAvailable(true));
+    console.input(battery(5, Charge::Discharging, Warning::Critical));
+    console.input(Input::GoingToSleep);
+    console.wait(FLAME_MS);
+    console.input(Input::Woke);
+    assert!(console.shell.critical_dialog_in_front());
+    console.wait(FLAME_MS);
+    assert_eq!(console.press(Action::Accept), []);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::Request(PowerRequest::Sleep)]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_sleep_as_the_flame_rises_calms_it_down_again() -> TestResult {
+    let mut console = playing_by_the_flame()?;
+    for reduced_motion in [false, true] {
+        console.input(Input::GoingToSleep);
+        console.wait(FLAME_MS);
+        console.input(Input::Woke);
+        console.wait(FLAME_MS / 2);
+        console.lights();
+        console.shell.preferences.reduced_motion = reduced_motion;
+        let effects = console.input(Input::GoingToSleep);
+        assert_eq!(
+            effects.contains(&Effect::ReleaseInhibitor),
+            reduced_motion,
+            "reduced motion holds nothing"
+        );
+        console.wait(FLAME_MS);
+        assert_eq!(console.lights(), [(PANEL, Light::Off)]);
+        console.input(Input::Woke);
+        console.wait(FLAME_MS);
+        assert_eq!(console.shell.flame_phase(), FlamePhase::Out);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_shutdown_puts_out_the_flame_of_a_sleep() -> TestResult {
+    let mut console = handheld(20)?;
+    console.shell.preferences.reduced_motion = false;
+    console.input(Input::GoingToSleep);
+    let effects = console.input(Input::ShuttingDown);
+    assert_eq!(console.shell.flame_phase(), FlamePhase::Out);
+    assert!(effects.contains(&Effect::UnmapNotices));
+    Ok(())
+}
+
 #[test]
 fn sleep_cancels_a_launch_and_leaves_home_as_it_is() -> TestResult {
     let mut console = Console::new(20)?;
@@ -2586,7 +3380,10 @@ fn a_restarted_shell_keeps_a_game_suspended_behind_home() -> TestResult {
 #[test]
 fn the_grid_follows_the_columns_the_view_lays_out() -> TestResult {
     let mut console = Console::new(20)?;
-    console.input(Input::LibraryColumns(5));
+    console.input(Input::LibraryGrid {
+        columns: 5,
+        rows: 2,
+    });
     console.open_library();
     console.press(Action::Down);
     assert_eq!(console.shell.home().library_focus, 5);
@@ -3890,7 +4687,7 @@ fn a_shutdown_waits_to_know_the_game_a_previous_shell_left() -> TestResult {
 
 #[test]
 fn a_game_found_while_asleep_pauses_first_and_resumes_on_waking() -> TestResult {
-    let mut shell = opened(library(10)?, Settings::default());
+    let mut shell = opened(library(10)?, attended());
     shell.handle(0, Input::GameMapped(UNIT.into()));
     shell.handle(0, Input::Foreground(Some(UNIT.into())));
     assert_eq!(shell.handle(0, Input::GoingToSleep), []);
@@ -3960,18 +4757,17 @@ fn a_menu_that_loses_its_focused_entry_with_the_game_shows_afresh() -> TestResul
 }
 
 #[test]
-fn a_shutdown_waits_for_the_boot_scene_a_bounded_time() -> TestResult {
+fn a_shutdown_waits_for_the_boot_scene() -> TestResult {
     let mut console = Console::new(3)?;
     assert_eq!(console.input(Input::ShuttingDown), []);
-    assert_eq!(console.wait(SCENE_WAIT_MS - 1), []);
-    assert_eq!(console.wait(1), [Effect::ReleaseInhibitor]);
-    assert_eq!(console.input(Input::SceneShown), []);
     assert_eq!(console.shell.next_deadline_ms(), None);
+    assert_eq!(console.wait(REQUEST_TIMEOUT_MS), []);
+    assert_eq!(console.input(Input::SceneShown), [Effect::ReleaseInhibitor]);
 
     let mut console = Console::new(3)?;
     console.input(Input::ShuttingDown);
     console.input(Input::ShutdownCancelled);
-    assert_eq!(console.wait(SCENE_WAIT_MS), [], "it was given up");
+    assert_eq!(console.input(Input::SceneShown), [], "it was given up");
     Ok(())
 }
 
@@ -4448,10 +5244,15 @@ fn the_screen_setting_applies_once_it_rests() -> TestResult {
 fn the_option_button_opens_the_options_of_a_focused_game_alone() -> TestResult {
     let mut console = Console::new(20)?;
     assert_eq!(console.press(Action::Option), []);
-    assert_eq!(console.shell.options(), Some(panel(0)));
+    assert_eq!(console.shell.options(), Some(markable(0)));
     assert_eq!(
         console.shell.option_entries(),
-        [GameOption::Play, GameOption::Details, GameOption::Remove]
+        [
+            GameOption::Play,
+            GameOption::Favourite,
+            GameOption::Details,
+            GameOption::Remove
+        ]
     );
     console.press(Action::Option);
     assert_eq!(console.screen(), &home(), "the button closes the panel too");
@@ -4466,7 +5267,7 @@ fn the_option_button_opens_the_options_of_a_focused_game_alone() -> TestResult {
     console.press(Action::Accept);
     console.press(Action::Right);
     console.press(Action::Option);
-    assert_eq!(console.shell.options(), Some(panel(1)));
+    assert_eq!(console.shell.options(), Some(markable(1)));
 
     let mut empty = Console::new(0)?;
     empty.press(Action::Option);
@@ -4478,7 +5279,7 @@ fn the_option_button_opens_the_options_of_a_focused_game_alone() -> TestResult {
 fn the_details_of_a_game_lead_back_to_its_options() -> TestResult {
     let mut console = Console::new(20)?;
     console.press(Action::Option);
-    console.press(Action::Down);
+    console.focus_option(GameOption::Details);
     assert_eq!(console.press(Action::Accept), []);
     let details = Some(Options {
         game: 0,
@@ -4542,9 +5343,14 @@ fn the_options_close_the_suspended_game_once_confirmed() -> TestResult {
     console.press(Action::Option);
     assert_eq!(
         console.shell.option_entries(),
-        [GameOption::Play, GameOption::Details, GameOption::Close]
+        [
+            GameOption::Play,
+            GameOption::Favourite,
+            GameOption::Details,
+            GameOption::Close
+        ]
     );
-    console.presses(Action::Down, 2);
+    console.focus_option(GameOption::Close);
     console.press(Action::Accept);
     let on_close = Options {
         focus: GameOption::Close,
@@ -4584,11 +5390,16 @@ fn the_options_stay_when_their_game_ends_by_itself() -> TestResult {
     let mut console = Console::new(20)?;
     console.suspend(0, UNIT);
     console.press(Action::Option);
-    console.presses(Action::Down, 2);
+    console.focus_option(GameOption::Close);
     console.end(Exit::Normal);
     assert_eq!(
         console.shell.option_entries(),
-        [GameOption::Play, GameOption::Details, GameOption::Remove]
+        [
+            GameOption::Play,
+            GameOption::Favourite,
+            GameOption::Details,
+            GameOption::Remove
+        ]
     );
     assert_eq!(
         console.shell.options().map(|options| options.focus),
@@ -4614,11 +5425,7 @@ fn home_dialog(console: &Console) -> Option<Dialog> {
 /// Asks to remove the focused game, and confirms.
 fn remove_focused(console: &mut Console) -> Vec<Effect> {
     console.press(Action::Option);
-    console.presses(Action::Down, 2);
-    assert_eq!(
-        console.shell.options().map(|options| options.focus),
-        Some(GameOption::Remove)
-    );
+    console.focus_option(GameOption::Remove);
     console.press(Action::Accept);
     console.press(Action::Right);
     console.press(Action::Accept)
@@ -4628,7 +5435,7 @@ fn remove_focused(console: &mut Console) -> Vec<Effect> {
 fn a_game_leaves_the_console_only_once_confirmed() -> TestResult {
     let mut console = Console::new(20)?;
     console.press(Action::Option);
-    console.press(Action::Down);
+    console.focus_option(GameOption::Details);
     console.press(Action::Accept);
     let details = *console.screen();
     assert_eq!(console.press(Action::Accept), []);
@@ -4701,7 +5508,7 @@ fn a_game_that_has_a_unit_cannot_be_removed() -> TestResult {
     console.suspend(0, UNIT);
     assert!(!console.shell.is_removable(0));
     console.press(Action::Option);
-    console.press(Action::Down);
+    console.focus_option(GameOption::Details);
     console.press(Action::Accept);
     console.press(Action::Accept);
     assert_eq!(home_dialog(&console), None, "its details offer nothing");
@@ -4709,7 +5516,7 @@ fn a_game_that_has_a_unit_cannot_be_removed() -> TestResult {
 
     console.press(Action::Right);
     console.press(Action::Option);
-    console.presses(Action::Down, 2);
+    console.focus_option(GameOption::Remove);
     console.press(Action::Accept);
     let asks = home_dialog(&console);
     assert!(asks.is_some(), "another game can go");
@@ -4800,7 +5607,7 @@ impl Console {
         self.press(Action::Down);
         self.settle();
         assert_eq!(self.press(Action::Accept), []);
-        assert_eq!(*self.screen(), Screen::Add);
+        assert_eq!(*self.screen(), Screen::Add { dialog: None });
         while self.shell.add_focus() != Some(AddRow::UsbDrive) {
             self.press(Action::Down);
         }
@@ -4821,7 +5628,7 @@ impl Console {
     /// From Import back home, past the page "Add".
     fn leave_import(&mut self) {
         self.press(Action::Back);
-        assert_eq!(*self.screen(), Screen::Add);
+        assert_eq!(*self.screen(), Screen::Add { dialog: None });
         self.press(Action::Back);
         assert_eq!(*self.screen(), home());
     }
@@ -4961,7 +5768,7 @@ fn a_drive_that_goes_closes_the_screen_that_reads_it() -> ImportResult {
     console.open_import();
     console.drives(&[1]);
     console.drives(&[]);
-    assert_eq!(*console.screen(), Screen::Add);
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
     assert_eq!(console.kinds(), [NoticeKind::DriveRemoved]);
     console.press(Action::Back);
     assert_eq!(*console.screen(), home());
@@ -4981,7 +5788,7 @@ fn the_transfers_show_while_games_are_copied() -> ImportResult {
     console.copy(&games);
 
     console.press(Action::Back);
-    assert_eq!(*console.screen(), Screen::Add);
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
     assert_eq!(console.shell.add_focus(), Some(AddRow::UsbDrive));
     console.press(Action::Up);
     assert_eq!(console.shell.add_focus(), Some(AddRow::Transfers));
@@ -4993,7 +5800,7 @@ fn the_transfers_show_while_games_are_copied() -> ImportResult {
     assert!(console.shell.transfers_open(), "back to the list");
 
     console.import(Report::Finished(report_of(ImportEnd::Completed, 2)?));
-    assert_eq!(*console.screen(), Screen::Add);
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
     assert!(!console.shell.transfers_open(), "nothing is left to list");
     assert_eq!(console.shell.add_rows(), [AddRow::UsbDrive]);
     assert_eq!(console.shell.add_focus(), Some(AddRow::UsbDrive));
@@ -5023,6 +5830,245 @@ fn the_new_games_are_counted_once_no_drive_is_being_read() -> ImportResult {
     Ok(())
 }
 
+impl Console {
+    /// The last run of a transfer tells `event`.
+    fn transfer(&mut self, id: hearth_library::TransferId, event: Event) -> Vec<Effect> {
+        let run = self.shell.transfer_run(id).unwrap_or(RunId::FIRST);
+        self.input(Input::Transfer(id, run, event))
+    }
+}
+
+/// The list of transfers of a console that downloads, with `count` in it.
+fn downloads(
+    count: usize,
+) -> Result<(Console, Vec<hearth_library::TransferId>), Box<dyn std::error::Error>> {
+    let transfers = transfers::tests::asked(&vec![hearth_library::Carrier::Network; count])?;
+    let ids = transfers.iter().map(|transfer| transfer.id).collect();
+    let mut console = Console::new(3)?;
+    console.input(Input::Transfers(transfers));
+    for action in [Action::Down, Action::Accept, Action::Accept] {
+        console.press(action);
+    }
+    assert!(console.shell.transfers_open());
+    Ok((console, ids))
+}
+
+#[test]
+fn a_transfer_is_paused_and_resumed_from_its_options() -> ImportResult {
+    let (mut console, ids) = downloads(1)?;
+    let options = |console: &Console| console.shell.transfer_options().map(|(_, focus)| focus);
+    console.press(Action::Accept);
+    assert_eq!(options(&console), Some(TransferAction::Pause));
+    assert_eq!(
+        console.press(Action::Accept),
+        [Order::Interrupt(ids[0]), Order::Record(ids[0])].map(Effect::Transfer)
+    );
+    assert_eq!(options(&console), None);
+    console.press(Action::Accept);
+    assert_eq!(options(&console), Some(TransferAction::GoOn));
+    assert_eq!(
+        console.press(Action::Accept),
+        [Order::Record(ids[0]), Order::Start(ids[0])].map(Effect::Transfer)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_transfer_with_something_received_is_removed_once_confirmed() -> ImportResult {
+    let (mut console, ids) = downloads(2)?;
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::Transfer(Order::Remove(ids[1]))],
+        "nothing of the second was received"
+    );
+    assert_eq!(console.shell.listed_focus(), Some(Listed::Transfer(ids[0])));
+
+    console.transfer(
+        ids[0],
+        Event::Step(TransferStep::Progress(hearth_library::TransferProgress {
+            received: 1,
+            to_write: 9,
+        })),
+    );
+    for action in [Action::Accept, Action::Down, Action::Accept] {
+        assert_eq!(console.press(action), []);
+    }
+    let asks = Some(Dialog::new(Confirm::RemoveTransfer));
+    assert_eq!(*console.screen(), Screen::Add { dialog: asks });
+    console.press(Action::Right);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::Transfer(Order::Remove(ids[0]))]
+    );
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
+    assert_eq!(console.shell.add_focus(), Some(AddRow::UsbDrive));
+    Ok(())
+}
+
+#[test]
+fn what_crossed_an_interruption_does_not_count() -> ImportResult {
+    let (mut console, ids) = downloads(1)?;
+    let before = console.shell.transfer_run(ids[0]).ok_or("it runs")?;
+    let failed = Event::Stopped(TransferStopped::Failed(
+        hearth_library::TransferFailure::DamagedFile,
+    ));
+    // Paused, then resumed.
+    for _ in 0..4 {
+        console.press(Action::Accept);
+    }
+    assert_ne!(console.shell.transfer_run(ids[0]), Some(before));
+    console.input(Input::Transfer(ids[0], before, failed));
+    let hold = |console: &Console| {
+        let entry = console.shell.transfers().get(ids[0]);
+        entry.and_then(|entry| entry.transfer.hold)
+    };
+    assert_eq!(hold(&console), None);
+    console.transfer(ids[0], failed);
+    assert!(hold(&console).is_some());
+    Ok(())
+}
+
+#[test]
+fn a_transfer_from_a_drive_waits_for_the_import() -> ImportResult {
+    let games = found(&[Finding::new("One")])?;
+    let transfers = transfers::tests::asked(&[hearth_library::Carrier::Drive])?;
+    let id = transfers[0].id;
+    let mut console = Console::new(3)?;
+    console.copy(&games);
+    assert_eq!(console.input(Input::Transfers(transfers)), []);
+    let report = report_of(ImportEnd::Completed, 1)?;
+    let ended = console.import(Report::Finished(report));
+    assert!(ended.contains(&Effect::Transfer(Order::Start(id))));
+    Ok(())
+}
+
+#[test]
+fn the_page_add_starts_on_a_drive_with_new_games() -> ImportResult {
+    let games = found(&[Finding::new("One")])?;
+    let mut console = Console::new(3)?;
+    let transfers = transfers::tests::asked(&[hearth_library::Carrier::Network])?;
+    console.input(Input::Transfers(transfers));
+    let open = |console: &mut Console| {
+        console.press(Action::Down);
+        console.press(Action::Accept);
+        let focus = console.shell.add_focus();
+        console.press(Action::Back);
+        focus
+    };
+    assert_eq!(open(&mut console), Some(AddRow::Transfers));
+    console.drives(&[1]);
+    console.scanned(1, Some(&games));
+    assert_eq!(open(&mut console), Some(AddRow::UsbDrive));
+    Ok(())
+}
+
+/// Leaves the list and the page "Add" for home.
+fn leave_transfers(console: &mut Console) {
+    console.press(Action::Back);
+    console.press(Action::Back);
+    assert!(!console.shell.add_open());
+}
+
+#[test]
+fn a_notice_tells_what_becomes_of_a_transfer_while_the_list_is_closed() -> ImportResult {
+    let (mut console, ids) = downloads(3)?;
+    console.transfer(ids[0], Event::Done);
+    assert!(kinds(&console).is_empty());
+
+    leave_transfers(&mut console);
+    console.transfer(ids[1], Event::Step(TransferStep::Installing));
+    assert!(kinds(&console).is_empty());
+    console.transfer(ids[1], Event::Done);
+    let failed = Event::Stopped(TransferStopped::Failed(
+        hearth_library::TransferFailure::DamagedFile,
+    ));
+    console.transfer(ids[2], failed);
+    let title = "A game".to_owned();
+    let told = [
+        NoticeKind::TransferFailed(title.clone()),
+        NoticeKind::TransferAdded(title),
+    ];
+    assert_eq!(kinds(&console), told.each_ref());
+    console.transfer(ids[2], failed);
+    assert_eq!(
+        kinds(&console),
+        told.each_ref(),
+        "it no longer has its turn"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_options_of_a_transfer_close_when_the_console_sleeps() -> ImportResult {
+    let (mut console, _) = downloads(1)?;
+    console.press(Action::Accept);
+    assert!(console.shell.transfer_options().is_some());
+    console.input(Input::GoingToSleep);
+    assert_eq!(console.shell.transfer_options(), None);
+    assert!(console.shell.transfers_open());
+    Ok(())
+}
+
+#[test]
+fn the_time_left_of_a_transfer_counts_from_its_last_start() -> ImportResult {
+    let (mut console, ids) = downloads(1)?;
+    let received = |received| {
+        Event::Step(TransferStep::Progress(hearth_library::TransferProgress {
+            received,
+            to_write: 10 - received,
+        }))
+    };
+    console.now += REMAINING_AFTER_MS;
+    console.transfer(ids[0], received(5));
+    assert_eq!(console.shell.transfer_remaining(ids[0]), Some(5));
+    console.press(Action::Accept);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.transfer_remaining(ids[0]), None);
+    console.press(Action::Accept);
+    console.press(Action::Accept);
+    console.now += 2 * REMAINING_AFTER_MS;
+    console.transfer(ids[0], received(6));
+    assert_eq!(console.shell.transfer_remaining(ids[0]), Some(40));
+    Ok(())
+}
+
+#[test]
+fn the_sleep_timer_waits_for_a_download_but_on_the_battery() -> ImportResult {
+    let (mut console, ids) = downloads(1)?;
+    assert_eq!(console.shell.idle_delays().sleep_minutes, None);
+    let battery = |charge| Battery {
+        percent: 60,
+        charge,
+        warning: Warning::None,
+    };
+    console.shell.preferences.sleep_after = SleepAfter::TenMinutes;
+    console.shell.preferences.sleep_after_on_tv = SleepAfterOnTv::OneHour;
+    let delay = |console: &Console| console.shell.idle_delays().sleep_minutes.is_some();
+    assert!(!delay(&console));
+    console.input(Input::Battery(Some(battery(Charge::Discharging))));
+    assert!(delay(&console));
+    console.input(Input::Battery(Some(battery(Charge::Charging))));
+    assert!(!delay(&console));
+    console.transfer(ids[0], Event::Done);
+    assert!(delay(&console));
+    Ok(())
+}
+
+#[test]
+fn what_is_open_over_a_transfer_closes_when_it_ends() -> ImportResult {
+    let (mut console, ids) = downloads(2)?;
+    console.press(Action::Accept);
+    console.transfer(ids[0], Event::Step(TransferStep::Installing));
+    let options = console.shell.transfer_options().map(|(_, focus)| focus);
+    assert_eq!(options, Some(TransferAction::Remove), "it cannot pause");
+    console.transfer(ids[0], Event::Done);
+    assert_eq!(console.shell.transfer_options(), None);
+    assert_eq!(console.shell.listed_focus(), Some(Listed::Transfer(ids[1])));
+    Ok(())
+}
+
 #[test]
 fn an_import_opened_from_the_transfers_shows_its_end_over_the_page() -> ImportResult {
     let games = found(&[Finding::new("One")])?;
@@ -5038,8 +6084,576 @@ fn an_import_opened_from_the_transfers_shows_its_end_over_the_page() -> ImportRe
     assert_eq!(console.step(), Some(ImportStep::Done));
     console.settle();
     console.press(Action::Accept);
-    assert_eq!(*console.screen(), Screen::Add);
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
     assert_eq!(console.shell.add_focus(), Some(AddRow::UsbDrive));
+    Ok(())
+}
+
+/// A drive with a game to import and the recipes of a game and of an app.
+fn drive_with_recipes() -> Result<Arc<Found>, Box<dyn std::error::Error>> {
+    recipes::tests::with_recipes(&*found(&[Finding::new("One")])?)
+}
+
+/// What the console has for the program of a recipe.
+fn on_console(revision: u64, installed: bool) -> Prospect {
+    Prospect {
+        known: Some(KnownProgram {
+            kind: hearth_recipe::Kind::App,
+            revision,
+            installed,
+            files: BTreeMap::new(),
+        }),
+        ..Prospect::default()
+    }
+}
+
+/// The transfer that installs the program of a recipe, the `count`th asked for.
+fn program_transfer(
+    count: usize,
+    find: &Find,
+) -> Result<hearth_library::Transfer, Box<dyn std::error::Error>> {
+    let found = find.recipe().ok_or("no recipe")?;
+    let recipe = &found.recipe;
+    let mut transfers = transfers::tests::asked(&vec![hearth_library::Carrier::Drive; count])?;
+    let mut transfer = transfers.pop().ok_or("no transfer")?;
+    transfer.subject = serde_json::to_string(&recipes::Subject {
+        id: recipe.id.clone(),
+        revision: recipe.revision,
+        digest: found.digest,
+        files: BTreeMap::new(),
+        brought: found.brings(&BTreeMap::new()),
+        replaces: None,
+    })?;
+    Ok(transfer)
+}
+
+/// The look at what the console has for a recipe among `effects`, for its program to go to
+/// `place`.
+fn look_in(effects: &[Effect], place: GamesPlace) -> recipes::Look {
+    let look = effects.iter().find_map(|effect| match effect {
+        Effect::Recipe(recipes::Command::Look(look)) => Some(look.clone()),
+        _ => None,
+    });
+    let look = look.unwrap_or_else(|| panic!("nothing looks for a recipe in {effects:?}"));
+    assert_eq!(look.place, place);
+    look
+}
+
+impl Console {
+    fn recipe_page(&self) -> &RecipePage {
+        let page = self.shell.import().recipe();
+        page.unwrap_or_else(|| panic!("no page of a recipe is open"))
+    }
+
+    /// Opens the page of the recipe at `position`, of which the console has
+    /// `prospect`.
+    fn open_recipe(&mut self, position: usize, prospect: Prospect) -> Find {
+        while self.shell.import().focused_recipe() != Some(position) {
+            self.press(Action::Down);
+            assert_ne!(self.shell.sound(), Some(Sound::Boundary));
+        }
+        let effects = self.press(Action::Accept);
+        let find = self.recipe_page().find().clone();
+        let look = look_in(&effects, GamesPlace::Console);
+        assert_eq!(look.find, find);
+        assert!(effects.contains(&Effect::ReadFreeSpace));
+        self.import(Report::FreeSpace(vec![(GamesPlace::Console, u64::MAX)]));
+        let report = recipes::Report::Prospect(look, Some(prospect));
+        self.input(Input::Recipe(report));
+        self.settle();
+        find
+    }
+
+    /// The run of a transfer stops.
+    fn stop_transfer(
+        &mut self,
+        id: hearth_library::TransferId,
+        why: transfers::Stopped,
+    ) -> ImportResult {
+        let run = self.shell.transfer_run(id).ok_or("it does not run")?;
+        self.input(Input::Transfer(id, run, transfers::Event::Stopped(why)));
+        Ok(())
+    }
+
+    /// Whether the last press asked for the program.
+    fn asks(effects: &[Effect]) -> bool {
+        matches!(effects, [Effect::Recipe(recipes::Command::Ask { .. })])
+    }
+}
+
+#[test]
+fn a_program_is_installed_with_the_file_that_the_player_chooses() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_recipes()?));
+    let find = console.open_recipe(0, Prospect::default());
+    assert_eq!(console.step(), Some(ImportStep::Recipe));
+
+    let lacks = RecipeRefusal::LacksFile("Your copy".to_owned());
+    assert_eq!(console.shell.recipe_refusal(), Some(lacks.clone()));
+    assert_eq!(console.press(Action::Accept), [Effect::MapNotices]);
+    assert_eq!(console.kinds(), [NoticeKind::CannotInstall(lacks)]);
+
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    assert_eq!(console.step(), Some(ImportStep::RecipeFile));
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    assert_eq!(console.step(), Some(ImportStep::Recipe));
+    let supplied = console.recipe_page().supplied(0);
+    assert_eq!(
+        supplied.map(|supply| supply.name),
+        Some("Quest 2.exa".to_owned())
+    );
+    assert_eq!(console.shell.recipe_refusal(), None);
+
+    console.press(Action::Up);
+    let effects = console.press(Action::Accept);
+    let [Effect::Recipe(recipes::Command::Ask { files, title, .. })] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(files.keys().collect::<Vec<_>>(), ["original"]);
+    assert_eq!(title, "Example Quest");
+    assert_eq!(console.press(Action::Accept), [], "it is asked for once");
+
+    let transfer = program_transfer(1, &find)?;
+    let id = transfer.id;
+    let effects = console.input(Input::TransferAdded(transfer));
+    assert_eq!(
+        effects,
+        [
+            Effect::Transfer(transfers::Order::Start(id)),
+            Effect::ReadFreeSpace,
+        ]
+    );
+    assert_eq!(console.step(), Some(ImportStep::Choose));
+    Ok(())
+}
+
+#[test]
+fn a_file_that_nothing_supplies_opens_no_list() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_recipes()?));
+    console.open_recipe(0, Prospect::default());
+    console.presses(Action::Down, 2);
+    console.press(Action::Accept);
+    assert_eq!(console.step(), Some(ImportStep::Recipe));
+    assert_eq!(console.kinds(), [NoticeKind::NothingToSupply]);
+    Ok(())
+}
+
+#[test]
+fn a_program_that_the_console_knows_is_replaced_after_a_question() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_recipes()?));
+    console.open_recipe(1, on_console(1, true));
+    assert!(console.recipe_page().is_update());
+    assert_eq!(console.press(Action::Accept), []);
+    let question = Some(Dialog::new(Confirm::ReplaceProgram));
+    assert_eq!(*console.screen(), Screen::Import { dialog: question });
+    console.press(Action::Back);
+    assert_eq!(*console.screen(), Screen::Import { dialog: None });
+    assert_eq!(console.step(), Some(ImportStep::Recipe));
+
+    console.press(Action::Accept);
+    console.press(Action::Right);
+    assert!(Console::asks(&console.press(Action::Accept)));
+
+    console.press(Action::Back);
+    let find = console.open_recipe(1, on_console(2, true));
+    let installed = Some(RecipeRefusal::Installed);
+    assert_eq!(console.shell.recipe_refusal(), installed);
+    assert_eq!(console.recipe_page().find(), &find);
+    Ok(())
+}
+
+#[test]
+fn a_program_that_could_not_be_asked_for_can_be_again() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_recipes()?));
+    let find = console.open_recipe(1, Prospect::default());
+    assert!(Console::asks(&console.press(Action::Accept)));
+    let refused = recipes::Report::NotAsked(find, recipes::NotAsked::NoRoom);
+    console.input(Input::Recipe(refused));
+    assert_eq!(
+        console.kinds(),
+        [NoticeKind::CannotInstall(RecipeRefusal::NoRoom)]
+    );
+    console.settle();
+    assert!(Console::asks(&console.press(Action::Accept)));
+    Ok(())
+}
+
+#[test]
+fn the_page_of_a_recipe_goes_with_its_drive() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_recipes()?));
+    console.open_recipe(1, Prospect::default());
+    console.drives(&[]);
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
+    assert_eq!(console.kinds(), [NoticeKind::DriveRemoved]);
+    Ok(())
+}
+
+#[test]
+fn a_program_refused_for_its_files_takes_the_place_of_its_first_transfer() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_recipes()?));
+    let find = console.open_recipe(1, Prospect::default());
+    console.press(Action::Accept);
+    let first = program_transfer(1, &find)?;
+    let id = first.id;
+    console.input(Input::TransferAdded(first));
+    let refused = recipes::Report::Refused(id, "Not this copy".to_owned());
+    console.input(Input::Recipe(refused));
+    let needs = transfers::Stopped::Needs(hearth_library::Need::OtherFiles);
+    console.stop_transfer(id, needs)?;
+    console.settle();
+
+    console.press(Action::Back);
+    console.press(Action::Up);
+    assert_eq!(console.shell.add_focus(), Some(AddRow::Transfers));
+    console.press(Action::Accept);
+    console.press(Action::Accept);
+    let options = console.shell.transfer_options().map(|(_, focus)| focus);
+    assert_eq!(options, Some(TransferAction::GoOn));
+    let look = look_in(&console.press(Action::Accept), GamesPlace::Console);
+    assert_eq!(console.step(), Some(ImportStep::Recipe));
+    assert_eq!(console.shell.recipe_said(), Some("Not this copy"));
+    let report = recipes::Report::Prospect(look, Some(Prospect::default()));
+    console.input(Input::Recipe(report));
+    console.settle();
+    assert!(Console::asks(&console.press(Action::Accept)));
+
+    let second = program_transfer(2, &find)?;
+    let again = second.id;
+    assert_ne!(id, again);
+    console.input(Input::TransferAdded(second));
+    let listed = console.shell.transfers().entries().iter();
+    assert_eq!(
+        listed.map(|entry| entry.transfer.id).collect::<Vec<_>>(),
+        [again]
+    );
+    assert!(console.shell.transfers_open(), "it opened the page");
+    assert_eq!(console.shell.listed_focus(), Some(Listed::Transfer(again)));
+    Ok(())
+}
+
+#[test]
+fn a_program_goes_on_when_its_drive_comes_back() -> ImportResult {
+    let recipes = drive_with_recipes()?;
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&recipes));
+    let find = console.open_recipe(1, Prospect::default());
+    console.press(Action::Accept);
+    let transfer = program_transfer(1, &find)?;
+    let id = transfer.id;
+    console.input(Input::TransferAdded(transfer));
+    console.drives(&[]);
+    console.stop_transfer(id, transfers::Stopped::OriginGone)?;
+    assert!(!console.shell.writing());
+
+    console.drives(&[2]);
+    let effects = console.import(Report::Scanned {
+        drive: DriveId(2),
+        scan: console.scan_of(2),
+        found: Some(recipes),
+    });
+    let starts = Effect::Transfer(transfers::Order::Start(id));
+    assert!(effects.contains(&starts), "{effects:?}");
+    Ok(())
+}
+
+/// A console whose first game is the app of [`drive_with_recipes`], and the
+/// transfer of a new version of it.
+fn with_an_update() -> Result<(Console, hearth_library::Transfer), Box<dyn std::error::Error>> {
+    let mut games = (0..20).map(game).collect::<Result<Vec<_>, _>>()?;
+    games[0].id = GameId::of_recipe("example-films");
+    games[0].program = Some(hearth_recipe::Kind::App);
+    let library = Library::new(games, HashMap::new());
+    let console = Console::with(ready(Shell::new(attended()), library, players(1)));
+    let find = Find {
+        found: drive_with_recipes()?,
+        position: 1,
+    };
+    Ok((console, program_transfer(1, &find)?))
+}
+
+#[test]
+fn an_app_opens_unless_its_files_are_being_replaced() -> ImportResult {
+    let (mut console, update) = with_an_update()?;
+    let id = update.id;
+    console.input(Input::TransferAdded(update));
+    console.focus_in_library(0);
+    assert_eq!(console.press(Action::Accept), [Effect::MapNotices]);
+    assert_eq!(console.notices(), [(NoticeKind::BeingInstalled, 0)]);
+
+    // Its drive may never come back.
+    console.stop_transfer(id, transfers::Stopped::OriginGone)?;
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::StartGame { game: 0 }]
+    );
+    Ok(())
+}
+
+#[test]
+fn an_app_is_removed_with_its_update() -> ImportResult {
+    let (mut console, update) = with_an_update()?;
+    let id = update.id;
+    console.input(Input::TransferAdded(update));
+    console.stop_transfer(id, transfers::Stopped::Needs(hearth_library::Need::Drive))?;
+    console.focus_in_library(0);
+    assert_eq!(
+        remove_focused(&mut console),
+        [
+            Effect::Transfer(transfers::Order::Remove(id)),
+            Effect::RemoveGame(GameId::of_recipe("example-films")),
+        ]
+    );
+    assert_eq!(console.shell.transfers().entries(), []);
+    Ok(())
+}
+
+#[test]
+fn an_update_waits_until_its_app_is_closed() -> ImportResult {
+    let (mut console, update) = with_an_update()?;
+    let start = Effect::Transfer(transfers::Order::Start(update.id));
+    console.focus_in_library(0);
+    console.press(Action::Accept);
+    assert_eq!(console.input(Input::TransferAdded(update)), []);
+    console.input(Input::GameStarted {
+        instance: UNIT.into(),
+    });
+    console.input(Input::GameMapped(UNIT.into()));
+    assert!(console.kinds().is_empty(), "nothing failed");
+    let effects = console.end(Exit::Normal);
+    assert!(effects.contains(&start), "{effects:?}");
+    Ok(())
+}
+
+#[test]
+fn an_update_waits_until_it_is_known_what_the_last_shell_left() -> ImportResult {
+    let (console, update) = with_an_update()?;
+    let id = update.id;
+    let library = console.shell.library().clone();
+    let mut shell = ready(Shell::new(attended()), library, players(1));
+    let effects = shell.handle(GRACE_MS, Input::Transfers(vec![update]));
+    assert_eq!(effects, []);
+    let effects = shell.handle(GRACE_MS, Input::Recovered(None));
+    let start = Effect::Transfer(transfers::Order::Start(id));
+    assert!(effects.contains(&start), "{effects:?}");
+    Ok(())
+}
+
+#[test]
+fn an_update_waits_for_the_app_that_a_sleep_keeps_from_being_adopted() -> ImportResult {
+    for sleeps_first in [true, false] {
+        let (console, update) = with_an_update()?;
+        let id = update.id;
+        let library = console.shell.library().clone();
+        let mut shell = ready(Shell::new(attended()), library, players(1));
+        shell.handle(GRACE_MS, Input::Transfers(vec![update]));
+        let recovered = Input::Recovered(Some(RecoveredGame {
+            game: 0,
+            instance: UNIT.into(),
+            paused: false,
+            ending: false,
+        }));
+        let mut inputs = vec![Input::GoingToSleep, recovered];
+        if !sleeps_first {
+            inputs.reverse();
+        }
+        inputs.extend([
+            Input::Woke,
+            Input::GameMapped(UNIT.into()),
+            Input::Foreground(Some(UNIT.into())),
+        ]);
+        for input in inputs {
+            let effects = shell.handle(GRACE_MS, input);
+            let start = Effect::Transfer(transfers::Order::Start(id));
+            assert!(!effects.contains(&start), "{effects:?}");
+        }
+        assert_eq!(shell.session_game(), Some(0));
+    }
+    Ok(())
+}
+
+#[test]
+fn an_update_waits_for_the_launch_that_follows_another_game() -> ImportResult {
+    let (mut console, update) = with_an_update()?;
+    console.suspend(1, UNIT);
+    console.focus_in_library(0);
+    console.press(Action::Accept);
+    console.press(Action::Right);
+    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.input(Input::TransferAdded(update)), []);
+    let effects = console.exit(Exit::Normal, UNIT);
+    assert_eq!(effects, [Effect::StartGame { game: 0 }]);
+    Ok(())
+}
+
+#[test]
+fn an_app_whose_update_started_since_the_question_does_not_take_over() -> ImportResult {
+    let (mut console, update) = with_an_update()?;
+    console.suspend(1, UNIT);
+    console.focus_in_library(0);
+    console.press(Action::Accept);
+    let question = Some(Dialog::new(Confirm::Switch { to: 0 }));
+    assert!(matches!(console.screen(), Screen::Home { dialog, .. } if *dialog == question));
+    console.input(Input::TransferAdded(update));
+    console.press(Action::Right);
+    assert_eq!(console.press(Action::Accept), [Effect::MapNotices]);
+    assert_eq!(console.notices(), [(NoticeKind::BeingInstalled, 0)]);
+    assert_eq!(console.shell.session_game(), Some(1), "it stays open");
+    assert!(matches!(
+        console.screen(),
+        Screen::Home { dialog: None, .. }
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_transfer_leaves_its_room_to_the_one_that_takes_its_place() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_recipes()?));
+    let prospect = Prospect {
+        sizes: hearth_library::InstallSizes {
+            copied: 10,
+            room: 10,
+        },
+        ..Prospect::default()
+    };
+    let find = console.open_recipe(1, prospect);
+    console.import(Report::FreeSpace(vec![(
+        GamesPlace::Console,
+        STORAGE_RESERVE + 5,
+    )]));
+    assert_eq!(console.shell.recipe_refusal(), Some(RecipeRefusal::NoRoom));
+    let mut held = program_transfer(1, &find)?;
+    held.hold = Some(hearth_library::Hold::Needs(
+        hearth_library::Need::OtherFiles,
+    ));
+    assert_eq!(held.progress.to_write, 10);
+    console.input(Input::Transfers(vec![held]));
+    assert_eq!(console.shell.recipe_refusal(), None);
+    Ok(())
+}
+
+#[test]
+fn only_the_recipe_that_was_agreed_to_goes_on() -> ImportResult {
+    let recipes = drive_with_recipes()?;
+    let mut contents = recipes.contents.clone();
+    contents.recipes[1].digest = [9; 32];
+    let another = Arc::new(Found {
+        scan: recipes.scan,
+        contents,
+    });
+    let (mut console, update) = with_an_update()?;
+    let id = update.id;
+    console.input(Input::TransferAdded(update));
+    console.stop_transfer(id, transfers::Stopped::OriginGone)?;
+    console.drives(&[1]);
+    let came = |console: &mut Console, drive, found: &Arc<Found>| {
+        let scan = console.scan_of(drive);
+        let effects = console.import(Report::Scanned {
+            drive: DriveId(drive),
+            scan,
+            found: Some(Arc::clone(found)),
+        });
+        effects.contains(&Effect::Transfer(transfers::Order::Start(id)))
+    };
+    assert!(!came(&mut console, 1, &another));
+    console.drives(&[1, 2]);
+    assert!(came(&mut console, 2, &recipes));
+    Ok(())
+}
+
+#[test]
+fn a_program_does_not_change_its_kind() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_recipes()?));
+    // The recipe is that of a game.
+    console.open_recipe(0, on_console(1, true));
+    let refusal = console.shell.recipe_refusal();
+    assert_eq!(refusal, Some(RecipeRefusal::OtherKind));
+    Ok(())
+}
+
+#[test]
+fn a_refusal_shows_once_its_page_is_closed() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_recipes()?));
+    let find = console.open_recipe(1, Prospect::default());
+    console.press(Action::Accept);
+    console.press(Action::Back);
+    assert_eq!(console.step(), Some(ImportStep::Choose));
+    let refused = recipes::Report::NotAsked(find, recipes::NotAsked::Unreadable);
+    console.input(Input::Recipe(refused));
+    let unreadable = NoticeKind::CannotInstall(RecipeRefusal::Unreadable);
+    assert_eq!(console.kinds(), [unreadable]);
+    Ok(())
+}
+
+#[test]
+fn the_programs_of_a_drive_are_told_at_home() -> ImportResult {
+    let recipes = drive_with_recipes()?;
+    let without_games = |recipes: &Found| {
+        let mut contents = recipes.contents.clone();
+        contents.games.clear();
+        Arc::new(Found {
+            scan: recipes.scan,
+            contents,
+        })
+    };
+    let (mut console, _) = with_an_update()?;
+    console.drives(&[1]);
+    console.scanned(1, Some(&without_games(&recipes)));
+    let only = NoticeKind::ProgramFound("Example Quest".to_owned());
+    assert_eq!(console.kinds(), [only]);
+
+    let mut console = Console::new(3)?;
+    console.drives(&[1]);
+    console.scanned(1, Some(&without_games(&recipes)));
+    assert_eq!(console.kinds(), [NoticeKind::ProgramsToInstall(2)]);
+    console.drives(&[1, 2]);
+    console.scanned(2, Some(&without_games(&recipes)));
+    assert_eq!(console.shell.programs_on_drives(), 2, "they bring the same");
+    Ok(())
+}
+
+#[test]
+fn a_copy_that_starts_under_the_power_menu_closes_it() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_recipes()?));
+    let find = console.open_recipe(1, Prospect::default());
+    console.press(Action::Accept);
+    console.shell.power_key_menu();
+    assert!(console.shell.power_menu().is_some());
+    console.input(Input::TransferAdded(program_transfer(1, &find)?));
+    assert_eq!(console.shell.power_menu(), None);
+    assert!(console.kinds().contains(&NoticeKind::WaitForImport));
     Ok(())
 }
 
@@ -5699,7 +7313,7 @@ fn the_drive_of_the_import_takes_the_page_that_makes_room_with_it() -> ImportRes
     console.press(Action::Accept);
     assert!(console.shell.makes_room());
     console.drives(&[]);
-    assert_eq!(*console.screen(), Screen::Add);
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
     assert_eq!(
         console.kinds(),
         [
@@ -7526,8 +9140,7 @@ fn the_options_ask_who_plays_and_back_leads_to_them() -> TestResult {
 fn a_failed_stop_closes_who_plays_about_that_game() -> TestResult {
     let mut console = Console::with_a_game_suspended()?;
     console.press(Action::Option);
-    console.press(Action::Down);
-    console.press(Action::Down);
+    console.focus_option(GameOption::Close);
     console.press(Action::Accept);
     console.press(Action::Right);
     assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
@@ -8299,6 +9912,11 @@ fn the_next_film_has_time_to_start_without_a_controller() -> TestResult {
     console.wait(60 * MINUTE_MS);
     assert_eq!((console.lights(), console.prompt()), (vec![], None));
 
+    // A trailer ends soon after the film.
+    console.input(Input::AppPlays(false));
+    console.wait(3_000);
+    console.input(Input::AppPlays(true));
+    console.wait(17_000);
     console.input(Input::AppPlays(false));
     console.wait(FILM_GRACE_MS - 1);
     assert_eq!(console.prompt(), None);
@@ -9477,9 +11095,9 @@ fn text_entry_takes_the_buttons_of_the_options_panel() -> TestResult {
 #[test]
 fn text_entry_opens_over_the_details_of_a_game() -> TestResult {
     let mut console = Console::new(20)?;
-    for action in [Action::Option, Action::Down, Action::Accept] {
-        console.press(action);
-    }
+    console.press(Action::Option);
+    console.focus_option(GameOption::Details);
+    console.press(Action::Accept);
     let details = *console.screen();
     assert!(
         console
@@ -10501,7 +12119,7 @@ fn on_the_buttons_page() -> Result<Console, Box<dyn std::error::Error>> {
     console.shell.library = library_with_buttons(20)?;
     console.input(Input::Marks(ButtonMarks::Xbox));
     console.press(Action::Option);
-    console.presses(Action::Down, 2);
+    console.focus_option(GameOption::Buttons);
     console.press(Action::Accept);
     Ok(console)
 }
@@ -10723,7 +12341,7 @@ fn an_open_game_sees_its_own_layout_at_once() -> Result<(), Box<dyn std::error::
     console.presses(Action::Back, 2);
     console.suspend(0, UNIT);
     console.press(Action::Option);
-    console.presses(Action::Down, 2);
+    console.focus_option(GameOption::Buttons);
     console.press(Action::Accept);
     console.go_to(Action::Right, 1);
     console.press(Action::Accept);
@@ -11474,7 +13092,7 @@ fn home_sounds_when_it_leaves_text_entry_or_the_power_menu() -> TestResult {
     console.ask_name();
     assert_eq!(console.sound(Action::Guide), Some(Sound::Back));
     console.press(Action::Accept);
-    console.shell.open_power_menu();
+    console.shell.open_power_menu(false);
     assert_eq!(console.sound(Action::Guide), Some(Sound::Back));
     Ok(())
 }
@@ -14125,7 +15743,7 @@ fn a_native_program_is_told_the_settings_of_the_console_and_who_plays() -> TestR
         ProgramSettings {
             language: "fr",
             interface_size: "standard",
-            reduced_motion: false,
+            reduced_motion: true,
             controller: ControllerHints {
                 marks: ButtonMarks::Nintendo,
                 confirms_right: true,
@@ -14603,6 +16221,32 @@ fn a_tap_on_a_tile_does_what_accept_does_on_it() -> TestResult {
 }
 
 #[test]
+fn a_tap_opens_a_tab_of_the_library() -> TestResult {
+    let mut console = library_with_apps(11, 14)?;
+    console.input(Input::TouchScreen(true));
+    let apps = console.shell.library_tabs().len() - 1;
+    console.press(Action::Right);
+    console.input(Input::Pressed(Action::Right));
+    assert_eq!(console.tap(List::LibraryTabs, apps), []);
+    console.wait(1_000);
+    assert_eq!(tab(&console), (LibraryTab::Apps, vec![11, 12, 13], 0));
+    console.press(Action::Right);
+    assert_eq!(console.tap(List::LibraryTabs, apps), []);
+    assert_eq!(
+        console.shell.home().library_focus,
+        1,
+        "the open tab keeps its focus"
+    );
+    assert_eq!(console.tap(List::Library, 3), [], "past the last app");
+    assert_eq!(console.shell.home().library_focus, 1);
+    assert_eq!(
+        console.tap(List::Library, 1),
+        [Effect::StartGame { game: 12 }]
+    );
+    Ok(())
+}
+
+#[test]
 fn a_tap_opens_the_screens_of_the_buttons_of_home() -> TestResult {
     let opens = |index| -> Result<Screen, InvalidGameId> {
         let mut console = Console::new(3)?;
@@ -14612,7 +16256,7 @@ fn a_tap_opens_the_screens_of_the_buttons_of_home() -> TestResult {
         Ok(*console.screen())
     };
     assert_eq!(opens(0)?, Screen::Profiles { dialog: None });
-    assert_eq!(opens(1)?, Screen::Add);
+    assert_eq!(opens(1)?, Screen::Add { dialog: None });
     assert_eq!(opens(2)?, Screen::SETTINGS);
     assert_eq!(opens(3)?, Screen::HOME);
     assert_eq!(opens(4)?, Screen::HOME, "no such button");
@@ -14860,6 +16504,26 @@ fn the_last_controller_gone_from_home_is_missed_until_a_tap() -> TestResult {
     assert!(console.disconnect(1).contains(&Effect::MapNoController));
     console.tap_no_controller();
     assert_eq!(console.screen(), &Screen::HOME);
+    assert_eq!(console.prompt(), None);
+    Ok(())
+}
+
+#[test]
+fn no_finger_uses_the_sort_and_the_filters() -> TestResult {
+    let mut console = Console::by_touch_alone(20)?;
+    console.connect(1, None);
+    console.tap(List::RecentRow, ROW_SLOTS);
+    console.press(Action::Action);
+    let sorting = console.shell.home().sorting;
+    assert!(sorting.is_some());
+    assert_eq!(console.tap(List::Library, 3), []);
+    assert_eq!(console.tap_back(), []);
+    assert_eq!(console.shell.home().sorting, sorting);
+
+    assert!(console.disconnect(1).contains(&Effect::MapNoController));
+    console.tap_no_controller();
+    assert_eq!(console.shell.home().sorting, None);
+    assert_eq!(console.shell.home().view, HomeView::Library);
     assert_eq!(console.prompt(), None);
     Ok(())
 }
@@ -15395,6 +17059,144 @@ fn a_drive_is_ejected_then_forgotten_with_its_games() -> TestResult {
 }
 
 #[test]
+fn a_transfer_waits_for_the_drive_where_it_goes() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.connect_drive(true)?;
+    let mut kept = transfers::tests::asked(&[hearth_library::Carrier::Drive])?;
+    kept[0].place = GamesPlace::Drive(DRIVE);
+    let id = kept[0].id;
+    let start = Effect::Transfer(transfers::Order::Start(id));
+    assert_eq!(
+        console.input(Input::Transfers(kept)),
+        std::slice::from_ref(&start)
+    );
+    console.open_storage(&[]);
+    console.focus_storage_row(SettingsRow::GamesDrive(0));
+    console.press(Action::Accept);
+    assert_eq!(console.press(Action::Accept), [Effect::MapNotices]);
+    assert!(console.kinds().contains(&NoticeKind::WaitForImport));
+
+    console.disconnect_drive();
+    let needs = transfers::Stopped::Needs(hearth_library::Need::GamesDrive);
+    console.stop_transfer(id, needs)?;
+    let held = Some(hearth_library::Hold::Needs(
+        hearth_library::Need::GamesDrive,
+    ));
+    let entry = console.shell.transfers().get(id).ok_or("no transfer")?;
+    assert_eq!(entry.transfer.hold, held);
+    console.find_drives(vec![partition(DRIVE, true)], &["sda"]);
+    console.drive(DriveReport::Known(vec![known_drive(DRIVE, true)]));
+    let effects = console.drive(DriveReport::Connected {
+        id: DRIVE,
+        games: vec![on_drive(ON_DRIVE, DRIVE, true)?],
+    });
+    assert!(effects.contains(&start), "{effects:?}");
+    Ok(())
+}
+
+#[test]
+fn a_kept_transfer_goes_on_with_the_drive_that_came_before_the_list() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.connect_drive(true)?;
+    let mut kept = transfers::tests::asked(&[hearth_library::Carrier::Drive])?;
+    kept[0].place = GamesPlace::Drive(DRIVE);
+    kept[0].hold = Some(hearth_library::Hold::Needs(
+        hearth_library::Need::GamesDrive,
+    ));
+    let start = Effect::Transfer(transfers::Order::Start(kept[0].id));
+    let effects = console.input(Input::Transfers(kept));
+    assert!(effects.contains(&start), "{effects:?}");
+    Ok(())
+}
+
+#[test]
+fn a_transfer_that_starts_again_by_itself_asks_nothing_of_the_player() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.connect_drive(true)?;
+    let mut kept = transfers::tests::asked(&[hearth_library::Carrier::Drive])?;
+    kept[0].place = GamesPlace::Drive(DRIVE);
+    let id = kept[0].id;
+    console.input(Input::Transfers(kept));
+    console.disconnect_drive();
+    console.connect_drive(true)?;
+    let needs = transfers::Stopped::Needs(hearth_library::Need::GamesDrive);
+    let run = console.shell.transfer_run(id).ok_or("it does not run")?;
+    let effects = console.input(Input::Transfer(id, run, transfers::Event::Stopped(needs)));
+    let start = Effect::Transfer(transfers::Order::Start(id));
+    assert!(effects.contains(&start), "{effects:?}");
+    let asks = |kind: &NoticeKind| matches!(kind, NoticeKind::TransferNeedsPlayer(_));
+    assert!(!console.kinds().iter().any(asks));
+    Ok(())
+}
+
+#[test]
+fn a_drive_is_forgotten_with_the_transfers_that_go_there() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.drive(DriveReport::Known(vec![known_drive(DRIVE, false)]));
+    let mut kept = transfers::tests::asked(&[hearth_library::Carrier::Drive; 2])?;
+    kept[0].place = GamesPlace::Drive(DRIVE);
+    let ids = [kept[0].id, kept[1].id];
+    console.input(Input::Transfers(kept));
+    console.open_storage(&[]);
+    console.focus_storage_row(SettingsRow::GamesDrive(0));
+    console.press(Action::Accept);
+    console.press(Action::Accept);
+    console.press(Action::Right);
+    assert_eq!(
+        console.press(Action::Accept),
+        [
+            Effect::Transfer(transfers::Order::Remove(ids[0])),
+            Effect::Transfer(transfers::Order::Start(ids[1])),
+            Effect::Storage(storage::Command::Forget(DRIVE)),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn the_page_of_a_recipe_follows_the_drive_where_its_program_goes() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.shell.preferences.new_games_drive = Some(DRIVE);
+    console.connect_drive(true)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_recipes()?));
+    while console.shell.import().focused_recipe() != Some(1) {
+        console.press(Action::Down);
+        assert_ne!(console.shell.sound(), Some(Sound::Boundary));
+    }
+    let effects = console.press(Action::Accept);
+    let on_drive = GamesPlace::Drive(DRIVE);
+    let first = look_in(&effects, on_drive);
+    let prospect = |look: &recipes::Look, room| {
+        let report = recipes::Report::Prospect(
+            look.clone(),
+            Some(Prospect {
+                place: look.place,
+                sizes: hearth_library::InstallSizes { copied: 10, room },
+                ..Prospect::default()
+            }),
+        );
+        Input::Recipe(report)
+    };
+    console.import(Report::FreeSpace(vec![
+        (GamesPlace::Console, STORAGE_RESERVE + 10),
+        (on_drive, 5),
+    ]));
+    console.input(prospect(&first, 10));
+    assert_eq!(console.shell.recipe_refusal(), Some(RecipeRefusal::NoRoom));
+
+    let effects = console.disconnect_drive();
+    let second = look_in(&effects, GamesPlace::Console);
+    let late = recipes::Report::Prospect(first, None);
+    console.input(Input::Recipe(late));
+    assert_eq!(console.shell.recipe_refusal(), Some(RecipeRefusal::Busy));
+    console.input(prospect(&second, 10));
+    assert_eq!(console.shell.recipe_refusal(), None);
+    Ok(())
+}
+
+#[test]
 fn a_drive_connected_again_is_not_forgotten() -> TestResult {
     let mut console = with_a_drive()?;
     console.drive(DriveReport::Known(vec![known_drive(DRIVE, false)]));
@@ -15595,6 +17397,194 @@ fn the_charge_is_limited_from_the_system_section_where_the_battery_can_be() -> T
     Ok(())
 }
 
+/// Over an app that asks for the keyboard, or not.
+fn at_an_app(on_request: bool) -> Result<Console, InvalidGameId> {
+    let shell = ready(Shell::new(attended()), library_of_apps(20)?, players(1));
+    let mut console = Console::with(shell);
+    assert_eq!(console.input(Input::AsksForKeyboard(on_request)), []);
+    console.play(0, UNIT);
+    Ok(console)
+}
+
+impl Console {
+    fn types(&self) -> bool {
+        self.shell.program_keyboard().is_some()
+    }
+
+    fn open_program_keyboard(&mut self) {
+        self.press(Action::Quick);
+        let effects = self.choose(MenuEntry::Keyboard);
+        assert!(effects.contains(&Effect::MapKeyboard), "{effects:?}");
+        assert_eq!(*self.screen(), Screen::Playing);
+    }
+}
+
+#[test]
+fn the_keyboard_over_a_program_types_into_it_until_b() -> TestResult {
+    let mut console = at_an_app(false)?;
+    assert_eq!(console.input(Input::ProgramField(true)), []);
+    assert!(!console.types(), "only the player opens it");
+    console.open_program_keyboard();
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::Type(vec![Typed::Char('g')])]
+    );
+    assert_eq!(
+        console.press(Action::Option),
+        [Effect::Type(vec![Typed::Enter])]
+    );
+    assert_eq!(
+        console.press(Action::Action),
+        [Effect::Type(vec![Typed::Char(' ')])]
+    );
+    console.input(Input::ProgramField(false));
+    assert!(console.types(), "the player opened it");
+
+    console.press(Action::Quick);
+    assert!(!console.shell.menu_entries().contains(&MenuEntry::Keyboard));
+    assert!(console.types(), "quick access shows over it");
+    console.press(Action::Back);
+    assert_eq!(console.press(Action::Back), [Effect::UnmapKeyboard]);
+    assert_eq!(*console.screen(), Screen::Playing);
+    Ok(())
+}
+
+#[test]
+fn a_held_key_over_a_program_stops_under_another_layer() -> TestResult {
+    let mut console = at_an_app(false)?;
+    console.open_program_keyboard();
+    let backspace = Typed::Edit(Edit::Backspace);
+    let pressed = console.input(Input::Pressed(Action::Context));
+    assert_eq!(pressed, [Effect::Type(vec![backspace])]);
+    assert!(console.wait(1_000).contains(&Effect::Type(vec![backspace])));
+    console.press(Action::Quick);
+    let effects = console.wait(5_000);
+    let typed = |effect: &Effect| matches!(effect, Effect::Type(_));
+    assert!(!effects.iter().any(typed), "{effects:?}");
+    Ok(())
+}
+
+#[test]
+fn the_keyboard_over_a_program_types_nothing_during_a_sleep() -> TestResult {
+    let mut console = at_an_app(false)?;
+    console.shell.preferences.reduced_motion = false;
+    console.open_program_keyboard();
+    let typed = |effect: &Effect| matches!(effect, Effect::Type(_));
+    console.input(Input::Pressed(Action::Context));
+    let mut effects = console.input(Input::GoingToSleep);
+    effects.extend(console.wait(FLAME_MS + 5_000));
+    effects.extend(console.input(Input::Woke));
+    assert_eq!(console.shell.flame_phase(), FlamePhase::Rises);
+    effects.extend(console.press(Action::Accept));
+    effects.extend(console.wait(FLAME_MS));
+    assert!(!effects.iter().any(typed), "{effects:?}");
+
+    assert!(console.types(), "it is there again");
+    console.input(Input::Released(Action::Context));
+    assert!(console.press(Action::Accept).iter().any(typed));
+    Ok(())
+}
+
+#[test]
+fn an_app_that_asks_opens_the_keyboard_and_closes_it() -> TestResult {
+    let mut console = at_an_app(true)?;
+    assert_eq!(
+        console.input(Input::ProgramField(true)),
+        [Effect::MapKeyboard]
+    );
+    assert_eq!(
+        console.input(Input::ProgramField(false)),
+        [Effect::UnmapKeyboard]
+    );
+
+    // Closed by the player, it stays so until the app asks again.
+    console.input(Input::ProgramField(true));
+    console.press(Action::Back);
+    assert!(!console.types());
+    console.wait(5_000);
+    assert_eq!(
+        console.input(Input::ProgramField(true)),
+        [Effect::MapKeyboard]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_field_that_only_has_the_focus_back_opens_nothing() -> TestResult {
+    let mut console = at_an_app(true)?;
+    console.input(Input::ProgramField(true));
+    console.press(Action::Back);
+
+    console.press(Action::Quick);
+    // The focus leaves the app, whose fields are as they were, then comes back.
+    console.input(Input::ProgramField(false));
+    console.press(Action::Back);
+    console.input(Input::ProgramField(false));
+    console.input(Input::ProgramField(true));
+    assert!(!console.types());
+
+    // What the player then chooses does.
+    console.input(Input::ProgramField(false));
+    console.input(Input::ProgramField(true));
+    assert!(console.types());
+    Ok(())
+}
+
+#[test]
+fn an_app_that_asks_keeps_the_keyboard_opened_from_quick_access() -> TestResult {
+    for has_field in [false, true] {
+        let mut console = at_an_app(true)?;
+        if has_field {
+            console.input(Input::ProgramField(true));
+            console.press(Action::Back);
+        }
+        console.press(Action::Quick);
+        console.input(Input::ProgramField(false));
+        console.choose(MenuEntry::Keyboard);
+        console.input(Input::ProgramField(false));
+        assert!(console.types());
+        if has_field {
+            console.input(Input::ProgramField(true));
+            assert!(console.types());
+            console.input(Input::ProgramField(false));
+            assert!(!console.types());
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn an_app_closes_the_keyboard_while_the_picture_is_dimmed() -> TestResult {
+    let mut console = at_an_app(true)?;
+    console.input(Input::ProgramField(true));
+    console.input(Input::InputIdle(true));
+    console.wait(2 * MINUTE_MS - DIM_LEAD_MS);
+    console.input(Input::ProgramField(false));
+    assert!(!console.types());
+    Ok(())
+}
+
+#[test]
+fn the_keyboard_over_a_program_goes_with_it() -> TestResult {
+    let mut console = at_an_app(false)?;
+    console.open_program_keyboard();
+    let effects = console.press(Action::Guide);
+    assert!(effects.contains(&Effect::UnmapKeyboard), "{effects:?}");
+    assert!(!console.types());
+
+    console.press(Action::Accept);
+    assert_eq!(*console.screen(), Screen::Playing);
+    assert!(!console.types());
+    console.open_program_keyboard();
+    assert!(
+        console
+            .exit(Exit::Normal, UNIT)
+            .contains(&Effect::UnmapKeyboard)
+    );
+    assert!(!console.types());
+    Ok(())
+}
+
 #[test]
 fn a_storage_that_fills_up_is_told_once_until_there_is_room_again() -> TestResult {
     let mut console = Console::new(1)?;
@@ -15667,6 +17657,44 @@ fn a_storage_that_fills_up_is_not_told_over_a_launch_the_first_boot_or_import() 
     assert_eq!(console.kinds(), [], "the copy goes on");
     console.import(Report::Finished(report_of(ImportEnd::Completed, 0)?));
     assert!(console.kinds().contains(&NoticeKind::StorageFilled));
+    Ok(())
+}
+
+#[test]
+fn only_a_program_is_offered_the_keyboard() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.play(0, UNIT);
+    console.press(Action::Quick);
+    assert!(!console.shell.menu_entries().contains(&MenuEntry::Keyboard));
+    Ok(())
+}
+
+#[test]
+fn the_keyboard_moves_to_the_other_side_and_stays_there() -> TestResult {
+    let mut console = at_an_app(false)?;
+    console.open_program_keyboard();
+    let side = |shell: &Shell| {
+        let entry = shell.program_keyboard()?;
+        entry
+            .keys()
+            .iter()
+            .position(|placed| placed.key == text_entry::Key::Side)
+    };
+    for _ in 0..40 {
+        let at_side = console.shell.program_keyboard().and_then(TextEntry::focus);
+        if at_side == side(&console.shell) {
+            break;
+        }
+        let row = console.press(Action::Down);
+        if row.contains(&Effect::Boundary(Some(Direction::Down))) {
+            console.press(Action::Right);
+        }
+    }
+    console.press(Action::Accept);
+    assert!(console.shell.program_keyboard_at_top());
+    console.press(Action::Back);
+    console.open_program_keyboard();
+    assert!(console.shell.program_keyboard_at_top());
     Ok(())
 }
 
@@ -15835,14 +17863,18 @@ fn with_a_touch_app(profiles: usize) -> Result<Console, InvalidGameId> {
     Ok(console)
 }
 
+/// Its app, tapped in the library.
+fn tap_the_app(console: &mut Console) -> Vec<Effect> {
+    console.tap(List::RecentRow, ROW_SLOTS);
+    let apps = console.shell.library_tabs().len() - 1;
+    console.tap(List::LibraryTabs, apps);
+    console.tap(List::Library, 0)
+}
+
 /// The same, in the app.
 fn in_a_touch_app() -> Result<Console, InvalidGameId> {
     let mut console = with_a_touch_app(1)?;
-    console.tap(List::RecentRow, ROW_SLOTS);
-    assert_eq!(
-        console.tap(List::Library, 0),
-        [Effect::StartGame { game: 0 }]
-    );
+    assert_eq!(tap_the_app(&mut console), [Effect::StartGame { game: 0 }]);
     console.input(Input::GameStarted {
         instance: UNIT.into(),
     });
@@ -15850,6 +17882,33 @@ fn in_a_touch_app() -> Result<Console, InvalidGameId> {
     console.input(Input::Foreground(Some(UNIT.into())));
     assert_eq!(console.screen(), &Screen::Playing);
     Ok(console)
+}
+
+#[test]
+fn a_finger_types_into_an_app_used_by_touch() -> TestResult {
+    let mut console = with_a_touch_app(1)?;
+    console.input(Input::AsksForKeyboard(true));
+    tap_the_app(&mut console);
+    console.input(Input::GameStarted {
+        instance: UNIT.into(),
+    });
+    console.input(Input::GameMapped(UNIT.into()));
+    console.input(Input::Foreground(Some(UNIT.into())));
+    assert_eq!(
+        console.input(Input::ProgramField(true)),
+        [Effect::MapKeyboard]
+    );
+    assert_eq!(console.prompt(), None);
+    let mut effects = console.finger(Phase::Down, 1.0);
+    effects.extend(console.finger(Phase::Up, 1.0));
+    let typed = |effect: &Effect| matches!(effect, Effect::Type(_));
+    assert!(effects.iter().any(typed), "{effects:?}");
+    assert_eq!(console.prompt(), None);
+    assert_eq!(
+        console.input(Input::ProgramField(false)),
+        [Effect::UnmapKeyboard]
+    );
+    Ok(())
 }
 
 /// The power key held over what shows.
@@ -15907,6 +17966,15 @@ fn an_app_used_by_touch_goes_on_as_the_console_wakes() -> TestResult {
     let mut console = in_a_touch_app()?;
     console.input(Input::GoingToSleep);
     assert!(console.input(Input::Woke).contains(&Effect::ResumeGame));
+
+    // The flame hides the app until it is out.
+    console.shell.preferences.reduced_motion = false;
+    console.lights();
+    console.input(Input::GoingToSleep);
+    console.wait(FLAME_MS);
+    assert!(!console.input(Input::Woke).contains(&Effect::ResumeGame));
+    assert_eq!(console.wait(FLAME_MS - 1), []);
+    assert!(console.wait(1).contains(&Effect::ResumeGame));
     Ok(())
 }
 
@@ -15925,6 +17993,63 @@ fn the_power_menu_leads_home_from_an_app_used_by_touch() -> TestResult {
 
     console.tap(List::HomeButtons, 3);
     assert!(!console.shell.power_rows().contains(&PowerRow::Home));
+    Ok(())
+}
+
+#[test]
+fn a_copy_leaves_the_way_home_from_an_app_used_by_touch() -> ImportResult {
+    for plays in [false, true] {
+        let mut console = in_a_touch_app()?;
+        console.input(Input::AppPlays(plays));
+        hold_power(&mut console);
+        let copies = transfers::tests::asked(&[hearth_library::Carrier::Drive])?;
+        let effects = console.input(Input::Transfers(copies));
+        assert!(!effects.contains(&Effect::PauseGame), "{effects:?}");
+        assert!(console.shell.writing());
+        assert_eq!(console.shell.power_rows(), [PowerRow::Home]);
+        assert_eq!(console.shell.power_menu(), Some(PowerRow::Home));
+        assert!(console.kinds().contains(&NoticeKind::WaitForImport));
+        console.tap_back();
+        assert_eq!(console.screen(), &Screen::Playing);
+        assert_eq!(console.shell.power_menu(), None);
+
+        assert_eq!(short_power_press(&mut console), []);
+        assert_eq!(console.shell.power_menu(), None);
+        hold_power(&mut console);
+        assert_eq!(console.shell.power_menu(), Some(PowerRow::Home));
+        assert_eq!(console.prompt(), None);
+        let effects = console.tap(List::PowerRows, 0);
+        assert!(effects.contains(&Effect::ShowHome), "{effects:?}");
+        console.input(Input::Foreground(None));
+        assert_eq!(console.screen(), &home());
+        hold_power(&mut console);
+        assert_eq!(console.shell.power_menu(), None, "nothing to leave");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_tap_misses_the_rows_that_the_end_of_a_copy_brings_back() -> ImportResult {
+    let mut console = in_a_touch_app()?;
+    let copies = transfers::tests::asked(&[hearth_library::Carrier::Drive])?;
+    let id = copies[0].id;
+    console.input(Input::Transfers(copies));
+    hold_power(&mut console);
+    console.transfer(id, Event::Done);
+    let rows = console.shell.power_rows();
+    let restart = PowerRow::Request(PowerRequest::Restart);
+    let tap = Touch::Tapped {
+        finger: FINGER,
+        element: Element {
+            list: List::PowerRows,
+            index: rows
+                .iter()
+                .position(|&row| row == restart)
+                .ok_or("no row")?,
+        },
+    };
+    assert_eq!(console.touch(tap), []);
+    assert_eq!(console.touch(tap), [Effect::Request(PowerRequest::Restart)]);
     Ok(())
 }
 
@@ -16003,8 +18128,7 @@ fn a_finger_keeps_the_power_menu_as_the_app_under_it_ends() -> TestResult {
 #[test]
 fn an_app_that_comes_under_the_power_menu_can_be_left_from_it() -> TestResult {
     let mut console = with_a_touch_app(1)?;
-    console.tap(List::RecentRow, ROW_SLOTS);
-    console.tap(List::Library, 0);
+    tap_the_app(&mut console);
     hold_power(&mut console);
     console.input(Input::GameStarted {
         instance: UNIT.into(),
@@ -16036,8 +18160,7 @@ fn a_finger_answers_a_critical_battery_over_an_app_used_by_touch() -> TestResult
 #[test]
 fn a_finger_chooses_who_uses_an_app_used_by_touch() -> TestResult {
     let mut console = with_a_touch_app(2)?;
-    console.tap(List::RecentRow, ROW_SLOTS);
-    console.tap(List::Library, 0);
+    tap_the_app(&mut console);
     assert!(console.shell.who_plays().is_some());
     console.tap(List::WhoPlays, 0);
     assert_eq!(console.prompt(), None);
@@ -16053,8 +18176,7 @@ fn a_finger_closes_a_game_for_an_app_used_by_touch() -> TestResult {
     console.wait(GRACE_MS);
     console.disconnect(1);
     console.tap_no_controller();
-    console.tap(List::RecentRow, ROW_SLOTS);
-    console.tap(List::Library, 0);
+    tap_the_app(&mut console);
     assert_eq!(
         console.tap(List::DialogButtons, 1),
         [Effect::StopGame],

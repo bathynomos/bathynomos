@@ -4,7 +4,8 @@ A recipe says where a native game or an app is published, how to start it and
 which files the player supplies
 ([ADR 0041](../docs/adr/0041-recipes.md)). `hearth-recipe` reads the format,
 `hearth-library` the file that holds it, and `hearth-native` runs the program.
-No page of the console offers to install one yet (Developer mode and polish).
+The console installs one from a USB drive, on its page "Add"; no other origin
+offers recipes yet (Developer mode and polish).
 
 A `.hearth-recipe` file is a ZIP archive of at most 16 MiB, 64 MiB unpacked,
 that holds:
@@ -60,6 +61,8 @@ A key that is not below is an error, so a key added later raises `format`.
 - An **id** is 1 to 64 of `a` to `z`, `0` to `9` and `-`. Those that start
   with `hearth-`, and the word "Hearth" in `builder` or `from`, are for
   Hearth's own apps ([ADR 0052](../docs/adr/0052-hearths-own-apps.md)).
+- Not more than two **inline tables** are in one another, whatever the format:
+  this is checked before the format is read.
 
 ## The program
 
@@ -72,7 +75,7 @@ A key that is not below is an error, so a key added later raises `format`.
 | `title` | A text. |
 | `version` | The version of the program, shown in the details. |
 | `cover` | Optional. The path of the cover in the file. |
-| `network` | Optional, `false` by default. Whether the program has a network. |
+| `network` | Optional, `false` by default. Whether the program has a network: the internet and the home network, by connections that it makes itself. Nothing reaches what it listens on, and multicast does not pass. |
 | `drives` | Optional, for apps, `false` by default. Whether it reads the USB drives. |
 | `touch` | Optional, for apps, `false` by default. Whether it can be used by touch alone, with a button to quit that a finger reaches from anywhere in it; the program then ends with the status 0 ([ADR 0058](../docs/adr/0058-home-by-touch.md)). |
 | `keyboard` | Optional, for apps. `on-request`: the program enables `text-input-v3` only for a field the player chose, and the on-screen keyboard then opens by itself. |
