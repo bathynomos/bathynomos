@@ -89,6 +89,7 @@ pub fn wifi(networks: Vec<Network>) -> Wifi {
     Wifi {
         enabled: true,
         hardware_blocked: false,
+        ready: true,
         networks,
         connection: None,
         failure: None,

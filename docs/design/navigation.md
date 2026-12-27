@@ -231,7 +231,7 @@ B does nothing in these places, and no hint shows for it. Each is listed here on
 | `Boot`, `Shutting down` | Nothing acts on the boot scene; presses are not queued |
 | `Installer: Installing` | Writing is never interrupted by a press |
 | `Installer: Done` | The installation is complete and the only forward action is Power off, which B must never trigger |
-| `Self-test: Welcome`, `Self-test: Picture`, `Self-test: Sound`, `Self-test: Vibration`, `Self-test: Control`, `Self-test: End` | A test is answered or waited out, never gone back to; B is one of the buttons tested |
+| `Self-test: Welcome`, `Self-test: Picture`, `Self-test: Sound`, `Self-test: Vibration`, `Self-test: Control`, `Self-test: Sleep`, `Self-test: Asleep`, `Self-test: Awake`, `Self-test: End` | A test is answered or waited out, never gone back to; B is one of the buttons tested |
 | `Failure`, `No session` | The recovery client has no previous place (its confirmation dialog is closed with B); with no session, only the power key is read |
 | `No-controller state` | It closes by itself when a controller or a keyboard connects, or at the first press of a gamepad it paired, which is swallowed |
 | `Idle`, `Asleep` | Any input wakes the screen and is swallowed |
@@ -253,7 +253,7 @@ A hold of HOME, or `quick`, opens quick access everywhere except in these places
 
 | Where | HOME held, or `quick` |
 |---|---|
-| `Boot`, `Shutting down`, `Failure`, `Failure (confirm)`, `No session`, `Self-test: Welcome`, `Self-test: Picture`, `Self-test: Sound`, `Self-test: Vibration`, `Self-test: Control`, `Self-test: End` | Nothing: no shell is on screen to draw a menu, and the programs that take its place have none |
+| `Boot`, `Shutting down`, `Failure`, `Failure (confirm)`, `No session`, `Self-test: Welcome`, `Self-test: Picture`, `Self-test: Sound`, `Self-test: Vibration`, `Self-test: Control`, `Self-test: Sleep`, `Self-test: Asleep`, `Self-test: Awake`, `Self-test: End` | Nothing: no shell is on screen to draw a menu, and the programs that take its place have none |
 | `Idle`, `Asleep` | Nothing: any input wakes the screen and is swallowed |
 | `No-controller state` | Nothing: no input device exists to press HOME |
 | `Confirm (close)`, `Change disc`, `Power menu`, `Controller lost`, `Battery critical` | Over quick access: closes the dialog and the menu together (`close-all`); the game or the screen under the menu takes the buttons back. Opened without quick access under it, it closes the dialog and acts as it does on the node under it (`menu_else`): quick access opens in its place, and a dialog of the same kind under it closes too. So no dialog, and no second power menu, stays under the menu |

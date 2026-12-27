@@ -422,7 +422,8 @@ impl NoController {
                 self.pairing_ended(&device, result.is_ok(), now_ms);
             }
             // Gamepads pair without a code.
-            Event::Confirm { .. }
+            Event::Heard
+            | Event::Confirm { .. }
             | Event::ShowCode { .. }
             | Event::CodeWithdrawn
             | Event::ForgetFailed { .. } => {}

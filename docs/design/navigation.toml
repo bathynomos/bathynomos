@@ -376,7 +376,7 @@ hint = "No"
 [[node.action]]
 button = "event:cannot-vibrate"
 target = "Self-test: Control"
-effect = "at once, when no controller is there or the one in hand has no motors; counts as blocked"
+effect = "at once, when no controller is there or the one in hand has no motors"
 hint = ""
 [[node.action]]
 button = "event:time-up"
@@ -398,8 +398,8 @@ menu = "none"
 home_reason = "The shell has not started."
 [[node.action]]
 button = "event:control-tested"
-target = "Self-test: End"
-effect = "after the last control; else the next one"
+target = "Self-test: Sleep"
+effect = "after the last control, to End where the machine cannot sleep; else the next one"
 hint = ""
 [[node.action]]
 button = "event:controller-lost"
@@ -412,8 +412,81 @@ effect = "after 30 s; the controls left count as blocked"
 hint = ""
 [[node.action]]
 button = "event:time-up"
-target = "Self-test: End"
+target = "Self-test: Sleep"
 effect = "as control-tested; the control counts as blocked"
+hint = ""
+
+[[node]]
+id = "Self-test: Sleep"
+kind = "step"
+template = "self-test"
+phase = "self-test"
+flow = "Self-test"
+spec = "../adr/0061-a-drive-that-tests-a-machine.md"
+entry.fresh = "none"
+entry.return = "opener"
+back = "none"
+back_reason = "A test is answered or waited out, never gone back to."
+menu = "none"
+home_reason = "The shell has not started."
+[[node.action]]
+button = "A"
+on = "button:Sleep"
+target = "Self-test: Asleep"
+hint = "Sleep"
+[[node.action]]
+button = "event:time-up"
+target = "Self-test: End"
+hint = ""
+
+[[node]]
+id = "Self-test: Asleep"
+kind = "step"
+template = "self-test"
+phase = "self-test"
+flow = "Self-test"
+spec = "../adr/0061-a-drive-that-tests-a-machine.md"
+entry.fresh = "none"
+entry.return = "opener"
+back = "none"
+back_reason = "A test is answered or waited out, never gone back to."
+menu = "none"
+home_reason = "The shell has not started."
+[[node.action]]
+button = "event:woken"
+target = "Self-test: Awake"
+hint = ""
+[[node.action]]
+button = "event:sleep-refused"
+target = "Self-test: End"
+hint = ""
+
+[[node]]
+id = "Self-test: Awake"
+kind = "step"
+template = "self-test"
+phase = "self-test"
+flow = "Self-test"
+spec = "../adr/0061-a-drive-that-tests-a-machine.md"
+entry.fresh = "safe-choice"
+entry.return = "opener"
+back = "none"
+back_reason = "A test is answered or waited out, never gone back to."
+menu = "none"
+home_reason = "The shell has not started."
+[[node.action]]
+button = "A"
+on = "button:Yes"
+target = "Self-test: End"
+hint = "Yes"
+[[node.action]]
+button = "A"
+on = "button:No"
+target = "Self-test: End"
+hint = "No"
+[[node.action]]
+button = "event:time-up"
+target = "Self-test: End"
 hint = ""
 
 [[node]]

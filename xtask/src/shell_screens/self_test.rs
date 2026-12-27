@@ -10,11 +10,14 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
+use hearth_test_bluez::FakeBluez;
 use hearth_test_inputplumber::{
     FakeInputPlumber, GamepadAxis, GamepadButton, capabilities, report,
 };
+use hearth_test_networkmanager::{FakeNetworkManager, PSK};
 
 use super::layout::{Frame, Home};
+use super::logind::FakeLogind;
 use super::{
     CONTROLLER, ENGLISH, FRENCH, GAME_MODE, MOVING, OUTPUT, Session, await_capture, press,
     qml_warnings, read_log, wait_until,
@@ -72,20 +75,37 @@ pub fn capture_all(session: &Session, plumber: &FakeInputPlumber) -> Result<Vec<
     plumber.set_debug_capabilities(capabilities());
     plumber.add_motors(CONTROLLER)?;
     let _compositor = session.start_compositor()?;
-    let mut failures = Vec::new();
-    for (locale, suffix, wrong) in [(ENGLISH, "", 1), (FRENCH, "-french", 2)] {
-        session.localed.set_locale(locale)?;
-        failures.extend(go_through(session, plumber, suffix, wrong)?);
-    }
+    session.localed.set_locale(ENGLISH)?;
+    let manager = FakeNetworkManager::start(session.bus.address())?;
+    manager.access_point("Birch Street", 90, PSK)?;
+    // As on the drive.
+    manager.set_wifi(false)?;
+    let bluez = FakeBluez::start(session.bus.address())?;
+    bluez.bring("dev_AA_00_00_00_00_01", "Mouse", "input-mouse", &[])?;
+    let logind = FakeLogind::start(session.bus.address(), "na")?;
+    let others = ["passed", "passed", "not-applicable"];
+    let mut failures = go_through(session, plumber, "", 1, others)?;
+    ensure!(!manager.wifi()?, "the tests left Wi-Fi on");
+    bluez.wait_for_call("StopDiscovery", "")?;
+    // Without NetworkManager, nor BlueZ, and with a kernel that gives sleep up.
+    manager.stop()?;
+    bluez.stop()?;
+    drop(logind);
+    let _logind = FakeLogind::start(session.bus.address(), "yes")?;
+    session.localed.set_locale(FRENCH)?;
+    let others = ["blocked", "not-applicable", "failed"];
+    failures.extend(go_through(session, plumber, "-french", 2, others)?);
     Ok(failures)
 }
 
-/// Answers every test, the first control after this many wrong presses.
+/// Answers every test, the first control after this many wrong presses. The
+/// radios and sleep are to have the verdicts of `others`.
 fn go_through(
     session: &Session,
     plumber: &FakeInputPlumber,
     suffix: &str,
     wrong: usize,
+    others: [&str; 3],
 ) -> Result<Vec<String>> {
     let capture = |screen: &str, shows: &dyn Fn(&Home, &Frame) -> bool| {
         let path = session
@@ -149,8 +169,18 @@ fn go_through(
         thread::sleep(READING);
         give(plumber, answer)?;
     }
+    if others[2] != "not-applicable" {
+        capture("sleep", &Home::shows_hint)?;
+        thread::sleep(READING);
+        press(plumber, "ui_accept")?;
+        capture("asleep", &|layout, frame| !layout.shows_hint(frame))?;
+        capture("awake", &Home::shows_hint)?;
+        thread::sleep(READING);
+        press(plumber, "ui_left")?;
+        press(plumber, "ui_accept")?;
+    }
     capture("end", &Home::shows_hint)?;
-    check(&report_of(&written)?, wrong)?;
+    check(&report_of(&written)?, wrong, others)?;
     thread::sleep(READING);
     press(plumber, "ui_accept")?;
     wait_until(
@@ -214,7 +244,7 @@ fn asked(report: &toml::Table) -> Option<String> {
     part.as_str().map(str::to_owned)
 }
 
-fn check(report: &toml::Table, wrong: usize) -> Result<()> {
+fn check(report: &toml::Table, wrong: usize, others: [&str; 3]) -> Result<()> {
     ensure!(
         report.get("finished") == Some(&toml::Value::from(true)),
         "the report does not tell that the tests ended"
@@ -222,8 +252,9 @@ fn check(report: &toml::Table, wrong: usize) -> Result<()> {
     let verdicts = |key: &str| -> Vec<_> { each(report, key).iter().map(|(_, v)| *v).collect() };
     let first = if wrong > 1 { "failed" } else { "passed" };
     // The picture, the two speakers and the vibration come before the controls.
-    let mut expected = ["passed"; 4 + ANSWERS.len()];
+    let mut expected = vec!["passed"; 4 + ANSWERS.len()];
     expected[4] = first;
+    expected.extend(others);
     ensure!(
         verdicts("test") == expected,
         "the verdicts are {:?}",

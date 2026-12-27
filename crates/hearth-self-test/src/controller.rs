@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::time::Instant;
 
+use async_channel::Sender;
 use cxx::UniquePtr;
 use cxx_qt::CxxQtType;
 use cxx_qt_lib::{QList, QStringList};
@@ -18,7 +19,7 @@ use crate::bridge::controller::{
     Screen, SelfTestController, SelfTestSetup, new_self_test_controller,
 };
 use crate::outcomes;
-use crate::state::{CONTROLS, Control, Controller, Effect, Input, Scene, SelfTest, Verdict};
+use crate::state::{CONTROLS, Control, Controller, Effect, Input, Radio, Scene, SelfTest, Verdict};
 use crate::sticks::Stick;
 
 /// The longest of the sounds, and how loud its loudest sample is on one
@@ -31,6 +32,10 @@ pub struct SelfTestControllerRust {
     test: SelfTest,
     started: Instant,
     sounds: SoundSender,
+    /// The radios whose search is over.
+    ended: Sender<Radio>,
+    /// The requests for a sleep.
+    sleep: Sender<()>,
     outcomes: PathBuf,
     pub(crate) screen: Screen,
     pub(crate) answer: i32,
@@ -67,13 +72,21 @@ impl cxx_qt::Constructor<(SelfTestSetup,)> for SelfTestController {
 }
 
 impl SelfTestController {
-    /// `outcomes` is the file that they are written to.
-    pub fn create(outcomes: PathBuf, sounds: SoundSender) -> UniquePtr<Self> {
+    /// `outcomes` is the file that they are written to. `ended` is told each
+    /// radio whose search is over, and `sleep` when the machine is to sleep.
+    pub fn create(
+        outcomes: PathBuf,
+        sounds: SoundSender,
+        ended: Sender<Radio>,
+        sleep: Sender<()>,
+    ) -> UniquePtr<Self> {
         new_self_test_controller(SelfTestSetup {
             state: Box::new(SelfTestControllerRust {
                 test: SelfTest::default(),
                 started: Instant::now(),
                 sounds,
+                ended,
+                sleep,
                 outcomes,
                 screen: Screen::Welcome,
                 answer: 0,
@@ -160,6 +173,16 @@ impl SelfTestController {
                 }
                 Effect::StartInput(id) => self.as_mut().input_requested(id),
                 Effect::Vibrate(id) => self.as_mut().vibration_requested(id),
+                Effect::EndSearch(radio) => {
+                    if self.rust().ended.try_send(radio).is_err() {
+                        error!("nothing searches with the radios");
+                    }
+                }
+                Effect::Sleep => {
+                    if self.rust().sleep.try_send(()).is_err() {
+                        error!("nothing puts the machine to sleep");
+                    }
+                }
                 Effect::StopInput => self.as_mut().input_not_needed(),
                 Effect::Leave => self.as_mut().leave_requested(),
                 Effect::Press => self.as_mut().element_pressed(),
@@ -216,6 +239,9 @@ impl SelfTestController {
                     }
                 }
             }
+            Scene::Sleep => Screen::Sleep,
+            Scene::FallingAsleep | Scene::Asleep => Screen::Asleep,
+            Scene::Awake => Screen::Awake,
             Scene::End => Screen::End,
             Scene::Leaving => Screen::Leaving,
         };

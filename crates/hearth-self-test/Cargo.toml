@@ -9,14 +9,17 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+async-channel = "2"
 async-io = "2"
 cxx = "1"
 cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 hearth-design = { path = "../hearth-design" }
 hearth-shell-client = { path = "../hearth-shell-client" }
 hearth-sounds = { path = "../hearth-sounds" }
 hearth-system = { path = "../hearth-system" }
+hearth-wireless = { path = "../hearth-wireless" }
 serde.workspace = true
 toml.workspace = true
 tracing.workspace = true

@@ -16,7 +16,7 @@ Item {
 
     // The questions that the player answers with the buttons of the card.
     readonly property bool asksSound: screen === SelfTest.Sound
-    readonly property bool asks: asksPicture || asksSound || screen === SelfTest.Vibration
+    readonly property bool asks: asksPicture || asksSound || screen === SelfTest.Vibration || screen === SelfTest.Awake
     readonly property list<string> answers: !asksSound ? [qsTr("Yes"), qsTr("No")] : [
         //: The side on which a sound is heard.
         qsTr("Left"),
@@ -32,11 +32,15 @@ Item {
     readonly property string question: {
         if (asksPicture)
             return qsTr("Is the picture right?");
+        if (screen === SelfTest.Awake)
+            return qsTr("Did the machine wake up as it was?");
         return asksSound ? qsTr("On which side do you hear the sound?") : qsTr("Does the controller vibrate?");
     }
     readonly property string explanation: {
         if (asksPicture)
             return qsTr("A white line runs along all four edges. Behind this question are red, green and blue, from left to right. Below them, white turns to black.");
+        if (screen === SelfTest.Awake)
+            return qsTr("The picture should be back, and the controller should answer.");
         return asksSound ? soundText : qsTr("It should vibrate again every few seconds.");
     }
     readonly property string acceptLabel: {
@@ -44,7 +48,10 @@ Item {
         case SelfTest.Picture:
         case SelfTest.Sound:
         case SelfTest.Vibration:
+        case SelfTest.Awake:
             return answers[controller.answer] ?? "";
+        case SelfTest.Sleep:
+            return qsTr("Sleep");
         case SelfTest.End:
             return qsTr("Start Hearth");
         default:
@@ -130,6 +137,10 @@ Item {
                 switch (root.screen) {
                 case SelfTest.NoController:
                     return qsTr("Connect a controller");
+                case SelfTest.Sleep:
+                    return qsTr("Put the machine to sleep");
+                case SelfTest.Asleep:
+                    return qsTr("Going to sleep");
                 case SelfTest.End:
                     return qsTr("The tests are over");
                 default:
@@ -149,19 +160,24 @@ Item {
                 switch (root.screen) {
                 case SelfTest.NoController:
                     return root.controller.anyConnected ? qsTr("Or press a button on the one to test.") : qsTr("Its buttons are tested next.");
+                case SelfTest.Sleep:
+                    return qsTr("Once its screen is dark, wait a few seconds, then wake it with its power button. If it doesn't wake up, hold that button until it turns off: the report tells it already.");
+                case SelfTest.Asleep:
+                    return qsTr("Wake the machine with its power button once its screen is dark.");
                 case SelfTest.End:
                     if (root.controller.notPassed === 0)
                         return qsTr("The picture, the sound and the controller work. Hearth starts now. Once the machine is off, the report can be read on the drive.");
                     //: %1 is how many of them.
                     return qsTr("Tests that didn't pass: %1. Hearth starts now. Once the machine is off, the report can be read on the drive.").arg(root.controller.notPassed);
                 default:
-                    return qsTr("A few questions check the picture, the sound and the controller. The answers are written on the drive. Nothing on this machine is changed.");
+                    return qsTr("A few questions check the picture, the sound and the controller. Meanwhile, the machine looks for Wi-Fi networks and Bluetooth devices. The answers are written on the drive. Nothing on this machine is changed.");
                 }
             }
         }
 
         Countdown {
             width: parent.width
+            visible: root.screen !== SelfTest.Asleep
             horizontalAlignment: Text.AlignHCenter
             controller: root.controller
             metrics: root.metrics
@@ -177,7 +193,7 @@ Item {
     HintBar {
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
-        visible: root.screen === SelfTest.Welcome || root.asks || root.screen === SelfTest.End
+        visible: root.asks || [SelfTest.Welcome, SelfTest.Sleep, SelfTest.End].includes(root.screen)
         metrics: root.metrics
         buttonLabels: root.controller.buttonLabels
         confirmsRight: root.controller.confirmsRight

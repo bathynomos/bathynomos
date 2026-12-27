@@ -116,10 +116,6 @@
         <translation>L’image, le son et la manette fonctionnent. Hearth démarre maintenant. Une fois la machine éteinte, le rapport peut être lu sur la clé.</translation>
     </message>
     <message>
-        <source>A few questions check the picture, the sound and the controller. The answers are written on the drive. Nothing on this machine is changed.</source>
-        <translation>Quelques questions vérifient l’image, le son et la manette. Les réponses sont écrites sur la clé. Rien n’est modifié sur cette machine.</translation>
-    </message>
-    <message>
         <source>Neither</source>
         <extracomment>Neither side: no sound is heard.</extracomment>
         <translation>Aucun</translation>
@@ -140,6 +136,38 @@
     <message>
         <source>It should vibrate again every few seconds.</source>
         <translation>Elle devrait vibrer à nouveau à quelques secondes d’intervalle.</translation>
+    </message>
+    <message>
+        <source>A few questions check the picture, the sound and the controller. Meanwhile, the machine looks for Wi-Fi networks and Bluetooth devices. The answers are written on the drive. Nothing on this machine is changed.</source>
+        <translation>Quelques questions vérifient l’image, le son et la manette. Pendant ce temps, la machine cherche des réseaux Wi-Fi et des appareils Bluetooth. Les réponses sont écrites sur la clé. Rien n’est modifié sur cette machine.</translation>
+    </message>
+    <message>
+        <source>Did the machine wake up as it was?</source>
+        <translation>La machine s’est-elle réveillée comme avant&#xa0;?</translation>
+    </message>
+    <message>
+        <source>The picture should be back, and the controller should answer.</source>
+        <translation>L’image devrait être revenue, et la manette devrait répondre.</translation>
+    </message>
+    <message>
+        <source>Sleep</source>
+        <translation>Mettre en veille</translation>
+    </message>
+    <message>
+        <source>Put the machine to sleep</source>
+        <translation>Mettez la machine en veille</translation>
+    </message>
+    <message>
+        <source>Going to sleep</source>
+        <translation>Mise en veille</translation>
+    </message>
+    <message>
+        <source>Once its screen is dark, wait a few seconds, then wake it with its power button. If it doesn&apos;t wake up, hold that button until it turns off: the report tells it already.</source>
+        <translation>Une fois son écran éteint, attendez quelques secondes, puis réveillez-la avec son bouton d’alimentation. Si elle ne se réveille pas, maintenez ce bouton jusqu’à ce qu’elle s’éteigne&#xa0;: le rapport le dit déjà.</translation>
+    </message>
+    <message>
+        <source>Wake the machine with its power button once its screen is dark.</source>
+        <translation>Réveillez la machine avec son bouton d’alimentation une fois son écran éteint.</translation>
     </message>
 </context>
 </TS>

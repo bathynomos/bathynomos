@@ -60,6 +60,9 @@ pub mod ffi {
         NoController,
         PressControl,
         TurnStick,
+        Sleep,
+        Asleep,
+        Awake,
         End,
         Leaving,
     }

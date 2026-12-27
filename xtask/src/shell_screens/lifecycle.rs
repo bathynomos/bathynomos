@@ -27,7 +27,7 @@ pub fn capture(
     catalog: &Path,
 ) -> Result<Vec<String>> {
     session.localed.set_locale(ENGLISH)?;
-    let logind = FakeLogind::start(session.bus.address())?;
+    let logind = FakeLogind::start(session.bus.address(), "no")?;
     let _compositor = session.start_compositor()?;
     let notify = session.notification_socket()?;
     let capture_until = |screen: &str, still: usize, shows: fn(&Home, &Frame) -> bool| {

@@ -912,10 +912,12 @@ impl Model {
     /// What the shell shows.
     pub fn state(&mut self) -> State {
         let networks = self.networks();
+        let ready = self.scanner().is_some();
         State {
             wifi: self.device(Kind::Wifi).map(|_| Wifi {
                 enabled: self.wifi_enabled,
                 hardware_blocked: !self.wifi_hardware_enabled,
+                ready,
                 networks,
                 connection: self.connection(),
                 failure: self.failure.clone(),
@@ -1352,6 +1354,19 @@ mod tests {
         assert_eq!(model.take_tasks(end), []);
         assert_eq!(model.take_found(), Some((elsewhere, None)));
         assert_eq!(model.wake(), None);
+        Ok(())
+    }
+
+    #[test]
+    fn an_adapter_without_its_firmware_is_not_ready() -> TestResult {
+        let (mut model, _) = model()?;
+        for (state, ready) in [(50_u32, true), (20, false)] {
+            let state = Properties::from([("State".to_owned(), state.into())]);
+            model.apply(Change::Properties(path("device")?, DEVICE.into(), state));
+            let wifi = model.state().wifi.ok_or("no Wi-Fi")?;
+            assert!(wifi.enabled);
+            assert_eq!(wifi.ready, ready);
+        }
         Ok(())
     }
 

@@ -16,12 +16,19 @@ const LISTEN: Duration = Duration::from_secs(20);
 const FEEL: Duration = Duration::from_secs(20);
 const CONTROLLER: Duration = Duration::from_secs(30);
 const PRESS: Duration = Duration::from_secs(10);
+const SLEEP: Duration = Duration::from_secs(30);
+/// Before the machine sleeps, for the report to be on the drive: two rounds of
+/// `hearth-report`, since one may be under way.
+const RECORD: Duration = Duration::from_secs(12);
 const END: Duration = Duration::from_secs(15);
 /// How long the scene of the start shows before the shell takes over.
 const LEAVE: Duration = Duration::from_secs(1);
-/// When the tests end in any case, as with a controller that comes and goes.
+/// When the tests end in any case, as with a controller that comes and goes,
+/// but for a sleep that started.
 /// The unit's `TimeoutStartSec` is longer.
 const LIMIT: Duration = Duration::from_secs(9 * 60);
+/// How long the radios have to hear something, beside the other tests.
+const RECEIVE: Duration = Duration::from_secs(45);
 /// From the start of a sound, or of a vibration, to the next one.
 const REPEAT: Duration = Duration::from_secs(3);
 /// A press this soon after a screen came was meant for the one before.
@@ -47,7 +54,7 @@ pub enum Verdict {
     Failed,
     /// Nothing answered in time, or the test was never reached.
     Blocked,
-    /// The controller has nothing to test, as one without motors.
+    /// There is nothing to test, as on a controller without motors.
     NotApplicable,
 }
 
@@ -112,9 +119,44 @@ impl Control {
     }
 }
 
+/// What the machine receives with, beside the tests of the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Radio {
+    Wifi,
+    Bluetooth,
+}
+
+/// What became of a search with a radio.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Reception {
+    /// Nothing, so far: there may be nothing around.
+    #[default]
+    Nothing,
+    /// The system knows of no such radio.
+    Absent,
+    /// It cannot be turned on, or cannot search.
+    Refused,
+    /// It hears a network or a device.
+    Heard,
+}
+
+const RADIOS: [Radio; 2] = [Radio::Wifi, Radio::Bluetooth];
+
+impl Radio {
+    /// Its name in the report.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Wifi => "wifi",
+            Self::Bluetooth => "bluetooth",
+        }
+    }
+}
+
 /// The places of the outcomes after those of the picture and of each speaker.
 const VIBRATION: usize = 3;
 const BEFORE_CONTROLS: usize = 4;
+const BEFORE_RADIOS: usize = BEFORE_CONTROLS + CONTROLS.len();
+const SLEEP_OUTCOME: usize = BEFORE_RADIOS + RADIOS.len();
 
 /// What became of one test, as the report tells it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -157,20 +199,23 @@ impl Outcome {
 pub struct Report {
     /// Whether the tests came to their end.
     pub finished: bool,
-    /// The picture, the left and the right speaker, the vibration, then
-    /// [`CONTROLS`].
+    /// The picture, the left and the right speaker, the vibration, [`CONTROLS`],
+    /// the radios, then sleep.
     pub outcomes: Vec<Outcome>,
 }
 
 impl Default for Report {
     fn default() -> Self {
         let controls = CONTROLS.map(|control| Outcome::blocked("controls", Some(control.name())));
+        let radios = RADIOS.map(|radio| Outcome::blocked("radio", Some(radio.name())));
         Self {
             finished: false,
             outcomes: std::iter::once(Outcome::blocked("picture", None))
                 .chain(["left", "right"].map(|side| Outcome::blocked("sound", Some(side))))
                 .chain([Outcome::blocked("vibration", None)])
                 .chain(controls)
+                .chain(radios)
+                .chain([Outcome::blocked("sleep", None)])
                 .collect(),
         }
     }
@@ -199,6 +244,16 @@ pub enum Input {
     Started,
     RawPress(Place),
     RawAxis(Axis, f64),
+    /// The search with a radio, which goes on from the start.
+    Received(Radio, Reception),
+    /// Whether the machine can sleep.
+    CanSleep(bool),
+    /// It is awake again, unless the kernel gave its sleep up.
+    Woke {
+        slept: bool,
+    },
+    /// The system does not put it to sleep.
+    SleepRefused,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,6 +271,10 @@ pub enum Effect {
     StopInput,
     /// Have this controller vibrate for a moment.
     Vibrate(u32),
+    /// The search with this radio is over.
+    EndSearch(Radio),
+    /// Put the machine to sleep.
+    Sleep,
     /// Leave the place to the shell.
     Leave,
     /// The focused element was pressed, and acts.
@@ -243,12 +302,20 @@ pub enum Scene {
     NoController(usize),
     /// This one of [`CONTROLS`].
     Control(usize),
+    /// The machine is about to sleep, if the player wants.
+    Sleep,
+    /// The report of a machine that never wakes is written.
+    FallingAsleep,
+    /// The machine sleeps, or is about to.
+    Asleep,
+    /// Whether it woke as it was.
+    Awake,
     End,
     /// The scene of the start, which the shell goes on from.
     Leaving,
 }
 
-/// The answers about the picture and the vibration: yes or no.
+/// The answers about the picture, the vibration and the wake: yes or no.
 const YES_OR_NO: [Verdict; 2] = [Verdict::Passed, Verdict::Failed];
 /// The answers about a sound: where it is heard, or nowhere.
 const PLACES: [&str; 4] = ["left", "both", "right", ""];
@@ -261,6 +328,13 @@ struct Trigger {
     pressed: bool,
     /// The farthest it went since the last control was asked for.
     farthest: f64,
+}
+
+/// The search with a radio, until it is judged.
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
+struct Search {
+    reception: Reception,
+    judged: bool,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -294,6 +368,11 @@ pub struct SelfTest {
     answered: Vec<&'static str>,
     /// The controls in a row that got no answer.
     unanswered: usize,
+    /// The search with each of [`RADIOS`].
+    searches: [Search; 2],
+    can_sleep: bool,
+    /// Whether the machine slept before it woke.
+    slept: bool,
 }
 
 impl SelfTest {
@@ -316,6 +395,11 @@ impl SelfTest {
         self.now = now;
         let mut effects = self.pass();
         effects.extend(match input {
+            Input::Tick if self.now >= RECEIVE => {
+                let mut effects = self.judge_radios();
+                effects.extend(self.tick());
+                effects
+            }
             Input::Tick => self.tick(),
             Input::Controllers(controllers) => self.follow_controllers(controllers),
             Input::Started => {
@@ -327,7 +411,7 @@ impl SelfTest {
                 self.last_used = controller.or(self.last_used);
                 match self.scene {
                     Scene::Control(place) => self.press_at_control(place, button, controller),
-                    Scene::Leaving => Vec::new(),
+                    Scene::FallingAsleep | Scene::Asleep | Scene::Leaving => Vec::new(),
                     _ if self.settling() => Vec::new(),
                     Scene::NoController(place) if self.any_connected() => self.ask(place),
                     _ => self.press(button),
@@ -335,6 +419,20 @@ impl SelfTest {
             }
             Input::RawPress(place) => self.pressed(Control::Button(place)),
             Input::RawAxis(axis, value) => self.moved(axis, value),
+            Input::Received(radio, reception) => self.receive(radio, reception),
+            Input::CanSleep(can_sleep) => {
+                self.can_sleep = can_sleep;
+                if can_sleep {
+                    Vec::new()
+                } else {
+                    self.judge_sleep(Verdict::NotApplicable)
+                }
+            }
+            Input::Woke { slept } => {
+                self.slept = slept;
+                self.show(Scene::Awake)
+            }
+            Input::SleepRefused => self.end_sleep(Verdict::Failed),
         });
         effects
     }
@@ -344,8 +442,11 @@ impl SelfTest {
     }
 
     fn tick(&mut self) -> Vec<Effect> {
-        let over = matches!(self.scene, Scene::End | Scene::Leaving);
-        if self.now >= LIMIT && !over {
+        let started = matches!(
+            self.scene,
+            Scene::FallingAsleep | Scene::Asleep | Scene::Awake | Scene::End | Scene::Leaving
+        );
+        if self.now >= LIMIT && !started {
             return self.finish();
         }
         if self.left() > Duration::ZERO {
@@ -365,6 +466,11 @@ impl SelfTest {
             // It answered in time.
             Scene::Control(_) if self.right_answer.is_some() => Vec::new(),
             Scene::Control(place) => self.end_control(place),
+            Scene::Sleep => self.end_sleep(Verdict::Blocked),
+            Scene::FallingAsleep => self.show(Scene::Asleep),
+            // logind tells when it is over.
+            Scene::Asleep => Vec::new(),
+            Scene::Awake => self.end_sleep(Verdict::Failed),
             Scene::End => self.show(Scene::Leaving),
             Scene::Leaving => vec![Effect::Leave],
         }
@@ -489,6 +595,21 @@ impl SelfTest {
             }
             (Scene::Vibration, Button::Accept) => {
                 effects.extend(self.judge_vibration(YES_OR_NO[self.answer]));
+            }
+            // Failed until the player tells that all is well: a machine that never
+            // wakes leaves that, or one that wakes without a picture. The radios
+            // take a while to be back.
+            (Scene::Sleep, Button::Accept) => {
+                effects.extend(self.judge_radios());
+                effects.extend(self.judge_sleep(Verdict::Failed));
+                effects.extend(self.show(Scene::FallingAsleep));
+            }
+            (Scene::Awake, Button::Accept) => {
+                effects.extend(self.end_sleep(if self.slept {
+                    YES_OR_NO[self.answer]
+                } else {
+                    Verdict::Failed
+                }));
             }
             (Scene::Sound { right }, Button::Accept) => {
                 let heard = PLACES[self.answer];
@@ -707,16 +828,65 @@ impl SelfTest {
         let mut effects = vec![Effect::Judged(outcome)];
         effects.extend(if place + 1 < CONTROLS.len() {
             self.show(Scene::Control(place + 1))
+        } else if self.can_sleep {
+            self.show(Scene::Sleep)
         } else {
             self.finish()
         });
         effects
     }
 
+    fn judge_sleep(&mut self, verdict: Verdict) -> Vec<Effect> {
+        self.report.outcomes[SLEEP_OUTCOME].verdict = verdict;
+        vec![Effect::Judged(SLEEP_OUTCOME)]
+    }
+
+    fn end_sleep(&mut self, verdict: Verdict) -> Vec<Effect> {
+        let mut effects = self.judge_sleep(verdict);
+        effects.extend(self.finish());
+        effects
+    }
+
+    /// The first thing that a radio hears passes it.
+    fn receive(&mut self, radio: Radio, reception: Reception) -> Vec<Effect> {
+        let place = radio as usize;
+        self.searches[place].reception = reception;
+        if reception == Reception::Heard {
+            self.judge_radio(place)
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn judge_radios(&mut self) -> Vec<Effect> {
+        (0..RADIOS.len())
+            .flat_map(|place| self.judge_radio(place))
+            .collect()
+    }
+
+    /// Judges this one of [`RADIOS`] by what it received, once.
+    fn judge_radio(&mut self, place: usize) -> Vec<Effect> {
+        let search = &mut self.searches[place];
+        if std::mem::replace(&mut search.judged, true) {
+            return Vec::new();
+        }
+        self.report.outcomes[BEFORE_RADIOS + place].verdict = match search.reception {
+            Reception::Nothing => Verdict::Blocked,
+            Reception::Absent => Verdict::NotApplicable,
+            Reception::Refused => Verdict::Failed,
+            Reception::Heard => Verdict::Passed,
+        };
+        vec![
+            Effect::Judged(BEFORE_RADIOS + place),
+            Effect::EndSearch(RADIOS[place]),
+        ]
+    }
+
     /// Goes to the end: the tests not reached stay blocked.
     fn finish(&mut self) -> Vec<Effect> {
+        let mut effects = self.judge_radios();
         self.report.finished = true;
-        let mut effects = vec![Effect::Finished];
+        effects.push(Effect::Finished);
         effects.extend(self.show(Scene::End));
         effects
     }
@@ -739,6 +909,7 @@ impl SelfTest {
                 tested.map(|tested| Effect::StartInput(tested.id)).collect()
             }
             (Scene::Control(_), _) => vec![Effect::StopInput],
+            (_, Scene::Asleep) => vec![Effect::Sleep],
             _ => self.play(),
         }
     }
@@ -753,7 +924,7 @@ impl Scene {
     /// How many answers it offers.
     fn answers(self) -> usize {
         match self {
-            Self::Picture | Self::Vibration => YES_OR_NO.len(),
+            Self::Picture | Self::Vibration | Self::Awake => YES_OR_NO.len(),
             Self::Sound { .. } => PLACES.len(),
             _ => 0,
         }
@@ -767,6 +938,10 @@ impl Scene {
             Self::Vibration => FEEL,
             Self::NoController(_) => CONTROLLER,
             Self::Control(_) => PRESS,
+            Self::Sleep => SLEEP,
+            Self::FallingAsleep => RECORD,
+            Self::Asleep => Duration::ZERO,
+            Self::Awake => LOOK,
             Self::End => END,
             Self::Leaving => LEAVE,
         }
@@ -797,6 +972,10 @@ mod tests {
         fn wait(&mut self, time: Duration) -> Vec<Effect> {
             self.now += time;
             self.handle(Input::Tick)
+        }
+
+        fn receive(&mut self, radio: Radio, reception: Reception) -> Vec<Effect> {
+            self.handle(Input::Received(radio, reception))
         }
 
         fn press_on(&mut self, (id, _): (u32, &str), button: Button) -> Vec<Effect> {
@@ -911,8 +1090,8 @@ mod tests {
             );
         }
         assert_eq!(
-            run.verdicts(),
-            [Verdict::Passed; BEFORE_CONTROLS + CONTROLS.len()]
+            run.verdicts()[..BEFORE_RADIOS],
+            [Verdict::Passed; BEFORE_RADIOS]
         );
         assert_eq!(run.outcome(HOME).controller.as_deref(), Some("Pad"));
         assert!(run.test.report.finished);
@@ -931,12 +1110,130 @@ mod tests {
                 waited += 1;
                 assert!(waited < 240, "still at {:?}", run.test.scene);
             }
-            assert_eq!(
-                run.verdicts(),
-                [Verdict::Blocked; BEFORE_CONTROLS + CONTROLS.len()]
-            );
+            assert_eq!(run.verdicts(), [Verdict::Blocked; SLEEP_OUTCOME + 1]);
             assert!(run.test.report.finished);
         }
+    }
+
+    #[test]
+    fn a_radio_passes_as_soon_as_it_hears_something() {
+        let mut run = Run::default();
+        assert!(run.receive(Radio::Bluetooth, Reception::Absent).is_empty());
+        let judged = [
+            Effect::Judged(BEFORE_RADIOS + 1),
+            Effect::EndSearch(Radio::Bluetooth),
+        ];
+        assert_eq!(run.receive(Radio::Bluetooth, Reception::Heard), judged);
+        assert!(run.receive(Radio::Bluetooth, Reception::Heard).is_empty());
+        assert_eq!(
+            run.verdicts()[BEFORE_RADIOS..SLEEP_OUTCOME],
+            [Verdict::Blocked, Verdict::Passed]
+        );
+    }
+
+    #[test]
+    fn a_radio_that_hears_nothing_in_time_is_told_by_what_it_lacks() {
+        for (reception, verdict) in [
+            (Reception::Nothing, Verdict::Blocked),
+            (Reception::Absent, Verdict::NotApplicable),
+            (Reception::Refused, Verdict::Failed),
+        ] {
+            let mut run = Run::default();
+            run.receive(Radio::Wifi, reception);
+            let effects = run.wait(RECEIVE);
+            assert!(effects.contains(&Effect::EndSearch(Radio::Wifi)));
+            assert_eq!(run.verdicts()[BEFORE_RADIOS], verdict);
+            assert!(run.wait(PRESS).is_empty());
+        }
+    }
+
+    #[test]
+    fn the_radios_are_judged_before_a_quick_player_reaches_the_end() {
+        let mut run = Run::at(BOTTOM);
+        run.receive(Radio::Wifi, Reception::Absent);
+        for control in CONTROLS {
+            run.answer(control);
+        }
+        assert!(run.now < RECEIVE);
+        assert!(run.test.report.finished);
+        assert_eq!(run.verdicts()[BEFORE_RADIOS], Verdict::NotApplicable);
+    }
+
+    impl Run {
+        /// On a machine that can sleep, whose player accepts it.
+        fn falling_asleep() -> Self {
+            let mut run = Run::at(HOME);
+            assert!(run.handle(Input::CanSleep(true)).is_empty());
+            run.answer(HOME);
+            assert_eq!(run.test.scene, Scene::Sleep);
+            run.press(Button::Accept);
+            run
+        }
+
+        fn sleep(&self) -> &Outcome {
+            &self.test.report.outcomes[SLEEP_OUTCOME]
+        }
+    }
+
+    #[test]
+    fn a_machine_that_never_wakes_leaves_a_failure_on_the_drive() {
+        let mut run = Run::falling_asleep();
+        assert_eq!(run.sleep().verdict, Verdict::Failed);
+        assert!(run.wait(RECORD / 2).is_empty());
+        assert_eq!(run.wait(RECORD / 2), [Effect::Sleep]);
+        // Asked once, however long the clock says that it takes.
+        assert!(run.press(Button::Accept).is_empty());
+        assert!(run.wait(LIMIT).is_empty());
+        assert_eq!(run.sleep().verdict, Verdict::Failed);
+    }
+
+    #[test]
+    fn a_sleep_passes_only_when_the_player_tells_that_the_machine_woke() {
+        for (slept, answer, verdict) in [
+            (true, Some(1), Verdict::Passed),
+            (true, Some(0), Verdict::Failed),
+            // Without a picture or a controller.
+            (true, None, Verdict::Failed),
+            // The kernel gave up.
+            (false, Some(1), Verdict::Failed),
+        ] {
+            let mut run = Run::falling_asleep();
+            run.wait(RECORD);
+            run.handle(Input::Woke { slept });
+            match answer {
+                Some(place) => run.hear(place),
+                None => run.wait(LOOK),
+            };
+            assert_eq!(run.sleep().verdict, verdict, "{slept} {answer:?}");
+            assert_eq!(run.test.scene, Scene::End);
+        }
+    }
+
+    #[test]
+    fn the_radios_are_judged_before_the_sleep_that_stops_them() {
+        let mut run = Run::falling_asleep();
+        let judged = run.verdicts();
+        run.receive(Radio::Wifi, Reception::Refused);
+        run.wait(RECEIVE);
+        assert_eq!(run.verdicts(), judged);
+    }
+
+    #[test]
+    fn a_machine_that_cannot_sleep_is_not_asked_to() {
+        let mut run = Run::at(HOME);
+        run.handle(Input::CanSleep(false));
+        assert_eq!(run.sleep().verdict, Verdict::NotApplicable);
+        run.answer(HOME);
+        assert_eq!(run.test.scene, Scene::End);
+    }
+
+    #[test]
+    fn a_sleep_that_is_refused_fails() {
+        let mut run = Run::falling_asleep();
+        run.wait(RECORD);
+        run.handle(Input::SleepRefused);
+        assert_eq!(run.sleep().verdict, Verdict::Failed);
+        assert_eq!(run.test.scene, Scene::End);
     }
 
     #[test]

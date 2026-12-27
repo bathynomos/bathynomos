@@ -34,7 +34,7 @@ pub fn capture_all(
     first_boot::complete(data)?;
     session.localed.set_locale(FRENCH)?;
     let saves = data.join("saves");
-    let logind = FakeLogind::start(session.bus.address())?;
+    let logind = FakeLogind::start(session.bus.address(), "no")?;
     let Console {
         compositor,
         mut shell,

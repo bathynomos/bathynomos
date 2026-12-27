@@ -10,9 +10,10 @@ use anyhow::{Context, anyhow};
 use async_io::block_on;
 use cxx_qt::CxxQtThread;
 use cxx_qt_lib::QGuiApplication;
+use futures_util::future;
 use hearth_self_test::bridge::controller::SelfTestController;
-use hearth_self_test::outcomes;
 use hearth_self_test::state::{Input, Report};
+use hearth_self_test::{outcomes, radios, sleep};
 use hearth_shell_client::{Host, Translations, View};
 use hearth_system::journal;
 use tracing::error;
@@ -28,9 +29,11 @@ const VIEW: View = View {
 
 /// Between two looks at the time.
 const TICK: Duration = Duration::from_millis(100);
-/// A program that shows no sign of life for this long hangs, as in a driver that
-/// cannot draw. A slow machine takes a while to read it and to start.
-const HUNG: Duration = Duration::from_secs(60);
+/// A program that shows no sign of life for twice this long hangs, as in a driver
+/// that cannot draw. A slow machine takes a while to read it and to start. Twice,
+/// because the clock of some machines goes on while they sleep, which ends one
+/// wait as they wake.
+const SILENT: Duration = Duration::from_secs(30);
 
 fn main() -> ExitCode {
     journal::init();
@@ -67,10 +70,27 @@ fn run() -> anyhow::Result<i32> {
     let sounds = hearth_sounds::play("hearth-self-test")?;
     hearth_self_test::bridge::init();
     let mut app = QGuiApplication::new();
-    let host = Host::start(SelfTestController::create(outcomes, sounds), VIEW, language)?;
+    let (over, ended) = async_channel::unbounded();
+    let (sleeps, asked) = async_channel::unbounded();
+    let controller = SelfTestController::create(outcomes, sounds, over, sleeps);
+    let host = Host::start(controller, VIEW, language)?;
     let qt_thread = host
         .qt_thread()
         .ok_or_else(|| anyhow!("the controller is gone"))?;
+    let system_thread = qt_thread.clone();
+    let tell = move |input| {
+        // The controller goes with the program.
+        let _ = system_thread.queue(move |controller| controller.handle(input));
+    };
+    thread::Builder::new()
+        .name("system".into())
+        .spawn(move || {
+            let radios = radios::search(ended, |radio, reception| {
+                tell(Input::Received(radio, reception));
+            });
+            block_on(future::join(radios, sleep::serve(asked, &tell)))
+        })
+        .context("cannot start the thread of the system")?;
     thread::Builder::new()
         .name("time".into())
         .spawn(move || tell_time(&qt_thread, &alive))
@@ -100,14 +120,16 @@ fn tell_time(controller: &CxxQtThread<SelfTestController>, alive: &Sender<()>) {
 
 /// Ends a program that hangs, whose core dump tells where.
 fn watch(alive: &Receiver<()>) {
+    let mut silent = false;
     loop {
-        match alive.recv_timeout(HUNG) {
-            Ok(()) => {}
+        match alive.recv_timeout(SILENT) {
+            Ok(()) => silent = false,
             Err(RecvTimeoutError::Disconnected) => return,
-            Err(RecvTimeoutError::Timeout) => {
+            Err(RecvTimeoutError::Timeout) if silent => {
                 error!("the program hangs");
                 process::abort();
             }
+            Err(RecvTimeoutError::Timeout) => silent = true,
         }
     }
 }

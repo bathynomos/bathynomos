@@ -6,5 +6,7 @@
 pub mod bridge;
 pub mod controller;
 pub mod outcomes;
+pub mod radios;
+pub mod sleep;
 pub mod state;
 pub mod sticks;

@@ -20,9 +20,9 @@ const COMPOSITOR_STARTING: &[u8] = b"MESSAGE=Starting Hearth compositor";
 const FIRST_MESSAGE: &[u8] = b"MESSAGE=Linux version ";
 const LAST_MESSAGE: &[u8] = b"MESSAGE=Stopping Hearth session";
 
-/// The tests with the player: the picture, each speaker, the vibration and the
-/// controls.
-const TESTS: usize = 23;
+/// The tests with the player: the picture, each speaker, the vibration, the
+/// controls, the two radios and sleep.
+const TESTS: usize = 26;
 /// Seconds that they wait at least when nobody answers.
 const UNANSWERED: i64 = 100;
 
@@ -163,14 +163,17 @@ fn check_summary(report: &toml::Table, dmi: Option<&Dmi>) -> Result<()> {
         since(SHELL_UNIT) >= since(COMPOSITOR_UNIT).map(|started| started + UNANSWERED),
         "the shell did not wait for the tests"
     );
-    // The guest has no player, and the controller of a handheld twin has no motors.
+    // The guest has no player and no radio, and the controller of a handheld twin
+    // has no motors. Whether it can sleep is up to the virtual machine.
     for outcome in outcomes {
         let text = |key: &str| outcome.get(key).and_then(toml::Value::as_str);
-        ensure!(
-            text("verdict") == Some("blocked")
-                || (text("test"), text("verdict")) == (Some("vibration"), Some("not-applicable")),
-            "a test that nobody answered is told as {outcome}"
-        );
+        let verdict = text("verdict");
+        let expected = match text("test") {
+            Some("radio") => verdict == Some("not-applicable"),
+            Some("vibration" | "sleep") => matches!(verdict, Some("blocked" | "not-applicable")),
+            _ => verdict == Some("blocked"),
+        };
+        ensure!(expected, "a test that nobody answered is told as {outcome}");
     }
     Ok(())
 }
@@ -248,11 +251,16 @@ mod tests {
     }
 
     #[test]
-    fn only_the_vibration_can_be_not_applicable() -> Result<()> {
-        for (test, passes) in [("vibration", true), ("sound", false)] {
-            let told = format!("test = \"{test}\"\n        verdict = \"not-applicable\"");
+    fn only_what_the_guest_lacks_can_be_not_applicable() -> Result<()> {
+        for (test, verdict, passes) in [
+            ("vibration", "not-applicable", true),
+            ("radio", "not-applicable", true),
+            ("radio", "blocked", false),
+            ("sound", "not-applicable", false),
+        ] {
+            let told = format!("test = \"{test}\"\n        verdict = \"{verdict}\"");
             let report = toml::from_str(&summary().replacen("verdict = \"blocked\"", &told, 1))?;
-            assert_eq!(check_summary(&report, None).is_ok(), passes, "{test}");
+            assert_eq!(check_summary(&report, None).is_ok(), passes, "{told}");
         }
         Ok(())
     }
