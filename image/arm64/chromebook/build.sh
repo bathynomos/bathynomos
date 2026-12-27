@@ -63,7 +63,8 @@ build_family rk3399 chromebook_rk3399 rockchip/rk3399-gru- 0x02000000
 build_family mt8183 chromebook_mt8183 mediatek/mt8183-kukui- 0x44000000
 
 "$XTASK" chromebook-fit --families "$work/families" --output "$work/u-boot.its"
-"$work/sc7180/tools/mkimage" -f "$work/u-boot.its" "$work/u-boot.fit"
+# mkimage calls the compiler of device trees, which U-Boot builds for itself.
+PATH="$work/sc7180/scripts/dtc:$PATH" "$work/sc7180/tools/mkimage" -f "$work/u-boot.its" "$work/u-boot.fit"
 
 cd "$work/vboot"
 # Its warnings are errors by default, and it calls functions that OpenSSL 3 deprecates.
