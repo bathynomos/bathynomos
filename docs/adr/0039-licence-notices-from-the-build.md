@@ -15,9 +15,12 @@ The build derives the notices from what it builds, and fails when it cannot tell
 - **Hearth.** The files of Hearth's crates with a licence tag of their own, the shaders above all, go through the same collection into `hearth/NOTICES`, and the texts of `LICENSES/` are installed beside it.
 - **Boot loaders.** U-Boot and Trusted Firmware-A go through the same collection, from the files in which their builds record what each object is made from. A loader that is on a card and in no package ([0069](0069-a-family-with-a-kernel-of-its-own.md)) has its notices in the image that the card starts, and beside the loader where it is built.
 - **Rust's standard library.** The toolchain's own notice file, `rust/COPYRIGHT-library.html`.
+- **Proton.** `image/proton/licenses.sh` takes the texts from the sources of its components, and from those of Wine's Mono and Gecko, which its package holds already built, without their texts.
 - **Packages of the distribution.** Each installs its own texts, and the package `licenses` the common ones.
 
-A component without a licence that lets Hearth distribute it is left out of the build by a patch: the target `deck` of InputPlumber, for the crate virtual-usb, and a font of BlastEm (0022).
+Once everything is installed, and before mkosi forgets the packages, `cargo xtask licenses list` writes `/usr/share/hearth/components.json`: every component by name, with its licences as SPDX expressions and its texts. The packages come from pacman's database, the crates from what the two commands above installed, the licences of the cores from their recipes, and the rest from `image/licenses/components.toml`. A package that names a common licence gets its text from the package `licenses`. The command fails for a component without a text, for a file of `/usr/share/licenses/` that belongs to none, and for a core missing from `components.toml`, so nothing is added without being listed. Pages in HTML become text, which is all that the shell shows. The initrd holds no package that the system does not have.
+
+A component without a licence that lets Hearth distribute it is left out of the build: the target `deck` of InputPlumber, for the crate virtual-usb, and a font of BlastEm (0022), by a patch; and `lsteamclient` of Proton, built from Valve's Steamworks SDK. That library only joins a game to a Steam client that runs beside it, and Wine does without it when it is missing.
 
 ## Alternatives rejected
 - **cargo-about.** It picks one licence text per crate, so it leaves out the third-party notices some crates carry beside it, and it writes a text with a blank copyright line for a crate published without one instead of failing.
@@ -29,7 +32,8 @@ A component without a licence that lets Hearth distribute it is left out of the 
 - A crate's licence file is not read: one crate of InputPlumber, serialport, has only a pointer to the MPL-2.0, whose text comes with the package `licenses`.
 - A file compiled into a core without any notice is not detected: `unverified` in the recipes stays a record kept by hand.
 - Whether each package of the distribution is complete is left to the distribution.
-- About can list the components by directory. It also needs the licence identifier of each, which the build knows and does not install yet.
+- What the distribution names in its own words, such as `custom:BSD-like`, is no SPDX identifier: it becomes a `LicenseRef-`, which About shows as the component's own licence.
+- The licences in `components.toml` are read from the sources and written by hand. A new version can change them without the build noticing.
 
 ## What would change this
 - virtual-usb gets a licence compatible with the GPL-3.0: the patch of InputPlumber is dropped.

@@ -3,7 +3,9 @@
 
 mod crates;
 pub mod files;
+mod html;
 mod kbuild;
+mod list;
 pub mod notice;
 pub mod rule;
 
@@ -74,6 +76,12 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         destdir: Option<PathBuf>,
     },
+    /// The list of every component of an image, once all are installed.
+    List {
+        /// The image's tree.
+        #[arg(long, value_name = "DIR")]
+        root: PathBuf,
+    },
     /// U-Boot, with the device trees that come with it.
     UBoot {
         /// U-Boot's source, where it was built.
@@ -108,9 +116,16 @@ pub fn run(args: &Args) -> Result<()> {
             let graph = Graph::load(source, &["inputplumber"], &texts)?;
             println!("{} crates checked", graph.crates.len());
             if let Some(destdir) = destdir {
-                graph.install(&destdir.join(LICENSES_DIR))?;
+                graph.install(&destdir.join(LICENSES_DIR), "inputplumber")?;
             }
             Ok(())
+        }
+        Command::List { root } => {
+            let components = list::components(root, &list::others(&repo_root())?)?;
+            println!("{} components", components.len());
+            let list = root.join(hearth_components::LIST.trim_start_matches('/'));
+            hearth_components::write(components, &list)
+                .with_context(|| format!("failed to write {}", list.display()))
         }
         Command::UBoot {
             source,
@@ -156,6 +171,8 @@ fn hearth(destdir: Option<&Path>) -> Result<()> {
     let root = repo_root();
     let graph = Graph::load(&root, &PACKAGES, &root.join("image/licenses"))?;
     println!("{} crates checked", graph.crates.len());
+    let others = list::others(&root)?;
+    println!("{} other components checked", others.len());
     let sources = tagged_sources(&root, &graph.own)?;
     let notices = notice::collect(&root, &sources)?;
     for source in &sources {
@@ -170,7 +187,7 @@ fn hearth(destdir: Option<&Path>) -> Result<()> {
     };
     check_programs(&destdir.join("usr/bin"))?;
     let licenses = destdir.join(LICENSES_DIR);
-    graph.install(&licenses)?;
+    graph.install(&licenses, "hearth")?;
 
     let hearth = licenses.join("hearth");
     for file in files_under(&root.join("LICENSES"))? {

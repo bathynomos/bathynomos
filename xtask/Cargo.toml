@@ -12,6 +12,7 @@ base64.workspace = true
 clap.workspace = true
 dtoolkit = "0.6"
 goblin = { version = "0.10", default-features = false, features = ["std", "elf32", "elf64", "endian_fd", "pe32", "pe64"] }
+hearth-components = { path = "../crates/hearth-components" }
 hearth-games = { path = "../crates/hearth-games" }
 hearth-library = { path = "../crates/hearth-library" }
 hearth-linguist = { path = "../crates/hearth-linguist" }

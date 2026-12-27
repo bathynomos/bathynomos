@@ -1348,6 +1348,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-components"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "hearth-compositor"
 version = "0.0.0"
 dependencies = [
@@ -4240,6 +4250,7 @@ dependencies = [
  "clap",
  "dtoolkit",
  "goblin",
+ "hearth-components",
  "hearth-games",
  "hearth-library",
  "hearth-linguist",

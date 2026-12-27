@@ -11,6 +11,7 @@ mod image;
 mod installer;
 mod licenses;
 mod machines;
+mod pacman;
 mod parts;
 mod release;
 mod self_test;

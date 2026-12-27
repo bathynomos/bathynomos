@@ -7,7 +7,8 @@ files of 384 pixels a side, quality 92, without chroma subsampling.
 `src/avatars.rs` lists them in the order they show. A profile stores a picture
 as `<collection>/<file name without .jpg>`, so a picture that has shipped is
 never renamed. The image installs the pictures under `/usr/share/hearth/avatars/`,
-and these READMEs and the licences under `/usr/share/licenses/hearth-avatars/`.
+and the READMEs of the collections and the licences under
+`/usr/share/licenses/hearth-avatars/`.
 
 In every collection but Prints, a flat tone with a slight vertical gradient,
 one of six, was put behind the drawing.
