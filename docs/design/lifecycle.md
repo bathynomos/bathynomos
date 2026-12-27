@@ -246,7 +246,7 @@ A power cut during Applying leaves the running version untouched; its record doe
 
 **Trigger.** Settings > System > "Factory reset", or the failure screen ([Unrecoverable failure](#unrecoverable-failure)).
 
-**Mechanism.** A factory reset empties the state partition, `/etc` and `/var`: the shell starts a polkit-authorized system unit, which requests it, then restarts the console; at the next boot systemd-repart re-creates the partition (`FactoryReset=yes`), and first boot runs. The system version does not change, unless an update waits for the restart: that version then starts, on trial, with the new state. The request holds until the next start, whatever starts it.
+**Mechanism.** A factory reset empties the state partition, `/etc` and `/var`: the shell starts a polkit-authorized system unit, which requests it, then restarts the console; at the next boot systemd-repart re-creates the partition (`FactoryReset=yes`), and first boot runs. The system version does not change, unless an update waits for the restart: that version then starts, on trial, with the new state. The request holds until the next start, whatever starts it. On a machine started by U-Boot, the system saves the request, then its end, on the boot partition ([ADR 0100](../adr/0100-the-factory-reset-through-u-boot.md)).
 
 **Screens.**
 

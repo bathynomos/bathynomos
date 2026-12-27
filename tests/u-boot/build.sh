@@ -17,7 +17,7 @@ cd "$out/source"
 git apply "$here"/patches/*.patch
 cp "$here/u-boot.config" board/emulation/configs/hearth.config
 cp "$here/u-boot.env" board/emulation/configs/hearth.env
-make qemu_arm64_defconfig hearth.config
+make qemu_arm64_defconfig hearth-common.config hearth.config
 make --jobs "$(nproc)" u-boot.bin
 
 cp u-boot.bin "$out/flash.bin"

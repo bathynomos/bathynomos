@@ -171,6 +171,16 @@ follow = { nothing = "a release candidate, until v2027.01 is out; its releases a
 test = "The scenario `rollback` of the ARM image, which starts through U-Boot; a Chromebook for its patches"
 
 [[part]]
+name = "Changes to U-Boot for every machine"
+source = "https://github.com/u-boot/u-boot"
+version = { files = ["image/arm64/fetch-u-boot.sh"], text = "# v{}: the first release" }
+commit = { files = ["image/arm64/fetch-u-boot.sh"], text = "commit={}" }
+patches = "image/arm64/u-boot/patches"
+images = ["arm64"]
+follow = { nothing = "they follow the U-Boot of the ARM image" }
+test = "The scenario `reset-power-cut` of the ARM image"
+
+[[part]]
 name = "Changes to U-Boot for the H700 handhelds"
 source = "https://github.com/u-boot/u-boot"
 version = { files = ["image/arm64/fetch-u-boot.sh"], text = "# v{}: the first release" }

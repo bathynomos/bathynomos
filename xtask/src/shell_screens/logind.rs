@@ -7,10 +7,10 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use zbus::blocking::Connection;
-use zbus::blocking::connection::Builder;
+use async_io::block_on;
+use zbus::OwnedFd;
+use zbus::connection::{Builder, Connection};
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::OwnedFd;
 
 const BUS_NAME: &str = "org.freedesktop.login1";
 const PATH: &str = "/org/freedesktop/login1";
@@ -32,11 +32,11 @@ impl FakeLogind {
             restart,
             can_suspend,
         };
-        let bus = Builder::address(address)?
-            .serve_at(PATH, manager)?
-            .name(BUS_NAME)?
-            .build()
-            .context("cannot stand in for logind")?;
+        let bus = Builder::address(address)
+            .serve_at(PATH, manager)
+            .name(BUS_NAME)
+            .build();
+        let bus = block_on(bus).context("cannot stand in for logind")?;
         Ok(Self {
             bus,
             inhibitors,
@@ -83,15 +83,14 @@ impl FakeLogind {
     }
 
     fn announce(&self, signal: &str, begins: bool) -> Result<()> {
-        self.bus
-            .emit_signal(
-                None::<&str>,
-                PATH,
-                "org.freedesktop.login1.Manager",
-                signal,
-                &(begins,),
-            )
-            .with_context(|| format!("cannot announce {signal}"))
+        block_on(self.bus.emit_signal(
+            None::<&str>,
+            PATH,
+            "org.freedesktop.login1.Manager",
+            signal,
+            &(begins,),
+        ))
+        .with_context(|| format!("cannot announce {signal}"))
     }
 }
 
