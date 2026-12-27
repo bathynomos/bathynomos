@@ -34,6 +34,7 @@ use crate::callouts::{Callouts, Control, FACE_BUTTONS};
 use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::engines::tests::MANIFEST;
+use crate::engines_view::EnginesView;
 use crate::importer::tests::{Finding, found};
 use crate::importer::{self, Found, Report};
 use crate::library::tests::{added, game, library, library_of_apps, library_with_buttons, played};
@@ -20751,6 +20752,28 @@ fn an_engine_is_added_from_a_drive_then_removed() -> ImportResult {
     console.engine_reports(player_engines::Report::Removed { gone: true });
     assert_eq!(console.place().1, Place::Engines(0), "its page closed");
     assert!(!console.shell.writing());
+    Ok(())
+}
+
+#[test]
+fn the_question_about_an_engine_says_that_it_uses_the_network() -> ImportResult {
+    let online = MANIFEST.replace("control = \"none\"", "control = \"none\"\nnetwork = true");
+    for (manifest, installed, uses_network) in [
+        (MANIFEST, false, false),
+        (&online, false, true),
+        (&online, true, true),
+    ] {
+        let drive = with_engine_of(&*found(&[])?, manifest)?;
+        let mut console = Console::at_engines(&engine_of(&drive)?, installed)?;
+        console.at_found_engine(&drive);
+        assert!(!EnginesView::of(&console.shell).asks_about_network());
+        console.press(Action::Accept);
+        assert_eq!(console.shell.settings_dialog(), Some(Confirm::AddEngine));
+        assert_eq!(
+            EnginesView::of(&console.shell).asks_about_network(),
+            uses_network
+        );
+    }
     Ok(())
 }
 

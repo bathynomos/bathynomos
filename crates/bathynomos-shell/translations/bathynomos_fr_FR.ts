@@ -726,8 +726,8 @@
         <translation>Ce qui a été copié est effacé.</translation>
     </message>
     <message>
-        <source>BathynomOS doesn&apos;t check the engines that you add. They run apart from your other games and their saves, without a network.</source>
-        <translation>BathynomOS ne vérifie pas les moteurs que vous ajoutez. Ils fonctionnent à l’écart de vos autres jeux et de leurs sauvegardes, sans réseau.</translation>
+        <source>BathynomOS doesn&apos;t check the engines that you add. They run apart from your other games and their saves. Some use the network.</source>
+        <translation>BathynomOS ne vérifie pas les moteurs que vous ajoutez. Ils fonctionnent à l’écart de vos autres jeux et de leurs sauvegardes. Certains utilisent le réseau.</translation>
     </message>
 </context>
 <context>
@@ -778,10 +778,6 @@
     <message>
         <source>It needs a newer BathynomOS.</source>
         <translation>Il demande une version plus récente de BathynomOS.</translation>
-    </message>
-    <message>
-        <source>It asks for a network, which engines don&apos;t have.</source>
-        <translation>Il demande un réseau, que les moteurs n’ont pas.</translation>
     </message>
     <message>
         <source>It takes the same games as %1. Remove one of them.</source>
@@ -835,6 +831,16 @@
     <message>
         <source>Space used</source>
         <translation>Espace utilisé</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <extracomment>The console&apos;s network, which an engine uses.</extracomment>
+        <translation>Réseau</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <extracomment>The network, by an engine.</extracomment>
+        <translation>Utilisé</translation>
     </message>
 </context>
 <context>
@@ -2229,10 +2235,6 @@
     <message>
         <source>From a USB drive, not checked by BathynomOS.</source>
         <translation>D’une clé USB, non vérifié par BathynomOS.</translation>
-    </message>
-    <message>
-        <source>Uses the network.</source>
-        <translation>Utilise le réseau.</translation>
     </message>
     <message>
         <source>Can read everything on the USB drives you connect.</source>
@@ -4650,6 +4652,11 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Remove %1 first: it takes the same games</source>
         <extracomment>%1 is the name of another engine, which is on the console.</extracomment>
         <translation>Supprimez d’abord %1&#xa0;: il prend les mêmes jeux</translation>
+    </message>
+    <message>
+        <source>Uses the network.</source>
+        <extracomment>A program that a recipe installs, or an engine that the player adds.</extracomment>
+        <translation>Utilise le réseau.</translation>
     </message>
 </context>
 <context>

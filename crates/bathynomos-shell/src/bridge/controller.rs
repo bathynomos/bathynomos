@@ -816,7 +816,6 @@ pub mod ffi {
     enum EngineProblem {
         NoProblem,
         EngineNeedsNewerBathynomos,
-        EngineNeedsNetwork,
         EngineTakesSameGames,
         EngineHasMistake,
     }
@@ -1455,6 +1454,7 @@ pub mod ffi {
         #[qproperty(f64, chosen_files_size, READ = chosen_files_size, NOTIFY = engines_changed)]
         #[qproperty(EngineQuestion, engine_question, READ = engine_question, NOTIFY = engines_changed)]
         #[qproperty(QString, asked_engine, READ = asked_engine, NOTIFY = engines_changed)]
+        #[qproperty(bool, asked_engine_network, READ = asked_engine_network, NOTIFY = engines_changed)]
         #[qproperty(bool, airplane_mode, READ = airplane_mode, NOTIFY = devices_changed)]
         #[qproperty(bool, bluetooth_on, READ = bluetooth_on, NOTIFY = devices_changed)]
         #[qproperty(bool, bluetooth_needed, READ = bluetooth_needed, NOTIFY = devices_changed)]
@@ -2089,8 +2089,9 @@ pub mod ffi {
         fn developer_mode(self: &ShellController) -> bool;
         /// The engines that the player installed, as maps: `name`, `systems`, a list of
         /// maps of a `system` and the `name` that the engine gives it, empty for one that
-        /// BathynomOS knows, `problem` (an `EngineProblem`), and `other`, the engine that takes
-        /// the same games, for that problem.
+        /// BathynomOS knows, `network`, whether it uses the network, `problem` (an
+        /// `EngineProblem`), and `other`, the engine that takes the same games, for that
+        /// problem.
         fn engines(self: &ShellController) -> QList_QVariant;
         /// The systems that several engines run, as maps: `system`, and `engine`, the name
         /// of the one that runs its games, empty for BathynomOS's own.
@@ -2122,6 +2123,8 @@ pub mod ffi {
         /// fades out.
         fn engine_question(self: &ShellController) -> EngineQuestion;
         fn asked_engine(self: &ShellController) -> QString;
+        /// Whether that engine, one that is added or replaces another, uses the network.
+        fn asked_engine_network(self: &ShellController) -> bool;
         fn airplane_mode(self: &ShellController) -> bool;
         /// Whether Bluetooth is to be on, which only airplane mode changes.
         fn bluetooth_on(self: &ShellController) -> bool;

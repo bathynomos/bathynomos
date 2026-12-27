@@ -61,7 +61,7 @@ pub const FILE: &str = "The main data file of your own copy, original edition";
 /// may be.
 pub const ENGINE: &str = "The Extraordinary Lantern Engine of the Old Harbour District";
 /// The place among [`engines_added`] of the one that works.
-pub const ABLE_ENGINE: usize = 3;
+pub const ABLE_ENGINE: usize = 2;
 pub const SYSTEM: &str = "Aldermoor Drowned Kingdom Entertainment Computer System 4000";
 /// As wide as 16 letters come.
 pub const PROFILE: &str = "WWWWWWWWWWWWWWWW";
@@ -127,7 +127,7 @@ fn engines() -> Result<Engines, Box<dyn Error>> {
     Ok(Engines::load(dir.path())?)
 }
 
-/// The manifest of an engine named [`ENGINE`], which runs two systems.
+/// The manifest of an engine named [`ENGINE`], which has a network and runs two systems.
 fn engine_manifest(id: &str) -> String {
     format!(
         r#"
@@ -135,6 +135,7 @@ format = 1
 id = "{id}"
 name = "{ENGINE}"
 control = "none"
+network = true
 systems = ["x-{id}", "x-{id}-2"]
 exec = ["{{engine_dir}}/runner", "{{content}}"]
 
@@ -165,10 +166,6 @@ pub fn engines_added() -> Result<Systems, Box<dyn Error>> {
                 .replace("systems = [", "systems = [\"gba\", "),
         ),
         ("mistake", "format = 1".to_owned()),
-        (
-            "network",
-            format!("network = true\n{}", engine_manifest("network")),
-        ),
         ("newer", "format = 2".to_owned()),
         ("same", same_games),
         ("twin", engine_manifest("twin")),

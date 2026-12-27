@@ -259,7 +259,8 @@ pub(crate) struct UnitPlan<'a> {
     pub save_dir: &'a str,
     /// Whether the unit has the USB drives.
     pub drives: bool,
-    /// Whether its engine can ask for the console's network.
+    /// Whether an engine of BathynomOS can ask for the console's network. One of the player says so
+    /// itself.
     pub network: bool,
     pub paths: &'a RuntimePaths,
 }
@@ -275,11 +276,16 @@ pub(crate) const NO_CONTROL: &str = "none";
 /// kernel would keep from a program in its place, and reaps what the program leaves behind.
 const INIT: &str = "/usr/bin/catatonit";
 
+/// PID 1 of the units of the player's engines that have a network. It asks for the network, puts
+/// the way to ask out of the program's reach, then does what [`INIT`] does.
+const NETWORK_INIT: &str = "/usr/bin/bathynomos-engine-init";
+
 impl UnitPlan<'_> {
     /// Properties for `StartTransientUnit`, as `protocols/engine-manifest.md` lists them.
     pub(crate) fn properties(&self) -> Vec<(&'static str, Variant<'static>)> {
         let wayland_socket = self.paths.wayland_socket(self.unit);
         let render_nodes = render_nodes(Path::new(DRI_DIR));
+        let has_network = self.player.is_some_and(PlayerEngine::network);
         let mut environment = vec![
             format!("WAYLAND_DISPLAY={wayland_socket}"),
             format!("{ENV_GAME}={}", self.game),
@@ -296,27 +302,31 @@ impl UnitPlan<'_> {
             bind_optional("/dev/input"),
         ];
         written.extend(render_nodes.iter().map(|node| bind_optional(node)));
-        let start = match self.control {
+        let init = match self.control {
+            _ if has_network => Some(NETWORK_INIT),
+            Control::None => Some(INIT),
+            Control::Game1 => None,
+        };
+        let start = match init {
+            Some(init) => {
+                let mut command = vec![init.to_owned(), "--".to_owned()];
+                command.extend_from_slice(&self.command);
+                exec(init, &command)
+            }
+            None => exec(self.program, &self.command),
+        };
+        let (kind, notify_access) = match self.control {
             Control::Game1 => {
                 written.push(bind(&self.paths.notify_socket()));
-                [
-                    ("ExecStartEx", exec(self.program, &self.command)),
-                    ("Type", Variant::from("notify")),
-                    ("NotifyAccess", Variant::from("main")),
-                ]
+                ("notify", if init.is_some() { "all" } else { "main" })
             }
             Control::None => {
                 environment.push(format!("{ENV_CONTROL}={NO_CONTROL}"));
-                let mut command = vec![INIT.to_owned(), "--".to_owned()];
-                command.extend_from_slice(&self.command);
-                [
-                    ("ExecStartEx", exec(INIT, &command)),
-                    ("Type", Variant::from("exec")),
-                    ("NotifyAccess", Variant::from("none")),
-                ]
+                ("exec", "none")
             }
         };
-        written.extend(self.network.then(|| bind(&self.paths.network_socket())));
+        let network = self.network || has_network;
+        written.extend(network.then(|| bind(&self.paths.network_socket())));
         if let Some(player) = self.player {
             written.push(bind(player.data_dir()));
         }
@@ -324,7 +334,7 @@ impl UnitPlan<'_> {
             Some(bind(self.files)),
             self.player.map(|player| bind(player.dir())),
             self.drives.then(drives),
-            self.network.then(resolver),
+            network.then(resolver),
         ];
         let mut properties = vec![
             (
@@ -366,7 +376,11 @@ impl UnitPlan<'_> {
                 ),
             ),
         ];
-        properties.extend(start);
+        properties.extend([
+            ("ExecStartEx", start),
+            ("Type", Variant::from(kind)),
+            ("NotifyAccess", Variant::from(notify_access)),
+        ]);
         let families = match self.player {
             Some(_) => PROGRAM_FAMILIES,
             None => address_families(self.system),
@@ -1053,6 +1067,52 @@ mod tests {
             &Variant::from((true, families.collect::<Vec<_>>()))
         );
         assert_eq!(find(&properties, "PrivateNetwork")?, &Variant::from(true));
+        Ok(())
+    }
+
+    #[test]
+    fn an_engine_of_the_player_with_a_network_starts_behind_the_init_that_joins_it() -> TestResult {
+        let dirs = PlayerEngineDirs {
+            engines: "/var/lib/bathynomos/engines".into(),
+            data: "/var/lib/bathynomos/engine-data".into(),
+        };
+        let manifest = "format = 1\nid = \"runner\"\nname = \"Runner\"\nnetwork = true\n\
+                        systems = [\"gba\"]\nexec = [\"{engine_dir}/run\"]\n";
+        let engine = Engine::parse_player(manifest, &dirs, &[])?;
+        let mut fixture = Fixture::new();
+        fixture.player = engine.player().cloned();
+        for (control, kind, notify_access) in [
+            (Control::None, "exec", "none"),
+            (Control::Game1, "notify", "all"),
+        ] {
+            fixture.control = control;
+            let properties = fixture.properties()?;
+            let command = [
+                "/usr/bin/bathynomos-engine-init",
+                "--",
+                "/usr/bin/bathynomos-emu",
+                "/games/a.gba",
+            ];
+            assert_eq!(
+                find(&properties, "ExecStartEx")?,
+                &Variant::from(vec![(
+                    "/usr/bin/bathynomos-engine-init".to_owned(),
+                    command.map(str::to_owned).to_vec(),
+                    vec!["no-env-expand".to_owned()],
+                )])
+            );
+            assert_eq!(find(&properties, "Type")?, &Variant::from(kind));
+            assert_eq!(
+                find(&properties, "NotifyAccess")?,
+                &Variant::from(notify_access)
+            );
+            let socket = bind("/run/user/1000/bathynomos-app-network");
+            assert!(elements(&properties, "BindPaths")?.contains(&socket));
+            assert!(
+                elements(&properties, "BindReadOnlyPaths")?.contains(&Variant::from(resolver()))
+            );
+            assert_eq!(find(&properties, "PrivateNetwork")?, &Variant::from(true));
+        }
         Ok(())
     }
 

@@ -712,7 +712,7 @@ fn engines(check: &mut Check, scale: UiScale) -> Result<()> {
         "EnginePages",
         "the engines, on the one to add",
     );
-    for engine in 0..6 {
+    for engine in 0..5 {
         console.press(Action::Down);
         check.home(
             &mut console,

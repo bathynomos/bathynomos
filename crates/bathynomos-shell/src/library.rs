@@ -60,7 +60,6 @@ impl InstalledEngine {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unusable {
     NeedsNewerBathynomos,
-    NeedsNetwork,
     /// The engine of this name declares the same games.
     SameGamesAs(String),
     /// The journal has what is wrong in its manifest.
@@ -73,7 +72,6 @@ impl From<&ManifestError> for Unusable {
             ManifestError::Player(PlayerEngineError::NeedsNewerBathynomos) => {
                 Self::NeedsNewerBathynomos
             }
-            ManifestError::Player(PlayerEngineError::Network) => Self::NeedsNetwork,
             ManifestError::SystemClaimedTwice { other, .. }
             | ManifestError::Player(PlayerEngineError::ExtensionDeclaredTwice { other, .. }) => {
                 Self::SameGamesAs(other.clone())

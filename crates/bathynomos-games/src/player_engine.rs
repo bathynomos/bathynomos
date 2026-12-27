@@ -49,6 +49,7 @@ pub struct PlayerEngine {
     name: String,
     dir: String,
     data_dir: String,
+    network: bool,
     import_dir: Option<PathBuf>,
     systems: Vec<DeclaredConsole>,
 }
@@ -78,6 +79,11 @@ impl PlayerEngine {
         &self.data_dir
     }
 
+    /// Whether its games have a network, joined to the console's.
+    pub fn network(&self) -> bool {
+        self.network
+    }
+
     /// Where the engine wants the files that the player imports for it, below
     /// [`data_dir`](Self::data_dir). The engine writes there: a component may be a link.
     pub fn import_dir(&self) -> Option<&Path> {
@@ -102,8 +108,6 @@ pub enum PlayerEngineError {
     ReservedId(String),
     #[error("{0:?} is not a name: 1 to {NAME_LIMIT} characters, none of which is hidden")]
     InvalidName(String),
-    #[error("an engine with a network is not supported yet")]
-    Network,
     #[error("import_dir is not a plain relative path")]
     InvalidImportDir,
     #[error("only an engine of BathynomOS can have {0}")]
@@ -192,9 +196,6 @@ impl Engine {
         if own.id.len() > ID_LIMIT {
             return Err(PlayerEngineError::LongId.into());
         }
-        if own.network {
-            return Err(PlayerEngineError::Network.into());
-        }
         for (key, value) in [
             ("install", &manifest.install),
             ("prepare", &manifest.prepare),
@@ -221,6 +222,7 @@ impl Engine {
             name: name(own.name)?,
             dir: directory(&dirs.engines, &own.id)?,
             data_dir: directory(&dirs.data, &own.id)?,
+            network: own.network,
             import_dir,
             systems: declared(&systems, own.system, known_extensions)?,
         };
@@ -608,6 +610,7 @@ extensions = ["exa", "ex2"]
         assert_eq!(player.name(), "Example Runner");
         assert_eq!(player.dir(), "/data/engines/example-runner");
         assert_eq!(player.data_dir(), "/data/engine-data/example-runner");
+        assert!(!player.network());
         assert_eq!(player.import_dir(), Some(Path::new("user/files")));
         assert_eq!(
             player.systems(),
@@ -640,6 +643,16 @@ extensions = ["exa", "ex2"]
     }
 
     #[test]
+    fn an_engine_has_a_network_only_if_it_asks_for_one() -> TestResult {
+        for (asked, has_network) in [("true", true), ("false", false)] {
+            let engine = parse(&EXAMPLE.replacen("id =", &format!("network = {asked}\nid ="), 1))?;
+            let player = engine.player().ok_or("not a player engine")?;
+            assert_eq!(player.network(), has_network);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn a_later_format_needs_a_newer_bathynomos() -> TestResult {
         assert_eq!(
             refusal("format = 1", "format = 2\nunheard-of = true")?,
@@ -663,11 +676,6 @@ extensions = ["exa", "ex2"]
                 "example-runner",
                 long_id.as_str(),
                 PlayerEngineError::LongId,
-            ),
-            (
-                "control = \"none\"",
-                "network = true",
-                PlayerEngineError::Network,
             ),
             (
                 "control = \"none\"",

@@ -2,6 +2,7 @@
 
 mod installation;
 mod native;
+mod network;
 mod player;
 mod windows;
 
@@ -38,7 +39,13 @@ const UNLOAD_LIMIT: Duration = Duration::from_secs(10);
 const UNLOAD_POLL: Duration = Duration::from_millis(20);
 
 /// The engines that `level2` runs games on.
-pub const ENGINE_IDS: [&str; 3] = [ENGINE_ID, "native", player::ENGINE_ID];
+pub const ENGINE_IDS: [&str; 5] = [
+    ENGINE_ID,
+    "native",
+    player::ENGINE_ID,
+    network::ENGINE_ID,
+    network::COOPERATIVE_ID,
+];
 
 /// The profile every game starts for, also when another process starts it.
 const PROFILE: &str = "936da01f9abd4d9d80c702af85c822a8";
@@ -352,6 +359,7 @@ pub fn run(player_data: PathBuf, windows_game: Option<&Path>) -> anyhow::Result<
         run.recovery().await;
         run.installations().await;
         run.player_engines().await;
+        run.engines_with_network(windows_game.is_some()).await;
         run.native_programs(windows_game.is_some()).await;
         if let Some(program) = windows_game {
             run.windows_games(program).await;
