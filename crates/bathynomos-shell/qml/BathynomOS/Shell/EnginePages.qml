@@ -82,8 +82,6 @@ Item {
         switch (engine.problem) {
         case Shell.EngineNeedsNewerBathynomos:
             return qsTr("It needs a newer BathynomOS.");
-        case Shell.EngineNeedsNetwork:
-            return qsTr("It asks for a network, which engines don't have.");
         case Shell.EngineTakesSameGames:
             //: %1 is the name of another engine.
             return qsTr("It takes the same games as %1. Remove one of them.").arg(engine.other);
@@ -306,6 +304,17 @@ Item {
             metrics: root.metrics
             text: usable ? qsTr("Runs") : root.unusable
             value: root.inEngine ? root.about(root.engine) : ""
+            cycles: false
+        }
+
+        MenuRow {
+            width: parent.width
+            metrics: root.metrics
+            visible: root.engine.network ?? false
+            //: The console's network, which an engine uses.
+            text: qsTr("Network")
+            //: The network, by an engine.
+            value: qsTr("Used")
             cycles: false
         }
 

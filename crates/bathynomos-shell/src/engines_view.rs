@@ -49,6 +49,7 @@ impl SystemView {
 struct InstalledView {
     name: String,
     systems: Vec<SystemView>,
+    network: bool,
     problem: ffi::EngineProblem,
     /// The engine that takes the same games, for that problem.
     other: String,
@@ -113,6 +114,8 @@ pub(crate) struct FileView {
 struct AskedView {
     question: ffi::EngineQuestion,
     name: String,
+    /// Whether an engine about to be added uses the network.
+    network: bool,
 }
 
 fn systems(engine: &Engine) -> Vec<SystemView> {
@@ -130,6 +133,10 @@ fn name_of(engine: &Engine) -> String {
     player.map_or_else(String::new, |player| player.name().to_owned())
 }
 
+fn uses_network(engine: &Engine) -> bool {
+    engine.player().is_some_and(PlayerEngine::network)
+}
+
 impl InstalledView {
     fn of(installed: &InstalledEngine) -> Self {
         let (problem, other) = match &installed.problem {
@@ -137,7 +144,6 @@ impl InstalledView {
             Some(Unusable::NeedsNewerBathynomos) => {
                 (ffi::EngineProblem::EngineNeedsNewerBathynomos, "")
             }
-            Some(Unusable::NeedsNetwork) => (ffi::EngineProblem::EngineNeedsNetwork, ""),
             Some(Unusable::SameGamesAs(other)) => {
                 (ffi::EngineProblem::EngineTakesSameGames, other.as_str())
             }
@@ -146,15 +152,17 @@ impl InstalledView {
         Self {
             name: installed.name().to_owned(),
             systems: installed.engine.as_ref().map(systems).unwrap_or_default(),
+            network: installed.engine.as_ref().is_some_and(uses_network),
             problem,
             other: other.to_owned(),
         }
     }
 
-    fn entries(&self) -> [(&'static str, QVariant); 4] {
+    fn entries(&self) -> [(&'static str, QVariant); 5] {
         [
             ("name", QVariant::from(&QString::from(self.name.as_str()))),
             ("systems", QVariant::from(&system_maps(&self.systems))),
+            ("network", QVariant::from(&self.network)),
             ("problem", QVariant::from(&self.problem.repr)),
             ("other", QVariant::from(&QString::from(self.other.as_str()))),
         ]
@@ -370,6 +378,11 @@ impl EnginesView {
         }
         self
     }
+
+    /// Whether the dialog that shows is about to add an engine that uses the network.
+    pub(crate) fn asks_about_network(&self) -> bool {
+        self.asked.as_ref().is_some_and(|asked| asked.network)
+    }
 }
 
 impl AskedView {
@@ -379,10 +392,12 @@ impl AskedView {
             let (_, found) = shell.focused_file()?;
             Some((name_of(found.engine.as_ref().ok()?), found))
         };
+        let mut network = false;
         let (question, name) = match confirm {
             Confirm::DeveloperMode => (ffi::EngineQuestion::TurnOnDeveloperMode, String::new()),
             Confirm::AddEngine => {
                 let (name, found) = found()?;
+                network = found.engine.as_ref().is_ok_and(uses_network);
                 let question = if shell.replaced_by(found).is_some() {
                     ffi::EngineQuestion::ReplaceEngine
                 } else {
@@ -401,7 +416,11 @@ impl AskedView {
             }
             _ => return None,
         };
-        Some(Self { question, name })
+        Some(Self {
+            question,
+            name,
+            network,
+        })
     }
 }
 
@@ -490,5 +509,9 @@ impl ShellController {
     pub(crate) fn asked_engine(&self) -> QString {
         let asked = self.engines_view().asked.as_ref();
         QString::from(asked.map_or("", |asked| asked.name.as_str()))
+    }
+
+    pub(crate) fn asked_engine_network(&self) -> bool {
+        self.engines_view().asks_about_network()
     }
 }

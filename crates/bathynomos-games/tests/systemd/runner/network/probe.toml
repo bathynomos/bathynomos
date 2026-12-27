@@ -1,0 +1,10 @@
+format = 1
+id = "online-probe"
+name = "Online probe of the checks"
+network = true
+systems = ["x-online-probe"]
+exec = ["{engine_dir}/bin/run", "engine", "--cache-dir=@CACHE@", "--system={system}", "--save-dir={save_dir}", "{content}"]
+
+[system.x-online-probe]
+name = "Online Probe System"
+extensions = ["onp"]

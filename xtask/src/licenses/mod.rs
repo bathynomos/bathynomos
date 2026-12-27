@@ -20,11 +20,12 @@ use crates::Graph;
 use files::{copy, files_under};
 
 /// BathynomOS's own programs in the image.
-const PROGRAMS: [&str; 11] = [
+const PROGRAMS: [&str; 12] = [
     "bathynomos-app-network",
     "bathynomos-compositor",
     "bathynomos-disc",
     "bathynomos-emu",
+    "bathynomos-engine-init",
     "bathynomos-machine",
     "bathynomos-native",
     "bathynomos-pc",
@@ -35,10 +36,11 @@ const PROGRAMS: [&str; 11] = [
 ];
 
 /// The packages that build them.
-const PACKAGES: [&str; 11] = [
+const PACKAGES: [&str; 12] = [
     "bathynomos-app-network",
     "bathynomos-compositor",
     "bathynomos-emu",
+    "bathynomos-engine-init",
     "bathynomos-library",
     "bathynomos-machine",
     "bathynomos-native",

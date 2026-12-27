@@ -8,6 +8,8 @@ QuestionDialog {
     id: root
 
     readonly property string engine: shell.askedEngine
+    // Under the question about an engine that is added.
+    readonly property string access: shell.askedEngineNetwork ? `\n${Strings.usesNetwork}` : ""
 
     shown: shell.homeDialog === Shell.EngineDialog
     focusIndex: shell.homeDialogFocus
@@ -68,9 +70,9 @@ QuestionDialog {
         text: {
             switch (root.shell.engineQuestion) {
             case Shell.AddEngine:
-                return qsTr("BathynomOS doesn't check it. An engine that needs a keyboard or a mouse can't be used.");
+                return qsTr("BathynomOS doesn't check it. An engine that needs a keyboard or a mouse can't be used.") + root.access;
             case Shell.ReplaceEngine:
-                return qsTr("Its files, your games and your saves stay.");
+                return qsTr("Its files, your games and your saves stay.") + root.access;
             case Shell.StopEngine:
                 return qsTr("What was copied is deleted.");
             case Shell.StopFiles:
@@ -78,7 +80,7 @@ QuestionDialog {
             case Shell.RemoveEngine:
                 return qsTr("What it keeps on the console is deleted. Its games stay on the console with their saves, and can't be played until another engine runs them.");
             default:
-                return qsTr("BathynomOS doesn't check the engines that you add. They run apart from your other games and their saves, without a network.");
+                return qsTr("BathynomOS doesn't check the engines that you add. They run apart from your other games and their saves. Some use the network.");
             }
         }
     }
