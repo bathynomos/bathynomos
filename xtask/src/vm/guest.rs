@@ -547,10 +547,14 @@ ExecStop=/run/payload/{GAMEPAD_BINARY} unplug
 /// The environment variable of [`GAMEPAD_UNIT`] that tells how long the endurance scenario lasts.
 const LENGTH_VARIABLE: &str = "HEARTH_VM_SECONDS";
 
-/// Has the kernel stop a sleep once every program is frozen, wait five seconds and wake up, which
-/// it counts as a sleep. Nothing would wake the virtual machine, and its graphics card, its shares
-/// and its journal do not come back from a real one.
-const BRIEF_SLEEP: &str = "ExecStartPre=/usr/bin/sh -c 'echo freezer > /sys/power/pm_test'\n";
+/// Has the kernel stop a sleep once every program is frozen, wait a second and wake up, which it
+/// counts as a sleep. Nothing would wake the virtual machine, and its graphics card, its shares
+/// and its journal do not come back from a real one. The clock of the watchdogs, which a real
+/// sleep stops, runs on: the five seconds that the kernel waits by itself would end the shell.
+const BRIEF_SLEEP: &str = "\
+ExecStartPre=/usr/bin/sh -c 'echo freezer > /sys/power/pm_test'
+ExecStartPre=/usr/bin/sh -c 'echo 1 > /sys/module/suspend/parameters/pm_test_delay'
+";
 
 /// What makes the endurance scenario last `length`.
 pub fn length_credential(length: Duration) -> Credential {
