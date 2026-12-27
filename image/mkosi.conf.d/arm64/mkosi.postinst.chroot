@@ -1,21 +1,43 @@
 #!/bin/sh
-# Puts the kernel of Arch Linux ARM where Arch's is, and mkosi looks for it. The
-# device trees beside it are not used: a machine's comes with its boot loader
-# (ADR 0082), or in the kernel image for a family of its own (ADR 0069).
+# Puts the kernel of Arch Linux ARM where Arch's is, and mkosi looks for it, with the
+# device trees of the laptops whose firmware gives none (ADR 0096), where laptops.conf
+# asks for them. That of any other machine comes with its boot loader (ADR 0082), or from
+# the kernel of a family of its own, which has it in place already (ADR 0069).
+# `cargo xtask machines` writes the two lists read here.
 set -eu
 
+laptops=$SRCDIR/image/arm64/laptops
 modules=$(echo /usr/lib/modules/*)
 mv /boot/Image "$modules/vmlinuz"
+if [ -n "${LAPTOPS:-}" ]; then
+    while read -r tree; do
+        install -D --mode=0644 "/boot/dtbs/$tree" "$modules/dtb/$tree"
+    done <"$laptops/device-trees"
+fi
 rm -rf /boot/*
 
-# Of the 593 MB of firmware for Qualcomm's chips, that of the GPUs: the files at the
-# top, and the one that each maker signs. And that of a Snapdragon 7c's video decoder.
-cd /usr/lib/firmware/qcom
-for file in * */*_zap.mbn* */*/*/*_zap.mbn* */qcdxkms*.mbn* */*/*/qcdxkms*.mbn* venus-5.4/*; do
+# Of the 593 MB of firmware for Qualcomm's chips, what the laptops ask for, and that of
+# the GPUs: the files at the top, and the one that each maker signs. And that of a
+# Snapdragon 7c's video decoder, and how the sound of each machine is wired.
+cd /usr/lib/firmware
+mkdir --parents kept/qcom
+if [ -n "${LAPTOPS:-}" ]; then
+    # The names go on with `.zst` in some versions of the package. One may be a link,
+    # which is kept with its file.
+    asked=$(sed 's/$/*/' "$laptops/firmware")
+    {
+        printf '%s\n' $asked
+        realpath --relative-to=. $asked
+    } | sort --unique | xargs cp --no-dereference --parents --target-directory=kept
+fi
+cd qcom
+for file in * */*_zap.mbn* */*/*/*_zap.mbn* */qcdxkms*.mbn* */*/*/qcdxkms*.mbn* venus-5.4/* \
+    */*-tplg.bin* */*/*/*-tplg.bin*; do
     if [ -L "$file" ] || [ -f "$file" ]; then
-        mkdir -p "../qcom-kept/$(dirname "$file")"
-        mv "$file" "../qcom-kept/$file"
+        mkdir -p "../kept/qcom/$(dirname "$file")"
+        mv "$file" "../kept/qcom/$file"
     fi
 done
 rm -r ../qcom
-mv ../qcom-kept ../qcom
+mv ../kept/qcom ..
+rmdir ../kept
