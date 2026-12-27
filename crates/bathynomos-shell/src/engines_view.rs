@@ -74,6 +74,8 @@ struct FoundView {
     progress: Option<(u64, u64)>,
     /// The name of the installed engine that takes the same games; empty without one.
     other: String,
+    /// The name of the file that its recipe needs and its drive lacks; empty without one.
+    lacks: String,
     /// Whether the open game keeps it from replacing the one installed.
     held: bool,
 }
@@ -203,11 +205,14 @@ impl FoundView {
             other: shell
                 .conflicts_with(found)
                 .map_or_else(String::new, |other| other.name().to_owned()),
+            lacks: found
+                .lacks_download()
+                .map_or_else(String::new, |download| download.file_name().to_owned()),
             held: engine.is_ok_and(|engine| shell.engine_held_by(engine.id()).is_some()),
         }
     }
 
-    fn entries(&self) -> [(&'static str, QVariant); 8] {
+    fn entries(&self) -> [(&'static str, QVariant); 9] {
         let (copied, total) = self.progress.unzip();
         [
             ("name", QVariant::from(&QString::from(self.name.as_str()))),
@@ -220,6 +225,7 @@ impl FoundView {
             ("copied", QVariant::from(&copied.map_or(-1.0, bytes))),
             ("total", QVariant::from(&total.map_or(-1.0, bytes))),
             ("other", QVariant::from(&QString::from(self.other.as_str()))),
+            ("lacks", QVariant::from(&QString::from(self.lacks.as_str()))),
             ("held", QVariant::from(&self.held)),
         ]
     }

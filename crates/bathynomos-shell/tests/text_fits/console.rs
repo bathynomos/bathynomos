@@ -193,6 +193,7 @@ pub fn with_engines(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
             path: drive.join(id),
             size: 888_800_000,
             engine: Ok(Engine::parse_player(&engine_manifest(id), &dirs, &[])?),
+            recipe: None,
         });
     }
     let refused = [
@@ -204,6 +205,7 @@ pub fn with_engines(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
         path: drive.join(ARCHIVE),
         size: 0,
         engine: Err(reason),
+        recipe: None,
     }));
     Ok(Arc::new(Found {
         place: Place::Drive(DriveId(1)),

@@ -6,14 +6,18 @@ use std::io::Write as _;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 
-use bathynomos_games::{Engine, Engines, PlayerEngine, PlayerEngines};
+use bathynomos_games::{Engine, Engines, PlayerEngine, PlayerEngines, SystemId};
 use bathynomos_library::{
     DriveContents, ENGINE_EXTENSION, EngineFiles, FoundEngine, GameTypes, ImportEnd, Interrupt,
     Interruption, Library, NotInstalled, Place as GamesPlace, Reason, known_extensions,
 };
+use sha2::{Digest as _, Sha256};
 use tempfile::TempDir;
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
+
+mod tar;
+use tar::{Tar, tar};
 
 type Boxed = Box<dyn std::error::Error>;
 type TestResult = Result<(), Boxed>;
@@ -30,6 +34,19 @@ exec = ["{engine_dir}/bin/runner", "{content}"]
 [system.x-example]
 name = "Example System"
 extensions = ["exa"]
+"#;
+
+/// The recipe of the engine, but for its downloads.
+const RECIPE: &str = r#"
+format = 1
+id = "example-runner"
+revision = 1
+type = "engine"
+title = "Example Runner"
+version = "1.0"
+licence = "MIT"
+sources = "https://example.org/runner"
+build = "official"
 "#;
 
 /// A console, and a drive.
@@ -49,7 +66,8 @@ impl Place {
             manifests.join("shipped-engine.toml"),
             "systems = [\"gba\"]\nexec = [\"/usr/bin/shipped\", \"{content}\"]\n",
         )?;
-        let library = Library::open(dir.path(), &dir.path().join("catalog"), Path::new("disc"))?;
+        let library = Library::open(dir.path(), &dir.path().join("catalog"), Path::new("disc"))?
+            .with_unpacker(Tar);
         Ok(Self {
             shipped: Engines::load(&manifests)?,
             library,
@@ -66,14 +84,32 @@ impl Place {
             .path("drive")
             .join(name)
             .with_extension(ENGINE_EXTENSION);
-        let mut archive = ZipWriter::new(File::create(path)?);
-        for (path, content, mode) in entries {
-            let options = SimpleFileOptions::default().unix_permissions(*mode);
-            archive.start_file(*path, options)?;
-            archive.write_all(content.as_bytes())?;
-        }
-        archive.finish()?;
-        Ok(())
+        write_archive(&path, entries)
+    }
+
+    /// Puts on the drive the recipe of an engine that downloads `archive`, with what `keys`
+    /// says of it.
+    fn write_recipe(
+        &self,
+        archive: &[u8],
+        keys: &str,
+        entries: &[(&str, &str, u32)],
+    ) -> TestResult {
+        let digest: String = Sha256::digest(archive)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        let recipe = format!(
+            "{RECIPE}[[download]]\nurl = \"https://example.org/runner.zip\"\nsize = {}\n\
+             sha256 = \"{digest}\"\n{keys}\n",
+            archive.len()
+        );
+        fs::write(self.path("drive/runner.zip"), archive)?;
+        let entries: Vec<_> = [("recipe.toml", recipe.as_str(), 0o644)]
+            .into_iter()
+            .chain(entries.iter().copied())
+            .collect();
+        write_archive(&self.path("drive/runner.bathynomos-recipe"), &entries)
     }
 
     fn found(&self) -> Result<Vec<FoundEngine>, Boxed> {
@@ -101,10 +137,10 @@ impl Place {
     /// Installs the one engine of the drive.
     fn install(&self, interrupt: &Interrupt) -> Result<Result<Engine, NotInstalled>, Boxed> {
         let found = self.found()?.pop().ok_or("no engine")?;
+        let installed = self
+            .library
+            .install_engine(&found, &self.shipped, interrupt, |_, _| {});
         let engine = found.engine.map_err(|reason| format!("{reason:?}"))?;
-        let installed =
-            self.library
-                .install_engine(&found.path, &engine, &self.shipped, interrupt, |_, _| {});
         assert_eq!(fs::read_dir(self.path("library/incoming"))?.count(), 0);
         Ok(installed.map(|()| engine))
     }
@@ -142,6 +178,17 @@ impl Place {
             .library
             .import_engine_files(player(engine)?, &files, &interrupt, |_, _| {}))
     }
+}
+
+fn write_archive(path: &Path, entries: &[(&str, &str, u32)]) -> TestResult {
+    let mut archive = ZipWriter::new(File::create(path)?);
+    for (path, content, mode) in entries {
+        let options = SimpleFileOptions::default().unix_permissions(*mode);
+        archive.start_file(*path, options)?;
+        archive.write_all(content.as_bytes())?;
+    }
+    archive.finish()?;
+    Ok(())
 }
 
 fn player(engine: &Engine) -> Result<&PlayerEngine, Boxed> {
@@ -339,16 +386,14 @@ fn an_installation_that_is_stopped_leaves_nothing() -> TestResult {
 
     let at_the_end = Interrupt::new();
     let found = place.found()?.pop().ok_or("no engine")?;
-    let engine = found.engine.map_err(|reason| format!("{reason:?}"))?;
     let progress = |copied, total| {
         if copied == total {
             at_the_end.stop();
         }
     };
-    let installed =
-        place
-            .library
-            .install_engine(&found.path, &engine, &place.shipped, &at_the_end, progress);
+    let installed = place
+        .library
+        .install_engine(&found, &place.shipped, &at_the_end, progress);
     assert!(matches!(
         installed,
         Err(NotInstalled::Interrupted(Interruption::Stopped))
@@ -495,5 +540,243 @@ fn the_games_of_a_declared_system_are_imported_while_its_engine_is_loaded() -> T
             .iter()
             .all(|game| game.already_on_console())
     );
+    Ok(())
+}
+
+const KEYS: &str = "kind = \"tar\"\nunpacked = 100\nroot = \"runner-1.0\"";
+const ENGINE_TOML: (&str, &str, u32) = ("engine.toml", MANIFEST, 0o755);
+
+/// What the project of the engine publishes: its program, or a file that is none.
+fn runner(mode: u32) -> Result<Vec<u8>, Boxed> {
+    tar(|root| {
+        let release = root.join("runner-1.0");
+        fs::create_dir_all(release.join("bin"))?;
+        fs::write(release.join("bin/runner-1"), "download")?;
+        fs::set_permissions(
+            release.join("bin/runner-1"),
+            fs::Permissions::from_mode(mode),
+        )?;
+        symlink("runner-1", release.join("bin/runner"))?;
+        fs::write(release.join("engine.toml"), "download")?;
+        fs::write(release.join("settings"), "download")
+    })
+}
+
+#[test]
+fn an_engine_is_put_together_from_its_recipe_then_replaced() -> TestResult {
+    let place = Place::new()?;
+    let settings = ("program/settings", "recipe", 0o600);
+    let old = ("program/work/old", "recipe", 0o600);
+    place.write_recipe(&runner(0o700)?, KEYS, &[ENGINE_TOML, settings, old])?;
+    let [found] = &place.found()?[..] else {
+        return Err("expected one engine".into());
+    };
+    assert_eq!(
+        found.size,
+        fs::metadata(place.path("drive/runner.zip"))?.len()
+    );
+    assert_eq!(found.lacks_download(), None);
+
+    let installed = place.install(&Interrupt::new())?;
+    assert_eq!(
+        installed.map_err(|end| format!("{end:?}"))?.id(),
+        "example-runner"
+    );
+    let engine = place.path("engines/example-runner");
+    for (path, text, bits) in [
+        ("bin/runner", "download", 0o755),
+        ("settings", "recipe", 0o644),
+        ("work/old", "recipe", 0o644),
+        ("engine.toml", MANIFEST, 0o644),
+    ] {
+        assert_eq!(fs::read_to_string(engine.join(path))?, text, "{path}");
+        assert_eq!(mode(&engine.join(path))?, bits, "{path}");
+    }
+    assert_eq!(mode(&engine)?, 0o755);
+    assert_eq!(fs::read_dir(&engine)?.count(), 4);
+    assert_eq!(place.loaded()?, ["example-runner"]);
+
+    let data = place.path("engine-data/example-runner");
+    fs::create_dir_all(&data)?;
+    fs::write(data.join("state"), "kept")?;
+    place.write_recipe(&runner(0o700)?, KEYS, &[ENGINE_TOML])?;
+    assert!(place.install(&Interrupt::new())?.is_ok());
+    assert!(!engine.join("work").exists());
+    assert_eq!(fs::read_to_string(engine.join("settings"))?, "download");
+    assert_eq!(fs::read_to_string(data.join("state"))?, "kept");
+    Ok(())
+}
+
+#[test]
+fn a_recipe_of_an_engine_that_breaks_the_format_is_refused_among_the_engines() -> TestResult {
+    let place = Place::new()?;
+    let replaced = |from, to| MANIFEST.replace(from, to);
+    let newer = replaced("format = 1", "format = 2");
+    let newer = newer.as_str();
+    let other_id = replaced("example-runner", "other-runner");
+    let other_name = replaced("Example Runner", "Other Runner");
+    let program = ("program/file", "", 0o644);
+    for (entries, reason) in [
+        (&[][..], Reason::NotRecognised),
+        (
+            &[("engine.toml", newer, 0o644)],
+            Reason::NeedsNewerBathynomos,
+        ),
+        (&[("engine.toml", &other_id, 0o644)], Reason::NotRecognised),
+        (
+            &[("engine.toml", &other_name, 0o644)],
+            Reason::NotRecognised,
+        ),
+        (
+            &[ENGINE_TOML, ("home/settings", "", 0o644)],
+            Reason::NotRecognised,
+        ),
+        (
+            &[ENGINE_TOML, ("cover.png", "", 0o644)],
+            Reason::NotRecognised,
+        ),
+        (
+            &[ENGINE_TOML, ("program/Engine.toml", "", 0o644)],
+            Reason::NotRecognised,
+        ),
+        (
+            &[ENGINE_TOML, program, ("program/FILE", "", 0o644)],
+            Reason::NotRecognised,
+        ),
+        (
+            &[ENGINE_TOML, ("program/../file", "", 0o644)],
+            Reason::NotRecognised,
+        ),
+    ] {
+        place.write_recipe(&runner(0o755)?, KEYS, entries)?;
+        assert_eq!(place.refusal()?, Some(reason), "{entries:?}");
+    }
+
+    let download = format!(
+        "[[download]]\nurl = \"https://example.org/a\"\nsize = 1\nsha256 = \"{}\"\n\
+         kind = \"file\"\nname = \"a\"\n",
+        "0".repeat(64)
+    );
+    let of_bathynomos = replaced("example-runner", "bathynomos-runner");
+    for (from, to, manifest, reason) in [
+        (
+            "format = 1",
+            "format = 3",
+            MANIFEST,
+            Reason::NeedsNewerBathynomos,
+        ),
+        (
+            "revision = 1",
+            "network = true",
+            MANIFEST,
+            Reason::NotRecognised,
+        ),
+        (
+            "example-runner",
+            "bathynomos-runner",
+            &of_bathynomos,
+            Reason::NotRecognised,
+        ),
+    ] {
+        let recipe = RECIPE.replace(from, to) + &download;
+        write_archive(
+            &place.path("drive/runner.bathynomos-recipe"),
+            &[
+                ("recipe.toml", &recipe, 0o644),
+                ("engine.toml", manifest, 0o644),
+            ],
+        )?;
+        assert_eq!(place.refusal()?, Some(reason), "{to}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_recipe_of_an_engine_whose_downloads_are_wrong_leaves_nothing() -> TestResult {
+    let place = Place::new()?;
+    let archive = runner(0o755)?;
+    let download = place.path("drive/runner.zip");
+    let end = |archive: &[u8], keys: &str| -> Result<NotInstalled, Boxed> {
+        place.write_recipe(archive, keys, &[ENGINE_TOML])?;
+        Ok(place.install(&Interrupt::new())?.err().ok_or("installed")?)
+    };
+    let refused =
+        |end: NotInstalled, expected| matches!(end, NotInstalled::Failed(it) if it == expected);
+    assert!(refused(end(&runner(0o644)?, KEYS)?, Reason::NotRecognised));
+    let small = KEYS.replace("100", "9");
+    assert!(refused(end(&archive, &small)?, Reason::NotInstalled));
+    assert!(refused(end(b"no archive", KEYS)?, Reason::NotInstalled));
+
+    place.write_recipe(&archive, KEYS, &[ENGINE_TOML])?;
+    fs::write(&download, vec![1; archive.len()])?;
+    let damaged = place.install(&Interrupt::new())?.err().ok_or("installed")?;
+    assert!(refused(damaged, Reason::Damaged));
+
+    fs::remove_file(&download)?;
+    let [found] = &place.found()?[..] else {
+        return Err("expected one engine".into());
+    };
+    let lacking = found.lacks_download().ok_or("nothing is lacking")?;
+    assert_eq!(lacking.file_name(), "runner.zip");
+    assert!(matches!(
+        place.install(&Interrupt::new())?,
+        Err(NotInstalled::LacksDownload(0))
+    ));
+    assert!(place.loaded()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn an_engine_from_a_recipe_is_stopped_or_changed_without_a_trace() -> TestResult {
+    let place = Place::new()?;
+    let archive = runner(0o755)?;
+    place.write_recipe(&archive, KEYS, &[ENGINE_TOML])?;
+    let found = place.found()?.pop().ok_or("no engine")?;
+    let at_the_end = Interrupt::new();
+    let stopped =
+        place
+            .library
+            .install_engine(&found, &place.shipped, &at_the_end, |copied, total| {
+                if copied == total {
+                    at_the_end.stop();
+                }
+            });
+    assert!(matches!(
+        stopped,
+        Err(NotInstalled::Interrupted(Interruption::Stopped))
+    ));
+
+    // The same recipe, with other files of its own.
+    let other = ("program/other", "", 0o644);
+    place.write_recipe(&archive, KEYS, &[ENGINE_TOML, other])?;
+    let changed =
+        place
+            .library
+            .install_engine(&found, &place.shipped, &Interrupt::new(), |_, _| {});
+    assert!(matches!(
+        changed,
+        Err(NotInstalled::Failed(Reason::Damaged))
+    ));
+    assert_eq!(fs::read_dir(place.path("library/incoming"))?.count(), 0);
+    assert!(place.loaded()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn the_recipe_of_an_engine_never_joins_the_games() -> TestResult {
+    let place = Place::new()?;
+    let mut download = ZipWriter::new(File::create(place.path("drive/made.zip"))?);
+    download.start_file("demo.gba", SimpleFileOptions::default())?;
+    download.write_all(b"a game that comes with the engine")?;
+    download.finish()?;
+    let archive = fs::read(place.path("drive/made.zip"))?;
+    fs::remove_file(place.path("drive/made.zip"))?;
+    place.write_recipe(&archive, KEYS, &[ENGINE_TOML])?;
+    for systems in [&[][..], &[SystemId::Gba, SystemId::Native]] {
+        let contents = place.scan(&GameTypes::known(systems))?;
+        assert_eq!(contents.engines.len(), 1);
+        assert!(contents.games.is_empty() && contents.recipes.is_empty());
+        assert!(contents.refused.is_empty(), "{:?}", contents.refused);
+    }
     Ok(())
 }

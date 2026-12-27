@@ -4,16 +4,17 @@
 //! The state asks for one of these at a time. An engine leaves those in use before its files
 //! go, and joins them once it is installed.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
 
 use async_channel::Receiver;
-use bathynomos_games::{Engine, PlayerEngine};
+use bathynomos_games::PlayerEngine;
 use bathynomos_library::{
-    DriveFolder, EngineFiles, ImportEnd, Interrupt, Interruption, Library, NotCopied, NotInstalled,
-    Reason, list_folder,
+    DriveFolder, EngineFiles, FoundEngine, ImportEnd, Interrupt, Interruption, Library, NotCopied,
+    NotInstalled, Reason, list_folder,
 };
+use bathynomos_recipe::Download;
 use tracing::{error, info, warn};
 
 use crate::drives::DriveId;
@@ -28,11 +29,10 @@ pub struct ListingId(pub u32);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
-    /// Installs `engine`, found at `path` on the drive, in place of the one with its id.
+    /// Installs the engine found on the drive, in place of the one with its id.
     Install {
         drive: DriveId,
-        path: PathBuf,
-        engine: Box<Engine>,
+        found: Box<FoundEngine>,
     },
     /// Copies `files` of the drive where `engine` wants them.
     Supply {
@@ -76,16 +76,24 @@ pub enum Report {
 }
 
 /// Why an engine was not installed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Failure {
     Interrupted(Interruption),
+    /// No file of the drive is this download of its recipe, by its name.
+    LacksDownload(String),
     Refused(Reason),
 }
 
-impl From<NotInstalled> for Failure {
-    fn from(end: NotInstalled) -> Self {
+impl Failure {
+    fn of(end: NotInstalled, found: &FoundEngine) -> Self {
+        let recipe = found.recipe.as_ref().map(|found| &found.recipe);
         match end {
             NotInstalled::Interrupted(interruption) => Self::Interrupted(interruption),
+            NotInstalled::LacksDownload(index) => {
+                let download = recipe.and_then(|recipe| recipe.downloads.get(index));
+                let name = download.map_or("", Download::file_name);
+                Self::LacksDownload(name.to_owned())
+            }
             NotInstalled::Failed(reason) => Self::Refused(reason),
             failed => {
                 error!(?failed, "the console could not keep an engine");
@@ -135,15 +143,11 @@ pub async fn serve<R, T, A, H, C>(
     let mut copy: Option<(DriveId, Arc<Interrupt>)> = None;
     while let Ok(command) = commands.recv().await {
         match command {
-            Command::Install {
-                drive,
-                path,
-                engine,
-            } => {
+            Command::Install { drive, found } => {
                 let interrupt = Arc::new(Interrupt::new());
                 copy = Some((drive, Arc::clone(&interrupt)));
                 work.copy(
-                    move |work| Report::Installed(work.install(&path, &engine, &interrupt)),
+                    move |work| Report::Installed(work.install(&found, &interrupt)),
                     || Report::Installed(Err(Failure::Refused(Reason::NotCopied))),
                 );
             }
@@ -253,10 +257,11 @@ where
         }
     }
 
-    fn install(&self, path: &Path, engine: &Engine, interrupt: &Interrupt) -> Result<(), Failure> {
+    fn install(&self, found: &FoundEngine, interrupt: &Interrupt) -> Result<(), Failure> {
         let in_use = self.engines.get();
         self.library
-            .install_engine(path, engine, &in_use, interrupt, self.progress())?;
+            .install_engine(found, &in_use, interrupt, self.progress())
+            .map_err(|end| Failure::of(end, found))?;
         self.engines.reload(&self.library, &self.report);
         Ok(())
     }
@@ -292,10 +297,11 @@ pub(crate) mod tests {
     use std::ffi::OsStr;
     use std::fs::{self, File};
     use std::io::Write as _;
+    use std::path::Path;
     use std::time::Duration;
 
     use bathynomos_games::Engines;
-    use bathynomos_library::{DriveContents, ENGINE_EXTENSION, GameTypes};
+    use bathynomos_library::{DriveContents, ENGINE_EXTENSION, GameTypes, RECIPE_EXTENSION};
     use futures_util::future::{self, Either};
     use zip::ZipWriter;
     use zip::write::SimpleFileOptions;
@@ -303,6 +309,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::engines::tests::{MANIFEST, declared, developer_mode, library};
     use crate::importer::Found;
+    use crate::importer::Place;
+    use crate::state::ScanId;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -319,30 +327,74 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("runner").with_extension(ENGINE_EXTENSION);
         write_engine(&path, manifest)?;
-        let scanned = library(&dir.path().join("library"))?.scan(
-            &[dir.path().to_owned()],
-            &GameTypes::default(),
-            &Interrupt::new(),
-            |_| {},
-        )?;
         Ok(Arc::new(Found {
             place: found.place,
             scan: found.scan,
             contents: DriveContents {
-                engines: scanned.ok_or("interrupted")?.engines,
+                engines: scan(dir.path())?.engines,
                 ..found.contents.clone()
             },
         }))
     }
 
+    /// A drive that holds nothing but the recipe of that engine, and `runner.bin`, its
+    /// download, if `whole`.
+    pub(crate) fn with_engine_recipe(
+        scanned: ScanId,
+        whole: bool,
+    ) -> Result<Arc<Found>, Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let recipe = format!(
+            "format = 1\nid = \"example-runner\"\nrevision = 1\ntype = \"engine\"\n\
+             title = \"Example Runner\"\nversion = \"1.0\"\nlicence = \"MIT\"\n\
+             sources = \"https://example.org/runner\"\nbuild = \"official\"\n\
+             [[download]]\nurl = \"https://example.org/runner.bin\"\nsize = 7\n\
+             sha256 = \"{}\"\nkind = \"file\"\nname = \"runner\"\nexecutable = true\n",
+            "0".repeat(64)
+        );
+        let path = dir.path().join("runner").with_extension(RECIPE_EXTENSION);
+        write_archive(
+            &path,
+            &[
+                (bathynomos_recipe::RECIPE, &recipe, 0o644),
+                (bathynomos_games::ENGINE_MANIFEST, MANIFEST, 0o644),
+            ],
+        )?;
+        if whole {
+            fs::write(dir.path().join("runner.bin"), "program")?;
+        }
+        Ok(Arc::new(Found {
+            place: Place::Drive(DriveId(1)),
+            scan: scanned,
+            contents: scan(dir.path())?,
+        }))
+    }
+
+    /// What the console finds on a drive at `drive`.
+    fn scan(drive: &Path) -> Result<DriveContents, Box<dyn std::error::Error>> {
+        let console = tempfile::tempdir()?;
+        let scanned = library(console.path())?.scan(
+            &[drive.to_owned()],
+            &GameTypes::default(),
+            &Interrupt::new(),
+            |_| {},
+        )?;
+        Ok(scanned.ok_or("interrupted")?)
+    }
+
     fn write_engine(path: &Path, manifest: &str) -> TestResult {
-        let mut archive = ZipWriter::new(File::create(path)?);
-        for (name, content, mode) in [
+        let files = [
             (bathynomos_games::ENGINE_MANIFEST, manifest, 0o644),
             ("runner", "program", 0o755),
-        ] {
-            let options = SimpleFileOptions::default().unix_permissions(mode);
-            archive.start_file(name, options)?;
+        ];
+        write_archive(path, &files)
+    }
+
+    fn write_archive(path: &Path, files: &[(&str, &str, u32)]) -> TestResult {
+        let mut archive = ZipWriter::new(File::create(path)?);
+        for (name, content, mode) in files {
+            let options = SimpleFileOptions::default().unix_permissions(*mode);
+            archive.start_file(*name, options)?;
             archive.write_all(content.as_bytes())?;
         }
         archive.finish()?;
@@ -368,7 +420,10 @@ pub(crate) mod tests {
         )?;
         let found = scanned.ok_or("interrupted")?.engines.pop();
         let found = found.ok_or("no engine was found")?;
-        let engine = found.engine.map_err(|reason| format!("{reason:?}"))?;
+        let engine = found
+            .engine
+            .as_ref()
+            .map_err(|reason| format!("{reason:?}"))?;
         let player = engine.player().ok_or("not a player engine")?.clone();
         let cache = dir.path().join("cache");
         fs::create_dir(&cache)?;
@@ -404,8 +459,7 @@ pub(crate) mod tests {
         let steps = async {
             let install = Command::Install {
                 drive: DRIVE,
-                path: found.path,
-                engine: Box::new(engine),
+                found: Box::new(found),
             };
             assert_eq!(asked(install).await?, Report::Installed(Ok(())));
             assert_eq!(declared(&engines), ["exa"], "in use at once");

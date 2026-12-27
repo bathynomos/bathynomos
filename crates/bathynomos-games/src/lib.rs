@@ -42,8 +42,8 @@ pub use manifest::{
 };
 pub use names::{TITLE_LIMIT, is_bidi_format, is_storable};
 pub use player_engine::{
-    DeclaredConsole, ENGINE_MANIFEST, PlayerEngine, PlayerEngineDirs, PlayerEngineError,
-    PlayerEngines,
+    DeclaredConsole, ENGINE_ID_LIMIT, ENGINE_MANIFEST, PlayerEngine, PlayerEngineDirs,
+    PlayerEngineError, PlayerEngines,
 };
 pub use profile::{InvalidProfileId, ProfileId};
 pub use security_context::SecurityContextError;

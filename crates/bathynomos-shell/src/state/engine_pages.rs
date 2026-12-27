@@ -4,9 +4,10 @@
 use std::path::{Path, PathBuf};
 
 use bathynomos_design::navigation::Direction;
-use bathynomos_games::{Engine, PlayerEngine, SystemId};
+use bathynomos_games::{PlayerEngine, SystemId};
 use bathynomos_library::{FoundEngine, Interruption};
 
+use super::recipe::RecipeRefusal;
 use super::settings::{EngineRow, Place, cycle};
 use super::{Act, Confirm, Effect, NoticeKind, Shell, Subject, step_in};
 use crate::drives::DriveId;
@@ -43,8 +44,8 @@ impl Copy {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Work {
     Install {
-        file: EngineFile,
-        engine: Box<Engine>,
+        drive: DriveId,
+        found: Box<FoundEngine>,
         copy: Copy,
     },
     /// Copies files that the engine needs.
@@ -143,10 +144,10 @@ impl Shell {
         })
     }
 
-    /// The engine being copied, with its file and the drive that holds it.
-    pub fn copied_engine(&self) -> Option<(DriveId, &Path, &Engine)> {
+    /// The engine being copied, with the drive that holds it.
+    pub fn copied_engine(&self) -> Option<(DriveId, &FoundEngine)> {
         match &self.engine_work.under_way.as_ref()?.work {
-            Work::Install { file, engine, .. } => Some((file.drive, &file.path, engine)),
+            Work::Install { drive, found, .. } => Some((*drive, found)),
             Work::Supply { .. } | Work::Remove => None,
         }
     }
@@ -155,9 +156,11 @@ impl Shell {
     /// while it is.
     pub fn engine_progress(&self, drive: DriveId, path: &Path) -> Option<(u64, u64)> {
         match &self.engine_work.under_way.as_ref()?.work {
-            Work::Install { file, copy, .. } if file.drive == drive && file.path == *path => {
-                Some((copy.copied, copy.total))
-            }
+            Work::Install {
+                drive: from,
+                found,
+                copy,
+            } if *from == drive && found.path == *path => Some((copy.copied, copy.total)),
             _ => None,
         }
     }
@@ -378,6 +381,9 @@ impl Shell {
         if let Some(other) = self.conflicts_with(found) {
             let kind = NoticeKind::EngineTakesGamesOf(other.name().to_owned());
             self.notify(kind, Subject::Engines);
+        } else if let Some(download) = found.lacks_download() {
+            let refusal = RecipeRefusal::LacksDownload(download.file_name().to_owned());
+            self.notify(NoticeKind::CannotInstall(refusal), Subject::Engines);
         } else if self.writing() {
             self.ask_to_wait();
         } else if let Some((game, closing)) = held {
@@ -412,15 +418,10 @@ impl Shell {
     /// The player confirmed that the engine in focus is added.
     pub(super) fn add_engine(&mut self) -> Vec<Effect> {
         self.dismiss_dialog();
-        let Some((
-            drive,
-            &FoundEngine {
-                ref path,
-                size,
-                engine: Ok(ref engine),
-            },
-        )) = self.focused_file()
-        else {
+        let Some((drive, found)) = self.focused_file() else {
+            return Vec::new();
+        };
+        let Ok(engine) = &found.engine else {
             return Vec::new();
         };
         let name = engine.player().map(|player| player.name().to_owned());
@@ -428,12 +429,9 @@ impl Shell {
             id: engine.id().to_owned(),
             name: name.unwrap_or_default(),
             work: Work::Install {
-                file: EngineFile {
-                    drive,
-                    path: path.clone(),
-                },
-                engine: Box::new(engine.clone()),
-                copy: Copy::of(size),
+                drive,
+                found: Box::new(found.clone()),
+                copy: Copy::of(found.size),
             },
         };
         self.engine_work.under_way = Some(under_way);

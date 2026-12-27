@@ -26,7 +26,7 @@ const FORMAT: i64 = 1;
 const OWN_KEYS: [&str; 6] = ["id", "name", "network", "import_dir", "system", "settings"];
 
 /// Longest id of a player engine, in bytes.
-const ID_LIMIT: usize = 32;
+pub const ENGINE_ID_LIMIT: usize = 32;
 
 /// Longest name of a player engine or of a system it declares, in characters.
 const NAME_LIMIT: usize = 60;
@@ -100,7 +100,7 @@ impl PlayerEngine {
 pub enum PlayerEngineError {
     #[error("made for a newer version of BathynomOS")]
     NeedsNewerBathynomos,
-    #[error("the id is longer than {ID_LIMIT} characters")]
+    #[error("the id is longer than {ENGINE_ID_LIMIT} characters")]
     LongId,
     #[error("{0:?} is not the id of its directory")]
     Misplaced(String),
@@ -193,7 +193,7 @@ impl Engine {
         if !is_engine_id(&own.id) {
             return Err(ManifestError::InvalidId(own.id));
         }
-        if own.id.len() > ID_LIMIT {
+        if own.id.len() > ENGINE_ID_LIMIT {
             return Err(PlayerEngineError::LongId.into());
         }
         for (key, value) in [

@@ -38,6 +38,7 @@ mod library;
 mod limits;
 mod moves;
 mod package;
+mod parts;
 mod pe;
 mod places;
 mod player_engines;
@@ -66,17 +67,19 @@ pub use installers::{InstallerFailed, InstallerRun, InstallerRunner};
 pub use interrupt::{Interrupt, Interruption};
 pub use library::{Error, Game, GameFiles, InstalledProgram, Library, Play, Result};
 pub use moves::{MoveEnd, MoveSize};
+pub use parts::Parts;
 pub use places::{GamesDrive, GamesDriveId, InvalidDriveId, Place};
 pub use player_engines::{
-    DriveEntry, DriveFolder, ENGINE_EXTENSION, EngineFiles, FoundEngine, NotCopied, list_folder,
+    DriveEntry, DriveFolder, ENGINE_EXTENSION, EngineFiles, FoundEngine, FoundEngineRecipe,
+    NotCopied, list_folder,
 };
 pub use preparation::{PreparationFailed, Preparer};
 pub use profiles::{MAX_PROFILE_NAME, MAX_PROFILES, Profile, ProfileName};
 pub use programs::{
-    FoundRecipe, FromGame, InstallProgress, InstallSizes, KnownProgram, NotInstalled, Offer, Parts,
-    Prospect, RecipeOrigin, UnknownOrigin, find_parts,
+    FoundRecipe, FromGame, InstallProgress, InstallSizes, KnownProgram, NotInstalled, Offer,
+    Prospect, RecipeOrigin, UnknownOrigin,
 };
-pub use recipe::{RECIPE_EXTENSION, RecipeFileError, read_recipe};
+pub use recipe::{AnyRecipe, RECIPE_EXTENSION, RecipeFileError, read_recipe};
 pub use saves::{Cause, NewSave, Replacement, Save, SaveState, Usage};
 pub use scan::{Candidate, DriveContents, FileName, NotImported, Reason};
 pub use transfers::{

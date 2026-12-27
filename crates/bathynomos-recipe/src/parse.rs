@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashSet};
 use std::num::NonZeroU64;
 
-use bathynomos_games::{Position, Words, is_storable};
+use bathynomos_games::{ENGINE_ID_LIMIT, Position, is_storable};
 use serde::Deserialize;
 use serde::de::Error as _;
 use toml_parser::Source;
@@ -13,8 +13,8 @@ use toml_parser::lexer::{Token, TokenKind};
 use crate::command::{Part, Setting, Template};
 use crate::text::line_fault;
 use crate::{
-    Action, ArchiveFormat, Build, Content, Download, Kind, Layer, LayerPath, Licence, Marks,
-    Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, Text,
+    Action, ArchiveFormat, Build, Content, Download, EngineRecipe, Kind, Layer, LayerPath, Licence,
+    Marks, Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, Text, Words,
 };
 
 /// The newest format of a recipe this version reads, with every one before it.
@@ -26,6 +26,9 @@ const ID_LIMIT: usize = 64;
 
 /// Most inline tables in one another; the formats have two.
 const NESTING_LIMIT: usize = 2;
+
+/// The type of the recipe of an engine.
+pub(crate) const ENGINE: &str = "engine";
 
 /// Most buttons that an action presses together.
 const COMBINATION_LIMIT: usize = 4;
@@ -97,6 +100,21 @@ struct Raw {
     shared: Option<RawShared>,
     #[serde(default)]
     saves: RawSaves,
+}
+
+/// All that the recipe of an engine has beside its format and its type.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawEngine {
+    id: String,
+    revision: NonZeroU64,
+    title: String,
+    version: String,
+    licence: String,
+    sources: String,
+    build: RawBuild,
+    builder: Option<String>,
+    download: Vec<RawDownload>,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -199,7 +217,7 @@ struct RawSaves {
 }
 
 impl Recipe {
-    /// Reads the text of a `recipe.toml`.
+    /// Reads the text of the `recipe.toml` of a game or an app.
     pub fn parse(text: &str) -> Result<Self> {
         let (format, table) = table(RECIPE, FORMAT, text)?;
         need(
@@ -245,6 +263,29 @@ pub fn read_toml(text: &str) -> std::result::Result<toml::Table, toml::de::Error
     toml::from_str(text)
 }
 
+impl EngineRecipe {
+    /// Reads the text of the `recipe.toml` of an engine.
+    pub fn parse(text: &str) -> Result<Self> {
+        let (_, mut table) = table(RECIPE, FORMAT, text)?;
+        let kind = table.remove("type");
+        need(names_engine(kind.as_ref()), || {
+            format!("the type is not {ENGINE:?}")
+        })?;
+        RawEngine::deserialize(table)
+            .map_err(|error| RecipeError::Syntax(RECIPE, error.to_string()))?
+            .check()
+    }
+}
+
+/// Whether the text of a `recipe.toml` gives the type of an engine, whatever else it says.
+pub fn is_of_an_engine(text: &str) -> bool {
+    read_toml(text).is_ok_and(|table| names_engine(table.get("type")))
+}
+
+fn names_engine(kind: Option<&toml::Value>) -> bool {
+    kind.and_then(toml::Value::as_str) == Some(ENGINE)
+}
+
 /// The format of the file `name`, at most `newest`, and what its text says beside it.
 pub(crate) fn table(name: &'static str, newest: i64, text: &str) -> Result<(i64, toml::Table)> {
     let mut table: toml::Table =
@@ -269,11 +310,10 @@ impl Raw {
             !is_app || (self.marks.is_none() && self.action.is_empty()),
             || "marks and actions are for games".into(),
         )?;
-        let downloads = numbered("download", self.download, RawDownload::check)?;
-        need(!downloads.is_empty(), || "there is no download".into())?;
+        let downloads = downloads(self.download)?;
         let files = numbered("file", self.file, RawFile::check)?;
-        need(downloads.len().max(files.len()) <= PARTS_LIMIT, || {
-            format!("there are over {PARTS_LIMIT} downloads or files")
+        need(files.len() <= PARTS_LIMIT, || {
+            format!("there are over {PARTS_LIMIT} files")
         })?;
         unique(files.iter().map(|file| &file.id), "two files have the id")?;
         apart(
@@ -282,10 +322,6 @@ impl Raw {
                 .flat_map(places)
                 .map(|place| format!("{}/{}", place.layer.as_str(), place.path.to_lowercase())),
             "two of the player's files go to",
-        )?;
-        apart(
-            downloads.iter().filter_map(single_file),
-            "two downloads bring the file",
         )?;
 
         let has_app_image = downloads.iter().any(Download::is_app_image);
@@ -359,6 +395,21 @@ impl Raw {
     }
 }
 
+impl RawEngine {
+    fn check(self) -> Result<EngineRecipe> {
+        Ok(EngineRecipe {
+            id: engine_id("id", self.id)?,
+            revision: self.revision.get(),
+            title: line("title", self.title)?,
+            version: line("version", self.version)?,
+            licence: licence("licence", &self.licence)?,
+            sources: https("sources", self.sources)?,
+            build: build(self.build, self.builder)?,
+            downloads: downloads(self.download)?,
+        })
+    }
+}
+
 impl Recipe {
     /// Whether a file at `path` would be in the directory of the shared data, which only the
     /// program fills, or in its way.
@@ -388,6 +439,19 @@ fn places(file: &PlayerFile) -> Vec<LayerPath> {
             .collect(),
         (Some(Place::At(place) | Place::In(place)), _) => vec![place.clone()],
     }
+}
+
+fn downloads(raw: Vec<RawDownload>) -> Result<Vec<Download>> {
+    let downloads = numbered("download", raw, RawDownload::check)?;
+    need(!downloads.is_empty(), || "there is no download".into())?;
+    need(downloads.len() <= PARTS_LIMIT, || {
+        format!("there are over {PARTS_LIMIT} downloads")
+    })?;
+    apart(
+        downloads.iter().filter_map(single_file),
+        "two downloads bring the file",
+    )?;
+    Ok(downloads)
 }
 
 /// Where a download of one file goes in the directory of the program.
@@ -445,12 +509,20 @@ fn apart(paths: impl IntoIterator<Item = String>, message: &str) -> Result<()> {
 }
 
 pub(crate) fn id(at: &str, id: String) -> Result<String> {
-    let valid = (1..=ID_LIMIT).contains(&id.len())
+    id_within(ID_LIMIT, at, id)
+}
+
+pub(crate) fn engine_id(at: &str, id: String) -> Result<String> {
+    id_within(ENGINE_ID_LIMIT, at, id)
+}
+
+fn id_within(limit: usize, at: &str, id: String) -> Result<String> {
+    let valid = (1..=limit).contains(&id.len())
         && id
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
     need(valid, || {
-        format!("{at} is not 1 to {ID_LIMIT} lowercase letters, digits and hyphens: {id:?}")
+        format!("{at} is not 1 to {limit} lowercase letters, digits and hyphens: {id:?}")
     })?;
     Ok(id)
 }

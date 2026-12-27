@@ -1,9 +1,10 @@
-//! Recipes of native games and apps (`protocols/recipe.md`): where a program is published,
-//! how to start it and which files the player supplies.
+//! Recipes (`protocols/recipe.md`): where a program is published, how to start it and which
+//! files the player supplies.
 //!
-//! [`Recipe::parse`] reads `recipe.toml` and checks all that can be told from it alone. What
-//! an archive holds beside it, and what the downloads bring, is for whoever installs it. [`Index::parse`]
-//! reads the list of those that one place publishes.
+//! [`Recipe::parse`] reads the `recipe.toml` of a native game or an app, and
+//! [`EngineRecipe::parse`] that of an engine that runs other games. They check all that can be
+//! told from it alone. What an archive holds beside it, and what the downloads bring, is for
+//! whoever installs it. [`Index::parse`] reads the list of those that one place publishes.
 
 mod command;
 mod index;
@@ -19,13 +20,13 @@ pub use command::{Command, FILES, HOME, PROGRAM, SettingValues};
 use command::{Setting, Template};
 pub use index::{INDEX, INDEX_LIMIT, Index, Listed};
 pub use licence::Licence;
-pub use parse::{RecipeError, read_toml};
+pub use parse::{RecipeError, is_of_an_engine, read_toml};
 pub use text::Text;
 
 /// The name of the recipe itself in its archive.
 pub const RECIPE: &str = "recipe.toml";
 
-/// A recipe, as its `recipe.toml` describes it.
+/// The recipe of a native game or an app, as its `recipe.toml` describes it.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Recipe {
     pub id: String,
@@ -68,23 +69,7 @@ impl Recipe {
     /// What in the recipe says that it is BathynomOS's own, which only BathynomOS's may: an id that
     /// starts with `bathynomos-`, or the name of who built or published a part of it.
     pub fn claim_to_be_bathynomos(&self) -> Option<&str> {
-        let builder = match &self.build {
-            Build::Official => None,
-            Build::Rebuilt { builder } | Build::Modified { builder } => Some(builder),
-        };
-        let publishers = self
-            .downloads
-            .iter()
-            .filter_map(|download| Some(&download.publisher.as_ref()?.name));
-        self.ids()
-            .find(|id| is_id_of_bathynomos(id))
-            .or_else(|| {
-                builder
-                    .into_iter()
-                    .chain(publishers)
-                    .find(|name| is_named_bathynomos(name))
-            })
-            .map(String::as_str)
+        claim_to_be_bathynomos(self.ids(), &self.build, &self.downloads)
     }
 
     /// Whether every id in the recipe is one that only BathynomOS's own have.
@@ -97,6 +82,62 @@ impl Recipe {
             .into_iter()
             .chain(self.shared.as_ref().map(|shared| &shared.id))
     }
+}
+
+/// The recipe of an engine that the player brings. How to start it is in the manifest of the
+/// engine, beside `recipe.toml`.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct EngineRecipe {
+    /// That of the engine.
+    pub id: String,
+    /// Grows with each change of the recipe.
+    pub revision: u64,
+    /// The name of the engine.
+    pub title: String,
+    /// Of the engine, as its project writes it.
+    pub version: String,
+    pub licence: Licence,
+    /// Where the sources of the engine are.
+    pub sources: String,
+    pub build: Build,
+    pub downloads: Vec<Download>,
+}
+
+impl EngineRecipe {
+    /// What in the recipe says that it is BathynomOS's own, which none is, as
+    /// [`Recipe::claim_to_be_bathynomos`].
+    pub fn claim_to_be_bathynomos(&self) -> Option<&str> {
+        claim_to_be_bathynomos([&self.id], &self.build, &self.downloads)
+    }
+
+    /// Whether its id is one that only BathynomOS's own have.
+    pub fn has_id_of_bathynomos(&self) -> bool {
+        is_id_of_bathynomos(&self.id)
+    }
+}
+
+/// The first of `ids`, or else of the names of who made the program, that is BathynomOS's.
+fn claim_to_be_bathynomos<'a>(
+    ids: impl IntoIterator<Item = &'a String>,
+    build: &'a Build,
+    downloads: &'a [Download],
+) -> Option<&'a str> {
+    let builder = match build {
+        Build::Official => None,
+        Build::Rebuilt { builder } | Build::Modified { builder } => Some(builder),
+    };
+    let publishers = downloads
+        .iter()
+        .filter_map(|download| Some(&download.publisher.as_ref()?.name));
+    ids.into_iter()
+        .find(|id| is_id_of_bathynomos(id))
+        .or_else(|| {
+            builder
+                .into_iter()
+                .chain(publishers)
+                .find(|name| is_named_bathynomos(name))
+        })
+        .map(String::as_str)
 }
 
 /// Whether an id is one of those that only BathynomOS's own recipes have.
@@ -148,6 +189,13 @@ pub struct Download {
     pub into: Option<String>,
     /// Who publishes it, when it is not a part of what its project publishes.
     pub publisher: Option<Publisher>,
+}
+
+impl Download {
+    /// The name that its address gives the file.
+    pub fn file_name(&self) -> &str {
+        self.url.rsplit('/').next().unwrap_or_default()
+    }
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
