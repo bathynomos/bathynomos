@@ -21,11 +21,11 @@ use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
 use bathynomos_games::{Exit, GameId, Position, SaveError, Termination};
 use bathynomos_library::{
-    Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents, FromGame, Game,
-    GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InstallSizes, Interruption,
-    KnownProgram, Library, MAX_PROFILES, Need, NotImported, Place as GamesPlace, Prospect,
-    RecipeOrigin, STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress,
-    TransferRequest,
+    Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents, EngineFiles,
+    FromGame, Game, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InstallSizes,
+    Interruption, KnownProgram, Library, MAX_PROFILES, Need, NotCopied, NotImported,
+    Place as GamesPlace, Prospect, Reason, RecipeOrigin, STORAGE_RESERVE, Save, Transfer,
+    TransferFailure, TransferProgress, TransferRequest,
 };
 use bathynomos_shell::catalogues::{self, NoCatalogue};
 use bathynomos_shell::drives::{DriveId, GamesDrives, GamesPartition};
@@ -34,6 +34,7 @@ use bathynomos_shell::importer::{Found, Place, Report};
 use bathynomos_shell::installation::{self, Disk};
 use bathynomos_shell::language::Language;
 use bathynomos_shell::moves::{Move, NotMoved};
+use bathynomos_shell::player_engines;
 use bathynomos_shell::recipes::{self, Find};
 use bathynomos_shell::settings::UiScale;
 use bathynomos_shell::sheet;
@@ -54,9 +55,9 @@ use bathynomos_wireless::bluetooth::{self, Code, Device, DeviceId, Event, Failur
 use bathynomos_wireless::network::{self, Link, NetworkId, Security, Signal, Wifi};
 
 use console::{
-    APPS, ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, MENU_ENTRIES,
-    NARROW, NETWORK, OTHER_GAME, PLATFORMS, PROFILE, found, is_narrow, longest_address, network,
-    wifi, with_recipe,
+    ABLE_ENGINE, APPS, ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, ENGINE, FILE, GAME,
+    HEADPHONES, MENU_ENTRIES, NARROW, NETWORK, OTHER_GAME, PLATFORMS, PROFILE, SYSTEM, found,
+    is_narrow, longest_address, network, wifi, with_engines, with_recipe,
 };
 
 const CHECK: &str = include_str!("check.qml");
@@ -74,10 +75,19 @@ const SIZES: [&str; 5] = [
 const NARROW_SIZES: [&str; 3] = ["640x480@70x53", "720x480@71x48", "720x720@71x71"];
 /// The model of a disk, in place of a name.
 const DISK: &str = "Western Digital WD_BLACK SN850X NVMe Solid State Drive";
+/// What a folder of a drive holds, and whether each is a folder.
+const FILES: [(&str, bool); 3] = [
+    (
+        "The papers of the old harbour district and its lanterns",
+        true,
+    ),
+    ("the-extraordinary-lanterns-of-the-old-harbour-1.bin", false),
+    ("the-extraordinary-lanterns-of-the-old-harbour-2.bin", false),
+];
 /// What a text may be cut short in: names that the interface does not choose.
-const NAMES: [&str; 12] = [
-    GAME, OTHER_GAME, CONTROLLER, HEADPHONES, DISPLAY, DRIVE, FILE, ARCHIVE, DISK, NETWORK,
-    PROFILE, ADDRESS,
+const NAMES: [&str; 17] = [
+    FILES[0].0, FILES[1].0, FILES[2].0, ENGINE, SYSTEM, GAME, OTHER_GAME, CONTROLLER, HEADPHONES,
+    DISPLAY, DRIVE, FILE, ARCHIVE, DISK, NETWORK, PROFILE, ADDRESS,
 ];
 /// The most slots before the Library tile.
 const ROW_SLOTS: usize = 12;
@@ -174,6 +184,8 @@ fn fits_at(scale: UiScale) -> Result<()> {
     headphones(&mut check, scale)?;
     airplane_mode(&mut check, scale)?;
     system_update(&mut check, scale)?;
+    engines(&mut check, scale)?;
+    engine_files(&mut check, scale)?;
     library(&mut check, scale)?;
     options(&mut check, scale)?;
     buttons(&mut check, scale)?;
@@ -322,6 +334,10 @@ fn home(check: &mut Check, scale: UiScale) -> Result<()> {
     console.press(Action::Accept);
     console.input(Input::Tick);
     check.home(&mut console, "Spinner", "a launch that B cancels");
+    for _ in 0..30 {
+        console.input(Input::Tick);
+    }
+    check.home(&mut console, "LongLaunch", "a launch longer than usual");
     let mut console = Console::new(3, scale)?;
     console.play();
     check.companion(&mut console, "companion during a game");
@@ -376,7 +392,8 @@ fn settings(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "FactoryResetStage", "settings, factory reset");
     console.presses(&[Action::Down, Action::Accept]);
     check.home(&mut console, "ResetDialog", "confirming the factory reset");
-    console.presses(&[Action::Back, Action::Back, Action::Up, Action::Accept]);
+    console.presses(&[Action::Back; 2]);
+    console.presses(&[Action::Up, Action::Up, Action::Accept]);
     check.home(&mut console, "AboutPage", "settings, About");
     region(check, scale)?;
     storage(check, scale)?;
@@ -707,6 +724,245 @@ fn game_moves(
     Ok(())
 }
 
+/// Developer mode, and the engines that the player brings.
+fn engines(check: &mut Check, scale: UiScale) -> Result<()> {
+    let mut console = Console::new(1, scale)?;
+    console.open_developer_mode();
+    check.home(&mut console, "SettingsView", "settings, developer mode");
+    console.press(Action::Accept);
+    check.home(&mut console, "EngineDialog", "turning on developer mode");
+    console.presses(&[Action::Right, Action::Accept, Action::Down]);
+    check.home(&mut console, "SettingsView", "settings, the engines");
+
+    let mut console = Console::new(1, scale)?;
+    console.open_engines()?;
+    check.home(
+        &mut console,
+        "EnginePages",
+        "the engines, on the one to add",
+    );
+    for engine in 0..6 {
+        console.press(Action::Down);
+        check.home(
+            &mut console,
+            "EnginePages",
+            &format!("the engines, on number {engine}"),
+        );
+        console.press(Action::Accept);
+        check.home(
+            &mut console,
+            "EnginePages",
+            &format!("the page of engine {engine}"),
+        );
+        if engine == ABLE_ENGINE {
+            console.input(Input::PlayerEngine(player_engines::Report::Measured {
+                id: "able".into(),
+                size: Some(888_800_000),
+            }));
+            check.home(
+                &mut console,
+                "EnginePages",
+                "the page of an engine, measured",
+            );
+            console.press(Action::Down);
+        }
+        console.press(Action::Accept);
+        check.home(
+            &mut console,
+            "EngineDialog",
+            &format!("removing engine {engine}"),
+        );
+        console.presses(&[Action::Back; 2]);
+    }
+    for (action, runner) in [
+        (Action::Down, "BathynomOS"),
+        (Action::Right, "that of the player"),
+    ] {
+        console.press(action);
+        let scene = format!("which engine runs a system, {runner}");
+        check.home(&mut console, "EnginePages", &scene);
+    }
+
+    let mut console = Console::new(1, scale)?;
+    console.open_engines()?;
+    console.press(Action::Accept);
+    check.home(&mut console, "Tabs", "an engine to add, without a drive");
+    console.plug(1);
+    check.home(&mut console, "Tabs", "an engine to add, a drive being read");
+    console.import(Report::Scanned {
+        drive: DriveId(1),
+        scan: ScanId(2),
+        found: Some(with_engines(ScanId(2))?),
+    });
+    for (engine, action) in [(0, "replacing"), (1, "adding")] {
+        check.home(
+            &mut console,
+            "EnginePages",
+            &format!("the engines of a drive, on number {engine}"),
+        );
+        console.press(Action::Accept);
+        check.home(&mut console, "EngineDialog", &format!("{action} an engine"));
+        console.presses(&[Action::Back, Action::Down]);
+    }
+    for engine in 2..5 {
+        check.home(
+            &mut console,
+            "EnginePages",
+            &format!("the engines of a drive, on number {engine}"),
+        );
+        console.press(Action::Accept);
+        check.view(
+            &mut console,
+            "NoticeLayer",
+            "NoticeLayer",
+            &format!("notice of an engine that cannot be added, number {engine}"),
+        );
+        console.press(Action::Down);
+    }
+    console.presses(&[Action::Up; 4]);
+    console.presses(&[Action::Accept, Action::Right, Action::Accept]);
+    console.input(Input::PlayerEngine(player_engines::Report::Progress {
+        copied: 400_000_000,
+        total: 888_800_000,
+    }));
+    check.home(&mut console, "EnginePages", "an engine being copied");
+    console.press(Action::Accept);
+    check.home(
+        &mut console,
+        "EngineDialog",
+        "stopping the copy of an engine",
+    );
+    for result in [
+        Ok(()),
+        Err(player_engines::Failure::Interrupted(
+            Interruption::DriveRemoved,
+        )),
+        Err(player_engines::Failure::Refused(Reason::NotEnoughSpace)),
+    ] {
+        let mut console = Console::new(1, scale)?;
+        console.open_engines()?;
+        console.press(Action::Accept);
+        console.plug(1);
+        console.import(Report::Scanned {
+            drive: DriveId(1),
+            scan: ScanId(2),
+            found: Some(with_engines(ScanId(2))?),
+        });
+        console.presses(&[Action::Accept, Action::Right, Action::Accept]);
+        let scene = format!("notice of an engine, {result:?}");
+        console.input(Input::PlayerEngine(player_engines::Report::Installed(
+            result,
+        )));
+        check.view(&mut console, "NoticeLayer", "NoticeLayer", &scene);
+    }
+    Ok(())
+}
+
+/// The page that imports the files that an engine needs, from no drive to the copy's end.
+fn engine_files(check: &mut Check, scale: UiScale) -> Result<()> {
+    let mut console = Console::new(1, scale)?;
+    console.open_engine_files()?;
+    check.home(
+        &mut console,
+        "Tabs",
+        "the files of an engine, without a drive",
+    );
+    console.plug(2);
+    for drive in ["a drive", "one without a name"] {
+        let scene = format!("the drives with the files of an engine, on {drive}");
+        check.home(&mut console, "EnginePages", &scene);
+        console.press(Action::Down);
+    }
+    console.presses(&[Action::Up, Action::Accept]);
+    for (names, scene) in [
+        (None, "a folder that cannot be read"),
+        (Some([].as_slice()), "an empty folder"),
+        (Some(FILES.as_slice()), "a folder with too much"),
+    ] {
+        console.folder_read(1, names);
+        check.home(&mut console, "EnginePages", scene);
+        console.presses(&[Action::Back, Action::Accept]);
+    }
+
+    let choose = || -> Result<Console> {
+        let mut console = Console::new(1, scale)?;
+        console.open_engine_files()?;
+        console.plug(1);
+        console.folder_read(1, Some(&FILES));
+        Ok(console)
+    };
+    let mut console = Console::new(1, scale)?;
+    console.open_engine_files()?;
+    console.plug(1);
+    check.home(&mut console, "EnginePages", "a folder being read");
+    let mut console = choose()?;
+    check.home(&mut console, "EnginePages", "files to import, on a folder");
+    console.press(Action::Up);
+    check.home(&mut console, "EnginePages", "files to import, none chosen");
+    console.press(Action::Accept);
+    check.view(
+        &mut console,
+        "NoticeLayer",
+        "NoticeLayer",
+        "notice that no file is chosen",
+    );
+    let import = [
+        Action::Down,
+        Action::Accept,
+        Action::Down,
+        Action::Accept,
+        Action::Up,
+        Action::Up,
+        Action::Up,
+    ];
+    let mut console = choose()?;
+    console.presses(&import[..4]);
+    check.home(
+        &mut console,
+        "EnginePages",
+        "files to import, on one chosen",
+    );
+    console.presses(&import[4..]);
+    check.home(&mut console, "EnginePages", "files to import, all chosen");
+    console.press(Action::Accept);
+    console.input(Input::PlayerEngine(player_engines::Report::Progress {
+        copied: 400_000_000,
+        total: 888_800_000,
+    }));
+    check.home(&mut console, "EnginePages", "files being imported");
+    console.press(Action::Accept);
+    check.home(&mut console, "EngineDialog", "stopping the import of files");
+
+    for (end, copied, reason) in [
+        (ImportEnd::Completed, 2, None),
+        (ImportEnd::Completed, 1, Some(Reason::NotCopied)),
+        (ImportEnd::StorageFull, 0, Some(Reason::NotEnoughSpace)),
+        (ImportEnd::Interrupted(Interruption::DriveRemoved), 1, None),
+    ] {
+        let mut console = choose()?;
+        console.presses(&import);
+        console.press(Action::Accept);
+        let not_copied = reason.map(|reason| NotCopied {
+            path: Path::new("/run/media/drive-1").join(FILES[1].0),
+            reason,
+        });
+        let scene = format!("files imported, {end:?}, {copied} copied");
+        console.input(Input::PlayerEngine(player_engines::Report::Supplied(
+            EngineFiles {
+                end,
+                copied,
+                not_copied: not_copied.into_iter().collect(),
+            },
+        )));
+        check.view(&mut console, "NoticeLayer", "NoticeLayer", &scene);
+        if reason.is_some() {
+            console.presses(&[Action::Down; 2]);
+            check.home(&mut console, "EnginePages", &scene);
+        }
+    }
+    Ok(())
+}
+
 /// Settings > System > System update, from a drive without any to an end.
 fn system_update(check: &mut Check, scale: UiScale) -> Result<()> {
     let version = || VERSION.to_owned();
@@ -741,7 +997,9 @@ fn system_update(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "ProgressBar", "the update being applied");
     console.input(Input::Update(updates::Report::Ready { version: version() }));
     check.home(&mut console, "UpdateStage", "the update ready");
-    console.presses(&[Action::Back, Action::Down, Action::Down, Action::Accept]);
+    console.press(Action::Back);
+    console.presses(&[Action::Down; 3]);
+    console.press(Action::Accept);
     check.home(
         &mut console,
         "FactoryResetStage",

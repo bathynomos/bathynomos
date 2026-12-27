@@ -2,18 +2,19 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::navigation::{REPEAT_DELAY_MS, REPEAT_FAST_AFTER_MS, REPEAT_INTERVAL_MS};
 use bathynomos_design::text_entry::{Arrangement, Charset, Edit, Kind, Limit, Phase};
-use bathynomos_games::{BackButton, Exit, InvalidGameId, Position, SaveError, Termination};
+use bathynomos_games::{BackButton, Engine, Exit, InvalidGameId, Position, SaveError, Termination};
 use bathynomos_library::{
-    Answer, Catalogue, CatalogueAddress, DriveContents, FoundRecipe, Game, GamesDrive,
-    GamesDriveId, Hold, ImportEnd, ImportReport, InstalledProgram, Interruption, KnownProgram,
-    MAX_PROFILES, NotImported, Offer, Place as GamesPlace, Prospect, RecipeOrigin, STORAGE_RESERVE,
-    Save, Usage,
+    Answer, Catalogue, CatalogueAddress, DriveContents, DriveEntry, DriveFolder, EngineFiles,
+    FoundRecipe, Game, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InstalledProgram,
+    Interruption, KnownProgram, MAX_PROFILES, NotCopied, NotImported, Offer, Place as GamesPlace,
+    Prospect, Reason, RecipeOrigin, STORAGE_RESERVE, Save, Usage,
 };
 use bathynomos_wireless::bluetooth::{self, DeviceId};
 use bathynomos_wireless::network::{
@@ -32,11 +33,14 @@ use super::*;
 use crate::callouts::{Callouts, Control, FACE_BUTTONS};
 use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
+use crate::engines::tests::MANIFEST;
 use crate::importer::tests::{Finding, found};
 use crate::importer::{self, Found, Report};
-use crate::library::Library;
 use crate::library::tests::{added, game, library, library_of_apps, library_with_buttons, played};
+use crate::library::{Library, Systems};
 use crate::moves::Move;
+use crate::player_engines::tests::{with_engine, with_engine_of};
+use crate::player_engines::{self, ListingId};
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::{self, Find};
@@ -342,6 +346,7 @@ impl Console {
                 | Subject::Controller(_)
                 | Subject::GamesDrives
                 | Subject::Storage
+                | Subject::Engines
                 | Subject::Battery => None,
             })
             .collect()
@@ -879,7 +884,7 @@ fn back_does_nothing_before_the_spinner_and_the_menu_opens_over_the_launch() -> 
     assert!(matches!(
         console.screen(),
         Screen::Launching(Launch {
-            spinner: Spinner::Shown,
+            spinner: Spinner::Shown { .. },
             ..
         })
     ));
@@ -917,11 +922,44 @@ fn the_spinner_shows_after_a_second() -> TestResult {
     assert!(matches!(
         console.screen(),
         Screen::Launching(Launch {
-            spinner: Spinner::Shown,
+            spinner: Spinner::Shown { .. },
             ..
         })
     ));
-    assert_eq!(console.shell.next_deadline_ms(), None);
+    let next = console.shell.next_deadline_ms();
+    assert_eq!(next, Some(LONG_LAUNCH_AFTER_MS));
+    Ok(())
+}
+
+#[test]
+fn a_launch_says_when_it_is_long_and_never_ends_by_itself() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.press(Action::Accept);
+    console.wait(SPINNER_AFTER_MS);
+    let long = LONG_LAUNCH_AFTER_MS - SPINNER_AFTER_MS;
+    console.wait(long - 1);
+    assert!(!console.shell.launch_is_long());
+    assert_eq!(console.wait(1), []);
+    assert!(console.shell.launch_is_long());
+    assert_eq!(console.wait(10 * LONG_LAUNCH_AFTER_MS), []);
+    assert!(console.shell.launch_cancellable());
+    assert_eq!(console.press(Action::Back), [Effect::StopGame]);
+    assert!(!console.shell.launch_is_long());
+    Ok(())
+}
+
+#[test]
+fn a_long_launch_says_so_after_home_and_under_quick_access() -> TestResult {
+    for action in [Action::Guide, Action::Quick] {
+        let mut console = Console::new(20)?;
+        console.press(Action::Accept);
+        console.wait(SPINNER_AFTER_MS);
+        console.input(Input::Pressed(action));
+        console.input(Input::Released(action));
+        console.wait(LONG_LAUNCH_AFTER_MS - SPINNER_AFTER_MS);
+        assert!(console.shell.launch_is_long(), "{action:?}");
+        assert_eq!(console.shell.next_deadline_ms(), None, "{action:?}");
+    }
     Ok(())
 }
 
@@ -1796,6 +1834,114 @@ fn drive(numbers: &[u32], current: usize) -> Discs {
         current,
         failed: false,
     }
+}
+
+/// `len` games, the even ones of the GBA and the odd ones of the NES.
+fn two_systems(len: usize) -> Result<Console, InvalidGameId> {
+    let games = (0..len).map(|index| {
+        let system = if index % 2 == 0 {
+            SystemId::Gba
+        } else {
+            SystemId::Nes
+        };
+        Ok(bathynomos_library::Game {
+            system,
+            ..game(index)?
+        })
+    });
+    let library = Library::new(games.collect::<Result<_, _>>()?, HashMap::new());
+    Ok(Console::with(opened(library, attended())))
+}
+
+/// The engines in use run `systems` from now on.
+fn engines_run(systems: &[SystemId]) -> Input {
+    Input::Systems(Systems::known(systems))
+}
+
+#[test]
+fn the_games_of_an_engine_that_goes_leave_home_and_return_with_it() -> TestResult {
+    let mut console = two_systems(14)?;
+    console.focus_in_library(6);
+    assert_eq!(
+        console.input(engines_run(&[SystemId::Gba])),
+        [Effect::TakeGames]
+    );
+    assert_eq!(console.recent(), [0, 2, 4, 6, 8, 10, 12]);
+    assert_eq!(console.shell.home().view, HomeView::Recent, "all are there");
+    console.input(engines_run(&[SystemId::Gba, SystemId::Nes]));
+    assert_eq!(console.shell.library().len(), 14);
+    assert_eq!(
+        console.shell.home().library_focus,
+        6,
+        "the library stays on its game"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_layers_about_a_game_that_no_engine_runs_any_more_close() -> TestResult {
+    let mut console = two_systems(4)?;
+    console.press(Action::Right);
+    console.press(Action::Right);
+    console.press(Action::Option);
+    let options = *console.screen();
+    assert_ne!(options, home());
+    console.input(engines_run(&[SystemId::Gba]));
+    assert_eq!(*console.screen(), options, "its engine stays");
+    assert_eq!(console.shell.home().recent_focus, 1, "the focus follows it");
+    console.press(Action::Quick);
+    console.input(engines_run(&[]));
+    console.press(Action::Quick);
+    assert_eq!(*console.screen(), home());
+    assert_eq!(console.shell.home().recent_focus, 0);
+    Ok(())
+}
+
+#[test]
+fn the_open_game_stays_listed_until_it_ends() -> TestResult {
+    let mut console = two_systems(14)?;
+    console.play(3, UNIT);
+    assert_eq!(console.input(engines_run(&[SystemId::Gba])), []);
+    assert_eq!(console.shell.library().len(), 14);
+    assert_eq!(console.recent()[0], 3);
+    let ended = console.exit(Exit::Normal, UNIT);
+    assert!(ended.contains(&Effect::TakeGames));
+    assert_eq!(console.recent(), [0, 2, 4, 6, 8, 10, 12]);
+    Ok(())
+}
+
+#[test]
+fn the_list_of_the_storage_leaves_a_game_that_no_engine_runs_any_more() -> TestResult {
+    let mut console = two_systems(3)?;
+    console.open_storage(&[]);
+    console.press(Action::Right);
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    assert_eq!(console.place().1, Place::StorageGames(1));
+    console.press(Action::Accept);
+    assert_eq!(
+        console.input(engines_run(&[SystemId::Gba])),
+        [
+            Effect::TakeGames,
+            Effect::Storage(storage::Command::Measure)
+        ]
+    );
+    assert_eq!(*console.screen(), Screen::Settings { dialog: None });
+    assert_eq!(console.place().1, Place::StorageGames(2));
+    Ok(())
+}
+
+#[test]
+fn a_drive_is_read_again_for_the_games_of_the_new_engines() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.drives(&[1]);
+    console.scanned(1, Some(&three_games()?));
+    let effects = console.input(engines_run(&[SystemId::Gba, SystemId::Nes]));
+    assert!(matches!(
+        effects[..],
+        [Effect::TakeGames, Effect::ScanDrive { .. }]
+    ));
+    Ok(())
 }
 
 /// Discs 1 and 3 of game 3, in front, the first one in the drive.
@@ -3086,7 +3232,9 @@ fn the_menu_over_the_spinner_lets_the_launch_go_on() -> TestResult {
         &Screen::QuickAccess {
             over: MenuOver::Launching(Launch {
                 game: 2,
-                spinner: Spinner::Shown,
+                spinner: Spinner::Shown {
+                    long_at: Some(LONG_LAUNCH_AFTER_MS)
+                },
                 behind_home: false,
             }),
             dialog: None
@@ -3481,6 +3629,33 @@ fn a_restarted_shell_keeps_a_game_suspended_behind_home() -> TestResult {
         assert_eq!(shell.suspended_game(), Some(1));
         assert_eq!(shell.home().recent_focus, 0);
         assert_eq!(recent_games(&shell)[0], 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_recovered_game_has_the_buttons_of_its_engine() -> ImportResult {
+    let games = library_with_buttons(2)?;
+    let buttons = games.buttons(0).cloned();
+    for (placed, now) in [(buttons.clone(), None), (None, buttons)] {
+        let games = library_with_buttons(2)?;
+        let mut console = Console::new(0)?;
+        console.shell = opened(games, Settings::default());
+        console.input(Input::OpenButtons(placed.clone()));
+        console.input(Input::GameMapped(UNIT.into()));
+        console.input(Input::Foreground(None));
+        console.input(Input::Recovered(Some(RecoveredGame {
+            game: 0,
+            instance: UNIT.into(),
+            paused: true,
+            ending: false,
+        })));
+        if now.is_none() {
+            console.input(Input::Systems(Systems::known(&SystemId::ALL)));
+        }
+        assert_eq!(console.shell.session_game(), Some(0));
+        assert_eq!(console.has_buttons(0), placed.is_some());
+        assert_eq!(console.has_buttons(1), now.is_some());
     }
     Ok(())
 }
@@ -5725,6 +5900,7 @@ fn usb(id: u32) -> Drive {
         label: None,
         size: 0,
         mounts: vec![format!("/run/media/{id}").into()],
+        labels: BTreeMap::new(),
         plugged_in: true,
     }
 }
@@ -13062,6 +13238,26 @@ fn the_open_game_sees_the_buttons_of_the_chosen_layout() -> ImportResult {
     Ok(())
 }
 
+#[test]
+fn the_open_game_keeps_the_buttons_of_the_engine_that_it_started_with() -> ImportResult {
+    let mut console = Console::new(0)?;
+    console.shell.library = library_with_buttons(2)?;
+    console
+        .shell
+        .preferences
+        .change(SettingsRow::ButtonsInGames, true);
+    console.input(Input::Marks(ButtonMarks::Xbox));
+    console.press(Action::Accept);
+    let seen = console.shell.game_buttons();
+    assert!(console.has_buttons(0) && console.has_buttons(1));
+
+    console.input(Input::Systems(Systems::known(&SystemId::ALL)));
+    assert_eq!(console.shell.game_buttons(), seen);
+    assert!(console.has_buttons(0));
+    assert!(!console.has_buttons(1), "it starts with the other engine");
+    Ok(())
+}
+
 const NEXT: &str = "0.2.0";
 
 fn directory_of(drive: u32) -> PathBuf {
@@ -13913,6 +14109,10 @@ fn on_the_buttons_page() -> Result<Console, Box<dyn std::error::Error>> {
 }
 
 impl Console {
+    fn has_buttons(&self, game: usize) -> bool {
+        self.shell.game_conditions(game).has_buttons
+    }
+
     /// Where A and B are, on the page of the buttons.
     fn places(&self) -> Vec<Position> {
         let places = self.shell.placed_buttons();
@@ -20469,5 +20669,662 @@ fn no_finger_answers_for_a_lost_controller_under_quick_access() -> TestResult {
     console.tap_back();
     console.tap_no_controller();
     assert_eq!(console.shell.lost_players().count(), 1);
+    Ok(())
+}
+
+/// A drive with an engine of the player.
+fn drive_with_an_engine() -> Result<Arc<Found>, Box<dyn std::error::Error>> {
+    with_engine(&*found(&[])?)
+}
+
+/// The engine that `drive` holds.
+fn engine_of(drive: &Found) -> Result<Engine, Box<dyn std::error::Error>> {
+    let found = drive.contents.engines.first().ok_or("no engine")?;
+    found
+        .engine
+        .clone()
+        .map_err(|reason| format!("{reason:?}").into())
+}
+
+/// The engines in use, `installed` among them.
+fn engines_installed(installed: Option<&Engine>) -> Input {
+    let declared = installed.into_iter().flat_map(|engine| engine.systems());
+    let systems: Vec<_> = SystemId::ALL.iter().chain(declared).copied().collect();
+    Input::Systems(Systems::known(&systems).with_installed(installed.cloned()))
+}
+
+impl Console {
+    /// Games of which only `engine` runs the second, in developer mode.
+    fn at_engines(engine: &Engine, installed: bool) -> Result<Self, InvalidGameId> {
+        let mut games = (0..14).map(game).collect::<Result<Vec<_>, _>>()?;
+        games[1].system = engine.systems()[0];
+        let mut settings = attended();
+        settings.preferences.developer_mode = true;
+        let mut console = Self::with(opened(Library::new(games, HashMap::new()), settings));
+        console.input(engines_installed(installed.then_some(engine)));
+        Ok(console)
+    }
+
+    fn open_engines(&mut self) {
+        self.open_settings();
+        while self.place().0 != Section::System {
+            self.press(Action::R1);
+        }
+        self.focus_setting(SettingsRow::Engines);
+        self.press(Action::Accept);
+        assert_eq!(self.place().1, Place::Engines(0));
+    }
+
+    /// The page that adds an engine, which drive 1 holds as `drive` tells.
+    fn at_found_engine(&mut self, drive: &Arc<Found>) {
+        self.open_engines();
+        self.press(Action::Accept);
+        self.drives(&[1]);
+        self.scanned(1, Some(drive));
+        assert_eq!(self.place().1, Place::AddEngine(0));
+    }
+
+    fn engine_reports(&mut self, report: player_engines::Report) -> Vec<Effect> {
+        self.input(Input::PlayerEngine(report))
+    }
+
+    fn last_notice(&self) -> Option<NoticeKind> {
+        let notices = self.shell.notices();
+        notices.iter().last().map(|notice| notice.kind.clone())
+    }
+}
+
+#[test]
+fn developer_mode_asks_before_it_turns_on_and_not_before_it_turns_off() -> TestResult {
+    let mut console = Console::new(3)?;
+    console.open_settings();
+    while console.place().0 != Section::System {
+        console.press(Action::R1);
+    }
+    console.focus_setting(SettingsRow::DeveloperMode);
+    assert_eq!(console.press(Action::Accept), []);
+    assert_eq!(
+        console.shell.settings_dialog(),
+        Some(Confirm::DeveloperMode)
+    );
+    assert!(!console.shell.preferences().developer_mode);
+    assert_eq!(console.confirm(), [Effect::StoreSettings]);
+    assert!(console.shell.preferences().developer_mode);
+    assert_eq!(
+        console.shell.settings_row(),
+        Some(SettingsRow::DeveloperMode)
+    );
+    console.settle();
+    assert_eq!(console.press(Action::Accept), [Effect::StoreSettings]);
+    assert!(!console.shell.preferences().developer_mode);
+    Ok(())
+}
+
+#[test]
+fn an_engine_is_added_from_a_drive_then_removed() -> ImportResult {
+    let drive = drive_with_an_engine()?;
+    let engine = engine_of(&drive)?;
+    let mut console = Console::at_engines(&engine, false)?;
+    console.at_found_engine(&drive);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), Some(Confirm::AddEngine));
+    assert_eq!(console.confirm(), [Effect::AddEngine]);
+    assert!(console.shell.writing());
+    let progress = player_engines::Report::Progress {
+        copied: 1,
+        total: 4,
+    };
+    console.engine_reports(progress);
+    let path = drive.contents.engines[0].path.clone();
+    assert_eq!(
+        console.shell.engine_progress(DriveId(1), &path),
+        Some((1, 4))
+    );
+    console.input(engines_installed(Some(&engine)));
+    console.engine_reports(player_engines::Report::Installed(Ok(())));
+    assert!(!console.shell.writing());
+    let ready = NoticeKind::EngineReady("Example Runner".into());
+    assert_eq!(console.last_notice(), Some(ready));
+
+    console.press(Action::Back);
+    console.press(Action::Down);
+    console.settle();
+    let id = || "example-runner".to_owned();
+    assert_eq!(console.press(Action::Accept), [Effect::MeasureEngine(id())]);
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), Some(Confirm::RemoveEngine));
+    assert_eq!(console.confirm(), [Effect::RemoveEngine(id())]);
+    console.input(engines_installed(None));
+    console.engine_reports(player_engines::Report::Removed { gone: true });
+    assert_eq!(console.place().1, Place::Engines(0), "its page closed");
+    assert!(!console.shell.writing());
+    Ok(())
+}
+
+#[test]
+fn a_copy_of_an_engine_stops_only_when_asked_and_goes_with_its_drive() -> ImportResult {
+    let drive = drive_with_an_engine()?;
+    let mut console = Console::at_engines(&engine_of(&drive)?, false)?;
+    console.at_found_engine(&drive);
+    let copy = |console: &mut Console| {
+        console.settle();
+        console.press(Action::Accept);
+        assert_eq!(console.confirm(), [Effect::AddEngine]);
+        console.settle();
+    };
+    let ended = |interruption| {
+        player_engines::Report::Installed(Err(player_engines::Failure::Interrupted(interruption)))
+    };
+
+    copy(&mut console);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), Some(Confirm::StopEngine));
+    assert_eq!(console.confirm(), [Effect::StopEngine]);
+    console.settle();
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), None, "it is stopping");
+    console.engine_reports(ended(Interruption::Stopped));
+    assert_eq!(console.last_notice(), None);
+
+    copy(&mut console);
+    console.press(Action::Accept);
+    console.drives(&[]);
+    assert_eq!(console.shell.settings_dialog(), None);
+    console.engine_reports(ended(Interruption::DriveRemoved));
+    assert_eq!(
+        console.last_notice(),
+        Some(NoticeKind::EngineNotAdded(
+            "Example Runner".into(),
+            player_engines::Failure::Interrupted(Interruption::DriveRemoved)
+        ))
+    );
+    Ok(())
+}
+
+#[test]
+fn an_engine_stays_while_a_game_that_it_may_run_is_open() -> ImportResult {
+    let drive = drive_with_an_engine()?;
+    let engine = engine_of(&drive)?;
+    let mut console = Console::at_engines(&engine, true)?;
+    console.play(1, UNIT);
+    console.press(Action::Guide);
+    console.at_found_engine(&drive);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), None);
+    assert_eq!(console.last_notice(), Some(NoticeKind::CloseFirst));
+    console.press(Action::Back);
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), None);
+    Ok(())
+}
+
+#[test]
+fn an_engine_that_takes_the_games_of_another_is_not_added() -> ImportResult {
+    let mut console = Console::at_engines(&engine_of(&*drive_with_an_engine()?)?, true)?;
+    let other = MANIFEST.replace("example-runner", "other-runner");
+    console.at_found_engine(&with_engine_of(&*found(&[])?, &other)?);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), None);
+    let refused = NoticeKind::EngineTakesGamesOf("Example Runner".into());
+    assert_eq!(console.last_notice(), Some(refused));
+    Ok(())
+}
+
+#[test]
+fn what_an_engine_takes_is_measured_again_once_it_is_replaced() -> ImportResult {
+    let drive = drive_with_an_engine()?;
+    let mut console = Console::at_engines(&engine_of(&drive)?, true)?;
+    console.at_found_engine(&drive);
+    console.press(Action::Accept);
+    console.confirm();
+    console.press(Action::Back);
+    console.press(Action::Down);
+    console.settle();
+    let id = || "example-runner".to_owned();
+    let measure = Effect::MeasureEngine(id());
+    assert_eq!(
+        console.press(Action::Accept),
+        std::slice::from_ref(&measure)
+    );
+    let measured = |id, size| player_engines::Report::Measured { id, size };
+    console.engine_reports(measured("other-runner".into(), Some(1)));
+    assert_eq!(console.shell.engine_size("other-runner"), None);
+    console.engine_reports(measured(id(), Some(2)));
+    assert_eq!(console.shell.engine_size(&id()), Some(Some(2)));
+
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    assert_eq!(console.last_notice(), Some(NoticeKind::WaitForEngine));
+    let ended = player_engines::Report::Installed(Ok(()));
+    assert_eq!(console.engine_reports(ended), [measure]);
+    console.engine_reports(measured(id(), None));
+    assert_eq!(console.shell.engine_size(&id()), Some(None));
+    Ok(())
+}
+
+#[test]
+fn the_storage_shown_is_measured_again_once_an_engine_comes_or_goes() -> ImportResult {
+    let drive = drive_with_an_engine()?;
+    let mut console = Console::at_engines(&engine_of(&drive)?, true)?;
+    let measure = Effect::Storage(storage::Command::Measure);
+    let to_storage = |console: &mut Console| {
+        while console.place().1 != Place::Rows {
+            console.press(Action::Back);
+        }
+        while console.place().0 != Section::Storage {
+            console.press(Action::L1);
+        }
+    };
+    console.at_found_engine(&drive);
+    console.press(Action::Accept);
+    console.confirm();
+    to_storage(&mut console);
+    let installed = player_engines::Report::Installed(Ok(()));
+    assert!(console.engine_reports(installed).contains(&measure));
+
+    while console.place().0 != Section::System {
+        console.press(Action::R1);
+    }
+    console.focus_setting(SettingsRow::Engines);
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.confirm();
+    to_storage(&mut console);
+    let removed = player_engines::Report::Removed { gone: true };
+    assert!(console.engine_reports(removed).contains(&measure));
+    Ok(())
+}
+
+#[test]
+fn the_list_of_engines_does_not_wait_for_the_open_game() -> ImportResult {
+    let engine = engine_of(&*drive_with_an_engine()?)?;
+    let mut console = Console::at_engines(&engine, true)?;
+    console.play(1, UNIT);
+    console.input(engines_installed(None));
+    assert!(console.shell.library().installed_engines().is_empty());
+    assert!(console.shell.library().row(1).is_some());
+    console.input(Input::GameExited(Exit::Normal));
+    assert_eq!(console.shell.library().row(1), None);
+    Ok(())
+}
+
+#[test]
+fn engines_that_change_leave_the_buttons_of_home() -> ImportResult {
+    let engine = engine_of(&*drive_with_an_engine()?)?;
+    let mut console = Console::at_engines(&engine, true)?;
+    console.open_engines();
+    console.press(Action::Down);
+    console.press(Action::Guide);
+    console.settle();
+    assert_eq!(*console.screen(), home());
+    console.input(engines_installed(None));
+    let started = console.press(Action::Accept);
+    assert!(started.contains(&Effect::StartGame { game: 0 }));
+    Ok(())
+}
+
+#[test]
+fn a_recovered_game_that_no_engine_runs_is_listed_until_its_end() -> ImportResult {
+    let engine = engine_of(&*drive_with_an_engine()?)?;
+    let mut games = (0..4).map(game).collect::<Result<Vec<_>, _>>()?;
+    games[1].system = engine.systems()[0];
+    let mut library = Library::new(games, HashMap::new());
+    library.set_systems(Systems::known(&SystemId::ALL));
+    let mut shell = opened(library, Settings::default());
+    shell.handle(0, recovered(true));
+    shell.handle(0, Input::GameMapped(UNIT.into()));
+    shell.handle(0, Input::Foreground(None));
+    assert_eq!(shell.suspended_game(), Some(1));
+    assert!(shell.library().row(1).is_some());
+    shell.handle(0, Input::GameExited(Exit::Normal));
+    assert_eq!(shell.library().row(1), None);
+    Ok(())
+}
+
+#[test]
+fn a_game_waits_for_the_engine_that_is_replaced() -> ImportResult {
+    let drive = drive_with_an_engine()?;
+    let engine = engine_of(&drive)?;
+    let mut console = Console::at_engines(&engine, true)?;
+    console.at_found_engine(&drive);
+    console.press(Action::Accept);
+    console.confirm();
+    console.press(Action::Guide);
+    console.settle();
+    console.press(Action::Right);
+    console.press(Action::Accept);
+    assert_eq!(*console.screen(), home());
+    assert_eq!(console.last_notice(), Some(NoticeKind::BeingInstalled));
+    console.press(Action::Left);
+    let started = console.press(Action::Accept);
+    assert!(started.contains(&Effect::StartGame { game: 0 }));
+    Ok(())
+}
+
+#[test]
+fn an_engine_that_goes_closes_what_is_about_it() -> ImportResult {
+    let engine = engine_of(&*drive_with_an_engine()?)?;
+    let mut console = Console::at_engines(&engine, true)?;
+    console.open_engines();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), Some(Confirm::RemoveEngine));
+    console.input(engines_installed(None));
+    assert_eq!(console.shell.settings_dialog(), None);
+    assert_eq!(console.place().1, Place::Engines(0));
+    Ok(())
+}
+
+impl Console {
+    /// The page that imports files for an engine, with these drives.
+    fn at_engine_files(drives: &[u32]) -> Result<Self, Box<dyn std::error::Error>> {
+        let engine = engine_of(&*drive_with_an_engine()?)?;
+        let mut console = Self::at_engines(&engine, true)?;
+        console.drives(drives);
+        console.open_engines();
+        console.press(Action::Down);
+        console.press(Action::Accept);
+        console.settle();
+        Ok(console)
+    }
+
+    /// The folder of the request `id` is that shown, with a folder and two files.
+    fn lists(&mut self, id: u32) -> Result<(), &'static str> {
+        let shown = self.file_browser()?.folder().ok_or("no folder")?;
+        let entry = |name, folder| DriveEntry {
+            path: shown.join(name),
+            folder,
+            size: 5,
+        };
+        let folder = DriveFolder {
+            entries: vec![entry("in", true), entry("one", false), entry("two", false)],
+            cut: false,
+        };
+        let listed = player_engines::Report::Listed(ListingId(id), Some(folder));
+        self.engine_reports(listed);
+        Ok(())
+    }
+
+    fn file_browser(&self) -> Result<&FileBrowser, &'static str> {
+        self.shell.file_browser().ok_or("the page is closed")
+    }
+}
+
+fn root_of(console: &Console, drive: usize) -> Result<PathBuf, &'static str> {
+    let root = console.shell.drive_roots().nth(drive);
+    root.map(|(_, path)| path.to_owned()).ok_or("no drive")
+}
+
+#[test]
+fn the_folders_of_a_drive_open_and_close_one_at_a_time() -> ImportResult {
+    let mut console = Console::at_engine_files(&[1])?;
+    let root = root_of(&console, 0)?;
+    let list = |id, folder: &Path| [Effect::ListFolder(ListingId(id), folder.to_owned())];
+    assert_eq!(console.press(Action::Accept), list(1, &root));
+    console.lists(1)?;
+    console.settle();
+    assert_eq!(console.place().1, Place::EngineFiles(1));
+
+    let inside = root.join("in");
+    assert_eq!(console.press(Action::Accept), list(2, &inside));
+    console.lists(2)?;
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    assert!(console.file_browser()?.has_chosen(1));
+    assert_eq!(console.press(Action::Back), list(3, &root));
+    console.lists(3)?;
+    console.settle();
+    assert_eq!(console.place().1, Place::EngineFiles(1), "on that folder");
+    assert_eq!(console.file_browser()?.chosen().count(), 0);
+
+    let measured = [Effect::MeasureEngine("example-runner".into())];
+    assert_eq!(console.press(Action::Back), measured);
+    assert_eq!(
+        console.place().1,
+        Place::Engine(0, EngineRow::ImportFiles),
+        "one drive needs no list"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_folder_read_under_a_dialog_leaves_the_focus() -> ImportResult {
+    let mut console = Console::at_engine_files(&[1])?;
+    console.press(Action::Accept);
+    console.lists(1)?;
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.press(Action::Up);
+    console.press(Action::Up);
+    assert_eq!(console.press(Action::Accept), [Effect::SupplyEngine]);
+
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), Some(Confirm::StopFiles));
+    console.lists(2)?;
+    assert_eq!(console.file_browser()?.entries().len(), 3);
+    console.press(Action::Back);
+    assert_eq!(console.place().1, Place::EngineFiles(0), "where it opened");
+    Ok(())
+}
+
+#[test]
+fn the_files_chosen_are_copied_and_those_left_out_say_why() -> ImportResult {
+    let mut console = Console::at_engine_files(&[1])?;
+    console.press(Action::Accept);
+    let root = root_of(&console, 0)?;
+    console.lists(1)?;
+    console.settle();
+    console.press(Action::Up);
+    console.press(Action::Accept);
+    assert_eq!(console.last_notice(), Some(NoticeKind::NoFileChosen));
+    for _ in 0..2 {
+        console.press(Action::Down);
+    }
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    for _ in 0..3 {
+        console.press(Action::Up);
+    }
+    assert_eq!(console.press(Action::Accept), [Effect::SupplyEngine]);
+    let files = [root.join("one"), root.join("two")];
+    let supplied = console.shell.files_to_supply();
+    assert_eq!(
+        supplied.map(|(drive, _, files)| (drive, files)),
+        Some((DriveId(1), files.as_slice()))
+    );
+    assert!(console.shell.writing());
+    assert_eq!(
+        console.shell.supply_progress("example-runner"),
+        Some((0, 10))
+    );
+
+    console.press(Action::Accept);
+    assert_eq!(console.shell.settings_dialog(), Some(Confirm::StopFiles));
+    console.engine_reports(player_engines::Report::Supplied(EngineFiles {
+        end: ImportEnd::Completed,
+        copied: 1,
+        not_copied: vec![NotCopied {
+            path: files[1].clone(),
+            reason: Reason::Unreadable,
+        }],
+    }));
+    assert_eq!(console.shell.settings_dialog(), None);
+    assert!(!console.shell.writing());
+    let ended = NoticeKind::FilesImported {
+        imported: 1,
+        not_imported: 1,
+    };
+    assert_eq!(console.last_notice(), Some(ended));
+    let browser = console.file_browser()?;
+    assert_eq!(browser.left_out(&files[0]), None);
+    assert_eq!(browser.left_out(&files[1]), Some(Reason::Unreadable));
+    Ok(())
+}
+
+#[test]
+fn the_page_leaves_the_folders_of_a_drive_that_goes() -> ImportResult {
+    let mut console = Console::at_engine_files(&[1, 2])?;
+    assert_eq!(console.press(Action::Accept), [], "it asks which drive");
+    console.settle();
+    console.press(Action::Down);
+    let (first, second) = (root_of(&console, 0)?, root_of(&console, 1)?);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::ListFolder(ListingId(1), second)]
+    );
+    console.lists(1)?;
+    console.settle();
+    assert_eq!(console.press(Action::Back), []);
+    assert_eq!(console.place().1, Place::EngineFiles(1), "on that drive");
+    console.press(Action::Accept);
+    console.lists(2)?;
+    console.settle();
+    let effects = console.drives(&[1]);
+    assert!(effects.contains(&Effect::ListFolder(ListingId(3), first)));
+    let effects = console.drives(&[]);
+    assert!(
+        !effects
+            .iter()
+            .any(|it| matches!(it, Effect::ListFolder(..)))
+    );
+    assert_eq!(console.file_browser()?.folder(), None);
+    Ok(())
+}
+
+#[test]
+fn only_the_last_folder_asked_for_shows() -> ImportResult {
+    let mut console = Console::at_engine_files(&[1])?;
+    console.press(Action::Accept);
+    console.press(Action::Back);
+    console.press(Action::Accept);
+    console.lists(1)?;
+    let listing = console.file_browser()?.listing().clone();
+    assert_eq!(listing, Listing::Reading(ListingId(2)));
+    console.lists(2)?;
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.lists(1)?;
+    assert_eq!(console.place().1, Place::EngineFiles(2));
+    assert!(console.file_browser()?.has_chosen(1));
+    Ok(())
+}
+
+#[test]
+fn the_page_goes_with_settings() -> ImportResult {
+    let mut console = Console::at_engine_files(&[1])?;
+    console.press(Action::Accept);
+    console.press(Action::Guide);
+    console.settle();
+    assert_eq!(*console.screen(), home());
+    assert!(console.file_browser().is_err());
+    let effects = console.drives(&[1, 2]);
+    assert!(
+        !effects
+            .iter()
+            .any(|it| matches!(it, Effect::ListFolder(..)))
+    );
+    let started = console.press(Action::Accept);
+    assert!(
+        started.contains(&Effect::StartGame { game: 0 }),
+        "{started:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_page_closes_when_the_engine_wants_no_file_any_more() -> ImportResult {
+    let wants_none = MANIFEST.replace("import_dir = \"files\"", "");
+    let engine = engine_of(&*with_engine_of(&*found(&[])?, &wants_none)?)?;
+    let mut console = Console::at_engine_files(&[1])?;
+    console.press(Action::Accept);
+    console.input(engines_installed(Some(&engine)));
+    assert_eq!(console.place().1, Place::Engine(0, EngineRow::Remove));
+    assert!(console.file_browser().is_err());
+    Ok(())
+}
+
+#[test]
+fn each_file_system_of_a_drive_has_its_folders() -> ImportResult {
+    let both: [PathBuf; 2] = ["/run/media/boot".into(), "/run/media/files".into()];
+    let drive = |mounts: &[PathBuf]| {
+        Input::Drives(vec![Drive {
+            mounts: mounts.to_vec(),
+            ..usb(1)
+        }])
+    };
+    let mut console = Console::at_engine_files(&[])?;
+    console.input(drive(&both));
+    assert_eq!(console.press(Action::Accept), [], "it asks which");
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    assert_eq!(console.file_browser()?.folder(), Some(both[1].as_path()));
+    let effects = console.input(drive(&both[..1]));
+    assert!(effects.contains(&Effect::ListFolder(ListingId(2), both[0].clone())));
+    Ok(())
+}
+
+#[test]
+fn the_player_chooses_the_engine_of_a_system_that_several_run() -> ImportResult {
+    let engine = engine_of(&*drive_with_an_engine()?)?;
+    let mut console = Console::at_engines(&engine, true)?;
+    let shared = Systems::known(&SystemId::ALL)
+        .with_installed(Some(engine.clone()))
+        .sharing(SystemId::Gba);
+    console.input(Input::Systems(shared.clone()));
+    console.open_engines();
+    console.press(Action::Down);
+    console.press(Action::Down);
+    assert_eq!(console.place().1, Place::Engines(2));
+    let chosen = |console: &Console| {
+        let engines = console.shell.engines_chosen();
+        let ids = engines.map(|(system, engine)| (system, engine.player_id().map(str::to_owned)));
+        ids.collect::<Vec<_>>()
+    };
+    assert_eq!(
+        chosen(&console),
+        [(SystemId::Gba, None)],
+        "BathynomOS's own"
+    );
+    assert_eq!(console.press(Action::Accept), []);
+
+    assert_eq!(console.press(Action::Right), [Effect::StoreSettings]);
+    let id = engine.id().to_owned();
+    assert_eq!(chosen(&console), [(SystemId::Gba, Some(id.clone()))]);
+    let kept = HashMap::from([(SystemId::Gba, id)]);
+    assert_eq!(console.shell.settings().engine_choices, kept);
+
+    console.input(engines_installed(None));
+    assert_eq!(console.place().1, Place::Engines(0));
+    console.input(Input::Systems(shared));
+    assert_eq!(
+        console.shell.settings().engine_choices,
+        kept,
+        "it came back"
+    );
+    console.press(Action::Down);
+    console.press(Action::Down);
+    assert_eq!(console.press(Action::Left), [Effect::StoreSettings]);
+    assert_eq!(console.shell.settings().engine_choices, HashMap::new());
     Ok(())
 }

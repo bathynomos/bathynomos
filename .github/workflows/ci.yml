@@ -163,8 +163,9 @@ jobs:
         uses: ./.github/actions/toolchain
       - uses: ./.github/actions/packages
         with:
-          # The archive tools are those of the image, which unpack downloads.
-          packages: libssl-dev dbus-user-session libarchive-tools squashfs-tools
+          # The init and the archive tools are those of the image: they start the engines of
+          # players and unpack downloads.
+          packages: libssl-dev catatonit dbus-user-session libarchive-tools squashfs-tools
       - run: cargo clippy --package bathynomos-games --test systemd --locked -- -D warnings
       - name: Build the checks
         run: |

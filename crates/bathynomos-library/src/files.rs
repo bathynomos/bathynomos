@@ -108,7 +108,7 @@ pub(crate) trait Folder {
 /// The game whose entry file, of type `kind`, is `entry`, called `name` in `folder`: its
 /// format, and its files, the entry first, or none for a game of one file.
 pub(crate) fn of_game(
-    kind: FileType,
+    kind: &FileType,
     name: &str,
     entry: &Found,
     folder: &mut dyn Folder,

@@ -134,6 +134,9 @@ const ROLLED_BACK: &str = "the update did not start";
 const ENGINE_IDENTIFIER: &str = "bathynomos-emu";
 const WINDOWS_ENGINE_IDENTIFIER: &str = "bathynomos-pc";
 const NATIVE_ENGINE_IDENTIFIER: &str = "bathynomos-native";
+/// What an engine of the player says bears the name of the first program of its unit. The test
+/// engine says the same as BathynomOS's own.
+const PLAYER_ENGINE_IDENTIFIER: &str = "catatonit";
 const GAME_LAUNCHED: &str = "game launched";
 const GAME_RESUMED: &str = "game resumed";
 const ENGINE_STARTING: &str = "starting";
@@ -292,6 +295,10 @@ const TOUCH_APP_PICTURES: [&str; 5] = [
     SERVER_VIDEO_PICTURE,
     DRIVE_VIDEO_PICTURE,
 ];
+/// The pictures it asks for in the player engine scenario that show each another screen: the
+/// question of developer mode, the files of the drive, then home. Those of the engines and of the
+/// games of the drive are lists too, which differ from the files by their words only.
+const PLAYER_ENGINE_PICTURES: [&str; 3] = ["developer-mode", "engine-files", "home-imported"];
 
 /// What the compositor logs when InputPlumber announces a controller, and when it
 /// cannot take a controller's input away from games.
@@ -491,6 +498,11 @@ pub enum Scenario {
     /// cable leads to. The player looks for it by its address typed with the controller, adds it
     /// from the drive, installs the app that it offers and plays.
     Catalogue,
+    /// As `import`, with a game of a system that BathynomOS does not know: in Settings, the player
+    /// first turns on developer mode, adds the engine of the USB drive that runs it, and imports a
+    /// file that the engine needs. The engine knows nothing of BathynomOS, and must not reach the
+    /// network that a cable brings. The game is left for home and played on before it is closed.
+    PlayerEngine,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
     /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
@@ -523,6 +535,7 @@ impl Scenario {
                 | Self::NativeGame
                 | Self::BathynomosApp
                 | Self::Catalogue
+                | Self::PlayerEngine
                 | Self::InputPlumberKilled
         )
     }
@@ -556,7 +569,11 @@ impl Scenario {
     pub fn plays_small_program(self) -> bool {
         matches!(
             self,
-            Self::NativeGame | Self::TouchApp | Self::BathynomosApp | Self::Catalogue
+            Self::NativeGame
+                | Self::TouchApp
+                | Self::BathynomosApp
+                | Self::Catalogue
+                | Self::PlayerEngine
         )
     }
 
@@ -576,6 +593,7 @@ impl Scenario {
                 | Self::Endurance
                 | Self::BathynomosApp
                 | Self::Catalogue
+                | Self::PlayerEngine
         )
     }
 
@@ -608,6 +626,7 @@ impl Scenario {
                 | Self::TouchApp
                 | Self::Endurance
                 | Self::Catalogue
+                | Self::PlayerEngine
         )
     }
 
@@ -626,6 +645,7 @@ impl Scenario {
             Self::TouchApp => &TOUCH_APP_PICTURES,
             Self::BathynomosApp => &BATHYNOMOS_APP_PICTURES,
             Self::Catalogue => &CATALOGUE_PICTURES,
+            Self::PlayerEngine => &PLAYER_ENGINE_PICTURES,
             _ => &[],
         }
     }
@@ -669,7 +689,11 @@ impl Scenario {
     pub fn plays_after_restart(self) -> bool {
         matches!(
             self,
-            Self::Import | Self::GamesDrive | Self::MachineFit | Self::WindowsGame
+            Self::Import
+                | Self::GamesDrive
+                | Self::MachineFit
+                | Self::WindowsGame
+                | Self::PlayerEngine
         )
     }
 
@@ -843,7 +867,9 @@ impl Play {
         } else if is_game(unit)
             && let Some(exiting) = match identifier {
                 Some(ENGINE_IDENTIFIER) => Some(ENGINE_EXITING),
-                Some(WINDOWS_ENGINE_IDENTIFIER | NATIVE_ENGINE_IDENTIFIER) => Some(PROGRAM_EXITING),
+                Some(
+                    WINDOWS_ENGINE_IDENTIFIER | NATIVE_ENGINE_IDENTIFIER | PLAYER_ENGINE_IDENTIFIER,
+                ) => Some(PROGRAM_EXITING),
                 _ => None,
             }
         {
@@ -1318,11 +1344,11 @@ fn boot_and_unit(
 ///   screens. They fail if the drive or a game unit fails, or the game host exits during play.
 ///   Profiles and several consoles pass the same way, with more starts of a game and an exit
 ///   after each but the last.
-/// - Import, machine fit and Windows game pass once the gamepad's drive closed the game and
-///   restarted the guest, and the second boot passes as Play does. They fail in the first boot if
-///   a game unit fails, the game is launched more often than the scenario starts it, or the
-///   session fails as in Play. Machine fit starts the game twice in the first boot, and four
-///   times in the second, with an exit after each of the first three.
+/// - Import, machine fit, Windows game and player engine pass once the gamepad's drive closed
+///   the game and restarted the guest, and the second boot passes as Play does. They fail in the
+///   first boot if a game unit fails, the game is launched more often than the scenario starts
+///   it, or the session fails as in Play. Machine fit starts the game twice in the first boot,
+///   and four times in the second, with an exit after each of the first three.
 /// - Touch app passes once the session is up, the drive is done and the one app launched has
 ///   exited. It fails if the drive or a game unit fails, or if an app is launched again.
 /// - Endurance passes once the session is up, the drive is done and every program launched has
@@ -1518,6 +1544,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
         | Scenario::NativeGame
         | Scenario::BathynomosApp
         | Scenario::Catalogue
+        | Scenario::PlayerEngine
         | Scenario::InputPlumberKilled => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
@@ -3941,6 +3968,11 @@ mod tests {
             (
                 Scenario::WindowsGame,
                 WINDOWS_ENGINE_IDENTIFIER,
+                PROGRAM_EXITING,
+            ),
+            (
+                Scenario::PlayerEngine,
+                PLAYER_ENGINE_IDENTIFIER,
                 PROGRAM_EXITING,
             ),
         ] {

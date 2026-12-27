@@ -6,7 +6,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{fs, io, mem, thread};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 
 use crate::Machine;
 use crate::controller::{Controller, Press};
@@ -48,6 +48,23 @@ const GAME_MOVED: Event = shell("game moved");
 const REMOVED_GAME_IMPORTED: Event = Event {
     fields: &[("IMPORTED", "1"), ("FAILED", "1")],
     ..IMPORT_FINISHED
+};
+const ONE_IMPORTED: Event = Event {
+    fields: &[("IMPORTED", "1"), ("FAILED", "0")],
+    ..IMPORT_FINISHED
+};
+const ENGINE_ADDED: Event = Event {
+    fields: &[("PLAYER_ENGINES", "1")],
+    ..shell("engines loaded")
+};
+/// The drive was read again, for the games of the engine that was added.
+const GAME_OF_ENGINE_FOUND: Event = Event {
+    fields: &[("GAMES", "1")],
+    ..DRIVE_READ
+};
+const ENGINE_FILE_IMPORTED: Event = Event {
+    fields: &[("FILES", "1")],
+    ..shell("files imported for an engine")
 };
 const PROGRAM_INSTALLED: Event = shell("a program is installed");
 const NEWER_LIST: Event = shell("a newer list of BathynomOS's apps is offered");
@@ -154,6 +171,8 @@ enum Engine {
     GameHost,
     Windows,
     Native,
+    /// One that the player brought, which knows nothing of BathynomOS.
+    Players,
 }
 
 impl Engine {
@@ -163,18 +182,28 @@ impl Engine {
                 Self::GameHost => "bathynomos-emu",
                 Self::Windows => "bathynomos-pc",
                 Self::Native => "bathynomos-native",
+                // The first program of its unit, which starts it.
+                Self::Players => "catatonit",
             },
             message,
             fields: &[],
         }
     }
 
-    const fn paused(self) -> Event {
-        self.event("paused")
+    /// What it logs once it is paused; one of the player is frozen, and tells nothing.
+    const fn paused(self) -> Option<Event> {
+        match self {
+            Self::Players => None,
+            _ => Some(self.event("paused")),
+        }
     }
 
-    const fn resumed(self) -> Event {
-        self.event("resumed")
+    /// The same, once it runs again.
+    const fn resumed(self) -> Option<Event> {
+        match self {
+            Self::Players => None,
+            _ => Some(self.event("resumed")),
+        }
     }
 
     /// The game ended as the player asked, its save written.
@@ -188,6 +217,7 @@ impl Engine {
                 fields: &[("F_EXIT", "Ended")],
                 ..self.event("exiting")
             },
+            Self::Players => self.event("exiting"),
         }
     }
 }
@@ -270,6 +300,9 @@ const READ_ONLY_MOUNTS: &str = "/run/media/";
 
 /// The shell's record of the first boot.
 const FIRST_BOOT_RECORD: &str = "/var/lib/bathynomos/first-boot.toml";
+
+/// The saves of every profile.
+const SAVES: &str = "/var/lib/bathynomos/saves";
 
 /// Waits from power on.
 const BOOT_TIMEOUT: Duration = Duration::from_secs(180);
@@ -668,6 +701,13 @@ impl Driver {
     }
 
     fn import(&mut self, choose: &[Press], finished: &[Event]) -> Result<()> {
+        self.copy_games(choose, finished)?;
+        // OK.
+        self.controller.press(Press::A)
+    }
+
+    /// From the choice of the games of Import to the one that tells what became of them.
+    fn copy_games(&mut self, choose: &[Press], finished: &[Event]) -> Result<()> {
         self.capture("import")?;
         // Every new game that the console runs is chosen, and the button that imports them has the
         // focus.
@@ -677,9 +717,7 @@ impl Driver {
         println!("waiting for: {}", messages.join(", "));
         self.journal
             .wait(finished, self.machine.wait_time(IMPORT_TIMEOUT))?;
-        self.capture("import-done")?;
-        // OK.
-        self.controller.press(Press::A)
+        self.capture("import-done")
     }
 
     /// From Import, which the first boot opens, has the harness plug a second drive in, has the
@@ -914,6 +952,51 @@ impl Driver {
         check_screens(true)
     }
 
+    /// From the home of a console without games, turns on developer mode in Settings, and adds the
+    /// one engine of the USB drive, up to the list that it was on.
+    pub fn add_engine(&mut self) -> Result<()> {
+        self.engine = Engine::Players;
+        self.open_settings()?;
+        // Over Factory reset, the last row.
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::A])?;
+        self.capture("developer-mode")?;
+        // Turn on, right of Cancel, then Engines, the row under developer mode, and its first
+        // row, which adds one.
+        self.press_all(&[Press::Right, Press::A, Press::Down, Press::A, Press::A])?;
+        self.capture("engine-found")?;
+        self.press_all(&[Press::A, Press::Right, Press::A])?;
+        self.wait(&[ENGINE_ADDED, GAME_OF_ENGINE_FOUND])?;
+        self.capture("engine-added")
+    }
+
+    /// From there, imports for the engine the last file of the USB drive, and goes back to home.
+    pub fn import_engine_file(&mut self) -> Result<()> {
+        // The engine is under the row that adds one, and importing files is the first row of its
+        // page.
+        self.press_all(&[Press::B, Press::Down, Press::A, Press::A])?;
+        self.capture("engine-files")?;
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.controller.press(Press::A)?;
+        self.press_all(&[Press::Up; LIST_END])?;
+        self.controller.press(Press::A)?;
+        self.wait(&[ENGINE_FILE_IMPORTED])?;
+        self.capture("engine-file-imported")?;
+        // The page of the engine, the engines, the rows of Settings, then home.
+        self.press_all(&[Press::B; 4])
+    }
+
+    /// From home, with the focus on Settings, imports the one game of the USB drive, and goes back
+    /// to home, where it has the focus.
+    pub fn import_game_of_engine(&mut self) -> Result<()> {
+        // Add is left of Settings, and the drive is its one row.
+        self.press_all(&[Press::Left, Press::A, Press::A])?;
+        self.copy_games(&[], &[ONE_IMPORTED])?;
+        // OK, then from Add to home, which now shows the game.
+        self.press_all(&[Press::A, Press::B])?;
+        self.capture("home-imported")
+    }
+
     /// Replays `recording` over and over for `length`, then to its end.
     pub fn play(&mut self, recording: &Recording, length: Duration) -> Result<()> {
         let end = Instant::now() + length;
@@ -943,7 +1026,7 @@ impl Driver {
     /// From the game to home with a press of HOME, and back with A on its tile.
     pub fn round_trip(&mut self) -> Result<()> {
         self.controller.press(Press::Home)?;
-        self.wait(&[self.engine.paused(), HOME_SHOWN, INPUT_TO_SHELL])
+        self.wait_for_home()
             .context("a press of HOME did not show home; a slow machine can make it a hold")?;
         self.controller.press(Press::A)?;
         self.wait_for_the_game()?;
@@ -956,14 +1039,14 @@ impl Driver {
     pub fn round_trip_with_pictures(&mut self) -> Result<()> {
         self.capture("game")?;
         self.controller.hold(Press::Home)?;
-        self.wait_without(&[INPUT_TO_SHELL], &[self.engine.paused()])
+        self.wait_without(&[INPUT_TO_SHELL], self.engine.paused().as_slice())
             .context("the menu did not open over the running game")?;
         self.capture("quick-access")?;
         self.journal
-            .refuse(&[self.engine.paused()])
+            .refuse(self.engine.paused().as_slice())
             .context("the game stopped under the menu")?;
         self.controller.press(Press::Home)?;
-        self.wait(&[self.engine.paused(), HOME_SHOWN])?;
+        self.wait_with(&[HOME_SHOWN], self.engine.paused())?;
         self.capture("home")?;
         // The suspended game has the focus when home shows.
         self.controller.press(Press::A)?;
@@ -1065,7 +1148,7 @@ impl Driver {
     /// which closes the game.
     pub fn change_player(&mut self, side: Press) -> Result<()> {
         self.controller.press(Press::Home)?;
-        self.wait(&[self.engine.paused(), HOME_SHOWN, INPUT_TO_SHELL])?;
+        self.wait_for_home()?;
         // On the dialog that asks to close the game, Cancel has the focus.
         self.press_all(&[Press::Up, Press::A, side, Press::A, Press::Right, Press::A])?;
         self.wait(&[GAME_ENDED])?;
@@ -1145,7 +1228,22 @@ impl Driver {
 
     /// Waits until the suspended game is back in front and running.
     fn wait_for_the_game(&mut self) -> Result<()> {
-        self.wait(&[GAME_RESUMED, self.engine.resumed(), INPUT_TO_GAME])
+        self.wait_with(&[GAME_RESUMED, INPUT_TO_GAME], self.engine.resumed())
+    }
+
+    /// Waits until the game is suspended and home in its place.
+    fn wait_for_home(&mut self) -> Result<()> {
+        self.wait_with(&[HOME_SHOWN, INPUT_TO_SHELL], self.engine.paused())?;
+        match self.engine {
+            Engine::Players => check_frozen(),
+            _ => Ok(()),
+        }
+    }
+
+    /// Waits for `events`, and for what the engine logs of the same step, if it does.
+    fn wait_with(&mut self, events: &[Event], of_engine: Option<Event>) -> Result<()> {
+        let events: Vec<_> = events.iter().copied().chain(of_engine).collect();
+        self.wait(&events)
     }
 
     /// Starts writing the update on the USB drive to the slot that is not running.
@@ -1314,9 +1412,9 @@ impl Driver {
     /// again, which resumes it.
     pub fn unplug_during_play(&mut self) -> Result<()> {
         self.controller.unplug()?;
-        self.wait(&[GAMEPAD_GONE, self.engine.paused()])?;
+        self.wait_with(&[GAMEPAD_GONE], self.engine.paused())?;
         self.controller.plug_in()?;
-        self.wait(&[GAMEPAD_REGISTERED, INPUT_TO_GAME, self.engine.resumed()])
+        self.wait_with(&[GAMEPAD_REGISTERED, INPUT_TO_GAME], self.engine.resumed())
     }
 }
 
@@ -1335,6 +1433,31 @@ fn check_screens(lit: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Fails if the test engine still runs: it adds to `played`, in its save, ten times a second.
+fn check_frozen() -> Result<()> {
+    thread::sleep(REST_TIME);
+    let before = time_played()?;
+    thread::sleep(REST_TIME);
+    ensure!(
+        time_played()? == before,
+        "the engine still runs behind home"
+    );
+    Ok(())
+}
+
+/// The length of the one file `played` of the saves.
+fn time_played() -> Result<u64> {
+    for profile in fs::read_dir(SAVES).with_context(|| format!("reading {SAVES}"))? {
+        for save in fs::read_dir(profile?.path())? {
+            let played = save?.path().join("played");
+            if played.exists() {
+                return Ok(fs::metadata(played)?.len());
+            }
+        }
+    }
+    bail!("the engine saved nothing")
 }
 
 /// Has the service manager that `manager`, options of systemctl, selects do `command`.

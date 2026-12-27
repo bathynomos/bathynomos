@@ -181,6 +181,10 @@ enum Mode {
     /// Adds the catalogue whose address is on the USB drive, installs its one app on the empty
     /// console, then starts and plays it.
     Catalogue { recording: PathBuf },
+    /// Turns on developer mode on the empty console, adds the engine of the USB drive, imports the
+    /// file that it needs and its game, starts that game, plays it, goes to home and back, plays
+    /// on, closes it and restarts the console; then starts it again from home and plays it.
+    PlayerEngine { recording: PathBuf },
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, unplugs the gamepad and plugs it in several times, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
@@ -465,6 +469,27 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             driver.launch_first_game()?;
             driver.replay(&recording)?;
             driver
+        }
+        Mode::PlayerEngine { recording } => {
+            let recording = read(&recording)?;
+            if Driver::is_set_up() {
+                let mut driver = Driver::start(machine)?;
+                driver.launch_first_game()?;
+                driver.replay(&recording)?;
+                driver
+            } else {
+                let mut driver = Driver::start_with_drive(machine)?;
+                driver.add_engine()?;
+                driver.import_engine_file()?;
+                driver.import_game_of_engine()?;
+                driver.launch_first_game()?;
+                driver.replay(&recording)?;
+                driver.round_trip()?;
+                driver.replay(&recording)?;
+                driver.close_game()?;
+                driver.restart()?;
+                driver
+            }
         }
         Mode::KillInputPlumber { recording } => {
             let recording = read(&recording)?;

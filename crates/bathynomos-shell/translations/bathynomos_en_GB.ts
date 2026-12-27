@@ -22,6 +22,16 @@
     </message>
 </context>
 <context>
+    <name>EnginePages</name>
+    <message numerus="yes">
+        <source>Import %Ln files</source>
+        <translation>
+            <numerusform>Import %Ln file</numerusform>
+            <numerusform>Import %Ln files</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>FirstBootView</name>
     <message numerus="yes">
         <source>Import %Ln games</source>
@@ -238,6 +248,35 @@
         <translation>
             <numerusform>Update available for %Ln game or app on the page “Add”</numerusform>
             <numerusform>Updates available for %Ln games and apps on the page “Add”</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported</source>
+        <translation>
+            <numerusform>%Ln file imported</numerusform>
+            <numerusform>%Ln files imported</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files not imported</source>
+        <translation>
+            <numerusform>%Ln file not imported</numerusform>
+            <numerusform>%Ln files not imported</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported · %L1 not imported</source>
+        <extracomment>%Ln files are on the console; %L1 others are not.</extracomment>
+        <translation>
+            <numerusform>%Ln file imported · %L1 not imported</numerusform>
+            <numerusform>%Ln files imported · %L1 not imported</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>USB drive removed · %Ln files imported</source>
+        <translation>
+            <numerusform>USB drive removed · %Ln file imported</numerusform>
+            <numerusform>USB drive removed · %Ln files imported</numerusform>
         </translation>
     </message>
 </context>

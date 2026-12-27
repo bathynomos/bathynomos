@@ -516,6 +516,14 @@ WindowContent {
         }
     }
 
+    LongLaunch {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: (parent.height + metrics.launchCover) / 2 + metrics.space4
+        width: Math.min(implicitWidth, parent.width - 2 * metrics.marginX)
+        metrics: metrics
+        shown: root.shell.launchIsLong
+    }
+
     Connections {
         target: root.shell
 
@@ -597,6 +605,12 @@ WindowContent {
     }
 
     PrepareDriveDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    EngineDialog {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0

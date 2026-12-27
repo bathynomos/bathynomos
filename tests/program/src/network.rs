@@ -1,4 +1,5 @@
-//! What a program with a network reaches, and what it does not.
+//! What a program with a network reaches and what it does not, and that one without reaches
+//! nothing.
 
 use std::env;
 use std::io::Read as _;
@@ -49,6 +50,14 @@ pub fn check() -> Result<()> {
         UnixStream::connect(Path::new(&runtime).join("bathynomos-app-network")).is_err(),
         "the service that joins networks is in reach"
     );
+    Ok(())
+}
+
+/// Checks that the network of the console is out of reach.
+pub fn check_absent() -> Result<()> {
+    for server in [SERVER, (RESOLVER, 53)] {
+        ensure!(connect(server).is_err(), "{server:?} is in reach");
+    }
     Ok(())
 }
 

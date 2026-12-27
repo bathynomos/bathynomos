@@ -1,6 +1,7 @@
 //! Windows games on a drive: folders that hold one, the program that starts it, and its
 //! files ([ADR 0037](../../../docs/adr/0037-the-engine-for-windows-games.md#finding-a-game)).
 
+use std::borrow::Cow;
 use std::cmp::Reverse;
 use std::fs::{self, DirEntry, File};
 use std::io::{self, Read as _, Seek as _, SeekFrom};
@@ -16,7 +17,7 @@ use crate::package::{self, PackageError};
 
 pub(crate) const FORMAT: GameFormat = GameFormat {
     system: SystemId::Pc,
-    extension: PROGRAM_EXTENSION,
+    extension: Cow::Borrowed(PROGRAM_EXTENSION),
 };
 
 pub(crate) const PROGRAM_EXTENSION: &str = "exe";

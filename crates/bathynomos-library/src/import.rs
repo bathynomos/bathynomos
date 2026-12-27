@@ -29,7 +29,7 @@ use tracing::{error, info, warn};
 use crate::catalog::Catalog;
 use crate::cover::{ArtFormat, PARTIAL_COVER};
 use crate::discs;
-use crate::interrupt::{Interrupt, Interruption, REMOVAL_REPORTED_WITHIN};
+use crate::interrupt::{DriveReads, Interrupt, Interruption, REMOVAL_REPORTED_WITHIN};
 use crate::library::{Error, Game, Installed, Library, Result, lock, remove_tree, sync_dir};
 use crate::package::{self, Archive, Package, PackageError};
 use crate::places::{Place, Root};
@@ -175,8 +175,7 @@ impl Library {
             return report;
         };
         *lock(&self.import_left) = (place, total);
-        // Since a read last succeeded.
-        let mut waited_for_removal = false;
+        let mut reads = DriveReads::default();
         for (index, candidate) in candidates.iter().enumerate() {
             if let Some(interruption) = interrupt.get() {
                 report.end = ImportEnd::Interrupted(interruption);
@@ -194,7 +193,7 @@ impl Library {
                 &mut |bytes, there| {
                     copied = start.saturating_add(bytes);
                     kept_here = there;
-                    waited_for_removal = false;
+                    reads.succeeded();
                     let left = total.saturating_sub(copied);
                     *lock(&self.import_left) = (place, left);
                     on_event(ImportEvent::Progress {
@@ -213,17 +212,12 @@ impl Library {
                     reason,
                 }
             };
-            // A read error does not tell a damaged file from a drive that went: the shell
-            // has the time to report the removal, once for files that fail in a row.
-            let unreadable = matches!(outcome, Err(Failure::Skip(Reason::Unreadable)));
-            if unreadable
-                && !waited_for_removal
-                && let Some(interruption) = interrupt.wait(REMOVAL_REPORTED_WITHIN)
-            {
+            if !matches!(outcome, Err(Failure::Skip(Reason::Unreadable))) {
+                reads.succeeded();
+            } else if let Some(interruption) = reads.failed(interrupt) {
                 report.end = ImportEnd::Interrupted(interruption);
                 break;
             }
-            waited_for_removal = unreadable;
             match outcome {
                 Ok(Some((game, commit))) => {
                     on_event(ImportEvent::Imported(&game));
@@ -446,7 +440,7 @@ impl Library {
             staging,
             setup,
         } = staged;
-        let format = candidate.format;
+        let format = &candidate.format;
         let own_title = match &candidate.source {
             Source::Package { package, .. } => Some(package.title.as_str()),
             Source::Installer { .. } => setup.as_ref().and_then(|setup| setup.title.as_deref()),
@@ -483,7 +477,7 @@ impl Library {
             id,
             system: format.system,
             title: &title,
-            extension: format.extension,
+            extension: &format.extension,
             entry: match &setup {
                 Some(setup) => Some(&setup.program),
                 None => candidate.files.first().map(|file| file.path.as_str()),

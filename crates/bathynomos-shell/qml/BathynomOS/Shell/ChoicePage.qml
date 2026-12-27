@@ -11,6 +11,8 @@ Item {
     property alias rows: list.rows
     property alias focusIndex: list.focusIndex
     property alias showsFocus: list.showsFocus
+    // Where the rows end.
+    readonly property real rowsBottom: list.y + list.height
 
     // Shows, over the rows, the letter that a jump reached.
     function showLetter(letter) {
@@ -21,7 +23,8 @@ Item {
         id: title
 
         x: root.metrics.rowPadding
-        width: parent.width - 2 * x
+        // Qt does not elide a text that passes a fractional width by less than a pixel.
+        width: Math.floor(parent.width - 2 * x)
         metrics: root.metrics
         textStyle: UiText.Heading
         elide: Text.ElideRight

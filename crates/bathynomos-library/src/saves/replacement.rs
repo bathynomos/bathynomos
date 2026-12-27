@@ -209,7 +209,7 @@ impl Library {
         saves: &mut [NewSave<'_>],
     ) -> Result<Replacement> {
         for save in saves.iter() {
-            if self.create_save_dir(profile, &save.game)?.is_none() {
+            if self.create_save_dir(profile, &save.game, None)?.is_none() {
                 return Ok(Replacement::NoProfile);
             }
         }
@@ -243,7 +243,7 @@ impl Library {
         save: NewSave<'_>,
     ) -> Result<bool> {
         let game = save.game;
-        if self.create_save_dir(profile, &game)?.is_none() {
+        if self.create_save_dir(profile, &game, None)?.is_none() {
             return Ok(false);
         }
         let Some(prepared) = self.prepare_saves(profile, cause, &mut [save])? else {
@@ -551,7 +551,7 @@ mod tests {
         }
 
         fn play(&self, game: &GameId, level: &str) -> TestResult {
-            let save_dir = self.library.create_save_dir(&self.player, game)?;
+            let save_dir = self.library.create_save_dir(&self.player, game, None)?;
             Ok(fs::write(
                 save_dir.ok_or("no profile")?.join("slot"),
                 level,
@@ -769,7 +769,7 @@ mod tests {
         assert!(
             bench
                 .library
-                .create_save_dir(&bench.player, &GAMES[1])
+                .create_save_dir(&bench.player, &GAMES[1], None)
                 .is_err()
         );
         assert!(bench.replace(&[GAMES[1]], "3").is_err());
