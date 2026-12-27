@@ -66,6 +66,7 @@ Item {
         x: root.metrics.itemBeside ? words.x : root.metrics.marginX
         y: root.metrics.itemBeside ? words.y + words.height + root.metrics.space6 : art.y + art.height + root.metrics.space5
         metrics: root.metrics
+        room: root.width - root.metrics.marginX - x
         transform: Nudge {
             id: push
 

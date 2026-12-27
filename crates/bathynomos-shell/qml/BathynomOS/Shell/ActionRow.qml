@@ -17,8 +17,16 @@ Row {
     required property list<var> others
     // 0 is the main action, whether there is one or not, and -1 none.
     property int focusIndex: 0
+    // The width that the line may take.
+    required property real room
 
-    spacing: metrics.narrow ? metrics.space5 : metrics.space6
+    readonly property var shown: Array.from(children).filter(item => item.visible && (item instanceof PillButton || item instanceof NamedButton))
+    readonly property int gaps: Math.max(1, shown.length - 1)
+    readonly property real wideGap: metrics.narrow ? metrics.space5 : metrics.space6
+    // Every name shows when they all fit; otherwise that of the focused button.
+    readonly property bool named: shown.reduce((sum, item) => sum + (item.fullWidth ?? item.width), gaps * wideGap) <= room
+
+    spacing: Math.min(wideGap, (room - shown.reduce((sum, item) => sum + item.width, 0)) / gaps)
 
     PillButton {
         visible: root.action !== ""
@@ -39,6 +47,7 @@ Row {
             metrics: root.metrics
             icon: modelData.icon
             text: modelData.text
+            named: root.named
             focused: root.focusIndex === index + 1
         }
     }

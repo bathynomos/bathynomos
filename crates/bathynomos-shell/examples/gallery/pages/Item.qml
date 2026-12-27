@@ -66,6 +66,7 @@ Screen {
 
         ActionRow {
             metrics: root.metrics
+            room: parent.width
             icon: "download-simple"
             action: "Download"
             others: [
