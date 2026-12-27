@@ -39,6 +39,10 @@ left_out = [
     "https://github.com/vosen/ZLUDA/",
 ]
 
+# What is built from Valve's Steamworks SDK, whose licence does not let Hearth give it out:
+# install.sh leaves out the program too.
+withheld = ["lsteamclient"]
+
 # Files that the recipe takes already built, and the sources that their authors publish
 # beside them.
 [[proton.built]]

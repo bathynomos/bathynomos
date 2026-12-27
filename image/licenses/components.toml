@@ -155,7 +155,7 @@ license = "Apache-2.0"
 [[component]]
 name = "Orc"
 directory = "proton/components/gst-orc"
-license = "BSD-3-Clause"
+license = "BSD-2-Clause AND BSD-3-Clause"
 
 [[component]]
 name = "protonfixes"
@@ -190,12 +190,12 @@ license = "LGPL-2.1-or-later"
 [[component]]
 name = "Wine Gecko"
 directory = "proton/components/wine-gecko"
-license = "MPL-2.0"
+license = "MPL-2.0 AND LGPL-2.1-or-later"
 
 [[component]]
 name = "Wine Mono"
 directory = "proton/components/wine-mono"
-license = "MIT AND LGPL-2.1-or-later AND (GPL-2.0-or-later WITH Classpath-exception-2.0) AND MS-PL AND Zlib"
+license = "MIT AND LGPL-2.1-or-later AND (GPL-2.0-or-later WITH Classpath-exception-2.0) AND Apache-2.0 AND BSD-3-Clause AND MS-PL AND Zlib"
 
 # What starts the ARM machines.
 

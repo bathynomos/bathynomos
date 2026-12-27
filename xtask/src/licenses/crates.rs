@@ -200,8 +200,8 @@ impl Graph {
     }
 }
 
-/// The crates that every [`Graph`] installed under `licenses`.
-pub fn installed(licenses: &Path) -> Result<Vec<Component>> {
+/// The crates that every [`Graph`] installed under `licenses`. Removes their descriptions.
+pub fn take_installed(licenses: &Path) -> Result<Vec<Component>> {
     let directory = licenses.join(DIRECTORY);
     let mut crates = Vec::new();
     for path in entries(&directory)? {
@@ -209,6 +209,7 @@ pub fn installed(licenses: &Path) -> Result<Vec<Component>> {
             let list = hearth_components::read(&path)
                 .with_context(|| format!("failed to read {}", path.display()))?;
             crates.extend(list);
+            fs::remove_file(path)?;
         }
     }
     Ok(crates)
@@ -378,7 +379,7 @@ bare v0.3.0
             ]
             .map(PathBuf::from)
         );
-        let installed = installed(licenses.path())?;
+        let installed = take_installed(licenses.path())?;
         assert_eq!(installed.len(), 3);
         assert_eq!(
             installed[0],

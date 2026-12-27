@@ -92,11 +92,14 @@ fn resolve(
 }
 
 /// The components of the image whose tree is `root`. Fails for one without a text, and for a
-/// text that belongs to none. Pages in HTML are replaced by their text.
+/// text that belongs to none. Pages in HTML are replaced by their text, and the descriptions of
+/// the crates, which are in the list then, are removed.
 pub fn components(root: &Path, others: &[Other]) -> Result<Vec<Component>> {
     let licenses = root.join(LICENSES_DIR);
-    let (mut components, theirs) = packages(root)?;
-    components.extend(crates::installed(&licenses)?);
+    let (mut components, mut listed) = packages(root)?;
+    let crates = crates::take_installed(&licenses)?;
+    listed.extend(crates.iter().flat_map(|krate| krate.texts.clone()));
+    components.extend(crates);
     let mut components = by_name(components);
     let mut problems: Vec<_> = components
         .iter()
@@ -106,7 +109,7 @@ pub fn components(root: &Path, others: &[Other]) -> Result<Vec<Component>> {
 
     let mut texts: BTreeMap<&Path, Vec<PathBuf>> = BTreeMap::new();
     for file in files_under(&licenses)? {
-        if theirs.contains(&file) || file.starts_with(crates::DIRECTORY) {
+        if listed.contains(&file) {
             continue;
         }
         let owner = others
@@ -326,7 +329,10 @@ fn terms_of_package(license: &str) -> Vec<String> {
     };
     terms(license).unwrap_or_else(|_| {
         let name = license.trim_start_matches("custom:");
-        let name = name.replace(|character: char| !character.is_ascii_alphanumeric(), "-");
+        let name = name.replace(
+            |character: char| !character.is_ascii_alphanumeric() && character != '.',
+            "-",
+        );
         vec![format!("{OWN_LICENSE}{name}")]
     })
 }
