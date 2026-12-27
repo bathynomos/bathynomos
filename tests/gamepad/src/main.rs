@@ -149,6 +149,9 @@ enum Mode {
     /// Goes through the first boot, has the console erase everything from Settings while it
     /// writes an update, then goes through the first boot of the console made new again.
     FactoryReset,
+    /// Goes through the first boot and has the console erase everything from Settings, then goes
+    /// through the first boot of the console made new again and restarts it.
+    ResetAgain,
     /// Erases everything from the failure screen, then goes through the first boot of the
     /// console made new again.
     Recover,
@@ -248,6 +251,17 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             if !Path::new(RESET_COMPLETE).exists() {
                 driver.open_reset_dialog()?;
                 driver.write_update()?;
+                driver.erase()?;
+            }
+            driver
+        }
+        Mode::ResetAgain => {
+            let set_up = Driver::is_set_up();
+            let mut driver = Driver::start(machine)?;
+            if Path::new(RESET_COMPLETE).exists() {
+                driver.restart()?;
+            } else if !set_up {
+                driver.open_reset_dialog()?;
                 driver.erase()?;
             }
             driver

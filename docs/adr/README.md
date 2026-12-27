@@ -31,7 +31,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0025](0025-navigation-graph-tooling.md) | Navigation graph tooling: Python for the generator and the static checker | accepted |
 | [0026](0026-display-switching-without-dialogs.md) | Display switching without dialogs | accepted, amended by 0047 |
 | [0027](0027-verified-system-in-two-slots.md) | The system is a verified image in one of two fixed slots | accepted |
-| [0028](0028-updates-and-installation-by-systemd.md) | systemd-sysupdate and systemd-repart write the disk, the shell drives them | accepted, extended by 0049, 0060 and 0061, amended by 0057 |
+| [0028](0028-updates-and-installation-by-systemd.md) | systemd-sysupdate and systemd-repart write the disk, the shell drives them | accepted, extended by 0049, 0060 and 0061, amended by 0057, completed by 0100 |
 | [0029](0029-player-profiles.md) | Player profiles: saves in a directory per profile, play history in the library database | accepted, amended by 0041 and 0046 |
 | [0030](0030-interface-translations.md) | Interface translations with Qt Linguist, following the system locale | accepted |
 | [0031](0031-games-of-several-files.md) | Games of several files: a directory per game, one id over its data, copies that resume | accepted, amended by 0041, 0051, 0054 and 0055 |
@@ -83,3 +83,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0083](0083-the-network-of-a-program.md) | The network of a program is its own, joined to the console's by pasta | accepted |
 | [0097](0097-one-partition-for-several-chromebooks.md) | One partition starts the Chromebooks of several processors | accepted, not tried on a machine |
 | [0098](0098-memory-for-the-game-first.md) | The memory goes to the game first: compressed swap | accepted |
+| [0100](0100-the-factory-reset-through-u-boot.md) | On a machine started by U-Boot, the system saves the EFI variables | accepted, not tried on a machine |

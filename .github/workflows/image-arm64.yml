@@ -92,6 +92,8 @@ jobs:
         run: tests/u-boot/build.sh
       - name: The previous version is back after an update that does not start, through U-Boot
         run: target/debug/xtask vm --twin tv-1080p --scenario rollback --label rollback --update out/update --payload out/payload --u-boot out/u-boot/flash.bin --cpus 4 --timeout 3600
+      - name: A factory reset cut short erases once more, then never again, through U-Boot
+        run: target/debug/xtask vm --twin tv-1080p --scenario reset-power-cut --label reset-power-cut --payload out/payload --u-boot out/u-boot/flash.bin --cpus 4 --timeout 3600
       - name: The release starts on a 1080p TV
         if: ${{ inputs.version }}
         run: target/debug/xtask vm --twin tv-1080p --label release --image out/image/update/hearth.raw --cpus 4
@@ -147,7 +149,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &built out/families
-          key: family-${{ matrix.family }}-${{ hashFiles(format('image/arm64/{0}/**', matrix.family), 'image/arm64/fetch-u-boot.sh', 'image/mkosi.conf', 'image/mkosi.conf.d/arm64/mkosi.conf') }}
+          key: family-${{ matrix.family }}-${{ hashFiles(format('image/arm64/{0}/**', matrix.family), 'image/arm64/fetch-u-boot.sh', 'image/arm64/u-boot/**', 'image/mkosi.conf', 'image/mkosi.conf.d/arm64/mkosi.conf') }}
           # What an older one holds of the same recipes is not built again.
           restore-keys: family-${{ matrix.family }}-
       - name: Install the pinned Rust toolchain
