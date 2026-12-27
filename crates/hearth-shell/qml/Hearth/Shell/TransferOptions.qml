@@ -24,19 +24,19 @@ OptionsPanel {
         case Shell.RetryTransfer:
             return "arrow-clockwise";
         case Shell.RemoveTransfer:
-            return "trash";
+            return root.transfer.moves ? "x" : "trash";
         default:
             return "play";
         }
     }
 
-    label: entry => Strings.transferOption(entry)
+    label: entry => Strings.transferOption(entry, root.transfer)
 
     header: PanelHeader {
         width: parent.width
         metrics: root.metrics
         name: root.transfer.title ?? ""
-        captions: root.transfer.title === undefined ? [] : [Strings.origin(root.transfer), Strings.size(root.transfer.total)]
+        captions: root.transfer.title === undefined ? [] : [Strings.origin(root.shell, root.transfer), Strings.size(root.transfer.total)]
 
         GameTile {
             width: root.metrics.panelArt

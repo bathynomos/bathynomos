@@ -31,6 +31,7 @@ use crate::importer::tests::{Finding, found};
 use crate::importer::{Found, Report};
 use crate::library::Library;
 use crate::library::tests::{added, game, library, library_of_apps, library_with_buttons, played};
+use crate::moves::Move;
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::{self, Find};
@@ -87,8 +88,9 @@ fn panel(game: usize) -> Options {
         removable: true,
         markable: false,
         has_buttons: false,
+        moves_to: Vec::new(),
     };
-    Options::new(game, conditions)
+    Options::new(game, &conditions)
 }
 
 /// [`panel`], in a library with enough games for favourites.
@@ -99,8 +101,9 @@ fn markable(game: usize) -> Options {
         removable: true,
         markable: true,
         has_buttons: false,
+        moves_to: Vec::new(),
     };
-    Options::new(game, conditions)
+    Options::new(game, &conditions)
 }
 
 /// The library opens, with one profile.
@@ -17368,7 +17371,7 @@ fn a_drive_is_forgotten_with_the_transfers_that_go_there() -> ImportResult {
     console.drive(DriveReport::Known(vec![known_drive(DRIVE, false)]));
     let mut kept = transfers::tests::asked(&[hearth_library::Carrier::Drive; 2])?;
     kept[0].place = GamesPlace::Drive(DRIVE);
-    let ids = [kept[0].id, kept[1].id];
+    let id = kept[0].id;
     console.input(Input::Transfers(kept));
     console.open_storage(&[]);
     console.focus_storage_row(SettingsRow::GamesDrive(0));
@@ -17378,11 +17381,229 @@ fn a_drive_is_forgotten_with_the_transfers_that_go_there() -> ImportResult {
     assert_eq!(
         console.press(Action::Accept),
         [
-            Effect::Transfer(transfers::Order::Remove(ids[0])),
-            Effect::Transfer(transfers::Order::Start(ids[1])),
+            Effect::Transfer(transfers::Order::Remove(id)),
             Effect::Storage(storage::Command::Forget(DRIVE)),
         ]
     );
+    Ok(())
+}
+
+/// Asks for the focused game to move, and has the library accept it.
+fn move_focused(
+    console: &mut Console,
+    to: GamesPlace,
+) -> Result<Transfer, Box<dyn std::error::Error>> {
+    let index = console.shell.focused_game().ok_or("no game")?;
+    let game = console.shell.library.get(index).ok_or("no game")?;
+    let moved = Move {
+        game: game.id,
+        from: game.place,
+    };
+    console.press(Action::Option);
+    while console.shell.options().map(|it| it.focus) != Some(GameOption::Move(to)) {
+        let before = console.shell.options();
+        console.press(Action::Down);
+        if console.shell.options() == before {
+            return Err("nowhere to move it".into());
+        }
+    }
+    let asked = Effect::MoveGame {
+        game: moved.game,
+        to,
+    };
+    assert_eq!(console.press(Action::Accept), [asked]);
+    assert_eq!(console.shell.options(), None);
+    let mut asked = transfers::tests::asked(&[hearth_library::Carrier::Drive])?;
+    let mut transfer = asked.remove(0);
+    transfer.subject = moved.subject()?;
+    transfer.place = to;
+    Ok(transfer)
+}
+
+#[test]
+fn a_game_moves_to_the_drive_and_does_not_open_meanwhile() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.connect_drive(true)?;
+    console.focus_in_library(0);
+    let there = GamesPlace::Drive(DRIVE);
+    let transfer = move_focused(&mut console, there)?;
+    let id = transfer.id;
+    let start = Effect::Transfer(transfers::Order::Start(id));
+    let effects = console.input(Input::TransferAdded(transfer));
+    assert!(effects.contains(&start), "{effects:?}");
+    assert_eq!(console.kinds(), [NoticeKind::BeingMoved]);
+
+    console.press(Action::Accept);
+    assert_eq!(console.shell.session_game(), None);
+    console.press(Action::Option);
+    let moves = |entry: &GameOption| matches!(entry, GameOption::Move(_));
+    assert!(!console.shell.option_entries().iter().any(moves));
+    console.press(Action::Back);
+
+    let title = console.shell.transfers().get(id).ok_or("no transfer")?;
+    let title = title.transfer.title.clone();
+    console.shell.open_downloads(None);
+    console.transfer(id, Event::Done);
+    assert!(console.kinds().contains(&NoticeKind::GameMoved(title)));
+    assert!(console.shell.transfers().get(id).is_none());
+    Ok(())
+}
+
+#[test]
+fn moves_wait_in_line_on_the_page_of_the_downloads() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.connect_drive(true)?;
+    let mut kept = transfers::tests::asked(&[hearth_library::Carrier::Drive; 3])?;
+    for (at, transfer) in kept.iter_mut().enumerate() {
+        let from = GamesPlace::Console;
+        let game = game(at)?.id;
+        transfer.subject = Move { game, from }.subject()?;
+        transfer.place = GamesPlace::Drive(DRIVE);
+    }
+    let [first, second, third] = [kept[0].id, kept[1].id, kept[2].id];
+    let games = [game(0)?.id, game(1)?.id, game(2)?.id];
+    console.input(Input::Transfers(kept));
+    console.shell.open_downloads(None);
+    let listed = console.shell.listed();
+    let listed_moves = [first, second, third].map(Listed::Transfer);
+    assert!(listed.starts_with(&listed_moves), "{listed:?}");
+    let finished = |game: &GameId| listed.contains(&Listed::Finished(*game));
+    assert!(!games.iter().any(finished), "{listed:?}");
+
+    console.presses(Action::Down, 2);
+    let put_first = Effect::Transfer(transfers::Order::PutFirst(third));
+    assert_eq!(console.press(Action::Accept), [put_first]);
+    let order = [first, third, second].map(Listed::Transfer);
+    let listed = console.shell.listed();
+    assert!(listed.starts_with(&order), "{listed:?}");
+
+    console.press(Action::Option);
+    let entry = console.shell.transfers().get(third).ok_or("no transfer")?;
+    let options = console.shell.transfer_actions(entry);
+    assert_eq!(options.last(), Some(&TransferAction::Remove));
+    console.presses(Action::Down, options.len() - 1);
+    let stopped = Effect::Transfer(transfers::Order::Remove(third));
+    assert_eq!(console.press(Action::Accept), [stopped]);
+    Ok(())
+}
+
+#[test]
+fn a_move_goes_on_when_the_drive_that_it_leaves_is_back() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.connect_drive(true)?;
+    console.focus_in_library(ON_DRIVE);
+    let transfer = move_focused(&mut console, GamesPlace::Console)?;
+    let id = transfer.id;
+    console.input(Input::TransferAdded(transfer));
+    console.disconnect_drive();
+    console.stop_transfer(
+        id,
+        transfers::Stopped::Needs(hearth_library::Need::GamesDrive),
+    )?;
+    let runs = |console: &Console| {
+        let entry = console.shell.transfers().get(id);
+        entry.is_some_and(|entry| entry.phase.has_turn())
+    };
+    assert!(!runs(&console));
+    console.connect_drive(true)?;
+    assert!(runs(&console));
+    Ok(())
+}
+
+#[test]
+fn a_kept_move_waits_for_its_drive_without_a_notice() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.drive(DriveReport::Known(vec![known_drive(DRIVE, false)]));
+    let mut kept = transfers::tests::asked(&[hearth_library::Carrier::Drive])?;
+    let id = kept[0].id;
+    let game = game(ON_DRIVE)?.id;
+    kept[0].subject = Move {
+        game,
+        from: GamesPlace::Drive(DRIVE),
+    }
+    .subject()?;
+    let record = Effect::Transfer(transfers::Order::Record(id));
+    assert_eq!(console.input(Input::Transfers(kept)), [record]);
+    assert_eq!(console.kinds(), []);
+    console.connect_drive(true)?;
+    let entry = console.shell.transfers().get(id).ok_or("no transfer")?;
+    assert!(entry.phase.has_turn());
+    Ok(())
+}
+
+#[test]
+fn a_move_that_fails_as_its_drive_comes_back_starts_again() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.connect_drive(true)?;
+    let mut kept = transfers::tests::asked(&[hearth_library::Carrier::Drive])?;
+    kept[0].place = GamesPlace::Drive(DRIVE);
+    let id = kept[0].id;
+    console.input(Input::Transfers(kept));
+    console.disconnect_drive();
+    console.connect_drive(true)?;
+    let run = console.shell.transfer_run(id).ok_or("it does not run")?;
+    let failed = transfers::Stopped::Failed(hearth_library::TransferFailure::CannotPrepare);
+    let effects = console.input(Input::Transfer(id, run, transfers::Event::Stopped(failed)));
+    let start = Effect::Transfer(transfers::Order::Start(id));
+    assert!(effects.contains(&start), "{effects:?}");
+    Ok(())
+}
+
+#[test]
+fn a_game_that_moves_leaves_the_page_that_lists_it() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.connect_drive(true)?;
+    console.open_storage(&[]);
+    console.focus_storage_row(SettingsRow::GamesDrive(0));
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    let focus = |focus| Place::GamesDrive { id: DRIVE, focus };
+    let on_page = focus(DriveFocus::Game(ON_DRIVE));
+    assert_eq!(console.shell.settings_screen().place(), on_page);
+    let effects = console.input(Input::Import(Report::Imported(Game {
+        place: GamesPlace::Console,
+        ..on_drive(ON_DRIVE, DRIVE, true)?
+    })));
+    assert!(!effects.is_empty());
+    assert_eq!(
+        console.shell.settings_screen().place(),
+        focus(DriveFocus::Action)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_game_that_moves_takes_the_focus_from_no_other_row() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.connect_drive(true)?;
+    console.open_storage(&[]);
+    console.focus_storage_row(SettingsRow::GamesDrive(0));
+    console.press(Action::Accept);
+    let eject = console.shell.settings_screen().place();
+    assert_eq!(
+        eject,
+        Place::GamesDrive {
+            id: DRIVE,
+            focus: DriveFocus::Action
+        }
+    );
+    let second = on_drive(ON_DRIVE - 1, DRIVE, true)?;
+    console.input(Input::Import(Report::Imported(second.clone())));
+    console.input(Input::Import(Report::Imported(Game {
+        place: GamesPlace::Console,
+        ..second
+    })));
+    assert_eq!(console.shell.settings_screen().place(), eject);
+    Ok(())
+}
+
+#[test]
+fn a_game_that_does_not_fit_elsewhere_stays() -> ImportResult {
+    let mut console = with_a_drive()?;
+    console.connect_drive(true)?;
+    let game = game(0)?.id;
+    console.input(Input::NotMoved(game, NotMoved::NoRoom));
+    assert_eq!(console.kinds(), [NoticeKind::NoRoomToMove]);
     Ok(())
 }
 

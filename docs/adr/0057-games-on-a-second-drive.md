@@ -1,6 +1,6 @@
 # 0057: Games on a second drive: a drive Hearth prepares, mounted by udisks2, saves kept on the console
 
-Status: accepted (2026-12-24). Amends [0018](0018-game-library.md) (games kept elsewhere than `/var/lib/hearth/library/`) and [0028](0028-updates-and-installation-by-systemd.md) (a second template unit that erases a disk). Moving a game between places is not built yet.
+Status: accepted (2026-12-24). Amends [0018](0018-game-library.md) (games kept elsewhere than `/var/lib/hearth/library/`) and [0028](0028-updates-and-installation-by-systemd.md) (a second template unit that erases a disk).
 
 ## Context
 Games take up to hundreds of gigabytes and the console's own disk is often small: a handheld has a slot for a memory card, a PC a second disk or a USB SSD. The library of [0018](0018-game-library.md) knows one root directory, and [0031](0031-games-of-several-files.md) left games on a second drive to "Developer mode and polish", "whose directories move whole".
@@ -36,7 +36,7 @@ What exists sets the limits:
 
 ### When the drive is away
 - **Its games stay on home and in the library**, with their play time. The tile is dimmed and shows the `hard-drive` icon, and A shows the notice "Connect the drive <model> to play this game". Removing or moving such a game is not offered, since its files are out of reach.
-- **It goes while a game plays from it**: the game cannot go on. The shell closes it and says "<title> was closed because its drive was removed". Its save was committed at the latest 5 s after the game wrote it ([0013](0013-game-saves.md)). A copy or a move that writes to the drive ends as one whose drive was removed.
+- **It goes while a game plays from it**: the game cannot go on. The shell closes it and says "<title> was closed because its drive was removed". Its save was committed at the latest 5 s after the game wrote it ([0013](0013-game-saves.md)). An import that writes to the drive ends as one whose drive was removed. A transfer that writes to it, or a move that takes a game from it, stops and starts again by itself once the drive is back.
 - **Settings > Storage lists each drive**, connected or not, with a page: its games, "Eject" while it is connected and the player can take it away, and "Forget this drive" while it is not, for one that is lost or was erased. Forgetting removes its games from the library as Remove does, saves and history kept, after a dialog that says so. "Eject" unmounts it, once no game that runs from it is open: Hearth asks to close it first, as it does before removing a game. Pulling the drive without it is safe for what was synced, since every game enters `games/` whole.
 
 ### Not decided here

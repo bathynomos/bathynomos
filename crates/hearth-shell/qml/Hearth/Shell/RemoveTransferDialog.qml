@@ -6,17 +6,25 @@ import Hearth.Shell
 QuestionDialog {
     id: root
 
+    readonly property bool moves: shell.optionTransfer.moves ?? false
+
     shown: shell.homeDialog === Shell.RemoveTransferDialog
     focusIndex: shell.homeDialogFocus
-    confirmation: qsTr("Remove")
+    confirmation: moves ? qsTr("Stop") : qsTr("Remove")
 
     UiText {
         width: parent.width
         metrics: root.metrics
         textStyle: UiText.Title
         wrapMode: Text.Wrap
-        //: %1 is the title of a game or an app being downloaded.
-        text: qsTr("Stop adding %1?").arg(root.shell.optionTransfer.title ?? "")
+        text: {
+            const title = root.shell.optionTransfer.title ?? "";
+            if (root.moves)
+                //: %1 is the title of a game or an app that goes to another drive.
+                return qsTr("Stop moving %1?").arg(title);
+            //: %1 is the title of a game or an app being downloaded.
+            return qsTr("Stop adding %1?").arg(title);
+        }
     }
 
     UiText {
@@ -24,6 +32,6 @@ QuestionDialog {
         metrics: root.metrics
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
-        text: qsTr("What was already copied is deleted.")
+        text: root.moves ? qsTr("It stays where it is.") : qsTr("What was already copied is deleted.")
     }
 }

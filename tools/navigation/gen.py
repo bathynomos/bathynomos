@@ -370,6 +370,8 @@ HOME = [
                            effect="switch Favourite; the panel stays"),
                    accept("entry:Game details", "Choose", "Game details"),
                    accept("entry:Buttons", "Choose", "Game buttons", when="buttons-placed"),
+                   accept("entry:Move", "Choose", "pop", when=REMOVABLE + ", game-can-move",
+                          effect="the move of the game joins the transfers"),
                    accept("entry:Close game", "Choose", "Confirm (close)", when="game-suspended"),
                    accept("entry:Remove game", "Choose", "Remove game", when=REMOVABLE),
                    press("option", "", "pop")]),

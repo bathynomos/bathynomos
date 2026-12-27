@@ -89,6 +89,8 @@ pub enum NoticeKind {
     GamesDriveUnreadable,
     /// The console cannot sleep or power off while a drive is prepared.
     WaitForDrive,
+    /// Nor while a game moves to another place.
+    WaitForMove,
     /// The disc chosen for the game could not go in the drive of its console.
     DiscNotChanged,
     /// logind could not put the console to sleep.
@@ -147,6 +149,12 @@ pub enum NoticeKind {
     /// This transfer waits for something from the player.
     TransferNeedsPlayer(String),
     TransferFailed(String),
+    /// The game goes to another place, and does not open meanwhile.
+    BeingMoved,
+    GameMoved(String),
+    MoveFailed(String),
+    /// The game does not fit where it was to move.
+    NoRoomToMove,
     /// The console cannot sleep or power off while an import copies.
     WaitForImport,
     /// The library could not add the profile.
@@ -242,11 +250,14 @@ impl NoticeKind {
             | Self::RemovedDuringImport { .. }
             | Self::ImportFinished { .. }
             | Self::TransferAdded(_)
+            | Self::GameMoved(_)
             | Self::NotEnoughSpace
             | Self::NothingSelected
             | Self::CannotInstall(_)
             | Self::NothingToSupply
             | Self::BeingInstalled
+            | Self::BeingMoved
+            | Self::NoRoomToMove
             | Self::WaitForImport
             | Self::WaitForUpdate
             | Self::WaitForInstallation
@@ -274,12 +285,14 @@ impl NoticeKind {
             | Self::DriveReady
             | Self::DriveEjected
             | Self::WaitForDrive
+            | Self::WaitForMove
             | Self::Charging(_)
             | Self::Charged => Class::Info,
             Self::DriveUnreadable
             | Self::GamesDriveUnreadable
             | Self::TransferNeedsPlayer(_)
             | Self::TransferFailed(_)
+            | Self::MoveFailed(_)
             | Self::UpdateDamaged
             | Self::RolledBack(_)
             | Self::BatteryLow(_)
@@ -346,6 +359,8 @@ impl NoticeKind {
             | Self::CannotInstall(_)
             | Self::NothingToSupply
             | Self::BeingInstalled
+            | Self::BeingMoved
+            | Self::NoRoomToMove
             | Self::WaitForImport
             | Self::WaitForUpdate
             | Self::WaitForInstallation
@@ -360,6 +375,7 @@ impl NoticeKind {
             | Self::CloseFirst
             | Self::GameClosing
             | Self::WaitForDrive
+            | Self::WaitForMove
             | Self::Charging(_)
             | Self::Charged => INFO_MS,
             _ => FAILURE_MS,
