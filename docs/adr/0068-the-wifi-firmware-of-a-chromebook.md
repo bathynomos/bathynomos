@@ -3,7 +3,7 @@
 Status: accepted (2026-12-25). Completes [0082](0082-how-a-chromebook-starts.md). Not tried on a machine.
 
 ## Context
-The Wi-Fi of these machines runs on the processor of the modem, which they have even when they cannot use a mobile network. The kernel gives this processor two files, `mba.mbn` and `qdsp6sw.mbn`, that are not in linux-firmware. No licence lets Hearth ship them. ChromeOS has them, and it is on the machine until Hearth erases it. A Hearth that was installed over ChromeOS has them too.
+The Wi-Fi of these machines runs on the processor of the modem, which they have even when they cannot use a mobile network. The kernel gives this processor two files, `mba.mbn` and `qdsp6sw.mbn`, that are not in linux-firmware. No licence lets Hearth ship them. ChromeOS has them, and it is on the machine until Hearth erases it. A Hearth whose installer kept them has them too.
 
 ## Decision
 **The installer copies the two files, and those beside them, from ChromeOS to the boot partition of the new system**, with systemd alone.
@@ -19,9 +19,9 @@ In a small VM for x86-64, without the condition on the device tree: from a disk 
 
 In the same VM, on 2026-12-27, with the recovery image that Google publishes for these machines (16868.39.0) as the disk: the files of its first partition are in the new boot partition, unchanged. Hearth installed again over that disk keeps them. It takes them from ChromeOS instead if another disk has it, and goes on without them if the old boot partition is damaged or does not have them.
 
-The recovery images of both families of these machines, `trogdor` and `strongbad`, have the files where the kernel asks for them, for the models with and without a mobile network. They are the same in both.
+The recovery images of both families of these machines, `trogdor` and `strongbad`, have the files where the kernel asks for them, for the models with and without a mobile network. The two images have the same files.
 
-**No Chromebook was tried**: neither the udev rule that starts `rmtfs`, nor `rmtfs` and the Wi-Fi.
+**No Chromebook was tried**: neither the condition on its device tree, nor the udev rule that starts `rmtfs`, nor `rmtfs` and the Wi-Fi.
 
 ## Alternatives rejected
 - **The copy that [postmarketOS](https://postmarketos.org) uses**, from the repository of one person, under the licence "proprietary".
