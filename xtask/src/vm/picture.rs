@@ -15,8 +15,8 @@ use crate::cover;
 
 use super::output::{Output, PanelOrientation, expected_primary, lit_by_shell};
 use super::scenario::{
-    CONSOLES, FIRST_DISC_PICTURE, GAME_PICTURE, HOME_IMPORTED_PICTURE, PANEL_ALONE_PICTURE,
-    SECOND_DISC_PICTURE, Scenario,
+    APP_PICTURE, CONSOLES, FIRST_DISC_PICTURE, GAME_PICTURE, HOME_IMPORTED_PICTURE,
+    PANEL_ALONE_PICTURE, SECOND_DISC_PICTURE, Scenario,
 };
 
 /// Percentage of the pixels from which one colour makes a picture flat. The commonest
@@ -113,7 +113,7 @@ pub enum Content {
     Cover,
     /// The test game, upright. The upper screen of the two-screen one is like it.
     Game,
-    /// The Windows test game, or the native one: white, and as wide as the output.
+    /// The Windows test game, the native one or the app: white, and as wide as the output.
     White,
     /// One line of text in the middle of the background.
     Sentence,
@@ -167,6 +167,8 @@ impl Content {
             && let Some(colour) = console_colour(name)
         {
             Self::Filled(colour)
+        } else if scenario == Scenario::TouchApp && name == Some(APP_PICTURE) {
+            Self::White
         } else if scenario.plays()
             && name.is_none_or(|name| name == GAME_PICTURE)
             && expected_primary(outputs) == Some(output)
@@ -345,7 +347,7 @@ impl Picture {
             ),
             Content::White => (
                 self.flat_colour().is_some_and(|flat| !differ(flat, WHITE)),
-                "it does not show the white test game alone",
+                "it does not show the white test game or app alone",
             ),
             Content::Game => (self.shows_game(), "it does not show the test game upright"),
             Content::Sentence => (

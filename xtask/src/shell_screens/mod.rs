@@ -1718,7 +1718,8 @@ pub(crate) fn start_compositor(
             if let Some(status) = compositor.0.try_wait()? {
                 bail!("the compositor exited with {status}; see its log");
             }
-            Ok(control.exists())
+            // The path exists before the socket listens.
+            Ok(UnixStream::connect(control).is_ok())
         },
         "the control socket",
     )?;

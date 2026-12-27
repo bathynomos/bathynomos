@@ -183,8 +183,13 @@ const RECIPE: &str = "native-game/test-program.hearth-recipe";
 const RECIPE_DOWNLOAD: &str = "native-game/hearth-test-program.tar.gz";
 const PLAYERS_FILE: &str = "native-game/original.dat";
 
+/// The drive of the touch app scenario: its recipe, and what the recipe downloads.
+const APP_RECIPE: &str = "touch-app/test-app.hearth-recipe";
+const APP_DOWNLOAD: &str = "touch-app/hearth-test-program.tar.gz";
+
 /// Folders of the payload that hold the games to import, and those of the import, two
-/// screens, two discs, several consoles, machine fit, Windows game and native game scenarios.
+/// screens, two discs, several consoles, machine fit, Windows game, native game and touch app
+/// scenarios.
 const PAYLOAD_GAMES: &str = "games";
 const PAYLOAD_IMPORT: &str = "import";
 const PAYLOAD_TWO_SCREENS: &str = "two-screens";
@@ -193,6 +198,7 @@ const PAYLOAD_SEVERAL_CONSOLES: &str = "several-consoles";
 const PAYLOAD_MACHINE_FIT: &str = "machine-fit";
 const PAYLOAD_WINDOWS_INSTALLER: &str = "windows-installer";
 const PAYLOAD_NATIVE_GAME: &str = "native-game";
+const PAYLOAD_TOUCH_APP: &str = "touch-app";
 
 /// Files the wireless scenario expects in the payload besides the access point's tools and
 /// settings: the checks, built like the gamepad, and for the host the Bluetooth devices with
@@ -264,6 +270,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             RECIPE_DOWNLOAD,
             PLAYERS_FILE,
         ],
+        Scenario::TouchApp => &[GAMEPAD_BINARY, APP_RECIPE, APP_DOWNLOAD],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
         Scenario::SeveralConsoles => &[GAMEPAD_BINARY, GAME_GEAR_ROM, MASTER_SYSTEM_ROM],
         Scenario::MachineFit => &[GAMEPAD_BINARY, HEAVY_GAME, REFUSED_GAME],
@@ -291,6 +298,7 @@ pub fn games_folder(scenario: Scenario) -> &'static str {
         Scenario::MachineFit => PAYLOAD_MACHINE_FIT,
         Scenario::WindowsGame => PAYLOAD_WINDOWS_INSTALLER,
         Scenario::NativeGame => PAYLOAD_NATIVE_GAME,
+        Scenario::TouchApp => PAYLOAD_TOUCH_APP,
         Scenario::Import => PAYLOAD_IMPORT,
         _ => PAYLOAD_GAMES,
     }
@@ -455,6 +463,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::GamesDrive => format!("games-drive /run/payload/{PLAY_RECORDING}"),
         Scenario::WindowsGame => format!("windows-game /run/payload/{PLAY_RECORDING}"),
         Scenario::NativeGame => format!("native-game /run/payload/{PLAY_RECORDING}"),
+        Scenario::TouchApp => "touch-app".to_owned(),
         Scenario::TwoDiscs => "two-discs".to_owned(),
         Scenario::SeveralConsoles => {
             let names = CONSOLES.map(|console| console.first_picture);
@@ -1212,7 +1221,11 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                 gamepad_unit(scenario, machine),
             ),
         ]),
-        Scenario::Import | Scenario::GamesDrive | Scenario::WindowsGame | Scenario::NativeGame => {
+        Scenario::Import
+        | Scenario::GamesDrive
+        | Scenario::WindowsGame
+        | Scenario::NativeGame
+        | Scenario::TouchApp => {
             credentials.extend([
                 Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
                 Credential::new(
@@ -1381,7 +1394,11 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, outputs: &[Output])
                  systemd.wants={GAMEPAD_UNIT}"
             );
         }
-        Scenario::Import | Scenario::GamesDrive | Scenario::WindowsGame | Scenario::NativeGame => {
+        Scenario::Import
+        | Scenario::GamesDrive
+        | Scenario::WindowsGame
+        | Scenario::NativeGame
+        | Scenario::TouchApp => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={SAVES_SERVICE} systemd.wants={GAMEPAD_UNIT}"
@@ -1675,6 +1692,8 @@ mod tests {
             (Scenario::NativeGame, RECIPE),
             (Scenario::NativeGame, RECIPE_DOWNLOAD),
             (Scenario::NativeGame, PLAYERS_FILE),
+            (Scenario::TouchApp, APP_RECIPE),
+            (Scenario::TouchApp, APP_DOWNLOAD),
         ] {
             assert!(payload_files(scenario).contains(&game));
             assert!(game.starts_with(&format!("{}/", games_folder(scenario))));
