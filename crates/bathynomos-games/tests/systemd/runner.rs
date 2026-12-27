@@ -33,6 +33,8 @@ const ENGINE_ID: &str = "probe";
 /// How long a game may take to end when the storage decides: an engine may ask for a minute to
 /// write its save.
 const SAVE_LIMIT: Duration = Duration::from_secs(70);
+/// How long the end of an engine that asks for more time for ever may take.
+const ENDLESS_LIMIT: Duration = Duration::from_secs(80);
 
 /// How long systemd may take to unload a unit that has ended.
 const UNLOAD_LIMIT: Duration = Duration::from_secs(10);
@@ -972,23 +974,38 @@ impl Run {
     }
 
     /// An engine that asks for more time for as long as it is left to is killed all the same,
-    /// once an honest one would have ended.
+    /// once an honest one would have ended: whether the shell stops the game or the engine says
+    /// by itself that it is stopping.
     async fn endless_stop(&mut self) {
         let stopped = async {
             let game = self.start(&["--never-ends"]).await.map_err(fail)?;
             let begun = Instant::now();
-            let exit = within(Duration::from_secs(80), game.stop())
-                .await?
-                .map_err(fail)?;
-            let elapsed = begun.elapsed();
-            if elapsed < Duration::from_secs(65) {
-                return Err(format!("stopped after {elapsed:?}"));
-            }
-            self.ended_with(exit, Exit::Crashed(Termination::Signal(9)))
+            let exit = within(ENDLESS_LIMIT, game.stop()).await?.map_err(fail)?;
+            self.killed_after_grace(exit, begun.elapsed())
         }
         .await;
         self.record("stop-endless", stopped);
         self.clean_up();
+
+        let ended = async {
+            let game = self.start(&["--never-ends"]).await.map_err(fail)?;
+            let begun = Instant::now();
+            // Nothing asks systemd to stop the unit: the engine says itself that it stops.
+            let unit = game.unit().to_string();
+            systemctl(&["kill", "--kill-whom=main", "--signal=SIGTERM", &unit])?;
+            let exit = within(ENDLESS_LIMIT, game.ended()).await?.map_err(fail)?;
+            self.killed_after_grace(exit, begun.elapsed())
+        }
+        .await;
+        self.record("end-endless", ended);
+        self.clean_up();
+    }
+
+    fn killed_after_grace(&self, exit: Exit, elapsed: Duration) -> Outcome {
+        if elapsed < Duration::from_secs(65) {
+            return Err(format!("ended after {elapsed:?}"));
+        }
+        self.ended_with(exit, Exit::Crashed(Termination::Signal(9)))
     }
 
     /// A kill ends a game without thawing it first.
