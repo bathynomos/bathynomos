@@ -174,13 +174,18 @@ pub enum ShellInput {
     },
 }
 
-/// Whether a keyboard key is Super, which goes to the shell as Guide.
-/// `syms` are the key's keysyms at the first level of the active layout:
-/// Super is recognised from the keymap before the keyboard state takes the
-/// key, so that its modifier never reaches a client.
-pub fn is_super(syms: &[Keysym]) -> bool {
-    syms.iter()
-        .any(|&sym| matches!(sym, Keysym::Super_L | Keysym::Super_R))
+/// The controller action a keyboard key stands for, which the compositor sends
+/// to the shell whatever has focus: Guide for Super, and quick access for the
+/// overview key, as on a Chromebook. `syms` are the key's keysyms at the first
+/// level of the active layout: the key is recognised from the keymap before the
+/// keyboard state takes it, so that the modifier of Super never reaches a
+/// client.
+pub fn console_action(syms: &[Keysym]) -> Option<UiAction> {
+    syms.iter().find_map(|&sym| match sym {
+        Keysym::Super_L | Keysym::Super_R => Some(UiAction::Guide),
+        Keysym::XF86_LaunchA => Some(UiAction::Quick),
+        _ => None,
+    })
 }
 
 /// The controller an input comes from.
@@ -212,14 +217,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn super_keys_are_super() {
-        assert!(is_super(&[Keysym::Super_L]));
-        assert!(is_super(&[Keysym::Super_R]));
+    fn super_and_overview_keys_act_as_controller_buttons() {
+        for (keysym, action) in [
+            (Keysym::Super_L, UiAction::Guide),
+            (Keysym::Super_R, UiAction::Guide),
+            (Keysym::XF86_LaunchA, UiAction::Quick),
+        ] {
+            assert_eq!(console_action(&[keysym]), Some(action), "{keysym:?}");
+        }
     }
 
     #[test]
-    fn other_keys_are_not_super() {
-        assert!(!is_super(&[]));
+    fn other_keys_do_not() {
+        assert_eq!(console_action(&[]), None);
         for keysym in [
             Keysym::Meta_L,
             Keysym::Hyper_L,
@@ -227,8 +237,9 @@ mod tests {
             Keysym::Control_L,
             Keysym::a,
             Keysym::XF86_AudioRaiseVolume,
+            Keysym::XF86_Back,
         ] {
-            assert!(!is_super(&[keysym]), "{keysym:?}");
+            assert_eq!(console_action(&[keysym]), None, "{keysym:?}");
         }
     }
 

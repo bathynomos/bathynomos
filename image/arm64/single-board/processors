@@ -1,0 +1,11 @@
+# The processors whose boards get a boot loader (ADR 0095), by their identifier in
+# the device trees: the platform of Trusted Firmware-A, and the program that starts
+# the memory, for those where U-Boot has none, with its SHA-256 sum. That program is
+# Rockchip's, which allows its distribution but gives no source.
+allwinner,sun50i-h6 sun50i_h6
+rockchip,rk3399 rk3399
+rockchip,rk3566 rk3568 rk3566_ddr_1056MHz_v1.26.bin 9966c21aadf00737ccecc2fad6fe3c902ff26956433029f70dfd759d4f60616a
+rockchip,rk3568 rk3568 rk3568_ddr_1560MHz_v1.26.bin acb4e054298f0f0c8471dd3d45de07a1c77b67e687ec6e77ede365a087f1d95a
+rockchip,rk3576 rk3576 rk3576_ddr_lp4_2112MHz_lp5_2736MHz_v1.13.bin f697151bdd09d31bf7a1e49d63796a6a200e81bf8f9a766c2e95c840e88fc0ce
+rockchip,rk3588 rk3588 rk3588_ddr_lp4_2112MHz_lp5_2400MHz_v1.24.bin 2853a0da7ab895af43d50615af73eccf0694115dd0202483ee1c93c9071a42c3
+rockchip,rk3588s rk3588 rk3588_ddr_lp4_2112MHz_lp5_2400MHz_v1.24.bin 2853a0da7ab895af43d50615af73eccf0694115dd0202483ee1c93c9071a42c3

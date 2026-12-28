@@ -32,7 +32,7 @@ Once a week, `cargo xtask parts watch` compares each part with its upstream, tri
 
 ## Alternatives rejected
 - **An inventory with the versions in it**: a second owner for each, wrong at the first update.
-- **Renovate or Dependabot**: they know crates and actions, not the commit of a core with patches, a snapshot of Arch or an archive with its SHA-256, and open a pull request for each new version, on runners that are already short.
+- **Renovate or Dependabot**: they know crates and actions, not the commit of a core with patches, a snapshot of Arch or an archive with its SHA-256, and open a pull request for each new version, on runners that are already short. Only Dependabot's security updates are on, for the crates whose advisories it follows; its version updates stay off for these reasons.
 - **Hearth starts the tests of its consumers**: needs a token that can write to each, and a list of them here.
 - **Every consumer on every pull request**: minutes of a runner each time, for a break that the next morning's issue tells as well.
 

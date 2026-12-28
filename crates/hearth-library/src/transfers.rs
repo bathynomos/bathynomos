@@ -85,7 +85,7 @@ pub enum Need {
     OtherFiles,
     /// The drive that holds what is missing.
     Drive,
-    /// The drive for games where it goes.
+    /// The drive for games where it goes, or that it takes a game from.
     GamesDrive,
 }
 

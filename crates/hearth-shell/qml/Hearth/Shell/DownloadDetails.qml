@@ -7,6 +7,7 @@ import Hearth.Shell
 Column {
     id: root
 
+    required property ShellController shell
     required property Metrics metrics
     // As `ShellController.transfers` has it.
     required property var transfer
@@ -59,7 +60,7 @@ Column {
                 textStyle: UiText.Label
                 color: Tokens.textSecondary
                 elide: Text.ElideRight
-                text: Strings.origin(root.transfer)
+                text: Strings.origin(root.shell, root.transfer)
             }
         }
     }
@@ -95,7 +96,7 @@ Column {
             textStyle: UiText.Label
             color: Tokens.textSecondary
             wrapMode: Text.Wrap
-            text: Strings.transferHelp(root.transfer.state)
+            text: Strings.transferHelp(root.transfer)
         }
     }
 
@@ -210,19 +211,20 @@ Column {
             width: parent.width
             metrics: root.metrics
             cycles: false
-            //: How much of a game was copied from a USB drive, or downloaded.
-            text: root.transfer.fromDrive ? qsTr("Copied") : qsTr("Downloaded")
+            //: How much of a game was copied from a drive, or downloaded.
+            text: root.transfer.fromDrive || root.transfer.moves ? qsTr("Copied") : qsTr("Downloaded")
             //: %1 is the size that is there, %2 that of the whole.
             value: qsTr("%1 of %2").arg(Strings.size(root.transfer.copied)).arg(Strings.size(root.transfer.total))
         }
 
         MenuRow {
-            // The same as what is copied or downloaded, but for what is unpacked.
-            visible: root.transfer.room !== root.transfer.total || root.transfer.copied === 0
+            // The same as what is copied or downloaded, but for what is unpacked, which
+            // a game that moves is not.
+            visible: root.transfer.copied === 0 || !root.transfer.moves && root.transfer.room !== root.transfer.total
             width: parent.width
             metrics: root.metrics
             cycles: false
-            text: qsTr("Size on the console")
+            text: root.transfer.moves ? qsTr("Size") : qsTr("Size on the console")
             value: Strings.size(root.transfer.room)
         }
 

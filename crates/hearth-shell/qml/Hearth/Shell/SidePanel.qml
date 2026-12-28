@@ -18,13 +18,13 @@ Item {
     readonly property bool active: open && showsFocus
     readonly property alias list: list
     property alias header: subject.data
-    default property alias rows: list.flickableData
+    default property alias rows: list.content
 
     enabled: open
     opacity: open ? 1 : 0
     visible: opacity > 0
     // The panel opens unscrolled.
-    onVisibleChanged: list.scroll = 0
+    onVisibleChanged: list.target = 0
 
     Behavior on opacity {
         id: fade
@@ -93,13 +93,13 @@ Item {
 
         Fade {
             anchors.top: list.top
-            opacity: Math.min(1, list.contentY / height)
+            opacity: Math.min(1, list.scroll / height)
         }
 
         Fade {
             anchors.bottom: list.bottom
             rotation: 180
-            opacity: Math.min(1, (list.contentHeight - list.contentY - list.height) / height)
+            opacity: Math.min(1, (list.contentHeight - list.scroll - list.height) / height)
         }
 
         HintBar {

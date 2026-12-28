@@ -8,14 +8,16 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
+use hearth_games::GameId;
 use hearth_library::{
-    Carrier, Game, Hold, Interrupt, Library, Transfer, TransferFailure, TransferId,
+    Carrier, Game, Hold, Interrupt, Library, Place, Transfer, TransferFailure, TransferId,
     TransferProgress,
 };
 use tracing::{error, warn};
 
 use crate::importer::Report;
 use crate::io_priority;
+use crate::moves;
 use crate::state::{Input, TransferEvent, TransferRun, TransferStep, TransferStopped};
 use crate::throttle::{PROGRESS_INTERVAL, Throttle};
 
@@ -38,6 +40,8 @@ pub enum Command {
     PutFirst(TransferId),
     /// Interrupts it, deletes its partial files and forgets it.
     Remove(TransferId),
+    /// Asks for the transfer that moves a game to `to`.
+    Move { game: GameId, to: Place },
 }
 
 /// Where transfers come from.
@@ -138,6 +142,10 @@ where
                 }
             }
             Command::Remove(id) => self.remove(id),
+            Command::Move { game, to } => {
+                let library = Arc::clone(&self.library);
+                (self.report)(blocking::unblock(move || moves::ask(&library, game, to)).await);
+            }
         }
     }
 
@@ -284,8 +292,8 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use async_io::block_on;
-    use hearth_games::{GameId, SystemId};
-    use hearth_library::{DISC_READER, Need, Place, TransferRequest};
+    use hearth_games::SystemId;
+    use hearth_library::{DISC_READER, Need, TransferRequest};
 
     use super::*;
 

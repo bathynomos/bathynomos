@@ -1,0 +1,2 @@
+# The disk that was booted, where hearth-boot-loader@.service reads the boot loader.
+SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ENV{HEARTH_SYSTEM_DISK}=="1", SYMLINK+="hearth/system-disk"

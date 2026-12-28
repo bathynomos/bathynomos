@@ -397,7 +397,7 @@ jobs:
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario import --label import --memory 1024 --payload out/payload --timeout 900
 
-      - name: A second drive is prepared for games with a gamepad, played from, unplugged during play and found again after a restart
+      - name: A second drive is prepared for games with a gamepad, played from, unplugged during play and found again after a restart, and its game moved to the console
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario games-drive --label games-drive --payload out/payload --timeout 600
 
@@ -514,6 +514,10 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario crash --label crash
 
+      - name: The session waits for a graphics driver that loads late
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin late-graphics
+
       - name: Compositor crash while the shell starts
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario early-crash --label early-crash
@@ -628,9 +632,11 @@ jobs:
           - scenario: play
             twin: steam-deck-lcd
             memory: 1024
-          # On a television and the console's own panel at once.
+          # On a television and the console's own panel at once. The processors draw both: two
+          # of the slowest that GitHub gives do not keep up.
           - scenario: two-screens
             twin: steam-deck-docked
+            cpus: 4
           # Its games go down and up in size over several starts of some minutes each. The
           # processors draw them: two of them miss frames at 1080p, and no size goes up then. A
           # smaller display and more processors leave a wide margin.
