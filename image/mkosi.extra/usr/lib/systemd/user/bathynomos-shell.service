@@ -27,9 +27,6 @@ Environment=QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 # To wake the console from its sleep and look at its battery (ADR 0103). The
 # player's service manager has it, and keeps it from its units unless they ask.
 AmbientCapabilities=CAP_WAKE_ALARM
-# The kernel would gather its memory into huge pages, and fill again with zeros what
-# it had released. Games keep them, for their speed (ADR 0098).
-MemoryTHP=disable
 ExecStart=/usr/bin/bathynomos-shell
 # Tells the first start from a restart, which has no sound.
 RuntimeDirectory=bathynomos-shell
