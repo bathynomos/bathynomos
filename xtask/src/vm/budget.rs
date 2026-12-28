@@ -45,7 +45,7 @@ impl Memory {
             // Each unplug shows the dialog about the controller over the game: a second window,
             // which the processor draws here and which stays ready for the next time.
             Scenario::InputPlumberKilled => Self {
-                shell: 640,
+                shell: one_screen.shell + 64,
                 ..one_screen
             },
             Scenario::TwoDiscs => Self {
