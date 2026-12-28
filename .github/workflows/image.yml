@@ -772,6 +772,10 @@ jobs:
             twin: old-processor
             cpus: 4
             timeout: 2100
+          # It sleeps for nine minutes before it looks at its battery.
+          - scenario: empty-battery
+            twin: tv-1080p
+            timeout: 1200
     container: *arch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

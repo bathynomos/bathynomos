@@ -3,6 +3,7 @@
 pub mod about;
 pub mod audio;
 pub mod backlight;
+pub mod battery_alarm;
 pub mod bridge;
 mod callouts;
 pub mod catalogues;

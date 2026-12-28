@@ -2148,7 +2148,7 @@ impl ShellController {
             }) => match warning {
                 Warning::None => ffi::Tone::InfoTone,
                 Warning::Low => ffi::Tone::WarningTone,
-                Warning::Critical => ffi::Tone::DangerTone,
+                Warning::Critical | Warning::Action => ffi::Tone::DangerTone,
             },
             _ => ffi::Tone::InfoTone,
         }
