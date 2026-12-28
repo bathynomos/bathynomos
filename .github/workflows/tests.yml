@@ -9,7 +9,7 @@ on:
         type: string
         required: true
       save-cache:
-        description: Whether the scheduled runs of main and those by hand save the compiled dependencies
+        description: Whether the runs of main save the compiled dependencies
         type: boolean
         default: false
 
