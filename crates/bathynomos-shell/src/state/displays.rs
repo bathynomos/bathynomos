@@ -267,6 +267,14 @@ impl Displays {
         self.configured && self.connected.is_empty() && self.changes.is_empty()
     }
 
+    /// The connectors of the panels of the machine.
+    pub fn panels(&self) -> impl Iterator<Item = &str> {
+        self.connected
+            .iter()
+            .filter(|d| d.built_in)
+            .map(|d| d.connector.as_str())
+    }
+
     pub fn has_panel(&self) -> bool {
         self.built_in().is_some()
     }

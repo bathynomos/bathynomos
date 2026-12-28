@@ -1,13 +1,19 @@
-//! The drawings of controllers on the page of the buttons of a game, from the
-//! vendored files of `assets/vector-gamepads/`.
+//! The drawings of controllers on the page of the buttons of a game: those of
+//! the vendored files of `assets/vector-gamepads/`, and those that the sheets
+//! of machines describe (`crate::sheet`).
 //!
-//! A drawing is split into the shapes of its SVG file, so that the view can
-//! light one button. The files have flat colours; each stands for a part of
-//! the controller, which the view paints with the tokens of the interface.
+//! A drawing is split into shapes, so that the view can light one button. The
+//! files have flat colours; each stands for a part of the controller, which
+//! the view paints with the tokens of the interface.
 
-use bathynomos_games::{ButtonMarks, Position};
+use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
-/// What a colour of the files stands for.
+use bathynomos_games::{ButtonMarks, PadButton, Position};
+
+use crate::callouts::{Callouts, Control, FACE_BUTTONS};
+
+/// What a shape stands for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tone {
     Nothing,
@@ -45,11 +51,11 @@ impl Tone {
     }
 }
 
-/// One shape of a drawing, in the units of its file.
-#[derive(Clone, PartialEq, Debug)]
+/// One shape of a drawing.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Shape {
     /// The button it is part of, if any.
-    pub button: Option<Position>,
+    pub button: Option<PadButton>,
     /// SVG path data.
     pub path: String,
     pub fill: Tone,
@@ -59,28 +65,64 @@ pub struct Shape {
 /// A point of a drawing.
 pub type Point = (i32, i32);
 
-/// A controller, in the units of its file.
+/// Where the line of a control ends on a drawing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Line {
+    pub control: Control,
+    pub end: Point,
+    /// Where it leaves the level, when it does not go beside the drawing.
+    pub turn: Option<i32>,
+}
+
+/// The circle around the face buttons, which share a line.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Face {
+    pub centre: Point,
+    pub radius: i32,
+    pub line_end: Point,
+}
+
+/// A controller, in units of its own.
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Drawing {
+    /// From the back to the front.
+    pub shapes: Vec<Shape>,
+    /// The top left and the bottom right of what is drawn.
+    pub bounds: (Point, Point),
+    /// Those of every control but the face buttons.
+    pub lines: Vec<Line>,
+    pub face: Face,
+    pub callouts: Callouts,
+    /// What is printed on the buttons whose marks do not tell it.
+    pub printed: BTreeMap<PadButton, Printed>,
+}
+
+/// What is printed on a button.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Printed {
+    /// A glyph, by its name.
+    Glyph(String),
+    Word(String),
+}
+
+/// A vendored drawing, in the units of its file.
+struct File {
     svg: &'static str,
     /// The shapes of each button, by their order in the file.
     buttons: [(Position, &'static [usize]); Position::ALL.len()],
     /// The shapes not drawn: the background, and details too small to read.
     left_out: &'static [usize],
-    /// The top left and the bottom right of what is drawn.
-    pub bounds: (Point, Point),
+    bounds: (Point, Point),
     /// Where the line of each button that has one of its own ends.
-    pub anchors: [(Position, Point); 8],
+    anchors: [(Position, Point); 8],
     /// Where the lines of the select and the start buttons, which come from
     /// above, turn down.
-    pub turns: (i32, i32),
-    pub directions: Point,
-    /// The circle around the face buttons, which share a line, and where that
-    /// line ends.
-    pub face: (Point, i32),
-    pub face_anchor: Point,
+    turns: (i32, i32),
+    directions: Point,
+    face: Face,
 }
 
-static XBOX: Drawing = Drawing {
+static XBOX: File = File {
     svg: include_str!("../assets/vector-gamepads/xbox-one.svg"),
     buttons: [
         (Position::South, &[16, 17]),
@@ -110,11 +152,14 @@ static XBOX: Drawing = Drawing {
     ],
     turns: (833, 1227),
     directions: (724, 1114),
-    face: ((1408, 839), 168),
-    face_anchor: (1571, 880),
+    face: Face {
+        centre: (1408, 839),
+        radius: 168,
+        line_end: (1571, 880),
+    },
 };
 
-static PLAYSTATION: Drawing = Drawing {
+static PLAYSTATION: File = File {
     svg: include_str!("../assets/vector-gamepads/dualshock-4.svg"),
     buttons: [
         (Position::South, &[30, 31]),
@@ -146,11 +191,14 @@ static PLAYSTATION: Drawing = Drawing {
     ],
     turns: (644, 1405),
     directions: (328, 904),
-    face: ((1554, 904), 199),
-    face_anchor: (1750, 940),
+    face: Face {
+        centre: (1554, 904),
+        radius: 199,
+        line_end: (1750, 940),
+    },
 };
 
-static NINTENDO: Drawing = Drawing {
+static NINTENDO: File = File {
     svg: include_str!("../assets/vector-gamepads/switch-joycon.svg"),
     buttons: [
         (Position::South, &[33, 42]),
@@ -180,23 +228,82 @@ static NINTENDO: Drawing = Drawing {
     ],
     turns: (770, 1281),
     directions: (550, 1113),
-    face: ((1401, 848), 112),
-    face_anchor: (1511, 868),
+    face: Face {
+        centre: (1401, 848),
+        radius: 112,
+        line_end: (1511, 868),
+    },
 };
 
 impl Drawing {
     /// The drawing of a controller with `marks`; the Xbox one's for a
     /// controller not known, whose signs the view leaves out.
     pub fn of(marks: ButtonMarks) -> &'static Self {
+        static DRAWINGS: LazyLock<[Drawing; 3]> =
+            LazyLock::new(|| [&XBOX, &PLAYSTATION, &NINTENDO].map(File::drawing));
+        let [xbox, playstation, nintendo] = &*DRAWINGS;
         match marks {
-            ButtonMarks::Unknown | ButtonMarks::Xbox => &XBOX,
-            ButtonMarks::PlayStation => &PLAYSTATION,
-            ButtonMarks::Nintendo => &NINTENDO,
+            ButtonMarks::Unknown | ButtonMarks::Xbox => xbox,
+            ButtonMarks::PlayStation => playstation,
+            ButtonMarks::Nintendo => nintendo,
+        }
+    }
+}
+
+impl File {
+    fn drawing(&self) -> Drawing {
+        let directions = Line {
+            control: Control::Directions,
+            end: self.directions,
+            turn: None,
+        };
+        let buttons = self.anchors.iter().map(|&(button, end)| Line {
+            control: Control::front(button),
+            end,
+            turn: match button {
+                Position::Select => Some(self.turns.0),
+                Position::Start => Some(self.turns.1),
+                _ => None,
+            },
+        });
+        Drawing {
+            shapes: self.shapes(),
+            bounds: self.bounds,
+            lines: std::iter::once(directions).chain(buttons).collect(),
+            face: self.face,
+            callouts: self.callouts(),
+            printed: BTreeMap::new(),
+        }
+    }
+
+    /// The left stick is above the D-pad on some controllers, under it on
+    /// others; their callouts follow, so that no two lines cross.
+    fn callouts(&self) -> Callouts {
+        let group = |buttons: &[Position]| buttons.iter().copied().map(Control::front).collect();
+        let stick = Control::front(Position::L3);
+        let is_stick_above = self
+            .anchors
+            .iter()
+            .any(|&(button, end)| button == Position::L3 && end.1 < self.directions.1);
+        Callouts {
+            left: vec![
+                group(&[Position::Select, Position::L2, Position::L1]),
+                if is_stick_above {
+                    vec![stick, Control::Directions]
+                } else {
+                    vec![Control::Directions, stick]
+                },
+            ],
+            right: vec![
+                group(&[Position::Start, Position::R2, Position::R1]),
+                group(&FACE_BUTTONS),
+                group(&[Position::R3]),
+            ],
         }
     }
 
     /// The shapes drawn, from the back to the front.
-    pub fn shapes(&self) -> Vec<Shape> {
+    fn shapes(&self) -> Vec<Shape> {
         elements(self.svg)
             .enumerate()
             .filter(|(index, _)| !self.left_out.contains(index))
@@ -208,7 +315,7 @@ impl Drawing {
                 let mut classes = element.attribute("class")?.split(' ');
                 let fill = classes.next()?;
                 Some(Shape {
-                    button: owner.map(|&(button, _)| button),
+                    button: owner.map(|&(button, _)| PadButton::Front(button)),
                     path: element.path()?,
                     fill: Tone::of_fill(style(self.svg, fill, "fill")),
                     stroke: Tone::of_stroke(
@@ -286,7 +393,7 @@ impl<'a> Element<'a> {
 }
 
 /// A rectangle with corners of `(rx, ry)`, an ellipse when they meet.
-fn rounded((x, y): (f64, f64), (width, height): (f64, f64), (rx, ry): (f64, f64)) -> String {
+pub fn rounded((x, y): (f64, f64), (width, height): (f64, f64), (rx, ry): (f64, f64)) -> String {
     let (across, down) = (width - 2.0 * rx, height - 2.0 * ry);
     if rx == 0.0 {
         return format!("M{x} {y}h{across}v{down}h{}z", -across);
@@ -308,19 +415,36 @@ fn rounded((x, y): (f64, f64), (width, height): (f64, f64), (rx, ry): (f64, f64)
 mod tests {
     use super::*;
 
+    use crate::callouts::Callout;
+
+    const FILES: [&File; 3] = [&XBOX, &PLAYSTATION, &NINTENDO];
+
     #[test]
-    fn every_button_is_drawn_once_with_an_outline() {
+    fn every_button_has_a_callout_and_a_line() {
         for marks in ButtonMarks::ALL {
             let drawing = Drawing::of(marks);
-            assert_eq!(drawing.buttons.map(|(button, _)| button), Position::ALL);
-            let shapes = drawing.shapes();
-            for (button, parts) in drawing.buttons {
+            let mut buttons: Vec<_> = drawing.callouts.buttons().map(|(it, _)| it).collect();
+            buttons.sort();
+            assert_eq!(buttons, Position::ALL.map(PadButton::Front), "{marks:?}");
+            for Callout { control, .. } in drawing.callouts.iter() {
+                let has_line = drawing.lines.iter().any(|line| line.control == control);
+                assert_ne!(has_line, control.is_face(), "{marks:?} {control:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn every_button_is_drawn_once_with_an_outline() {
+        for file in FILES {
+            assert_eq!(file.buttons.map(|(button, _)| button), Position::ALL);
+            let shapes = file.shapes();
+            for (button, parts) in file.buttons {
                 let own: Vec<_> = shapes
                     .iter()
-                    .filter(|shape| shape.button == Some(button))
+                    .filter(|shape| shape.button == Some(PadButton::Front(button)))
                     .collect();
-                assert_eq!(own.len(), parts.len(), "{marks:?} {button:?}");
-                assert_eq!(own[0].stroke, Tone::Outline, "{marks:?} {button:?}");
+                assert_eq!(own.len(), parts.len(), "{button:?}");
+                assert_eq!(own[0].stroke, Tone::Outline, "{button:?}");
             }
         }
     }
@@ -329,10 +453,10 @@ mod tests {
     fn the_face_buttons_have_their_signs() {
         use Position::{East, North, South, West};
         for marks in ButtonMarks::ALL {
-            let shapes = Drawing::of(marks).shapes();
+            let shapes = &Drawing::of(marks).shapes;
             for button in [South, East, North, West] {
                 let signs = shapes.iter().filter(|shape| {
-                    shape.button == Some(button)
+                    shape.button == Some(PadButton::Front(button))
                         && (shape.fill == Tone::Sign || shape.stroke == Tone::Sign)
                 });
                 assert_eq!(signs.count(), 1, "{marks:?} {button:?}");
@@ -342,9 +466,9 @@ mod tests {
 
     #[test]
     fn every_element_drawn_has_a_path() {
-        for drawing in [&XBOX, &PLAYSTATION, &NINTENDO] {
-            let drawn = elements(drawing.svg).count() - drawing.left_out.len();
-            let shapes = drawing.shapes();
+        for file in FILES {
+            let drawn = elements(file.svg).count() - file.left_out.len();
+            let shapes = file.shapes();
             assert_eq!(shapes.len(), drawn);
             assert!(shapes.iter().all(|shape| shape.path.starts_with('M')));
             assert!(

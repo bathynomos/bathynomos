@@ -76,41 +76,61 @@ impl Position {
     }
 }
 
-/// The button games see for each button of a controller, by [`Position`];
-/// none for a button that does nothing in the game.
+/// InputPlumber's names of the buttons on the back, in the order of
+/// `bathynomos_shell_v1.set_game_buttons`: L4, R4, L5, R5.
+const BACK: [&str; 4] = ["LeftPaddle1", "RightPaddle1", "LeftPaddle2", "RightPaddle2"];
+
+/// The button games see for each button of a controller; none for a button
+/// that does nothing in the game. One on the back without a button is left as
+/// the virtual gamepad has it, which only a game that knows such buttons reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct GameButtons([Option<Position>; Position::ALL.len()]);
+pub struct GameButtons {
+    /// By [`Position`].
+    front: [Option<Position>; Position::ALL.len()],
+    /// As [`BACK`].
+    back: [Option<Position>; BACK.len()],
+}
 
 impl Default for GameButtons {
-    /// Every button is seen as itself.
+    /// Every button is seen as itself, and those on the back repeat none.
     fn default() -> Self {
-        GameButtons(Position::ALL.map(Some))
+        GameButtons {
+            front: Position::ALL.map(Some),
+            back: [None; BACK.len()],
+        }
     }
 }
 
 impl GameButtons {
     /// Reads the array of `bathynomos_shell_v1.set_game_buttons`: one
-    /// `game_button` per position, whose last value is no button.
+    /// `game_button`, whose last value is no button, per position, then per
+    /// button on the back.
     pub fn from_values(values: &[u32]) -> Option<GameButtons> {
-        let values: [u32; Position::ALL.len()] = values.try_into().ok()?;
         let in_range = |&value: &u32| value as usize <= Position::ALL.len();
-        values
-            .iter()
-            .all(in_range)
-            .then(|| GameButtons(values.map(|value| Position::ALL.get(value as usize).copied())))
+        if !values.iter().all(in_range) {
+            return None;
+        }
+        let (front, back) = values.split_first_chunk()?;
+        let back: &[u32; BACK.len()] = back.try_into().ok()?;
+        let seen = |value| Position::ALL.get(value as usize).copied();
+        Some(GameButtons {
+            front: front.map(seen),
+            back: back.map(seen),
+        })
     }
 
     /// The buttons games see as another, or not at all.
     fn moved(&self) -> impl Iterator<Item = (Position, Option<Position>)> {
         Position::ALL
             .into_iter()
-            .zip(self.0)
+            .zip(self.front)
             .filter(|&(button, seen)| seen != Some(button))
     }
 
-    /// InputPlumber's mappings of the buttons that move. A controller may
-    /// report L2 and R2 as triggers, as buttons or as both, so each form has
-    /// its own mapping, to the same form where the target has it.
+    /// InputPlumber's mappings of the buttons that move, and of those on the
+    /// back that repeat one. A controller may report L2 and R2 as triggers,
+    /// as buttons or as both, so each form has its own mapping, to the same
+    /// form where the target has it.
     fn mappings(&self) -> Vec<Value> {
         let mut mappings = Vec::new();
         for (button, seen) in self.moved() {
@@ -119,6 +139,10 @@ impl GameButtons {
                 mappings.push(mapping(button.button(), seen.map(Position::button)));
             }
         }
+        let back = BACK.into_iter().zip(self.back);
+        mappings.extend(back.filter_map(|(name, seen)| {
+            Some(mapping(GamepadInput::Button(name), Some(seen?.input())))
+        }));
         mappings
     }
 }
@@ -234,8 +258,13 @@ mapping:
     /// `game_button.none`.
     const NONE: u32 = 12;
 
+    /// Every button as itself, and none on the back.
+    fn in_place() -> Vec<u32> {
+        (0..12).chain([NONE; 4]).collect()
+    }
+
     fn buttons(changes: &[(usize, u32)]) -> GameButtons {
-        let mut values: Vec<u32> = (0..12).collect();
+        let mut values = in_place();
         for &(button, seen) in changes {
             values[button] = seen;
         }
@@ -261,16 +290,19 @@ mapping:
 
     #[test]
     fn values_out_of_range_or_missing_are_refused() {
-        let every_button: Vec<u32> = (0..12).collect();
+        let every_button = in_place();
         assert_eq!(
             GameButtons::from_values(&every_button),
             Some(GameButtons::default())
         );
         assert_eq!(GameButtons::from_values(&every_button[1..]), None);
-        assert_eq!(GameButtons::from_values(&[NONE + 1; 12]), None);
+        assert_eq!(GameButtons::from_values(&[NONE + 1; 16]), None);
         assert_eq!(
-            GameButtons::from_values(&[NONE; 12]),
-            Some(GameButtons([None; 12]))
+            GameButtons::from_values(&[NONE; 16]),
+            Some(GameButtons {
+                front: [None; 12],
+                back: [None; 4],
+            })
         );
     }
 
@@ -339,6 +371,18 @@ mapping:
         assert_eq!(
             buttons(&[(0, 6)]).mappings(),
             [mapping(Button("South"), Some(Trigger("LeftTrigger")))]
+        );
+    }
+
+    #[test]
+    fn a_button_on_the_back_repeats_another() {
+        use GamepadInput::{Button, Trigger};
+        assert_eq!(
+            buttons(&[(13, 0), (14, 6)]).mappings(),
+            [
+                mapping(Button("RightPaddle1"), Some(Button("South"))),
+                mapping(Button("LeftPaddle2"), Some(Trigger("LeftTrigger"))),
+            ]
         );
     }
 

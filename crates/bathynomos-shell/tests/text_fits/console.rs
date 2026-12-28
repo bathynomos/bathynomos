@@ -264,15 +264,30 @@ optional = true
     }))
 }
 
+/// The entries of quick access over a game, on a console with every one.
+pub const MENU_ENTRIES: usize = 7;
 /// The pictures of the profiles.
 const AVATARS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../bathynomos-design/assets/avatars"
 );
+/// The sheets of the controls of machines.
+pub const CONTROLLERS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../image/mkosi.extra/usr/share/bathynomos/controllers"
+);
 
 /// The device in sysfs of the controller `id`.
 fn device(id: u32) -> PathBuf {
     PathBuf::from(format!("/sys/devices/{id}"))
+}
+
+/// Which layout a process lays out: the focus moves otherwise in that of a narrow
+/// screen.
+pub const NARROW: &str = "TEXT_FITS_NARROW";
+
+pub fn is_narrow() -> bool {
+    std::env::var_os(NARROW).is_some()
 }
 
 pub struct Console {
@@ -460,11 +475,17 @@ impl Console {
             network: async_channel::unbounded().0,
         };
         let mut console = Self {
-            controller: ShellController::create(shell, services, AVATARS.into()),
+            controller: ShellController::create(
+                shell,
+                services,
+                AVATARS.into(),
+                CONTROLLERS.into(),
+            ),
             now: 10_000,
         };
         // The controllers are no longer waited for.
         console.input(Input::Tick);
+        console.input(Input::Narrow(is_narrow()));
         console.input(Input::Recovered(None));
         console.input(Input::Foreground(None));
         console.input(Input::SleepAvailable(true));
@@ -528,17 +549,23 @@ impl Console {
                 }),
             },
         ];
+        self.input(Input::Display(DisplayEvent::LidClosed(false)));
         for display in displays {
-            let id = display.id;
             self.input(Input::Display(DisplayEvent::Connected(display)));
-            self.input(Input::Display(DisplayEvent::Configured {
-                serial: id,
-                configuration: Configuration {
-                    enabled: vec![id],
-                    primary: Some(id),
-                },
-            }));
+            self.configured(0, 1);
         }
+        self.configured(1, 2);
+    }
+
+    /// The compositor turned on the display `id` alone.
+    fn configured(&mut self, serial: u32, id: u32) {
+        self.input(Input::Display(DisplayEvent::Configured {
+            serial,
+            configuration: Configuration {
+                enabled: vec![id],
+                primary: Some(id),
+            },
+        }));
     }
 
     /// Plays the first game of the recent row.
@@ -559,10 +586,35 @@ impl Console {
         self.input(Input::Foreground(None));
     }
 
+    /// Opens Settings on the section after `sections` others.
+    pub fn open_section(&mut self, sections: usize) {
+        self.presses(&[Action::Down, Action::Right, Action::Accept]);
+        for _ in 0..sections {
+            self.press(Action::R1);
+        }
+    }
+
+    /// Opens the page of the focused game, on the action after `options` others.
+    pub fn open_options(&mut self, options: usize) {
+        self.press(Action::Option);
+        self.presses(&vec![Action::Right; options]);
+    }
+
+    /// Goes to the entry of quick access that closes the game, above Sleep and Power.
+    pub fn focus_close(&mut self) {
+        let (on, back) = if is_narrow() {
+            (Action::Right, Action::Left)
+        } else {
+            (Action::Down, Action::Up)
+        };
+        self.presses(&[Action::Down; MENU_ENTRIES]);
+        self.presses(&[on; MENU_ENTRIES]);
+        self.presses(&[back; 2]);
+    }
+
     /// Opens the section of what fills the storage, which holds `saves`.
     pub fn open_storage(&mut self, saves: Vec<Save>, free: u64) {
-        self.presses(&[Action::Down, Action::Right, Action::Accept]);
-        self.presses(&[Action::Down; 3]);
+        self.open_section(3);
         self.input(Input::Storage(storage::Report::Measured(Some(Usage {
             saves,
             free,
@@ -591,9 +643,7 @@ impl Console {
 
     /// Opens the rows of Settings > Network, on the first network.
     pub fn open_networks(&mut self) {
-        self.presses(&[Action::Down, Action::Right, Action::Accept]);
-        self.presses(&[Action::Down; 3]);
-        self.press(Action::Right);
+        self.open_section(3);
         // Past Airplane mode, Wired connection and Wi-Fi.
         self.presses(&[Action::Down; 3]);
     }
@@ -610,9 +660,7 @@ impl Console {
 
     /// Opens the rows of Settings > Controllers, on the first controller.
     pub fn open_controllers(&mut self) {
-        self.presses(&[Action::Down, Action::Right, Action::Accept]);
-        self.presses(&[Action::Down; 2]);
-        self.press(Action::Right);
+        self.open_section(2);
     }
 
     /// Opens the rows of Settings > Controllers, on Change player order.
@@ -631,9 +679,7 @@ impl Console {
 
     /// Opens the rows of Settings > Sound, on Pair headphones.
     pub fn open_headphones_row(&mut self) {
-        self.presses(&[Action::Down, Action::Right, Action::Accept]);
-        self.press(Action::Down);
-        self.press(Action::Right);
+        self.open_section(1);
         // Past Volume and Interface sounds.
         self.presses(&[Action::Down; 2]);
     }

@@ -22,8 +22,8 @@ mod systemd;
 mod unit;
 
 pub use buttons::{
-    ButtonLayout, ButtonMarks, ButtonPlaces, ButtonsError, ConsoleButtons, ControllerHints,
-    GameButton, Position, SeenButtons,
+    BackButton, BackButtons, ButtonLayout, ButtonMarks, ButtonPlaces, ButtonsError, ConsoleButtons,
+    ControllerHints, GameButton, PadButton, Position, SeenButtons,
 };
 pub use control::{DiscDrive, SaveError, Speed};
 pub use fetch::Fetch;

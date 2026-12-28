@@ -29,6 +29,11 @@ const AVATARS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../bathynomos-design/assets/avatars"
 );
+/// The sheets of the controls of machines.
+const CONTROLLERS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../image/mkosi.extra/usr/share/bathynomos/controllers"
+);
 
 #[derive(Debug, Parser)]
 struct Cli {
@@ -140,7 +145,7 @@ fn main() -> anyhow::Result<()> {
 
     bathynomos_shell::bridge::init();
     let mut app = QGuiApplication::new();
-    let controller = ShellController::create(shell, services, AVATARS.into());
+    let controller = ShellController::create(shell, services, AVATARS.into(), CONTROLLERS.into());
     let mut host = Host::bind(controller, Covers::default())?;
     host.load()?;
     // The state is past its first screen already: only the views are left to

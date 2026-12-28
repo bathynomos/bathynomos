@@ -69,8 +69,8 @@ impl Bathynomos {
             Event::Controllers { removed, added } => {
                 let deltas = self.controllers.update(&removed, added);
                 self.apply(deltas);
-                if let Some(labels) = self.controllers.expected_labels() {
-                    self.set_button_labels(labels);
+                if let Some(expected) = self.controllers.expected_appearance().cloned() {
+                    self.hint_for(&expected);
                 }
             }
             Event::Vibration { device, available } => {
@@ -216,7 +216,7 @@ impl Bathynomos {
         controller.name(info.name.clone());
         controller.connection(protocol_connection(info.connection));
         controller.device(info.syspath.clone());
-        controller.button_labels(protocol_labels(info.labels));
+        controller.button_labels(protocol_labels(info.appearance.labels));
         if info.vibrates {
             controller.vibration(1);
         }
@@ -240,7 +240,7 @@ impl Bathynomos {
         }
         let (device, labels) = match self.controllers.info(id) {
             Some(info) if self.shell.is_some() && self.games.is_empty() => {
-                (info.path.clone(), info.labels)
+                (info.path.clone(), info.appearance.labels)
             }
             _ => {
                 input.ended();

@@ -358,7 +358,7 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                 driver.launch_at_first_size()?;
                 driver.play_too_heavy_a_scene(SceneEnd::SaidSlow)?;
                 driver.close_game()?;
-                driver.capture_details("too-slow")?;
+                driver.capture_game_page("too-slow")?;
                 driver.launch_at_first_size()?;
                 driver
             } else {

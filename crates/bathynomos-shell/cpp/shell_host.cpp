@@ -399,6 +399,11 @@ protected:
         m_host.m_controller.setButtonLabels(static_cast<Controller::ButtonLabels>(labels));
     }
 
+    void bathynomos_shell_v1_controller_sheet(const QString &name) override
+    {
+        m_host.m_controller.controllerSheet(name);
+    }
+
     void bathynomos_shell_v1_game_mapped(const QString &instance_id) override
     {
         m_host.m_controller.gameMapped(instance_id);

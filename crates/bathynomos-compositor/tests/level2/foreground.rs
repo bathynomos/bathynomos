@@ -248,6 +248,7 @@ fn a_restarted_shell_recovers_the_game_in_the_foreground() -> anyhow::Result<()>
                 },
                 ShellEvent::PrimaryOutput(OUTPUT.to_owned()),
                 ShellEvent::ConfirmButton(ConfirmPlace::Bottom),
+                ShellEvent::ControllerSheet(String::new()),
                 ShellEvent::ButtonLabels(ButtonLabels::Position),
                 ShellEvent::ControllersDone,
                 ShellEvent::Posture(Posture::Unknown),

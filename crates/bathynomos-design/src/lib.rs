@@ -2,7 +2,8 @@
 //! `docs/design/design-system.md` for BathynomOS's Qt Quick programs.
 //!
 //! `Tokens` is a singleton for colour, type families and motion; `Metrics`,
-//! created once per window, holds every size. `Icon` draws a vendored
+//! created once per window, holds every size, from the size of the window and the
+//! real one of a built-in panel, which the `Panels` singleton gives. `Icon` draws a vendored
 //! Phosphor icon and `ButtonGlyph` a vendored Kenney button glyph, whose path
 //! data the `Icons` and `Glyphs` singletons serve. `Wordmark` draws the logo and
 //! `LogoBall` its O, those of [`logo`]. The components that several
@@ -21,6 +22,8 @@ pub mod glyphs;
 pub mod icons;
 pub mod logo;
 pub mod navigation;
+#[cfg(feature = "qt")]
+mod panels_bridge;
 pub mod sounds;
 mod svg;
 pub mod text_entry;

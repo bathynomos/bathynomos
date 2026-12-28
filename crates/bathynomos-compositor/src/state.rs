@@ -38,7 +38,7 @@ use crate::input::controllers::{ControllerId, Registry};
 use crate::input::inputplumber::{Event, InputPlumber};
 use crate::input::keyboards::Keyboards;
 use crate::input::touch::Touch;
-use crate::input::{ButtonLabels, ConfirmChoice, ControllerFocus, UiAction};
+use crate::input::{Appearance, ConfirmChoice, ControllerFocus, UiAction};
 use crate::layout::{Arrangement, Layer};
 use crate::output_level::{OutputLevel, RESTORE_FADE};
 use crate::protocols::bathynomos_shell::bathynomos_controller_v1::BathynomosControllerV1;
@@ -113,9 +113,9 @@ pub struct Bathynomos {
     /// Controller actions forwarded pressed to the shell and not released,
     /// with the number of controllers holding each.
     pub shell_pressed: HashMap<UiAction, u32>,
-    /// The labels of the controller whose input was last forwarded to the
-    /// shell: what the shell was told last, or is told on bind.
-    pub button_labels: ButtonLabels,
+    /// The appearance of the controller whose input was last forwarded to
+    /// the shell: what the shell was told last, or is told on bind.
+    pub hinted: Appearance,
     pub confirm: ConfirmChoice,
     pub inputplumber: InputPlumber,
     /// The controllers InputPlumber presents as gamepads, and their player
@@ -300,7 +300,7 @@ impl Bathynomos {
             controller_focus,
             activity,
             shell_pressed: HashMap::new(),
-            button_labels: ButtonLabels::Position,
+            hinted: Appearance::default(),
             confirm: ConfirmChoice::default(),
             inputplumber,
             controllers: Registry::default(),

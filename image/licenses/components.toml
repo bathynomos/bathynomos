@@ -255,6 +255,11 @@ directory = "bathynomos-avatars/birds-and-cats"
 license = "CC-BY-4.0"
 
 [[component]]
+name = "Click & Chime"
+directory = "click-and-chime"
+license = "CC0-1.0"
+
+[[component]]
 name = "Cube Pets"
 directory = "bathynomos-avatars/cubes"
 license = "CC0-1.0"

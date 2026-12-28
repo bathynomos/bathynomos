@@ -28,8 +28,9 @@ const GAME_MODE: u32 = 1;
 /// `GAME_MODE` to `SHELL_MODE` (ADR 0011).
 const REASSERT_DELAY: Duration = Duration::from_millis(500);
 
-/// The buttons of `set_game_buttons` with south and east exchanged.
-const SOUTH_AND_EAST_EXCHANGED: [u32; 12] = [1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+/// The buttons of `set_game_buttons` with south and east exchanged, and R4,
+/// on the back, as south.
+const SOUTH_AND_EAST_EXCHANGED: [u32; 16] = [1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 12, 12];
 
 /// A compositor on a private system bus with a fake InputPlumber and one
 /// controller.
@@ -549,9 +550,10 @@ fn quick_during_a_game_reaches_the_shell_and_leaves_the_game_mode() -> anyhow::R
 }
 
 /// The fake's controllers have no source devices, so their labels are
-/// unknown: the shell is told `position` on bind and nothing more when
-/// their input reaches it. Reading `BATHYNOMOS_BUTTON_LABELS` from udev needs
-/// real devices and is verified at level 3 with the controller twin.
+/// unknown and no sheet describes them: the shell is told so on bind and
+/// nothing more when their input reaches it. Reading `BATHYNOMOS_BUTTON_LABELS`
+/// from udev needs real devices and is verified at level 3 with the controller
+/// twin; `BATHYNOMOS_CONTROLLER_SHEET` is unverified on a machine that has one.
 #[test]
 fn a_controller_of_unknown_labels_keeps_position_glyphs() -> anyhow::Result<()> {
     let rig = Rig::start()?;
@@ -559,6 +561,12 @@ fn a_controller_of_unknown_labels_keeps_position_glyphs() -> anyhow::Result<()> 
     show_home(&mut shell)?;
     rig.wait_mode(SHELL_MODE)?;
     let position = ShellEvent::ButtonLabels(ButtonLabels::Position);
+    let no_sheet = ShellEvent::ControllerSheet(String::new());
+    ensure!(
+        count(&shell, &no_sheet) == 1,
+        "the shell was not told once on bind that there is no sheet: {:?}",
+        shell.state.shell_events
+    );
     ensure!(
         count(&shell, &position) == 1,
         "the shell was not told position labels once on bind: {:?}",
@@ -660,7 +668,9 @@ fn a_game_sees_other_buttons_only_while_it_has_focus() -> anyhow::Result<()> {
         "events reached the game before its buttons did: {in_game:?}"
     );
     ensure!(
-        in_game.yaml.contains("name: LeftTop") && in_game.yaml.contains("button: South"),
+        ["name: LeftTop", "button: South", "button: RightPaddle1"]
+            .iter()
+            .all(|line| in_game.yaml.contains(line)),
         "the buttons did not join the profile: {in_game:?}"
     );
 
