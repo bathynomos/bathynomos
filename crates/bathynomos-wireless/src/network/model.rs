@@ -308,7 +308,7 @@ const REPAIR_HOLDS: Duration = Duration::from_secs(10 * 60);
 /// does not find the network.
 const BAND_TRIED_FOR: Duration = Duration::from_secs(60);
 
-/// A connection to make again, through the profile in use.
+/// A connection to make again, through the profile it had.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Reconnection {
     pub profile: Path,
@@ -327,11 +327,12 @@ pub enum Band {
     Any,
 }
 
-/// The connection that is to replace one which carries nothing.
+/// The connection that a [`Reconnection`] makes.
 #[derive(Debug, PartialEq, Eq)]
 enum Replacement {
-    /// NetworkManager has not answered the [`Reconnection`] yet.
-    Asked,
+    /// NetworkManager has not answered yet. It is to replace this active connection, if any, which
+    /// carries nothing.
+    Asked { silent: Option<Path> },
     /// It gave this active connection, for when the device has left the one before.
     Accepted(Path),
 }
@@ -712,7 +713,7 @@ impl Model {
         tasks
     }
 
-    /// When [`Model::take_tasks`] is due, if nothing happens before.
+    /// When [`Model::take_tasks`] or [`Model::take_reconnection`] is due, if nothing happens before.
     pub fn wake(&self) -> Option<Instant> {
         let attempt = self.attempt.as_ref().filter(|it| it.active.is_some());
         let search = self.search.as_ref();
@@ -833,7 +834,7 @@ impl Model {
             Some((path.clone(), device.clone()))
         })?;
         self.free_band(&profile);
-        self.replacement = Some(Replacement::Asked);
+        self.replacement = Some(Replacement::Asked { silent: None });
         Some(Reconnection {
             profile,
             device,
@@ -903,8 +904,8 @@ impl Model {
     /// How to connect again to the network in use, unless it was tried already.
     fn repair(&mut self, now: Instant) -> Option<Reconnection> {
         let (device_path, device) = self.device(Kind::Wifi)?;
-        let (active, _) = self.wifi_active()?;
-        let profile = active.profile.clone();
+        let (active, path) = self.wifi_active()?;
+        let (profile, silent) = (active.profile.clone(), Some(path.clone()));
         let Some(Purpose::Wifi { network, wpa3, .. }) = &self.profiles.get(&profile)?.purpose
         else {
             return None;
@@ -934,7 +935,7 @@ impl Model {
             count: lately + 1,
             last: now,
         });
-        self.replacement = Some(Replacement::Asked);
+        self.replacement = Some(Replacement::Asked { silent });
         Some(Reconnection {
             profile,
             device,
@@ -948,11 +949,11 @@ impl Model {
     }
 
     /// Takes in what NetworkManager answered to the [`Reconnection`]: the active connection, or
-    /// `None` if it refused, and the one before is still there.
+    /// `None` if it refused, which leaves the one it was to replace.
     pub fn reconnected(&mut self, active: Option<Path>) {
         if active.is_none()
-            && let Some(path) = self.wifi_active().map(|(_, path)| path.clone())
-            && let Some(active) = self.actives.get_mut(&path)
+            && let Some(Replacement::Asked { silent: Some(path) }) = &self.replacement
+            && let Some(active) = self.actives.get_mut(path)
         {
             active.silent = true;
         }
