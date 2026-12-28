@@ -5361,7 +5361,7 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>You went further on %1</source>
         <extracomment>%1 is the name of a console.</extracomment>
-        <translation>Vous êtes allé plus loin sur %1</translation>
+        <translation>Vous êtes plus loin sur %1</translation>
     </message>
     <message>
         <source>With that save, the game starts again. What you haven&apos;t saved here is lost.</source>

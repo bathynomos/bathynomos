@@ -456,20 +456,6 @@ WindowContent {
                         return earlierSaves.hints;
                     if (root.itemOpen)
                         return gamePage.hints;
-                    if (root.shell.launchCancellable)
-                        return [
-                            {
-                                button: HintBar.Back,
-                                label: qsTr("Cancel")
-                            },
-                            ...(root.shell.startsWithoutSave ? [
-                                    {
-                                        button: HintBar.Accept,
-                                        //: What A does while a game waits for a save that comes from another console.
-                                        label: qsTr("Play without it")
-                                    }
-                                ] : [])
-                        ];
                     if (root.pairingOpen)
                         return pairingStage.hints;
                     if (root.playerOrderOpen)
@@ -594,7 +580,14 @@ WindowContent {
             {
                 button: HintBar.Back,
                 label: qsTr("Cancel")
-            }
+            },
+            ...(root.shell.startsWithoutSave ? [
+                    {
+                        button: HintBar.Accept,
+                        //: What A does while a game waits for a save that comes from another console.
+                        label: qsTr("Play without it")
+                    }
+                ] : [])
         ]
     }
 

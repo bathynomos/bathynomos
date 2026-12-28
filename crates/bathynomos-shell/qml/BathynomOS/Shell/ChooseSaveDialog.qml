@@ -78,7 +78,7 @@ DialogTemplate {
                     width: list.width
                     metrics: root.metrics
                     text: Strings.saveHolder(modelData)
-                    value: Strings.saveFacts(modelData)
+                    detail: Strings.saveFacts(modelData)
                     focused: index === root.shell.homeDialogFocus && root.active
                 }
             }
