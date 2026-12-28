@@ -287,22 +287,27 @@ impl Meeting {
                 }
                 return;
             }
-            let failure = match called {
+            let failed = |failure| {
+                // Another device may have chosen this one meanwhile.
+                if lock(&host.meeting.state).attempt.is_none() {
+                    host.tell(Event::PairingFailed(failure));
+                }
+            };
+            match called {
                 Ok(connection) => {
                     if enter(&host, connection.clone(), Origin::Opened(None)) {
                         host.meeting.ask(&host, connection);
-                        return;
+                    } else {
+                        failed(PairingFailure::Lost);
                     }
-                    PairingFailure::Lost
                 }
-                Err(TransportError::Refused) => PairingFailure::Refused,
-                Err(TransportError::SameKey) => PairingFailure::SameKey,
+                Err(TransportError::Refused) => failed(PairingFailure::Refused),
+                Err(TransportError::SameKey) => failed(PairingFailure::SameKey),
                 Err(error) => {
                     tracing::debug!(%error, "no device to pair with at an address");
-                    PairingFailure::NotFound
+                    failed(PairingFailure::NotFound);
                 }
-            };
-            host.tell(Event::PairingFailed(failure));
+            }
         });
     }
 

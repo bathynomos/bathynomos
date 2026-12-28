@@ -655,6 +655,16 @@ async fn an_application_learns_of_keepers_alone() -> TestResult {
             store.with_devices(|list| list.device(&new.id()).is_some())
         })
         .await?;
+    // It is told no more when the whole list is given to it.
+    let whole = one.store.with_devices(|list| list.statements());
+    one.node()?
+        .request(&phone.id(), Request::Devices(whole))
+        .await?;
+    assert!(
+        phone
+            .store
+            .with_devices(|list| list.device(&tablet.id()).is_none())
+    );
     // It leaves by itself.
     phone.remove(&phone.id())?;
     let id = phone.id();

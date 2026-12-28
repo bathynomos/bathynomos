@@ -326,7 +326,9 @@ impl Node {
     }
 
     /// One request to a device that is connected. A cover goes to the store, and the answer
-    /// only says its size. A friend may get the files of a game once it is sent to it.
+    /// only says its size. A device that is not to know the whole list of devices gets its part
+    /// of it, whatever `request` holds. A friend may get the files of a game once it is sent to
+    /// it.
     pub async fn request(
         &self,
         device: &PublicKey,
@@ -334,6 +336,11 @@ impl Node {
     ) -> Result<Answer, RequestError> {
         let hub = &self.0.hub;
         let session = hub.session_with(device).ok_or(RequestError::Offline)?;
+        let role = session.peer.role;
+        let request = match request {
+            Request::Devices(_) if !role.is_keeper() => Request::Devices(hub.statements_for(role)),
+            request => request,
+        };
         match request {
             Request::File { .. } => Err(RequestError::NotAlone),
             Request::Cover { game, size } => session::fetch_cover(hub, &session, game, size).await,
@@ -344,7 +351,7 @@ impl Node {
                     {
                         return Err(RequestError::TooLarge);
                     }
-                    Request::TakeGame(game) if session.peer.role == Role::Friend => {
+                    Request::TakeGame(game) if role == Role::Friend => {
                         hub.offer_to_friend(*device, game.clone());
                     }
                     _ => {}

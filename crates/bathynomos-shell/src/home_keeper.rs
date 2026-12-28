@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use async_channel::Receiver;
 use async_io::Timer;
@@ -171,9 +171,9 @@ struct Keeper<R> {
     is_meeting: bool,
     /// What was asked of something that takes its time.
     awaited_answers: FuturesUnordered<BoxFuture<'static, Answer>>,
-    /// While this console is out of its home and could not forget it: how long it waits to try
-    /// again. Nothing faces the network meanwhile.
-    leaving: Option<Duration>,
+    /// While this console is out of its home and could not forget it. Nothing faces the network
+    /// meanwhile.
+    leaving: Option<Leaving>,
     online: BTreeSet<PublicKey>,
     /// Those of the home that the player was told of.
     known: Vec<(PublicKey, String)>,
@@ -187,6 +187,13 @@ struct Keeper<R> {
     earlier: Option<(ProfileId, GameId)>,
     /// The size of the carried saves that the shell was told of.
     carried: u64,
+}
+
+/// When to try again to forget the home, and how long that was put off.
+#[derive(Clone, Copy)]
+struct Leaving {
+    at: Instant,
+    wait: Duration,
 }
 
 enum Answer {
@@ -300,7 +307,7 @@ impl<R: Fn(Report)> Keeper<R> {
         let leaving = self.leaving;
         let leave = async {
             match leaving {
-                Some(wait) => Timer::after(wait).await,
+                Some(leaving) => Timer::at(leaving.at).await,
                 None => future::pending().await,
             };
             Next::Leave
@@ -336,7 +343,8 @@ impl<R: Fn(Report)> Keeper<R> {
                 let program = self.program.as_ref().filter(|program| program.is_up);
                 match (address, program) {
                     (Some(address), Some(program)) => program.client.pair_at(address),
-                    _ => self.not_met(NotAdded::NotFound),
+                    (None, _) => self.not_met(NotAdded::NotFound),
+                    (_, None) => self.not_met(NotAdded::Failed),
                 }
             }
         }
@@ -360,6 +368,7 @@ impl<R: Fn(Report)> Keeper<R> {
     fn follow_need(&mut self) {
         if self.leaving.is_some() {
             self.end_program();
+            self.not_looking();
             return;
         }
         let is_needed = self.is_looking
@@ -377,12 +386,16 @@ impl<R: Fn(Report)> Keeper<R> {
                 Ok(program) => self.program = Some(program),
                 Err(error) => {
                     error!(%error, "cannot speak to the devices of the home");
-                    if self.is_looking {
-                        self.is_looking = false;
-                        self.tell(Report::NotAdded(NotAdded::Failed));
-                    }
+                    self.not_looking();
                 }
             }
+        }
+    }
+
+    /// The search for other devices cannot go on.
+    fn not_looking(&mut self) {
+        if mem::take(&mut self.is_looking) {
+            self.not_met(NotAdded::Failed);
         }
     }
 
@@ -530,6 +543,11 @@ impl<R: Fn(Report)> Keeper<R> {
             }
             Event::PairingFailed(why) => {
                 info!(?why, "a device is not added");
+                let is_expected = self.is_meeting || self.met.is_some();
+                if !is_expected && why != PairingFailure::SameKey {
+                    // The player gave it up, or never heard of it.
+                    return;
+                }
                 self.not_met(match why {
                     PairingFailure::Different => NotAdded::DigitsDiffer,
                     PairingFailure::Refused => NotAdded::Refused,
@@ -652,9 +670,14 @@ impl<R: Fn(Report)> Keeper<R> {
             Ok(()) => None,
             Err(error) => {
                 let next = |wait: Duration| (2 * wait).min(LEAVE_AGAIN_AT_MOST);
-                let wait = self.leaving.map_or(LEAVE_AGAIN, next);
+                let wait = self
+                    .leaving
+                    .map_or(LEAVE_AGAIN, |leaving| next(leaving.wait));
                 error!(%error, ?wait, "cannot forget the home that this console is out of");
-                Some(wait)
+                Some(Leaving {
+                    at: Instant::now() + wait,
+                    wait,
+                })
             }
         };
         self.known = self.names().unwrap_or_default();
@@ -953,8 +976,8 @@ impl<R: Fn(Report)> Keeper<R> {
 
     /// Gives the list of the devices to some of them, and notes which ones took it.
     fn tell_devices_to(&self, devices: &[PublicKey]) {
-        let statements = match self.library.device_list() {
-            Ok(list) => list.statements(),
+        let list = match self.library.device_list() {
+            Ok(list) => list,
             Err(error) => {
                 error!(%error, "cannot read the devices of the home");
                 return;
@@ -963,11 +986,17 @@ impl<R: Fn(Report)> Keeper<R> {
         let Some(client) = self.client() else {
             return;
         };
-        for &device in devices {
+        let statements = list.statements();
+        // The consoles of friends are online too, and are told nothing of the home.
+        for &device in devices.iter().filter(|key| list.device(key).is_some()) {
             let told = client.request(&device, Request::Devices(statements.clone()));
             let statements = statements.clone();
             let answer = told.map(move |told| match told {
-                Ok(_) => Answer::Told(device, statements),
+                Ok(peer::Answer::Devices(_)) => Answer::Told(device, statements),
+                Ok(answer) => {
+                    warn!(?answer, "a device does not take the list of the devices");
+                    Answer::NotTold
+                }
                 Err(error) => {
                     warn!(%error, "a device may not know who left the home");
                     Answer::NotTold
@@ -1027,12 +1056,14 @@ impl<R: Fn(Report)> Keeper<R> {
     /// The others are told first, as long as they answer.
     fn leave(&mut self) -> Result<bool, Error> {
         let own = self.library.home_key()?;
+        let list = self.library.device_list()?;
         if !self.change_devices(|list, key| list.remove(key, &own))? {
             return Ok(false);
         }
         let statements = self.library.device_list()?.statements();
         if let Some(client) = self.client() {
-            let told = self.online.iter().map(async |device| {
+            let others = self.online.iter().filter(|key| list.device(key).is_some());
+            let told = others.map(async |device| {
                 let request = Request::Devices(statements.clone());
                 if let Err(error) = client.request(device, request).await {
                     warn!(%error, "a device does not hear that this console leaves");
@@ -1134,21 +1165,17 @@ impl<R: Fn(Report)> Keeper<R> {
     }
 
     /// The name of the console that made a save, which the device `sent_by` sent if one did;
-    /// none for this one. A device that sends a save as one of this console is named itself.
+    /// none for this one. It has the name that the player knows, not the one that the save
+    /// says: a device that sends one as made by this console, or by one that is not in the
+    /// home, is named itself.
     fn maker(&self, made: &Made, sent_by: Option<&str>) -> Option<String> {
         let sent_by = sent_by?;
-        let is_own = self
-            .library
-            .home_keys()
-            .is_ok_and(|keys| keys.iter().any(|key| key.to_string() == made.console));
-        let sender = self
-            .known
-            .iter()
-            .find(|(key, _)| key.to_string() == sent_by);
-        match sender {
-            Some((_, name)) if is_own => Some(name.clone()),
-            _ => Some(made.console_name.clone()),
-        }
+        let known = |console: &str| {
+            let mut known = self.known.iter();
+            known.find(|(key, _)| key.to_string() == console)
+        };
+        let name = known(&made.console).or_else(|| known(sent_by));
+        Some(name.map_or_else(|| made.console_name.clone(), |(_, name)| name.clone()))
     }
 
     fn choose_save(&mut self, player: ProfileId, game: GameId, save: SaveId) {
@@ -1252,8 +1279,8 @@ impl<R: Fn(Report)> Keeper<R> {
         let mut before = mem::take(&mut self.further);
         for (player, game, save) in further {
             if before.remove(&(player, game)) != Some(save.revision) {
-                let console = save.made.console_name;
-                self.tell(Report::WentFurther(player, game, Some(console)));
+                let console = self.maker(&save.made, save.sent_by.as_deref());
+                self.tell(Report::WentFurther(player, game, console));
             }
             self.further.insert((player, game), save.revision);
         }

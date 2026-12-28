@@ -241,11 +241,11 @@ fn meet(one: &Console, other: &Console) -> TestResult {
     other.ask(Command::Look)?;
     let begin = Instant::now();
     loop {
-        // The other one may not listen yet.
+        // One of the two may not listen yet.
         one.ask(Command::MeetAt(other.address.to_string()))?;
         let digits = one.wait_for("the digits", |report| match report {
             Report::Compare(digits, with) => Some(Some((digits, with))),
-            Report::NotAdded(NotAdded::NotFound) => Some(None),
+            Report::NotAdded(NotAdded::NotFound | NotAdded::Failed) => Some(None),
             _ => None,
         })?;
         if let Some((digits, with)) = digits {
