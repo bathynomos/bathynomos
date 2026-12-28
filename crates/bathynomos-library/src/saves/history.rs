@@ -7,8 +7,9 @@
 //! ```
 //!
 //! The last save of the session before, of the day before and of the week before are kept, up
-//! to a size for all the games. What a choice, an arrival or a return replaced stays whatever
-//! its size until the game was played a few times since
+//! to a size for all the games. What an app, a choice or a return replaced, and what was played
+//! here when another console sent a newer one, stays whatever its size until the game was
+//! played here a few times since
 //! ([ADR 0104](../../../../docs/adr/0104-what-a-console-keeps-of-its-home.md)).
 
 use std::collections::BTreeSet;
@@ -84,6 +85,28 @@ pub(crate) struct EarlierEntry {
     pub replaced: Replaced,
     /// `None` for one that was never compared with that of another console.
     pub record: Option<Record>,
+    origin: Origin,
+}
+
+/// Where a save comes from. The saves of each are kept apart: what another console says of
+/// its own, dates and sessions included, can so push out none that was played here, nor can
+/// one that a crash cut push out the last whole one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Origin {
+    PlayedHere,
+    /// Played here by a run of the game that did not end as it should.
+    Cut,
+    Arrived,
+}
+
+impl Origin {
+    fn of(record: &LocalRecord) -> Self {
+        match (record.has_arrived, record.is_in_use) {
+            (true, _) => Self::Arrived,
+            (false, true) => Self::Cut,
+            (false, false) => Self::PlayedHere,
+        }
+    }
 }
 
 impl EarlierEntry {
@@ -202,21 +225,21 @@ impl Library {
         Ok(earlier(&self.history_dir(profile, game))?)
     }
 
-    /// Deletes what is no longer worth keeping beside the save `current`.
+    /// Deletes what is no longer worth keeping beside the save `current`. `played` is the run of
+    /// the game that has just ended here.
     pub(crate) fn tidy_history(
         &self,
         profile: &ProfileId,
         game: &GameId,
-        current: &Record,
+        current: &LocalRecord,
+        played: Option<SessionId>,
     ) -> Result<()> {
         let mut entries = self.earlier_entries(profile, game)?;
         for entry in &mut entries {
-            let Some(since) = &mut entry.replaced.since else {
-                continue;
-            };
-            // The first is the session of the save that took its place.
-            if since.insert(current.made.session) {
-                if since.len() > SESSIONS_HELD {
+            if let (Some(since), Some(played)) = (&mut entry.replaced.since, played)
+                && since.insert(played)
+            {
+                if since.len() >= SESSIONS_HELD {
                     entry.replaced.since = None;
                 }
                 entry.replaced.write(&entry.directory)?;
@@ -228,29 +251,44 @@ impl Library {
                 spread = SPREAD_OF_LARGE;
             }
         }
-        let saves: Vec<_> = entries
+        let mut kept: BTreeSet<u64> = entries
             .iter()
-            .filter_map(|entry| {
-                Some(Earlier {
-                    record: entry.record.as_ref()?,
-                    is_held: entry.replaced.since.is_some(),
-                })
-            })
+            .filter(|entry| entry.replaced.since.is_some())
+            .map(|entry| entry.number)
             .collect();
-        let mut kept = spread.keeps(&saves, &[current]).into_iter();
+        for origin in [Origin::PlayedHere, Origin::Cut, Origin::Arrived] {
+            let (numbers, saves): (Vec<_>, Vec<_>) = entries
+                .iter()
+                .filter(|entry| entry.origin == origin)
+                .filter_map(|entry| {
+                    let record = entry.record.as_ref()?;
+                    let is_held = entry.replaced.since.is_some();
+                    Some((entry.number, Earlier { record, is_held }))
+                })
+                .unzip();
+            let beside = (Origin::of(current) == origin).then_some(&current.save);
+            let is_kept = spread.keeps(&saves, beside.as_slice());
+            let worth = numbers.into_iter().zip(is_kept);
+            kept.extend(worth.filter_map(|(number, is_kept)| is_kept.then_some(number)));
+        }
+        let last_whole = entries
+            .iter()
+            .rfind(|entry| entry.origin == Origin::PlayedHere)
+            .map(|entry| entry.number);
         for entry in &entries {
-            let is_kept = match entry.record {
-                Some(_) => kept.next() == Some(true),
-                None => entry.replaced.since.is_some(),
-            };
-            if !is_kept {
+            // The game went on from it, and ended well.
+            let is_passed = entry.origin == Origin::Cut
+                && entry.replaced.since.is_none()
+                && last_whole.is_some_and(|last| last > entry.number);
+            if is_passed || !kept.contains(&entry.number) {
                 self.delete_earlier(profile, game, entry.number)?;
             }
         }
         self.limit_history()
     }
 
-    /// Deletes the oldest saves of the history while it takes more than it may.
+    /// Deletes saves of the history while it takes more than it may, those that arrived first,
+    /// then the oldest.
     fn limit_history(&self) -> Result<()> {
         let mut size = 0u64;
         let mut free_to_go = Vec::new();
@@ -267,7 +305,7 @@ impl Library {
                     size = size.saturating_add(taken);
                     if entry.replaced.since.is_none() {
                         free_to_go.push((
-                            entry.replaced.replaced,
+                            (entry.origin != Origin::Arrived, entry.replaced.replaced),
                             taken,
                             profile,
                             game,
@@ -277,7 +315,7 @@ impl Library {
                 }
             }
         }
-        free_to_go.sort_by_key(|(replaced, ..)| *replaced);
+        free_to_go.sort_by_key(|(order, ..)| *order);
         for (_, taken, profile, game, number) in free_to_go {
             if size <= SIZE {
                 break;
@@ -299,9 +337,12 @@ impl Library {
             return Ok(());
         };
         let history = self.history_dir(profile, game);
+        let origin = origin_of(entered);
         for number in earlier {
-            let Some(same) = Replaced::read(&history.join(number.to_string()))
+            let entry = history.join(number.to_string());
+            let Some(same) = Replaced::read(&entry)
                 .filter(|earlier| earlier.games.len() == 1 && earlier.digest == new.digest)
+                .filter(|_| origin_of(&entry) == origin)
             else {
                 continue;
             };
@@ -344,18 +385,28 @@ fn earlier(history: &Path) -> io::Result<Vec<EarlierEntry>> {
         let Some(replaced) = Replaced::read(&directory) else {
             continue;
         };
-        let record = LocalRecord::read(&directory.join(SAVE)).unwrap_or_else(|error| {
-            warn!(path = %directory.display(), %error, "an earlier save has no known ancestor");
-            None
-        });
+        let record = record_of(&directory);
         found.push(EarlierEntry {
             number,
-            directory,
             replaced,
+            origin: record.as_ref().map_or(Origin::PlayedHere, Origin::of),
             record: record.map(|local| local.save),
+            directory,
         });
     }
     Ok(found)
+}
+
+/// The record of the entry `directory`, as it was in the save directory.
+fn record_of(directory: &Path) -> Option<LocalRecord> {
+    LocalRecord::read(&directory.join(SAVE)).unwrap_or_else(|error| {
+        warn!(path = %directory.display(), %error, "an earlier save has no known ancestor");
+        None
+    })
+}
+
+fn origin_of(directory: &Path) -> Origin {
+    record_of(directory).map_or(Origin::PlayedHere, |record| Origin::of(&record))
 }
 
 /// The numbers of the entries of `history`, the oldest first.

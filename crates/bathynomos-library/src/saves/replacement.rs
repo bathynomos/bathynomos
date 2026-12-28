@@ -29,7 +29,7 @@ use super::content::{self, SaveState};
 use super::history::{REPLACED, Replaced, SAVE};
 use super::{delete_dir, entries, measure};
 use crate::import::{is_storage_full, space};
-use crate::library::{Library, Result, lock, sync_dir};
+use crate::library::{Error, Library, Result, lock, sync_dir};
 
 /// Saves that are about to take the place of others, under the saves; no profile id has this
 /// form.
@@ -47,8 +47,10 @@ pub struct NewSave<'a> {
     pub game: GameId,
     /// The save that it was made from, as [`Library::read_save`] gave it.
     pub seen: Option<SaveState>,
-    /// Makes the new save of a copy of the present save directory, whose path it gets. The
-    /// links in it may lead anywhere.
+    /// Whether `prepare` starts from an empty directory, not from a copy of the present save.
+    pub is_whole: bool,
+    /// Makes the new save in the directory whose path it gets. The links in it may lead
+    /// anywhere.
     pub prepare: &'a mut dyn FnMut(&Path) -> io::Result<()>,
 }
 
@@ -198,7 +200,7 @@ impl Library {
     }
 
     /// Gives `profile` these saves, all of them or none. Those that they replace go to the
-    /// history. None of the games is open.
+    /// history. [`Error::GameOpen`] while one of the games runs.
     ///
     /// Once it is decided, a failure is logged, and the replacement completed before one of
     /// the games starts or its save is read.
@@ -212,6 +214,7 @@ impl Library {
             if self.create_save_dir(profile, &save.game)?.is_none() {
                 return Ok(Replacement::NoProfile);
             }
+            self.describe_save(profile, &save.game);
         }
         let Some(prepared) = self.prepare_saves(profile, cause, saves, true)? else {
             return Ok(Replacement::NoRoom);
@@ -244,6 +247,9 @@ impl Library {
         prepared: Prepared,
     ) -> Result<Replacement> {
         for save in saves {
+            if self.is_open(profile, &save.game) {
+                return Err(Error::GameOpen);
+            }
             self.settle_save(profile, &save.game)?;
             let save_dir = self.save_dir(profile, &save.game);
             let present = content::read(&save_dir)?;
@@ -393,7 +399,7 @@ impl Library {
         is_held: bool,
     ) -> Result<Option<Prepared>> {
         let mut size = MARGIN;
-        for save in saves.iter() {
+        for save in saves.iter().filter(|save| !save.is_whole) {
             let present = measure(&self.save_dir(profile, &save.game))?;
             size = size.saturating_add(present.map_or(0, |(size, _)| size));
         }
@@ -414,7 +420,11 @@ impl Library {
             for save in saves {
                 let part = Part::new(&prepared.dir, *profile, save.game);
                 fs::create_dir(&part.dir)?;
-                content::copy(&self.save_dir(profile, &save.game), &part.save())?;
+                if save.is_whole {
+                    fs::create_dir(part.save())?;
+                } else {
+                    content::copy(&self.save_dir(profile, &save.game), &part.save())?;
+                }
                 (save.prepare)(&part.save())?;
                 content::let_move(&part.save())?;
                 write_anew(&part.save().join(MARK), id.to_string().as_bytes())?;
@@ -652,6 +662,7 @@ mod tests {
                 saves.push(NewSave {
                     game: *game,
                     seen: self.seen(game)?,
+                    is_whole: false,
                     prepare,
                 });
             }
@@ -666,11 +677,13 @@ mod tests {
                 NewSave {
                     game: GAMES[0],
                     seen: self.seen(&GAMES[0])?,
+                    is_whole: false,
                     prepare: &mut one,
                 },
                 NewSave {
                     game: GAMES[1],
                     seen: self.seen(&GAMES[1])?,
+                    is_whole: false,
                     prepare: &mut other,
                 },
             ];
@@ -736,11 +749,13 @@ mod tests {
             NewSave {
                 game: GAMES[0],
                 seen: bench.seen(&GAMES[0])?,
+                is_whole: false,
                 prepare: &mut one,
             },
             NewSave {
                 game: GAMES[1],
                 seen,
+                is_whole: false,
                 prepare: &mut other,
             },
         ];
@@ -892,6 +907,7 @@ mod tests {
         let save = NewSave {
             game: GAMES[0],
             seen: bench.seen(&GAMES[0])?,
+            is_whole: false,
             prepare: &mut other,
         };
         assert!(bench.library.keep_beside(&bench.player, &cause(), save)?);

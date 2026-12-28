@@ -110,7 +110,7 @@ fn remote(link: &UnixStream) -> TestResult<Arc<Remote>> {
 }
 
 fn memory() -> TestResult<Memory> {
-    Memory::new(SecretKey::generate()?.public())
+    Memory::new(SecretKey::generate()?)
 }
 
 fn device() -> TestResult<PublicKey> {
@@ -149,8 +149,10 @@ fn every_call_reaches_the_store_of_the_shell() -> TestResult {
     assert_eq!(remote.lacking(remote.saves()?)?, []);
     assert_eq!(remote.earlier_saves(&save)?, []);
     assert_eq!(remote.games(&device)?, None);
-    remote.learn_games(&device, bathynomos_peer::GameList::default())?;
-    assert!(remote.games(&device)?.is_some());
+    let other = SecretKey::generate()?;
+    let list = bathynomos_peer::GameList::default().sign(&other)?;
+    remote.learn_games(&other.public(), list.clone())?;
+    assert_eq!(remote.games(&other.public())?, Some(list));
     assert_eq!(remote.lacking_covers(&device)?, []);
     assert_eq!(remote.cover(&game, CoverSize::Small)?, None);
     let image = vec![7; 2 << 20];

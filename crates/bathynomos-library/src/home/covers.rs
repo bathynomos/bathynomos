@@ -24,7 +24,7 @@ use zune_jpeg::JpegDecoder;
 
 use super::choices::create_durably;
 use crate::cover::{ArtFormat, COVER_LIMIT, SIDE_LIMIT};
-use crate::library::{Library, Result};
+use crate::library::{Library, Result, lock};
 use crate::saves::entries;
 use crate::whole::read_whole;
 
@@ -57,7 +57,7 @@ impl Library {
     /// The games of `device` whose small cover is not here yet.
     pub(super) fn lacking_covers(&self, device: &PublicKey) -> Result<Vec<GameKey>> {
         let mut lacking = Vec::new();
-        let Some(list) = self.games_of(device)? else {
+        let Some(list) = self.known_list(device)? else {
             return Ok(lacking);
         };
         let mut asked = BTreeSet::new();
@@ -114,6 +114,7 @@ impl Library {
             CoverSize::Full if image.len() as u64 > COVER_LIMIT => return Ok(false),
             CoverSize::Full => self.full_cover(key),
         };
+        let _covers = lock(&self.home.covers);
         write_image(&path, image)?;
         if size == CoverSize::Full {
             self.limit_full_covers()?;
@@ -122,7 +123,8 @@ impl Library {
     }
 
     /// Makes the small cover of a game that is here, and returns its digest. `None` for a game
-    /// without one, or whose cover cannot be read.
+    /// without one, or whose cover cannot be read. The caller holds the lock of the covers until
+    /// the digest is noted.
     pub(super) fn make_small_cover(&self, cover: Option<PathBuf>) -> Result<Option<Digest>> {
         let Some(cover) = cover else {
             return Ok(None);
@@ -148,6 +150,7 @@ impl Library {
 
     /// Deletes the small covers that are of no game that is known.
     pub(super) fn tidy_covers(&self) -> Result<()> {
+        let _covers = lock(&self.home.covers);
         let known: BTreeSet<_> = self
             .known_covers()?
             .iter()

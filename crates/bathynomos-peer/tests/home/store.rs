@@ -10,7 +10,7 @@ use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
     CoverSize, DeviceList, GameKey, GameList, GameOffer, Item, Layout, ListedGame, Marks,
     MissingFile, Offer, Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer,
-    Statements, Store, StoreError, StoreResult, Wanted,
+    SecretKey, Statement, Statements, Store, StoreError, StoreResult, Wanted,
 };
 use bathynomos_save::{Contents, Digest, Entry, Made, Record, SessionId};
 use serde::Serialize;
@@ -32,6 +32,8 @@ pub enum Called {
 /// Takes in everything, and keeps the bytes of files in a directory of its own.
 pub struct MemoryStore {
     files: TempDir,
+    /// The key of this device.
+    signs: SecretKey,
     kept: Mutex<Kept>,
 }
 
@@ -42,6 +44,8 @@ struct Kept {
     layouts: Vec<Layout>,
     saves: BTreeMap<SaveKey, SaveOffer>,
     lists: BTreeMap<PublicKey, GameList>,
+    /// The lists of the others, as they signed them.
+    signed: BTreeMap<PublicKey, Statement>,
     games: BTreeMap<GameKey, GameOffer>,
     covers: BTreeMap<GameKey, Vec<u8>>,
     wanted: BTreeSet<Wanted>,
@@ -56,9 +60,11 @@ struct Kept {
 }
 
 impl MemoryStore {
-    pub fn new(own: PublicKey) -> io::Result<Self> {
+    pub fn new(signs: SecretKey) -> io::Result<Self> {
+        let own = signs.public();
         Ok(Self {
             files: tempfile::tempdir()?,
+            signs,
             kept: Mutex::new(Kept {
                 devices: DeviceList::new(own),
                 players: Vec::new(),
@@ -66,6 +72,7 @@ impl MemoryStore {
                 layouts: Vec::new(),
                 saves: BTreeMap::new(),
                 lists: BTreeMap::new(),
+                signed: BTreeMap::new(),
                 games: BTreeMap::new(),
                 covers: BTreeMap::new(),
                 wanted: BTreeSet::new(),
@@ -350,14 +357,22 @@ impl Store for MemoryStore {
         Ok(self.kept().saves.get(of).cloned().into_iter().collect())
     }
 
-    fn games(&self, device: &PublicKey) -> StoreResult<Option<GameList>> {
-        Ok(self.kept().lists.get(device).cloned())
+    fn games(&self, device: &PublicKey) -> StoreResult<Option<Statement>> {
+        let kept = self.kept();
+        if *device != self.signs.public() {
+            return Ok(kept.signed.get(device).cloned());
+        }
+        let own = kept.lists.get(device).map(|list| list.sign(&self.signs));
+        own.transpose()
+            .map_err(|error| StoreError::Other(error.to_string()))
     }
 
-    fn learn_games(&self, device: &PublicKey, list: GameList) -> StoreResult<()> {
+    fn learn_games(&self, device: &PublicKey, list: Statement) -> StoreResult<()> {
         let mut kept = self.kept();
         kept.learnt += 1;
-        kept.lists.insert(*device, list);
+        let said = GameList::said_by(device, &list).ok_or(StoreError::Damaged)?;
+        kept.lists.insert(*device, said);
+        kept.signed.insert(*device, list);
         Ok(())
     }
 

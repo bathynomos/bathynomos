@@ -8,11 +8,10 @@ use std::io;
 use bathynomos_save::Digest;
 use serde::{Deserialize, Serialize};
 
-use crate::devices::Statements;
+use crate::devices::{Statement, Statements};
 use crate::key::PublicKey;
 use crate::shared::{
-    CoverSize, GameKey, GameList, GameOffer, Layout, Marks, Player, SaveHead, SaveKey, SaveOffer,
-    Wanted,
+    CoverSize, GameKey, GameOffer, Layout, Marks, Player, SaveHead, SaveKey, SaveOffer, Wanted,
 };
 
 /// A digest of each part of what a device holds: another device asks only for those that
@@ -121,8 +120,11 @@ pub trait Store: Send + Sync + 'static {
     fn earlier_saves(&self, of: &SaveKey) -> StoreResult<Vec<SaveOffer>>;
 
     /// The last list of games that this device has of `device`.
-    fn games(&self, device: &PublicKey) -> StoreResult<Option<GameList>>;
-    fn learn_games(&self, device: &PublicKey, list: GameList) -> StoreResult<()>;
+    fn games(&self, device: &PublicKey) -> StoreResult<Option<Statement>>;
+    /// Takes in a list that is said to be that of `device`: [`GameList::said_by`] tells.
+    ///
+    /// [`GameList::said_by`]: crate::GameList::said_by
+    fn learn_games(&self, device: &PublicKey, list: Statement) -> StoreResult<()>;
     /// The small covers of the known lists that this device lacks.
     fn lacking_covers(&self, device: &PublicKey) -> StoreResult<Vec<GameKey>>;
     fn cover(&self, game: &GameKey, size: CoverSize) -> StoreResult<Option<Vec<u8>>>;

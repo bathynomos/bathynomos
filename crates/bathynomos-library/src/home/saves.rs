@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 use std::io;
+use std::ops::Not as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -30,7 +31,7 @@ use tracing::{error, info, warn};
 use super::kept::{KeptSave, write_json};
 use super::players::{read_json, to_json};
 use crate::import::space;
-use crate::library::{Error, Library, Result, decoded, sync_dir, unix_seconds};
+use crate::library::{Error, Library, Result, decoded, lock, sync_dir, unix_seconds};
 use crate::saves::{
     Cause, EarlierEntry, NewSave, REMOVED, Replacement, delete_dir, emptied, entries,
 };
@@ -140,7 +141,12 @@ impl Library {
         if !dir.is_dir() {
             return Ok(Found::Nothing(None));
         }
-        let look = look(&dir)?;
+        let look = match look(&dir) {
+            Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+                return Ok(unreadable(&dir, &error));
+            }
+            look => look?,
+        };
         let previous = match LocalRecord::read(&dir) {
             Ok(previous) => previous,
             Err(ReadError::Damaged(error)) => {
@@ -161,9 +167,13 @@ impl Library {
         let contents = match read_contents(&dir, &self.local_paths(game)?) {
             Ok(Some(contents)) => contents,
             Ok(None) => return Ok(Found::Unsettled),
-            Err(error) if error.kind() == io::ErrorKind::InvalidData => {
-                warn!(path = %dir.display(), %error, "a save stays on this console");
-                return Ok(Found::Unsettled);
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::InvalidData | io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                return Ok(unreadable(&dir, &error));
             }
             Err(error) => return Err(error.into()),
         };
@@ -194,6 +204,24 @@ impl Library {
             )?;
         }
         Ok(Found::Save(CurrentSave { record, contents }))
+    }
+
+    /// Brings the record of a save up to date before an app replaces it, so that the history
+    /// knows which one it was.
+    pub(crate) fn describe_save(&self, profile: &ProfileId, game: &GameId) {
+        let _saves = lock(&self.saves_lock);
+        if self.is_open(profile, game) {
+            return;
+        }
+        let described = self.keeps_sign_ins(game).and_then(|is_kept| {
+            is_kept
+                .not()
+                .then(|| self.current_save(profile, game, None))
+                .transpose()
+        });
+        if let Err(error) = described {
+            warn!(%profile, %game, %error, "a save is replaced with an old record");
+        }
     }
 
     /// What a save held when its files were as `seen` says.
@@ -286,31 +314,38 @@ impl Library {
         let as_it_is = NewSave {
             game: *game,
             seen: None,
+            is_whole: false,
             prepare: &mut |_| Ok(()),
         };
         self.keep_beside_current(profile, &save.record.save, as_it_is, false)
     }
 
-    /// Moves a save that is kept beside the current one to the history.
+    /// Moves a save that is kept beside the current one to the history. `is_held` for one that
+    /// the player did not choose.
     pub(super) fn keep_waiting(
         &self,
         profile: &ProfileId,
         game: &GameId,
         save: &KeptSave,
+        is_held: bool,
     ) -> Result<()> {
         self.check_room(save.offer.contents.size())?;
         let record = &save.offer.record;
         let mut prepare = |copy: &Path| {
-            emptied(copy)?;
             save.lay_out(copy)?;
-            LocalRecord::new(record.clone(), BTreeSet::new()).write(copy)
+            LocalRecord {
+                has_arrived: true,
+                ..LocalRecord::new(record.clone(), BTreeSet::new())
+            }
+            .write(copy)
         };
         let new = NewSave {
             game: *game,
             seen: None,
+            is_whole: true,
             prepare: &mut prepare,
         };
-        self.keep_beside_current(profile, record, new, true)?;
+        self.keep_beside_current(profile, record, new, is_held)?;
         Ok(delete_dir(&save.directory)?)
     }
 
@@ -330,7 +365,7 @@ impl Library {
     }
 
     /// Puts what `lay_out` makes in an empty directory, a save of `size` bytes with the record
-    /// `record`, in the place of the save of `profile` for `game`, in one step. The one that it
+    /// `local`, in the place of the save of `profile` for `game`, in one step. The one that it
     /// replaces goes to the history, held or not. What the console keeps for itself beside a
     /// save stays: the files that the engine set aside, what a recipe calls local, and the
     /// records of the library. The caller holds `saves_lock`, and the game does not run.
@@ -338,7 +373,7 @@ impl Library {
         &self,
         profile: &ProfileId,
         game: &GameId,
-        (record, size): (&Record, u64),
+        (local, size): (&LocalRecord, u64),
         is_held: bool,
         lay_out: &dyn Fn(&Path) -> io::Result<()>,
     ) -> Result<()> {
@@ -346,13 +381,14 @@ impl Library {
         let Some(dir) = self.make_save_dir(profile, game)? else {
             return Err(io::Error::from(io::ErrorKind::NotFound).into());
         };
-        let mut prepare = self.new_save(&dir, game, record, lay_out)?;
+        let mut prepare = self.new_save(&dir, game, local, lay_out)?;
         let new = NewSave {
             game: *game,
             seen: crate::saves::read(&dir)?,
+            is_whole: true,
             prepare: &mut prepare,
         };
-        match self.replace_save(profile, &cause(record), new, is_held)? {
+        match self.replace_save(profile, &cause(&local.save), new, is_held)? {
             Replacement::Done => {}
             Replacement::NoRoom => return Err(Error::NoRoom),
             Replacement::Changed(_) | Replacement::NoProfile => {
@@ -379,7 +415,8 @@ impl Library {
         let removed = self.saves_dir().join(REMOVED);
         let new = removed.join(format!("{profile}-{game}-deleted"));
         emptied(&new)?;
-        self.new_save(&dir, game, record, &|_| Ok(()))?(&new)?;
+        let deleted = LocalRecord::new(record.clone(), BTreeSet::new());
+        self.new_save(&dir, game, &deleted, &|_| Ok(()))?(&new)?;
         rustix::fs::syncfs(fs::File::open(&new)?).map_err(io::Error::from)?;
         renameat_with(CWD, &new, CWD, &dir, RenameFlags::EXCHANGE).map_err(io::Error::from)?;
         for parent in [dir.parent(), Some(&removed)] {
@@ -391,12 +428,12 @@ impl Library {
         Ok(())
     }
 
-    /// Makes the directory that it is given the one of the new save, as `put_save` says.
+    /// Makes the empty directory that it is given the one of the new save, as `put_save` says.
     fn new_save<'a>(
         &self,
         dir: &'a Path,
         game: &GameId,
-        record: &'a Record,
+        local: &'a LocalRecord,
         lay_out: &'a dyn Fn(&Path) -> io::Result<()>,
     ) -> Result<impl FnMut(&Path) -> io::Result<()> + use<'a>> {
         let set_aside = set_aside(dir)?;
@@ -411,12 +448,15 @@ impl Library {
             }
         }
         Ok(move |new: &Path| {
-            emptied(new)?;
             lay_out(new)?;
             for path in &own {
                 carry_over(dir, new, path)?;
             }
-            LocalRecord::new(record.clone(), set_aside.clone()).write(new)
+            LocalRecord {
+                set_aside: set_aside.clone(),
+                ..local.clone()
+            }
+            .write(new)
         })
     }
 
@@ -467,6 +507,12 @@ impl Library {
         let system = self.game(game)?.map(|game| game.system);
         Ok(matches!(system, Some(SystemId::Pc | SystemId::Native)))
     }
+}
+
+/// A save that the game wrote in a way that nothing else can read.
+fn unreadable(dir: &Path, error: &io::Error) -> Found {
+    warn!(path = %dir.display(), %error, "a save stays on this console");
+    Found::Unsettled
 }
 
 /// Why a save with the record `record` takes the place of another.
@@ -530,7 +576,7 @@ pub(super) fn meaning(media: &bathynomos_container::Snapshot) -> Meaning {
 }
 
 /// Whether a path of a save directory is the library's or the kernel's.
-fn is_of_this_console(path: &str) -> bool {
+pub(super) fn is_of_this_console(path: &str) -> bool {
     is_of_the_library(path)
         || path
             .strip_suffix(".work")

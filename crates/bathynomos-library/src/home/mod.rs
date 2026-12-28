@@ -7,6 +7,8 @@
 //! <data>/home/carried/      saves of games that are not here (`carried`)
 //! <data>/home/incoming/     saves that are being received (`incoming`)
 //! <data>/home/covers/       covers of the games of the others (`covers`)
+//! <data>/home/open.json     the games that run (`open`)
+//! <library>/incoming/home/  games that are being received (`incoming`)
 //! ```
 //!
 //! [`HomeStore`] is what the program that speaks to the others sees of it, and trusts nothing
@@ -21,6 +23,7 @@ mod games;
 mod incoming;
 mod kept;
 mod marks;
+mod open;
 mod players;
 mod received;
 mod saves;
@@ -34,7 +37,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 
 use bathynomos_save::Digest;
 use serde::Serialize;
-use tracing::warn;
+use tracing::error;
 
 pub use carried::{MAX_CARRIED, MAX_CARRIED_SAVE};
 pub use choices::{EarlierSave, SaveVersion, Session, WaitingSaves};
@@ -55,8 +58,12 @@ pub(crate) struct Home {
     /// What this console is to the others, once it was asked for.
     own: Mutex<Option<device::Own>>,
     /// The games that run.
-    open: Mutex<choices::OpenGames>,
+    open: Mutex<open::OpenGames>,
     coming: Mutex<incoming::Coming>,
+    /// Held while an offer is looked at, whose files may be copied from saves that are here.
+    receiving: Mutex<()>,
+    /// Held while a small cover is written and noted, or those of no game are deleted.
+    covers: Mutex<()>,
     given: Mutex<games::Given>,
     /// Seconds that the clock on the wall is ahead of the one of the system.
     ahead: AtomicI32,
@@ -65,10 +72,12 @@ pub(crate) struct Home {
 impl Home {
     pub fn new(directory: PathBuf) -> Self {
         Self {
+            open: Mutex::new(open::OpenGames::read(&directory)),
             directory,
             own: Mutex::default(),
-            open: Mutex::default(),
             coming: Mutex::default(),
+            receiving: Mutex::default(),
+            covers: Mutex::default(),
             given: Mutex::default(),
             ahead: AtomicI32::new(0),
         }
@@ -86,19 +95,28 @@ impl Library {
         self.home.ahead.store(ahead, Ordering::Relaxed);
     }
 
-    /// Finishes what a power cut left of the exchanges with other consoles.
-    pub(crate) fn open_home(&self) -> Result<()> {
-        if !self.home.directory.try_exists()? {
-            return Ok(());
+    /// Finishes what a power cut left of the exchanges with other consoles. The library opens
+    /// whatever becomes of it.
+    pub(crate) fn open_home(&self) {
+        if !self.home.directory.is_dir() {
+            return;
         }
-        self.finish_leaving()?;
-        self.forget_answered_wishes()?;
-        if let Err(error) = self.clear_incoming().and_then(|()| self.tidy_covers()) {
-            warn!(%error, "what other consoles sent stays for now");
+        let limit_carried = || {
+            let _saves = lock(&self.saves_lock);
+            self.limit_carried()
+        };
+        for done in [
+            self.finish_leaving(),
+            self.forget_answered_wishes(),
+            self.clear_incoming(),
+            self.tidy_covers(),
+            self.settle_waiting_saves(),
+            limit_carried(),
+        ] {
+            if let Err(error) = done {
+                error!(%error, "what a power cut left of the home stays for now");
+            }
         }
-        self.settle_waiting_saves()?;
-        let _saves = lock(&self.saves_lock);
-        self.limit_carried()
     }
 
     /// Forgets all that came from the home, but for the saves that wait beside one that was

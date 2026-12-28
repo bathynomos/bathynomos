@@ -172,11 +172,17 @@ impl Library {
     fn all_carried(&self) -> Result<Vec<Carried>> {
         let mut all = Vec::new();
         for profile in entries(&self.carried_dir())? {
+            if directory_name::<ProfileId>(&profile).is_none() {
+                continue;
+            }
             for game in entries(&profile.path())? {
                 let Some(id) = directory_name::<GameId>(&game) else {
                     continue;
                 };
                 for save in entries(&game.path())? {
+                    if !save.file_type()?.is_dir() {
+                        continue;
+                    }
                     all.push(Carried {
                         game: id,
                         size: size_of(&save.path())?,

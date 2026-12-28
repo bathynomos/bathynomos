@@ -7,9 +7,9 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use bathynomos_peer::{
-    Answer, CandidateId, CoverSize, Digits, Friend, GameKey, GameList, Introduction, Item,
-    KeyError, Layout, Marks, NodeSettings, Offer, Overview, Player, PublicKey, Reception, Request,
-    RequestError, SaveHead, SaveKey, SaveOffer, SecretKey, Statements, StoreError, Wanted,
+    Answer, CandidateId, CoverSize, Digits, Friend, GameKey, Introduction, Item, KeyError, Layout,
+    Marks, NodeSettings, Offer, Overview, Player, PublicKey, Reception, Request, RequestError,
+    SaveHead, SaveKey, SaveOffer, SecretKey, Statement, Statements, StoreError, Wanted,
 };
 use bathynomos_save::Digest;
 use serde::{Deserialize, Serialize};
@@ -98,7 +98,7 @@ pub(crate) enum Call {
     Games(PublicKey),
     LearnGames {
         device: PublicKey,
-        list: GameList,
+        list: Statement,
     },
     LackingCovers(PublicKey),
     Cover {
@@ -175,7 +175,7 @@ pub(crate) enum Reply {
     Saves(Vec<SaveHead>),
     Lacking(Vec<SaveKey>),
     EarlierSaves(Vec<SaveOffer>),
-    Games(Option<GameList>),
+    Games(Option<Statement>),
     LackingCovers(Vec<GameKey>),
     /// Whether there is one, in the bytes of the frame.
     Cover(bool),

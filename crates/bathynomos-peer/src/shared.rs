@@ -8,7 +8,9 @@ use bathynomos_save::{Contents, Digest, Record, RevisionId, Shared};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::key::PublicKey;
+use crate::devices::{ListError, Statement};
+use crate::key::{PublicKey, SecretKey};
+use crate::message::ANSWER_LIMIT;
 
 /// A player of the home, by the profiles that the player said are the same.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -106,12 +108,27 @@ pub struct GameKey {
     pub version: Digest,
 }
 
-/// The games of one device. Only that device changes its list; the others pass it on.
+const GAMES: &str = "games";
+
+/// The games of one device. Only that device changes its list, so it signs it; the others pass
+/// it on.
 #[derive(Clone, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
 pub struct GameList {
     /// Grows with each change.
     pub revision: u64,
     pub games: Vec<ListedGame>,
+}
+
+impl GameList {
+    /// The list as the device that `key` names gives it.
+    pub fn sign(&self, key: &SecretKey) -> Result<Statement, ListError> {
+        Statement::sign(key, GAMES, self)
+    }
+
+    /// What `device` said in `signed`; `None` for what it did not sign.
+    pub fn said_by(device: &PublicKey, signed: &Statement) -> Option<Self> {
+        (signed.by == *device).then(|| signed.read(GAMES, ANSWER_LIMIT))?
+    }
 }
 
 /// What the page of all the games shows of one, whether its device answers or not.
@@ -160,4 +177,33 @@ pub enum CoverSize {
     /// The one that every device keeps of the games of the others.
     Small,
     Full,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_its_device_says_a_list_of_games() -> Result<(), Box<dyn std::error::Error>> {
+        let (device, thief) = (SecretKey::generate()?, SecretKey::generate()?);
+        let list = GameList {
+            revision: 3,
+            games: Vec::new(),
+        };
+        let signed = list.sign(&device)?;
+        assert_eq!(GameList::said_by(&device.public(), &signed), Some(list));
+        assert_eq!(GameList::said_by(&thief.public(), &signed), None);
+
+        let changed = Statement {
+            body: signed.body.replace('3', "4"),
+            ..signed.clone()
+        };
+        assert_eq!(GameList::said_by(&device.public(), &changed), None);
+        let claimed = Statement {
+            by: device.public(),
+            ..GameList::default().sign(&thief)?
+        };
+        assert_eq!(GameList::said_by(&device.public(), &claimed), None);
+        Ok(())
+    }
 }

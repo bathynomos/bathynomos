@@ -86,7 +86,7 @@ impl Library {
         if !self.has_free(needed)? {
             return Ok(Reception::NoRoom);
         }
-        let reception = self.begin_receiving(Offer::Game(offer), |_| None)?;
+        let reception = self.begin_receiving(from, Offer::Game(offer), |_| None)?;
         Ok(reception.unwrap_or(Reception::NoRoom))
     }
 

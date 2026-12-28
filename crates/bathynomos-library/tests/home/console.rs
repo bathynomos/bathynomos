@@ -9,7 +9,9 @@ use std::time::{Duration, SystemTime};
 use bathynomos_container::{Medium, Snapshot};
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{DISC_READER, HomeStore, Interrupt, Library, Place, ProfileAnswer};
-use bathynomos_peer::{Device, GameKey, Item, Offer, PublicKey, Reception, Store as _};
+use bathynomos_peer::{
+    Device, GameKey, GameList, Item, Offer, PublicKey, Reception, SecretKey, Store as _,
+};
 use tempfile::TempDir;
 
 pub type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -47,6 +49,19 @@ impl Console {
     }
 
     /// The console after a power cut, and `change` to its data.
+    pub fn after_a_cut(self, change: impl FnOnce(&Path) -> TestResult) -> TestResult<Self> {
+        self.restarted(|data| {
+            let open = data.join("home/open.json");
+            if open.exists() {
+                let mut stored: serde_json::Value = serde_json::from_slice(&fs::read(&open)?)?;
+                stored["boot"] = "before".into();
+                fs::write(open, serde_json::to_vec(&stored)?)?;
+            }
+            change(data)
+        })
+    }
+
+    /// The console once its shell started again, after `change` to its data. The games go on.
     pub fn restarted(self, change: impl FnOnce(&Path) -> TestResult) -> TestResult<Self> {
         let Self {
             dir,
@@ -71,6 +86,27 @@ impl Console {
 
     pub fn key(&self) -> TestResult<PublicKey> {
         Ok(self.library.home_key()?)
+    }
+
+    /// The key that names this console, as its file has it.
+    pub fn identity(&self) -> TestResult<SecretKey> {
+        let file = fs::read(self.data().join("home/device.json"))?;
+        let stored: serde_json::Value = serde_json::from_slice(&file)?;
+        let digits = stored["identity"].as_str().ok_or("no key")?;
+        let bytes = digits
+            .as_bytes()
+            .chunks(2)
+            .map(|pair| Ok(u8::from_str_radix(str::from_utf8(pair)?, 16)?));
+        Ok(SecretKey::from_pkcs8(
+            &bytes.collect::<TestResult<Vec<_>>>()?,
+        )?)
+    }
+
+    /// What this console tells of its games.
+    pub fn list(&self) -> TestResult<GameList> {
+        let key = self.key()?;
+        let signed = self.store.games(&key)?.ok_or("no list")?;
+        Ok(GameList::said_by(&key, &signed).ok_or("not its own list")?)
     }
 
     pub fn device(&self) -> TestResult<Device> {
@@ -144,7 +180,7 @@ impl Console {
     /// The game with this id as the console tells of it.
     pub fn listed(&self, game: &GameId) -> TestResult<GameKey> {
         self.library.list_games(&|| false)?;
-        let list = self.store.games(&self.key()?)?.ok_or("no list")?;
+        let list = self.list()?;
         let listed = list
             .games
             .into_iter()

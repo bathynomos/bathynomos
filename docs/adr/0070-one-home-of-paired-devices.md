@@ -65,7 +65,7 @@ A console that also starts another system is absent from the home while that one
 - **It does not sign the device out of a media server.** The page says so, and offers to revoke its key where the server allows it.
 
 ### Who holds the keys
-The shell keeps the list, in its own database, and signs an entry only once the player confirms it there. `bathynomos-home` signs one thing, a removal asked in its terminal; what the removed device had added is then asked on the next console that hears of it. `bathynomos-sync`, the sandboxed program of #244, gets the list, checks what it receives against it, and can sign no entry. It alone speaks the protocol of the members; the second screen keeps its own service.
+The shell keeps the list, in a file of its own, and signs an entry only once the player confirms it there. `bathynomos-home` signs one thing, a removal asked in its terminal; what the removed device had added is then asked on the next console that hears of it. `bathynomos-sync`, the sandboxed program of #244, gets the list, checks what it receives against it, and can sign no entry. It alone speaks the protocol of the members; the second screen keeps its own service.
 
 ### Consoles carry the saves of the others
 - **A console takes the saves of the players it knows, also for games it does not have**, within a limit (512 MB, less on a small card) and up to a size for each (16 MB); both are to be tuned. Larger ones are only announced. A hundred saves of 128 KiB, the largest of the GBA, take 12.5 MiB.

@@ -5,8 +5,8 @@ use std::io;
 use std::sync::Arc;
 
 use bathynomos_peer::{
-    CoverSize, GameKey, GameList, Item, Layout, Marks, Offer, Overview, Player, PublicKey,
-    Reception, SaveHead, SaveKey, SaveOffer, Statements, Store, StoreError, StoreResult, Wanted,
+    CoverSize, GameKey, Item, Layout, Marks, Offer, Overview, Player, PublicKey, Reception,
+    SaveHead, SaveKey, SaveOffer, Statement, Statements, Store, StoreError, StoreResult, Wanted,
 };
 use bathynomos_save::Digest;
 use tracing::warn;
@@ -109,12 +109,12 @@ impl Store for HomeStore {
         answer(self.0.earlier_offers(of))
     }
 
-    fn games(&self, device: &PublicKey) -> StoreResult<Option<GameList>> {
+    fn games(&self, device: &PublicKey) -> StoreResult<Option<Statement>> {
         answer(self.0.games_of(device))
     }
 
-    fn learn_games(&self, device: &PublicKey, list: GameList) -> StoreResult<()> {
-        answer(self.0.learn_games(device, list))
+    fn learn_games(&self, device: &PublicKey, list: Statement) -> StoreResult<()> {
+        answer(self.0.learn_games(device, &list))
     }
 
     fn lacking_covers(&self, device: &PublicKey) -> StoreResult<Vec<GameKey>> {

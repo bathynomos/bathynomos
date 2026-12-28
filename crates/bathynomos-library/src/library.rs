@@ -274,7 +274,7 @@ impl Library {
         library.recover_profiles()?;
         library.resume_replacements();
         library.delete_unowned_history()?;
-        library.open_home()?;
+        library.open_home();
         library.report_unknown_saves()?;
         Ok(library)
     }

@@ -5,8 +5,8 @@ use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
 use bathynomos_peer::{
-    CoverSize, GameKey, GameList, Item, Layout, Marks, Offer, Overview, Player, PublicKey,
-    Reception, SaveHead, SaveKey, SaveOffer, Services, Statements, Store, StoreError, StoreResult,
+    CoverSize, GameKey, Item, Layout, Marks, Offer, Overview, Player, PublicKey, Reception,
+    SaveHead, SaveKey, SaveOffer, Services, Statement, Statements, Store, StoreError, StoreResult,
     Wanted,
 };
 use bathynomos_save::Digest;
@@ -181,11 +181,11 @@ impl Store for Remote {
         get!(self, Call::EarlierSaves(of.clone()), EarlierSaves)
     }
 
-    fn games(&self, device: &PublicKey) -> StoreResult<Option<GameList>> {
+    fn games(&self, device: &PublicKey) -> StoreResult<Option<Statement>> {
         get!(self, Call::Games(*device), Games)
     }
 
-    fn learn_games(&self, device: &PublicKey, list: GameList) -> StoreResult<()> {
+    fn learn_games(&self, device: &PublicKey, list: Statement) -> StoreResult<()> {
         let device = *device;
         self.done(&Call::LearnGames { device, list })
     }

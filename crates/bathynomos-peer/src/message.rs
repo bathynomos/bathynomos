@@ -10,10 +10,10 @@ use bathynomos_save::Digest;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
-use crate::devices::Statements;
+use crate::devices::{Statement, Statements};
 use crate::key::PublicKey;
 use crate::shared::{
-    CoverSize, GameKey, GameList, Layout, Marks, Player, SaveHead, SaveKey, SaveOffer, Wanted,
+    CoverSize, GameKey, Layout, Marks, Player, SaveHead, SaveKey, SaveOffer, Wanted,
 };
 use crate::store::{Item, Offer, Overview};
 
@@ -90,7 +90,7 @@ pub enum Answer {
     Layouts(Vec<Layout>),
     Saves(Vec<SaveHead>),
     EarlierSaves(Vec<SaveOffer>),
-    Games(Option<GameList>),
+    Games(Option<Statement>),
     Wanted(Vec<Wanted>),
     Offer(Option<Offer>),
     /// The bytes that follow, from the offset that was asked.

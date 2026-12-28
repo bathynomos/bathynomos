@@ -15,7 +15,7 @@ use crate::hub::{Hub, lock, raised};
 use crate::key::PublicKey;
 use crate::node::{Event, Part, TransferFailure, TransferState};
 use crate::session::Session;
-use crate::shared::GameKey;
+use crate::shared::{GameKey, GameList};
 use crate::store::Item;
 use crate::transfer::{self, Failure, Step};
 
@@ -341,6 +341,7 @@ async fn listed_by(hub: &Arc<Hub>, game: &GameKey) -> BTreeSet<PublicKey> {
         let mut listed = BTreeSet::new();
         for device in keepers {
             let list = store.games(&device)?;
+            let list = list.and_then(|list| GameList::said_by(&device, &list));
             if list.is_some_and(|list| list.games.iter().any(|listed| listed.key == game)) {
                 listed.insert(device);
             }

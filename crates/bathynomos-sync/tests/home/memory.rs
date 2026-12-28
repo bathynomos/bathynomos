@@ -13,7 +13,7 @@ use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
     CoverSize, DeviceList, GameKey, GameList, GameOffer, Item, Layout, ListedGame, Marks,
     MissingFile, Offer, Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer,
-    SecretKey, Services, Statements, Store, StoreError, StoreResult, Wanted,
+    SecretKey, Services, Statement, Statements, Store, StoreError, StoreResult, Wanted,
 };
 use bathynomos_save::{Contents, Digest, Made, Part, Record, SessionId};
 use serde::Serialize;
@@ -24,6 +24,8 @@ pub type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 pub struct Memory {
     directory: TempDir,
     own: PublicKey,
+    /// The key of this device.
+    signs: SecretKey,
     state: Mutex<State>,
     /// Runs in the middle of a commit.
     pub during_commit: Box<dyn Fn() + Send + Sync>,
@@ -36,19 +38,23 @@ struct State {
     layouts: Vec<Layout>,
     wanted: Vec<Wanted>,
     lists: BTreeMap<PublicKey, GameList>,
+    /// The lists of the others, as they signed them.
+    signed: BTreeMap<PublicKey, Statement>,
     covers: BTreeMap<GameKey, Vec<u8>>,
     items: BTreeMap<Item, Offer>,
     receiving: BTreeMap<Item, Offer>,
 }
 
 impl Memory {
-    pub fn new(own: PublicKey) -> TestResult<Self> {
+    pub fn new(signs: SecretKey) -> TestResult<Self> {
+        let own = signs.public();
         let directory = TempDir::new()?;
         fs::create_dir(directory.path().join("whole"))?;
         fs::create_dir(directory.path().join("arriving"))?;
         Ok(Self {
             directory,
             own,
+            signs,
             state: Mutex::new(State {
                 devices: DeviceList::new(own),
                 players: Vec::new(),
@@ -56,6 +62,7 @@ impl Memory {
                 layouts: Vec::new(),
                 wanted: Vec::new(),
                 lists: BTreeMap::from([(own, GameList::default())]),
+                signed: BTreeMap::new(),
                 covers: BTreeMap::new(),
                 items: BTreeMap::new(),
                 receiving: BTreeMap::new(),
@@ -271,12 +278,21 @@ impl Store for Memory {
         Ok(Vec::new())
     }
 
-    fn games(&self, device: &PublicKey) -> StoreResult<Option<GameList>> {
-        Ok(self.state().lists.get(device).cloned())
+    fn games(&self, device: &PublicKey) -> StoreResult<Option<Statement>> {
+        let state = self.state();
+        if *device != self.signs.public() {
+            return Ok(state.signed.get(device).cloned());
+        }
+        let own = state.lists.get(device).map(|list| list.sign(&self.signs));
+        own.transpose()
+            .map_err(|error| StoreError::Other(error.to_string()))
     }
 
-    fn learn_games(&self, device: &PublicKey, list: GameList) -> StoreResult<()> {
-        self.state().lists.insert(*device, list);
+    fn learn_games(&self, device: &PublicKey, list: Statement) -> StoreResult<()> {
+        let said = GameList::said_by(device, &list).ok_or(StoreError::Damaged)?;
+        let mut state = self.state();
+        state.lists.insert(*device, said);
+        state.signed.insert(*device, list);
         Ok(())
     }
 

@@ -114,7 +114,7 @@ impl Console {
             address,
             is_announced,
         };
-        let store = Arc::new(Memory::new(key.public())?);
+        let store = Arc::new(Memory::new(SecretKey::from_pkcs8(key.to_pkcs8())?)?);
         let (client, notices) =
             Client::start(socket, stop, &settings, store.clone(), Arc::new(Echo))?;
         Ok(Self {

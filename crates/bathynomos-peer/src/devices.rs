@@ -95,7 +95,11 @@ const ENTRY: &str = "entry";
 const REMOVAL: &str = "removal";
 
 impl Statement {
-    fn sign(key: &SecretKey, context: &str, said: &impl Serialize) -> Result<Self, ListError> {
+    pub(crate) fn sign(
+        key: &SecretKey,
+        context: &str,
+        said: &impl Serialize,
+    ) -> Result<Self, ListError> {
         let body = serde_json::to_string(said).map_err(|_| ListError::Invalid)?;
         Ok(Self {
             by: key.public(),
@@ -105,7 +109,7 @@ impl Statement {
     }
 
     /// What it says, if it was signed for the use `context` and has `limit` bytes at most.
-    fn read<'a, T: Deserialize<'a>>(&'a self, context: &str, limit: usize) -> Option<T> {
+    pub(crate) fn read<'a, T: Deserialize<'a>>(&'a self, context: &str, limit: usize) -> Option<T> {
         if self.body.len() > limit
             || !self
                 .by

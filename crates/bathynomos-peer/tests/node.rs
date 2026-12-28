@@ -6,9 +6,9 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use bathynomos_peer::{
-    Answer, CandidateId, CoverSize, DeviceKind, Event, GameKey, Guests, Item, PairingFailure, Part,
-    Player, PlayerLook, PublicKey, Request, RequestError, Store as _, TransferFailure,
-    TransferState, Transport, TransportError, Use, Wanted,
+    Answer, CandidateId, CoverSize, DeviceKind, Event, GameKey, GameList, Guests, Item,
+    PairingFailure, Part, Player, PlayerLook, PublicKey, Request, RequestError, Store as _,
+    TransferFailure, TransferState, Transport, TransportError, Use, Wanted,
 };
 use bathynomos_save::{Digest, Revision, Shared};
 use home::relay::Relay;
@@ -429,7 +429,8 @@ async fn a_game_goes_on_from_another_device_when_the_first_goes_away() -> TestRe
     second
         .wait_until("the list of the other", |store| {
             store.games(&to.id()).is_ok_and(|list| {
-                list.is_some_and(|list| list.games.iter().any(|listed| listed.key == key))
+                list.and_then(|list| GameList::said_by(&to.id(), &list))
+                    .is_some_and(|list| list.games.iter().any(|listed| listed.key == key))
             })
         })
         .await?;

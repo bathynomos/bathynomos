@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! offer.json             what it is, as it was offered
+//! from                   the device that offered it
 //! files/<digest>         a file that was received and checked
 //! files/<digest>.part    one that is still coming
 //! ```
@@ -17,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use bathynomos_peer::{Item, MissingFile, Offer, Reception};
+use bathynomos_peer::{Item, MissingFile, Offer, PublicKey, Reception};
 use bathynomos_save::{Contents, Digest};
 use rustix::fs::OFlags;
 use tracing::warn;
@@ -34,8 +35,15 @@ pub(super) const OFFER_FILE: &str = "offer.json";
 /// Largest offer read again, above what a message between devices holds.
 const OFFER_LIMIT: u64 = 64 * 1024 * 1024;
 
-/// The items that are being received at once at most, of each kind.
-const MAX_INCOMING: usize = 64;
+/// The device that offered an item.
+const FROM_FILE: &str = "from";
+const FROM_LIMIT: u64 = 256;
+
+/// The games that are being received at once at most. Each was asked for here.
+const MAX_GAMES: usize = 64;
+
+/// The saves that are being received from one device at once at most.
+const MAX_SAVES: usize = 16;
 
 /// How long what was received of an item waits for the rest.
 const PATIENCE: Duration = Duration::from_secs(30 * 86_400);
@@ -117,9 +125,12 @@ impl Incoming {
                 continue;
             }
             if let Some(there) = held(&digest) {
-                fs::copy(there, &part)?;
-                if self.check(&digest, size)? {
-                    continue;
+                match fs::copy(there, &part) {
+                    Ok(_) if self.check(&digest, size)? => continue,
+                    Ok(_) => {}
+                    // Its save was moved or deleted meanwhile.
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error),
                 }
             }
             let mut held = match fs::metadata(&part) {
@@ -158,21 +169,30 @@ pub(super) fn contents_of(offer: &Offer) -> &Contents {
 }
 
 impl Library {
-    /// Makes ready to receive `offer`, which was found acceptable, or goes on with it. `None`
-    /// when too much is being received already.
+    /// Makes ready to receive `offer` of the device `from`, which was found acceptable, or goes
+    /// on with it. `None` when too many games are being received already. Of too many saves of
+    /// one device, the one that it offered first is dropped: it offers it again.
     pub(super) fn begin_receiving(
         &self,
+        from: &PublicKey,
         offer: Offer,
         held: impl Fn(&Digest) -> Option<PathBuf>,
     ) -> Result<Option<Reception>> {
         let item = offer.item();
         let directory = self.incoming_dir_of(&item)?;
-        let coming = entries(&self.incoming_dir(&item))?.len();
-        if coming >= MAX_INCOMING && !directory.try_exists()? {
-            warn!("too much is being received at once");
-            return Ok(None);
+        if !directory.try_exists()? {
+            let coming = entries(&self.incoming_dir(&item))?;
+            match item {
+                Item::Game(_) if coming.len() >= MAX_GAMES => {
+                    warn!("too many games are being received at once");
+                    return Ok(None);
+                }
+                Item::Game(_) => {}
+                Item::Save(_) => self.limit_saves_of(from, &coming)?,
+            }
         }
         create_durably(&directory.join(FILES_DIR))?;
+        fs::write(directory.join(FROM_FILE), from.to_string())?;
         write_json(&directory, OFFER_FILE, &offer)?;
         let incoming = Incoming::new(directory, offer);
         let missing = incoming.missing(held)?;
@@ -180,19 +200,52 @@ impl Library {
         Ok(Some(Reception::Missing(missing)))
     }
 
-    /// Bytes still to come of the items like `item`, but for that one.
+    /// Makes room for one more save of `from` among `coming`, the directories of the saves that
+    /// are being received.
+    fn limit_saves_of(&self, from: &PublicKey, coming: &[fs::DirEntry]) -> Result<()> {
+        let from = from.to_string();
+        let mut of_device = Vec::new();
+        for entry in coming {
+            let path = entry.path();
+            // A power cut may have left one without a word of where it comes from.
+            let offered_by = read_whole(&path.join(FROM_FILE), FROM_LIMIT).unwrap_or_default();
+            if offered_by.is_empty() || offered_by == from.as_bytes() {
+                of_device.push((entry.metadata()?.modified()?, path));
+            }
+        }
+        of_device.sort();
+        let over = (of_device.len() + 1).saturating_sub(MAX_SAVES);
+        for (_, path) in of_device.into_iter().take(over) {
+            warn!(from, "dropping a save that did not come whole");
+            lock(&self.home.coming).retain(|_, incoming| incoming.directory != path);
+            delete_dir(&path)?;
+        }
+        Ok(())
+    }
+
+    /// Bytes still to come of the saves and of the games, but for those of `item`.
     pub(super) fn bytes_coming_beside(&self, item: &Item) -> Result<u64> {
         let own = self.incoming_dir_of(item)?;
         let mut bytes = 0u64;
-        for entry in entries(&self.incoming_dir(item))? {
-            if entry.path() == own {
-                continue;
-            }
-            if let Some(incoming) = read(entry.path())? {
-                bytes = bytes.saturating_add(incoming.left()?);
+        for directory in self.incoming_dirs() {
+            for entry in entries(&directory)? {
+                if entry.path() == own {
+                    continue;
+                }
+                if let Some(incoming) = read(entry.path())? {
+                    bytes = bytes.saturating_add(incoming.left()?);
+                }
             }
         }
         Ok(bytes)
+    }
+
+    /// Where the saves and the games are received.
+    fn incoming_dirs(&self) -> [PathBuf; 2] {
+        [
+            self.home.directory.join("incoming"),
+            self.console().incoming_dir().join(GAMES_DIR),
+        ]
     }
 
     pub(super) fn incoming(&self, item: &Item) -> Result<Option<Arc<Incoming>>> {
@@ -261,10 +314,7 @@ impl Library {
     pub(crate) fn clear_incoming(&self) -> Result<()> {
         let now = SystemTime::now();
         let wanted = self.wanted_games()?;
-        for directory in [
-            self.home.directory.join("incoming"),
-            self.console().incoming_dir().join(GAMES_DIR),
-        ] {
+        for directory in self.incoming_dirs() {
             for entry in entries(&directory)? {
                 let offered = fs::metadata(entry.path().join(OFFER_FILE));
                 let offered = offered.and_then(|offer| offer.modified());
@@ -284,9 +334,10 @@ impl Library {
     }
 
     fn incoming_dir(&self, item: &Item) -> PathBuf {
+        let [saves, games] = self.incoming_dirs();
         match item {
-            Item::Save(_) => self.home.directory.join("incoming"),
-            Item::Game(_) => self.console().incoming_dir().join(GAMES_DIR),
+            Item::Save(_) => saves,
+            Item::Game(_) => games,
         }
     }
 

@@ -2,15 +2,18 @@
 
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::{self, Write as _};
 use std::path::Path;
 
 use bathynomos_games::{GameId, SystemId};
-use bathynomos_library::{MAX_CARRIED_SAVE, SaveVersion};
+use bathynomos_library::{Cause, Error, MAX_CARRIED_SAVE, NewSave, SaveVersion};
 use bathynomos_peer::{Item, Offer, Reception, SaveOffer, Store as _, StoreError};
-use bathynomos_save::{Contents, Digest, Entry, Record};
+use bathynomos_save::{Contents, Digest, Entry, Record, Revision};
 use serde_json::{Value, json};
 
-use crate::console::{Console, TestResult, assert_settled, exchange, home, paired, write_save};
+use crate::console::{
+    Console, TestResult, assert_settled, exchange, home, paired, read_save, write_save,
+};
 use crate::program::program;
 
 /// A home where both consoles have the same game, and the first has a save of it that both
@@ -555,6 +558,17 @@ fn hostile_offers_are_refused() -> TestResult {
         target: String::new(),
     };
     refuses(offer_with(&good, &[("a", link)])?)?;
+    // Names that are the library's or the kernel's, and a slot that is no file.
+    let directory = || Entry::Directory { is_opaque: false };
+    refuses(offer_with(&good, &[(".store.json", file(b"a", 1))])?)?;
+    refuses(offer_with(
+        &good,
+        &[("a", file(b"a", 1)), ("game.work", directory())],
+    )?)?;
+    refuses(offer_with(
+        &good,
+        &[("a", file(b"a", 1)), ("save.0", directory())],
+    )?)?;
     // A container that hides that it is one.
     refuses(offer_with(&good, &[("save.0", file(b"a", 1))])?)?;
     // A content that is not the one of the record.
@@ -685,21 +699,21 @@ fn a_power_cut_at_any_step_of_an_arrival_loses_no_save() -> TestResult {
     let waiting = salon.data().join("home/waiting");
     copy(&waiting, &aside.path().join("waiting"))?;
     copy(&salon.save_dir(&game), &aside.path().join("before"))?;
-    let salon = salon.restarted(|_| Ok(()))?;
+    let salon = salon.after_a_cut(|_| Ok(()))?;
     assert_eq!(salon.progress(&game)?.as_deref(), Some(&b"other"[..]));
     let count = earlier(&salon, &game)?;
     assert!(count >= 1);
 
     // It was put in place, and still waits.
-    let salon =
-        salon.restarted(|data| copy(&aside.path().join("waiting"), &data.join("home/waiting")))?;
+    let salon = salon
+        .after_a_cut(|data| copy(&aside.path().join("waiting"), &data.join("home/waiting")))?;
     assert_eq!(salon.progress(&game)?.as_deref(), Some(&b"other"[..]));
     assert!(choices(&salon, &game)?.is_empty());
     assert_eq!(earlier(&salon, &game)?, count);
 
     // The new one was being prepared.
     let player = salon.player;
-    let salon = salon.restarted(|data| {
+    let salon = salon.after_a_cut(|data| {
         let arriving = data.join("saves/.arriving");
         copy(
             &aside.path().join("before"),
@@ -814,5 +828,229 @@ fn what_was_replaced_stays_for_five_sessions() -> TestResult {
     assert!(!is_kept()?);
     // The save of the session before, and no more of one day.
     assert!(earlier(&salon, &game)? <= 3);
+    Ok(())
+}
+
+#[test]
+fn a_shell_that_starts_again_puts_nothing_under_a_game_that_runs() -> TestResult {
+    let (salon, bedroom, game) = with_a_save()?;
+    let session = salon.library.begin_session(&salon.player, &game)?;
+    let save_dir = session.ok_or("no such profile")?.save_dir;
+    bedroom.play(&game, b"other")?;
+    salon.learn_from(&bedroom)?;
+    let salon = salon.restarted(|_| Ok(()))?;
+    write_save(&save_dir, b"played on", 0)?;
+    assert_eq!(salon.progress(&game)?.as_deref(), Some(&b"played on"[..]));
+    assert!(matches!(
+        salon.library.waiting_saves(&salon.player, &game),
+        Err(Error::GameOpen)
+    ));
+    // Neither its save nor one that waits passes for another: only what waits is given.
+    assert_eq!(salon.store.saves()?.len(), 1);
+
+    salon.library.end_session(&salon.player, &game, true)?;
+    assert_eq!(salon.progress(&game)?.as_deref(), Some(&b"played on"[..]));
+    assert_eq!(choices(&salon, &game)?.len(), 2);
+
+    // One that ended while no shell ran is over for the next one, and so is any after a cut.
+    salon.library.begin_session(&salon.player, &game)?;
+    let salon = salon.restarted(|_| Ok(()))?;
+    assert!(choices(&salon, &game).is_err());
+    salon.library.end_other_sessions(None);
+    assert_eq!(choices(&salon, &game)?.len(), 2);
+    salon.library.begin_session(&salon.player, &game)?;
+    let salon = salon.after_a_cut(|_| Ok(()))?;
+    assert_eq!(choices(&salon, &game)?.len(), 2);
+    Ok(())
+}
+
+/// Gives `to` a save that `from` made up of the one that it has now.
+fn send(
+    to: &Console,
+    from: &Console,
+    game: &GameId,
+    change: impl FnOnce(&mut Value),
+) -> TestResult {
+    let offer = changed(&offer_of(from, game)?, change)?;
+    let item = Item::Save(offer.key());
+    let Reception::Missing(missing) = to.store.receive(&from.key()?, Offer::Save(offer))? else {
+        return Err("the save is not taken".into());
+    };
+    for file in missing {
+        let bytes = fs::read_dir(from.save_dir(game))?
+            .filter_map(|entry| fs::read(entry.ok()?.path()).ok())
+            .find(|bytes| Digest::of(bytes) == file.digest)
+            .ok_or("no such file")?;
+        to.store.sink(&item, &file.digest)?.write_all(&bytes)?;
+        to.store.received(&item, &file.digest)?;
+    }
+    Ok(to.store.commit(&item)?)
+}
+
+/// What each earlier save would give the engine.
+fn history(console: &Console, game: &GameId) -> TestResult<Vec<Vec<u8>>> {
+    let entries = console
+        .data()
+        .join("history")
+        .join(console.player.to_string());
+    let mut saves = Vec::new();
+    for entry in fs::read_dir(entries.join(game.to_string()))? {
+        saves.extend(read_save(&entry?.path().join("save"))?);
+    }
+    Ok(saves)
+}
+
+#[test]
+fn no_other_console_pushes_out_what_was_played_here() -> TestResult {
+    let (salon, bedroom, game) = with_a_save()?;
+    salon.play(&game, b"a hundred hours")?;
+    exchange(&salon, &bedroom)?;
+    let real = offer_of(&salon, &game)?;
+    for round in 0..12u8 {
+        bedroom.play(&game, &[round; 8])?;
+        send(&salon, &bedroom, &game, |offer| {
+            // Now as if it were the same run on the same console, now each time another one.
+            if round % 2 == 0 {
+                offer["record"]["made"] = json!(real.record.made);
+            } else {
+                offer["record"]["made"]["console"] = json!(real.record.made.console);
+                offer["record"]["made"]["written"] = json!(i64::from(round) * 86_400 * 30);
+            }
+        })?;
+        assert_eq!(salon.progress(&game)?, Some(vec![round; 8]));
+    }
+    let kept = history(&salon, &game)?;
+    assert!(kept.contains(&b"a hundred hours".to_vec()));
+    assert!(kept.len() <= 6, "{} saves are kept", kept.len());
+    for session in 0..4u8 {
+        salon.play(&game, &[100 + session; 8])?;
+        assert!(history(&salon, &game)?.contains(&b"a hundred hours".to_vec()));
+    }
+    Ok(())
+}
+
+#[test]
+fn saves_that_never_come_whole_leave_room_for_the_others() -> TestResult {
+    let (salon, bedroom, game) = with_a_save()?;
+    bedroom.play(&game, b"other")?;
+    let good = offer_of(&bedroom, &game)?;
+    let from = bedroom.key()?;
+    for byte in 0..40u8 {
+        let file = Entry::File {
+            digest: Digest::of(&[byte]),
+            size: 1,
+            is_executable: false,
+            meaning: None,
+        };
+        let mut offer = offer_with(&good, &[("a", file)])?;
+        offer.record.revision = Revision::from_all([&good.record.revision])?;
+        let reception = salon.store.receive(&from, Offer::Save(offer))?;
+        assert!(matches!(reception, Reception::Missing(_)));
+    }
+    let coming = fs::read_dir(salon.data().join("home/incoming"))?.count();
+    assert_eq!(coming, 16);
+    salon.learn_from(&bedroom)?;
+    assert_eq!(salon.progress(&game)?.as_deref(), Some(&b"other"[..]));
+
+    let endless = Entry::File {
+        digest: Digest::of(b"endless"),
+        size: 5 << 30,
+        is_executable: false,
+        meaning: None,
+    };
+    let offer = offer_with(&good, &[("a", endless)])?;
+    assert_eq!(
+        salon.store.receive(&from, Offer::Save(offer))?,
+        Reception::NoRoom
+    );
+    Ok(())
+}
+
+#[test]
+fn a_game_starts_and_the_library_opens_whatever_the_home_left() -> TestResult {
+    let (salon, _, game) = with_a_save()?;
+    let player = salon.player;
+    let salon = salon.restarted(|data| {
+        fs::create_dir_all(data.join("home/carried"))?;
+        fs::write(data.join("home/carried/stray"), b"")?;
+        let waiting = data.join(format!("home/waiting/{player}"));
+        fs::create_dir_all(&waiting)?;
+        let waiting = waiting.join(game.to_string());
+        if waiting.is_dir() {
+            fs::remove_dir_all(&waiting)?;
+        }
+        Ok(fs::write(waiting, b"")?)
+    })?;
+    assert!(salon.library.begin_session(&player, &game)?.is_some());
+    assert_eq!(salon.library.carried_size()?, 0);
+    Ok(())
+}
+
+#[test]
+fn a_save_that_a_crash_cut_leaves_the_last_whole_one() -> TestResult {
+    let (salon, _) = home()?;
+    let game = salon.import(
+        &[
+            ("Quest/Quest.exe", &program(0x200)),
+            ("Quest/data.bin", b"data"),
+        ],
+        SystemId::Pc,
+    )?;
+    let run = |text: &str, is_whole| -> TestResult {
+        let session = salon.library.begin_session(&salon.player, &game)?;
+        let home = session.ok_or("no such profile")?.save_dir.join("home");
+        fs::create_dir_all(&home)?;
+        fs::write(home.join("profile.sav"), text)?;
+        Ok(salon.library.end_session(&salon.player, &game, is_whole)?)
+    };
+    let kept = || -> TestResult<Vec<String>> {
+        let entries = salon.data().join("history").join(salon.player.to_string());
+        let mut kept = Vec::new();
+        for entry in fs::read_dir(entries.join(game.to_string()))? {
+            kept.push(fs::read_to_string(
+                entry?.path().join("save/home/profile.sav"),
+            )?);
+        }
+        kept.sort();
+        Ok(kept)
+    };
+    run("whole", true)?;
+    run("half", false)?;
+    run("later", true)?;
+    assert_eq!(kept()?, ["half", "whole"]);
+    run("last", true)?;
+    assert_eq!(kept()?, ["later"]);
+    Ok(())
+}
+
+#[test]
+fn a_save_that_an_app_replaced_can_be_returned_to() -> TestResult {
+    let (salon, _, game) = with_a_save()?;
+    write_save(&salon.save_dir(&game), b"never described", 0)?;
+    let seen = salon.library.read_save(&salon.player, &game)?;
+    let cause = Cause {
+        by: "app".to_owned(),
+        session: "one".to_owned(),
+    };
+    let mut prepare = |save: &Path| {
+        write_save(save, b"of the app", 0).map_err(|error| io::Error::other(error.to_string()))
+    };
+    let mut saves = [NewSave {
+        game,
+        seen,
+        is_whole: false,
+        prepare: &mut prepare,
+    }];
+    salon
+        .library
+        .replace_saves(&salon.player, &cause, &mut saves)?;
+    assert_eq!(salon.progress(&game)?.as_deref(), Some(&b"of the app"[..]));
+    let last = salon.library.earlier_saves(&salon.player, &game)?;
+    let number = last.first().ok_or("nothing was kept")?.number;
+    assert!(salon.library.return_to_save(&salon.player, &game, number)?);
+    assert_eq!(
+        salon.progress(&game)?.as_deref(),
+        Some(&b"never described"[..])
+    );
     Ok(())
 }

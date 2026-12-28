@@ -16,8 +16,8 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use bathynomos_peer::{
-    Changes, Device, DeviceKind, DeviceList, Introduction, KeyError, ListError, PublicKey,
-    SecretKey, Statements, is_device_name,
+    Changes, Device, DeviceKind, DeviceList, GameList, Introduction, KeyError, ListError,
+    PublicKey, SecretKey, Statement, Statements, is_device_name,
 };
 use bathynomos_save::Digest;
 use rusqlite::params;
@@ -206,6 +206,10 @@ impl Own {
             })?;
         }
         Ok(self.stored.games)
+    }
+
+    pub fn sign_games(&self, list: &GameList) -> Result<Statement> {
+        Ok(list.sign(&self.identity).map_err(io::Error::other)?)
     }
 
     fn change(&mut self, change: impl FnOnce(&mut Stored)) -> Result<()> {

@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_peer::{
-    ANSWER_LIMIT, GameKey, GameList, GameOffer, Item, ListedGame, PublicKey, Wanted,
+    ANSWER_LIMIT, GameKey, GameList, GameOffer, Item, ListedGame, PublicKey, Statement, Wanted,
 };
 use bathynomos_save::{Contents, Digest, Entry, Part};
 use rusqlite::{OptionalExtension, params};
@@ -74,7 +74,7 @@ pub enum CanRun {
     /// The machine cannot, or has no engine for it.
     No,
     /// This version does not know its system or the format of its saves.
-    NeedsNewerHearth,
+    NeedsNewerVersion,
 }
 
 /// A game that devices of the home have and this console does not.
@@ -160,6 +160,7 @@ impl Library {
 
     /// Notes what `game` holds, or that it cannot leave this console.
     fn remember_state(&self, game: &Game, seen: &str, contents: Option<&Contents>) -> Result<()> {
+        let _covers = lock(&self.home.covers);
         let cover = match contents {
             Some(_) => self.make_small_cover(game.cover.clone())?,
             None => None,
@@ -381,10 +382,11 @@ impl Library {
         Ok(open_below(directory, path)?)
     }
 
-    /// The last list of games of `device`, or that of this console.
-    pub(super) fn games_of(&self, device: &PublicKey) -> Result<Option<GameList>> {
+    /// The last list of games of `device`, or that of this console, as its device signed it.
+    pub(super) fn games_of(&self, device: &PublicKey) -> Result<Option<Statement>> {
         if self.home_key()? == *device {
-            return Ok(Some(self.own_games()?));
+            let list = self.own_games()?;
+            return self.with_own(|own| own.sign_games(&list)).map(Some);
         }
         Ok(read_list(&self.db(), device)?)
     }
@@ -407,18 +409,15 @@ impl Library {
     }
 
     /// Takes in the list of the games of `device`, as it told it or as another passes it on.
-    pub(super) fn learn_games(&self, device: &PublicKey, mut list: GameList) -> Result<()> {
+    pub(super) fn learn_games(&self, device: &PublicKey, signed: &Statement) -> Result<()> {
         let is_known = self.with_own(|own| {
             Ok(own.list.device(device).is_some() && !own.keys().contains(device))
         })?;
-        if !is_known || list.games.len() > MAX_GAMES {
+        let said = GameList::said_by(device, signed);
+        let Some(list) = said.filter(|list| is_known && list.games.len() <= MAX_GAMES) else {
             warn!(%device, "refusing a list of games");
             return Ok(());
-        }
-        list.games.retain(is_listable);
-        for game in &mut list.games {
-            game.title = title::sanitize(&game.title);
-        }
+        };
         {
             let db = self.db();
             // Only the device changes its list, so the later one is its own.
@@ -429,7 +428,7 @@ impl Library {
                 params![
                     device.to_string(),
                     i64::try_from(list.revision).unwrap_or(i64::MAX),
-                    to_json(&list.games)?
+                    to_json(signed)?
                 ],
             )?;
         }
@@ -480,7 +479,7 @@ impl Library {
                         true => CanRun::Yes,
                         false => CanRun::No,
                     },
-                    _ => CanRun::NeedsNewerHearth,
+                    _ => CanRun::NeedsNewerVersion,
                 };
                 let game = elsewhere
                     .entry(listed.key.game)
@@ -604,6 +603,11 @@ impl Library {
         Ok(covers)
     }
 
+    /// The last list of games of another device, as this version can show it.
+    pub(super) fn known_list(&self, device: &PublicKey) -> Result<Option<GameList>> {
+        Ok(read_list(&self.db(), device)?.and_then(|signed| listed_in(&signed)))
+    }
+
     fn known_lists(&self) -> Result<Vec<(PublicKey, GameList)>> {
         let db = self.db();
         let devices: Vec<Option<String>> = db
@@ -615,7 +619,7 @@ impl Library {
             let Ok(device) = device.parse() else {
                 continue;
             };
-            if let Some(list) = read_list(&db, &device)? {
+            if let Some(list) = read_list(&db, &device)?.and_then(|signed| listed_in(&signed)) {
                 lists.push((device, list));
             }
         }
@@ -623,22 +627,25 @@ impl Library {
     }
 }
 
-fn read_list(db: &rusqlite::Connection, device: &PublicKey) -> rusqlite::Result<Option<GameList>> {
-    let list = db
+fn read_list(db: &rusqlite::Connection, device: &PublicKey) -> rusqlite::Result<Option<Statement>> {
+    Ok(db
         .query_row(
-            "SELECT revision, games FROM home_games WHERE device = ?1",
+            "SELECT games FROM home_games WHERE device = ?1",
             [device.to_string()],
-            |row| {
-                let revision = decoded(row.get::<_, i64>(0))?;
-                Ok(revision.zip(read_json(row.get(1))?))
-            },
+            |row| read_json(row.get(0)),
         )
         .optional()?
-        .flatten();
-    Ok(list.map(|(revision, games)| GameList {
-        revision: revision.cast_unsigned(),
-        games,
-    }))
+        .flatten())
+}
+
+/// The games that a list names, which was checked when it came, with titles that can be shown.
+fn listed_in(signed: &Statement) -> Option<GameList> {
+    let mut list: GameList = serde_json::from_str(&signed.body).ok()?;
+    list.games.retain(is_listable);
+    for game in &mut list.games {
+        game.title = title::sanitize(&game.title);
+    }
+    Some(list)
 }
 
 /// Whether the list of another device can name such a game. The system and the format of the

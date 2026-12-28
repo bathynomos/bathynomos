@@ -54,7 +54,7 @@ impl Member {
     pub fn off(name: &str, kind: DeviceKind) -> Result<Self, Error> {
         let key = SecretKey::generate()?;
         Ok(Self {
-            store: Arc::new(MemoryStore::new(key.public())?),
+            store: Arc::new(MemoryStore::new(SecretKey::from_pkcs8(key.to_pkcs8())?)?),
             key,
             transport: SecretKey::generate()?,
             kind,

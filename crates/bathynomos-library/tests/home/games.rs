@@ -6,7 +6,7 @@ use std::io::Write as _;
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_library::{CanRun, ElsewhereGame, FriendConsole};
 use bathynomos_peer::{
-    CoverSize, GameKey, GameOffer, Item, Offer, Reception, Store as _, StoreError,
+    CoverSize, GameKey, GameList, GameOffer, Item, Offer, Reception, Store as _, StoreError,
 };
 use bathynomos_save::{Contents, Digest, Entry};
 use serde_json::{Value, json};
@@ -144,8 +144,7 @@ fn the_list_has_a_new_revision_at_each_change_even_without_its_database() -> Tes
     let (salon, bedroom) = home()?;
     let revision = |console: &Console| -> TestResult<u64> {
         console.library.list_games(&|| false)?;
-        let list = console.store.games(&console.key()?)?;
-        Ok(list.ok_or("no list")?.revision)
+        Ok(console.list()?.revision)
     };
     let mut last = revision(&salon)?;
     let game = salon.import_gba(1)?;
@@ -168,11 +167,13 @@ fn the_list_has_a_new_revision_at_each_change_even_without_its_database() -> Tes
     let games = elsewhere(&bedroom)?.len();
     assert_eq!(games, salon.library.games()?.len());
     // A list from before is not taken for a new one.
-    let mut old = salon.store.games(&salon.key()?)?.ok_or("no list")?;
+    let mut old = salon.list()?;
     old.revision = 1;
     old.games.clear();
     let known = bedroom.store.overview()?.games;
-    bedroom.store.learn_games(&salon.key()?, old)?;
+    bedroom
+        .store
+        .learn_games(&salon.key()?, old.sign(&salon.identity()?)?)?;
     assert_eq!(bedroom.store.overview()?.games, known);
     Ok(())
 }
@@ -526,10 +527,23 @@ fn a_list_from_a_stranger_or_with_what_no_list_has_is_not_kept() -> TestResult {
     let (salon, bedroom) = home()?;
     let game = salon.import_gba(1)?;
     salon.listed(&game)?;
-    let mut list = salon.store.games(&salon.key()?)?.ok_or("no list")?;
-    let stranger = Console::new("Stranger")?.key()?;
-    bedroom.store.learn_games(&stranger, list.clone())?;
-    bedroom.store.learn_games(&bedroom.key()?, list.clone())?;
+    let mut list = salon.list()?;
+    let stranger = Console::new("Stranger")?;
+    let signs = stranger.identity()?;
+    bedroom
+        .store
+        .learn_games(&stranger.key()?, list.sign(&signs)?)?;
+    bedroom
+        .store
+        .learn_games(&bedroom.key()?, list.sign(&bedroom.identity()?)?)?;
+    // A list that another device made up, to keep out the true ones for ever.
+    let last = GameList {
+        revision: u64::MAX,
+        ..list.clone()
+    };
+    bedroom
+        .store
+        .learn_games(&salon.key()?, last.sign(&signs)?)?;
     assert!(elsewhere(&bedroom)?.is_empty());
 
     let good = list.games[0].clone();
@@ -541,14 +555,16 @@ fn a_list_from_a_stranger_or_with_what_no_list_has_is_not_kept() -> TestResult {
     endless.key.game = GameId::from_digest([9; 32]);
     endless.title = "a".repeat(1 << 20);
     list.games = vec![good, unknown, endless];
-    bedroom.store.learn_games(&salon.key()?, list)?;
+    bedroom
+        .store
+        .learn_games(&salon.key()?, list.sign(&salon.identity()?)?)?;
     let games = elsewhere(&bedroom)?;
     assert_eq!(games.len(), 2);
     let unknown = games
         .iter()
         .find(|game| game.system.is_none())
         .ok_or("the game of an unknown system is missing")?;
-    assert_eq!(unknown.can_run, CanRun::NeedsNewerHearth);
+    assert_eq!(unknown.can_run, CanRun::NeedsNewerVersion);
     assert!(!unknown.title.contains(['\u{202e}', '\n']));
     Ok(())
 }

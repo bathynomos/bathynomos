@@ -9,13 +9,15 @@ use std::path::PathBuf;
 use bathynomos_container::SlotError;
 use bathynomos_games::{GameId, ProfileId, TITLE_LIMIT};
 use bathynomos_peer::{Offer, PublicKey, Reception, SaveHead, SaveKey, SaveOffer, is_device_name};
-use bathynomos_save::{Contents, Digest, Entry, LocalRecord, Record, Relation, RevisionId};
+use bathynomos_save::{
+    Contents, Digest, Entry, LocalRecord, MAX_ANCESTORS, Record, Relation, RevisionId,
+};
 use tracing::{info, warn};
 
 use super::choices::is_readable;
 use super::incoming::{Incoming, OFFER_FILE, open_below};
 use super::kept::KeptSave;
-use super::saves::{CurrentSave, Found, meaning};
+use super::saves::{CurrentSave, Found, is_of_this_console, meaning};
 use crate::library::{Library, Result, lock, sync_dir};
 use crate::saves::{delete_dir, directory_name, entries};
 use crate::title;
@@ -26,8 +28,13 @@ const MAX_HEADS: usize = 20_000;
 /// What a save holds at most, as a game of several files does.
 const MAX_ENTRIES: usize = 200_000;
 
-/// The states that a save comes from at most: one more for each exchange.
-const MAX_ANCESTORS: usize = 100_000;
+/// The states that a choice put aside at most, far above those that can wait.
+const MAX_REPLACED: usize = 1024;
+
+/// Bytes of a save that arrives at most, and of all those that wait: those of a program for a
+/// computer can be large, and a stolen console could send any.
+const MAX_SAVE: u64 = 4 * 1024 * 1024 * 1024;
+const MAX_WAITING_SIZE: u64 = 8 * 1024 * 1024 * 1024;
 
 /// Bytes of what this version does not know of a save, and of the target of a link.
 const MAX_UNKNOWN: usize = 64 * 1024;
@@ -66,7 +73,6 @@ impl Library {
     /// waits or is carried. A deletion is one of them.
     pub(super) fn save_heads(&self) -> Result<Vec<SaveHead>> {
         let players = self.players_known()?;
-        let _saves = lock(&self.saves_lock);
         let mut heads = Vec::new();
         for shared in &players.shared {
             let player = shared.profile;
@@ -80,6 +86,9 @@ impl Library {
                 size,
             };
             for game in self.games_with_saves(&player)? {
+                // Held for one game at a time: the first look at a save reads it whole, and a
+                // game may be about to start.
+                let _saves = lock(&self.saves_lock);
                 if self.keeps_sign_ins(&game)? {
                     continue;
                 }
@@ -312,7 +321,8 @@ impl Library {
             warn!(%from, game = %offer.game, "refusing a save");
             return Ok(Reception::Refused);
         }
-        let _saves = lock(&self.saves_lock);
+        let _receiving = lock(&self.home.receiving);
+        let saves = lock(&self.saves_lock);
         if self.has_or_joins(&profile, &game, &offer.record)? {
             return Ok(Reception::AlreadyHere);
         }
@@ -321,9 +331,17 @@ impl Library {
         if is_extra && !self.carries(&game, size)? {
             return Ok(Reception::Refused);
         }
-        if is_extra && !self.has_free(size.saturating_add(crate::STORAGE_RESERVE))?
-            || !is_extra && self.check_room(size).is_err()
+        let offer = Offer::Save(offer);
+        let coming = self.bytes_coming_beside(&offer.item())?;
+        let needed = [size, coming, crate::STORAGE_RESERVE]
+            .into_iter()
+            .fold(0, u64::saturating_add);
+        let waiting = crate::saves::size_of(&self.waiting_dir())?;
+        if size > MAX_SAVE
+            || !is_extra && waiting.saturating_add(size) > MAX_WAITING_SIZE
+            || !self.has_free(needed)?
         {
+            warn!(%from, %game, size, "no room for a save of another console");
             return Ok(Reception::NoRoom);
         }
         // Most of two states of a large save is the same.
@@ -351,6 +369,8 @@ impl Library {
                 }
             }
         }
+        // What is copied from here is checked, so a game that starts meanwhile does no harm.
+        drop(saves);
         let held = |digest: &Digest| {
             let kept = places
                 .iter()
@@ -358,7 +378,7 @@ impl Library {
             kept.chain(here.get(digest).cloned())
                 .find(|file| file.is_file())
         };
-        let reception = self.begin_receiving(Offer::Save(offer), held)?;
+        let reception = self.begin_receiving(from, offer, held)?;
         Ok(reception.unwrap_or(Reception::NoRoom))
     }
 
@@ -495,7 +515,7 @@ fn is_acceptable(offer: &SaveOffer) -> bool {
         && offer.title.chars().count() <= TITLE_LIMIT
         && record.revision.ancestors.len() <= MAX_ANCESTORS
         && !record.revision.ancestors.contains(&record.revision.id)
-        && record.replaced.len() <= MAX_ANCESTORS
+        && record.replaced.len() <= MAX_REPLACED
         && record.together.len() <= MAX_WORD
         && record.format.as_deref().is_none_or(is_word)
         && is_word(&made.console)
@@ -512,7 +532,11 @@ fn are_entries_acceptable(contents: &Contents) -> bool {
         .entries()
         .enumerate()
         .all(|(index, (path, entry))| {
+            let is_slot = bathynomos_container::SLOTS.contains(&path);
+            let top = path.split('/').next().unwrap_or(path);
             index < MAX_ENTRIES
+                && !is_of_this_console(top)
+                && is_slot <= matches!(entry, Entry::File { .. })
                 && match entry {
                     Entry::File {
                         digest,
@@ -522,7 +546,6 @@ fn are_entries_acceptable(contents: &Contents) -> bool {
                     } => {
                         total = total.and_then(|total| total.checked_add(*size));
                         // Only the container of a console says something else than its bytes.
-                        let is_slot = bathynomos_container::SLOTS.contains(&path);
                         containers += usize::from(is_slot);
                         (*size > 0) != (*digest == empty) && meaning.is_some() == is_slot
                     }

@@ -15,11 +15,16 @@ Status: accepted (2026-12-28). Applies [0046](0046-saves-and-profiles-across-con
 
 ### Saves
 - **What arrives always waits first**, whole and durable, and what follows is worked out from the records alone. It can so be done again after a power cut at any step.
-- **The history of a game** keeps the save of the session before, of the day before and of the week before, or only the first from 100 MB, within 1 GB for all the games. What a choice, an arrival or a return replaced stays through five more sessions, on whatever console, and no limit of size takes it. Of what one app or one console replaced, ten stay at most: the first, which the player had before it, and the last nine. A newer save of the same session, as each pause of a game sends one, only updates it.
+- **The history of a game** keeps the save of the session before, of the day before and of the week before, or only the first from 100 MB, within 1 GB for all the games. What a choice, a return or an app replaced, and what was played here when a newer save arrived, stays through five more sessions of the game on this console, and no limit of size takes it. Of what one app replaced, ten stay at most: the first, which the player had before it, and the last nine.
+- **What another console says of its saves decides nothing about those played here.** The dates and the sessions of a save are the words of whoever sent it, so the ones that arrived, the ones played here and the ones that a crash cut are each counted apart. A stolen console can so push out only what consoles sent. A console that sends its save at each pause of a game replaces what it sent before.
+- **A game that runs keeps its save**, also when the shell starts again beside it: the games that run are in `<data>/home/open.json`, which counts until the machine starts again. What arrives meanwhile waits.
+- **Nothing of the home keeps a game from starting**, nor the library from opening: a save that cannot be read, compared or kept is logged, and stays as it is.
+- **What arrives leaves the room that the engines need.** A save has 4 GB at most, those that wait 8 GB together, sixteen of one console can be on their way, and what is still to come counts as taken.
 - **The data of an app never leaves**, and takes no part in any of this: it holds sign-ins. A save whose game the library has no trace of stays too, unless it is a container of [0013](0013-game-saves.md).
 - **A set of discs with two ids** is one game for saves, favourites and play times, when either id is that of one of its discs, for a disc of one file, or that of all.
 
 ### Games
+- **Each console signs the list of its games**, since the others pass it on: none can make up that of another.
 - **A game is told once its files were read**: the list has the digest of them all. That is worked out once for each game, apart from the interface.
 - **Only a game that the player asked for on this console is received**, from the home or from a friend. A stolen console can so fill no disk.
 - **It passes the checks of an import**: the paths, the sizes, the room, then the type of its files and its id, worked out again from them. A file that no import would have taken with the game refuses it.
@@ -36,6 +41,8 @@ Status: accepted (2026-12-28). Applies [0046](0046-saves-and-profiles-across-con
 - A lost `device.json` makes a new console, which is paired again. Saves and games stay.
 - A console tells nothing of a game with an update ([0055](0055-updates-and-add-ons-of-imported-games.md)) before that record is built, and refuses one that has it.
 - A set whose discs have several files each, completed on one console and imported whole on another, is still two games.
+- A stolen console can tell a false time of play for another, which nobody can take back. No save depends on it.
+- After many exchanges with a stolen console, a save can forget which ones it comes from: the player is then asked once more, and no save is lost.
 
 ## What would change it
 Saves so large that five sessions of them fill a console; players who send many games to one another and tire of accepting each.
