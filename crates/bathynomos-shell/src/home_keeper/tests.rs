@@ -14,7 +14,7 @@ use bathynomos_library::{DISC_READER, GameTypes, Interrupt, Place};
 use tempfile::TempDir;
 
 use super::*;
-use crate::home_devices::{ElsewhereGame, HomeTransferState, Runs};
+use crate::home_devices::{ElsewhereGame, HomeTransferFailure, HomeTransferState, Runs};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -664,6 +664,57 @@ fn a_game_of_another_console_shows_then_comes() -> TestResult {
         _ => None,
     })?;
     assert!(bedroom.library.wanted_games()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_game_that_comes_another_way_is_no_longer_asked_for() -> TestResult {
+    let (mut salon, bedroom) = paired()?;
+    let game = salon.import()?;
+    salon.changes.try_send(Local::Changed)?;
+    let version = bedroom.wait_elsewhere(1)?.remove(0).versions[0].id;
+    salon.commands = None;
+    if let Some(keeper) = salon.keeper.take() {
+        keeper.join().map_err(|_| "its keeper failed")?;
+    }
+    bedroom.wait_online(&[])?;
+    bedroom.ask(Command::Fetch(game, version))?;
+    bedroom.wait_for("the wait", |report| match report {
+        Report::Transfers(mut transfers) => transfers.pop(),
+        _ => None,
+    })?;
+    assert_eq!(bedroom.import()?, game);
+    bedroom.changes.try_send(Local::Changed)?;
+    bedroom.wait_for("the end of the wait", |report| match report {
+        Report::Transfers(transfers) => transfers.is_empty().then_some(()),
+        _ => None,
+    })?;
+    assert!(bedroom.library.wanted_games()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_game_that_its_console_removed_is_told_to_be_gone() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let game = salon.import()?;
+    salon.changes.try_send(Local::Changed)?;
+    let version = bedroom.wait_elsewhere(1)?.remove(0).versions[0].id;
+    bedroom.ask(Command::HoldGames(true))?;
+    bedroom.ask(Command::Fetch(game, version))?;
+    bedroom.wait_for("the wait", |report| match report {
+        Report::Transfers(mut transfers) => transfers.pop(),
+        _ => None,
+    })?;
+    salon.library.remove(&game, |_| {})?;
+    salon.changes.try_send(Local::Changed)?;
+    let gone = HomeTransferState::Failed(HomeTransferFailure::Gone);
+    bedroom.wait_for("its loss", |report| match report {
+        Report::Transfers(transfers) => {
+            let is_told = transfers.iter().any(|transfer| transfer.state == gone);
+            is_told.then_some(())
+        }
+        _ => None,
+    })?;
     Ok(())
 }
 

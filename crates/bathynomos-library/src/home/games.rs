@@ -113,6 +113,8 @@ pub struct ElsewhereVersion {
     pub devices: Vec<PublicKey>,
     /// Whether it was asked for here, and is not here yet.
     pub is_wanted: bool,
+    /// Its small cover, by its digest.
+    pub(super) cover: Option<Digest>,
 }
 
 /// What this console told of a game when its files were last read.
@@ -493,6 +495,7 @@ impl Library {
         let wanted: BTreeSet<GameKey> = self.wanted_games()?.into_iter().collect();
         let mut plays = self.plays_everywhere()?;
         let mut elsewhere: BTreeMap<GameId, ElsewhereGame> = BTreeMap::new();
+        let mut versions: BTreeMap<GameKey, ElsewhereVersion> = BTreeMap::new();
         for (device, list) in self.known_lists()? {
             for listed in list.games {
                 if here.contains(&ids.here(&listed.key.game)) {
@@ -506,7 +509,7 @@ impl Library {
                     },
                     _ => CanRun::NeedsNewerVersion,
                 };
-                let game = elsewhere
+                elsewhere
                     .entry(listed.key.game)
                     .or_insert_with(|| ElsewhereGame {
                         game: listed.key.game,
@@ -518,23 +521,24 @@ impl Library {
                             .remove(&ids.here(&listed.key.game))
                             .unwrap_or_default(),
                     });
-                match game
-                    .versions
-                    .iter_mut()
-                    .find(|version| version.key == listed.key)
-                {
-                    Some(version) => {
-                        version.added = version.added.min(listed.added);
-                        version.devices.push(device);
-                    }
-                    None => game.versions.push(ElsewhereVersion {
-                        is_wanted: wanted.contains(&listed.key),
-                        key: listed.key,
-                        size: listed.size,
-                        added: listed.added,
-                        devices: vec![device],
-                    }),
-                }
+                let version =
+                    versions
+                        .entry(listed.key.clone())
+                        .or_insert_with(|| ElsewhereVersion {
+                            is_wanted: wanted.contains(&listed.key),
+                            key: listed.key,
+                            size: listed.size,
+                            added: listed.added,
+                            devices: Vec::new(),
+                            cover: listed.cover,
+                        });
+                version.added = version.added.min(listed.added);
+                version.devices.push(device);
+            }
+        }
+        for version in versions.into_values() {
+            if let Some(game) = elsewhere.get_mut(&version.key.game) {
+                game.versions.push(version);
             }
         }
         Ok(elsewhere.into_values().collect())

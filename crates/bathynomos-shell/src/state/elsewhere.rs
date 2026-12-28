@@ -98,8 +98,8 @@ pub(super) struct Elsewhere {
     /// By their titles.
     games: Arc<[ElsewhereGame]>,
     transfers: Vec<HomeTransfer>,
-    /// How fast the one that copies comes.
-    speed: Option<(GameId, Speed)>,
+    /// How fast those that copy come.
+    speeds: Vec<(GameId, Speed)>,
     /// Those asked for, until the list of the transfers has them.
     asked: Vec<(GameId, VersionId)>,
     /// Whether they wait for a program in front that uses the network.
@@ -127,7 +127,7 @@ struct Page {
     /// Whether the page of the focused game is open over them.
     details: bool,
     /// The focused version, while the player is asked which one to bring.
-    versions: Option<usize>,
+    versions: Option<VersionId>,
 }
 
 /// Where a focus is: on a game, and at its place once the game goes.
@@ -147,7 +147,7 @@ pub(super) struct Scene {
     filter: ElsewhereFilter,
     sorting: Option<SortingRow>,
     details: bool,
-    versions: Option<usize>,
+    versions: Option<VersionId>,
 }
 
 const ROWS: [ElsewhereRow; 3] = [
@@ -368,7 +368,9 @@ impl Shell {
 
     /// The place of the focused version, while the player is asked which one to bring.
     pub fn elsewhere_version(&self) -> Option<usize> {
-        self.elsewhere.page.as_ref()?.versions
+        let focused = self.elsewhere.page.as_ref()?.versions?;
+        let mut versions = self.elsewhere_game()?.versions.iter();
+        versions.position(|version| version.id == focused)
     }
 
     /// What the current player did with a game of another device.
@@ -457,22 +459,26 @@ impl Shell {
 
     fn follow_home_speed(&mut self) {
         let now = self.now_ms;
-        let mut transfers = self.elsewhere.transfers.iter();
-        let copying = transfers.find(|transfer| transfer.state == HomeTransferState::Copying);
-        self.elsewhere.speed = copying.map(|transfer| {
-            let known = self.elsewhere.speed.take();
-            let known = known.filter(|(game, _)| *game == transfer.game);
-            let (game, mut speed) =
-                known.unwrap_or_else(|| (transfer.game, Speed::new(now, transfer.received)));
+        let mut known = std::mem::take(&mut self.elsewhere.speeds);
+        let transfers = self.elsewhere.transfers.iter();
+        let copying = transfers.filter(|transfer| transfer.state == HomeTransferState::Copying);
+        let speeds = copying.map(|transfer| {
+            let at = known.iter().position(|(game, _)| *game == transfer.game);
+            let mut speed = at.map_or_else(
+                || Speed::new(now, transfer.received),
+                |at| known.swap_remove(at).1,
+            );
             speed.follow(now, transfer.received);
-            (game, speed)
+            (transfer.game, speed)
         });
+        self.elsewhere.speeds = speeds.collect();
     }
 
     /// How fast a game that copies comes.
     pub fn home_transfer_speed(&self, game: &GameId) -> Option<&Speed> {
-        let (copying, speed) = self.elsewhere.speed.as_ref()?;
-        (copying == game).then_some(speed)
+        let mut speeds = self.elsewhere.speeds.iter();
+        let (_, speed) = speeds.find(|(copying, _)| copying == game)?;
+        Some(speed)
     }
 
     /// The seconds that it still takes; none until its speed is steady.
@@ -481,13 +487,14 @@ impl Shell {
         (self.home_transfer_speed(&transfer.game)?).remaining_seconds(left)
     }
 
-    /// When to tell that nothing of it comes any more.
+    /// When to tell that nothing of one of them comes any more.
     pub(super) fn late_home_transfer_ms(&self) -> Option<u64> {
-        self.elsewhere.speed.as_ref()?.1.late_ms()
+        let speeds = self.elsewhere.speeds.iter();
+        speeds.filter_map(|(_, speed)| speed.late_ms()).min()
     }
 
-    pub(super) fn follow_late_home_transfer(&mut self) {
-        if let Some((game, speed)) = &mut self.elsewhere.speed {
+    pub(super) fn follow_late_home_transfers(&mut self) {
+        for (game, speed) in &mut self.elsewhere.speeds {
             let mut transfers = self.elsewhere.transfers.iter();
             let transfer = transfers.find(|transfer| transfer.game == *game);
             let received = transfer.map_or(0, |transfer| transfer.received);
@@ -555,7 +562,7 @@ impl Shell {
     }
 
     pub(super) fn home_transfers_reported(&mut self, transfers: Vec<HomeTransfer>) {
-        let entries = self.listed();
+        let entries = self.listed_if_open();
         let before = std::mem::replace(&mut self.elsewhere.transfers, transfers);
         self.follow_home_speed();
         let listed = self.elsewhere.transfers.iter();
@@ -579,25 +586,33 @@ impl Shell {
         self.follow_list(&entries);
     }
 
+    /// What was asked for could not be: A asks again.
+    pub(super) fn forget_asked_games(&mut self) {
+        self.elsewhere.asked.clear();
+    }
+
     /// The games of the rows and of the grid, after a change of what they come from.
     pub(super) fn settle_elsewhere(&mut self) {
-        let Some(page) = &self.elsewhere.page else {
+        let (devices, platforms) = (self.devices_listed(), self.platforms_listed());
+        let Some(page) = &mut self.elsewhere.page else {
             return;
         };
+        let filter = &mut page.filter;
+        filter.device.take_if(|device| !devices.contains(device));
+        filter
+            .platform
+            .take_if(|platform| !platforms.contains(platform));
         let mut rows = ROWS.map(|row| self.games_of_row(row));
         let totals = rows.each_ref().map(Vec::len);
         for row in &mut rows {
             row.truncate(ROW_GAMES);
         }
-        let grid = self.games_of_grid(page).into();
-        let devices = self.devices_listed();
+        let page = self.elsewhere.page.as_ref();
+        let grid = page.map_or_else(Vec::new, |page| self.games_of_grid(page));
         if let Some(page) = &mut self.elsewhere.page {
             page.rows = rows.map(Into::into);
             page.totals = totals;
-            page.grid = grid;
-            page.filter
-                .device
-                .take_if(|device| !devices.contains(device));
+            page.grid = grid.into();
             let first = page.shown_rows().next();
             if page.rows[page.row as usize].is_empty()
                 && let Some(first) = first
@@ -605,15 +620,23 @@ impl Shell {
                 page.row = first;
             }
         }
+        // What was opened over a game closes with it, and the dialog once its version goes or
+        // is the only one left.
         let game = self.elsewhere_game();
-        let is_on_game = game.is_some();
-        let versions = game.map_or(0, |game| game.versions.len());
+        let shown = game.map(|game| game.id);
+        let is_to_choose =
+            game.is_some_and(|game| game.versions.len() > 1) && self.elsewhere_version().is_some();
         if let Some(page) = &mut self.elsewhere.page {
-            page.details &= is_on_game;
-            // One left is not to choose.
-            page.versions = (page.versions)
-                .filter(|_| versions > 1)
-                .map(|at| at.min(versions - 1));
+            let is_same = shown.is_some() && page.spot().game == shown;
+            page.details &= is_same;
+            page.versions.take_if(|_| !(is_same && is_to_choose));
+        }
+    }
+
+    /// The focus holds on to its game, over which something opens.
+    fn hold_elsewhere(&mut self) {
+        if let Some(place) = self.elsewhere_focus() {
+            self.focus_elsewhere(place);
         }
     }
 
@@ -742,7 +765,7 @@ impl Shell {
                 Accepts::Nothing
             };
         };
-        let version = page.versions.and_then(|at| game.versions.get(at));
+        let version = (self.elsewhere_version()).and_then(|at| game.versions.get(at));
         let accept = match version {
             Some(version) => {
                 ElsewhereAccept::Version(version.id, self.standing_of_version(game, version))
@@ -762,11 +785,11 @@ impl Shell {
         let Some(page) = &self.elsewhere.page else {
             return Vec::new();
         };
-        let (sorting, details, versions) = (page.sorting, page.details, page.versions);
+        let (sorting, details) = (page.sorting, page.details);
         if let Some(row) = sorting {
             return self.act_elsewhere_sorting(row, action, repeat);
         }
-        if let Some(version) = versions {
+        if let Some(version) = self.elsewhere_version() {
             return self.act_elsewhere_versions(version, action, repeat);
         }
         if details {
@@ -916,7 +939,7 @@ impl Shell {
             _ => Some(shown as usize + 1),
         };
         let to = to.and_then(|at| ElsewhereTab::ALL.get(at));
-        let Some(&to) = to.filter(|_| !self.shares_with_none()) else {
+        let Some(&to) = to.filter(|_| !self.elsewhere.games.is_empty()) else {
             self.sound = Some(Sound::Boundary);
             return self.boundary(Some(direction), false);
         };
@@ -983,9 +1006,7 @@ impl Shell {
     /// Applies at once. The focus stays on its game, or goes to the first one when that game
     /// does not show any more.
     fn choose_elsewhere_sorting(&mut self, row: SortingRow) {
-        if let Some(place) = self.elsewhere_focus() {
-            self.focus_elsewhere(place);
-        }
+        self.hold_elsewhere();
         let Some(page) = &mut self.elsewhere.page else {
             return;
         };
@@ -1020,9 +1041,7 @@ impl Shell {
         }
         self.settle_elsewhere();
         // The game keeps the focus from its new place.
-        if let Some(place) = self.elsewhere_focus() {
-            self.focus_elsewhere(place);
-        }
+        self.hold_elsewhere();
     }
 
     fn ask_search(&mut self, text: String) {
@@ -1051,6 +1070,7 @@ impl Shell {
     }
 
     fn set_elsewhere_details(&mut self, shown: bool) {
+        self.hold_elsewhere();
         if let Some(page) = &mut self.elsewhere.page {
             page.details = shown;
         }
@@ -1058,8 +1078,11 @@ impl Shell {
     }
 
     fn set_elsewhere_version(&mut self, focus: Option<usize>) {
+        self.hold_elsewhere();
+        let game = self.elsewhere_game();
+        let version = game.and_then(|game| Some(game.versions.get(focus?)?.id));
         if let Some(page) = &mut self.elsewhere.page {
-            page.versions = focus;
+            page.versions = version;
         }
     }
 

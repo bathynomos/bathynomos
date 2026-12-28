@@ -215,8 +215,9 @@ enum Answer {
     NotTold,
     /// Where the machine is that the player typed the name of, for the meeting of this number.
     Address(u64, Option<SocketAddr>),
-    /// The games of this console were read, and their list changed or not.
-    GamesRead(bool),
+    /// The games of this console were read, for the reading of this number, and their list
+    /// changed or not.
+    GamesRead(u64, bool),
     /// The covers asked for came, or none did.
     CoversRead(bool),
 }
@@ -280,6 +281,7 @@ impl<R: Fn(Report)> Keeper<R> {
         self.tell_carried();
         self.tell_elsewhere();
         self.go_on_with_games();
+        self.forget_lost_wishes();
         loop {
             // A search that ends and begins again keeps the program.
             if commands.is_empty() {
@@ -360,7 +362,7 @@ impl<R: Fn(Report)> Keeper<R> {
             }
             Answer::NotTold | Answer::CoversRead(false) => {}
             Answer::CoversRead(true) => self.tell_elsewhere(),
-            Answer::GamesRead(is_changed) => self.games_read(is_changed),
+            Answer::GamesRead(number, is_changed) => self.games_read(number, is_changed),
             Answer::Address(meeting, address) => {
                 if meeting != self.meeting || !self.is_meeting {
                     return;
@@ -509,6 +511,7 @@ impl<R: Fn(Report)> Keeper<R> {
         self.look_further();
         self.saves_changed();
         self.tell_elsewhere();
+        self.retry_without_room();
         self.read_games();
         if let Some(client) = self.client() {
             client.changed();
@@ -642,6 +645,7 @@ impl<R: Fn(Report)> Keeper<R> {
                 self.tell_of_devices();
                 self.show_home();
                 self.tell_elsewhere();
+                self.forget_lost_wishes();
             }
             Part::Players => {
                 self.tell(Report::PlayersChanged);
@@ -652,10 +656,7 @@ impl<R: Fn(Report)> Keeper<R> {
                 self.tell(Report::PlayersChanged);
                 self.tell_elsewhere();
             }
-            Part::Games => {
-                self.tell_elsewhere();
-                self.tell_transfers();
-            }
+            Part::Games => self.tell_elsewhere(),
             Part::Saves => {
                 self.look_further();
                 self.saves_changed();
@@ -921,12 +922,16 @@ impl<R: Fn(Report)> Keeper<R> {
             error!(why, "what the player asked of the devices is not kept");
             self.tell(Report::News(News::NotChanged));
         }
-        self.known = self.names().unwrap_or_default();
+        let known = self.names().unwrap_or_default();
+        let before = std::mem::replace(&mut self.known, known);
         if let Some(client) = self.client() {
             client.changed();
         }
         self.show_home();
         self.tell_elsewhere();
+        if self.known.len() < before.len() {
+            self.forget_lost_wishes();
+        }
     }
 
     fn meet(&mut self, id: FoundId) {

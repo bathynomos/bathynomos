@@ -229,7 +229,8 @@ Window {
             text.around = text.frames.filter(frame => frame !== view && meet(box(frame, 0, 0, frame.width, frame.height), text.at));
             if (text.item.truncated && !cutsName(text.item.text))
                 report(text, "is cut short");
-            if (text.item.contentWidth > text.item.width + 0.5)
+            // Qt may let a text that it cuts run over by less than a pixel.
+            if (text.item.contentWidth > text.item.width + (text.item.truncated ? 1 : 0.5))
                 report(text, "is wider than its place");
             const clipped = text.clip.sideways ? {
                 left: text.at.left,
@@ -243,7 +244,7 @@ Window {
                 bottom: text.at.bottom
             } : text.clip;
             // The rows and the grid of tiles run past the edge of the screen.
-            if (!text.frames.some(frame => frame instanceof GameTile) && !holds(clipped, text.at))
+            if (!text.frames.some(frame => frame instanceof GameTile || frame instanceof LibraryTile) && !holds(clipped, text.at))
                 report(text, "is clipped, or off the screen");
             if (text.around.some(frame => !holds(inside(frame), text.at)))
                 report(text, "overflows its frame");

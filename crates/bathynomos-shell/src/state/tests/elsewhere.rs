@@ -4,10 +4,10 @@ use super::my_devices::{DECK, SERVER, home as shared};
 use super::*;
 use crate::home_devices::{
     Command, DeviceId, ElsewhereGame, ElsewherePlay, ElsewhereVersion, HomeTransfer,
-    HomeTransferFailure, HomeTransferState, Report, Runs, Seen, VersionId,
+    HomeTransferFailure, HomeTransferState, News, Report, Runs, Seen, VersionId,
 };
 use crate::settings::LibrarySort;
-use crate::state::add::{AddRow, Listed, TransferAction};
+use crate::state::add::{AddRow, Listed};
 use crate::state::elsewhere::{
     ElsewhereAccept, ElsewhereRow, ElsewhereSort, ElsewhereStanding, ElsewhereTab, ROW_GAMES,
 };
@@ -224,6 +224,14 @@ fn a_game_is_asked_for_once_then_shown_in_the_transfers() -> TestResult {
     );
     let failed = HomeTransfer {
         state: HomeTransferState::Failed(HomeTransferFailure::NoRoom),
+        ..transfer.clone()
+    };
+    console.told(Report::Transfers(vec![failed]));
+    let entry = Listed::FromHome(game.id);
+    let first = console.shell.main_action(entry);
+    assert_eq!(first, Some(TransferAction::FreeSpace));
+    let failed = HomeTransfer {
+        state: HomeTransferState::Failed(HomeTransferFailure::Failed),
         ..transfer
     };
     console.told(Report::Transfers(vec![failed]));
@@ -236,7 +244,7 @@ fn a_game_is_asked_for_once_then_shown_in_the_transfers() -> TestResult {
     console.settle();
     let stop = Effect::HomeDevices(Command::StopFetching(game.id, version));
     assert_eq!(console.press(Action::Accept), [stop]);
-    assert_eq!(console.shell.listed_focus(), None, "the list is empty");
+    assert!(console.shell.home_transfers().is_empty());
     console.settle();
     console.press(Action::Back);
     assert!(console.shell.elsewhere_is_shown());
@@ -385,6 +393,56 @@ fn a_game_that_came_joins_the_library() -> TestResult {
     assert_eq!(console.shell.library().len(), before + 1);
     let told = NoticeKind::TransferAdded("A game 000".to_owned());
     assert!(console.notices().iter().any(|(notice, _)| *notice == told));
+    Ok(())
+}
+
+#[test]
+fn what_is_open_over_a_game_closes_with_it() -> TestResult {
+    let mut console = Console::with_elsewhere(some(3)?)?;
+    console.press(Action::Option);
+    let opened = console.shell.elsewhere_game().ok_or("no game")?.id;
+    // One that sorts earlier leaves the page on its game.
+    let mut games = some(3)?;
+    let mut earlier = some(4)?.remove(3);
+    earlier.title = "A".to_owned();
+    games.push(earlier);
+    console.told(Report::Elsewhere(games.clone().into()));
+    assert!(console.shell.elsewhere_details_open());
+    let shown = console.shell.elsewhere_game().map(|game| game.id);
+    assert_eq!(shown, Some(opened));
+    games.retain(|game| game.id != opened);
+    console.told(Report::Elsewhere(games.into()));
+    assert!(!console.shell.elsewhere_details_open());
+    assert!(console.shell.elsewhere_game().is_some());
+    Ok(())
+}
+
+#[test]
+fn the_version_to_pick_stays_the_same_one() -> TestResult {
+    let mut games = some(1)?;
+    games[0].versions.push(version(9, SERVER));
+    let mut console = Console::with_elsewhere(games.clone())?;
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    games[0].versions.insert(0, version(5, SERVER));
+    console.told(Report::Elsewhere(games.clone().into()));
+    assert_eq!(console.shell.elsewhere_version(), Some(2));
+    games[0].versions.pop();
+    console.told(Report::Elsewhere(games.into()));
+    assert_eq!(console.shell.elsewhere_version(), None);
+    assert!(console.shell.elsewhere_is_shown());
+    Ok(())
+}
+
+#[test]
+fn a_game_that_was_refused_can_be_asked_for_again() -> TestResult {
+    let mut console = Console::with_elsewhere(some(1)?)?;
+    let asked = console.press(Action::Accept);
+    assert_eq!(asked.len(), 1);
+    console.settle();
+    console.told(Report::News(News::NotChanged));
+    console.settle();
+    assert_eq!(console.press(Action::Accept), asked);
     Ok(())
 }
 

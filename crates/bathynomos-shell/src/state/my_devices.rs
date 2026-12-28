@@ -667,15 +667,22 @@ impl Shell {
             Report::Transfers(transfers) => self.home_transfers_reported(transfers),
             Report::Arrived(game) => {
                 let (id, title) = (game.id, game.title.clone());
+                let is_known = self.library.position(&id).is_some();
                 let effects = self.add_game(*game);
+                if is_known {
+                    // It came another way, which told it.
+                    return effects;
+                }
                 let subject =
                     (self.library.position(&id)).map_or(Subject::HomeDevices, Subject::Game);
                 self.notify(NoticeKind::TransferAdded(title), subject);
                 return effects;
             }
             Report::News(news) => {
-                if let News::NotReturned(game) = news {
-                    self.save_not_returned(game);
+                match news {
+                    News::NotReturned(game) => self.save_not_returned(game),
+                    News::NotChanged => self.forget_asked_games(),
+                    _ => {}
                 }
                 let subject = match news {
                     News::DeviceAdded(id, _) | News::DeviceRemoved(id, _) => {

@@ -138,42 +138,46 @@ Item {
             text: root.facts()
         }
 
-        Item {
+        Flickable {
             id: viewport
+
+            // The first row shows whole under its name.
+            readonly property real largeTile: Math.min(root.metrics.homeTile, height - root.metrics.labelLine - 2 * root.metrics.space4)
+            // The row with the focus comes to the top.
+            property real scroll: {
+                // The rows get their places after they are made.
+                void column.height;
+                return list.itemAt(root.shell.elsewhereRow)?.y ?? 0;
+            }
 
             anchors.top: facts.bottom
             anchors.topMargin: root.metrics.space5
             width: parent.width
             height: root.metrics.contentBottom - y
             clip: true
+            interactive: false
+            contentHeight: column.height
+            contentY: scroll
             transform: Nudge {
                 id: nudge
 
                 metrics: root.metrics
             }
 
+            Behavior on scroll {
+                enabled: !Motion.reduced
+
+                SpringAnimation {
+                    spring: Tokens.scrollSpring
+                    damping: Tokens.scrollDamping
+                }
+            }
+
             Column {
                 id: column
 
-                // The row with the focus comes to the top.
-                property real scroll: {
-                    // The rows get their places after they are made.
-                    void column.height;
-                    return list.itemAt(root.shell.elsewhereRow)?.y ?? 0;
-                }
-
-                y: -scroll
-                width: parent.width
+                width: viewport.width
                 spacing: root.metrics.space6
-
-                Behavior on scroll {
-                    enabled: !Motion.reduced
-
-                    SpringAnimation {
-                        spring: Tokens.scrollSpring
-                        damping: Tokens.scrollDamping
-                    }
-                }
 
                 Repeater {
                     id: list
@@ -204,13 +208,13 @@ Item {
 
                             width: parent.width
                             metrics: root.metrics
-                            tile: row.index === 0 ? root.metrics.homeTile : root.metrics.libraryTile
+                            tile: row.index === 0 ? viewport.largeTile : root.metrics.libraryTile
                             focusIndex: root.shell.elsewhereRowFocuses[row.index] ?? 0
                             model: (row.shown.count ?? 0) + 1
 
                             delegate: ElsewhereTile {
                                 required property int index
-                                readonly property int place: index < row.shown.count ? root.order[row.shown.first + index] : -1
+                                readonly property int place: index < row.shown.count ? root.order[row.shown.first + index] ?? -1 : -1
 
                                 z: focused ? 1 : 0
                                 width: tiles.tile
@@ -232,7 +236,7 @@ Item {
             anchors.bottom: viewport.bottom
             width: parent.width
             height: root.metrics.hintFade
-            visible: column.height - column.scroll > viewport.height
+            visible: column.height - viewport.scroll > viewport.height
             gradient: Gradient {
                 GradientStop {
                     position: 0

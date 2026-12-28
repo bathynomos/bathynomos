@@ -10,7 +10,7 @@ use super::{
     Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Section, Shell,
     Sleep, Slot, Subject, step_in,
 };
-use crate::home_devices::{HomeTransfer, HomeTransferState};
+use crate::home_devices::{HomeTransfer, HomeTransferFailure, HomeTransferState};
 use crate::moves::{Move, NotMoved};
 use crate::recipes::Subject as Asked;
 
@@ -447,6 +447,7 @@ impl Shell {
         match list.focus {
             None => {
                 self.home.show_recent(0);
+                self.close_elsewhere();
                 self.add = Some(Add {
                     focus: AddRow::UsbDrive,
                     list: None,
@@ -505,7 +506,8 @@ impl Shell {
             return effects;
         }
         if action == TransferAction::FreeSpace {
-            self.open_storage(id);
+            let entry = self.transfers.get(id);
+            self.open_storage(entry.map(|entry| entry.transfer.place));
             return Vec::new();
         }
         self.change_transfers(|transfers| match action {
@@ -520,8 +522,7 @@ impl Shell {
     }
 
     /// Opens Settings on the games that take the room of a transfer.
-    fn open_storage(&mut self, id: TransferId) {
-        let place = self.transfers.get(id).map(|entry| entry.transfer.place);
+    fn open_storage(&mut self, place: Option<Place>) {
         let drive =
             (self.games_drives().iter()).position(|drive| place == Some(Place::Drive(drive.id)));
         let row = drive.map_or(SettingsRow::GamesOnConsole, SettingsRow::GamesDrive);
@@ -570,10 +571,13 @@ impl Shell {
             options: None,
             ..list
         }));
-        if action == TransferAction::Remove {
-            self.stop_home_transfer(game)
-        } else {
-            self.retry_home_transfer(game)
+        match action {
+            TransferAction::FreeSpace => {
+                self.open_storage(Some(Place::Console));
+                Vec::new()
+            }
+            TransferAction::Remove => self.stop_home_transfer(game),
+            _ => self.retry_home_transfer(game),
         }
     }
 
@@ -769,7 +773,7 @@ impl Shell {
             return;
         }
         self.import.follow_late_copy(self.now_ms);
-        self.follow_late_home_transfer();
+        self.follow_late_home_transfers();
         for entry in self.transfers.entries() {
             if let Some(run) = self.transfer_runs.get_mut(&entry.transfer.id)
                 && entry.phase == Phase::Copying
@@ -930,6 +934,11 @@ pub(super) fn neighbour<T: Copy + PartialEq>(before: &[T], after: &[T], focused:
 
 fn actions_from_home(transfer: &HomeTransfer) -> &'static [TransferAction] {
     match transfer.state {
+        HomeTransferState::Failed(HomeTransferFailure::NoRoom) => &[
+            TransferAction::FreeSpace,
+            TransferAction::GoOn,
+            TransferAction::Remove,
+        ],
         HomeTransferState::Failed(_) => &[TransferAction::GoOn, TransferAction::Remove],
         _ => &[TransferAction::Remove],
     }

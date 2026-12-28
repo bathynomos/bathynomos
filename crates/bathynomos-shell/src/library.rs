@@ -261,7 +261,7 @@ pub fn initial(title: &str) -> Option<String> {
 impl Library {
     /// `games`, and the current profile's `history` of them.
     pub fn new(mut games: Vec<Game>, history: HashMap<GameId, Play>) -> Self {
-        games.sort_by_cached_key(|game| title_order(game));
+        games.sort_by_cached_key(title_order);
         let rows = (0..games.len()).collect();
         Self {
             games,

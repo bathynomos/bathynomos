@@ -1,13 +1,13 @@
 //! The games of the other devices, for "All my games", and those that come from them.
 
-use std::path::PathBuf;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, UNIX_EPOCH};
 
 use bathynomos_games::GameId;
-use bathynomos_library::{self as library, CanRun, Error, Library};
+use bathynomos_library::{self as library, CanRun, Error};
 use bathynomos_peer::{
     self as peer, CoverSize, GameKey, PublicKey, Request, TransferFailure, TransferState,
 };
@@ -32,8 +32,12 @@ pub(super) struct Games {
     coming: Vec<Coming>,
     /// Whether they wait for a program that uses the network.
     are_held: bool,
+    /// Those asked for that the shell was not told are here, given up or not.
+    due: BTreeSet<GameId>,
     /// The reading of the games of this console, while it goes on.
     reading: Option<Reading>,
+    /// The number of the last one.
+    readings: u64,
 }
 
 struct Coming {
@@ -90,7 +94,9 @@ impl<R: Fn(Report)> Keeper<R> {
             error!(%error, "cannot read the games of this console");
             return;
         }
-        let read = async move { Answer::GamesRead(read.recv().await.unwrap_or(false)) };
+        self.games.readings += 1;
+        let number = self.games.readings;
+        let read = async move { Answer::GamesRead(number, read.recv().await.unwrap_or(false)) };
         self.awaited_answers.push(read.boxed());
         self.games.reading = Some(Reading {
             is_stopped,
@@ -98,9 +104,13 @@ impl<R: Fn(Report)> Keeper<R> {
         });
     }
 
-    pub(super) fn games_read(&mut self, is_changed: bool) {
+    pub(super) fn games_read(&mut self, number: u64, is_changed: bool) {
         if let Some(client) = self.client().filter(|_| is_changed) {
             client.changed();
+        }
+        if number != self.games.readings {
+            // It was stopped, and another one goes on.
+            return;
         }
         let reading = self.games.reading.take();
         if reading.is_some_and(|reading| reading.is_outdated) {
@@ -112,8 +122,9 @@ impl<R: Fn(Report)> Keeper<R> {
         self.games.reading = None;
     }
 
-    /// Tells the shell which games the other devices have, if that changed.
+    /// Tells the shell which games the other devices have, if that changed, and which came.
     pub(super) fn tell_elsewhere(&mut self) {
+        self.tell_arrivals();
         let games = match self.games_elsewhere() {
             Ok(games) => games,
             Err(error) => {
@@ -124,7 +135,56 @@ impl<R: Fn(Report)> Keeper<R> {
         if *games != *self.games.elsewhere {
             self.games.elsewhere = Arc::clone(&games);
             self.tell(Report::Elsewhere(games));
+            self.tell_transfers();
         }
+    }
+
+    /// Tells the shell of the games asked for that are here now, whichever way they came: from
+    /// a device, even after the player gave them up, or from a drive.
+    fn tell_arrivals(&mut self) {
+        for id in self.games.due.clone() {
+            let game = match self.library.game(&id) {
+                Ok(Some(game)) => game,
+                Ok(None) => continue,
+                Err(error) => {
+                    error!(game = %id, %error, "cannot tell whether a game came");
+                    continue;
+                }
+            };
+            info!(game = %id, "a game that was asked for is here");
+            self.games.due.remove(&id);
+            self.forget_wishes(|key| key.game == id);
+            self.tell(Report::Arrived(Box::new(game)));
+            // What was played of it elsewhere counts here.
+            self.tell(Report::PlayersChanged);
+            self.tell_transfers();
+        }
+    }
+
+    /// Whether the wishes that `is_over` picks are all forgotten.
+    fn forget_wishes(&mut self, is_over: impl Fn(&GameKey) -> bool) -> bool {
+        let coming = std::mem::take(&mut self.games.coming);
+        let (over, mut kept): (Vec<_>, Vec<_>) =
+            coming.into_iter().partition(|coming| is_over(&coming.key));
+        let mut is_done = true;
+        for coming in over {
+            if let Err(error) = self.library.unwant_game(&coming.key) {
+                error!(game = %coming.key.game, %error, "a game is still asked for");
+                is_done = false;
+                kept.push(coming);
+            } else if let Some(client) = self.client() {
+                client.stop_fetching(coming.key, true);
+            }
+        }
+        self.games.coming = kept;
+        is_done
+    }
+
+    /// A device that left takes with it the wishes for what no other has.
+    pub(super) fn forget_lost_wishes(&mut self) {
+        let elsewhere = Arc::clone(&self.games.elsewhere);
+        self.forget_wishes(|key| listed(&elsewhere, key).is_none());
+        self.tell_transfers();
     }
 
     fn games_elsewhere(&self) -> Result<Arc<[ElsewhereGame]>, Error> {
@@ -150,7 +210,7 @@ impl<R: Fn(Report)> Keeper<R> {
                 cover: game
                     .versions
                     .iter()
-                    .find_map(|version| cover(&self.library, &version.key)),
+                    .find_map(|version| self.library.cover_elsewhere(version)),
                 title: game.title,
                 system: game.system,
                 runs: match game.can_run {
@@ -225,10 +285,12 @@ impl<R: Fn(Report)> Keeper<R> {
         let games = &mut self.games;
         games.coming.retain(|coming| wanted.contains(&coming.key));
         for key in wanted {
+            games.due.insert(key.game);
             if games.coming.iter().all(|coming| coming.key != key) {
                 games.coming.push(Coming::new(key, &games.elsewhere));
             }
         }
+        self.tell_arrivals();
         if let Some(client) = self.client() {
             client.hold_games(self.games.are_held);
             for coming in &self.games.coming {
@@ -249,6 +311,8 @@ impl<R: Fn(Report)> Keeper<R> {
 
     pub(super) fn fetch(&mut self, game: GameId, version: VersionId) {
         let key = key_of(game, version);
+        // One version of a game is brought at a time.
+        self.forget_wishes(|other| other.game == game && *other != key);
         match self.library.want_game(&key) {
             Ok(true) => {}
             result => {
@@ -258,6 +322,7 @@ impl<R: Fn(Report)> Keeper<R> {
                 return;
             }
         }
+        self.games.due.insert(game);
         let coming = Coming::new(key.clone(), &self.games.elsewhere);
         match self.coming(&key) {
             Some(known) => known.state = coming.state,
@@ -273,17 +338,24 @@ impl<R: Fn(Report)> Keeper<R> {
 
     pub(super) fn stop_fetching(&mut self, game: GameId, version: VersionId) {
         let key = key_of(game, version);
-        if let Err(error) = self.library.unwant_game(&key) {
-            error!(%game, %error, "a game is still asked for");
+        if !self.forget_wishes(|other| *other == key) {
             self.tell(Report::News(News::NotChanged));
-            return;
         }
         if let Some(client) = self.client() {
-            client.stop_fetching(key.clone(), true);
             client.changed();
         }
-        self.games.coming.retain(|coming| coming.key != key);
         self.tell_transfers();
+    }
+
+    /// Something was removed here, perhaps: tries again those that lacked room.
+    pub(super) fn retry_without_room(&self) {
+        let Some(client) = self.client() else {
+            return;
+        };
+        let no_room = TransferState::Failed(TransferFailure::NoRoom);
+        for coming in self.games.coming.iter().filter(|it| it.state == no_room) {
+            client.fetch(coming.key.clone());
+        }
     }
 
     fn coming(&mut self, key: &GameKey) -> Option<&mut Coming> {
@@ -300,21 +372,10 @@ impl<R: Fn(Report)> Keeper<R> {
             (coming.received, coming.size) = (received, size);
         }
         if state == TransferState::Done {
-            match self.library.game(&key.game) {
-                Ok(Some(game)) => {
-                    info!(game = %key.game, "a game came from another device");
-                    self.games.coming.retain(|coming| coming.key != *key);
-                    self.tell(Report::Arrived(Box::new(game)));
-                    // What was played of it elsewhere counts here.
-                    self.tell(Report::PlayersChanged);
-                    self.tell_elsewhere();
-                }
-                result => {
-                    error!(game = %key.game, ?result, "a game that came is not in the library");
-                    if let Some(coming) = self.coming(key) {
-                        coming.state = TransferState::Failed(TransferFailure::Failed);
-                    }
-                }
+            self.tell_elsewhere();
+            if let Some(coming) = self.coming(key) {
+                error!(game = %key.game, "a game that came is not in the library");
+                coming.state = TransferState::Failed(TransferFailure::Failed);
             }
         } else {
             coming.state = state;
@@ -326,11 +387,7 @@ impl<R: Fn(Report)> Keeper<R> {
         let games = &self.games;
         let transfers = games.coming.iter().map(|coming| {
             let elsewhere = games.elsewhere.iter().find(|it| it.id == coming.key.game);
-            let version = version_id(&coming.key);
-            let listed = elsewhere.and_then(|game| {
-                let mut versions = game.versions.iter();
-                versions.find(|it| it.id == version)
-            });
+            let listed = listed(&games.elsewhere, &coming.key);
             let online = listed.and_then(|version| self.online_with(version));
             let last = listed.and_then(|version| version.devices.first());
             let from = match &coming.state {
@@ -339,13 +396,16 @@ impl<R: Fn(Report)> Keeper<R> {
             };
             HomeTransfer {
                 game: coming.key.game,
-                version,
+                version: version_id(&coming.key),
                 title: coming.title.clone(),
                 cover: elsewhere.and_then(|game| game.cover.clone()),
                 size: coming.size,
                 received: coming.received,
                 from: from.map_or_else(String::new, |from| self.name_of(&from)),
                 state: match &coming.state {
+                    TransferState::Waiting if listed.is_none() => {
+                        HomeTransferState::Failed(HomeTransferFailure::Gone)
+                    }
                     TransferState::Waiting if online.is_some() => HomeTransferState::Queued,
                     TransferState::Waiting => HomeTransferState::WaitingForDevice,
                     TransferState::Copying { .. } => HomeTransferState::Copying,
@@ -369,10 +429,7 @@ impl<R: Fn(Report)> Keeper<R> {
 impl Coming {
     fn new(key: GameKey, elsewhere: &[ElsewhereGame]) -> Self {
         let game = elsewhere.iter().find(|game| game.id == key.game);
-        let version = game.and_then(|game| {
-            let mut versions = game.versions.iter();
-            versions.find(|version| version.id == version_id(&key))
-        });
+        let version = listed(elsewhere, &key);
         Self {
             title: game.map_or_else(String::new, |game| game.title.clone()),
             size: version.map_or(0, |version| version.size),
@@ -383,17 +440,11 @@ impl Coming {
     }
 }
 
-/// The best cover of a game that is here.
-fn cover(library: &Library, key: &GameKey) -> Option<PathBuf> {
-    let sizes = [CoverSize::Full, CoverSize::Small].into_iter();
-    sizes
-        .map(|size| library.home_cover(key, size))
-        .find_map(|cover| {
-            cover
-                .inspect_err(|error| warn!(%error, "cannot read a cover"))
-                .ok()
-                .flatten()
-        })
+/// The version that `key` names, if a device has it.
+fn listed<'a>(games: &'a [ElsewhereGame], key: &GameKey) -> Option<&'a ElsewhereVersion> {
+    let game = games.iter().find(|game| game.id == key.game)?;
+    let version = version_id(key);
+    game.versions.iter().find(|it| it.id == version)
 }
 
 fn shown_version(version: &library::ElsewhereVersion) -> ElsewhereVersion {

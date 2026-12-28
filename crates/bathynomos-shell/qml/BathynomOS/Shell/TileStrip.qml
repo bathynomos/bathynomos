@@ -3,7 +3,7 @@ import BathynomOS.Design
 
 // A row of tiles that goes on past the edges of the screen
 // (`docs/design/templates.md`, T10). It moves by whole tiles, as little as keeps the focused one
-// between the margins; the tiles out of view are not made.
+// between the margins.
 Item {
     id: root
 
@@ -34,20 +34,13 @@ Item {
         followFocus();
     }
 
-    ListView {
-        id: row
-
+    Flickable {
         property real scroll: root.first * root.step
 
         anchors.fill: parent
-        orientation: ListView.Horizontal
         interactive: false
-        spacing: root.metrics.homeTileGap
-        leftMargin: root.metrics.marginX
-        rightMargin: root.metrics.marginX
-        contentX: scroll - leftMargin
-        highlightFollowsCurrentItem: false
-        onCountChanged: root.followFocus()
+        contentX: scroll
+        contentWidth: width + Math.max(0, row.count - root.fit) * root.step
 
         Behavior on scroll {
             enabled: !Motion.reduced
@@ -55,6 +48,17 @@ Item {
             SpringAnimation {
                 spring: Tokens.scrollSpring
                 damping: Tokens.scrollDamping
+            }
+        }
+
+        Row {
+            x: root.metrics.marginX
+            spacing: root.metrics.homeTileGap
+
+            Repeater {
+                id: row
+
+                onCountChanged: root.followFocus()
             }
         }
     }

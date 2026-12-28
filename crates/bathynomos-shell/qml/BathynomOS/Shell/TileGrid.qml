@@ -58,7 +58,7 @@ Item {
     // showing below it when there is one; or its page.
     function followFocus() {
         // There is no row to scroll to while the window has no size yet.
-        if (shell.focusHidden || !isFinite(lastScroll))
+        if (shell.focusHidden || !isFinite(lastScroll) || grid.width <= 0 || grid.height <= 0)
             return;
         if (metrics.narrow) {
             grid.scroll = Math.floor(focusIndex / (columns * pageRows)) * pageHeight;
@@ -229,7 +229,7 @@ Item {
         UiText {
             anchors.baseline: name.baseline
             // A word cut short tells nothing.
-            visible: text !== "" && width >= Math.min(implicitWidth, root.metrics.glyphSize * 3)
+            visible: text !== "" && width >= implicitWidth
             width: Math.min(implicitWidth, line.room - name.width - line.spacing)
             metrics: root.metrics
             textStyle: UiText.Label

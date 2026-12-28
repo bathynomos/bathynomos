@@ -1671,8 +1671,8 @@ fn all_my_games(check: &mut Check, scale: UiScale) -> Result<()> {
         let scene = format!("all my games, on its way {row}");
         check.home(&mut console, "ElsewhereView", &scene);
         console.press(Action::Accept);
-        check.home(&mut console, "TransferRow", &scene);
-        console.press(Action::Accept);
+        check.home(&mut console, "DownloadsView", &scene);
+        console.press(Action::Option);
         check.home(&mut console, "TransferOptions", &scene);
     }
 
