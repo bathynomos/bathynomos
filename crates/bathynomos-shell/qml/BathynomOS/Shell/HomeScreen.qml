@@ -15,6 +15,8 @@ WindowContent {
             return "text entry";
         if (shell.buttonsOpen)
             return "buttons";
+        if (shell.earlierSavesOpen)
+            return "earlier saves";
         if (itemShows)
             return "game";
         if (shell.firstBootOpen)
@@ -47,8 +49,8 @@ WindowContent {
     readonly property bool takesFocus: [Shell.Home, Shell.SettingsScreen, Shell.InstallerScreen, Shell.FirstBoot, Shell.AddScreen, Shell.ImportScreen, Shell.ProfilesScreen].includes(shell.screen) && showsFocus
     readonly property bool recentOpen: !shell.libraryOpen && !shell.settingsOpen && !setupOpen && !shell.addOpen && !shell.importOpen && !shell.profilesOpen && !shell.optionsOpen && !itemShows
     readonly property bool libraryOpen: shell.libraryOpen && !shell.optionsOpen && !itemShows
-    // Whether the page of a game is open, without that of its buttons over it.
-    readonly property bool itemOpen: shell.optionsOpen && !shell.buttonsOpen
+    // Whether the page of a game is open, without another over it.
+    readonly property bool itemOpen: shell.optionsOpen && !shell.buttonsOpen && !shell.earlierSavesOpen
     // A game launched from its page goes black over it.
     readonly property bool itemShows: itemOpen || launch.leaving !== null && shell.launchedGame >= 0 && !shell.optionsOpen
     // The stages of Settings take its place.
@@ -314,6 +316,16 @@ WindowContent {
                 visible: root.itemShows
             }
 
+            EarlierSaves {
+                id: earlierSaves
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.shell.earlierSavesOpen && !root.layered && !root.shell.textEntry.open
+                visible: root.shell.earlierSavesOpen
+            }
+
             GameButtons {
                 id: gameButtons
 
@@ -363,6 +375,8 @@ WindowContent {
                         if (root.shell.buttonsOpen)
                             //: Where the buttons of a game are on the controller.
                             return qsTr("Buttons");
+                        if (root.shell.earlierSavesOpen)
+                            return Strings.earlierSaves;
                         if (root.shell.settingsOpen)
                             return metrics.narrow && settings.inControllerTest ? Strings.testButtons : qsTr("Settings");
                         return Strings.library;
@@ -410,7 +424,7 @@ WindowContent {
             HintBar {
                 id: hintBar
 
-                visible: root.takesFocus || gamePage.active || gameButtons.active
+                visible: root.takesFocus || gamePage.active || gameButtons.active || earlierSaves.active
                 anchors.right: parent.right
                 anchors.rightMargin: metrics.marginX
                 metrics: metrics
@@ -438,6 +452,8 @@ WindowContent {
                     };
                     if (root.shell.buttonsOpen)
                         return gameButtons.hints;
+                    if (root.shell.earlierSavesOpen)
+                        return earlierSaves.hints;
                     if (root.itemOpen)
                         return gamePage.hints;
                     if (root.shell.launchCancellable)
@@ -695,6 +711,12 @@ WindowContent {
     }
 
     ChooseSaveDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    }
+
+    ReturnToSaveDialog {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen

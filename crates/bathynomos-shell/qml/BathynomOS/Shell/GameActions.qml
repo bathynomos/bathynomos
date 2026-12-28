@@ -20,6 +20,8 @@ QtObject {
             return "star";
         case Shell.ButtonsOption:
             return "game-controller";
+        case Shell.EarlierSavesOption:
+            return "clock-counter-clockwise";
         case Shell.MoveOption:
             return "hard-drive";
         case Shell.CloseOption:
@@ -40,6 +42,9 @@ QtObject {
         case Shell.ButtonsOption:
             //: Where the buttons of a game are on the controller.
             return qsTr("Buttons");
+        case Shell.EarlierSavesOption:
+            //: The button that opens the page "Earlier saves" of a game.
+            return qsTr("Earlier saves");
         case Shell.MoveOption:
             //: Moves the game or the app whose page is open to another drive.
             return qsTr("Move");

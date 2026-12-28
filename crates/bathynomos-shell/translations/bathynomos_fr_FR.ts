@@ -481,11 +481,6 @@
         <extracomment>Under &quot;Which save do you want to continue?&quot;. &quot;Earlier saves&quot; is the name of a page of a game.</extracomment>
         <translation>Celles que vous ne choisissez pas restent dans les sauvegardes précédentes.</translation>
     </message>
-    <message>
-        <source>This console</source>
-        <extracomment>The save that this console holds, among those to choose from.</extracomment>
-        <translation>Cette console</translation>
-    </message>
 </context>
 <context>
     <name>Companion</name>
@@ -699,6 +694,16 @@
         <source>Delete the save of an unknown game?</source>
         <translation>Supprimer la sauvegarde d’un jeu inconnu&#xa0;?</translation>
     </message>
+    <message>
+        <source>Delete here</source>
+        <extracomment>A button: deletes the save on this console; the other devices of the player keep it.</extracomment>
+        <translation>Supprimer ici</translation>
+    </message>
+    <message>
+        <source>Delete everywhere</source>
+        <extracomment>A button: deletes the save on this console and on the player&apos;s other devices.</extracomment>
+        <translation>Supprimer partout</translation>
+    </message>
 </context>
 <context>
     <name>DiscMenu</name>
@@ -831,6 +836,21 @@
     <message>
         <source>The games you add show here, with their progress.</source>
         <translation>Les jeux que vous ajoutez apparaissent ici, avec leur progression.</translation>
+    </message>
+</context>
+<context>
+    <name>EarlierSaves</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>When you go on from another save, the one you had is kept here.</source>
+        <translation>Quand vous repartez d’une autre sauvegarde, celle que vous aviez est gardée ici.</translation>
     </message>
 </context>
 <context>
@@ -1279,6 +1299,11 @@
         <source>Move</source>
         <extracomment>Moves the game or the app whose page is open to another drive.</extracomment>
         <translation>Déplacer</translation>
+    </message>
+    <message>
+        <source>Earlier saves</source>
+        <extracomment>The button that opens the page &quot;Earlier saves&quot; of a game.</extracomment>
+        <translation>Sauvegardes</translation>
     </message>
 </context>
 <context>
@@ -2845,6 +2870,23 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
 </context>
 <context>
+    <name>ReturnToSaveDialog</name>
+    <message>
+        <source>Use this save</source>
+        <extracomment>A button: the game goes on from the earlier save that the dialog is about.</extracomment>
+        <translation>Prendre cette sauvegarde</translation>
+    </message>
+    <message>
+        <source>Go on from this save?</source>
+        <translation>Repartir de cette sauvegarde&#xa0;?</translation>
+    </message>
+    <message>
+        <source>The save that you have now is kept in Earlier saves.</source>
+        <extracomment>&quot;Earlier saves&quot; is the name of a page of a game.</extracomment>
+        <translation>Votre sauvegarde actuelle reste dans les sauvegardes précédentes.</translation>
+    </message>
+</context>
+<context>
     <name>SettingsView</name>
     <message>
         <source>Back</source>
@@ -3347,6 +3389,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Add, remove and choose the engines that you bring.</source>
         <translation>Ajoutez, supprimez et choisissez les moteurs que vous apportez.</translation>
+    </message>
+    <message>
+        <source>Saves from your other devices</source>
+        <extracomment>What the saves of the games that only the player&apos;s other devices have take on this console, in a list of what fills the storage.</extracomment>
+        <translation>Sauvegardes de vos autres appareils</translation>
     </message>
 </context>
 <context>
@@ -4986,6 +5033,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>This console</source>
+        <extracomment>The console that a save was made on, or that holds it, when it is this one.</extracomment>
         <translation>Cette console</translation>
     </message>
     <message>
@@ -5131,6 +5179,16 @@ Leaves out a file that a program can do without.</extracomment>
         <source>%1, %2</source>
         <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 July 2026&quot;, and %2 a time, such as &quot;20:15&quot;.</extracomment>
         <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>Earlier saves</source>
+        <extracomment>The page of the saves of a game that others took the place of.</extracomment>
+        <translation>Sauvegardes précédentes</translation>
+    </message>
+    <message>
+        <source>The save of %1 couldn&apos;t be changed</source>
+        <extracomment>The player chose an earlier save of a game: %1 is its title.</extracomment>
+        <translation>La sauvegarde de %1 n’a pas pu être modifiée</translation>
     </message>
 </context>
 <context>

@@ -607,15 +607,27 @@ impl Shell {
             Report::Save(player, game, state) => return self.save_reported(player, game, state),
             Report::PlayersChanged => return vec![Effect::Profile(ProfileRequest::ReadAgain)],
             Report::WentFurther(player, game, console) => self.went_further(player, game, console),
+            Report::EarlierSaves(player, game, saves) => {
+                self.earlier_saves_reported(player, game, saves);
+            }
+            Report::DeletedEverywhere(is_done) => {
+                if !is_done {
+                    self.notify(NoticeKind::SaveNotDeleted, Subject::Console);
+                }
+                return self.measure_storage();
+            }
+            Report::Carried(size) => return self.saves_are_carried(size),
             Report::News(news) => {
                 let subject = match news {
                     News::DeviceAdded(id, _) | News::DeviceRemoved(id, _) => {
                         Subject::HomeDevice(id)
                     }
-                    News::NoRoomForSave(game) => match self.library.position(&game) {
-                        Some(game) => Subject::Game(game),
-                        None => return Vec::new(),
-                    },
+                    News::NoRoomForSave(game) | News::NotReturned(game) => {
+                        match self.library.position(&game) {
+                            Some(game) => Subject::Game(game),
+                            None => return Vec::new(),
+                        }
+                    }
                     News::TakenOut(_) | News::NotChanged => Subject::HomeDevices,
                 };
                 self.notify(NoticeKind::HomeDevices(news), subject);

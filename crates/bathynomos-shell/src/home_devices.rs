@@ -199,6 +199,15 @@ pub enum Command {
     /// The same, once the player has chosen one of [`SaveState::Differ`]. The others go to the
     /// earlier saves.
     ChooseSave(ProfileId, GameId, SaveId),
+    /// The earlier saves of this game show, or none do any more. [`Report::EarlierSaves`]
+    /// answers, and again after each change of them.
+    FollowEarlierSaves(Option<(ProfileId, GameId)>),
+    /// Goes back to one of them, by its number, here and on the other consoles. The save that it
+    /// replaces goes to the earlier ones.
+    ReturnToSave(ProfileId, GameId, u64),
+    /// Deletes what the player saved of a game, with its earlier saves, on every device.
+    /// [`Report::DeletedEverywhere`] answers it.
+    DeleteSaveEverywhere(ProfileId, GameId),
 }
 
 /// What the shell is told.
@@ -222,6 +231,12 @@ pub enum Report {
     PlayersChanged,
     /// A newer save of a game that is open here came from the console of this name.
     WentFurther(ProfileId, GameId, String),
+    /// The last one replaced first.
+    EarlierSaves(ProfileId, GameId, Vec<EarlierSave>),
+    /// Whether the save that the player deleted on every device is gone from this one.
+    DeletedEverywhere(bool),
+    /// The bytes that the saves of the games that only other devices have take here.
+    Carried(u64),
 }
 
 /// A change that another device made, or something that was not done.
@@ -233,6 +248,8 @@ pub enum News {
     TakenOut(String),
     /// A newer save of this game waits until there is room to keep both.
     NoRoomForSave(GameId),
+    /// The earlier save could not take the place of the one here.
+    NotReturned(GameId),
     /// What the player asked of the devices could not be kept.
     NotChanged,
 }
@@ -250,6 +267,17 @@ pub struct HomeSave {
     /// By the clock of that console.
     pub written: SystemTime,
     /// How long the player had played the game.
+    pub played: Duration,
+}
+
+/// A save that another took the place of.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct EarlierSave {
+    /// Its number among those of its game.
+    pub number: u64,
+    /// As in [`HomeSave`].
+    pub console: Option<String>,
+    pub written: SystemTime,
     pub played: Duration,
 }
 

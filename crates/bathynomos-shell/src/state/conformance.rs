@@ -2913,6 +2913,8 @@ const REMOVE_GAME: &str = "Remove game";
 const STORAGE_GAMES: &str = "Storage games";
 const STORAGE_SAVES: &str = "Storage saves";
 const DELETE_SAVE: &str = "Delete save";
+const EARLIER_SAVES: &str = "Earlier saves";
+const RETURN_TO_SAVE: &str = "Return to a save";
 /// The drive for games that the console knows, its disk, and the one that a disk
 /// becomes.
 const KNOWN_DRIVE: GamesDriveId = GamesDriveId::from_bytes([1; 16]);
@@ -3520,6 +3522,7 @@ impl Element {
                     SettingsRow::GamesOnConsole => "Games on the console",
                     SettingsRow::Saves => "Saves",
                     SettingsRow::KeptSaves => "Saves without a game",
+                    SettingsRow::CarriedSaves => "Saves from your other devices",
                     SettingsRow::SystemData => "System and other data",
                     SettingsRow::FreeSpace => "Free space",
                     SettingsRow::NewGamesPlace => "New games go to",
@@ -3586,7 +3589,8 @@ fn view(shell: &Shell) -> View {
             Confirm::WentFurther { .. } => (WENT_FURTHER, ""),
             Confirm::Close => (CONFIRM_CLOSE, "Close game"),
             Confirm::RemoveGame { .. } => (REMOVE_GAME, "Remove"),
-            Confirm::DeleteSave => (DELETE_SAVE, "Delete"),
+            Confirm::DeleteSave { .. } => (DELETE_SAVE, "Delete"),
+            Confirm::ReturnToSave => (RETURN_TO_SAVE, "Use this save"),
             Confirm::ForgetDrive { .. } => (FORGET_DRIVE, "Forget"),
             Confirm::PrepareDrive => (ERASE_DRIVE, "Erase"),
             Confirm::StopImport => (STOP_IMPORTING, "Stop"),
@@ -3618,6 +3622,7 @@ fn view(shell: &Shell) -> View {
         let button = |button: &DialogButton| {
             let name = match button {
                 DialogButton::Confirm => confirm,
+                DialogButton::Everywhere => "Delete everywhere",
                 DialogButton::Save(place) => return Element::listed("save", place, false),
                 DialogButton::GoOnHere => "Continue here",
                 DialogButton::Cancel if dialog.confirm == Confirm::JoinFailed => "Cancel",
@@ -3868,6 +3873,15 @@ fn options_view(shell: &Shell, options: &Options) -> View {
                 focus: Some(element(page.focus)),
             };
         }
+        Some(GamePage::EarlierSaves(number)) => {
+            let element = |number: u64| Element::listed("save", number, false);
+            let saves = shell.earlier_saves(options.game).iter();
+            return View {
+                node: EARLIER_SAVES,
+                elements: saves.map(|save| element(save.number)).collect(),
+                focus: Some(element(number)),
+            };
+        }
         None => {}
     }
     let entry = |entry| {
@@ -3883,6 +3897,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
                 };
             }
             GameOption::Buttons => "Buttons",
+            GameOption::EarlierSaves => "Earlier saves",
             GameOption::Move(_) => "Move",
             GameOption::Close => "Close game",
             GameOption::Remove => "Remove game",
@@ -5069,9 +5084,12 @@ impl Expect<'_> {
     fn condition(&self, name: &str) -> Result<bool, String> {
         Ok(match name {
             // No walk has something that keeps the devices of a home.
-            "home-devices" | "text-for-device-address" | "went-further" | "save-on-its-way" => {
-                false
-            }
+            "home-devices"
+            | "home-devices-listed"
+            | "text-for-device-address"
+            | "went-further"
+            | "save-on-its-way"
+            | "earlier-saves" => false,
             "first-boot" => self.phase() == FIRST_BOOT_PHASE,
             "installer" => self.phase() == INSTALLER_PHASE,
             "no-internal-drive" => self.disks == 0,
@@ -6625,6 +6643,7 @@ impl State {
             last_listing: _,
             // Those of the open dialog: no walk awaits the save of another device.
             home_saves: _,
+            earlier_saves: _,
         } = &self.shell;
         let mut hasher = DefaultHasher::new();
         radios.hash(&mut hasher);
@@ -9544,6 +9563,7 @@ fn asks_about_drives(shell: &Shell) -> bool {
         shell.settings_dialog().or(home),
         Some(
             Confirm::RemoveGame { .. }
+                | Confirm::ReturnToSave
                 | Confirm::Switch { .. }
                 | Confirm::ChooseSave { .. }
                 | Confirm::WentFurther { .. }

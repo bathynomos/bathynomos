@@ -456,6 +456,7 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `game-can-move` | A place for games other than that of the game is connected, and the list of transfers has none of the game |
 | `disk-to-prepare` | A drive that keeps no game of this console can be erased to keep some |
 | `buttons-placed` | The game's buttons can be moved ([Buttons of a game](content.md#buttons-of-a-game)) |
+| `earlier-saves` | The current player has earlier saves of the game |
 | `tab-sorted` | The library shows a tab that the player can sort and filter ([Library](experience.md#library)) |
 | `more-than-row` | The console holds more games than the recent row shows ([Home](experience.md#home)) |
 | `several-profiles` | The console has two profiles or more |

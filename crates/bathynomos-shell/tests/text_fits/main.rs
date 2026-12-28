@@ -406,18 +406,20 @@ fn settings(check: &mut Check, scale: UiScale) -> Result<()> {
     games_drives(check, scale)
 }
 
+/// A save of a game that is not on the console.
+fn save(player: usize, title: Option<&str>) -> Result<Save> {
+    Ok(Save {
+        profile: console::profile(player)?.id,
+        game: GameId::from_digest([0xff; 32]),
+        title: title.map(Into::into),
+        installed: false,
+        size: 888_800_000,
+        written: SystemTime::UNIX_EPOCH,
+    })
+}
+
 /// Settings > Storage, its pages and the dialog about a save.
 fn storage(check: &mut Check, scale: UiScale) -> Result<()> {
-    let save = |player, title: Option<&str>| -> Result<Save> {
-        Ok(Save {
-            profile: console::profile(player)?.id,
-            game: GameId::from_digest([0xff; 32]),
-            title: title.map(Into::into),
-            installed: false,
-            size: 888_800_000,
-            written: SystemTime::UNIX_EPOCH,
-        })
-    };
     for (scene, free) in [
         ("with room", 300_000_000_000),
         ("almost full", 1_900_000_000),
@@ -628,20 +630,48 @@ fn games_drives(check: &mut Check, scale: UiScale) -> Result<()> {
 
 /// The page of a game with everything that can be done with it, and two places to move it to.
 fn game_page_with_drives(check: &mut Check, scale: UiScale) -> Result<()> {
-    let drives = [[1; 16], [2; 16]].map(|id| GamesDrive {
-        id: GamesDriveId::from_bytes(id),
+    let ids = [[1; 16], [2; 16]].map(GamesDriveId::from_bytes);
+    let drives = ids.map(|id| GamesDrive {
+        id,
         model: DISK.into(),
         size: 2_000_398_934_016,
         connected: true,
     });
+    let partitions = ids.map(|id| GamesPartition {
+        id,
+        at: Some("/run/media/games".into()),
+        is_damaged: false,
+        disk: "sda".into(),
+        is_removable: true,
+    });
     let mut console = Console::new(13, scale)?;
+    console.input(Input::GamesDrives(GamesDrives {
+        partitions: partitions.into(),
+        disks: Vec::new(),
+    }));
     let known = DriveReport::Known(drives.to_vec());
     console.input(Input::Storage(storage::Report::Drive(known)));
-    console.open_options(1);
+    console.input(Input::HomeDevices(home_devices::Report::Home(
+        Box::default(),
+    )));
+    console.press(Action::Option);
+    let earlier = |number: u64| home_devices::EarlierSave {
+        number,
+        console: number.is_multiple_of(2).then(|| DEVICE.to_owned()),
+        written: SystemTime::now() - Duration::from_secs(number * 9 * 86_400),
+        played: Duration::from_secs(4_000_000),
+    };
+    console.input(Input::HomeDevices(home_devices::Report::EarlierSaves(
+        console::profile(0)?.id,
+        console::game(0)?.id,
+        (1..=12).map(earlier).collect(),
+    )));
+    console.input(Input::Tick);
     for focus in [
         "play",
         "favourite",
         "buttons",
+        "earlier saves",
         "move",
         "move elsewhere",
         "remove",
@@ -650,6 +680,14 @@ fn game_page_with_drives(check: &mut Check, scale: UiScale) -> Result<()> {
         check.home(&mut console, "GamePage", &scene);
         console.press(Action::Right);
     }
+    console.presses(&[Action::Left, Action::Left, Action::Left, Action::Accept]);
+    for row in 1..=3 {
+        let scene = format!("earlier saves of a game, row {row}");
+        check.home(&mut console, "EarlierSaves", &scene);
+        console.press(Action::Down);
+    }
+    console.press(Action::Accept);
+    check.home(&mut console, "ReturnToSaveDialog", "going on from a save");
     Ok(())
 }
 
@@ -1559,6 +1597,27 @@ fn saves_of_consoles(check: &mut Check, scale: UiScale) -> Result<()> {
     console.press(Action::Right);
     let scene = "a game that went further, the other save";
     check.home(&mut console, "WentFurtherDialog", scene);
+    storage_in_a_home(check, scale, &shared)
+}
+
+/// The storage with the saves of games that only other devices have, and what deleting a save
+/// asks beside them.
+fn storage_in_a_home(check: &mut Check, scale: UiScale, home: &home_devices::Home) -> Result<()> {
+    let mut console = Console::new(3, scale)?;
+    for report in [
+        home_devices::Report::Home(Box::new(home.clone())),
+        home_devices::Report::Carried(987_600_000),
+    ] {
+        console.input(Input::HomeDevices(report));
+    }
+    console.open_storage(vec![save(0, Some(GAME))?], 300_000_000_000);
+    check.home(&mut console, "SettingsView", "a storage with carried saves");
+    console.presses(&[Action::Down, Action::Accept, Action::Accept]);
+    for button in ["cancel", "here", "everywhere"] {
+        let scene = format!("deleting a save of several devices, {button}");
+        check.home(&mut console, "DeleteSaveDialog", &scene);
+        console.press(Action::Down);
+    }
     Ok(())
 }
 
@@ -2969,6 +3028,10 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
             home_devices::News::NoRoomForSave(console::game(0)?.id),
         ),
         ("not changed", home_devices::News::NotChanged),
+        (
+            "save not put back",
+            home_devices::News::NotReturned(console::game(0)?.id),
+        ),
     ] {
         let mut console = Console::new(1, scale)?;
         console.input(Input::HomeDevices(home_devices::Report::News(news)));

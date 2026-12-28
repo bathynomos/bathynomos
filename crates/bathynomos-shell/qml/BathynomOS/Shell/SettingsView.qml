@@ -376,6 +376,9 @@ Item {
         case Shell.KeptSavesRow:
             //: The saves of the games that were removed from the console.
             return qsTr("Saves without a game");
+        case Shell.CarriedSavesRow:
+            //: What the saves of the games that only the player's other devices have take on this console, in a list of what fills the storage.
+            return qsTr("Saves from your other devices");
         case Shell.SystemDataRow:
             return qsTr("System and other data");
         case Shell.FreeSpaceRow:
@@ -609,6 +612,8 @@ Item {
             return qsTr("%Ln saves · %1", "", shell.keptSaves.length).arg(Strings.size(shell.keptSaves.reduce((sum, save) => sum + save.size, 0)));
         case Shell.SavesRow:
             return Strings.measured(shell.storageSaves);
+        case Shell.CarriedSavesRow:
+            return Strings.size(shell.storageCarried);
         case Shell.SystemDataRow:
             return Strings.measured(shell.storageOther);
         case Shell.FreeSpaceRow:
@@ -695,7 +700,7 @@ Item {
 
     // The rows that only tell something.
     function isReadOnly(row) {
-        return [Shell.SavesRow, Shell.SystemDataRow, Shell.FreeSpaceRow].includes(row) || row === Shell.StorageGamesRow && shell.storageGames.length === 0;
+        return [Shell.SavesRow, Shell.CarriedSavesRow, Shell.SystemDataRow, Shell.FreeSpaceRow].includes(row) || row === Shell.StorageGamesRow && shell.storageGames.length === 0;
     }
 
     function toggles(row) {
@@ -955,6 +960,8 @@ Item {
                             }
                             text: root.label(modelData, network, device, controller, drive)
                             textElide: Text.ElideRight
+                            // The longest of the labels that the interface chooses.
+                            textLines: modelData === Shell.CarriedSavesRow ? 2 : 1
                             value: root.value(modelData, network, device, controller, drive)
                             cycles: value !== "" && !toggles && !opensPage && !network && !drive && !root.isReadOnly(modelData)
                             aligned: network !== null

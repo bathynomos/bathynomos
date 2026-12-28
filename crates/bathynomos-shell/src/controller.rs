@@ -67,7 +67,7 @@ use crate::my_devices_view::{self, MyDevicesView};
 use crate::network_view::NetworkView;
 use crate::player_engines;
 use crate::recipes;
-use crate::saves_view::SaveToChooseView;
+use crate::saves_view::{EarlierSavesView, SaveView};
 use crate::settings::{ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, UiScale};
 use crate::sheet;
 use crate::state::{
@@ -723,6 +723,10 @@ impl ShellController {
             (
                 before.saves_to_choose != after.saves_to_choose,
                 Self::saves_to_choose_changed,
+            ),
+            (
+                before.earlier_saves != after.earlier_saves,
+                Self::earlier_saves_changed,
             ),
             (
                 before.my_devices != after.my_devices,
@@ -2452,11 +2456,7 @@ impl ShellController {
     }
 
     pub(crate) fn saves_to_choose(&self) -> QList<QVariant> {
-        let mut saves = QList::default();
-        for save in &self.view.saves_to_choose {
-            saves.append(QVariant::from(&save.to_qt()));
-        }
-        saves
+        maps(self.view.saves_to_choose.iter().map(SaveView::entries))
     }
 
     pub(crate) fn starts_without_save(&self) -> bool {
@@ -2934,6 +2934,10 @@ impl ShellController {
         &self.view.engines
     }
 
+    pub(crate) fn earlier_saves_view(&self) -> &EarlierSavesView {
+        &self.view.earlier_saves
+    }
+
     pub(crate) fn storage_view(&self) -> &StorageView {
         &self.view.storage
     }
@@ -3104,7 +3108,8 @@ struct View {
     makes_room: bool,
     add: AddView,
     catalogues: CataloguesView,
-    saves_to_choose: Vec<SaveToChooseView>,
+    saves_to_choose: Vec<SaveView>,
+    earlier_saves: EarlierSavesView,
     /// Whether A starts the game that launches without the save on its way.
     starts_without_save: bool,
     /// The console where the player went further with the open game.
@@ -4741,9 +4746,10 @@ impl View {
             catalogues: CataloguesView::of(shell),
             my_devices: MyDevicesView::of(shell),
             saves_to_choose: match home_dialog.map(|dialog| dialog.confirm) {
-                Some(Confirm::ChooseSave { .. }) => SaveToChooseView::all(shell),
+                Some(Confirm::ChooseSave { .. }) => SaveView::to_choose(shell),
                 _ => Vec::new(),
             },
+            earlier_saves: EarlierSavesView::of(shell),
             starts_without_save: shell.starts_without_save(),
             further_console: shell.further_console().unwrap_or_default().to_owned(),
             import: ImportView::of(shell),
@@ -4808,6 +4814,7 @@ impl View {
             self.dialog_target = before.dialog_target;
         }
         self.text_subject = self.text_subject.or(before.text_subject);
+        self.earlier_saves = self.earlier_saves.after(&before.earlier_saves);
         if self.saves_to_choose.is_empty() {
             self.saves_to_choose.clone_from(&before.saves_to_choose);
         }
@@ -4946,7 +4953,8 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::WentFurther { .. }) => ffi::Dialog::WentFurtherDialog,
         Some(Confirm::Close) => ffi::Dialog::CloseDialog,
         Some(Confirm::RemoveGame { .. }) => ffi::Dialog::RemoveGameDialog,
-        Some(Confirm::DeleteSave) => ffi::Dialog::DeleteSaveDialog,
+        Some(Confirm::DeleteSave { .. }) => ffi::Dialog::DeleteSaveDialog,
+        Some(Confirm::ReturnToSave) => ffi::Dialog::ReturnToSaveDialog,
         Some(Confirm::ForgetDrive { .. }) => ffi::Dialog::ForgetDriveDialog,
         Some(Confirm::PrepareDrive) => ffi::Dialog::PrepareDriveDialog,
         Some(
@@ -5008,6 +5016,7 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
         GameOption::Play => ffi::GameOption::PlayOption,
         GameOption::Favourite => ffi::GameOption::FavouriteOption,
         GameOption::Buttons => ffi::GameOption::ButtonsOption,
+        GameOption::EarlierSaves => ffi::GameOption::EarlierSavesOption,
         GameOption::Move(_) => ffi::GameOption::MoveOption,
         GameOption::Close => ffi::GameOption::CloseOption,
         GameOption::Remove => ffi::GameOption::RemoveOption,
@@ -5192,6 +5201,7 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::GamesOnConsole => ffi::SettingsRow::StorageGamesRow,
         SettingsRow::Saves => ffi::SettingsRow::SavesRow,
         SettingsRow::KeptSaves => ffi::SettingsRow::KeptSavesRow,
+        SettingsRow::CarriedSaves => ffi::SettingsRow::CarriedSavesRow,
         SettingsRow::SystemData => ffi::SettingsRow::SystemDataRow,
         SettingsRow::FreeSpace => ffi::SettingsRow::FreeSpaceRow,
         SettingsRow::NewGamesPlace => ffi::SettingsRow::NewGamesPlaceRow,
@@ -5561,6 +5571,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
             News::DeviceRemoved(..) => ffi::NoticeKind::HomeDeviceRemoved,
             News::TakenOut(_) => ffi::NoticeKind::TakenOutOfHome,
             News::NoRoomForSave(_) => ffi::NoticeKind::NoRoomForSave,
+            News::NotReturned(_) => ffi::NoticeKind::NotReturned,
             News::NotChanged => ffi::NoticeKind::HomeNotChanged,
         },
         NoticeKind::SaveOnItsWay(_) => ffi::NoticeKind::SaveOnItsWay,

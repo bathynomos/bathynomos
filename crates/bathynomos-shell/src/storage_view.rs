@@ -18,11 +18,15 @@ pub struct StorageView {
     unrun: Vec<i32>,
     /// None until the storage is measured.
     usage: Option<UsageView>,
+    /// What the saves carried for the other devices take.
+    carried: u64,
     room: ffi::StorageRoom,
     /// The saves of the games that are not on the console.
     kept_saves: Vec<SaveView>,
     /// The one that a dialog asks to delete.
     asked: Option<SaveView>,
+    /// Whether that one may go from the other devices too.
+    asked_is_shared: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -69,6 +73,7 @@ impl StorageView {
                     total: usage.total,
                 }
             }),
+            carried: shell.carried_saves(),
             room: match shell.storage_room() {
                 Room::Enough => ffi::StorageRoom::EnoughRoom,
                 Room::AlmostFull => ffi::StorageRoom::AlmostFull,
@@ -80,6 +85,7 @@ impl StorageView {
                 .map(|save| SaveView::of(save, shell))
                 .collect(),
             asked: shell.save_asked().map(|save| SaveView::of(save, shell)),
+            asked_is_shared: shell.asked_save_is_shared(),
         }
     }
 
@@ -88,6 +94,7 @@ impl StorageView {
     pub fn after(mut self, before: &Self) -> Self {
         if self.asked.is_none() {
             self.asked.clone_from(&before.asked);
+            self.asked_is_shared = before.asked_is_shared;
         }
         self
     }
@@ -141,6 +148,10 @@ impl ShellController {
         self.storage_view().size(|usage| usage.other)
     }
 
+    pub(crate) fn storage_carried(&self) -> f64 {
+        bytes(self.storage_view().carried)
+    }
+
     pub(crate) fn storage_free(&self) -> f64 {
         self.storage_view().size(|usage| usage.free)
     }
@@ -160,5 +171,9 @@ impl ShellController {
     pub(crate) fn asked_save(&self) -> QVariantMap {
         let asked = self.storage_view().asked.as_ref();
         asked.map(|save| map(save.entries())).unwrap_or_default()
+    }
+
+    pub(crate) fn asked_save_is_shared(&self) -> bool {
+        self.storage_view().asked_is_shared
     }
 }

@@ -8,7 +8,8 @@ use crate::home_devices::{
     NotAdded, Other, Player, PlayerAnswer, Report, Seen, UnknownPlayer,
 };
 use crate::state::{
-    AddingChoice, AddingStep, DeviceRow, DevicesPlace, DevicesRow, RemovalRow, SettingsRow,
+    AddingChoice, AddingStep, DeviceRow, DevicesPlace, DevicesRow, DialogButton, RemovalRow,
+    SettingsRow,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -115,7 +116,10 @@ impl Keeper {
             Command::StopLooking
             | Command::Compared(false)
             | Command::PrepareSave(..)
-            | Command::ChooseSave(..) => return Vec::new(),
+            | Command::ChooseSave(..)
+            | Command::FollowEarlierSaves(..)
+            | Command::ReturnToSave(..)
+            | Command::DeleteSaveEverywhere(..) => return Vec::new(),
             Command::Add(kind) => {
                 let name = self.other.name.clone();
                 match kind {
@@ -565,5 +569,74 @@ fn a_change_made_elsewhere_is_told_for_each_device() -> TestResult {
             (&added, Subject::HomeDevice(DECK)),
         ]
     );
+    Ok(())
+}
+
+#[test]
+fn a_save_is_deleted_here_or_everywhere() -> TestResult {
+    for (moves, everywhere) in [(1, false), (2, true)] {
+        let mut console = Console::new(1)?;
+        console.input(Input::HomeDevices(Report::Home(Box::new(home()))));
+        let kept = save(0, 9, Some("Advance"))?;
+        console.open_storage(std::slice::from_ref(&kept));
+        console.press(Action::Right);
+        console.focus_setting(SettingsRow::KeptSaves);
+        console.press(Action::Accept);
+        console.press(Action::Accept);
+        assert!(console.shell.asked_save_is_shared());
+        console.presses(Action::Down, moves);
+        let Save { profile, game, .. } = kept;
+        let deletes = if everywhere {
+            Effect::HomeDevices(Command::DeleteSaveEverywhere(profile, game))
+        } else {
+            Effect::Storage(StorageCommand::DeleteSave { profile, game })
+        };
+        assert_eq!(console.press(Action::Accept), [deletes]);
+        assert!(console.shell.kept_saves().is_empty());
+
+        if everywhere {
+            let failed = Report::DeletedEverywhere(false);
+            let effects = console.input(Input::HomeDevices(failed));
+            assert!(effects.contains(&Effect::Storage(StorageCommand::Measure)));
+            let notices = console.shell.notices().iter();
+            let kinds: Vec<_> = notices.map(|notice| &notice.kind).collect();
+            assert_eq!(kinds, [&NoticeKind::SaveNotDeleted]);
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_save_of_a_console_alone_is_deleted_here() -> TestResult {
+    let mut console = Console::new(1)?;
+    console.input(Input::HomeDevices(Report::Home(Box::default())));
+    console.open_storage(&[save(0, 9, Some("Advance"))?]);
+    console.press(Action::Right);
+    console.focus_setting(SettingsRow::KeptSaves);
+    console.press(Action::Accept);
+    console.press(Action::Accept);
+    assert_eq!(
+        Confirm::DeleteSave { shared: false }.buttons(),
+        [DialogButton::Cancel, DialogButton::Confirm]
+    );
+    assert!(!console.shell.asked_save_is_shared());
+    Ok(())
+}
+
+#[test]
+fn the_carried_saves_are_told_as_one_size() -> TestResult {
+    let mut console = Console::new(1)?;
+    console.open_storage(&[]);
+    let other = console.shell.storage_other();
+    let shows = |console: &Console| {
+        let rows = console.shell.settings_rows();
+        rows.contains(&SettingsRow::CarriedSaves)
+    };
+    assert!(!shows(&console));
+    let effects = console.input(Input::HomeDevices(Report::Carried(1_000_000)));
+    assert_eq!(effects, [Effect::Storage(StorageCommand::Measure)]);
+    assert!(shows(&console));
+    console.measured(&[], STORAGE_RESERVE);
+    assert_eq!(console.shell.storage_other(), other - 1_000_000);
     Ok(())
 }

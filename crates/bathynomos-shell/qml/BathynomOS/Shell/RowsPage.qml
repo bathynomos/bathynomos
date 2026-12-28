@@ -75,6 +75,7 @@ Item {
                 icon: modelData.icon ?? ""
                 text: modelData.text
                 textElide: Text.ElideRight
+                textLines: value === "" ? 2 : 1
                 value: modelData.value ?? ""
                 cycles: false
                 toggles: modelData.toggles ?? false

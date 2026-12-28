@@ -525,3 +525,54 @@ fn the_player_chooses_between_two_saves() -> TestResult {
     assert_eq!(fs::read_to_string(salon.save(&game))?, "there");
     Ok(())
 }
+
+#[test]
+fn a_player_goes_back_to_an_earlier_save_on_every_console() -> TestResult {
+    let (salon, bedroom, game) = shared()?;
+    let earlier = |what: &str, count: usize| {
+        salon.wait_for(what, |report| match report {
+            Report::EarlierSaves(player, of, saves) => {
+                ((player, of, saves.len()) == (salon.player, game, count)).then_some(saves)
+            }
+            _ => None,
+        })
+    };
+    salon.play(&game, "start")?;
+    bedroom.wait_progress(&game, "start")?;
+    salon.ask(Command::FollowEarlierSaves(Some((salon.player, game))))?;
+    earlier("no earlier save", 0)?;
+
+    // It is told as it comes.
+    bedroom.play(&game, "further")?;
+    let saves = earlier("the earlier save", 1)?;
+    assert_eq!(saves[0].console, None, "made here");
+
+    let number = saves[0].number;
+    salon.ask(Command::ReturnToSave(salon.player, game, number))?;
+    bedroom.wait_progress(&game, "start")?;
+    assert_eq!(fs::read_to_string(salon.save(&game))?, "start");
+
+    salon.ask(Command::ReturnToSave(salon.player, game, u64::MAX))?;
+    salon.wait_for("the refusal", |report| {
+        (report == Report::News(News::NotReturned(game))).then_some(())
+    })
+}
+
+#[test]
+fn a_save_is_deleted_on_every_console() -> TestResult {
+    let (salon, bedroom, game) = shared()?;
+    salon.play(&game, "start")?;
+    bedroom.wait_progress(&game, "start")?;
+    for is_done in [true, false] {
+        salon.ask(Command::DeleteSaveEverywhere(salon.player, game))?;
+        salon.wait_for("the deletion", |report| {
+            (report == Report::DeletedEverywhere(is_done)).then_some(())
+        })?;
+    }
+    let start = Instant::now();
+    while bedroom.save(&game).exists() {
+        assert!(start.elapsed() < LIMIT, "the other console keeps it");
+        thread::sleep(Duration::from_millis(20));
+    }
+    Ok(())
+}

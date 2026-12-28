@@ -77,8 +77,7 @@ DialogTemplate {
                     y: list.places[index]?.top ?? 0
                     width: list.width
                     metrics: root.metrics
-                    //: The save that this console holds, among those to choose from.
-                    text: modelData.holder === "" ? qsTr("This console") : modelData.holder
+                    text: Strings.saveHolder(modelData)
                     value: Strings.saveFacts(modelData)
                     focused: index === root.shell.homeDialogFocus && root.active
                 }

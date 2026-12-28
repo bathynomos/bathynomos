@@ -52,6 +52,7 @@ use crate::sheet;
 use crate::storage::{self, DriveReport};
 use crate::updates::{self, Failure, Update};
 
+mod earlier_saves;
 mod home_saves;
 pub(super) mod my_devices;
 
@@ -104,6 +105,7 @@ fn panel(game: usize) -> Options {
         removable: true,
         markable: false,
         has_buttons: false,
+        has_earlier_saves: false,
         moves_to: Vec::new(),
     };
     Options::new(game, &conditions)
@@ -117,6 +119,7 @@ fn markable(game: usize) -> Options {
         removable: true,
         markable: true,
         has_buttons: false,
+        has_earlier_saves: false,
         moves_to: Vec::new(),
     };
     Options::new(game, &conditions)

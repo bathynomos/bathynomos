@@ -21,13 +21,14 @@ Shared rules:
 
 | Game state | Main action | Round buttons |
 |---|---|---|
-| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` |
-| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Move `hard-drive` · Remove `trash` |
+| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` |
+| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Move `hard-drive` · Remove `trash` |
 
 - **Resume** and **Play** do what A does on the tile ([experience.md](experience.md#journeys)). With two profiles or more, Play first asks ["Who's playing?"](experience.md#whos-playing), and B there returns to the page with Play focused; Resume never asks. While another game is suspended, Play then opens the switch dialog.
 - **Close** opens the close dialog of [experience.md](experience.md#close-a-game) over the page; Cancel returns to the page.
 - **Favourite** is a toggle: A switches it (hint "Add to favourites" or "Remove from favourites"), its icon becomes `check` while the game is one, and the page stays. It is [hidden](navigation.md#within-a-screen) while the console holds 12 games and apps or fewer, since the Favourites tab cannot show then, and for an app. Stored in the library database, for the current profile.
 - **Buttons** opens [Buttons of a game](#buttons-of-a-game); B there returns to the page with the button focused. It is hidden for a game whose engine places no buttons.
+- **Earlier saves** opens [the page of that name](#earlier-saves); B there returns to the page with the button focused. It is hidden until the current profile has some of the game.
 - **Move**, one for each other connected place that keeps games ([Games drives](#games-drives)), whose name the hint gives ("Move to SanDisk", "Move to this console"), closes the page and adds the move to the list of [transfers](#a-game-that-moves). It is hidden while the game is open, while its drive is not connected and while the list has a transfer of the game. Milestone: Developer mode and polish.
 - **Remove** is always last and opens [Remove a game](#remove-a-game) over the page. It is hidden while the game is suspended or closing, since a running game is closed first, and while the [drive](#games-drives) of the game is not connected.
 
@@ -127,6 +128,16 @@ Up and down move along a side, left and right cross to the callout of the same r
 The layout applies at once, to the paused game too, and is kept by game id in the settings file of the console. Custom is kept while another layout is chosen, and holds one place for each button, the same on every controller, while the others follow the marks of each. When the buttons an engine gives a console change, a Custom layout made before no longer fits and the game goes back to Same as Settings.
 
 Hints: Y Reset, unless the layout is Same as Settings and no back button has a choice, which it goes back to; B Back; Adjust on the layout, A Choose on a button. Back: B returns to the page of the game with Buttons focused.
+
+## Earlier saves
+
+T3 List without tabs, status bar title "Earlier saves", in two columns as [a profile's page](#profile-page), with the cover of the game at the right. Opened from the [page of the game](#game-page). Milestone: Local sync. The saves of the current profile that another took the place of ([ADR 0046](../adr/0046-saves-and-profiles-across-consoles.md)), so that nothing chosen by mistake is lost.
+
+Heading: the title of the game. Under it: "When you go on from another save, the one you had is kept here." One row per save, the last one replaced first: "This console", or the name of the one it comes from, and as its value when it was written and how long the game had been played.
+
+A opens a T6 dialog with the art of the game, "Go on from this save?", what tells the save from the others as its subtitle, "The save that you have now is kept in Earlier saves.", Cancel (focused) and "Use this save". That save then takes the place of the one here, on the other devices of the player too, and the one it replaces becomes the first of the list. While the game is open or closing, the rows are [greyed](navigation.md#within-a-screen): A shows "Close <title> first", or "<title> is closing". When the save cannot be put back, the notice is "The save of <title> couldn't be changed", and nothing changed.
+
+Hints: B Back, A Choose. Back: B returns to the page of the game with Earlier saves focused.
 
 ## Add
 
@@ -728,7 +739,8 @@ Settings > Storage. T3. Milestone: Library and import. The values describe the c
 |---|---|---|
 | Games on the console `caret-right` | "<size> · <n> games" | Page: every game on the console's own storage, largest first, title left, size right, those that nothing on the console runs among them (their engine removed, refused or off with developer mode), with "Can't be used" as their second line; A opens [Remove a game](#remove-a-game), except on the suspended game, whose row is [greyed](navigation.md#within-a-screen) with the reason line "Close <title> first", or "<title> is closing" while it [closes](navigation.md#end-of-a-game) (A shows the line as a notice); description "Games, largest first. Choose one to remove it." Removing the last game closes the page ([opener gone](navigation.md#navigation-stack)). With no game the row is read-only, value "0 games", without `caret-right` ([Unavailable elements](navigation.md#within-a-screen)) |
 | Saves | size, of every profile | read-only |
-| Saves without a game `caret-right` † | "<n> saves · <size>" (hidden when none, [Unavailable elements](navigation.md#within-a-screen)) | Page: one row per save, whichever profile it belongs to, the game's last known title ("Unknown game" when it is lost) and size; with two profiles or more, a second line in caption type, `textSecondary`, names the save's profile, its avatar `captionLine` wide `space2` before the name. A opens a T6 dialog "Delete the save of <title>?" ("Delete the save of an unknown game?"), with the profile's avatar and name as its subtitle under the same condition, "It can't be recovered.", Cancel (focused), Delete, which deletes that profile's save only; on failure, the row comes back with the notice "The save couldn't be deleted", 6 s. Deleting the last save closes the page ([opener gone](navigation.md#navigation-stack)) |
+| Saves without a game `caret-right` † | "<n> saves · <size>" (hidden when none, [Unavailable elements](navigation.md#within-a-screen)) | Page: one row per save, whichever profile it belongs to, the game's last known title ("Unknown game" when it is lost) and size; with two profiles or more, a second line in caption type, `textSecondary`, names the save's profile, its avatar `captionLine` wide `space2` before the name. A opens a T6 dialog "Delete the save of <title>?" ("Delete the save of an unknown game?"), with the profile's avatar and name as its subtitle under the same condition, "It can't be recovered.", Cancel (focused), Delete, which deletes that profile's save only. In a [home](#my-devices) with other devices, there is no body, and the buttons are Cancel (focused), "Delete here" and "Delete everywhere"; on failure, the row comes back with the notice "The save couldn't be deleted", 6 s. Deleting the last save closes the page ([opener gone](navigation.md#navigation-stack)) |
+| Saves from your other devices † | size, of the saves of the games that only they have (hidden when none, [Unavailable elements](navigation.md#within-a-screen)) | read-only |
 | System and other data | size | read-only: everything else on the partition (settings, logs, caches) |
 | Free space | size | read-only |
 | New games go to † | "This console" or the name of a drive (hidden with no drive for games connected) | Left and right change it: the console, then each drive for games that is connected. Developer mode and polish |

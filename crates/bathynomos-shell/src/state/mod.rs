@@ -31,6 +31,7 @@ mod controller_test;
 mod controllers;
 mod devices;
 mod displays;
+mod earlier_saves;
 mod engine_files;
 mod engine_pages;
 mod engines;
@@ -106,6 +107,7 @@ use battery::{BatteryStatus, Change};
 use catalogues::Catalogues;
 use devices::Pairing;
 use displays::{DisplayEffect, Displays};
+use earlier_saves::EarlierSaves;
 use engine_pages::EngineWork;
 use games_drives::Drives;
 pub use games_drives::{DriveAction, DriveFocus};
@@ -881,8 +883,10 @@ pub enum Confirm {
     /// Erase the disk chosen to keep games on it; over Settings.
     PrepareDrive,
     /// Delete the focused save, whose game is not on the console; over the list
-    /// of them.
-    DeleteSave,
+    /// of them. It may go from the other devices too when it is `shared`.
+    DeleteSave { shared: bool },
+    /// Go on from the focused earlier save; over the list of them.
+    ReturnToSave,
     /// Turn on developer mode; over Settings, as the four below.
     DeveloperMode,
     /// Add the engine in focus, in place of the one with its id if there is one.
@@ -939,11 +943,14 @@ pub enum Confirm {
 }
 
 impl Confirm {
-    /// Whether `direction` goes along the buttons of its dialog, which are side by side, or
-    /// along its rows.
+    /// Whether `direction` goes along the buttons of its dialog, which are side by side unless
+    /// they are three, or along its rows.
     fn is_along(self, direction: Direction) -> bool {
-        let has_rows = matches!(self, Self::ChooseSave { .. });
-        has_rows == matches!(direction, Direction::Up | Direction::Down)
+        let goes_down = matches!(
+            self,
+            Self::ChooseSave { .. } | Self::DeleteSave { shared: true }
+        );
+        goes_down == matches!(direction, Direction::Up | Direction::Down)
     }
 
     /// The buttons of its dialog, or its rows, in their order; the first has the focus when
@@ -955,7 +962,8 @@ impl Confirm {
             | Self::RemoveProfile
             | Self::Close
             | Self::RemoveGame { .. }
-            | Self::DeleteSave
+            | Self::DeleteSave { shared: false }
+            | Self::ReturnToSave
             | Self::ForgetDrive { .. }
             | Self::PrepareDrive
             | Self::DeveloperMode
@@ -975,6 +983,11 @@ impl Confirm {
             | Self::RemoveDevice
             | Self::LeaveDevices
             | Self::CompareCode => &[DialogButton::Cancel, DialogButton::Confirm],
+            Self::DeleteSave { shared: true } => &[
+                DialogButton::Cancel,
+                DialogButton::Confirm,
+                DialogButton::Everywhere,
+            ],
             Self::Joining | Self::TypeCode | Self::AskingCatalogue | Self::CatalogueRefused => {
                 &[DialogButton::Cancel]
             }
@@ -1005,6 +1018,8 @@ pub enum DialogButton {
     /// The one that changes nothing.
     Cancel,
     Confirm,
+    /// Deletes the save of [`Confirm::DeleteSave`] on every device.
+    Everywhere,
     /// Goes on with the open game as it is.
     GoOnHere,
     /// A row of [`Confirm::ChooseSave`], by its place among [`Shell::saves_to_choose`].
@@ -1478,6 +1493,8 @@ enum Accepts {
         to: GamesPlace,
     },
     RemoveGame(usize),
+    /// Asks whether to go on from the save of this number.
+    EarlierSave(u64),
     StorageGame {
         game: usize,
         removable: bool,
@@ -1632,6 +1649,7 @@ pub struct Shell {
     drives: Drives,
     catalogues: Catalogues,
     home_saves: HomeSaves,
+    earlier_saves: EarlierSaves,
     app_updates: AppUpdates,
     my_devices: MyDevices,
     engine_work: EngineWork,
@@ -1788,6 +1806,7 @@ impl Shell {
             drives: Drives::default(),
             catalogues: Catalogues::default(),
             home_saves: HomeSaves::default(),
+            earlier_saves: EarlierSaves::default(),
             app_updates: AppUpdates::default(),
             my_devices: MyDevices::default(),
             engine_work: EngineWork::default(),
@@ -2048,6 +2067,7 @@ impl Shell {
             markable: self.recent().library_tile()
                 && !self.library.get(game).is_some_and(Game::is_app),
             has_buttons: self.console_buttons(game).is_some(),
+            has_earlier_saves: !self.earlier_saves(game).is_empty(),
             moves_to: self.places_to_move(game),
         }
     }
@@ -2280,6 +2300,7 @@ impl Shell {
             players: self.can_order_players(),
             games: !self.storage_games().is_empty(),
             kept_saves: !self.kept_saves().is_empty(),
+            carried_saves: self.carried_saves() > 0,
             places: self.has_places(),
             drives: self.games_drives().len(),
             disks: self.preparable_disks().len(),
@@ -3101,6 +3122,8 @@ impl Shell {
         // The game could not be closed: A resumes it, and Resume never asks.
         let suspended = self.suspended_game();
         self.who_plays.take_if(|who| suspended == Some(who.game));
+        effects.extend(self.follow_earlier_saves());
+        self.settle_earlier_saves();
         if let Some(game) = self.options().map(|options| options.game) {
             let conditions = self.game_conditions(game);
             if let Some(options) = self.options_mut() {
@@ -4411,6 +4434,7 @@ impl Shell {
                     })) => choice.map_or(Accepts::ChooseFor(button), |choice| {
                         Accepts::Choose(button, choice.focus)
                     }),
+                    Some(GamePage::EarlierSaves(number)) => Accepts::EarlierSave(number),
                     _ => Accepts::Nothing,
                 },
                 GameOption::Play => Accepts::Game {
@@ -4418,7 +4442,7 @@ impl Shell {
                     open: self.suspended_game(),
                 },
                 GameOption::Favourite => Accepts::Favourite(options.game),
-                GameOption::Buttons => Accepts::GamePage(options.focus),
+                GameOption::Buttons | GameOption::EarlierSaves => Accepts::GamePage(options.focus),
                 GameOption::Move(to) => Accepts::MoveGame {
                     game: options.game,
                     to,
@@ -5621,6 +5645,12 @@ impl Shell {
                     self.screen = Screen::home(Some(options));
                     Vec::new()
                 }
+                GameOption::EarlierSaves => {
+                    let first = self.earlier_saves(options.game).first();
+                    options.page = first.map(|save| GamePage::EarlierSaves(save.number));
+                    self.screen = Screen::home(Some(options));
+                    Vec::new()
+                }
                 GameOption::Move(place) => self.ask_to_move(options.game, place),
                 GameOption::Close => {
                     self.ask(Confirm::Close);
@@ -5650,6 +5680,9 @@ impl Shell {
                     choice: Some(choice),
                 }),
             ) => return self.act_button_choice(button, choice, action, repeat),
+            (_, GamePage::EarlierSaves(number)) => {
+                return self.act_earlier_saves(options, number, action, repeat);
+            }
             (Act::Back, _) => options.page = None,
             (Act::Move(direction), GamePage::Buttons(page)) => {
                 return self.move_on_buttons(options, page, direction, repeat);
@@ -5975,7 +6008,9 @@ impl Shell {
                 }
             }
             (Place::KeptSaves(_), Act::Accept) => {
-                self.show_settings_dialog(Some(Confirm::DeleteSave));
+                self.show_settings_dialog(Some(Confirm::DeleteSave {
+                    shared: !self.home_devices().devices.is_empty(),
+                }));
                 Vec::new()
             }
             (Place::GamesDrive { id, focus }, Act::Move(direction)) => {
@@ -6776,6 +6811,7 @@ impl Shell {
                 }
             }
             (Act::Accept, DialogButton::Confirm) => self.confirm(confirm),
+            (Act::Accept, DialogButton::Everywhere) => self.delete_save(true),
             (Act::Accept, DialogButton::Save(place)) => self.choose_save(confirm, place),
             (Act::Accept, DialogButton::GoOnHere) => self.go_on_here(),
             (Act::Accept, DialogButton::Cancel) | (Act::Back, _) => {
@@ -6807,7 +6843,8 @@ impl Shell {
             (Confirm::Close, Screen::QuickAccess { over, .. }) => self.close_from_menu(over),
             (Confirm::Close, _) => self.close_suspended(),
             (Confirm::RemoveGame { game }, _) => self.remove_game(game),
-            (Confirm::DeleteSave, _) => self.delete_save(),
+            (Confirm::DeleteSave { .. }, _) => self.delete_save(false),
+            (Confirm::ReturnToSave, _) => self.return_to_save(),
             (Confirm::ForgetDrive { id }, _) => self.forget_drive(id),
             (Confirm::PrepareDrive, _) => self.prepare_drive(),
             (Confirm::DeveloperMode, _) => self.turn_on_developer_mode(),

@@ -302,6 +302,8 @@ pub mod ffi {
         SavesRow,
         /// The saves of the games that are not on the console.
         KeptSavesRow,
+        /// Those that this console carries for the others of the home.
+        CarriedSavesRow,
         SystemDataRow,
         FreeSpaceRow,
         NewGamesPlaceRow,
@@ -551,6 +553,7 @@ pub mod ffi {
         PlayOption,
         FavouriteOption,
         ButtonsOption,
+        EarlierSavesOption,
         MoveOption,
         CloseOption,
         RemoveOption,
@@ -684,6 +687,7 @@ pub mod ffi {
         RemoveCatalogueDialog,
         ChooseSaveDialog,
         WentFurtherDialog,
+        ReturnToSaveDialog,
         SwitchProfileDialog,
         RemoveProfileDialog,
         EraseDialog,
@@ -1057,6 +1061,8 @@ pub mod ffi {
         /// Another device took this console out of the home.
         TakenOutOfHome,
         HomeNotChanged,
+        /// The earlier save could not take the place of the one here.
+        NotReturned,
         /// A newer save has no room beside the one that it replaces.
         NoRoomForSave,
         SaveOnItsWay,
@@ -1449,6 +1455,10 @@ pub mod ffi {
         /// The console where the player went further with the open game; empty without one.
         #[qproperty(QString, further_console, READ = further_console, NOTIFY = further_console_changed)]
         #[qproperty(QList_QVariant, saves_to_choose, READ = saves_to_choose, NOTIFY = saves_to_choose_changed)]
+        #[qproperty(bool, earlier_saves_open, READ = earlier_saves_open, NOTIFY = earlier_saves_changed)]
+        #[qproperty(i32, earlier_saves_focus, READ = earlier_saves_focus, NOTIFY = earlier_saves_changed)]
+        #[qproperty(QList_QVariant, earlier_saves, READ = earlier_saves, NOTIFY = earlier_saves_changed)]
+        #[qproperty(QMap_QString_QVariant, save_to_return_to, READ = save_to_return_to, NOTIFY = earlier_saves_changed)]
         #[qproperty(bool, import_open, READ = import_open, NOTIFY = import_changed)]
         #[qproperty(ImportStep, import_step, READ = import_step, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, import_drives, READ = import_drives, NOTIFY = import_changed)]
@@ -1537,11 +1547,13 @@ pub mod ffi {
         #[qproperty(QList_i32, storage_games, READ = storage_games, NOTIFY = storage_changed)]
         #[qproperty(QList_i32, unrun_games, READ = unrun_games, NOTIFY = storage_changed)]
         #[qproperty(f64, storage_saves, READ = storage_saves, NOTIFY = storage_changed)]
+        #[qproperty(f64, storage_carried, READ = storage_carried, NOTIFY = storage_changed)]
         #[qproperty(f64, storage_other, READ = storage_other, NOTIFY = storage_changed)]
         #[qproperty(f64, storage_free, READ = storage_free, NOTIFY = storage_changed)]
         #[qproperty(f64, storage_total, READ = storage_total, NOTIFY = storage_changed)]
         #[qproperty(StorageRoom, storage_room, READ = storage_room, NOTIFY = storage_changed)]
         #[qproperty(QList_QVariant, kept_saves, READ = kept_saves, NOTIFY = storage_changed)]
+        #[qproperty(bool, asked_save_is_shared, READ = asked_save_is_shared, NOTIFY = storage_changed)]
         #[qproperty(QMap_QString_QVariant, asked_save, READ = asked_save, NOTIFY = storage_changed)]
         #[qproperty(QList_i32, away_games, READ = away_games, NOTIFY = drives_changed)]
         #[qproperty(QList_QVariant, games_drives, READ = games_drives, NOTIFY = drives_changed)]
@@ -1997,6 +2009,14 @@ pub mod ffi {
         /// written: int, played: int }`: `holder` is empty for this console, `written` in
         /// milliseconds since the Unix epoch and `played` in seconds.
         fn saves_to_choose(self: &ShellController) -> QList_QVariant;
+        /// Whether the page of the earlier saves of a game is open over its own.
+        fn earlier_saves_open(self: &ShellController) -> bool;
+        /// A position in `earlierSaves`; -1 while their page is closed.
+        fn earlier_saves_focus(self: &ShellController) -> i32;
+        /// Those of the current player, each as in `savesToChoose`, the last one replaced first.
+        fn earlier_saves(self: &ShellController) -> QList_QVariant;
+        /// The one that `ReturnToSaveDialog` is about; it stands while that fades out.
+        fn save_to_return_to(self: &ShellController) -> QMap_QString_QVariant;
         fn starts_without_save(self: &ShellController) -> bool;
         fn further_console(self: &ShellController) -> QString;
         fn import_open(self: &ShellController) -> bool;
@@ -2201,6 +2221,8 @@ pub mod ffi {
         /// the storage, in bytes; -1 until it is measured.
         fn storage_saves(self: &ShellController) -> f64;
         fn storage_other(self: &ShellController) -> f64;
+        /// What the saves carried for the other devices of the home take, in bytes.
+        fn storage_carried(self: &ShellController) -> f64;
         fn storage_free(self: &ShellController) -> f64;
         fn storage_total(self: &ShellController) -> f64;
         fn storage_room(self: &ShellController) -> StorageRoom;
@@ -2210,6 +2232,8 @@ pub mod ffi {
         /// The one that `DeleteSaveDialog` is about; it stands while that fades
         /// out.
         fn asked_save(self: &ShellController) -> QMap_QString_QVariant;
+        /// Whether that save may be deleted on the other devices of the home too.
+        fn asked_save_is_shared(self: &ShellController) -> bool;
         /// The games whose drive is not connected.
         fn away_games(self: &ShellController) -> QList_i32;
         /// The drives that keep games, as maps: `name`, empty when it is not known,
@@ -2550,6 +2574,8 @@ pub mod ffi {
         fn my_devices_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn saves_to_choose_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn earlier_saves_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn starts_without_save_changed(self: Pin<&mut ShellController>);
         #[qsignal]

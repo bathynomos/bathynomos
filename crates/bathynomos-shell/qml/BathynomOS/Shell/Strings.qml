@@ -100,6 +100,12 @@ QtObject {
         return qsTr("%L1 h %2 min").arg(hours).arg(String(minutes).padStart(2, "0"));
     }
 
+    // The console that a save comes from.
+    function saveHolder(save) {
+        //: The console that a save was made on, or that holds it, when it is this one.
+        return save.holder === "" ? qsTr("This console") : save.holder;
+    }
+
     // What tells a save from the others of its game: when it was written and how long the game
     // had been played.
     function saveFacts(save) {
@@ -638,6 +644,8 @@ QtObject {
         }
     }
 
+    //: The page of the saves of a game that others took the place of.
+    readonly property string earlierSaves: qsTr("Earlier saves")
     //: The page of the consoles and of the server that share games and saves with this one.
     readonly property string myDevices: qsTr("My devices")
     readonly property string addConsole: qsTr("Add a console")
@@ -1025,6 +1033,9 @@ QtObject {
         case Shell.NoRoomForSave:
             //: %1 is the title of a game.
             return qsTr("There is no room for the newest save of %1. Free up space to go on from it.").arg(name);
+        case Shell.NotReturned:
+            //: The player chose an earlier save of a game: %1 is its title.
+            return qsTr("The save of %1 couldn't be changed").arg(name);
         case Shell.HomeNotChanged:
             return qsTr("Your devices couldn't be changed");
         case Shell.NothingToSupply:

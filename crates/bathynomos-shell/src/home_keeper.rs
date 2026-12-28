@@ -27,7 +27,7 @@ use bathynomos_peer::{
     self as peer, CandidateId, Event, Introduction, ListError, NodeSettings, PORT, PairingFailure,
     Part, PublicKey, Request, Services,
 };
-use bathynomos_save::RevisionId;
+use bathynomos_save::{Made, RevisionId};
 use bathynomos_sync::{Client, Notice, SOCKET_NAME, Stop};
 use bathynomos_system::bus::CALL_TIMEOUT;
 use bathynomos_system::system_units;
@@ -36,9 +36,9 @@ use tracing::{error, info, warn};
 
 use crate::clock;
 use crate::home_devices::{
-    AddAs, Command, Device, DeviceId, DeviceKind, Digits, Found, FoundId, Friend, Home, HomeSave,
-    News, NotAdded, Other, Player, PlayerAnswer, Removed, Report, SaveId, SaveState, Seen,
-    UnknownPlayer,
+    AddAs, Command, Device, DeviceId, DeviceKind, Digits, EarlierSave, Found, FoundId, Friend,
+    Home, HomeSave, News, NotAdded, Other, Player, PlayerAnswer, Removed, Report, SaveId,
+    SaveState, Seen, UnknownPlayer,
 };
 use crate::state::{Input, TransferEvent};
 use crate::{importer, profiles};
@@ -167,6 +167,10 @@ struct Keeper<R> {
     awaited: Option<(ProfileId, GameId)>,
     /// The saves of [`Library::gone_further`] that the player was told of.
     further: BTreeSet<RevisionId>,
+    /// The game whose earlier saves the shell shows.
+    earlier: Option<(ProfileId, GameId)>,
+    /// The size of the carried saves that the shell was told of.
+    carried: u64,
 }
 
 enum Next {
@@ -206,12 +210,15 @@ impl<R: Fn(Report)> Keeper<R> {
             arriving: BTreeSet::new(),
             awaited: None,
             further: BTreeSet::new(),
+            earlier: None,
+            carried: 0,
         }
     }
 
     fn serve(mut self, commands: &Receiver<Command>, local: &Receiver<Local>) {
         self.known = self.names().unwrap_or_default();
         self.show_home();
+        self.tell_carried();
         loop {
             // A search that ends and begins again keeps the program.
             if commands.is_empty() {
@@ -362,6 +369,7 @@ impl<R: Fn(Report)> Keeper<R> {
     fn changed_here(&mut self) {
         // Summer time may have begun.
         self.follow_clock();
+        self.saves_changed();
         if let Some(client) = self.client() {
             client.changed();
             self.show_home();
@@ -489,7 +497,10 @@ impl<R: Fn(Report)> Keeper<R> {
                 self.show_home();
             }
             Part::Marks => self.tell(Report::PlayersChanged),
-            Part::Saves => self.look_further(),
+            Part::Saves => {
+                self.look_further();
+                self.saves_changed();
+            }
             Part::Layouts | Part::Games | Part::Wanted => {}
         }
     }
@@ -676,6 +687,17 @@ impl<R: Fn(Report)> Keeper<R> {
             Command::PrepareSave(player, game) => return self.report_save(player, game),
             Command::ChooseSave(player, game, save) => {
                 return self.choose_save(player, game, save);
+            }
+            Command::FollowEarlierSaves(of) => {
+                self.earlier = of;
+                self.tell_earlier_saves();
+                return;
+            }
+            Command::ReturnToSave(player, game, number) => {
+                return self.return_to_save(player, game, number);
+            }
+            Command::DeleteSaveEverywhere(player, game) => {
+                return self.delete_save_everywhere(player, game);
             }
             Command::Rename(name) => self.rename(&name),
             Command::RenameDevice(device, name) => self.rename_device(device, name),
@@ -935,15 +957,19 @@ impl<R: Fn(Report)> Keeper<R> {
         if choices.is_empty() {
             return SaveState::Ready;
         }
-        let own = self.library.home_key().map(|key| key.to_string());
-        let is_own = |console: &str| own.as_ref().is_ok_and(|own| own == console);
         let saves = choices.iter().map(|save| HomeSave {
             id: SaveId(*save.revision.as_bytes()),
-            console: (!is_own(&save.made.console)).then(|| save.made.console_name.clone()),
+            console: self.maker(&save.made),
             written: clock::when_shown(&self.zone, save.made.written),
             played: Duration::from_secs(save.made.play_time),
         });
         SaveState::Differ(saves.collect())
+    }
+
+    /// The name of the console that made a save; none for this one.
+    fn maker(&self, made: &Made) -> Option<String> {
+        let own = self.library.home_key().map(|key| key.to_string());
+        (!own.is_ok_and(|own| own == made.console)).then(|| made.console_name.clone())
     }
 
     fn choose_save(&mut self, player: ProfileId, game: GameId, save: SaveId) {
@@ -959,6 +985,65 @@ impl<R: Fn(Report)> Keeper<R> {
             Err(error) => error!(%game, %error, "the save that the player chose is not taken"),
         }
         self.report_save(player, game);
+    }
+
+    /// What the shell shows of the saves is told again.
+    fn saves_changed(&mut self) {
+        self.tell_earlier_saves();
+        self.tell_carried();
+    }
+
+    fn tell_earlier_saves(&self) {
+        let Some((player, game)) = self.earlier else {
+            return;
+        };
+        let saves = match self.library.earlier_saves(&player, &game) {
+            Ok(saves) => saves,
+            Err(error) => {
+                error!(%game, %error, "cannot read the earlier saves");
+                Vec::new()
+            }
+        };
+        let saves = saves.into_iter().map(|save| EarlierSave {
+            number: save.number,
+            console: self.maker(&save.made),
+            written: clock::when_shown(&self.zone, save.made.written),
+            played: Duration::from_secs(save.made.play_time),
+        });
+        self.tell(Report::EarlierSaves(player, game, saves.collect()));
+    }
+
+    fn tell_carried(&mut self) {
+        match self.library.carried_size() {
+            Ok(size) if size != self.carried => {
+                self.carried = size;
+                self.tell(Report::Carried(size));
+            }
+            Ok(_) => {}
+            Err(error) => error!(%error, "cannot measure the saves of the other consoles"),
+        }
+    }
+
+    fn return_to_save(&mut self, player: ProfileId, game: GameId, number: u64) {
+        match self.library.return_to_save(&player, &game, number) {
+            Ok(true) => self.changed_here(),
+            result => {
+                error!(%game, ?result, "the save that the player went back to is not taken");
+                self.tell(Report::News(News::NotReturned(game)));
+                self.saves_changed();
+            }
+        }
+    }
+
+    fn delete_save_everywhere(&mut self, player: ProfileId, game: GameId) {
+        let deleted = self.library.delete_save_everywhere(&player, &game);
+        let is_done = matches!(deleted, Ok(true));
+        if is_done {
+            self.changed_here();
+        } else {
+            error!(%game, ?deleted, "the save is not deleted everywhere");
+        }
+        self.tell(Report::DeletedEverywhere(is_done));
     }
 
     /// Tells of the open games that went on elsewhere.

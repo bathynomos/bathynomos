@@ -1,5 +1,5 @@
-//! The page of a game, and those it opens (`docs/design/content.md`, "Game page"
-//! and "Buttons of a game").
+//! The page of a game, and those it opens (`docs/design/content.md`, "Game page",
+//! "Buttons of a game" and "Earlier saves").
 
 use bathynomos_games::{ButtonMarks, GameButton, PadButton};
 use bathynomos_library::Place;
@@ -18,6 +18,8 @@ pub enum GameOption {
     Favourite,
     /// Shows for a game whose engine places the buttons of its console.
     Buttons,
+    /// Shows while the current player has some of the game.
+    EarlierSaves,
     /// Copies the game to this place, then takes it away from its own. Shows for each other
     /// place that is connected, while the game has no unit.
     Move(Place),
@@ -34,6 +36,7 @@ pub(super) struct GameConditions {
     pub(super) removable: bool,
     pub(super) markable: bool,
     pub(super) has_buttons: bool,
+    pub(super) has_earlier_saves: bool,
     pub(super) moves_to: Vec<Place>,
 }
 
@@ -41,6 +44,8 @@ pub(super) struct GameConditions {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GamePage {
     Buttons(ButtonsPage),
+    /// The earlier saves of the game, with the focus on that of this number.
+    EarlierSaves(u64),
 }
 
 /// The page of the buttons of a game.
@@ -133,6 +138,7 @@ impl Options {
             (GameOption::Close, conditions.suspended),
             (GameOption::Favourite, conditions.markable),
             (GameOption::Buttons, conditions.has_buttons),
+            (GameOption::EarlierSaves, conditions.has_earlier_saves),
         ];
         let last = [(GameOption::Remove, conditions.removable)];
         (first.into_iter().chain(moves).chain(last))
@@ -157,7 +163,10 @@ impl Options {
     }
 
     pub fn buttons_page(&self) -> Option<ButtonsPage> {
-        self.page.map(|GamePage::Buttons(page)| page)
+        match self.page? {
+            GamePage::Buttons(page) => Some(page),
+            GamePage::EarlierSaves(_) => None,
+        }
     }
 
     /// The list of what a button does is closed.

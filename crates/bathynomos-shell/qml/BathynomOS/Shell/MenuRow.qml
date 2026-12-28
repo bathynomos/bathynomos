@@ -11,6 +11,8 @@ RowFrame {
 
     property alias text: label.text
     property alias textElide: label.elide
+    // How many lines a label too long for the row may take.
+    property alias textLines: label.maximumLineCount
     // Empty for a row without a value.
     property string value: ""
     property real valueMaxWidth: Infinity
@@ -41,7 +43,9 @@ RowFrame {
         return value !== "" && body.advanceWidth(text) + metrics.rowPadding + Math.min(body.advanceWidth(value), valueMaxWidth) > room;
     }
 
-    textHeight: metrics.bodyLine + (stacked ? valueText.lineCount * metrics.captionLine : 0)
+    readonly property real labelHeight: label.lineCount * metrics.bodyLine
+
+    textHeight: labelHeight + (stacked ? valueText.lineCount * metrics.captionLine : 0)
 
     FontMetrics {
         id: body
@@ -55,12 +59,14 @@ RowFrame {
         anchors.left: parent.left
         anchors.right: choice.visible && !root.stacked ? choice.left : parent.right
         anchors.verticalCenter: parent.verticalCenter
-        anchors.verticalCenterOffset: (root.metrics.bodyLine - root.textHeight) / 2
+        anchors.verticalCenterOffset: (root.labelHeight - root.textHeight) / 2
         anchors.leftMargin: root.contentX
         anchors.rightMargin: root.metrics.rowPadding + (root.stacked ? root.toggleRoom : 0)
         metrics: root.metrics
         textStyle: UiText.Body
         elide: Text.ElideRight
+        maximumLineCount: 1
+        wrapMode: maximumLineCount > 1 ? Text.Wrap : Text.NoWrap
         color: root.tint
     }
 
@@ -68,7 +74,7 @@ RowFrame {
         id: choice
 
         readonly property bool showsChevrons: root.cycles && root.focused && !root.held
-        readonly property real valueOffset: root.stacked ? root.metrics.bodyLine / 2 : 0
+        readonly property real valueOffset: root.stacked ? root.labelHeight / 2 : 0
         readonly property color tint: root.focused || root.held ? root.tint : Tokens.textSecondary
 
         visible: root.value !== "" || root.toggles || root.caretPlace || root.markPlace
