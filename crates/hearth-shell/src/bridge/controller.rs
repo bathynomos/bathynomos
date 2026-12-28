@@ -231,6 +231,7 @@ pub mod ffi {
         AtKeptSaves,
         AtGamesDrive,
         AtLanguage,
+        AtPhysicalKeyboard,
         AtDateAndTime,
         AtUpdateStage,
         AtAbout,
@@ -295,6 +296,7 @@ pub mod ffi {
         DiskRow,
         LanguageRow,
         KeyboardLayoutRow,
+        PhysicalKeyboardRow,
         ZoneRow,
         DateAndTimeRow,
         HourCycleRow,
@@ -446,6 +448,31 @@ pub mod ffi {
         MatchingLabels,
     }
 
+    /// What is printed on the keys of a physical keyboard.
+    #[qenum]
+    #[namespace = "hearth::Shell"]
+    enum PhysicalKeyboard {
+        /// Follows the arrangement of the on-screen keyboard.
+        AutomaticKeyboard,
+        EnglishUsKeyboard,
+        EnglishUkKeyboard,
+        FrenchKeyboard,
+        FrenchBelgiumKeyboard,
+        FrenchCanadaKeyboard,
+        FrenchSwitzerlandKeyboard,
+        GermanKeyboard,
+        GermanSwitzerlandKeyboard,
+        ItalianKeyboard,
+        SpanishKeyboard,
+        SpanishLatinAmericaKeyboard,
+        PortugueseKeyboard,
+        PortugueseBrazilKeyboard,
+        SwedishKeyboard,
+        NorwegianKeyboard,
+        DanishKeyboard,
+        FinnishKeyboard,
+    }
+
     /// `hearth_shell_v1.confirm_choice`.
     #[qenum]
     #[namespace = "hearth::Shell"]
@@ -508,6 +535,7 @@ pub mod ffi {
         FavouriteOption,
         DetailsOption,
         ButtonsOption,
+        MoveOption,
         CloseOption,
         RemoveOption,
     }
@@ -748,6 +776,7 @@ pub mod ffi {
         ChargeLimitUnchanged,
         GamesDriveUnreadable,
         WaitForDrive,
+        WaitForMove,
         DiscNotChanged,
         SleepFailed,
         RestartFailed,
@@ -801,6 +830,10 @@ pub mod ffi {
         RecipeNoRoom,
         NothingToSupply,
         BeingInstalled,
+        BeingMoved,
+        GameMoved,
+        MoveFailed,
+        NoRoomToMove,
         WaitForImport,
         ProfileNotAdded,
         ProfileNotChanged,
@@ -1034,6 +1067,7 @@ pub mod ffi {
         #[qproperty(bool, details_open, READ = details_open, NOTIFY = details_open_changed)]
         #[qproperty(i32, options_game, READ = options_game, NOTIFY = options_game_changed)]
         #[qproperty(QList_i32, option_entries, READ = option_entries, NOTIFY = option_entries_changed)]
+        #[qproperty(QList_i32, option_places, READ = option_places, NOTIFY = option_entries_changed)]
         #[qproperty(i32, option_focus, READ = option_focus, NOTIFY = option_focus_changed)]
         #[qproperty(QMap_QString_QVariant, option_title, READ = option_title, NOTIFY = option_title_changed)]
         #[qproperty(bool, buttons_open, READ = buttons_open, NOTIFY = buttons_page_changed)]
@@ -1211,6 +1245,10 @@ pub mod ffi {
         #[qproperty(ButtonLayout, buttons_in_games, READ = buttons_in_games, NOTIFY = buttons_in_games_changed)]
         #[qproperty(bool, interface_sounds, READ = interface_sounds, NOTIFY = interface_sounds_changed)]
         #[qproperty(QString, keyboard_layout, READ = keyboard_layout, NOTIFY = keyboard_layout_changed)]
+        #[qproperty(PhysicalKeyboard, physical_keyboard, READ = physical_keyboard, NOTIFY = physical_keyboard_changed)]
+        #[qproperty(QList_i32, physical_keyboards, READ = physical_keyboards, CONSTANT)]
+        #[qproperty(QString, xkb_layout, READ = xkb_layout, NOTIFY = xkb_changed)]
+        #[qproperty(QString, xkb_variant, READ = xkb_variant, NOTIFY = xkb_changed)]
         #[qproperty(bool, vibration, READ = vibration, NOTIFY = vibration_changed)]
         #[qproperty(bool, turn_off_folded_keyboard, READ = turn_off_folded_keyboard, NOTIFY = turn_off_folded_keyboard_changed)]
         #[qproperty(bool, built_in_keyboards_off, READ = built_in_keyboards_off, NOTIFY = built_in_keyboards_off_changed)]
@@ -1345,6 +1383,9 @@ pub mod ffi {
         fn options_game(self: &ShellController) -> i32;
         /// The entries of the panel, as `GameOption` values.
         fn option_entries(self: &ShellController) -> QList_i32;
+        /// Where the entries `MoveOption` lead, in their order: a position among
+        /// `gamesDrives`, or -1 for the console.
+        fn option_places(self: &ShellController) -> QList_i32;
         /// The focused entry of `optionEntries`.
         fn option_focus(self: &ShellController) -> i32;
         /// What the panel and the details page tell of the game: `{ system:
@@ -1572,7 +1613,7 @@ pub mod ffi {
         fn add_programs(self: &ShellController) -> i32;
         /// The entries of the page of the downloads while it is open, each
         /// `{ title: string, games: int, cover: string, origin: string,
-        /// drive: string, fromDrive: bool, hasOptions: bool,
+        /// drive: string, fromDrive: bool, hasOptions: bool, moves: bool, place: int,
         /// state: TransferState, group: TransferGroup, copied: real,
         /// total: real, room: real, free: real, remaining: int, speed: real,
         /// finished: int, added: int }`. `title` is empty for several games,
@@ -1581,7 +1622,8 @@ pub mod ffi {
         /// while unknown. `remaining` is in seconds and `speed`
         /// in bytes a second, both -1 while unknown. `finished` is the title
         /// that came, -1 for the others, and `added` when it came, in
-        /// milliseconds.
+        /// milliseconds. One that moves a game takes it to `place`, a position
+        /// among `gamesDrives`, or -1 for the console and for the others.
         fn transfers(self: &ShellController) -> QList_QVariant;
         /// A position among them; -1 while the list is closed or empty.
         fn transfer_focus(self: &ShellController) -> i32;
@@ -1741,6 +1783,14 @@ pub mod ffi {
         fn interface_sounds(self: &ShellController) -> bool;
         /// What players call the arrangement of the on-screen keyboard.
         fn keyboard_layout(self: &ShellController) -> QString;
+        /// The physical keyboard the player named.
+        fn physical_keyboard(self: &ShellController) -> PhysicalKeyboard;
+        /// The choices of the list of physical keyboards, in their order.
+        fn physical_keyboards(self: &ShellController) -> QList_i32;
+        /// The layout that physical keyboards type, and its variant, as
+        /// xkeyboard-config names them.
+        fn xkb_layout(self: &ShellController) -> QString;
+        fn xkb_variant(self: &ShellController) -> QString;
         /// Whether games may make controllers vibrate.
         fn vibration(self: &ShellController) -> bool;
         /// Whether the player wants the built-in keyboard off while it is
@@ -2131,6 +2181,10 @@ pub mod ffi {
         fn interface_sounds_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn keyboard_layout_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn physical_keyboard_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn xkb_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn vibration_changed(self: Pin<&mut ShellController>);
         #[qsignal]

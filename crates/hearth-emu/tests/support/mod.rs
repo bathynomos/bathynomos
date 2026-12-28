@@ -4,4 +4,6 @@
 
 pub mod game_client;
 pub mod harness;
+#[allow(dead_code, reason = "only the cores targets play on kept saves")]
+pub mod kept;
 pub mod shell;

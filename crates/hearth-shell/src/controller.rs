@@ -47,7 +47,7 @@ use crate::covers;
 use crate::devices_view::DevicesView;
 use crate::drawing::{Drawing, Tone};
 use crate::drives::DriveId;
-use crate::drives_view::DrivesView;
+use crate::drives_view::{DrivesView, place_position};
 use crate::first_boot_view::FirstBootView;
 use crate::hid::Link;
 use crate::importer::{self, Found};
@@ -59,7 +59,7 @@ use crate::library::Library;
 use crate::logind::PowerCommand;
 use crate::network_view::NetworkView;
 use crate::recipes;
-use crate::settings::{ConfirmButton, LayoutChoice, LibrarySort, UiScale};
+use crate::settings::{ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, UiScale};
 use crate::sounds::SoundSender;
 use crate::state::{
     self, AddRow, Battery, ButtonsFocus, ButtonsPage, Charge, ChargeLimit, Configuration, Confirm,
@@ -71,7 +71,7 @@ use crate::state::{
     ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen,
     Section, SettingsRow, Shell, Side, Slot, SortingRow, SoundOutput, Speed, Step, Stop, Subject,
     Supply, SupplyFrom, SystemButton, TestEvent, TextSubject, Touch, TransferAction, TransferOrder,
-    UpdateStep, Warning,
+    UpdateStep, Warning, physical_keyboards,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
@@ -419,7 +419,8 @@ impl ShellController {
                 Self::options_game_changed,
             ),
             (
-                before.option_entries != after.option_entries,
+                (&before.option_entries, &before.option_places)
+                    != (&after.option_entries, &after.option_places),
                 Self::option_entries_changed,
             ),
             (
@@ -722,6 +723,11 @@ impl ShellController {
                 before.program_keyboard_at_top != after.program_keyboard_at_top,
                 Self::program_keyboard_at_top_changed,
             ),
+            (
+                before.physical_keyboard != after.physical_keyboard,
+                Self::physical_keyboard_changed,
+            ),
+            (before.xkb != after.xkb, Self::xkb_changed),
             (before.vibration != after.vibration, Self::vibration_changed),
             (
                 before.turn_off_folded_keyboard != after.turn_off_folded_keyboard,
@@ -891,6 +897,13 @@ impl ShellController {
             }
             Effect::RemoveGame(game) => {
                 return self.ask_importer(importer::Command::Remove(game));
+            }
+            Effect::MoveGame { game, to } => {
+                let command = transfers::Command::Move { game, to };
+                if self.services.transfers.try_send(command).is_err() {
+                    error!("nothing carries the transfers any more");
+                }
+                return;
             }
             Effect::ReadFreeSpace => {
                 return self.ask_importer(importer::Command::ReadFreeSpace);
@@ -1671,6 +1684,10 @@ impl ShellController {
             entries.append(entry.repr);
         }
         entries
+    }
+
+    pub(crate) fn option_places(&self) -> QList<i32> {
+        self.view.option_places.iter().copied().collect()
     }
 
     pub(crate) fn option_focus(&self) -> i32 {
@@ -2526,6 +2543,26 @@ impl ShellController {
         self.view.keyboard_layout.into()
     }
 
+    pub(crate) fn physical_keyboard(&self) -> ffi::PhysicalKeyboard {
+        self.view.physical_keyboard
+    }
+
+    pub(crate) fn physical_keyboards(&self) -> QList<i32> {
+        physical_keyboards()
+            .into_iter()
+            .map(|choice| physical_keyboard(choice).repr)
+            .collect::<Vec<_>>()
+            .into()
+    }
+
+    pub(crate) fn xkb_layout(&self) -> QString {
+        self.view.xkb.0.into()
+    }
+
+    pub(crate) fn xkb_variant(&self) -> QString {
+        self.view.xkb.1.into()
+    }
+
     pub(crate) fn vibration(&self) -> bool {
         self.view.vibration
     }
@@ -2680,6 +2717,7 @@ struct View {
     details_open: bool,
     options_game: i32,
     option_entries: Vec<ffi::GameOption>,
+    option_places: Vec<i32>,
     option_focus: i32,
     option_title: Option<TitleView>,
     buttons_page: ButtonsPageView,
@@ -2765,6 +2803,8 @@ struct View {
     interface_sounds: bool,
     keyboard_layout: &'static str,
     program_keyboard_at_top: bool,
+    physical_keyboard: ffi::PhysicalKeyboard,
+    xkb: (&'static str, &'static str),
     vibration: bool,
     turn_off_folded_keyboard: bool,
     built_in_keyboards_off: bool,
@@ -3067,6 +3107,9 @@ struct TransferView {
     from_drive: bool,
     /// Whether ≡ opens its options.
     has_options: bool,
+    /// Whether it moves a game that the console has, to `place`.
+    moves: bool,
+    place: i32,
     state: ffi::TransferState,
     copied_bytes: f64,
     total_bytes: f64,
@@ -3096,7 +3139,7 @@ impl TransferView {
                     remaining_seconds: optional_seconds(shell.transfer_remaining(id)),
                     speed: bytes_a_second(shell.transfer_speed(id)),
                     group: transfer_group(shell.group(listed)),
-                    ..Self::of_entry(entry)
+                    ..Self::of_entry(shell, entry)
                 })
             }
             Listed::Finished(id) => {
@@ -3115,6 +3158,8 @@ impl TransferView {
             drive: String::new(),
             from_drive: false,
             has_options: false,
+            moves: false,
+            place: -1,
             state: ffi::TransferState::TransferFinished,
             copied_bytes: bytes(game.size),
             total_bytes: bytes(game.size),
@@ -3128,9 +3173,10 @@ impl TransferView {
         }
     }
 
-    fn of_entry(entry: &Entry) -> Self {
+    fn of_entry(shell: &Shell, entry: &Entry) -> Self {
         let transfer = &entry.transfer;
-        let from_drive = transfer.carrier == Carrier::Drive;
+        let moves = entry.leaves.is_some();
+        let from_drive = transfer.carrier == Carrier::Drive && !moves;
         let (origin, drive) = if from_drive {
             (String::new(), transfer.origin.clone())
         } else {
@@ -3158,6 +3204,12 @@ impl TransferView {
             group: ffi::TransferGroup::NextGroup,
             finished: -1,
             added: None,
+            moves,
+            place: if moves {
+                place_position(shell, transfer.place)
+            } else {
+                -1
+            },
         }
     }
 
@@ -3181,6 +3233,8 @@ impl TransferView {
             drive: copying.label().unwrap_or_default().into(),
             from_drive: true,
             has_options: false,
+            moves: false,
+            place: -1,
             state: ffi::TransferState::TransferCopying,
             copied_bytes: bytes(copied),
             total_bytes: bytes(total),
@@ -3205,6 +3259,8 @@ impl TransferView {
             ("drive", text(&self.drive)),
             ("fromDrive", QVariant::from(&self.from_drive)),
             ("hasOptions", QVariant::from(&self.has_options)),
+            ("moves", QVariant::from(&self.moves)),
+            ("place", QVariant::from(&self.place)),
             ("state", QVariant::from(&self.state.repr)),
             ("copied", QVariant::from(&self.copied_bytes)),
             ("total", QVariant::from(&self.total_bytes)),
@@ -3240,7 +3296,7 @@ impl ComingGame {
             return None;
         };
         let entry = shell.transfers().get(id)?;
-        let view = TransferView::of_entry(entry);
+        let view = TransferView::of_entry(shell, entry);
         Some(Self {
             slot: index(slot),
             title: view.title,
@@ -3914,7 +3970,9 @@ impl NoticeView {
             (
                 NoticeKind::TransferAdded(title)
                 | NoticeKind::TransferNeedsPlayer(title)
-                | NoticeKind::TransferFailed(title),
+                | NoticeKind::TransferFailed(title)
+                | NoticeKind::GameMoved(title)
+                | NoticeKind::MoveFailed(title),
                 _,
             ) => title.clone(),
             (NoticeKind::ProgramFound(title), _) => title.clone(),
@@ -4096,6 +4154,13 @@ impl View {
                     .iter()
                     .position(|&entry| entry == options.focus)
             })),
+            option_places: option_entries
+                .iter()
+                .filter_map(|&entry| match entry {
+                    GameOption::Move(place) => Some(place_position(shell, place)),
+                    _ => None,
+                })
+                .collect(),
             option_entries: option_entries.into_iter().map(game_option).collect(),
             option_title: options.map(|options| options.game).and_then(|game| {
                 let library = shell.library();
@@ -4216,6 +4281,10 @@ impl View {
             interface_sounds: preferences.interface_sounds,
             keyboard_layout: shell.arrangement().name(),
             program_keyboard_at_top: shell.program_keyboard_at_top(),
+            physical_keyboard: physical_keyboard(preferences.physical_keyboard),
+            xkb: shell
+                .physical_layout()
+                .map_or(("", ""), PhysicalLayout::xkb),
             vibration: preferences.vibration,
             turn_off_folded_keyboard: preferences.turn_off_folded_keyboard,
             built_in_keyboards_off: shell.built_in_keyboards_off(),
@@ -4282,6 +4351,7 @@ impl View {
         if !self.options_open {
             self.options_game = before.options_game;
             self.option_entries.clone_from(&before.option_entries);
+            self.option_places.clone_from(&before.option_places);
             self.option_focus = before.option_focus;
             self.option_title.clone_from(&before.option_title);
         }
@@ -4421,6 +4491,7 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
         GameOption::Favourite => ffi::GameOption::FavouriteOption,
         GameOption::Details => ffi::GameOption::DetailsOption,
         GameOption::Buttons => ffi::GameOption::ButtonsOption,
+        GameOption::Move(_) => ffi::GameOption::MoveOption,
         GameOption::Close => ffi::GameOption::CloseOption,
         GameOption::Remove => ffi::GameOption::RemoveOption,
     }
@@ -4500,6 +4571,7 @@ fn settings_place(place: Place) -> ffi::SettingsPlace {
         Place::KeptSaves(_) => ffi::SettingsPlace::AtKeptSaves,
         Place::GamesDrive { .. } => ffi::SettingsPlace::AtGamesDrive,
         Place::Language(_) => ffi::SettingsPlace::AtLanguage,
+        Place::PhysicalKeyboard(_) => ffi::SettingsPlace::AtPhysicalKeyboard,
         Place::DateAndTime(_) => ffi::SettingsPlace::AtDateAndTime,
         Place::UpdateStage { .. } => ffi::SettingsPlace::AtUpdateStage,
         Place::About => ffi::SettingsPlace::AtAbout,
@@ -4517,6 +4589,9 @@ fn settings_page_focus(shell: &Shell) -> i32 {
             optional_index(shell.drive_page(id).iter().position(|&at| at == focus))
         }
         Place::Language(language) => language_index(language),
+        Place::PhysicalKeyboard(choice) => {
+            optional_index(physical_keyboards().iter().position(|&it| it == choice))
+        }
         Place::DateAndTime(Edited::Date) => ffi::ClockRow::DateRow.repr,
         Place::DateAndTime(Edited::Time) => ffi::ClockRow::TimeRow.repr,
         Place::Controller(row) => controller_page_row(row).repr,
@@ -4586,6 +4661,7 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::Disk(_) => ffi::SettingsRow::DiskRow,
         SettingsRow::Language => ffi::SettingsRow::LanguageRow,
         SettingsRow::KeyboardLayout => ffi::SettingsRow::KeyboardLayoutRow,
+        SettingsRow::PhysicalKeyboard => ffi::SettingsRow::PhysicalKeyboardRow,
         SettingsRow::TimeZone => ffi::SettingsRow::ZoneRow,
         SettingsRow::DateAndTime => ffi::SettingsRow::DateAndTimeRow,
         SettingsRow::TimeFormat => ffi::SettingsRow::HourCycleRow,
@@ -4595,6 +4671,31 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::LookForUpdates => ffi::SettingsRow::LookForUpdatesRow,
         SettingsRow::About => ffi::SettingsRow::AboutRow,
         SettingsRow::FactoryReset => ffi::SettingsRow::FactoryResetRow,
+    }
+}
+
+fn physical_keyboard(choice: Option<PhysicalLayout>) -> ffi::PhysicalKeyboard {
+    let Some(layout) = choice else {
+        return ffi::PhysicalKeyboard::AutomaticKeyboard;
+    };
+    match layout {
+        PhysicalLayout::EnglishUs => ffi::PhysicalKeyboard::EnglishUsKeyboard,
+        PhysicalLayout::EnglishUk => ffi::PhysicalKeyboard::EnglishUkKeyboard,
+        PhysicalLayout::French => ffi::PhysicalKeyboard::FrenchKeyboard,
+        PhysicalLayout::FrenchBelgium => ffi::PhysicalKeyboard::FrenchBelgiumKeyboard,
+        PhysicalLayout::FrenchCanada => ffi::PhysicalKeyboard::FrenchCanadaKeyboard,
+        PhysicalLayout::FrenchSwitzerland => ffi::PhysicalKeyboard::FrenchSwitzerlandKeyboard,
+        PhysicalLayout::German => ffi::PhysicalKeyboard::GermanKeyboard,
+        PhysicalLayout::GermanSwitzerland => ffi::PhysicalKeyboard::GermanSwitzerlandKeyboard,
+        PhysicalLayout::Italian => ffi::PhysicalKeyboard::ItalianKeyboard,
+        PhysicalLayout::Spanish => ffi::PhysicalKeyboard::SpanishKeyboard,
+        PhysicalLayout::SpanishLatinAmerica => ffi::PhysicalKeyboard::SpanishLatinAmericaKeyboard,
+        PhysicalLayout::Portuguese => ffi::PhysicalKeyboard::PortugueseKeyboard,
+        PhysicalLayout::PortugueseBrazil => ffi::PhysicalKeyboard::PortugueseBrazilKeyboard,
+        PhysicalLayout::Swedish => ffi::PhysicalKeyboard::SwedishKeyboard,
+        PhysicalLayout::Norwegian => ffi::PhysicalKeyboard::NorwegianKeyboard,
+        PhysicalLayout::Danish => ffi::PhysicalKeyboard::DanishKeyboard,
+        PhysicalLayout::Finnish => ffi::PhysicalKeyboard::FinnishKeyboard,
     }
 }
 
@@ -4817,6 +4918,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::ChargeLimitUnchanged => ffi::NoticeKind::ChargeLimitUnchanged,
         NoticeKind::GamesDriveUnreadable => ffi::NoticeKind::GamesDriveUnreadable,
         NoticeKind::WaitForDrive => ffi::NoticeKind::WaitForDrive,
+        NoticeKind::WaitForMove => ffi::NoticeKind::WaitForMove,
         NoticeKind::DiscNotChanged => ffi::NoticeKind::DiscNotChanged,
         NoticeKind::SleepFailed => ffi::NoticeKind::SleepFailed,
         NoticeKind::RestartFailed => ffi::NoticeKind::RestartFailed,
@@ -4851,6 +4953,10 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::CannotInstall(refusal) => recipe_refusal(refusal),
         NoticeKind::NothingToSupply => ffi::NoticeKind::NothingToSupply,
         NoticeKind::BeingInstalled => ffi::NoticeKind::BeingInstalled,
+        NoticeKind::BeingMoved => ffi::NoticeKind::BeingMoved,
+        NoticeKind::GameMoved(_) => ffi::NoticeKind::GameMoved,
+        NoticeKind::MoveFailed(_) => ffi::NoticeKind::MoveFailed,
+        NoticeKind::NoRoomToMove => ffi::NoticeKind::NoRoomToMove,
         NoticeKind::WaitForImport => ffi::NoticeKind::WaitForImport,
         NoticeKind::ProfileNotAdded => ffi::NoticeKind::ProfileNotAdded,
         NoticeKind::ProfileNotChanged => ffi::NoticeKind::ProfileNotChanged,

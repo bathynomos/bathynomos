@@ -26,6 +26,7 @@ use hearth_shell::installers::{Installers, Preparers, Unpackers};
 use hearth_shell::language;
 use hearth_shell::library::Library;
 use hearth_shell::logind::Inhibit;
+use hearth_shell::moves::Moves;
 use hearth_shell::paths::{AVATARS_DIR, CATALOG_DIR, Paths};
 use hearth_shell::profiles;
 use hearth_shell::recipes::{self, Recipes};
@@ -230,7 +231,10 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 );
                 let carried = Transfers::new(
                     Arc::clone(&store),
-                    Recipes::new(Arc::clone(&store), finds, report.clone()),
+                    Moves::new(
+                        Arc::clone(&store),
+                        Recipes::new(Arc::clone(&store), finds, report.clone()),
+                    ),
                     report.clone(),
                     stay_awake,
                 );

@@ -4,8 +4,8 @@
 //! It serves the `Locale` property of `org.freedesktop.locale1`, empty at
 //! first as on a new console, and announces its changes.
 
-use zbus::blocking::Connection;
-use zbus::blocking::connection::Builder;
+use async_io::block_on;
+use zbus::connection::{Builder, Connection};
 use zbus::fdo;
 use zbus::object_server::SignalEmitter;
 
@@ -44,20 +44,25 @@ impl FakeLocaled {
     /// Serves the bus at `address`.
     pub fn start(address: &str) -> zbus::Result<Self> {
         let localed = Localed { locale: Vec::new() };
-        let connection = Builder::address(address)?
-            .serve_at(PATH, localed)?
-            .name(BUS_NAME)?
-            .build()?;
+        let connection = Builder::address(address)
+            .serve_at(PATH, localed)
+            .name(BUS_NAME)
+            .build();
+        let connection = block_on(connection)?;
         Ok(Self { connection })
     }
 
     /// Changes `LANG`, as another client than the shell does.
     pub fn set_locale(&self, lang: &str) -> zbus::Result<()> {
-        let localed = self
-            .connection
-            .object_server()
-            .interface::<_, Localed>(PATH)?;
-        localed.get_mut().locale = vec![format!("LANG={lang}")];
-        zbus::block_on(localed.get().locale_changed(localed.signal_emitter()))
+        block_on(async {
+            let server = self.connection.object_server();
+            let localed = server.interface::<_, Localed>(PATH).await?;
+            localed.get_mut().await.locale = vec![format!("LANG={lang}")];
+            localed
+                .get()
+                .await
+                .locale_changed(localed.signal_emitter())
+                .await
+        })
     }
 }

@@ -37,7 +37,7 @@ thiserror.workspace = true
 toml.workspace = true
 tracing.workspace = true
 unicode-normalization = "0.1.25"
-zbus = "6"
+zbus = "6.9"
 
 [build-dependencies]
 cxx-qt-build = "0.10"

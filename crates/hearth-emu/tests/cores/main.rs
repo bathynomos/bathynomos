@@ -3,7 +3,8 @@
 //! with games written here. The scenarios of this file run the core in the real
 //! game host on the real headless compositor, with the games of [`games`];
 //! [`controls`], [`saves`] and [`nds`] run it in this process, with games of
-//! their own.
+//! their own. [`kept_saves`] plays on saves of earlier versions, as some of
+//! the other modules do for their console.
 //!
 //! The cores are the ones `cargo xtask cores build` makes: the directory
 //! named by `HEARTH_CORES_DIR` holds `<core>_libretro.so` for each. This
@@ -19,6 +20,7 @@ mod flycast;
 mod game_boy;
 mod games;
 mod graphics;
+mod kept_saves;
 #[path = "../../src/libretro/mod.rs"]
 #[allow(
     dead_code,

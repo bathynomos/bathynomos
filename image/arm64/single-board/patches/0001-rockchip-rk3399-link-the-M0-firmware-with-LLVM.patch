@@ -1,0 +1,26 @@
+From: The Hearth Authors
+Subject: [PATCH] fix(rockchip): link the Cortex-M0 firmware of RK3399 with LLVM
+
+LLD stops on two things that GNU ld lets pass. The unwinding tables, which
+nothing reads, have no place in the script and land on top of the code. And no
+entry point is named: the processor finds it in the vector table.
+---
+diff --git a/plat/rockchip/rk3399/drivers/m0/src/rk3399m0.ld.S b/plat/rockchip/rk3399/drivers/m0/src/rk3399m0.ld.S
+index bfe054e..4734066 100644
+--- a/plat/rockchip/rk3399/drivers/m0/src/rk3399m0.ld.S
++++ b/plat/rockchip/rk3399/drivers/m0/src/rk3399m0.ld.S
+@@ -7,6 +7,7 @@
+ #include <m0_param.h>
+ 
+ OUTPUT_FORMAT("elf32-littlearm")
++ENTRY(reset_handler)
+ 
+ SECTIONS {
+ 	.m0_bin 0 : {
+@@ -22,5 +23,5 @@ SECTIONS {
+ 		*(.co_stack*)
+ 	}
+ 
+-	/DISCARD/ : { *(.comment) *(.note*) }
++	/DISCARD/ : { *(.comment) *(.note*) *(.ARM.exidx*) }
+ }

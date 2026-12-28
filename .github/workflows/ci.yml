@@ -123,7 +123,7 @@ jobs:
       - if: ${{ steps.recipes.outputs.related == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: hearth-console/hearth-recipes
+          repository: bathynomos/hearth-recipes
           ref: 1073dae2a31c59785686fefd6612cd302fb68c13
           path: target/hearth-recipes
           persist-credentials: false
