@@ -27,7 +27,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::thread::sleep;
+use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -42,12 +42,13 @@ use self::games_drive::GamesDrive;
 use self::output::Output;
 use self::picture::{Content, Picture};
 use self::power::PowerCuts;
-use self::qemu::{ARM64_FLASH_SIZE, Accel, Firmware};
+use self::qemu::{ARM64_FLASH_SIZE, Accel, Firmware, SharedNetwork};
 use self::qmp::Qmp;
 use self::receiver::{Excerpt, JournalFiles, JournalReceiver};
 use self::release::Release;
 use self::scenario::{
-    Boot, CompositorRun, CoreDump, Machine, Observations, Request, Scenario, TouchTarget, Verdict,
+    Boot, CompositorRun, CoreDump, HOME_CONSOLES, Machine, Observations, Request, Scenario,
+    TouchTarget, Verdict,
 };
 use self::sound::Sound;
 use self::television::Television;
@@ -471,15 +472,57 @@ pub fn run(args: &Args) -> Result<()> {
     });
     let results = std::path::absolute(&results)
         .with_context(|| format!("invalid results path {}", results.display()))?;
-    if args.scenario != Scenario::PowerCuts {
-        return run_once(args, &ResultsDir::new(results), 0).map(drop);
+    match args.scenario {
+        Scenario::PowerCuts => run_power_cuts(args, &results),
+        Scenario::MyDevices => run_home(args, &results),
+        _ => run_once(args, &ResultsDir::new(results), 0, None).map(drop),
     }
+}
+
+/// Boots the image on consoles of one network, at the same time. Each has its own results, named
+/// after `results` and its number.
+fn run_home(args: &Args, results: &Path) -> Result<()> {
+    let directory = PathBuf::from(format!("{}-network", results.display()));
+    recreate_dir(&directory)?;
+    let steps = directory.join(qemu::STEPS);
+    fs::create_dir(&steps).with_context(|| format!("failed to create {}", steps.display()))?;
+    let networks: Vec<_> = (1..=HOME_CONSOLES)
+        .map(|console| SharedNetwork {
+            console,
+            consoles: HOME_CONSOLES,
+            directory: directory.clone(),
+        })
+        .collect();
+    let failures: Vec<String> = thread::scope(|scope| {
+        let consoles: Vec<_> = networks
+            .iter()
+            .map(|network| {
+                let results =
+                    ResultsDir::new(format!("{}-{}", results.display(), network.console).into());
+                scope.spawn(move || run_once(args, &results, 0, Some(network)))
+            })
+            .collect();
+        (1..)
+            .zip(consoles)
+            .filter_map(|(console, run)| match run.join() {
+                Ok(Ok(_)) => None,
+                Ok(Err(err)) => Some(format!("console {console}: {err:#}")),
+                Err(_) => Some(format!("console {console}: its thread panicked")),
+            })
+            .collect()
+    });
+    ensure!(failures.is_empty(), "{}", failures.join("\n"));
+    Ok(())
+}
+
+/// Boots the image until the updates of `args` lost their power as many times as asked.
+fn run_power_cuts(args: &Args, results: &Path) -> Result<()> {
     let mut left = args.cuts;
     let mut round = 1;
     let mut without_cut = 0;
     while left > 0 {
         let results = ResultsDir::new(format!("{}-{round}", results.display()).into());
-        let done = run_once(args, &results, left)?;
+        let done = run_once(args, &results, left, None)?;
         results.remove_drives()?;
         left -= done;
         round += 1;
@@ -492,8 +535,13 @@ pub fn run(args: &Args) -> Result<()> {
 }
 
 /// Boots the image once and decides the scenario, with at most `cuts` power cuts. Returns
-/// how many there were.
-fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
+/// how many there were. The other consoles of `shared` boot meanwhile.
+fn run_once(
+    args: &Args,
+    results: &ResultsDir,
+    cuts: u32,
+    shared: Option<&SharedNetwork>,
+) -> Result<u32> {
     let root = repo_root();
     let twin = args
         .twin
@@ -730,6 +778,9 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
     if args.scenario == Scenario::Endurance {
         credentials.push(guest::length_credential(Duration::from_secs(args.length)));
     }
+    if let Some(network) = shared {
+        credentials.extend(guest::console_credentials(network.console));
+    }
     let bluetooth = match &payload {
         Some(payload) if args.scenario == Scenario::Wireless => {
             Some(BluetoothDevices::start(payload, results)?)
@@ -751,6 +802,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         bluetooth: bluetooth.as_ref().map(|devices| devices.adapter.as_path()),
         cable: args.scenario.has_a_cable() || release.is_some(),
         release: release.as_ref().map(|release| release.command.as_str()),
+        shared,
         keyboard,
         touch_screen: touch_screen.is_some(),
         dmi: twin.as_ref().and_then(|twin| twin.dmi.as_ref()),

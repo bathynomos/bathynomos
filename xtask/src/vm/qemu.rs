@@ -24,6 +24,12 @@ pub fn program(arch: Arch) -> &'static str {
     }
 }
 
+/// The 9p tag of the directory that the consoles of one network share.
+pub const STEPS_MOUNT_TAG: &str = "bathynomos-steps";
+
+/// The name of that directory on the host.
+pub const STEPS: &str = "steps";
+
 /// QMP device id of the virtio GPU, used for screen dumps.
 pub const GPU_ID: &str = "gpu0";
 
@@ -140,6 +146,49 @@ impl Firmware {
     }
 }
 
+/// A network of several consoles, which leads nowhere else. The first one's QEMU has the server
+/// that gives the addresses, and leads the others to each other.
+pub struct SharedNetwork {
+    /// The number of this console, from 1.
+    pub console: u32,
+    pub consoles: u32,
+    /// Holds the socket of each cable, and [`STEPS`].
+    pub directory: PathBuf,
+}
+
+impl SharedNetwork {
+    /// The cable between the first console and `other`.
+    fn cable(&self, other: u32) -> PathBuf {
+        self.directory.join(format!("cable-{other}.sock"))
+    }
+
+    /// The `-netdev` options, of which `cable` is that of the network card.
+    fn netdevs(&self) -> Vec<String> {
+        let cable = |other: u32, is_server: &str| {
+            let path = escape(&self.cable(other).display().to_string());
+            format!("stream,server={is_server},addr.type=unix,addr.path={path}")
+        };
+        if self.console > 1 {
+            return vec![format!(
+                "{},reconnect=1,id=cable",
+                cable(self.console, "off")
+            )];
+        }
+        let mut netdevs = vec![
+            "user,id=addresses,restrict=on".to_owned(),
+            "hubport,id=addresses-port,hubid=0,netdev=addresses".to_owned(),
+        ];
+        for other in 2..=self.consoles {
+            netdevs.push(format!("{},id=cable{other}", cable(other, "on")));
+            netdevs.push(format!(
+                "hubport,id=cable{other}-port,hubid=0,netdev=cable{other}"
+            ));
+        }
+        netdevs.push("hubport,id=cable,hubid=0".to_owned());
+        netdevs
+    }
+}
+
 /// Everything that varies between VM runs.
 pub struct Config<'a> {
     pub arch: Arch,
@@ -163,6 +212,8 @@ pub struct Config<'a> {
     /// What answers on that network in place of the server of the releases: a command, run
     /// for each connection.
     pub release: Option<&'a str>,
+    /// The network that it shares with the other consoles of the scenario.
+    pub shared: Option<&'a SharedNetwork>,
     /// Whether the machine has a keyboard.
     pub keyboard: bool,
     pub touch_screen: bool,
@@ -292,6 +343,23 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
         }
         push("-netdev", network);
         push("-device", "virtio-net-pci,netdev=cable,romfile=".to_owned());
+    }
+    if let Some(network) = config.shared {
+        for netdev in network.netdevs() {
+            push("-netdev", netdev);
+        }
+        let console = network.console;
+        push(
+            "-device",
+            format!("virtio-net-pci,netdev=cable,mac=52:54:00:00:00:{console:02x},romfile="),
+        );
+        push(
+            "-virtfs",
+            format!(
+                "local,path={},mount_tag={STEPS_MOUNT_TAG},security_model=none,id=steps",
+                escape(&network.directory.join(STEPS).display().to_string())
+            ),
+        );
     }
     push(
         "-audiodev",
@@ -508,6 +576,7 @@ mod tests {
             bluetooth: None,
             cable: false,
             release: None,
+            shared: None,
             keyboard: true,
             touch_screen: true,
             dmi: Some(&dmi),
@@ -615,6 +684,7 @@ mod tests {
             bluetooth: Some(Path::new("/r/bluetooth.sock")),
             cable: true,
             release: Some("serve '/a,b'"),
+            shared: None,
             keyboard: true,
             touch_screen: false,
             dmi: None,
@@ -683,6 +753,7 @@ mod tests {
             bluetooth: None,
             cable: false,
             release: None,
+            shared: None,
             keyboard: true,
             touch_screen: false,
             dmi: None,
@@ -710,6 +781,34 @@ mod tests {
                 "virtio-keyboard-pci",
                 "vhost-vsock-pci,guest-cid=3",
             ]
+        );
+    }
+
+    #[test]
+    fn the_first_console_of_a_network_leads_the_others_to_each_other() {
+        let netdevs = |console| {
+            SharedNetwork {
+                console,
+                consoles: 3,
+                directory: "/n".into(),
+            }
+            .netdevs()
+        };
+        assert_eq!(
+            netdevs(1),
+            [
+                "user,id=addresses,restrict=on",
+                "hubport,id=addresses-port,hubid=0,netdev=addresses",
+                "stream,server=on,addr.type=unix,addr.path=/n/cable-2.sock,id=cable2",
+                "hubport,id=cable2-port,hubid=0,netdev=cable2",
+                "stream,server=on,addr.type=unix,addr.path=/n/cable-3.sock,id=cable3",
+                "hubport,id=cable3-port,hubid=0,netdev=cable3",
+                "hubport,id=cable,hubid=0",
+            ]
+        );
+        assert_eq!(
+            netdevs(3),
+            ["stream,server=off,addr.type=unix,addr.path=/n/cable-3.sock,reconnect=1,id=cable"]
         );
     }
 

@@ -406,6 +406,7 @@ impl<R: Fn(Report)> Keeper<R> {
                         name: candidate.name,
                     });
                 }
+                info!(devices = found.len(), "devices found");
                 self.tell(Report::Found(found));
             }
             Event::Compare { digits, with } => self.compare(digits, *with),
@@ -415,11 +416,13 @@ impl<R: Fn(Report)> Keeper<R> {
                 if let Some(met) = (self.met.as_mut()).filter(|met| met.introduction == *with) {
                     met.transport = Some(transport);
                     if let Some(other) = other(&with) {
+                        info!("both players see the same digits");
                         self.tell(Report::Agreed(other));
                     }
                 }
             }
             Event::PairingFailed(why) => {
+                info!(?why, "a device is not added");
                 self.met = None;
                 self.tell(Report::NotAdded(match why {
                     PairingFailure::Different => NotAdded::DigitsDiffer,
@@ -470,10 +473,12 @@ impl<R: Fn(Report)> Keeper<R> {
         for (digit, shown) in digits.to_string().bytes().zip(&mut shown) {
             *shown = digit - b'0';
         }
+        info!("digits to compare");
         self.tell(Report::Compare(Digits(shown), other));
     }
 
     fn learnt(&mut self, part: Part) {
+        info!(?part, "learnt from the home");
         match part {
             Part::Devices => {
                 self.tell_of_devices();
@@ -760,6 +765,7 @@ impl<R: Fn(Report)> Keeper<R> {
             Ok(true) => {
                 self.known = self.names().unwrap_or_default();
                 self.show_home();
+                info!(?kind, "device added");
                 self.tell(Report::Added(device_id(&with.key)));
             }
             Ok(false) => self.tell(Report::NotAdded(NotAdded::Failed)),

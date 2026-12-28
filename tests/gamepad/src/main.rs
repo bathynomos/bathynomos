@@ -185,6 +185,16 @@ enum Mode {
     /// file that it needs and its game, starts that game, plays it, goes to home and back, plays
     /// on, closes it and restarts the console; then starts it again from home and plays it.
     PlayerEngine { recording: PathBuf },
+    /// Checks that nothing listens on the console, then makes one home of three of them, by the
+    /// digits that both show: the first adds the second, then the third, and their players are
+    /// one. That player then plays the first game on each in turn, going on from the save of the
+    /// one before.
+    MyDevices {
+        recording: PathBuf,
+        /// The number of this console.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=3))]
+        console: u32,
+    },
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, unplugs the gamepad and plugs it in several times, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
@@ -491,6 +501,14 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                 driver
             }
         }
+        Mode::MyDevices { recording, console } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start(machine)?;
+            listeners::ensure_none()?;
+            make_one_home(&mut driver, console)?;
+            play_on_each_console(&mut driver, &recording, console)?;
+            driver
+        }
         Mode::KillInputPlumber { recording } => {
             let recording = read(&recording)?;
             let mut driver = Driver::start(machine)?;
@@ -521,6 +539,54 @@ fn play_in_turn(driver: &mut Driver, recording: &Recording) -> Result<()> {
     driver.change_player(Press::Left)?;
     driver.launch_as_current_player("who-plays-again")?;
     driver.replay(recording)
+}
+
+/// The first console adds the others, one after the other.
+fn make_one_home(driver: &mut Driver, console: u32) -> Result<()> {
+    if console == 1 {
+        driver.open_my_devices()?;
+        for (known, other) in [2, 3].into_iter().enumerate() {
+            driver.look_for_a_device(known)?;
+            driver.reach(&format!("looking-for-{other}"))?;
+            driver.add_the_device_met((known == 0).then_some("digits"))?;
+            if known == 0 {
+                driver.say_who_plays("who-is-it")?;
+                driver.reach("player-known")?;
+            }
+            driver.wait_for_step(&format!("joined-{other}"))?;
+        }
+    } else {
+        driver.wait_for_step(&format!("looking-for-{console}"))?;
+        driver.open_my_devices()?;
+        driver.look_for_a_device(0)?;
+        driver.meet_the_device_found()?;
+        driver.add_the_device_met(Some("digits"))?;
+        driver.wait_for_step("player-known")?;
+        driver.wait_for_its_players()?;
+        driver.say_who_plays("who-is-it")?;
+        driver.reach(&format!("joined-{console}"))?;
+        driver.wait_for_step("joined-3")?;
+    }
+    driver.capture("my-devices")?;
+    driver.leave_my_devices()
+}
+
+/// The consoles play in the order of their numbers. Each has the save of every other in the end.
+fn play_on_each_console(driver: &mut Driver, recording: &Recording, console: u32) -> Result<()> {
+    for playing in 1..=3 {
+        if playing == console {
+            driver.launch_first_game()?;
+            driver.replay(recording)?;
+            driver.close_game()?;
+        } else {
+            driver.wait_for_a_save()?;
+        }
+        driver.reach(&format!("turn-{playing}-seen-by-{console}"))?;
+        for other in 1..=3 {
+            driver.wait_for_step(&format!("turn-{playing}-seen-by-{other}"))?;
+        }
+    }
+    Ok(())
 }
 
 fn read(path: &Path) -> Result<Recording> {
