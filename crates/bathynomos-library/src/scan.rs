@@ -42,7 +42,7 @@ const RECIPES_LIMIT: usize = 500;
 const ARCHIVE_FILES_LIMIT: usize = 10_000;
 
 /// Most games of one archive that are read to know more than their extension says. Each
-/// may have to be unpacked as far as 16 MB.
+/// may have to be unpacked as far as 16 MB, in two of its tracks for a disc with a sheet.
 const ARCHIVE_READ_LIMIT: usize = 1_000;
 
 /// A game found on a drive.
