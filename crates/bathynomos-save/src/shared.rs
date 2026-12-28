@@ -16,7 +16,8 @@ impl<T: Clone> Shared<T> {
     /// What two devices both end with, whichever merges first: one of the two, with its own id,
     /// so that an id never names two values. When both changed the value, one that `prevails`
     /// is kept over one that does not. Otherwise it is that of the smaller id: arbitrary, and
-    /// the same everywhere.
+    /// the same everywhere. Any number of devices that go on merging two by two end with the
+    /// same one: once each value has the others among its ancestors, only this order counts.
     #[must_use]
     pub fn merged(&self, other: &Self, prevails: impl Fn(&T) -> bool) -> Self {
         let is_self = match self.revision.relation(&other.revision) {
@@ -59,6 +60,33 @@ mod tests {
         let second = after(&first.revision, false)?;
         assert_eq!(first.merged(&second, |_| false), second);
         assert_eq!(second.merged(&first, |_| false), second);
+        Ok(())
+    }
+
+    /// Three devices that each merged two of the values, in every order of their ids.
+    #[test]
+    fn three_devices_end_with_the_same_value() -> io::Result<()> {
+        for _ in 0..200 {
+            let first = after(&Revision::from_all([])?, true)?;
+            let later = after(&first.revision, false)?;
+            let apart = after(&Revision::from_all([])?, false)?;
+            let one = |a: &Shared<bool>, b: &Shared<bool>| a.merged(b, |value| *value);
+            let mut devices = [
+                one(&first, &apart),
+                one(&later, &apart),
+                one(&first, &later),
+            ];
+            for _ in 0..3 {
+                for (a, b) in [(0, 1), (1, 2), (2, 0)] {
+                    let merged = one(&devices[a], &devices[b]);
+                    assert_eq!(merged, one(&devices[b], &devices[a]));
+                    devices[a] = merged.clone();
+                    devices[b] = merged;
+                }
+            }
+            assert_eq!(devices[0], devices[1]);
+            assert_eq!(devices[1], devices[2]);
+        }
         Ok(())
     }
 

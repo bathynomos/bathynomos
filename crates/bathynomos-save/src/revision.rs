@@ -53,13 +53,15 @@ impl Revision {
     /// What this revision is to `other`.
     pub fn relation(&self, other: &Self) -> Relation {
         if self.id == other.id {
-            Relation::Same
-        } else if self.ancestors.contains(&other.id) {
-            Relation::Newer
-        } else if other.ancestors.contains(&self.id) {
-            Relation::Older
-        } else {
-            Relation::Apart
+            return Relation::Same;
+        }
+        let comes_from_other = self.ancestors.contains(&other.id);
+        let is_ancestor = other.ancestors.contains(&self.id);
+        match (comes_from_other, is_ancestor) {
+            (true, false) => Relation::Newer,
+            (false, true) => Relation::Older,
+            // Each took the place of the other somewhere: neither is the later one.
+            (false, false) | (true, true) => Relation::Apart,
         }
     }
 
