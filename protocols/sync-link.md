@@ -55,7 +55,8 @@ in kebab-case (`crates/bathynomos-sync/src/message.rs`).
   frame.
 - **Several at once**: up to 16 calls and 4 asks, which together hold 64 MiB
   at most. The program waits for a reply before it goes beyond. A call counts
-  until its reply, even once the program has given it up.
+  until its reply, even once the program has given it up. The next program
+  is connected to only once nothing is left of what the one before asked.
 - **Time**: the program gives up a call after 60 s and an ask after 30 s. The
   calls that read, copy or delete a whole game (`receive`, `received`,
   `commit`, `abandon`, `remove_game`) last as long as they need. The shell

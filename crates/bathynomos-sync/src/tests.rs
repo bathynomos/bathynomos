@@ -8,7 +8,7 @@ mod memory;
 use std::io::{Read as _, Write as _};
 use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -23,7 +23,7 @@ use tempfile::TempDir;
 
 use crate::frame::{End, Frame, FrameError, Kind};
 use crate::link::{CALLS_AT_ONCE, Outbox};
-use crate::message::{Answered, Asked, Call, Command, Reply, Start, Started};
+use crate::message::{Answered, Ask, Asked, Call, Command, Reply, Start, Started};
 use crate::program::store::Remote;
 use crate::{Client, Notice, SOCKET_NAME};
 use memory::{Echo, Memory, TestResult};
@@ -302,21 +302,18 @@ fn a_program_killed_during_a_call_leaves_the_shell_standing() -> TestResult {
     barrier.wait();
     drop(link);
     assert_eq!(shell.notices.recv_blocking()?, Notice::Ended);
-    // The next program is there before the call of the one before is over.
+    // The next program comes only once the call of the one before is over.
+    shell.listener.set_nonblocking(true)?;
+    thread::sleep(Duration::from_secs(1));
+    assert!(shell.listener.accept().is_err());
+    shell.listener.set_nonblocking(false)?;
+    barrier.wait();
     let link = shell.program()?;
     let remote = remote(&link)?;
-    remote.overview()?;
-    barrier.wait();
     let Item::Game(game) = game else {
         return Err("not a game".into());
     };
-    let begin = Instant::now();
-    while !remote.keeps_game(&game)? {
-        assert!(
-            begin.elapsed() < Duration::from_secs(10),
-            "the game is lost"
-        );
-    }
+    assert!(remote.keeps_game(&game)?);
     Ok(())
 }
 
@@ -545,7 +542,7 @@ fn an_offer_that_is_too_deep_does_not_end_the_link() -> TestResult {
 fn a_client_that_is_dropped_ends_the_program() -> TestResult {
     let shell = Shell::new(Arc::new(memory()?))?;
     let link = shell.program()?;
-    shell.client.end();
+    shell.client.end()?;
     assert_eq!(shell.stops.load(Ordering::SeqCst), 1);
     assert!(matches!(
         Frame::read(&link, End::Program),
@@ -554,5 +551,46 @@ fn a_client_that_is_dropped_ends_the_program() -> TestResult {
     shell.listener.set_nonblocking(true)?;
     thread::sleep(Duration::from_secs(1));
     assert!(shell.listener.accept().is_err(), "nobody connects again");
+    Ok(())
+}
+
+#[test]
+fn the_end_of_a_client_waits_for_the_store_and_for_no_player() -> TestResult {
+    let is_done = Arc::new(AtomicBool::new(false));
+    let barrier = Arc::new(Barrier::new(2));
+    let (store, game) = waiting({
+        let (is_done, barrier) = (Arc::clone(&is_done), Arc::clone(&barrier));
+        move || {
+            barrier.wait();
+            thread::sleep(Duration::from_millis(500));
+            is_done.store(true, Ordering::SeqCst);
+        }
+    })?;
+    let shell = Shell::new(store)?;
+    let link = shell.program()?;
+    let ask = Ask {
+        from: device()?,
+        service: memory::SILENT.to_owned(),
+        body: String::new(),
+    };
+    Frame::new(Kind::Ask, 1, &ask)?.write(&link)?;
+    Frame::new(Kind::Call, 2, &Call::Commit(game))?.write(&link)?;
+    barrier.wait();
+    let begin = Instant::now();
+    shell.client.end()?;
+    assert!(begin.elapsed() < Duration::from_secs(60), "nobody answers");
+    assert!(is_done.load(Ordering::SeqCst));
+    Ok(())
+}
+
+#[test]
+fn the_end_of_a_client_tells_that_a_program_could_not_be_stopped() -> TestResult {
+    let runtime_dir = TempDir::new()?;
+    let socket = runtime_dir.path().join(SOCKET_NAME);
+    let _listener = UnixListener::bind(&socket)?;
+    let stop = Box::new(|| Err(std::io::Error::other("it stays")));
+    let store = Arc::new(memory()?);
+    let (client, _notices) = Client::start(socket, stop, &settings()?, store, Arc::new(Echo))?;
+    assert!(client.end().is_err());
     Ok(())
 }

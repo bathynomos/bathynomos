@@ -3,8 +3,7 @@
 //! The store checks a file once it is whole, and the program must not change it afterwards.
 //! So it is checked only when nobody can write it any more, and is not given again. An item is
 //! offered, written to, checked or put in place, one at a time: what one of these finds holds
-//! until the next. A program that was replaced may leave one under way, which the next program
-//! waits for.
+//! until the next.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -240,7 +239,6 @@ mod tests {
         thread::scope(|scope| {
             let mut others = Vec::new();
             sinks.check(&item, &digest, || {
-                // As when a program that was replaced left this under way.
                 others.push(scope.spawn(|| {
                     let offered = sinks.offer(&item, || {
                         assert!(is_checked.load(Ordering::SeqCst));

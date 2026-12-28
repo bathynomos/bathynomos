@@ -72,7 +72,7 @@ pub enum Notice {
 pub struct Client {
     shared: Arc<Shared>,
     notices: Sender<Notice>,
-    keeper: Option<JoinHandle<()>>,
+    keeper: Option<JoinHandle<io::Result<()>>>,
 }
 
 #[derive(Default)]
@@ -80,6 +80,9 @@ struct Shared {
     state: Mutex<State>,
     /// Told once the client is dropped.
     dropped: Condvar,
+    /// What the programs asked of the shell. Another one starts only once nothing is left of
+    /// the one before.
+    load: Arc<Load>,
 }
 
 #[derive(Default)]
@@ -127,14 +130,18 @@ impl Client {
         Ok((client, receiver))
     }
 
-    /// Ends the program and waits until it is gone: to do before the shell leaves, or starts
-    /// another client, which the end of this one would otherwise stop. Blocks.
-    pub fn end(mut self) {
+    /// Ends the program, and waits until it is gone and the store does nothing more for it: to
+    /// do before the shell leaves, or starts another client, which the end of this one would
+    /// otherwise stop. It fails when the program could not be stopped, and may still be there.
+    /// Blocks.
+    pub fn end(mut self) -> io::Result<()> {
         let keeper = self.keeper.take();
         drop(self);
-        if let Some(Err(_)) = keeper.map(JoinHandle::join) {
-            tracing::error!("the thread that keeps bathynomos-sync failed");
-        }
+        keeper.map_or(Ok(()), |keeper| {
+            keeper
+                .join()
+                .map_err(|_| io::Error::other("the thread that keeps the program failed"))?
+        })
     }
 
     pub fn devices_changed(&self) {
@@ -249,6 +256,7 @@ impl Drop for Client {
         }
         drop(state);
         self.shared.dropped.notify_all();
+        self.shared.load.end();
         self.notices.close();
     }
 }
@@ -264,8 +272,8 @@ struct Link {
 }
 
 impl Link {
-    /// Connects until the client is dropped.
-    fn keep(&self) {
+    /// Connects until the client is dropped. It fails when the last program could not be stopped.
+    fn keep(&self) -> io::Result<()> {
         let mut delay = FIRST_DELAY;
         loop {
             let begin = Instant::now();
@@ -288,19 +296,21 @@ impl Link {
                 // Fails once the client is dropped.
                 let _ = self.notices.send_blocking(Notice::Ended);
             }
-            while let Err(error) = stopped {
+            while let Err(error) = &stopped {
                 tracing::error!(%error, "bathynomos-sync cannot be stopped");
                 let is_dropped = self.is_dropped_within(LONGEST_DELAY);
                 stopped = (self.stop)();
                 if is_dropped {
-                    return;
+                    break;
                 }
             }
+            self.shared.load.wait_empty();
+            stopped?;
             if begin.elapsed() >= STANDING {
                 delay = FIRST_DELAY;
             }
             if self.is_dropped_within(delay) {
-                return;
+                return Ok(());
             }
             delay = (delay * 2).min(LONGEST_DELAY);
         }
@@ -335,7 +345,6 @@ impl Link {
     fn serve(&self, link: &UnixStream, outbox: &Outbox) -> Result<(), FrameError> {
         outbox.send(Frame::new(Kind::Start, 0, &self.start)?);
         let requests = Arc::new(Pending::new(REQUESTS_AT_ONCE));
-        let load = Arc::new(Load::default());
         let begin = Instant::now();
         let mut has_started = false;
         loop {
@@ -368,7 +377,7 @@ impl Link {
                     self.notify(Notice::Event(event))?;
                 }
                 Kind::Call | Kind::Ask => {
-                    let held = load.hold(&frame).ok_or(FrameError::OutOfTurn)?;
+                    let held = self.shared.load.hold(&frame).ok_or(FrameError::OutOfTurn)?;
                     self.server.answer(frame, held, outbox.clone());
                 }
                 Kind::Answer => {

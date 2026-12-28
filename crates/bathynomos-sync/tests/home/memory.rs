@@ -6,6 +6,8 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Seek as _, SeekFrom};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::Duration;
 
 use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
@@ -386,11 +388,17 @@ impl Store for Memory {
     }
 }
 
+/// A service that asks its player, who does not answer.
+pub const SILENT: &str = "silent";
+
 /// Answers what it is asked, for the service `echo` alone.
 pub struct Echo;
 
 impl Services for Echo {
     fn answer(&self, _from: &PublicKey, service: &str, body: &str) -> Option<String> {
+        if service == SILENT {
+            thread::sleep(Duration::from_secs(120));
+        }
         (service == "echo").then(|| body.to_owned())
     }
 }

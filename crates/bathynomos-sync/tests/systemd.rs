@@ -157,11 +157,17 @@ fn ends_a_program_that_stays(runtime_dir: &Path, socket: &Path) -> TestResult {
             Ok(seen.len() > 1)
         })?;
         drop(console);
-        wait_for("the program to end", || Ok(!is_active()?))
+        wait_for("the program to end", || Ok(!is_active()?))?;
+        // One that had ended by itself would prove nothing.
+        match property("Result")?.as_str() {
+            "timeout" => Ok(()),
+            result => Err(format!("the program ended with {result}").into()),
+        }
     })
 }
 
-/// Runs in the place of the program: ends each link that it is given, and never ends.
+/// Runs in the place of the program: ends each link that it is given, and never ends. The
+/// request to end changes nothing, since the first process of a namespace is not killed by it.
 fn stay_after_the_link() -> TestResult {
     let listener = UnixListener::from(io::stdin().as_fd().try_clone_to_owned()?);
     loop {

@@ -30,7 +30,7 @@ use crate::pairing::Proof;
 pub const MAX_ENTRIES: usize = 512;
 
 /// Removals of one device that a list holds at most. One is enough to remove it, and two say
-/// that several devices did.
+/// that several devices did. Each device keeps its own beside them.
 const MAX_REMOVERS: usize = 4;
 
 /// Bytes of the text of an entry, and of a removal, at most.
@@ -205,6 +205,7 @@ impl DeviceList {
             }
         }
         list.settle();
+        list.limit_removals();
         list
     }
 
@@ -348,6 +349,7 @@ impl DeviceList {
         let statement = Statement::sign(key, REMOVAL, &RemovedDevice { key: *device })?;
         self.insert_removal(*device, statement);
         self.settle();
+        self.limit_removals();
         Ok(())
     }
 
@@ -381,22 +383,28 @@ impl DeviceList {
                 }
             }
         }
+        let mut removals = BTreeSet::new();
         for statement in received
             .removals
             .iter()
-            .take(MAX_REMOVERS * (MAX_ENTRIES + 1))
+            .take((MAX_REMOVERS + 1) * (MAX_ENTRIES + 1))
             .filter(|statement| !self.holds_removal(statement))
             .collect::<Vec<_>>()
         {
             if let Some(key) = read_removal(statement)
                 && (key == self.own || self.entries.contains_key(&key))
                 && self.may_remove(&statement.by, &key)
+                && self.insert_removal(key, statement.clone())
             {
-                changed |= self.insert_removal(key, statement.clone());
+                removals.insert((key, statement.by));
             }
         }
-        if changed {
+        if changed || !removals.is_empty() {
             self.settle();
+            for dropped in self.limit_removals() {
+                removals.remove(&dropped);
+            }
+            changed |= !removals.is_empty();
         }
 
         let after: BTreeMap<PublicKey, Device> =
@@ -666,23 +674,40 @@ impl DeviceList {
         true
     }
 
-    /// Adds a removal of the device `key`. Which ones are held does not depend on the order in
-    /// which they came: otherwise two devices could give each other theirs for ever.
+    /// Adds a removal of the device `key`, unless the signer already has one here. Of two, which
+    /// one stays does not depend on the order in which they came: otherwise two devices could
+    /// give each other theirs for ever.
     fn insert_removal(&mut self, key: PublicKey, statement: Statement) -> bool {
         let removals = self.removals.entry(key).or_default();
-        let by = statement.by;
         if removals
-            .get(&by)
+            .get(&statement.by)
             .is_some_and(|held| held.signature >= statement.signature)
         {
             return false;
         }
-        removals.insert(by, statement);
-        let is_dropped = removals.len() > MAX_REMOVERS
-            && removals
-                .pop_last()
-                .is_some_and(|(dropped, _)| dropped == by);
-        !is_dropped
+        removals.insert(statement.by, statement);
+        true
+    }
+
+    /// Drops the removals of a device beyond [`MAX_REMOVERS`], and returns each as the device
+    /// removed and who signed it. The others may not know the friends of a removed device, and
+    /// take no removal from them: those that a device of the home signed stay first. This
+    /// device never drops its own, which it alone may be able to tell.
+    fn limit_removals(&mut self) -> Vec<(PublicKey, PublicKey)> {
+        let mut dropped = Vec::new();
+        for (key, removals) in &self.removals {
+            let mut others: Vec<_> = removals.keys().filter(|by| **by != self.own).collect();
+            if others.len() > MAX_REMOVERS {
+                others.sort_by_cached_key(|by| (!self.was_added(by), **by));
+                dropped.extend(others[MAX_REMOVERS..].iter().map(|by| (*key, **by)));
+            }
+        }
+        for (key, by) in &dropped {
+            if let Some(removals) = self.removals.get_mut(key) {
+                removals.remove(by);
+            }
+        }
+        dropped
     }
 }
 

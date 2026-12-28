@@ -11,7 +11,7 @@
 //! [`MAX_UNANSWERED`] attempts in a row may end without the player having compared their digits.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -41,12 +41,14 @@ const PATIENCE_WITH_THE_PLAYER: Duration = Duration::from_secs(120);
 /// Between two looks at who else adds a device.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
 
-/// Connections at once: anyone on the network can open some meanwhile. Those that this device
-/// opens have as many places of their own.
+/// Connections of others at once: anyone on the network can open some meanwhile. Those that this
+/// device opens have as many places of their own.
 const MAX_CONNECTIONS: usize = 32;
 
-/// Connections at once from one address, so that a single machine cannot hold every place. Two
-/// devices that find each other at once have two.
+/// Connections of others at once from one address, so that one that connects again and again
+/// does not take every place. A machine that takes many addresses still can: with IPv6 nothing
+/// tells it from as many devices of the home, and the devices that this one finds have places
+/// of their own.
 const MAX_FROM_ONE_ADDRESS: usize = 8;
 
 /// Attempts of other devices that were given the random value of this one, and that the player
@@ -109,6 +111,8 @@ struct State {
     /// The number of this opening of the page.
     opening: u64,
     connections: BTreeMap<u64, Connection>,
+    /// The addresses of those that others opened, by the number of their connection.
+    received: BTreeMap<u64, IpAddr>,
     /// Those who said who they are, by the number of their connection.
     introduced: BTreeMap<u64, Introduction>,
     /// The announcements behind which there is a connection, or an attempt at one.
@@ -135,6 +139,12 @@ impl State {
     fn next(&mut self) -> u64 {
         self.count += 1;
         self.count
+    }
+
+    /// Whether another device may connect from `address`.
+    fn has_room(&self, address: IpAddr) -> bool {
+        let from_there = self.received.values().filter(|other| **other == address);
+        from_there.count() < MAX_FROM_ONE_ADDRESS && self.received.len() < MAX_CONNECTIONS
     }
 
     fn begin(&mut self, with: PublicKey, is_asking: bool) -> Course {
@@ -257,7 +267,7 @@ impl Meeting {
         hub.spawn(async move {
             let failure = match call(&host, address).await {
                 Ok(connection) => {
-                    if enter(&host, connection.clone(), None) {
+                    if enter(&host, connection.clone(), Origin::Opened(None)) {
                         host.meeting.ask(&host, connection);
                         return;
                     }
@@ -396,7 +406,7 @@ async fn reach(hub: &Arc<Hub>, name: String, addresses: Vec<SocketAddr>) {
     for address in addresses {
         match call(hub, address).await {
             Ok(connection) => {
-                if enter(hub, connection, Some(name.clone())) {
+                if enter(hub, connection, Origin::Opened(Some(name.clone()))) {
                     return;
                 }
             }
@@ -419,44 +429,30 @@ async fn call(hub: &Hub, address: SocketAddr) -> Result<Connection, TransportErr
 
 /// Takes in a connection that another device opened, if there is still room for it.
 pub(crate) fn receive(hub: &Arc<Hub>, connection: Connection) {
-    let has_room = {
-        let state = lock(&hub.meeting.state);
-        let network = network_of(connection.address().ip());
-        let from_there = state
-            .connections
-            .values()
-            .filter(|other| network_of(other.address().ip()) == network);
-        from_there.count() < MAX_FROM_ONE_ADDRESS && state.connections.len() < MAX_CONNECTIONS
-    };
-    if has_room {
-        enter(hub, connection, None);
-    } else {
-        connection.close(Closing::Refused);
-    }
+    enter(hub, connection, Origin::Received);
 }
 
-/// What one machine cannot change of its address: with IPv6, it takes as many as it wants in
-/// the network of its first 64 bits.
-fn network_of(address: IpAddr) -> IpAddr {
-    match address.to_canonical() {
-        IpAddr::V6(address) => {
-            let [a, b, c, d, ..] = address.segments();
-            Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0).into()
-        }
-        address => address,
-    }
+/// Who opened a connection.
+enum Origin {
+    Received,
+    /// This device, led by the announcement of this name, or by an address that the player typed.
+    Opened(Option<String>),
 }
 
-/// Follows a connection until it ends, unless the page was closed. `name` is that of the
-/// announcement that led to it.
-fn enter(hub: &Arc<Hub>, connection: Connection, name: Option<String>) -> bool {
+/// Follows a connection until it ends, unless the page was closed or has no room for it.
+fn enter(hub: &Arc<Hub>, connection: Connection, origin: Origin) -> bool {
+    let address = connection.address().ip().to_canonical();
     let number = {
         let mut state = lock(&hub.meeting.state);
-        if !state.is_open {
+        let is_received = matches!(origin, Origin::Received);
+        if !state.is_open || is_received && !state.has_room(address) {
             connection.close(Closing::Refused);
             return false;
         }
         let number = state.next();
+        if is_received {
+            state.received.insert(number, address);
+        }
         state.connections.insert(number, connection.clone());
         number
     };
@@ -485,7 +481,8 @@ fn enter(hub: &Arc<Hub>, connection: Connection, name: Option<String>) -> bool {
         let candidates = {
             let mut state = lock(&host.meeting.state);
             state.connections.remove(&number);
-            if let Some(name) = name {
+            state.received.remove(&number);
+            if let Origin::Opened(Some(name)) = origin {
                 state.called.remove(&name);
             }
             let was_introduced = state.introduced.remove(&number).is_some();
@@ -771,6 +768,65 @@ impl Link<'_> {
         self.within(wire::send(stream, &verdict, LIMIT)).await?;
         stream.finish().map_err(|_| self.failure())?;
         self.within(stream.stopped()).await?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::Ipv6Addr;
+
+    use super::*;
+    use crate::key::{KeyError, SecretKey};
+
+    fn address(number: usize) -> IpAddr {
+        Ipv6Addr::from(0xfe80_u128 << 112 | number as u128).into()
+    }
+
+    #[test]
+    fn one_address_does_not_take_every_place() {
+        let mut state = State::default();
+        for number in 0..MAX_FROM_ONE_ADDRESS {
+            assert!(state.has_room(address(0)));
+            state.received.insert(number as u64, address(0));
+        }
+        assert!(!state.has_room(address(0)));
+        for number in MAX_FROM_ONE_ADDRESS..MAX_CONNECTIONS {
+            assert!(state.has_room(address(number)), "of the same network");
+            state.received.insert(number as u64, address(number));
+        }
+        assert!(!state.has_room(address(MAX_CONNECTIONS)));
+        state.received.remove(&0);
+        assert!(state.has_room(address(0)));
+    }
+
+    #[test]
+    fn the_device_that_the_player_chose_is_accepted_after_too_many_attempts() -> Result<(), KeyError>
+    {
+        let mut keys = [
+            SecretKey::generate()?.public(),
+            SecretKey::generate()?.public(),
+        ];
+        keys.sort_unstable();
+        let [smaller, larger] = keys;
+        let meeting = Meeting::default();
+        {
+            let mut state = lock(&meeting.state);
+            state.is_open = true;
+            state.unanswered = MAX_UNANSWERED;
+        }
+        assert!(matches!(
+            meeting.accept(&larger, smaller),
+            Err(Obstacle::Busy)
+        ));
+        let course = lock(&meeting.state).begin(smaller, true);
+        assert!(meeting.accept(&larger, smaller).is_ok());
+        assert!(*course.halted.borrow(), "its own attempt gives way");
+        let _course = lock(&meeting.state).begin(larger, true);
+        assert!(matches!(
+            meeting.accept(&smaller, larger),
+            Err(Obstacle::Crossed)
+        ));
         Ok(())
     }
 }

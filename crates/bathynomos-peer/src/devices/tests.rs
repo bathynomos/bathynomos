@@ -655,6 +655,60 @@ fn a_removal_lasts_in_a_full_list() -> TestResult {
 }
 
 #[test]
+fn a_thief_hides_no_removal_behind_those_of_its_accomplices() -> TestResult {
+    let mut a = Member::console("A")?;
+    let mut b = Member::console("B")?;
+    let mut c = Member::console("C")?;
+    let mut thief = Member::console("Thief")?;
+    pair(&mut a, &mut b)?;
+    pair(&mut a, &mut c)?;
+    pair(&mut a, &mut thief)?;
+    for other in [&mut b, &mut c] {
+        other.hear(&a);
+    }
+    // The list of C is full of others, so that it takes nothing that an accomplice signs.
+    for number in 0..MAX_ENTRIES {
+        let filler = Member::console(&number.to_string())?;
+        c.list.merge(&Statements {
+            entries: vec![Statement::sign(&thief.key, ENTRY, &filler.device)?],
+            ..Statements::default()
+        });
+    }
+    // The removals of the smallest keys would come before that of A.
+    let mut said = thief.list.statements();
+    for number in 0..MAX_REMOVERS {
+        let mut accomplice = Member::console(&number.to_string())?;
+        while accomplice.id() >= a.id() {
+            accomplice = Member::console(&number.to_string())?;
+        }
+        said.entries
+            .push(Statement::sign(&thief.key, ENTRY, &accomplice.device)?);
+        let removed = RemovedDevice { key: thief.id() };
+        said.removals
+            .push(Statement::sign(&accomplice.key, REMOVAL, &removed)?);
+    }
+    a.list.merge(&said);
+    b.list.merge(&said);
+    c.list.merge(&said);
+    assert!(a.list.is_removed(&thief.id()) && b.list.is_removed(&thief.id()));
+    assert!(c.accepts(&thief), "it knows no accomplice");
+
+    a.remove(thief.id())?;
+    // C only meets B, which passes on what A signed.
+    b.hear(&a);
+    c.hear(&b);
+    assert!(!c.accepts(&thief));
+    // What B drops again is nothing new, or the two would tell each other for ever.
+    meet(&mut a, &mut b);
+    assert!(!b.hear(&a).changed);
+    assert!(!a.hear(&b).changed);
+    let stored = a.list.statements();
+    let restored = DeviceList::restore(a.id(), stored.clone());
+    assert_eq!(restored.statements(), stored);
+    Ok(())
+}
+
+#[test]
 fn two_removals_of_one_signer_do_not_replace_each_other_for_ever() -> TestResult {
     let mut a = Member::console("A")?;
     let mut b = Member::console("B")?;

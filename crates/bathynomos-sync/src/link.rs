@@ -161,6 +161,17 @@ impl Load {
         self.less.notify_all();
     }
 
+    /// Waits until nothing is under way. Once this is over, an ask counts no more: it may wait
+    /// for a player.
+    pub(crate) fn wait_empty(&self) {
+        let _empty = self
+            .less
+            .wait_while(lock(&self.now), |now| {
+                now.calls > 0 || now.asks > 0 && !now.is_over
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+    }
+
     fn hold_in(self: &Arc<Self>, now: &mut Amount, frame: &Frame) -> Option<Held> {
         let size = frame.size();
         let (count, limit) = now.count(frame.kind);
