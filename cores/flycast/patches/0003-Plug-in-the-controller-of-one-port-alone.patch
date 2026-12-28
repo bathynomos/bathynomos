@@ -1,0 +1,97 @@
+From e37229b5fd51f9adae0ace2475c203a69a8f065c Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:14:44 +0000
+Subject: [PATCH 03/10] Plug in the controller of one port alone
+
+When one was plugged in, those of the other ports went away for a tenth of a
+second, which games tell their players. Before the first frame, it is there at
+once. The devices in its slots come with it, whether or not the frontend says
+what the other ports have.
+---
+ shell/libretro/libretro.cpp | 26 +++++++++++++-------------
+ 1 file changed, 13 insertions(+), 13 deletions(-)
+
+diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
+index f16bcdf4..373d730a 100644
+--- a/shell/libretro/libretro.cpp
++++ b/shell/libretro/libretro.cpp
+@@ -120,6 +120,7 @@ extern void retro_audio_upload(void);
+ std::string arcadeFlashPath;
+ 
+ static bool devices_need_refresh = false;
++static bool port_needs_refresh[MAPLE_PORTS] {};
+ static int device_type[4] = {-1,-1,-1,-1};
+ static int astick_deadzone = 0;
+ static int trigger_deadzone = 0;
+@@ -1090,7 +1091,10 @@ static void update_variables(bool first_startup)
+ 
+ 			if (MapleExpansionDevicesPrev[0] != config::MapleExpansionDevices[i][0]
+ 					|| MapleExpansionDevicesPrev[1] != config::MapleExpansionDevices[i][1])
++			{
+ 				devices_need_refresh = true;
++				port_needs_refresh[i] = true;
++			}
+ 		}
+ 
+ 		lightgun_params[i].offscreen = true;
+@@ -1266,7 +1270,7 @@ void retro_run()
+ 		update_variables(false);
+ 
+ 	if (devices_need_refresh)
+-		refresh_devices(false);
++		refresh_devices(first_run);
+ 
+ 	if (custom_texture.isPreloading())
+ 	{
+@@ -2597,6 +2601,7 @@ void retro_set_controller_port_device(unsigned in_port, unsigned device)
+ 	if (device_type[in_port] != (int)device && in_port < MAPLE_PORTS)
+ 	{
+ 		devices_need_refresh = true;
++		port_needs_refresh[in_port] = true;
+ 		device_type[in_port] = device;
+ 		switch (device)
+ 		{
+@@ -2643,13 +2648,6 @@ void retro_set_controller_port_device(unsigned in_port, unsigned device)
+ 				break;
+ 		}
+ 
+-		// To avoid refreshing input descriptors and core options 4 times on boot,
+-		// let's do it only when all ports are initialized.
+-		if (first_run)
+-			for (int type : device_type)
+-				if (type == -1)
+-					return;
+-
+ 		set_input_descriptors();
+ 
+ 		// To refresh the expansion slots options and their visibility
+@@ -2664,12 +2662,13 @@ static void refresh_devices(bool first_startup)
+ 
+    if (!first_startup)
+    {
+-      if (settings.platform.isConsole())
+-         maple_ReconnectDevices();
+-
+-      if (rumble.set_rumble_state)
++      for (int i = 0; i < MAPLE_PORTS; i++)
+       {
+-         for(int i = 0; i < MAPLE_PORTS; i++)
++         if (!port_needs_refresh[i])
++            continue;
++         if (settings.platform.isConsole())
++            maple_ReconnectDevice(i, 5);
++         if (rumble.set_rumble_state)
+          {
+             rumble.set_rumble_state(i, RETRO_RUMBLE_STRONG, 0);
+             rumble.set_rumble_state(i, RETRO_RUMBLE_WEAK,   0);
+@@ -2681,6 +2680,7 @@ static void refresh_devices(bool first_startup)
+       mcfg_DestroyDevices();
+       mcfg_CreateDevices();
+    }
++   std::fill(std::begin(port_needs_refresh), std::end(port_needs_refresh), false);
+ }
+ 
+ // API version (to detect version mismatch)
+-- 
+2.43.0
+

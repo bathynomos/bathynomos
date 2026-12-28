@@ -43,6 +43,7 @@ QtObject {
     readonly property int easingMove: Easing.InOutCubic
     readonly property real idleDimLevel: 0.3
     readonly property int spinnerPeriod: 1000
+    readonly property int blinkInterval: 4000
 
     // Springs, in the units of SpringAnimation
     readonly property real scrollSpring: 6.7

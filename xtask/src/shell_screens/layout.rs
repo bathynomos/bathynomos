@@ -14,8 +14,8 @@ use anyhow::{Context, Result, ensure};
 
 /// `bgBase`, the screen background: design-system.md, "Colour".
 const BG_BASE: [u8; 3] = [0x10, 0x11, 0x13];
-/// The flame of the logo.
-const FLAME: [u8; 3] = [0xff, 0x7a, 0x33];
+/// The eye of the logo.
+const EYE: [u8; 3] = [0x4f, 0xe0, 0xd6];
 /// `bgRaised`, an empty slot and the Library tile.
 const BG_RAISED: [u8; 3] = [0x18, 0x19, 0x1c];
 /// `focusRing`.
@@ -212,12 +212,12 @@ const TABBED_CONTENT_TOP: f64 = 224.0;
 const KEYBOARD_MAX_HEIGHT: f64 = 520.0;
 const TEXT_FIELD_WIDTH: f64 = 960.0;
 const TEXT_FIELD_ZONE: f64 = 220.0;
-/// The logo of the boot scene, whose H is `bootLogoSize` high: half the width
-/// of the name, half its height, from its left edge to the middle of the
-/// flame, and the room around it.
-const LOGO_HALF_WIDTH: f64 = 326.0;
-const LOGO_HALF_HEIGHT: f64 = 75.0;
-const LOGO_FLAME: f64 = 60.6;
+/// The logo of the boot scene, whose capitals are `bootLogoSize` high: half the width
+/// of the name, and what it takes above and under its middle; from there to the eye;
+/// the room around it.
+const LOGO_HALF_WIDTH: f64 = 434.0;
+const LOGO_HALF_HEIGHT: f64 = 84.0;
+const LOGO_EYE: [f64; 2] = [328.0, 17.0];
 const LOGO_MARGIN: f64 = 10.0;
 
 /// The stand-in controllers, each a player dot at the bottom left.
@@ -436,7 +436,7 @@ impl Home {
     }
 
     /// Whether the frame is the boot scene: the logo from its first letter to
-    /// its last, the flame in its H, in the middle of the background, and
+    /// its last, the eye in its O, in the middle of the background, and
     /// nothing else.
     pub fn shows_boot_scene(&self, frame: &Frame) -> bool {
         let (x, y) = (self.width / 2.0, self.height / 2.0);
@@ -444,21 +444,18 @@ impl Home {
         let margin = self.px(LOGO_MARGIN);
         let (left, right) = (x - half_width - margin, x + half_width + margin);
         let (top, bottom) = (y - half_height - margin, y + half_height + margin);
-        let flame = (
-            x - half_width + self.px(LOGO_FLAME),
-            y + half_height - margin,
-        );
+        let eye = LOGO_EYE.map(|away| self.px(away));
         frame.draws_in(left, top, left + 3.0 * margin, bottom)
             && frame.draws_in(right - 3.0 * margin, top, right, bottom)
-            && frame.is(flame.0, flame.1, FLAME) == Some(true)
+            && frame.is(x + eye[0], y + eye[1], EYE) == Some(true)
             && !frame.draws_in(0.0, 0.0, self.width, top)
             && !frame.draws_in(0.0, bottom, self.width, self.height)
             && !frame.draws_in(0.0, top, left, bottom)
             && !frame.draws_in(right, top, self.width, bottom)
     }
 
-    /// Whether the flame of the boot scene is out: the background alone.
-    pub fn shows_flame_out(&self, frame: &Frame) -> bool {
+    /// Whether the logo of the boot scene is gone: the background alone.
+    pub fn shows_logo_gone(&self, frame: &Frame) -> bool {
         !frame.draws_in(0.0, 0.0, self.width, self.height)
     }
 

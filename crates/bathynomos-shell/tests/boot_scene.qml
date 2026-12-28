@@ -14,13 +14,13 @@ Item {
         {
             act: () => scene.showing = true,
             wait: 2500,
-            holds: () => scene.moment.name === 1 && scene.moment.opacity === 1 && moves()
+            holds: () => scene.moment === scene.atRest && !moves()
         },
         {
-            // The name that shows leaves; it does not jump.
+            // The name that shows goes; it does not jump.
             act: () => {
                 scene.leaving = true;
-                check(scene.elapsed === 0 && scene.moment.name === 1 && scene.moment.letters > 8, "the name jumps");
+                check(scene.elapsed === 0 && !scene.moment.alone && scene.moment.letters === 1, "the name jumps");
             },
             wait: 1000,
             holds: () => dark() && !moves()
@@ -34,11 +34,11 @@ Item {
             holds: () => scene.elapsed === 0 && !moves()
         },
         {
-            // Over a screen, the H shows alone from the first picture.
+            // Over a screen, the ball shows alone from the first picture.
             act: () => {
                 scene.leaving = true;
                 scene.showing = true;
-                check(scene.moment.name === 0 && scene.moment.letters === 0 && scene.moment.opacity === 1, "the H is not alone");
+                check(scene.moment.alone && scene.moment.body === 1 && scene.moment.eye === 1, "the ball is not alone");
             },
             wait: 1000,
             holds: () => dark() && !moves()
@@ -78,6 +78,7 @@ Item {
                 scene.leaving = false;
                 scene.showing = false;
                 check(scene.opacity > 0, "the scene leaves without a fade");
+                check(scene.moment === scene.atRest, "the logo changes as the scene leaves");
                 scene.fades = false;
                 scene.showing = true;
             },
@@ -86,6 +87,38 @@ Item {
         },
         {
             act: () => {
+                scene.showing = false;
+                scene.showing = true;
+            },
+            wait: 200,
+            holds: () => scene.moment.pose === 0 && scene.moment.walked > 0 && moves()
+        },
+        {
+            // The woodlouse stops where it is.
+            act: () => {
+                const x = scene.moment.x;
+                const walked = scene.moment.walked;
+                scene.leaving = true;
+                check(scene.moment.x >= x && scene.moment.walked >= walked, "the woodlouse jumps");
+            },
+            wait: 1000,
+            holds: () => dark() && !moves()
+        },
+        {
+            // The console goes on: nothing comes as the scene fades.
+            act: () => {
+                scene.fades = true;
+                scene.leaving = false;
+                scene.showing = false;
+                check(scene.opacity > 0 && dark(), "the logo comes back as the scene leaves");
+            },
+            wait: 100,
+            holds: () => !scene.visible || dark()
+        },
+        {
+            act: () => {
+                scene.fades = false;
+                scene.showing = true;
                 Motion.reduced = true;
                 scene.leaving = false;
                 check(scene.moment === scene.atRest, "the logo moves");
@@ -96,7 +129,7 @@ Item {
     ]
 
     function dark(): bool {
-        return scene.moment.opacity === 0 && scene.moment.light === 0;
+        return scene.moment.letters === 0 && scene.moment.body === 0 && scene.moment.eye === 0;
     }
 
     function moves(): bool {
@@ -130,6 +163,8 @@ Item {
     BootScene {
         id: scene
 
+        width: 1920
+        height: 1080
         showing: false
         metrics: metrics
     }

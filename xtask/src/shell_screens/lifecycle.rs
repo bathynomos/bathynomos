@@ -94,9 +94,9 @@ pub fn capture(
         logged(&read_log(&log)?, "boot scene shown") > 0,
         "the shutdown goes on before the boot scene shows"
     );
-    capture("shutdown", Home::shows_flame_out)?;
+    capture("shutdown", Home::shows_logo_gone)?;
     failures.extend(qml_warnings(&read_log(&log)?));
     drop(shell);
-    capture("shutdown-retained", Home::shows_flame_out)?;
+    capture("shutdown-retained", Home::shows_logo_gone)?;
     Ok(failures)
 }

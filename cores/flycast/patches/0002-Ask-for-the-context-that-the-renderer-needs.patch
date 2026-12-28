@@ -1,0 +1,56 @@
+From ff9ef8d8977661e31ccf86009f367c140b10a063 Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:14:44 +0000
+Subject: [PATCH 02/10] Ask for the context that the renderer needs
+
+A build for OpenGL ES 3 asked for OpenGL ES 2, and for a depth and a stencil
+buffer that nothing uses, as the renderer draws in a framebuffer of its own.
+---
+ core/deps/libretro-common/glsm/glsm.c | 6 ++++--
+ shell/libretro/libretro.cpp           | 5 +----
+ 2 files changed, 5 insertions(+), 6 deletions(-)
+
+diff --git a/core/deps/libretro-common/glsm/glsm.c b/core/deps/libretro-common/glsm/glsm.c
+index b7b7f9e2..9f3d9ddf 100644
+--- a/core/deps/libretro-common/glsm/glsm.c
++++ b/core/deps/libretro-common/glsm/glsm.c
+@@ -3007,7 +3007,9 @@ static bool glsm_state_ctx_init(glsm_ctx_params_t *params)
+    if (!params || !params->environ_cb)
+       return false;
+ 
+-#ifdef HAVE_OPENGLES
++#if defined(HAVE_OPENGLES3)
++   hw_render.context_type       = RETRO_HW_CONTEXT_OPENGLES3;
++#elif defined(HAVE_OPENGLES)
+    hw_render.context_type       = RETRO_HW_CONTEXT_OPENGLES2;
+ #else
+    hw_render.context_type       = RETRO_HW_CONTEXT_OPENGL;
+@@ -3022,7 +3024,7 @@ static bool glsm_state_ctx_init(glsm_ctx_params_t *params)
+    hw_render.context_reset      = params->context_reset;
+    hw_render.context_destroy    = params->context_destroy;
+    hw_render.stencil            = params->stencil;
+-   hw_render.depth              = true;
++   hw_render.depth              = params->stencil;
+    hw_render.bottom_left_origin = true;
+    hw_render.cache_context      = false;
+ 
+diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
+index 5daf26bd..f16bcdf4 100644
+--- a/shell/libretro/libretro.cpp
++++ b/shell/libretro/libretro.cpp
+@@ -2089,11 +2089,8 @@ static bool set_opengl_hw_render(u32 preferred)
+ 	params.context_reset         = context_reset;
+ 	params.context_destroy       = context_destroy;
+ 	params.environ_cb            = environ_cb;
+-#if defined(TARGET_NO_STENCIL)
++	// Every picture is drawn in a framebuffer of the renderer first.
+ 	params.stencil               = false;
+-#else
+-	params.stencil               = true;
+-#endif
+ 	params.imm_vbo_draw          = NULL;
+ 	params.imm_vbo_disable       = NULL;
+ #if defined(__APPLE__) && defined(HAVE_OPENGL)
+-- 
+2.43.0
+

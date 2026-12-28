@@ -68,10 +68,11 @@ const BLEND_ERROR: u8 = 2;
 const PLACEHOLDER_TEXT: Colour = [0xaa; 3];
 const PLACEHOLDER_TEXT_SHARE: usize = 1;
 
-/// Share of the width and of the height, in percent and around the centre, that holds the
-/// logo of the boot scene. Its name takes up to half of the width of a 4:3 output, and its H
-/// alone a quarter of the height.
-const BOOT_LOGO_AREA: usize = 50;
+/// Shares of the width and of the height, in percent and around the centre, that hold the
+/// logo of the boot scene. Its woodlouse comes from near the left edge of a 4:3 output, and
+/// its ball alone takes a sixth of the height.
+const BOOT_LOGO_WIDTH: usize = 95;
+const BOOT_LOGO_HEIGHT: usize = 25;
 
 /// Smallest share of a screen, in percent, that its background takes. It takes two thirds of
 /// home.
@@ -94,7 +95,7 @@ pub enum Shown {
     Nothing,
     /// The compositor's background alone.
     Background,
-    /// The background and the logo, or what its flame lights of it, in the middle.
+    /// The background and the logo, or what shows of it, half-way up.
     BootScene,
     /// Anything drawn on the background, which still takes a good share.
     Screen,
@@ -340,14 +341,17 @@ impl Picture {
         let ground = self.pixels[0];
         let is_background = is_near(ground, BG_BASE);
         let is_central =
-            |at: usize, size: usize| (2 * at).abs_diff(size) * 100 <= size * BOOT_LOGO_AREA;
+            |at: usize, size: usize, share: usize| (2 * at).abs_diff(size) * 100 <= size * share;
+        let (width, height) = self.upright_size();
         let mut drawn = 0;
         let mut only_central = true;
-        for (index, &pixel) in self.pixels.iter().enumerate() {
-            if differ(pixel, ground) {
-                drawn += 1;
-                only_central &= is_central(index % self.width, self.width)
-                    && is_central(index / self.width, self.height);
+        for y in 0..height {
+            for x in 0..width {
+                if differ(self.upright(x, y), ground) {
+                    drawn += 1;
+                    only_central &= is_central(x, width, BOOT_LOGO_WIDTH)
+                        && is_central(y, height, BOOT_LOGO_HEIGHT);
+                }
             }
         }
         let ground_share = (self.pixels.len() - drawn) * 100 / self.pixels.len();
@@ -750,12 +754,18 @@ mod tests {
     #[test]
     fn tells_the_boot_scene_from_other_pictures() {
         let logo = [45, 40, 115, 60];
+        let walking = [6, 42, 40, 58];
         for (picture, shown) in [
             (upright(BLACK, &[]), Shown::Nothing),
             (placeholder(), Shown::Nothing),
             (upright(HOME, &[]), Shown::Background),
             (upright(HOME, &[(logo, [0xff; 3])]), Shown::BootScene),
             (upright(HOME, &[(logo, PANEL)]), Shown::BootScene),
+            (upright(HOME, &[(walking, [0xff; 3])]), Shown::BootScene),
+            (
+                picture(PanelOrientation::RightSideUp, HOME, &[(walking, [0xff; 3])]),
+                Shown::BootScene,
+            ),
             (upright([0x14, 0x11, 0x0f], &[]), Shown::Other),
             (upright([0xff; 3], &[]), Shown::Other),
             (upright(BLACK, &[(logo, [0xff; 3])]), Shown::Other),
