@@ -1015,7 +1015,9 @@ impl Driver {
         self.capture("home-without-controller")?;
         self.ask("touch the first tile", TOUCHED)?;
         self.wait(&[GAME_LAUNCHED])?;
-        self.capture("app")?;
+        self.capture("server-video")?;
+        self.ask("touch the middle", TOUCHED)?;
+        self.capture("drive-video")?;
         self.ask("touch the middle", TOUCHED)?;
         self.wait(&[GAME_ENDED])?;
         self.capture("home-after-app")?;
