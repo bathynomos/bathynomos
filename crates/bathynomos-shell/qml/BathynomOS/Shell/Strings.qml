@@ -30,6 +30,15 @@ QtObject {
     readonly property string slow: qsTr("Runs slower than it should on this console")
     //: The page of all the games and apps.
     readonly property string library: qsTr("Library")
+    //: The apps that the makers of the console make for it.
+    readonly property string bathynomosApps: qsTr("BathynomOS apps")
+    //: The version of an app that a USB drive or a download brings is no longer the one offered.
+    readonly property string newerNeeded: qsTr("A newer version is needed")
+    //: The makers of the console took back an app that a USB drive or a download brings.
+    readonly property string withdrawn: qsTr("No longer offered")
+    //: A file or a catalogue is made for a later version of the system of the console.
+    readonly property string needsNewerBathynomos: qsTr("Needs a system update")
+    readonly property string notDownloaded: qsTr("Couldn't be downloaded")
     readonly property string enterName: qsTr("Enter a name")
     //: Beside the button that types: held on a letter, it shows its accented forms.
     readonly property string holdForAccents: qsTr("Hold for accents")
@@ -142,6 +151,11 @@ QtObject {
         return qsTr("%Ln to install", "", count);
     }
 
+    // How many catalogues a drive gives the address of.
+    function toAdd(count) {
+        return qsTr("%Ln catalogues to add", "", count);
+    }
+
     // Where an import comes from.
     function drive(label) {
         //: Where a transfer comes from: %1 is the name of the USB drive.
@@ -186,9 +200,15 @@ QtObject {
         case Shell.TransferTooLarge:
             return qsTr("Not enough space");
         case Shell.TransferTooRecent:
-            return qsTr("Needs a system update");
+            return needsNewerBathynomos;
         case Shell.TransferDriveUnreadable:
             return qsTr("The drive can't be read");
+        case Shell.TransferNotDownloaded:
+            return notDownloaded;
+        case Shell.TransferOutdated:
+            return newerNeeded;
+        case Shell.TransferWithdrawn:
+            return withdrawn;
         case Shell.TransferNotPrepared:
             return transfer.moves ? qsTr("Couldn't be moved") : qsTr("Couldn't be prepared");
         case Shell.TransferFinished:
@@ -226,6 +246,13 @@ QtObject {
             if (transfer.moves)
                 return qsTr("The game stayed where it was. Try again.");
             return qsTr("Try again. If it fails once more, remove it and add it again.");
+        case Shell.TransferNotDownloaded:
+            return qsTr("Check that the console is connected, then try again.");
+        case Shell.TransferOutdated:
+            //: “BathynomOS apps” is a page.
+            return qsTr("Remove it, then install the newer version from “BathynomOS apps”.");
+        case Shell.TransferWithdrawn:
+            return qsTr("It can't be installed any more. Remove it from this list.");
         default:
             return "";
         }
@@ -271,7 +298,7 @@ QtObject {
         case Shell.DamagedFile:
             return qsTr("Damaged file");
         case Shell.NeedsNewerBathynomos:
-            return qsTr("Needs a system update");
+            return needsNewerBathynomos;
         case Shell.EncryptedGame:
             return qsTr("Encrypted game");
         case Shell.NotInstalled:
@@ -585,6 +612,9 @@ QtObject {
             return qsTr("Wrong password for %1").arg(network);
         case Shell.NetworkNameText:
             return qsTr("Network name");
+        case Shell.CatalogueAddressText:
+            //: The title of the screen where the player types where a list of games and apps is, such as "example.org/games".
+            return qsTr("Address of the catalogue");
         default:
             //: The title of the screen where the player types a name.
             return qsTr("Name");
@@ -795,6 +825,16 @@ QtObject {
         }
     }
 
+    function catalogueNotDownloaded(address) {
+        //: %1 is the address of a catalogue of games and apps, such as "example.org/games".
+        return qsTr("The console couldn't download the catalogue of %1.").arg(address);
+    }
+
+    function catalogueSilent(address) {
+        //: %1 is the address of a catalogue of games and apps, such as "example.org/games".
+        return qsTr("The server of %1 doesn't answer.").arg(address);
+    }
+
     // `name` is the game's title, the display's name, the battery's percentage
     // or a version; `count` and `others` are games, or `count` is a player
     // number.
@@ -808,6 +848,9 @@ QtObject {
         case Shell.ProgramsToInstall:
             //: %1 counts games and apps, such as "3 to install".
             return qsTr("USB drive connected · %1").arg(toInstall(count));
+        case Shell.CataloguesToAdd:
+            //: %1 counts lists of games and apps, such as "2 catalogues to add".
+            return qsTr("USB drive connected · %1").arg(toAdd(count));
         case Shell.NoGamesFound:
             return qsTr("USB drive connected · no games found");
         case Shell.DriveUnreadable:
@@ -840,9 +883,11 @@ QtObject {
         case Shell.GameBeyondConsole:
             return qsTr("This console can't run this game");
         case Shell.RecipeBusy:
-            return qsTr("The USB drive is being read");
+            //: A button cannot install a game or an app yet.
+            return qsTr("Wait a moment");
         case Shell.RecipeUnreadable:
-            return qsTr("The USB drive can't be read");
+            //: What installs a game or an app, on a USB drive or on the console.
+            return qsTr("It can't be read");
         case Shell.RecipeLacksDownload:
             //: %1 is the name of a file that must be on the USB drive.
             return qsTr("The USB drive lacks the file %1").arg(name);
@@ -861,6 +906,21 @@ QtObject {
         case Shell.RecipeNoRoom:
             //: About a game or an app that the player wants to install.
             return qsTr("Not enough space to install it");
+        case Shell.RecipeOutdated:
+            return newerNeeded;
+        case Shell.RecipeWithdrawn:
+            return withdrawn;
+        case Shell.CatalogueUnanswered:
+            return qsTr("The catalogue doesn't answer");
+        case Shell.RecipeNotGiven:
+            //: The server of a catalogue lacks a game or an app that the catalogue lists.
+            return qsTr("The catalogue doesn't give this one");
+        case Shell.RecipeTooRecent:
+            return needsNewerBathynomos;
+        case Shell.RecipeNotDownloaded:
+            return notDownloaded;
+        case Shell.CatalogueNotAdded:
+            return qsTr("The catalogue couldn't be added");
         case Shell.NothingToSupply:
             return qsTr("There is no such file on the USB drive or the console");
         case Shell.BeingInstalled:
@@ -894,6 +954,12 @@ QtObject {
         case Shell.UpdateOnline:
             //: %1 is the version of the system that the update brings.
             return qsTr("Version %1 is available, ready to download from Settings\u00a0›\u00a0System").arg(name);
+        case Shell.AppUpdate:
+            //: %1 is the title of a game or an app. “Add” is the title of the page that brings games to the console.
+            return qsTr("Update available for %1 on the page “Add”").arg(name);
+        case Shell.AppUpdates:
+            //: “Add” is the title of the page that brings games to the console.
+            return qsTr("Updates available for %Ln games and apps on the page “Add”", "", count);
         case Shell.UpdateDamaged:
             return qsTr("The update on this USB drive is damaged");
         case Shell.UpdateReady:

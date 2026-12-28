@@ -15,7 +15,7 @@ Shared rules:
 
 [T11 Item](templates.md#t11-item) with a large cover, opened with ≡ on a game tile in the recent row or the library grid; not on the Library tile. A on the tile still plays the game. Milestone: One game (Resume, Play, Close game); Library and import (the rest).
 
-**Facts**, two lines in label type, `textSecondary`: how long and when the current profile played ("Played 31 h 05 min · Last played: 28 November", or "Never played"), then the platform and the size of the game on the console ("Super Nintendo · 2.1 MB"). This page and the filter of the library are the only places of the interface where the name of a platform appears ([experience.md](experience.md#principles)). A third line shows only when the game has something to say: "Runs slower than it should on this console", for a game that the console did not keep up with the last times it was played ([ADR 0048](../adr/0048-what-a-machine-can-run.md)). Where the cover is [not large](templates.md#large-cover), each fact has its line, with the day the game was added last.
+**Facts**, two lines in label type, `textSecondary`: how long and when the current profile played ("Played 31 h 05 min · Last played: 28 November", or "Never played"), then the platform and the size of the game on the console ("Super Nintendo · 2.1 MB"). For a program that a recipe installed, the size comes first, then who offers it in place of the platform ("734 MB · BathynomOS"): "BathynomOS", "USB drive" or the name of the [catalogue](#catalogues), its address until its server has answered or once it was removed. This page and the filter of the library are the only places of the interface where the name of a platform appears ([experience.md](experience.md#principles)). A third line shows only when the game has something to say: "Runs slower than it should on this console", for a game that the console did not keep up with the last times it was played ([ADR 0048](../adr/0048-what-a-machine-can-run.md)). Where the cover is [not large](templates.md#large-cover), each fact has its line, with the day the game was added last.
 
 **Actions**, in this order, with the icons of the [icon table](design-system.md#icons):
 
@@ -132,14 +132,73 @@ Hints: Y Reset, unless the layout is Same as Settings and no back button has a c
 
 T4 Stage. Milestone: Developer mode and polish. Every place a game can come from, in one list ([ADR 0051](../adr/0051-one-place-to-add-games-and-apps.md)). A row shows once something is behind it, so the page grows with the milestones.
 
-Entry point: Home > Add (system row). Title "Add", body "Choose where your games come from." Focus is on Downloads while something comes to the console, unless a drive holds new games and none is being copied from, otherwise on "USB drive", then on the row that opened the page above it.
+Entry point: Home > Add (system row). Title "Add", body "Choose where your games and apps come from." Focus is on Downloads while something comes to the console, unless a drive holds new games and none is being copied from, otherwise on "USB drive", then on the row that opened the page above it.
 
 | Row | Shown | Value | Opens |
 |---|---|---|---|
 | Downloads, icon `download-simple` `caret-right` | Always | The share that is done of all that comes ("42 %"); nothing when nothing does | [Downloads](#downloads) |
-| USB drive, icon `usb` `caret-right` | Always | "<n> new games" once the drives are read, those that cannot be read aside, "<n> to install" when they hold no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks, otherwise "No new games"; nothing without a readable drive, nor while a copy runs | [Import](#import), in the state the drives lead to |
+| USB drive, icon `usb` `caret-right` | Always | "<n> new games" once the drives are read, those that cannot be read aside, "<n> to install" when they hold no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks, "<n> catalogues to add" when they hold neither, otherwise "No new games"; nothing without a readable drive, nor while a copy runs | [Import](#import), in the state the drives lead to |
+| BathynomOS apps, icon `squares-four` `caret-right` | While the list of [BathynomOS's own apps](../adr/0052-bathynomos-own-apps.md) holds one | None | [BathynomOS apps](#bathynomos-apps) |
+| Catalogues, icon `books` `caret-right` | Always | None | [Catalogues](#catalogues) |
 
-In a control group narrower than `buttonStackWidth` the rows have no icon. Hints: B Back, A Choose.
+In a control group narrower than `buttonStackWidth` the rows have no icon. Hints: B Back, A Choose. When the row BathynomOS apps goes while the page shows, the focus on it moves to USB drive.
+
+## BathynomOS apps
+
+T4 Stage. Milestone: Developer mode and polish. The apps that BathynomOS makes for the console, from their signed list ([ADR 0052](../adr/0052-bathynomos-own-apps.md)).
+
+Title "BathynomOS apps", body "Made by BathynomOS. They are downloaded when you install them; you can also bring them on a USB drive.", or "Made by BathynomOS. Connect the console to a network, then open this page again to see them." while the console has the list and none of its recipes. Control group: one row per app, as the [recipes on a drive](#recipes-on-a-drive) have theirs, in the order of the list. A on it opens [its page](#the-page-of-a-recipe).
+
+The list shows at once what the console has, without a network. When it has one, or once it does, the page looks for a newer list and for the recipes that the console lacks. They take the place of what is on screen, with the focus on the same app; nothing tells of a look that fails. A drive that is read can bring a newer list too. An app whose recipe the console lacks is left out. If a newer list has no app, the page closes and Add shows. An import that ends meanwhile gives its notice, as when Import is closed.
+
+Hints: B Back, A Choose.
+
+## Catalogues
+
+T4 Stage. Milestone: Developer mode and polish. The lists of games and apps that the player added, which other people publish ([ADR 0053](../adr/0053-catalogues-for-every-player.md)). BathynomOS ships, names and suggests none.
+
+Title "Catalogues", body "Lists of games and apps that other people publish. BathynomOS doesn't check what they offer." Control group: one row per catalogue, in the order of their names: icon `books`, its name, or its address until its server has answered, a value and `caret-right`; then one row per catalogue whose [address is on a connected drive](#recipes-on-a-drive) and that the console lacks: icon `usb`, its address, the value "On the USB drive" and `caret-right`; then "Add a catalogue", icon `plus`. The value is "<n> games and apps" or, for one added without a network whose server has given nothing yet, "Waiting for a network" without one, nothing while the server is asked, then "No answer", "Not found", "Couldn't be downloaded" when the console is at fault, "Needs a system update", or "Not shown" when it passes itself off as BathynomOS's. Player engines are neither listed nor counted while developer mode is off. The servers that never answered are asked when the page opens, and when a network comes while it shows.
+
+With a network, opening the list asks the servers that have never answered. The focus is on the first row, or on the catalogue chosen on the page of a drive.
+
+- **A catalogue's row** opens [its page](#the-page-of-a-catalogue).
+- **The row of one on a drive** looks for it ([Adding a catalogue](#adding-a-catalogue)). Without a network it can be added by its address alone.
+- **Add a catalogue** opens the [text entry](keyboard.md#text-entry) for its address: title "Address of the catalogue", kind Address, printable ASCII without the space, 1 to 100 characters, empty at first. Its text is looked for ([Adding a catalogue](#adding-a-catalogue)).
+
+Hints: B Back, A Choose.
+
+### Adding a catalogue
+
+T6 Dialogs over Catalogues. `https://` is not needed, and an address with another scheme is no catalogue.
+
+| State | Title | Body | Buttons |
+|---|---|---|---|
+| Its server is asked | "Looking for the catalogue" | A [Spinner](design-system.md#components) | Cancel (focused) |
+| It answered | "Add this catalogue?", then its name | "<address>" or, when that leads to another server, "<address>, which leads to <server>", in caption type; then "BathynomOS doesn't check what it offers, but keeps it apart from the rest of the console." | Cancel (focused), Add |
+| It is on a drive, and the console has no network | "Add this catalogue?" | The same, without its name | Cancel (focused), Add |
+| The console has it already | None: its page opens | | |
+| No catalogue is there, or what is there cannot be read | "No catalogue found" | "Nothing at <address> is a catalogue. Check the address." | Try again (focused), Cancel |
+| The console fails to download it | "No catalogue found" | "The console couldn't download the catalogue of <address>." | Try again (focused), Cancel |
+| It has the name or the number of BathynomOS's own list | "This catalogue can't be added" | "It passes itself off as BathynomOS's." | Cancel (focused) |
+| It is made for a later version of BathynomOS | "This catalogue can't be added" | "It needs a newer BathynomOS." | Cancel (focused) |
+| Its server does not answer | "No catalogue found" | "The server of <address> doesn't answer." | Try again (focused), Cancel |
+| The console has no network | "No catalogue found" | "The console isn't connected to a network." | Try again (focused), Cancel |
+
+- **Try again** opens the text entry with the address just typed.
+- **Add** closes the dialog with the focus on the new catalogue's row. Its order by name can put it anywhere in the list.
+- Cancel, B, HOME and sleep end the look, and nothing of it is kept.
+- When the console cannot keep the catalogue added, its row goes and a notice says "The catalogue couldn't be added".
+
+### The page of a catalogue
+
+T4 Stage. Title: its name. Body: "From <address>. Not checked by BathynomOS." For one added without a network whose server has given nothing yet: "<address> has not answered yet. Connect the console to a network, then open this page again." without one, "<address> has not answered yet." while the server is asked, then "The server of <address> doesn't answer.", "Nothing at <address> is a catalogue.", "The console couldn't download the catalogue of <address>.", "<address> needs a newer BathynomOS." or "<address> passes itself off as BathynomOS's: what it offers isn't shown." Control group: one row per game or app, in the order of the catalogue: icon `game-controller` or `squares-four`, its title, a value and `caret-right`; then "Remove catalogue", icon `trash`. The value is "Being added" while it is in the [downloads](#downloads), "Already on the console", "Update" when the console has an older version that came from this catalogue, otherwise "Game" or "App". The index of a catalogue has no covers: an icon stands for them.
+
+The page shows at once what the catalogue offered the last time. With a network, opening it asks the server again; a newer index takes the place of what is on screen, with the focus on the same program, and nothing tells of a server that does not answer when the console knows what it offered before.
+
+- **A program's row** opens [the page of its recipe](#the-page-of-a-recipe), which the console downloads the first time: a [Spinner](design-system.md#components) takes the place of the row's value, and A does nothing meanwhile. When it does not come, a notice says why: "The catalogue doesn't answer", or "The catalogue doesn't give this one" for a file that is missing or is not the one of the index, "Couldn't be downloaded" when the console is at fault, or "Needs a system update".
+- **Remove catalogue** opens a T6 dialog: "Remove “<name>”?", "What you installed from it stays on the console, without updates.", then "What is still being added from it won't be." when the [downloads](#downloads) has some of it, buttons Cancel (focused), Remove. These transfers go, with what they received. Both the dialog and the page close; focus follows [stable focus](navigation.md#navigation-stack).
+
+Hints: B Back, A Choose.
 
 ## Downloads
 
@@ -189,13 +248,14 @@ What comes over a network, or from a recipe. Its states, and what its options ho
 | Paused | "Paused" | Resume |
 | Installing | "Installing" | — |
 | Needs the player | "Needs other files", "Needs its USB drive", or "Needs the games drive" for [one that keeps games](../adr/0057-games-on-a-second-drive.md) | Continue |
-| Failed | "Damaged file", "Not enough space", "Needs a system update", "The drive can't be read" or "Couldn't be prepared" | Try again, after Free up space when it lacked room |
+| Failed | "Damaged file", "Not enough space", "Needs a system update", "The drive can't be read", "Couldn't be downloaded", "A newer version is needed", "No longer offered" or "Couldn't be prepared" | Try again, after Free up space when it lacked room |
 
 - **A way out.** In the right column, what needs the player or failed shows its reason beside a `warning` icon, then a sentence that says what to do: "Remove a game you no longer play: it goes on by itself.", "Connect the drive again: it goes on by itself.", and so on, with "Free space", that of the place where it goes, under the sizes when it lacked room.
 - **Options.** ≡ opens a T5 Panel from the left, under the cover, the title, the origin and the size, and closes it: Free up space `hard-drive`, Resume and Continue `play`, Try again `arrow-clockwise`, Pause `pause`, Do this one first `arrow-fat-line-up`, then, with several downloads, Pause all `pause` and Resume all `play`, and Remove `trash`. Focus is on the first one. An action closes the panel; an entry that no longer applies leaves it, by stable focus. The panel closes when its download ends.
 - **Do this one first** gives it the turn: the one that was copying over the network waits behind it, and goes on from where it was. What cannot be paused keeps its turn, and the download comes next.
 - **Free up space** opens Settings > Storage on "Games on the console", or on the drive where the download goes. What lacked room goes on by itself once enough was removed for it, games or saves.
-- **Continue** on a download that needs other files opens [the page of its recipe](#the-page-of-a-recipe) when a connected drive has it. One that needs its drive, or waits for it, goes on by itself once the drive is back, or another with the same recipe file and the files chosen from it. Removing a program from the console removes its download too.
+- **Continue** on a download that needs other files opens [the page of its recipe](#the-page-of-a-recipe) when a connected drive has it, or when it came over the network: the console keeps it with the transfer. One that needs its drive, or waits for it, goes on by itself once the drive is back, or another with the same recipe file and the files chosen from it. A program asked for again with other files goes on from what was downloaded for the same recipe. Removing a program from the console removes its download too.
+- **Network.** A download waits while the console has no network, and goes on from where it was once it has one. When its server does not answer, it asks again after 10 s, 1, 5 and 15 min, and fails if nothing came in between. One that starts, or goes on, with a drive that has the same recipe file and all that it downloads takes them from the drive, without a network; it downloads them if the drive goes or gives a damaged one.
 - **Remove** takes the download off the list at once while nothing was received. Otherwise it asks first, in a T6 dialog: "Stop adding <title>?", "What was already copied is deleted.", buttons Cancel (focused), Remove.
 - **Room.** What does not fit, with what the others and a running import have still to write, is refused where it is asked, with the text of [Import](#import)'s Choose.
 - **Notices**, Info with the `download-simple` icon, 6 s, none while the page is on screen: "<title> was added". The two that need the player are Warnings: "<title> needs you to continue" and "<title> couldn't be added". A start, a pause or a wait for the network gives none.
@@ -225,6 +285,7 @@ Entry points: Home > Add > USB drive, a copy from a drive in [Downloads](#downlo
 |---|---|---|
 | Drive inserted, games found | "USB drive connected · <n> games to import" ("· no new games" when all are on the console) | 6 s |
 | Drive inserted, no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks | "USB drive connected · <title>", "USB drive connected · <n> to install" for several | 6 s |
+| Drive inserted, neither of these but addresses of [catalogues](#catalogues) that the console lacks | "USB drive connected · <n> catalogues to add" | 6 s |
 | Drive inserted, nothing importable and no update; not shown over an app that [reads the drives](../adr/0041-recipes.md#the-drives-an-app-reads) | "USB drive connected · no games found" | 6 s |
 | Drive inserted, update newer than the running version found | "Version <v> is on the USB drive, ready to install from Settings > System" ([update](lifecycle.md#update)) | 6 s |
 | Drive inserted, update that its signature does not match | "The update on this USB drive is damaged" (Warning class, `warning` icon) | 6 s |
@@ -271,7 +332,7 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 - **Stop importing** never stops at once: it opens a T6 dialog, "Stop importing?", "Games already copied stay on the console.", buttons Cancel (focused), Stop. Stop discards the game being copied, and Done replaces Copy.
 - **Drive removed before the copy**: when it is the drive the state reads (Reading, Unreadable drive, Nothing found, Choose), the import closes to the screen it was opened from, with the notice "USB drive removed" ([feedback.md](feedback.md#usb-drives)). On Several drives the state stays and the list updates, focus by stable focus; when one drive remains, Reading replaces the state for that drive.
 - **Drive removed mid-copy**: the partial file is deleted; games already moved stay. For a game of several files, the files already copied are kept, and importing it again goes on from them ([ADR 0031](../adr/0031-games-of-several-files.md)). Plugging the drive back in returns to Choose once it is read, where the imported games are now "Already on the console"; a drive without games shows its notice instead. A drive that was connected before the shell started gives no notice.
-- **Leaving during the copy**: B returns to the screen Import was opened from; the copy continues at low I/O priority and ends with a notice. Opening Import again shows the copy. A game started meanwhile is not slowed perceptibly (unverified, needs measurement on a hardware twin).
+- **Leaving during the copy**: B returns to the screen Import was opened from; the copy continues at low I/O priority and ends with a notice, also over BathynomOS apps and the page of a recipe. Opening Import again shows the copy. A game started meanwhile is not slowed perceptibly (unverified, needs measurement on a hardware twin).
 - **Back**: the states replace one another on the stack, so B from every state returns to the screen Import was opened from (Add, Downloads, Settings > Games, or Home after first boot); a copy in progress continues. Once a copy has ended on screen, home shows next with the focus on the first game imported, if any. HOME goes home, and a copy continues there too; held, it opens quick access.
 - **After Manage storage.** When the player comes back after removing a game, with the import's drive still mounted (`read-drive-mounted`), the drive is read again and Choose follows, also after Storage full, with the games not imported that were chosen still selected. A drive removed meanwhile shows Drive removed instead.
 - **Manage storage** is a row wherever it appears. From Import it opens the "Games on the console" page of [Storage](#storage), or the page of the [drive](#games-drives) that the games go to, the same page as in Settings, on the largest game, shown without the tabs of Settings; B returns to Import; removing the import's drive closes it, and the import follows its own drive-removed rule ([Events of a node](navigation.md#navigation-stack)).
@@ -279,36 +340,39 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 
 ### Recipes on a drive
 
-A drive can also hold [recipes](../adr/0041-recipes.md), each of which installs a game or an app. In Choose they come after the games, under the section "Games and apps to install": one row per recipe, its cover at the start as for a game, its title, a value and `caret-right`. The value is the size of its downloads, "Being added" while it is in the [downloads](#downloads), or "Already on the console". A on the row opens [the page of a recipe](#the-page-of-a-recipe).
+A drive can also hold [recipes](../adr/0041-recipes.md), each of which installs a game or an app. In Choose they come after the games, under the section "Games and apps to install": one row per recipe, its cover at the start as for a game, its title, a value and `caret-right`. The value is the size of its downloads, "Being added" while it is in the [downloads](#downloads), "Already on the console", or "A newer version is needed" for one of BathynomOS's own apps whose recipe is no longer the one in their list, and "No longer offered" for one that the list has no more. A on the row opens [the page of a recipe](#the-page-of-a-recipe).
 
 A drive with recipes and no game shows Choose too, without the button and the section of the games, and without the step indicator: its title is "Games and apps to install", its body "On the USB drive “<label>”. Choose what to add to the console." ("Choose what to add to the console from the USB drive." without a label), and the first recipe has the focus.
 
-The notice of a drive that brings programs the console lacks and no new game reads "USB drive connected · <title>" for one, "USB drive connected · <n> to install" for several. The row USB drive of [Add](#add) then has the value "<n> to install".
+A drive can hold the addresses of [catalogues](#catalogues) too, each in a `.bathynomos-source` file with nothing else in it. Their rows come last, under the section "Catalogues": icon `books`, the address, the value "Already on the console" for one that was added, and `caret-right`. A on the row opens [Catalogues](#catalogues) over Import, with the focus on that one; B there returns to the drive, or to what opened Import once the drive is gone. A drive with nothing else has the title "Catalogues". A file that holds no address is "Not a recognised game" among the files not imported.
+
+The notice of a drive that brings programs the console lacks and no new game reads "USB drive connected · <title>" for one, "USB drive connected · <n> to install" for several. The row USB drive of [Add](#add) then has the value "<n> to install". With none of these but catalogues that the console lacks, the notice reads "USB drive connected · <n> catalogues to add", and the row has the value "<n> catalogues to add".
 
 ### The page of a recipe
 
-T4 Stage. Developer mode and polish. What a recipe installs, and the files that the player supplies for it.
+T4 Stage. Developer mode and polish. What a recipe installs, and the files that the player supplies for it. It opens from the list of a drive, from [BathynomOS apps](#bathynomos-apps) or from [a catalogue](#the-page-of-a-catalogue).
 
-Title: the title of the program, on three lines at most. Body: "Game · version <v>" or "App · version <v>", then, on the lines under it, "The console has a newer version." when it does; "Uses the network."; for an app, "Can read everything on the USB drives you connect."; "Receives the name of your profile." when the recipe passes it on. Under them, in `warning` with the `warning` icon, what the program said when it refused the files chosen before, until the console restarts.
+Title: the title of the program, on three lines at most. Body: "Game · version <v>" or "App · version <v>", then, on the lines under it, "The console has a newer version." when it does; "Made by BathynomOS." for one of BathynomOS's own apps, "From <catalogue>, not checked by BathynomOS.", or "From a USB drive, not checked by BathynomOS."; "Uses the network."; for an app, "Can read everything on the USB drives you connect."; "Receives the name of your profile." when the recipe passes it on. Under them, in `warning` with the `warning` icon, what the program said when it refused the files chosen before, until the console restarts.
 
-Control group: the button "Install · <size>", focused, or "Update · <size>" for a newer version than the one on the console; then the section "Your files", one row per file of the recipe: its label, what is chosen as the list of its files names it, and `caret-right`. Without a choice the value is "To choose", "None" for a file that can be left out, or "Not found" when neither the drive nor the console has one. `space4` under the last row, in caption type in `textSecondary`, one line each, shown whole once the last row has the focus: "Licence: <licence>", or "Several licences"; who built the program when its project did not, "Built by <name>, not by the project that makes it." or "Changed and built by <name>, not by the project that makes it."; "Some of its parts are published by <names>." A file that the program already has, or that is the only one offered, is chosen at first.
+Control group: the button "Install · <size>", focused, or "Update · <size>" for a newer version than the one on the console; then the section "Your files", one row per file of the recipe: its label, what is chosen as the list of its files names it, and `caret-right`. Without a choice the value is "To choose", "None" for a file that can be left out, or "Not found" when neither the drives nor the console have one: a recipe of a drive looks on that drive, and one that comes over the network on every drive connected, again when one comes or goes. `space4` under the last row, in caption type in `textSecondary`, one line each, shown whole once the last row has the focus: "Licence: <licence>", or "Several licences"; who built the program when its project did not, "Built by <name>, not by the project that makes it." or "Changed and built by <name>, not by the project that makes it."; "Some of its parts are published by <names>." A file that the program already has, or that is the only one offered, is chosen at first.
 
 The button is greyed ([Unavailable elements](navigation.md#within-a-screen)) while something keeps the program from being installed. The reason shows under it and is the notice of A on it, the first of:
 
 | Reason | Text |
 |---|---|
-| What the console has is being read, or the program was just asked for | "The USB drive is being read" |
-| That cannot be read | "The USB drive can't be read" |
+| What the console has is being read, or the program was just asked for | "Wait a moment" |
+| That cannot be read | "It can't be read" |
 | The program is in the downloads, not held back | "Already in the downloads" |
 | The console has, or had, an app of the same id and the recipe is of a game, or the other way | "It can't replace what the console has under the same name" |
+| A drive has one of BathynomOS's own apps whose recipe is no longer the one in their list, and the console does not have this version | "A newer version is needed", or "No longer offered" when the list has the app no more |
 | The drive lacks a download of the recipe | "The USB drive lacks the file <name>" |
 | A file that is needed is not chosen | "A file is missing: <label>" |
-| The console has this version, with these files | "Already on the console" |
+| The console has this version, with these files, or a newer one of BathynomOS's own apps | "Already on the console" |
 | The program is open | "Close it before you replace it" |
 | It does not fit, with what the downloads have still to write, but for one held back that it takes the place of | "Not enough space to install it" |
 
-- **Install** asks for the program: it joins the [downloads](#downloads), in place of one held back for the same program, and the page closes on what opened it. When the console has another version of the program, or kept its saves, a T6 dialog asks first: "Install <title>?" or "Update <title>?", then "It takes the place of the version on the console. It will have its saves." ("This version is older than the one on the console, and takes its place. …"; "The console kept its saves from before. What this drive installs will have them." when the program was removed; "data" instead of "saves" for an app), buttons Cancel (focused), Install or Update.
-- **A file's row** opens the list of what matches it, a T4 page with the label as its title and "Choose what <title> will use." as its body: one row per file: its name, with the drive under it; "The one already used" for the one that the program has; the title of its game for one of the library, followed by the name of the file when that game has several; "On the console" under both; "None" last, for a file that can be left out; a check on the one chosen, which has the focus. A chooses and goes back. With nothing to list, A on the file's row shows the notice "There is no such file on the USB drive or the console".
+- **Install** asks for the program: it joins the [downloads](#downloads), in place of one held back for the same program, and the page closes on what opened it. One of BathynomOS's own apps is downloaded when it comes from their list, and asks nothing; neither does a program of a catalogue that takes the place of a version from the same catalogue. For any other, when the console has another version of the program, or kept its saves, a T6 dialog asks first: "Install <title>?" or "Update <title>?", then "It takes the place of the version on the console. It will have its saves." ("This version is older than the one on the console, and takes its place. …"; "The console kept its saves from before. This version will have them." when the program was removed; "data" instead of "saves" for an app), buttons Cancel (focused), Install or Update.
+- **A file's row** opens the list of what matches it, a T4 page with the label as its title and "Choose what <title> will use." as its body: one row per file: its name, with the drive under it; "The one already used" for the one that the program has; the title of its game for one of the library, followed by the name of the file when that game has several; "On the console" under both; "None" last, for a file that can be left out; a check on the one chosen, which has the focus. A chooses and goes back. For a program that comes over the network, what is chosen from a drive is copied first, as any copy from a drive; the rest then needs that drive no more. With nothing to list, A on the file's row shows the notice "There is no such file on the USB drive or the console".
 - **While the program is installed** over another version, its game or app cannot be opened: the notice "<title> is being updated" says so. It can while the transfer waits for its turn or its drive. A transfer waits, in its turn, for the program it replaces to be closed.
 
 Hints: B Back, A Install or Update on the button, Choose on a row.
@@ -437,7 +501,7 @@ Each page in this section returns to its row with B. A list page (language, phys
 | Charge limit | Toggle, off; shows where UPower says that a battery of the console has a charge limit | "Stops charging at <n> %, so that the battery stays in good condition for longer.", or "Stops charging before the battery is full, so that it stays in good condition for longer." when only the battery knows the level, or two batteries have different ones | Developer mode and polish | UPower, which keeps it |
 | *Software* (section) | | | | |
 | System update `caret-right` | Opens [the stage of the update](lifecycle.md#update), on the step it is at | "Update online or from a USB drive." | Installable and updatable, then Network and wireless | systemd-sysupdate |
-| Look for updates | Toggle, on a console with the hardware for a network | On. "Tells you when an update is online. Nothing is downloaded until you choose to." | Network and wireless | shell ([lifecycle.md](lifecycle.md#update)) |
+| Look for updates | Toggle, on a console with the hardware for a network | On. "Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to." | Network and wireless | shell ([lifecycle.md](lifecycle.md#update)) |
 | About `caret-right` | [About](#about) | — | One game | — |
 | Factory reset `caret-right` | Page, [lifecycle.md](lifecycle.md#factory-reset) | "Erases games, profiles, saves and settings." | Installable and updatable | `/var` reset |
 

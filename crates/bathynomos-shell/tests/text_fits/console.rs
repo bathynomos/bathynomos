@@ -9,10 +9,10 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use bathynomos_design::avatars;
-use bathynomos_games::{ButtonMarks, Engines, SystemId};
+use bathynomos_games::{ButtonMarks, Engines, GameId, SystemId};
 use bathynomos_library::{
-    DriveContents, FoundRecipe, Game, GameFiles, Interrupt, Parts, Place, Play, Profile,
-    ProfileName, Save, Usage,
+    CatalogueAddress, DriveContents, FoundRecipe, Game, GameFiles, InstalledProgram, Interrupt,
+    Offer, Parts, Place as GamesPlace, Play, Profile, ProfileName, RecipeOrigin, Save, Usage,
 };
 use bathynomos_recipe::{Kind, Recipe};
 use bathynomos_shell::audio;
@@ -21,7 +21,7 @@ use bathynomos_shell::clock::{self, Date, Time};
 use bathynomos_shell::controller::{Services, ShellController};
 use bathynomos_shell::drives::{Drive, DriveId};
 use bathynomos_shell::first_boot::Step;
-use bathynomos_shell::importer::{Found, Report};
+use bathynomos_shell::importer::{Found, Place, Report};
 use bathynomos_shell::installation::Found as Installation;
 use bathynomos_shell::language::Language;
 use bathynomos_shell::library::Library;
@@ -127,14 +127,13 @@ pub fn game(index: usize) -> Result<Game, Box<dyn Error>> {
         // The console whose controller has the most buttons.
         system: SystemId::Ps1,
         title,
-        place: Place::Console,
+        place: GamesPlace::Console,
         files: Some(GameFiles {
             content: PathBuf::from(format!("/library/games/{index}/game.chd")),
             content_dir: None,
         }),
         installed: false,
         program: None,
-        touch: false,
         // One that is no longer there, for the first recent game and for one past that row.
         cover: matches!(index, 0 | 12)
             .then(|| PathBuf::from(format!("/library/games/{index}/cover.png"))),
@@ -144,12 +143,30 @@ pub fn game(index: usize) -> Result<Game, Box<dyn Error>> {
     })
 }
 
-/// The same as [`game`], an app.
+/// The longest address of a catalogue, with the longest name of a server.
+pub fn longest_address() -> String {
+    let server = format!("{}.org/", "m".repeat(63));
+    let path = "m".repeat(CatalogueAddress::LIMIT - server.len());
+    server + &path
+}
+
+/// The recipes of the first apps.
+pub const APPS: [&str; 2] = ["example-quest", "example-films"];
+
+/// The same as [`game`], an app of a catalogue.
 fn app(index: usize) -> Result<Game, Box<dyn Error>> {
+    let address = CatalogueAddress::parse(&longest_address()).ok_or("no address")?;
+    let known = game(index)?;
     Ok(Game {
+        id: APPS.get(index).map_or(known.id, |id| GameId::of_recipe(id)),
         system: SystemId::Native,
-        program: Some(Kind::App),
-        ..game(index)?
+        program: Some(InstalledProgram {
+            kind: Kind::App,
+            origin: RecipeOrigin::Catalogue(address),
+            revision: 1,
+            touch: false,
+        }),
+        ..known
     })
 }
 
@@ -189,7 +206,12 @@ pub fn found(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
         Ok(contents.ok_or("the scan was interrupted")?)
     };
     fs::write(drive[0].join(format!("{OTHER_GAME}.gba")), "known")?;
-    library.import(&read()?.games, Place::Console, &Interrupt::new(), |_| {});
+    library.import(
+        &read()?.games,
+        GamesPlace::Console,
+        &Interrupt::new(),
+        |_| {},
+    );
     for title in [GAME, "Copper Tide", "Moss Hollow", "Opal Ridge", "Quartz"] {
         fs::write(drive[0].join(format!("{title}.gba")), title)?;
     }
@@ -198,6 +220,7 @@ pub fn found(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
         fs::write(drive[0].join(name), "not a package")?;
     }
     Ok(Arc::new(Found {
+        place: Place::Drive(DriveId(1)),
         scan,
         contents: read()?,
     }))
@@ -250,12 +273,15 @@ optional = true
         path: drive.join("quest.bathynomos-recipe"),
         digest: [0; 32],
         recipe: Recipe::parse(&recipe)?,
+        origin: RecipeOrigin::Drive,
         parts: Parts {
             downloads: vec![vec![drive.join("quest.tar")]],
             offered: vec![copies, Vec::new()],
         },
+        offer: Offer::Current,
     };
     Ok(Arc::new(Found {
+        place: Place::Drive(DriveId(1)),
         scan,
         contents: DriveContents {
             recipes: vec![found],
@@ -388,10 +414,10 @@ impl Console {
 
     /// An app used by touch in front, without a controller.
     pub fn in_a_touch_app(scale: UiScale) -> Result<Self, Box<dyn Error>> {
-        let app = Game {
-            touch: true,
-            ..app(0)?
-        };
+        let mut app = app(0)?;
+        if let Some(program) = &mut app.program {
+            program.touch = true;
+        }
         let mut console = Self::started(vec![app], 1, scale, None, |_| {})?;
         console.play();
         console.input(Input::TouchScreen(true));
@@ -465,6 +491,7 @@ impl Console {
             language: async_channel::unbounded().0,
             charge_limit: async_channel::unbounded().0,
             clock: async_channel::unbounded().0,
+            catalogues: async_channel::unbounded().0,
             importer: async_channel::unbounded().0,
             storage: async_channel::unbounded().0,
             transfers: async_channel::unbounded().0,

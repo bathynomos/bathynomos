@@ -31,8 +31,8 @@ const REST: u16 = 206;
 /// The file has nothing past what is there.
 const NO_REST: u16 = 416;
 
-/// Digits of the status of an answer.
-const ANSWER_LENGTH: u64 = 3;
+/// Most bytes of what curl tells of an answer. An address over it counts as none.
+const ANSWER_LIMIT: u64 = 8 * 1024;
 
 /// A file to download.
 #[derive(Clone, Copy, Debug)]
@@ -50,7 +50,7 @@ pub struct Fetch<'a> {
 
 impl Fetch<'_> {
     /// The command line, program first, when `present` bytes are there already. curl leaves
-    /// the status of the last answer in `answer`.
+    /// the status of the last answer in `answer`, and the address that gave it.
     fn command(&self, file: &str, answer: &str, present: u64) -> Vec<String> {
         let mut command: Vec<_> = [
             CURL,
@@ -79,7 +79,7 @@ impl Fetch<'_> {
         if present > 0 {
             command.extend(["--continue-at".to_owned(), present.to_string()]);
         }
-        let written = format!("%output{{{answer}}}%{{response_code}}");
+        let written = format!("%output{{{answer}}}%{{response_code}} %{{url_effective}}");
         command.extend(["--write-out".to_owned(), written]);
         command.extend(["--output", file, "--url", self.url].map(str::to_owned));
         command
@@ -89,6 +89,12 @@ impl Fetch<'_> {
         let mut path = self.file.as_os_str().to_owned();
         path.push(".answer");
         path.into()
+    }
+
+    /// Most bytes of a file that the unit may write: what curl tells of an answer has to fit
+    /// too, and to show when it is over its own limit.
+    fn unit_limit(&self) -> u64 {
+        self.limit.max(ANSWER_LIMIT + 1)
     }
 
     /// Bytes of the file that are there.
@@ -103,13 +109,18 @@ impl Fetch<'_> {
 
 impl Games {
     /// Downloads a file, or the rest of it; how much there is of it tells how far it is.
-    /// Whether it is the right file is for the caller to check.
+    /// Whether it is the right file is for the caller to check. Returns the address that gave
+    /// it, another than `url` after a redirection, or none for a file that was there in full.
     ///
     /// The download is over once `cancelled` completes, and the unit has ended once this
     /// returns. A failure leaves what came, to be gone on with. That is deleted when the file
     /// proves longer than its limit, and when the server does not give the rest alone, which
     /// has the file asked for anew. An empty file counts as none.
-    pub async fn fetch(&self, fetch: Fetch<'_>, cancelled: impl Future<Output = ()>) -> Result<()> {
+    pub async fn fetch(
+        &self,
+        fetch: Fetch<'_>,
+        cancelled: impl Future<Output = ()>,
+    ) -> Result<Option<String>> {
         if !is_https(fetch.url) {
             return Err(Error::NotGiven);
         }
@@ -124,7 +135,7 @@ impl Games {
         loop {
             let mut present = fetch.present()?;
             if present > 0 && present == fetch.limit {
-                return Ok(());
+                return Ok(None);
             }
             if present > fetch.limit {
                 fs::remove_file(fetch.file)?;
@@ -142,14 +153,14 @@ impl Games {
                         content_dir: None,
                         staging_dir: directory,
                         network: Network::Console,
-                        file_limit: Some(fetch.limit),
+                        file_limit: Some(fetch.unit_limit()),
                         paths: self.paths(),
                     },
                     |_| {},
                     cancelled.as_mut(),
                 )
                 .await;
-            let answer = read_answer(&answer_file);
+            let (answer, address) = read_answer(&answer_file).unzip();
             remove(&answer_file)?;
             let termination = ended?;
             let is_asked_anew = matches!(
@@ -162,17 +173,18 @@ impl Games {
                 continue;
             }
             let now = fetch.present()?;
+            let is_cut_short = termination == Termination::Status(NOT_WRITTEN);
+            if now > fetch.limit || (is_cut_short && now == fetch.limit) {
+                fs::remove_file(fetch.file)?;
+                return Err(Error::NotGiven);
+            }
             return match (termination, answer) {
-                (Termination::Status(0), Some(WHOLE_FILE | REST)) if now > present => Ok(()),
+                (Termination::Status(0), Some(WHOLE_FILE | REST)) if now > present => Ok(address),
                 // Another answer that is no error, such as a redirection that leads nowhere.
                 (Termination::Status(0 | NO_RANGES), _) => {
                     if present == 0 {
                         remove(fetch.file)?;
                     }
-                    Err(Error::NotGiven)
-                }
-                (Termination::Status(NOT_WRITTEN), _) if now == fetch.limit => {
-                    fs::remove_file(fetch.file)?;
                     Err(Error::NotGiven)
                 }
                 _ => Err(failure(termination, answer)),
@@ -189,14 +201,18 @@ fn is_https(url: &str) -> bool {
         && !url.contains(|c: char| c.is_control() || c.is_whitespace())
 }
 
-/// The status of the last answer. What a server sends may have taken curl over, so the file may
-/// be anything.
-fn read_answer(file: &Path) -> Option<u16> {
+/// The status of the last answer, and the address that gave it. What a server sends may have
+/// taken curl over, so the file may be anything.
+fn read_answer(file: &Path) -> Option<(u16, String)> {
     let flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK;
     let file = File::from(rustix::fs::open(file, flags, Mode::empty()).ok()?);
     let mut answer = String::new();
-    file.take(ANSWER_LENGTH).read_to_string(&mut answer).ok()?;
-    answer.parse().ok()
+    let read = file.take(ANSWER_LIMIT + 1).read_to_string(&mut answer);
+    if read.ok()? as u64 > ANSWER_LIMIT {
+        return None;
+    }
+    let (status, address) = answer.split_once(' ')?;
+    Some((status.parse().ok()?, address.to_owned()))
 }
 
 fn remove(file: &Path) -> io::Result<()> {
@@ -248,6 +264,19 @@ mod tests {
             "https://example.org/\n",
         ] {
             assert!(!is_https(url), "{url:?}");
+        }
+    }
+
+    #[test]
+    fn what_curl_tells_of_an_answer_fits_with_the_smallest_file() {
+        let limits = [(1, ANSWER_LIMIT + 1), (1 << 30, 1 << 30)];
+        for (limit, unit_limit) in limits {
+            let fetch = Fetch {
+                url: "https://example.org",
+                file: Path::new("/file"),
+                limit,
+            };
+            assert_eq!(fetch.unit_limit(), unit_limit);
         }
     }
 

@@ -225,6 +225,15 @@ This table is the target of the state machine in `bathynomos-shell`, which imple
 | Add | A on Downloads | Downloads | |
 | Downloads | A on an import | Import: Copy | |
 | Downloads | A on a finished game | as Home Recent, the stack cleared | |
+| Add | A on BathynomOS apps | BathynomOS apps | look for a newer list, with a network |
+| BathynomOS apps | A on an app | its page ([content.md](content.md#the-page-of-a-recipe)) | |
+| Add | A on Catalogues | Catalogues | |
+| Catalogues | A on a catalogue | its page | ask its server again, with a network |
+| Catalogues | A on Add a catalogue | Text entry on its address, then Looking for a catalogue | ask its server |
+| Looking for a catalogue | its server answers | Confirm (add), which leads back to Catalogues | |
+| Looking for a catalogue | nothing is found | No catalogue found; Try again opens Text entry with the address typed | |
+| Catalogue | A on a game or an app | its page ([content.md](content.md#the-page-of-a-recipe)), once its recipe is there | download its recipe |
+| Catalogue | A on Remove catalogue | Confirm (remove), then Catalogues | forget it |
 | Home Recent | A on Settings | Settings | |
 | Home Library | A on a game | as Home Recent | |
 | Home Library | B | Home Recent, the Library tile that opened it focused | |

@@ -137,7 +137,7 @@ impl<O> Moves<O> {
             .library
             .move_game(&moved.game, transfer.place, interrupt, progress);
         match end {
-            MoveEnd::Moved(game) => Ok(game),
+            MoveEnd::Moved(game) => Ok(*game),
             MoveEnd::DriveAway => Err(TransferStopped::Needs(Need::GamesDrive)),
             MoveEnd::NotEnoughSpace => {
                 Err(TransferStopped::Failed(TransferFailure::NotEnoughSpace))
@@ -159,13 +159,6 @@ impl<O: Origin> Origin for Moves<O> {
         match Move::of(transfer) {
             Some(moved) => self.carry(moved, transfer, interrupt, tell),
             None => self.others.bring(transfer, interrupt, tell),
-        }
-    }
-
-    /// A copy that ends deletes what it wrote.
-    fn discard(&self, transfer: &Transfer) {
-        if Move::of(transfer).is_none() {
-            self.others.discard(transfer);
         }
     }
 }
@@ -199,8 +192,6 @@ mod tests {
         ) -> Result<Game, TransferStopped> {
             Err(TransferStopped::OriginGone)
         }
-
-        fn discard(&self, _: &Transfer) {}
     }
 
     /// A library with one game, on the console, and a drive for games that is connected.

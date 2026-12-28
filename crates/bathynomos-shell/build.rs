@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `BathynomOS.Shell` QML module.
-const QML_FILES: [&str; 126] = [
+const QML_FILES: [&str; 133] = [
     "qml/BathynomOS/Shell/ShellWindow.qml",
     "qml/BathynomOS/Shell/WindowContent.qml",
     "qml/BathynomOS/Shell/HomeScreen.qml",
@@ -58,6 +58,13 @@ const QML_FILES: [&str; 126] = [
     "qml/BathynomOS/Shell/DateRow.qml",
     "qml/BathynomOS/Shell/TimeRow.qml",
     "qml/BathynomOS/Shell/AddView.qml",
+    "qml/BathynomOS/Shell/CataloguesView.qml",
+    "qml/BathynomOS/Shell/EntryList.qml",
+    "qml/BathynomOS/Shell/AskingCatalogueDialog.qml",
+    "qml/BathynomOS/Shell/AddCatalogueDialog.qml",
+    "qml/BathynomOS/Shell/NoCatalogueDialog.qml",
+    "qml/BathynomOS/Shell/CatalogueRefusedDialog.qml",
+    "qml/BathynomOS/Shell/RemoveCatalogueDialog.qml",
     "qml/BathynomOS/Shell/DownloadDetails.qml",
     "qml/BathynomOS/Shell/DownloadRow.qml",
     "qml/BathynomOS/Shell/DownloadsView.qml",

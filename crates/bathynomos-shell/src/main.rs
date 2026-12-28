@@ -14,19 +14,22 @@ use std::thread;
 
 use anyhow::{Context, anyhow};
 use bathynomos_games::{Engines, Games, ProfileId};
-use bathynomos_library::Profile;
+use bathynomos_library::{BathynomosApps, Catalogues, Profile};
 use bathynomos_shell::bridge::host::Host;
+use bathynomos_shell::catalogues;
 use bathynomos_shell::controller::{Services, ShellController};
 use bathynomos_shell::covers::Covers;
 use bathynomos_shell::first_boot::Step;
 use bathynomos_shell::importer::{Finds, Importer};
 use bathynomos_shell::installation::Found;
-use bathynomos_shell::installers::{Installers, Preparers, Unpackers};
+use bathynomos_shell::installers::{Fetchers, Installers, Preparers, Unpackers};
 use bathynomos_shell::language;
 use bathynomos_shell::library::Library;
 use bathynomos_shell::logind::Inhibit;
 use bathynomos_shell::moves::Moves;
-use bathynomos_shell::paths::{AVATARS_DIR, CATALOG_DIR, CONTROLLERS_DIR, Paths};
+use bathynomos_shell::paths::{
+    AVATARS_DIR, BATHYNOMOS_APPS_DIR, CATALOG_DIR, CONTROLLERS_DIR, Paths,
+};
 use bathynomos_shell::profiles;
 use bathynomos_shell::recipes::{self, Recipes};
 use bathynomos_shell::settings::Settings;
@@ -67,6 +70,10 @@ struct Cli {
     /// The program that reads discs.
     #[arg(long, value_name = "FILE", default_value = bathynomos_library::DISC_READER)]
     disc_reader: PathBuf,
+
+    /// The list of BathynomOS's own apps, with its keys.
+    #[arg(long, value_name = "DIR", default_value = BATHYNOMOS_APPS_DIR)]
+    bathynomos_apps: PathBuf,
 
     /// Engine manifests.
     #[arg(long, value_name = "DIR", default_value = bathynomos_games::ENGINES_DIR)]
@@ -117,6 +124,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         cli.engines,
         cli.catalog,
         cli.disc_reader,
+        cli.bathynomos_apps,
         cli.avatars,
         &cli.data_dir,
     );
@@ -147,6 +155,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (storage, storage_commands) = async_channel::unbounded();
     let (transfers, orders) = async_channel::unbounded();
     let (recipes, recipe_commands) = async_channel::unbounded();
+    let (catalogues, catalogue_commands) = async_channel::unbounded();
     let (updates, update_commands) = async_channel::unbounded();
     let (installer, disks) = async_channel::unbounded();
     let under_way = installer.clone();
@@ -179,6 +188,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     engines,
                     games,
                     store,
+                    catalogues,
                     library,
                     profiles,
                     player,
@@ -254,6 +264,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     report.clone(),
                     stay_awake,
                 );
+                let catalogue_finds = finds.clone();
+                let recipe_finds = finds.clone();
                 let carried = Transfers::new(
                     Arc::clone(&store),
                     Moves::new(
@@ -265,6 +277,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 );
                 let recipe_store = Arc::clone(&store);
                 let recipe_report = report.clone();
+                let catalogue_report = report.clone();
+                let fetchers = Fetchers(games.clone());
                 let language_report = report.clone();
                 let language_answer = report.clone();
                 let language_games = games.clone();
@@ -320,10 +334,22 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                             async {
                                 // An installation of a shell before this one may still write.
                                 let _ = recovery.recv().await;
-                                future::join3(
+                                future::join4(
                                     importer.serve(imports),
                                     carried.serve(orders),
-                                    recipes::serve(recipe_store, recipe_commands, recipe_report),
+                                    recipes::serve(
+                                        recipe_store,
+                                        recipe_finds,
+                                        recipe_commands,
+                                        recipe_report,
+                                    ),
+                                    catalogues::serve(
+                                        catalogues,
+                                        fetchers,
+                                        catalogue_finds,
+                                        catalogue_commands,
+                                        catalogue_report,
+                                    ),
                                 )
                                 .await;
                             },
@@ -379,6 +405,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         recipes,
         storage,
         transfers,
+        catalogues,
         updates,
         installer,
         bluetooth,
@@ -414,6 +441,8 @@ struct Opened {
     engines: Engines,
     games: Games,
     store: Arc<bathynomos_library::Library>,
+    /// The console does without them if they cannot be read.
+    catalogues: Option<Catalogues>,
     library: Library,
     profiles: Vec<Profile>,
     player: ProfileId,
@@ -428,14 +457,22 @@ async fn open(paths: &Paths) -> anyhow::Result<Opened> {
         .with_context(|| format!("cannot load the engines in {}", paths.engines.display()))?;
     let (data, catalog) = (paths.data.clone(), paths.catalog.clone());
     let disc_reader = paths.disc_reader.clone();
-    let store =
-        blocking::unblock(move || bathynomos_library::Library::open(&data, &catalog, &disc_reader))
-            .await
-            .with_context(|| format!("cannot open the library in {}", paths.data.display()))?;
+    let bathynomos_apps = paths.bathynomos_apps.clone();
+    let store = blocking::unblock(move || {
+        let store = bathynomos_library::Library::open(&data, &catalog, &disc_reader)?;
+        Ok::<_, bathynomos_library::Error>(match open_bathynomos_apps(&bathynomos_apps, &data) {
+            Some(apps) => store.with_bathynomos_apps(apps),
+            None => store,
+        })
+    })
+    .await
+    .with_context(|| format!("cannot open the library in {}", paths.data.display()))?;
     let games = Games::connect(&paths.data)
         .await
         .context("cannot reach systemd")?;
-    let store = store.with_unpacker(Unpackers(games.clone()));
+    let store = store
+        .with_fetcher(Fetchers(games.clone()))
+        .with_unpacker(Unpackers(games.clone()));
     let store = match Preparers::new(games.clone(), &engines) {
         Some(preparers) => store.with_preparer(preparers),
         None => store,
@@ -445,6 +482,11 @@ async fn open(paths: &Paths) -> anyhow::Result<Opened> {
         None => store,
     });
     let reader = Arc::clone(&store);
+    let shelf = paths.data.join("catalogues");
+    let catalogues = blocking::unblock(move || Catalogues::open(&shelf))
+        .await
+        .inspect_err(|error| error!(%error, "cannot open the catalogues"))
+        .ok();
     let ((profiles, player), titles) = blocking::unblock(move || {
         let profiles = profiles::open(&reader)?;
         Ok::<_, bathynomos_library::Error>((profiles, reader.games()?))
@@ -458,6 +500,16 @@ async fn open(paths: &Paths) -> anyhow::Result<Opened> {
         engines,
         games,
         store,
+        catalogues,
         first_step: first_boot::first_step(&paths.first_boot),
     })
+}
+
+/// BathynomOS's own apps by the list of the image in `shipped`, or a newer one kept
+/// with the player's `data`; none without one. The console does without them.
+fn open_bathynomos_apps(shipped: &Path, data: &Path) -> Option<BathynomosApps> {
+    let keyring = shipped.join("keyring.pgp");
+    BathynomosApps::open(shipped, &keyring, &data.join("bathynomos-apps"))
+        .inspect_err(|error| error!(%error, "cannot open the list of BathynomOS's apps"))
+        .ok()?
 }

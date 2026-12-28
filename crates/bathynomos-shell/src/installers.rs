@@ -1,16 +1,17 @@
-//! Runs the installers of Windows games, and for recipes unpacks what they
-//! download and prepares the player's files, each in a unit of its own, for
-//! the library.
+//! Runs the installers of Windows games, and for recipes downloads and unpacks
+//! what they need and prepares the player's files, each in a unit of its own,
+//! for the library.
 
+use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
 use bathynomos_games::{
-    Engine, Engines, Error, Games, Installation, Preparation, SystemId, Unpacking,
+    Engine, Engines, Error, Fetch, Games, Installation, Preparation, SystemId, Unpacking,
 };
 use bathynomos_library::{
-    InstallerFailed, InstallerRun, InstallerRunner, PreparationFailed, Preparer, UnpackFailed,
-    Unpacker,
+    FetchFailed, Fetcher, InstallerFailed, InstallerRun, InstallerRunner, PreparationFailed,
+    Preparer, UnpackFailed, Unpacker,
 };
 use tracing::{error, info, warn};
 
@@ -21,9 +22,64 @@ const STOP_INTERVAL: Duration = Duration::from_millis(200);
 const MEASURE_INTERVAL: Duration = Duration::from_millis(100);
 
 /// Completes once `is_stopped` is true.
-async fn once(is_stopped: &dyn Fn() -> bool, interval: Duration) {
+async fn once(mut is_stopped: impl FnMut() -> bool, interval: Duration) {
     while !is_stopped() {
         async_io::Timer::after(interval).await;
+    }
+}
+
+pub struct Fetchers(pub Games);
+
+impl Fetchers {
+    fn run(
+        &self,
+        fetch: Fetch<'_>,
+        is_stopped: impl FnMut() -> bool,
+    ) -> Result<Option<String>, FetchFailed> {
+        let stopped = once(is_stopped, STOP_INTERVAL);
+        async_io::block_on(self.0.fetch(fetch, stopped)).map_err(|error| {
+            warn!(%error, url = fetch.url, "a file was not downloaded");
+            match error {
+                Error::Cancelled => FetchFailed::Stopped,
+                Error::Unreachable => FetchFailed::Unreachable,
+                Error::NotGiven => FetchFailed::NotGiven,
+                _ => FetchFailed::Failed,
+            }
+        })
+    }
+}
+
+impl Fetcher for Fetchers {
+    fn fetch(
+        &self,
+        url: &str,
+        file: &Path,
+        limit: u64,
+        progress: &mut dyn FnMut(u64),
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<(), FetchFailed> {
+        self.run(Fetch { url, file, limit }, || {
+            // It is not there at first.
+            if let Ok(metadata) = fs::metadata(file) {
+                progress(metadata.len());
+            }
+            is_stopped()
+        })
+        .map(drop)
+    }
+
+    fn fetch_index(
+        &self,
+        url: &str,
+        file: &Path,
+        limit: u64,
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<String, FetchFailed> {
+        let address = self.run(Fetch { url, file, limit }, is_stopped)?;
+        address.ok_or_else(|| {
+            warn!(url, "the address of an index is not known");
+            FetchFailed::Failed
+        })
     }
 }
 

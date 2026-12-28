@@ -6,14 +6,17 @@ use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::slice;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, Packed, SystemId, Unpacking};
 use bathynomos_library::{
-    DriveContents, FoundRecipe, Game, GamesDriveId, InstallProgress, Interrupt, Interruption,
-    Library, NotInstalled, PreparationFailed, Preparer, Reason, UnpackFailed, Unpacker,
+    Carrier, CatalogueAddress, DriveContents, FetchFailed, Fetcher, FoundRecipe, Game,
+    GamesDriveId, InstallProgress, Interrupt, Interruption, Library, NotInstalled,
+    PreparationFailed, Preparer, Reason, RecipeOrigin, Transfer, TransferId, TransferRequest,
+    UnpackFailed, Unpacker,
 };
 use bathynomos_recipe::Kind;
 use sha2::{Digest, Sha256};
@@ -117,6 +120,40 @@ impl Unpacker for Unplugs {
             interrupt.drive_removed();
         });
         Err(UnpackFailed)
+    }
+}
+
+/// Serves the files of a directory, and loses the connection after [`CUT`] bytes of one.
+struct Server(PathBuf);
+
+const CUT: usize = 10_000;
+
+impl Fetcher for Server {
+    fn fetch(
+        &self,
+        url: &str,
+        file: &Path,
+        limit: u64,
+        progress: &mut dyn FnMut(u64),
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<(), FetchFailed> {
+        if is_stopped() {
+            return Err(FetchFailed::Stopped);
+        }
+        let name = url
+            .strip_prefix("https://example.org/")
+            .ok_or(FetchFailed::Unreachable)?;
+        let served = fs::read(self.0.join(name)).map_err(|_| FetchFailed::NotGiven)?;
+        assert_eq!(served.len() as u64, limit);
+        let present = fs::read(file).unwrap_or_default();
+        let end = served.len().min(present.len() + CUT);
+        fs::write(file, [&present, &served[present.len()..end]].concat())
+            .map_err(|_| FetchFailed::Failed)?;
+        progress(end as u64);
+        if end < served.len() {
+            return Err(FetchFailed::Unreachable);
+        }
+        Ok(())
     }
 }
 
@@ -224,6 +261,72 @@ impl Place {
         Ok(installed)
     }
 
+    /// Asks for the program of the recipe from a network, to go in `place`.
+    fn ask(&self, place: bathynomos_library::Place) -> Result<Transfer, Boxed> {
+        let transfer = self.ask_for(&self.found()?, place, &[])?;
+        let transfer = transfer.map_err(|error| format!("{error:?}"))?;
+        Ok(transfer.ok_or("no room")?)
+    }
+
+    /// The same, once a server has what the drive had.
+    fn ask_a_server(&self, place: bathynomos_library::Place) -> Result<Transfer, Boxed> {
+        let notes = Part {
+            name: "notes",
+            bytes: b"notes".to_vec(),
+            keys: "kind = \"file\"\nname = \"notes\"",
+        };
+        self.write(&[quest()?, notes], "type = \"game\"", &[])?;
+        let transfer = self.ask(place)?;
+        let server = self.dir.path().join("server");
+        fs::rename(self.drive(), server)?;
+        Ok(transfer)
+    }
+
+    fn ask_for(
+        &self,
+        found: &FoundRecipe,
+        place: bathynomos_library::Place,
+        replaced: &[TransferId],
+    ) -> Result<Result<Option<Transfer>, NotInstalled>, Boxed> {
+        let (place, sizes) = self
+            .library
+            .install_sizes(&found.recipe, &BTreeMap::new(), place)
+            .map_err(|error| format!("{error:?}"))?;
+        let request = TransferRequest {
+            title: "Example Quest".to_owned(),
+            cover: None,
+            origin: "A server".to_owned(),
+            subject: String::new(),
+            carrier: Carrier::Network,
+            resumable: true,
+            size: sizes.copied,
+            room: sizes.room,
+            place,
+        };
+        Ok(self.library.add_download(&request, replaced, found))
+    }
+
+    /// Runs the transfer. Gives what the run told of the bytes there.
+    fn run(&self, transfer: &Transfer) -> Result<(Result<Game, NotInstalled>, Vec<u64>), Boxed> {
+        let kept = self.library.kept_recipe(transfer);
+        let mut found = kept.map_err(|error| format!("{error:?}"))?;
+        let mut told = Vec::new();
+        let interrupt = Interrupt::new();
+        let downloaded = self
+            .library
+            .download(transfer, &mut found, &interrupt, |there| told.push(there));
+        let installed = downloaded.and_then(|()| {
+            self.library.install_program(
+                &found,
+                &BTreeMap::new(),
+                transfer.place,
+                &interrupt,
+                |_| {},
+            )
+        });
+        Ok((installed, told))
+    }
+
     fn refusal(&self) -> Result<Option<Reason>, Boxed> {
         match self.install(&[])? {
             Err(NotInstalled::Failed(reason)) => Ok(Some(reason)),
@@ -252,7 +355,8 @@ fn rename_in(path: &Path) -> io::Result<()> {
 
 fn open(data: &Path, unpacker: impl Unpacker + 'static) -> Result<Library, Boxed> {
     let library = Library::open(data, &data.join("catalog"), Path::new("disc"))?;
-    Ok(library.with_unpacker(unpacker))
+    let server = Server(data.join("server"));
+    Ok(library.with_unpacker(unpacker).with_fetcher(server))
 }
 
 /// A tar archive of what `fill` puts in a directory.
@@ -364,8 +468,7 @@ optional = true
         .map_err(|error| format!("{error:?}"))?;
     assert_eq!(game.id, GameId::of_recipe("example-quest"));
     assert_eq!(game.system, SystemId::Native);
-    assert_eq!(game.program, Some(Kind::App));
-    assert!(!game.touch);
+    assert!(game.is_app() && !game.is_touch_app());
     assert_eq!(game.title, "Example Quest");
     let content = content_of(&game)?;
     assert_eq!(recipe_of(&game)?, content.join("recipe.toml"));
@@ -708,6 +811,36 @@ fn an_update_takes_the_player_s_files_of_the_other_version() -> TestResult {
 }
 
 #[test]
+fn a_program_keeps_where_it_came_from() -> TestResult {
+    let place = Place::new()?;
+    place.write(&[quest()?], "type = \"game\"", &[])?;
+    let address = CatalogueAddress::parse("example.org/recipes").ok_or("no address")?;
+    let found = FoundRecipe {
+        origin: RecipeOrigin::Catalogue(address),
+        ..place.found()?
+    };
+    place
+        .library
+        .install_program(
+            &found,
+            &BTreeMap::new(),
+            bathynomos_library::Place::Console,
+            &Interrupt::new(),
+            |_| {},
+        )
+        .map_err(|error| format!("{error:?}"))?;
+    let known = || -> Result<_, Boxed> {
+        let known = place.library.known_program(&found.recipe)?;
+        Ok(known.map(|known| known.origin))
+    };
+    assert_eq!(known()?.as_ref(), Some(&found.origin));
+
+    place.install(&[])?.map_err(|error| format!("{error:?}"))?;
+    assert_eq!(known()?, Some(RecipeOrigin::Drive));
+    Ok(())
+}
+
+#[test]
 fn an_update_cannot_make_a_game_an_app() -> TestResult {
     let place = Place::new()?;
     place.write(&[quest()?], "type = \"game\"", &[])?;
@@ -750,7 +883,10 @@ fn an_update_cut_short_is_recorded_at_the_next_start() -> TestResult {
         let updated = open(dir.path(), Tar)?.game(&game.id)?.ok_or("no program")?;
         assert_eq!(updated.title, "Example Quest II");
         assert_eq!(updated.added, game.added);
-        assert_eq!(updated.program, Some(Kind::Game));
+        assert_eq!(
+            updated.program.map(|program| program.kind),
+            Some(Kind::Game)
+        );
     }
     Ok(())
 }
@@ -899,7 +1035,7 @@ fn an_app_is_used_by_touch_as_its_recipe_says() -> TestResult {
             &[],
         )?;
         let game = place.install(&[])?.map_err(|error| format!("{error:?}"))?;
-        assert_eq!(game.touch, touch);
+        assert_eq!(game.is_touch_app(), touch);
         last = Some(game.id);
     }
     let id = last.ok_or("no app")?;
@@ -908,7 +1044,7 @@ fn an_app_is_used_by_touch_as_its_recipe_says() -> TestResult {
     rusqlite::Connection::open(dir.path().join("library/library.sqlite"))?
         .execute_batch("DELETE FROM touch_apps")?;
     let repaired = open(dir.path(), Tar)?.game(&id)?.ok_or("no app")?;
-    assert!(repaired.touch);
+    assert!(repaired.is_touch_app());
     Ok(())
 }
 
@@ -948,6 +1084,11 @@ fn an_installation_stops_and_tells_how_far_it_is() -> TestResult {
     let found = place.found()?;
     let none = BTreeMap::new();
 
+    let copying = |copied| InstallProgress::Copying {
+        copied,
+        total: size,
+    };
+    let start = copying(0);
     let mut steps = Vec::new();
     let interrupt = Interrupt::new();
     let stopped = place.library.install_program(
@@ -956,19 +1097,17 @@ fn an_installation_stops_and_tells_how_far_it_is() -> TestResult {
         bathynomos_library::Place::Console,
         &interrupt,
         |step| {
+            if step != start {
+                interrupt.stop();
+            }
             steps.push(step);
-            interrupt.stop();
         },
     );
     assert!(matches!(
         stopped,
         Err(NotInstalled::Interrupted(Interruption::Stopped))
     ));
-    let copied = InstallProgress::Copying {
-        copied: size,
-        total: size,
-    };
-    assert_eq!(steps, [copied]);
+    assert_eq!(steps, [start, copying(size)]);
     assert!(place.library.games()?.is_empty());
     Ok(())
 }
@@ -1018,13 +1157,12 @@ fn a_program_without_a_record_is_recorded_again() -> TestResult {
     let place = Place::new()?;
     place.write(&[quest()?], "type = \"app\"\ntouch = true", &[])?;
     let game = place.install(&[])?.map_err(|error| format!("{error:?}"))?;
-    assert!(game.touch);
+    assert!(game.is_touch_app());
     let Place { dir, library } = place;
     drop(library);
     fs::remove_file(dir.path().join("library/library.sqlite"))?;
     let again = open(dir.path(), Tar)?.game(&game.id)?.ok_or("no program")?;
-    assert_eq!(again.program, Some(Kind::App));
-    assert!(again.touch);
+    assert!(again.is_touch_app());
     assert_eq!(again.title, game.title);
     assert_eq!(again.size, game.size);
     Ok(())
@@ -1081,7 +1219,13 @@ fn what_the_console_has_for_a_recipe_is_told_before_it_is_installed() -> TestRes
     let recipe = place.found()?.recipe;
     let alone = place
         .library
-        .prospect(&recipe, bathynomos_library::Place::Console)?;
+        .prospect(
+            &recipe,
+            bathynomos_library::Place::Console,
+            &[],
+            &Interrupt::new(),
+        )?
+        .ok_or("interrupted")?;
     assert_eq!((alone.known, alone.offered), (None, vec![Vec::new()]));
 
     let games = place.scan()?.games;
@@ -1094,7 +1238,13 @@ fn what_the_console_has_for_a_recipe_is_told_before_it_is_installed() -> TestRes
     assert_eq!(report.imported.len(), 1, "{report:?}");
     let prospect = place
         .library
-        .prospect(&recipe, bathynomos_library::Place::Console)?;
+        .prospect(
+            &recipe,
+            bathynomos_library::Place::Console,
+            &[],
+            &Interrupt::new(),
+        )?
+        .ok_or("interrupted")?;
     let [offered] = prospect.offered.as_slice() else {
         return Err("not one list for the only file".into());
     };
@@ -1125,7 +1275,13 @@ fn what_the_console_has_for_a_recipe_is_told_before_it_is_installed() -> TestRes
         .map_err(|error| format!("{error:?}"))?;
     let known = place
         .library
-        .prospect(&recipe, bathynomos_library::Place::Console)?
+        .prospect(
+            &recipe,
+            bathynomos_library::Place::Console,
+            &[],
+            &Interrupt::new(),
+        )?
+        .ok_or("interrupted")?
         .known
         .ok_or("not known")?;
     assert_eq!((known.revision, known.installed), (1, true));
@@ -1151,5 +1307,324 @@ fn only_a_file_of_the_size_of_a_recipe_is_read_as_one() -> TestResult {
     fs::remove_file(&path)?;
     std::os::unix::fs::symlink("/dev/zero", &path)?;
     assert!(place.library.recipe(&game).is_none());
+    Ok(())
+}
+
+/// A console, a recipe of two downloads that only a server has, and the transfer of it.
+fn asked_from_a_server() -> Result<(Place, Transfer), Boxed> {
+    let place = Place::new()?;
+    let transfer = place.ask_a_server(bathynomos_library::Place::Console)?;
+    Ok((place, transfer))
+}
+
+#[test]
+fn a_transfer_that_cannot_be_asked_for_replaces_none() -> TestResult {
+    let place = Place::new()?;
+    place.write(&[quest()?], "type = \"game\"", &[])?;
+    let transfer = place.ask(bathynomos_library::Place::Console)?;
+    let mut other = place.found()?;
+    other.digest = [9; 32];
+    let asked = place.ask_for(&other, bathynomos_library::Place::Console, &[transfer.id])?;
+    assert!(matches!(asked, Err(NotInstalled::Failed(Reason::Damaged))));
+    let listed: Vec<_> = place.library.transfers()?.iter().map(|it| it.id).collect();
+    assert_eq!(listed, [transfer.id]);
+    assert!(place.library.kept_recipe(&transfer).is_ok());
+    let kept = fs::read_dir(place.dir.path().join("library/transfers"))?.count();
+    assert_eq!(kept, 1);
+    Ok(())
+}
+
+#[test]
+fn an_installation_stops_while_it_waits_for_another() -> TestResult {
+    let place = Place::new()?;
+    place.write(&[quest()?], "type = \"game\"", &[])?;
+    let found = place.found()?;
+    let none = BTreeMap::new();
+    let mut other = None;
+    let installed = place.library.install_program(
+        &found,
+        &none,
+        bathynomos_library::Place::Console,
+        &Interrupt::new(),
+        |_| {
+            other.get_or_insert_with(|| {
+                let interrupt = Interrupt::new();
+                interrupt.stop();
+                let library = &place.library;
+                library.install_program(
+                    &found,
+                    &none,
+                    bathynomos_library::Place::Console,
+                    &interrupt,
+                    |_| {},
+                )
+            });
+        },
+    );
+    assert!(installed.is_ok());
+    assert!(matches!(
+        other,
+        Some(Err(NotInstalled::Interrupted(Interruption::Stopped)))
+    ));
+    Ok(())
+}
+
+#[test]
+fn a_program_comes_from_a_network_and_goes_on_from_where_it_was_cut() -> TestResult {
+    let (place, transfer) = asked_from_a_server()?;
+    let kept = place
+        .dir
+        .path()
+        .join(format!("library/transfers/{}", transfer.id));
+    let size = fs::metadata(place.dir.path().join("server/quest.tar"))?.len();
+
+    let (cut, told) = place.run(&transfer)?;
+    let unreachable = FetchFailed::Unreachable;
+    assert!(matches!(cut, Err(NotInstalled::NotDownloaded(error)) if error == unreachable));
+    assert_eq!(told, [0, CUT as u64]);
+    place.library.clear_leftovers()?;
+    assert_eq!(fs::metadata(kept.join("0/download"))?.len(), CUT as u64);
+
+    let (installed, told) = place.run(&transfer)?;
+    let game = installed.map_err(|error| format!("{error:?}"))?;
+    assert_eq!(told, [CUT as u64, size, size, size + 5, size + 5]);
+    let content = content_of(&game)?;
+    assert_eq!(read(&content, "content/program/notes")?, "notes");
+    assert_eq!(read(&content, "content/program/bin/quest")?, "download");
+
+    assert!(place.library.remove_transfer(transfer.id)?);
+    assert!(!kept.exists());
+    assert_eq!(read(&content, "content/program/notes")?, "notes");
+    Ok(())
+}
+
+/// A console with a drive for games, which is connected, and where that is mounted.
+fn with_games_drive() -> Result<(Place, PathBuf, GamesDriveId), Boxed> {
+    let place = Place::new()?;
+    let id = GamesDriveId::from_bytes([7; 16]);
+    let root = place.dir.path().join("games-drive");
+    fs::create_dir(&root)?;
+    let library = &place.library;
+    library.add_drive(&id, &File::open(&root)?, "Fast", 1_000)?;
+    library.connect_drive(&id, &root, File::open(&root)?)?;
+    Ok((place, root, id))
+}
+
+/// What it downloads is there too, waits while the drive is away, and goes with a transfer
+/// that was removed meanwhile.
+#[test]
+fn a_program_for_a_drive_is_downloaded_there() -> TestResult {
+    let (place, root, id) = with_games_drive()?;
+    let library = &place.library;
+    let connect = || library.connect_drive(&id, &root, File::open(&root)?);
+    let transfer = place.ask_a_server(bathynomos_library::Place::Drive(id))?;
+    let kept = root.join(format!("transfers/{}", transfer.id));
+    assert!(place.run(&transfer)?.0.is_err());
+    assert_eq!(fs::metadata(kept.join("0/download"))?.len(), CUT as u64);
+
+    library.disconnect_drive(&id);
+    assert!(matches!(
+        library.kept_recipe(&transfer),
+        Err(NotInstalled::Interrupted(Interruption::DriveRemoved))
+    ));
+    connect()?;
+    let game = place.run(&transfer)?.0;
+    let game = game.map_err(|error| format!("{error:?}"))?;
+    assert!(content_of(&game)?.starts_with(&root));
+
+    library.disconnect_drive(&id);
+    library.remove_transfer(transfer.id)?;
+    assert!(kept.exists());
+    connect()?;
+    assert!(!kept.exists());
+    Ok(())
+}
+
+/// Only its own directory counts there: a computer may have put anything else in the place of
+/// what the console kept.
+#[test]
+fn nothing_kept_on_a_drive_is_reached_through_a_link() -> TestResult {
+    let (place, root, id) = with_games_drive()?;
+    let transfer = place.ask_a_server(bathynomos_library::Place::Drive(id))?;
+    let kept = root.join(format!("transfers/{}", transfer.id));
+    assert!(place.run(&transfer)?.0.is_err());
+    let elsewhere = place.dir.path().join("elsewhere");
+    let swap = |path: &Path| -> io::Result<()> {
+        fs::rename(path, &elsewhere)?;
+        symlink(&elsewhere, path)
+    };
+    let back = |path: &Path| -> io::Result<()> {
+        fs::remove_file(path)?;
+        fs::rename(&elsewhere, path)
+    };
+
+    let download = kept.join("0/download");
+    for path in [&download, &kept.join("0")] {
+        swap(path)?;
+        assert!(place.run(&transfer)?.0.is_err());
+        back(path)?;
+        assert_eq!(fs::metadata(&download)?.len(), CUT as u64);
+    }
+    for path in [&kept.join("recipe"), &kept, &root.join("transfers")] {
+        swap(path)?;
+        assert!(place.library.kept_recipe(&transfer).is_err());
+        back(path)?;
+    }
+    assert!(place.library.kept_recipe(&transfer).is_ok());
+
+    swap(&root.join("transfers"))?;
+    place.library.disconnect_drive(&id);
+    let connected = place.library.connect_drive(&id, &root, File::open(&root)?);
+    assert!(connected.is_err());
+    assert!(elsewhere.join(transfer.id.to_string()).exists());
+    Ok(())
+}
+
+#[test]
+fn a_drive_without_a_transfer_gets_no_place_for_them() -> TestResult {
+    let (place, root, id) = with_games_drive()?;
+    assert!(!root.join("transfers").exists());
+    place.ask_a_server(bathynomos_library::Place::Drive(id))?;
+    assert!(root.join("transfers").exists());
+    Ok(())
+}
+
+#[test]
+fn a_transfer_takes_over_what_another_downloaded_of_its_recipe() -> TestResult {
+    let place = Place::new()?;
+    let before = place.ask_a_server(bathynomos_library::Place::Console)?;
+    let transfers = place.dir.path().join("library/transfers");
+    assert!(place.run(&before)?.0.is_err());
+
+    let found = place.library.kept_recipe(&before);
+    let found = found.map_err(|error| format!("{error:?}"))?;
+    let asked = place.ask_for(&found, bathynomos_library::Place::Console, &[before.id])?;
+    let asked = asked.map_err(|error| format!("{error:?}"))?;
+    let transfer = asked.ok_or("no room")?;
+    let received = CUT as u64;
+    assert_eq!(transfer.progress.received, received);
+    assert_eq!(
+        transfer.progress.to_write + received,
+        before.progress.to_write
+    );
+    assert_eq!(place.library.received(&transfer)?, Some(received));
+    assert_eq!(fs::read_dir(&transfers)?.count(), 1);
+    assert!(place.run(&transfer)?.0.is_ok());
+    Ok(())
+}
+
+#[test]
+fn a_file_of_the_players_is_copied_from_its_drive_before_the_downloads() -> TestResult {
+    let place = Place::new()?;
+    let notes = Part {
+        name: "notes",
+        bytes: b"notes".to_vec(),
+        keys: "kind = \"file\"\nname = \"notes\"",
+    };
+    let file = "[[file]]\nid = \"original\"\nlabel = \"Your copy\"\nextensions = [\"exa\"]\noptional = true";
+    place.write(&[quest()?, notes], &format!("type = \"game\"\n{file}"), &[])?;
+    let transfer = place.ask(bathynomos_library::Place::Console)?;
+    let drive = place.dir.path().join("another");
+    fs::rename(place.drive(), place.dir.path().join("server"))?;
+    fs::create_dir(&drive)?;
+    let copy = drive.join("Quest.exa");
+    fs::write(&copy, "the original")?;
+
+    let library = &place.library;
+    let kept = library.kept_recipe(&transfer);
+    let recipe = kept.map_err(|error| format!("{error:?}"))?.recipe;
+    let prospect = library
+        .prospect(
+            &recipe,
+            transfer.place,
+            slice::from_ref(&drive),
+            &Interrupt::new(),
+        )?
+        .ok_or("interrupted")?;
+    assert_eq!(prospect.on_drives, [[copy.clone()]]);
+
+    let files = BTreeMap::from([("original".to_owned(), copy.clone())]);
+    let kept = || library.kept_supplied(&transfer, &files);
+    assert!(matches!(kept(), Ok(None)));
+    let interrupt = Interrupt::new();
+    let mut told = Vec::new();
+    library
+        .keep_supplied(&transfer, &recipe, &files, &interrupt, |copied| {
+            told.push(copied);
+        })
+        .map_err(|error| format!("{error:?}"))?;
+    assert_eq!(told.last(), Some(&12));
+    assert_eq!(library.received(&transfer)?, Some(12));
+    fs::remove_dir_all(drive)?;
+    let kept = kept().map_err(|error| format!("{error:?}"))?;
+    let kept = kept.ok_or("nothing was copied")?;
+    assert!(library.is_ours(&kept["original"]));
+    assert_eq!(fs::read_to_string(&kept["original"])?, "the original");
+    Ok(())
+}
+
+#[test]
+fn a_file_that_is_not_the_right_one_is_downloaded_again() -> TestResult {
+    let (place, transfer) = asked_from_a_server()?;
+    let served = place.dir.path().join("server/notes");
+    fs::write(&served, "other")?;
+    assert!(place.run(&transfer)?.0.is_err());
+    let damaged = place.run(&transfer)?.0;
+    assert!(matches!(
+        damaged,
+        Err(NotInstalled::Failed(Reason::Damaged))
+    ));
+    fs::write(&served, "notes")?;
+    assert!(place.run(&transfer)?.0.is_ok());
+    Ok(())
+}
+
+#[test]
+fn what_a_transfer_left_goes_with_it() -> TestResult {
+    let (place, transfer) = asked_from_a_server()?;
+    let transfers = place.dir.path().join("library/transfers");
+    fs::create_dir(transfers.join("99"))?;
+    fs::write(transfers.join("99/recipe"), "")?;
+    place.library.clear_leftovers()?;
+    let left: Vec<_> = fs::read_dir(&transfers)?.collect::<io::Result<_>>()?;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].path(), transfers.join(transfer.id.to_string()));
+
+    place.library.remove_transfer(transfer.id)?;
+    assert_eq!(fs::read_dir(&transfers)?.count(), 0);
+    assert!(place.library.kept_recipe(&transfer).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_drive_gives_the_addresses_of_catalogues() -> TestResult {
+    let place = Place::new()?;
+    let write = |name: &str, text: &[u8]| fs::write(place.drive().join(name), text);
+    write("games.bathynomos-source", b"https://Example.org/games\n")?;
+    write("same.BATHYNOMOS-SOURCE", b"example.org/games")?;
+    write("other.bathynomos-source", b"\xef\xbb\xbfexample.com\r\n")?;
+    write("wrong.bathynomos-source", b"example.com\nexample.net")?;
+    write("long.bathynomos-source", &[b'a'; 1 << 20])?;
+    let found = place.scan()?;
+    let addresses: Vec<_> = found
+        .catalogues
+        .iter()
+        .map(CatalogueAddress::as_str)
+        .collect();
+    assert_eq!(addresses, ["example.com", "example.org/games"]);
+    let mut refused: Vec<_> = found
+        .refused
+        .iter()
+        .map(|refused| (refused.file.file.as_str(), refused.reason))
+        .collect();
+    refused.sort_unstable_by_key(|(name, _)| *name);
+    assert_eq!(
+        refused,
+        [
+            ("long.bathynomos-source", Reason::NotRecognised),
+            ("wrong.bathynomos-source", Reason::NotRecognised),
+        ]
+    );
+    assert!(place.scan_for(&[SystemId::Gba])?.catalogues.is_empty());
     Ok(())
 }
