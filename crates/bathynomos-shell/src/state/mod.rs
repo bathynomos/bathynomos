@@ -413,6 +413,9 @@ pub enum Input {
     GoingToSleep,
     /// logind's `PrepareForSleep(false)`: the system woke up.
     Woke,
+    /// The same, but the console woke by itself to look at its battery, which has
+    /// just been reported.
+    WokeForBattery,
     /// The same, but the kernel refused to suspend.
     StayedAwake,
     /// Whether logind can put the console to sleep; no until it says so.
@@ -530,6 +533,19 @@ pub enum Input {
 }
 
 impl Input {
+    /// Whether it tells that someone is at the console: a press, or the lid that
+    /// opens. A controller may connect by itself.
+    fn is_from_player(&self) -> bool {
+        matches!(
+            self,
+            Self::Pressed(_)
+                | Self::PressedOn { .. }
+                | Self::PowerKey { pressed: true }
+                | Self::LevelKey { pressed: true, .. }
+                | Self::Display(DisplayEvent::LidClosed(false))
+        )
+    }
+
     /// Whether the input tells what became of the open game, of the
     /// foreground or of the profiles: such a report may have to wait.
     fn is_report(&self) -> bool {
@@ -1291,6 +1307,15 @@ enum Sleep {
     },
 }
 
+/// What the console does once it has woken by itself, its screens off, to look at
+/// its battery (`docs/design/lifecycle.md`, "Battery during sleep").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum BatteryCheck {
+    SleepsAgain,
+    /// UPower powers it off.
+    PowersOff,
+}
+
 /// What A does on the focused element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Accepts {
@@ -1497,6 +1522,8 @@ pub struct Shell {
     /// primary output yet. logind bounds the wait, as when no output is on.
     scene_awaited: bool,
     sleep_eye: SleepEye,
+    /// None but while the console is awake for its battery alone.
+    battery_check: Option<BatteryCheck>,
     first_screen: FirstScreen,
     sleep_available: bool,
     volume: Option<Volume>,
@@ -1617,6 +1644,7 @@ impl Shell {
             release_due: false,
             scene_awaited: false,
             sleep_eye: SleepEye::default(),
+            battery_check: None,
             first_screen: FirstScreen::Loading,
             sleep_available: false,
             volume: None,
@@ -2879,7 +2907,7 @@ impl Shell {
         }
         if self.can_idle() {
             self.idle.run(self.now_ms);
-        } else if self.sleep != Sleep::Asleep {
+        } else if self.sleep != Sleep::Asleep && self.battery_check.is_none() {
             self.idle.stop();
         }
         let lights = self.idle.light_displays(self.displays.enabled());
@@ -3143,6 +3171,11 @@ impl Shell {
     }
 
     fn dispatch(&mut self, input: Input) -> Vec<Effect> {
+        if self.sleep == Sleep::Asleep && self.battery_check.is_some() && input.is_from_player() {
+            let mut effects = self.woke();
+            effects.extend(self.dispatch(input));
+            return effects;
+        }
         if input.is_report() && self.reports_wait() {
             // A game found meanwhile is adopted as the compositor has it.
             if let Input::GameMapped(instance) = &input {
@@ -3298,6 +3331,7 @@ impl Shell {
             Input::GameExited(exit) => self.ended(Some(exit)),
             Input::GoingToSleep => self.going_to_sleep(),
             Input::Woke => self.woke(),
+            Input::WokeForBattery => self.woke_for_battery(),
             Input::StayedAwake => {
                 self.request_failed(Asked::Power(PowerRequest::Sleep));
                 self.woke()
@@ -3309,7 +3343,11 @@ impl Shell {
             Input::RequestRefused(request) => {
                 self.answered(Asked::Power(request));
                 self.request_failed(Asked::Power(request));
-                Vec::new()
+                if self.battery_check.is_some() {
+                    self.woke()
+                } else {
+                    Vec::new()
+                }
             }
             Input::RequestDropped(request) => {
                 self.answered(Asked::Power(request));
@@ -3413,7 +3451,14 @@ impl Shell {
             }
             Input::Battery(battery) => {
                 self.battery_changed(battery);
-                Vec::new()
+                if self.battery_check == Some(BatteryCheck::PowersOff)
+                    && self.sleep == Sleep::Asleep
+                    && !self.battery.is_empty()
+                {
+                    self.sleep_again()
+                } else {
+                    Vec::new()
+                }
             }
             Input::ChargeLimit(limit) => {
                 self.charge_limit = limit;
@@ -4466,6 +4511,11 @@ impl Shell {
     /// pauses, until the wake; a launch is cancelled. Every layer closes. The
     /// shell then lets the system sleep.
     fn going_to_sleep(&mut self) -> Vec<Effect> {
+        if self.sleep == Sleep::Asleep {
+            self.battery_check = None;
+            self.release_due = true;
+            return Vec::new();
+        }
         let mut effects = match self.screen {
             Screen::Playing
             | Screen::QuickAccess {
@@ -4615,7 +4665,8 @@ impl Shell {
     /// being launched is cancelled; an open one writes its save and is
     /// stopped once home hides it. The shell then lets the system go on.
     fn shutting_down(&mut self) -> Vec<Effect> {
-        let mut effects = self.woke();
+        let in_the_dark = self.battery_check == Some(BatteryCheck::PowersOff);
+        let mut effects = if in_the_dark { Vec::new() } else { self.woke() };
         effects.extend(match self.screen {
             Screen::Playing
             | Screen::QuickAccess {
@@ -4635,7 +4686,7 @@ impl Shell {
         self.sleep_eye.take_away();
         self.notices.withdraw(self.now_ms);
         self.screen = Screen::ShuttingDown;
-        self.scene_awaited = true;
+        self.scene_awaited = !in_the_dark;
         let heading = match &self.awaited {
             Some(awaited) => Some(&awaited.foreground),
             None => self.foreground.as_ref(),
@@ -4660,6 +4711,9 @@ impl Shell {
         }
         self.release_due = false;
         self.scene_awaited = false;
+        if self.battery_check.take().is_some() {
+            self.idle.activity(self.now_ms);
+        }
         self.release_all();
         let mut effects = vec![Effect::TakeInhibitor];
         match self.first_screen {
@@ -4694,6 +4748,7 @@ impl Shell {
         self.sleep = Sleep::Woken {
             swallow_until_ms: self.now_ms + WAKE_SWALLOW_MS,
         };
+        self.battery_check = None;
         self.release_due = false;
         self.sleep_eye.wake(self.now_ms);
         self.idle.activity(self.now_ms);
@@ -4705,6 +4760,26 @@ impl Shell {
         effects.extend(self.adopt());
         effects.extend(self.act_on_reports());
         effects
+    }
+
+    /// The console woke by itself to look at its battery: its screens stay off and
+    /// the game paused, until it sleeps again, UPower powers it off or the player
+    /// comes.
+    fn woke_for_battery(&mut self) -> Vec<Effect> {
+        if self.sleep != Sleep::Asleep {
+            return Vec::new();
+        }
+        if self.battery.is_empty() {
+            self.battery_check = Some(BatteryCheck::PowersOff);
+            vec![Effect::TakeInhibitor]
+        } else {
+            self.sleep_again()
+        }
+    }
+
+    fn sleep_again(&mut self) -> Vec<Effect> {
+        self.battery_check = Some(BatteryCheck::SleepsAgain);
+        vec![Effect::Request(PowerRequest::Sleep)]
     }
 
     fn tick(&mut self) -> Vec<Effect> {

@@ -5901,6 +5901,7 @@ impl State {
             scene_awaited: _,
             // At rest once `handle` of a sleep or a wake returns.
             sleep_eye: _,
+            battery_check,
             // The same all along a walk.
             sleep_available: _,
             volume: _,
@@ -6119,6 +6120,7 @@ impl State {
         (foreground, recovering, recovered, awaited).hash(&mut hasher);
         (menu_until, menu_mapped, controllers, held).hash(&mut hasher);
         (spinner_shown.map(|shown| shown.game), sleep, resume_due).hash(&mut hasher);
+        battery_check.hash(&mut hasher);
         (idle.light, idle.sleep_requested).hash(&mut hasher);
         (no_controller.is_open(), no_controller.is_listening()).hash(&mut hasher);
         (no_controller.in_grace(), no_controller.prompt()).hash(&mut hasher);

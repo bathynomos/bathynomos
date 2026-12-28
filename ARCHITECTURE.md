@@ -130,7 +130,7 @@ The one list of what levels 1 to 3 cannot show ([0005](docs/adr/0005-four-level-
 - The picture on a real display: scan-out without tearing, the orientation of a handheld's panel, televisions that go to standby or are plugged in again.
 - A built-in panel that is really dark when its output is off, LCD and OLED, when idle and while the picture is on another display: Linux has the [two](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=1611917f39bee1abfc01501238db8ac19649042d) [fixes](https://git.kernel.org/pub/scm/linux/kernel/git/torvalds/linux.git/commit/?id=b0399e22ada096435de3e3e73899aa8bc026820d) for the [backlight of the Steam Deck](https://gitlab.freedesktop.org/drm/amd/-/issues/2765), but an OLED model was [reported lit](https://github.com/ValveSoftware/SteamOS/issues/3168) beside an external monitor, on Valve's kernel, with no known cause.
 - Real sound: speakers, HDMI output, audio delay.
-- Sleep and wake, the lid, the power key, the battery and the limit on its charge, the backlight.
+- Sleep and wake, the clock that wakes a sleeping console to look at its battery and what it draws asleep ([0103](docs/adr/0103-a-sleeping-console-looks-at-its-battery.md)), the lid, the power key, the battery and the limit on its charge, the backlight.
 - Real radios: pairing and range of Bluetooth controllers, Wi-Fi chips.
 - The built-in controls of handhelds, controllers without public descriptors, which button each controller reports as X and as Y, vibration.
 - Latency from a press to the picture, the mapping of touch panels, and the touch feel of the on-screen keyboard.

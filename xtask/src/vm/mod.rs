@@ -700,6 +700,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         television: television.map(|(head, _)| head),
         films: args.scenario.films(),
         restarts: args.scenario.restarts(),
+        sleeps: args.scenario.empties_battery(),
     });
     let log_path = results.qemu_log();
     let log = File::create(&log_path)
@@ -827,7 +828,12 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
             if let Some(film) = &film {
                 film.power_off();
             }
-            let result = plugged.and_then(|()| power_off(&mut vm, &mut qmp, shutdown_timeout));
+            let result = plugged.and_then(|()| {
+                if !args.scenario.empties_battery() {
+                    hold_power_key(&mut qmp)?;
+                }
+                wait_power_off(&mut vm, &mut qmp, shutdown_timeout)
+            });
             if result.is_err() {
                 // QEMU completes the sound file on the way out.
                 let _ = qmp.execute("quit", None);
@@ -1112,17 +1118,19 @@ fn plug_keyboard(
     }
 }
 
-/// Has the guest power off, so that it exports its results, and fails if QEMU ends in any
-/// other way or not within `timeout`.
-///
-/// The power key is held as a user would: logind leaves the short press to the
-/// shell and powers off on the long press whatever the session does.
-fn power_off(vm: &mut Vm, qmp: &mut Qmp, timeout: Duration) -> Result<()> {
-    let hold_power_key = json!({
+/// Holds the power key as a user would: logind leaves the short press to the shell and powers off
+/// on the long press whatever the session does.
+fn hold_power_key(qmp: &mut Qmp) -> Result<()> {
+    let hold = json!({
         "keys": [{ "type": "qcode", "data": "power" }],
         "hold-time": POWER_KEY_HOLD.as_millis() as u64,
     });
-    qmp.execute("send-key", Some(hold_power_key))?;
+    qmp.execute("send-key", Some(hold)).map(drop)
+}
+
+/// Waits until the guest has powered off, with its results exported, and fails if QEMU ends in
+/// any other way or not within `timeout`.
+fn wait_power_off(vm: &mut Vm, qmp: &mut Qmp, timeout: Duration) -> Result<()> {
     qmp.wait_power_off(timeout)?;
     let status = vm.wait_exit(QUIT_TIMEOUT)?.context("QEMU did not exit")?;
     ensure!(status.success(), "QEMU exited with {status}");

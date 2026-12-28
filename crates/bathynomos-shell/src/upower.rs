@@ -107,6 +107,13 @@ async fn follow(
     Ok(())
 }
 
+/// The battery of the console, as UPower last read it: each 30 s at the latest, and at
+/// each wake.
+pub(crate) async fn read(bus: &Connection) -> zbus::Result<Option<Battery>> {
+    let device = PropertiesProxy::new(bus, DESTINATION, PATH).await?;
+    battery(&device.get_all(DEVICE).await?, None)
+}
+
 /// Every device but the display device.
 async fn devices(bus: &Connection) -> zbus::Result<Vec<(OwnedObjectPath, Properties)>> {
     let manager = Proxy::new(bus, DESTINATION, MANAGER, DESTINATION).await?;
@@ -244,8 +251,8 @@ fn battery(properties: &Properties, last: Option<Battery>) -> zbus::Result<Optio
     };
     let warning = match property("WarningLevel")?.try_into()? {
         3_u32 => Warning::Low,
-        // Critical, or about to power off.
-        4 | 5 => Warning::Critical,
+        4 => Warning::Critical,
+        5 => Warning::Action,
         _ => Warning::None,
     };
     Ok(Some(Battery {
@@ -476,7 +483,7 @@ mod tests {
             (2, Warning::None),
             (3, Warning::Low),
             (4, Warning::Critical),
-            (5, Warning::Critical),
+            (5, Warning::Action),
         ] {
             let read = read(BATTERY, 2, level)?.map(|battery| battery.warning);
             assert_eq!(read, Some(warning), "the warning level {level}");

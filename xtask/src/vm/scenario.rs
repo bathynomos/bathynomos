@@ -134,6 +134,8 @@ const ROLLED_BACK: &str = "the update did not start";
 const ENGINE_IDENTIFIER: &str = "bathynomos-emu";
 const WINDOWS_ENGINE_IDENTIFIER: &str = "bathynomos-pc";
 const NATIVE_ENGINE_IDENTIFIER: &str = "bathynomos-native";
+/// The shell's `MESSAGE` when its alarm woke the console to look at its battery.
+const WOKEN_FOR_BATTERY: &str = "woken to look at the battery";
 const GAME_LAUNCHED: &str = "game launched";
 const GAME_RESUMED: &str = "game resumed";
 const ENGINE_STARTING: &str = "starting";
@@ -146,6 +148,9 @@ pub const GAME_UNIT_PREFIX: &str = "bathynomos-game-";
 
 /// `MESSAGE_ID` of logind's entry about the power key held past its long press.
 const POWER_KEY_LONG_PRESS_MESSAGE_ID: &str = "3e0117101eb243c1b9a50db3494ab10b";
+
+/// `MESSAGE_ID` of logind's entry about a shutdown that begins, whoever asked for it.
+const SHUTDOWN_MESSAGE_ID: &str = "98268866d1d54a499c4e98921d93bc40";
 
 const LOGIND_UNIT: &str = "systemd-logind.service";
 
@@ -462,6 +467,10 @@ pub enum Scenario {
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
     /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
     InputPlumberKilled,
+    /// As `play`, on a console that runs on its battery, whose charge falls to the level at which
+    /// the console warns, and sleeps by itself when nobody answers. Asleep, it loses what is
+    /// left: it wakes by itself with its screens off, powers off, and the game writes its save.
+    EmptyBattery,
 }
 
 impl fmt::Display for Scenario {
@@ -489,7 +498,14 @@ impl Scenario {
                 | Self::Profiles
                 | Self::NativeGame
                 | Self::InputPlumberKilled
+                | Self::EmptyBattery
         )
+    }
+
+    /// Whether the console sleeps on its battery until that is empty, and then powers off by
+    /// itself.
+    pub fn empties_battery(self) -> bool {
+        self == Self::EmptyBattery
     }
 
     /// Whether the player starts a game, or an app.
@@ -765,12 +781,14 @@ pub struct Play {
     pub games_resumed: u32,
     /// Game host processes that started, in order.
     pub engines: Vec<u32>,
-    /// Game host processes that wrote their save and exited before the power key was
-    /// held, then after it.
+    /// Game host processes that wrote their save and exited before the power off began, then
+    /// after it.
     pub exits_in_play: Vec<u32>,
     pub exits_at_power_off: Vec<u32>,
-    /// logind saw the power key held past its long press.
+    /// logind saw the power key held past its long press, or began a shutdown.
     pub power_off: bool,
+    /// The console woke from sleep to look at its battery.
+    pub woken_for_battery: bool,
     /// A game unit failed.
     pub game_unit_failed: bool,
 }
@@ -786,6 +804,7 @@ impl Play {
             match message {
                 Some(GAME_LAUNCHED) => self.games_launched += 1,
                 Some(GAME_RESUMED) => self.games_resumed += 1,
+                Some(WOKEN_FOR_BATTERY) => self.woken_for_battery = true,
                 _ => return false,
             }
         } else if is_game(unit)
@@ -804,7 +823,7 @@ impl Play {
                 Some(message) if message == exiting => self.exits_in_play.extend(pid),
                 _ => return false,
             }
-        } else if message_id == Some(POWER_KEY_LONG_PRESS_MESSAGE_ID) {
+        } else if let Some(POWER_KEY_LONG_PRESS_MESSAGE_ID | SHUTDOWN_MESSAGE_ID) = message_id {
             self.power_off = true;
         } else if is_game(entry.text("USER_UNIT")) && message_id == Some(UNIT_FAILED_MESSAGE_ID) {
             self.game_unit_failed = true;
@@ -832,13 +851,13 @@ impl Play {
     }
 
     /// Checks, once the guest powered off, that each of `starts` game hosts wrote its save and
-    /// exited, the last one after the power key was held.
+    /// exited, the last one after the power off began.
     pub fn check_power_off(&self, starts: usize) -> Option<String> {
         if let Some(failure) = self.failure(starts) {
             return Some(failure);
         }
         if !self.power_off {
-            return Some("logind did not report the power key's long press".to_owned());
+            return Some("logind did not report that the console powers off".to_owned());
         }
         match (self.engines.as_slice(), self.exits_at_power_off.as_slice()) {
             ([closed @ .., engine], [exited])
@@ -1261,6 +1280,7 @@ fn boot_and_unit(
 ///   drive is done and the game was resumed as often as the scenario goes home; the shell
 ///   starts twice in shell killed, and the television is the primary output again in two
 ///   screens. They fail if the drive or a game unit fails, or the game host exits during play.
+///   Empty battery passes the same way, once the console woke to look at its battery.
 ///   Profiles and several consoles pass the same way, with more starts of a game and an exit
 ///   after each but the last.
 /// - Import, machine fit and Windows game pass once the gamepad's drive closed the game and
@@ -1443,7 +1463,8 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
         | Scenario::MachineFit
         | Scenario::Profiles
         | Scenario::NativeGame
-        | Scenario::InputPlumberKilled => {
+        | Scenario::InputPlumberKilled
+        | Scenario::EmptyBattery => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }
@@ -1489,6 +1510,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                         && play.games_launched == starts
                         && play.engines.len() == starts
                         && play.games_resumed >= resumed
+                        && play.woken_for_battery == scenario.empties_battery()
                     {
                         Verdict::Passed
                     } else {
@@ -3802,6 +3824,22 @@ mod tests {
                 Verdict::Failed(failure) if failure.contains(reason)
             ));
         }
+    }
+
+    #[test]
+    fn an_empty_battery_passes_once_the_console_woke_to_look_at_it() {
+        let woken = logged(SHELL_UNIT, SHELL_IDENTIFIER, "700", WOKEN_FOR_BATTERY);
+        let mut entries = played(vec![gamepad_done()]);
+        assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Pending);
+        entries.push(woken);
+        assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Passed);
+
+        entries.extend([
+            entry(&[("MESSAGE_ID", SHUTDOWN_MESSAGE_ID)]),
+            engine(ENGINE_EXITING),
+        ]);
+        assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Passed);
+        assert_eq!(observe(&entries).play.check_power_off(1), None);
     }
 
     #[test]

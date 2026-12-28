@@ -95,6 +95,10 @@ const INPUT_PLUMBER_GONE: Event =
 const GAMEPAD_GONE: Event = compositor("controller disconnected", &[]);
 const GAMEPAD_REGISTERED: Event = compositor("controller registered", &[GAMEPAD_NAME]);
 
+/// The charge of the battery that the kernel simulates, in percent.
+const BATTERY_CHARGE: &str = "/sys/module/test_power/parameters/battery_capacity";
+const BATTERY_ALARM_SET: Event = shell("alarm set for the battery");
+
 const DISPLAY_CONNECTED: Event = compositor("display connected", &[]);
 const DISPLAY_DISCONNECTED: Event = compositor("display disconnected", &[]);
 
@@ -264,6 +268,8 @@ const FIRST_BOOT_RECORD: &str = "/var/lib/bathynomos/first-boot.toml";
 const BOOT_TIMEOUT: Duration = Duration::from_secs(180);
 /// Waits for a step the shell or the game host takes on a press.
 const STEP_TIMEOUT: Duration = Duration::from_secs(60);
+/// The console counts a minute before it sleeps on a battery almost empty.
+const LOW_BATTERY_TIMEOUT: Duration = Duration::from_secs(120);
 /// Waits until the games of a drive are imported, the installer of one run to its end.
 const IMPORT_TIMEOUT: Duration = Duration::from_secs(300);
 /// Waits until the first Windows game of a console is in front.
@@ -1107,6 +1113,21 @@ impl Driver {
         self.wait(&[GAMEPAD_GONE, self.engine.paused()])?;
         self.controller.plug_in()?;
         self.wait(&[GAMEPAD_REGISTERED, INPUT_TO_GAME, self.engine.resumed()])
+    }
+
+    /// During play, drains the battery to the level at which the console pauses the game and
+    /// warns, and lets its count end, which puts the console to sleep. The gamepad goes first, as
+    /// Linux refuses to sleep with one on its virtual host controller.
+    pub fn drain_battery(&mut self) -> Result<()> {
+        fs::write(BATTERY_CHARGE, "3").with_context(|| format!("writing {BATTERY_CHARGE}"))?;
+        self.wait(&[self.engine.paused()])?;
+        self.controller.unplug()?;
+        self.wait(&[GAMEPAD_GONE])?;
+        println!("waiting for: {}", BATTERY_ALARM_SET.message);
+        self.journal.wait(
+            &[BATTERY_ALARM_SET],
+            self.machine.wait_time(LOW_BATTERY_TIMEOUT),
+        )
     }
 }
 
