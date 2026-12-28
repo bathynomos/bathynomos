@@ -19,6 +19,7 @@ use crate::discs::{self, Changer, Set};
 use crate::games::BLACK;
 use crate::machine::Machine;
 use crate::support::harness::{self, Frame, Game as Running, Launch, Session, wait_until};
+use crate::support::kept::{Run, read_kept_save};
 use crate::video::layout;
 use crate::{Played, SERIAL, core_library, game_loaded_field, manifest_arguments, run_alone};
 
@@ -364,6 +365,29 @@ fn flycast_runs_a_game_and_finds_its_save_again() -> anyhow::Result<()> {
         ensure!(warnings.is_empty(), "{}", warnings.join("\n"));
     }
     Ok(())
+}
+
+#[test]
+fn a_kept_dreamcast_save_is_read() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let rect = picture();
+    let cache = tempfile::tempdir()?;
+    read_kept_save(
+        SYSTEM.as_str(),
+        |session, run| {
+            let game = host(session, Game::new(), "unknown", cache.path())?;
+            game.connect()?;
+            let top = match run {
+                Run::First => FIRST,
+                Run::Kept => AGAIN,
+            };
+            session
+                .capture_until(|frame| Screen::shown(frame, rect).top == top)
+                .with_context(|| format!("log:\n{}", game.log()))?;
+            Ok(game)
+        },
+        is_saved,
+    )
 }
 
 #[test]
