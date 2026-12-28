@@ -14,6 +14,8 @@ const PHYSICAL: u32 = 0x0002_0000;
 
 /// Where the program finds each part of its data, as its code has it.
 const READ_SAVE: usize = 0x10;
+/// Whether the program tells the language of its console.
+const TELLS_LANGUAGE: usize = 0x18;
 /// How many requests connect one Wii Remote.
 const REQUESTS: usize = 0x14;
 const CARD_READ: usize = 0x20;
@@ -29,10 +31,12 @@ const CORNERS: usize = 0x1000;
 const REMOTES: usize = 0x1200;
 const TONE: usize = 0x3000;
 const FILE_WRITE: usize = 0x3C00;
+const SETTINGS_READ: usize = 0x3E00;
 /// What only the data above point to.
 const REST: usize = 0x4000;
 const EVENT_BUFFER: u32 = 0xF000;
 const REPORT_BUFFER: u32 = 0x1_0000;
+const SETTINGS_BUFFER: u32 = 0x1_1000;
 
 /// The picture that the screen shows, and the commands on their way to the graphics processor.
 const SCREEN: u32 = 0x30_0000;
@@ -46,6 +50,7 @@ pub fn with_program(game: Game) -> Vec<u8> {
         region,
         step,
         quits,
+        tells_language,
         ..
     } = game;
     let mut data = Data {
@@ -60,6 +65,7 @@ pub fn with_program(game: Game) -> Vec<u8> {
             Value::Half(value) => [at + 1, value.into()],
         })
         .collect();
+    data.words(TELLS_LANGUAGE, &[tells_language.into()]);
     data.words(REGISTERS, &registers);
     data.commands(SETUP, setup());
     data.commands(FINISH, finish());
@@ -69,6 +75,7 @@ pub fn with_program(game: Game) -> Vec<u8> {
         System::GameCube => data.card(region),
         System::Wii => {
             data.file();
+            data.settings();
             if quits {
                 data.menu();
             } else {
@@ -441,6 +448,23 @@ impl Data {
         .enumerate()
         {
             self.request(FILE_WRITE + REQUEST_SIZE * index, kind, arguments);
+        }
+    }
+
+    /// The requests that read the settings of a Wii.
+    fn settings(&mut self) {
+        const SIZE: u32 = 0x4000;
+        let name = self.add(b"/shared2/sys/SYSCONF\0");
+        let buffer = PHYSICAL + SETTINGS_BUFFER;
+        for (index, (kind, arguments)) in [
+            (OPEN, &[name, 1][..]),
+            (READ, &[buffer, SIZE]),
+            (CLOSE, &[]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            self.request(SETTINGS_READ + REQUEST_SIZE * index, kind, arguments);
         }
     }
 
