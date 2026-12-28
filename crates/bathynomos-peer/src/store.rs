@@ -114,8 +114,8 @@ pub trait Store: Send + Sync + 'static {
 
     /// Every save that this device can give, those that wait for a choice included.
     fn saves(&self) -> StoreResult<Vec<SaveHead>>;
-    /// Those of `heads` that this device lacks, most useful first.
-    fn lacking(&self, heads: Vec<SaveHead>) -> StoreResult<Vec<SaveKey>>;
+    /// Those of `heads`, which `from` tells of, that this device lacks, most useful first.
+    fn lacking(&self, from: &PublicKey, heads: Vec<SaveHead>) -> StoreResult<Vec<SaveKey>>;
     /// The earlier saves of a player for a game.
     fn earlier_saves(&self, of: &SaveKey) -> StoreResult<Vec<SaveOffer>>;
 

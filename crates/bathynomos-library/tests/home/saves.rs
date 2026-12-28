@@ -2,23 +2,21 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{self, Write as _};
+use std::io;
 use std::path::Path;
 
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_library::{Cause, Error, MAX_CARRIED_SAVE, NewSave, SaveVersion};
 use bathynomos_peer::{Item, Offer, Reception, SaveOffer, Store as _, StoreError};
-use bathynomos_save::{Contents, Digest, Entry, Record, Revision};
+use bathynomos_save::{Contents, Digest, Entry, Record};
 use serde_json::{Value, json};
 
-use crate::console::{
-    Console, TestResult, assert_settled, exchange, home, paired, read_save, write_save,
-};
+use crate::console::{Console, TestResult, assert_settled, exchange, home, paired, write_save};
 use crate::program::program;
 
 /// A home where both consoles have the same game, and the first has a save of it that both
 /// know.
-fn with_a_save() -> TestResult<(Console, Console, GameId)> {
+pub fn with_a_save() -> TestResult<(Console, Console, GameId)> {
     let (salon, bedroom) = home()?;
     let game = salon.import_gba(1)?;
     bedroom.import_gba(1)?;
@@ -30,7 +28,7 @@ fn with_a_save() -> TestResult<(Console, Console, GameId)> {
 }
 
 /// The save that `console` would give of `game`, the only one.
-fn offer_of(console: &Console, game: &GameId) -> TestResult<SaveOffer> {
+pub fn offer_of(console: &Console, game: &GameId) -> TestResult<SaveOffer> {
     let heads = console.store.saves()?;
     let mut heads = heads.into_iter().filter(|head| head.key.game == *game);
     let head = heads.next().ok_or("no save")?;
@@ -41,11 +39,11 @@ fn offer_of(console: &Console, game: &GameId) -> TestResult<SaveOffer> {
     }
 }
 
-fn earlier(console: &Console, game: &GameId) -> TestResult<usize> {
+pub fn earlier(console: &Console, game: &GameId) -> TestResult<usize> {
     Ok(console.library.earlier_saves(&console.player, game)?.len())
 }
 
-fn choices(console: &Console, game: &GameId) -> TestResult<Vec<SaveVersion>> {
+pub fn choices(console: &Console, game: &GameId) -> TestResult<Vec<SaveVersion>> {
     Ok(console
         .library
         .waiting_saves(&console.player, game)?
@@ -53,7 +51,7 @@ fn choices(console: &Console, game: &GameId) -> TestResult<Vec<SaveVersion>> {
 }
 
 /// The offer after `change` to what is sent of it.
-fn changed(offer: &SaveOffer, change: impl FnOnce(&mut Value)) -> TestResult<SaveOffer> {
+pub fn changed(offer: &SaveOffer, change: impl FnOnce(&mut Value)) -> TestResult<SaveOffer> {
     let mut sent = serde_json::to_value(offer)?;
     change(&mut sent);
     Ok(serde_json::from_value(sent)?)
@@ -511,7 +509,7 @@ fn a_file_that_is_not_the_one_announced_is_deleted() -> TestResult {
 }
 
 /// An offer of `entries`, whose record says of them what is true.
-fn offer_with(offer: &SaveOffer, entries: &[(&str, Entry)]) -> TestResult<SaveOffer> {
+pub fn offer_with(offer: &SaveOffer, entries: &[(&str, Entry)]) -> TestResult<SaveOffer> {
     let entries: BTreeMap<_, _> = entries
         .iter()
         .map(|(path, entry)| ((*path).to_owned(), entry.clone()))
@@ -674,7 +672,7 @@ fn walk(directory: &Path) -> TestResult<Vec<String>> {
 }
 
 /// Copies a directory as it is, to put it back as a power cut would have left it.
-fn copy(from: &Path, to: &Path) -> TestResult {
+pub fn copy(from: &Path, to: &Path) -> TestResult {
     fs::create_dir_all(to)?;
     for entry in fs::read_dir(from)? {
         let entry = entry?;
@@ -861,108 +859,6 @@ fn a_shell_that_starts_again_puts_nothing_under_a_game_that_runs() -> TestResult
     salon.library.begin_session(&salon.player, &game)?;
     let salon = salon.after_a_cut(|_| Ok(()))?;
     assert_eq!(choices(&salon, &game)?.len(), 2);
-    Ok(())
-}
-
-/// Gives `to` a save that `from` made up of the one that it has now.
-fn send(
-    to: &Console,
-    from: &Console,
-    game: &GameId,
-    change: impl FnOnce(&mut Value),
-) -> TestResult {
-    let offer = changed(&offer_of(from, game)?, change)?;
-    let item = Item::Save(offer.key());
-    let Reception::Missing(missing) = to.store.receive(&from.key()?, Offer::Save(offer))? else {
-        return Err("the save is not taken".into());
-    };
-    for file in missing {
-        let bytes = fs::read_dir(from.save_dir(game))?
-            .filter_map(|entry| fs::read(entry.ok()?.path()).ok())
-            .find(|bytes| Digest::of(bytes) == file.digest)
-            .ok_or("no such file")?;
-        to.store.sink(&item, &file.digest)?.write_all(&bytes)?;
-        to.store.received(&item, &file.digest)?;
-    }
-    Ok(to.store.commit(&item)?)
-}
-
-/// What each earlier save would give the engine.
-fn history(console: &Console, game: &GameId) -> TestResult<Vec<Vec<u8>>> {
-    let entries = console
-        .data()
-        .join("history")
-        .join(console.player.to_string());
-    let mut saves = Vec::new();
-    for entry in fs::read_dir(entries.join(game.to_string()))? {
-        saves.extend(read_save(&entry?.path().join("save"))?);
-    }
-    Ok(saves)
-}
-
-#[test]
-fn no_other_console_pushes_out_what_was_played_here() -> TestResult {
-    let (salon, bedroom, game) = with_a_save()?;
-    salon.play(&game, b"a hundred hours")?;
-    exchange(&salon, &bedroom)?;
-    let real = offer_of(&salon, &game)?;
-    for round in 0..12u8 {
-        bedroom.play(&game, &[round; 8])?;
-        send(&salon, &bedroom, &game, |offer| {
-            // Now as if it were the same run on the same console, now each time another one.
-            if round % 2 == 0 {
-                offer["record"]["made"] = json!(real.record.made);
-            } else {
-                offer["record"]["made"]["console"] = json!(real.record.made.console);
-                offer["record"]["made"]["written"] = json!(i64::from(round) * 86_400 * 30);
-            }
-        })?;
-        assert_eq!(salon.progress(&game)?, Some(vec![round; 8]));
-    }
-    let kept = history(&salon, &game)?;
-    assert!(kept.contains(&b"a hundred hours".to_vec()));
-    assert!(kept.len() <= 6, "{} saves are kept", kept.len());
-    for session in 0..4u8 {
-        salon.play(&game, &[100 + session; 8])?;
-        assert!(history(&salon, &game)?.contains(&b"a hundred hours".to_vec()));
-    }
-    Ok(())
-}
-
-#[test]
-fn saves_that_never_come_whole_leave_room_for_the_others() -> TestResult {
-    let (salon, bedroom, game) = with_a_save()?;
-    bedroom.play(&game, b"other")?;
-    let good = offer_of(&bedroom, &game)?;
-    let from = bedroom.key()?;
-    for byte in 0..40u8 {
-        let file = Entry::File {
-            digest: Digest::of(&[byte]),
-            size: 1,
-            is_executable: false,
-            meaning: None,
-        };
-        let mut offer = offer_with(&good, &[("a", file)])?;
-        offer.record.revision = Revision::from_all([&good.record.revision])?;
-        let reception = salon.store.receive(&from, Offer::Save(offer))?;
-        assert!(matches!(reception, Reception::Missing(_)));
-    }
-    let coming = fs::read_dir(salon.data().join("home/incoming"))?.count();
-    assert_eq!(coming, 16);
-    salon.learn_from(&bedroom)?;
-    assert_eq!(salon.progress(&game)?.as_deref(), Some(&b"other"[..]));
-
-    let endless = Entry::File {
-        digest: Digest::of(b"endless"),
-        size: 5 << 30,
-        is_executable: false,
-        meaning: None,
-    };
-    let offer = offer_with(&good, &[("a", endless)])?;
-    assert_eq!(
-        salon.store.receive(&from, Offer::Save(offer))?,
-        Reception::NoRoom
-    );
     Ok(())
 }
 

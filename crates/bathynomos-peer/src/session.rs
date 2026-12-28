@@ -386,7 +386,8 @@ async fn fetch_saves(hub: &Arc<Hub>, session: &Session) -> Result<bool, Pause> {
     let Some(heads) = heads.await? else {
         return Ok(true);
     };
-    let lacking = hub.store(move |store| store.lacking(heads)).await?;
+    let from = session.connection.peer;
+    let lacking = hub.store(move |store| store.lacking(&from, heads)).await?;
     let mut arriving = Arriving::new(hub, &lacking);
     let mut is_whole = true;
     for key in lacking {

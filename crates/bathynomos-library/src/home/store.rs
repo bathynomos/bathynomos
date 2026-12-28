@@ -101,8 +101,8 @@ impl Store for HomeStore {
         answer(self.0.save_heads())
     }
 
-    fn lacking(&self, heads: Vec<SaveHead>) -> StoreResult<Vec<SaveKey>> {
-        answer(self.0.lacking_saves(heads))
+    fn lacking(&self, from: &PublicKey, heads: Vec<SaveHead>) -> StoreResult<Vec<SaveKey>> {
+        answer(self.0.lacking_saves(from, heads))
     }
 
     fn earlier_saves(&self, of: &SaveKey) -> StoreResult<Vec<SaveOffer>> {

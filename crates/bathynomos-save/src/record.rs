@@ -142,22 +142,18 @@ impl Record {
         }
     }
 
-    /// The record that two saves with the same content both end with. This one stays as it is
-    /// if it would come from too many states, as one made up by a stolen device can.
+    /// The record of this save once another device has the same content under `other`. Both
+    /// devices end with one revision, and each keeps what it knew of the save: a stolen one could
+    /// say anything of it. This one stays as it is if it would come from too many states.
     #[must_use]
     pub fn joined(&self, other: &Self) -> Self {
         let revision = self.revision.joined(&other.revision);
         if revision.ancestors.len() > MAX_ANCESTORS / 2 {
             return self.clone();
         }
-        let kept = if revision.id == self.revision.id {
-            self
-        } else {
-            other
-        };
         Self {
             revision,
-            ..kept.clone()
+            ..self.clone()
         }
     }
 
@@ -185,6 +181,9 @@ pub struct LocalRecord {
     /// Whether another device made this state, which then nobody played on here.
     #[serde(default)]
     pub has_arrived: bool,
+    /// The saves that the player did not choose, when this one was chosen here.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub not_chosen: BTreeSet<RevisionId>,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
 }
@@ -197,6 +196,7 @@ impl LocalRecord {
             set_aside,
             is_in_use: false,
             has_arrived: false,
+            not_chosen: BTreeSet::new(),
             unknown: Map::new(),
         }
     }
@@ -318,7 +318,8 @@ mod tests {
         let one = Record::first(content(1), None, made()?)?;
         let other = Record::first(content(1), None, made()?)?;
         assert_eq!(one.relation(&other), Relation::Same);
-        assert_eq!(one.joined(&other), other.joined(&one));
+        assert_eq!(one.joined(&other).revision, other.joined(&one).revision);
+        assert_eq!(one.joined(&other).made, one.made);
         let next = one.next(content(2), None, made()?)?;
         assert_eq!(next.relation(&other), Relation::Apart);
         let joined = other.joined(&one).next(content(2), None, made()?)?;

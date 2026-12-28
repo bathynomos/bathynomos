@@ -14,10 +14,11 @@ use bathynomos_save::{
 };
 use tracing::{info, warn};
 
-use super::choices::is_readable;
+use super::choices::{create_durably, is_readable};
 use super::incoming::{Incoming, OFFER_FILE, open_below};
 use super::kept::KeptSave;
 use super::saves::{CurrentSave, Found, is_of_this_console, meaning};
+use crate::import::STORAGE_RESERVE;
 use crate::library::{Library, Result, lock, sync_dir};
 use crate::saves::{delete_dir, directory_name, entries};
 use crate::title;
@@ -31,14 +32,11 @@ const MAX_ENTRIES: usize = 200_000;
 /// The states that a choice put aside at most, far above those that can wait.
 const MAX_REPLACED: usize = 1024;
 
-/// Bytes of a save that arrives at most, and of all those that wait: those of a program for a
-/// computer can be large, and a stolen console could send any.
-const MAX_SAVE: u64 = 4 * 1024 * 1024 * 1024;
-const MAX_WAITING_SIZE: u64 = 8 * 1024 * 1024 * 1024;
-
-/// Bytes of what this version does not know of a save, and of the target of a link.
+/// Bytes of what this version does not know of a save.
 const MAX_UNKNOWN: usize = 64 * 1024;
-const MAX_TARGET: usize = 4096;
+
+/// Bytes of the target of a link, below what any file system of a console can hold.
+const MAX_TARGET: usize = 1000;
 
 /// Characters of the name of a format, and of a console's key.
 const MAX_WORD: usize = 128;
@@ -48,6 +46,15 @@ enum Given {
     /// One that is there as the game has it, in this directory.
     Whole(PathBuf, CurrentSave),
     Kept(KeptSave),
+}
+
+/// What this console already knows of a save that another has.
+enum Known {
+    No,
+    /// It is here, or a newer one that comes from it.
+    Yes,
+    /// Another save is here under its revision. A device made one of the two up.
+    AsAnother,
 }
 
 /// Whether `revision` is that of one of `records`, or one that they come from.
@@ -170,7 +177,11 @@ impl Library {
 
     /// Those of `heads` that this console lacks and has a use for, first those of the games
     /// that are here, the last played before the others.
-    pub(super) fn lacking_saves(&self, heads: Vec<SaveHead>) -> Result<Vec<SaveKey>> {
+    pub(super) fn lacking_saves(
+        &self,
+        from: &PublicKey,
+        heads: Vec<SaveHead>,
+    ) -> Result<Vec<SaveKey>> {
         let players = self.players_known()?;
         let mut last_played = BTreeMap::new();
         for shared in &players.shared {
@@ -180,7 +191,7 @@ impl Library {
         }
         let ids = self.other_ids()?;
         let _saves = lock(&self.saves_lock);
-        let mut carried_left = self.carried_left()?;
+        let mut carried_left = self.carried_left(&self.sent_saves()?, from);
         let mut states: BTreeMap<(ProfileId, GameId), (Vec<Record>, bool)> = BTreeMap::new();
         let mut lacking = Vec::new();
         for head in heads.into_iter().take(MAX_HEADS) {
@@ -323,32 +334,35 @@ impl Library {
         }
         let _receiving = lock(&self.home.receiving);
         let saves = lock(&self.saves_lock);
-        if self.has_or_joins(&profile, &game, &offer.record)? {
-            return Ok(Reception::AlreadyHere);
+        match self.learn_record(&profile, &game, &offer.record)? {
+            Known::No => {}
+            Known::Yes => return Ok(Reception::AlreadyHere),
+            Known::AsAnother => {
+                warn!(%from, %game, "refusing a save that says it is another one");
+                return Ok(Reception::Refused);
+            }
         }
         let size = offer.contents.size();
-        let is_extra = !self.is_played_here(&profile, &game)?;
-        if is_extra && !self.carries(&game, size)? {
-            return Ok(Reception::Refused);
-        }
+        let is_extra = !self.is_played_here(&profile, &game)? && !self.is_in_library(&game)?;
+        let beside = self.kept_beside(&profile, &game)?;
+        let places: Vec<PathBuf> = beside.into_iter().map(|save| save.directory).collect();
+        let Some(share) = self.share_of(from, &places, size, is_extra)? else {
+            warn!(%from, %game, size, "a console sends more than its share");
+            return Ok(if is_extra {
+                Reception::Refused
+            } else {
+                Reception::NoRoom
+            });
+        };
         let offer = Offer::Save(offer);
-        let coming = self.bytes_coming_beside(&offer.item())?;
-        let needed = [size, coming, crate::STORAGE_RESERVE]
-            .into_iter()
-            .fold(0, u64::saturating_add);
-        let waiting = crate::saves::size_of(&self.waiting_dir())?;
-        if size > MAX_SAVE
-            || !is_extra && waiting.saturating_add(size) > MAX_WAITING_SIZE
-            || !self.has_free(needed)?
-        {
+        let here = self.incoming(&offer.item())?;
+        let held = here.map_or(Ok(0), |incoming| incoming.held())?;
+        let needed = size.saturating_sub(held).saturating_add(STORAGE_RESERVE);
+        if !self.has_free(needed)? {
             warn!(%from, %game, size, "no room for a save of another console");
             return Ok(Reception::NoRoom);
         }
         // Most of two states of a large save is the same.
-        let mut places: Vec<PathBuf> = Vec::new();
-        for save in self.kept_beside(&profile, &game)? {
-            places.push(save.directory);
-        }
         let mut whole = Vec::new();
         for entry in self.earlier_entries(&profile, &game)? {
             whole.extend(
@@ -378,24 +392,27 @@ impl Library {
             kept.chain(here.get(digest).cloned())
                 .find(|file| file.is_file())
         };
-        let reception = self.begin_receiving(from, offer, held)?;
+        let reception = self.begin_receiving(from, offer, share, held)?;
         Ok(reception.unwrap_or(Reception::NoRoom))
     }
 
-    /// Whether this console has a save already, or one that comes from it. One with the same
-    /// content as a save here is the same save, and both end with one record.
-    fn has_or_joins(&self, profile: &ProfileId, game: &GameId, record: &Record) -> Result<bool> {
+    /// Whether this console has the save of `record` already. One with the same content as a
+    /// save here is the same save, and both end with one revision.
+    fn learn_record(&self, profile: &ProfileId, game: &GameId, record: &Record) -> Result<Known> {
         for present in self.states(profile, game)? {
+            if record.revision.id == present.revision.id && record.content != present.content {
+                return Ok(Known::AsAnother);
+            }
             match record.relation(&present) {
-                Relation::Older => return Ok(true),
+                Relation::Older => return Ok(Known::Yes),
                 Relation::Newer | Relation::Apart => {}
                 Relation::Same => {
                     self.join_records(profile, game, record)?;
-                    return Ok(true);
+                    return Ok(Known::Yes);
                 }
             }
         }
-        Ok(false)
+        Ok(Known::No)
     }
 
     /// Joins `record` to the ones of the same content.
@@ -446,20 +463,19 @@ impl Library {
         }
         let _saves = lock(&self.saves_lock);
         let record = &save.offer.record;
-        if self.has_or_joins(&profile, &game, record)? {
+        let known = self.learn_record(&profile, &game, record)?;
+        if !matches!(known, Known::No) {
             self.drop_incoming(&item)?;
-            return Ok(true);
+            return Ok(matches!(known, Known::Yes));
         }
         let is_extra = !self.is_played_here(&profile, &game)?;
-        let place = if is_extra {
-            self.carried_place(&profile, &game, &record.revision.id.to_string())?
+        let beside = if is_extra {
+            self.carried_dir_of(&profile, &game)
         } else {
-            self.waiting_place(&profile, &game, &record.revision.id)?
+            self.waiting_dir_of(&profile, &game)
         };
-        let Some(place) = place else {
-            self.drop_incoming(&item)?;
-            return Err(crate::library::Error::NoRoom);
-        };
+        create_durably(&beside)?;
+        let place = beside.join(record.revision.id.to_string());
         save.describe()?;
         rustix::fs::syncfs(File::open(&save.directory)?).map_err(io::Error::from)?;
         delete_dir(&place)?;

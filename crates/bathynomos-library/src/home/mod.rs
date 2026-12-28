@@ -27,6 +27,7 @@ mod open;
 mod players;
 mod received;
 mod saves;
+mod sent;
 mod sets;
 mod store;
 

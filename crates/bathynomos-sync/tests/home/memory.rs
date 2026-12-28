@@ -265,7 +265,7 @@ impl Store for Memory {
             .collect())
     }
 
-    fn lacking(&self, heads: Vec<SaveHead>) -> StoreResult<Vec<SaveKey>> {
+    fn lacking(&self, _: &PublicKey, heads: Vec<SaveHead>) -> StoreResult<Vec<SaveKey>> {
         let state = self.state();
         Ok(heads
             .into_iter()

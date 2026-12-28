@@ -81,12 +81,12 @@ impl Library {
         let held = here.map_or(Ok(0), |incoming| incoming.held())?;
         let size = offer.contents.size().saturating_sub(held);
         let needed = size
-            .saturating_add(self.bytes_coming_beside(&item)?)
+            .saturating_add(self.games_coming_beside(&item)?)
             .saturating_add(STORAGE_RESERVE);
         if !self.has_free(needed)? {
             return Ok(Reception::NoRoom);
         }
-        let reception = self.begin_receiving(from, Offer::Game(offer), |_| None)?;
+        let reception = self.begin_receiving(from, Offer::Game(offer), 0, |_| None)?;
         Ok(reception.unwrap_or(Reception::NoRoom))
     }
 

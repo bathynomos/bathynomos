@@ -54,10 +54,10 @@ pub struct NewSave<'a> {
     pub prepare: &'a mut dyn FnMut(&Path) -> io::Result<()>,
 }
 
-/// Why saves are replaced, for their history.
+/// The app that replaces saves, for their history.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Cause {
-    /// What brings the new ones.
+    /// The app.
     pub by: String,
     /// The same for the replacements that belong together, and for no other.
     pub session: String,
@@ -216,11 +216,11 @@ impl Library {
             }
             self.describe_save(profile, &save.game);
         }
-        let Some(prepared) = self.prepare_saves(profile, cause, saves, true)? else {
+        let Some(prepared) = self.prepare_saves(profile, Some(cause), saves, true)? else {
             return Ok(Replacement::NoRoom);
         };
         let _saves = lock(&self.saves_lock);
-        self.decide_saves(profile, cause, saves, prepared)
+        self.decide_saves(profile, Some(cause), saves, prepared)
     }
 
     /// As [`Library::replace_saves`] for one save, whose directory is there, by a caller that
@@ -228,13 +228,12 @@ impl Library {
     pub(crate) fn replace_save(
         &self,
         profile: &ProfileId,
-        cause: &Cause,
         save: NewSave<'_>,
         is_held: bool,
     ) -> Result<Replacement> {
         let mut saves = [save];
-        match self.prepare_saves(profile, cause, &mut saves, is_held)? {
-            Some(prepared) => self.decide_saves(profile, cause, &saves, prepared),
+        match self.prepare_saves(profile, None, &mut saves, is_held)? {
+            Some(prepared) => self.decide_saves(profile, None, &saves, prepared),
             None => Ok(Replacement::NoRoom),
         }
     }
@@ -242,7 +241,7 @@ impl Library {
     fn decide_saves(
         &self,
         profile: &ProfileId,
-        cause: &Cause,
+        cause: Option<&Cause>,
         saves: &[NewSave<'_>],
         prepared: Prepared,
     ) -> Result<Replacement> {
@@ -258,7 +257,7 @@ impl Library {
             }
         }
         let decided = prepared.decide()?;
-        info!(%profile, by = cause.by, saves = saves.len(), "saves take the place of others");
+        info!(%profile, by = cause.map(|cause| &cause.by), saves = saves.len(), "saves take the place of others");
         if let Err(error) = self.resume(decided) {
             error!(%profile, %error, "saves wait to take their place");
         }
@@ -278,11 +277,11 @@ impl Library {
         if self.create_save_dir(profile, &game)?.is_none() {
             return Ok(false);
         }
-        let Some(prepared) = self.prepare_saves(profile, cause, &mut [save], true)? else {
+        let Some(prepared) = self.prepare_saves(profile, Some(cause), &mut [save], true)? else {
             return Ok(false);
         };
         let _saves = lock(&self.saves_lock);
-        self.put_beside(profile, cause, game, &prepared, true)
+        self.put_beside(profile, Some(cause), game, &prepared, true)
     }
 
     /// As [`Library::keep_beside`], for a caller that holds `saves_lock`. `is_held` as the
@@ -290,13 +289,12 @@ impl Library {
     pub(crate) fn keep_save(
         &self,
         profile: &ProfileId,
-        cause: &Cause,
         save: NewSave<'_>,
         is_held: bool,
     ) -> Result<bool> {
         let game = save.game;
-        match self.prepare_saves(profile, cause, &mut [save], is_held)? {
-            Some(prepared) => self.put_beside(profile, cause, game, &prepared, is_held),
+        match self.prepare_saves(profile, None, &mut [save], is_held)? {
+            Some(prepared) => self.put_beside(profile, None, game, &prepared, is_held),
             None => Ok(false),
         }
     }
@@ -304,7 +302,7 @@ impl Library {
     fn put_beside(
         &self,
         profile: &ProfileId,
-        cause: &Cause,
+        cause: Option<&Cause>,
         game: GameId,
         prepared: &Prepared,
         is_held: bool,
@@ -394,7 +392,7 @@ impl Library {
     fn prepare_saves(
         &self,
         profile: &ProfileId,
-        cause: &Cause,
+        cause: Option<&Cause>,
         saves: &mut [NewSave<'_>],
         is_held: bool,
     ) -> Result<Option<Prepared>> {
@@ -688,7 +686,7 @@ mod tests {
                 },
             ];
             let library = &self.library;
-            let prepared = library.prepare_saves(&self.player, &cause(), &mut saves, true)?;
+            let prepared = library.prepare_saves(&self.player, Some(&cause()), &mut saves, true)?;
             let decided = prepared.ok_or("no room")?.decide()?;
             Ok(Decided::open(decided)?.ok_or("not a replacement")?)
         }

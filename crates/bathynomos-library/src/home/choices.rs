@@ -17,15 +17,12 @@ use std::time::SystemTime;
 
 use bathynomos_games::{GameId, ProfileId};
 use bathynomos_save::{Contents, LocalRecord, Made, Record, Relation, RevisionId, SessionId};
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use super::kept::KeptSave;
 use super::saves::{CurrentSave, Found};
 use crate::library::{Error, Library, Result, from_unix_seconds, lock, sync_dir};
 use crate::saves::{delete_dir, entries};
-
-/// The states of one save that wait side by side at most, far above the consoles of a home.
-const MAX_WAITING: usize = 64;
 
 /// One state of a save, as the player tells it from another.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -158,6 +155,13 @@ impl Library {
         }
         let made = self.made(profile, game, SessionId::generate()?, SystemTime::now())?;
         let record = chosen.chosen_over(&others, made)?;
+        let mut not_chosen: BTreeSet<_> = record.replaced.clone();
+        // Those of a choice before, which waited for room.
+        not_chosen.extend(current.iter().flat_map(|local| &local.not_chosen));
+        let local = LocalRecord {
+            not_chosen,
+            ..LocalRecord::new(record, BTreeSet::new())
+        };
         info!(%profile, %game, "the player chose a save");
         match settled
             .newest
@@ -166,38 +170,21 @@ impl Library {
         {
             Some(chosen) => {
                 // The player goes on from it, wherever it was played.
-                self.put_kept(
-                    profile,
-                    game,
-                    chosen,
-                    LocalRecord::new(record, BTreeSet::new()),
-                    true,
-                )?;
+                self.put_kept(profile, game, chosen, local, true)?;
                 delete_dir(&chosen.directory)?;
             }
             None => {
-                let local = current.cloned();
-                let local = local.map_or_else(
-                    || LocalRecord::new(record.clone(), BTreeSet::new()),
-                    |local| LocalRecord {
-                        save: record.clone(),
-                        ..local
-                    },
-                );
-                local.write(&self.save_dir(profile, game))?;
+                let kept = current.map(|current| LocalRecord {
+                    save: local.save.clone(),
+                    not_chosen: local.not_chosen.clone(),
+                    ..current.clone()
+                });
+                kept.unwrap_or(local).write(&self.save_dir(profile, game))?;
             }
         }
-        for save in settled
-            .newest
-            .iter()
-            .filter(|save| save.offer.record.revision.id != revision)
-        {
-            match self.set_waiting_aside(profile, game, save, true) {
-                Err(error) if is_lack_of_room(&error) => {
-                    warn!(%game, "a save that was not chosen waits for room");
-                }
-                set => set?,
-            }
+        // The others are older now.
+        if let Err(error) = self.settle_newest(profile, game, true) {
+            warn!(%game, %error, "the saves that were not chosen go on waiting");
         }
         Ok(true)
     }
@@ -309,14 +296,20 @@ impl Library {
     }
 
     fn prepare_session(&self, profile: &ProfileId, game: &GameId, id: SessionId) -> Result<()> {
-        let settled = self.settle_newest(profile, game, true)?;
-        if let Found::Save(save) = &settled.current
+        let current = match self.settle_newest(profile, game, true) {
+            Ok(settled) => settled.current,
+            Err(error) => {
+                warn!(%game, %error, "a game starts beside saves that go on waiting");
+                self.current_save(profile, game, None)?
+            }
+        };
+        if let Found::Save(save) = &current
             && let Err(error) = self.keep_current(profile, game, save)
         {
             warn!(%game, %error, "a game starts without its save in the history");
         }
-        if self.may_be_cut(game)? && !matches!(settled.current, Found::Unsettled) {
-            let local = match settled.current {
+        if self.may_be_cut(game)? && !matches!(current, Found::Unsettled) {
+            let local = match current {
                 Found::Save(CurrentSave { record, .. }) | Found::Nothing(Some(record)) => record,
                 Found::Nothing(None) | Found::Unsettled => {
                     let made = self.made(profile, game, id, SystemTime::now())?;
@@ -472,8 +465,10 @@ impl Library {
             Found::Save(current) => !current.record.has_arrived,
             Found::Nothing(_) | Found::Unsettled => false,
         };
+        let not_chosen = settled.current.record().map(|local| &local.not_chosen);
         let record = LocalRecord {
             has_arrived: true,
+            not_chosen: not_chosen.cloned().unwrap_or_default(),
             ..LocalRecord::new(newest.offer.record.clone(), BTreeSet::new())
         };
         match self.put_kept(profile, game, &newest, record, is_held) {
@@ -483,11 +478,25 @@ impl Library {
                 settled.newest.push(newest);
                 return Ok(settled);
             }
-            put => put?,
+            // It is tried again each time, and the game goes on from the save that is here.
+            Err(error) => {
+                error!(%game, %error, "a newer save cannot take its place");
+                settled.newest.push(newest);
+                return Ok(settled);
+            }
+            Ok(()) => {}
         }
         delete_dir(&newest.directory)?;
         settled.is_current_newest = true;
         settled.current = self.current_save(profile, game, None)?;
+        if let Found::Save(CurrentSave { record, .. }) = &mut settled.current
+            && !record.has_arrived
+        {
+            // Without what this console keeps for itself in a save, it is another state, but
+            // still none that was played here.
+            record.has_arrived = true;
+            record.write(&self.save_dir(profile, game))?;
+        }
         if let Some(local) = settled.current.record() {
             self.tidy_history(profile, game, local, None)?;
         }
@@ -516,7 +525,10 @@ impl Library {
                     }
                     return Ok(delete_dir(&save.directory)?);
                 }
-                Relation::Older => return self.set_older_aside(profile, game, settled, &save),
+                Relation::Older if local.not_chosen.contains(&save.offer.record.revision.id) => {
+                    return self.set_waiting_aside(profile, game, settled, &save);
+                }
+                Relation::Older => return Ok(delete_dir(&save.directory)?),
                 Relation::Newer => settled.is_current_newest = false,
                 Relation::Apart => {}
             }
@@ -530,11 +542,10 @@ impl Library {
                     save.describe()?;
                     delete_dir(&other.directory)?;
                 }
-                Relation::Newer if !is_dropped => {
-                    self.set_older_aside(profile, game, settled, &other)?;
-                }
+                // Nobody has used the older one here, and whoever played it has it still.
+                Relation::Newer if !is_dropped => delete_dir(&other.directory)?,
                 Relation::Older if !is_dropped => {
-                    self.set_older_aside(profile, game, settled, &save)?;
+                    delete_dir(&save.directory)?;
                     is_dropped = true;
                     newest.push(other);
                 }
@@ -548,37 +559,26 @@ impl Library {
         Ok(())
     }
 
-    /// Moves a waiting save that another comes from to the history, or leaves it where it is
-    /// until there is room.
-    fn set_older_aside(
+    /// Moves a waiting save that the player did not choose to the history, or leaves it where it
+    /// is until there is room. A deletion has nothing to keep.
+    fn set_waiting_aside(
         &self,
         profile: &ProfileId,
         game: &GameId,
         settled: &mut Settled,
         save: &KeptSave,
     ) -> Result<()> {
-        match self.set_waiting_aside(profile, game, save, false) {
-            Err(error) if is_lack_of_room(&error) => {
-                warn!(%game, "an older save waits for room");
-                settled.lacks_room = true;
-                Ok(())
-            }
-            set => set,
-        }
-    }
-
-    /// Moves a waiting save to the history, held or not. A deletion has nothing to keep.
-    fn set_waiting_aside(
-        &self,
-        profile: &ProfileId,
-        game: &GameId,
-        save: &KeptSave,
-        is_held: bool,
-    ) -> Result<()> {
         if save.offer.record.content.is_none() {
             return Ok(delete_dir(&save.directory)?);
         }
-        self.keep_waiting(profile, game, save, is_held)
+        match self.keep_waiting(profile, game, save) {
+            Err(error) if is_lack_of_room(&error) => {
+                warn!(%game, "a save that was not chosen waits for room");
+                settled.lacks_room = true;
+                Ok(())
+            }
+            kept => kept,
+        }
     }
 
     /// Settles every save that something waits beside, after a power cut. A game that cannot be
@@ -598,21 +598,6 @@ impl Library {
             }
         }
         Ok(())
-    }
-
-    /// Where a save that arrived goes. `None` when too many wait already.
-    pub(super) fn waiting_place(
-        &self,
-        profile: &ProfileId,
-        game: &GameId,
-        revision: &RevisionId,
-    ) -> Result<Option<PathBuf>> {
-        let directory = self.waiting_dir_of(profile, game);
-        if entries(&directory)?.len() >= MAX_WAITING {
-            return Ok(None);
-        }
-        create_durably(&directory)?;
-        Ok(Some(directory.join(revision.to_string())))
     }
 
     /// The saves that are kept in `directory`. One that says not what it is, is left out.

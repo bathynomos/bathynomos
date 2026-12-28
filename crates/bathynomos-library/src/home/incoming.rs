@@ -26,7 +26,9 @@ use tracing::warn;
 use super::choices::create_durably;
 use super::digest_of;
 use super::kept::{FILES_DIR, file_in, is_file, write_json};
-use crate::library::{Library, Result, lock, sync_dir};
+use super::sent::{FROM_FILE, sender};
+use crate::import::STORAGE_RESERVE;
+use crate::library::{Error, Library, Result, lock, sync_dir};
 use crate::saves::{delete_dir, entries};
 use crate::whole::read_whole;
 
@@ -34,10 +36,6 @@ pub(super) const OFFER_FILE: &str = "offer.json";
 
 /// Largest offer read again, above what a message between devices holds.
 const OFFER_LIMIT: u64 = 64 * 1024 * 1024;
-
-/// The device that offered an item.
-const FROM_FILE: &str = "from";
-const FROM_LIMIT: u64 = 256;
 
 /// The games that are being received at once at most. Each was asked for here.
 const MAX_GAMES: usize = 64;
@@ -171,11 +169,13 @@ pub(super) fn contents_of(offer: &Offer) -> &Contents {
 impl Library {
     /// Makes ready to receive `offer` of the device `from`, which was found acceptable, or goes
     /// on with it. `None` when too many games are being received already. Of too many saves of
-    /// one device, the one that it offered first is dropped: it offers it again.
+    /// one device, or of more than `beside` bytes of them beside this one, those that it offered
+    /// first are dropped: it offers them again.
     pub(super) fn begin_receiving(
         &self,
         from: &PublicKey,
         offer: Offer,
+        beside: u64,
         held: impl Fn(&Digest) -> Option<PathBuf>,
     ) -> Result<Option<Reception>> {
         let item = offer.item();
@@ -188,7 +188,7 @@ impl Library {
                     return Ok(None);
                 }
                 Item::Game(_) => {}
-                Item::Save(_) => self.limit_saves_of(from, &coming)?,
+                Item::Save(_) => self.limit_saves_of(from, coming, beside)?,
             }
         }
         create_durably(&directory.join(FILES_DIR))?;
@@ -202,39 +202,51 @@ impl Library {
 
     /// Makes room for one more save of `from` among `coming`, the directories of the saves that
     /// are being received.
-    fn limit_saves_of(&self, from: &PublicKey, coming: &[fs::DirEntry]) -> Result<()> {
+    fn limit_saves_of(
+        &self,
+        from: &PublicKey,
+        coming: Vec<fs::DirEntry>,
+        beside: u64,
+    ) -> Result<()> {
         let from = from.to_string();
         let mut of_device = Vec::new();
         for entry in coming {
             let path = entry.path();
             // A power cut may have left one without a word of where it comes from.
-            let offered_by = read_whole(&path.join(FROM_FILE), FROM_LIMIT).unwrap_or_default();
-            if offered_by.is_empty() || offered_by == from.as_bytes() {
-                of_device.push((entry.metadata()?.modified()?, path));
+            let offered_by = sender(&path);
+            if offered_by.is_empty() || offered_by == from {
+                let size = read(path.clone())?.map_or(0, |incoming| incoming.contents().size());
+                of_device.push((entry.metadata()?.modified()?, path, size));
             }
         }
         of_device.sort();
-        let over = (of_device.len() + 1).saturating_sub(MAX_SAVES);
-        for (_, path) in of_device.into_iter().take(over) {
+        let mut count = of_device.len();
+        let sizes = of_device.iter().map(|(.., size)| *size);
+        let mut total = sizes.fold(0, u64::saturating_add);
+        for (_, path, size) in of_device {
+            if count < MAX_SAVES && total <= beside {
+                break;
+            }
             warn!(from, "dropping a save that did not come whole");
             lock(&self.home.coming).retain(|_, incoming| incoming.directory != path);
             delete_dir(&path)?;
+            count -= 1;
+            total = total.saturating_sub(size);
         }
         Ok(())
     }
 
-    /// Bytes still to come of the saves and of the games, but for those of `item`.
-    pub(super) fn bytes_coming_beside(&self, item: &Item) -> Result<u64> {
+    /// Bytes still to come of the games, each asked for here, but for the game `item`.
+    pub(super) fn games_coming_beside(&self, item: &Item) -> Result<u64> {
         let own = self.incoming_dir_of(item)?;
+        let [_, games] = self.incoming_dirs();
         let mut bytes = 0u64;
-        for directory in self.incoming_dirs() {
-            for entry in entries(&directory)? {
-                if entry.path() == own {
-                    continue;
-                }
-                if let Some(incoming) = read(entry.path())? {
-                    bytes = bytes.saturating_add(incoming.left()?);
-                }
+        for entry in entries(&games)? {
+            if entry.path() == own {
+                continue;
+            }
+            if let Some(incoming) = read(entry.path())? {
+                bytes = bytes.saturating_add(incoming.left()?);
             }
         }
         Ok(bytes)
@@ -268,18 +280,26 @@ impl Library {
     }
 
     /// The part of a file of `item`, open after the bytes that are there. `None` when nothing
-    /// of it was asked for.
+    /// of it was asked for, and [`Error::NoRoom`] without room for the rest.
     pub(super) fn open_part(&self, item: &Item, digest: &Digest) -> Result<Option<File>> {
         let Some(incoming) = self.incoming(item)? else {
             return Ok(None);
         };
-        if incoming.size_of(digest).is_none() || incoming.file(digest).try_exists()? {
+        let Some(size) = incoming.size_of(digest) else {
+            return Ok(None);
+        };
+        if incoming.file(digest).try_exists()? {
             return Ok(None);
         }
         let part = File::options()
             .append(true)
             .create(true)
             .open(incoming.part(digest))?;
+        // What was only announced takes nothing from the others, so there may be less room now.
+        let left = size.saturating_sub(part.metadata()?.len());
+        if !self.has_free(left.saturating_add(STORAGE_RESERVE))? {
+            return Err(Error::NoRoom);
+        }
         Ok(Some(part))
     }
 

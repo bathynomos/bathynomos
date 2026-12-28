@@ -32,9 +32,7 @@ use super::kept::{KeptSave, write_json};
 use super::players::{read_json, to_json};
 use crate::import::space;
 use crate::library::{Error, Library, Result, decoded, lock, sync_dir, unix_seconds};
-use crate::saves::{
-    Cause, EarlierEntry, NewSave, REMOVED, Replacement, delete_dir, emptied, entries,
-};
+use crate::saves::{EarlierEntry, NewSave, REMOVED, Replacement, delete_dir, emptied, entries};
 use crate::whole::read_whole;
 
 /// What stands for the container of ADR 0013 in the digest of a save, whichever slot has the
@@ -317,17 +315,15 @@ impl Library {
             is_whole: false,
             prepare: &mut |_| Ok(()),
         };
-        self.keep_beside_current(profile, &save.record.save, as_it_is, false)
+        self.keep_beside_current(profile, as_it_is, false)
     }
 
-    /// Moves a save that is kept beside the current one to the history. `is_held` for one that
-    /// the player did not choose.
+    /// Moves a save that waits, and that the player did not choose, to the history.
     pub(super) fn keep_waiting(
         &self,
         profile: &ProfileId,
         game: &GameId,
         save: &KeptSave,
-        is_held: bool,
     ) -> Result<()> {
         self.check_room(save.offer.contents.size())?;
         let record = &save.offer.record;
@@ -345,19 +341,18 @@ impl Library {
             is_whole: true,
             prepare: &mut prepare,
         };
-        self.keep_beside_current(profile, record, new, is_held)?;
+        self.keep_beside_current(profile, new, true)?;
         Ok(delete_dir(&save.directory)?)
     }
 
     fn keep_beside_current(
         &self,
         profile: &ProfileId,
-        record: &Record,
         save: NewSave<'_>,
         is_held: bool,
     ) -> Result<()> {
         if self.make_save_dir(profile, &save.game)?.is_none()
-            || !self.keep_save(profile, &cause(record), save, is_held)?
+            || !self.keep_save(profile, save, is_held)?
         {
             return Err(Error::NoRoom);
         }
@@ -388,7 +383,7 @@ impl Library {
             is_whole: true,
             prepare: &mut prepare,
         };
-        match self.replace_save(profile, &cause(&local.save), new, is_held)? {
+        match self.replace_save(profile, new, is_held)? {
             Replacement::Done => {}
             Replacement::NoRoom => return Err(Error::NoRoom),
             Replacement::Changed(_) | Replacement::NoProfile => {
@@ -513,14 +508,6 @@ impl Library {
 fn unreadable(dir: &Path, error: &io::Error) -> Found {
     warn!(path = %dir.display(), %error, "a save stays on this console");
     Found::Unsettled
-}
-
-/// Why a save with the record `record` takes the place of another.
-fn cause(record: &Record) -> Cause {
-    Cause {
-        by: record.made.console.clone(),
-        session: record.made.session.to_string(),
-    }
 }
 
 /// Reads what the save in `dir` holds, but for the paths `local`; `None` when a slot of its

@@ -146,7 +146,7 @@ fn every_call_reaches_the_store_of_the_shell() -> TestResult {
     }])?;
     assert_eq!(remote.wanted()?, store.wanted()?);
     assert_eq!(remote.saves()?, store.saves()?);
-    assert_eq!(remote.lacking(remote.saves()?)?, []);
+    assert_eq!(remote.lacking(&device, remote.saves()?)?, []);
     assert_eq!(remote.earlier_saves(&save)?, []);
     assert_eq!(remote.games(&device)?, None);
     let other = SecretKey::generate()?;

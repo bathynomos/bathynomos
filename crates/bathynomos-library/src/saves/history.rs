@@ -25,7 +25,7 @@ use tracing::{error, warn};
 
 use super::content::SaveState;
 use super::replacement::Cause;
-use super::{delete_dir, directory_name, entries, measure};
+use super::{delete_dir, directory_name, entries, size_of};
 use crate::library::{Library, Result, sync_dir, unix_seconds};
 
 pub(super) const REPLACED: &str = "replaced.json";
@@ -50,9 +50,8 @@ const LARGE: u64 = 100 * 1000 * 1000;
 /// Bytes that the history of all the games takes at most, but for what is held.
 const SIZE: u64 = 1024 * 1024 * 1024;
 
-/// How many of the saves of a game that one app or one console replaced are kept, for a
-/// profile: it could replace them again and again between two sessions.
-const BY_ONE: usize = 10;
+/// How many of the saves of a game that one app replaced are kept, for a profile: it could replace them again and again between two sessions.
+const BY_APP: usize = 10;
 
 /// The sessions of a game during which a save that was replaced beside them is held.
 const SESSIONS_HELD: usize = 5;
@@ -60,8 +59,9 @@ const SESSIONS_HELD: usize = 5;
 /// What a save of the history was, and why another took its place.
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Replaced {
-    by: String,
-    session: String,
+    /// The app that replaced it, and that app's word for all that it did at once.
+    by: Option<String>,
+    session: Option<String>,
     /// The games whose saves were replaced in the same step, this one included.
     pub games: Vec<String>,
     /// When, by the clock of the console.
@@ -119,14 +119,14 @@ impl EarlierEntry {
 impl Replaced {
     /// `is_held` for one that is kept whatever its size, since the player may want it back.
     pub(super) fn new(
-        cause: &Cause,
+        cause: Option<&Cause>,
         games: &[GameId],
         save: Option<&SaveState>,
         is_held: bool,
     ) -> Self {
         Self {
-            by: cause.by.clone(),
-            session: cause.session.clone(),
+            by: cause.map(|cause| cause.by.clone()),
+            session: cause.map(|cause| cause.session.clone()),
             games: games.iter().map(GameId::to_string).collect(),
             replaced: unix_seconds(SystemTime::now()),
             digest: save.map(|save| save.digest.clone()),
@@ -172,7 +172,7 @@ impl Library {
 
     /// Moves `entry`, whole and durable, to the history of a game in one step. Then deletes
     /// the older ones that hold the same save and were replaced alone, and what is
-    /// over [`BY_ONE`]. The caller holds `saves_lock`.
+    /// over [`BY_APP`]. The caller holds `saves_lock`.
     pub(super) fn enter_history(
         &self,
         profile: &ProfileId,
@@ -187,7 +187,7 @@ impl Library {
         sync_dir(&history)?;
         let limited = self
             .keep_once(profile, game, &earlier, &entered)
-            .and_then(|()| self.limit_of_one(profile, game, &entered));
+            .and_then(|()| self.limit_of_app(profile, game, &entered));
         if let Err(error) = limited {
             warn!(%profile, %game, %error, "an older save stays in the history");
         }
@@ -245,19 +245,19 @@ impl Library {
                 entry.replaced.write(&entry.directory)?;
             }
         }
-        let mut spread = SPREAD;
-        for entry in &entries {
-            if measure(&entry.save())?.is_some_and(|(size, _)| size >= LARGE) {
-                spread = SPREAD_OF_LARGE;
-            }
-        }
         let mut kept: BTreeSet<u64> = entries
             .iter()
             .filter(|entry| entry.replaced.since.is_some())
             .map(|entry| entry.number)
             .collect();
         for origin in [Origin::PlayedHere, Origin::Cut, Origin::Arrived] {
-            let (numbers, saves): (Vec<_>, Vec<_>) = entries
+            let mut spread = SPREAD;
+            for entry in entries.iter().filter(|entry| entry.origin == origin) {
+                if size_of(&entry.save())? >= LARGE {
+                    spread = SPREAD_OF_LARGE;
+                }
+            }
+            let (mut numbers, mut saves): (Vec<_>, Vec<_>) = entries
                 .iter()
                 .filter(|entry| entry.origin == origin)
                 .filter_map(|entry| {
@@ -266,7 +266,14 @@ impl Library {
                     Some((entry.number, Earlier { record, is_held }))
                 })
                 .unzip();
-            let beside = (Origin::of(current) == origin).then_some(&current.save);
+            // The last one of an origin that the current save is not of is what the others of it
+            // come before.
+            let beside = if Origin::of(current) == origin {
+                Some(&current.save)
+            } else {
+                kept.extend(numbers.pop());
+                saves.pop().map(|last| last.record)
+            };
             let is_kept = spread.keeps(&saves, beside.as_slice());
             let worth = numbers.into_iter().zip(is_kept);
             kept.extend(worth.filter_map(|(number, is_kept)| is_kept.then_some(number)));
@@ -301,7 +308,7 @@ impl Library {
                     continue;
                 };
                 for entry in earlier(&game_dir.path())? {
-                    let taken = measure(&entry.save())?.map_or(0, |(size, _)| size);
+                    let taken = size_of(&entry.save())?;
                     size = size.saturating_add(taken);
                     if entry.replaced.since.is_none() {
                         free_to_go.push((
@@ -355,15 +362,16 @@ impl Library {
         Ok(())
     }
 
-    /// Limits what the one that replaced the save in `entered` left in the history. The first
-    /// stays: it is the one that the player had before all the others.
-    fn limit_of_one(&self, profile: &ProfileId, game: &GameId, entered: &Path) -> io::Result<()> {
-        let Some(entered) = Replaced::read(entered) else {
+    /// Limits what the app that replaced the save in `entered` left in the history, if it was
+    /// one. The first stays: it is the one that the player had before all the others.
+    fn limit_of_app(&self, profile: &ProfileId, game: &GameId, entered: &Path) -> io::Result<()> {
+        let Some(app) = Replaced::read(entered).and_then(|entered| entered.by) else {
             return Ok(());
         };
+        let origin = origin_of(entered);
         let mut entries = earlier(&self.history_dir(profile, game))?;
-        entries.retain(|entry| entry.replaced.by == entered.by);
-        let over = entries.len().saturating_sub(BY_ONE);
+        entries.retain(|entry| entry.replaced.by.as_ref() == Some(&app) && entry.origin == origin);
+        let over = entries.len().saturating_sub(BY_APP);
         for entry in entries.iter().skip(1).take(over) {
             self.delete_earlier(profile, game, entry.number)?;
         }

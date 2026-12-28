@@ -173,8 +173,8 @@ impl Store for Remote {
         get!(self, Call::Saves, Saves)
     }
 
-    fn lacking(&self, heads: Vec<SaveHead>) -> StoreResult<Vec<SaveKey>> {
-        get!(self, Call::Lacking(heads), Lacking)
+    fn lacking(&self, from: &PublicKey, heads: Vec<SaveHead>) -> StoreResult<Vec<SaveKey>> {
+        get!(self, Call::Lacking { from: *from, heads }, Lacking)
     }
 
     fn earlier_saves(&self, of: &SaveKey) -> StoreResult<Vec<SaveOffer>> {

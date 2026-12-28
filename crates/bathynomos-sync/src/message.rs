@@ -93,7 +93,10 @@ pub(crate) enum Call {
     Layouts,
     LearnLayouts(Vec<Layout>),
     Saves,
-    Lacking(Vec<SaveHead>),
+    Lacking {
+        from: PublicKey,
+        heads: Vec<SaveHead>,
+    },
     EarlierSaves(SaveKey),
     Games(PublicKey),
     LearnGames {

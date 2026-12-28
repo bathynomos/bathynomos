@@ -208,7 +208,7 @@ impl Console {
                 }
             }
         }
-        for key in to.lacking(from.saves()?)? {
+        for key in to.lacking(&other.key()?, from.saves()?)? {
             self.fetch(other, &Item::Save(key))?;
         }
         Ok(())

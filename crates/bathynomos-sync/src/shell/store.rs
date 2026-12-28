@@ -89,7 +89,7 @@ impl Server {
             Call::Layouts => Reply::Layouts(store.layouts()?),
             Call::LearnLayouts(layouts) => store.learn_layouts(layouts).map(done)?,
             Call::Saves => Reply::Saves(store.saves()?),
-            Call::Lacking(heads) => Reply::Lacking(store.lacking(heads)?),
+            Call::Lacking { from, heads } => Reply::Lacking(store.lacking(&from, heads)?),
             Call::EarlierSaves(of) => Reply::EarlierSaves(store.earlier_saves(&of)?),
             Call::Games(device) => Reply::Games(store.games(&device)?),
             Call::LearnGames { device, list } => store.learn_games(&device, list).map(done)?,

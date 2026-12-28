@@ -10,11 +10,12 @@
 //! it was deleted. Once the game is played here they are saves like any other.
 
 use std::cmp::Reverse;
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
 use bathynomos_games::{GameId, ProfileId};
-use bathynomos_save::Relation;
+use bathynomos_save::{Relation, RevisionId};
 use tracing::info;
 
 use super::choices::create_durably;
@@ -22,42 +23,18 @@ use super::kept::KeptSave;
 use super::saves::Found;
 use crate::import::{STORAGE_RESERVE, space};
 use crate::library::{Library, Result, lock, sync_dir};
-use crate::saves::{delete_dir, directory_name, entries, size_of};
+use crate::saves::{delete_dir, directory_name, entries};
 
 /// Bytes of a save that is carried for a game that is not here, and of all of them, at most.
 pub const MAX_CARRIED_SAVE: u64 = 16 * 1024 * 1024;
 pub const MAX_CARRIED: u64 = 512 * 1024 * 1024;
 
-/// The states of one save that are carried side by side at most.
-const MAX_STATES: usize = 16;
-
-struct Carried {
-    game: GameId,
-    directory: PathBuf,
-    size: u64,
-}
-
 impl Library {
     /// Bytes that the saves carried for other consoles take, for the page of the storage.
     pub fn carried_size(&self) -> Result<u64> {
         let _saves = lock(&self.saves_lock);
-        let carried = self.all_carried()?;
+        let carried = self.sent_in(&self.carried_dir(), true)?;
         Ok(carried.iter().map(|save| save.size).sum())
-    }
-
-    /// Whether a save of `size` bytes for `game`, which was never played here, is carried. A
-    /// game that is here is about to be played: its save is taken whatever its size.
-    pub(super) fn carries(&self, game: &GameId, size: u64) -> Result<bool> {
-        if self.is_in_library(game)? {
-            return Ok(true);
-        }
-        Ok(size <= MAX_CARRIED_SAVE && self.carried_left()? >= size)
-    }
-
-    /// Bytes that may still be carried.
-    pub(super) fn carried_left(&self) -> Result<u64> {
-        let taken = self.all_carried()?.iter().map(|save| save.size).sum();
-        Ok(MAX_CARRIED.saturating_sub(taken))
     }
 
     /// Whether `profile` has a save of `game` here, or had one: what arrives for it is then
@@ -73,21 +50,6 @@ impl Library {
             self.current_save(profile, game, None)?,
             Found::Nothing(None)
         ))
-    }
-
-    /// Where a save to carry goes. `None` when too many states of it are there already.
-    pub(super) fn carried_place(
-        &self,
-        profile: &ProfileId,
-        game: &GameId,
-        revision: &str,
-    ) -> Result<Option<PathBuf>> {
-        let directory = self.carried_dir_of(profile, game);
-        if entries(&directory)?.len() >= MAX_STATES {
-            return Ok(None);
-        }
-        create_durably(&directory)?;
-        Ok(Some(directory.join(revision)))
     }
 
     /// Drops the states of a carried save that others come from, and what is over the limits.
@@ -119,18 +81,24 @@ impl Library {
         self.limit_carried()
     }
 
-    /// Drops what is over the limits, and the largest ones while the console is short of room.
-    /// Those of a game that is here go last of all: it may be played next.
+    /// Drops what is over the limits, and what the console has no room for. The saves of the
+    /// devices that left the home go first, then the largest. Those of a game that is here go
+    /// last of all: it may be played next.
     pub(crate) fn limit_carried(&self) -> Result<()> {
-        let mut carried = Vec::new();
-        for save in self.all_carried()? {
-            carried.push((self.is_in_library(&save.game)?, Reverse(save.size), save));
-        }
-        carried.sort_by_key(|(is_here, size, _)| (*is_here, *size));
-        let mut total: u64 = carried.iter().map(|(.., save)| save.size).sum();
-        for (is_here, _, save) in carried {
+        let mut carried = self.sent_in(&self.carried_dir(), true)?;
+        let members = self.with_own(|own| {
+            let keys = own.list.devices().map(|device| device.key.to_string());
+            Ok(keys.collect::<BTreeSet<_>>())
+        })?;
+        carried.sort_by_key(|save| {
+            let is_of_the_home = members.contains(&save.from);
+            (!save.is_extra, is_of_the_home, Reverse(save.size))
+        });
+        let extras = carried.iter().filter(|save| save.is_extra);
+        let mut total: u64 = extras.map(|save| save.size).sum();
+        for save in carried {
             let is_short = space(self.saves_dir())?.free < STORAGE_RESERVE;
-            let is_over = !is_here && (save.size > MAX_CARRIED_SAVE || total > MAX_CARRIED);
+            let is_over = save.is_extra && (save.size > MAX_CARRIED_SAVE || total > MAX_CARRIED);
             if is_over || is_short {
                 info!(game = %save.game, "dropping a save that was carried for another console");
                 delete_dir(&save.directory)?;
@@ -145,20 +113,16 @@ impl Library {
     pub(super) fn adopt_carried(&self, profile: &ProfileId, game: &GameId) -> Result<()> {
         let carried = self.carried_dir_of(profile, game);
         for entry in entries(&carried)? {
-            let Some(name) = entry
-                .file_name()
-                .to_str()
-                .and_then(|name| name.parse().ok())
+            let Some(name) = directory_name::<RevisionId>(&entry).map(|name| name.to_string())
             else {
                 continue;
             };
-            if let Some(place) = self.waiting_place(profile, game, &name)? {
-                delete_dir(&place)?;
-                fs::rename(entry.path(), &place)?;
-                if let Some(waiting) = place.parent() {
-                    sync_dir(waiting)?;
-                }
-            }
+            let waiting = self.waiting_dir_of(profile, game);
+            create_durably(&waiting)?;
+            let place = waiting.join(name);
+            delete_dir(&place)?;
+            fs::rename(entry.path(), &place)?;
+            sync_dir(&waiting)?;
         }
         Ok(delete_dir(&carried)?)
     }
@@ -167,31 +131,6 @@ impl Library {
     pub(crate) fn delete_home_saves(&self, profile: &ProfileId) -> Result<()> {
         delete_dir(&self.waiting_dir().join(profile.to_string()))?;
         Ok(delete_dir(&self.carried_dir().join(profile.to_string()))?)
-    }
-
-    fn all_carried(&self) -> Result<Vec<Carried>> {
-        let mut all = Vec::new();
-        for profile in entries(&self.carried_dir())? {
-            if directory_name::<ProfileId>(&profile).is_none() {
-                continue;
-            }
-            for game in entries(&profile.path())? {
-                let Some(id) = directory_name::<GameId>(&game) else {
-                    continue;
-                };
-                for save in entries(&game.path())? {
-                    if !save.file_type()?.is_dir() {
-                        continue;
-                    }
-                    all.push(Carried {
-                        game: id,
-                        size: size_of(&save.path())?,
-                        directory: save.path(),
-                    });
-                }
-            }
-        }
-        Ok(all)
     }
 
     pub(super) fn carried_dir(&self) -> PathBuf {

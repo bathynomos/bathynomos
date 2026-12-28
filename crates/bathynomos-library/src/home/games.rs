@@ -395,10 +395,14 @@ impl Library {
     pub(super) fn game_revisions(&self) -> Result<BTreeMap<PublicKey, u64>> {
         let mut revisions = BTreeMap::from([(self.home_key()?, self.own_games()?.revision)]);
         let db = self.db();
-        let mut statement = db.prepare("SELECT device, revision FROM home_games")?;
+        // One that cannot be read is asked for again.
+        let mut statement = db.prepare("SELECT device, revision, games FROM home_games")?;
         let rows = statement.query_map([], |row| {
             let device = decoded(row.get::<_, String>(0))?.and_then(|key| key.parse().ok());
-            Ok(device.zip(decoded(row.get::<_, i64>(1))?))
+            let list: Option<Statement> = read_json(row.get(2))?;
+            Ok(device
+                .zip(decoded(row.get::<_, i64>(1))?)
+                .filter(|_| list.is_some()))
         })?;
         for row in rows {
             if let Some((device, revision)) = row? {
