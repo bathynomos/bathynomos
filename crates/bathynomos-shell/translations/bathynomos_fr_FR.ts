@@ -341,6 +341,11 @@
         <extracomment>HOME is the name printed on the button; it stays in capitals.</extracomment>
         <translation>Maintenez HOME pour ouvrir le menu</translation>
     </message>
+    <message>
+        <source>Installing: %1</source>
+        <extracomment>%1 is the title of a game.</extracomment>
+        <translation>Installation&#xa0;: %1</translation>
+    </message>
 </context>
 <context>
     <name>CompareCodeDialog</name>
@@ -406,6 +411,11 @@
         <source>Close game</source>
         <extracomment>A button: closes the open game.</extracomment>
         <translation>Fermer le jeu</translation>
+    </message>
+    <message>
+        <source>Stop installing %1?</source>
+        <extracomment>%1 is the title of a game that asks questions before it installs.</extracomment>
+        <translation>Arrêter l’installation de %1&#xa0;?</translation>
     </message>
 </context>
 <context>
@@ -493,12 +503,34 @@
         <source>Battery almost empty</source>
         <translation>Batterie presque vide</translation>
     </message>
+    <message>
+        <source>The game is still being installed. Connect the charger, or the console will power off in %1 s.</source>
+        <extracomment>%1 is a number of seconds, which counts down from 60.</extracomment>
+        <translation>Le jeu est encore en cours d’installation. Branchez le chargeur, sinon la console s’éteindra dans %1&#xa0;s.</translation>
+    </message>
 </context>
 <context>
     <name>DateRow</name>
     <message>
         <source>Date</source>
         <translation>Date</translation>
+    </message>
+</context>
+<context>
+    <name>DeletePreviousDialog</name>
+    <message>
+        <source>Delete</source>
+        <extracomment>A button: deletes the previous version of a game.</extracomment>
+        <translation>Supprimer</translation>
+    </message>
+    <message>
+        <source>Delete the previous version?</source>
+        <translation>Supprimer la version précédente&#xa0;?</translation>
+    </message>
+    <message>
+        <source>The game stays as it is, but you can&apos;t go back any more. This frees %1.</source>
+        <extracomment>%1 is a size, such as &quot;1.3 GB&quot;.</extracomment>
+        <translation>Le jeu reste tel quel, mais vous ne pourrez plus revenir en arrière. Cela libère %1.</translation>
     </message>
 </context>
 <context>
@@ -520,6 +552,24 @@
     <message>
         <source>Delete the save of an unknown game?</source>
         <translation>Supprimer la sauvegarde d’un jeu inconnu&#xa0;?</translation>
+    </message>
+</context>
+<context>
+    <name>DestinationPage</name>
+    <message>
+        <source>Which game is it for?</source>
+        <extracomment>Of an update or an add-on found on a USB drive.</extracomment>
+        <translation>Pour quel jeu&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Choose the game that “%1” updates or adds to.</source>
+        <extracomment>%1 is the name of what was found on a USB drive.</extracomment>
+        <translation>Choisissez le jeu que «&#xa0;%1&#xa0;» met à jour ou complète.</translation>
+    </message>
+    <message>
+        <source>A new game</source>
+        <extracomment>What is on the USB drive is for none of the games of the console.</extracomment>
+        <translation>Un nouveau jeu</translation>
     </message>
 </context>
 <context>
@@ -919,6 +969,51 @@
         <extracomment>Moves the game or the app whose page is open to another drive.</extracomment>
         <translation>Déplacer</translation>
     </message>
+    <message>
+        <source>Updates</source>
+        <extracomment>Opens the list of the updates and add-ons that a game got since it was imported.</extracomment>
+        <translation>Mises à jour</translation>
+    </message>
+</context>
+<context>
+    <name>GameAdditions</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <extracomment>Of what was added to a game: %1 is its version, and %2 the day, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>Updates and add-ons</source>
+        <translation>Mises à jour et extensions</translation>
+    </message>
+    <message>
+        <source>Previous version</source>
+        <extracomment>Over what can be done with the version that a game had before the last update or add-on.</extracomment>
+        <translation>Version précédente</translation>
+    </message>
+    <message>
+        <source>Go back to it</source>
+        <extracomment>Under &quot;Previous version&quot;: gives a game back the files of that version.</extracomment>
+        <translation>Y revenir</translation>
+    </message>
+    <message>
+        <source>Delete it</source>
+        <extracomment>Under &quot;Previous version&quot;, which it deletes: it frees the size beside it.</extracomment>
+        <translation>La supprimer</translation>
+    </message>
+    <message>
+        <source>Added to the game</source>
+        <extracomment>Over the list of the updates and add-ons of a game.</extracomment>
+        <translation>Ajouté au jeu</translation>
+    </message>
 </context>
 <context>
     <name>GameButtons</name>
@@ -1003,12 +1098,42 @@
         <extracomment>Who offers a game or an app: this, &quot;BathynomOS&quot; or the name of a catalogue.</extracomment>
         <translation>Clé USB</translation>
     </message>
+    <message>
+        <source>Version %1</source>
+        <extracomment>%1 is the version of a game, as its makers write it.</extracomment>
+        <translation>Version %1</translation>
+    </message>
 </context>
 <context>
     <name>GameTile</name>
     <message>
         <source>Paused</source>
         <translation>En pause</translation>
+    </message>
+</context>
+<context>
+    <name>GoBackDialog</name>
+    <message>
+        <source>Go back</source>
+        <extracomment>A button: gives a game back the files of its previous version.</extracomment>
+        <translation>Revenir</translation>
+    </message>
+    <message>
+        <source>Go back to the previous version?</source>
+        <translation>Revenir à la version précédente&#xa0;?</translation>
+    </message>
+    <message>
+        <source>%1 · version %2</source>
+        <extracomment>%1 is the title of a game, and %2 its version.</extracomment>
+        <translation>%1 · version %2</translation>
+    </message>
+    <message>
+        <source>What was added last is taken out. Every player&apos;s save is kept, but one made since then may need it to open.</source>
+        <translation>Le dernier ajout est retiré. Les sauvegardes de tous les joueurs restent, mais une plus récente peut en avoir besoin pour s’ouvrir.</translation>
+    </message>
+    <message>
+        <source>What was added last is taken out. Your save is kept, but one made since then may need it to open.</source>
+        <translation>Le dernier ajout est retiré. Votre sauvegarde est conservée, mais si elle date d’après, elle peut en avoir besoin pour s’ouvrir.</translation>
     </message>
 </context>
 <context>
@@ -1095,6 +1220,11 @@
     <message>
         <source>Can&apos;t run on this console</source>
         <translation>Ne fonctionne pas sur cette console</translation>
+    </message>
+    <message>
+        <source>For %1</source>
+        <extracomment>Of an update or an add-on on a USB drive: %1 is the title of the game that it goes into.</extracomment>
+        <translation>Pour %1</translation>
     </message>
 </context>
 <context>
@@ -1368,6 +1498,27 @@
         <extracomment>%1 and %2 are sizes, such as &quot;1.3 GB&quot;.</extracomment>
         <translation>Pas assez d’espace&#xa0;: %1 nécessaires, %2 libres. Excluez des jeux, ou supprimez-en d’autres pour faire de la place.</translation>
     </message>
+    <message>
+        <source>Keep the USB drive connected for the games that wait for you.</source>
+        <translation>Laissez la clé USB branchée pour les jeux qui vous attendent.</translation>
+    </message>
+    <message>
+        <source>Waiting for you in Downloads</source>
+        <extracomment>Of games that couldn&apos;t be installed without the player: the page of the downloads has them.</extracomment>
+        <translation>En attente dans Téléchargements</translation>
+    </message>
+    <message>
+        <source>Choose its game</source>
+        <extracomment>What a button does: says which game of the console an update or an add-on is for.</extracomment>
+        <translation>Choisir son jeu</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games updated</source>
+        <translation>
+            <numerusform>%Ln&#xa0;jeu mis à jour</numerusform>
+            <numerusform>%Ln&#xa0;jeux mis à jour</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>InstallDialog</name>
@@ -1612,6 +1763,10 @@
         <source>The console stays off this network until you connect again.</source>
         <translation>La console n’utilise plus ce réseau jusqu’à ce que vous vous y reconnectiez.</translation>
     </message>
+    <message>
+        <source>The connection doesn&apos;t hold. Restarting the router may help.</source>
+        <translation>La connexion ne tient pas. Redémarrer la box peut aider.</translation>
+    </message>
 </context>
 <context>
     <name>NoCatalogueDialog</name>
@@ -1686,6 +1841,44 @@
         <source>Tap to close.</source>
         <extracomment>Closes the message of a missing controller.</extracomment>
         <translation>Touchez l’écran pour fermer.</translation>
+    </message>
+</context>
+<context>
+    <name>OpenInstallerDialog</name>
+    <message>
+        <source>Install</source>
+        <translation>Installer</translation>
+    </message>
+    <message>
+        <source>Install %1?</source>
+        <extracomment>%1 is the title of a game.</extracomment>
+        <translation>Installer %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Right click</source>
+        <extracomment>What a button of the controller does to a pointer, as the right button of a mouse.</extracomment>
+        <translation>Clic droit</translation>
+    </message>
+    <message>
+        <source>Click</source>
+        <extracomment>What a button of the controller does to a pointer, as the left button of a mouse.</extracomment>
+        <translation>Cliquer</translation>
+    </message>
+    <message>
+        <source>The installation under way stops first.</source>
+        <translation>L’installation en cours s’arrête d’abord.</translation>
+    </message>
+    <message>
+        <source>The open app closes first.</source>
+        <translation>L’appli ouverte se ferme d’abord.</translation>
+    </message>
+    <message>
+        <source>The left stick moves a pointer. Hold HOME for a keyboard.</source>
+        <translation>Le stick gauche déplace un pointeur. Maintenez HOME pour avoir un clavier.</translation>
+    </message>
+    <message>
+        <source>The open game closes. Progress since its last save will be lost.</source>
+        <translation>Le jeu ouvert se ferme. La progression depuis sa dernière sauvegarde sera perdue.</translation>
     </message>
 </context>
 <context>
@@ -1825,6 +2018,10 @@
         <source>Power</source>
         <extracomment>The title of the menu to sleep, restart or power off.</extracomment>
         <translation>Alimentation</translation>
+    </message>
+    <message>
+        <source>Restarting or powering off stops installing the game.</source>
+        <translation>Redémarrer ou éteindre la console arrête l’installation du jeu.</translation>
     </message>
 </context>
 <context>
@@ -1971,6 +2168,10 @@
     <message>
         <source>Back</source>
         <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Installing</source>
+        <translation>Installation</translation>
     </message>
 </context>
 <context>
@@ -2315,6 +2516,11 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Adjust</source>
         <extracomment>What left and right do on a setting: they go through its choices.</extracomment>
         <translation>Régler</translation>
+    </message>
+    <message>
+        <source>Not responding</source>
+        <extracomment>A Wi-Fi network that the console is on, but from which it receives nothing.</extracomment>
+        <translation>Ne répond pas</translation>
     </message>
     <message>
         <source>Display</source>
@@ -3983,7 +4189,9 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Close %1 first</source>
-        <extracomment>Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.</extracomment>
+        <extracomment>What keeps an update from being added: %1 is the title of the game, which is open.
+----------
+Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.</extracomment>
         <translation>Fermez d’abord %1</translation>
     </message>
     <message>
@@ -4200,7 +4408,9 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Paused</source>
-        <extracomment>The state of a download that the player paused.</extracomment>
+        <extracomment>The state of a download that the player paused.
+----------
+The questions that a game asks before it installs wait behind home.</extracomment>
         <translation>En pause</translation>
     </message>
     <message>
@@ -4387,6 +4597,107 @@ Leaves out a file that a program can do without.</extracomment>
         <source>It can&apos;t be installed any more. Remove it from this list.</source>
         <translation>L’installation n’est plus possible. Retirez-la de cette liste.</translation>
     </message>
+    <message>
+        <source>Stop installing</source>
+        <extracomment>Closes the questions that a game asks before it installs, which gives up installing it.</extracomment>
+        <translation>Arrêter l’installation</translation>
+    </message>
+    <message>
+        <source>Opening</source>
+        <extracomment>The questions that a game asks before it installs are about to show.</extracomment>
+        <translation>Ouverture</translation>
+    </message>
+    <message>
+        <source>Connect the drive again to install the game.</source>
+        <translation>Rebranchez la clé USB pour installer le jeu.</translation>
+    </message>
+    <message>
+        <source>Choose “Answer”: the console shows its questions.</source>
+        <extracomment>“Answer” is a button.</extracomment>
+        <translation>Choisissez «&#xa0;Répondre&#xa0;»&#xa0;: la console affiche ses questions.</translation>
+    </message>
+    <message>
+        <source>Choose “Open” to see what it has to say.</source>
+        <extracomment>“Open” is a button.</extracomment>
+        <translation>Choisissez «&#xa0;Ouvrir&#xa0;» pour voir ce qu’il a à dire.</translation>
+    </message>
+    <message>
+        <source>It waits where you left it.</source>
+        <extracomment>Of the questions that a game asks before it installs.</extracomment>
+        <translation>Il vous attend là où vous l’avez laissé.</translation>
+    </message>
+    <message>
+        <source>Answer</source>
+        <extracomment>Goes to the questions that a game asks before it installs.</extracomment>
+        <translation>Répondre</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <extracomment>Shows what a game that couldn&apos;t be installed has to say.</extracomment>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>The game won&apos;t be installed. Its questions can be answered again later.</source>
+        <translation>Le jeu ne sera pas installé. Vous pourrez répondre à ses questions plus tard.</translation>
+    </message>
+    <message>
+        <source>Doesn&apos;t go with %1</source>
+        <extracomment>An update or an add-on that the installed game doesn&apos;t take: %1 is its title.</extracomment>
+        <translation>Ne va pas avec %1</translation>
+    </message>
+    <message>
+        <source>Its game isn&apos;t on the console</source>
+        <translation>Son jeu n’est pas sur la console</translation>
+    </message>
+    <message>
+        <source>Goes after one that wasn&apos;t added</source>
+        <extracomment>An update that goes over another one, which failed.</extracomment>
+        <translation>Suit un ajout qui a échoué</translation>
+    </message>
+    <message>
+        <source>Choose which game it&apos;s for</source>
+        <extracomment>What to do with an update or an add-on whose game isn&apos;t known.</extracomment>
+        <translation>Choisissez pour quel jeu il est</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games updated</source>
+        <translation>
+            <numerusform>%Ln&#xa0;jeu mis à jour</numerusform>
+            <numerusform>%Ln&#xa0;jeux mis à jour</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games updated · %L1 not imported</source>
+        <extracomment>%Ln games of the console were updated; %L1 files were not imported.</extracomment>
+        <translation>
+            <numerusform>%Ln&#xa0;jeu mis à jour · non importés&#xa0;: %L1</numerusform>
+            <numerusform>%Ln&#xa0;jeux mis à jour · non importés&#xa0;: %L1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t go back to its previous version</source>
+        <extracomment>%1 is the title of a game.</extracomment>
+        <translation>%1 n’a pas pu revenir à sa version précédente</translation>
+    </message>
+    <message>
+        <source>The previous version of %1 couldn&apos;t be deleted</source>
+        <extracomment>%1 is the title of a game.</extracomment>
+        <translation>La version précédente de %1 n’a pas pu être supprimée</translation>
+    </message>
+    <message>
+        <source>Asks questions</source>
+        <translation>Pose des questions</translation>
+    </message>
+    <message>
+        <source>Doesn&apos;t go with its game</source>
+        <extracomment>The state of an update or an add-on.</extracomment>
+        <translation>Ne va pas avec son jeu</translation>
+    </message>
+    <message>
+        <source>It is for another game, or another version of it.</source>
+        <extracomment>Of an update or an add-on.</extracomment>
+        <translation>C’est pour un autre jeu, ou une autre version de ce jeu.</translation>
+    </message>
 </context>
 <context>
     <name>TextEntryScreen</name>
@@ -4529,6 +4840,11 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Version %1 is available online. This console has version %2. Games, saves and settings are kept.</source>
         <extracomment>%1 is the version of the system that the update brings, %2 that of the console.</extracomment>
         <translation>La version %1 est disponible en ligne. Cette console a la version %2. Les jeux, les sauvegardes et les réglages sont conservés.</translation>
+    </message>
+    <message>
+        <source>Restarting stops installing %1.</source>
+        <extracomment>%1 is the title of a game that asks questions before it installs.</extracomment>
+        <translation>Le redémarrage arrête l’installation de %1.</translation>
     </message>
 </context>
 <context>

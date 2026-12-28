@@ -14,8 +14,15 @@ Item {
     // Whether it is drawn focused.
     required property bool showsFocus
     readonly property bool connected: network?.standing === Shell.ConnectedNetwork
+    readonly property bool silent: network?.standing === Shell.SilentNetwork
     readonly property string focusName: focusIndex === 1 ? forget.text : connection.text
-    readonly property string focusText: focusIndex === 0 && connected ? qsTr("The console stays off this network until you connect again.") : ""
+    readonly property string focusText: {
+        if (focusIndex !== 0)
+            return "";
+        if (silent)
+            return qsTr("The connection doesn't hold. Restarting the router may help.");
+        return connected ? qsTr("The console stays off this network until you connect again.") : "";
+    }
 
     UiText {
         x: root.metrics.rowPadding

@@ -43,8 +43,9 @@ Standard interfaces used instead of private ones:
 Compositor obligations that follow from these contracts:
 
 - A client's security context is recorded when it connects; globals check it
-  in `can_view`. Clients whose context lacks sandbox engine `org.bathynomos`, or
-  `org.bathynomos.app`, or an instance id get no `bathynomos_game_v1`, and their toplevels are not shown.
+  in `can_view`. Clients whose context lacks sandbox engine `org.bathynomos`,
+  `org.bathynomos.app` or `org.bathynomos.pointer`, or an instance id get no
+  `bathynomos_game_v1`, and their toplevels are not shown.
 - A game that is not the foreground receives no frame callbacks and no
   focus, and its toplevels carry the `suspended` state. A frozen game reads
   nothing, so the compositor sends it only what it cannot avoid (configure

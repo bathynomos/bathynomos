@@ -99,6 +99,7 @@ impl NetworkRowView {
                 Standing::OutOfRange => ffi::NetworkStanding::NetworkOutOfRange,
                 Standing::Connecting => ffi::NetworkStanding::ConnectingNetwork,
                 Standing::Connected => ffi::NetworkStanding::ConnectedNetwork,
+                Standing::Silent => ffi::NetworkStanding::SilentNetwork,
                 Standing::NeedsAccount => ffi::NetworkStanding::AccountNetwork,
                 Standing::TooOld => ffi::NetworkStanding::OutdatedNetwork,
             },
