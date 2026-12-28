@@ -111,6 +111,15 @@ pub(crate) fn of_list(
     name: &str,
     folder: &mut dyn Folder,
 ) -> Result<(SystemId, Vec<GameFile>), PackageError> {
+    let (system, discs) = discs_of_list(name, folder)?;
+    Ok((system, gather(name, discs)?))
+}
+
+/// The console and the files of each disc that the list `name` gives.
+pub(crate) fn discs_of_list(
+    name: &str,
+    folder: &mut dyn Folder,
+) -> Result<(SystemId, Vec<Vec<GameFile>>), PackageError> {
     let names = listed(name, folder)?;
     let distinct: HashSet<_> = names.iter().collect();
     if names.len() > DISC_LIMIT || distinct.len() < names.len() {
@@ -130,7 +139,7 @@ pub(crate) fn of_list(
         discs.push(files);
     }
     let console = console.ok_or(PackageError::NotRecognised)?;
-    Ok((console, gather(name, discs)?))
+    Ok((console, discs))
 }
 
 /// The files of a set that came without a list, from those of each disc in order.

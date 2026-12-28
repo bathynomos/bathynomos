@@ -15,8 +15,8 @@
 //! one with a lower number: a kept list is deleted for a newer one, never for a check that
 //! fails.
 
-use std::fs::{self, File};
-use std::io::{self, Read as _, Write as _};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -29,6 +29,7 @@ use crate::fetch::{self, FetchFailed, Fetcher};
 use crate::kept::remove_dir;
 use crate::library::{lock, sync_dir};
 use crate::recipe::{FILE_LIMIT, RECIPE_EXTENSION};
+use crate::whole::{read_whole, write_new};
 
 /// The detached signature of the list, beside it.
 const SIGNATURE: &str = "index.toml.gpg";
@@ -408,19 +409,6 @@ fn read_list(directory: &Path, keyring: &Path) -> Result<List, ListError> {
     })
 }
 
-/// The content of the plain file at `path`, unless it is over `limit` bytes.
-pub(crate) fn read_whole(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
-    if !fs::metadata(path)?.is_file() {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-    let mut bytes = Vec::new();
-    File::open(path)?.take(limit + 1).read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > limit {
-        return Err(io::ErrorKind::FileTooLarge.into());
-    }
-    Ok(bytes)
-}
-
 /// Whether the file at `path` is the recipe with this SHA-256.
 fn is_recipe(path: &Path, sha256: &[u8; 32]) -> bool {
     read_whole(path, FILE_LIMIT).is_ok_and(|recipe| digest(&recipe) == *sha256)
@@ -428,10 +416,4 @@ fn is_recipe(path: &Path, sha256: &[u8; 32]) -> bool {
 
 fn digest(bytes: &[u8]) -> [u8; 32] {
     Sha256::digest(bytes).into()
-}
-
-fn write_new(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut file = File::create_new(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
 }

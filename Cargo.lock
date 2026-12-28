@@ -501,11 +501,15 @@ dependencies = [
 name = "bathynomos-library"
 version = "0.0.0"
 dependencies = [
+ "bathynomos-container",
  "bathynomos-games",
+ "bathynomos-peer",
  "bathynomos-recipe",
+ "bathynomos-save",
  "chd",
  "flate2",
  "libc",
+ "png",
  "rusqlite",
  "rustix 1.1.6",
  "seccompiler",
@@ -519,6 +523,8 @@ dependencies = [
  "tracing",
  "uuid",
  "zip",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -4865,4 +4871,19 @@ dependencies = [
  "tracing",
  "windows-sys 0.61.2",
  "zocket",
+]
+
+[[package]]
+name = "zune-core"
+version = "0.5.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
+
+[[package]]
+name = "zune-jpeg"
+version = "0.5.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
+dependencies = [
+ "zune-core",
 ]

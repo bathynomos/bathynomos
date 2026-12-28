@@ -592,6 +592,7 @@ impl Staging {
         &self.path
     }
 
+    /// An empty one in `incoming`, in place of what is there under its name.
     pub(crate) fn create(incoming: &Path) -> io::Result<Self> {
         let path = incoming.join("copy");
         if path.exists() {

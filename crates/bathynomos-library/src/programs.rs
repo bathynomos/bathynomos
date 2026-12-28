@@ -19,7 +19,6 @@ use bathynomos_games::{GameId, SystemId};
 use bathynomos_recipe::{Content, Download, Kind, Layer, LayerPath, Offered, PlayerFile, Recipe};
 use tracing::{info, warn};
 
-use crate::bathynomos_apps::read_whole;
 use crate::cover::ArtFormat;
 use crate::files::{At, GameFile};
 use crate::format;
@@ -36,6 +35,7 @@ use crate::recipe::{self, RecipeFileError, TEXT_LIMIT};
 use crate::scan::{MAX_DEPTH, Reason};
 use crate::tree::{self, Refusal, Unreadable};
 use crate::unpack;
+use crate::whole::read_whole;
 use crate::windows;
 
 /// The directories of `content/`: what the recipe brings, what the player supplied, and of
