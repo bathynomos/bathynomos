@@ -62,6 +62,9 @@ pub struct Game {
     pub step: u32,
     /// Whether a Wii goes back to its menu once the game has its save, before the first picture.
     pub quits: bool,
+    /// Whether the green of the upper part of the picture is the number that the console has
+    /// for its language.
+    pub tells_language: bool,
 }
 
 impl Game {
@@ -72,6 +75,7 @@ impl Game {
             disc: 0,
             step: 0,
             quits: false,
+            tells_language: false,
         }
     }
 

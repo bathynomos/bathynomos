@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 11:37:15 +0000
+Subject: [PATCH 13/13] Speak the language of the frontend
+
+The language of the console was an option of the core, English unless it was set.
+It now follows the frontend's by default, as in other cores. The boot already
+falls back to a language that the region of the disc has.
+---
+ Source/Core/DolphinLibretro/Boot.cpp          | 34 ++++++++++++++++++-
+ .../Core/DolphinLibretro/Common/Options.cpp   |  3 +-
+ 2 files changed, 35 insertions(+), 2 deletions(-)
+
+diff --git a/Source/Core/DolphinLibretro/Boot.cpp b/Source/Core/DolphinLibretro/Boot.cpp
+index cc7b7dd..847e7bd 100644
+--- a/Source/Core/DolphinLibretro/Boot.cpp
++++ b/Source/Core/DolphinLibretro/Boot.cpp
+@@ -222,6 +222,37 @@ static void Shutdown()
+   UICommon::Shutdown();
+ }
+ 
++// The language of the frontend as the consoles number theirs, English if they have it not.
++static DiscIO::Language GetFrontendLanguage()
++{
++  unsigned language = RETRO_LANGUAGE_ENGLISH;
++  Libretro::environ_cb(RETRO_ENVIRONMENT_GET_LANGUAGE, &language);
++
++  switch (language)
++  {
++  case RETRO_LANGUAGE_JAPANESE:
++    return DiscIO::Language::Japanese;
++  case RETRO_LANGUAGE_GERMAN:
++    return DiscIO::Language::German;
++  case RETRO_LANGUAGE_FRENCH:
++    return DiscIO::Language::French;
++  case RETRO_LANGUAGE_SPANISH:
++    return DiscIO::Language::Spanish;
++  case RETRO_LANGUAGE_ITALIAN:
++    return DiscIO::Language::Italian;
++  case RETRO_LANGUAGE_DUTCH:
++    return DiscIO::Language::Dutch;
++  case RETRO_LANGUAGE_CHINESE_SIMPLIFIED:
++    return DiscIO::Language::SimplifiedChinese;
++  case RETRO_LANGUAGE_CHINESE_TRADITIONAL:
++    return DiscIO::Language::TraditionalChinese;
++  case RETRO_LANGUAGE_KOREAN:
++    return DiscIO::Language::Korean;
++  default:
++    return DiscIO::Language::English;
++  }
++}
++
+ static bool LoadGame(const struct retro_game_info* game)
+ {
+   Libretro::ResetDiskControlState();
+@@ -443,7 +474,8 @@ static bool LoadGame(const struct retro_game_info* game)
+ 
+   Config::SetBase(Config::MAIN_SKIP_IPL, Libretro::GetOption<bool>(core::SKIP_GC_BIOS, /*def=*/true));
+ 
+-  const int language = Libretro::GetOption<int>(core::LANGUAGE, static_cast<int>(DiscIO::Language::English));
++  // "auto" is no number, which leaves the frontend's language.
++  const int language = Libretro::GetOption<int>(core::LANGUAGE, static_cast<int>(GetFrontendLanguage()));
+   Config::SetBase(Config::SYSCONF_LANGUAGE, language);
+   Config::SetBase(Config::MAIN_GC_LANGUAGE, DiscIO::ToGameCubeLanguage(static_cast<DiscIO::Language>(language)));
+ 
+diff --git a/Source/Core/DolphinLibretro/Common/Options.cpp b/Source/Core/DolphinLibretro/Common/Options.cpp
+index c15a862..7c35d12 100644
+--- a/Source/Core/DolphinLibretro/Common/Options.cpp
++++ b/Source/Core/DolphinLibretro/Common/Options.cpp
+@@ -314,6 +314,7 @@ static struct retro_core_option_v2_definition option_defs[] = {
+     nullptr,
+     CATEGORY_CORE,
+     {
++      { "auto", "Auto (Frontend's Language)" },
+       { "1", "English" }, // DiscIO::Language::English
+       { "0", "Japanese" }, // DiscIO::Language::Japanese
+       { "2", "German" }, // DiscIO::Language::German
+@@ -326,7 +327,7 @@ static struct retro_core_option_v2_definition option_defs[] = {
+       { "9", "Korean" }, // DiscIO::Language::Korean
+       { nullptr, nullptr }
+     },
+-    "1"
++    "auto"
+   },
+   {
+     Libretro::Options::core::FAST_DISC_SPEED,
+-- 
+2.43.0
+

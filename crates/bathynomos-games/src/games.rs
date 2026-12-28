@@ -387,8 +387,9 @@ impl Games {
     /// units are read, then released. A frozen game is thawed for as long as it takes to
     /// connect to it and ask it to pause, then frozen again. A running game whose engine
     /// reports itself paused, or does not answer, is paused again and frozen. Each step has
-    /// the 2 s cooperation budget, so one unit can take about 6 s, or as long as its engine
-    /// takes to write its save if it is stopping. A unit that cannot be recovered is stopped.
+    /// the 2 s cooperation budget, so one unit can take about 6 s, or up to [`STOP_GRACE`]
+    /// if it is starting or stopping, and is killed after it. A unit that cannot be recovered
+    /// is stopped.
     pub async fn recover(&self) -> Result<Vec<Recovered>> {
         let _exclusive = self.0.exclusive.lock().await;
         let recovered = self.recover_games().await;

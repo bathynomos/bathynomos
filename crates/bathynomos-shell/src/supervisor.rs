@@ -28,9 +28,9 @@
 //!
 //! A game may take a minute to close, so it is stopped beside the commands:
 //! a kill, the settings and what leaves the game alone are served meanwhile.
-//! What concerns the closing game waits for its end, as do a start, and the
-//! release and the taking of the inhibitor: the system goes on only once every
-//! save is written.
+//! What concerns the closing game waits for its end, as do a start, the removal
+//! of a profile, and the release and the taking of the inhibitor: the system
+//! goes on only once every save is written.
 //!
 //! A change of the profiles is answered by its
 //! [`profiles::Report`](crate::profiles::Report). It keeps its turn among the
@@ -54,7 +54,7 @@ use bathynomos_machine_report::Machine;
 use bathynomos_recipe::{Kind, Recipe};
 use futures_util::future::{self, BoxFuture, Either};
 use futures_util::stream::{self, BoxStream, Fuse, FuturesUnordered};
-use futures_util::{FutureExt, StreamExt};
+use futures_util::{FutureExt, Stream, StreamExt};
 use tracing::{error, info, warn};
 
 use crate::engines::{InUse, Wanted};
@@ -400,10 +400,6 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let mut open = true;
         let mut events = self.watch().await;
         loop {
-            if self.closing.is_empty() && !held.is_empty() {
-                held.append(&mut waiting);
-                waiting = mem::take(&mut held);
-            }
             if let Some(command) = waiting.pop_front() {
                 if !self.closing.is_empty()
                     && waits_for_closing(&command, self.closing_current, &held)
@@ -425,8 +421,9 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                         future::pending().await
                     }
                 };
-                let happened =
-                    future::select(events.select_next_some(), self.closing.select_next_some());
+                let event = pin!(next_of(&mut events));
+                let closed = pin!(next_of(&mut self.closing));
+                let happened = future::select(event, closed);
                 match future::select(pin!(received), happened).await {
                     Either::Left((command, _)) => Next::Command(command),
                     Either::Right((Either::Left((event, _)), _)) => Next::Event(event),
@@ -443,7 +440,11 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                     false
                 }
                 Next::Event(event) => self.happened(event).await,
-                Next::Closed(closed) => self.closed(closed).await,
+                Next::Closed(closed) => {
+                    // Those that wait for another game are held again.
+                    waiting = mem::take(&mut held);
+                    self.closed(closed).await
+                }
             };
             if rewatch {
                 events = self.watch().await;
@@ -1053,26 +1054,40 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     }
 }
 
+/// The next item of `stream`; never, while it has none left.
+async fn next_of<S: Stream + Unpin>(stream: &mut S) -> S::Item {
+    match stream.next().await {
+        Some(item) => item,
+        None => future::pending().await,
+    }
+}
+
 /// Whether `command` waits for the games being closed, of which the current one
 /// is one or not. `held` are the commands that wait already.
 fn waits_for_closing(command: &Command, closing_current: bool, held: &VecDeque<Command>) -> bool {
     let behind_start = held
         .iter()
         .any(|command| matches!(command, Command::Start { .. }));
+    let behind_profile = held
+        .iter()
+        .any(|command| matches!(command, Command::Profile(_)));
     match command {
         // No game starts, and the system does not go on, while one still writes its save.
         Command::Start { .. } | Command::ReleaseInhibitor | Command::TakeInhibitor => true,
         Command::Pause | Command::Resume | Command::Stop | Command::ChangeDisc(_) => {
             closing_current || behind_start
         }
+        // Its saves go with it, and a game may be writing one.
+        Command::Profile(profiles::Request::Remove(_)) => true,
         // A start is for the profile that the library had when it was asked.
-        Command::Profile(_) => behind_start,
+        Command::Profile(_) => behind_start || behind_profile,
+        // A start brings what was known of the controller when it was asked.
+        Command::TellController(_) => behind_start,
         Command::Kill
         | Command::Shown
         | Command::ConsoleBusy(_)
         | Command::ReadSession
         | Command::SetFavourite { .. }
-        | Command::TellController(_)
         | Command::StoreSettings(_)
         | Command::RecordFirstBoot(_) => false,
     }
@@ -1144,8 +1159,8 @@ async fn end_lost(game: Game) {
 }
 
 /// Resolves when a stop comes, or at once if one is `waiting` already; the other
-/// commands until then are left in `waiting`. Never once the shell closes: a game that starts then goes on,
-/// for the next shell to adopt.
+/// commands until then are left in `waiting`. Never once the shell closes: a game
+/// that starts then goes on, for the next shell to adopt.
 async fn stop_asked(commands: &async_channel::Receiver<Command>, waiting: &mut VecDeque<Command>) {
     let asked = waiting
         .iter()
@@ -1231,20 +1246,43 @@ mod tests {
     }
 
     #[test]
-    fn a_closing_game_holds_up_only_what_concerns_it() {
-        let held = VecDeque::new();
-        for command in [
-            Command::Kill,
-            Command::StoreSettings(Settings::default()),
-            Command::Profile(profiles::Request::Remove(ProfileId::generate())),
-        ] {
-            assert!(!waits_for_closing(&command, true, &held), "{command:?}");
+    fn a_stream_that_is_over_is_waited_for_and_may_go_on() {
+        let mut events = stream::iter([1]).fuse();
+        assert_eq!(next_of(&mut events).now_or_never(), Some(1));
+        let mut closing = FuturesUnordered::new();
+        for _ in ["at first", "later"] {
+            assert_eq!(next_of(&mut events).now_or_never(), None);
+            assert_eq!(next_of(&mut closing).now_or_never(), None);
         }
-        for command in [Command::ReleaseInhibitor, Command::TakeInhibitor] {
-            assert!(waits_for_closing(&command, false, &held), "{command:?}");
+        closing.push(future::ready(2));
+        assert_eq!(next_of(&mut closing).now_or_never(), Some(2));
+    }
+
+    #[test]
+    fn a_closing_game_holds_up_only_what_concerns_it() {
+        let mut held = VecDeque::new();
+        let added = Command::Profile(profiles::Request::Add {
+            avatar: "cubes/fox",
+        });
+        let removed = Command::Profile(profiles::Request::Remove(ProfileId::generate()));
+        for command in [
+            &Command::Kill,
+            &Command::StoreSettings(Settings::default()),
+            &added,
+        ] {
+            assert!(!waits_for_closing(command, true, &held), "{command:?}");
+        }
+        for command in [
+            &Command::ReleaseInhibitor,
+            &Command::TakeInhibitor,
+            &removed,
+        ] {
+            assert!(waits_for_closing(command, false, &held), "{command:?}");
         }
         assert!(waits_for_closing(&Command::Pause, true, &held));
         assert!(!waits_for_closing(&Command::Pause, false, &held));
+        held.push_back(removed);
+        assert!(waits_for_closing(&added, false, &held), "out of its turn");
     }
 
     #[test]

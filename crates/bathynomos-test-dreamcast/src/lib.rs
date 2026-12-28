@@ -39,6 +39,9 @@ pub const COLOURS: usize = 6;
 pub const DISC_AT: usize = 16;
 pub const NO_DISC: u8 = 0xFF;
 
+/// Which byte of the first column is the number that the console has for its language.
+pub const LANGUAGE_AT: usize = 17;
+
 /// Where a game is sold, which sets the speed of its picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Region {

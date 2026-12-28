@@ -9,8 +9,8 @@ use anyhow::{Context as _, bail, ensure};
 use bathynomos_engine::DiscStatus;
 use bathynomos_games::{GameButton, SystemId};
 use bathynomos_test_dreamcast::{
-    AGAIN, COLOURS, Course, DISC_AT, FIRST, Game, NO_DISC, PICTURE, PLAYERS, Region, Rgb, SAVE_AT,
-    SIGNATURE, TOP,
+    AGAIN, COLOURS, Course, DISC_AT, FIRST, Game, LANGUAGE_AT, NO_DISC, PICTURE, PLAYERS, Region,
+    Rgb, SAVE_AT, SIGNATURE, TOP,
 };
 use rustix::process::Signal;
 
@@ -293,6 +293,20 @@ fn a_dreamcast_trigger_is_as_far_as_the_player_presses_it() -> anyhow::Result<()
             told.buttons == 0 && told.triggers[0].abs_diff(100) < 4 && told.triggers[1] == 0
         })
     })?;
+    Ok(())
+}
+
+#[test]
+fn a_dreamcast_game_is_told_the_language_of_the_player() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    // The console does not speak Dutch.
+    for (code, language) in [("ja", 0), ("en", 1), ("fr", 3), ("nl", 1)] {
+        let mut machine = Machine::load_in_language(played(), FILE_NAME, Game::new().disc(), code)?;
+        run_until(&mut machine, |screen| {
+            screen.players[0][LANGUAGE_AT] == language
+        })
+        .context(code)?;
+    }
     Ok(())
 }
 

@@ -12,6 +12,8 @@ use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
 
+use super::SMALL_PANEL;
+
 /// `bgBase`, the screen background: design-system.md, "Colour".
 const BG_BASE: [u8; 3] = [0x10, 0x11, 0x13];
 /// The eye of the logo.
@@ -43,6 +45,10 @@ pub const MARGIN_X: f64 = 64.0;
 const MARGIN_TOP: f64 = 40.0;
 /// `marginBottom`.
 const MARGIN_BOTTOM: f64 = 36.0;
+/// The two on a small screen.
+const SMALL_MARGINS: (f64, f64) = (32.0, 24.0);
+/// The least size of a unit on a panel, in millimetres: that of a 7-inch 1280x800 one.
+const READABLE_UNIT: f64 = 94.2 / 1080.0;
 /// `glyphSize`, the height of the line of the hints.
 const GLYPH_SIZE: f64 = 48.0;
 /// `hintGap`, between two hints.
@@ -399,6 +405,8 @@ impl Frame {
 /// Home's geometry on one output size.
 pub struct Home {
     unit: f64,
+    /// `marginX` and `marginBottom`, which a small screen has narrower.
+    margins: (f64, f64),
     width: f64,
     height: f64,
 }
@@ -410,9 +418,17 @@ impl Home {
 
     /// The geometry on an output of `size`.
     pub fn of_size((width, height): (u32, u32)) -> Home {
+        let (small, (_, millimetres)) = SMALL_PANEL;
+        let (unit, margins) = if (width, height) == small {
+            let unit = READABLE_UNIT * f64::from(height) / f64::from(millimetres);
+            (unit, SMALL_MARGINS)
+        } else {
+            (f64::from(height) / 1080.0, (MARGIN_X, MARGIN_BOTTOM))
+        };
         let height = f64::from(height);
         Home {
-            unit: height / 1080.0,
+            unit,
+            margins,
             width: f64::from(width),
             height,
         }
@@ -840,8 +856,8 @@ impl Home {
 
     /// Whether a hint shows at the bottom right, on a ground of one colour.
     fn draws_hint(&self, frame: &Frame, ground: [u8; 3]) -> bool {
-        let right = self.width - self.px(MARGIN_X);
-        let bottom = self.height - self.px(MARGIN_BOTTOM);
+        let right = self.width - self.px(self.margins.0);
+        let bottom = self.height - self.px(self.margins.1);
         frame.differs_in(
             right - self.px(LABEL_LINE),
             bottom - self.px(LABEL_LINE),
