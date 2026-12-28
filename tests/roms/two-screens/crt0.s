@@ -1,7 +1,7 @@
 @ Cartridge header and entry points of the two-screen test ROM.
 
     .section .header, "a"
-    .ascii  "HEARTH TEST\0"         @ Title, 12 bytes.
+    .ascii  "BATHYN TEST\0"         @ Title, 12 bytes.
     .ascii  "AHTE"                  @ Game code.
     .ascii  "00"                    @ Maker code.
     .fill   14, 1, 0                @ Console, encryption, size and version.

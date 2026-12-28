@@ -17,8 +17,8 @@ use crate::{recreate_dir, repo_root, run_command};
 #[derive(clap::Args)]
 pub struct Args {
     /// Directory the cores are installed under, laid out like the image:
-    /// `usr/lib/libretro`, `usr/share/licenses`, `usr/share/hearth/engines`,
-    /// `usr/share/hearth/cores` and `usr/share/hearth/multitaps`.
+    /// `usr/lib/libretro`, `usr/share/licenses`, `usr/share/bathynomos/engines`,
+    /// `usr/share/bathynomos/cores` and `usr/share/bathynomos/multitaps`.
     #[arg(long, value_name = "DIR")]
     destdir: PathBuf,
     /// What the cores are built with, such as the system's name and version. A
@@ -329,7 +329,7 @@ fn install(core: &Core, built: &Path, destdir: &Path) -> Result<()> {
         .join(format!("{name}_libretro.so"));
     install_library(&core.component, built, &library, destdir)?;
     let (manifest, _) = &core.engine;
-    let engines = destdir.join("usr/share/hearth/engines");
+    let engines = destdir.join("usr/share/bathynomos/engines");
     copy(manifest, &engines.join(format!("{name}.toml")), 0o644)?;
     let data = destdir.join(DATA_DIR.trim_start_matches('/')).join(name);
     for path in core.component.recipe.data.values() {

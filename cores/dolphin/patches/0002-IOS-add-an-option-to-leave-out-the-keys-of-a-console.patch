@@ -1,5 +1,5 @@
 From 5f1e8e66cb9237301b8a06536b6091aca1b0fd95 Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 17:09:06 +0000
 Subject: [PATCH 02/12] IOS: add an option to leave out the keys of a console
 

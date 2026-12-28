@@ -1,5 +1,5 @@
 From 9aab05cd04e9b044d1f827a64b2739d40ef8147f Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Tue, 22 Dec 2026 07:41:38 +0000
 Subject: [PATCH] Keep a multitap's pads when the configuration is read again
 

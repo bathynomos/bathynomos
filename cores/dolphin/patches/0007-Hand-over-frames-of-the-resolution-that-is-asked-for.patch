@@ -1,5 +1,5 @@
 From 256e39f669dc63c01cc3d3462c1093f4ed3f39c9 Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 17:29:44 +0000
 Subject: [PATCH 07/12] Hand over frames of the resolution that is asked for in
  play

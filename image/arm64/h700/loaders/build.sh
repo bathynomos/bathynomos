@@ -34,13 +34,13 @@ export BL31="$work/trusted-firmware/build/sun50i_h616/release/bl31.bin"
 "$arm64/fetch-u-boot.sh" "$work/u-boot"
 cd "$work/u-boot"
 git apply "$here"/patches/*.patch
-cp "$here/u-boot.config" board/sunxi/hearth.config
-cp "$here/u-boot.env" board/sunxi/hearth.env
-make anbernic_rg35xx_h700_defconfig hearth-common.config hearth.config
+cp "$here/u-boot.config" board/sunxi/bathynomos.config
+cp "$here/u-boot.env" board/sunxi/bathynomos.env
+make anbernic_rg35xx_h700_defconfig bathynomos-common.config bathynomos.config
 
 # write.sh puts it at 256 KiB, and the first partition starts at 1 MiB.
 limit=$((1024 * 1024 - 256 * 1024))
-tree=allwinner/hearth
+tree=allwinner/bathynomos
 sed -i "s|^CONFIG_DEFAULT_DEVICE_TREE=.*|CONFIG_DEFAULT_DEVICE_TREE=\"$tree\"|
     s|^CONFIG_OF_LIST=.*|CONFIG_OF_LIST=\"$tree\"|" .config
 grep -v '^#' "$here/machines" | while read -r machine compatible; do
@@ -65,7 +65,7 @@ done
 
 # The profile of the image takes them from here. Every ARM image also holds the U-Boots of
 # other machines, which are not built from the same files.
-"$XTASK" licenses u-boot --source "$work/u-boot" --trees hearth \
+"$XTASK" licenses u-boot --source "$work/u-boot" --trees bathynomos \
     --machines h700 --destdir "$output/notices"
 "$XTASK" licenses trusted-firmware --source "$work/trusted-firmware" \
     --platform sun50i_h616 --destdir "$output/notices"

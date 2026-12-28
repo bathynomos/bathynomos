@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, bail, ensure};
-use hearth_library::{DISC_READER, Library, ProfileName};
+use bathynomos_library::{DISC_READER, Library, ProfileName};
 
 use super::save::{RECORDING_SECONDS, Save};
 use super::scenario::Scenario;

@@ -1,4 +1,4 @@
-//! The engines of the console: that of the played game, `hearth-emu` with the
+//! The engines of the console: that of the played game, `bathynomos-emu` with the
 //! test core of its level 2 scenarios, started by the manifest the image
 //! installs for the Game Boy Advance, and that of native programs. Only the
 //! paths of the manifests change.
@@ -17,13 +17,13 @@ use crate::run_command;
 const MANIFEST: &str = "cores/mgba/engine.toml";
 /// Its name in the directory of manifests.
 const INSTALLED_MANIFEST: &str = "mgba.toml";
-const TEST_CORE: &str = "crates/hearth-emu/tests/level2/test_core.c";
+const TEST_CORE: &str = "crates/bathynomos-emu/tests/level2/test_core.c";
 /// The programs the manifest names.
-const HOST_PATH: &str = "/usr/bin/hearth-emu";
+const HOST_PATH: &str = "/usr/bin/bathynomos-emu";
 const CORE_PATH: &str = "/usr/lib/libretro/mgba_libretro.so";
 const NATIVE_MANIFEST: &str = "image/native/engine.toml";
 const NATIVE_INSTALLED_MANIFEST: &str = "native.toml";
-const NATIVE_PATH: &str = "/usr/bin/hearth-native";
+const NATIVE_PATH: &str = "/usr/bin/bathynomos-native";
 
 pub struct Engine {
     manifests: PathBuf,
@@ -33,8 +33,8 @@ impl Engine {
     /// Installs the engines in `dir`, which game units reach, from the
     /// programs built in `bin`.
     pub fn install(root: &Path, bin: &Path, dir: &Path) -> Result<Self> {
-        let host = dir.join("hearth-emu");
-        fs::copy(bin.join("hearth-emu"), &host).context("cannot install hearth-emu")?;
+        let host = dir.join("bathynomos-emu");
+        fs::copy(bin.join("bathynomos-emu"), &host).context("cannot install bathynomos-emu")?;
         let core = dir.join("test_core.so");
         run_command(
             Command::new("cc")
@@ -45,8 +45,9 @@ impl Engine {
                 .arg("-lm"),
         )?;
 
-        let native = dir.join("hearth-native");
-        fs::copy(bin.join("hearth-native"), &native).context("cannot install hearth-native")?;
+        let native = dir.join("bathynomos-native");
+        fs::copy(bin.join("bathynomos-native"), &native)
+            .context("cannot install bathynomos-native")?;
 
         let manifests = dir.join("engines");
         fs::create_dir(&manifests)?;
