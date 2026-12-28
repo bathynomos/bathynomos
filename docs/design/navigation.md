@@ -91,7 +91,7 @@ A game can end without the player asking. Before it maps, every end is `game-fai
 - **A failed game is closed.** From the failure on, the game is closing (below), so nothing runs hidden. The shell stops its unit at once, with one exception: a picture that goes (`game_gone`) is usually the first sign of an ordinary exit, so Home shows at once and the shell stops the unit only if it has not begun to end by itself within 5 s. A unit that ends may take up to a minute more, for the engine to write the save on a busy storage; until then it has not failed, even if it no longer pauses. Home in front while the game's picture is still there is not that case. The end has one notice, for the exit status when the unit exited by itself, otherwise for the failure ([Notices](experience.md#notices)).
 - **A closing game** (`game-closing`), from the moment the shell decides to end its unit (Close, "Close and play", "Close and switch", a launch cancelled by B or by sleep, a failure) until that unit has ended, is neither open nor suspended: its tile has no badge, quick access has no entry for it, and A on it, or on another game, is Play with no switch dialog. A launch always waits, behind its spinner, for any game unit that has not ended, and fails ("couldn't start") when it has not after 90 s, longer than the service manager gives a unit. Until it has ended, Remove game is unavailable for that game, and so are Test buttons and Delete profile for the current profile, which is the one that played it: a change of profile takes effect only then ([Profiles](content.md#profiles)).
 - **Dialogs about the game** (`ends_with_game`: close, switch, switch profile, controller lost) close first, without acting.
-- **An open quick access** stays, without the game's entries. When its focused entry goes (one of the game's, or Home, which the menu does not show over Home), it takes its fresh-entry focus.
+- **An open quick access** stays, without the game's entries. When its focused entry was one of them, it takes its fresh-entry focus. An entry that goes for another reason leaves the focus to the next one, or to the last one when none follows.
 - **The page** of that game stays: Play takes the place and the focus of Resume. Focus on Close moves to Play, or to the first action, not to Remove, which appears once the unit has ended (at once when the game exited by itself).
 - **The critical battery dialog** stays: its text no longer mentions a paused game, and Cancel takes the place and the focus of Keep playing.
 - **A press meant for what was there does nothing.** When an event the player did not cause takes them out of a game, closes a dialog, moves the focus or changes what A does on the focused element (Resume becomes Play), the first A within 500 ms is swallowed. So an A pressed in a game that ends does not start it again.
@@ -141,7 +141,7 @@ The console documentation says little about focus on entry. Every row marked "un
 
 ### Small screens
 
-With the [small layout](templates.md#small-screens), the buttons mean the same and lead to the same places. Quick access moves its focus along the axis that it is laid out on: volume, brightness and the choice of screens are rows, over the other entries on one line. Left and right change the value of a row and move along the line; down goes from the last row to the first entry of the line, and up from the line to the last row.
+With the [small layout](templates.md#small-screens), the buttons mean the same and lead to the same places. Quick access moves its focus along the axis that it is laid out on: volume, brightness, the choice of screens and the layout of a two-screen game are rows, over the other entries on one line. Left and right change the value of a row and move along the line; down goes from the last row to the first entry of the line, and up from the line to the last row.
 
 A screen that becomes small while it is open keeps it. The [graph](#navigation-graph) and the walk of the shell's tests describe the large layout; the tests of the state cover this one.
 
@@ -382,7 +382,8 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `touch-app-in-front` | An app used by touch is in front, alone or under the layers on the stack ([lifecycle.md](lifecycle.md#power-menu)) |
 | `leaves-app` | The power key opened the power menu, and an app used by touch is in front ([lifecycle.md](lifecycle.md#power-menu)) |
 | `disc-in-drive` | The disc of the focused row is in the drive of the game's console, or going in, and the last change did not fail |
-| `two-screens-one-output` | Both screens of the open two-screen game share one output |
+| `two-screens` | The open game has two screens |
+| `two-screens-one-output` | It has, and they share one output |
 | `backlight` | An enabled built-in panel has a backlight |
 | `battery-low` | The battery is under the action's threshold and not charging |
 | `several-drives` | More than one drive is offered: internal drives in the installer, USB drives in Import (after a removal, the drives left) |

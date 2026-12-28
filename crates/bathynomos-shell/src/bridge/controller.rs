@@ -541,6 +541,8 @@ pub mod ffi {
         ScreenRow,
         BrightnessRow,
         AirplaneEntry,
+        LayoutRow,
+        SwapScreens,
         KeyboardEntry,
         ChangeDisc,
         CloseGame,
@@ -662,6 +664,18 @@ pub mod ffi {
         ExternalScreen,
         ThisScreen,
         BothScreens,
+    }
+
+    /// How the two screens of a game share one display, with the values of
+    /// `bathynomos_shell_v1.screen_layout`.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum ScreenLayout {
+        AutomaticLayout,
+        SideBySide,
+        Stacked,
+        LargeAndSmall,
+        OneScreen,
     }
 
     /// A confirm dialog, over the home window, the page of a game or quick
@@ -1244,6 +1258,7 @@ pub mod ffi {
         #[qproperty(i32, session_seconds, READ = session_seconds, NOTIFY = session_seconds_changed)]
         #[qproperty(i32, played_seconds, READ = played_seconds, NOTIFY = played_seconds_changed)]
         #[qproperty(DisplayMode, screen_choice, READ = screen_choice, NOTIFY = screen_choice_changed)]
+        #[qproperty(ScreenLayout, screen_layout, READ = screen_layout, NOTIFY = screen_layout_changed)]
         #[qproperty(QStringList, built_in_panels, READ = built_in_panels, NOTIFY = built_in_panels_changed)]
         #[qproperty(DisplayMode, display_mode, READ = display_mode, NOTIFY = display_mode_changed)]
         #[qproperty(QList_QVariant, notices, READ = notices, NOTIFY = notices_changed)]
@@ -1672,6 +1687,9 @@ pub mod ffi {
         fn played_seconds(self: &ShellController) -> i32;
         /// The mode the Screen rows show, before it applies.
         fn screen_choice(self: &ShellController) -> DisplayMode;
+        /// How the two screens of the game in front share the only display, as
+        /// quick access shows it; automatic when it has no Layout row.
+        fn screen_layout(self: &ShellController) -> ScreenLayout;
         /// The connectors of the panels of the machine, by which Qt names their
         /// screens.
         fn built_in_panels(self: &ShellController) -> QStringList;
@@ -2308,6 +2326,8 @@ pub mod ffi {
         #[qsignal]
         fn screen_choice_changed(self: Pin<&mut ShellController>);
         #[qsignal]
+        fn screen_layout_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
         fn built_in_panels_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn display_mode_changed(self: Pin<&mut ShellController>);
@@ -2500,6 +2520,16 @@ pub mod ffi {
             enabled: &QList_u32,
             primary: u32,
         );
+        /// `Effect::ArrangeScreens`: how the screens of a game share one
+        /// display, the first one there, and the first one of two displays.
+        #[qsignal]
+        fn game_screens_requested(
+            self: Pin<&mut ShellController>,
+            instance: &QString,
+            layout: ScreenLayout,
+            first_together: u32,
+            first_apart: u32,
+        );
         /// `Effect::LightDisplay`.
         #[qsignal]
         fn light_requested(
@@ -2572,6 +2602,9 @@ pub mod ffi {
         /// focus moves otherwise.
         #[qinvokable]
         fn set_narrow(self: Pin<&mut ShellController>, narrow: bool);
+        /// `Input::Portrait`.
+        #[qinvokable]
+        fn set_portrait(self: Pin<&mut ShellController>, portrait: bool);
         /// Every `System`.
         #[qinvokable]
         fn systems(self: &ShellController) -> QList_i32;

@@ -63,6 +63,11 @@ static_assert(static_cast<std::uint32_t>(SystemKey::Power) == Protocol::system_k
 static_assert(static_cast<std::uint32_t>(SystemKey::Mute) == Protocol::system_key_mute);
 static_assert(static_cast<std::uint32_t>(SystemKey::BrightnessUp) == Protocol::system_key_brightness_up);
 static_assert(static_cast<std::uint32_t>(SystemKey::BrightnessDown) == Protocol::system_key_brightness_down);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::AutomaticLayout) == Protocol::screen_layout_automatic);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::SideBySide) == Protocol::screen_layout_side_by_side);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::Stacked) == Protocol::screen_layout_stacked);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::LargeAndSmall) == Protocol::screen_layout_large_and_small);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::OneScreen) == Protocol::screen_layout_single);
 static_assert(static_cast<std::uint32_t>(Shell::ConfirmChoice::FollowsController) == Protocol::confirm_choice_follow);
 static_assert(static_cast<std::uint32_t>(Shell::ConfirmChoice::AlwaysBottom) == Protocol::confirm_choice_bottom);
 static_assert(static_cast<std::uint32_t>(Controller::ButtonLabels::Position) == Protocol::button_labels_position);
@@ -261,6 +266,12 @@ public:
                           std::uint32_t primary)
     {
         configure_outputs(serial, words(enabled), primary);
+    }
+
+    void setGameScreens(const QString &instance, Shell::ScreenLayout layout,
+                        std::uint32_t firstTogether, std::uint32_t firstApart)
+    {
+        set_game_screens(instance, static_cast<std::uint32_t>(layout), firstTogether, firstApart);
     }
 
     void setGameButtons(Controller::ButtonLabels labels, const QList<std::uint32_t> &buttons)
@@ -666,6 +677,12 @@ bool ShellHost::bind()
     connect(&m_controller, &ShellController::displaysRequested, this,
             [this](std::uint32_t serial, const QList<std::uint32_t> &enabled, std::uint32_t primary) {
                 m_protocol->configureOutputs(serial, enabled, primary);
+            },
+            Qt::QueuedConnection);
+    connect(&m_controller, &ShellController::gameScreensRequested, this,
+            [this](const QString &instance, Shell::ScreenLayout layout, std::uint32_t firstTogether,
+                   std::uint32_t firstApart) {
+                m_protocol->setGameScreens(instance, layout, firstTogether, firstApart);
             },
             Qt::QueuedConnection);
     connect(&m_controller, &ShellController::libraryOpened, this, &ShellHost::open,

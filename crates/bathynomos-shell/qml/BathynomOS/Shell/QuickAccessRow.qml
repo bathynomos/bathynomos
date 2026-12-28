@@ -32,13 +32,15 @@ Item {
             switch (root.entry) {
             case Shell.ScreenRow:
                 return Strings.displayMode(root.shell.screenChoice);
+            case Shell.LayoutRow:
+                return Strings.screenLayout(root.shell.screenLayout);
             case Shell.DownloadsEntry:
                 return Strings.percent(root.shell.downloadShare);
             default:
                 return "";
             }
         }
-        cycles: root.entry === Shell.ScreenRow
+        cycles: root.entry === Shell.ScreenRow || root.entry === Shell.LayoutRow
         valueMaxWidth: root.metrics.panelValueMaxWidth
         toggles: root.entry === Shell.AirplaneEntry
         on: root.shell.airplaneMode

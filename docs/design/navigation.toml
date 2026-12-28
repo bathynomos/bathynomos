@@ -1386,6 +1386,12 @@ request = "sleep"
 hint = "Choose"
 [[node.action]]
 button = "A"
+on = "entry:Swap screens"
+when = "game-in-front, two-screens, not request-pending"
+effect = "the two screens trade places; the menu stays"
+hint = "Choose"
+[[node.action]]
+button = "A"
 on = "entry:Keyboard"
 when = "game-in-front, takes-keyboard, not program-keyboard-open, not request-pending"
 target = "Keyboard over a program"
@@ -1436,6 +1442,12 @@ effect = "cycle External, This screen, Both, with no repeat while held; applied 
 hint = "Adjust"
 [[node.action]]
 button = "left-right"
+on = "row:Layout"
+when = "game-in-front, two-screens-one-output, not request-pending"
+effect = "cycle the layouts of the two-screen game, with no repeat while held; applied at once"
+hint = "Adjust"
+[[node.action]]
+button = "left-right"
 on = "row:Volume"
 effect = "change the volume in 5 % steps"
 hint = "Adjust"
@@ -1444,12 +1456,6 @@ button = "left-right"
 on = "row:Brightness"
 when = "backlight"
 effect = "change the brightness in 5 % steps"
-hint = "Adjust"
-[[node.action]]
-button = "left-right"
-on = "row:Layout"
-when = "two-screens-one-output"
-effect = "cycle the layouts of the two-screen game, including which screen shows"
 hint = "Adjust"
 [[node.action]]
 button = "event:request-refused"

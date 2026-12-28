@@ -2223,6 +2223,16 @@
         <translation>Retour</translation>
     </message>
     <message>
+        <source>Layout</source>
+        <extracomment>How the two screens of a game share one display.</extracomment>
+        <translation>Disposition</translation>
+    </message>
+    <message>
+        <source>Swap screens</source>
+        <extracomment>Makes the two screens of a game trade places.</extracomment>
+        <translation>Échanger les écrans</translation>
+    </message>
+    <message>
         <source>Installing</source>
         <translation>Installation</translation>
     </message>
@@ -4708,6 +4718,26 @@ The questions that a game asks before it installs wait behind home.</extracommen
     <message>
         <source>It can&apos;t be installed any more. Remove it from this list.</source>
         <translation>L’installation n’est plus possible. Retirez-la de cette liste.</translation>
+    </message>
+    <message>
+        <source>Side by side</source>
+        <extracomment>The two screens of a game: one beside the other, at the same size.</extracomment>
+        <translation>Côte à côte</translation>
+    </message>
+    <message>
+        <source>Stacked</source>
+        <extracomment>The two screens of a game: one above the other, at the same size.</extracomment>
+        <translation>Haut et bas</translation>
+    </message>
+    <message>
+        <source>One larger</source>
+        <extracomment>The two screens of a game: one large, the other small beside or under it.</extracomment>
+        <translation>Grand et petit</translation>
+    </message>
+    <message>
+        <source>One screen</source>
+        <extracomment>The two screens of a game: one of them alone.</extracomment>
+        <translation>Un seul écran</translation>
     </message>
     <message>
         <source>Stop installing</source>

@@ -36,7 +36,7 @@ use bathynomos_shell::installation::{self, Disk};
 use bathynomos_shell::language::Language;
 use bathynomos_shell::moves::{Move, NotMoved};
 use bathynomos_shell::recipes::{self, Find};
-use bathynomos_shell::settings::UiScale;
+use bathynomos_shell::settings::{ScreenLayout, UiScale};
 use bathynomos_shell::sheet;
 use bathynomos_shell::state::{
     Action, Battery, Charge, ChargeLimit, Connection, ControllerEvent, Discs, Input, Level,
@@ -1729,6 +1729,18 @@ fn quick_access(check: &mut Check, scale: UiScale) -> Result<()> {
     check.quick_access(&mut console, "Quick access on Change disc");
     console.press(Action::Accept);
     check.menu(&mut console, "DiscMenu", "discs of a game");
+
+    let mut console = Console::with_two_screens(scale)?;
+    console.play();
+    console.press(Action::Quick);
+    // Layout, after Volume.
+    console.press(Action::Down);
+    for layout in ScreenLayout::CHOICES {
+        check.quick_access(&mut console, &format!("Quick access, {layout:?}"));
+        console.press(Action::Right);
+    }
+    console.press(Action::Down);
+    check.quick_access(&mut console, "Quick access on Swap screens");
 
     let mut console = Console::new(1, scale)?;
     for id in 3..=PLAYERS {

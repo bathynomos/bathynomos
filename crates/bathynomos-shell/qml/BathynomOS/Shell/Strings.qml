@@ -480,6 +480,26 @@ QtObject {
         }
     }
 
+    // How the two screens of a game share one display.
+    function screenLayout(layout) {
+        switch (layout) {
+        case Shell.SideBySide:
+            //: The two screens of a game: one beside the other, at the same size.
+            return qsTr("Side by side");
+        case Shell.Stacked:
+            //: The two screens of a game: one above the other, at the same size.
+            return qsTr("Stacked");
+        case Shell.LargeAndSmall:
+            //: The two screens of a game: one large, the other small beside or under it.
+            return qsTr("One larger");
+        case Shell.OneScreen:
+            //: The two screens of a game: one of them alone.
+            return qsTr("One screen");
+        default:
+            return "";
+        }
+    }
+
     function interfaceSize(size) {
         switch (size) {
         case Shell.LargeSize:

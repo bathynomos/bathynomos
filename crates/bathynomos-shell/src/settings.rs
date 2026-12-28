@@ -26,6 +26,8 @@ pub struct Settings {
     pub displays: Memory,
     /// The buttons of the games that do not follow the console's setting.
     pub game_layouts: BTreeMap<GameId, GameLayout>,
+    /// The screens of the two-screen games that the player arranged.
+    pub game_screens: BTreeMap<GameId, GameScreens>,
 }
 
 /// Where the buttons of one game are, and what repeats them.
@@ -58,6 +60,42 @@ impl LayoutChoice {
     pub const ALL: [Self; 4] = [Self::Console, Self::Original, Self::Matching, Self::Custom];
     /// Those there are before the player makes their own.
     pub const PRESETS: [Self; 3] = [Self::Console, Self::Original, Self::Matching];
+}
+
+/// How the two screens of one game are arranged (`docs/design/multi-screen.md`).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", default)]
+pub struct GameScreens {
+    /// How they share one display.
+    pub layout: ScreenLayout,
+    /// Whether they trade places on one display.
+    pub swapped: bool,
+    /// Whether they trade places on two displays.
+    pub swapped_on_two: bool,
+}
+
+/// How the two screens of a game share one display.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ScreenLayout {
+    /// The one that fits the display: until the player chooses another.
+    #[default]
+    Automatic,
+    SideBySide,
+    Stacked,
+    LargeAndSmall,
+    /// One screen alone.
+    Single,
+}
+
+impl ScreenLayout {
+    /// Those the player chooses among.
+    pub const CHOICES: [Self; 4] = [
+        Self::SideBySide,
+        Self::Stacked,
+        Self::LargeAndSmall,
+        Self::Single,
+    ];
 }
 
 /// The order of the library's games.
@@ -273,6 +311,8 @@ struct Stored {
     displays: Vec<StoredDisplay>,
     /// By game id.
     game_buttons: BTreeMap<String, GameLayout>,
+    /// By game id.
+    game_screens: BTreeMap<String, GameScreens>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -322,6 +362,22 @@ impl<'a> Reader<'a> {
             })
             .ok()
     }
+
+    /// The values of a setting that each game has its own of.
+    fn take_by_game<T: DeserializeOwned>(&mut self, setting: &str) -> BTreeMap<GameId, T> {
+        self.take::<BTreeMap<String, toml::Value>>(setting, BTreeMap::new())
+            .into_iter()
+            .filter_map(|(game, value)| {
+                let value = self.read(setting, value)?;
+                game.parse()
+                    .inspect_err(|error| {
+                        warn!(file = %self.file.display(), setting, %error, "the setting of a game is ignored");
+                    })
+                    .ok()
+                    .map(|game| (game, value))
+            })
+            .collect()
+    }
 }
 
 impl Settings {
@@ -369,24 +425,13 @@ impl Settings {
             .filter_map(|display| reader.read::<StoredDisplay>("displays", display))
             .map(|display| (display.key, display.mode))
             .collect();
-        let game_layouts = reader
-            .take::<BTreeMap<String, toml::Value>>("game-buttons", BTreeMap::new())
-            .into_iter()
-            .filter_map(|(game, layout)| {
-                let layout = reader.read("game-buttons", layout)?;
-                match game.parse() {
-                    Ok(game) => Some((game, layout)),
-                    Err(error) => {
-                        warn!(file = %file.display(), %error, "the buttons of a game are ignored");
-                        None
-                    }
-                }
-            })
-            .collect();
+        let game_layouts = reader.take_by_game("game-buttons");
+        let game_screens = reader.take_by_game("game-screens");
         Self {
             preferences,
             displays,
             game_layouts,
+            game_screens,
         }
     }
 
@@ -441,14 +486,17 @@ impl Settings {
                     key: key.clone(),
                 })
                 .collect(),
-            game_buttons: self
-                .game_layouts
-                .iter()
-                .map(|(game, layout)| (game.to_string(), layout.clone()))
-                .collect(),
+            game_buttons: by_game(&self.game_layouts),
+            game_screens: by_game(&self.game_screens),
         };
         files::replace(file, &stored)
     }
+}
+
+fn by_game<T: Clone>(kept: &BTreeMap<GameId, T>) -> BTreeMap<String, T> {
+    kept.iter()
+        .map(|(game, value)| (game.to_string(), value.clone()))
+        .collect()
 }
 
 /// How the hours of the day are counted.
@@ -670,6 +718,14 @@ mod tests {
                 },
             ),
         ]);
+        settings.game_screens = BTreeMap::from([(
+            GameId::from_digest([1; 32]),
+            GameScreens {
+                layout: ScreenLayout::LargeAndSmall,
+                swapped: false,
+                swapped_on_two: true,
+            },
+        )]);
         settings.store(&file)?;
         assert_eq!(Settings::load(&file), settings);
 
@@ -732,6 +788,15 @@ layout = "a layout of a newer version"
 
 [game-buttons.not-a-game]
 layout = "original"
+
+[game-screens.0101010101010101010101010101010101010101010101010101010101010101]
+swapped = true
+
+[game-screens.0202020202020202020202020202020202020202020202020202020202020202]
+layout = "a layout of a newer version"
+
+[game-screens.not-a-game]
+layout = "stacked"
 "#,
         )?;
         let settings = Settings::load(&file);
@@ -789,6 +854,16 @@ layout = "original"
                     choice: LayoutChoice::Original,
                     custom: Some(custom),
                     back: BackButtons::new(),
+                },
+            )])
+        );
+        assert_eq!(
+            settings.game_screens,
+            BTreeMap::from([(
+                GameId::from_digest([1; 32]),
+                GameScreens {
+                    swapped: true,
+                    ..GameScreens::default()
                 },
             )])
         );
