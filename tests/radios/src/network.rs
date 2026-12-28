@@ -162,14 +162,11 @@ async fn join(service: Service<Command, Event>) -> Result<()> {
     for id in [&wpa2, &wpa3, &hidden] {
         service.send(Command::Forget(id.clone())).await?;
     }
-    wait_wifi(&service, "networks-forgotten", |wifi| {
-        wifi.connection.is_none() && wifi.networks.iter().all(|network| !network.known)
-    })
-    .await?;
-
     let two_bands = secured(TWO_BANDS)?;
-    wait_wifi(&service, "two-bands-found", |wifi| {
-        find(wifi, &two_bands).is_some_and(|network| network.signal.is_some())
+    wait_wifi(&service, "networks-forgotten", |wifi| {
+        wifi.connection.is_none()
+            && wifi.networks.iter().all(|network| !network.known)
+            && find(wifi, &two_bands).is_some_and(|network| network.signal.is_some())
     })
     .await?;
     service.send(Command::Scan(false)).await?;
