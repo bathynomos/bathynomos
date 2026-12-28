@@ -1,0 +1,334 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import BathynomOS.Design
+import BathynomOS.Shell
+
+// Home's recent view, laid out from the bottom: the system row, the recent
+// row (the suspended game first, then the other games, then empty slots or
+// the Library tile) and, above it, the title of the focused tile.
+Item {
+    id: root
+
+    required property ShellController shell
+    required property Metrics metrics
+    // Whether the focused tile or button is drawn focused.
+    required property bool showsFocus
+    // Whether the view has the focus, and its edges answer.
+    property bool active: false
+    property bool takesTouch: false
+    required property FirstFinger finger
+
+    // Whether a button has the focus, of the system row or the profile button,
+    // rather than the recent row.
+    readonly property bool inSystemRow: shell.systemFocus !== Shell.NoButton
+    readonly property int tiles: shell.recentSlots
+    readonly property int focusIndex: shell.recentFocus
+    readonly property int focusedGame: !inSystemRow && focusIndex < shell.recentGames.length ? shell.recentGames[focusIndex] : -1
+    // The game that comes and has the focus.
+    readonly property var focusedComing: inSystemRow ? null : comingAt(focusIndex)
+    readonly property bool libraryFocused: !inSystemRow && shell.libraryTile && focusIndex === tiles - 1
+    readonly property real systemRowTop: height - metrics.systemRowBottom - metrics.systemButton
+    readonly property real rowTop: systemRowTop - metrics.homeRowGap - metrics.homeTile
+    readonly property real step: metrics.homeTile + metrics.homeTileGap
+    // Whether every cover is loaded, or cannot be.
+    readonly property bool ready: loadingCovers === 0
+    // Tiles that fit whole between the margins.
+    readonly property int fit: Math.max(1, Math.floor((width - 2 * metrics.marginX + metrics.homeTileGap) / step))
+    // The tile at `marginX`. The row scrolls by whole tiles, so a tile
+    // always starts at `marginX`; the margin, wider than the gap, shows the
+    // edge of the tile beyond on each side the row can scroll to.
+    property int first: 0
+    property real scroll: 0
+    property bool scrolled: false
+    readonly property real restScroll: first * step
+    property int loadingCovers: 0
+    // What stays behind fades while a game takes the screen.
+    readonly property real restOpacity: shell.launchedGame >= 0 ? Tokens.launchDimLevel : 1
+
+    // The game that comes at this place of the row, or null.
+    function comingAt(slot) {
+        return shell.comingGames.find(game => game.slot === slot) ?? null;
+    }
+
+    // Scrolls as little as keeps the focused tile between the margins.
+    function followFocus() {
+        if (shell.focusHidden)
+            return;
+        let target = first;
+        if (focusIndex < target)
+            target = focusIndex;
+        else if (focusIndex >= target + fit)
+            target = focusIndex - fit + 1;
+        first = Math.max(0, Math.min(target, tiles - fit));
+    }
+
+    // The finger moves the row from where it is.
+    function followFinger() {
+        keepScroll();
+        shell.touchScrolled(Shell.RecentRow, false);
+    }
+
+    function keepScroll() {
+        scrolled = true;
+        scroll = row.contentX;
+        scrolled = false;
+    }
+
+    // The row then stops at the nearest tile.
+    function settle() {
+        keepScroll();
+        first = Math.max(0, Math.min(Math.round(scroll / step), tiles - fit));
+        scroll = restScroll;
+        if (shell.touchActs)
+            shell.touchScrolled(Shell.RecentRow, inSystemRow || focusIndex >= first && focusIndex < first + fit);
+    }
+
+    onRestScrollChanged: scroll = restScroll
+    onFocusIndexChanged: followFocus()
+    onFitChanged: followFocus()
+    onTilesChanged: followFocus()
+    Behavior on scroll {
+        enabled: !Motion.reduced && !root.scrolled
+
+        SpringAnimation {
+            spring: Tokens.scrollSpring
+            damping: Tokens.scrollDamping
+        }
+    }
+
+    Connections {
+        target: root.shell
+
+        // A press shows the focus again; a scroll that ends stays there.
+        function onFocusHiddenChanged() {
+            if (!root.shell.touchActs)
+                root.followFocus();
+        }
+    }
+
+    Flickable {
+        id: row
+
+        y: root.rowTop
+        width: parent.width
+        height: root.metrics.homeTile
+        contentX: root.scroll
+        contentWidth: width + Math.max(0, root.tiles - root.fit) * root.step
+        interactive: root.takesTouch && root.finger.scrolls(row)
+        flickableDirection: Flickable.HorizontalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        onInteractiveChanged: if (!interactive)
+            cancelFlick()
+        onMovementStarted: root.followFinger()
+        onMovementEnded: root.settle()
+        transform: Nudge {
+            id: rowNudge
+
+            metrics: root.metrics
+        }
+
+        Row {
+            x: root.metrics.marginX
+            spacing: root.metrics.homeTileGap
+
+            Repeater {
+                model: root.tiles
+
+                delegate: Item {
+                    id: slot
+
+                    required property int index
+                    readonly property bool focused: root.showsFocus && !root.inSystemRow && index === root.focusIndex
+                    readonly property int game: index < root.shell.recentGames.length ? root.shell.recentGames[index] : -1
+                    readonly property var coming: root.comingAt(index)
+                    readonly property bool library: root.shell.libraryTile && index === root.tiles - 1
+                    readonly property bool launched: game >= 0 && game === root.shell.launchedGame
+
+                    z: focused || launched ? 1 : 0
+                    opacity: launched ? 1 : root.restOpacity
+                    width: root.metrics.homeTile
+                    height: root.metrics.homeTile
+
+                    Tap {
+                        id: tap
+
+                        metrics: root.metrics
+                        enabled: root.takesTouch
+                        onTapped: point => root.shell.touchTapped(point.id, Shell.RecentRow, slot.index)
+                    }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: Tokens.durationSlow
+                            easing.type: Tokens.easingMove
+                        }
+                    }
+
+                    // The title, over the focused tile and clear of its ring; a
+                    // tile without art shows it inside.
+                    UiText {
+                        y: -height - root.metrics.space3 - (root.metrics.focusGap + root.metrics.focusRingWidth) * lift.level - slot.height * (lift.level - 1) / 2
+                        width: parent.width
+                        metrics: root.metrics
+                        textStyle: UiText.Label
+                        elide: Text.ElideRight
+                        text: slot.library ? qsTr("Library") : tile.covered ? tile.name : ""
+                        opacity: slot.focused ? 1 : 0
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: Tokens.durationFast
+                            }
+                        }
+                    }
+
+                    Item {
+                        anchors.fill: parent
+                        transform: Lift {
+                            id: lift
+
+                            target: slot
+                            focused: slot.focused
+                            launched: slot.launched
+                            touched: tap.pressed
+                            focusScale: Tokens.tileFocusScale
+                        }
+
+                        GameTile {
+                            id: tile
+
+                            anchors.fill: parent
+                            visible: slot.game >= 0 || slot.coming !== null
+                            metrics: root.metrics
+                            name: slot.coming !== null ? slot.coming.title : slot.game >= 0 ? root.shell.titleName(slot.game) : ""
+                            cover: slot.coming !== null ? slot.coming.cover : slot.game >= 0 ? root.shell.titleCover(slot.game) : ""
+                            paused: slot.game >= 0 && slot.game === root.shell.suspendedGame && !slot.launched
+                            away: root.shell.awayGames.includes(slot.game)
+                            spinner: slot.game >= 0 && slot.game === root.shell.spinnerGame
+                            focused: slot.focused
+                            onLoadingChanged: root.loadingCovers += loading ? 1 : -1
+                        }
+
+                        ProgressBar {
+                            visible: slot.coming !== null
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.margins: root.metrics.space4
+                            height: root.metrics.sliderTrack
+                            metrics: root.metrics
+                            color: Tokens.bgElevated
+                            share: (slot.coming?.percent ?? 0) / 100
+                        }
+
+                        LibraryTile {
+                            anchors.fill: parent
+                            visible: slot.library
+                            metrics: root.metrics
+                            games: root.shell.libraryGames
+                            apps: root.shell.libraryApps
+                            focused: slot.focused
+                        }
+
+                        EmptySlot {
+                            anchors.fill: parent
+                            visible: slot.game < 0 && slot.coming === null && !slot.library
+                            metrics: root.metrics
+                            focused: slot.focused
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: root.systemRowTop - root.metrics.space3
+        width: buttons.width + 2 * root.metrics.space3
+        height: buttons.height + 2 * root.metrics.space3
+        radius: height / 2
+        color: Tokens.bgRaised
+        opacity: root.restOpacity
+        transform: Nudge {
+            id: systemNudge
+
+            metrics: root.metrics
+        }
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Tokens.durationSlow
+                easing.type: Tokens.easingMove
+            }
+        }
+
+        Row {
+            id: buttons
+
+            anchors.centerIn: parent
+            spacing: root.metrics.systemButtonGap
+
+            SystemButton {
+                metrics: root.metrics
+                icon: "plus"
+                //: A button of home: opens the page that brings games to the console.
+                text: qsTr("Add")
+                focused: root.showsFocus && root.shell.systemFocus === Shell.AddButton
+                touched: addTap.pressed
+
+                Tap {
+                    id: addTap
+
+                    metrics: root.metrics
+                    enabled: root.takesTouch
+                    onTapped: point => root.shell.touchTapped(point.id, Shell.HomeButtons, 1)
+                }
+            }
+
+            SystemButton {
+                metrics: root.metrics
+                icon: "gear-six"
+                text: qsTr("Settings")
+                focused: root.showsFocus && root.shell.systemFocus === Shell.SettingsButton
+                touched: settingsTap.pressed
+
+                Tap {
+                    id: settingsTap
+
+                    metrics: root.metrics
+                    enabled: root.takesTouch
+                    onTapped: point => root.shell.touchTapped(point.id, Shell.HomeButtons, 2)
+                }
+            }
+
+            SystemButton {
+                metrics: root.metrics
+                icon: "power"
+                //: The button that opens the menu to sleep, restart or power off.
+                text: qsTr("Power")
+                held: root.shell.writing
+                focused: root.showsFocus && root.shell.systemFocus === Shell.PowerButton
+                touched: powerTap.pressed
+
+                Tap {
+                    id: powerTap
+
+                    metrics: root.metrics
+                    enabled: root.takesTouch
+                    onTapped: point => root.shell.touchTapped(point.id, Shell.HomeButtons, 3)
+                }
+            }
+        }
+    }
+
+    Connections {
+        target: root.shell
+        enabled: root.active
+
+        function onBoundaryReached(direction) {
+            (root.inSystemRow ? systemNudge : rowNudge).play(direction);
+        }
+    }
+}

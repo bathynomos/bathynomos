@@ -3,7 +3,7 @@
 Status: accepted (2026-12-24). Amends [0050](0050-an-image-for-64-bit-arm.md): a family no longer brings its drivers. No machine tried yet.
 
 ## Context
-0050 adds machines by families, each with its graphics drivers in the initrd and its firmware, chosen by hand. Most of that can be read: Linux publishes a device tree for each machine, which names every device and what it depends on, and a kernel lists the devices that its drivers are for. Support should grow with Linux, not with our own work ([#337](https://github.com/hearth-console/hearth/issues/337)).
+0050 adds machines by families, each with its graphics drivers in the initrd and its firmware, chosen by hand. Most of that can be read: Linux publishes a device tree for each machine, which names every device and what it depends on, and a kernel lists the devices that its drivers are for. Support should grow with Linux, not with our own work ([#337](https://github.com/bathynomos/bathynomos/issues/337)).
 
 ## Decision
 **`cargo xtask machines` reads the packages of the kernel and of its firmware.** For each device tree it takes the storage, the USB ports, the display and the GPU, follows what they need (bus, clocks, supplies, PHYs, power domains, pins, the other end of a video link, the devices that a driver creates for another), and looks for a driver of each. All of the display must have one, but a single working storage and USB port are enough. A GPU without OpenGL ES 3, or without the firmware that its device tree names, does not count.
@@ -17,7 +17,7 @@ It writes two files, kept in the repository:
 
 **A machine of the list is "expected to start", never "supported"**, until someone tries it. A driver that exists may not work.
 
-**What stays by hand is how the machine starts.** One with UEFI, or with a U-Boot in its own memory, needs nothing from Hearth but, for the first, its device tree. The others need a boot loader, as in [0082](0082-how-a-chromebook-starts.md).
+**What stays by hand is how the machine starts.** One with UEFI, or with a U-Boot in its own memory, needs nothing from BathynomOS but, for the first, its device tree. The others need a boot loader, as in [0082](0082-how-a-chromebook-starts.md).
 
 **The firmware of every GPU is in the image**: 7 MB for Qualcomm's, out of 593, and the package that holds that of Mali's, 49 MB, all before compression. The initrd holds only what the modules declare. `msm` declares nothing, and loads its firmware when a program first opens the GPU, by when `/usr` is there.
 

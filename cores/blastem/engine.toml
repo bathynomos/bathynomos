@@ -3,7 +3,7 @@ systems = ["md"]
 # Here A, B, C are the left, bottom and right face buttons, and X, Y, Z the left
 # shoulder, the top face button and the right shoulder.
 exec = [
-    "/usr/bin/hearth-emu",
+    "/usr/bin/bathynomos-emu",
     "--core", "/usr/lib/libretro/blastem_libretro.so",
     "--system", "{system}",
     "--save-dir", "{save_dir}",
@@ -12,7 +12,7 @@ exec = [
     "--fill-screen", "{fill_screen}",
     "--vibration", "{vibration}",
     "--dpad-stick", "left",
-    "--multitaps", "/usr/share/hearth/multitaps/blastem.toml",
+    "--multitaps", "/usr/share/bathynomos/multitaps/blastem.toml",
     "--button", "west=b",
     "--button", "south=a",
     "--button", "east=r",

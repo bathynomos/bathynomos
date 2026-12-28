@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=BathynomOS
+Description=The sentence shown when no session can run
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/bathynomos
+ScriptFile=/usr/share/plymouth/themes/bathynomos/bathynomos.script

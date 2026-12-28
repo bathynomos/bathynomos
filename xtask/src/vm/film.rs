@@ -2,12 +2,12 @@
 //!
 //! The film is taken on a QMP connection of its own. What shows for less time than a round
 //! of the outputs takes can be missed. What the firmware and the kernel show before
-//! Hearth's first picture is kept, not checked: a compositor that starts with black cannot
+//! BathynomOS's first picture is kept, not checked: a compositor that starts with black cannot
 //! be told from them.
 //!
 //! The driver of QEMU's standard VGA card copies each picture into the card's memory, first
 //! line first. A picture taken during the copy, known by the next one, is not checked as one
-//! that Hearth drew: it only tells what the card showed before.
+//! that BathynomOS drew: it only tells what the card showed before.
 
 use std::fs::{self, File};
 use std::io::BufWriter;
@@ -190,7 +190,7 @@ fn film(
 
 /// Checks the film of one output.
 ///
-/// The firmware and the kernel show what they like. Hearth's first picture is the
+/// The firmware and the kernel show what they like. BathynomOS's first picture is the
 /// compositor's background; then come the boot scene, unless the first screen is ready
 /// before it, and screens. Once the power key is held, it shows screens, which darken
 /// behind the power menu until the console turns off, then the boot scene, whose flame
@@ -200,7 +200,7 @@ fn check(frames: &[Frame], emulated: bool) -> Result<()> {
     let first = frames
         .iter()
         .position(|frame| !matches!(frame.shown, Shown::Nothing | Shown::Other))
-        .context("Hearth never shows")?;
+        .context("BathynomOS never shows")?;
     ensure!(
         frames[first].shown == Shown::Background,
         "{:?} shows before the compositor's background, see {}",

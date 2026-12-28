@@ -1,5 +1,5 @@
 /*
- * Hearth two-screen test ROM, second processor, the only one wired to the
+ * BathynomOS two-screen test ROM, second processor, the only one wired to the
  * sound: a continuous square wave, one octave higher while A is held.
  */
 
