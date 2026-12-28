@@ -10,6 +10,7 @@ use bathynomos_library::TransferId;
 use super::displays::DisplayName;
 use super::recipe::RecipeRefusal;
 use super::sound_output::SoundOutput;
+use crate::catalogues::NoRecipe;
 use crate::drives::DriveId;
 
 /// How long an info notice of one part shows.
@@ -120,6 +121,9 @@ pub enum NoticeKind {
     ProgramFound(String),
     /// It holds none, but this many programs that recipes install.
     ProgramsToInstall(usize),
+    /// It holds none of these, but the addresses of this many catalogues that the console
+    /// lacks.
+    CataloguesToAdd(usize),
     /// A USB drive connected holds no game.
     NoGamesFound,
     DriveUnreadable,
@@ -140,6 +144,10 @@ pub enum NoticeKind {
     NothingSelected,
     /// The program of a recipe cannot be installed.
     CannotInstall(RecipeRefusal),
+    /// The recipe of a program that a catalogue offers did not come.
+    NoRecipe(NoRecipe),
+    /// The console could not keep the catalogue that the player added.
+    CatalogueNotAdded,
     /// Neither the drive nor the library has what the recipe asks for.
     NothingToSupply,
     /// The game does not open while another version takes its place.
@@ -174,6 +182,10 @@ pub enum NoticeKind {
     UpdateFound(String),
     /// This newer version is online.
     UpdateOnline(String),
+    /// The list that this program came from offers a newer version of it.
+    AppUpdate(String),
+    /// The same for this many programs.
+    AppUpdates(usize),
     /// A USB drive connected holds an update that its signature does not
     /// match.
     UpdateDamaged,
@@ -245,6 +257,7 @@ impl NoticeKind {
             | Self::GamesToImport(_)
             | Self::ProgramFound(_)
             | Self::ProgramsToInstall(_)
+            | Self::CataloguesToAdd(_)
             | Self::NoGamesFound
             | Self::DriveRemoved
             | Self::RemovedDuringImport { .. }
@@ -254,6 +267,8 @@ impl NoticeKind {
             | Self::NotEnoughSpace
             | Self::NothingSelected
             | Self::CannotInstall(_)
+            | Self::NoRecipe(_)
+            | Self::CatalogueNotAdded
             | Self::NothingToSupply
             | Self::BeingInstalled
             | Self::BeingMoved
@@ -265,6 +280,8 @@ impl NoticeKind {
             | Self::ConnectToInstall
             | Self::UpdateFound(_)
             | Self::UpdateOnline(_)
+            | Self::AppUpdate(_)
+            | Self::AppUpdates(_)
             | Self::UpdateReady
             | Self::Updated(_)
             | Self::ControllerConnected
@@ -357,6 +374,8 @@ impl NoticeKind {
             | Self::NothingSelected
             | Self::GameBeyondConsole
             | Self::CannotInstall(_)
+            | Self::NoRecipe(_)
+            | Self::CatalogueNotAdded
             | Self::NothingToSupply
             | Self::BeingInstalled
             | Self::BeingMoved
@@ -419,12 +438,16 @@ pub enum Subject {
     /// The drives that keep games.
     GamesDrives,
     Transfer(TransferId),
+    /// The catalogues.
+    Catalogue,
     /// The players.
     Profiles,
     /// The update of the system.
     Update,
     /// The update that is online.
     UpdateOnline,
+    /// The updates of games and apps.
+    AppUpdates,
     /// The installation of the system.
     Installation,
     /// The update that a USB drive holds.
@@ -498,6 +521,13 @@ impl Notices {
             Some(waiting) => *waiting = new,
             None => self.waiting.push_back(new),
         }
+    }
+
+    /// Whether there is a notice about `subject`, shown or waiting.
+    pub fn has(&self, subject: Subject) -> bool {
+        let shown = self.shown.iter().map(|notice| notice.subject);
+        let mut all = shown.chain(self.waiting.iter().map(|waiting| waiting.subject));
+        all.any(|other| other == subject)
     }
 
     /// Withdraws the notice about `subject`, shown or waiting.

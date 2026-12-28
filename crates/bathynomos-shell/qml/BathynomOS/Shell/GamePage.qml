@@ -33,6 +33,14 @@ Item {
         ];
     }
 
+    // Where the recipe of a program came from.
+    function origin(): string {
+        if (title.ofBathynomos)
+            return "BathynomOS";
+        //: Who offers a game or an app: this, "BathynomOS" or the name of a catalogue.
+        return title.catalogue === "" ? qsTr("USB drive") : title.catalogue;
+    }
+
     GameActions {
         id: actions
 
@@ -53,7 +61,9 @@ Item {
         facts: {
             if (actions.game < 0)
                 return [];
-            const origin = [Strings.platform(root.title.system), Strings.size(root.title.size)].filter(fact => fact !== "").join(" · ");
+            // What may be cut short comes last: the address of a catalogue can be long.
+            const size = Strings.size(root.title.size);
+            const origin = (root.title.program ? [size, root.origin()] : [Strings.platform(root.title.system), size]).filter(fact => fact !== "").join(" · ");
             const state = actions.beyond ? [Strings.beyond] : root.title.slow === true ? [Strings.slow] : [];
             const played = Strings.playedLines(actions.app, root.title.playSeconds, root.title.lastPlayed);
             if (root.metrics.itemBeside)

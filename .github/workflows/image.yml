@@ -91,7 +91,7 @@ jobs:
             ^crates/bathynomos-compositor/src/backend/drm/
             ^crates/bathynomos-games/tests/systemd/
             ^crates/bathynomos-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
-            ^crates/bathynomos-(machine|recovery|report|self-test|shell-client|system)/(cpp|src)/
+            ^crates/bathynomos-(components|machine|recovery|report|self-test|shell-client|system)/(cpp|src)/
             ^crates/bathynomos-test-(dreamcast|gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
@@ -302,7 +302,7 @@ jobs:
           path: &third-party |
             out/mkosi/build/cores/built
             out/mkosi/build/inputplumber
-          key: image-third-party-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs') }}
+          key: image-third-party-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs', 'crates/bathynomos-components/**') }}
           restore-keys: image-third-party-${{ env.snapshot }}-
 
       # Its publisher promises neither how long it keeps a version nor its address.
@@ -400,6 +400,7 @@ jobs:
           cargo --locked xtask test-program
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
           install -D --mode=0644 --target-directory=out/payload/touch-app out/program/app-drive/*
+          cp --recursive out/program/bathynomos-app out/program/catalogue out/payload/
           # Direct3D needs Vulkan, for which the image has drivers for graphics processors only.
           install -D --mode=0644 /usr/lib/libvulkan_lvp.so out/payload/libvulkan_lvp.so
 
@@ -547,6 +548,14 @@ jobs:
       - name: Without a controller, an app is opened and quit by touch on a convertible laptop
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin convertible-laptop --scenario touch-app --label touch-app --payload out/payload --timeout 600
+
+      - name: An app of BathynomOS's own is installed from a server, by a list signed with a key made for the run
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario bathynomos-app --label bathynomos-app --payload out/payload --timeout 600
+
+      - name: A catalogue is added from the address on a USB drive, and its app is installed from its server
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario catalogue --label catalogue --payload out/payload --timeout 600
 
       - name: The shell is killed during play and the game carries on
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

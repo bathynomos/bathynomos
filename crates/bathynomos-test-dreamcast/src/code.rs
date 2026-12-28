@@ -4,7 +4,7 @@
 /// in r14 and the colour of the top of the picture in r11. `li` loads a number that follows it,
 /// which the program jumps over, and `call` a function in the same way.
 #[rustfmt::skip]
-pub const GAME: [u16; 666] = [
+pub const GAME: [u16; 688] = [
     0xDF01, // 000 _start: li r15,0x8CF00000
     0xA003, // 002
     0x0009, // 004
@@ -135,11 +135,11 @@ pub const GAME: [u16; 666] = [
     0x0000, // 0fe
     0x2202, // 100 mov.l r0,@r2
     0xE703, // 102 mov #3,r7                    ; the drive has no request yet
-    0xD001, // 104 call bios
+    0xD001, // 104 call language
     0xA003, // 106
     0x0009, // 108
     0x0009, // 10a
-    0x04AC, // 10c
+    0x0534, // 10c
     0x8C01, // 10e
     0x400B, // 110
     0x0009, // 112
@@ -671,4 +671,26 @@ pub const GAME: [u16; 666] = [
     0x0583, // 52e pref @r5
     0x000B, // 530 rts
     0x7A04, // 532 add #4,r10
+    0xD101, // 534 language: li r1,0xA021A003   ; the language in the flash memory, as a digit
+    0xA003, // 536
+    0x0009, // 538
+    0x0009, // 53a
+    0xA003, // 53c
+    0xA021, // 53e
+    0x6010, // 540 mov.b @r1,r0
+    0x70D0, // 542 add #-'0',r0
+    0xD101, // 544 li r1,0xAC030011           ; after the number of the disc
+    0xA003, // 546
+    0x0009, // 548
+    0x0009, // 54a
+    0x0011, // 54c
+    0xAC03, // 54e
+    0x2100, // 550 mov.b r0,@r1
+    0xD001, // 552 li r0,bios
+    0xA002, // 554
+    0x0009, // 556
+    0x04AC, // 558
+    0x8C01, // 55a
+    0x402B, // 55c jmp @r0
+    0x0009, // 55e nop
 ];

@@ -264,6 +264,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-components"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "bathynomos-compositor"
 version = "0.0.0"
 dependencies = [
@@ -4272,6 +4282,7 @@ dependencies = [
  "anyhow",
  "async-io",
  "base64",
+ "bathynomos-components",
  "bathynomos-games",
  "bathynomos-library",
  "bathynomos-linguist",

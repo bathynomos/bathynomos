@@ -243,6 +243,7 @@ Item {
                 case Shell.GamesToImport:
                 case Shell.ProgramFound:
                 case Shell.ProgramsToInstall:
+                case Shell.CataloguesToAdd:
                 case Shell.RecipeBusy:
                 case Shell.RecipeUnreadable:
                 case Shell.RecipeLacksDownload:
@@ -252,7 +253,14 @@ Item {
                 case Shell.RecipeOtherKind:
                 case Shell.RecipeOpen:
                 case Shell.RecipeNoRoom:
+                case Shell.RecipeOutdated:
+                case Shell.RecipeWithdrawn:
                 case Shell.NothingToSupply:
+                case Shell.CatalogueUnanswered:
+                case Shell.RecipeNotGiven:
+                case Shell.RecipeTooRecent:
+                case Shell.RecipeNotDownloaded:
+                case Shell.CatalogueNotAdded:
                 case Shell.BeingInstalled:
                 case Shell.BeingMoved:
                 case Shell.GameMoved:
@@ -269,6 +277,8 @@ Item {
                 case Shell.WaitForInstallation:
                 case Shell.UpdateFound:
                 case Shell.UpdateOnline:
+                case Shell.AppUpdate:
+                case Shell.AppUpdates:
                 case Shell.UpdateReady:
                     return "download-simple";
                 case Shell.ConnectToUpdate:

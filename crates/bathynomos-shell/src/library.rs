@@ -295,7 +295,7 @@ pub(crate) mod tests {
     use std::time::{Duration, SystemTime};
 
     use bathynomos_games::{InvalidGameId, SystemId};
-    use bathynomos_library::GameFiles;
+    use bathynomos_library::{GameFiles, InstalledProgram, RecipeOrigin};
 
     use super::*;
 
@@ -312,7 +312,6 @@ pub(crate) mod tests {
             }),
             installed: false,
             program: None,
-            touch: false,
             cover: None,
             size: 0,
             added: SystemTime::UNIX_EPOCH,
@@ -329,11 +328,21 @@ pub(crate) mod tests {
         ))
     }
 
+    /// What an app that a drive brought is.
+    pub(crate) fn app() -> InstalledProgram {
+        InstalledProgram {
+            kind: bathynomos_recipe::Kind::App,
+            origin: RecipeOrigin::Drive,
+            revision: 1,
+            touch: false,
+        }
+    }
+
     /// A library of `len` apps, all from recipes.
     pub(crate) fn library_of_apps(len: usize) -> Result<Library, InvalidGameId> {
         let mut apps = (0..len).map(game).collect::<Result<Vec<_>, _>>()?;
         for app in &mut apps {
-            app.program = Some(bathynomos_recipe::Kind::App);
+            app.program = Some(self::app());
         }
         Ok(Library::new(apps, HashMap::new()))
     }

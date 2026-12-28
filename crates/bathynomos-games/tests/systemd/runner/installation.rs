@@ -190,7 +190,14 @@ impl Run {
             };
             let fetched = within(PATIENCE, self.games.fetch(fetch, future::pending())).await?;
             let given = match &fetched {
-                Ok(()) => Given::File,
+                Ok(address) => {
+                    // The one that a redirection led to.
+                    let origin = server.address(if path == "/moved" { "/quest" } else { path });
+                    if address.as_ref() != Some(&origin) {
+                        return Err(format!("{case}: came from {address:?}"));
+                    }
+                    Given::File
+                }
                 Err(Error::NotGiven) => Given::Nothing,
                 Err(Error::Unreachable) => Given::NoAnswer,
                 Err(error) => return Err(format!("{case}: {error}")),

@@ -34,3 +34,14 @@ Its recipe says `touch = true`, `network = true` and `drives = true`. For the
 tap of a finger the one of its USB drive, `drive.video`, and ends at the next
 tap. A video here is one colour for each frame: the scenario proves that the
 app reaches both sources and shows what it reads, not that a format is decoded.
+
+## The game offered as an app
+
+The same command writes in `out/program/bathynomos-app` what offers the program as one of
+[BathynomOS's own apps](../../docs/adr/0052-bathynomos-own-apps.md), by the recipe `listed-app.toml`,
+for the `bathynomos-app` scenario: a list for the image, and a release with a newer one, its recipe
+and what that downloads. The key that signs both lists is made for the run and thrown away.
+
+In `out/program/catalogue` are, for the `catalogue` scenario, the files of the server of a
+[catalogue](../../docs/adr/0053-catalogues-for-every-player.md) that offers the program by the same
+recipe, and the USB drive with the address of that catalogue.

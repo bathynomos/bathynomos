@@ -12,6 +12,16 @@
     </message>
 </context>
 <context>
+    <name>CataloguesView</name>
+    <message numerus="yes">
+        <source>%Ln games and apps</source>
+        <translation>
+            <numerusform>%Ln game or app</numerusform>
+            <numerusform>%Ln games and apps</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>FirstBootView</name>
     <message numerus="yes">
         <source>Import %Ln games</source>
@@ -172,6 +182,13 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%Ln catalogues to add</source>
+        <translation>
+            <numerusform>%Ln catalogue to add</numerusform>
+            <numerusform>%Ln catalogues to add</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>At least %Ln characters</source>
         <translation>
             <numerusform>At least %Ln character</numerusform>
@@ -213,6 +230,14 @@
         <translation>
             <numerusform>%Ln game imported · %L1 not imported</numerusform>
             <numerusform>%Ln games imported · %L1 not imported</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Updates available for %Ln games and apps on the page “Add”</source>
+        <extracomment>“Add” is the title of the page that brings games to the console.</extracomment>
+        <translation>
+            <numerusform>Update available for %Ln game or app on the page “Add”</numerusform>
+            <numerusform>Updates available for %Ln games and apps on the page “Add”</numerusform>
         </translation>
     </message>
 </context>
