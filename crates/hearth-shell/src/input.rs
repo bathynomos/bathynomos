@@ -41,7 +41,7 @@ pub fn from_action(action: ShellAction) -> Option<Action> {
 pub fn from_key(key: HardwareKey) -> Option<Action> {
     match key {
         HardwareKey::Return | HardwareKey::Enter => Some(Action::Accept),
-        HardwareKey::Escape => Some(Action::Back),
+        HardwareKey::Escape | HardwareKey::Back => Some(Action::Back),
         HardwareKey::Up => Some(Action::Up),
         HardwareKey::Down => Some(Action::Down),
         HardwareKey::Left => Some(Action::Left),
@@ -246,6 +246,7 @@ mod tests {
         assert_eq!(from_key(HardwareKey::Return), Some(Action::Accept));
         assert_eq!(from_key(HardwareKey::Enter), Some(Action::Accept));
         assert_eq!(from_key(HardwareKey::Escape), Some(Action::Back));
+        assert_eq!(from_key(HardwareKey::Back), Some(Action::Back));
         assert_eq!(from_key(HardwareKey::Up), Some(Action::Up));
         assert_eq!(from_key(HardwareKey::Down), Some(Action::Down));
         assert_eq!(from_key(HardwareKey::Left), Some(Action::Left));

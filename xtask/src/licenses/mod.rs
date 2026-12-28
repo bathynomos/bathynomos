@@ -96,6 +96,9 @@ enum Command {
         /// Its source, where it was built.
         #[arg(long, value_name = "DIR")]
         source: PathBuf,
+        /// The platform it was built for.
+        #[arg(long, value_name = "NAME")]
+        platform: String,
         /// The image's tree.
         #[arg(long, value_name = "DIR")]
         destdir: PathBuf,
@@ -125,19 +128,35 @@ pub fn run(args: &Args) -> Result<()> {
             let notices = licenses.join(format!("NOTICES-{machines}"));
             write_notices(source, &kbuild::sources(source, trees)?, &notices)
         }
-        Command::TrustedFirmware { source, destdir } => {
+        Command::TrustedFirmware {
+            source,
+            platform,
+            destdir,
+        } => {
             let licenses = destdir.join(LICENSES_DIR).join("trusted-firmware-a");
-            install_texts(&source.join("licenses"), &licenses)?;
-            // The text of its own licence, and which files have another.
-            copy(
-                &source.join("docs/license.rst"),
-                &licenses.join("license.rst"),
-                0o644,
-            )?;
-            let notices = licenses.join("NOTICES");
-            write_notices(source, &compiled::sources(source)?, &notices)
+            trusted_firmware(source, platform, &licenses)
         }
     }
+}
+
+/// Installs in `licenses` the notices of what Trusted Firmware-A is made from for `platform`,
+/// and the texts of the licences they name.
+fn trusted_firmware(source: &Path, platform: &str, licenses: &Path) -> Result<()> {
+    install_texts(&source.join("licenses"), licenses)?;
+    // The text of its own licence with the list of the files that have another, and the
+    // licence of the part of LLVM in it.
+    for text in ["docs/license.rst", "lib/compiler-rt/LICENSE.TXT"] {
+        copy(&source.join(text), &licenses.join(text), 0o644)?;
+    }
+    let build = source.join("build").join(platform).join("release");
+    // The firmware of the RK3399's second processor is compiled from its own directory.
+    let second = source
+        .join("plat/rockchip")
+        .join(platform)
+        .join("drivers/m0");
+    let sources = compiled::sources_of(source, &build, &second)?;
+    let notices = licenses.join(format!("NOTICES-{platform}"));
+    write_notices(source, &sources, &notices)
 }
 
 /// Installs in `output` the licence texts that a project keeps in the directory `texts`.

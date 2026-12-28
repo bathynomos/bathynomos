@@ -193,6 +193,11 @@ impl NoController {
         self.keyboards.values().any(Keyboard::is_built_in)
     }
 
+    /// Whether a keyboard with keys is there, on or off.
+    pub(super) fn has_keyboard(&self) -> bool {
+        self.keyboards.values().any(|keyboard| keyboard.drives)
+    }
+
     pub(super) fn turn_off_built_in_keyboards(&mut self, off: bool) {
         self.built_in_keyboards_off = off;
     }

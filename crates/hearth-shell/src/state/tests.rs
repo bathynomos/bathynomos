@@ -35,7 +35,9 @@ use crate::moves::Move;
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::{self, Find};
-use crate::settings::{AirplaneMode, LibrarySort, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale};
+use crate::settings::{
+    AirplaneMode, LibrarySort, PhysicalLayout, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale,
+};
 use crate::storage::{self, DriveReport};
 use crate::updates::{self, Failure, Update};
 
@@ -11185,6 +11187,47 @@ fn the_keyboard_layout_changes_from_settings() -> TestResult {
     assert_eq!(kept(&console), None, "it follows the language again");
     console.input(Input::Language(french()));
     assert_eq!(console.shell.arrangement(), Arrangement::Azerty);
+    Ok(())
+}
+
+#[test]
+fn a_physical_keyboard_follows_the_letters_on_screen_until_one_is_named() -> TestResult {
+    let mut console = region_setting(SettingsRow::PhysicalKeyboard)?;
+    let on = |layout| (Section::Region, Place::PhysicalKeyboard(layout));
+    assert_eq!(console.shell.physical_layout(), None);
+    console.input(Input::Language(french()));
+    assert_eq!(
+        console.shell.physical_layout(),
+        Some(PhysicalLayout::French)
+    );
+
+    console.press(Action::Accept);
+    assert_eq!(console.place(), on(None));
+    console.press(Action::Down);
+    console.press(Action::Down);
+    assert_eq!(console.place(), on(Some(PhysicalLayout::EnglishUk)));
+    assert_eq!(console.press(Action::Accept), [Effect::StoreSettings]);
+    assert_eq!(console.place(), (Section::Region, Place::Rows));
+    assert_eq!(
+        console.shell.physical_layout(),
+        Some(PhysicalLayout::EnglishUk)
+    );
+    assert_eq!(console.shell.arrangement(), Arrangement::Azerty);
+    Ok(())
+}
+
+#[test]
+fn without_a_keyboard_settings_offer_no_layout_for_one() -> TestResult {
+    let mut console = region_setting(SettingsRow::Language)?;
+    let offers = |console: &Console| {
+        console
+            .shell
+            .settings_rows()
+            .contains(&SettingsRow::PhysicalKeyboard)
+    };
+    assert!(offers(&console));
+    console.input(Input::Keyboard(KeyboardEvent::Removed { id: 0 }));
+    assert!(!offers(&console));
     Ok(())
 }
 

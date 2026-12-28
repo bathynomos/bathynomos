@@ -86,7 +86,7 @@ use crate::library::Library;
 use crate::moves::NotMoved;
 use crate::profiles::{Report as ProfileReport, Request as ProfileRequest};
 use crate::recipes;
-use crate::settings::{GameLayout, HourCycle, LayoutChoice, Preferences, Settings};
+use crate::settings::{GameLayout, HourCycle, LayoutChoice, PhysicalLayout, Preferences, Settings};
 use crate::storage::{Command as StorageCommand, Report as StorageReport};
 use crate::updates::{self, Update};
 use add::Add;
@@ -141,6 +141,7 @@ pub use profiles::{ProfileRow, Profiles, ProfilesPlace};
 pub use recipe::{RecipePage, RecipeRefusal, RecipeRow, Supply, SupplyFrom};
 pub use settings::{
     ControllerRow, NetworkRow, Place, ResetButton, RowKind, Section, SettingsRow, SettingsScreen,
+    physical_keyboards,
 };
 pub use sleep_flame::FlamePhase;
 pub use sorting::{Filter, SortingRow};
@@ -1445,6 +1446,8 @@ pub struct Shell {
     chosen_zone: Option<String>,
     /// The same, for `language`.
     chosen_language: Option<Language>,
+    /// Whether the language of the system was read.
+    language_read: bool,
     /// While it is open, under Import or not.
     add: Option<Add>,
     transfers: Transfers,
@@ -1585,6 +1588,7 @@ impl Shell {
             time_connections: None,
             chosen_zone: None,
             chosen_language: None,
+            language_read: false,
             add: None,
             transfers: Transfers::default(),
             refused_files: HashMap::new(),
@@ -1693,6 +1697,16 @@ impl Shell {
 
     fn arrangement_of_language(&self) -> Arrangement {
         Arrangement::of_locale(self.language().locale())
+    }
+
+    /// The layout of the keys of a physical keyboard: the one the player named,
+    /// or else that of the on-screen keyboard's letters.
+    /// None while it depends on the language and that is not read yet.
+    pub fn physical_layout(&self) -> Option<PhysicalLayout> {
+        self.preferences.physical_keyboard.or_else(|| {
+            let known = self.preferences.keyboard.is_some() || self.language_read;
+            known.then(|| PhysicalLayout::of_arrangement(self.arrangement()))
+        })
     }
 
     /// Back on the language's arrangement, the keyboard follows the language
@@ -1990,6 +2004,7 @@ impl Shell {
             airplane_mode: self.airplane_mode(),
             controllers: self.unpaired_controllers().count(),
             foldable_keyboard: self.folded.is_some() && self.no_controller.has_built_in_keyboard(),
+            keyboard: self.no_controller.has_keyboard(),
             players: self.can_order_players(),
             games: !self.storage_games().is_empty(),
             kept_saves: !self.kept_saves().is_empty(),
@@ -3309,6 +3324,7 @@ impl Shell {
             Input::ShutdownCancelled => self.shutdown_cancelled(),
             Input::Language(language) => {
                 self.language = language;
+                self.language_read = true;
                 Vec::new()
             }
             Input::InputIdle(idle) => {
@@ -4069,7 +4085,7 @@ impl Shell {
                     .map_or(Accepts::Nothing, Accepts::Row),
                 Place::UpdateStage { step, focus } => self.update_accepts(step, focus),
                 Place::DateAndTime(edited) => self.clock_accepts(edited),
-                Place::Language(_) | Place::About => Accepts::Nothing,
+                Place::Language(_) | Place::PhysicalKeyboard(_) | Place::About => Accepts::Nothing,
                 Place::StorageGames(game) => Accepts::StorageGame {
                     game,
                     removable: self.is_removable(game),
@@ -5571,6 +5587,7 @@ impl Shell {
                 | Place::KeptSaves(_)
                 | Place::GamesDrive { .. }
                 | Place::Language(_)
+                | Place::PhysicalKeyboard(_)
                 | Place::DateAndTime(_)
                 | Place::About
                 | Place::FactoryReset(_),
@@ -5594,6 +5611,12 @@ impl Shell {
                 self.stop_repeat();
                 self.chosen_language = Some(language);
                 vec![Effect::SetLanguage(language)]
+            }
+            (Act::Accept, Place::PhysicalKeyboard(layout)) => {
+                self.settings_screen.place = Place::Rows;
+                self.stop_repeat();
+                self.preferences.physical_keyboard = layout;
+                vec![Effect::StoreSettings]
             }
             (Act::Accept, Place::DateAndTime(_)) => self.edit_clock(),
             (Act::Accept, Place::Network(row)) => self.act_network_page(row),
@@ -5631,7 +5654,8 @@ impl Shell {
             }
             (Act::Accept, Some(RowKind::Toggle)) => self.change_setting(row, true),
             (Act::Accept, Some(RowKind::Page(page))) => {
-                self.settings_screen.open(page, self.language());
+                let keyboard = self.preferences.physical_keyboard;
+                self.settings_screen.open(page, self.language(), keyboard);
                 self.stop_repeat();
                 Vec::new()
             }
@@ -5767,6 +5791,9 @@ impl Shell {
         if let Place::Language(focused) = &mut self.settings_screen.place {
             *focused = language;
         }
+        if let Place::PhysicalKeyboard(focused) = &mut self.settings_screen.place {
+            *focused = self.preferences.physical_keyboard;
+        }
         if let Some(first_boot) = &mut self.first_boot {
             first_boot.focus_choices(language, self.preferences.ui_scale);
         }
@@ -5806,6 +5833,7 @@ impl Shell {
                 | Place::KeptSaves(_)
                 | Place::GamesDrive { .. }
                 | Place::Language(_)
+                | Place::PhysicalKeyboard(_)
                 | Place::About
                 | Place::FactoryReset(_)
                 | Place::UpdateStage { .. } => None,
