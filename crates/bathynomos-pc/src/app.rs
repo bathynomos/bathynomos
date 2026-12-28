@@ -203,7 +203,10 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
 
 impl Game {
     fn new(run: &Run) -> Result<Game, Failure> {
-        let saves = Saves::open(&run.save_dir, PLAYER_LAYERS).status(Exit::SaveFailed.status())?;
+        let saves = Saves::open(&run.save_dir, PLAYER_LAYERS).map_err(|error| Failure {
+            status: Exit::of_unopened_save(&error).status(),
+            error,
+        })?;
         let cache = cache_directory()
             .context("CACHE_DIRECTORY is not set")
             .status(Exit::FAILURE)?;
@@ -262,10 +265,14 @@ impl Game {
         } else {
             Content::Files(&self.content_dir)
         };
+        if self.installed {
+            let changes = Changes::of_game(&self.content_dir).status(Exit::FAILURE)?;
+            settle_player(&self.saves, &changes).map_err(|error| Failure {
+                status: Exit::of_unopened_save(&error).status(),
+                error,
+            })?;
+        }
         let mount = || {
-            if self.installed {
-                settle_player(&self.saves, &Changes::of_game(&self.content_dir)?)?;
-            }
             Layers::mount(
                 &self.environment,
                 content,

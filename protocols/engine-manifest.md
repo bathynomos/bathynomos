@@ -538,7 +538,8 @@ files: `setup/output` then has the end of what it said.
 | 2 | Content unreadable or not recognized. |
 | 4 | GPU or EGL failed. |
 | 6 | Wayland connection lost; save written. |
-| 7 | The game ended and its save could not be written, or it did not start because its save could not be read or kept safe. |
+| 7 | The game ended and its save could not be written, or it did not start because the storage is full. |
+| 8 | The game did not start because its save could not be read or kept safe. |
 
 Any other status, or a signal, is a crash.
 

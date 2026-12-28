@@ -614,7 +614,8 @@ fn a_registry_that_the_engine_does_not_know_keeps_the_game_from_starting() -> Te
         console.path("staging/setup").join(quest),
     )?;
     let status = console.start_of("staging/setup", quest, "ann")?.status()?;
-    assert_eq!(status, 1);
+    // The player's registry is part of the save.
+    assert_eq!(status, 8);
     assert_eq!(fs::read_to_string(user)?, "WINE REGISTRY Version 3\n");
     Ok(())
 }

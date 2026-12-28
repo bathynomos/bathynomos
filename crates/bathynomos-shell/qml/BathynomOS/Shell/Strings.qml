@@ -1048,6 +1048,15 @@ QtObject {
                 return qsTr("%1 was closed because its data couldn't be saved, perhaps because storage is full").arg(name);
             //: %1 is the title of a game.
             return qsTr("%1 was closed because its progress couldn't be saved, perhaps because storage is full").arg(name);
+        case Shell.SaveUnreadable:
+            if (app)
+                //: %1 is the title of an app.
+                return qsTr("%1 couldn't start because its data can't be read").arg(name);
+            //: %1 is the title of a game.
+            return qsTr("%1 couldn't start because its save can't be read").arg(name);
+        case Shell.NoRoomToStart:
+            //: %1 is the title of a game or an app.
+            return qsTr("%1 couldn't start, perhaps because storage is full").arg(name);
         case Shell.NotSavedStorageFull:
             if (app)
                 //: %1 is the title of an app.

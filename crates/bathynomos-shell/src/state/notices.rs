@@ -49,6 +49,10 @@ pub enum NoticeKind {
     DisplayLost,
     /// The game ended because its save could not be written.
     SaveFailed,
+    /// The game did not start because its save cannot be read.
+    SaveUnreadable,
+    /// The game did not start because the storage is full.
+    NoRoomToStart,
     /// The game's save could not be written; the game goes on.
     NotSaved(SaveError),
     /// The game the player closed could not write its save.
@@ -331,6 +335,8 @@ impl NoticeKind {
             Self::Crashed
             | Self::DisplayLost
             | Self::SaveFailed
+            | Self::SaveUnreadable
+            | Self::NoRoomToStart
             | Self::NotSaved(_)
             | Self::ClosedUnsaved
             | Self::CrashedUnsaved
@@ -422,6 +428,7 @@ impl NoticeKind {
             Exit::Normal => None,
             Exit::DisplayLost => Some(Self::DisplayLost),
             Exit::SaveFailed => Some(Self::SaveFailed),
+            Exit::SaveUnreadable => Some(Self::SaveUnreadable),
             Exit::ContentUnreadable => Some(Self::ContentUnreadable),
             Exit::GpuFailed => Some(Self::DisplayFailed),
             Exit::Crashed(_) => Some(Self::Crashed),
@@ -430,7 +437,11 @@ impl NoticeKind {
 
     /// The notice for a game that ended before showing its first frame.
     pub fn of_start(exit: Option<Exit>) -> Self {
-        exit.and_then(Self::of).unwrap_or(Self::StartFailed)
+        match exit {
+            // A game that never showed had no progress to lose.
+            Some(Exit::SaveFailed) => Self::NoRoomToStart,
+            exit => exit.and_then(Self::of).unwrap_or(Self::StartFailed),
+        }
     }
 }
 
@@ -925,6 +936,14 @@ mod tests {
         assert_eq!(
             NoticeKind::of_start(Some(Exit::GpuFailed)),
             NoticeKind::DisplayFailed
+        );
+        assert_eq!(
+            NoticeKind::of_start(Some(Exit::SaveUnreadable)),
+            NoticeKind::SaveUnreadable
+        );
+        assert_eq!(
+            NoticeKind::of_start(Some(Exit::SaveFailed)),
+            NoticeKind::NoRoomToStart
         );
     }
 }

@@ -961,6 +961,25 @@ fn a_launch_cancelled_before_it_starts_ends_silently() -> TestResult {
 }
 
 #[test]
+fn a_game_refused_for_its_save_says_why_it_did_not_start() -> TestResult {
+    for (exit, told) in [
+        (Exit::SaveUnreadable, NoticeKind::SaveUnreadable),
+        (Exit::SaveFailed, NoticeKind::NoRoomToStart),
+    ] {
+        let mut console = Console::new(20)?;
+        console.focus_in_library(2);
+        console.press(Action::Accept);
+        console.input(Input::GameStarted {
+            instance: UNIT.into(),
+        });
+        assert_eq!(console.end(exit), [Effect::MapNotices]);
+        assert_eq!(console.screen(), &home());
+        assert_eq!(console.notices(), [(told, 2)]);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_game_that_ends_before_its_first_frame_returns_home_with_a_notice() -> TestResult {
     let mut console = Console::new(20)?;
     console.focus_in_library(2);
