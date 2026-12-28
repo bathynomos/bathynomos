@@ -60,8 +60,12 @@ WindowContent {
     // Whether no layer is over home, so that it shows its focus. A launch is
     // not a layer: the chosen tile stays focused.
     readonly property bool showsFocus: !layered && !shell.optionsOpen && shell.sortingFocus < 0 && !shell.transferOptionsOpen && !shell.textEntry.open
+    readonly property bool portrait: height > width
     // Whether a dialog or quick access is over what the window shows.
     readonly property bool layered: shell.screen === Shell.QuickAccess || shell.homeDialog !== Shell.NoDialog || shell.whoPlaysFocus >= 0 || shell.systemLayerOpen
+
+    // Once the width and the height are both in, as for `narrow`.
+    onPortraitChanged: Qt.callLater(reportLayout)
 
     // Whichever the shell tells first, that the page of a game closes or that the
     // game is launched, the cover leaves from the page.
@@ -82,9 +86,11 @@ WindowContent {
 
     ready: recent.ready
 
-    // The focus moves otherwise in the layout of a narrow screen.
+    // The focus moves otherwise in the layout of a narrow screen, and the
+    // screens of a game share a high one otherwise.
     function reportLayout() {
         shell.setNarrow(metrics.narrow);
+        shell.setPortrait(portrait);
     }
 
     Metrics {

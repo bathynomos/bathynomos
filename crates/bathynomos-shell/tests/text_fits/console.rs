@@ -369,6 +369,13 @@ impl Console {
         Self::started(titles(games, apps)?, profiles, scale, None, |_| {})
     }
 
+    /// A console with a game of two screens.
+    pub fn with_two_screens(scale: UiScale) -> Result<Self, Box<dyn Error>> {
+        let mut titles = titles(1, 0)?;
+        titles[0].system = SystemId::Nds;
+        Self::started(titles, 1, scale, None, |_| {})
+    }
+
     /// The same as [`Console::new`], with a game of each of [`PLATFORMS`] first,
     /// and every game a favourite.
     pub fn with_platforms(games: usize, scale: UiScale) -> Result<Self, Box<dyn Error>> {

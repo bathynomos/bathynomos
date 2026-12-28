@@ -263,6 +263,12 @@ public:
         configure_outputs(serial, words(enabled), primary);
     }
 
+    void setGameScreens(const QString &instance, Shell::ScreenLayout layout,
+                        std::uint32_t firstTogether, std::uint32_t firstApart)
+    {
+        set_game_screens(instance, static_cast<std::uint32_t>(layout), firstTogether, firstApart);
+    }
+
     void setGameButtons(Controller::ButtonLabels labels, const QList<std::uint32_t> &buttons)
     {
         set_game_buttons(static_cast<std::uint32_t>(labels), words(buttons));
@@ -666,6 +672,12 @@ bool ShellHost::bind()
     connect(&m_controller, &ShellController::displaysRequested, this,
             [this](std::uint32_t serial, const QList<std::uint32_t> &enabled, std::uint32_t primary) {
                 m_protocol->configureOutputs(serial, enabled, primary);
+            },
+            Qt::QueuedConnection);
+    connect(&m_controller, &ShellController::gameScreensRequested, this,
+            [this](const QString &instance, Shell::ScreenLayout layout, std::uint32_t firstTogether,
+                   std::uint32_t firstApart) {
+                m_protocol->setGameScreens(instance, layout, firstTogether, firstApart);
             },
             Qt::QueuedConnection);
     connect(&m_controller, &ShellController::libraryOpened, this, &ShellHost::open,

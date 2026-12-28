@@ -51,7 +51,7 @@ Screen 0 on the primary output, screen 1 on the secondary, each scaled to fit, o
 
 ## One output
 
-A two-screen game alone on one output shares it as `set_game_screens` of [`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml) says; the parts are the compositor's, and the game fits its picture in each. Until the player chooses, it is side by side on a landscape output and stacked on a portrait one. The quick access "Layout" row, a value row that left and right cycle, shows only while both screens share one output and offers (to build):
+A two-screen game alone on one output shares it as `set_game_screens` of [`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml) says; the parts are the compositor's, and the game fits its picture in each. Until the player chooses, it is side by side on a landscape output and stacked on a portrait one. The quick access "Layout" row, a value row that left and right cycle, shows only while both screens share one output and offers:
 
 | Layout | Description |
 |---|---|
@@ -60,11 +60,13 @@ A two-screen game alone on one output shares it as `set_game_screens` of [`bathy
 | Large and small | Screen 0 on three quarters of the output, screen 1 in the middle of the rest, beside it, or under it on a portrait output |
 | One screen | Screen 0 alone |
 
+The layout changes at once, with no repeat while left or right is held, and is remembered for each game. The default is kept as no choice, so that it goes on following the output.
+
 [Swapped](#swap-screens), the two screens trade places in every layout: screen 1 is on the left, above, large or alone.
 
 ## Swap screens
 
-The row is to build, with "Companion screen" ([ADR 0047](../adr/0047-a-phone-as-second-screen.md#swapping-the-two-screens)). The quick access row "Swap screens" shows while a two-screen game is in front. A makes its two screens trade places at once, on two outputs as on one, and the menu stays open. The game is not paused. The choice is remembered for each game, once for two outputs and once, with the layout, for one.
+The quick access row "Swap screens" shows while a two-screen game is in front ([ADR 0047](../adr/0047-a-phone-as-second-screen.md#swapping-the-two-screens)). A makes its two screens trade places at once, on two outputs as on one, and the menu stays open. The game is not paused. The choice is remembered for each game, once for two outputs and once, with the layout, for one.
 
 ## Arrangement
 

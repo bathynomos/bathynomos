@@ -6,7 +6,7 @@
 `battery-full-fill.svg`, `battery-high-fill.svg`, `battery-low-fill.svg`,
 `battery-medium-fill.svg`, `books-fill.svg`, `caret-left-bold.svg`, `caret-left-fill.svg`,
 `caret-right-bold.svg`, `caret-right-fill.svg`, `check-bold.svg`,
-`circle-notch-bold.svg`, `device-tablet-fill.svg`, `devices-fill.svg`,
+`circle-notch-bold.svg`, `columns-fill.svg`, `device-tablet-fill.svg`, `devices-fill.svg`,
 `disc-fill.svg`, `dots-three-bold.svg`, `download-simple-bold.svg`,
 `eye-fill.svg`, `eye-slash-fill.svg`, `game-controller-fill.svg`,
 `gear-six-fill.svg`, `globe-bold.svg`, `hard-drive-fill.svg`,
@@ -14,7 +14,7 @@
 `lock-simple-fill.svg`, `monitor-fill.svg`, `moon-fill.svg`, `network-fill.svg`,
 `pause-fill.svg`, `pencil-simple-fill.svg`, `play-fill.svg`, `plus-bold.svg`,
 `power-bold.svg`, `speaker-high-fill.svg`, `speaker-x-fill.svg`,
-`squares-four-fill.svg`, `star-fill.svg`, `sun-fill.svg`, `trash-fill.svg`,
+`squares-four-fill.svg`, `star-fill.svg`, `sun-fill.svg`, `swap-fill.svg`, `trash-fill.svg`,
 `usb-fill.svg`, `user-fill.svg`, `warning-circle-fill.svg`, `warning-fill.svg`,
 `wifi-high-bold.svg`, `wifi-low-bold.svg`, `wifi-medium-bold.svg`,
 `wifi-none-bold.svg` and `x-bold.svg`: Phosphor, fill style, and bold for the

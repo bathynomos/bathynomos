@@ -1972,6 +1972,16 @@
         <source>Back</source>
         <translation>Retour</translation>
     </message>
+    <message>
+        <source>Layout</source>
+        <extracomment>How the two screens of a game share one display.</extracomment>
+        <translation>Disposition</translation>
+    </message>
+    <message>
+        <source>Swap screens</source>
+        <extracomment>Makes the two screens of a game trade places.</extracomment>
+        <translation>Échanger les écrans</translation>
+    </message>
 </context>
 <context>
     <name>QuickAccessSheet</name>
@@ -4372,6 +4382,26 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>It can&apos;t be installed any more. Remove it from this list.</source>
         <translation>L’installation n’est plus possible. Retirez-la de cette liste.</translation>
+    </message>
+    <message>
+        <source>Side by side</source>
+        <extracomment>The two screens of a game: one beside the other, at the same size.</extracomment>
+        <translation>Côte à côte</translation>
+    </message>
+    <message>
+        <source>Stacked</source>
+        <extracomment>The two screens of a game: one above the other, at the same size.</extracomment>
+        <translation>L’un sur l’autre</translation>
+    </message>
+    <message>
+        <source>Large and small</source>
+        <extracomment>The two screens of a game: one large, the other small beside it.</extracomment>
+        <translation>Grand et petit</translation>
+    </message>
+    <message>
+        <source>One screen</source>
+        <extracomment>The two screens of a game: one of them alone.</extracomment>
+        <translation>Un seul écran</translation>
     </message>
 </context>
 <context>
