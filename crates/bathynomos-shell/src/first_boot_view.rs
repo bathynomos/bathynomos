@@ -34,6 +34,7 @@ pub struct FirstBootView {
     pub zone_current_city: i32,
     pub edited_field: ffi::ClockField,
     pub edited_values: Vec<i32>,
+    pub year_first: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -92,6 +93,7 @@ impl FirstBootView {
                     editor.time.minute.into(),
                 ]
             }),
+            year_first: editor.is_some_and(|editor| editor.year_first),
         }
     }
 
@@ -307,5 +309,9 @@ impl ShellController {
 
     pub(crate) fn edited_values(&self) -> QList<i32> {
         list(self.first_boot_view().edited_values.iter().copied())
+    }
+
+    pub(crate) fn year_first(&self) -> bool {
+        self.first_boot_view().year_first
     }
 }

@@ -707,6 +707,10 @@ impl ShellController {
                 Self::edited_values_changed,
             ),
             (
+                before.first_boot.year_first != after.first_boot.year_first,
+                Self::year_first_changed,
+            ),
+            (
                 before.settings_open != after.settings_open
                     || before.makes_room != after.makes_room,
                 Self::settings_open_changed,

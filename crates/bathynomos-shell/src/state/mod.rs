@@ -3697,7 +3697,12 @@ impl Shell {
             }
             Input::Clock { date, time } => {
                 if let Some(edited) = self.focused_clock_row().and_then(ClockRow::edited) {
-                    self.editor = Some(Editor::new(edited, date, time));
+                    self.editor = Some(Editor::new(
+                        edited,
+                        date,
+                        time,
+                        self.language().year_first(),
+                    ));
                     self.stop_repeat();
                 }
                 Vec::new()

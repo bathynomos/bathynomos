@@ -210,16 +210,7 @@ const GAPS: [(&str, &str); 7] = [
     (ABOUT, "row:Open-source licences"),
 ];
 /// Buttons of the implemented nodes that the shell does not take yet.
-const BUTTON_GAPS: [(&str, &str); 8] = [
-    (LANGUAGE, "L2"),
-    (LANGUAGE, "R2"),
-    (IMPORT_DONE, "L2"),
-    (IMPORT_DONE, "R2"),
-    (FIRST_BOOT_LANGUAGE, "L2"),
-    (FIRST_BOOT_LANGUAGE, "R2"),
-    (INSTALLER_LANGUAGE, "L2"),
-    (INSTALLER_LANGUAGE, "R2"),
-];
+const BUTTON_GAPS: [(&str, &str); 2] = [(IMPORT_DONE, "L2"), (IMPORT_DONE, "R2")];
 
 /// Where a walk starts: the inputs that lead there from home, the node they
 /// end on and whether a game is open then.
@@ -5059,7 +5050,6 @@ impl Expect<'_> {
             "profile-in-game" => self.profile_in_game,
             "profile-waiting" => self.profile_waiting,
             "drive-with-games" => self.drive_with_games,
-            // The languages fit on a screen.
             "long-list" => false,
             "no-controller" => self.alone,
             "critical-battery-open" => self.on_stack(BATTERY_CRITICAL),
@@ -7496,6 +7486,28 @@ impl State {
         row.is_some_and(|row| row + 1 >= LIST_ROWS)
     }
 
+    /// Whether the focus would go past English and the language under it, the two that
+    /// the walk speaks.
+    fn leaves_walked_languages(&self, direction: Direction) -> bool {
+        let focused = match (
+            self.shell.settings_screen().place(),
+            self.shell.first_boot(),
+            self.shell.installer().and_then(Installer::focus),
+        ) {
+            (Place::Language(focused), ..) => focused,
+            (_, Some(first_boot), _) if first_boot.step() == Step::Language => {
+                first_boot.language()
+            }
+            (.., Some(installer::Element::Language(focused))) => focused,
+            _ => return false,
+        };
+        match direction {
+            Direction::Up => focused == Language::default(),
+            Direction::Down => focused != Language::default(),
+            Direction::Left | Direction::Right => false,
+        }
+    }
+
     /// Whether R2 stays among the few cities of [`SMALL_REGION`].
     fn jumps_in_small_region(&self) -> bool {
         self.shell
@@ -8079,6 +8091,7 @@ impl State {
                 });
             }
             Symbol::Move(Direction::Down) if self.at_last_row() => return None,
+            Symbol::Move(direction) if self.leaves_walked_languages(direction) => return None,
             // Too many states for the walk over the networks: two others switch it.
             Symbol::A
                 if self.world.network.is_some()

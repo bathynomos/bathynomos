@@ -9693,6 +9693,15 @@ impl Console {
         self.shell.first_boot().map(FirstBoot::clock_row)
     }
 
+    /// From English in the list of the languages, down to French.
+    fn focus_french(&mut self) {
+        let from = |language| Language::all().position(|other| other == language);
+        let steps = from(french()).zip(from(Language::default()));
+        for _ in 0..steps.map_or(0, |(french, english)| french - english) {
+            self.press(Action::Down);
+        }
+    }
+
     /// Moves down the date and time step to `row`.
     fn focus_clock_row(&mut self, row: ClockRow) {
         while self.clock_row() != Some(row) {
@@ -9901,7 +9910,7 @@ fn a_held_direction_does_not_go_on_into_the_next_step() -> TestResult {
 #[test]
 fn a_language_and_a_size_apply_only_once_chosen() -> TestResult {
     let mut console = first_boot(Step::Language)?;
-    assert_eq!(console.press(Action::Down), []);
+    console.focus_french();
     assert_eq!(
         console.shell.first_boot().map(FirstBoot::language),
         Some(french())
@@ -9933,7 +9942,7 @@ fn a_language_and_a_size_apply_only_once_chosen() -> TestResult {
 #[test]
 fn back_returns_to_what_led_on_or_to_the_current_value() -> TestResult {
     let mut console = first_boot(Step::Language)?;
-    console.press(Action::Down);
+    console.focus_french();
     console.press(Action::Accept);
     console.accept_of(2);
     console.accept_of(2);
@@ -10285,7 +10294,7 @@ fn kinds(console: &Console) -> Vec<&NoticeKind> {
 #[test]
 fn a_language_the_system_refuses_goes_back_to_its_own() -> TestResult {
     let mut console = first_boot(Step::Language)?;
-    console.press(Action::Down);
+    console.focus_french();
     console.press(Action::Accept);
     assert_eq!(console.shell.language(), french());
     console.input(Input::LanguageAnswered {
@@ -10399,12 +10408,12 @@ fn the_menus_over_the_first_boot_lead_neither_home_nor_to_sleep() -> TestResult 
 fn a_menu_that_closes_over_a_list_of_choices_focuses_the_current_one() -> TestResult {
     let mut console = first_boot(Step::Language)?;
     let focused = |console: &Console| console.shell.first_boot().map(FirstBoot::language);
-    console.press(Action::Down);
+    console.focus_french();
     console.press(Action::Quick);
     assert_eq!(focused(&console), Some(french()), "it shows under the menu");
     console.press(Action::Back);
     assert_eq!(focused(&console), Some(Language::default()));
-    console.press(Action::Down);
+    console.focus_french();
     short_power_press(&mut console);
     console.press(Action::Back);
     assert_eq!(focused(&console), Some(Language::default()));
@@ -15158,7 +15167,7 @@ fn a_language_chosen_in_settings_applies_and_closes_its_page() -> TestResult {
         console.press(Action::Right),
         [Effect::Boundary(Some(Direction::Right))]
     );
-    console.press(Action::Down);
+    console.focus_french();
     assert_eq!(console.place(), on(french()));
     console.press(Action::Quick);
     console.press(Action::Back);
@@ -15167,7 +15176,7 @@ fn a_language_chosen_in_settings_applies_and_closes_its_page() -> TestResult {
         on(Language::default()),
         "the current one has the focus again"
     );
-    console.press(Action::Down);
+    console.focus_french();
     assert_eq!(
         console.press(Action::Accept),
         [Effect::SetLanguage(french())]
@@ -15187,7 +15196,7 @@ fn a_language_chosen_in_settings_applies_and_closes_its_page() -> TestResult {
 fn waking_keeps_the_focus_in_a_list_of_choices() -> TestResult {
     let mut console = region_setting(SettingsRow::Language)?;
     console.press(Action::Accept);
-    console.press(Action::Down);
+    console.focus_french();
     let focused = (Section::Region, Place::Language(french()));
     assert_eq!(console.place(), focused);
     console.input(Input::GoingToSleep);

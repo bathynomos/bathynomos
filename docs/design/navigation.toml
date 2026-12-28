@@ -2857,16 +2857,6 @@ target = "pop"
 effect = "apply the language"
 hint = "Choose"
 [[node.action]]
-button = "L2"
-when = "long-list"
-effect = "previous letter"
-hint = ""
-[[node.action]]
-button = "R2"
-when = "long-list"
-effect = "next letter"
-hint = ""
-[[node.action]]
 button = "L1"
 when = "section-before"
 target = "pop-to:Settings"
@@ -4395,16 +4385,6 @@ button = "A"
 on = "row:language"
 target = "First boot: Controller"
 hint = "Choose"
-[[node.action]]
-button = "L2"
-when = "long-list"
-effect = "previous letter"
-hint = ""
-[[node.action]]
-button = "R2"
-when = "long-list"
-effect = "next letter"
-hint = ""
 
 [[node]]
 id = "First boot: Controller"
@@ -4590,16 +4570,6 @@ on = "row:language"
 when = "no-internal-drive"
 target = "Installer: No drive"
 hint = "Choose"
-[[node.action]]
-button = "L2"
-when = "long-list"
-effect = "previous letter"
-hint = ""
-[[node.action]]
-button = "R2"
-when = "long-list"
-effect = "next letter"
-hint = ""
 
 [[node]]
 id = "Installer: Choose"

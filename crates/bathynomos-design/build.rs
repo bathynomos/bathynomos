@@ -61,6 +61,8 @@ fn build_module() -> Result<(), Box<dyn Error>> {
         .qt_module("Quick")
         .file("src/bridge.rs")
         .file("src/panels_bridge.rs")
+        .cpp_file("cpp/interface_locale.h")
+        .cpp_file("cpp/interface_locale.cpp")
         .cpp_file("cpp/panels.h")
         .cpp_file("cpp/panels.cpp")
         .file("src/text_entry_bridge.rs")
