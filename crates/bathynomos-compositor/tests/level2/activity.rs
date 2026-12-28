@@ -187,5 +187,19 @@ fn a_dimmed_picture_keeps_input_from_the_program_in_front() -> anyhow::Result<()
     app.client
         .wait_keyboard_focus(&window, "the keyboard to return", true)?;
     ensure!(touches(&mut app.client)? > 0, "the app gets no touch again");
-    Ok(())
+
+    let overlay = show_overlay(&mut shell)?;
+    shell.wait_toplevel(&overlay, "the overlay to be activated", |t| {
+        t.is_activated()
+    })?;
+    app.client.roundtrip()?;
+    ensure!(
+        app.client.has_keyboard_focus(&window),
+        "the app was told of the overlay"
+    );
+    shell.set_output_level(OUTPUT, 0.4, 0)?;
+    app.client
+        .wait_keyboard_focus(&window, "the keyboard to leave under the overlay", false)?;
+    app.client
+        .wait_toplevel(&window, "the app to be inactive", |t| !t.is_activated())
 }

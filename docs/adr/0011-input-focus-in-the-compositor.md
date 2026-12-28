@@ -1,6 +1,6 @@
 # 0011: Input focus policy lives in the compositor
 
-Status: accepted (2026-12-21), amended (2026-12-22), extended by [0023](0023-controllers-in-the-shell-protocol.md) and, for touch, by [0035](0035-on-screen-keyboard.md) and [0058](0058-home-by-touch.md). Amends [0009](0009-inputplumber-and-standard-hardware-knowledge.md). Amended by [0038](0038-home-goes-home.md): the mode is not written again while HOME is held in pass mode, and a press of HOME goes home instead of mapping the overlay. Amended by [0041](0041-recipes.md#dimming-and-sleep): an app receives no input while the screen is dimmed or off.
+Status: accepted (2026-12-21), amended (2026-12-22, 2026-12-28), extended by [0023](0023-controllers-in-the-shell-protocol.md) and, for touch, by [0035](0035-on-screen-keyboard.md) and [0058](0058-home-by-touch.md). Amends [0009](0009-inputplumber-and-standard-hardware-knowledge.md). Amended by [0038](0038-home-goes-home.md): the mode is not written again while HOME is held in pass mode, and a press of HOME goes home instead of mapping the overlay. Amended by [0041](0041-recipes.md#dimming-and-sleep): an app receives no input while the screen is dimmed or off.
 
 ## Context
 ADR 0009 makes InputPlumber the single owner of controllers and leaves focus routing to "an input broker" without naming the process that runs it. Three facts decide where it belongs:
@@ -13,6 +13,7 @@ ADR 0009 makes InputPlumber the single owner of controllers and leaves focus rou
 The compositor owns input focus for every device.
 
 - **Keyboard**: `wl_keyboard` focus goes to the foreground client, or to the shell while an overlay is mapped.
+  - **A program is not told that the shell takes the keyboard** (amended 2026-12-28). As home or an overlay takes the keys, the program is told that every key it held is released and loses its text input, but gets no `wl_keyboard.leave` and stays `activated`. It is told that it lost the focus when another program takes its place, when its window closes, or when the console withholds input from an app. A game that hears of it pauses, lowers its sound, leaves full screen or changes the shape of its picture, each in its own way, and all of it is seen when the player comes back; home and quick access are the console's, not another window of a computer. A frozen game learns it only when it goes on. Its controllers do not depend on the focus: their mode follows what is on screen, below.
 - **Controllers**: the compositor sets the `InterceptMode` property of every InputPlumber composite device (`org.shadowblip.Input.CompositeDevice`, system bus). Values from the [usage documentation](https://inputplumber.readthedocs.io/en/latest/usage/):
   - game in the foreground, no overlay: `1` (pass); the game reads the virtual gamepad, Guide is intercepted;
   - home in the foreground, or an overlay mapped: `3` (gamepad only); gamepad input is intercepted, keyboards keep reaching libinput.
