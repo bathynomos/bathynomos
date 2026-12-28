@@ -3,7 +3,7 @@ systems = ["gba"]
 # Boy Advance does: those buttons do nothing. L3 and R3 set the light that the
 # solar sensor of a few games sees.
 exec = [
-    "/usr/bin/hearth-emu",
+    "/usr/bin/bathynomos-emu",
     "--core", "/usr/lib/libretro/mgba_libretro.so",
     "--system", "{system}",
     "--save-dir", "{save_dir}",

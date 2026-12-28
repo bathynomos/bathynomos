@@ -1,18 +1,18 @@
 name: Report a problem
-description: Something does not work on a console with Hearth, or while you install it.
+description: Something does not work on a console with BathynomOS, or while you install it.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for telling us. Please look at the [known issues](https://github.com/hearth-console/hearth/blob/main/docs/guide.md#9-known-issues) first.
+        Thank you for telling us. Please look at the [known issues](https://github.com/bathynomos/bathynomos/blob/main/docs/guide.md#9-known-issues) first.
 
         Everything you write here is public. Leave out anything private, and never attach a game or a file copied from a console.
   - type: input
     id: version
     attributes:
-      label: Version of Hearth
-      description: In Settings > System > About. If Hearth does not start, the version in the name of the file you downloaded.
+      label: Version of BathynomOS
+      description: In Settings > System > About. If BathynomOS does not start, the version in the name of the file you downloaded.
       placeholder: "1.0.0"
     validations:
       required: true

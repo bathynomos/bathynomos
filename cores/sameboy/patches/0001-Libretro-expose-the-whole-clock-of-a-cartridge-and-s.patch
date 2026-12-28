@@ -1,5 +1,5 @@
 From 249a021cdbf2789cd47f2b1d90c43d745e88bae9 Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Tue, 22 Dec 2026 07:41:06 +0000
 Subject: [PATCH] Libretro: expose the whole clock of a cartridge, and skip the
  boot logo

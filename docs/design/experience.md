@@ -2,7 +2,7 @@
 
 ## Principles
 
-1. **The player forgets the games are emulated.** A game in Hearth behaves like a native game on a console or a PC. The interface never names a platform, a format or an emulation concept: no system names, codes or logos on tiles, in quick access or in notices; none of the words ROM, core, BIOS, emulator, save state, shader, dump, or region applied to a game. The import help is the one place that names the file types Hearth accepts, because the player prepares those files. The original platform appears in two places only: the game's details and the library's platform filter. Saving is the game's own; closing a game is closing a game. Deliberate exceptions, where technical names appear because they belong to the player or the law:
+1. **The player forgets the games are emulated.** A game in BathynomOS behaves like a native game on a console or a PC. The interface never names a platform, a format or an emulation concept: no system names, codes or logos on tiles, in quick access or in notices; none of the words ROM, core, BIOS, emulator, save state, shader, dump, or region applied to a game. The import help is the one place that names the file types BathynomOS accepts, because the player prepares those files. The original platform appears in two places only: the game's details and the library's platform filter. Saving is the game's own; closing a game is closing a game. Deliberate exceptions, where technical names appear because they belong to the player or the law:
    - the import summary shows the names of the files it could not import, which are the player's own files ([content.md](content.md#import));
    - the open-source licence list names each emulator core, a legal requirement ([content.md](content.md#about));
    - controller names, display names and [network names](content.md#the-network-list) are shown as the devices report them, which includes Bluetooth pairing ([feedback.md](feedback.md#bluetooth-pairing), [feedback.md](feedback.md#displays), [content.md](content.md#controllers)).
@@ -29,9 +29,9 @@
    | Profiles: the current one, name, picture, adding, removing | [Profiles](content.md#profiles), opened from Home's profile button. Starting a game as another player also makes that profile the current one ([Who's playing?](#whos-playing)) |
    | Sort | Sort and filter panel |
 
-7. **The controller is enough.** Every journey, from first boot to factory reset, completes with a controller alone: no step needs a keyboard, a mouse, a touch screen or another device, and no journey asks for text before the on-screen keyboard exists (Profiles, keyboard and touch), a Wi-Fi password included; it serves the controller as well as touch. A keyboard, where one is connected, is an alternative for the same actions and never the only way. A program that Hearth starts outside its own interface, such as a game or a third-party client, is launched only once its controller path is known. Touch opens a game or an app from home ([Touch](interaction.md#touch)), beside the controller and never in its place. Four exceptions, all outside the interface, are the whole list; other documents refer to it:
+7. **The controller is enough.** Every journey, from first boot to factory reset, completes with a controller alone: no step needs a keyboard, a mouse, a touch screen or another device, and no journey asks for text before the on-screen keyboard exists (Profiles, keyboard and touch), a Wi-Fi password included; it serves the controller as well as touch. A keyboard, where one is connected, is an alternative for the same actions and never the only way. A program that BathynomOS starts outside its own interface, such as a game or a third-party client, is launched only once its controller path is known. Touch opens a game or an app from home ([Touch](interaction.md#touch)), beside the controller and never in its place. Four exceptions, all outside the interface, are the whole list; other documents refer to it:
    - (a) Preparing a USB drive on a computer: games, a system update, the installer.
-   - (b) The firmware, before Hearth's first frame, including choosing the boot device for the installer, which uses the device's own key, taken from its manufacturer's documentation ([lifecycle.md](lifecycle.md#installation)).
+   - (b) The firmware, before BathynomOS's first frame, including choosing the boot device for the installer, which uses the device's own key, taken from its manufacturer's documentation ([lifecycle.md](lifecycle.md#installation)).
    - (c) The power key where no controller can answer: powering the console on, waking it where controller wake is unavailable ([lifecycle.md](lifecycle.md#sleep-and-wake)), the failure screen with no paired controller, the last-resort boot sentence and a forced power off.
    - (d) Setting up a computer whose games are played on the console: installing its program there, and typing the four digits that the console shows ([ADR 0066](../adr/0066-games-of-a-computer.md), to build).
    With no device that can drive the interface, the shell shows the [no-controller state](feedback.md#no-controller), so a console with none says what to do.
@@ -136,18 +136,18 @@ A hold of HOME, once it has lasted 500 ms, opens quick access on every screen bu
 
    Focus starts on Volume every time, where A does nothing, so that a stray A neither leaves the game nor puts the console to sleep. The volume is in Settings > Sound too ([principle 6](#principles)), and Brightness is the only control of its value in the interface; the hardware keys also change both and show the [level indicator](feedback.md#volume-and-brightness), which is hidden while this menu is open. The Screen row is the quick place of the display mode; the same setting is in Settings > Display ([principle 6](#principles)). During first boot and in the installer the menu has the entries Volume, Screen (with `screen-choice`), Brightness and Power, with no game block ([lifecycle.md](lifecycle.md#first-boot), [lifecycle.md](lifecycle.md#installation)).
 3. **Closing.** B, a hold of HOME or `quick`: the panel fades out as it goes back to the right ([design-system.md](design-system.md#motion)) and the window is unmapped once it has faded; the controllers go back to the game then. A game suspended behind another screen stays suspended.
-4. **HOME.** A press goes home, as from everywhere. The stack is cleared to Home. With a game in the foreground the shell pauses it as [`org.hearth.Game1`](../../protocols/dbus/org.hearth.Game1.xml) orders it (`Pause()`, then `FreezeUnit`, after 2 s at most), then sends `show_home`; once the `foreground` event confirms home, it unmaps the menu. The game stays paused, first in the recent row, focused. With no game open, or over another screen, the menu closes onto home's recent row, whose first slot is focused ([navigation.md](navigation.md#focus-on-entry)).
+4. **HOME.** A press goes home, as from everywhere. The stack is cleared to Home. With a game in the foreground the shell pauses it as [`org.bathynomos.Game1`](../../protocols/dbus/org.bathynomos.Game1.xml) orders it (`Pause()`, then `FreezeUnit`, after 2 s at most), then sends `show_home`; once the `foreground` event confirms home, it unmaps the menu. The game stays paused, first in the recent row, focused. With no game open, or over another screen, the menu closes onto home's recent row, whose first slot is focused ([navigation.md](navigation.md#focus-on-entry)).
 5. A on the suspended tile resumes it: the shell sends `show_game`, and on the `foreground` event thaws the unit and calls `Resume()`. No launch animation, the compositor cross-fade only. A game is never hidden while running.
 
 ### Change disc
 
 A game that comes on several discs asks for the next one at some point, as on its own console, and waits for the player to put it in. Quick access over that game has the entry Change disc, which opens a T6 Dialog over the menu, titled "Change disc", with a row for each disc: "Disc 1", "Disc 2", and so on, under the number that the disc has in its name when the set lacks some ([ADR 0031](../adr/0031-games-of-several-files.md)). The disc in the drive has a check and the focus.
 
-1. A on another disc closes the dialog and the menu, and the game goes on. The lid opens, stays open for 3 seconds and closes on the disc chosen ([`org.hearth.Game1`](../../protocols/dbus/org.hearth.Game1.xml)), which the game notices as it did a player changing discs.
+1. A on another disc closes the dialog and the menu, and the game goes on. The lid opens, stays open for 3 seconds and closes on the disc chosen ([`org.bathynomos.Game1`](../../protocols/dbus/org.bathynomos.Game1.xml)), which the game notices as it did a player changing discs.
 2. A on the disc in the drive, or B, goes back to the menu. After a change that failed, A on that disc puts it in again.
 3. When the disc cannot be read, the one before it goes back in the drive and a notice says "The disc couldn't be changed" ([Notices](#notices)).
 
-The game starts the next time with the disc that was in the drive last. Hearth never changes the disc by itself: nothing tells which one a game waits for.
+The game starts the next time with the disc that was in the drive last. BathynomOS never changes the disc by itself: nothing tells which one a game waits for.
 
 ### Close a game
 
@@ -176,7 +176,7 @@ The game fills the output at the largest scale that fits, centred, keeping its a
 
 One global setting group, Settings > Display > "Game picture" ([content.md](content.md#display)), in plain words: "Picture" (Sharp, Soft, Original screen), "Fill the screen" (stretches to the full output; off by default) and, while the picture does not fill it, "Around the picture" (Black bars, Blurred picture).
 
-"Blurred picture" fills the bars with the game's own frame, blurred and darkened. The game's toplevel covers the whole output, so the bars are part of the game host's own frame: `hearth-emu` draws the fill from the game's frame, and the shell passes the settings when it starts the game and, for an open game, through properties of its D-Bus interface ([ADR 0016](../adr/0016-game-host-draws-around-the-picture.md)). The compositor draws no blur; under quick access it only dims the game.
+"Blurred picture" fills the bars with the game's own frame, blurred and darkened. The game's toplevel covers the whole output, so the bars are part of the game host's own frame: `bathynomos-emu` draws the fill from the game's frame, and the shell passes the settings when it starts the game and, for an open game, through properties of its D-Bus interface ([ADR 0016](../adr/0016-game-host-draws-around-the-picture.md)). The compositor draws no blur; under quick access it only dims the game.
 
 ## Notices
 
@@ -207,7 +207,7 @@ A short press of the power key puts the console to sleep, or opens the power men
 
 ## States and transitions
 
-This table is the target of the state machine in `hearth-shell`, which implements it in part: the shell's tests list the nodes of the [navigation graph](navigation.md#navigation-graph) it has (`IMPLEMENTED`) and what those still lack (`GAPS`), and hold them to the graph (`crates/hearth-shell/src/state/conformance.rs`). "Notice" means the notice above is shown on arrival.
+This table is the target of the state machine in `bathynomos-shell`, which implements it in part: the shell's tests list the nodes of the [navigation graph](navigation.md#navigation-graph) it has (`IMPLEMENTED`) and what those still lack (`GAPS`), and hold them to the graph (`crates/bathynomos-shell/src/state/conformance.rs`). "Notice" means the notice above is shown on arrival.
 
 | From | Event | To | Effects |
 |---|---|---|---|
@@ -295,7 +295,7 @@ This table is the target of the state machine in `hearth-shell`, which implement
 
 [Quick access](#quick-access) in the table is the state `QuickAccess`; "HOME" is a press released before 500 ms. The menu opens above a panel or a dialog, and closing it returns to them, except over a dialog that can open over the menu itself ([Exceptions to quick access](navigation.md#exceptions-to-quick-access)).
 
-After a shell restart the state is rebuilt from what the compositor resends on bind (`game_mapped`, `foreground`), the unit's `FreezerState` and the engine's `org.hearth.Game1` `State` ([engine units](../../protocols/engine-manifest.md#after-a-shell-restart)):
+After a shell restart the state is rebuilt from what the compositor resends on bind (`game_mapped`, `foreground`), the unit's `FreezerState` and the engine's `org.bathynomos.Game1` `State` ([engine units](../../protocols/engine-manifest.md#after-a-shell-restart)):
 
 | Game mapped | Foreground | Unit and engine | Recovered state | Effects |
 |---|---|---|---|---|

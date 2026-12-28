@@ -7,8 +7,8 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::Result;
-use hearth_test_inputplumber::{DisplayDevice, FakeInputPlumber, FakeUPower};
-use hearth_test_udisks::FakeUdisks;
+use bathynomos_test_inputplumber::{DisplayDevice, FakeInputPlumber, FakeUPower};
+use bathynomos_test_udisks::FakeUdisks;
 
 use super::{
     BATTERY, Captures, Console, ENGLISH, STILL, Session, press, qml_warnings, read_log, wait_until,
@@ -26,7 +26,7 @@ const SHORT_BATTERY: DisplayDevice = DisplayDevice {
 };
 /// What systemd-repart reports once this much of the system is copied.
 const PROGRESS: &str =
-    "\u{1e}{\"object\":\"/usr/lib/hearth/install.repart.d/11-usr-a.conf\",\"progress\":42}\n";
+    "\u{1e}{\"object\":\"/usr/lib/bathynomos/install.repart.d/11-usr-a.conf\",\"progress\":42}\n";
 
 /// Goes through the steps, each captured; returns what the checks found.
 pub fn capture_all(
@@ -41,7 +41,10 @@ pub fn capture_all(
     session.localed.set_locale(ENGLISH)?;
     let directory = session.installation();
     fs::create_dir_all(directory.join("state"))?;
-    fs::write(session.kernel_command_line(), "quiet hearth.installer\n")?;
+    fs::write(
+        session.kernel_command_line(),
+        "quiet bathynomos.installer\n",
+    )?;
     let Console {
         compositor,
         mut shell,
@@ -80,7 +83,7 @@ pub fn capture_all(
             name,
             model,
             size,
-            &Path::new("/dev/hearth/install").join(name),
+            &Path::new("/dev/bathynomos/install").join(name),
         )
     };
     let [internal, small] = DISKS;

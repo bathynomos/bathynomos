@@ -1,0 +1,17 @@
+[Unit]
+Description=Save the EFI variables to the boot partition
+# U-Boot keeps them in a file there, which it reads at each start and leaves to the
+# system once Linux runs (ADR 0100). It offers this variable, the content of that
+# file, only then. A power cut leaves a file that U-Boot reads whole or not at all.
+ConditionPathExists=/sys/firmware/efi/efivars/VarToFile-b2ac5fc9-92b7-4acd-aeac-11e818c3130c
+RequiresMountsFor=/boot
+
+[Service]
+Type=oneshot
+TimeoutStartSec=60
+# The first four bytes are the attributes of the variable.
+ExecStart=/usr/bin/dd if=/sys/firmware/efi/efivars/VarToFile-b2ac5fc9-92b7-4acd-aeac-11e818c3130c of=/boot/ubootefi.new bs=128K iflag=skip_bytes skip=4 conv=fsync status=none
+# From here the card may hold a request. Who saves a file without one removes this mark.
+ExecStart=/usr/bin/touch /run/bathynomos-reset-may-be-saved
+ExecStart=/usr/bin/mv --force --no-target-directory /boot/ubootefi.new /boot/ubootefi.var
+ExecStart=/usr/bin/sync --file-system /boot

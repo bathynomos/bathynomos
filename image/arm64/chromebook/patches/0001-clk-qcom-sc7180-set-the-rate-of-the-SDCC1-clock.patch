@@ -1,4 +1,4 @@
-From: The Hearth Authors
+From: The BathynomOS Authors
 Subject: [PATCH] clk: qcom: sc7180: set the rate of the SDCC1 clock
 
 The MMC driver refuses a controller whose clock rate it cannot set, so the

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The latest release of Hearth as GitHub serves it, for the online update scenario.
+"""The latest release of BathynomOS as GitHub serves it, for the online update scenario.
 
 QEMU starts this program for each connection of the guest to GitHub's address, with the
 connection as its standard input. It answers one request, over TLS: the latest release
@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit
 
-RELEASES = "/hearth-console/hearth/releases"
+RELEASES = "/bathynomos/bathynomos/releases"
 LATEST = f"{RELEASES}/latest/download/"
 FILES = f"{RELEASES}/download/tested/"
 

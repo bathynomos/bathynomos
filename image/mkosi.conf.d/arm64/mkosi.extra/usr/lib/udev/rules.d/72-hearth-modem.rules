@@ -1,3 +1,0 @@
-# The processor that runs a Snapdragon's Wi-Fi starts with the service that gives
-# it its files (ADR 0068).
-ACTION=="add", SUBSYSTEM=="remoteproc", DRIVERS=="qcom-q6v5-mss", TAG+="systemd", ENV{SYSTEMD_WANTS}+="hearth-modem.service"

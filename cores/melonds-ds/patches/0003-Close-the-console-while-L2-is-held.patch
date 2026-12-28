@@ -1,5 +1,5 @@
 From e41391e59c3dcd6ab3d0f935f617e54f46a43f7d Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Tue, 22 Dec 2026 13:33:23 +0000
 Subject: [PATCH 3/4] Close the console while L2 is held
 

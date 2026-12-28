@@ -2,7 +2,7 @@ Leave out the on-screen font of the LaserActive
 
 osd_font.c is derived from the VCR OSD Mono font, which was published without a
 licence. It only draws the text of the LaserActive's player, a machine that
-Hearth does not run, so the build no longer compiles it and nothing draws that
+BathynomOS does not run, so the build no longer compiles it and nothing draws that
 text.
 
 This patch goes away once upstream draws it with a font under a free licence.

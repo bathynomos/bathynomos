@@ -1,9 +1,9 @@
 # 0036: NetworkManager for a network that stays optional
 
-Status: accepted (2026-12-22), amended (2026-12-23: a plugged cable connects by itself; 2026-12-24: the network's time, and by [0049](0049-updates-over-the-network.md): the connected console looks for updates; 2026-12-26: a cable without a server), also by [0052](0052-hearths-own-apps.md) (the search for updates of apps), makes the choice that [0020](0020-offline-first-and-player-engines.md) left to the first online feature.
+Status: accepted (2026-12-22), amended (2026-12-23: a plugged cable connects by itself; 2026-12-24: the network's time, and by [0049](0049-updates-over-the-network.md): the connected console looks for updates; 2026-12-26: a cable without a server), also by [0052](0052-bathynomos-own-apps.md) (the search for updates of apps), makes the choice that [0020](0020-offline-first-and-player-engines.md) left to the first online feature.
 
 ## Context
-"Network and wireless" brings Wi-Fi to Settings. Record 0020 sets the frame: the network is off until the player sets it up, nothing depends on it, waits for it or speaks of its absence, and the shell drives the stack over D-Bus with polkit, without privileged code of Hearth's ([0008](0008-no-in-house-privileged-code.md)). It named two candidates: NetworkManager, and iwd with systemd-networkd.
+"Network and wireless" brings Wi-Fi to Settings. Record 0020 sets the frame: the network is off until the player sets it up, nothing depends on it, waits for it or speaks of its absence, and the shell drives the stack over D-Bus with polkit, without privileged code of BathynomOS's ([0008](0008-no-in-house-privileged-code.md)). It named two candidates: NetworkManager, and iwd with systemd-networkd.
 
 ## Decision
 **NetworkManager, with wpa_supplicant.**
@@ -21,7 +21,7 @@ Status: accepted (2026-12-22), amended (2026-12-23: a plugged cable connects by 
 
 **The services hold the state.** Saved networks, their passwords and whether Wi-Fi is on belong to NetworkManager, on the state partition, in files that only root reads; a factory reset erases them. The polkit rule covers these connections, so the processes of the player's session can read a password through NetworkManager; games cannot, as their sandbox does not reach the system bus. The shell stores none of it.
 
-**A crate for both radios.** `hearth-wireless` holds the clients of BlueZ and NetworkManager, without Qt, so that the same code runs in the shell and in a program that checks it in a virtual machine against the real services.
+**A crate for both radios.** `bathynomos-wireless` holds the clients of BlueZ and NetworkManager, without Qt, so that the same code runs in the shell and in a program that checks it in a virtual machine against the real services.
 
 - A network is added as a volatile connection and saved once it works, so a wrong password never leaves a known network behind.
 - The console registers no secret agent. NetworkManager then reports a refused password at once, and nothing asks for one outside a join.

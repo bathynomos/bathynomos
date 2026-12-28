@@ -1,0 +1,13 @@
+[Unit]
+Description=Withdraw a request of a factory reset that failed
+OnFailure=bathynomos-restart-to-reset.service
+
+[Service]
+Type=oneshot
+# In a boot that has just done a reset, systemd takes any request for that one, and
+# withdraws none.
+ExecStart=/usr/bin/rm --force /run/systemd/factory-reset-complete
+ExecStart=/usr/lib/systemd/systemd-factory-reset cancel
+# A save under way may have read the request already: it starts again.
+ExecStart=/usr/bin/systemctl restart bathynomos-save-variables.service
+ExecStart=/usr/bin/rm --force /run/bathynomos-reset-may-be-saved

@@ -82,7 +82,7 @@ jobs:
           python3 -B tools/navigation/gen.py "$RUNNER_TEMP/navigation.toml"
           diff -u docs/design/navigation.toml "$RUNNER_TEMP/navigation.toml"
       - name: Check that QML names its colours, sizes and durations
-        run: python3 -B tools/design/check.py crates/*/qml crates/hearth-shell/examples
+        run: python3 -B tools/design/check.py crates/*/qml crates/bathynomos-shell/examples
 
   lint:
     name: Format and lint
@@ -103,11 +103,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # These targets have `test = false`, which `--all-targets` skips.
-      - run: cargo clippy --package hearth-emu --test cores --test cores-ps1 --locked -- -D warnings
-      - run: cargo clippy --package hearth-shell --test text_fits --locked -- -D warnings
-      - run: cargo clippy --package hearth-gamestream --test sunshine --locked -- -D warnings
+      - run: cargo clippy --package bathynomos-emu --test cores --test cores-ps1 --locked -- -D warnings
+      - run: cargo clippy --package bathynomos-shell --test text_fits --locked -- -D warnings
+      - run: cargo clippy --package bathynomos-gamestream --test sunshine --locked -- -D warnings
       # For the applications without Qt or controllers.
-      - run: cargo clippy --package hearth-design --package hearth-controller --no-default-features --all-targets --locked -- -D warnings
+      - run: cargo clippy --package bathynomos-design --package bathynomos-controller --no-default-features --all-targets --locked -- -D warnings
       - run: cargo xtask cores check
       - run: cargo xtask libraries check
       - run: cargo xtask parts check
@@ -117,20 +117,20 @@ jobs:
         uses: ./.github/actions/changes
         with:
           related: |-
-            ^crates/hearth-(games|library|recipe|recipe-tool)/
+            ^crates/bathynomos-(games|library|recipe|recipe-tool)/
             ^Cargo\.lock$
             ^\.github/workflows/ci\.yml$
       - if: ${{ steps.recipes.outputs.related == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: bathynomos/hearth-recipes
+          repository: bathynomos/bathynomos-recipes
           ref: 1073dae2a31c59785686fefd6612cd302fb68c13
-          path: target/hearth-recipes
+          path: target/bathynomos-recipes
           persist-credentials: false
       - if: ${{ steps.recipes.outputs.related == 'true' }}
         name: Read the recipes of the community
-        run: cargo run --locked --package hearth-recipe-tool -- check target/hearth-recipes/recipes/*
-      - run: cargo xtask licenses hearth
+        run: cargo run --locked --package bathynomos-recipe-tool -- check target/bathynomos-recipes/recipes/*
+      - run: cargo xtask licenses bathynomos
       - run: cargo xtask translations check
 
   tests:
@@ -160,16 +160,16 @@ jobs:
         with:
           # The archive tools are those of the image, which unpack downloads.
           packages: libssl-dev dbus-user-session libarchive-tools squashfs-tools
-      - run: cargo clippy --package hearth-games --package hearth-sync --test systemd --locked -- -D warnings
+      - run: cargo clippy --package bathynomos-games --package bathynomos-sync --test systemd --locked -- -D warnings
       - name: Build the checks
         run: |
-          executable=$(cargo test --package hearth-games --test systemd --locked --no-run --message-format=json \
+          executable=$(cargo test --package bathynomos-games --test systemd --locked --no-run --message-format=json \
             | jq --raw-output 'select(.profile.test and .target.name == "systemd") | .executable')
           # Game units cannot execute from /home, which their sandbox replaces.
-          sudo install -D --mode=0755 "$executable" /usr/local/libexec/hearth-games-systemd
-          cargo build --package hearth-native --locked
-          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/hearth-native
-          sudo install -D --mode=0644 image/native/engine.toml /usr/share/hearth/engines/native.toml
+          sudo install -D --mode=0755 "$executable" /usr/local/libexec/bathynomos-games-systemd
+          cargo build --package bathynomos-native --locked
+          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/bathynomos-native
+          sudo install -D --mode=0644 image/native/engine.toml /usr/share/bathynomos/engines/native.toml
       - name: Start a user service manager
         run: |
           # Ubuntu confines unprivileged user namespaces, which PrivateUsers= needs.
@@ -183,33 +183,33 @@ jobs:
           sync
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-          # Stands for /var/lib/hearth, which game units see empty but for their own files.
-          sudo install -d --owner="$USER" /var/lib/hearth-games-check
-          /usr/local/libexec/hearth-games-systemd level2 /var/lib/hearth-games-check
-      - name: Check the unit of hearth-sync
+          # Stands for /var/lib/bathynomos, which game units see empty but for their own files.
+          sudo install -d --owner="$USER" /var/lib/bathynomos-games-check
+          /usr/local/libexec/bathynomos-games-systemd level2 /var/lib/bathynomos-games-check
+      - name: Check the unit of bathynomos-sync
         run: |
-          executable=$(cargo test --package hearth-sync --test systemd --locked --no-run --message-format=json \
+          executable=$(cargo test --package bathynomos-sync --test systemd --locked --no-run --message-format=json \
             | jq --raw-output 'select(.profile.test and .target.name == "systemd") | .executable')
           # The sandbox shows /usr/lib and one program.
-          sudo install -D --mode=0755 "$executable" /usr/lib/hearth/sync-check
-          cargo build --package hearth-sync --locked
-          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/hearth-sync
+          sudo install -D --mode=0755 "$executable" /usr/lib/bathynomos/sync-check
+          cargo build --package bathynomos-sync --locked
+          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/bathynomos-sync
           units=image/mkosi.extra/usr/lib/systemd/user
-          sudo install -D --mode=0644 --target-directory=/usr/lib/systemd/user "$units"/hearth-sync.*
+          sudo install -D --mode=0644 --target-directory=/usr/lib/systemd/user "$units"/bathynomos-sync.*
           # Here the loader of programs is a link to /lib, which the image does not need.
           printf '[Service]\nBindReadOnlyPaths=/lib\n' \
-            | sudo install -D --mode=0644 /dev/stdin /etc/systemd/user/hearth-sync.service.d/loader.conf
-          echo library | sudo install -D --mode=0644 /dev/stdin /var/lib/hearth/library
+            | sudo install -D --mode=0644 /dev/stdin /etc/systemd/user/bathynomos-sync.service.d/loader.conf
+          echo library | sudo install -D --mode=0644 /dev/stdin /var/lib/bathynomos/library
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
           systemctl --user daemon-reload
-          systemctl --user start hearth-sync.socket
-          /usr/lib/hearth/sync-check
+          systemctl --user start bathynomos-sync.socket
+          /usr/lib/bathynomos/sync-check
       - name: Show the journal of the units
         if: failure()
         run: |
           systemctl --version
-          journalctl --user --no-pager --since=-30min --unit='hearth-game-*' --unit='hearth-install-*' --unit='hearth-sync.*'
+          journalctl --user --no-pager --since=-30min --unit='bathynomos-game-*' --unit='bathynomos-install-*' --unit='bathynomos-sync.*'
 
   dependencies:
     name: Dependency policy

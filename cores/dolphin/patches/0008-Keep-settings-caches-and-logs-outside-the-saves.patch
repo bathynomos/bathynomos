@@ -1,5 +1,5 @@
 From ad3f59b36c5e626d702d717a97de60f5158009c9 Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 17:32:07 +0000
 Subject: [PATCH 08/12] Keep settings, caches and logs outside the saves
 

@@ -1,0 +1,31 @@
+import QtQuick
+import BathynomOS.Design
+import BathynomOS.Shell
+
+// Asks whether the device being paired shows the same code as the console.
+QuestionDialog {
+    id: root
+
+    shown: shell.homeDialog === Shell.CompareCodeDialog
+    focusIndex: shell.homeDialogFocus
+    //: Connects a Bluetooth device for the first time.
+    confirmation: qsTr("Pair")
+
+    UiText {
+        width: parent.width
+        metrics: root.metrics
+        textStyle: UiText.Title
+        wrapMode: Text.Wrap
+        //: %1 is the name of a Bluetooth device.
+        text: qsTr("Pair with %1?").arg(root.shell.codedDevice)
+    }
+
+    UiText {
+        width: parent.width
+        metrics: root.metrics
+        color: Tokens.textSecondary
+        wrapMode: Text.Wrap
+        //: %1 is the name of a Bluetooth device, %2 a code of six digits.
+        text: Strings.filled(qsTr("Check that %1 shows %2."), [root.shell.codedDevice, root.shell.pairingCode])
+    }
+}

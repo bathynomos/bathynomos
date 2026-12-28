@@ -1,6 +1,6 @@
 # Interfaces between components
 
-Hearth's processes talk through the interfaces in this directory. Each has
+BathynomOS's processes talk through the interfaces in this directory. Each has
 one provider; every change to one is reviewed as an interface change. All
 binaries of an image ship together, so there is no version negotiation: a
 version number changes only when an interface is replaced, and contract
@@ -8,20 +8,20 @@ tests on both sides keep provider and consumers in agreement.
 
 | Interface | Provider | Consumers | Transport | Milestone |
 |---|---|---|---|---|
-| [`wayland/hearth-shell-v1.xml`](wayland/hearth-shell-v1.xml) | `hearth-compositor` | `hearth-shell` | Wayland, clients outside any security context | One game |
-| [`wayland/hearth-game-v1.xml`](wayland/hearth-game-v1.xml) | `hearth-compositor` | engines | Wayland, security-context clients only | Breadth and dual screen |
-| [`dbus/org.hearth.Game1.xml`](dbus/org.hearth.Game1.xml) | engine (`hearth-emu`) | `hearth-shell` | peer-to-peer D-Bus on a per-unit socket | One game |
-| [`engine-manifest.md`](engine-manifest.md) | image (`/usr/share/hearth/engines/`) | `hearth-shell` | files, systemd units | One game |
-| [`recipe.md`](recipe.md) | authors of recipes | `hearth-library` | `.hearth-recipe` files | Developer mode and polish |
-| [`recipe-index.md`](recipe-index.md) | publishers of recipes | `hearth-recipe` | `index.toml` files | Developer mode and polish |
-| [`engine-input.md`](engine-input.md) | InputPlumber, configured by the image; `hearth-compositor` for touch | engines | evdev, Wayland (`wl_touch`) | One game |
-| [`sync-link.md`](sync-link.md) | `hearth-shell` | `hearth-sync` | private Unix socket, descriptors | Local sync |
+| [`wayland/bathynomos-shell-v1.xml`](wayland/bathynomos-shell-v1.xml) | `bathynomos-compositor` | `bathynomos-shell` | Wayland, clients outside any security context | One game |
+| [`wayland/bathynomos-game-v1.xml`](wayland/bathynomos-game-v1.xml) | `bathynomos-compositor` | engines | Wayland, security-context clients only | Breadth and dual screen |
+| [`dbus/org.bathynomos.Game1.xml`](dbus/org.bathynomos.Game1.xml) | engine (`bathynomos-emu`) | `bathynomos-shell` | peer-to-peer D-Bus on a per-unit socket | One game |
+| [`engine-manifest.md`](engine-manifest.md) | image (`/usr/share/bathynomos/engines/`) | `bathynomos-shell` | files, systemd units | One game |
+| [`recipe.md`](recipe.md) | authors of recipes | `bathynomos-library` | `.bathynomos-recipe` files | Developer mode and polish |
+| [`recipe-index.md`](recipe-index.md) | publishers of recipes | `bathynomos-recipe` | `index.toml` files | Developer mode and polish |
+| [`engine-input.md`](engine-input.md) | InputPlumber, configured by the image; `bathynomos-compositor` for touch | engines | evdev, Wayland (`wl_touch`) | One game |
+| [`sync-link.md`](sync-link.md) | `bathynomos-shell` | `bathynomos-sync` | private Unix socket, descriptors | Local sync |
 
 Standard interfaces used instead of private ones:
 
-- `xdg_toplevel` for every window, shell and game; `hearth_shell_v1.set_role`
+- `xdg_toplevel` for every window, shell and game; `bathynomos_shell_v1.set_role`
   only labels the shell's toplevels. With Qt Quick, the shell
-  (`crates/hearth-shell/cpp/shell_host.cpp`) sends it for the window's first
+  (`crates/bathynomos-shell/cpp/shell_host.cpp`) sends it for the window's first
   surface right after `QWindow::create()`, since Qt creates that surface in
   the platform window's constructor and emits `wlSurfaceCreated` before any
   handler can be connected, then from a direct-connected handler of
@@ -29,9 +29,9 @@ Standard interfaces used instead of private ones:
   every surface Qt creates when a hidden window is shown again. In Qt 6.8.3
   that signal is emitted from `initializeWlSurface()`, before `initWindow()`
   creates the `xdg_toplevel` and commits. Verified with Qt 6.8.3 against a
-  stand-in `hearth_shell_v1` in Weston (each role arrives before the
+  stand-in `bathynomos_shell_v1` in Weston (each role arrives before the
   surface's first buffer, including after hide and show); unverified against
-  `hearth-compositor`.
+  `bathynomos-compositor`.
 - `wp_security_context_v1` to tell game connections from the shell's, and
   those of apps from those of games.
 - `idle-inhibit-unstable-v1`, for apps only, and `ext-idle-notify-v1`, for the
@@ -43,8 +43,8 @@ Standard interfaces used instead of private ones:
 Compositor obligations that follow from these contracts:
 
 - A client's security context is recorded when it connects; globals check it
-  in `can_view`. Clients whose context lacks sandbox engine `org.hearth`, or
-  `org.hearth.app`, or an instance id get no `hearth_game_v1`, and their toplevels are not shown.
+  in `can_view`. Clients whose context lacks sandbox engine `org.bathynomos`, or
+  `org.bathynomos.app`, or an instance id get no `bathynomos_game_v1`, and their toplevels are not shown.
 - A game that is not the foreground receives no frame callbacks and no
   focus, and its toplevels carry the `suspended` state. A frozen game reads
   nothing, so the compositor sends it only what it cannot avoid (configure

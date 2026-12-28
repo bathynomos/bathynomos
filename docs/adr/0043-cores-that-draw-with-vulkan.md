@@ -38,7 +38,7 @@ A small program had Vulkan clear an exported image of 640x480 to a new colour 20
 ## Consequences
 - The work belongs to "More consoles", after the beta: the host's side with a test core that draws with Vulkan, then the Nintendo 3DS and the PSP, then the new consoles that need it. Those whose core draws with OpenGL ES do not wait for it.
 - The image needs the Vulkan loader and the drivers for AMD and Intel, which Windows games bring ([0032](0032-windows-games-through-proton.md)). CI needs Mesa's software Vulkan driver.
-- `hearth-emu` gains `ash`, the Rust bindings of Vulkan, and loads the loader at run time, for a core that asks for it only. A core that links against the loader is refused by `cargo xtask cores`, as today: libretro gives it the functions.
+- `bathynomos-emu` gains `ash`, the Rust bindings of Vulkan, and loads the loader at run time, for a core that asks for it only. A core that links against the loader is refused by `cargo xtask cores`, as today: libretro gives it the functions.
 - The semaphores need a test in the cloud before a console moves to Vulkan. Zink over Mesa's software Vulkan driver has both from Mesa 25.3 on, by Mesa's own table (unverified by a run); CI's Ubuntu has 25.2. If no driver in the cloud can run them, the wait on the CPU becomes the only path, rather than one that ships untested.
 - A core's shader and pipeline caches go to the cache directory of the unit, not among the saves.
 - A GPU without a Vulkan driver cannot play the consoles that move to it.
