@@ -1,5 +1,6 @@
 //! Control socket of the headless backend: plugs, unplugs, touches and
-//! captures virtual displays, and presses the keys of a virtual keyboard.
+//! captures virtual displays, presses the keys of a virtual keyboard, and moves
+//! a virtual mouse.
 //!
 //! One command per line, one reply per command:
 //!
@@ -22,6 +23,9 @@
 //! no-hinge ID
 //! key CODE down [KEYBOARD]
 //! key CODE up [KEYBOARD]
+//! mouse move DX DY
+//! mouse CODE down
+//! mouse CODE up
 //! ```
 //!
 //! The reply is `ok` or `error MESSAGE`. A display connected without make,
@@ -46,19 +50,19 @@
 //! device that tells whether the machine is folded, or has it tell, and
 //! `no-hinge` disconnects it.
 //! CODE is that of the kernel's `input-event-codes.h`: 114 is
-//! `KEY_VOLUMEDOWN`. The key is that of KEYBOARD, or else of a keyboard that
-//! the compositor does not know.
+//! `KEY_VOLUMEDOWN`, and 272 `BTN_LEFT`. The key is that of KEYBOARD, or else
+//! of a keyboard that the compositor does not know.
 
 use std::io::{self, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 
 use anyhow::Context;
-use smithay::backend::input::{KeyState, TouchSlot};
+use smithay::backend::input::{ButtonState, KeyState, TouchSlot};
 use smithay::input::keyboard::Keycode;
 use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
-use smithay::utils::{Point, Raw};
+use smithay::utils::{Logical, Point, Raw};
 
 use crate::backend::Backend;
 use crate::backend::headless::VirtualOutputSpec;
@@ -66,6 +70,9 @@ use crate::displays::Identity;
 use crate::input::keyboards::{KeyDeviceFacts, KeyDeviceKind};
 use crate::input::monotonic_ms;
 use crate::state::State;
+
+/// XKB numbers the keys from this much above the kernel's codes.
+const XKB_OFFSET: u32 = 8;
 
 /// Longest accepted command line, in bytes.
 const MAX_LINE: usize = 4096;
@@ -101,6 +108,8 @@ pub enum Command {
         state: KeyState,
         keyboard: Option<String>,
     },
+    MoveMouse(Point<f64, Logical>),
+    MouseButton(u32, ButtonState),
 }
 
 /// What happens on a touch screen. A finger is named by its id; its point is
@@ -152,10 +161,25 @@ impl Command {
             },
             (Some("no-hinge"), Some(id), None) => Command::DetachHinge(id.to_owned()),
             (Some("key"), Some(code), Some(action)) => Command::Key {
-                key: parse_key(code)?,
-                state: parse_key_state(action)?,
+                key: Keycode::new(parse_code(code)? + XKB_OFFSET),
+                state: if parse_is_down(action)? {
+                    KeyState::Pressed
+                } else {
+                    KeyState::Released
+                },
                 keyboard: words.next().map(str::to_owned),
             },
+            (Some("mouse"), Some("move"), Some(dx)) => {
+                Command::MoveMouse(parse_motion(dx, words.next())?)
+            }
+            (Some("mouse"), Some(code), Some(action)) => Command::MouseButton(
+                parse_code(code)?,
+                if parse_is_down(action)? {
+                    ButtonState::Pressed
+                } else {
+                    ButtonState::Released
+                },
+            ),
             _ => anyhow::bail!("unknown command `{line}`"),
         };
         anyhow::ensure!(words.next().is_none(), "unexpected arguments in `{line}`");
@@ -175,18 +199,18 @@ fn parse_identity(identity: &str) -> anyhow::Result<Identity> {
     }
 }
 
-/// XKB numbers the keys from 8 above the kernel's codes.
-fn parse_key(code: &str) -> anyhow::Result<Keycode> {
+fn parse_code(code: &str) -> anyhow::Result<u32> {
     let code: u16 = code
         .parse()
-        .with_context(|| format!("expected a key code from 0 to 65535, got `{code}`"))?;
-    Ok(Keycode::new(u32::from(code) + 8))
+        .with_context(|| format!("expected a code from 0 to 65535, got `{code}`"))?;
+    Ok(code.into())
 }
 
-fn parse_key_state(action: &str) -> anyhow::Result<KeyState> {
+/// Whether an action presses a key or a button, or releases it.
+fn parse_is_down(action: &str) -> anyhow::Result<bool> {
     match action {
-        "down" => Ok(KeyState::Pressed),
-        "up" => Ok(KeyState::Released),
+        "down" => Ok(true),
+        "up" => Ok(false),
         _ => anyhow::bail!("expected down or up, got `{action}`"),
     }
 }
@@ -206,6 +230,17 @@ fn parse_folded(posture: &str) -> anyhow::Result<bool> {
         "open" => Ok(false),
         _ => anyhow::bail!("expected open or folded, got `{posture}`"),
     }
+}
+
+fn parse_motion(dx: &str, dy: Option<&str>) -> anyhow::Result<Point<f64, Logical>> {
+    let distance = |word: &str| {
+        word.parse()
+            .ok()
+            .filter(|value: &f64| value.is_finite())
+            .with_context(|| format!("expected a distance, got `{word}`"))
+    };
+    let dy = dy.context("expected DX and DY")?;
+    Ok(Point::from((distance(dx)?, distance(dy)?)))
 }
 
 fn parse_touch<'a>(
@@ -397,6 +432,14 @@ fn execute(state: &mut State, line: &str) -> anyhow::Result<()> {
             state.keyboard_key(&keyboard, key, key_state, monotonic_ms());
             Ok(())
         }
+        Command::MoveMouse(delta) => {
+            state.pointer_motion(delta, monotonic_ms());
+            Ok(())
+        }
+        Command::MouseButton(code, button_state) => {
+            state.pointer_button(code, button_state, monotonic_ms());
+            Ok(())
+        }
     }
 }
 
@@ -537,6 +580,18 @@ mod tests {
                 keyboard: Some("kbd".into())
             }
         );
+        assert_eq!(
+            Command::parse("mouse move -12.5 3")?,
+            Command::MoveMouse(Point::from((-12.5, 3.0)))
+        );
+        assert_eq!(
+            Command::parse("mouse 272 down")?,
+            Command::MouseButton(272, ButtonState::Pressed)
+        );
+        assert_eq!(
+            Command::parse("mouse 273 up")?,
+            Command::MouseButton(273, ButtonState::Released)
+        );
         Ok(())
     }
 
@@ -569,6 +624,11 @@ mod tests {
             "touch eDP-1 up",
             "touch eDP-1 up 0 0.5 0.5",
             "touch eDP-1 cancel 0",
+            "mouse move 1",
+            "mouse move 1 inf",
+            "mouse move 1 2 3",
+            "mouse left down",
+            "mouse 272 press",
             "keyboard kbd",
             "keyboard kbd /sys/devices/kbd removable",
             "hinge",

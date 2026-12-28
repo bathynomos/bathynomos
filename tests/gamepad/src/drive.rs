@@ -66,6 +66,13 @@ const ENGINE_FILE_IMPORTED: Event = Event {
     fields: &[("FILES", "1")],
     ..shell("files imported for an engine")
 };
+const ONE_GAME_WAITS: Event = Event {
+    fields: &[("IMPORTED", "1"), ("UPDATED", "1"), ("FAILED", "0")],
+    ..IMPORT_FINISHED
+};
+const INSTALLER_WAITS: Event = shell("an installer waits for an answer");
+const INSTALLER_SHOWN: Event = shell("installer shown");
+const GAME_INSTALLED: Event = shell("game installed");
 const PROGRAM_INSTALLED: Event = shell("a program is installed");
 const NEWER_LIST: Event = shell("a newer list of BathynomOS's apps is offered");
 const CATALOGUE_OFFERED: Event = shell("a catalogue is offered");
@@ -355,6 +362,11 @@ const CATALOGUE_ADDRESS: [Key; 10] = [
     (3, 8),
 ];
 
+/// Takes the pointer from the middle of the screen onto the button of `tests/windows/question.c`,
+/// which starts at a fifteenth of the height of the screen from there and is ten times as wide:
+/// the pointer crosses a little more than that height in a second.
+const PUSH_TO_BUTTON: Duration = Duration::from_millis(250);
+
 /// More than a list, a row or the tabs of the settings hold, so that as many presses
 /// end on the last item.
 const LIST_END: usize = 10;
@@ -621,6 +633,46 @@ impl Driver {
             self.machine.wait_time(IMPORT_TIMEOUT),
         )?;
         self.press_all(&[Press::A, Press::Home])
+    }
+
+    /// As `import_games`, with two games and a patch of the first on the drive. The patch goes
+    /// into its game, and the other game, which asks a question before it installs, waits for
+    /// the player in the downloads.
+    pub fn import_beside_a_game_that_asks(&mut self) -> Result<()> {
+        self.import(&[], &[INSTALLER_WAITS, ONE_GAME_WAITS])?;
+        self.capture("home-imported")
+    }
+
+    /// From home, opens what the game that waits in the downloads asks, types the word it wants
+    /// with the on-screen keyboard and clicks its button with the pointer, which installs it.
+    /// The first game imported keeps the focus, behind it.
+    pub fn answer_the_game_that_asks(&mut self) -> Result<()> {
+        // Add is under the recent row, and Downloads over the drive, its first row.
+        self.press_all(&[Press::Down, Press::A, Press::Up, Press::A])?;
+        self.capture("downloads")?;
+        // A on the game that waits, the first entry, offers its questions, with the focus on Cancel.
+        self.controller.press(Press::A)?;
+        self.capture("question-offered")?;
+        self.press_all(&[Press::Right, Press::A])?;
+        println!("waiting for: {}", INSTALLER_SHOWN.message);
+        self.journal
+            .wait(&[INSTALLER_SHOWN, INPUT_TO_GAME], WINDOWS_START_TIMEOUT)?;
+        self.capture("question")?;
+        // Over the entry that stops the installer, Downloads, Sleep and Power.
+        self.open_keyboard(4)?;
+        self.capture("question-keyboard")?;
+        // From G, on the row of A and S: G, A, S.
+        self.controller.press(Press::A)?;
+        self.press_all(&[Press::Left; 4])?;
+        self.press_all(&[Press::A, Press::Right, Press::A, Press::B])?;
+        self.wait(&[INPUT_TO_GAME])?;
+        self.capture("question-answered")?;
+        self.controller.push_right(PUSH_TO_BUTTON)?;
+        self.controller.press(Press::A)?;
+        println!("waiting for: {}", GAME_INSTALLED.message);
+        self.journal
+            .wait(&[GAME_INSTALLED, INPUT_TO_SHELL], IMPORT_TIMEOUT)?;
+        self.capture("home-answered")
     }
 
     /// From home, opens the dialog that removes the game in focus, on the button that does.
@@ -1069,14 +1121,21 @@ impl Driver {
     /// From the program, types the letter that has the focus, G, and Enter with the on-screen
     /// keyboard of quick access, and closes the keyboard.
     pub fn type_into_the_program(&mut self) -> Result<()> {
-        self.controller.hold(Press::Home)?;
-        self.wait(&[INPUT_TO_SHELL])?;
-        // Over Close game, Sleep and Power, the last three entries.
-        self.press_all(&[Press::Down; LIST_END])?;
-        self.press_all(&[Press::Up, Press::Up, Press::Up, Press::A])?;
+        // Over the entry that ends the program, Sleep and Power.
+        self.open_keyboard(3)?;
         self.capture("program-keyboard")?;
         self.press_all(&[Press::A, Press::Menu, Press::B])?;
         self.wait(&[INPUT_TO_GAME])
+    }
+
+    /// From the program in front, opens the on-screen keyboard over it, from its entry in quick
+    /// access, which has `under` others below.
+    fn open_keyboard(&mut self, under: usize) -> Result<()> {
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_SHELL])?;
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&vec![Press::Up; under])?;
+        self.controller.press(Press::A)
     }
 
     /// From a game on the television, chooses Both in the menu's Screen row, which is under

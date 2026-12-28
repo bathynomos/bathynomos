@@ -37,7 +37,7 @@ pub use games::{
     Result,
 };
 pub use id::{GameId, InvalidGameId};
-pub use installation::{Installation, Packed, Preparation, Unpacking};
+pub use installation::{Installation, OpenInstaller, Packed, Preparation, Unpacking};
 pub use manifest::{
     ENGINES_DIR, Engine, Engines, InstallerKind, ManifestError, Picture, PictureSettings,
     ProgramSettings, RefusedManifest, SaveMedium, Surround, SystemSaves, is_engine_id,

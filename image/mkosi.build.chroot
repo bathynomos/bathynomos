@@ -73,7 +73,7 @@ install -D --mode=0644 image/typeface/OFL.txt "$DESTDIR/usr/share/licenses/manro
 
 # The pictures of the player profiles, with their credits and licences.
 avatars=crates/bathynomos-design/assets/avatars
-for file in "$avatars"/*.md "$avatars"/*/*; do
+for file in "$avatars"/*/*; do
     case $file in
         *.jpg) destination=/usr/share/bathynomos/avatars ;;
         *) destination=/usr/share/licenses/bathynomos-avatars ;;
@@ -81,6 +81,9 @@ for file in "$avatars"/*.md "$avatars"/*/*; do
     install -D --mode=0644 "$file" "$DESTDIR$destination/${file#"$avatars"/}"
 done
 install -D --mode=0644 LICENSES/CC-BY-4.0.txt "$DESTDIR/usr/share/licenses/bathynomos-avatars/birds-and-cats/CC-BY-4.0.txt"
+install -D --mode=0644 LICENSES/CC0-1.0.txt "$DESTDIR/usr/share/licenses/bathynomos-avatars/cuddly/CC0-1.0.txt"
+install -D --mode=0644 LICENSES/CC0-1.0.txt "$DESTDIR/usr/share/licenses/bathynomos-avatars/people/CC0-1.0.txt"
+install -D --mode=0644 LICENSES/CC-PDM-1.0.txt "$DESTDIR/usr/share/licenses/bathynomos-avatars/prints/CC-PDM-1.0.txt"
 
 # The licences of the icons, button glyphs, drawings and sounds compiled into the shell.
 install -D --mode=0644 crates/bathynomos-design/assets/phosphor/LICENSE "$DESTDIR/usr/share/licenses/phosphor/LICENSE"

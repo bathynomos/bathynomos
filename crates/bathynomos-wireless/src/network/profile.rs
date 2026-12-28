@@ -24,7 +24,11 @@ pub type ReadSettings = HashMap<String, HashMap<String, OwnedVariant>>;
 pub const CONNECTION: &str = "connection";
 /// Whether NetworkManager connects by itself; on unless set.
 pub const AUTOCONNECT: &str = "autoconnect";
-const WIFI: &str = "802-11-wireless";
+pub const WIFI: &str = "802-11-wireless";
+/// The only band that a network is joined on; any unless set.
+pub const BAND: &str = "band";
+/// The band of 2.4 GHz.
+pub const LOW_BAND: &str = "bg";
 const WIFI_SECURITY: &str = "802-11-wireless-security";
 const WIRED: &str = "802-3-ethernet";
 /// The kinds of `key-mgmt` for a password. The first one, despite its name, takes WPA3 too.
@@ -47,6 +51,8 @@ pub enum Purpose {
         hidden: bool,
         /// Only WPA3 will do.
         wpa3: bool,
+        /// Only one band will do, for the time of a repair.
+        one_band: bool,
     },
     /// BathynomOS's wired profile.
     Wired,
@@ -94,6 +100,7 @@ impl Purpose {
             autoconnect: flag(CONNECTION, AUTOCONNECT).unwrap_or(true),
             hidden: flag(WIFI, "hidden").unwrap_or(false),
             wpa3: text(WIFI_SECURITY, "key-mgmt") == Some(WPA3),
+            one_band: text(WIFI, BAND).is_some(),
         }
     }
 }

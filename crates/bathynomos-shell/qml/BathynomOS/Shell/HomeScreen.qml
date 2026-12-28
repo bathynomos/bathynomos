@@ -3,8 +3,8 @@ import BathynomOS.Design
 import BathynomOS.Shell
 
 // What the primary output shows: the recent row, the library, Settings, the
-// installer, the first boot, Add, Import, Profiles, the page of a game or that of
-// its buttons, and the panel and dialogs over them. A launch is over it, and
+// installer, the first boot, Add, Import, Profiles, the page of a game or one of
+// those it opens, and the panel and dialogs over them. A launch is over it, and
 // leaves the place as it was.
 WindowContent {
     id: root
@@ -13,6 +13,8 @@ WindowContent {
     readonly property string page: {
         if (shell.textEntry.open)
             return "text entry";
+        if (shell.additionsOpen)
+            return "additions";
         if (shell.buttonsOpen)
             return "buttons";
         if (itemShows)
@@ -45,8 +47,8 @@ WindowContent {
     readonly property bool takesFocus: [Shell.Home, Shell.SettingsScreen, Shell.InstallerScreen, Shell.FirstBoot, Shell.AddScreen, Shell.ImportScreen, Shell.ProfilesScreen].includes(shell.screen) && showsFocus
     readonly property bool recentOpen: !shell.libraryOpen && !shell.settingsOpen && !setupOpen && !shell.addOpen && !shell.importOpen && !shell.profilesOpen && !shell.optionsOpen && !itemShows
     readonly property bool libraryOpen: shell.libraryOpen && !shell.optionsOpen && !itemShows
-    // Whether the page of a game is open, without that of its buttons over it.
-    readonly property bool itemOpen: shell.optionsOpen && !shell.buttonsOpen
+    // Whether the page of a game is open, without one of those over it.
+    readonly property bool itemOpen: shell.optionsOpen && !shell.additionsOpen && !shell.buttonsOpen
     // A game launched from its page goes black over it.
     readonly property bool itemShows: itemOpen || launch.leaving !== null && shell.launchedGame >= 0 && !shell.optionsOpen
     // The stages of Settings take its place.
@@ -300,6 +302,16 @@ WindowContent {
                 visible: root.itemShows
             }
 
+            GameAdditions {
+                id: additions
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.shell.additionsOpen && !root.layered && !root.shell.textEntry.open
+                visible: root.shell.additionsOpen
+            }
+
             GameButtons {
                 id: gameButtons
 
@@ -338,7 +350,7 @@ WindowContent {
                 UiText {
                     id: title
 
-                    visible: !(metrics.narrow && (profiles.inPictures && (root.shell.profilesOpen || firstBoot.picturesOpen) || root.libraryOpen && root.shell.libraryTabs.length > 1)) && !(root.settingsOpen && !settings.titleShows) && !root.itemShows && !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
+                    visible: !(metrics.narrow && (profiles.inPictures && (root.shell.profilesOpen || firstBoot.picturesOpen) || root.libraryOpen && root.shell.libraryTabs.length > 1)) && !(root.settingsOpen && !settings.titleShows) && !root.itemShows && !root.shell.additionsOpen && !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
                     metrics: metrics
                     textStyle: UiText.Title
                     width: Math.min(implicitWidth, root.width - 2 * metrics.marginX)
@@ -396,7 +408,7 @@ WindowContent {
             HintBar {
                 id: hintBar
 
-                visible: root.takesFocus || gamePage.active || gameButtons.active
+                visible: root.takesFocus || gamePage.active || additions.active || gameButtons.active
                 anchors.right: parent.right
                 anchors.rightMargin: metrics.marginX
                 metrics: metrics
@@ -422,6 +434,8 @@ WindowContent {
                         //: What a button does: opens the options of the focused game.
                         label: qsTr("Options")
                     };
+                    if (root.shell.additionsOpen)
+                        return additions.hints;
                     if (root.shell.buttonsOpen)
                         return gameButtons.hints;
                     if (root.itemOpen)
@@ -592,6 +606,18 @@ WindowContent {
         active: [Shell.Home, Shell.SettingsScreen].includes(root.shell.screen) && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
     }
 
+    GoBackDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    }
+
+    DeletePreviousDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    }
+
     DeleteSaveDialog {
         shell: root.shell
         metrics: metrics
@@ -659,6 +685,12 @@ WindowContent {
     }
 
     RemoveCatalogueDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    OpenInstallerDialog {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0

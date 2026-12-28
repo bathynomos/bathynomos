@@ -22,7 +22,7 @@ use zbus::{Connection, OwnedObjectPath, Variant};
 
 use crate::control::{DISC_LIMIT, DiscDrive, Game1Proxy, SaveError, Speed};
 use crate::manifest::{Control, Placeholders};
-use crate::security_context::{SecurityContext, SecurityContextError};
+use crate::security_context::{ProgramKind, SecurityContext, SecurityContextError};
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};
 use crate::unit::{
     ENV_CONTROL, ENV_ENGINE, ENV_GAME, ENV_PROFILE, INSTALLATION_PATTERN, NO_CONTROL, PATTERN,
@@ -79,8 +79,10 @@ pub enum Error {
     Cancelled,
     #[error("engine {0} installs no games")]
     InstallsNothing(String),
-    #[error("the installer failed, or asked for something")]
-    InstallerRefused,
+    #[error("the installer failed")]
+    InstallerFailed,
+    #[error("the installer waits for an answer")]
+    InstallerAsks,
     #[error("engine {0} prepares no files")]
     PreparesNothing(String),
     /// With the end of what the program said.
@@ -268,22 +270,14 @@ impl Games {
 
         let unit = UnitName::generate();
         let paths = &self.0.paths;
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(paths.wayland_dir())?;
         if let Some(player) = engine.player() {
             fs::create_dir_all(player.data_dir())?;
         }
-        let security_context = {
-            let socket = paths.wayland_socket(&unit);
-            let app_id = engine.id().to_owned();
-            let instance_id = unit.as_str().to_owned();
-            blocking::unblock(move || {
-                SecurityContext::create(Path::new(&socket), app.is_some(), &app_id, &instance_id)
-            })
-            .await?
+        let kind = match app {
+            Some(_) => ProgramKind::App,
+            None => ProgramKind::Game,
         };
+        let security_context = self.security_context(kind, engine, &unit).await?;
         let properties = UnitPlan {
             unit: &unit,
             system,
@@ -350,6 +344,27 @@ impl Games {
         }
         abandoned.unit = None;
         started
+    }
+
+    /// Creates the security context through which `unit` reaches the compositor.
+    pub(crate) async fn security_context(
+        &self,
+        kind: ProgramKind,
+        engine: &Engine,
+        unit: &UnitName,
+    ) -> Result<SecurityContext> {
+        let paths = &self.0.paths;
+        fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(paths.wayland_dir())?;
+        let socket = paths.wayland_socket(unit);
+        let app_id = engine.id().to_owned();
+        let instance_id = unit.as_str().to_owned();
+        let context = blocking::unblock(move || {
+            SecurityContext::create(Path::new(&socket), kind, &app_id, &instance_id)
+        });
+        Ok(context.await?)
     }
 
     /// Starts `unit` and waits until its start job is done, whether or not it succeeded.
@@ -602,7 +617,8 @@ pub(crate) fn absolute_utf8(path: &Path) -> Result<&str> {
         .ok_or_else(|| Error::InvalidPath(path.to_owned()))
 }
 
-/// Removes security context sockets left by games that ended while no shell ran.
+/// Removes security context sockets left by games that ended while no shell ran, and by the
+/// installations of a previous shell.
 fn remove_stale_sockets(dir: &Path, live: &HashSet<PathBuf>) -> io::Result<()> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
@@ -614,8 +630,11 @@ fn remove_stale_sockets(dir: &Path, live: &HashSet<PathBuf>) -> io::Result<()> {
         let is_context_socket = path
             .file_name()
             .and_then(|name| name.to_str()?.strip_suffix(".wayland"))
-            .and_then(UnitName::parse)
-            .is_some();
+            .is_some_and(|name| {
+                UnitName::parse(name)
+                    .or_else(|| UnitName::parse_installation(name))
+                    .is_some()
+            });
         if is_context_socket && !live.contains(&path) {
             match fs::remove_file(&path) {
                 Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
@@ -817,13 +836,14 @@ impl UnitHandle {
         self.ended().await
     }
 
-    async fn kill(&self) -> Result<()> {
+    /// Has systemd kill every process of the unit, frozen or not.
+    pub(crate) async fn kill(&self) -> Result<()> {
         self.end_asked.store(true, Ordering::Relaxed);
         self.kill_processes().await
     }
 
     /// Waits until the unit has ended.
-    async fn ended(&self) -> Result<Exit> {
+    pub(crate) async fn ended(&self) -> Result<Exit> {
         self.wait_inactive().await?;
         self.exit().await
     }
@@ -959,18 +979,22 @@ impl UnitHandle {
         }
     }
 
-    async fn thaw(&self) -> Result<()> {
+    pub(crate) async fn thaw(&self) -> Result<()> {
         match self.manager.thaw_unit(self.name.as_str()).await {
             Ok(()) => Ok(()),
             Err(error) => Err(self.refused(error).await?),
         }
     }
 
-    async fn freeze(&self) -> Result<()> {
+    pub(crate) async fn freeze(&self) -> Result<()> {
         match self.manager.freeze_unit(self.name.as_str()).await {
             Ok(()) => Ok(()),
             Err(error) => Err(self.refused(error).await?),
         }
+    }
+
+    pub(crate) fn name(&self) -> &UnitName {
+        &self.name
     }
 
     /// Why systemd refused to freeze or thaw the unit: its end, when it is ending or has just

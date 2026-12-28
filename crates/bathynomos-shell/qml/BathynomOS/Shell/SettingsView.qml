@@ -263,6 +263,9 @@ Item {
             return Strings.connecting;
         case Shell.ConnectedNetwork:
             return qsTr("Connected");
+        case Shell.SilentNetwork:
+            //: A Wi-Fi network that the console is on, but from which it receives nothing.
+            return qsTr("Not responding");
         case Shell.AccountNetwork:
             //: Why the console cannot join a Wi-Fi network.
             return qsTr("Needs a user account");
@@ -513,14 +516,14 @@ Item {
     }
 
     // The row of a game in the list of those that fill the storage.
-    function storedGame(game) {
+    function storedGame(game, size) {
         const blocked = game === shell.blocker;
         const reason = shell.blockerCloses ? Strings.gameClosing : Strings.closeFirst;
         const unrun = shell.unrunGames.includes(game) ? Strings.unusable : "";
         return {
             text: shell.titleName(game),
             detail: blocked ? reason.arg(shell.titleName(game)) : unrun,
-            value: Strings.size(shell.titleSize(game)),
+            value: Strings.size(size),
             held: blocked
         };
     }
@@ -579,7 +582,7 @@ Item {
             if (shell.storageGames.length === 0)
                 return Strings.gameCount(0);
             //: %1 is the size of the games, such as "42 GB".
-            return qsTr("%1 · %Ln games", "", shell.storageGames.length).arg(Strings.size(shell.storageGamesSize));
+            return qsTr("%1 · %Ln games", "", shell.storageGames.length).arg(Strings.size(shell.storageGamesSizes.reduce((sum, size) => sum + size, 0)));
         case Shell.KeptSavesRow:
             //: %1 is the size of the saves, such as "36 MB".
             return qsTr("%Ln saves · %1", "", shell.keptSaves.length).arg(Strings.size(shell.keptSaves.reduce((sum, save) => sum + save.size, 0)));
@@ -658,7 +661,7 @@ Item {
     }
 
     function driveRows(drive) {
-        const games = drive.games.map(game => storedGame(game));
+        const games = drive.games.map((game, index) => storedGame(game, drive.gamesSizes[index]));
         if (drive.action === Shell.ForgetDrive)
             games.forEach(game => game.held = true);
         return [...driveActions(drive), ...games];
@@ -1098,7 +1101,7 @@ Item {
                 height: root.rowsBottom - y
                 metrics: root.metrics
                 title: qsTr("Games on the console")
-                rows: root.inStorageGames ? root.shell.storageGames.map(game => root.storedGame(game)) : []
+                rows: root.inStorageGames ? root.shell.storageGames.map((game, index) => root.storedGame(game, root.shell.storageGamesSizes[index])) : []
                 focusIndex: root.inStorageGames ? root.shell.settingsPageFocus : -1
                 showsFocus: root.showsFocus
                 visible: root.inStorageGames
