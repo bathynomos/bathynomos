@@ -78,6 +78,8 @@ pub enum Task {
     Delete(Path),
     /// Turns on the `autoconnect` of a network in use again.
     Autoconnect(Path),
+    /// Lets a network be joined on any band again.
+    AnyBand(Path),
     /// Ends the active connection of a join that takes too long.
     GiveUp(Path),
     /// Looks for a network by its name.
@@ -103,10 +105,14 @@ enum Kind {
 #[derive(Debug, Default)]
 struct Device {
     kind: Kind,
+    /// Its name in the kernel.
+    interface: String,
     state: u32,
     /// Its active connection, or `/`.
     active: Path,
     access_points: Vec<Path>,
+    /// The access point in use, or `/`.
+    access_point: Path,
     /// Whether a cable is plugged in.
     carrier: bool,
 }
@@ -136,6 +142,8 @@ impl Device {
 struct AccessPoint {
     ssid: Vec<u8>,
     strength: u8,
+    /// In megahertz.
+    frequency: u32,
     /// `NM80211Mode`.
     mode: u32,
     /// `NM80211ApFlags`.
@@ -146,6 +154,8 @@ struct AccessPoint {
 }
 
 const MODE_INFRASTRUCTURE: u32 = 2;
+/// What ends the band of 2.4 GHz, in megahertz.
+const LOW_BAND_END: u32 = 3000;
 const FLAG_PRIVACY: u32 = 0x1;
 const KEY_PSK: u32 = 0x100;
 const KEY_SAE: u32 = 0x400;
@@ -170,6 +180,10 @@ impl AccessPoint {
 
     fn takes_wpa3(&self) -> bool {
         self.rsn & KEY_SAE != 0
+    }
+
+    fn is_low_band(&self) -> bool {
+        (1..LOW_BAND_END).contains(&self.frequency)
     }
 
     /// Whether it takes a password, but not over WPA2.
@@ -199,10 +213,14 @@ struct Active {
     /// It came up, and the `autoconnect` of its profile was seen to then. Whoever turns it off
     /// later is leaving the network.
     autoconnect_settled: bool,
+    /// It carries nothing, and connecting again did not help.
+    silent: bool,
     /// The tasks it called for but [`Task::Autoconnect`], whatever came of them.
     tasks: HashSet<Task>,
 }
 
+/// NetworkManager accepted it, and its device is not free for it yet.
+const ACTIVE_WAITING: u32 = 0;
 const ACTIVE_ACTIVATING: u32 = 1;
 const ACTIVE_ACTIVATED: u32 = 2;
 const ACTIVE_DEACTIVATED: u32 = 4;
@@ -224,6 +242,8 @@ struct Profile {
     purpose: Option<Purpose>,
 }
 
+/// It was changed in memory only.
+const PROFILE_UNSAVED: u32 = 0x1;
 const PROFILE_GENERATED: u32 = 0x2;
 const PROFILE_VOLATILE: u32 = 0x4;
 const PROFILE_EXTERNAL: u32 = 0x8;
@@ -264,6 +284,44 @@ struct Attempt {
     until: Instant,
 }
 
+/// The connections made again lately because the one before carried nothing.
+#[derive(Debug)]
+struct Repairs {
+    network: NetworkId,
+    count: u8,
+    last: Instant,
+}
+
+/// A connection that fails again within this time was not repaired by connecting again.
+const REPAIR_HOLDS: Duration = Duration::from_secs(10 * 60);
+
+/// A connection to make again, through the profile in use.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Reconnection {
+    pub profile: Path,
+    pub device: Path,
+    /// At 2.4 GHz only.
+    pub low_band: bool,
+}
+
+/// The connection that is to replace one which carries nothing.
+#[derive(Debug, PartialEq, Eq)]
+enum Replacement {
+    /// NetworkManager has not answered the [`Reconnection`] yet.
+    Asked,
+    /// It gave this active connection, for when the device has left the one before.
+    Accepted(Path),
+}
+
+/// What to watch a connection for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Watched {
+    active: Path,
+    pub interface: String,
+    /// It carries nothing already: whether it does again.
+    pub silent: bool,
+}
+
 /// A search by name under way.
 #[derive(Debug)]
 struct Search {
@@ -293,6 +351,8 @@ pub struct Model {
     profiles: HashMap<Path, Profile>,
     attempt: Option<Attempt>,
     failure: Option<JoinFailure>,
+    repairs: Option<Repairs>,
+    replacement: Option<Replacement>,
     search: Option<Search>,
     /// The end of a search, not told yet.
     found: Option<(Ssid, Option<NetworkId>)>,
@@ -322,6 +382,8 @@ impl Model {
             profiles: HashMap::new(),
             attempt: None,
             failure: None,
+            repairs: None,
+            replacement: None,
             search: None,
             found: None,
             hidden: HashMap::new(),
@@ -413,9 +475,11 @@ impl Model {
                         _ => Kind::Other,
                     };
                 }
+                update(&mut device.interface, new, "Interface");
                 update(&mut device.state, new, "State");
                 update(&mut device.active, new, "ActiveConnection");
                 update(&mut device.access_points, new, "AccessPoints");
+                update(&mut device.access_point, new, "ActiveAccessPoint");
                 if new.contains_key("LastScan")
                     && let Some(search) = self.search.as_mut().filter(|search| search.scanned)
                 {
@@ -430,6 +494,7 @@ impl Model {
                 };
                 update(&mut access_point.ssid, new, "Ssid");
                 update(&mut access_point.strength, new, "Strength");
+                update(&mut access_point.frequency, new, "Frequency");
                 update(&mut access_point.mode, new, "Mode");
                 update(&mut access_point.flags, new, "Flags");
                 update(&mut access_point.wpa, new, "WpaFlags");
@@ -465,6 +530,18 @@ impl Model {
             }
             self.found = Some((search.ssid.clone(), Some(network)));
             self.search = None;
+        }
+        if let Some(Replacement::Accepted(path)) = &self.replacement {
+            let ended = self
+                .actives
+                .get(path)
+                .is_none_or(|active| active.state == ACTIVE_DEACTIVATED);
+            let begun = self
+                .device(Kind::Wifi)
+                .is_none_or(|(_, device)| device.active == *path);
+            if ended || begun {
+                self.replacement = None;
+            }
         }
         let attempted = self.attempt.as_ref().and_then(|it| it.active.clone());
         if let Some(path) = attempted {
@@ -581,6 +658,7 @@ impl Model {
     /// What there is to do now beside the commands, each thing once.
     pub fn take_tasks(&mut self, now: Instant) -> Vec<Task> {
         let mut tasks = self.maintenance();
+        tasks.extend(self.bands_to_free());
         if let Some(Attempt {
             network,
             active: Some(active),
@@ -677,6 +755,126 @@ impl Model {
         }
         due.extend(turn_on);
         due
+    }
+
+    /// The profiles kept to one band by a repair that has connected, or that has failed: the
+    /// connection in use stays on its band, and the next one, after a sleep or a restart, is
+    /// free to take another. Not before: NetworkManager refuses the password to a connection
+    /// under way whose profile has changed.
+    fn bands_to_free(&mut self) -> Vec<Task> {
+        if self.is_reconnecting() {
+            return Vec::new();
+        }
+        let connecting: HashSet<&Path> = self
+            .actives
+            .values()
+            .filter(|active| matches!(active.state, ACTIVE_WAITING | ACTIVE_ACTIVATING))
+            .map(|active| &active.profile)
+            .collect();
+        self.profiles
+            .iter_mut()
+            .filter(|(path, profile)| {
+                profile.flags & PROFILE_UNSAVED != 0 && !connecting.contains(path)
+            })
+            .filter_map(|(path, profile)| match &mut profile.purpose {
+                Some(Purpose::Wifi { one_band, .. }) if profile.reading == Reading::Done => {
+                    std::mem::take(one_band).then(|| Task::AnyBand(path.clone()))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The Wi-Fi connection to watch, once it is up through a saved profile.
+    pub fn watched(&self) -> Option<Watched> {
+        let (_, device) = self.device(Kind::Wifi)?;
+        let (active, path) = self.wifi_active()?;
+        let kept = self.profiles.get(&active.profile)?.is_kept();
+        let up = active.state == ACTIVE_ACTIVATED && !device.interface.is_empty();
+        (kept && up).then(|| Watched {
+            active: path.clone(),
+            interface: device.interface.clone(),
+            silent: active.silent,
+        })
+    }
+
+    /// Takes in what was seen of a connection watched; gives how to repair it, if it is to be.
+    pub fn seen(&mut self, watched: &Watched, now: Instant) -> Option<Reconnection> {
+        // It may have changed since, and the player may be joining another network.
+        if self.attempt.is_some() || self.watched().as_ref() != Some(watched) {
+            return None;
+        }
+        let repair = if watched.silent {
+            None
+        } else {
+            self.repair(now)
+        };
+        if repair.is_none()
+            && let Some(active) = self.actives.get_mut(&watched.active)
+        {
+            active.silent = !watched.silent;
+        }
+        repair
+    }
+
+    /// How to connect again to the network in use, unless it was tried already.
+    fn repair(&mut self, now: Instant) -> Option<Reconnection> {
+        let (device_path, device) = self.device(Kind::Wifi)?;
+        let (active, _) = self.wifi_active()?;
+        let profile = active.profile.clone();
+        let Some(Purpose::Wifi { network, wpa3, .. }) = &self.profiles.get(&profile)?.purpose
+        else {
+            return None;
+        };
+        let lately = self
+            .repairs
+            .as_ref()
+            .filter(|repairs| repairs.network == *network && now < repairs.last + REPAIR_HOLDS)
+            .map_or(0, |repairs| repairs.count);
+        let low_band = |path: &Path| {
+            self.access_points.get(path).is_some_and(|it| {
+                it.network().as_ref() == Some(network)
+                    && it.is_low_band()
+                    && (!wpa3 || it.takes_wpa3())
+            })
+        };
+        let low_band = match lately {
+            0 => false,
+            1 if !low_band(&device.access_point) && device.access_points.iter().any(low_band) => {
+                true
+            }
+            _ => return None,
+        };
+        let device = device_path.clone();
+        self.repairs = Some(Repairs {
+            network: network.clone(),
+            count: lately + 1,
+            last: now,
+        });
+        self.replacement = Some(Replacement::Asked);
+        Some(Reconnection {
+            profile,
+            device,
+            low_band,
+        })
+    }
+
+    /// Whether a connection is to replace the one of the device, and has not yet.
+    pub fn is_reconnecting(&self) -> bool {
+        self.replacement.is_some()
+    }
+
+    /// Takes in what NetworkManager answered to the [`Reconnection`]: the active connection, or
+    /// `None` if it refused, and the one before is still there.
+    pub fn reconnected(&mut self, active: Option<Path>) {
+        if active.is_none()
+            && let Some(path) = self.wifi_active().map(|(_, path)| path.clone())
+            && let Some(active) = self.actives.get_mut(&path)
+        {
+            active.silent = true;
+        }
+        self.replacement = active.map(Replacement::Accepted);
+        self.settle();
     }
 
     /// The saved profile of a network that worked last.
@@ -850,6 +1048,7 @@ impl Model {
             }
         };
         self.failure = None;
+        self.repairs = None;
         self.search = None;
         self.attempt = Some(Attempt {
             network: network.clone(),
@@ -941,13 +1140,21 @@ impl Model {
                 link: Link::Connecting,
             });
         }
+        if self.is_reconnecting()
+            && let Some(repairs) = &self.repairs
+        {
+            return Some(Connection {
+                network: repairs.network.clone(),
+                link: Link::Connecting,
+            });
+        }
         let (active, _) = self.wifi_active()?;
         Some(Connection {
             network: self.network_of(active)?.clone(),
-            link: if active.state == ACTIVE_ACTIVATED {
-                Link::Connected
-            } else {
-                Link::Connecting
+            link: match active.state {
+                ACTIVE_ACTIVATED if active.silent => Link::Silent,
+                ACTIVE_ACTIVATED => Link::Connected,
+                _ => Link::Connecting,
             },
         })
     }
@@ -1254,6 +1461,7 @@ mod tests {
             autoconnect,
             hidden: false,
             wpa3: false,
+            one_band: false,
         }
     }
 
@@ -1354,6 +1562,196 @@ mod tests {
         assert_eq!(model.take_tasks(end), []);
         assert_eq!(model.take_found(), Some((elsewhere, None)));
         assert_eq!(model.wake(), None);
+        Ok(())
+    }
+
+    /// Connected to "Net" through a saved profile, by an access point of each band.
+    fn connected() -> Outcome<Model> {
+        let (mut model, network) = model()?;
+        for change in [
+            added(
+                "device",
+                WIRELESS,
+                &[
+                    ("AccessPoints", vec![path("ap")?, path("low")?].into()),
+                    ("ActiveAccessPoint", path("ap")?.into()),
+                ],
+            )?,
+            added("device", DEVICE, &[("Interface", "wlan0".into())])?,
+            added("ap", ACCESS_POINT, &[("Frequency", 5180_u32.into())])?,
+            added(
+                "low",
+                ACCESS_POINT,
+                &[
+                    ("Ssid", b"Net".to_vec().into()),
+                    ("Mode", MODE_INFRASTRUCTURE.into()),
+                    ("RsnFlags", KEY_PSK.into()),
+                    ("Frequency", 2412_u32.into()),
+                ],
+            )?,
+            added("trial", PROFILE, &[("Flags", 0_u32.into())])?,
+            added(
+                "active",
+                ACTIVE,
+                &[
+                    ("Connection", path("trial")?.into()),
+                    ("State", ACTIVE_ACTIVATED.into()),
+                ],
+            )?,
+        ] {
+            model.apply(change);
+        }
+        updated(&mut model, kept(&network, true))?;
+        assert_eq!(model.take_tasks(Instant::now()), []);
+        Ok(model)
+    }
+
+    /// The connection carries nothing: gives the band of the one to replace it, if any.
+    fn fails(model: &mut Model, now: Instant) -> Outcome<Option<bool>> {
+        let watched = model.watched().ok_or("not watched")?;
+        assert!(!watched.silent);
+        let repair = model.seen(&watched, now);
+        assert_eq!(model.is_reconnecting(), repair.is_some());
+        if repair.is_some() {
+            // The model may as well know the new connection by the name of the one before.
+            model.reconnected(Some(watched.active));
+        }
+        Ok(repair.map(|repair| repair.low_band))
+    }
+
+    fn link(model: &Model) -> Option<Link> {
+        model.connection().map(|connection| connection.link)
+    }
+
+    #[test]
+    fn a_connection_that_keeps_failing_is_left_alone() -> TestResult {
+        let mut model = connected()?;
+        let now = Instant::now();
+        assert_eq!(fails(&mut model, now)?, Some(false));
+        assert_eq!(fails(&mut model, now)?, Some(true));
+        assert_eq!(link(&model), Some(Link::Connected));
+        assert_eq!(fails(&mut model, now)?, None);
+        assert_eq!(link(&model), Some(Link::Silent));
+
+        // It recovers, then fails again.
+        let watched = model.watched().ok_or("not watched")?;
+        assert!(watched.silent);
+        assert_eq!(model.seen(&watched, now), None);
+        assert_eq!(link(&model), Some(Link::Connected));
+        assert_eq!(fails(&mut model, now)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_connection_that_held_is_made_again_as_it_was() -> TestResult {
+        let mut model = connected()?;
+        let now = Instant::now();
+        assert_eq!(fails(&mut model, now)?, Some(false));
+        assert_eq!(fails(&mut model, now + REPAIR_HOLDS)?, Some(false));
+        Ok(())
+    }
+
+    #[test]
+    fn a_connection_at_2_4_ghz_has_no_other_band_to_try() -> TestResult {
+        let mut model = connected()?;
+        let low = [("ActiveAccessPoint", path("low")?.into())];
+        model.apply(added("device", WIRELESS, &low)?);
+        let now = Instant::now();
+        assert_eq!(fails(&mut model, now)?, Some(false));
+        assert_eq!(fails(&mut model, now)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_network_joined_over_wpa3_is_not_taken_to_a_band_without_it() -> TestResult {
+        let (_, network) = model()?;
+        let mut model = connected()?;
+        let mut protected = kept(&network, true);
+        if let Purpose::Wifi { wpa3, .. } = &mut protected {
+            *wpa3 = true;
+        }
+        updated(&mut model, protected)?;
+        let now = Instant::now();
+        assert_eq!(fails(&mut model, now)?, Some(false));
+        assert_eq!(fails(&mut model, now)?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_replacement_that_ends_before_it_begins_is_not_waited_for() -> TestResult {
+        let mut model = connected()?;
+        let watched = model.watched().ok_or("not watched")?;
+        assert!(model.seen(&watched, Instant::now()).is_some());
+        model.apply(added("next", ACTIVE, &[("State", ACTIVE_WAITING.into())])?);
+        model.reconnected(Some(path("next")?));
+        assert!(model.is_reconnecting());
+        model.apply(Change::Removed(path("next")?, vec![ACTIVE.into()]));
+        assert!(!model.is_reconnecting());
+        Ok(())
+    }
+
+    #[test]
+    fn a_repair_that_networkmanager_refuses_leaves_the_connection_silent() -> TestResult {
+        let mut model = connected()?;
+        let watched = model.watched().ok_or("not watched")?;
+        assert!(model.seen(&watched, Instant::now()).is_some());
+        model.reconnected(None);
+        assert_eq!(link(&model), Some(Link::Silent));
+        Ok(())
+    }
+
+    #[test]
+    fn a_connection_replaced_since_is_not_repaired() -> TestResult {
+        let mut model = connected()?;
+        let watched = model.watched().ok_or("not watched")?;
+        let next = [("ActiveConnection", path("next")?.into())];
+        model.apply(added("device", DEVICE, &next)?);
+        assert_eq!(model.seen(&watched, Instant::now()), None);
+        assert!(!model.is_reconnecting());
+        Ok(())
+    }
+
+    #[test]
+    fn a_band_is_free_again_once_the_repair_has_connected() -> TestResult {
+        let (_, network) = model()?;
+        let mut model = connected()?;
+        let now = Instant::now();
+        fails(&mut model, now)?;
+        let watched = model.watched().ok_or("not watched")?;
+        assert!(model.seen(&watched, now).is_some());
+        let mut one_band = kept(&network, true);
+        if let Purpose::Wifi { one_band, .. } = &mut one_band {
+            *one_band = true;
+        }
+        let unsaved = [("Flags", PROFILE_UNSAVED.into())];
+        model.apply(added("trial", PROFILE, &unsaved)?);
+        updated(&mut model, one_band)?;
+        assert_eq!(model.take_tasks(now), []);
+
+        // NetworkManager answers while the device still leaves the connection before.
+        let state = |state: u32| {
+            let next = [
+                ("Connection", path("trial")?.into()),
+                ("State", state.into()),
+            ];
+            added("next", ACTIVE, &next)
+        };
+        model.apply(state(ACTIVE_WAITING)?);
+        model.reconnected(Some(path("next")?));
+        assert!(model.is_reconnecting());
+        assert_eq!(link(&model), Some(Link::Connecting));
+        assert_eq!(model.take_tasks(now), []);
+
+        let next = [("ActiveConnection", path("next")?.into())];
+        model.apply(added("device", DEVICE, &next)?);
+        assert!(!model.is_reconnecting());
+        for under_way in [ACTIVE_WAITING, ACTIVE_ACTIVATING] {
+            model.apply(state(under_way)?);
+            assert_eq!(model.take_tasks(now), []);
+        }
+        model.apply(state(ACTIVE_ACTIVATED)?);
+        assert_eq!(model.take_tasks(now), [Task::AnyBand(path("trial")?)]);
+        assert_eq!(model.take_tasks(now), []);
         Ok(())
     }
 

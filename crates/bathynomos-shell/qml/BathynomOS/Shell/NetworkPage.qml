@@ -12,6 +12,7 @@ Item {
     // The place of the focused row; -1 for none.
     required property int focusIndex
     readonly property bool connected: network?.standing === Shell.ConnectedNetwork
+    readonly property bool silent: network?.standing === Shell.SilentNetwork
 
     UiText {
         x: root.metrics.rowPadding
@@ -48,7 +49,7 @@ Item {
         metrics: root.metrics
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
-        visible: root.focusIndex === 0 && root.connected
-        text: qsTr("The console stays off this network until you connect again.")
+        visible: root.focusIndex === 0 && (root.connected || root.silent)
+        text: root.silent ? qsTr("The connection doesn't hold. Restarting the router may help.") : qsTr("The console stays off this network until you connect again.")
     }
 }

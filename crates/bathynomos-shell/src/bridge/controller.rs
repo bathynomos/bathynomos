@@ -326,6 +326,8 @@ pub mod ffi {
         NetworkOutOfRange,
         ConnectingNetwork,
         ConnectedNetwork,
+        /// The console is on it, but nothing the network sends comes through.
+        SilentNetwork,
         /// It needs a user account, which the console cannot give.
         AccountNetwork,
         /// Its protection is too old for the console to join it.

@@ -141,6 +141,9 @@ Item {
             return Strings.connecting;
         case Shell.ConnectedNetwork:
             return qsTr("Connected");
+        case Shell.SilentNetwork:
+            //: A Wi-Fi network that the console is on, but from which it receives nothing.
+            return qsTr("Not responding");
         case Shell.AccountNetwork:
             //: Why the console cannot join a Wi-Fi network.
             return qsTr("Needs a user account");

@@ -1517,6 +1517,10 @@
         <source>The console stays off this network until you connect again.</source>
         <translation>La console n’utilise plus ce réseau jusqu’à ce que vous vous y reconnectiez.</translation>
     </message>
+    <message>
+        <source>The connection doesn&apos;t hold. Restarting the router may help.</source>
+        <translation>La connexion ne tient pas. Redémarrer la box peut aider.</translation>
+    </message>
 </context>
 <context>
     <name>NoController</name>
@@ -2162,6 +2166,11 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Adjust</source>
         <extracomment>What left and right do on a setting: they go through its choices.</extracomment>
         <translation>Régler</translation>
+    </message>
+    <message>
+        <source>Not responding</source>
+        <extracomment>A Wi-Fi network that the console is on, but from which it receives nothing.</extracomment>
+        <translation>Ne répond pas</translation>
     </message>
     <message>
         <source>Display</source>

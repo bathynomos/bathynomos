@@ -768,7 +768,7 @@ fn region(check: &mut Check, scale: UiScale) -> Result<()> {
 fn networks(check: &mut Check, scale: UiScale) -> Result<()> {
     let link = |network: NetworkId, link| Some(network::Connection { network, link });
     let secured = |known| network(Security::Passphrase, Some(Signal::Good), known);
-    let scenes: [(&str, Wifi); 9] = [
+    let scenes: [(&str, Wifi); 10] = [
         ("searching", wifi(vec![])),
         ("a new network", wifi(vec![secured(false)?])),
         ("a known network", wifi(vec![secured(true)?])),
@@ -806,6 +806,13 @@ fn networks(check: &mut Check, scale: UiScale) -> Result<()> {
             let network = secured(true)?;
             Wifi {
                 connection: link(network.id.clone(), Link::Connected),
+                ..wifi(vec![network])
+            }
+        }),
+        ("not responding", {
+            let network = secured(true)?;
+            Wifi {
+                connection: link(network.id.clone(), Link::Silent),
                 ..wifi(vec![network])
             }
         }),
@@ -875,6 +882,19 @@ fn networks(check: &mut Check, scale: UiScale) -> Result<()> {
             &format!("forgetting the {kind} network"),
         );
     }
+    let silent = secured(true)?;
+    let mut console = Console::new(1, scale)?;
+    console.networks(Wifi {
+        connection: link(silent.id.clone(), Link::Silent),
+        ..wifi(vec![silent])
+    });
+    console.open_networks();
+    console.press(Action::Accept);
+    check.home(
+        &mut console,
+        "NetworkPage",
+        "settings, page of a network that does not respond",
+    );
     joins(check, scale, &wifi(vec![secured(true)?]))
 }
 

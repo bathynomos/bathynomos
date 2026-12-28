@@ -544,7 +544,7 @@ One row per network, under the header "Networks":
 |---|---|
 | Leading icon | The signal in three steps: `wifi-low` (under 34 %), `wifi-medium` (34 to 66 %), `wifi-high` (67 % and over); `wifi-none` for a known network that is not in range. A step changes only once the signal is 5 points past its limit, so the icon does not flicker |
 | Label | The network's name as it reports it, without the characters that nothing shows, elided before the value; a name with nothing to see shows as its bytes in hexadecimal |
-| Value | "Connected", "Connecting…" (the console joins a known network by itself), "Known" (joined before), "Out of range" (known, not in range), or nothing (never joined) |
+| Value | "Connected", "Connecting…" (the console joins a known network by itself), "Not responding" ([a connection that does not hold](#a-connection-that-does-not-hold)), "Known" (joined before), "Out of range" (known, not in range), or nothing (never joined) |
 | Lock | `lock-simple` at `chevronSize`, for a network that asks for a password. Its place stays empty on an open one, so the values align |
 | Chevron | `caret-right` on a known network, whose row opens [its page](#network-page) |
 
@@ -606,6 +606,12 @@ The strongest access point of a network tells how it is joined. If it takes only
 - **A failed or cancelled join leaves no trace.** A new network does not become known, and a known one keeps its saved password until another one has worked, but is not joined by itself again before the next start or the next join. The console stays disconnected from the network it used before the join, which it joins again by itself when it is in range.
 - **Connected without use.** A network that lets the console in and leads nowhere, or that waits for a sign-in on a web page (hotels), reads "Connected": BathynomOS does not test what a network reaches.
 - Sound: `error` when a join fails, a wrong password included; none on success.
+
+### A connection that does not hold
+
+A Wi-Fi connection can stay up while everything the network sends is lost, from a fault of the adapter's driver or of the router. The console connects again by itself, twice at most, the second time at 2.4 GHz if the network has it ([ADR 0036](../adr/0036-networkmanager-for-an-optional-network.md#a-connection-that-carries-nothing)). Meanwhile the row reads "Connecting…", and a download waits for the network. Nothing else tells of it.
+
+If it still does not hold, the console stops trying: the row reads "Not responding", and the Wi-Fi icon goes. The network's page offers "Connect", with the description "The connection doesn't hold. Restarting the router may help." A network that is silent because its router is off, or that does not reach the Internet, is no such fault and reads "Connected".
 
 ### Network page
 

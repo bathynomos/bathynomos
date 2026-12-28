@@ -15111,6 +15111,32 @@ fn a_network_is_joined_with_its_password() -> NetworkResult {
 }
 
 #[test]
+fn a_network_that_does_not_respond_can_be_joined_again() -> NetworkResult {
+    let home = known("Home", Some(Signal::Good))?;
+    let mut in_range = wifi(std::slice::from_ref(&home));
+    let mut console = Console::on_networks(in_range.clone())?;
+    console.is_joined(in_range.clone(), &home);
+    in_range.connection = Some(wireless::Connection {
+        network: home.id.clone(),
+        link: Link::Silent,
+    });
+    assert_eq!(
+        console.wifi(in_range),
+        [Effect::FollowNetworkTime(false)],
+        "nothing tells the player where they are not looking"
+    );
+    assert_eq!(console.notices(), []);
+    assert_eq!(console.listed(), [("Home".into(), Standing::Silent)]);
+    assert!(!console.shell.wifi_connected());
+
+    console.focus_setting(SettingsRow::Network(0));
+    console.press(Action::Accept);
+    let effects = console.press(Action::Accept);
+    assert!(effects.contains(&join_command(&home, None)?), "{effects:?}");
+    Ok(())
+}
+
+#[test]
 fn a_wrong_password_is_asked_again_with_the_text_typed() -> NetworkResult {
     let home = secured("Home")?;
     let in_range = wifi(std::slice::from_ref(&home));
