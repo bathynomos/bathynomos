@@ -148,10 +148,17 @@ fn fits_in(others: bool, part: Part) -> Result<()> {
     } else {
         0..=largest
     };
-    let checks = Language::all()
+    let looks = Language::all()
         .filter(|language| others != WRITTEN.contains(&language.locale()))
-        .flat_map(|language| scales.clone().map(move |scale| (language, scale)))
-        .flat_map(|(language, scale)| [false, true].map(|narrow| (language, scale, narrow)))
+        .flat_map(|language| scales.clone().map(move |scale| (language, scale)));
+    // The wide layout takes longer than the narrow one: ordered by layout, each part has both.
+    let checks = [false, true]
+        .into_iter()
+        .flat_map(|narrow| {
+            looks
+                .clone()
+                .map(move |(language, scale)| (language, scale, narrow))
+        })
         .skip(part.index)
         .step_by(part.count);
     let checks = checks.map(|(language, scale, narrow)| {
