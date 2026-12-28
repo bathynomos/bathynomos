@@ -41,6 +41,12 @@ pub fn play(driver: &mut Driver, recording: &Recording, length: Duration) -> Res
         let answers = play_round(driver, recording)?;
         let sample = serde_json::to_string(&usage::measure(answers.0)?)?;
         write_line(&sample)?;
+        for wait in 0..3 {
+            std::process::Command::new("/usr/bin/sh").arg("-c").arg(format!(
+                "for p in /proc/[0-9]*; do read -r c < $p/comm; case $c in hearth-shell) cat $p/smaps > /run/hearthvm/smaps-{rounds}-{wait};; esac; done"
+            )).status()?;
+            std::thread::sleep(Duration::from_secs(10));
+        }
         rounds += 1;
         println!("round {rounds} played");
     }
