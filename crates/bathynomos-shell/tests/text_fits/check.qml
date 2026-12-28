@@ -102,6 +102,15 @@ Window {
         } : text.at;
     }
 
+    function hides(frame) {
+        return frame.color.a === 1 && frame.opacity === 1;
+    }
+
+    // What a text is drawn on: the nearest frame around it that hides what is behind.
+    function ground(text) {
+        return text.around.find(hides);
+    }
+
     // What is left of a frame inside its edge, which focus draws on those that
     // take it.
     function inside(frame) {
@@ -124,6 +133,13 @@ Window {
     // The texts that show under `item`, each with the frames around it, the
     // nearest first, and what a list leaves of it.
     function texts(item, frames, clip) {
+        const drawn = draw(item, frames, clip);
+        return drawn.slice(drawn.lastIndexOf(null) + 1);
+    }
+
+    // As `texts`, in the order in which they are drawn, with null for each
+    // rectangle that hides all that is drawn before.
+    function draw(item, frames, clip) {
         if (!item.visible || item.opacity === 0)
             return [];
         if (clip.scrolls && item.focused === true && !holds(clip, box(item, 0, 0, item.width, item.height)))
@@ -141,8 +157,12 @@ Window {
                 }
             ];
         }
-        if (item instanceof Rectangle)
+        let found = [];
+        if (item instanceof Rectangle) {
             frames = [item, ...frames];
+            if (hides(item) && holds(box(item, 0, 0, item.width, item.height), box(checked, 0, 0, checked.width, checked.height)))
+                found.push(null);
+        }
         if (item.clip) {
             const area = box(item, 0, 0, item.width, item.height);
             // A list scrolls what is under it.
@@ -157,9 +177,8 @@ Window {
                 sideways: sideways
             };
         }
-        let found = [];
         for (const child of under(item))
-            found = found.concat(texts(child, frames, clip));
+            found = found.concat(draw(child, frames, clip));
         return found;
     }
 
@@ -231,7 +250,7 @@ Window {
         }
         all.forEach((text, i) => {
             for (const other of all.slice(i + 1)) {
-                if (other.around[0] === text.around[0] && meet(seen(text), seen(other)))
+                if (ground(other) === ground(text) && meet(seen(text), seen(other)))
                     report(text, `runs over “${other.item.text}”`);
             }
         });
