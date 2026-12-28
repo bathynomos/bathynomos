@@ -8,6 +8,7 @@ Row {
 
     required property Metrics metrics
     required property string title
+    property alias titleLines: heading.maximumLineCount
     property string subtitle: ""
     default property alias picture: art.data
     property alias subtitlePicture: small.data

@@ -75,7 +75,7 @@ From 10:00 to 22:45 UTC on 25 December, `ARM` on ready PRs still took 6 % of the
 ## Amended (2026-12-27): sixty runners
 In the 24 hours before 16:15 UTC on 27 December, the runners of the organization worked 465 of the 480 hours they had. The project then took a plan with 60 jobs at a time. More runners shorten a wait, not a job, and the longest of the queue built the image and then played 15 scenarios for 25 minutes, one after the other. So the work is shared out again:
 
-- **The scenarios of what a player does have a job of their own,** beside the others, once the image is built.
+- **The scenarios of what a player does have a job of their own,** beside the others, once the image is built. The next day they had grown to 39 minutes, on which every merge waited, so those that install and update the console, with the self-test drive, have theirs too: about 26 minutes and 15.
 - **A ready PR gets the shell captures at two sizes,** the narrowest and the widest, and the queue takes all four. They took 80 of the 465 hours. Of their 44 runs on PRs, one failed at the widest size alone and one at all four. A layout that breaks only on a handheld or on a television now shows in the queue.
 - **After a merge that changes the keys of its caches, `main` builds the image and plays nothing:** the queue has just tested the same commit. These runs took 28 hours. `CI` runs then too, to save the cores, which someone had to start by hand. The packages that the VM jobs install change with the snapshot of Arch alone, and wait for the next run that plays.
 

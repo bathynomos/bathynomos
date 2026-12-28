@@ -2,15 +2,19 @@
 
 use std::collections::HashMap;
 use std::num::NonZeroUsize;
+use std::sync::Arc;
 
+use futures_util::lock::Mutex;
 use serde::Serialize;
 use tracing::{debug, info, warn};
 use zbus::DBusError;
 use zbus::message::{Message, Type};
 use zbus::names::OwnedUniqueName;
-use zbus::{Connection, DynamicType, MatchRule, MessageStream, OwnedObjectPath, Variant};
+use zbus::{
+    Connection, DynamicType, MatchRule, MessageStream, OwnedObjectPath, OwnedVariant, Variant,
+};
 
-use super::model::{self, Call, Change, Interfaces, Task};
+use super::model::{self, Call, Change, Interfaces, Reconnection, Task};
 use super::profile::{self, Purpose, ReadSettings};
 use super::state::{Refusal, Ssid};
 use crate::errors::is_gone;
@@ -23,8 +27,10 @@ const SETTINGS: &str = "org.freedesktop.NetworkManager.Settings";
 const ROOT: &str = "/org/freedesktop";
 const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
-/// `NM_SETTINGS_ADD_CONNECTION2_FLAG_TO_DISK`.
+/// `NM_SETTINGS_ADD_CONNECTION2_FLAG_TO_DISK`, and `NM_SETTINGS_UPDATE2_FLAG_TO_DISK`.
 const TO_DISK: u32 = 0x1;
+/// `NM_SETTINGS_UPDATE2_FLAG_IN_MEMORY`: what is on disk stays, and holds again after a restart.
+const IN_MEMORY: u32 = 0x2;
 /// `NM_SETTINGS_UPDATE2_FLAG_NO_REAPPLY`: the connection in use is left alone.
 const NO_REAPPLY: u32 = 0x40;
 /// The signals that may wait to be read. A scan in a crowded place brings hundreds at once.
@@ -38,11 +44,17 @@ type Options = HashMap<&'static str, Variant<'static>>;
 pub struct NetworkManager {
     bus: Connection,
     owner: OwnedUniqueName,
+    /// Held to change settings: they are read, then written back as a whole.
+    editing: Arc<Mutex<()>>,
 }
 
 impl NetworkManager {
     pub fn new(bus: Connection, owner: OwnedUniqueName) -> NetworkManager {
-        NetworkManager { bus, owner }
+        NetworkManager {
+            bus,
+            owner,
+            editing: Arc::default(),
+        }
     }
 
     async fn call<B: Serialize + DynamicType>(
@@ -97,18 +109,45 @@ impl NetworkManager {
         reply.body().deserialize()
     }
 
-    /// Whether NetworkManager uses `profile` by itself. The settings go back as they came,
-    /// without the secrets, which it then keeps.
+    /// Whether NetworkManager uses `profile` by itself.
     async fn set_autoconnect(&self, profile: &OwnedObjectPath, on: bool) -> zbus::Result<()> {
+        let on = Variant::from(on).try_into()?;
+        self.edit(profile, 0, profile::CONNECTION, |connection| {
+            connection.insert(profile::AUTOCONNECT.to_owned(), on);
+        })
+        .await
+    }
+
+    /// Joins the network of `profile` at 2.4 GHz only, until [`NetworkManager::use_any_band`] or
+    /// a restart.
+    async fn use_low_band(&self, profile: &OwnedObjectPath) -> zbus::Result<()> {
+        let band = Variant::from(profile::LOW_BAND).try_into()?;
+        self.edit(profile, IN_MEMORY, profile::WIFI, |wifi| {
+            wifi.insert(profile::BAND.to_owned(), band);
+        })
+        .await
+    }
+
+    async fn use_any_band(&self, profile: &OwnedObjectPath) -> zbus::Result<()> {
+        self.edit(profile, TO_DISK, profile::WIFI, |wifi| {
+            wifi.remove(profile::BAND);
+        })
+        .await
+    }
+
+    /// Changes a section of the settings of `profile`, not of the connection in use. They go
+    /// back as they came, without the secrets, which NetworkManager then keeps.
+    async fn edit(
+        &self,
+        profile: &OwnedObjectPath,
+        storage: u32,
+        section: &str,
+        change: impl FnOnce(&mut HashMap<String, OwnedVariant>),
+    ) -> zbus::Result<()> {
+        let _editing = self.editing.lock().await;
         let mut settings = self.settings(profile).await?;
-        settings
-            .entry(profile::CONNECTION.to_owned())
-            .or_default()
-            .insert(
-                profile::AUTOCONNECT.to_owned(),
-                Variant::from(on).try_into()?,
-            );
-        let body = (settings, NO_REAPPLY, Options::new());
+        change(settings.entry(section.to_owned()).or_default());
+        let body = (settings, storage | NO_REAPPLY, Options::new());
         self.call(profile.as_str(), model::PROFILE, "Update2", &body)
             .await?;
         Ok(())
@@ -138,6 +177,7 @@ impl NetworkManager {
                 .map(drop),
             Task::Delete(profile) => self.delete(profile).await,
             Task::Autoconnect(profile) => self.set_autoconnect(profile, true).await,
+            Task::AnyBand(profile) => self.use_any_band(profile).await,
             Task::GiveUp(active) => self.deactivate(active).await,
             Task::Scan { device, ssid } => return self.scan(device, Some(ssid)).await,
         };
@@ -145,6 +185,44 @@ impl NetworkManager {
             Ok(()) => info!(?task, "done"),
             Err(error) => warn!(?task, error = name(&error), "not done"),
         }
+    }
+
+    /// Replaces a connection by a new one; gives its active connection, if there is one.
+    pub async fn reconnect(&self, reconnection: &Reconnection) -> Option<OwnedObjectPath> {
+        let Reconnection {
+            profile,
+            device,
+            low_band,
+        } = reconnection;
+        let result = async {
+            if *low_band {
+                self.use_low_band(profile).await?;
+            }
+            self.activate(profile, device).await
+        };
+        match result.await {
+            Ok(active) => {
+                info!(low_band, "the Wi-Fi connection is made again");
+                Some(active)
+            }
+            Err(error) => {
+                warn!(low_band, error = name(&error), "it cannot be made again");
+                None
+            }
+        }
+    }
+
+    /// Connects a device to a known network; gives the active connection.
+    async fn activate(
+        &self,
+        profile: &OwnedObjectPath,
+        device: &OwnedObjectPath,
+    ) -> zbus::Result<OwnedObjectPath> {
+        let body = (profile, device, OwnedObjectPath::default());
+        let reply = self
+            .call(MANAGER_PATH, model::MANAGER, "ActivateConnection", &body)
+            .await?;
+        reply.body().deserialize()
     }
 
     /// Deletes a profile, which may be gone already.
@@ -183,7 +261,6 @@ impl NetworkManager {
     }
 
     async fn request(&self, call: Call) -> zbus::Result<Option<OwnedObjectPath>> {
-        let none = OwnedObjectPath::default();
         match call {
             Call::SetWifi(on) => {
                 let property = (model::MANAGER, "WirelessEnabled", Variant::from(on));
@@ -191,15 +268,7 @@ impl NetworkManager {
                     .await?;
             }
             Call::Activate { profile, device } => {
-                let reply = self
-                    .call(
-                        MANAGER_PATH,
-                        model::MANAGER,
-                        "ActivateConnection",
-                        &(profile, device, none),
-                    )
-                    .await?;
-                return reply.body().deserialize().map(Some);
+                return self.activate(&profile, &device).await.map(Some);
             }
             Call::AddAndActivate {
                 settings,
@@ -212,7 +281,12 @@ impl NetworkManager {
                         MANAGER_PATH,
                         model::MANAGER,
                         "AddAndActivateConnection2",
-                        &(settings.0, device, access_point.unwrap_or(none), options),
+                        &(
+                            settings.0,
+                            device,
+                            access_point.unwrap_or_default(),
+                            options,
+                        ),
                     )
                     .await?;
                 let body = reply.body();

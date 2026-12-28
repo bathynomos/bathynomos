@@ -3,6 +3,7 @@
 
 use std::env;
 use std::fs;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process;
 use std::thread;
@@ -14,6 +15,13 @@ pub const FILES_SEEN: &str = "files-seen";
 
 /// Written there too: the locale of the unit.
 pub const LOCALE_SEEN: &str = "locale-seen";
+
+/// Written there too, when the unit has a display that accepts it.
+pub const DISPLAY_REACHED: &str = "display-reached";
+
+/// Written there too, when it updates a game: the text of the game's file [`GAME_FILE`].
+pub const GAME_SEEN: &str = "game-seen";
+pub const GAME_FILE: &str = "game";
 
 /// How far the probe says it is.
 pub const PROGRESS: u32 = 250;
@@ -27,6 +35,8 @@ pub struct Options {
     kind: String,
     #[arg(long)]
     staging_dir: PathBuf,
+    #[arg(long)]
+    content_dir: Option<PathBuf>,
     installer: PathBuf,
 }
 
@@ -48,6 +58,20 @@ pub fn run(options: &Options) -> anyhow::Result<()> {
             .is_err(),
         "the installer can be written"
     );
+    if let Some(content_dir) = &options.content_dir {
+        fs::copy(
+            content_dir.join(GAME_FILE),
+            options.staging_dir.join(GAME_SEEN),
+        )?;
+        anyhow::ensure!(
+            fs::write(content_dir.join("written"), "").is_err(),
+            "the game can be written"
+        );
+    }
+    if let Some(display) = env::var_os("WAYLAND_DISPLAY") {
+        UnixStream::connect(display)?;
+        fs::write(options.staging_dir.join(DISPLAY_REACHED), "")?;
+    }
     anyhow::ensure!(
         !Path::new("/dev/input").exists(),
         "the controllers are there"

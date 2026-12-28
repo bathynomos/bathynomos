@@ -45,7 +45,7 @@ impl Memory {
             Scenario::TwoScreens => Self {
                 compositor: 432,
                 shell: 768,
-                game: 288,
+                game: 320,
             },
             // Each unplug shows the dialog about the controller over the game: a second window,
             // which the processor draws here and which stays ready for the next time.
@@ -74,10 +74,12 @@ impl Memory {
                 game: 1344,
                 ..one_screen
             },
-            // On an output of four times the pixels.
+            // On an output of four times the pixels. The player also answers a game that
+            // installs: quick access and the on-screen keyboard are each a window more, of about
+            // 190 MiB there, which stays ready for the next time.
             Scenario::WindowsGame => Self {
                 compositor: 512,
-                shell: 1024,
+                shell: 1536,
                 game: 960,
             },
             _ => one_screen,

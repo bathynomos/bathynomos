@@ -154,6 +154,7 @@ impl Games {
                         staging_dir: directory,
                         network: Network::Console,
                         file_limit: Some(fetch.unit_limit()),
+                        is_shown: false,
                         paths: self.paths(),
                     },
                     |_| {},

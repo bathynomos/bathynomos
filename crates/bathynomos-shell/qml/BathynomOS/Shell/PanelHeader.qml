@@ -46,16 +46,26 @@ Row {
         Repeater {
             model: root.captions
 
-            delegate: UiText {
+            delegate: Item {
+                id: caption
+
                 required property string modelData
 
                 width: parent.width
-                height: lineCount * root.metrics.captionLine
-                metrics: root.metrics
-                textStyle: UiText.Caption
-                color: Tokens.textSecondary
-                wrapMode: Text.Wrap
-                text: modelData
+                height: line.lineCount * root.metrics.captionLine
+
+                UiText {
+                    id: line
+
+                    width: parent.width
+                    metrics: root.metrics
+                    textStyle: UiText.Caption
+                    color: Tokens.textSecondary
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                    text: caption.modelData
+                }
             }
         }
     }

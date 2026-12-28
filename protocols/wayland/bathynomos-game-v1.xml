@@ -2,9 +2,9 @@
 <protocol name="bathynomos_game_v1">
   <description summary="what a game and the compositor tell each other">
     Game clients connect through a security context created by the shell,
-    with sandbox engine "org.bathynomos", or "org.bathynomos.app" for an app, and an
-    instance id. The compositor
-    advertises bathynomos_game_v1 only to those clients.
+    with sandbox engine "org.bathynomos", "org.bathynomos.app" for an app or
+    "org.bathynomos.pointer" for a program with a pointer, and an instance id. The
+    compositor advertises bathynomos_game_v1 only to those clients.
 
     A game shows one xdg_toplevel per screen. Single-screen systems need
     nothing from this protocol: their only toplevel is screen 0. Dual-screen
