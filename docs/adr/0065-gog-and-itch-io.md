@@ -50,7 +50,7 @@ The downloader was run without an account, against a local server with two versi
 - **Games that start through DOSBox or ScummVM** are refused at first when their installation starts, before their files are downloaded, since GOG's list does not tell them apart: [0037](0037-the-engine-for-windows-games.md) does not take them.
 - **The Windows version first.** That is the one GOG updates, and the one `bathynomos-pc` runs. `bathynomos-gog` takes no other. A Linux version of itch.io is taken when there is no other, and only when it can draw on Wayland and uses the libraries of [0041](0041-recipes.md#the-engine-bathynomos-native): `bathynomos-native` then runs it.
 - **itch.io lists what can be played here**: a version for Windows or Linux to download. A page to play in a browser is not one. A game whose page does not say that it has a controller is listed with "May need a keyboard or a mouse".
-- **Installers to keep are the way that depends on nobody.** The player can put GOG's installers on a drive and import them ([0054](0054-installers-of-windows-games.md)), without any of this. No installer of a store was tried with it yet.
+- **Installers to keep are the way that depends on nobody.** The player can put GOG's installers on a drive and import them ([0054](0054-installers-of-windows-games.md)), without any of this. Three installers of a store were tried with it on 2026-12-28.
 
 ### The order
 1. **GOG.** Its games ask for no network, no token and no file of proof, so not the parts of 0063 that are hardest to prove. The sign-in page and a download whose addresses expired remain. It is the store that fits an offline console best, and shows the contract with the least.

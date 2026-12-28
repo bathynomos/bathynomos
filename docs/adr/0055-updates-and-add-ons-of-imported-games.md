@@ -70,7 +70,7 @@ A folder that BathynomOS matched by its name must also hold a program at the sam
 - **From a folder, over a game from a folder.** The new folder replaces `content/` whole. A file that is the same at the same path is linked, not copied.
 - **Never across the two**: the files would not be where the game's saves expect them. A folder that holds only the files to replace is not recognised.
 - **Several for one game**, in one import, go in the order of their names, numbers compared as numbers, those that say "DLC" last. When one fails, those before it are kept and those after it are not tried. What is kept makes one step, so going back undoes it all.
-- **The program that starts the game** stays the same, unless it is gone or the installer made a shortcut to another one in the game's own folder. It is then chosen as 0054 does.
+- **What starts the game** stays the same, unless its program is gone or the installer made a shortcut to another one in the game's own folder. It is then chosen as 0054 does.
 - **A game that is open is not changed.** The import passes over what is for it, and its result says to close the game first. Importing it again then takes one button, since an import from a drive leaves nothing behind to go on from. The game cannot be opened while the change is made.
 
 ### One state, and the previous one

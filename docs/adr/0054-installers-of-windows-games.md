@@ -40,7 +40,9 @@ Other facts from the same trials:
 
 ### What it leaves
 - **`games/<game id>/setup/` holds everything it wrote**: its files, its shortcuts, its registry. It is the upper layer of the environment while the installer runs, and a lower one ever after, between the system's and the player's. Such a game has no `content/`.
-- **The game's program** is the one a shortcut starts, among the programs that 0037 accepts. Of several, or without any, the choice is that of 0037, among the shortcuts' programs, or else among the folders the installer made. The arguments of a shortcut are not kept.
+- **The game's program** is the one a shortcut starts, among the programs that 0037 accepts. An installer that puts a shortcut on the desktop says which one is the game: the others then do not count, but for one on the desktop too whose name says that it is something else, such as settings. Of several programs, or without a shortcut, the choice is that of 0037, among those that are left, or else among the folders the installer made.
+- **The game starts by its shortcut**, as on a computer (2026-12-28). A shortcut holds the arguments and the folder that its program needs, and `bathynomos-pc` accepts one where it accepts a program: Proton opens both. Of several shortcuts to that program, it is the one that is not something else by its name, then one on the desktop, then the one with the shortest name.
+- **A game that DOSBox or ScummVM plays starts the same way.** 0037 leaves these two out, because they need to be told what to play, and a shortcut tells them. Without one, they are still left out.
 - **The title** is the name of that shortcut, or else the one it had in the list.
 - **The game runs where it was installed**, on `C:`, with what it writes in the player's layer, and the libraries its installer put in `C:\windows` below those Proton copies at each start.
 - **The manifest gains `install`**, the command line of the unit that installs, beside `exec`, and `{installed}` in `exec`: `true` when `{content_dir}` is such a layer, `false` when it holds the game's own files.
@@ -61,10 +63,11 @@ Other facts from the same trials:
 ## Consequences
 - A game whose installer asks something needs the player, with the pointer of [0056](0056-a-pointer-moved-by-the-controller.md).
 - An installer that needs the internet, a store's client, or that starts another one is not supported.
-- An old game that starts through DOSBox installs, then fails for want of a program that counts, as its folder is not offered today.
+- An old game that starts through DOSBox installs and starts, but most of them want a mouse or a keyboard, which nothing gives them yet. Its folder, without an installer, is not offered today.
+- Some shortcuts start a window that offers to play and to change settings, before the game, and that only a mouse can use. The console opens it as it would the game: what to do about it is not decided.
 - The import takes as long as the installer, whose time does not follow the bytes: the time left is an estimate.
 - The list of the three tools and of their options is in the code. A fourth is a line there and a trial here, never a rule for one game.
-- To prove: the installers of a store. They are made with Inno Setup and their users run them with these options, but none was tried. In 2017 a player reported that [some fail when silent](https://gog.com/forum/general/new_installers_break_with_verysilent).
+- The installers of a store, made with Inno Setup, were tried on 2026-12-28 with three games of different ages, one of them with its data in a file beside it and with runtimes to install: each installed without a question, in 20 s to 2 min. In 2017 a player reported that [some fail when silent](https://gog.com/forum/general/new_installers_break_with_verysilent).
 
 ## What would change it
 Stores that deliver games without an installer, which makes this the lesser way in; Wine dropping its `null` driver.
