@@ -23,6 +23,10 @@ on:
         description: The version to build, whose files the artifact release-x86-64 holds
         type: string
         required: true
+      new-kernel:
+        description: Build the kernel here, rather than take the one that another run built
+        type: boolean
+        required: true
   # Only the runs of main save the caches that the others use.
   schedule:
     - cron: "17 3,15 * * *"
@@ -101,17 +105,18 @@ jobs:
           related: ^image/(linux/|mkosi\.conf$)
       # It takes two hours to build, half of what the queue waits for: every run takes the one
       # that another run of this repository built from the same files, but for a release.
+      # The container only bootstraps the tools, which come from the snapshot.
       - name: Look for the kernel
         id: built-kernel
         env:
           FILES: ${{ hashFiles('image/linux/**') }}
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
+          NEW: ${{ inputs.new-kernel }}
         run: |
           snapshot=$(sed -n 's/^Snapshot=//p' image/mkosi.conf | tr / -)
           name=kernel-$snapshot-$FILES
           echo "name=$name" >> "$GITHUB_OUTPUT"
-          if [ -z "$VERSION" ]; then
+          if [ "$NEW" != true ]; then
             run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name" --jq '
               [.artifacts[]
                 | select(.expired | not)
@@ -221,11 +226,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Read what it is built with
+        id: tools
+        run: echo "packages=$(tr '\n' ' ' < image/linux/packages)" >> "$GITHUB_OUTPUT"
+
       - uses: ./.github/actions/arch-snapshot
         if: ${{ !needs.scope.outputs.kernel-run }}
         with:
-          packages: >-
-            base-devel bc cpio gettext git libelf pahole perl python rust rust-bindgen rust-src xxhash xz zlib zstd
+          packages: ${{ steps.tools.outputs.packages }}
 
       - name: Build the kernel
         if: ${{ !needs.scope.outputs.kernel-run }}

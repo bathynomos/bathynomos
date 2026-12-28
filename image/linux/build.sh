@@ -1,7 +1,7 @@
 #!/bin/sh
 # Builds the kernel of the image for PCs: the package of Arch's snapshot, with the series of
-# patches beside this file (ADR 0045). Runs on that snapshot, with a new directory to work
-# in and the one for the package: build.sh <work> <output>
+# patches beside this file (ADR 0045). Runs on that snapshot, with the packages listed beside
+# it, a new directory to work in and the one for the result: build.sh <work> <output>
 set -eu
 
 # v7.3.9.arch1-1
