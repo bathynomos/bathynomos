@@ -268,11 +268,18 @@ const NATIVE_GAME_PICTURES: [&str; 6] = [
     "program-keyboard",
 ];
 
-/// That of the app in the touch app scenario.
-pub const APP_PICTURE: &str = "app";
+/// Those of the app in the touch app scenario, once it has played the video of each source.
+pub const SERVER_VIDEO_PICTURE: &str = "server-video";
+pub const DRIVE_VIDEO_PICTURE: &str = "drive-video";
 
 /// The pictures it asks for in the touch app scenario that show each another screen.
-const TOUCH_APP_PICTURES: [&str; 4] = ["recipe", "home-installed", "no-controller", APP_PICTURE];
+const TOUCH_APP_PICTURES: [&str; 5] = [
+    "recipe",
+    "home-installed",
+    "no-controller",
+    SERVER_VIDEO_PICTURE,
+    DRIVE_VIDEO_PICTURE,
+];
 
 /// What the compositor logs when InputPlumber announces a controller, and when it
 /// cannot take a controller's input away from games.
@@ -456,8 +463,14 @@ pub enum Scenario {
     NativeGame,
     /// On a console without games or a keyboard, the player installs with the gamepad an app used
     /// by touch, from the recipe of a USB drive, and unplugs the gamepad. A finger then opens the
-    /// app from home, and quits it.
+    /// app from home. It plays a video from a server that a cable leads to, at a tap one from the
+    /// drive, and quits at the next.
     TouchApp,
+    /// For hours, with the gamepad, the player plays the games of several consoles that a USB drive
+    /// brought, uses an app, removes it and installs it again, puts the console to sleep and
+    /// leaves it alone. No program may fail or crash, and what the console uses may not grow
+    /// ([`super::endurance`]). It can go on from an earlier run.
+    Endurance,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
     /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
@@ -494,7 +507,7 @@ impl Scenario {
 
     /// Whether the player starts a game, or an app.
     pub fn launches_a_program(self) -> bool {
-        self.plays() || self == Self::TouchApp
+        self.plays() || matches!(self, Self::TouchApp | Self::Endurance)
     }
 
     /// Times the game is started, in the last boot of a scenario that restarts the console; every
@@ -530,7 +543,10 @@ impl Scenario {
 
     /// Whether a cable leads to a network.
     pub fn has_a_cable(self) -> bool {
-        matches!(self, Self::Wireless | Self::NativeGame)
+        matches!(
+            self,
+            Self::Wireless | Self::NativeGame | Self::TouchApp | Self::Endurance
+        )
     }
 
     /// Whether a finger touches the screen.
@@ -560,6 +576,7 @@ impl Scenario {
                 | Self::WindowsGame
                 | Self::NativeGame
                 | Self::TouchApp
+                | Self::Endurance
         )
     }
 
@@ -743,6 +760,8 @@ pub struct Observations {
     /// program.
     pub overdue_inhibitor: Option<String>,
     pub usage: Usage,
+    /// The first program of the system or of the player that failed or dumped core.
+    pub fault: Option<String>,
     /// Boot ids seen, in order.
     boot_ids: Vec<String>,
 }
@@ -1026,6 +1045,9 @@ impl Observations {
             };
         }
         self.usage.record(entry);
+        if self.fault.is_none() {
+            self.fault = fault(entry);
+        }
         if self.play.record(entry) {
             return;
         }
@@ -1270,6 +1292,8 @@ fn boot_and_unit(
 ///   times in the second, with an exit after each of the first three.
 /// - Touch app passes once the session is up, the drive is done and the one app launched has
 ///   exited. It fails if the drive or a game unit fails, or if an app is launched again.
+/// - Endurance passes once the session is up, the drive is done and every program launched has
+///   exited. It fails if any program or unit of the console fails.
 /// - No session passes once the sentence shows, after the restarts that the session is
 ///   allowed.
 ///
@@ -1335,6 +1359,22 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                     if !observations.gamepad.done
                         || play.games_launched != 1
                         || play.engines.len() != 1
+                        || play.exits_in_play != play.engines =>
+                {
+                    Verdict::Pending
+                }
+                verdict => verdict,
+            }
+        }
+        Scenario::Endurance => {
+            if let Some(fault) = &observations.fault {
+                return Verdict::Failed(fault.clone());
+            }
+            let play = &observations.play;
+            match session(machine, observations, &complete, 1) {
+                Verdict::Passed
+                    if !observations.gamepad.done
+                        || play.games_launched != play.engines.len()
                         || play.exits_in_play != play.engines =>
                 {
                     Verdict::Pending
@@ -2199,6 +2239,19 @@ fn unit_end(unit: &str, entry: &Entry) -> Option<bool> {
     match entry.text("MESSAGE_ID")? {
         UNIT_STARTED_MESSAGE_ID => Some(entry.text("JOB_RESULT")? == "done"),
         UNIT_FAILED_MESSAGE_ID => Some(false),
+        _ => None,
+    }
+}
+
+/// The failure of a unit, one that is started again included, or the crash of a program, that an
+/// entry reports.
+fn fault(entry: &Entry) -> Option<String> {
+    match entry.text("MESSAGE_ID")? {
+        UNIT_FAILED_MESSAGE_ID | UNIT_RESTART_MESSAGE_ID => {
+            let unit = entry.text("UNIT").or_else(|| entry.text("USER_UNIT"))?;
+            Some(format!("{unit} failed"))
+        }
+        COREDUMP_MESSAGE_ID => Some(format!("{} dumped core", entry.text("COREDUMP_EXE")?)),
         _ => None,
     }
 }
@@ -3942,6 +3995,45 @@ mod tests {
             verdict(Scenario::TouchApp, &entries),
             Verdict::Failed(failure) if failure.contains("more than once")
         ));
+    }
+
+    #[test]
+    fn hours_of_play_end_with_every_program_closed_and_none_failed() {
+        let emulated = |message| logged(GAME_UNIT, ENGINE_IDENTIFIER, "1200", message);
+        let app = |message| logged(GAME_UNIT, NATIVE_ENGINE_IDENTIFIER, "1300", message);
+        let mut entries = after_boot(vec![
+            launched(),
+            app(ENGINE_STARTING),
+            app(PROGRAM_EXITING),
+            launched(),
+            emulated(ENGINE_STARTING),
+            gamepad_done(),
+        ]);
+        assert_eq!(verdict(Scenario::Endurance, &entries), Verdict::Pending);
+        entries.push(emulated(ENGINE_EXITING));
+        assert_eq!(verdict(Scenario::Endurance, &entries), Verdict::Passed);
+
+        let of_the_system = entry(&[
+            ("_SYSTEMD_UNIT", "init.scope"),
+            ("UNIT", "bluetooth.service"),
+            ("MESSAGE_ID", UNIT_FAILED_MESSAGE_ID),
+        ]);
+        for (fault, reason) in [
+            (of_the_system, "bluetooth.service failed".to_owned()),
+            (shell_failed(), format!("{SHELL_UNIT} failed")),
+            (shell_restarted(), format!("{SHELL_UNIT} failed")),
+            (
+                core_dump("/usr/bin/bathynomos-emu", "1200"),
+                "/usr/bin/bathynomos-emu dumped core".to_owned(),
+            ),
+        ] {
+            let mut entries = entries.clone();
+            entries.push(fault);
+            assert_eq!(
+                verdict(Scenario::Endurance, &entries),
+                Verdict::Failed(reason)
+            );
+        }
     }
 
     #[test]

@@ -23,6 +23,7 @@ mod test_windows_game;
 mod text_entry;
 mod translations;
 mod update;
+mod video;
 mod vm;
 
 use std::io;

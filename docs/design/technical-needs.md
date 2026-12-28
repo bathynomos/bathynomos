@@ -62,7 +62,7 @@ The compositor's `built_in` flag of the output a game is on, given to the game h
 
 ### Screen layout request
 
-A request through which the shell asks for a layout of a two-screen game on one output ([multi-screen.md](multi-screen.md#one-output)). State: [`bathynomos-game-v1`](../../protocols/wayland/bathynomos-game-v1.xml) fixes side by side; [open question 2](README.md#open-questions).
+A request through which the shell arranges a two-screen game ([multi-screen.md](multi-screen.md#one-output)). State: `set_game_screens` of [`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml), implemented in the compositor; the shell does not send it yet.
 
 ### Idle signal during play
 

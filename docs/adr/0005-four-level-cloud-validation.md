@@ -1,6 +1,6 @@
 # 0005: Four-level cloud validation
 
-Status: accepted (2026-12-21), amended (2026-12-21, 2026-12-22, 2026-12-23), also by [0033](0033-main-is-the-unstable-line.md) and [0050](0050-an-image-for-64-bit-arm.md) (level 3 on ARM), detailed by [0061](0061-a-drive-that-tests-a-machine.md) (level 4)
+Status: accepted (2026-12-21), amended (2026-12-21, 2026-12-22, 2026-12-23, 2026-12-27), also by [0033](0033-main-is-the-unstable-line.md) and [0050](0050-an-image-for-64-bit-arm.md) (level 3 on ARM), detailed by [0061](0061-a-drive-that-tests-a-machine.md) (level 4)
 
 ## Context
 In the earlier project every check depended on a machine and a person. The first session on the Deck found five defects that green tests had missed, often because they did not run the assembled product (post-mortem of the previous prototype: `research/m5/DECK-TEST-POSTMORTEM.md` in the bathynomos-old repository, which is not public).
@@ -57,3 +57,25 @@ BathynomOS must keep to small machines, and nothing measured what it takes. Each
 The figures are those of the last boot. A program that a scenario restarts may lack the report of a run, which other scenarios make up for.
 
 These figures only compare one build with another: the VM draws with its processor, and level 4 measures real machines. A limit is raised in the PR that needs it, which says what the player gets for it.
+
+## Amended (2026-12-27): hours of play
+The beta asks for 72 hours without a crash and without growth after the first hour. The scenario `endurance` does what a player does, over and over: it opens an app, starts and leaves games of several systems, sleeps during a game and at home, removes the app and installs it again from a drive, and leaves the console alone until the screen turns off. After each round, back at home, it measures from outside the memory, open files, threads, processes and writes of each service, the memory of the kernel, the data on the disk, what was written, the processor time, and how long the answers took. Any failed or restarted unit and any crash fail it.
+
+**How 72 hours are reached.** A job on a hosted runner stops after six. The workflow `endurance`, started by hand and at most once a week, plays runs of five hours one after the other, 15 for the whole: each goes on from the disk of the one before, on the same image. What lasts on the disk (library, saves, records, logs) ages for 72 hours, across restarts as at a player's.
+
+**What counts as growth.** A limit on the last figure would be a guess, and would miss a slow leak. A figure fails if its growth is both established and too large.
+
+- Established over the runs, from five: their slopes agree by Student's test, with one chance in 20,000 for noise, and each third of the runs grows on average. Each run starts the console anew, so chance in one says nothing of the others. The slope judged is the smaller of that of the runs and that of their second half, since every start opens the same files and fills the same caches at about the same time.
+- Established from one run to the next, from ten: the medians of the runs grow by the Mann-Kendall test, with the same certainty, and in each third of the runs.
+- Established within the last run, by the same test on its samples, while there are fewer than five. The test takes samples for independent, which memory is not: hence the thirds, without which a file opened once for good would fail a run, and a wider limit for memory.
+- Too large: the slope, carried on for 72 hours, passes what the figure may take. For memory, 32 MiB, a tenth of what a small game leaves on a machine with 1 GB ([0098](0098-memory-for-the-game-first.md)), and all of it, 320 MiB, for one run alone. For the disk, what is left of it in a year. For the time and the writes of a round, as much again. For files, threads and processes, nothing.
+
+How small a leak shows depends on how much a figure moves by itself. In the first run of five hours, the shell moved within 28 MiB, by whole pictures that the drawing without a graphics processor keeps or gives back, and every other program by about 1 MiB. Simulated with the shell's figures, 15 runs fail for a leak of 200 MiB in 72 hours about eight times in ten, for one of 100 MiB once in three, and one run alone needs 800 MiB. For a program that moves by 6 MiB, 15 runs fail for 64 MiB nine times in ten.
+
+**What this does not prove:**
+
+- 72 hours without a restart: memory, the kernel's counters and what a program keeps start again every five hours. The slopes cover a leak that is steady, not a failure that comes suddenly after a day. Only a machine that is ours for three days would show it. Freezing the whole VM between two jobs would too, but QEMU cannot move the shared folders and the sound device of the harness, nor promise that the next runner has the same processor;
+- one game played for hours: each is played for half a minute, and what it or the compositor frees when it closes is not seen. The scenario `play` measures ten minutes of one;
+- the sleep of a real machine: the kernel stops at the stage where every program is frozen, since the virtual devices do not come back from a real one;
+- a download from the network: the installation reads a drive;
+- drivers, temperature and battery, which belong to level 4.

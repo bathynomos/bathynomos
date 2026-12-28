@@ -465,6 +465,7 @@ impl Session<'_> {
             notify,
             shell_log,
         } = self.start(data, catalog, engines)?;
+        let shell_id = shell.0.id();
         let mut captures = Captures {
             session: self,
             shell: &mut shell,
@@ -603,7 +604,7 @@ impl Session<'_> {
             "the system row",
         )?;
         failures.extend(layout.check_title(&system, 0, tiles, false));
-        press(plumber, "ui_right")?;
+        press_on_a_late_shell(plumber, shell_id, "ui_right")?;
         capture(
             "home-system-settings",
             STILL,
@@ -1759,6 +1760,26 @@ fn press_on(plumber: &FakeInputPlumber, controller: u32, event: &str) -> Result<
         thread::sleep(PRESS);
     }
     Ok(())
+}
+
+/// Presses and releases a button as in [`press`], with the shell stopped from the
+/// press until it has lasted long enough to repeat: the shell must still see it as
+/// short.
+fn press_on_a_late_shell(plumber: &FakeInputPlumber, shell: u32, event: &str) -> Result<()> {
+    plumber.emit_intercepted(CONTROLLER, event, 1.0)?;
+    thread::sleep(PRESS);
+    signal(shell, "STOP")?;
+    plumber.emit_intercepted(CONTROLLER, event, 0.0)?;
+    thread::sleep(HOLD);
+    signal(shell, "CONT")
+}
+
+fn signal(process: u32, signal: &str) -> Result<()> {
+    run_command(
+        Command::new("kill")
+            .arg(format!("-{signal}"))
+            .arg(process.to_string()),
+    )
 }
 
 /// Presses and releases a key of the console, by its evdev code.

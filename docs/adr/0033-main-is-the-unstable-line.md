@@ -80,3 +80,10 @@ In the 24 hours before 16:15 UTC on 27 December, the runners of the organization
 - **After a merge that changes the keys of its caches, `main` builds the image and plays nothing:** the queue has just tested the same commit. These runs took 28 hours. `CI` runs then too, to save the cores, which someone had to start by hand. The packages that the VM jobs install change with the snapshot of Arch alone, and wait for the next run that plays.
 
 Tests of the shell that start only when what they read changes were left out: of the last 95 merged PRs, they would have spared 9, and a list of what they read can miss something.
+
+## Amended (2026-12-28): the queue hands over what it compiled
+From 18:00 UTC on 26 December to 08:15 on the 28th, the queue built the image 42 times. When `main` had the compiled cores and InputPlumber, this took 10 to 17 minutes. 29 times every core was compiled again, which took 34 to 79. In 19 of these, the change that asked for it was already on `main`: it saved the result of its own build one to four hours after that merge, once a runner and the run before it let it.
+
+The queue has already compiled the same files on the same commit. A cache that it saves is only found on the branch of its run, so it now leaves them as an artifact, 41 MB for the image, and the workflow `Keep` saves them on `main` within minutes of the merge. `CI` no longer runs on `main` after a change of a core or a library, nor `image` after a change of a core.
+
+Entries that the queue tests while such a change is still ahead of them compile the cores as before.

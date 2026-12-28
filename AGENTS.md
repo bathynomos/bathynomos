@@ -103,9 +103,11 @@ The queue runs every scenario of a PR that changes the image, so a branch does n
 
 `image-arm64` builds the ARM image and starts it every night, and for each ready PR that changes what is specific to ARM. No merge waits for it: a failed night opens an issue, which a PR of its own repairs. A package added to `image/mkosi.conf` needs a new container of packages, which `arm64-packages` publishes by hand ([0050](docs/adr/0050-an-image-for-64-bit-arm.md#consequences)).
 
+`endurance` plays the last image of `main` for five hours, or 15 times five for the beta, and fails on what grows ([0005](docs/adr/0005-four-level-cloud-validation.md)). It runs by hand only, at most once a week, never for a PR: it holds a runner all along.
+
 `release` prepares a release, or rehearses one with keys thrown away afterwards, which a PR that changes how a release is made does once, when it is ready. After a change to what `image` or `image-arm64` does for a release, start a rehearsal by hand. Only the project owner decides on a release ([docs/releasing.md](docs/releasing.md)).
 
-The runs of `image` on `main`, and that of `CI` every night, save the compiled dependencies that all the other runs start from, except those of `ARM`. A merge that changes the Rust toolchain, a core, a library, the packages of the image or how `xtask` builds them starts the run that saves the result, which plays no scenario: nobody starts one by hand for that. GitHub can start a scheduled run hours late, or not at all: if `main` has had no run of `image` for a day, start one by hand.
+The runs of `image` on `main`, and that of `CI` every night, save the compiled dependencies that all the other runs start from, except those of `ARM`. A merge that changes the Rust toolchain or the packages of the image starts the run that saves the result, which plays no scenario. The cores, the libraries and InputPlumber are saved within minutes of any merge that changes them, by the workflow `Keep`, from what the queue built. Nobody starts a run by hand for that. GitHub can start a scheduled run hours late, or not at all: if `main` has had no run of `image` for a day, start one by hand.
 
 While `main` fails, one PR repairs or reverts, with the label `urgent`, and nobody else pushes or adds a PR to the queue until it is in. Those already there are tested on the broken `main`, so they leave the queue if they need what it broke.
 

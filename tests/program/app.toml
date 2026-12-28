@@ -8,5 +8,7 @@ licence = "GPL-3.0-or-later"
 sources = "https://github.com/bathynomos/bathynomos"
 build = "official"
 touch = true
+network = true
+drives = true
 
-exec = ["{program}/bathynomos-test-program", "read"]
+exec = ["{program}/bathynomos-test-program", "videos", "{drives}"]

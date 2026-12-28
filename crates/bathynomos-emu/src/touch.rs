@@ -1,6 +1,5 @@
 //! The touch screen of a console, touched by a finger or by a stylus that the
-//! right stick of the first player's controller moves
-//! (`protocols/engine-input.md`).
+//! right stick of any controller moves (`protocols/engine-input.md`).
 //!
 //! Points are in parts of the console's touch screen, from 0 to 1 across its
 //! width and height.
@@ -114,7 +113,7 @@ impl TouchScreen {
         (self.at, touched)
     }
 
-    /// Whether the first player has a stylus.
+    /// Whether the console has a stylus.
     pub fn has_stylus(&self) -> bool {
         self.stylus.is_some()
     }
@@ -161,7 +160,7 @@ pub struct Stylus {
     touches: bool,
 }
 
-/// What the first player presses in a frame.
+/// What the players press in a frame.
 #[derive(Clone, Copy, Debug)]
 struct Presses {
     /// The button of the stylus.

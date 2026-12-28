@@ -88,7 +88,7 @@ jobs:
         uses: ./.github/actions/changes
         with:
           related: |-
-            ^\.github/actions/(changes|packages|workspace)/
+            ^\.github/actions/(changes|keep|packages|workspace)/
             ^\.github/workflows/tests\.yml$
             ^Cargo\.(lock|toml)$
             ^crates/bathynomos-(decoder|gamestream)/
@@ -129,11 +129,20 @@ jobs:
         if: ${{ !cancelled() }}
         id: build
         run: cargo xtask cores build --toolchain ${{ inputs.runner }} --destdir target/cores
-      # Saved on main only, where every branch finds it.
+      # Saved on main only, where every branch finds it. What the queue built goes there by
+      # the workflow Keep.
       - name: Save the built cores
         if: ${{ !cancelled() && steps.build.outcome == 'success' && github.ref == 'refs/heads/main' && steps.cores.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
+          path: target/cores-build/built
+          key: ${{ steps.cores.outputs.cache-primary-key }}
+      - uses: ./.github/actions/keep
+        # Main then compiles them itself, later.
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.event_name == 'merge_group' && steps.cores.outputs.cache-hit != 'true' }}
+        with:
+          name: cores
           path: target/cores-build/built
           key: ${{ steps.cores.outputs.cache-primary-key }}
       - name: Run the cores in the game host
@@ -155,6 +164,14 @@ jobs:
         if: ${{ !cancelled() && steps.libraries.outcome == 'success' && github.ref == 'refs/heads/main' && steps.kept-libraries.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
+          path: target/libraries-build/built
+          key: ${{ steps.kept-libraries.outputs.cache-primary-key }}
+      - uses: ./.github/actions/keep
+        # Main then compiles them itself, later.
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.libraries.outcome == 'success' && github.event_name == 'merge_group' && steps.kept-libraries.outputs.cache-hit != 'true' }}
+        with:
+          name: libraries
           path: target/libraries-build/built
           key: ${{ steps.kept-libraries.outputs.cache-primary-key }}
       # Its packages are in its image, for both architectures.
