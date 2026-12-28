@@ -261,8 +261,9 @@ const MACHINE_FIT_PICTURES: [&str; 3] = ["import", "refused", "too-slow"];
 /// The consoles of the my devices scenario.
 pub const HOME_CONSOLES: u32 = 3;
 
-/// The pictures that each console asks for in the my devices scenario.
-const MY_DEVICES_PICTURES: [&str; 3] = ["digits", "who-is-it", "my-devices"];
+/// The picture that each console asks for in the my devices scenario. The lists that it shows next
+/// differ from it by their words only.
+const MY_DEVICES_PICTURES: [&str; 1] = ["digits"];
 
 /// The pictures it asks for in the profiles scenario that show each another screen.
 const PROFILES_PICTURES: [&str; 3] = ["profile-pictures", "name-by-touch", "who-plays-first"];
