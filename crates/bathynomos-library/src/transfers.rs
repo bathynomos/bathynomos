@@ -77,6 +77,8 @@ pub struct TransferRequest {
     pub size: u64,
     /// Bytes it writes there in all, what it unpacks included.
     pub room: u64,
+    /// What holds it back from the start.
+    pub hold: Option<Hold>,
 }
 
 /// What the player has to do for a transfer to go on.
@@ -88,6 +90,8 @@ pub enum Need {
     Drive,
     /// The drive for games where it goes, or that it takes a game from.
     GamesDrive,
+    /// Answers to the questions of an installer.
+    Answer,
 }
 
 /// Why a transfer failed.
@@ -104,6 +108,10 @@ pub enum TransferFailure {
     /// The list of BathynomOS's own apps has it no more.
     Withdrawn,
     CannotPrepare,
+    /// Its installer failed.
+    NotInstalled,
+    /// What it installed does not go with the game that it is for, or that game is gone.
+    DoesNotGoWith,
 }
 
 /// What holds a transfer back until the player acts.
@@ -115,11 +123,12 @@ pub enum Hold {
 }
 
 impl Hold {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 15] = [
         Self::Paused,
         Self::Needs(Need::OtherFiles),
         Self::Needs(Need::Drive),
         Self::Needs(Need::GamesDrive),
+        Self::Needs(Need::Answer),
         Self::Failed(TransferFailure::DamagedFile),
         Self::Failed(TransferFailure::NotEnoughSpace),
         Self::Failed(TransferFailure::NeedsNewerBathynomos),
@@ -128,6 +137,8 @@ impl Hold {
         Self::Failed(TransferFailure::Outdated),
         Self::Failed(TransferFailure::Withdrawn),
         Self::Failed(TransferFailure::CannotPrepare),
+        Self::Failed(TransferFailure::NotInstalled),
+        Self::Failed(TransferFailure::DoesNotGoWith),
     ];
 
     const fn name(self) -> &'static str {
@@ -136,6 +147,7 @@ impl Hold {
             Self::Needs(Need::OtherFiles) => "needs-other-files",
             Self::Needs(Need::Drive) => "needs-drive",
             Self::Needs(Need::GamesDrive) => "needs-games-drive",
+            Self::Needs(Need::Answer) => "needs-answer",
             Self::Failed(TransferFailure::DamagedFile) => "damaged-file",
             Self::Failed(TransferFailure::NotEnoughSpace) => "not-enough-space",
             Self::Failed(TransferFailure::NeedsNewerBathynomos) => "needs-newer-bathynomos",
@@ -144,6 +156,8 @@ impl Hold {
             Self::Failed(TransferFailure::Outdated) => "outdated",
             Self::Failed(TransferFailure::Withdrawn) => "withdrawn",
             Self::Failed(TransferFailure::CannotPrepare) => "cannot-prepare",
+            Self::Failed(TransferFailure::NotInstalled) => "not-installed",
+            Self::Failed(TransferFailure::DoesNotGoWith) => "does-not-go-with",
         }
     }
 }
@@ -253,7 +267,8 @@ impl Library {
             .room
             .saturating_add(to_write(&transaction, request.place).map_err(Error::from)?)
             .saturating_add(request.place.reserve());
-        if needed > free {
+        // One held back before it takes any room waits, however full the place is.
+        if request.room > 0 && needed > free {
             return Ok(None);
         }
         let transfer = transaction
@@ -261,9 +276,9 @@ impl Library {
                 &format!(
                     "INSERT INTO transfers
                      (title, cover, origin, subject, carrier, resumable, size, received,
-                      to_write, drive)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
-                 RETURNING {COLUMNS}"
+                      to_write, drive, hold)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                     RETURNING {COLUMNS}"
                 ),
                 params![
                     request.title,
@@ -279,6 +294,7 @@ impl Library {
                         Place::Console => None,
                         Place::Drive(id) => Some(id.to_string()),
                     },
+                    request.hold.map(Hold::name),
                 ],
                 transfer_of_row,
             )
@@ -309,6 +325,16 @@ impl Library {
             "INSERT OR REPLACE INTO transfers_first (transfer)
              SELECT id FROM transfers WHERE id = ?1",
             [id.0],
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// Records what a transfer that waits asks for from now on, and what holds it back. False
+    /// when the list has no such transfer.
+    pub fn hold_again(&self, id: TransferId, subject: &str, hold: Hold) -> Result<bool> {
+        let changed = self.db().execute(
+            "UPDATE transfers SET subject = ?2, hold = ?3 WHERE id = ?1",
+            params![id.0, subject, hold.name()],
         )?;
         Ok(changed == 1)
     }

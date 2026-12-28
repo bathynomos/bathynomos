@@ -32,19 +32,10 @@ OptionsPanel {
 
     label: entry => Strings.transferOption(entry, root.transfer)
 
-    header: PanelHeader {
+    header: PanelTransferHeader {
         width: parent.width
         metrics: root.metrics
-        name: root.transfer.title ?? ""
+        transfer: root.transfer
         captions: root.transfer.title === undefined ? [] : [Strings.origin(root.shell, root.transfer), Strings.size(root.transfer.total)]
-
-        GameTile {
-            width: root.metrics.panelArt
-            height: width
-            metrics: root.metrics
-            name: ""
-            cover: root.transfer.cover ?? ""
-            showsTitle: false
-        }
     }
 }

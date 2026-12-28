@@ -56,6 +56,10 @@
 # - 0019: the events of a device are sent from a task each, so a release can come
 #   before its press on a busy machine. The button then looks held, and its next
 #   press is dropped.
+# - 0020: the Flydigi Vader 4 Pro has no mouse, which a profile needs to turn a
+#   stick into a pointer.
+# - 0021: a button of the virtual mouse held while a profile is loaded stays
+#   pressed, and its next press is dropped.
 #
 # The source comes from GitHub at build time, and so does the git dependency
 # its Cargo.lock pins (evdev); both are checked by their commit hashes.

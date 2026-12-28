@@ -95,7 +95,7 @@ STATE_HINTS = {"game": ("game-suspended", {"Play": "Resume"}, True),
                "row:controller": ("focused-row-confirmed", {"Check": "Next"}, False)}
 ROLE_HINTS = {"tile": {"Open"}, "entry": {"Choose"}, "entry:Move": {"Move to <place>"}, "row": {"Choose"}, "row:field": {"Edit"},
               "row:download": {"Free up space", "Resume", "Continue", "Try again", "Pause", "Do this one first",
-                               "Options"}}
+                               "Answer", "Open", "Options"}}
 EDITING_HINTS = {"A": "Keep", "up-down": "Adjust"}
 EDITING_BACK_HINT = "Cancel"
 
@@ -121,6 +121,11 @@ def doc_values(md):
 def phases(n):
     p = n.get("phase", "shell")
     return [p] if isinstance(p, str) else p
+
+
+def is_inert(a):
+    """Whether a press does nothing, which its effect says."""
+    return a.get("effect", "").startswith("nothing: ")
 
 
 def is_event(a):
@@ -496,8 +501,8 @@ def check_nodes(gr, err, opener):
             err.add(i, f"back = {b} outside a flow")
         if (h is not None) != gr.in_shell(i):
             err.add(i, "`home` belongs to the nodes of the shell phase, and to all of them")
-        if (h == "launch") != any(is_event(a) and a.get("target") == gr.playing for a in gr.actions(i)):
-            err.add(i, "home = launch belongs to the nodes that a game leaves for Playing, and only to them")
+        if (h == "launch") != any(a["button"] == "event:game-mapped" for a in gr.actions(i)):
+            err.add(i, "home = launch belongs to the nodes that wait for a game to map, and only to them")
         if (m == "close") != (i == gr.quick_access):
             err.add(i, "menu = close belongs to quick access, and only to it")
         if "menu_else" in n and m != "close-all":
@@ -589,7 +594,7 @@ def check_action(gr, err, i, a):
             err.add(i, f"{b} is a return-time event, but no action of the node opens a node above it")
         return
     if b in ("A", "Y", "option") and not hint:
-        if not (b in ("Y", "option") and t == "pop" and n["kind"] == "layer"):
+        if not (b in ("Y", "option") and t == "pop" and n["kind"] == "layer" or b == "A" and is_inert(a)):
             err.add(i, f"{b} without a hint")
     if b in ("left-right", "up-down") and hint not in ("", "Adjust"):
         err.add(i, f"{b} hint {hint!r} is not Adjust")
@@ -598,6 +603,8 @@ def check_action(gr, err, i, a):
         if on in STATE_HINTS and STATE_HINTS[on][0] in dict(atoms(a.get("when"))):
             return  # the label follows the state: check_state_labels
         kind, _, name = on.partition(":")
+        if is_inert(a):
+            return
         allowed = {name, "Open"} if kind == "button" else ROLE_HINTS.get(on, ROLE_HINTS.get(kind, set()))
         if hint not in allowed:
             err.add(i, f"A on {a['on']} reads {hint!r}, not one of {sorted(allowed)}")
