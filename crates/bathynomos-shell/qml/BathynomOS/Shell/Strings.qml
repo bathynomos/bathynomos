@@ -398,7 +398,7 @@ QtObject {
             //: The two screens of a game: one above the other, at the same size.
             return qsTr("Stacked");
         case Shell.LargeAndSmall:
-            //: The two screens of a game: one large, the other small beside it.
+            //: The two screens of a game: one large, the other small beside or under it.
             return qsTr("Large and small");
         case Shell.OneScreen:
             //: The two screens of a game: one of them alone.

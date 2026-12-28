@@ -4616,6 +4616,7 @@ impl View {
             self.menu_entries.clone_from(&before.menu_entries);
             self.adjusted_entries.clone_from(&before.adjusted_entries);
             self.menu_focus = before.menu_focus;
+            self.screen_layout = before.screen_layout;
         }
         if self.discs.focus < 0 {
             self.discs = DiscsView {
@@ -5516,7 +5517,7 @@ mod tests {
     use crate::drives::Drive;
     use crate::importer::Report;
     use crate::importer::tests::{Finding, found};
-    use crate::library::tests::{game, library, played};
+    use crate::library::tests::{game, library, library_of_two_platforms, played};
     use crate::profiles::tests::{players, profile};
     use crate::profiles::{Player, Report as ProfileReport};
     use crate::settings::{Settings, UiScale};
@@ -5960,6 +5961,27 @@ mod tests {
         press(&mut shell, Action::Quick);
         let reopened = View::of(&shell).after(&closed);
         assert_eq!((reopened.menu_entries.len(), reopened.menu_focus), (2, 0));
+
+        let mut shell = opened(library_of_two_platforms(1)?, Settings::default());
+        shell.handle(0, Input::Recovered(None));
+        shell.handle(0, Input::Foreground(None));
+        press(&mut shell, Action::Accept);
+        let unit = "bathynomos-game-1.service";
+        shell.handle(
+            0,
+            Input::GameStarted {
+                instance: unit.into(),
+            },
+        );
+        shell.handle(0, Input::GameMapped(unit.into()));
+        shell.handle(0, Input::Foreground(Some(unit.into())));
+        press(&mut shell, Action::Quick);
+        let menu = View::of(&shell);
+        assert!(menu.screen_layout == ffi::ScreenLayout::SideBySide);
+        press(&mut shell, Action::Back);
+        let closed = View::of(&shell).after(&menu);
+        assert!(closed.screen == ffi::Screen::Playing);
+        assert!(closed.screen_layout == ffi::ScreenLayout::SideBySide);
         Ok(())
     }
 

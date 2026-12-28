@@ -1007,6 +1007,17 @@ impl Driver {
         self.wait(&[INPUT_TO_GAME])
     }
 
+    /// From a game of two screens, makes them trade places, with quick access.
+    pub fn swap_screens(&mut self) -> Result<()> {
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_SHELL])?;
+        // Over Close game, Sleep and Power, the last three entries.
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::Up, Press::Up, Press::A])?;
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_GAME])
+    }
+
     /// From the game of two discs on its first one, puts the second in the drive, from
     /// Change disc of quick access, which is under the volume.
     pub fn change_to_second_disc(&mut self) -> Result<()> {

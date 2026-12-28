@@ -86,8 +86,8 @@ WindowContent {
 
     ready: recent.ready
 
-    // The focus moves otherwise in the layout of a narrow screen, and the
-    // screens of a game share a high one otherwise.
+    // The focus moves otherwise in the layout of a narrow screen, and the two
+    // screens of a game are stacked by default on a portrait one.
     function reportLayout() {
         shell.setNarrow(metrics.narrow);
         shell.setPortrait(portrait);

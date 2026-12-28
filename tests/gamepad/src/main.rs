@@ -233,6 +233,9 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             driver.plug_television_in()?;
             driver.replay(&recording)?;
             driver.capture_play("both-outputs-again")?;
+            driver.swap_screens()?;
+            driver.capture_play("swapped")?;
+            driver.swap_screens()?;
             driver
         }
         Mode::RoundTrips { recording, count } => {

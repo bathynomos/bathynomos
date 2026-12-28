@@ -1943,6 +1943,48 @@ fn two_screens_trade_places_on_one_display_and_on_two_apart() -> TestResult {
 }
 
 #[test]
+fn the_layout_is_a_row_and_the_swap_a_button_on_a_narrow_screen() -> TestResult {
+    let mut console = playing_two_screens()?;
+    console.input(Input::Narrow(true));
+    console.press(Action::Quick);
+    console.press(Action::Down);
+    assert_eq!(console.shell.menu_entry(), Some(MenuEntry::Layout));
+    assert_eq!(
+        console.press(Action::Right),
+        changed(ScreenLayout::Stacked, false, false)
+    );
+    console.press(Action::Down);
+    assert_eq!(console.shell.menu_entry(), Some(MenuEntry::SwapScreens));
+    assert_eq!(
+        console.press(Action::Accept),
+        changed(ScreenLayout::Stacked, true, false)
+    );
+    console.press(Action::Up);
+    assert_eq!(console.shell.menu_entry(), Some(MenuEntry::Layout));
+    Ok(())
+}
+
+#[test]
+fn the_screens_stay_while_the_menu_waits_for_an_answer() -> TestResult {
+    let mut console = playing_two_screens()?;
+    console.press(Action::Quick);
+    console.choose(MenuEntry::Sleep);
+    assert!(console.shell.request_pending());
+    // Over Close game.
+    console.presses(Action::Up, 2);
+    assert_eq!(console.shell.menu_entry(), Some(MenuEntry::SwapScreens));
+    assert_eq!(console.press(Action::Accept), []);
+    console.press(Action::Up);
+    assert_eq!(console.shell.menu_entry(), Some(MenuEntry::Layout));
+    console.press(Action::Right);
+    assert_eq!(
+        console.shell.screen_layout(),
+        Some(ScreenLayout::SideBySide)
+    );
+    Ok(())
+}
+
+#[test]
 fn a_game_starts_with_its_screens_as_the_player_left_them() -> TestResult {
     let mut console = playing_two_screens()?;
     console.press(Action::Quick);
@@ -1963,6 +2005,50 @@ fn a_game_starts_with_its_screens_as_the_player_left_them() -> TestResult {
     assert_eq!(start(&mut console, 3), arranges);
     console.input(Input::GameExited(Exit::Normal));
     assert_eq!(start(&mut console, 0), [], "another game has its own");
+    console.input(Input::GameExited(Exit::Normal));
+
+    console.input(Input::GameMapped(UNIT.into()));
+    let shows = Effect::ShowGame {
+        instance: UNIT.into(),
+    };
+    assert_eq!(start(&mut console, 3)[..2], [arranges[0].clone(), shows]);
+    Ok(())
+}
+
+#[test]
+fn a_restarted_shell_arranges_the_screens_of_a_game_still_launching() -> TestResult {
+    let library = library_of_two_platforms(20)?;
+    let screens = GameScreens {
+        swapped: true,
+        ..GameScreens::default()
+    };
+    let mut kept = attended();
+    kept.game_screens.insert(game(3)?.id, screens);
+    for mapped in [false, true] {
+        let mut shell = opened(library.clone(), kept.clone());
+        if mapped {
+            shell.handle(0, Input::GameMapped(UNIT.into()));
+        }
+        shell.handle(
+            0,
+            Input::Recovered(Some(RecoveredGame {
+                game: 3,
+                instance: UNIT.into(),
+                paused: true,
+                ending: false,
+            })),
+        );
+        let arranges = shell
+            .handle(0, Input::Foreground(None))
+            .contains(&Effect::ArrangeScreens {
+                instance: UNIT.into(),
+                screens,
+            });
+        assert_eq!(
+            arranges, !mapped,
+            "the compositor keeps those of a game it shows"
+        );
+    }
     Ok(())
 }
 

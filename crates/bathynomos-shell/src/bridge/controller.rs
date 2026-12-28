@@ -1600,8 +1600,8 @@ pub mod ffi {
         fn played_seconds(self: &ShellController) -> i32;
         /// The mode the Screen rows show, before it applies.
         fn screen_choice(self: &ShellController) -> DisplayMode;
-        /// How the two screens of the game in front share the only display;
-        /// automatic while the Layout row does not show.
+        /// How the two screens of the game in front share the only display, as
+        /// quick access shows it; automatic when it has no Layout row.
         fn screen_layout(self: &ShellController) -> ScreenLayout;
         /// The connectors of the panels of the machine, by which Qt names their
         /// screens.

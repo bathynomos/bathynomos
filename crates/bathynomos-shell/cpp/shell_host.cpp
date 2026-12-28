@@ -63,6 +63,11 @@ static_assert(static_cast<std::uint32_t>(SystemKey::Power) == Protocol::system_k
 static_assert(static_cast<std::uint32_t>(SystemKey::Mute) == Protocol::system_key_mute);
 static_assert(static_cast<std::uint32_t>(SystemKey::BrightnessUp) == Protocol::system_key_brightness_up);
 static_assert(static_cast<std::uint32_t>(SystemKey::BrightnessDown) == Protocol::system_key_brightness_down);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::AutomaticLayout) == Protocol::screen_layout_automatic);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::SideBySide) == Protocol::screen_layout_side_by_side);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::Stacked) == Protocol::screen_layout_stacked);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::LargeAndSmall) == Protocol::screen_layout_large_and_small);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::OneScreen) == Protocol::screen_layout_single);
 static_assert(static_cast<std::uint32_t>(Shell::ConfirmChoice::FollowsController) == Protocol::confirm_choice_follow);
 static_assert(static_cast<std::uint32_t>(Shell::ConfirmChoice::AlwaysBottom) == Protocol::confirm_choice_bottom);
 static_assert(static_cast<std::uint32_t>(Controller::ButtonLabels::Position) == Protocol::button_labels_position);

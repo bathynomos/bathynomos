@@ -4391,11 +4391,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Stacked</source>
         <extracomment>The two screens of a game: one above the other, at the same size.</extracomment>
-        <translation>L’un sur l’autre</translation>
+        <translation>Haut et bas</translation>
     </message>
     <message>
         <source>Large and small</source>
-        <extracomment>The two screens of a game: one large, the other small beside it.</extracomment>
+        <extracomment>The two screens of a game: one large, the other small beside or under it.</extracomment>
         <translation>Grand et petit</translation>
     </message>
     <message>

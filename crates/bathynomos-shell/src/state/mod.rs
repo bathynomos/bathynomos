@@ -828,6 +828,14 @@ impl MenuEntry {
             Self::Volume | Self::Screen | Self::Brightness | Self::Layout
         )
     }
+
+    /// Whether it goes with the open game.
+    fn is_about_the_game(self) -> bool {
+        matches!(
+            self,
+            Self::Layout | Self::SwapScreens | Self::Keyboard | Self::ChangeDisc | Self::CloseGame
+        )
+    }
 }
 
 /// What the console asks of logind.
@@ -1553,6 +1561,7 @@ pub struct Shell {
     preferences: Preferences,
     /// The buttons of the games that the player set apart from the console's.
     game_layouts: BTreeMap<GameId, GameLayout>,
+    /// The screens of the two-screen games that the player arranged.
     game_screens: BTreeMap<GameId, GameScreens>,
     marks: ButtonMarks,
     machine: Option<Arc<Drawing>>,
@@ -6876,7 +6885,8 @@ impl Shell {
 
     /// Changes the arrangement of the two-screen game in front, and keeps it.
     fn arrange_screens(&mut self, change: impl FnOnce(&mut GameScreens)) -> Vec<Effect> {
-        let Some(game) = self.two_screen_game().map(|game| game.id) else {
+        let game = self.two_screen_game().map(|game| game.id);
+        let (Some(game), Some(instance)) = (game, self.shown_instance()) else {
             return Vec::new();
         };
         let mut screens = self.screens_of(game);
@@ -6886,9 +6896,6 @@ impl Shell {
         } else {
             self.game_screens.insert(game, screens);
         }
-        let Some(instance) = self.shown_instance() else {
-            return Vec::new();
-        };
         vec![
             Effect::ArrangeScreens { instance, screens },
             Effect::StoreSettings,
@@ -7187,11 +7194,12 @@ impl Shell {
         self.forget_gone_entry();
     }
 
-    /// The focused entry may have gone with what it was about: the menu then
-    /// shows as if opened anew.
+    /// The focused entry may have gone with the game it was about: the menu
+    /// then shows as if opened anew.
     fn forget_gone_entry(&mut self) {
         let entries = self.menu_entries();
-        self.menu_entry.take_if(|entry| !entries.contains(entry));
+        self.menu_entry
+            .take_if(|entry| entry.is_about_the_game() && !entries.contains(entry));
     }
 
     /// Brings home to the front, unless it is there or on its way. What

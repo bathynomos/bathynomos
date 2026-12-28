@@ -86,7 +86,7 @@ const ICONS: [(&str, &str); 60] = [
     ),
     (
         "columns",
-        include_str!("../assets/phosphor/columns-fill.svg"),
+        include_str!("../assets/phosphor/columns-bold.svg"),
     ),
     (
         "device-tablet",

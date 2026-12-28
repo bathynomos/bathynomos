@@ -141,7 +141,7 @@ The console documentation says little about focus on entry. Every row marked "un
 
 ### Small screens
 
-With the [small layout](templates.md#small-screens), the buttons mean the same and lead to the same places. Quick access moves its focus along the axis that it is laid out on: volume, brightness and the choice of screens are rows, over the other entries on one line. Left and right change the value of a row and move along the line; down goes from the last row to the first entry of the line, and up from the line to the last row.
+With the [small layout](templates.md#small-screens), the buttons mean the same and lead to the same places. Quick access moves its focus along the axis that it is laid out on: volume, brightness, the choice of screens and the layout of a two-screen game are rows, over the other entries on one line. Left and right change the value of a row and move along the line; down goes from the last row to the first entry of the line, and up from the line to the last row.
 
 A screen that becomes small while it is open keeps it. The [graph](#navigation-graph) and the walk of the shell's tests describe the large layout; the tests of the state cover this one.
 
