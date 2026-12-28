@@ -95,6 +95,21 @@ impl Installers {
             "quest_dlc_island" => {
                 put(&[("island.exe", &program(200)), ("version", b"island")])?;
             }
+            "setup_quest_old" => {
+                put(&[
+                    ("dosbox.exe", &program(300)),
+                    ("game.exe", &program(200)),
+                    ("version", b"1.0"),
+                ])?;
+                link("Quest", "Games/Quest", "dosbox.exe")?;
+                register("1.0")?;
+            }
+            "quest_patch_renames" => {
+                put(&[("version", b"renames")])?;
+                link("Quest Gold", "Games/Quest", "dosbox.exe")?;
+                let old = setup.join("drive_c/ProgramData/Quest.lnk");
+                mknodat(CWD, old, FileType::CharacterDevice, Mode::empty(), 0)?;
+            }
             "quest_dlc_program" => {
                 put(&[("expansion.exe", &program(900))])?;
                 link("Quest", "Games/Quest", "expansion.exe")?;
@@ -460,6 +475,20 @@ fn an_extension_with_a_program_of_its_own_starts_with_it() -> TestResult {
     let shortcut = files(&console.game()?)?.content;
     assert_eq!(fs::read_to_string(shortcut)?, "expansion.exe");
     assert_eq!(console.library.go_back(&before.id)?, before);
+    Ok(())
+}
+
+#[test]
+fn a_patch_that_renames_the_shortcut_of_a_game_starts_it_by_the_new_one() -> TestResult {
+    let console = Console::new()?;
+    console.install(&["setup_quest_old"])?;
+    let before = files(&console.game()?)?.content;
+    assert!(before.ends_with("ProgramData/Quest.lnk"));
+    console.install(&["quest_patch_2"])?;
+    assert_eq!(files(&console.game()?)?.content, before);
+    console.install(&["quest_patch_renames"])?;
+    let renamed = files(&console.game()?)?.content;
+    assert!(renamed.ends_with("ProgramData/Quest Gold.lnk"));
     Ok(())
 }
 

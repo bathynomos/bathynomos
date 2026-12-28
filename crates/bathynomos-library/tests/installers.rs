@@ -268,10 +268,10 @@ fn started(
         for path in programs {
             write_in(&setup, &[(&format!("drive_c/{path}"), &program(300))])?;
         }
-        for (index, (link, name, target)) in shortcuts.iter().enumerate() {
+        for (link, name, target) in &shortcuts {
             let (folder, file) = target.rsplit_once('/').ok_or("no folder")?;
             let noted = shortcut_at(link, name, folder, file);
-            let note = format!("drive_c/proton_shortcuts/{index}.desktop");
+            let note = format!("drive_c/proton_shortcuts/{name}.desktop");
             write_in(
                 &setup,
                 &[
@@ -304,11 +304,24 @@ fn an_installed_game_starts_by_its_shortcut_which_knows_the_arguments() -> TestR
         "Quest Setup",
         "Games/Quest/quest.exe",
     );
-    let expected = |link: &str, name: &str| (format!("drive_c/{link}"), name.to_owned());
-    assert_eq!(
-        started(programs, &[of_game, safe])?,
-        expected(of_game.0, of_game.1)
-    );
+    let (entry, title) = started(programs, &[of_game, safe])?;
+    assert_eq!(entry, format!("drive_c/{}", of_game.0));
+    assert_eq!(title, "Star $Quest");
+    Ok(())
+}
+
+#[test]
+fn the_shortcut_on_the_desktop_says_which_program_is_the_game() -> TestResult {
+    let programs = &["Games/Quest/Quest.exe", "Games/Tools/Tools.exe"];
+    let tools = ("Menu/Tools.lnk", "Tools", "Games/Tools/tools.exe");
+    let on_desktop = ("Desktop/Quest.lnk", "Quest", "Games/Quest/quest.exe");
+    // Proton notes the last of a name.
+    let of_game = ("Menu/Quest.lnk", "Quest", "Games/Quest/quest.exe");
+    for shortcuts in [vec![tools, on_desktop], vec![tools, on_desktop, of_game]] {
+        let (entry, _) = started(programs, &shortcuts)?;
+        let last = shortcuts.last().ok_or("no shortcut")?;
+        assert_eq!(entry, format!("drive_c/{}", last.0));
+    }
     Ok(())
 }
 

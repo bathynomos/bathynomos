@@ -67,7 +67,7 @@ pub fn shortcut(name: &str, folder: &str, program: &str) -> String {
 
 /// The same with the shortcut itself, at `link` on `C:`.
 pub fn shortcut_at(link: &str, name: &str, folder: &str, program: &str) -> String {
-    let path = link.replace('/', r"\\\\");
+    let path = link.replace('$', r"\\$").replace('/', r"\\\\");
     let noted = shortcut(name, folder, program);
     format!("{noted}Exec=\"C:\\\\\\\\{path}\"\n")
 }

@@ -53,8 +53,8 @@ const SHORTCUT: &str = "desktop";
 /// Extension of the shortcuts themselves, which Windows starts as it does programs.
 const LINK: &str = "lnk";
 
-/// The desktops of the environment, by the last folder of a shortcut there.
-const DESKTOP: &str = "Desktop";
+/// The folder of a desktop, lowercase: that of the player, or that of all of them.
+const DESKTOP: &str = "desktop";
 
 /// Most of a shortcut that is read. Those of Proton take less than a kilobyte.
 const SHORTCUT_LIMIT: u64 = 1 << 16;
@@ -538,7 +538,9 @@ fn main_program(programs: &[&Program], shortcuts: &[Shortcut]) -> Option<Main> {
     let mut started: Vec<_> = programs
         .iter()
         .filter_map(|program| {
-            let shortcut = shortcuts.iter().find(|shortcut| shortcut.starts(program))?;
+            let shortcut = shortcuts.iter().find(|shortcut| {
+                shortcut.starts(program) && (shortcut.link.is_some() || !program.is_player)
+            })?;
             Some((*program, shortcut))
         })
         .collect();
@@ -584,8 +586,8 @@ struct Contents {
     size: u64,
     /// Those that may start a game, by their paths below the directory.
     programs: Vec<Program>,
-    /// Those of the game first, by their names and then on the desktop, and of them those with
-    /// the shortest names: others say more, as in "Quest (safe mode)".
+    /// In the order in which they are preferred. The shortest names come before others, which
+    /// say more, as in "Quest (safe mode)".
     shortcuts: Vec<Shortcut>,
 }
 
@@ -631,19 +633,13 @@ impl Contents {
             }
         }
         for shortcut in &mut contents.shortcuts {
-            // As the installer wrote it, whatever the case of its own.
-            shortcut.link = shortcut.link.take().and_then(|noted| {
-                let noted = noted.to_lowercase();
-                links
-                    .iter()
-                    .find(|link| link.to_lowercase() == noted)
-                    .cloned()
-            });
+            shortcut.find_among(&links);
         }
         contents.shortcuts.sort_by_key(|shortcut| {
             (
+                shortcut.link.is_none(),
                 windows::is_beside_a_game(&shortcut.name),
-                !shortcut.is_on_desktop(),
+                !shortcut.is_on_desktop,
                 shortcut.name.len(),
                 shortcut.name.clone(),
             )
@@ -662,6 +658,8 @@ struct Shortcut {
     folder: Option<String>,
     /// The shortcut itself, below `setup/`, if it is there.
     link: Option<String>,
+    /// Whether the desktop has one of its name.
+    is_on_desktop: bool,
 }
 
 impl Shortcut {
@@ -687,19 +685,31 @@ impl Shortcut {
                 .and_then(|path| Some(path.split_once("/drive_c/")?.1))
                 .map(|below| format!("drive_c/{}", below.trim_end_matches('/'))),
             link: value("Exec").and_then(link_of),
+            is_on_desktop: false,
         })
     }
 
-    fn is_on_desktop(&self) -> bool {
-        self.link.as_ref().is_some_and(|link| {
+    /// Finds it among `links`, whatever the case in which it is noted. Proton keeps one note
+    /// for all the shortcuts of a name, that of the last one made.
+    fn find_among(&mut self, links: &[String]) {
+        let Some(noted) = self.link.take().map(|noted| noted.to_lowercase()) else {
+            return;
+        };
+        self.link = links
+            .iter()
+            .find(|link| link.to_lowercase() == noted)
+            .cloned();
+        self.is_on_desktop = links.iter().any(|link| {
+            let link = link.to_lowercase();
             let folder = link.rsplit_once('/').map_or("", |(folder, _)| folder);
-            format::base_name(folder).eq_ignore_ascii_case(DESKTOP)
-        })
+            format::base_name(&link) == format::base_name(&noted)
+                && format::base_name(folder) == DESKTOP
+        });
     }
 
     /// Whether the installer puts the game forward with it.
     fn is_offered(&self) -> bool {
-        self.is_on_desktop() && !windows::is_beside_a_game(&self.name)
+        self.is_on_desktop && !windows::is_beside_a_game(&self.name)
     }
 
     fn starts(&self, program: &Program) -> bool {

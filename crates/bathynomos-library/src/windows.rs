@@ -59,7 +59,13 @@ const PLAYERS: &[&str] = &["dosbox", "scummvm"];
 /// Ends of a word in the names of programs that go with a game, and start it only when nothing
 /// else does.
 const COMPANIONS: &[&str] = &[
-    "config", "editor", "launcher", "server", "settings", "updater",
+    "config",
+    "configuration",
+    "editor",
+    "launcher",
+    "server",
+    "settings",
+    "updater",
 ];
 
 /// Extension of Mega Drive games, and of the texts that come with many programs.
@@ -207,18 +213,23 @@ pub(crate) fn program(entry: &DirEntry, name: &str, below: &str) -> io::Result<O
 
 fn is_helper(stem: &str) -> bool {
     let name = letters(stem);
-    is_for_upkeep(&name)
-        || INSTALLER_STARTS.iter().any(|start| name.starts_with(start))
-        || has_word_ending(stem, INSTALLER_ENDS)
+    HELPERS.iter().any(|part| name.contains(part)) || installs_or_removes(stem)
+}
+
+fn installs_or_removes(name: &str) -> bool {
+    let letters = letters(name);
+    [INSTALLER_STARTS, MAINTENANCE_STARTS]
+        .concat()
+        .iter()
+        .any(|start| letters.starts_with(start))
+        || has_word_ending(name, INSTALLER_ENDS)
 }
 
 /// Whether the name `stem` is that of a program that neither starts nor installs a game.
 pub(crate) fn is_no_installer(stem: &str) -> bool {
-    is_for_upkeep(&letters(stem)) || is_player(stem)
-}
-
-fn is_for_upkeep(name: &str) -> bool {
-    HELPERS.iter().any(|part| name.contains(part))
+    let name = letters(stem);
+    is_player(stem)
+        || HELPERS.iter().any(|part| name.contains(part))
         || MAINTENANCE_STARTS
             .iter()
             .any(|start| name.starts_with(start))
@@ -229,10 +240,10 @@ fn is_player(stem: &str) -> bool {
     PLAYERS.iter().any(|part| name.contains(part))
 }
 
-/// Whether the name `name` of a shortcut is that of something else than the game, such as its
+/// Whether the name of a shortcut says that it starts something else than the game, such as its
 /// settings.
 pub(crate) fn is_beside_a_game(name: &str) -> bool {
-    is_helper(name) || is_companion(name)
+    installs_or_removes(name) || is_companion(name)
 }
 
 fn is_companion(stem: &str) -> bool {
@@ -473,6 +484,16 @@ mod tests {
         }
         for name in ["CrashQuest", "Crashlands", "Quest", "Unison", "Car Repair"] {
             assert!(!is_helper(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_shortcut_says_what_is_not_the_game() {
+        for name in ["Quest Setup", "Uninstall Quest", "Configuration"] {
+            assert!(is_beside_a_game(name), "{name}");
+        }
+        for name in ["Quest", "Quest (DirectX 11)", "Quest (safe mode)"] {
+            assert!(!is_beside_a_game(name), "{name}");
         }
     }
 

@@ -102,7 +102,7 @@ pub struct Run {
     #[arg(long, value_enum)]
     vulkan: Vulkan,
 
-    /// The Windows program to start, in the directory of the game's files.
+    /// The Windows program to start, or a shortcut to one, in the directory of the game's files.
     content: PathBuf,
 }
 
