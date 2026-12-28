@@ -1,0 +1,37 @@
+name: Keep what an entry of the queue built
+description: >-
+  Hands the files of a cache to the workflow Keep, which saves them once the entry is on main:
+  a cache that a run of the queue saves is only found on the branch of that run.
+
+inputs:
+  name:
+    description: Name of the cache, as in the workflow Keep
+    required: true
+  key:
+    description: Key to save it under
+    required: true
+  path:
+    description: Paths to save, one per line, relative to the workspace
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # An archive, for an artifact loses the permissions of its files.
+    - name: Pack them
+      shell: bash
+      env:
+        KEY: ${{ inputs.key }}
+        PATHS: ${{ inputs.path }}
+        KEPT: target/kept/${{ inputs.name }}
+      run: |
+        mkdir -p "$KEPT"
+        printf 'key=%s\n' "$KEY" > "$KEPT/key"
+        mapfile -t paths <<< "${PATHS%$'\n'}"
+        tar --create --zstd --file="$KEPT/files.tar.zst" -- "${paths[@]}"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: kept-${{ inputs.name }}
+        path: target/kept/${{ inputs.name }}
+        compression-level: 0
+        retention-days: 1

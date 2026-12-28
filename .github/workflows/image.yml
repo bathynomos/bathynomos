@@ -26,26 +26,20 @@ on:
   # Only the runs of main save the caches that the others use.
   schedule:
     - cron: "17 3,15 * * *"
-  # What the keys of the packages, the third-party software, Proton and the game
-  # titles are made from. Until these are saved again, every other run gets or
-  # compiles them anew.
+  # What the keys of the packages, Proton and the game titles are made from. Until these
+  # are saved again, every other run gets or builds them anew. The workflow Keep saves the
+  # third-party software, which takes far longer.
   push:
     branches: [main]
     paths:
-      - cores/*/patches/*
-      - cores/*/recipe.toml
       - image/fetch-catalogs.sh
-      - image/inputplumber/**
       - image/mkosi.conf
       - image/mkosi.conf.d/x86-64/**
       - image/mkosi.initrd.conf/**
       - image/mkosi.profiles/**
       - image/proton/*.sh
       - image/proton/patches/*
-      - image/third-party.sh
       - rust-toolchain.toml
-      - xtask/src/cores/*.rs
-      - xtask/src/licenses/*.rs
 
 concurrency:
   # GitHub keeps one waiting run for each group: a push must not take the place of one that
@@ -76,13 +70,13 @@ jobs:
       - id: shell
         uses: ./.github/actions/changes
         with:
-          unrelated: ^(docs|tools|LICENSES)/|\.md$|^(REUSE|sources)\.toml$|^\.github/workflows/(arm|arm64-packages|ci|endurance|image-arm64|release|sources|tests)\.yml$|^image/(arm64|mkosi\.conf\.d/arm64)/
+          unrelated: ^(docs|tools|LICENSES)/|\.md$|^(REUSE|sources)\.toml$|^\.github/workflows/(arm|arm64-packages|ci|endurance|image-arm64|keep|release|sources|tests)\.yml$|^image/(arm64|mkosi\.conf\.d/arm64)/
       # The displays of a real machine are only driven in a VM.
       - id: image
         uses: ./.github/actions/changes
         with:
           related: |-
-            ^\.github/actions/(arch-snapshot|changes|rust-cache|vm-setup)/
+            ^\.github/actions/(arch-snapshot|changes|keep|rust-cache|vm-setup)/
             ^\.github/workflows/image\.yml$
             ^Cargo\.toml$
             ^cores/
@@ -260,6 +254,15 @@ jobs:
       - name: Build image
         # The container's overlay root cannot host mkosi's overlay mounts.
         run: cargo --locked xtask image --workspace-dir "$RUNNER_TEMP/mkosi"
+
+      - uses: ./.github/actions/keep
+        # Main then compiles them itself, later.
+        continue-on-error: true
+        if: ${{ github.event_name == 'merge_group' && steps.third-party.outputs.cache-hit != 'true' }}
+        with:
+          name: third-party
+          path: *third-party
+          key: ${{ steps.third-party.outputs.cache-primary-key }}
 
       - name: Get the key of the release
         if: ${{ inputs.version }}
