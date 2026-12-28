@@ -3,8 +3,8 @@ winewayland: Open no clipboard window without a clipboard.
 Without ext_data_control_manager_v1, every process opens a clipboard window of
 its own, even when the compositor has no wl_data_device_manager either and the
 window can do nothing. In the process that is about to create the desktop
-window, the thread of the clipboard window asks for its parent first, finds no
-desktop, and starts a second desktop process. As it waits for that one, the
+window, the thread of the clipboard window can ask for the desktop first, find
+none, and start a second desktop process. As it waits for that one, the
 first process counts as idle, so the program that waits for the desktop goes on,
 and has the server create a desktop window that no process owns. No process can
 then create the real one, no program finds the graphics driver, and no window
