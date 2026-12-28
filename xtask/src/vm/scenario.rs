@@ -428,7 +428,8 @@ pub enum Scenario {
     /// As `play`, but the game has two screens, and the player first has the console use both
     /// the television and its own panel, from the menu. After ten minutes on both, the
     /// television is unplugged during play, then plugged in again: the same game carries on,
-    /// on the panel alone, then on both.
+    /// on the panel alone, then on both. The player then swaps its screens from the menu, and
+    /// swaps them back.
     TwoScreens,
     /// As `play`, but instead of playing, the player goes from the game to home and back
     /// fifty times, then plays on; the same game process carries on throughout. The first

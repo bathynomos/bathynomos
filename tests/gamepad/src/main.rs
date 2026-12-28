@@ -90,7 +90,8 @@ enum Mode {
     },
     /// Starts the first game, which has two screens, has the console use both the television
     /// and its own panel, and plays. Then the television is unplugged and plugged in again, with
-    /// the recording replayed once each time. A picture is taken after each part.
+    /// the recording replayed once each time, and at last its screens trade places, and back. A
+    /// picture is taken after each part.
     TwoScreens {
         recording: PathBuf,
         /// How long to play before the television is unplugged.

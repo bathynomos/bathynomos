@@ -7191,12 +7191,8 @@ impl Shell {
             | Screen::QuickAccess { .. }
             | Screen::ShuttingDown => {}
         }
-        self.forget_gone_entry();
-    }
-
-    /// The focused entry may have gone with the game it was about: the menu
-    /// then shows as if opened anew.
-    fn forget_gone_entry(&mut self) {
+        // The focused entry may have gone with the game: the menu then shows as if
+        // opened anew.
         let entries = self.menu_entries();
         self.menu_entry
             .take_if(|entry| entry.is_about_the_game() && !entries.contains(entry));

@@ -4544,6 +4544,30 @@ fn a_row_of_the_menu_that_goes_and_returns_under_the_power_menu_keeps_its_focus(
     Ok(())
 }
 
+#[test]
+fn the_end_of_the_game_takes_the_focus_from_its_own_entries_alone() -> TestResult {
+    for (entry, after) in [
+        (MenuEntry::Brightness, MenuEntry::Brightness),
+        (MenuEntry::CloseGame, MenuEntry::Volume),
+    ] {
+        let mut console = handheld(20)?;
+        console.input(Input::SleepAvailable(false));
+        console.input(Input::Brightness(Some(50)));
+        console.play(3, UNIT);
+        console.press(Action::Quick);
+        console.focus_entry(entry);
+        short_power_press(&mut console);
+        console.connect_television();
+        console.configured(1, &[TELEVISION], TELEVISION);
+        console.input(Input::GameExited(Exit::Normal));
+        console.input(Input::Display(DisplayEvent::Removed(TELEVISION)));
+        console.configured(0, &[PANEL], PANEL);
+        console.press(Action::Back);
+        assert_eq!(console.shell.menu_entry(), Some(after), "from {entry:?}");
+    }
+    Ok(())
+}
+
 /// Opens the power menu from quick access, over home.
 fn power_menu_over_home() -> Result<Console, InvalidGameId> {
     let mut console = Console::new(3)?;
