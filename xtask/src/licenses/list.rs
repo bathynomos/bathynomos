@@ -238,7 +238,7 @@ fn behind(root: &Path, path: &Path) -> Result<Vec<PathBuf>> {
         let target = fs::read_link(root.join(&path))?;
         path = match target.strip_prefix("/") {
             Ok(target) => target.to_owned(),
-            Err(_) => path.with_file_name(target),
+            Err(_) => from_beside(&path, &target),
         };
         if let Ok(relative) = path.strip_prefix(LICENSES_DIR) {
             within = relative.to_owned();
@@ -253,6 +253,20 @@ fn behind(root: &Path, path: &Path) -> Result<Vec<PathBuf>> {
     }
     let files = files_under(&target)?;
     Ok(files.into_iter().map(|file| within.join(file)).collect())
+}
+
+/// Where the relative `target` of the link `path` leads.
+fn from_beside(path: &Path, target: &Path) -> PathBuf {
+    let mut to = path.to_owned();
+    to.pop();
+    for part in target {
+        if part == ".." {
+            to.pop();
+        } else {
+            to.push(part);
+        }
+    }
+    to
 }
 
 /// Replaces the page `file` of `licenses` by its text, unless it is one already.
@@ -413,9 +427,12 @@ mod tests {
         let documented = "usr/share/doc/mesa-drivers/NOTICE";
         write(root, documented, "A text")?;
         std::os::unix::fs::symlink(format!("/{documented}"), licenses.join("mesa/NOTICE"))?;
+        let relative = "../../doc/mesa-drivers/NOTICE";
+        std::os::unix::fs::symlink(relative, licenses.join("mesa/COPYING"))?;
         let link = [
             "usr/share/licenses/mesa-drivers",
             "usr/share/licenses/mesa/NOTICE",
+            "usr/share/licenses/mesa/COPYING",
         ];
         package(root, "mesa-drivers", "mesa", "GPL2", &link)?;
         write(root, &format!("{PACKAGES}/ALPM_DB_VERSION"), "9")?;
@@ -444,7 +461,12 @@ mod tests {
                 component(
                     "mesa",
                     &["MIT", "GPL-2.0-only"],
-                    &["mesa/LICENSE", "mesa/NOTICE", "spdx/GPL-2.0-only.txt"]
+                    &[
+                        "mesa/COPYING",
+                        "mesa/LICENSE",
+                        "mesa/NOTICE",
+                        "spdx/GPL-2.0-only.txt"
+                    ]
                 ),
                 component(
                     "Engine",
@@ -471,6 +493,7 @@ mod tests {
         assert_eq!(
             problems,
             "usr/share/licenses/mesa/NOTICE is missing\n\
+             usr/share/licenses/mesa/COPYING is missing\n\
              bare has no licence text\n\
              engine/LICENSE belongs to no component\n\
              engine/notices.html belongs to no component"
