@@ -28,11 +28,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Two tests of the shell, each as long as all the others together.
+          # Two tests of the shell, one of them in two parts, each as long as all the
+          # others together.
           - crates: navigation of the shell
             test: '--package bathynomos-shell --lib -- state::conformance::'
-          - crates: texts of the shell
-            test: '--package bathynomos-shell --test text_fits'
+          - crates: texts of the shell, wide
+            test: '--package bathynomos-shell --test text_fits -- wide'
+          - crates: texts of the shell, narrow
+            test: '--package bathynomos-shell --test text_fits -- narrow'
           - crates: all others
             save-cache: ${{ inputs.save-cache }}
             test: '--workspace --exclude bathynomos-emu -- --skip state::conformance::'

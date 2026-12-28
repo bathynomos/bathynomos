@@ -5,7 +5,8 @@
 //! picture is drawn.
 //!
 //! This target is not part of `cargo test --workspace`; run it with
-//! `cargo test -p bathynomos-shell --test text_fits`.
+//! `cargo test -p bathynomos-shell --test text_fits`, with `-- wide` or `-- narrow`
+//! for one layout alone.
 
 mod console;
 
@@ -93,14 +94,24 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 fn main() -> Result<()> {
     match std::env::var(SCALE) {
         Ok(scale) => fits_at(UiScale::ALL[scale.parse::<usize>()?]),
-        Err(_) => fits_at_every_scale(),
+        Err(_) => fits_at_every_scale(&layouts(std::env::args().nth(1).as_deref())?),
     }
 }
 
-fn fits_at_every_scale() -> Result<()> {
+/// Whether each layout to check, the one `named` or both, is the narrow one.
+fn layouts(named: Option<&str>) -> Result<Vec<bool>> {
+    match named {
+        None => Ok(vec![false, true]),
+        Some("wide") => Ok(vec![false]),
+        Some("narrow") => Ok(vec![true]),
+        Some(other) => Err(format!("no layout is called {other}: wide or narrow").into()),
+    }
+}
+
+fn fits_at_every_scale(layouts: &[bool]) -> Result<()> {
     let checks = Language::all()
         .flat_map(|language| (0..UiScale::ALL.len()).map(move |scale| (language, scale)))
-        .flat_map(|(language, scale)| [false, true].map(|narrow| (language, scale, narrow)));
+        .flat_map(|(language, scale)| layouts.iter().map(move |&narrow| (language, scale, narrow)));
     let checks = checks.map(|(language, scale, narrow)| {
         let check = Command::new(std::env::current_exe()?)
             .envs(narrow.then_some((NARROW, "1")))
