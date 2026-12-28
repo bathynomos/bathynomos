@@ -109,6 +109,7 @@ pub enum ShellEvent {
     PrimaryTouch {
         present: bool,
     },
+    InputSynced,
 }
 
 /// What a controller object has been told.
@@ -685,6 +686,13 @@ impl Client {
     /// Chooses whether games may make controllers vibrate.
     pub fn set_vibration(&mut self, enabled: bool) -> anyhow::Result<()> {
         self.shell()?.set_vibration(enabled.into());
+        self.connection.flush()?;
+        Ok(())
+    }
+
+    /// Asks for the input that the compositor has yet to send.
+    pub fn sync_input(&mut self) -> anyhow::Result<()> {
+        self.shell()?.sync_input();
         self.connection.flush()?;
         Ok(())
     }
@@ -2018,6 +2026,7 @@ impl Dispatch<bathynomos_shell_v1::BathynomosShellV1, ()> for ClientState {
             bathynomos_shell_v1::Event::PrimaryTouch { present } => ShellEvent::PrimaryTouch {
                 present: present != 0,
             },
+            bathynomos_shell_v1::Event::InputSynced => ShellEvent::InputSynced,
             _ => return,
         };
         state.shell_events.push(event);

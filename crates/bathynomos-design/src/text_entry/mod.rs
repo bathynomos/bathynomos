@@ -610,6 +610,12 @@ impl TextEntry {
         self.touch_last
     }
 
+    /// Whether a press repeats, or opens the variants of its letter, unless it
+    /// is released first.
+    pub fn is_holding(&self) -> bool {
+        self.held.is_some()
+    }
+
     /// When the main loop must send the next `Tick`, if ever.
     pub fn next_deadline_ms(&self) -> Option<u64> {
         [

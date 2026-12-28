@@ -636,6 +636,23 @@
       <arg name="state" type="uint" enum="state"/>
       <arg name="time" type="uint" summary="milliseconds, CLOCK_MONOTONIC"/>
     </event>
+
+    <request name="sync_input">
+      <description summary="ask for the input received so far">
+        Answered by input_synced once every input that InputPlumber had
+        sent, and every key the compositor had received, when it got this
+        request has been sent. The shell asks before it acts on the time a
+        button has been held: on a busy machine, the release may already
+        be on its way (ADR 0012).
+      </description>
+    </request>
+
+    <event name="input_synced">
+      <description summary="the input received so far was sent">
+        Answers one sync_input. It comes late, but always comes, when
+        InputPlumber does not answer the compositor.
+      </description>
+    </event>
   </interface>
 
   <interface name="bathynomos_display_v1" version="1">
