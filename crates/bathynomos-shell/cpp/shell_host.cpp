@@ -8,6 +8,8 @@
 #include "bathynomos-shell/src/bridge/host.cxx.h"
 #include "bathynomos-shell/src/bridge/input.cxx.h"
 
+#include "bathynomos-design/interface_locale.h"
+
 #include <QtCore/QLocale>
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QPointer>
@@ -862,7 +864,7 @@ bool ShellHost::isDue(const HomeWindow &window, const QString &output) const
 void ShellHost::applyLanguage()
 {
     const QString locale = m_controller.locale();
-    QLocale::setDefault(QLocale(locale));
+    setLocale(QLocale(locale));
     const auto translation = m_controller.translation();
     if (!m_translator.load(translation.data(), static_cast<int>(translation.size()))) {
         qCCritical(lcHost) << "the translation for" << locale << "cannot be read";

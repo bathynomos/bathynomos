@@ -48,6 +48,7 @@ Classic console games and Windows games sit side by side. They start from the ho
 - **Offline by design.** You can install, play and update without a network.
 - **Games that fit your machine.** The size of the picture follows what the graphics chip can do.
 - **Two screens.** Nintendo DS and 3DS games show theirs on one display, or on two.
+- **Seventeen languages,** from English to Japanese. Most are translated by machine, and corrections are welcome.
 - **Hard to break.** The system is read-only, and an update that does not start gives way to the version before it.
 
 **Consoles:** NES, Super NES, Nintendo DS, Nintendo 3DS, GameCube, Wii, Game Boy, Game Boy Color, Game Boy Advance, Master System, Mega Drive, Game Gear, Dreamcast, PlayStation and PSP. BathynomOS comes without games: you bring your own.
@@ -59,7 +60,7 @@ Classic console games and Windows games sit side by side. They start from the ho
 | | |
 |---|---|
 | **Ready** | Installation, updates, first start, library, USB import, the consoles above, Windows games, profiles, saves, Wi-Fi, Bluetooth, two screens |
-| **Being finished for the beta** | Windows installers that ask questions, more languages than English and French, apps and native games, a developer mode |
+| **Being finished for the beta** | Windows installers that ask questions, apps and native games, a developer mode |
 | **Later** | PC game stores, NVIDIA graphics, more consoles |
 
 "Ready" means that it passes automated tests, in which virtual machines start the whole system and play it with a virtual controller. The [guide](docs/guide.md#9-known-issues) lists the known issues, and the [roadmap](ARCHITECTURE.md#milestones) what each step must prove.

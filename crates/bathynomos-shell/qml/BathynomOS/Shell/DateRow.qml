@@ -14,7 +14,9 @@ ClockRow {
     editing: shell.editedField !== Shell.NoField
     parts: {
         const [day, month, year] = root.shell.editedValues;
-        return day === undefined ? [] : [
+        if (day === undefined)
+            return [];
+        const parts = [
             {
                 text: String(day),
                 edited: root.shell.editedField === Shell.DayField
@@ -28,5 +30,6 @@ ClockRow {
                 edited: root.shell.editedField === Shell.YearField
             }
         ];
+        return root.shell.yearFirst ? parts.reverse() : parts;
     }
 }
