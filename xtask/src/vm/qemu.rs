@@ -14,7 +14,7 @@ use super::output::Output;
 use super::twin::Dmi;
 use super::{release, sound};
 use crate::arch::Arch;
-use crate::run_command;
+use crate::{run_command, video};
 
 /// QEMU's program for the machines of `arch`.
 pub fn program(arch: Arch) -> &'static str {
@@ -33,6 +33,8 @@ pub const DISK_ID: &str = "disk0";
 /// The server on the network of the cable, as `tests/program` knows it.
 const SERVER: &str = "10.0.2.100:80";
 const GREETING: &str = "reached";
+/// Where the server of the network gives its video to whoever connects.
+const VIDEO_SERVER: &str = "10.0.2.100:81";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -326,8 +328,11 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
     }
     push("-nic", "none".to_owned());
     if config.cable {
-        let mut network =
-            format!("user,id=cable,restrict=on,guestfwd=tcp:{SERVER}-cmd:echo {GREETING}");
+        let video = video::written(video::SERVER);
+        let mut network = format!(
+            "user,id=cable,restrict=on,guestfwd=tcp:{SERVER}-cmd:echo {GREETING},\
+             guestfwd=tcp:{VIDEO_SERVER}-cmd:echo {video}"
+        );
         if let Some(command) = config.release {
             let address = release::ADDRESS;
             network += &format!(",guestfwd=tcp:{address}:443-cmd:{}", escape(command));
@@ -686,7 +691,8 @@ mod tests {
         assert_eq!(
             option_values(&args, "-netdev"),
             [
-                "user,id=cable,restrict=on,guestfwd=tcp:10.0.2.100:80-cmd:echo reached,guestfwd=tcp:10.0.2.100:443-cmd:serve '/a,,b'"
+                "user,id=cable,restrict=on,guestfwd=tcp:10.0.2.100:80-cmd:echo reached,\
+                 guestfwd=tcp:10.0.2.100:81-cmd:echo 00ff00 ff00ff 0000ff,guestfwd=tcp:10.0.2.100:443-cmd:serve '/a,,b'"
             ]
         );
         assert_eq!(
