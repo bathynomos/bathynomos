@@ -11,14 +11,14 @@ use super::scenario::{COMPOSITOR_UNIT, SHELL_UNIT};
 use super::twin::Dmi;
 use crate::spawn_error;
 
-/// What `hearth-report` says as it begins, and what the service manager says of the compositor.
+/// What `bathynomos-report` says as it begins, and what the service manager says of the compositor.
 const BEGINNING: &[u8] = b"MESSAGE=writing the report";
-const COMPOSITOR_STARTING: &[u8] = b"MESSAGE=Starting Hearth compositor";
+const COMPOSITOR_STARTING: &[u8] = b"MESSAGE=Starting BathynomOS compositor";
 
 /// What the kernel says first and the service manager says last, so that the journal on the
 /// drive is that of the whole start.
 const FIRST_MESSAGE: &[u8] = b"MESSAGE=Linux version ";
-const LAST_MESSAGE: &[u8] = b"MESSAGE=Stopping Hearth session";
+const LAST_MESSAGE: &[u8] = b"MESSAGE=Stopping BathynomOS session";
 
 /// The tests with the player: the picture, each speaker, the vibration, the
 /// controls, the two radios, sleep and the corners of a touch screen.
@@ -206,14 +206,14 @@ mod tests {
         driver = "virtio-pci"
         [session]
         [session.active_after]
-        "hearth-compositor.service" = 16
-        "hearth-shell.service" = 176
+        "bathynomos-compositor.service" = 16
+        "bathynomos-shell.service" = 176
         [session.drivers]
         [session.tests]
         finished = true
-        [cost.units."hearth-compositor.service"]
+        [cost.units."bathynomos-compositor.service"]
         most_memory = 107
-        [cost.units."hearth-shell.service"]
+        [cost.units."bathynomos-shell.service"]
         most_memory = 249
     "#;
 
@@ -246,7 +246,7 @@ mod tests {
         let reports = tempfile::tempdir()?;
         assert!(check(reports.path(), None, true).is_err());
         let journal = "MESSAGE=Linux version 7\n\nMESSAGE=writing the report\n\n\
-                       MESSAGE=Starting Hearth compositor...\n\nMESSAGE=Stopping Hearth session on tty1...\n";
+                       MESSAGE=Starting BathynomOS compositor...\n\nMESSAGE=Stopping BathynomOS session on tty1...\n";
         write(reports.path(), &summary(), journal)?;
         check(reports.path(), Some(&jupiter()), true)?;
         write(reports.path(), &summary(), "MESSAGE=Linux version 7\n")?;
@@ -296,7 +296,7 @@ mod tests {
             "modes = [\"800x1280\"]",
             "[[inputs]]\n        id = \"0003:045e:028e:0110\"",
             "driver = \"virtio-pci\"",
-            "\"hearth-shell.service\" = 176",
+            "\"bathynomos-shell.service\" = 176",
             "[session.drivers]",
             "finished = true",
             "[[session.tests.outcomes]]\n        verdict = \"blocked\"\n",

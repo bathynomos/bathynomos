@@ -1,0 +1,15 @@
+[package]
+name = "bathynomos-test-gamecube-wii"
+description = "Test support: a GameCube and Wii game written for the tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+aes = "0.9"
+cbc = "0.2"
+
+[lints]
+workspace = true

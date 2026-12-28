@@ -1,4 +1,4 @@
-//! Developer tasks for the Hearth repository, run as `cargo xtask <command>`.
+//! Developer tasks for the BathynomOS repository, run as `cargo xtask <command>`.
 
 mod arch;
 mod boot_key;
@@ -32,7 +32,7 @@ use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
-#[command(about = "Hearth developer tasks")]
+#[command(about = "BathynomOS developer tasks")]
 struct Cli {
     #[command(subcommand)]
     command: Task,
@@ -42,7 +42,7 @@ struct Cli {
 enum Task {
     /// Check and build the libretro cores.
     Cores(cores::Args),
-    /// Check and build the libraries of Hearth's engines.
+    /// Check and build the libraries of BathynomOS's engines.
     Libraries(cores::libraries::Args),
     /// Build the bootable disk image with mkosi.
     Image(image::Args),
@@ -62,7 +62,7 @@ enum Task {
     Licenses(licenses::Args),
     /// List the ARM machines that the image has the drivers for, and the modules they start with.
     Machines(machines::Args),
-    /// List, check and watch the parts that Hearth is made of.
+    /// List, check and watch the parts that BathynomOS is made of.
     Parts(parts::Args),
     /// Describe the image that the firmware of a Chromebook starts, for `mkimage`.
     ChromebookFit(chromebook_fit::Args),

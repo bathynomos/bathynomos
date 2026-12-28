@@ -9,8 +9,8 @@ use std::path::Path;
 use std::thread;
 
 use anyhow::{Result, bail};
-use hearth_test_bluez::{FakeBluez, Script};
-use hearth_test_inputplumber::{
+use bathynomos_test_bluez::{FakeBluez, Script};
+use bathynomos_test_inputplumber::{
     FakeInputPlumber, GamepadAxis, GamepadButton, capabilities, report,
 };
 

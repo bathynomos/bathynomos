@@ -6,9 +6,9 @@ use clap::Subcommand;
 
 use crate::repo_root;
 
-const SHELL: &str = "hearth-shell";
+const SHELL: &str = "bathynomos-shell";
 /// Those that take the shell's place.
-const OTHERS: [&str; 2] = ["hearth-recovery", "hearth-self-test"];
+const OTHERS: [&str; 2] = ["bathynomos-recovery", "bathynomos-self-test"];
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -31,15 +31,15 @@ pub fn run(args: &Args) -> Result<()> {
     let programs = || std::iter::once(SHELL).chain(OTHERS);
     match args.task {
         Task::Update => {
-            programs().try_for_each(|name| hearth_linguist::update(&crates.join(name), name))
+            programs().try_for_each(|name| bathynomos_linguist::update(&crates.join(name), name))
         }
         Task::Check => {
             for name in programs() {
-                hearth_linguist::check(&crates.join(name), name)?;
+                bathynomos_linguist::check(&crates.join(name), name)?;
             }
-            let shell = hearth_linguist::locales(&crates.join(SHELL))?;
+            let shell = bathynomos_linguist::locales(&crates.join(SHELL))?;
             for name in OTHERS {
-                let other = hearth_linguist::locales(&crates.join(name))?;
+                let other = bathynomos_linguist::locales(&crates.join(name))?;
                 ensure!(
                     shell == other,
                     "{SHELL} is in {shell:?}, and {name} in {other:?}"

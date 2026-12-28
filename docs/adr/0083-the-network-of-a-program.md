@@ -5,7 +5,7 @@ Status: accepted (2026-12-24). Amends [0020](0020-offline-first-and-player-engin
 ## Context
 A recipe can say that its program has a network ([0041](0041-recipes.md)). For that, [0020](0020-offline-first-and-player-engines.md) lifted `PrivateNetwork=` from the unit, and kept the console's own services out of its reach with `IPAddressDeny=`. It left to prove that a user manager can apply this filter.
 
-It cannot: systemd attaches the filter as a BPF program, which only the system manager may do, and a user manager starts the unit without it. Hearth's session is a user manager. In the console's network without a filter, a program would reach every service on a loopback address or an abstract Unix socket, today and in any later version.
+It cannot: systemd attaches the filter as a BPF program, which only the system manager may do, and a user manager starts the unit without it. BathynomOS's session is a user manager. In the console's network without a filter, a program would reach every service on a loopback address or an abstract Unix socket, today and in any later version.
 
 ## Decision
 **A program with `network` keeps a network of its own**, as any game has. `PrivateNetwork=` stays. [pasta](https://passt.top/), which containers without privileges use, joins it to the console's: it makes an interface in the program's network, and opens an ordinary socket of the console for each connection that the program makes.
@@ -20,7 +20,7 @@ Nobody reaches what the program listens on, neither the console nor the home net
 
 **Names** are resolved by the console: pasta sends what the program asks at 169.254.1.1 to systemd-resolved, and `resolv.conf` names that address in the program's sandbox.
 
-**A small service starts pasta**, `hearth-app-network`, one for each connection to its socket. pasta must run outside the sandbox, and enter the network of the engine once this exists.
+**A small service starts pasta**, `bathynomos-app-network`, one for each connection to its socket. pasta must run outside the sandbox, and enter the network of the engine once this exists.
 - The engine connects before it starts the program, and waits for the answer, 5 s at most. The program starts once its network is ready, or without one if that fails.
 - The service learns which process asks from the kernel, not from what the engine says.
 - The network lasts as long as the connection, which ends with the engine. If pasta fails before, the service says so in the journal, and the program has no network until it is opened again.

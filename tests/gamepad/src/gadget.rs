@@ -29,9 +29,9 @@ use rustix::mount::{MountFlags, mount};
 use crate::xpad::REPORT_LEN;
 
 const GADGETS: &str = "/sys/kernel/config/usb_gadget";
-const NAME: &str = "hearth-test-gamepad";
+const NAME: &str = "bathynomos-test-gamepad";
 const FUNCTION: &str = "ffs.xpad";
-const FUNCTIONFS: &str = "/run/hearth-test-gamepad";
+const FUNCTIONFS: &str = "/run/bathynomos-test-gamepad";
 const DEVICE_CONTROLLER: &str = "usbip-vudc.0";
 /// Takes the device controller's end of the wire, or -1 to cut it.
 const DEVICE_SOCKET: &str = "/sys/devices/platform/usbip-vudc.0/usbip_sockfd";

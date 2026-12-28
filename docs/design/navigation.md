@@ -6,7 +6,7 @@ The bar is the system software of a PlayStation 5 or a Nintendo Switch: everythi
 
 ## Principles
 
-Each rule below answers a defect of an earlier Hearth prototype, named N1 to N12.
+Each rule below answers a defect of an earlier BathynomOS prototype, named N1 to N12.
 
 1. **One button, one meaning (N1, N9).** A button that means different things on different screens cannot be learned: the prototype gave one button five meanings and let Back power the console off. Every button has one meaning everywhere, and the shoulders are local to a screen.
 2. **Hints tell the truth (N2).** A hint that names an action nothing accepts, or a missing hint for an action that matters, teaches the player to distrust the bar. Hints are derived from what the focused element accepts, never written per screen.
@@ -261,7 +261,7 @@ A hold of HOME, or `quick`, opens quick access everywhere except in these places
 | `Editing (date/time field)` | Ends editing and keeps the previous value, then opens quick access over the page (`menu = "replace"`), so the menu never opens over a half-edited field |
 ## Navigation graph
 
-[navigation.toml](navigation.toml) is the machine-readable form of this model: every screen, step of a flow and layer of [inventory.md](inventory.md) is a node, with its entry focus rules, its way back, its HOME and quick access rules and its actions, and every system event is a global event. CI checks the file (see below), and the shell's tests walk the shell's states against the graph (`crates/hearth-shell/src/state/conformance.rs`): every state the shell reaches is a node, every A, B, HOME, hold of HOME and system event leads where the graph says, and focus lands on the node's entry rule. Nodes the shell does not implement yet are not walked. The tooling is Python, and the shell's tests check the shell against the graph, not re-implement the invariants ([ADR 0025](../adr/0025-navigation-graph-tooling.md)). When the table of [States and transitions](experience.md#states-and-transitions) and the graph differ, the difference is a defect.
+[navigation.toml](navigation.toml) is the machine-readable form of this model: every screen, step of a flow and layer of [inventory.md](inventory.md) is a node, with its entry focus rules, its way back, its HOME and quick access rules and its actions, and every system event is a global event. CI checks the file (see below), and the shell's tests walk the shell's states against the graph (`crates/bathynomos-shell/src/state/conformance.rs`): every state the shell reaches is a node, every A, B, HOME, hold of HOME and system event leads where the graph says, and focus lands on the node's entry rule. Nodes the shell does not implement yet are not walked. The tooling is Python, and the shell's tests check the shell against the graph, not re-implement the invariants ([ADR 0025](../adr/0025-navigation-graph-tooling.md)). When the table of [States and transitions](experience.md#states-and-transitions) and the graph differ, the difference is a defect.
 
 The file is the output of [tools/navigation/gen.py](../../tools/navigation/gen.py), which declares the graph: edit the generator, not the file. [tools/navigation/check.py](../../tools/navigation/check.py) checks the file against this schema and the invariants below, and rejects any key or value that the schema does not document. CI checks the graph with both, as [AGENTS.md](../../AGENTS.md#verification) has them (`-B` leaves no bytecode cache in the tree):
 

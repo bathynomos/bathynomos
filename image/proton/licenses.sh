@@ -3,7 +3,7 @@
 # from: licenses.sh <tag> <commit> <directory>. Called by install.sh.
 #
 # Proton's own list, the LICENSE of its package, leaves out several components.
-# Every file named as a licence text is taken from the components Hearth
+# Every file named as a licence text is taken from the components BathynomOS
 # installs, at the commits this version records. A commit fixes the texts, so
 # nothing else pins them.
 set -euo pipefail

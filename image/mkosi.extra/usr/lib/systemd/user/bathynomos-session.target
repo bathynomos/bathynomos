@@ -1,0 +1,5 @@
+[Unit]
+Description=BathynomOS session
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target bathynomos-compositor.service
+After=graphical-session-pre.target bathynomos-compositor.service

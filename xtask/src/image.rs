@@ -132,7 +132,7 @@ pub fn build(
     )))?;
     databases.mark_complete()?;
 
-    let image = output_dir.join("hearth.raw");
+    let image = output_dir.join("bathynomos.raw");
     if !image.is_file() {
         bail!("mkosi succeeded but {} is missing", image.display());
     }
@@ -143,7 +143,7 @@ pub fn build(
         bail!("the system takes {system} MB, over its limit of {MOST_SYSTEM}");
     }
     if Arch::HOST == Arch::X86_64 {
-        check_microcode(&output_dir.join("hearth.efi"))?;
+        check_microcode(&output_dir.join("bathynomos.efi"))?;
     }
     Ok(())
 }
@@ -167,7 +167,7 @@ fn check_microcode(kernel_image: &Path) -> Result<()> {
 
 /// The size of the partition that holds /usr, from its file in `output_dir`.
 fn system_size(output_dir: &Path) -> Result<u64> {
-    let prefix = format!("hearth.usr-{}.", Arch::HOST.name());
+    let prefix = format!("bathynomos.usr-{}.", Arch::HOST.name());
     for entry in fs::read_dir(output_dir)? {
         let entry = entry?;
         if entry.file_name().to_string_lossy().starts_with(&prefix) {
@@ -399,7 +399,7 @@ mod tests {
         fs::create_dir_all(factory.join("pam.d"))?;
         fs::create_dir_all(factory.join("udisks2"))?;
         fs::write(factory.join("pam.d/other"), "factory")?;
-        let rules = repo_root().join("image/mkosi.extra/usr/lib/tmpfiles.d/hearth-etc.conf");
+        let rules = repo_root().join("image/mkosi.extra/usr/lib/tmpfiles.d/bathynomos-etc.conf");
         run_command(
             Command::new("systemd-tmpfiles")
                 .args(["--create", "--remove", "--boot", "--root"])
@@ -408,14 +408,14 @@ mod tests {
         )?;
 
         let etc = root.join("etc");
-        assert!(!etc.join("pam.d/hearth-session").exists());
+        assert!(!etc.join("pam.d/bathynomos-session").exists());
         assert_eq!(
             fs::read_link(etc.join("udisks2/mount_options.conf"))?,
-            Path::new("/usr/lib/hearth/mount_options.conf")
+            Path::new("/usr/lib/bathynomos/mount_options.conf")
         );
         assert_eq!(
             fs::read_link(etc.join("ld.so.cache"))?,
-            Path::new("/usr/lib/hearth/ld.so.cache")
+            Path::new("/usr/lib/bathynomos/ld.so.cache")
         );
         Ok(())
     }
@@ -432,7 +432,7 @@ mod tests {
     #[test]
     fn a_kernel_image_has_the_microcode_of_both_vendors() -> Result<()> {
         let output = tempfile::tempdir()?;
-        let image = output.path().join("hearth.efi");
+        let image = output.path().join("bathynomos.efi");
         let amd = "\0kernel/x86/microcode/AuthenticAMD.bin\0";
         fs::write(&image, amd)?;
         assert!(check_microcode(&image).is_err());
@@ -451,11 +451,11 @@ mod tests {
         fs::write(
             output
                 .path()
-                .join(format!("hearth.usr-{arch}-verity.f0.raw")),
+                .join(format!("bathynomos.usr-{arch}-verity.f0.raw")),
             "ab",
         )?;
         fs::write(
-            output.path().join(format!("hearth.usr-{arch}.a2.raw")),
+            output.path().join(format!("bathynomos.usr-{arch}.a2.raw")),
             "abc",
         )?;
         assert_eq!(system_size(output.path())?, 3);
@@ -467,7 +467,7 @@ mod tests {
         let root = tempfile::tempdir()?;
         let etc = root.path().join("etc");
         for (dir, name) in [
-            ("pam.d", "hearth-session"),
+            ("pam.d", "bathynomos-session"),
             ("pam.d", "other"),
             ("udisks2", "mount_options.conf"),
             ("", "ld.so.cache"),
@@ -560,7 +560,7 @@ mod tests {
 
     #[test]
     fn section_ends_at_the_next_header() {
-        let config = "# Hearth\n\n[Distribution]\nSnapshot=1\n[Output]\nFormat=disk\n";
+        let config = "# BathynomOS\n\n[Distribution]\nSnapshot=1\n[Output]\nFormat=disk\n";
         assert_eq!(section(config, "[Distribution]"), "Snapshot=1");
     }
 }

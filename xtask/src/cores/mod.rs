@@ -11,8 +11,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
+use bathynomos_games::{Engine, SystemId};
 use clap::Subcommand;
-use hearth_games::{Engine, SystemId};
 
 use crate::repo_root;
 use recipe::Recipe;
@@ -217,9 +217,9 @@ fn check_engine(name: &str, recipe: &Recipe, manifest: &str, multitaps: bool) ->
 /// Where the image installs the cores.
 const LIBRARY_DIR: &str = "/usr/lib/libretro";
 /// Where the image installs their data, in a directory each.
-const DATA_DIR: &str = "/usr/share/hearth/cores";
+const DATA_DIR: &str = "/usr/share/bathynomos/cores";
 /// Where the image installs their lists of multitap games.
-const MULTITAPS_DIR: &str = "/usr/share/hearth/multitaps";
+const MULTITAPS_DIR: &str = "/usr/share/bathynomos/multitaps";
 
 #[cfg(test)]
 mod tests {

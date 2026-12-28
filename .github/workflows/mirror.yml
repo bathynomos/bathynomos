@@ -32,7 +32,7 @@ jobs:
           TOKEN: ${{ secrets.GITLAB_MIRROR_TOKEN }}
         run: |
           failed=
-          for repository in hearth hearth-boxes hearth-apps hearth-recipes; do
+          for repository in bathynomos bathynomos-boxes bathynomos-apps bathynomos-recipes; do
             git clone --bare "$SOURCE/$repository" "$repository" &&
               git -C "$repository" \
                 -c credential.helper='!printf "username=mirror\npassword=%s\n" "$TOKEN" #' \

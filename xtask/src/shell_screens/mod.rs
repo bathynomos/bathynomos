@@ -9,11 +9,11 @@
 //! for each library (no game, 3 games, and more than the recent row holds)
 //! and each size, a fresh compositor drives one virtual output, beside which
 //! a display is connected for a while, and a fresh shell runs on it, against
-//! the library imported by `hearth-library` and two controllers of a fake
+//! the library imported by `bathynomos-library` and two controllers of a fake
 //! InputPlumber on a private system bus, through which the buttons are
 //! pressed, and the battery of a fake UPower there. It also gets a
 //! notification socket, on which it must report readiness once, as
-//! `hearth-shell.service` (`Type=notify`) expects, and its log must hold the
+//! `bathynomos-shell.service` (`Type=notify`) expects, and its log must hold the
 //! journal lines of the shell contract (`ARCHITECTURE.md`) and no warning of
 //! the QML engine.
 //!
@@ -29,8 +29,8 @@
 //! shell create its profile. With 3 games, the language of the system then
 //! changes to French, which the shell follows at once, and the shell plays one
 //! as another profile, chosen in "Who's playing?", so that quick access and
-//! its dialogs show over a real game: `hearth-emu` with the test core of
-//! its level 2 scenarios, in a game unit that `hearth-games` starts on the
+//! its dialogs show over a real game: `bathynomos-emu` with the test core of
+//! its level 2 scenarios, in a game unit that `bathynomos-games` starts on the
 //! systemd user manager of the session bus, as in the image. The manager
 //! must be systemd 257 or later, for `PrivatePIDs=`, allow unprivileged user
 //! namespaces and run a PipeWire server with a default sink, whose volume the
@@ -65,11 +65,11 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 
-use hearth_test_inputplumber::{DisplayDevice, FakeInputPlumber, FakeUPower, SystemBus};
-use hearth_test_localed::FakeLocaled;
-use hearth_test_sysupdate::{DAMAGED, FakeSysupdate, Network, Updates, Writing};
-use hearth_test_timedated::FakeTimedated;
-use hearth_test_udisks::{FakeDrive, FakeUdisks};
+use bathynomos_test_inputplumber::{DisplayDevice, FakeInputPlumber, FakeUPower, SystemBus};
+use bathynomos_test_localed::FakeLocaled;
+use bathynomos_test_sysupdate::{DAMAGED, FakeSysupdate, Network, Updates, Writing};
+use bathynomos_test_timedated::FakeTimedated;
+use bathynomos_test_udisks::{FakeDrive, FakeUdisks};
 
 use crate::cover;
 use crate::shell_screens::engine::Engine;
@@ -87,7 +87,7 @@ pub(crate) const OUTPUT: &str = "eDP-1";
 const DISPLAY: &str = "HDMI-A-1";
 const DISPLAY_SIZE: &str = "1920x1080";
 /// The Wayland socket the compositor creates in `XDG_RUNTIME_DIR`.
-pub(crate) const SOCKET_NAME: &str = "wayland-hearth";
+pub(crate) const SOCKET_NAME: &str = "wayland-bathynomos";
 /// The system locales of the captures: English, then French once a game plays,
 /// whose strings are longer.
 const ENGLISH: &str = "en_GB.UTF-8";
@@ -204,17 +204,17 @@ pub fn run(args: &Args) -> Result<()> {
         "build",
         "--locked",
         "-p",
-        "hearth-compositor",
+        "bathynomos-compositor",
         "-p",
-        "hearth-shell",
+        "bathynomos-shell",
         "-p",
-        "hearth-recovery",
+        "bathynomos-recovery",
         "-p",
-        "hearth-self-test",
+        "bathynomos-self-test",
         "-p",
-        "hearth-emu",
+        "bathynomos-emu",
         "-p",
-        "hearth-native",
+        "bathynomos-native",
     ]))?;
     let bin = build_dir(&root);
     let out = root.join(&args.out);
@@ -1512,7 +1512,7 @@ impl Session<'_> {
             udisks.plug(&FakeDrive {
                 name: "sdb",
                 bus: "usb",
-                label: "HEARTH",
+                label: "BATHYNOMOS",
                 size: 32_000_000_000,
                 mounts_at: Some(&fixture::update_drive(data, &os_release("IMAGE_ID")?)?),
                 for_games: None,
@@ -1581,14 +1581,14 @@ impl Session<'_> {
         engines: &Path,
         log: &Path,
     ) -> Result<Guard> {
-        let mut shell = self.client("hearth-shell", log)?;
+        let mut shell = self.client("bathynomos-shell", log)?;
         shell
             .arg("--data-dir")
             .arg(data)
             .arg("--catalog")
             .arg(catalog)
             .arg("--avatars")
-            .arg(repo_root().join("crates/hearth-design/assets/avatars"))
+            .arg(repo_root().join("crates/bathynomos-design/assets/avatars"))
             .arg("--engines")
             .arg(engines)
             .arg("--updates")
@@ -1597,25 +1597,29 @@ impl Session<'_> {
             .arg(self.kernel_command_line())
             .arg("--installation")
             .arg(self.installation());
-        Ok(Guard(shell.spawn().context("cannot start hearth-shell")?))
+        Ok(Guard(
+            shell.spawn().context("cannot start bathynomos-shell")?,
+        ))
     }
 
     /// Starts the recovery client on the compositor, logging to `log`.
     fn start_recovery(&self, data: &Path, log: &Path) -> Result<Guard> {
-        let mut recovery = self.client("hearth-recovery", log)?;
+        let mut recovery = self.client("bathynomos-recovery", log)?;
         recovery.arg("--data-dir").arg(data);
         Ok(Guard(
-            recovery.spawn().context("cannot start hearth-recovery")?,
+            recovery
+                .spawn()
+                .context("cannot start bathynomos-recovery")?,
         ))
     }
 
     /// Starts the tests of the self-test drive on the compositor, logging to
     /// `log`.
     fn start_self_test(&self, state: &Path, log: &Path) -> Result<Guard> {
-        let mut tests = self.client("hearth-self-test", log)?;
+        let mut tests = self.client("bathynomos-self-test", log)?;
         tests.env("STATE_DIRECTORY", state);
         Ok(Guard(
-            tests.spawn().context("cannot start hearth-self-test")?,
+            tests.spawn().context("cannot start bathynomos-self-test")?,
         ))
     }
 
@@ -1712,7 +1716,7 @@ pub(crate) fn start_compositor(
     log: &Path,
 ) -> Result<Guard> {
     let mut compositor = Guard(
-        Command::new(bin.join("hearth-compositor"))
+        Command::new(bin.join("bathynomos-compositor"))
             .arg("--headless")
             .arg("--output")
             .arg(format!("{OUTPUT}:{size}"))
@@ -1728,7 +1732,7 @@ pub(crate) fn start_compositor(
             .stdout(Stdio::null())
             .stderr(create(log)?)
             .spawn()
-            .context("cannot start hearth-compositor")?,
+            .context("cannot start bathynomos-compositor")?,
     );
     wait_until(
         || {
@@ -1776,7 +1780,7 @@ fn hold_home(plumber: &FakeInputPlumber) -> Result<()> {
 }
 
 /// What the shell told the service manager and logged, as
-/// `hearth-shell.service` and the level 3 scenarios rely on.
+/// `bathynomos-shell.service` and the level 3 scenarios rely on.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 struct ServiceContract {
     /// `READY=1` notifications received.
@@ -1962,17 +1966,17 @@ mod tests {
     #[test]
     fn warnings_of_the_qml_engine_are_found_once_each() {
         let log = "\
-2026-12-21T20:00:00Z  INFO hearth_shell: ready
-qrc:/qt/qml/Hearth/Shell/QuickAccess.qml:146: TypeError: Cannot read property 'width' of null
-qrc:/qt/qml/Hearth/Shell/QuickAccess.qml:146: TypeError: Cannot read property 'width' of null
-2026-12-21T20:00:01Z  WARN hearth_shell: a warning of another kind
+2026-12-21T20:00:00Z  INFO bathynomos_shell: ready
+qrc:/qt/qml/BathynomOS/Shell/QuickAccess.qml:146: TypeError: Cannot read property 'width' of null
+qrc:/qt/qml/BathynomOS/Shell/QuickAccess.qml:146: TypeError: Cannot read property 'width' of null
+2026-12-21T20:00:01Z  WARN bathynomos_shell: a warning of another kind
 QML Row: Binding loop detected for property \"width\"
 ";
         assert_eq!(
             qml_warnings(log),
             [
                 "logged: QML Row: Binding loop detected for property \"width\"",
-                "logged: qrc:/qt/qml/Hearth/Shell/QuickAccess.qml:146: TypeError: Cannot read property 'width' of null",
+                "logged: qrc:/qt/qml/BathynomOS/Shell/QuickAccess.qml:146: TypeError: Cannot read property 'width' of null",
             ]
         );
     }

@@ -22,7 +22,7 @@ const UNIT_RESOURCES_MESSAGE_ID: &str = "ae8f7b866b0347b9af31fe1c80b127c0";
 
 /// User unit of the tests of the machine, which come before the shell on the self-test drive,
 /// and what it logs once their first screen shows.
-const SELF_TEST_UNIT: &str = "hearth-self-test.service";
+const SELF_TEST_UNIT: &str = "bathynomos-self-test.service";
 const FIRST_TEST_SHOWN: &str = "first test shown";
 
 /// The highest memory use a scenario allows, in MiB. A file counts for the unit that read it
@@ -300,8 +300,8 @@ mod tests {
             shell_started(40),
             resources(SHELL_UNIT, 130),
             resources(COMPOSITOR_UNIT, 230),
-            resources("hearth-game-1234.service", 75),
-            resources("hearth-games.slice", 999),
+            resources("bathynomos-game-1234.service", 75),
+            resources("bathynomos-games.slice", 999),
         ]);
         assert_eq!(
             usage,
@@ -322,7 +322,7 @@ mod tests {
             shell_started(11),
             resources(SHELL_UNIT, memory.shell),
             resources(COMPOSITOR_UNIT, memory.compositor),
-            resources("hearth-game-1234.service", memory.game),
+            resources("bathynomos-game-1234.service", memory.game),
         ];
         assert_eq!(error(&usage(&within)), "");
         for (index, over, name) in [
@@ -335,7 +335,7 @@ mod tests {
             ),
             (
                 3,
-                resources("hearth-game-1234.service", memory.game + 1),
+                resources("bathynomos-game-1234.service", memory.game + 1),
                 "game",
             ),
         ] {

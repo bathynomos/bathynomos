@@ -10,11 +10,11 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
-use hearth_test_bluez::FakeBluez;
-use hearth_test_inputplumber::{
+use bathynomos_test_bluez::FakeBluez;
+use bathynomos_test_inputplumber::{
     FakeInputPlumber, GamepadAxis, GamepadButton, capabilities, report,
 };
-use hearth_test_networkmanager::{FakeNetworkManager, PSK};
+use bathynomos_test_networkmanager::{FakeNetworkManager, PSK};
 
 use super::layout::{Frame, Home};
 use super::logind::FakeLogind;

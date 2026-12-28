@@ -1,4 +1,4 @@
-"""Check that QML takes its colours, sizes, durations and type weights from Hearth.Design.
+"""Check that QML takes its colours, sizes, durations and type weights from BathynomOS.Design.
 
     python3 -B tools/design/check.py <directory>...
 
@@ -103,7 +103,7 @@ def main() -> int:
         for number, line in enumerate(file.read_text(encoding="utf-8").splitlines(), 1)
         for kind in literals(line)
     ]
-    print("\n".join(found) or f"{len(files)} files take their values from Hearth.Design")
+    print("\n".join(found) or f"{len(files)} files take their values from BathynomOS.Design")
     return int(bool(found))
 
 
