@@ -136,8 +136,9 @@ QtObject {
     readonly property real noticeDrop: 66 * unit
     readonly property real travelEpsilon: 0.1 * unit
     readonly property real burnInShift: 24 * unit
-    readonly property int wordmarkSize: Math.round(52 * unit)
-    readonly property int bootLogoSize: Math.round(150 * unit)
+    readonly property int wordmarkSize: Math.round(44 * unit)
+    readonly property int bootLogoSize: Math.round(100 * unit)
+    readonly property real bootBallSize: 180 * unit
     readonly property real companionArt: 420 * unit
     readonly property int companionClockSize: Math.round(120 * unit)
 

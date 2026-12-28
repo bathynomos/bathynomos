@@ -1,12 +1,21 @@
-//! BathynomOS's logo: the name, whose H is an arch with a flame in it, in the units of
-//! its files, where the H is [`HEIGHT`] high.
+//! BathynomOS's logo: the name, whose O is a woodlouse rolled into a ball, in the units of
+//! its files, where the capitals are [`HEIGHT`] high.
 
 use std::fmt::Write;
 
 use crate::svg::{attribute, element};
 
-/// The height of the H in every file.
+/// The height of the capitals in every file.
 pub const HEIGHT: f64 = 1000.0;
+
+/// The radius of the ball in every file. Its middle is half as high as the capitals.
+pub const BALL_RADIUS: f64 = 580.0;
+
+/// The woodlouse as it walks in and rolls up.
+const WOODLOUSE: &str = include_str!("../assets/logo/woodlouse.svg");
+
+/// How far a foot goes from its place at each step.
+const STEP: f64 = 36.0;
 
 /// An optical size of the logo: its strokes are heavier as it gets smaller.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -17,7 +26,7 @@ pub enum Size {
 }
 
 impl Size {
-    /// The size for an H of `pixels`.
+    /// The size for capitals of `pixels`.
     pub fn of(pixels: f64) -> Size {
         if pixels >= 96.0 {
             Size::Large
@@ -37,14 +46,9 @@ impl Size {
     }
 }
 
-/// The SVG path data of `part`: `arch`, `letters`, `flame` or `embers`.
-pub fn path(size: Size, part: &str) -> Option<&'static str> {
-    attribute(element(size.file(), part)?, "d")
-}
-
-/// The colour of the flame, which no other element of the interface has.
-pub fn flame_color() -> Option<&'static str> {
-    attribute(element(Size::Large.file(), "flame")?, "fill")
+/// The SVG path data of the letters around the ball.
+pub fn letters(size: Size) -> Option<&'static str> {
+    path(size.file(), "letters")
 }
 
 /// The width of the name.
@@ -53,57 +57,97 @@ pub fn width(size: Size) -> Option<f64> {
     view_box.nth(2)?.parse().ok()
 }
 
-/// Where the middle of the arch is, across: that of the flame at rest.
+/// Where the middle of the ball is, across.
 pub fn middle(size: Size) -> Option<f64> {
-    let (left, right) = sides(&points(path(size, "flame")?)?);
+    let (left, right) = points(path(size.file(), "ball")?)?
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(left, right), (x, _)| {
+            (left.min(*x), right.max(*x))
+        });
     Some(f64::midpoint(left, right))
 }
 
-/// How the flame stands at a moment.
-#[derive(Clone, Copy, Debug)]
-pub struct Flame {
-    /// From 0, as it burns, to 1, its embers.
-    pub low: f64,
-    /// How much its tongues move, from 0 to 1.
-    pub life: f64,
-    /// Where they are in their movement, in seconds.
-    pub time: f64,
+/// The colour of the eye, which no other element of the interface has.
+pub fn eye_color() -> Option<&'static str> {
+    attribute(element(Size::Large.file(), "eye")?, "fill")
 }
 
-/// The SVG path data of the flame as it stands. Its foot never leaves the hearth.
-pub fn flame(size: Size, flame: Flame) -> Option<String> {
-    let burning = path(size, "flame")?;
-    let (burns, embers) = (points(burning)?, points(path(size, "embers")?)?);
-    let (left, right) = sides(&burns);
-    let top = burns.iter().map(|(_, y)| *y).fold(f64::MAX, f64::min);
-    let middle = f64::midpoint(left, right);
-    let (half, height) = ((right - left) / 2.0, HEIGHT - top);
+/// The ball, its eye `shut` from 0 to 1. The place of the eye is a hole in it, by the
+/// even-odd rule.
+pub fn ball(size: Size, shut: f64) -> Option<String> {
+    with_socket(size.file(), "ball", shut)
+}
 
-    let Flame { low, life, time } = flame;
-    let wave = |speed: f64, start: f64| (time * speed + start).sin();
-    let mut moved = burns.iter().zip(&embers).map(|(burn, ember)| {
-        let (across, up) = ((burn.0 - middle) / half, (HEIGHT - burn.1) / height);
-        // Of the two tongues, the small one is on the right and quicker.
-        let (sway, lift) = if across > 0.36 && up > 0.4 {
-            (
-                0.135 * wave(7.7, 0.5),
-                0.12 * wave(10.3, 2.0) + 0.067 * wave(17.1, 0.0),
-            )
-        } else {
-            (
-                0.13 * wave(6.3, 0.0) + 0.05 * wave(12.1, 1.0),
-                0.045 * wave(8.1, 0.0) + 0.025 * wave(14.7, 1.0),
-            )
-        };
-        let reach = life * ((up - 0.45) / 0.55).max(0.0);
+/// The eye of the ball, `shut` from 0 to 1.
+pub fn eye(size: Size, shut: f64) -> Option<String> {
+    between(size.file(), "eye", shut)
+}
+
+/// The body of the woodlouse as it walks, as [`ball`].
+pub fn walking(shut: f64) -> Option<String> {
+    with_socket(WOODLOUSE, "walking", shut)
+}
+
+/// Its eye as it walks, `shut` from 0 to 1.
+pub fn walking_eye(shut: f64) -> Option<String> {
+    between(WOODLOUSE, "eye", shut)
+}
+
+/// Its antennae as it walks, to stroke.
+pub fn antennae() -> Option<&'static str> {
+    path(WOODLOUSE, "antennae")
+}
+
+/// Its legs, to stroke, `time` seconds after it began to walk.
+pub fn legs(time: f64) -> Option<String> {
+    let legs = points(path(WOODLOUSE, "legs")?)?;
+    let mut path = String::new();
+    for (index, [hip, foot]) in legs.as_chunks().0.iter().enumerate() {
+        let step = STEP * (time * 17.0 + index as f64 * 1.9).sin();
+        let (x, y) = hip;
+        write!(path, "M{x:.1} {y:.1}L{:.1} {:.1}", foot.0 + step, foot.1).ok()?;
+    }
+    Some(path)
+}
+
+/// The width of the strokes of its `legs` or `antennae`.
+pub fn stroke_width(part: &str) -> Option<f64> {
+    attribute(element(WOODLOUSE, part)?, "stroke-width")?
+        .parse()
+        .ok()
+}
+
+/// The poses in which it rolls up, in order.
+pub fn curl(pose: usize) -> Option<&'static str> {
+    path(WOODLOUSE, &format!("curl-{pose}"))
+}
+
+/// How many poses there are.
+pub fn curl_poses() -> usize {
+    (1..).take_while(|pose| curl(*pose).is_some()).count()
+}
+
+fn path(file: &'static str, part: &str) -> Option<&'static str> {
+    attribute(element(file, part)?, "d")
+}
+
+/// `part` with the socket of its eye, `shut` from 0 to 1.
+fn with_socket(file: &'static str, part: &str, shut: f64) -> Option<String> {
+    Some(path(file, part)?.to_owned() + &between(file, "socket", shut)?)
+}
+
+/// What is `shut` of the way from `part` to the same part once shut, point by point.
+fn between(file: &'static str, part: &str, shut: f64) -> Option<String> {
+    let open = path(file, part)?;
+    let ends = points(path(file, &format!("{part}-shut"))?)?;
+    let mut moved = points(open)?.into_iter().zip(ends).map(|(from, to)| {
         (
-            burn.0 + (ember.0 - burn.0) * low + reach * sway * half,
-            burn.1 + (ember.1 - burn.1) * low - reach * lift * height,
+            from.0 + (to.0 - from.0) * shut,
+            from.1 + (to.1 - from.1) * shut,
         )
     });
-
     let mut path = String::new();
-    for command in burning.chars().filter(char::is_ascii_alphabetic) {
+    for command in open.chars().filter(char::is_ascii_alphabetic) {
         path.push(command);
         for index in 0..arguments(command)? {
             let (x, y) = moved.next()?;
@@ -124,15 +168,6 @@ fn arguments(command: char) -> Option<usize> {
     }
 }
 
-/// The least and the greatest distance across of the points.
-fn sides(points: &[(f64, f64)]) -> (f64, f64) {
-    points
-        .iter()
-        .fold((f64::MAX, f64::MIN), |(left, right), (x, _)| {
-            (left.min(*x), right.max(*x))
-        })
-}
-
 fn points(path: &str) -> Option<Vec<(f64, f64)>> {
     let numbers = path
         .split(|c: char| c == ' ' || c.is_ascii_alphabetic())
@@ -151,49 +186,49 @@ mod tests {
     #[test]
     fn every_size_has_every_part() {
         for size in SIZES {
-            for part in ["arch", "letters", "flame", "embers"] {
-                assert!(path(size, part).is_some(), "{part} of {size:?}");
-            }
-            assert!(width(size).is_some_and(|width| width > 4.0 * HEIGHT));
+            assert!(letters(size).is_some(), "{size:?}");
+            assert!(ball(size, 0.0).is_some(), "{size:?}");
+            assert!(eye(size, 0.0).is_some(), "{size:?}");
+            assert!(width(size).is_some_and(|width| width > 8.0 * HEIGHT));
         }
-        assert_eq!(flame_color(), Some("#ff7a33"));
+        assert_eq!(eye_color(), Some("#4fe0d6"));
     }
 
     #[test]
-    fn a_still_flame_is_the_drawing_and_low_the_embers() {
-        let points = |path: &str| points(path).unwrap_or_default();
+    fn the_ball_is_where_the_files_say() {
         for size in SIZES {
-            for (low, part) in [(0.0, "flame"), (1.0, "embers")] {
-                let still = flame(
-                    size,
-                    Flame {
-                        low,
-                        life: 0.0,
-                        time: 3.0,
-                    },
-                );
-                let drawn = path(size, part).map(points).unwrap_or_default();
-                assert_eq!(still.as_deref().map(points), Some(drawn), "{size:?}");
+            let ball = path(size.file(), "ball")
+                .and_then(points)
+                .unwrap_or_default();
+            let middle = middle(size).unwrap_or_default();
+            assert!(!ball.is_empty());
+            for (x, y) in ball {
+                let far = (x - middle).hypot(y - HEIGHT / 2.0);
+                assert!(far < BALL_RADIUS + 2.0, "{far} in {size:?}");
             }
         }
     }
 
     #[test]
-    fn a_living_flame_stays_in_its_arch() {
-        // The arch's posts and crown, from `large.svg`.
-        for step in 0..600 {
-            let time = f64::from(step) / 60.0;
-            let moment = Flame {
-                low: 0.0,
-                life: 1.0,
-                time,
-            };
-            let path = flame(Size::Large, moment).unwrap_or_default();
-            for (x, y) in points(&path).unwrap_or_default() {
-                assert!((134.0..=674.0).contains(&x), "{x} at {time}");
-                assert!((420.0..=HEIGHT).contains(&y), "{y} at {time}");
+    fn an_eye_goes_from_open_to_shut() {
+        let read = |path: Option<&str>| path.and_then(points);
+        for size in SIZES {
+            for (shut, part) in [(0.0, "eye"), (1.0, "eye-shut")] {
+                let drawn = read(path(size.file(), part));
+                assert!(drawn.is_some());
+                assert_eq!(read(eye(size, shut).as_deref()), drawn, "{size:?}");
             }
         }
+    }
+
+    #[test]
+    fn the_woodlouse_walks_then_rolls_up() {
+        assert!(walking(0.0).is_some() && walking_eye(1.0).is_some());
+        assert!(antennae().is_some());
+        assert!(stroke_width("legs") > stroke_width("antennae"));
+        assert!(stroke_width("antennae").is_some());
+        assert_ne!(legs(0.0), legs(0.1));
+        assert_eq!(curl_poses(), 13);
     }
 
     #[test]

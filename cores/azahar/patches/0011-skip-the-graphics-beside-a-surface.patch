@@ -1,0 +1,164 @@
+Skip the graphics when a game reads or writes beside a surface
+
+While the graphics hold a surface (a texture, a picture they drew or a fill),
+each access of the game to one of its pages of 4 KiB asks them whether the
+surface is touched. A game that writes its vertices beside a texture asks
+thousands of times for a picture. The core now counts the surfaces on each
+block of 256 bytes, and asks only where there is one.
+
+diff --git a/src/core/memory.cpp b/src/core/memory.cpp
+index b54f887ec..f682a2cea 100644
+--- a/src/core/memory.cpp
++++ b/src/core/memory.cpp
+@@ -2,9 +2,11 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <algorithm>
+ #include <array>
+ #include <csignal>
+ #include <cstring>
++#include <span>
+ #include <boost/serialization/array.hpp>
+ #include <boost/serialization/binary_object.hpp>
+ #include "audio_core/dsp_interface.h"
+@@ -98,6 +100,49 @@ private:
+     }
+ };
+ 
++/// The number of surfaces that the rasterizer cache holds on each block of memory.
++class SurfaceCounter {
++public:
++    void Add(PAddr start, u32 size, int delta) {
++        for (const auto blocks :
++             {BlocksOf(vram, VRAM_PADDR, start, size), BlocksOf(fcram, FCRAM_PADDR, start, size)}) {
++            for (u16& count : blocks) {
++                count = static_cast<u16>(count + delta);
++            }
++        }
++    }
++
++    bool Any(PAddr start, u32 size) {
++        const auto any = [](std::span<const u16> blocks) {
++            return std::any_of(blocks.begin(), blocks.end(), [](u16 count) { return count != 0; });
++        };
++        return any(BlocksOf(vram, VRAM_PADDR, start, size)) ||
++               any(BlocksOf(fcram, FCRAM_PADDR, start, size));
++    }
++
++    void Clear() {
++        vram.fill(0);
++        fcram.fill(0);
++    }
++
++private:
++    static constexpr u32 BLOCK_SIZE = 0x100;
++
++    /// The blocks of a memory, which starts at base, that a region touches.
++    static std::span<u16> BlocksOf(std::span<u16> memory, PAddr base, PAddr start, u32 size) {
++        const u64 first = std::max(start, base);
++        const u64 end = std::min(u64{start} + size, base + u64{memory.size()} * BLOCK_SIZE);
++        if (first >= end) {
++            return {};
++        }
++        const u64 first_block = (first - base) / BLOCK_SIZE;
++        return memory.subspan(first_block, (end - 1 - base) / BLOCK_SIZE - first_block + 1);
++    }
++
++    std::array<u16, VRAM_SIZE / BLOCK_SIZE> vram{};
++    std::array<u16, FCRAM_N3DS_SIZE / BLOCK_SIZE> fcram{};
++};
++
+ class MemorySystem::Impl {
+ public:
+     // Visual Studio would try to allocate these on compile time
+@@ -106,6 +151,7 @@ public:
+     std::unique_ptr<u8[]> vram = std::make_unique<u8[]>(Memory::VRAM_SIZE);
+     std::unique_ptr<u8[]> n3ds_extra_ram = std::make_unique<u8[]>(Memory::N3DS_EXTRA_RAM_SIZE);
+     std::unique_ptr<u8[]> dsp_ram = std::make_unique<u8[]>(Memory::DSP_RAM_SIZE);
++    std::unique_ptr<SurfaceCounter> surface_counter = std::make_unique<SurfaceCounter>();
+ 
+     Core::System& system;
+     std::shared_ptr<PageTable> current_page_table = nullptr;
+@@ -315,13 +361,16 @@ public:
+                 return;
+             }
+ 
+-            auto& renderer = system.GPU().Renderer();
+             VAddr overlap_start = std::max(start, region_start);
+             VAddr overlap_end = std::min(end, region_end);
+             PAddr physical_start = paddr_region_start + (overlap_start - region_start);
+             u32 overlap_size = overlap_end - overlap_start;
+ 
+-            auto* rasterizer = renderer.Rasterizer();
++            if (!surface_counter->Any(physical_start, overlap_size)) {
++                return;
++            }
++
++            auto* rasterizer = system.GPU().Renderer().Rasterizer();
+             switch (mode) {
+             case FlushMode::Flush:
+                 rasterizer->FlushRegion(physical_start, overlap_size);
+@@ -1047,6 +1096,14 @@ void MemorySystem::RasterizerMarkRegionCached(PAddr start, u32 size, bool cached
+     }
+ }
+ 
++void MemorySystem::RasterizerCountSurfaces(PAddr start, u32 size, int delta) {
++    impl->surface_counter->Add(start, size, delta);
++}
++
++void MemorySystem::RasterizerClearSurfaces() {
++    impl->surface_counter->Clear();
++}
++
+ u8 MemorySystem::Read8(const VAddr addr) {
+     return Read<u8>(impl->current_page_table, addr);
+ }
+diff --git a/src/core/memory.h b/src/core/memory.h
+index b74e21839..de9178c55 100644
+--- a/src/core/memory.h
++++ b/src/core/memory.h
+@@ -660,6 +660,15 @@ public:
+      */
+     void RasterizerMarkRegionCached(PAddr start, u32 size, bool cached);
+ 
++    /**
++     * Adds to the number of surfaces the rasterizer cache holds in a region, so that an access
++     * beside a surface, but on one of its pages, does not have to ask the rasterizer.
++     */
++    void RasterizerCountSurfaces(PAddr start, u32 size, int delta);
++
++    /// Forgets every surface counted.
++    void RasterizerClearSurfaces();
++
+     /// For a rasterizer-accessible PAddr, gets a list of all possible VAddr
+     std::vector<VAddr> PhysicalToVirtualAddressForRasterizer(PAddr addr);
+ 
+diff --git a/src/video_core/rasterizer_cache/rasterizer_cache.h b/src/video_core/rasterizer_cache/rasterizer_cache.h
+index 49efaff95..643911ace 100644
+--- a/src/video_core/rasterizer_cache/rasterizer_cache.h
++++ b/src/video_core/rasterizer_cache/rasterizer_cache.h
+@@ -1576,6 +1576,7 @@ void RasterizerCache<T>::ClearAll(bool flush) {
+     cached_pages -= flush_interval;
+     dirty_regions.clear();
+     page_table.clear();
++    memory.RasterizerClearSurfaces();
+ }
+ 
+ template <class T>
+@@ -1770,6 +1771,7 @@ void RasterizerCache<T>::RegisterSurface(SurfaceId surface_id) {
+     surface.flags |= SurfaceFlagBits::Registered;
+     RecordDebugOp(SurfaceOp::Register, surface.addr, surface.end, &surface);
+     UpdatePagesCachedCount(surface.addr, surface.size, 1);
++    memory.RasterizerCountSurfaces(surface.addr, surface.size, 1);
+     ForEachPage(surface.addr, surface.size,
+                 [this, surface_id](u64 page) { page_table[page].push_back(surface_id); });
+ }
+@@ -1783,6 +1785,7 @@ void RasterizerCache<T>::UnregisterSurface(SurfaceId surface_id) {
+     surface.flags &= ~SurfaceFlagBits::Registered;
+     RecordDebugOp(SurfaceOp::Unregister, surface.addr, surface.end, &surface);
+     UpdatePagesCachedCount(surface.addr, surface.size, -1);
++    memory.RasterizerCountSurfaces(surface.addr, surface.size, -1);
+     ForEachPage(surface.addr, surface.size, [this, surface_id](u64 page) {
+         const auto page_it = page_table.find(page);
+         if (page_it == page_table.end()) {
