@@ -492,14 +492,15 @@ impl Library {
             if self.is_open(profile, game) || self.keeps_sign_ins(game)? {
                 return Ok(());
             }
-            (to_keep()?, lock(&self.home.open).begun())
+            let begun = lock(&self.home.open).begun(profile, game);
+            (to_keep()?, begun)
         };
         let Some(ended) = ended else {
             return Ok(());
         };
         let copy = self.copy_current(profile, game, &ended)?;
         let _saves = lock(&self.saves_lock);
-        if lock(&self.home.open).begun() == begun
+        if lock(&self.home.open).begun(profile, game) == begun
             && let Some(now) = to_keep()?
             && now.record.save.content == ended.record.save.content
         {

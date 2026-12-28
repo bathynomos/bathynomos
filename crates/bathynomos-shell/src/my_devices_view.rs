@@ -78,7 +78,7 @@ struct ChoiceView {
 #[derive(Clone, PartialEq, Default)]
 pub struct PlayerView {
     profile: Option<ProfileView>,
-    /// The name of their console; empty for this one.
+    /// Whether they play on this console.
     plays_here: bool,
     /// The name of their console; empty for this one, or when nothing tells which it is.
     plays_on: String,

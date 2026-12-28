@@ -338,7 +338,11 @@ impl Node {
         let session = hub.session_with(device).ok_or(RequestError::Offline)?;
         let role = session.peer.role;
         let request = match request {
-            Request::Devices(_) if !role.is_keeper() => Request::Devices(hub.statements_for(role)),
+            Request::Devices(_) if !role.is_keeper() => {
+                // The list may have just changed.
+                hub.refresh().await;
+                Request::Devices(hub.statements_for(role))
+            }
             request => request,
         };
         match request {

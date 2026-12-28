@@ -49,7 +49,8 @@ pub(super) struct OpenGames {
     directory: PathBuf,
     boot: String,
     games: BTreeMap<(ProfileId, GameId), OpenGame>,
-    begun: u64,
+    /// How many times each was started.
+    begun: BTreeMap<(ProfileId, GameId), u64>,
 }
 
 impl OpenGames {
@@ -84,7 +85,7 @@ impl OpenGames {
             games: games
                 .map(|(profile, game, session)| ((profile, game), running(session)))
                 .collect(),
-            begun: 0,
+            begun: BTreeMap::new(),
         }
     }
 
@@ -95,13 +96,14 @@ impl OpenGames {
             releases: 0,
         };
         self.games.insert((*profile, *game), open);
-        self.begun += 1;
+        *self.begun.entry((*profile, *game)).or_default() += 1;
         self.write();
     }
 
-    /// How many games were started, to know that none was between two moments.
-    pub fn begun(&self) -> u64 {
-        self.begun
+    /// How many times a game was started, to know that it was not between two moments.
+    pub fn begun(&self, profile: &ProfileId, game: &GameId) -> u64 {
+        let begun = self.begun.get(&(*profile, *game));
+        begun.copied().unwrap_or_default()
     }
 
     /// The run that it was.
@@ -174,6 +176,21 @@ mod tests {
         // It may have saved between the two pauses.
         open.hold(&player, &game, true);
         assert!(open.access(&player, &game) != paused);
+        Ok(())
+    }
+
+    #[test]
+    fn the_start_of_a_game_is_not_that_of_another() -> io::Result<()> {
+        let directory = tempdir()?;
+        let player = ProfileId::generate();
+        let (game, other) = (GameId::of_recipe("game"), GameId::of_recipe("other"));
+        let mut open = OpenGames::read(directory.path());
+        open.begin(&player, &other, SessionId::generate()?);
+        assert_eq!(open.begun(&player, &game), 0);
+        // A run is still known once it ended.
+        open.begin(&player, &game, SessionId::generate()?);
+        open.end(&player, &game);
+        assert_eq!(open.begun(&player, &game), 1);
         Ok(())
     }
 
