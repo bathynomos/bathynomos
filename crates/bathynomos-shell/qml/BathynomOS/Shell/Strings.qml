@@ -107,8 +107,12 @@ QtObject {
     }
 
     // What tells a save from the others of its game: when it was written and how long the game
-    // had been played.
+    // had been played, or that it was deleted.
     function saveFacts(save) {
+        if (save.deletion) {
+            //: On another console, the save of a game was deleted: %1 is when, such as "Today, 20:15".
+            return qsTr("Deleted · %1").arg(moment(save.written));
+        }
         return `${moment(save.written)} · ${duration(save.played)}`;
     }
 
@@ -1036,6 +1040,9 @@ QtObject {
         case Shell.NotReturned:
             //: The player chose an earlier save of a game: %1 is its title.
             return qsTr("The save of %1 couldn't be changed").arg(name);
+        case Shell.SaveNeedsNewerVersion:
+            //: Another console of the player has a newer BathynomOS: %1 is the title of a game.
+            return qsTr("Update BathynomOS to use the save of %1 from another console").arg(name);
         case Shell.HomeNotChanged:
             return qsTr("Your devices couldn't be changed");
         case Shell.NothingToSupply:

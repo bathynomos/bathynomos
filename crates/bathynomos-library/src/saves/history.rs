@@ -119,6 +119,14 @@ impl EarlierEntry {
     pub fn save(&self) -> PathBuf {
         self.directory.join(SAVE)
     }
+
+    /// The key of the device that sent it, if one did.
+    pub fn sent_by(&self) -> Option<&str> {
+        match &self.origin {
+            Origin::Arrived(from) => Some(from),
+            Origin::PlayedHere | Origin::Cut => None,
+        }
+    }
 }
 
 impl Replaced {

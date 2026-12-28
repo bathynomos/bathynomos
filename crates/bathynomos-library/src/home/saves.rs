@@ -136,6 +136,7 @@ impl Library {
         session: Option<SessionId>,
     ) -> Result<Found> {
         self.settle_save(profile, game)?;
+        let access = lock(&self.home.open).access(profile, game);
         let dir = self.save_dir(profile, game);
         if !dir.is_dir() {
             return Ok(Found::Nothing(None));
@@ -180,16 +181,23 @@ impl Library {
             return Ok(Found::Nothing(previous));
         }
         let session = session.map_or_else(SessionId::generate, Ok)?;
+        let made = self.made(profile, game, session, look.written)?;
+        // A game that goes on waits for the record to be written, and for nothing else.
+        let open = lock(&self.home.open);
+        if open.access(profile, game) != access {
+            return Ok(Found::Unsettled);
+        }
         let record = LocalRecord::of_content(
             previous.as_ref(),
             contents.digest(),
             set_aside(&dir)?,
             None,
-            self.made(profile, game, session, look.written)?,
+            made,
         )?;
         if previous.as_ref() != Some(&record) {
             record.write(&dir)?;
         }
+        drop(open);
         if look.is_settled {
             self.db().execute(
                 "INSERT OR REPLACE INTO save_states (profile, game, seen, contents)
@@ -316,7 +324,40 @@ impl Library {
             is_whole: false,
             prepare: &mut |_| Ok(()),
         };
-        self.keep_beside_current(profile, as_it_is, false)
+        self.keep_beside_current(profile, as_it_is, false)?;
+        self.describe_earlier(profile, game, &save.contents)
+    }
+
+    /// Writes beside the save that entered the history last what it holds, if this is it, so
+    /// that nothing has to read it again.
+    fn describe_earlier(
+        &self,
+        profile: &ProfileId,
+        game: &GameId,
+        contents: &Contents,
+    ) -> Result<()> {
+        let earlier = self.earlier_entries(profile, game)?;
+        let last = earlier.last().filter(|last| {
+            let record = last.record.as_ref();
+            record.is_some_and(|record| record.content == Some(contents.digest()))
+        });
+        if let Some(last) = last {
+            write_json(&last.directory, CONTENTS_FILE, contents)?;
+        }
+        Ok(())
+    }
+
+    /// What the save of `profile` for `game` held when it was last read, that of its record.
+    fn known_contents(&self, profile: &ProfileId, game: &GameId) -> Result<Option<Contents>> {
+        Ok(self
+            .db()
+            .query_row(
+                "SELECT contents FROM save_states WHERE profile = ?1 AND game = ?2",
+                [profile.to_string(), game.to_string()],
+                |row| read_json(row.get(0)),
+            )
+            .optional()?
+            .flatten())
     }
 
     /// Moves a save that waits to the history. `is_held` for one that the player did not choose.
@@ -344,6 +385,7 @@ impl Library {
             prepare: &mut prepare,
         };
         self.keep_beside_current(profile, new, is_held)?;
+        self.describe_earlier(profile, game, &save.offer.contents)?;
         Ok(delete_dir(&save.directory)?)
     }
 
@@ -379,6 +421,7 @@ impl Library {
             return Err(io::Error::from(io::ErrorKind::NotFound).into());
         };
         let mut prepare = self.new_save(&dir, game, local, lay_out)?;
+        let replaced = self.known_contents(profile, game)?;
         let new = NewSave {
             game: *game,
             seen: crate::saves::read(&dir)?,
@@ -393,6 +436,9 @@ impl Library {
             }
         }
         self.settle_save(profile, game)?;
+        if let Some(replaced) = replaced {
+            self.describe_earlier(profile, game, &replaced)?;
+        }
         info!(%profile, %game, "a save took the place of another");
         Ok(())
     }

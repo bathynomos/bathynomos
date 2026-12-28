@@ -54,6 +54,17 @@ pub fn choices(console: &Console, game: &GameId) -> TestResult<Vec<SaveVersion>>
         .choices)
 }
 
+/// Deletes the save as Storage shows it now.
+fn delete_everywhere(console: &Console, game: &GameId) -> TestResult<bool> {
+    let shown = console.library.saves()?;
+    let shown = shown.into_iter().find(|save| save.game == *game);
+    let known = shown.map(|save| save.arrived).unwrap_or_default();
+    let deleted = console
+        .library
+        .delete_save_everywhere(&console.player, game, &known)?;
+    Ok(deleted)
+}
+
 /// The offer after `change` to what is sent of it.
 pub fn changed(offer: &SaveOffer, change: impl FnOnce(&mut Value)) -> TestResult<SaveOffer> {
     let mut sent = serde_json::to_value(offer)?;
@@ -347,8 +358,8 @@ fn the_save_of_a_windows_game_that_was_cut_stays_until_a_whole_run() -> TestResu
 #[test]
 fn a_save_that_is_deleted_everywhere_goes_everywhere() -> TestResult {
     let (salon, bedroom, game) = with_a_save()?;
-    assert!(salon.library.delete_save_everywhere(&salon.player, &game)?);
-    assert!(!salon.library.delete_save_everywhere(&salon.player, &game)?);
+    assert!(delete_everywhere(&salon, &game)?);
+    assert!(!delete_everywhere(&salon, &game)?);
     assert_eq!(earlier(&salon, &game)?, 0);
     exchange(&salon, &bedroom)?;
     for console in [&salon, &bedroom] {
@@ -370,9 +381,66 @@ fn a_save_that_is_deleted_everywhere_goes_everywhere() -> TestResult {
 }
 
 #[test]
+fn a_deletion_takes_no_save_that_the_player_did_not_see() -> TestResult {
+    let (salon, bedroom, game) = with_a_save()?;
+    let shown = salon.library.saves()?.pop().ok_or("no save")?;
+    bedroom.play(&game, b"further")?;
+    exchange(&salon, &bedroom)?;
+    let deleted = salon
+        .library
+        .delete_save_everywhere(&salon.player, &game, &shown.arrived)?;
+    assert!(!deleted);
+    assert_eq!(salon.progress(&game)?.as_deref(), Some(&b"further"[..]));
+    assert!(delete_everywhere(&salon, &game)?);
+    assert_eq!(salon.progress(&game)?, None);
+    Ok(())
+}
+
+#[test]
+fn a_deletion_takes_what_storage_counts() -> TestResult {
+    let (salon, bedroom, game) = with_a_save()?;
+    assert!(delete_everywhere(&salon, &game)?);
+    exchange(&salon, &bedroom)?;
+    // The other console has the save in its history alone.
+    assert_eq!(bedroom.library.saves()?.len(), 1);
+    assert!(delete_everywhere(&bedroom, &game)?);
+    assert!(bedroom.library.saves()?.is_empty());
+
+    let dir = bedroom
+        .library
+        .create_save_dir(&bedroom.player, &game, Some("quest-engine"))?
+        .ok_or("no such profile")?;
+    fs::write(dir.join("quest.sav"), b"own")?;
+    assert_eq!(bedroom.library.saves()?.len(), 1);
+    assert!(delete_everywhere(&bedroom, &game)?);
+    assert!(bedroom.library.saves()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_save_is_copied_once_its_game_ended() -> TestResult {
+    let (salon, _, game) = with_a_save()?;
+    let kept = || -> TestResult<usize> {
+        let history = salon.data().join("history").join(salon.player.to_string());
+        Ok(fs::read_dir(history.join(game.to_string()))?.count())
+    };
+    salon.play(&game, b"second")?;
+    let before = kept()?;
+    salon.library.keep_ended(&salon.player, &game)?;
+    assert_eq!(kept()?, before + 1);
+    // The player has no use for a copy of the save that is there.
+    assert_eq!(earlier(&salon, &game)?, before);
+    salon.library.begin_session(&salon.player, &game)?;
+    assert_eq!(kept()?, before + 1);
+    salon.library.keep_ended(&salon.player, &game)?;
+    assert_eq!(kept()?, before + 1);
+    Ok(())
+}
+
+#[test]
 fn a_deletion_never_takes_a_save_that_went_on_meanwhile() -> TestResult {
     let (salon, bedroom, game) = with_a_save()?;
-    salon.library.delete_save_everywhere(&salon.player, &game)?;
+    delete_everywhere(&salon, &game)?;
     bedroom.play(&game, b"further")?;
     exchange(&salon, &bedroom)?;
     assert_eq!(bedroom.progress(&game)?.as_deref(), Some(&b"further"[..]));

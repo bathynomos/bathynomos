@@ -1546,6 +1546,8 @@ enum Accepts {
     },
     /// Goes on with the game without the controllers that went.
     Continue,
+    /// Starts the launching game without the save on its way.
+    PlayWithoutSave,
 }
 
 /// A spinner that has shown on a game's tile.
@@ -4534,6 +4536,7 @@ impl Shell {
                 None => Accepts::FirstBoot(self.focused_games_button()),
             },
             Screen::Installer { dialog: None } => self.installer_accepts(),
+            Screen::Launching(_) if self.starts_without_save() => Accepts::PlayWithoutSave,
             Screen::Starting | Screen::Launching(_) | Screen::Playing | Screen::ShuttingDown => {
                 Accepts::Nothing
             }
@@ -6679,10 +6682,11 @@ impl Shell {
     /// The game starts for the current profile, once that is the one chosen. Its drive may
     /// have gone while another game closed.
     fn begin(&mut self, game: usize) -> Vec<Effect> {
-        if self.asks_for_drive(game) {
+        if self.missing_drive(game).is_some() {
             if self.is_launching(game) {
                 self.leave_launch();
             }
+            self.asks_for_drive(game);
             return self.change_profile();
         }
         if !self.profiles.settled() {
@@ -6905,6 +6909,7 @@ impl Shell {
     /// launch failed, or the game it replaces could not be closed. Quick
     /// access over the launch stays.
     fn leave_launch(&mut self) {
+        self.forget_awaited_save();
         self.screen = match self.screen {
             Screen::QuickAccess {
                 over: MenuOver::Launching(_),

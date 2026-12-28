@@ -45,7 +45,7 @@ fn the_devices_of_the_home_are_listed_with_when_they_answered() -> TestResult {
     assert_eq!(devices[0].device.name, "Bedroom");
     assert_eq!(devices[0].last_seen, Some(seen));
     assert!(!devices[0].is_undecided);
-    assert_eq!(devices[0].added_by, None);
+    assert_eq!(devices[0].depends_on, []);
     Ok(())
 }
 
@@ -67,7 +67,7 @@ fn a_console_has_one_name_in_its_home() -> TestResult {
 }
 
 #[test]
-fn a_removal_is_shown_until_every_other_device_answered() -> TestResult {
+fn a_removal_is_shown_until_every_other_device_was_told() -> TestResult {
     let (salon, bedroom) = paired()?;
     let attic = Console::new("Attic")?;
     let device = attic.device()?;
@@ -89,6 +89,8 @@ fn a_removal_is_shown_until_every_other_device_answered() -> TestResult {
     salon
         .library
         .saw_device(&bedroom.key()?, SystemTime::now())?;
+    assert_eq!(salon.library.removed_devices()?.len(), 1, "it may not know");
+    salon.library.told_device(&bedroom.key()?)?;
     assert!(salon.library.removed_devices()?.is_empty());
     Ok(())
 }

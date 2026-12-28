@@ -16,7 +16,7 @@ mod content;
 mod history;
 mod replacement;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::io;
@@ -26,6 +26,7 @@ use std::str::FromStr;
 use std::time::SystemTime;
 
 use bathynomos_games::{GameId, InvalidGameId, ProfileId, is_engine_id};
+use bathynomos_save::RevisionId;
 use rusqlite::OptionalExtension;
 use tracing::{error, warn};
 
@@ -55,6 +56,8 @@ pub struct Save {
     pub size: u64,
     /// When a file was last written.
     pub written: SystemTime,
+    /// The states of it that other devices sent, for [`Library::delete_save_everywhere`].
+    pub arrived: BTreeSet<RevisionId>,
 }
 
 /// What fills the console's storage.
@@ -180,6 +183,7 @@ impl Library {
                     installed,
                     size,
                     written,
+                    arrived: self.arrived_saves(&profile.id, &game)?,
                 });
             }
         }
@@ -252,6 +256,32 @@ impl Library {
             }
         }
         Ok(deleted)
+    }
+
+    /// Deletes what `profile` saved of `game` with the engines that the player brought, which
+    /// no other console has. False without any. The caller holds `saves_lock`.
+    pub(crate) fn delete_saves_of_player_engines(
+        &self,
+        profile: &ProfileId,
+        game: &GameId,
+    ) -> Result<bool> {
+        let profile_dir = self.profile_saves_dir(profile);
+        let mut is_any = false;
+        for entry in entries(&profile_dir)? {
+            let Some(save) = directory_name::<SaveName>(&entry)
+                .filter(|save| save.game == *game && save.player_engine.is_some())
+            else {
+                continue;
+            };
+            let name = save.to_string();
+            if let Some(removed) =
+                self.set_aside(&profile_dir, &name, &format!("{profile}-{name}"))?
+            {
+                is_any = true;
+                removed.delete()?;
+            }
+        }
+        Ok(is_any)
     }
 
     /// Moves every save of a profile to `.removed/`, the earlier ones first.

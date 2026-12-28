@@ -32,7 +32,7 @@ struct AwaitedSave {
     game: GameId,
     /// The console that the save comes from, once one is known to.
     from: Option<String>,
-    /// When the game starts without an answer; none once a save is on its way.
+    /// When the game starts without an answer; none once a save is on its way, or was chosen.
     until_ms: Option<u64>,
 }
 
@@ -56,17 +56,19 @@ impl Shell {
         if is_awaited {
             return Some(Vec::new());
         }
-        Some(self.await_save(player, game, Command::PrepareSave(player, game)))
+        let until_ms = self.now_ms + SAVE_ANSWER_WAIT_MS;
+        self.await_save(player, game, Some(until_ms));
+        let prepares = Command::PrepareSave(player, game);
+        Some(vec![Effect::HomeDevices(prepares)])
     }
 
-    fn await_save(&mut self, player: ProfileId, game: GameId, command: Command) -> Vec<Effect> {
+    fn await_save(&mut self, player: ProfileId, game: GameId, until_ms: Option<u64>) {
         self.home_saves.awaited = Some(AwaitedSave {
             player,
             game,
             from: None,
-            until_ms: Some(self.now_ms + SAVE_ANSWER_WAIT_MS),
+            until_ms,
         });
-        vec![Effect::HomeDevices(command)]
     }
 
     /// The game whose launch waits for its save. A launch that ended meanwhile waits no more.
@@ -126,11 +128,19 @@ impl Shell {
         }
     }
 
-    /// The launch goes on with the save that is here, the newest or not.
+    /// The launch goes on with the save that is here, the newest or not. What it needs may
+    /// have gone while it waited.
     pub(super) fn start_with_save(&mut self) -> Vec<Effect> {
-        let game = self.launch_without_save();
+        let Some(game) = self.launch_without_save() else {
+            self.home_saves.awaited = None;
+            return Vec::new();
+        };
         self.forget_awaited_save();
-        game.map_or_else(Vec::new, |game| self.start_unit(game))
+        if self.refuses_to_start(game) {
+            self.leave_launch();
+            return Vec::new();
+        }
+        self.start_unit(game)
     }
 
     /// The launch waits no more, or was given up.
@@ -162,7 +172,6 @@ impl Shell {
         let Some(game) = self.launch_without_save() else {
             return Vec::new();
         };
-        self.forget_awaited_save();
         self.leave_launch();
         let confirm = Confirm::ChooseSave {
             game,
@@ -199,7 +208,10 @@ impl Shell {
             return Vec::new();
         };
         self.launch(game);
-        self.await_save(player, title, Command::ChooseSave(player, title, save.id))
+        // It answers however long the save takes to be put in its place.
+        self.await_save(player, title, None);
+        let chooses = Command::ChooseSave(player, title, save.id);
+        vec![Effect::HomeDevices(chooses)]
     }
 
     /// The saves between which the player has to choose.
@@ -207,14 +219,22 @@ impl Shell {
         &self.home_saves.to_choose
     }
 
-    /// Asked about when the player comes back to the game.
-    pub(super) fn went_further(&mut self, player: ProfileId, game: GameId, console: String) {
+    /// Asked about when the player comes back to the game, unless they saved here meanwhile.
+    pub(super) fn went_further(
+        &mut self,
+        player: ProfileId,
+        game: GameId,
+        console: Option<String>,
+    ) {
         let is_current = self.profiles.current() == Some(player);
         let is_open = (self.open_game())
             .and_then(|open| self.library.get(open))
             .is_some_and(|open| open.id == game);
         if is_current && is_open {
-            self.home_saves.further = Some(WentFurther { game, console });
+            self.home_saves.further = console.map(|console| WentFurther { game, console });
+            if self.home_saves.further.is_none() {
+                self.dismiss_home_dialog(|confirm| matches!(confirm, Confirm::WentFurther { .. }));
+            }
         }
     }
 
@@ -247,6 +267,18 @@ impl Shell {
     pub(super) fn go_on_from_further(&mut self, game: usize) -> Vec<Effect> {
         self.home_saves.further = None;
         self.switch_to(game)
+    }
+
+    /// Closes the dialog of home, whether a menu is over it or not, if it asks this.
+    pub(super) fn dismiss_home_dialog(&mut self, asks: impl Fn(Confirm) -> bool) {
+        if let Screen::Home { dialog, .. }
+        | Screen::QuickAccess {
+            over: MenuOver::Home { dialog, .. },
+            ..
+        } = &mut self.screen
+        {
+            dialog.take_if(|dialog| asks(dialog.confirm));
+        }
     }
 
     /// What another console did with a game concerns no other one.

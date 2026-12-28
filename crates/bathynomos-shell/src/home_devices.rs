@@ -5,6 +5,7 @@
 //! list of the devices, signs its entries and speaks to the program that faces the network: none
 //! of its keys, addresses or messages come here.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::time::{Duration, SystemTime};
 
@@ -41,8 +42,9 @@ pub struct Device {
     pub kind: DeviceKind,
     pub name: String,
     pub seen: Seen,
-    /// The one that added it; none for this console, or for one that nobody knows any more.
-    pub added_by: Option<DeviceId>,
+    /// The devices without which it would not be in the home, the one that added it first; none
+    /// when this console added it, or several did.
+    pub depends_on: Vec<DeviceId>,
 }
 
 /// A console of a friend, outside the home. Only this console knows it.
@@ -73,10 +75,19 @@ pub struct Player {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UnknownPlayer {
     pub player: Player,
-    /// The console that they play on; none for this one.
-    pub plays_on: Option<String>,
+    pub plays_on: PlaysOn,
     /// Those that they may be.
     pub same_as: Vec<Player>,
+}
+
+/// Where an [`UnknownPlayer`] plays.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PlaysOn {
+    ThisConsole,
+    /// The only other console of the home, by its name.
+    Console(String),
+    /// One of the others: nothing tells which.
+    AnotherConsole,
 }
 
 /// Who an [`UnknownPlayer`] is.
@@ -206,8 +217,39 @@ pub enum Command {
     /// replaces goes to the earlier ones.
     ReturnToSave(ProfileId, GameId, u64),
     /// Deletes what the player saved of a game, with its earlier saves, on every device.
-    /// [`Report::DeletedEverywhere`] answers it.
-    DeleteSaveEverywhere(ProfileId, GameId),
+    /// [`Report::DeletedEverywhere`] answers it: it is not done if one came from another device
+    /// that is not among those `known` to the player.
+    DeleteSaveEverywhere {
+        player: ProfileId,
+        game: GameId,
+        known: BTreeSet<SaveId>,
+    },
+}
+
+impl Command {
+    /// The answer to it when nothing carries commands out any more: no game waits for its save,
+    /// and the player is told what was not done.
+    pub fn undone(&self) -> Option<Report> {
+        match *self {
+            Self::PrepareSave(player, game) | Self::ChooseSave(player, game, _) => {
+                Some(Report::Save(player, game, SaveState::Ready))
+            }
+            Self::Look | Self::Meet(_) | Self::MeetAt(_) | Self::Compared(true) | Self::Add(_) => {
+                Some(Report::NotAdded(NotAdded::Failed))
+            }
+            Self::StopLooking | Self::Compared(false) | Self::FollowEarlierSaves(_) => None,
+            Self::ReturnToSave(_, game, _) => Some(Report::News(News::NotReturned(game))),
+            Self::DeleteSaveEverywhere { .. } => Some(Report::DeletedEverywhere(false)),
+            Self::Rename(_)
+            | Self::RenameDevice(..)
+            | Self::ShowGames(_)
+            | Self::Remove { .. }
+            | Self::ForgetFriend(_)
+            | Self::Decide { .. }
+            | Self::Leave
+            | Self::Match(..) => Some(Report::News(News::NotChanged)),
+        }
+    }
 }
 
 /// What the shell is told.
@@ -229,8 +271,9 @@ pub enum Report {
     Save(ProfileId, GameId, SaveState),
     /// Another console changed the players of this one, or what they did.
     PlayersChanged,
-    /// A newer save of a game that is open here came from the console of this name.
-    WentFurther(ProfileId, GameId, String),
+    /// A newer save of a game that is open here came from the console of this name; none once
+    /// it is no longer the newer, as when the player saved here since.
+    WentFurther(ProfileId, GameId, Option<String>),
     /// The last one replaced first.
     EarlierSaves(ProfileId, GameId, Vec<EarlierSave>),
     /// Whether the save that the player deleted on every device is gone from this one.
@@ -248,14 +291,16 @@ pub enum News {
     TakenOut(String),
     /// A newer save of this game waits until there is room to keep both.
     NoRoomForSave(GameId),
-    /// The earlier save could not take the place of the one here.
+    /// The save that the player chose could not take the place of the one here.
     NotReturned(GameId),
+    /// Another device has a save of this game that only a newer BathynomOS can use.
+    NeedsNewerVersion(GameId),
     /// What the player asked of the devices could not be kept.
     NotChanged,
 }
 
 /// A state of a save, by the number that all the devices give it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SaveId(pub [u8; 16]);
 
 /// A save of a game, as the player tells it from another.
@@ -268,6 +313,8 @@ pub struct HomeSave {
     pub written: SystemTime,
     /// How long the player had played the game.
     pub played: Duration,
+    /// Whether it says that the save was deleted everywhere.
+    pub is_deletion: bool,
 }
 
 /// A save that another took the place of.

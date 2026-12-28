@@ -7033,6 +7033,7 @@ impl State {
             installed: self.shell.library.position(&game).is_some(),
             size: 1,
             written: SystemTime::UNIX_EPOCH,
+            arrived: BTreeSet::new(),
         };
         Usage {
             saves: self.world.saves.iter().map(save).collect(),

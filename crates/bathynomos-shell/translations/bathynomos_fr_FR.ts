@@ -2145,6 +2145,18 @@
         <source>The saves of this player stay on their console.</source>
         <translation>Les sauvegardes de ce joueur restent sur sa console.</translation>
     </message>
+    <message>
+        <source>Plays on another console</source>
+        <translation>Joue sur une autre console</translation>
+    </message>
+    <message>
+        <source>This player plays on another console.</source>
+        <translation>Ce joueur joue sur une autre console.</translation>
+    </message>
+    <message>
+        <source>Keep only there</source>
+        <translation>Garder seulement là-bas</translation>
+    </message>
 </context>
 <context>
     <name>NetworkPage</name>
@@ -5189,6 +5201,16 @@ Leaves out a file that a program can do without.</extracomment>
         <source>The save of %1 couldn&apos;t be changed</source>
         <extracomment>The player chose an earlier save of a game: %1 is its title.</extracomment>
         <translation>La sauvegarde de %1 n’a pas pu être modifiée</translation>
+    </message>
+    <message>
+        <source>Deleted · %1</source>
+        <extracomment>On another console, the save of a game was deleted: %1 is when, such as &quot;Today, 20:15&quot;.</extracomment>
+        <translation>Supprimée · %1</translation>
+    </message>
+    <message>
+        <source>Update BathynomOS to use the save of %1 from another console</source>
+        <extracomment>Another console of the player has a newer BathynomOS: %1 is the title of a game.</extracomment>
+        <translation>Mettez BathynomOS à jour pour utiliser la sauvegarde de %1 d&apos;une autre console</translation>
     </message>
 </context>
 <context>

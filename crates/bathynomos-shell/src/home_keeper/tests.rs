@@ -425,7 +425,10 @@ fn a_console_that_is_taken_out_goes_on_alone() -> TestResult {
     };
     assert_eq!(added, (attic.id()?, "Attic".into()));
     let by = home.devices.iter().find(|device| device.name == "Attic");
-    assert_eq!(by.and_then(|device| device.added_by), Some(bedroom.id()?));
+    assert_eq!(
+        by.map(|device| &device.depends_on),
+        Some(&vec![bedroom.id()?])
+    );
     attic.wait_online(&["Bedroom", "Salon"])?;
 
     // The one that it added stays.
@@ -440,9 +443,12 @@ fn a_console_that_is_taken_out_goes_on_alone() -> TestResult {
     })?;
     bedroom.wait_stopped()?;
     assert_ne!(bedroom.id()?, was);
-    let home = salon.wait_online(&["Attic"])?;
-    assert_eq!(home.devices[0].added_by, None);
-    assert!(home.removed.is_empty());
+    let home = salon.wait_home("the third one alone", |home| {
+        let online = home.devices.iter().filter(|it| it.seen == Seen::Now);
+        online.map(|device| device.name.as_str()).eq(["Attic"]) && home.removed.is_empty()
+    })?;
+    assert_eq!(home.devices.len(), 1);
+    assert_eq!(home.devices[0].depends_on, []);
     attic.wait_online(&["Salon"])?;
     Ok(())
 }
@@ -492,8 +498,15 @@ fn a_save_goes_on_where_it_was_left_on_another_console() -> TestResult {
         }
         _ => None,
     })?;
-    assert_eq!(console, "Bedroom");
-    Ok(())
+    assert_eq!(console, Some("Bedroom".to_owned()));
+
+    // Saved here since, neither is the newer.
+    fs::write(salon.save(&game), "here")?;
+    salon.library.hold_session(&salon.player, &game)?;
+    salon.changes.try_send(Local::Changed)?;
+    salon.wait_for("the end of the news", |report| {
+        (report == Report::WentFurther(salon.player, game, None)).then_some(())
+    })
 }
 
 #[test]
@@ -559,12 +572,48 @@ fn a_player_goes_back_to_an_earlier_save_on_every_console() -> TestResult {
 }
 
 #[test]
+fn a_deletion_that_another_console_played_on_is_a_choice() -> TestResult {
+    let (salon, bedroom, game) = shared()?;
+    salon.play(&game, "start")?;
+    bedroom.wait_progress(&game, "start")?;
+    bedroom.library.begin_session(&bedroom.player, &game)?;
+    salon.ask(Command::DeleteSaveEverywhere {
+        player: salon.player,
+        game,
+        known: BTreeSet::new(),
+    })?;
+    salon.wait_for("the deletion", |report| {
+        (report == Report::DeletedEverywhere(true)).then_some(())
+    })?;
+    fs::write(bedroom.save(&game), "further")?;
+    bedroom.library.end_session(&bedroom.player, &game, true)?;
+    bedroom.changes.try_send(Local::Changed)?;
+
+    let begin = Instant::now();
+    let saves = loop {
+        if let SaveState::Differ(saves) = bedroom.wait_save(game)? {
+            break saves;
+        }
+        assert!(begin.elapsed() < LIMIT, "the deletion never came");
+        thread::sleep(Duration::from_millis(20));
+    };
+    let deletions: Vec<_> = saves.iter().map(|save| save.is_deletion).collect();
+    assert_eq!(deletions, [false, true]);
+    assert_eq!(saves[1].console.as_deref(), Some("Salon"));
+    Ok(())
+}
+
+#[test]
 fn a_save_is_deleted_on_every_console() -> TestResult {
     let (salon, bedroom, game) = shared()?;
     salon.play(&game, "start")?;
     bedroom.wait_progress(&game, "start")?;
     for is_done in [true, false] {
-        salon.ask(Command::DeleteSaveEverywhere(salon.player, game))?;
+        salon.ask(Command::DeleteSaveEverywhere {
+            player: salon.player,
+            game,
+            known: BTreeSet::new(),
+        })?;
         salon.wait_for("the deletion", |report| {
             (report == Report::DeletedEverywhere(is_done)).then_some(())
         })?;

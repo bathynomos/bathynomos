@@ -1,7 +1,7 @@
 //! The earlier saves of a game, over its page.
 
 use super::*;
-use crate::home_devices::{Command, EarlierSave, Report};
+use crate::home_devices::{Command, EarlierSave, News, Report};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -120,12 +120,44 @@ fn a_game_goes_back_to_an_earlier_save_once_confirmed() -> TestResult {
     let game = console.shell.library().get(0).ok_or("no game")?.id;
     let back = Effect::HomeDevices(Command::ReturnToSave(player, game, 3));
     assert_eq!(console.press(Action::Accept), [back]);
+    console.press(Action::Accept);
+    assert_eq!(
+        console.dialog_at_home(),
+        None,
+        "the first one is on its way"
+    );
 
     console.earlier_saves_are(0, &[5, 4])?;
-    assert_eq!(console.game_page(), Some(GamePage::EarlierSaves(5)));
+    assert_eq!(console.game_page(), Some(GamePage::EarlierSaves(4)));
     console.press(Action::Back);
     assert_eq!(console.game_page(), None);
     assert_eq!(console.focused_option(), Some(GameOption::EarlierSaves));
+    Ok(())
+}
+
+#[test]
+fn a_save_that_could_not_come_back_can_be_asked_for_again() -> TestResult {
+    let mut console = on_earlier_saves()?;
+    for action in [Action::Accept, Action::Right, Action::Accept] {
+        console.press(action);
+    }
+    let game = console.shell.library().get(0).ok_or("no game")?.id;
+    let news = Report::News(News::NotReturned(game));
+    console.input(Input::HomeDevices(news));
+    console.press(Action::Accept);
+    assert!(console.dialog_at_home().is_some());
+    Ok(())
+}
+
+#[test]
+fn the_focus_goes_to_the_next_save_then_to_the_one_before() -> TestResult {
+    let mut console = on_earlier_saves()?;
+    console.earlier_saves_are(0, &[4, 3, 2])?;
+    console.press(Action::Down);
+    console.earlier_saves_are(0, &[5, 4, 2])?;
+    assert_eq!(console.game_page(), Some(GamePage::EarlierSaves(2)));
+    console.earlier_saves_are(0, &[5, 4])?;
+    assert_eq!(console.game_page(), Some(GamePage::EarlierSaves(4)));
     Ok(())
 }
 

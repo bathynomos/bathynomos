@@ -998,8 +998,11 @@ impl ShellController {
                 return;
             }
             Effect::HomeDevices(command) => {
-                if self.services.home_devices.try_send(command).is_err() {
+                if let Err(unsent) = self.services.home_devices.try_send(command) {
                     error!("nothing speaks to the devices of the home any more");
+                    if let Some(answer) = unsent.into_inner().undone() {
+                        return self.handle_now(Input::HomeDevices(answer));
+                    }
                 }
                 return;
             }
@@ -5572,6 +5575,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
             News::TakenOut(_) => ffi::NoticeKind::TakenOutOfHome,
             News::NoRoomForSave(_) => ffi::NoticeKind::NoRoomForSave,
             News::NotReturned(_) => ffi::NoticeKind::NotReturned,
+            News::NeedsNewerVersion(_) => ffi::NoticeKind::SaveNeedsNewerVersion,
             News::NotChanged => ffi::NoticeKind::HomeNotChanged,
         },
         NoticeKind::SaveOnItsWay(_) => ffi::NoticeKind::SaveOnItsWay,

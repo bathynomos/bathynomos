@@ -135,7 +135,7 @@ T3 List without tabs, status bar title "Earlier saves", in two columns as [a pro
 
 Heading: the title of the game. Under it: "When you go on from another save, the one you had is kept here." One row per save, the last one replaced first: "This console", or the name of the one it comes from, and as its value when it was written and how long the game had been played.
 
-A opens a T6 dialog with the art of the game, "Go on from this save?", what tells the save from the others as its subtitle, "The save that you have now is kept in Earlier saves.", Cancel (focused) and "Use this save". That save then takes the place of the one here, on the other devices of the player too, and the one it replaces becomes the first of the list. While the game is open or closing, the rows are [greyed](navigation.md#within-a-screen): A shows "Close <title> first", or "<title> is closing". When the save cannot be put back, the notice is "The save of <title> couldn't be changed", and nothing changed.
+A opens a T6 dialog with the art of the game, "Go on from this save?", what tells the save from the others as its subtitle, "The save that you have now is kept in Earlier saves.", Cancel (focused) and "Use this save". That save then takes the place of the one here, on the other devices of the player too, and the one it replaces becomes the first of the list; until it has, A does nothing. While the game is open or closing, the rows are [greyed](navigation.md#within-a-screen): A shows "Close <title> first", or "<title> is closing". When the save cannot be put back, the notice is "The save of <title> couldn't be changed", and nothing changed.
 
 Hints: B Back, A Choose. Back: B returns to the page of the game with Earlier saves focused.
 
@@ -682,7 +682,7 @@ T3, heading "My devices", opened from its row in [Network](#network-section). It
 
 | Section | Rows |
 |---|---|
-| New players | One per player that the console and the others have not matched: their name, "Plays on <console>" or "Plays on this console", `caret-right`. Opens [the question](#who-a-player-is) |
+| New players | One per player that the console and the others have not matched: their name, "Plays on <console>", "Plays on another console" where the home has several, or "Plays on this console", `caret-right`. Opens [the question](#who-a-player-is) |
 | At home | One per device, those that wait for an answer first: its icon, its name, "Now" or the day and the time when it last answered, or "Waiting for your answer", `caret-right`. Opens [its page](#the-page-of-a-device). Then "Add a console", which opens [the stage](#adding-a-console) |
 | Friends' consoles | One per console of a friend, as above. Nothing is shared with them: games can be sent |
 | Removed | Read only: a device taken out that some still accept, "Accepted by <devices> until next turned on" |
@@ -692,13 +692,13 @@ T3, heading "My devices", opened from its row in [Network](#network-section). It
 
 ### The page of a device
 
-T3. Heading: its name. Under it: "Console", "Home server" or "A friend's console" · "On now", "Last seen: <day>, <time>" or "Not seen yet" · "Added by <device>". Rows: "Name", for a device of the home, which every device then shows; "Remove this device".
+T3. Heading: its name. Under it: "Console", "Home server" or "A friend's console" · "On now", "Last seen: <day>, <time>" or "Not seen yet" · "Added by <device>", the one without which it would not be in the home. Rows: "Name", for a device of the home, which every device then shows; "Remove this device".
 
-- **A removal** asks first about the devices that this one had added, if there are: a T3 page, "Remove this device", "<name> had added these devices. Turn off those that don't stay.", with a toggle for each, on, then "Remove <name>".
+- **A removal** asks first about the devices that this one had added, and those that they had added in turn, if there are: a T3 page, "Remove this device", "<name> had added these devices. Turn off those that don't stay.", with a toggle for each, on, then "Remove <name>".
 - **The dialog**, T6: "Remove <name>?", "It receives nothing more, and keeps what it has. Your devices that are off refuse it once they are on again. To sign its apps out, change your passwords."; for a friend's console, "It can no longer send games to this console, or ask for them." Buttons "Cancel" (focused) and "Remove".
 - **A device that a removed one had added**, when another console removed it: its page says "The device that added it was removed. It receives no game and no save until you keep it.", with the rows "Keep this device" (focused) and "Remove this device".
 
-The page of a device that another one removes closes, with its dialog.
+The page of a device that another one removes closes, with its dialog, and focus follows [stable focus](navigation.md#navigation-stack).
 
 ### Adding a console
 
@@ -715,21 +715,21 @@ T4 Stage, in place of the whole screen. Both consoles open it: while it is open,
 
 A home server shows "Add <name> to your devices?", "It will keep the saves of the players you choose, even while your consoles are off.", and the button "Add" alone.
 
-What ends it shows in its place, with `warning-circle` and the button "Try again", which searches again: "The digits differ", "The other device gave up", "Both are the same console", "The other device no longer answers", "Nothing answers at this address", "<name> already shares with other devices", "The device couldn't be added", each with what to do. B gives up a step and searches again; from the search and from a failure it goes back to the page.
+What ends it shows in its place, with `warning-circle` and the button "Try again", which searches again: "The digits differ", "The other device gave up", "Both are the same console", "The other device no longer answers", "Nothing answers at this address", "<name> already shares with other devices", "The device couldn't be added", each with what to do, once: what the other end says after it changes nothing. B gives up a step and searches again; from the search and from a failure it goes back to the page.
 
 ### Who a player is
 
-T3. Opens by itself for each new player once a device was added, one after the other, then from their rows: B leaves the question for later, and nothing of the player is shared until it is answered. Heading "Who is <player>?", under it "This player plays on <console>." or "Your other consoles don't know this player." Rows, with what each does beside them:
+T3. Opens by itself for each new player once a device was added, one after the other, then from their rows: B leaves the question for later, and nothing of the player is shared until it is answered. Heading "Who is <player>?", under it "This player plays on <console>.", "This player plays on another console." or "Your other consoles don't know this player." Rows, with what each does beside them:
 
 | Row | Description |
 |---|---|
 | "The same as <player>", one per player of this console, or of the others for a player of this one | "Their saves and their play time are put together. No save is lost." |
-| "Add this player here", or "Add to the other consoles" | "This console gets this profile, with its saves.", or "The other consoles get this profile, with its saves." |
-| "Keep only on <console>", or "Keep only here" | "The saves of this player stay on their console." |
+| "Add this player here", hidden while the console has the 8 profiles that it can keep, or "Add to the other consoles" | "This console gets this profile, with its saves.", or "The other consoles get this profile, with its saves." |
+| "Keep only on <console>", "Keep only there" or "Keep only here" | "The saves of this player stay on their console." |
 
 ### What the other devices change
 
-Notices, Info with the `devices` icon, 6 s, on every device of the home: "<device> was added to your devices", "<device> was removed from your devices". On a console that another one takes out: "<device> removed this console from your devices. It keeps its games and saves." When a change could not be kept: "Your devices couldn't be changed". A newer save that waits because there is no room to keep both: "There is no room for the newest save of <title>. Free up space to go on from it."
+Notices, Info with the `devices` icon, 6 s, on every device of the home: "<device> was added to your devices", "<device> was removed from your devices". On a console that another one takes out: "<device> removed this console from your devices. It keeps its games and saves." When a change could not be kept: "Your devices couldn't be changed". A newer save that waits because there is no room to keep both: "There is no room for the newest save of <title>. Free up space to go on from it." A save that only a newer BathynomOS can use, as its game starts: "Update BathynomOS to use the save of <title> from another console".
 
 ## Storage
 

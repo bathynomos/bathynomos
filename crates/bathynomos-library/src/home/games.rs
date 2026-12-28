@@ -21,7 +21,7 @@ use bathynomos_save::{Contents, Digest, Entry, Part};
 use rusqlite::{OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
 use super::digest_of;
 use super::incoming::open_below;
@@ -440,8 +440,15 @@ impl Library {
     }
 
     /// Forgets the games of the devices that are no longer in the home, and when they were
-    /// seen. What was played on them stays.
-    pub(super) fn forget_absent_devices(&self) -> Result<()> {
+    /// seen. What was played on them stays. They are out whether this is done or not, so a
+    /// failure is only logged.
+    pub(super) fn forget_absent_devices(&self) {
+        if let Err(error) = self.delete_absent_devices() {
+            error!(%error, "the games of a device that left the home stay for now");
+        }
+    }
+
+    fn delete_absent_devices(&self) -> Result<()> {
         let present: BTreeSet<_> = self.with_own(|own| {
             let devices = own.list.devices();
             Ok(devices.map(|device| device.key.to_string()).collect())

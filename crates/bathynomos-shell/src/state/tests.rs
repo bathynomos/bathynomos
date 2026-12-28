@@ -1,7 +1,7 @@
 //! The transitions of `docs/design/experience.md`, one test per rule.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -8726,6 +8726,7 @@ fn save(player: usize, index: usize, title: Option<&str>) -> Result<Save, Invali
         installed: false,
         size: 1000,
         written: SystemTime::UNIX_EPOCH,
+        arrived: BTreeSet::new(),
     })
 }
 

@@ -39,6 +39,7 @@ fn saves(count: u8) -> Vec<HomeSave> {
             console: (number > 0).then(|| format!("{HANDHELD} {number}")),
             written: SystemTime::UNIX_EPOCH,
             played: Duration::from_secs(60),
+            is_deletion: false,
         })
         .collect()
 }
@@ -161,6 +162,70 @@ fn a_launch_asks_which_of_all_the_saves_to_continue() -> TestResult {
 }
 
 #[test]
+fn a_deletion_on_another_console_can_be_chosen_as_such() -> TestResult {
+    let mut console = launching()?;
+    let mut choices = saves(2);
+    choices[1].is_deletion = true;
+    reports(&mut console, 0, SaveState::Differ(choices))?;
+    let shown = crate::saves_view::SaveView::to_choose(&console.shell);
+    let deletions: Vec<_> = shown.iter().map(|save| save.is_deletion()).collect();
+    assert_eq!(deletions, [false, true]);
+    Ok(())
+}
+
+#[test]
+fn a_save_that_was_chosen_is_waited_for() -> TestResult {
+    let mut console = launching()?;
+    reports(&mut console, 0, SaveState::Differ(saves(2)))?;
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    let effects = console.wait(10 * SAVE_ANSWER_WAIT_MS);
+    assert!(!effects.contains(&Effect::StartGame { game: 0 }));
+    let started = reports(&mut console, 0, SaveState::Ready)?;
+    assert_eq!(started, [Effect::StartGame { game: 0 }]);
+    Ok(())
+}
+
+#[test]
+fn a_press_begun_before_the_hint_shows_does_not_play_without_the_save() -> TestResult {
+    let mut console = launching()?;
+    console.wait(SPINNER_AFTER_MS);
+    reports(&mut console, 0, SaveState::Arriving(HANDHELD.to_owned()))?;
+    assert!(console.shell.starts_without_save());
+    assert_eq!(console.press(Action::Accept), []);
+    console.settle();
+    let effects = console.press(Action::Accept);
+    assert!(effects.contains(&Effect::StartGame { game: 0 }));
+    Ok(())
+}
+
+#[test]
+fn a_game_whose_drive_went_while_its_save_came_does_not_start() -> TestResult {
+    let mut console = with_a_drive()?;
+    console.connect_drive(true)?;
+    console.input(Input::HomeDevices(Report::Home(Box::new(shared()))));
+    console.focus_in_library(ON_DRIVE);
+    console.settle();
+    console.press(Action::Accept);
+    reports(
+        &mut console,
+        ON_DRIVE,
+        SaveState::Arriving(HANDHELD.to_owned()),
+    )?;
+    console.wait(SPINNER_AFTER_MS);
+    console.disconnect_drive();
+    let effects = reports(&mut console, ON_DRIVE, SaveState::Ready)?;
+    assert!(!effects.contains(&Effect::StartGame { game: ON_DRIVE }));
+    assert_eq!(*console.screen(), home());
+    assert_eq!(
+        console.notices(),
+        [(NoticeKind::ConnectDrive("Backup".into()), ON_DRIVE)]
+    );
+    Ok(())
+}
+
+#[test]
 fn a_question_left_leaves_the_saves() -> TestResult {
     let mut console = launching()?;
     reports(&mut console, 0, SaveState::Differ(saves(2)))?;
@@ -182,7 +247,7 @@ fn gone_further() -> Result<Console, Box<dyn std::error::Error>> {
     console.suspend(0, UNIT);
     console.input(Input::HomeDevices(Report::Home(Box::new(shared()))));
     let id = console.shell.library().get(0).ok_or("no game")?.id;
-    let report = Report::WentFurther(player_id(), id, HANDHELD.to_owned());
+    let report = Report::WentFurther(player_id(), id, Some(HANDHELD.to_owned()));
     assert_eq!(console.input(Input::HomeDevices(report)), []);
     console.settle();
     assert_eq!(console.press(Action::Accept), []);
@@ -212,6 +277,36 @@ fn a_game_that_went_further_elsewhere_starts_again_from_there() -> TestResult {
     let effects = console.end(Exit::Normal);
     let asked = asked(&console, 0).ok_or("no game")?;
     assert!(effects.contains(&asked), "{effects:?}");
+    Ok(())
+}
+
+#[test]
+fn a_game_saved_here_since_goes_on_without_a_question() -> TestResult {
+    let mut console = gone_further()?;
+    let id = console.shell.library().get(0).ok_or("no game")?.id;
+    let report = Report::WentFurther(player_id(), id, None);
+    console.input(Input::HomeDevices(report));
+    assert_eq!(dialog(&console), None);
+    console.settle();
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::ShowGame {
+            instance: UNIT.into()
+        }]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_command_that_nothing_carries_out_is_answered() -> TestResult {
+    let game = game(0)?.id;
+    let starts = Command::PrepareSave(player_id(), game);
+    let ready = Report::Save(player_id(), game, SaveState::Ready);
+    assert_eq!(starts.undone(), Some(ready));
+    let returns = Command::ReturnToSave(player_id(), game, 1);
+    let told = Report::News(News::NotReturned(game));
+    assert_eq!(returns.undone(), Some(told));
+    assert_eq!(Command::StopLooking.undone(), None);
     Ok(())
 }
 

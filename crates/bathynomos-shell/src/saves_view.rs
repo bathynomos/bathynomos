@@ -19,6 +19,8 @@ pub struct SaveView {
     written: i64,
     /// How long the game had been played, in seconds.
     played: i64,
+    /// Whether it says that the save was deleted there.
+    is_deletion: bool,
 }
 
 impl SaveView {
@@ -27,6 +29,7 @@ impl SaveView {
             holder: console.unwrap_or_default().to_owned(),
             written: unix_ms(written),
             played: i64::try_from(played.as_secs()).unwrap_or(i64::MAX),
+            is_deletion: false,
         }
     }
 
@@ -37,15 +40,24 @@ impl SaveView {
     /// The rows of the dialog that asks which one to go on from.
     pub fn to_choose(shell: &Shell) -> Vec<Self> {
         (shell.saves_to_choose().iter())
-            .map(|save| Self::new(save.console.as_deref(), save.written, save.played))
+            .map(|save| Self {
+                is_deletion: save.is_deletion,
+                ..Self::new(save.console.as_deref(), save.written, save.played)
+            })
             .collect()
     }
 
-    pub fn entries(&self) -> [(&'static str, QVariant); 3] {
+    #[cfg(test)]
+    pub fn is_deletion(&self) -> bool {
+        self.is_deletion
+    }
+
+    pub fn entries(&self) -> [(&'static str, QVariant); 4] {
         [
             ("holder", QVariant::from(&QString::from(&self.holder))),
             ("written", QVariant::from(&self.written)),
             ("played", QVariant::from(&self.played)),
+            ("deletion", QVariant::from(&self.is_deletion)),
         ]
     }
 }

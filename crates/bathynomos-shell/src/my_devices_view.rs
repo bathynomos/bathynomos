@@ -5,7 +5,9 @@ use cxx_qt_lib::{QList, QMap, QMapPair_QString_QVariant, QString, QStringList, Q
 
 use crate::bridge::controller::ffi;
 use crate::controller::{ProfileView, map, maps, optional_index, unix_ms};
-use crate::home_devices::{AddAs, DeviceKind, NotAdded, Player, PlayerAnswer, Removed, Seen};
+use crate::home_devices::{
+    AddAs, DeviceKind, NotAdded, Player, PlayerAnswer, PlaysOn, Removed, Seen, UnknownPlayer,
+};
 use crate::state::{
     AddingChoice, AddingStep, DeviceRow, DeviceStanding, DevicesPlace, DevicesRow, RemovalRow,
     Shell,
@@ -77,6 +79,8 @@ struct ChoiceView {
 pub struct PlayerView {
     profile: Option<ProfileView>,
     /// The name of their console; empty for this one.
+    plays_here: bool,
+    /// Empty for another console that nothing names.
     plays_on: String,
 }
 
@@ -123,12 +127,9 @@ impl MyDevicesView {
             choices: (shell.adding_choices().into_iter())
                 .map(|choice| ChoiceView::of(shell, choice))
                 .collect(),
-            player: player.map_or_else(PlayerView::default, |unknown| PlayerView {
-                profile: Some(profile(&unknown.player)),
-                plays_on: unknown.plays_on.clone().unwrap_or_default(),
-            }),
+            player: player.map_or_else(PlayerView::default, PlayerView::of),
             answers: player.map_or_else(Vec::new, |unknown| {
-                let answers = unknown.answers().into_iter();
+                let answers = shell.player_answers(unknown).into_iter();
                 answers
                     .map(|answer| AnswerView::of(answer, &unknown.same_as))
                     .collect()
@@ -227,10 +228,7 @@ impl RowView {
             },
             device: DeviceView::of(shell, row),
             player: match row {
-                DevicesRow::Player(id) => shell.unknown_player(id).map(|unknown| PlayerView {
-                    profile: Some(profile(&unknown.player)),
-                    plays_on: unknown.plays_on.clone().unwrap_or_default(),
-                }),
+                DevicesRow::Player(id) => shell.unknown_player(id).map(PlayerView::of),
                 _ => None,
             },
             is_on: row == DevicesRow::ShowGames && shell.home_devices().shows_games,
@@ -244,7 +242,10 @@ impl DeviceView {
         match row {
             DevicesRow::Device(id) | DevicesRow::Friend(id) => {
                 if let Some((device, standing)) = shell.home_device(id) {
-                    let adder = device.added_by.and_then(|adder| shell.home_device(adder));
+                    let adder = device
+                        .depends_on
+                        .first()
+                        .and_then(|&adder| shell.home_device(adder));
                     return Self {
                         name: device.name.clone(),
                         seen: seen(device.seen),
@@ -307,9 +308,9 @@ impl AddingView {
                 (ffi::AddingDeviceStep::AskingDeviceKind, Some(other))
             }
             Some(AddingStep::Keeping(other)) => (ffi::AddingDeviceStep::KeepingDevice, Some(other)),
-            Some(AddingStep::Failed(why)) => {
+            Some(AddingStep::Failed(why, other)) => {
                 view.failure = failure(*why);
-                (ffi::AddingDeviceStep::DeviceNotAdded, None)
+                (ffi::AddingDeviceStep::DeviceNotAdded, other.as_ref())
             }
         };
         view.step = shown;
@@ -354,10 +355,22 @@ impl ChoiceView {
 }
 
 impl PlayerView {
+    fn of(unknown: &UnknownPlayer) -> Self {
+        Self {
+            profile: Some(profile(&unknown.player)),
+            plays_here: unknown.plays_on == PlaysOn::ThisConsole,
+            plays_on: match &unknown.plays_on {
+                PlaysOn::Console(name) => name.clone(),
+                PlaysOn::ThisConsole | PlaysOn::AnotherConsole => String::new(),
+            },
+        }
+    }
+
     pub fn to_qt(&self) -> QMap<QMapPair_QString_QVariant> {
         let profile = self.profile.as_ref().map(ProfileView::to_map);
         map([
             ("profile", QVariant::from(&profile.unwrap_or_default())),
+            ("playsHere", QVariant::from(&self.plays_here)),
             ("playsOn", QVariant::from(&QString::from(&self.plays_on))),
         ])
     }
@@ -393,9 +406,12 @@ pub fn focus(shell: &Shell, place: DevicesPlace) -> i32 {
         DevicesPlace::Adding(choice) => {
             (shell.adding_choices().iter()).position(|&at| Some(at) == choice)
         }
-        DevicesPlace::Player(id, answer) => shell
-            .unknown_player(id)
-            .and_then(|unknown| unknown.answers().iter().position(|&at| at == answer)),
+        DevicesPlace::Player(id, answer) => shell.unknown_player(id).and_then(|unknown| {
+            shell
+                .player_answers(unknown)
+                .iter()
+                .position(|&at| at == answer)
+        }),
     })
 }
 

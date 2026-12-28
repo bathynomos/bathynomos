@@ -3,9 +3,9 @@
 
 use bathynomos_games::{GameId, ProfileId};
 
-use super::add::vertical;
+use super::add::{neighbour, vertical};
 use super::options::{GamePage, Options};
-use super::{Act, Confirm, Effect, MenuOver, NoticeKind, Screen, Shell, Subject};
+use super::{Act, Confirm, Effect, NoticeKind, Screen, Shell, Subject};
 use crate::home_devices::{Command, EarlierSave};
 
 #[derive(Debug, Clone, Default)]
@@ -14,6 +14,8 @@ pub(super) struct EarlierSaves {
     of: Option<(ProfileId, GameId)>,
     /// The last one replaced first.
     saves: Vec<EarlierSave>,
+    /// Whether the player went back to one of them and the new list has yet to come.
+    is_returning: bool,
 }
 
 impl Shell {
@@ -44,7 +46,7 @@ impl Shell {
         }
         self.earlier_saves = EarlierSaves {
             of,
-            saves: Vec::new(),
+            ..EarlierSaves::default()
         };
         vec![Effect::HomeDevices(Command::FollowEarlierSaves(of))]
     }
@@ -55,8 +57,28 @@ impl Shell {
         game: GameId,
         saves: Vec<EarlierSave>,
     ) {
-        if self.earlier_saves.of == Some((player, game)) {
-            self.earlier_saves.saves = saves;
+        if self.earlier_saves.of != Some((player, game)) {
+            return;
+        }
+        let numbers =
+            |saves: &[EarlierSave]| -> Vec<_> { saves.iter().map(|save| save.number).collect() };
+        let (before, after) = (numbers(&self.earlier_saves.saves), numbers(&saves));
+        self.earlier_saves.saves = saves;
+        self.earlier_saves.is_returning = false;
+        if let Some(options) = self.options_mut()
+            && let Some(GamePage::EarlierSaves(number)) = &mut options.page
+            && let Some(next) = neighbour(&before, &after, *number)
+            && next != *number
+        {
+            *number = next;
+            self.dismiss_home_dialog(|confirm| confirm == Confirm::ReturnToSave);
+        }
+    }
+
+    /// The save that the player went back to stays an earlier one.
+    pub(super) fn save_not_returned(&mut self, game: GameId) {
+        if self.earlier_saves.of.is_some_and(|(_, of)| of == game) {
+            self.earlier_saves.is_returning = false;
         }
     }
 
@@ -80,14 +102,7 @@ impl Shell {
             options.page = page;
         }
         // The save that the dialog asks about went.
-        if let Screen::Home { dialog, .. }
-        | Screen::QuickAccess {
-            over: MenuOver::Home { dialog, .. },
-            ..
-        } = &mut self.screen
-        {
-            dialog.take_if(|dialog| dialog.confirm == Confirm::ReturnToSave);
-        }
+        self.dismiss_home_dialog(|confirm| confirm == Confirm::ReturnToSave);
     }
 
     pub(super) fn act_earlier_saves(
@@ -118,6 +133,7 @@ impl Shell {
                         };
                         self.notify(kind, Subject::Game(open));
                     }
+                    _ if self.earlier_saves.is_returning => {}
                     _ => self.ask(Confirm::ReturnToSave),
                 }
                 return Vec::new();
@@ -142,6 +158,7 @@ impl Shell {
     pub(super) fn return_to_save(&mut self) -> Vec<Effect> {
         let number = self.save_to_return_to().map(|save| save.number);
         self.dismiss_dialog();
+        self.earlier_saves.is_returning = number.is_some();
         number
             .zip(self.earlier_saves.of)
             .map(|(number, (player, game))| {

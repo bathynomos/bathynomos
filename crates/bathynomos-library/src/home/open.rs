@@ -31,6 +31,18 @@ struct OpenGame {
     session: SessionId,
     /// Whether what it saved is whole and stays as it is for now.
     is_held: bool,
+    /// How many times it was no longer so.
+    releases: u64,
+}
+
+/// Whether the save of a game can be read, the same for as long as the save stays as it is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Access {
+    /// The game does not run.
+    Closed,
+    /// The game is paused, after having gone on this many times.
+    Held(u64),
+    Running,
 }
 
 pub(super) struct OpenGames {
@@ -63,6 +75,7 @@ impl OpenGames {
         let running = |session| OpenGame {
             session,
             is_held: false,
+            releases: 0,
         };
         Self {
             directory: directory.to_owned(),
@@ -77,6 +90,7 @@ impl OpenGames {
         let open = OpenGame {
             session,
             is_held: false,
+            releases: 0,
         };
         self.games.insert((*profile, *game), open);
         self.write();
@@ -92,6 +106,7 @@ impl OpenGames {
     /// Says whether a game is paused with all that it saved written, and returns its run.
     pub fn hold(&mut self, profile: &ProfileId, game: &GameId, is_held: bool) -> Option<SessionId> {
         let open = self.games.get_mut(&(*profile, *game))?;
+        open.releases += u64::from(open.is_held && !is_held);
         open.is_held = is_held;
         Some(open.session)
     }
@@ -100,10 +115,12 @@ impl OpenGames {
         self.games.contains_key(&(*profile, *game))
     }
 
-    /// Whether nothing of the save of a game can be read now.
-    pub fn is_running(&self, profile: &ProfileId, game: &GameId) -> bool {
-        let open = self.games.get(&(*profile, *game));
-        open.is_some_and(|open| !open.is_held)
+    pub fn access(&self, profile: &ProfileId, game: &GameId) -> Access {
+        match self.games.get(&(*profile, *game)) {
+            None => Access::Closed,
+            Some(open) if open.is_held => Access::Held(open.releases),
+            Some(_) => Access::Running,
+        }
     }
 
     pub fn all(&self) -> Vec<(ProfileId, GameId)> {

@@ -1,5 +1,6 @@
 //! Profiles, their play history and their saves, against real files.
 
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -367,6 +368,7 @@ fn a_save_is_listed_with_its_profile_title_size_and_date() -> TestResult {
             installed: true,
             size: 7,
             written: fs::metadata(console.save_dir(&alan, "a").join("save.0"))?.modified()?,
+            arrived: BTreeSet::new(),
         }
     );
     assert_eq!((saves[1].profile, saves[1].size), (ada, 8 + link.len()));

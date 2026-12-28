@@ -8,14 +8,14 @@ use bathynomos_design::sounds::Sound;
 use bathynomos_design::text_entry::{Charset, Kind, Limit, Request};
 use bathynomos_games::ProfileId;
 
-use super::add::vertical;
+use super::add::{neighbour, vertical};
 use super::settings::Place;
 use super::{
     Accepts, Act, Confirm, Effect, NoticeKind, Shell, Sleep, Subject, TextAnswer, TextSubject,
 };
 use crate::home_devices::{
     AddAs, Command, Device, DeviceId, DeviceKind, Digits, Found, FoundId, Friend, Home, MAX_NAME,
-    News, NotAdded, Other, PlayerAnswer, Report, UnknownPlayer,
+    News, NotAdded, Other, PlayerAnswer, PlaysOn, Report, UnknownPlayer,
 };
 use crate::profiles::Request as ProfileRequest;
 
@@ -80,7 +80,8 @@ pub enum AddingStep {
     /// The player says what it is added as.
     AskingKind(Other),
     Keeping(Other),
-    Failed(NotAdded),
+    /// What the other end presented itself as, once it did.
+    Failed(NotAdded, Option<Other>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -143,8 +144,19 @@ impl AddingStep {
                     .map(AddingChoice::As)
                     .collect()
             }
-            Self::Failed(_) => vec![AddingChoice::TryAgain],
+            Self::Failed(..) => vec![AddingChoice::TryAgain],
             Self::Meeting(_) | Self::WaitingForOther(_) | Self::Keeping(_) => Vec::new(),
+        }
+    }
+
+    fn other(&self) -> Option<&Other> {
+        match self {
+            Self::Compare(_, other)
+            | Self::WaitingForOther(other)
+            | Self::AskingKind(other)
+            | Self::Keeping(other) => Some(other),
+            Self::Failed(_, other) => other.as_ref(),
+            Self::Looking | Self::Meeting(_) => None,
         }
     }
 
@@ -154,14 +166,6 @@ impl AddingStep {
             Self::Compare(..) => Some(AddingChoice::DigitsDiffer),
             _ => self.choices(found).first().copied(),
         }
-    }
-}
-
-impl UnknownPlayer {
-    pub fn answers(&self) -> Vec<PlayerAnswer> {
-        let same = self.same_as.iter().map(|one| PlayerAnswer::SameAs(one.id));
-        same.chain([PlayerAnswer::Add, PlayerAnswer::KeepApart])
-            .collect()
     }
 }
 
@@ -222,11 +226,11 @@ impl Shell {
         }
     }
 
-    /// The devices that `id` had added, and whether each stays once it is removed.
+    /// The devices that `id` had added, or that one of those had, and whether each stays once it is removed.
     pub fn added_by(&self, id: DeviceId) -> Vec<(&Device, bool)> {
         let added = self.my_devices.home.devices.iter();
         added
-            .filter(|device| device.added_by == Some(id))
+            .filter(|device| device.depends_on.contains(&id))
             .map(|device| (device, !self.my_devices.going.contains(&device.id)))
             .collect()
     }
@@ -257,6 +261,19 @@ impl Shell {
     pub fn unknown_player(&self, id: ProfileId) -> Option<&UnknownPlayer> {
         let mut players = self.my_devices.home.players.iter();
         players.find(|unknown| unknown.player.id == id)
+    }
+
+    /// Who this player can be. A console that has all the profiles that it can keep gets no
+    /// other one.
+    pub fn player_answers(&self, unknown: &UnknownPlayer) -> Vec<PlayerAnswer> {
+        let same = unknown
+            .same_as
+            .iter()
+            .map(|one| PlayerAnswer::SameAs(one.id));
+        let has_room = unknown.plays_on == PlaysOn::ThisConsole || self.profiles.add_tile();
+        same.chain(has_room.then_some(PlayerAnswer::Add))
+            .chain([PlayerAnswer::KeepApart])
+            .collect()
     }
 
     fn show_devices(&mut self, place: DevicesPlace) {
@@ -300,7 +317,9 @@ impl Shell {
                         .map(|choice| DevicesPlace::Adding(Some(choice))),
                     DevicesPlace::Player(id, answer) => self
                         .unknown_player(id)
-                        .and_then(|unknown| vertical(&unknown.answers(), answer, direction))
+                        .and_then(|unknown| {
+                            vertical(&self.player_answers(unknown), answer, direction)
+                        })
                         .map(|answer| DevicesPlace::Player(id, answer)),
                 };
                 match next {
@@ -336,7 +355,7 @@ impl Shell {
                 return Vec::new();
             }
             DevicesPlace::Adding(_) => match self.adding_device() {
-                Some(AddingStep::Looking | AddingStep::Failed(_)) | None => DevicesRow::Add,
+                Some(AddingStep::Looking | AddingStep::Failed(..)) | None => DevicesRow::Add,
                 Some(_) => return self.look_for_others_again(),
             },
             DevicesPlace::Player(id, _) => DevicesRow::Player(id),
@@ -449,8 +468,9 @@ impl Shell {
         let Some(device) = leaving else {
             return Vec::new();
         };
-        let command = match self.home_device(device) {
-            Some((_, Standing::Undecided)) => Command::Decide {
+        let standing = self.home_device(device).map(|(_, standing)| standing);
+        let command = match standing {
+            Some(Standing::Undecided) => Command::Decide {
                 device,
                 stays: false,
             },
@@ -462,7 +482,12 @@ impl Shell {
             },
             None => Command::ForgetFriend(device),
         };
-        self.show_devices(DevicesPlace::List(DevicesRow::Add));
+        // Its row goes with the new list.
+        let row = match standing {
+            Some(_) => DevicesRow::Device(device),
+            None => DevicesRow::Friend(device),
+        };
+        self.show_devices(DevicesPlace::List(row));
         vec![Effect::HomeDevices(command)]
     }
 
@@ -484,7 +509,8 @@ impl Shell {
     }
 
     fn ask_who_plays_there(&mut self, id: ProfileId) {
-        let answers = self.unknown_player(id).map(UnknownPlayer::answers);
+        let unknown = self.unknown_player(id);
+        let answers = unknown.map(|unknown| self.player_answers(unknown));
         if let Some(first) = answers.and_then(|answers| answers.first().copied()) {
             self.show_devices(DevicesPlace::Player(id, first));
         }
@@ -493,8 +519,14 @@ impl Shell {
     /// The next player that nobody recognised has the page, or the list shows again.
     fn answer_player(&mut self, id: ProfileId, answer: PlayerAnswer) -> Vec<Effect> {
         let players = &mut self.my_devices.home.players;
-        players.retain(|unknown| unknown.player.id != id);
-        let next = players.first().map(|unknown| unknown.player.id);
+        let place = players.iter().position(|unknown| unknown.player.id == id);
+        if let Some(place) = place {
+            players.remove(place);
+        }
+        let next = place
+            .and_then(|place| players.get(place))
+            .or(players.last());
+        let next = next.map(|unknown| unknown.player.id);
         match next {
             Some(next) => self.ask_who_plays_there(next),
             None => self.open_my_devices(),
@@ -577,16 +609,18 @@ impl Shell {
     }
 
     fn adding_failed(&mut self, why: NotAdded) {
-        self.show_adding_step(AddingStep::Failed(why));
+        let other = self.adding_device().and_then(AddingStep::other).cloned();
+        self.show_adding_step(AddingStep::Failed(why, other));
         self.sound = Some(Sound::Error);
     }
 
     pub(super) fn devices_reported(&mut self, report: Report) -> Vec<Effect> {
         match report {
             Report::Home(home) => {
+                let before = self.devices_rows();
                 self.my_devices.home = *home;
                 self.my_devices.is_known = true;
-                self.settle_my_devices();
+                self.settle_my_devices(&before);
             }
             Report::Found(found) => self.devices_are_found(found),
             Report::Compare(digits, other) => {
@@ -597,12 +631,16 @@ impl Shell {
                     self.show_adding_step(AddingStep::Compare(digits, other));
                 }
             }
-            Report::Agreed(other) => self.show_adding_step(AddingStep::AskingKind(other)),
-            Report::NotAdded(why) => {
-                if self.my_devices.adding.is_some() {
-                    self.adding_failed(why);
+            Report::Agreed(other) => {
+                if matches!(self.adding_device(), Some(AddingStep::WaitingForOther(_))) {
+                    self.show_adding_step(AddingStep::AskingKind(other));
                 }
             }
+            // One failure is told once: the digits that differ are told as the player says so.
+            Report::NotAdded(why) => match self.adding_device() {
+                None | Some(AddingStep::Failed(..)) => {}
+                Some(_) => self.adding_failed(why),
+            },
             Report::Added(id) => self.device_added(id),
             Report::Save(player, game, state) => return self.save_reported(player, game, state),
             Report::PlayersChanged => return vec![Effect::Profile(ProfileRequest::ReadAgain)],
@@ -610,24 +648,22 @@ impl Shell {
             Report::EarlierSaves(player, game, saves) => {
                 self.earlier_saves_reported(player, game, saves);
             }
-            Report::DeletedEverywhere(is_done) => {
-                if !is_done {
-                    self.notify(NoticeKind::SaveNotDeleted, Subject::Console);
-                }
-                return self.measure_storage();
-            }
+            Report::DeletedEverywhere(is_done) => return self.deleted_everywhere(is_done),
             Report::Carried(size) => return self.saves_are_carried(size),
             Report::News(news) => {
+                if let News::NotReturned(game) = news {
+                    self.save_not_returned(game);
+                }
                 let subject = match news {
                     News::DeviceAdded(id, _) | News::DeviceRemoved(id, _) => {
                         Subject::HomeDevice(id)
                     }
-                    News::NoRoomForSave(game) | News::NotReturned(game) => {
-                        match self.library.position(&game) {
-                            Some(game) => Subject::Game(game),
-                            None => return Vec::new(),
-                        }
-                    }
+                    News::NoRoomForSave(game)
+                    | News::NotReturned(game)
+                    | News::NeedsNewerVersion(game) => match self.library.position(&game) {
+                        Some(game) => Subject::Game(game),
+                        None => return Vec::new(),
+                    },
                     News::TakenOut(_) | News::NotChanged => Subject::HomeDevices,
                 };
                 self.notify(NoticeKind::HomeDevices(news), subject);
@@ -677,22 +713,31 @@ impl Shell {
         }
     }
 
-    /// What has the focus may have gone with another list of devices: its page closes, and the
-    /// first row has the focus.
-    fn settle_my_devices(&mut self) {
+    /// What has the focus may have gone with the rows of `before`: its page closes, and the row
+    /// next to its own has the focus.
+    fn settle_my_devices(&mut self, before: &[DevicesRow]) {
         let Place::MyDevices(place) = self.settings_screen.place() else {
             return;
         };
-        let is_there = match place {
-            DevicesPlace::List(row) => self.devices_rows().contains(&row),
-            DevicesPlace::Device(id, row) => self.device_rows(id).contains(&row),
+        let rows = self.devices_rows();
+        let of_device = |id| {
+            let mut rows = [DevicesRow::Device(id), DevicesRow::Friend(id)].into_iter();
+            rows.find(|row| before.contains(row))
+        };
+        let (is_there, opener) = match place {
+            DevicesPlace::List(row) => (rows.contains(&row), Some(row)),
+            DevicesPlace::Device(id, row) => (self.device_rows(id).contains(&row), of_device(id)),
             DevicesPlace::Removing(id, row) => {
-                self.home_device(id).is_some() && self.removal_rows(id).contains(&row)
+                let is_there =
+                    self.home_device(id).is_some() && self.removal_rows(id).contains(&row);
+                (is_there, of_device(id))
             }
-            DevicesPlace::Adding(_) => true,
-            DevicesPlace::Player(id, answer) => self
-                .unknown_player(id)
-                .is_some_and(|unknown| unknown.answers().contains(&answer)),
+            DevicesPlace::Adding(_) => return,
+            DevicesPlace::Player(id, answer) => {
+                let is_there = (self.unknown_player(id))
+                    .is_some_and(|unknown| self.player_answers(unknown).contains(&answer));
+                (is_there, Some(DevicesRow::Player(id)))
+            }
         };
         if is_there {
             return;
@@ -705,7 +750,8 @@ impl Shell {
         }
         self.asked_text
             .take_if(|asked| asked.subject == TextSubject::DeviceName);
-        self.open_my_devices();
+        let next = opener.and_then(|opener| neighbour(before, &rows, opener));
+        self.show_devices(DevicesPlace::List(next.unwrap_or(DevicesRow::Add)));
         self.swallow_settings_accept();
     }
 

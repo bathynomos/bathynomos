@@ -19,6 +19,8 @@ Item {
     readonly property int focusedRow: isOpen ? shell.settingsPageFocus : -1
     readonly property var device: shell.homeDevice
     readonly property string playerName: inPlayer ? Strings.profileName(shell.unknownPlayer.profile) : ""
+    readonly property bool playsHere: inPlayer && shell.unknownPlayer.playsHere
+    // Empty for another console that nothing names.
     readonly property string playsOn: inPlayer ? shell.unknownPlayer.playsOn : ""
     // The value of the toggle that has the focus; undefined on another row.
     readonly property var focusedToggle: {
@@ -64,9 +66,7 @@ Item {
         case Shell.UnknownPlayerRow:
             return {
                 text: Strings.profileName(entry.player.profile),
-                value: entry.player.playsOn === "" ? qsTr("Plays on this console") :
-                    //: %1 is the name of a console.
-                    qsTr("Plays on %1").arg(entry.player.playsOn),
+                value: place(entry.player),
                 opensPage: true
             };
         case Shell.HomeDeviceRow:
@@ -179,17 +179,40 @@ Item {
         return rows;
     }
 
+    // Where a player plays.
+    function place(player) {
+        if (player.playsHere)
+            return qsTr("Plays on this console");
+        if (player.playsOn === "")
+            return qsTr("Plays on another console");
+        //: %1 is the name of a console.
+        return qsTr("Plays on %1").arg(player.playsOn);
+    }
+
+    // What the page that asks who a player is says of where they play.
+    function whereabouts() {
+        if (playsHere)
+            return qsTr("Your other consoles don't know this player.");
+        if (playsOn === "")
+            return qsTr("This player plays on another console.");
+        //: %1 is the name of a console.
+        return qsTr("This player plays on %1.").arg(playsOn);
+    }
+
     function answer(entry) {
         switch (entry.answer) {
         case Shell.SamePlayer:
             //: Who a player is: %1 is the name of a profile of the other consoles.
             return qsTr("The same as %1").arg(Strings.profileName(entry.profile));
         case Shell.AddPlayer:
-            return playsOn === "" ? qsTr("Add to the other consoles") : qsTr("Add this player here");
+            return playsHere ? qsTr("Add to the other consoles") : qsTr("Add this player here");
         default:
-            return playsOn === "" ? qsTr("Keep only here") :
-                //: %1 is the name of a console.
-                qsTr("Keep only on %1").arg(playsOn);
+            if (playsHere)
+                return qsTr("Keep only here");
+            if (playsOn === "")
+                return qsTr("Keep only there");
+            //: %1 is the name of a console.
+            return qsTr("Keep only on %1").arg(playsOn);
         }
     }
 
@@ -199,7 +222,7 @@ Item {
         case Shell.SamePlayer:
             return qsTr("Their saves and their play time are put together. No save is lost.");
         case Shell.AddPlayer:
-            return playsOn === "" ? qsTr("The other consoles get this profile, with its saves.") : qsTr("This console gets this profile, with its saves.");
+            return playsHere ? qsTr("The other consoles get this profile, with its saves.") : qsTr("This console gets this profile, with its saves.");
         case Shell.KeepPlayerApart:
             return qsTr("The saves of this player stay on their console.");
         default:
@@ -228,11 +251,7 @@ Item {
             if (root.inRemoval)
                 //: %1 is the name of the device to remove. The devices that it added follow, each with a switch.
                 return qsTr("%1 had added these devices. Turn off those that don't stay.").arg(root.device.name);
-            if (!root.inPlayer)
-                return "";
-            return root.playsOn === "" ? qsTr("Your other consoles don't know this player.") :
-                //: %1 is the name of a console.
-                qsTr("This player plays on %1.").arg(root.playsOn);
+            return root.inPlayer ? root.whereabouts() : "";
         }
         rows: {
             if (root.inList)

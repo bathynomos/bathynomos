@@ -474,6 +474,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             Event::Ended(Err(error)) => {
                 error!(%error, "lost track of the game unit");
                 if let Some(game) = self.current.clone().filter(|_| !self.closing_current) {
+                    self.release_save();
                     self.close_current(end_lost(game).map(|()| Closed::Lost).boxed());
                 }
             }
@@ -623,6 +624,8 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 false
             }
             Command::Stop => {
+                // The engine writes as it ends, even a game that is paused.
+                self.release_save();
                 if let Some(game) = self.current.clone() {
                     let stopped = async move { Closed::Stopped(game.stop().await) };
                     self.close_current(stopped.boxed());
@@ -763,7 +766,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     /// Asks the open game for another disc; returns whether it ended instead.
     async fn change_disc(&mut self, place: usize) -> bool {
         // The engine may write as it takes the disc, even of a game that is paused.
-        self.release_save().await;
+        self.release_save();
         let Some(game) = &self.current else {
             return false;
         };
@@ -867,6 +870,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         if let Some(session) = self.session.take() {
             let is_whole = matches!(input, Input::GameExited(exit) if is_save_whole(exit));
             end_run(&self.library, session.profile, session.game, is_whole).await;
+            keep_ended(&self.library, session.profile, session.game);
         }
         (self.report)(input);
     }
@@ -881,13 +885,12 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     }
 
     /// The current game may write its save again.
-    async fn release_save(&self) {
+    fn release_save(&self) {
         let Some(session) = &self.session else {
             return;
         };
         let (profile, game) = (session.profile, session.game);
-        let library = Arc::clone(&self.library);
-        blocking::unblock(move || library.resume_session(&profile, &game)).await;
+        self.library.resume_session(&profile, &game);
     }
 
     /// The current game stopped running: records what it was played since
@@ -950,7 +953,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let Some(game) = &self.current else {
             return false;
         };
-        self.release_save().await;
+        self.release_save();
         let owed = (self.owed != Owed::Nothing).then(|| self.game_settings());
         match game.resume(owed).await {
             Ok(taken) => {
@@ -1105,6 +1108,17 @@ async fn end_run(
     if let Err(error) = ended {
         error!(%game, %error, "the save of a game stays as it left it");
     }
+}
+
+/// Copies the save of a game that ended to its earlier ones, which nothing waits for.
+fn keep_ended(library: &Arc<bathynomos_library::Library>, profile: ProfileId, game: GameId) {
+    let library = Arc::clone(library);
+    let keeping = move || {
+        if let Err(error) = library.keep_ended(&profile, &game) {
+            warn!(%game, %error, "the next start of a game copies its save");
+        }
+    };
+    blocking::unblock(keeping).detach();
 }
 
 /// Ends the game whose end can no longer be watched, so that it does not run on

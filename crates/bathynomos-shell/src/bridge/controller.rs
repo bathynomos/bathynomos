@@ -1063,6 +1063,7 @@ pub mod ffi {
         HomeNotChanged,
         /// The earlier save could not take the place of the one here.
         NotReturned,
+        SaveNeedsNewerVersion,
         /// A newer save has no room beside the one that it replaces.
         NoRoomForSave,
         SaveOnItsWay,
@@ -2000,8 +2001,8 @@ pub mod ffi {
         /// What the player chooses from on it, each `{ choice: AddingDeviceChoice, name: string
         /// }`.
         fn adding_choices(self: &ShellController) -> QList_QVariant;
-        /// The player that the page open asks about, `{ profile: map, playsOn: string }`:
-        /// `playsOn` is empty for this console.
+        /// The player that the page open asks about, `{ profile: map, playsHere: bool,
+        /// playsOn: string }`: `playsOn` is empty for another console that nothing names.
         fn unknown_player(self: &ShellController) -> QMap_QString_QVariant;
         /// Who they may be, each `{ answer: UnknownPlayerAnswer, profile: map }`.
         fn player_answers(self: &ShellController) -> QList_QVariant;

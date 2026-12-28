@@ -1,11 +1,12 @@
 //! "My devices" and the pages it opens, against a double of what keeps the devices of the home.
 
 use bathynomos_library::ProfileName;
+use bathynomos_save::RevisionId;
 
 use super::*;
 use crate::home_devices::{
     AddAs, Command, Device, DeviceId, DeviceKind, Digits, Found, FoundId, Friend, Home, News,
-    NotAdded, Other, Player, PlayerAnswer, Report, Seen, UnknownPlayer,
+    NotAdded, Other, Player, PlayerAnswer, PlaysOn, Report, SaveId, Seen, UnknownPlayer,
 };
 use crate::state::{
     AddingChoice, AddingStep, DeviceRow, DevicesPlace, DevicesRow, DialogButton, RemovalRow,
@@ -20,13 +21,13 @@ const FRIEND: DeviceId = DeviceId([3; 32]);
 const NEW: DeviceId = DeviceId([4; 32]);
 const DIGITS: Digits = Digits([4, 8, 2, 9, 1, 3]);
 
-fn device(id: DeviceId, kind: DeviceKind, name: &str, added_by: Option<DeviceId>) -> Device {
+fn device(id: DeviceId, kind: DeviceKind, name: &str, depends_on: &[DeviceId]) -> Device {
     Device {
         id,
         kind,
         name: name.to_owned(),
         seen: Seen::Now,
-        added_by,
+        depends_on: depends_on.to_vec(),
     }
 }
 
@@ -42,7 +43,7 @@ fn player(number: usize, name: &str) -> Player {
 fn unknown(number: usize, name: &str) -> UnknownPlayer {
     UnknownPlayer {
         player: player(number, name),
-        plays_on: Some("Handheld".to_owned()),
+        plays_on: PlaysOn::Console("Handheld".to_owned()),
         same_as: vec![player(0, "Alex")],
     }
 }
@@ -53,8 +54,8 @@ pub(in crate::state) fn home() -> Home {
         name: "Living room".to_owned(),
         shows_games: true,
         devices: vec![
-            device(DECK, DeviceKind::Console, "Handheld", None),
-            device(SERVER, DeviceKind::Server, "Attic", Some(DECK)),
+            device(DECK, DeviceKind::Console, "Handheld", &[]),
+            device(SERVER, DeviceKind::Server, "Attic", &[DECK]),
         ],
         friends: vec![Friend {
             id: FRIEND,
@@ -119,12 +120,12 @@ impl Keeper {
             | Command::ChooseSave(..)
             | Command::FollowEarlierSaves(..)
             | Command::ReturnToSave(..)
-            | Command::DeleteSaveEverywhere(..) => return Vec::new(),
+            | Command::DeleteSaveEverywhere { .. } => return Vec::new(),
             Command::Add(kind) => {
                 let name = self.other.name.clone();
                 match kind {
                     AddAs::Member => {
-                        let added = device(NEW, self.other.kind, &name, None);
+                        let added = device(NEW, self.other.kind, &name, &[]);
                         self.home.devices.push(added);
                     }
                     AddAs::Friend => self.home.friends.push(Friend {
@@ -328,8 +329,10 @@ fn digits_that_differ_add_nothing() -> TestResult {
     for _ in 0..3 {
         console.ask(&mut keeper, Action::Accept);
     }
-    let failed = AddingStep::Failed(NotAdded::DigitsDiffer);
+    let failed = AddingStep::Failed(NotAdded::DigitsDiffer, Some(keeper.other.clone()));
     assert_eq!(console.shell.adding_device(), Some(&failed));
+    console.input(Input::HomeDevices(Report::NotAdded(NotAdded::Lost)));
+    assert_eq!(console.shell.adding_device(), Some(&failed), "told once");
     assert_eq!(keeper.asked.last(), Some(&Command::Compared(false)));
     assert!(keeper.home.devices.is_empty());
 
@@ -364,7 +367,7 @@ fn a_console_that_is_not_found_is_met_at_its_address() -> TestResult {
     assert_eq!(effects, [Effect::HomeDevices(asked)]);
 
     console.input(Input::HomeDevices(Report::NotAdded(NotAdded::NotFound)));
-    let failed = AddingStep::Failed(NotAdded::NotFound);
+    let failed = AddingStep::Failed(NotAdded::NotFound, None);
     assert_eq!(console.shell.adding_device(), Some(&failed));
     Ok(())
 }
@@ -391,6 +394,37 @@ fn the_console_chosen_from_the_other_end_shows_the_digits() -> TestResult {
     let effects = console.press(Action::Back);
     let ends = [Command::StopLooking, Command::Look].map(Effect::HomeDevices);
     assert_eq!(effects, ends);
+    Ok(())
+}
+
+#[test]
+fn an_agreement_that_the_player_gave_up_asks_nothing() -> TestResult {
+    let mut keeper = Keeper::of(Home::default());
+    let mut console = Console::with_devices(&keeper)?;
+    console.press(Action::Accept);
+    console.ask(&mut keeper, Action::Accept);
+    let agreed = Report::Agreed(keeper.other.clone());
+    console.input(Input::HomeDevices(agreed));
+    assert_eq!(console.shell.adding_device(), Some(&AddingStep::Looking));
+    Ok(())
+}
+
+#[test]
+fn a_console_with_all_its_profiles_takes_no_other_player() -> TestResult {
+    for (profiles, plays_on, can_be_added) in [
+        (MAX_PROFILES - 1, PlaysOn::AnotherConsole, true),
+        (MAX_PROFILES, PlaysOn::AnotherConsole, false),
+        (MAX_PROFILES, PlaysOn::ThisConsole, true),
+    ] {
+        let console = Console::with_profiles(1, profiles)?;
+        let unknown = UnknownPlayer {
+            plays_on,
+            ..unknown(MAX_PROFILES, "Sam")
+        };
+        let answers = console.shell.player_answers(&unknown);
+        assert_eq!(answers.contains(&PlayerAnswer::Add), can_be_added);
+        assert_eq!(answers.last(), Some(&PlayerAnswer::KeepApart));
+    }
     Ok(())
 }
 
@@ -497,8 +531,50 @@ fn the_page_of_a_device_taken_out_elsewhere_closes() -> TestResult {
     assert_eq!(console.network_dialog(), None);
     assert_eq!(
         console.devices_place(),
-        Some(DevicesPlace::List(DevicesRow::Device(DECK)))
+        Some(DevicesPlace::List(DevicesRow::Add))
     );
+    Ok(())
+}
+
+#[test]
+fn the_focus_goes_to_the_next_device_then_to_the_one_before() -> TestResult {
+    let mut keeper = Keeper::of(home());
+    let third = device(NEW, DeviceKind::Console, "Study", &[]);
+    keeper.home.devices.push(third);
+    let mut console = Console::with_devices(&keeper)?;
+    console.press(Action::Accept);
+    console.focus_devices_row(DevicesRow::Device(SERVER));
+    for next in [DevicesRow::Device(NEW), DevicesRow::Add] {
+        let Some(DevicesPlace::List(DevicesRow::Device(id))) = console.devices_place() else {
+            return Err("no device has the focus".into());
+        };
+        keeper.home.devices.retain(|device| device.id != id);
+        console.input(Input::HomeDevices(keeper.told()));
+        assert_eq!(console.devices_place(), Some(DevicesPlace::List(next)));
+    }
+
+    console.focus_devices_row(DevicesRow::Leave);
+    keeper.home.devices.clear();
+    console.input(Input::HomeDevices(keeper.told()));
+    assert_eq!(
+        console.devices_place(),
+        Some(DevicesPlace::List(DevicesRow::ShowGames))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_removal_asks_about_every_device_that_goes_with_it() -> TestResult {
+    let mut keeper = Keeper::of(home());
+    let behind = device(NEW, DeviceKind::Console, "Study", &[SERVER, DECK]);
+    keeper.home.devices.push(behind);
+    let console = Console::with_devices(&keeper)?;
+    let ids = |id| -> Vec<_> {
+        let added = console.shell.added_by(id).into_iter();
+        added.map(|(device, _)| device.id).collect()
+    };
+    assert_eq!(ids(DECK), [SERVER, NEW]);
+    assert_eq!(ids(SERVER), [NEW]);
     Ok(())
 }
 
@@ -577,7 +653,10 @@ fn a_save_is_deleted_here_or_everywhere() -> TestResult {
     for (moves, everywhere) in [(1, false), (2, true)] {
         let mut console = Console::new(1)?;
         console.input(Input::HomeDevices(Report::Home(Box::new(home()))));
-        let kept = save(0, 9, Some("Advance"))?;
+        let kept = Save {
+            arrived: BTreeSet::from([RevisionId::from_bytes([7; 16])]),
+            ..save(0, 9, Some("Advance"))?
+        };
         console.open_storage(std::slice::from_ref(&kept));
         console.press(Action::Right);
         console.focus_setting(SettingsRow::KeptSaves);
@@ -585,9 +664,13 @@ fn a_save_is_deleted_here_or_everywhere() -> TestResult {
         console.press(Action::Accept);
         assert!(console.shell.asked_save_is_shared());
         console.presses(Action::Down, moves);
-        let Save { profile, game, .. } = kept;
+        let Save { profile, game, .. } = kept.clone();
         let deletes = if everywhere {
-            Effect::HomeDevices(Command::DeleteSaveEverywhere(profile, game))
+            Effect::HomeDevices(Command::DeleteSaveEverywhere {
+                player: profile,
+                game,
+                known: BTreeSet::from([SaveId([7; 16])]),
+            })
         } else {
             Effect::Storage(StorageCommand::DeleteSave { profile, game })
         };
@@ -595,12 +678,17 @@ fn a_save_is_deleted_here_or_everywhere() -> TestResult {
         assert!(console.shell.kept_saves().is_empty());
 
         if everywhere {
+            // What was measured before the deletion still counts the save.
+            console.measured(std::slice::from_ref(&kept), STORAGE_RESERVE);
+            assert!(console.shell.kept_saves().is_empty());
             let failed = Report::DeletedEverywhere(false);
             let effects = console.input(Input::HomeDevices(failed));
             assert!(effects.contains(&Effect::Storage(StorageCommand::Measure)));
             let notices = console.shell.notices().iter();
             let kinds: Vec<_> = notices.map(|notice| &notice.kind).collect();
             assert_eq!(kinds, [&NoticeKind::SaveNotDeleted]);
+            console.measured(std::slice::from_ref(&kept), STORAGE_RESERVE);
+            assert_eq!(console.shell.kept_saves(), [kept]);
         }
     }
     Ok(())

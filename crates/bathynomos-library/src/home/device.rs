@@ -8,6 +8,7 @@
 //! could have lost the removal of a stolen device. One write replaces all of it, so that a
 //! console is in one home or in another, never in between.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Write as _};
@@ -73,8 +74,9 @@ pub struct HomeDevice {
     pub device: Device,
     /// When it last answered, by the clock of this console.
     pub last_seen: Option<SystemTime>,
-    /// The one that alone vouches for it; none when this console or several do.
-    pub added_by: Option<PublicKey>,
+    /// The devices without which none would vouch for it, the nearest first; none when this
+    /// console or several do.
+    pub depends_on: Vec<PublicKey>,
     /// Whether only devices that were removed vouch for it: the player keeps it or not.
     pub is_undecided: bool,
 }
@@ -310,6 +312,11 @@ impl Library {
         self.with_own(|own| Ok(own.key()))
     }
 
+    /// That key, with those that named this console in the homes that it was in before.
+    pub fn home_keys(&self) -> Result<BTreeSet<PublicKey>> {
+        self.with_own(|own| Ok(own.keys()))
+    }
+
     /// The key that the program that faces the network proves itself with. It is given nothing
     /// else, and signs no entry of the list with it.
     pub fn home_transport(&self) -> Result<SecretKey> {
@@ -321,12 +328,10 @@ impl Library {
         self.with_own(|own| {
             let transport = own.stored.transport.key()?;
             let kind = DeviceKind::Console;
-            Ok(Introduction::new(
-                &own.identity,
-                &transport,
-                kind,
-                own.name(),
-            ))
+            Ok(Introduction {
+                is_in_a_home: own.list.devices().any(|device| device.key != own.key()),
+                ..Introduction::new(&own.identity, &transport, kind, own.name())
+            })
         })
     }
 
@@ -370,15 +375,23 @@ impl Library {
     /// The other devices of the home, with those that the player has to decide on.
     pub fn home_devices(&self) -> Result<Vec<HomeDevice>> {
         let mut devices = self.with_own(|own| {
-            let mut added = BTreeMap::new();
+            let mut needed: BTreeMap<PublicKey, Vec<PublicKey>> = BTreeMap::new();
             for by in own.list.devices() {
-                let alone = own.list.depending_on(&by.key);
-                added.extend(alone.map(|device| (device.key, by.key)));
+                for device in own.list.depending_on(&by.key) {
+                    needed.entry(device.key).or_default().push(by.key);
+                }
             }
+            // Of two that a device needs, the nearest needs the other one.
+            let depth = |key: &PublicKey| needed.get(key).map_or(0, Vec::len);
+            let depends_on = |key: &PublicKey| {
+                let mut keys = needed.get(key).cloned().unwrap_or_default();
+                keys.sort_by_key(|key| Reverse(depth(key)));
+                keys
+            };
             let device = |device: &Device, is_undecided| HomeDevice {
                 device: device.clone(),
                 last_seen: None,
-                added_by: added.get(&device.key).copied(),
+                depends_on: depends_on(&device.key),
                 is_undecided,
             };
             let of_the_home = own.list.devices().map(|known| device(known, false));
@@ -412,8 +425,23 @@ impl Library {
         })
     }
 
-    /// Notes that a device, of the home or of a friend, answered at `seen`. One of the home then
-    /// knows who was taken out.
+    /// Notes that a device of the home has the list of this one: it knows who was taken out.
+    pub fn told_device(&self, device: &PublicKey) -> Result<()> {
+        self.with_own(|own| {
+            let is_told = |untold: &Untold| !untold.devices.contains(device);
+            if own.stored.untold.iter().all(is_told) {
+                return Ok(());
+            }
+            own.change(|stored| {
+                for untold in &mut stored.untold {
+                    untold.devices.remove(device);
+                }
+                stored.untold.retain(|untold| !untold.devices.is_empty());
+            })
+        })
+    }
+
+    /// Notes that a device, of the home or of a friend, answered at `seen`.
     pub fn saw_device(&self, device: &PublicKey, seen: SystemTime) -> Result<()> {
         let is_of_the_home = self.with_own(|own| {
             if own.list.device(device).is_none() {
@@ -428,15 +456,6 @@ impl Library {
                     })?;
                 }
                 return Ok(false);
-            }
-            let is_told = |untold: &Untold| !untold.devices.contains(device);
-            if !own.stored.untold.iter().all(is_told) {
-                own.change(|stored| {
-                    for untold in &mut stored.untold {
-                        untold.devices.remove(device);
-                    }
-                    stored.untold.retain(|untold| !untold.devices.is_empty());
-                })?;
             }
             Ok(true)
         })?;
@@ -486,7 +505,7 @@ impl Library {
             Ok(changed)
         })?;
         if changed.is_ok() {
-            self.forget_absent_devices()?;
+            self.forget_absent_devices();
         }
         Ok(changed)
     }
@@ -503,7 +522,7 @@ impl Library {
             Ok(changes)
         })?;
         if !changes.removed.is_empty() {
-            self.forget_absent_devices()?;
+            self.forget_absent_devices();
         }
         Ok(changes)
     }
