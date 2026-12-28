@@ -23,6 +23,13 @@ trust extract --comment --format=pem-bundle --filter=ca-anchors --overwrite \
 # the first start of each version, which would wait for it.
 ldconfig -X -C /usr/lib/bathynomos/ld.so.cache
 
+# That of the fonts, too, in the directory that /etc now names (bathynomos-etc.conf), once
+# the image has only those it keeps: without it, the first program that writes text reads
+# them all, 120 MB. It holds as long as their directories keep their times. The index that
+# pacman made is out of date, and fc-cache fails when it finds one beside its own.
+rm -r /var/cache/fontconfig
+fc-cache --system-only --force
+
 factory=/usr/share/factory/etc
 mkdir -p "$factory"
 cp --archive /etc/. "$factory/"
