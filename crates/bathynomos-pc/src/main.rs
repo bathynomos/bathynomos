@@ -102,7 +102,7 @@ pub struct Run {
     #[arg(long, value_enum)]
     vulkan: Vulkan,
 
-    /// The Windows program to start, in the directory of the game's files.
+    /// The Windows program to start, or a shortcut to one, in the directory of the game's files.
     content: PathBuf,
 }
 
@@ -143,7 +143,15 @@ fn main() -> ExitCode {
     })
 }
 
-/// Every Windows program starts with the header of a DOS one.
+/// The header of a DOS program, which every Windows one starts with.
+const PROGRAM: &[u8] = b"MZ";
+
+/// The size and the class that start every shortcut of Windows.
+const SHORTCUT: &[u8] = &[
+    0x4c, 0, 0, 0, 0x01, 0x14, 0x02, 0, 0, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46,
+];
+
+/// What is started is a Windows program, or a shortcut to one.
 fn check_program(run: &Run) -> anyhow::Result<()> {
     ensure!(
         run.content.starts_with(&run.content_dir),
@@ -152,15 +160,17 @@ fn check_program(run: &Run) -> anyhow::Result<()> {
         run.content_dir.display()
     );
     let read = |path: &Path| {
-        let mut magic = [0; 2];
-        File::open(path)?.read_exact(&mut magic)?;
-        std::io::Result::Ok(magic)
+        let mut start = Vec::new();
+        File::open(path)?
+            .take(SHORTCUT.len() as u64)
+            .read_to_end(&mut start)?;
+        std::io::Result::Ok(start)
     };
-    let magic =
+    let start =
         read(&run.content).with_context(|| format!("cannot read {}", run.content.display()))?;
     ensure!(
-        &magic == b"MZ",
-        "{} is not a Windows program",
+        start.starts_with(PROGRAM) || start == SHORTCUT,
+        "{} is neither a Windows program nor a shortcut",
         run.content.display()
     );
     Ok(())

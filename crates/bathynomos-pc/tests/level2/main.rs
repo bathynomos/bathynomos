@@ -452,6 +452,24 @@ fn an_installed_game_runs_where_its_installer_put_it() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn an_installed_game_starts_by_its_shortcut() -> TestResult {
+    let mut console = Console::new()?;
+    install_quest(&mut console, "")?;
+    let shortcut = "drive_c/Quest.lnk";
+    let mut bytes = b"\x4c\0\0\0\x01\x14\x02\0\0\0\0\0\xc0\0\0\0\0\0\0\x46".to_vec();
+    bytes.extend_from_slice(b"\necho started > seen\n");
+    fs::write(console.path("staging/setup").join(shortcut), &bytes)?;
+    assert_eq!(console.start_installed(shortcut, "ann")?.status()?, 0);
+    let seen = console.path("saves/ann/environment/drive_c/seen");
+    assert_eq!(fs::read_to_string(seen)?, "started\n");
+
+    bytes[4] = 0;
+    fs::write(console.path("staging/setup").join(shortcut), &bytes)?;
+    assert_eq!(console.start_installed(shortcut, "ann")?.status()?, 2);
+    Ok(())
+}
+
 /// The names of what is in a directory, sorted.
 fn names_in(directory: &Path) -> std::io::Result<Vec<String>> {
     let mut names = fs::read_dir(directory)?
