@@ -45,4 +45,6 @@ pub struct Service {
     pub files: u64,
     pub threads: u64,
     pub processes: u64,
+    /// Had written to the disk by its processes that still run.
+    pub written_kib: u64,
 }

@@ -266,6 +266,7 @@ fn series(samples: &[&Sample]) -> Vec<Series> {
     add_service("all programs", &all);
     // One that comes and goes counts in the total only.
     let lasting = samples.first().map(|first| first.services.keys());
+    let mut written = Vec::new();
     for name in lasting.into_iter().flatten() {
         let used: Option<Vec<Service>> = samples
             .iter()
@@ -273,16 +274,21 @@ fn series(samples: &[&Sample]) -> Vec<Series> {
             .collect();
         if let Some(used) = used {
             add_service(name, &used);
+            written.push((name, changes(used.iter().map(|used| used.written_kib))));
         }
     }
 
     let each = |value: fn(&Sample) -> u64| -> Vec<f64> {
         samples.iter().map(|sample| value(sample) as f64).collect()
     };
-    let by_round = |value: fn(&Sample) -> u64| -> Vec<f64> {
-        let growth = |pair: &[&Sample]| value(pair[1]).saturating_sub(value(pair[0])) as f64;
-        samples.windows(2).map(growth).collect()
-    };
+    let by_round = |value: fn(&Sample) -> u64| changes(samples.iter().map(|sample| value(sample)));
+    for (name, values) in written {
+        add(
+            format!("written in a round (KiB) by {name}"),
+            Limit::Twice,
+            values,
+        );
+    }
     add(
         "memory of the kernel (KiB)".to_owned(),
         Limit::Memory,
@@ -325,6 +331,15 @@ fn series(samples: &[&Sample]) -> Vec<Series> {
     series
 }
 
+/// How much each value of a count that only rises is above the one before.
+fn changes(values: impl Iterator<Item = u64> + Clone) -> Vec<f64> {
+    let later = values.clone().skip(1);
+    values
+        .zip(later)
+        .map(|(value, next)| next.saturating_sub(value) as f64)
+        .collect()
+}
+
 fn total(sample: &Sample) -> Service {
     sample
         .services
@@ -334,6 +349,7 @@ fn total(sample: &Sample) -> Service {
             files: total.files + used.files,
             threads: total.threads + used.threads,
             processes: total.processes + used.processes,
+            written_kib: total.written_kib + used.written_kib,
         })
 }
 
@@ -520,6 +536,7 @@ mod tests {
                         files: 60 + noise(round, 3),
                         threads: 20,
                         processes: 1,
+                        written_kib: round * 60_000 + noise(round, 9_000),
                     },
                 )]
                 .into(),

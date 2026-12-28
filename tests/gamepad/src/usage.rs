@@ -69,6 +69,7 @@ fn services() -> Result<BTreeMap<String, Service>> {
             service.files += used.files;
             service.threads += used.threads;
             service.processes += used.processes;
+            service.written_kib += used.written_kib;
         }
     }
     Ok(services)
@@ -85,11 +86,12 @@ fn used_by(process: &Path) -> Option<(String, Service)> {
         files: count("fd")?,
         threads: count("task")?,
         processes: 1,
+        written_kib: sum_of(&read("io")?, &["write_bytes:"]) / 1024,
     };
     Some((group.to_owned(), used))
 }
 
-/// The sum of the lines of `text` that start with one of `names`, in KiB.
+/// The sum of the lines of `text` that start with one of `names`, in the unit of these lines.
 fn sum_of(text: &str, names: &[&str]) -> u64 {
     text.lines()
         .filter_map(|line| {
