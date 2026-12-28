@@ -72,7 +72,7 @@ pub fn capture_all(
 
     logged("ready")?;
     capture("1-language")?;
-    presses(&["ui_down", "ui_accept"])?;
+    presses(&["ui_down", "ui_down", "ui_accept"])?;
     completed("language")?;
     logged("language=\"fr_FR\"")?;
 

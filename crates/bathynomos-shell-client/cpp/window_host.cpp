@@ -2,6 +2,8 @@
 
 #include "bathynomos-shell-client/src/host.cxx.h"
 
+#include "bathynomos-design/interface_locale.h"
+
 #include <QtCore/QLocale>
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QPointer>
@@ -395,7 +397,7 @@ bool WindowHost::load(::rust::Str module, ::rust::Str window, ::rust::Str locale
 {
     m_module = QString::fromUtf8(module.data(), qsizetype(module.size()));
     m_window = QString::fromUtf8(window.data(), qsizetype(window.size()));
-    QLocale::setDefault(QLocale(QString::fromUtf8(locale.data(), qsizetype(locale.size()))));
+    setLocale(QLocale(QString::fromUtf8(locale.data(), qsizetype(locale.size()))));
     if (!m_translator.load(translation.data(), static_cast<int>(translation.size()))) {
         qCCritical(lcHost) << "the translation cannot be read";
     }

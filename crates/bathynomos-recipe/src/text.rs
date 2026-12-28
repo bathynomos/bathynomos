@@ -16,12 +16,11 @@ pub enum Text {
 }
 
 impl Text {
-    /// The text in the language with the code `language`, else in English.
+    /// The text for the language with the code `language`, else in English.
     pub fn in_language(&self, language: &str) -> &str {
         match self {
             Self::One(text) => text,
-            Self::ByLanguage(texts) => texts
-                .get(language)
+            Self::ByLanguage(texts) => in_language(texts, language)
                 .or_else(|| texts.get(ENGLISH))
                 .map_or("", String::as_str),
         }
@@ -41,6 +40,25 @@ impl Text {
             }),
         }
     }
+}
+
+/// Which of `texts`, by the codes of their languages, is for `language`: its own, else that of
+/// the language without a country, else that of another country.
+pub(crate) fn in_language<'a>(
+    texts: &'a BTreeMap<String, String>,
+    language: &str,
+) -> Option<&'a String> {
+    let without_country = |code: &str| code.split('-').next().map(str::to_owned);
+    let wanted = without_country(language)?;
+    texts
+        .get(language)
+        .or_else(|| texts.get(&wanted))
+        .or_else(|| {
+            let mut texts = texts.iter();
+            texts
+                .find(|(code, _)| without_country(code).as_ref() == Some(&wanted))
+                .map(|(_, text)| text)
+        })
 }
 
 /// What is wrong with a line shown to the player, if anything.
@@ -116,6 +134,9 @@ mod tests {
         let text = by_language(&[("en", "Jump"), ("fr", "Sauter")]);
         assert_eq!(text.in_language("fr"), "Sauter");
         assert_eq!(text.in_language("de"), "Jump");
+        assert_eq!(text.in_language("fr-CA"), "Sauter");
+        let brazilian = by_language(&[("en", "Jump"), ("pt-BR", "Pular")]);
+        assert_eq!(brazilian.in_language("pt"), "Pular");
         assert_eq!(Text::One("Jump".into()).in_language("fr"), "Jump");
     }
 

@@ -148,7 +148,7 @@ While the console is connected, systemd-timesyncd keeps the clock ([content.md](
 
 ### Interface language
 
-The interface language is the system locale: the shell sets it through localed (`SetLocale`) and keeps no copy in its own settings; `bathynomos-recovery` reads it the same way ([content.md](content.md#language-and-region), [lifecycle.md](lifecycle.md#first-boot)). State: decided by [ADR 0015](../adr/0015-text-is-a-client-surface.md) and [ADR 0030](../adr/0030-interface-translations.md). The shell reads the locale from localed and changes language as soon as it changes, in English and French; the image has the locales of both and the localed polkit rule, and the level 3 services scenario changes the language from the session. The first boot and Settings set it, and `bathynomos-recovery` reads it once, as it starts. Until one is chosen, the firmware's language stands for it; unverified on real firmware.
+The interface language is the system locale: the shell sets it through localed (`SetLocale`) and keeps no copy in its own settings; `bathynomos-recovery` reads it the same way ([content.md](content.md#language-and-region), [lifecycle.md](lifecycle.md#first-boot)). State: decided by [ADR 0015](../adr/0015-text-is-a-client-surface.md) and [ADR 0030](../adr/0030-interface-translations.md). The shell reads the locale from localed and changes language as soon as it changes; the image has the locale of each language and the localed polkit rule, and the level 3 services scenario changes the language from the session. The first boot and Settings set it, and `bathynomos-recovery` reads it once, as it starts. Until one is chosen, the firmware's language stands for it; unverified on real firmware.
 
 ### Bluetooth
 

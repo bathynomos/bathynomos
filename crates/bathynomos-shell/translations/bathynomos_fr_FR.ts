@@ -1094,7 +1094,7 @@
     </message>
     <message>
         <source>Added: %1</source>
-        <extracomment>%1 is the day a game or an app was added to the console, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <extracomment>%1 is the day a game or an app was added to the console, such as &quot;Today&quot; or &quot;18 Jul 2026&quot;.</extracomment>
         <translation>Ajout&#xa0;: %1</translation>
     </message>
     <message>
@@ -3270,7 +3270,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Last opened: %1</source>
-        <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 Jul 2026&quot;.</extracomment>
         <translation>Dernière ouverture&#xa0;: %1</translation>
     </message>
     <message>
@@ -3280,7 +3280,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Last played: %1</source>
-        <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 Jul 2026&quot;.</extracomment>
         <translation>Dernière partie&#xa0;: %1</translation>
     </message>
     <message numerus="yes">

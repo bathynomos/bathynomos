@@ -5,7 +5,7 @@ BathynomOS draws no art of its own, with [one exception](#the-logo). Every typef
 | Asset | Use | Version | Source | Licence |
 |---|---|---|---|---|
 | Manrope | Interface typeface, weight 500 of the variable font | 4.505, the Google Fonts build; a fontTools check of the file shows `pnum` and `tnum`, no alternate zero and no U+202F | [google/fonts, ofl/manrope](https://github.com/google/fonts/tree/main/ofl/manrope) | OFL-1.1 |
-| Noto Sans, Noto Sans CJK, Noto Sans Arabic | Fallback for the scripts Manrope lacks, CJK and Arabic among them | As packaged by the image's distribution; Noto Sans CJK is not in the image yet | [notofonts](https://github.com/notofonts) | OFL-1.1 |
+| Noto Sans, Noto Sans CJK, Noto Sans Arabic | Fallback for the scripts Manrope lacks, CJK and Arabic among them | As packaged by the image's distribution, of Noto Sans CJK the weight of the interface alone; Noto Sans Arabic is not in the image yet | [notofonts](https://github.com/notofonts) | OFL-1.1 |
 | Phosphor | Icons, fill style, bold for line glyphs ([Icons](design-system.md#icons)) | 2.1.1 (npm `@phosphor-icons/core`) | [phosphor-icons/core](https://github.com/phosphor-icons/core) | MIT |
 | Pictures of player profiles | [Avatars](#avatars), seven collections | In the README of each | [Avatars](#avatars) | CC0-1.0, CC-BY-4.0, MIT and public domain, by collection |
 | Kenney Input Prompts | Controller button glyphs, in one colour: the filled buttons, the outline style of the others, the shoulder buttons with their letters | 1.5A | [kenney.nl/assets/input-prompts](https://kenney.nl/assets/input-prompts) | CC0-1.0 |

@@ -20,7 +20,7 @@ impl Default for Language {
     }
 }
 
-/// The language of a code such as `fr`. One that no console here has is English.
+/// The language of a code such as `fr`; `pt` is that of Brazil, as the interface has it. One that no console here has is English.
 impl From<&str> for Language {
     fn from(code: &str) -> Language {
         Language(match code {
@@ -31,9 +31,10 @@ impl From<&str> for Language {
             "ja" => ffi::LANGUAGE_JAPANESE,
             "ko" => ffi::LANGUAGE_KOREAN,
             "nl" => ffi::LANGUAGE_DUTCH,
-            "pt" => ffi::LANGUAGE_PORTUGUESE_PORTUGAL,
+            "pt" => ffi::LANGUAGE_PORTUGUESE_BRAZIL,
             "ru" => ffi::LANGUAGE_RUSSIAN,
-            "zh" => ffi::LANGUAGE_CHINESE_SIMPLIFIED,
+            "zh" | "zh-CN" => ffi::LANGUAGE_CHINESE_SIMPLIFIED,
+            "zh-TW" => ffi::LANGUAGE_CHINESE_TRADITIONAL,
             _ => ffi::LANGUAGE_ENGLISH,
         })
     }
