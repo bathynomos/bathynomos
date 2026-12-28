@@ -9,6 +9,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use bathynomos_components::{LIST, TEXTS_DIR};
 use bathynomos_design::avatars;
 use bathynomos_games::{
     ButtonMarks, ENGINE_MANIFEST, Engine, Engines, GameId, PlayerEngineDirs, PlayerEngines,
@@ -23,7 +24,7 @@ use bathynomos_recipe::{Kind, Recipe};
 use bathynomos_shell::audio;
 use bathynomos_shell::bridge::controller::ffi::QAbstractListModel;
 use bathynomos_shell::clock::{self, Date, Time};
-use bathynomos_shell::controller::{Services, ShellController};
+use bathynomos_shell::controller::{Installed, Services, ShellController};
 use bathynomos_shell::drives::{Drive, DriveId};
 use bathynomos_shell::first_boot::Step;
 use bathynomos_shell::importer::{Found, Place, Report};
@@ -670,13 +671,14 @@ impl Console {
             bluetooth: async_channel::unbounded().0,
             network: async_channel::unbounded().0,
         };
+        let installed = Installed {
+            avatars: AVATARS.into(),
+            controllers: CONTROLLERS.into(),
+            components: LIST.into(),
+            licences: TEXTS_DIR.into(),
+        };
         let mut console = Self {
-            controller: ShellController::create(
-                shell,
-                services,
-                AVATARS.into(),
-                CONTROLLERS.into(),
-            ),
+            controller: ShellController::create(shell, services, installed),
             now: 10_000,
             listings: 0,
         };
@@ -830,6 +832,15 @@ impl Console {
     /// Gives it a network port and an adapter for these networks.
     pub fn networks(&mut self, wifi: Wifi) {
         self.cable(Some(wifi));
+    }
+
+    /// Opens Settings > Network on the Wi-Fi of a machine that lacks its files.
+    pub fn open_wifi_without_files(&mut self) {
+        self.cable(None);
+        self.input(Input::WifiLacksFiles(true));
+        self.open_section(3);
+        // Past Wired connection.
+        self.press(Action::Down);
     }
 
     /// Connects it by cable to a network whose time its clock follows.

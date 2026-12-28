@@ -13,6 +13,8 @@ Item {
     default property alias content: column.data
     required property Metrics metrics
     required property int focusIndex
+    // The first row that takes the focus: those before it show with it.
+    property int firstFocus: 0
     // The rows, in order; one may have a `gapAbove`, a `headerHeight` and a `footerHeight`.
     readonly property var items: Array.from(column.children).filter(item => !(item instanceof Repeater))
     // A `{ top, bottom, stop }` for each row.
@@ -55,7 +57,7 @@ Item {
             return;
         }
         const below = focusIndex < last ? places[focusIndex + 1].bottom : listEnd();
-        const above = places[Math.max(0, focusIndex - 1)].stop;
+        const above = places[focusIndex > firstFocus ? focusIndex - 1 : 0].stop;
         const withContext = Math.min(Math.max(target, stopFor(below)), furthest, above);
         // A row higher than the list shows from its start.
         const whole = Math.min(stopFor(places[focusIndex].bottom), places[focusIndex].stop);

@@ -19,6 +19,7 @@
 //! front.
 //! The notice layer is mapped while notices or the level indicator show.
 
+mod about;
 mod add;
 mod additions;
 mod airplane;
@@ -70,6 +71,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bathynomos_components::Component;
 pub use bathynomos_design::navigation::Direction;
 use bathynomos_design::navigation::Repeat;
 use bathynomos_design::sounds::Sound;
@@ -126,6 +128,7 @@ use storage::Storage;
 use touch::Touched;
 use transfers::{Event, Order, Run, RunId, Transfers};
 
+pub use about::{ScrollStep, TextEnds};
 pub use add::{AddRow, Group, Listed, TransferAction};
 pub use battery::{Battery, Charge, ChargeLimit, CriticalButton, CriticalDialog, Warning};
 pub use catalogues::{Adding, CatalogueRow, NotAdded, ShelfRow, name_of, offered};
@@ -159,8 +162,8 @@ pub use options::{
 pub use profiles::{ProfileRow, Profiles, ProfilesPlace};
 pub use recipe::{RecipePage, RecipeRefusal, RecipeRow, Supply, SupplyFrom};
 pub use settings::{
-    ControllerRow, EngineRow, NetworkRow, Place, ResetButton, RowKind, Section, SettingsRow,
-    SettingsScreen, physical_keyboards,
+    AboutRow, ControllerRow, EngineRow, NetworkRow, Place, ResetButton, RowKind, Section,
+    SettingsRow, SettingsScreen, physical_keyboards,
 };
 pub use sleep_eye::EyePhase;
 pub use sorting::{Filter, SortingRow};
@@ -446,6 +449,10 @@ pub enum Input {
     GoingToSleep,
     /// logind's `PrepareForSleep(false)`: the system woke up.
     Woke,
+    /// The same, but the console woke by itself to look at its battery.
+    WokeForBattery,
+    /// What that look found has been reported.
+    LookedAtBattery,
     /// The same, but the kernel refused to suspend.
     StayedAwake,
     /// Whether logind can put the console to sleep; no until it says so.
@@ -504,6 +511,10 @@ pub enum Input {
     },
     /// Answers [`Effect::ReadTimeZones`].
     TimeZones(TimeZones),
+    /// Answers [`Effect::ReadComponents`], sorted by name.
+    Components(Vec<Component>),
+    /// The view scrolled the page of text open, or laid it out.
+    TextScrolled(TextEnds),
     /// Answers [`Effect::ReadClock`].
     Clock {
         date: Date,
@@ -522,6 +533,8 @@ pub enum Input {
     /// BlueZ reported a change of the Bluetooth devices, or of a pairing.
     Bluetooth(bluetooth::Event),
     Network(wireless::Event),
+    /// Whether the Wi-Fi of the machine lacks the files that only ChromeOS has.
+    WifiLacksFiles(bool),
     /// The compositor reported a change of the displays, or logind one of
     /// the lid.
     Display(DisplayEvent),
@@ -575,6 +588,16 @@ pub enum Input {
 }
 
 impl Input {
+    fn is_press(&self) -> bool {
+        matches!(
+            self,
+            Self::Pressed(_)
+                | Self::PressedOn { .. }
+                | Self::PowerKey { pressed: true }
+                | Self::LevelKey { pressed: true, .. }
+        )
+    }
+
     /// Whether the input tells what became of the open game, of the
     /// foreground or of the profiles: such a report may have to wait.
     fn is_report(&self) -> bool {
@@ -709,6 +732,15 @@ pub enum Effect {
     ReadTimeZones,
     /// Asks for the date and time to edit.
     ReadClock,
+    /// Asks for what the console is made of; answered by [`Input::Components`].
+    ReadComponents,
+    /// Reads the licences of the component at this place.
+    ReadLicence(usize),
+    /// Scrolls the page of text open; answered by [`Input::TextScrolled`].
+    ScrollText {
+        step: ScrollStep,
+        forward: bool,
+    },
     /// Records that the first boot is done up to this step.
     RecordFirstBoot(Step),
     /// Erases the disk and installs the system on it; `Input::Installation`
@@ -1443,6 +1475,17 @@ enum Sleep {
     },
 }
 
+/// What the console does once it has woken by itself, its screens off, to look at
+/// its battery (`docs/design/lifecycle.md`, "Battery during sleep").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum BatteryCheck {
+    /// UPower reads the battery.
+    Looks,
+    SleepsAgain,
+    /// UPower powers it off.
+    PowersOff,
+}
+
 /// What A does on the focused element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Accepts {
@@ -1508,6 +1551,9 @@ enum Accepts {
     TransferAction(TransferId, TransferAction),
     Import(ImportAccept),
     Profiles(ProfilesAccept),
+    About(AboutRow),
+    /// Shows the licences of a component.
+    Licence(usize),
     Reset(ResetButton),
     Update(UpdateStep, UpdateButton),
     Entry(MenuEntry),
@@ -1598,6 +1644,9 @@ pub struct Shell {
     first_boot: Option<FirstBoot>,
     /// The lists of the time zones, while they are open.
     zone_lists: Option<ZoneLists>,
+    /// What the console is made of, once its list was opened.
+    components: Vec<Component>,
+    text_ends: TextEnds,
     /// The date or the time being edited, over the row that shows it.
     editor: Option<Editor>,
     /// The system's.
@@ -1674,6 +1723,8 @@ pub struct Shell {
     /// primary output yet. logind bounds the wait, as when no output is on.
     scene_awaited: bool,
     sleep_eye: SleepEye,
+    /// None but while the console is awake for its battery alone.
+    battery_check: Option<BatteryCheck>,
     first_screen: FirstScreen,
     sleep_available: bool,
     volume: Option<Volume>,
@@ -1766,6 +1817,8 @@ impl Shell {
             radios: Radios::default(),
             first_boot: None,
             zone_lists: None,
+            components: Vec::new(),
+            text_ends: TextEnds::OPENED,
             editor: None,
             time_zone: String::new(),
             network_time: false,
@@ -1811,6 +1864,7 @@ impl Shell {
             release_due: false,
             scene_awaited: false,
             sleep_eye: SleepEye::default(),
+            battery_check: None,
             first_screen: FirstScreen::Loading,
             sleep_available: false,
             volume: None,
@@ -2281,6 +2335,7 @@ impl Shell {
             screen_filled: self.preferences.picture.fill_screen,
             wired: self.networks.has_wired(),
             wifi: self.networks.wifi().is_some(),
+            wifi_lacks_files: self.wifi_lacks_files(),
             networks: self.networks.listed(),
             radio: self.has_radio(),
             bluetooth: self.has_bluetooth(),
@@ -3030,6 +3085,7 @@ impl Shell {
                     | Input::TransferOriginBack(_)
                     | Input::Bluetooth(_)
                     | Input::Network(_)
+                    | Input::WifiLacksFiles(_)
                     | Input::NetworkTime(_)
                     | Input::Update(_)
                     | Input::Disks(_)
@@ -3239,7 +3295,7 @@ impl Shell {
         }
         if self.can_idle() {
             self.idle.run(self.now_ms);
-        } else if self.sleep != Sleep::Asleep {
+        } else if self.sleep != Sleep::Asleep && self.battery_check.is_none() {
             self.idle.stop();
         }
         let lights = self.idle.light_displays(self.displays.enabled());
@@ -3503,7 +3559,24 @@ impl Shell {
         self.screen == Screen::Playing && !self.system_layer_open()
     }
 
+    /// Whether someone is at the console: a press, or the lid that opens, which is
+    /// also reported when it has not moved. A controller may connect by itself.
+    fn tells_of_a_player(&self, input: &Input) -> bool {
+        match input {
+            Input::Display(DisplayEvent::LidClosed(false)) => self.displays.is_lid_closed(),
+            input => input.is_press(),
+        }
+    }
+
     fn dispatch(&mut self, input: Input) -> Vec<Effect> {
+        if self.sleep == Sleep::Asleep
+            && self.battery_check.is_some()
+            && self.tells_of_a_player(&input)
+        {
+            let mut effects = self.woke();
+            effects.extend(self.dispatch(input));
+            return effects;
+        }
         if input.is_report() && self.reports_wait() {
             // A game found meanwhile is adopted as the compositor has it.
             if let Input::GameMapped(instance) = &input {
@@ -3683,6 +3756,8 @@ impl Shell {
             Input::InstallerEnded => self.installer_ended(),
             Input::GoingToSleep => self.going_to_sleep(),
             Input::Woke => self.woke(),
+            Input::WokeForBattery => self.woke_for_battery(),
+            Input::LookedAtBattery => self.looked_at_battery(),
             Input::StayedAwake => {
                 self.request_failed(Asked::Power(PowerRequest::Sleep));
                 self.woke()
@@ -3694,7 +3769,11 @@ impl Shell {
             Input::RequestRefused(request) => {
                 self.answered(Asked::Power(request));
                 self.request_failed(Asked::Power(request));
-                Vec::new()
+                if self.battery_check.is_some() {
+                    self.woke()
+                } else {
+                    Vec::new()
+                }
             }
             Input::RequestDropped(request) => {
                 self.answered(Asked::Power(request));
@@ -3794,6 +3873,15 @@ impl Shell {
                 }
                 Vec::new()
             }
+            Input::Components(components) => {
+                self.components = components;
+                self.open_licences();
+                Vec::new()
+            }
+            Input::TextScrolled(ends) => {
+                self.text_ends = ends;
+                Vec::new()
+            }
             Input::Clock { date, time } => {
                 if let Some(edited) = self.focused_clock_row().and_then(ClockRow::edited) {
                     self.editor = Some(Editor::new(edited, date, time));
@@ -3815,7 +3903,14 @@ impl Shell {
             }
             Input::Battery(battery) => {
                 self.battery_changed(battery);
-                Vec::new()
+                if self.battery_check == Some(BatteryCheck::PowersOff)
+                    && self.sleep == Sleep::Asleep
+                    && !self.battery.is_empty()
+                {
+                    self.sleep_again()
+                } else {
+                    Vec::new()
+                }
             }
             Input::ChargeLimit(limit) => {
                 self.charge_limit = limit;
@@ -3854,6 +3949,10 @@ impl Shell {
             Input::Bluetooth(event) => self.bluetooth_event(event),
             Input::Network(event) => {
                 self.network_event(event);
+                Vec::new()
+            }
+            Input::WifiLacksFiles(lacks) => {
+                self.networks.lacks_files = lacks;
                 Vec::new()
             }
             Input::Display(event) => self.display_changed(event),
@@ -4301,7 +4400,10 @@ impl Shell {
         }
         if action.direction().is_some()
             || matches!(action, Action::L2 | Action::R2)
-                && (self.library_in_front() || self.cities_in_front())
+                && (self.library_in_front()
+                    || self.cities_in_front()
+                    || self.licence_in_front().is_some()
+                    || self.text_in_front())
         {
             self.held = Some(Held::new(action, self.now_ms));
         }
@@ -4510,7 +4612,11 @@ impl Shell {
                     .map_or(Accepts::Nothing, Accepts::Row),
                 Place::UpdateStage { step, focus } => self.update_accepts(step, focus),
                 Place::DateAndTime(edited) => self.clock_accepts(edited),
-                Place::Language(_) | Place::PhysicalKeyboard(_) | Place::About => Accepts::Nothing,
+                Place::Language(_) | Place::PhysicalKeyboard(_) => Accepts::Nothing,
+                place @ (Place::About(_)
+                | Place::LegalNotices
+                | Place::Licences(_)
+                | Place::LicenceText(_)) => Self::about_accepts(place),
                 Place::StorageGames(game) => Accepts::StorageGame {
                     game,
                     removable: self.is_removable(game),
@@ -4935,6 +5041,11 @@ impl Shell {
     /// pauses, until the wake; a launch is cancelled. Every layer closes. The
     /// shell then lets the system sleep.
     fn going_to_sleep(&mut self) -> Vec<Effect> {
+        if self.sleep == Sleep::Asleep {
+            self.battery_check = None;
+            self.release_due = true;
+            return Vec::new();
+        }
         let mut effects = match self.screen {
             Screen::Playing
             | Screen::QuickAccess {
@@ -5084,7 +5195,8 @@ impl Shell {
     /// being launched is cancelled; an open one writes its save and is
     /// stopped once home hides it. The shell then lets the system go on.
     fn shutting_down(&mut self) -> Vec<Effect> {
-        let mut effects = self.woke();
+        let in_the_dark = self.battery_check == Some(BatteryCheck::PowersOff);
+        let mut effects = if in_the_dark { Vec::new() } else { self.woke() };
         effects.extend(match self.screen {
             Screen::Playing
             | Screen::QuickAccess {
@@ -5104,7 +5216,7 @@ impl Shell {
         self.sleep_eye.take_away();
         self.notices.withdraw(self.now_ms);
         self.screen = Screen::ShuttingDown;
-        self.scene_awaited = true;
+        self.scene_awaited = !in_the_dark;
         let heading = match &self.awaited {
             Some(awaited) => Some(&awaited.foreground),
             None => self.foreground.as_ref(),
@@ -5130,7 +5242,11 @@ impl Shell {
         self.release_due = false;
         self.scene_awaited = false;
         self.release_all();
-        let mut effects = vec![Effect::TakeInhibitor];
+        let mut effects = if self.battery_check.is_some() {
+            self.leave_the_dark()
+        } else {
+            vec![Effect::TakeInhibitor]
+        };
         match self.first_screen {
             FirstScreen::Loading => self.screen = Screen::Starting,
             FirstScreen::Ready => effects.extend(self.show_first_screen()),
@@ -5165,6 +5281,15 @@ impl Shell {
         };
         self.release_due = false;
         self.sleep_eye.wake(self.now_ms);
+        let mut effects = self.leave_the_dark();
+        effects.extend(self.adopt());
+        effects.extend(self.act_on_reports());
+        effects
+    }
+
+    /// The screens light, and what may have changed during the sleep is read again.
+    fn leave_the_dark(&mut self) -> Vec<Effect> {
+        self.battery_check = None;
         self.idle.activity(self.now_ms);
         self.no_controller.woke(self.now_ms);
         self.sound_output.woke(self.now_ms);
@@ -5172,9 +5297,35 @@ impl Shell {
         self.app_updates.look_again();
         let mut effects = vec![Effect::TakeInhibitor, Effect::ReadConsole];
         effects.extend(self.display_changed(DisplayEvent::Woke));
-        effects.extend(self.adopt());
-        effects.extend(self.act_on_reports());
         effects
+    }
+
+    /// The console woke by itself to look at its battery: its screens stay off and
+    /// the game paused, until it sleeps again, UPower powers it off or the player
+    /// comes.
+    fn woke_for_battery(&mut self) -> Vec<Effect> {
+        if self.sleep != Sleep::Asleep {
+            return Vec::new();
+        }
+        self.battery_check = Some(BatteryCheck::Looks);
+        vec![Effect::TakeInhibitor]
+    }
+
+    fn looked_at_battery(&mut self) -> Vec<Effect> {
+        if self.battery_check != Some(BatteryCheck::Looks) {
+            return Vec::new();
+        }
+        if self.battery.is_empty() {
+            self.battery_check = Some(BatteryCheck::PowersOff);
+            Vec::new()
+        } else {
+            self.sleep_again()
+        }
+    }
+
+    fn sleep_again(&mut self) -> Vec<Effect> {
+        self.battery_check = Some(BatteryCheck::SleepsAgain);
+        vec![Effect::Request(PowerRequest::Sleep)]
     }
 
     fn tick(&mut self) -> Vec<Effect> {
@@ -6074,6 +6225,13 @@ impl Shell {
                 _,
             ) => self.act_engine_page(action, repeat),
             (
+                place @ (Place::About(_)
+                | Place::LegalNotices
+                | Place::Licences(_)
+                | Place::LicenceText(_)),
+                _,
+            ) => self.act_about(place, action, repeat),
+            (
                 Place::Network(_)
                 | Place::Controller(_)
                 | Place::ControllerTest
@@ -6085,7 +6243,6 @@ impl Shell {
                 | Place::Language(_)
                 | Place::PhysicalKeyboard(_)
                 | Place::DateAndTime(_)
-                | Place::About
                 | Place::FactoryReset(_),
                 _,
             ) => self.act_settings_page(action, repeat),
@@ -6342,7 +6499,10 @@ impl Shell {
                 | Place::EngineFiles(_)
                 | Place::Language(_)
                 | Place::PhysicalKeyboard(_)
-                | Place::About
+                | Place::About(_)
+                | Place::LegalNotices
+                | Place::Licences(_)
+                | Place::LicenceText(_)
                 | Place::FactoryReset(_)
                 | Place::UpdateStage { .. } => None,
             };

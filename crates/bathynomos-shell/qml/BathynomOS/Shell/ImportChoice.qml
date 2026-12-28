@@ -300,21 +300,11 @@ Item {
         }
     }
 
-    Rectangle {
+    ScrollFade {
         anchors.bottom: list.bottom
         width: parent.width
-        height: root.metrics.hintFade
-        visible: list.scroll + list.height < root.contentLength - 1
-        gradient: Gradient {
-            GradientStop {
-                position: 0
-                color: Qt.alpha(Tokens.bgBase, 0)
-            }
-            GradientStop {
-                position: 1
-                color: Tokens.bgBase
-            }
-        }
+        metrics: root.metrics
+        hidden: root.contentLength - list.scroll - list.height
     }
 
     ScrollIndicator {

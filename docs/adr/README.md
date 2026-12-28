@@ -88,3 +88,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0098](0098-memory-for-the-game-first.md) | The memory goes to the game first: compressed swap | accepted |
 | [0099](0099-layouts-of-their-own-for-small-screens.md) | Small screens have layouts of their own, at a scale that follows the real size of the panel | accepted |
 | [0100](0100-the-factory-reset-through-u-boot.md) | On a machine started by U-Boot, the system saves the EFI variables | accepted, not tried on a machine |
+| [0103](0103-a-sleeping-console-looks-at-its-battery.md) | A sleeping console wakes to look at its battery | accepted, not tried on a machine |

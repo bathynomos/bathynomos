@@ -28,6 +28,11 @@ impl Battery {
     pub(super) fn is_short_of(self, percent: u8) -> bool {
         self.charge == Charge::Discharging && self.percent < percent
     }
+
+    /// Whether UPower is about to power the console off.
+    pub(super) fn is_empty(self) -> bool {
+        self.charge == Charge::Discharging && self.warning == Warning::Action
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -45,6 +50,8 @@ pub enum Warning {
     None,
     Low,
     Critical,
+    /// UPower powers the console off.
+    Action,
 }
 
 /// What a change of the battery does to its notice.
@@ -74,11 +81,16 @@ impl BatteryStatus {
         self.current
     }
 
+    /// Whether UPower is about to power the console off.
+    pub fn is_empty(&self) -> bool {
+        self.current.is_some_and(Battery::is_empty)
+    }
+
     /// Whether the battery is critical and the player has not answered yet.
     pub fn is_unanswered(&self) -> bool {
         self.dismissed_at.is_none()
             && self.current.is_some_and(|battery| {
-                battery.charge == Charge::Discharging && battery.warning == Warning::Critical
+                battery.charge == Charge::Discharging && battery.warning >= Warning::Critical
             })
     }
 
@@ -110,7 +122,9 @@ impl BatteryStatus {
         let warned = self.warned;
         self.warned = warned.max(battery.warning);
         match battery.warning {
-            Warning::Critical if self.dismissed_at.is_some_and(|told| battery.percent < told) => {
+            Warning::Critical | Warning::Action
+                if self.dismissed_at.is_some_and(|told| battery.percent < told) =>
+            {
                 self.dismissed_at = Some(battery.percent);
                 Some(Change::Warn(NoticeKind::BatteryAlmostEmpty(
                     battery.percent,

@@ -1,0 +1,39 @@
+winewayland: Open no clipboard window without a clipboard.
+
+Without ext_data_control_manager_v1, every process opens a clipboard window of
+its own, even when the compositor has no wl_data_device_manager either and the
+window can do nothing. In the process that is about to create the desktop
+window, the thread of the clipboard window can ask for the desktop first, find
+none, and start a second desktop process. As it waits for that one, the
+first process counts as idle, so the program that waits for the desktop goes on,
+and has the server create a desktop window that no process owns. No process can
+then create the real one, no program finds the graphics driver, and no window
+opens: "The explorer process failed to start".
+This happens when the first process is slow to create the desktop window.
+
+diff --git a/dlls/winewayland.drv/waylanddrv_main.c b/dlls/winewayland.drv/waylanddrv_main.c
+index 6c559d1..cbde1e7 100644
+--- a/dlls/winewayland.drv/waylanddrv_main.c
++++ b/dlls/winewayland.drv/waylanddrv_main.c
+@@ -3,6 +3,8 @@
+  *
+  * Copyright 2020 Alexandre Frantzis for Collabora Ltd
+  *
++ * Changed for BathynomOS on 2026-12-28: no clipboard window without a clipboard protocol.
++ *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+  * License as published by the Free Software Foundation; either
+@@ -160,8 +162,10 @@ static NTSTATUS waylanddrv_unix_init_clipboard(void *arg)
+ {
+     /* If the compositor supports ext_data_control_manager_v1, we don't need
+      * per-process clipboard window and handling, we can use the default clipboard
+-     * window from the desktop process. */
+-    if (process_wayland.ext_data_control_manager_v1) return STATUS_UNSUCCESSFUL;
++     * window from the desktop process. Without wl_data_device_manager there is
++     * no clipboard to handle at all. */
++    if (process_wayland.ext_data_control_manager_v1 ||
++        !process_wayland.wl_data_device_manager) return STATUS_UNSUCCESSFUL;
+     return STATUS_SUCCESS;
+ }
+ 

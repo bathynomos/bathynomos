@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, ensure};
+use bathynomos_components::Component;
 use bathynomos_games::SystemId;
 use bathynomos_library::{DISC_READER, GameTypes, ImportEnd, Interrupt, Library, Place};
 use zip::write::SimpleFileOptions;
@@ -58,6 +59,27 @@ pub const PROFILES: [&str; 3] = ["cubes/fox", "birds-and-cats/cat-05", "people/c
 /// The profile that plays the game.
 pub const PLAYER: usize = 1;
 const NEW_GAME_SIZE: u64 = 32 * 1024 * 1024;
+
+/// What the console is made of: more than a page shows. The text of each licence is in the
+/// directory `LICENSES` of the repository.
+const COMPONENTS: [(&str, &str); 16] = [
+    ("abseil", "Apache-2.0"),
+    ("blake3", "CC0-1.0"),
+    ("curl", "MIT"),
+    ("dav1d", "BSD-3-Clause"),
+    ("evdev", "MIT"),
+    ("fuse3", "GPL-2.0-only"),
+    ("glibc", "LGPL-2.1-or-later"),
+    ("hidapi", "GPL-3.0-only"),
+    ("iwd", "LGPL-2.1-or-later"),
+    ("kmod", "GPL-2.0-or-later"),
+    ("libpng", "Zlib"),
+    ("nss", "MPL-2.0"),
+    ("openssl", "Apache-2.0"),
+    ("pipewire", "MIT"),
+    ("squashfs", "GPL-2.0-or-later"),
+    ("zlib", "Zlib"),
+];
 
 /// The recipe of a game that needs a file of the player's.
 const RECIPE: &str = r#"
@@ -234,4 +256,15 @@ pub fn update_drive(data: &Path, image: &str) -> Result<PathBuf> {
         fs::write(drive.join(file), "")?;
     }
     Ok(drive)
+}
+
+/// Writes the list of what the console is made of in the file `list`.
+pub fn components(list: &Path) -> Result<()> {
+    let component = |(name, licence): (&str, &str)| Component {
+        name: name.to_owned(),
+        licenses: vec![licence.to_owned()],
+        texts: vec![format!("{licence}.txt").into()],
+    };
+    bathynomos_components::write(COMPONENTS.map(component).to_vec(), list)
+        .with_context(|| format!("cannot write {}", list.display()))
 }

@@ -54,7 +54,7 @@ Item {
     function credits(): list<string> {
         const facts = [];
         //: %1 is the name of a licence, such as "GPL-3.0-or-later".
-        facts.push(recipe.licence !== "" ? qsTr("Licence: %1").arg(recipe.licence) : qsTr("Several licences"));
+        facts.push(recipe.licence !== "" ? qsTr("Licence: %1").arg(recipe.licence) : Strings.severalLicences);
         if (recipe.build === Shell.RebuiltBuild)
             //: %1 is the name of who built a program that others wrote.
             facts.push(qsTr("Built by %1, not by the project that makes it.").arg(recipe.builder));

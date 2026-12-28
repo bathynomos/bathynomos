@@ -4895,6 +4895,135 @@ fn a_shutdown_given_up_before_home_shows_leaves_the_game_suspended() -> TestResu
     Ok(())
 }
 
+/// A console asleep, its screens off, while a game was in front.
+fn asleep_over_a_game() -> Result<Console, InvalidGameId> {
+    let mut console = handheld(20)?;
+    console.play(0, UNIT);
+    console.input(Input::GoingToSleep);
+    assert_eq!(console.shell.idle.light, Light::Off);
+    Ok(console)
+}
+
+#[test]
+fn a_console_that_woke_for_its_battery_sleeps_again_in_the_dark() -> TestResult {
+    let mut console = asleep_over_a_game()?;
+    for percent in [40, 5] {
+        let warning = if percent == 5 {
+            Warning::Critical
+        } else {
+            Warning::None
+        };
+        let effects = console.input(battery(percent, Charge::Discharging, warning));
+        assert_eq!(effects, []);
+        assert_eq!(
+            console.input(Input::WokeForBattery),
+            [Effect::TakeInhibitor]
+        );
+        assert_eq!(
+            console.input(Input::LookedAtBattery),
+            [Effect::Request(PowerRequest::Sleep)]
+        );
+        assert_eq!(console.wait(1000), []);
+        assert_eq!(
+            console.input(Input::GoingToSleep),
+            [Effect::ReleaseInhibitor]
+        );
+        assert_eq!(console.shell.idle.light, Light::Off);
+    }
+    let effects = console.input(Input::Woke);
+    assert!(effects.contains(&Effect::TakeInhibitor));
+    assert_eq!(console.shell.idle.light, Light::Lit);
+    Ok(())
+}
+
+#[test]
+fn an_empty_battery_powers_a_sleeping_console_off_in_the_dark() -> TestResult {
+    let mut console = asleep_over_a_game()?;
+    console.input(battery(2, Charge::Discharging, Warning::Action));
+    assert_eq!(
+        console.input(Input::WokeForBattery),
+        [Effect::TakeInhibitor]
+    );
+    assert_eq!(
+        console.input(Input::LookedAtBattery),
+        [],
+        "UPower powers it off"
+    );
+    assert_eq!(
+        console.input(Input::Display(DisplayEvent::LidClosed(false))),
+        [],
+        "it was open"
+    );
+    assert_eq!(console.wait(20_000), []);
+    assert_eq!(console.input(Input::ShuttingDown), [Effect::ShowHome]);
+    assert_eq!(
+        console.input(Input::Foreground(None)),
+        [Effect::StopGame, Effect::ReleaseInhibitor],
+        "no boot scene to wait for"
+    );
+    assert_eq!(console.shell.idle.light, Light::Off);
+
+    let effects = console.input(Input::ShutdownCancelled);
+    assert!(effects.contains(&Effect::ReadConsole));
+    assert_eq!(console.shell.idle.light, Light::Lit);
+    Ok(())
+}
+
+#[test]
+fn a_charger_lets_a_console_with_an_empty_battery_sleep_again() -> TestResult {
+    let mut console = asleep_over_a_game()?;
+    console.input(battery(2, Charge::Discharging, Warning::Action));
+    console.input(Input::WokeForBattery);
+    console.input(Input::LookedAtBattery);
+    assert_eq!(
+        console.input(battery(2, Charge::Charging, Warning::None)),
+        [Effect::Request(PowerRequest::Sleep)]
+    );
+    assert_eq!(
+        console.input(battery(3, Charge::Charging, Warning::None)),
+        []
+    );
+    assert_eq!(
+        console.input(Input::GoingToSleep),
+        [Effect::ReleaseInhibitor]
+    );
+    assert_eq!(console.shell.idle.light, Light::Off);
+    Ok(())
+}
+
+#[test]
+fn a_player_who_comes_while_the_console_looks_at_its_battery_finds_it_awake() -> TestResult {
+    for input in [
+        Input::PowerKey { pressed: true },
+        Input::Pressed(Action::Guide),
+        Input::Display(DisplayEvent::LidClosed(false)),
+    ] {
+        let mut console = handheld(20)?;
+        console.play(0, UNIT);
+        console.input(Input::Display(DisplayEvent::LidClosed(true)));
+        console.input(Input::GoingToSleep);
+        console.input(Input::WokeForBattery);
+        let effects = console.input(input.clone());
+        assert!(effects.contains(&Effect::TakeInhibitor), "{input:?}");
+        assert_eq!(console.shell.idle.light, Light::Lit, "{input:?}");
+        assert_eq!(console.screen(), &Screen::Playing, "{input:?}");
+        assert_eq!(console.input(Input::PowerKey { pressed: false }), []);
+        assert_eq!(console.input(Input::LookedAtBattery), [], "{input:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_sleep_refused_after_a_look_at_the_battery_wakes_the_console() -> TestResult {
+    let mut console = asleep_over_a_game()?;
+    console.input(Input::WokeForBattery);
+    console.input(Input::LookedAtBattery);
+    let effects = console.input(Input::RequestRefused(PowerRequest::Sleep));
+    assert!(effects.contains(&Effect::TakeInhibitor));
+    assert_eq!(console.shell.idle.light, Light::Lit);
+    Ok(())
+}
+
 #[test]
 fn a_shutdown_from_sleep_wakes_first_and_a_late_wake_does_nothing() -> TestResult {
     let mut console = Console::new(3)?;
@@ -5440,7 +5569,7 @@ fn settings_open_from_the_system_row_and_b_goes_back_one_place_at_a_time() -> Te
     console.open_section(Section::System);
     console.focus_setting(SettingsRow::About);
     console.press(Action::Accept);
-    let about = (Section::System, Place::About);
+    let about = (Section::System, Place::About(AboutRow::LegalNotices));
     assert_eq!(console.place(), about);
     assert_eq!(
         console.press(Action::Left),
@@ -5458,6 +5587,80 @@ fn settings_open_from_the_system_row_and_b_goes_back_one_place_at_a_time() -> Te
         console.shell.home().system_focus,
         Some(SystemButton::Settings)
     );
+    Ok(())
+}
+
+pub(super) fn components(names: &[&str]) -> Vec<Component> {
+    let component = |name: &&str| Component {
+        name: (*name).to_owned(),
+        licenses: vec!["MIT".to_owned()],
+        texts: vec!["LICENSE".into()],
+    };
+    names.iter().map(component).collect()
+}
+
+#[test]
+fn about_opens_the_licences_and_their_texts_scroll_to_their_ends() -> TestResult {
+    let mut console = Console::new(3)?;
+    console.open_settings();
+    console.open_section(Section::System);
+    console.focus_setting(SettingsRow::About);
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    let row = (Section::System, Place::About(AboutRow::Licences));
+    assert_eq!(console.press(Action::Accept), [Effect::ReadComponents]);
+    assert_eq!(console.place(), row, "until the list is read");
+    console.input(Input::Components(components(&["curl", "Qt", "qtbase"])));
+    assert_eq!(console.place(), (Section::System, Place::Licences(0)));
+
+    let jump = console.press(Action::R2);
+    assert_eq!(jump, [Effect::ShowLetter("Q".to_owned())]);
+    assert_eq!(console.press(Action::Accept), [Effect::ReadLicence(1)]);
+    assert_eq!(console.place(), (Section::System, Place::LicenceText(1)));
+
+    let scroll = |step, forward| [Effect::ScrollText { step, forward }];
+    let boundary = |direction| [Effect::Boundary(Some(direction))];
+    assert_eq!(console.press(Action::Up), boundary(Direction::Up));
+    assert_eq!(console.press(Action::Down), scroll(ScrollStep::Line, true));
+    console.input(Input::TextScrolled(TextEnds {
+        start: false,
+        end: false,
+    }));
+    assert_eq!(console.press(Action::Up), scroll(ScrollStep::Line, false));
+    assert_eq!(console.press(Action::R2), scroll(ScrollStep::Page, true));
+    console.input(Input::TextScrolled(TextEnds {
+        start: false,
+        end: true,
+    }));
+    assert_eq!(console.press(Action::R2), boundary(Direction::Down));
+    assert_eq!(console.press(Action::L2), scroll(ScrollStep::Page, false));
+
+    console.press(Action::Back);
+    assert_eq!(console.place(), (Section::System, Place::Licences(1)));
+    console.press(Action::Back);
+    assert_eq!(console.place(), row);
+    assert_eq!(console.press(Action::Accept), [], "it is read once");
+    assert_eq!(console.place(), (Section::System, Place::Licences(0)));
+    Ok(())
+}
+
+#[test]
+fn a_list_of_licences_that_comes_late_or_empty_opens_nothing() -> TestResult {
+    let mut console = Console::new(3)?;
+    console.open_settings();
+    console.open_section(Section::System);
+    console.focus_setting(SettingsRow::About);
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.input(Input::Components(Vec::new()));
+    assert_eq!(
+        console.place(),
+        (Section::System, Place::About(AboutRow::Licences))
+    );
+    console.press(Action::Back);
+    console.input(Input::Components(components(&["curl"])));
+    assert_eq!(console.place(), (Section::System, Place::Rows));
     Ok(())
 }
 
@@ -17651,6 +17854,64 @@ fn a_network_the_console_cannot_join_says_why() -> NetworkResult {
         shown
             .iter()
             .any(|(kind, _)| **kind == NoticeKind::WifiBlocked)
+    );
+    Ok(())
+}
+
+#[test]
+fn wifi_without_its_files_says_so() -> NetworkResult {
+    let mut console = Console::new(1)?;
+    console.input(Input::WifiLacksFiles(true));
+    assert!(
+        !console
+            .shell
+            .settings_sections()
+            .contains(&Section::Network)
+    );
+    let wired = Wired {
+        enabled: true,
+        link: WiredLink::Unplugged,
+    };
+    for wired in [None, Some(wired)] {
+        console.network_event(wireless::Event::State(Some(State { wifi: None, wired })));
+        assert!(
+            console
+                .shell
+                .settings_sections()
+                .contains(&Section::Network)
+        );
+    }
+    console.open_settings();
+    while console.place().0 != Section::Network {
+        console.press(Action::R1);
+    }
+    console.press(Action::Right);
+    let rows = [SettingsRow::WiredConnection, SettingsRow::Wifi];
+    assert_eq!(console.shell.settings_rows(), rows);
+    console.focus_setting(SettingsRow::Wifi);
+    let effects = console.press(Action::Accept);
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Network(_)))
+    );
+    let shown = console.notice_kinds();
+    assert!(
+        shown
+            .iter()
+            .any(|(kind, _)| **kind == NoticeKind::WifiLacksFiles)
+    );
+    // An adapter plugged in has its own.
+    console.wifi(wifi(&[]));
+    assert!(!console.shell.wifi_lacks_files());
+    console.network_event(wireless::Event::State(Some(State {
+        wifi: None,
+        wired: Some(wired),
+    })));
+    console.input(Input::WifiLacksFiles(false));
+    assert_eq!(
+        console.shell.settings_rows(),
+        [SettingsRow::WiredConnection]
     );
     Ok(())
 }

@@ -1,31 +1,52 @@
-//! The jump by letter or by page, on L2 and R2, in the library and in the
-//! cities of a time zone (`docs/design/navigation.md`, "Button grammar").
+//! The jump by letter or by page, on L2 and R2, in the library, in the cities of a
+//! time zone, in the list of the licences and in a page of text
+//! (`docs/design/navigation.md`, "Button grammar").
 
 use bathynomos_design::sounds::Sound;
 
+use super::about::ScrollStep;
 use super::{Direction, Effect, Shell};
 use crate::library::initial;
 use crate::settings::LibrarySort;
 
 impl Shell {
     /// L2 and R2 in the library: the first game of the letter before or after,
-    /// by name, and otherwise a page of the grid. In the cities of a time zone,
-    /// the first city of that letter.
+    /// by name, and otherwise a page of the grid. In the cities of a time zone and
+    /// in the list of the licences, the first of that letter. In a text, a page.
     pub(super) fn jump(&mut self, forward: bool, repeat: bool) -> Vec<Effect> {
+        if self.text_in_front() {
+            let scroll = self.scroll_text(ScrollStep::Page, forward);
+            let moved = scroll.is_some();
+            return self.jumped(scroll, moved, forward, repeat);
+        }
         let (moved, letter) = if self.cities_in_front() {
             let letter = self
                 .zone_lists
                 .as_mut()
                 .and_then(|lists| lists.jump(forward));
             (letter.is_some(), letter)
+        } else if let Some(from) = self.licence_in_front() {
+            let letter = self.jump_in_licences(from, forward);
+            (letter.is_some(), letter)
         } else if self.library_in_front() {
             self.jump_in_library(forward)
         } else {
             return Vec::new();
         };
+        self.jumped(letter.map(Effect::ShowLetter), moved, forward, repeat)
+    }
+
+    /// The sound of a jump, with its `effect`, or the end that it met.
+    fn jumped(
+        &mut self,
+        effect: Option<Effect>,
+        moved: bool,
+        forward: bool,
+        repeat: bool,
+    ) -> Vec<Effect> {
         if moved {
             self.sound = self.move_sound(repeat);
-            letter.map(Effect::ShowLetter).into_iter().collect()
+            effect.into_iter().collect()
         } else {
             self.sound = (!repeat).then_some(Sound::Boundary);
             let direction = if forward {

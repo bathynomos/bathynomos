@@ -1,0 +1,13 @@
+[Unit]
+Description=Tell the shell that the Wi-Fi lacks its files
+# The installer found them nowhere (ADR 0068).
+RequiresMountsFor=/boot
+ConditionPathExists=!/boot/firmware/qcom/sc7180-trogdor
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Only where the kernel asks for those of ChromeOS: other machines have the same
+# kind of processor, with files of their own.
+ExecCondition=/usr/bin/sh -c 'grep --quiet --no-messages qcom/sc7180-trogdor/ /sys/class/remoteproc/*/device/of_node/firmware-name'
+ExecStart=/usr/bin/touch /run/bathynomos-wifi/lacks-files
