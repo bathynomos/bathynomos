@@ -115,6 +115,20 @@ impl Installers {
                 link("Quest", "Games/Quest", "dosbox.exe")?;
                 fs::remove_file(setup.join("drive_c/ProgramData/Quest.lnk"))?;
             }
+            "setup_quest_launcher" | "quest_patch_launcher" => {
+                let note = r#"{"playTasks": [
+                    {"category": "launcher", "isPrimary": true, "path": "launcher.exe"},
+                    {"category": "game", "path": "bin\\game.exe"}
+                ]}"#;
+                put(&[
+                    ("launcher.exe", &program(900)),
+                    ("bin/game.exe", &program(300)),
+                    ("version", name.as_bytes()),
+                    ("goggame-1.info", note.as_bytes()),
+                ])?;
+                link("Quest", "Games/Quest", "launcher.exe")?;
+                register("1.0")?;
+            }
             "quest_dlc_program" => {
                 put(&[("expansion.exe", &program(900))])?;
                 link("Quest", "Games/Quest", "expansion.exe")?;
@@ -502,6 +516,19 @@ fn an_emulator_whose_shortcut_is_gone_does_not_start_the_game() -> TestResult {
     let console = Console::new()?;
     console.install(&["setup_quest_unlinked"])?;
     assert!(files(&console.game()?)?.content.ends_with("game.exe"));
+    Ok(())
+}
+
+#[test]
+fn a_game_starts_past_the_window_of_its_store_after_a_patch_too() -> TestResult {
+    let console = Console::new()?;
+    console.install(&["setup_quest_launcher"])?;
+    let game = console.game()?;
+    assert_eq!(game.title, "Quest");
+    assert!(files(&game)?.content.ends_with("Games/Quest/bin/game.exe"));
+    console.install(&["quest_patch_launcher"])?;
+    assert_eq!(console.text("version")?, "quest_patch_launcher");
+    assert_eq!(files(&console.game()?)?, files(&game)?);
     Ok(())
 }
 

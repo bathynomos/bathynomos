@@ -25,6 +25,7 @@ use crate::pe::{self, Product};
 use crate::places::{Place, Root};
 use crate::programs::NotInstalled;
 use crate::scan::{Candidate, Reason, Source, size_of};
+use crate::store_notes::{self, StoreNote};
 use crate::title;
 use crate::transfers::{Hold, Need, TransferFailure};
 use crate::updates::{Destination, Steps};
@@ -436,14 +437,12 @@ fn digests_of(
 fn game_in(setup: &Path) -> io::Result<Option<Setup>> {
     let contents = Contents::read(setup)?;
     let programs: Vec<_> = contents.programs.iter().collect();
-    Ok(
-        main_program(&programs, &contents.shortcuts).map(|main| Setup {
-            entry: main.entry,
-            program: main.program,
-            title: main.title,
-            size: contents.size,
-        }),
-    )
+    Ok(what_starts(&programs, &contents).map(|main| Setup {
+        entry: main.entry,
+        program: main.program,
+        title: main.title,
+        size: contents.size,
+    }))
 }
 
 /// What an installer did over a game.
@@ -488,7 +487,7 @@ pub(crate) fn game_with(setup: &Path, over: &Over<'_>) -> io::Result<Option<(Str
     let entry = if kept.is_some() && !is_another_started {
         Some(over.entry.to_owned())
     } else {
-        main_program(&own, &contents.shortcuts).map(|main| main.entry)
+        what_starts(&own, &contents).map(|main| main.entry)
     };
     Ok(entry.map(|entry| (entry, contents.size)))
 }
@@ -529,6 +528,27 @@ struct Main {
     program: String,
     /// The name of the shortcut.
     title: Option<String>,
+}
+
+/// What starts the game made of `programs`, past the window that its store has opened first.
+fn what_starts(programs: &[&Program], contents: &Contents) -> Option<Main> {
+    let main = main_program(programs, &contents.shortcuts)?;
+    let paths = programs
+        .iter()
+        .filter(|program| !program.is_player)
+        .map(|program| program.path.as_str());
+    let game = contents
+        .notes
+        .iter()
+        .find_map(|note| note.past(&main.program, paths.clone()));
+    Some(match game {
+        Some(game) => Main {
+            entry: game.to_owned(),
+            program: game.to_owned(),
+            title: main.title,
+        },
+        None => main,
+    })
 }
 
 /// What starts the game made of `programs`: one that a shortcut starts, those on the desktop
@@ -589,6 +609,7 @@ struct Contents {
     /// In the order in which they are preferred. The shortest names come before others, which
     /// say more, as in "Quest (safe mode)".
     shortcuts: Vec<Shortcut>,
+    notes: Vec<StoreNote>,
 }
 
 impl Contents {
@@ -625,6 +646,11 @@ impl Contents {
                         contents.shortcuts.extend(Shortcut::read(&entry.path()));
                     } else if format::extension_of(&name).as_deref() == Some(LINK) {
                         links.push(format!("{below}{name}"));
+                    } else if store_notes::is_note(&name) {
+                        let folder = below.trim_end_matches('/');
+                        contents
+                            .notes
+                            .extend(StoreNote::read(&entry.path(), folder));
                     } else if !is_system {
                         let program = windows::program(&entry, &name, &below);
                         contents.programs.extend(program.ok().flatten());
@@ -635,6 +661,7 @@ impl Contents {
         for shortcut in &mut contents.shortcuts {
             shortcut.find_among(&links);
         }
+        contents.notes.sort();
         contents.shortcuts.sort_by_key(|shortcut| {
             (
                 shortcut.link.is_none(),
