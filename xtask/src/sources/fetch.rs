@@ -325,12 +325,12 @@ fn checked_download(address: &str, hash: &Hash, file: &Path) -> Result<()> {
     download(address, file)?;
     let check = || hash.check(&output(Command::new(hash.program).arg(file))?);
     let mut result = check();
-    if result.is_err()
+    if let Err(mismatch) = &result
         && let Some(archive) = GitLabArchive::parse(address)
     {
-        archive
-            .make(file)
-            .with_context(|| format!("failed to make {address} from its repository"))?;
+        archive.make(file).with_context(|| {
+            format!("{address} is not the expected file ({mismatch:#}), and making it from its repository failed")
+        })?;
         result = check();
     }
     result.with_context(|| format!("{address} is not the expected file"))
@@ -350,6 +350,9 @@ struct GitLabArchive<'a> {
 impl<'a> GitLabArchive<'a> {
     fn parse(address: &'a str) -> Option<Self> {
         let (project, archive) = address.split_once("/-/archive/")?;
+        if !is_remote(project) {
+            return None;
+        }
         let (reference, name) = archive.rsplit_once('/')?;
         let (directory, compression): (_, &[_]) =
             if let Some(directory) = name.strip_suffix(".tar.gz") {
@@ -458,6 +461,7 @@ mod tests {
         for address in [
             "https://example.org/tool-v1.2.tar.gz",
             "https://example.org/tool/-/archive/v1.2/tool-v1.2.zip",
+            "ext::command https://example.org/-/archive/v1.2/tool-v1.2.tar.gz",
         ] {
             assert_eq!(GitLabArchive::parse(address), None);
         }
@@ -536,6 +540,28 @@ mod tests {
         fs::create_dir(path("three"))?;
         let checkouts = vec![with_lib(&path("three"), &first)?];
         assert!(place(&wanted, &unused, checkouts).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn an_archive_is_made_with_what_the_project_leaves_out() -> Result<()> {
+        let work = tempfile::tempdir()?;
+        let project = work.path().join("project");
+        fs::create_dir(&project)?;
+        git(&project, &["init", "--quiet"])?;
+        fs::write(project.join(".gitattributes"), "hidden export-ignore\n")?;
+        fs::write(project.join("hidden"), "hidden")?;
+        fs::write(project.join("kept"), "kept")?;
+        let pinned = commit(&project)?;
+        let address = project.display().to_string();
+        let tar = work.path().join("tar");
+        Checkout::fetch(&address, "commit", &pinned, work.path().join("git"))?
+            .archive_as_published("tool-v1.2", &tar)?;
+        let files = output(Command::new("tar").arg("--list").arg("--file").arg(&tar))?;
+        assert_eq!(
+            String::from_utf8(files)?,
+            "tool-v1.2/\ntool-v1.2/.gitattributes\ntool-v1.2/kept\n"
+        );
         Ok(())
     }
 
