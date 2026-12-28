@@ -388,14 +388,14 @@ pub mod ffi {
         CannotSearchDevices,
     }
 
-    /// What the flame of the logo does around a sleep.
+    /// What the eye of the logo does around a sleep.
     #[qenum]
     #[namespace = "bathynomos::Shell"]
-    enum FlamePhase {
-        FlameOut,
-        FlameCalms,
-        FlameEmbers,
-        FlameRises,
+    enum EyePhase {
+        EyeAway,
+        EyeShuts,
+        EyeShut,
+        EyeOpens,
     }
 
     /// What the page of a drive for games offers.
@@ -615,6 +615,7 @@ pub mod ffi {
         PlayStationPortable,
         GameCube,
         Wii,
+        Dreamcast,
         Pc,
         Native,
     }
@@ -1114,7 +1115,7 @@ pub mod ffi {
         #[qproperty(i32, indicator_percent, READ = indicator_percent, NOTIFY = indicator_percent_changed)]
         #[qproperty(bool, indicator_muted, READ = indicator_muted, NOTIFY = indicator_muted_changed)]
         #[qproperty(bool, indicator_shown, READ = indicator_shown, NOTIFY = indicator_shown_changed)]
-        #[qproperty(FlamePhase, flame_phase, READ = flame_phase, NOTIFY = flame_phase_changed)]
+        #[qproperty(EyePhase, eye_phase, READ = eye_phase, NOTIFY = eye_phase_changed)]
         #[qproperty(QList_i32, players, READ = players, NOTIFY = players_changed)]
         #[qproperty(bool, no_controller_open, READ = no_controller_open, NOTIFY = no_controller_open_changed)]
         #[qproperty(bool, touch_dismisses, READ = touch_dismisses, NOTIFY = touch_dismisses_changed)]
@@ -1496,8 +1497,8 @@ pub mod ffi {
         fn indicator_muted(self: &ShellController) -> bool;
         /// Whether the level indicator shows, in the place of the notices.
         fn indicator_shown(self: &ShellController) -> bool;
-        /// What the flame of the logo does over the picture, around a sleep.
-        fn flame_phase(self: &ShellController) -> FlamePhase;
+        /// What the eye of the logo does over the picture, around a sleep.
+        fn eye_phase(self: &ShellController) -> EyePhase;
         /// The player numbers of the connected controllers, in order.
         fn players(self: &ShellController) -> QList_i32;
         /// Whether the no-controller layer is open, in whose window the critical
@@ -2064,7 +2065,7 @@ pub mod ffi {
         #[qsignal]
         fn indicator_shown_changed(self: Pin<&mut ShellController>);
         #[qsignal]
-        fn flame_phase_changed(self: Pin<&mut ShellController>);
+        fn eye_phase_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn players_changed(self: Pin<&mut ShellController>);
         #[qsignal]

@@ -335,6 +335,7 @@ dependencies = [
  "anyhow",
  "bathynomos-engine",
  "bathynomos-games",
+ "bathynomos-test-dreamcast",
  "bathynomos-test-gamecube-wii",
  "bathynomos-test-pipewire",
  "bathynomos-test-ps1",
@@ -718,6 +719,10 @@ dependencies = [
  "serde",
  "zbus",
 ]
+
+[[package]]
+name = "bathynomos-test-dreamcast"
+version = "0.0.0"
 
 [[package]]
 name = "bathynomos-test-gamecube-wii"
@@ -4211,6 +4216,7 @@ dependencies = [
  "bathynomos-library",
  "bathynomos-linguist",
  "bathynomos-test-bluez",
+ "bathynomos-test-dreamcast",
  "bathynomos-test-gamecube-wii",
  "bathynomos-test-inputplumber",
  "bathynomos-test-localed",

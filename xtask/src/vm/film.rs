@@ -193,8 +193,8 @@ fn film(
 /// The firmware and the kernel show what they like. BathynomOS's first picture is the
 /// compositor's background; then come the boot scene, unless the first screen is ready
 /// before it, and screens. Once the power key is held, it shows screens, which darken
-/// behind the power menu until the console turns off, then the boot scene, whose flame
-/// goes out, then nothing. That flame lasts half a second, in which an emulated processor may
+/// behind the power menu until the console turns off, then the boot scene, whose logo
+/// goes, then nothing. It goes in 0.65 s, in which an emulated processor may
 /// draw no picture: the scene then shows without it, as the background.
 fn check(frames: &[Frame], emulated: bool) -> Result<()> {
     let first = frames
@@ -381,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn an_emulated_machine_may_miss_the_flame_that_goes_out() {
+    fn an_emulated_machine_may_miss_the_logo_that_goes() {
         use Shown::{Background, BootScene, Nothing, Screen};
         let start = [Background, BootScene, Screen];
         for (end, passes) in [

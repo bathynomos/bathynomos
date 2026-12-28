@@ -3,7 +3,7 @@
 use std::ffi::c_uint;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, ensure};
+use anyhow::{Context as _, bail, ensure};
 
 use crate::games::Rgb;
 use crate::graphics::Graphics;
@@ -160,9 +160,11 @@ impl Machine {
         Self::load_with(played.into(), file_name, rom, Vec::new(), choices)
     }
 
-    /// Loads a game of several `discs`, with the disc `first`, counted from 1, in the drive.
+    /// Loads a game of several `discs`, files of the type `extension`, with the disc `first`,
+    /// counted from 1, in the drive.
     pub fn load_set<'a>(
         played: impl Into<Played<'a>>,
+        extension: &str,
         discs: &[Vec<u8>],
         first: u32,
         pads: Vec<Mapper>,
@@ -170,12 +172,16 @@ impl Machine {
         let directory = tempfile::tempdir()?;
         let mut list = String::new();
         for (number, disc) in (1..).zip(discs) {
-            std::fs::write(Self::disc_of_set(directory.path(), number), disc)?;
-            list += &format!("{number}.iso\n");
+            let name = format!("{number}.{extension}");
+            std::fs::write(directory.path().join(&name), disc)?;
+            list += &format!("{name}\n");
         }
         let content = directory.path().join("game.m3u");
         std::fs::write(&content, list)?;
-        let choices = Choices::default();
+        let first = (first > 1).then(|| {
+            let path = directory.path().join(format!("{first}.{extension}"));
+            (first, path)
+        });
         Self::start(
             played.into(),
             directory,
@@ -183,13 +189,8 @@ impl Machine {
             None,
             first,
             pads,
-            choices,
+            Choices::default(),
         )
-    }
-
-    /// The file of the disc `number` of a game of several.
-    pub fn disc_of_set(directory: &Path, number: u32) -> PathBuf {
-        directory.join(format!("{number}.iso"))
     }
 
     /// The same, with what BathynomOS chooses.
@@ -203,7 +204,7 @@ impl Machine {
         let directory = tempfile::tempdir()?;
         let content = directory.path().join(file_name);
         std::fs::write(&content, &rom)?;
-        Self::start(played, directory, &content, Some(rom), 1, pads, choices)
+        Self::start(played, directory, &content, Some(rom), None, pads, choices)
     }
 
     fn start(
@@ -211,7 +212,7 @@ impl Machine {
         directory: tempfile::TempDir,
         content: &Path,
         data: Option<Vec<u8>>,
-        disc: u32,
+        disc: Option<(u32, PathBuf)>,
         pads: Vec<Mapper>,
         choices: Choices<'_>,
     ) -> anyhow::Result<Machine> {
@@ -230,8 +231,7 @@ impl Machine {
         let environment = Environment::new(c_path(directory.path())?, c_path(&system)?, options)
             .in_language(choices.language);
         let mut library = CoreLibrary::open(&core_library(played.core)?, environment)?;
-        if disc > 1 {
-            let path = Self::disc_of_set(directory.path(), disc);
+        if let Some((disc, path)) = disc {
             ensure!(library.start_with_disc(disc, &path), "the core refused");
         }
         let mut core = library.load(content, data)?;
@@ -309,6 +309,7 @@ impl Machine {
             Vec::new(),
             Choices::at_level(richest),
         )?;
+        machine.run_until_drawn()?;
         machine.run(30)?;
         for level in levels {
             let (scale, option) = level?;
@@ -342,6 +343,19 @@ impl Machine {
             }
         }
         Ok(())
+    }
+
+    /// Runs the game until the core draws, after the time its console takes to start.
+    fn run_until_drawn(&mut self) -> anyhow::Result<()> {
+        const LIMIT: usize = 600;
+
+        for _ in 0..LIMIT {
+            self.run(1)?;
+            if self.frame.is_some() {
+                return Ok(());
+            }
+        }
+        bail!("the core drew nothing within {LIMIT} frames")
     }
 
     /// The width of the picture the core last drew with the GPU, and its

@@ -1,8 +1,9 @@
-# The shell and the image, assembled and run. A PR gets the shell captures once it
-# is ready. The merge queue takes them again, and plays every scenario if the PR
-# changes how the image is built, started, installed, updated or tested, or how
-# real displays are driven. Main runs all of it twice a day, on everything merged
-# since its last run, and also after a merge that changes the keys of its caches.
+# The shell and the image, assembled and run. A PR gets the shell captures at two
+# sizes once it is ready. The merge queue takes them at every size, and plays every
+# scenario if the PR changes how the image is built, started, installed, updated or
+# tested, or how real displays are driven. Main runs all of it twice a day, on
+# everything merged since its last run. After a merge that changes the keys of its
+# caches, it only builds and saves them: the queue has tested the very commit.
 # The workflow `release` calls it to build a version and play the scenarios on it.
 name: image
 
@@ -47,7 +48,9 @@ on:
       - xtask/src/licenses/*.rs
 
 concurrency:
-  group: image-${{ inputs.version }}${{ github.ref }}
+  # GitHub keeps one waiting run for each group: a push must not take the place of one that
+  # plays every scenario.
+  group: image-${{ github.event_name == 'push' && 'push-' || '' }}${{ inputs.version }}${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
@@ -87,7 +90,7 @@ jobs:
             ^crates/bathynomos-games/tests/systemd/
             ^crates/bathynomos-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
             ^crates/bathynomos-(machine|recovery|system)/src/
-            ^crates/bathynomos-test-(gamecube-wii|ps1|psp|sega-8-bit)/
+            ^crates/bathynomos-test-(dreamcast|gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
             ^tests/
@@ -96,7 +99,7 @@ jobs:
           unrelated: \.md$|^image/(arm64|mkosi\.conf\.d/arm64)/
 
   shell-screens:
-    name: Shell captures (${{ matrix.output }})
+    name: Shell captures (${{ matrix.size }})
     needs: scope
     if: ${{ needs.scope.outputs.shell == 'true' }}
     # Its game unit has PrivatePIDs=, which needs systemd 257 or later.
@@ -105,16 +108,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - output: handheld
-            size: 1280x800
-            save-cache: true
-          - output: TV
-            size: 1920x1080
-          - output: ultrawide
-            size: 2560x1080
-          - output: "4:3"
-            size: 1024x768
+        # A PR gets the narrowest and the widest, where a layout breaks first. A push to
+        # main saves the cache, which one size does.
+        size: ${{ fromJSON(github.event_name == 'pull_request' && '["1024x768", "2560x1080"]' || github.event_name == 'push' && '["1280x800"]' || '["1280x800", "1920x1080", "2560x1080", "1024x768"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/workspace
@@ -123,7 +119,7 @@ jobs:
       - uses: ./.github/actions/rust-cache
         with:
           name: captures
-          save: ${{ matrix.save-cache || false }}
+          save: ${{ matrix.size == '1280x800' }}
       - name: Install the interface typeface
         run: |
           install -D --mode=0644 --target-directory="$HOME/.local/share/fonts" image/typeface/Manrope.ttf
@@ -187,13 +183,12 @@ jobs:
           if-no-files-found: error
 
   build:
-    # One job, so that the scenarios do not wait for a runner again.
-    name: Build the image and run what a player does
+    name: Build the image
     needs: scope
     if: ${{ inputs.version || (needs.scope.outputs.image == 'true' && github.event_name != 'pull_request') }}
     runs-on: ubuntu-24.04
     # The image takes up to an hour and a half of it when every core and InputPlumber is compiled.
-    timeout-minutes: 150
+    timeout-minutes: 120
     outputs:
       vm-inputs: ${{ steps.vm-inputs.outputs.artifact-id }}
     container: &arch
@@ -332,7 +327,6 @@ jobs:
           install -D --mode=0644 tests/gamepad/recordings/every-control.rec out/payload/every-control.rec
 
       - name: Build the payload of the scenarios that play
-        id: payload
         # Built against the image's Arch snapshot, so it runs on the image's libraries.
         run: |
           cargo build --package bathynomos-test-library --release --locked
@@ -342,6 +336,7 @@ jobs:
           install -D --mode=0644 out/roms/bathynomos-test.gba out/payload/games/bathynomos-test.gba
           install -D --mode=0644 --target-directory=out/payload/import out/roms/bathynomos-test.gba out/roms/bathynomos-test.png out/roms/packaged.bathynomos out/roms/damaged.bathynomos
           install -D --mode=0644 out/roms/two-screens.nds out/payload/two-screens/bathynomos-test.nds
+          install -D --mode=0644 out/roms/dreamcast.chd out/payload/several-consoles/Dreamcast.chd
           install -D --mode=0644 out/roms/game-gear.gg "out/payload/several-consoles/Game Gear.gg"
           install -D --mode=0644 out/roms/gamecube.iso out/payload/several-consoles/GameCube.iso
           install -D --mode=0644 out/roms/master-system.sms "out/payload/several-consoles/Master System.sms"
@@ -367,12 +362,18 @@ jobs:
           echo "e31b0f9fc49112538638040f38bfb19feefd7a5038340fc33f1607372f342052  $radios/bumble.whl" \
             | sha256sum --check --strict --quiet
 
+      # Without them, the jobs of the scenarios do not start.
       - name: Pack the inputs of the VM jobs
+        if: ${{ github.event_name != 'push' }}
+        env:
+          VERSION: ${{ inputs.version }}
         run: |
           tar --create --sparse --file=out/vm-inputs.tar.zst --use-compress-program='zstd -T0' \
-            out/image/prod/bathynomos.raw out/boot-key/certificate.pem out/update out/payload target/debug/xtask
+            out/image/prod/bathynomos.raw out/boot-key/certificate.pem out/update out/payload target/debug/xtask \
+            ${VERSION:+out/image/update/bathynomos.raw}
 
       - name: Upload the inputs of the VM jobs
+        if: ${{ github.event_name != 'push' }}
         id: vm-inputs
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -380,70 +381,6 @@ jobs:
           path: out/vm-inputs.tar.zst
           compression-level: 0
           retention-days: 1
-
-      - name: Steam Deck docked to a 1080p TV
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin steam-deck-docked
-
-      - name: Hung compositor and recovery
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin tv-1080p --scenario hang --label hang
-
-      - name: The session sets the time zone, mounts a USB drive read-only, and headphones take the sound
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin tv-1080p --scenario services --label services
-
-      - name: Games are imported from a USB drive with a gamepad, one with its cover, a damaged one refused, and one finds its save after a restart, with 1 GB of memory
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin steam-deck-lcd --scenario import --label import --memory 1024 --payload out/payload --timeout 900
-
-      - name: A second drive is prepared for games with a gamepad, played from, unplugged during play and found again after a restart, and its game moved to the console
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin steam-deck-lcd --scenario games-drive --label games-drive --payload out/payload --timeout 600
-
-      - name: Two players are named with a gamepad and by touch, and each keep their save and history of a game
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin steam-deck-lcd --scenario profiles --label profiles --payload out/payload --timeout 600
-
-      - name: A native game is installed from the recipe of a USB drive, and each of two players finds a save of their own
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin steam-deck-lcd --scenario native-game --label native-game --payload out/payload --timeout 600
-
-      - name: Without a controller, an app is opened and quit by touch on a convertible laptop
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin convertible-laptop --scenario touch-app --label touch-app --payload out/payload --timeout 600
-
-      - name: The shell is killed during play and the game carries on
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin steam-deck-lcd --scenario shell-killed --label shell-killed --payload out/payload --timeout 600
-
-      - name: The gamepad comes back after InputPlumber is killed during play, and after it is unplugged
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin tv-1080p --scenario input-plumber-killed --label input-plumber-killed --payload out/payload --timeout 600
-
-      - name: Fifty trips from the game to home and back
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin tv-1080p --scenario round-trips --label round-trips --payload out/payload --timeout 900
-
-      - name: Installation from a USB drive to the internal disk
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin tv-1080p --scenario install --label install --payload out/payload --timeout 600
-
-      - name: The self-test drive starts the console, reports on the machine and leaves its disk alone
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin steam-deck-lcd --scenario self-test --label self-test
-
-      - name: Update from a USB drive
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin tv-1080p --scenario update --label update --update out/update --payload out/payload --timeout 300
-
-      - name: Update downloaded from the latest release
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin tv-1080p --scenario online-update --label online-update --update out/update --payload out/payload --timeout 300
-
-      - name: Installation of the release
-        if: ${{ !cancelled() && inputs.version && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin tv-1080p --scenario install --label install-release --image out/image/update/bathynomos.raw --payload out/payload --timeout 600
 
       - name: Pack the release
         if: ${{ inputs.version }}
@@ -460,8 +397,107 @@ jobs:
           compression-level: 0
           retention-days: 1
 
+  ready:
+    # A draft's result has another name, so that it never stands for a passed run.
+    # Runs by hand report too: GitHub reads a required check from the latest run.
+    name: ${{ github.event.pull_request.draft && 'Not run on a draft' || 'Ready to merge' }}
+    # A cancelled run leaves the check out, which holds the merge just as well.
+    if: ${{ !cancelled() }}
+    needs: [scope, shell-screens, build, player, faults, update-faults, play]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Everything the change needs passed
+        if: ${{ !github.event.pull_request.draft }}
+        env:
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          SHELL_SKIPPED: ${{ needs.scope.outputs.shell != 'false' && needs.shell-screens.result == 'skipped' }}
+          IMAGE_SKIPPED: ${{ needs.scope.outputs.image != 'false' && needs.player.result == 'skipped' && github.event_name != 'pull_request' && github.event_name != 'push' }}
+        run: |
+          test "$FAILED" = false
+          test "$SHELL_SKIPPED" = false
+          test "$IMAGE_SKIPPED" = false
+
+  # These run whatever the scenarios of the other jobs say.
+  player:
+    name: "VM: what a player does"
+    if: ${{ !cancelled() && needs.build.outputs.vm-inputs }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container: *arch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: setup
+        uses: ./.github/actions/vm-setup
+
+      - name: Steam Deck docked to a 1080p TV
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-docked
+
+      - name: Hung compositor and recovery
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin tv-1080p --scenario hang --label hang
+
+      - name: The session sets the time zone, mounts a USB drive read-only, and headphones take the sound
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin tv-1080p --scenario services --label services
+
+      - name: Games are imported from a USB drive with a gamepad, one with its cover, a damaged one refused, and one finds its save after a restart, with 1 GB of memory
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario import --label import --memory 1024 --payload out/payload --timeout 900
+
+      - name: A second drive is prepared for games with a gamepad, played from, unplugged during play and found again after a restart, and its game moved to the console
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario games-drive --label games-drive --payload out/payload --timeout 600
+
+      - name: Two players are named with a gamepad and by touch, and each keep their save and history of a game
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario profiles --label profiles --payload out/payload --timeout 600
+
+      - name: A native game is installed from the recipe of a USB drive, and each of two players finds a save of their own
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario native-game --label native-game --payload out/payload --timeout 600
+
+      - name: Without a controller, an app is opened and quit by touch on a convertible laptop
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin convertible-laptop --scenario touch-app --label touch-app --payload out/payload --timeout 600
+
+      - name: The shell is killed during play and the game carries on
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario shell-killed --label shell-killed --payload out/payload --timeout 600
+
+      - name: The gamepad comes back after InputPlumber is killed during play, and after it is unplugged
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin tv-1080p --scenario input-plumber-killed --label input-plumber-killed --payload out/payload --timeout 600
+
+      - name: Fifty trips from the game to home and back
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin tv-1080p --scenario round-trips --label round-trips --payload out/payload --timeout 900
+
+      - name: Installation from a USB drive to the internal disk
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin tv-1080p --scenario install --label install --payload out/payload --timeout 600
+
+      - name: The self-test drive starts the console, reports on the machine and leaves its disk alone
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario self-test --label self-test
+
+      - name: Update from a USB drive
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin tv-1080p --scenario update --label update --update out/update --payload out/payload --timeout 300
+
+      - name: Update downloaded from the latest release
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin tv-1080p --scenario online-update --label online-update --update out/update --payload out/payload --timeout 300
+
+      - name: Installation of the release
+        if: ${{ !cancelled() && inputs.version && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin tv-1080p --scenario install --label install-release --image out/image/update/bathynomos.raw --payload out/payload --timeout 600
+
       - name: Upload VM results
-        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vm-results-player
@@ -475,28 +511,6 @@ jobs:
             out/vm/*/guest/
           retention-days: 14
 
-  ready:
-    # A draft's result has another name, so that it never stands for a passed run.
-    # Runs by hand report too: GitHub reads a required check from the latest run.
-    name: ${{ github.event.pull_request.draft && 'Not run on a draft' || 'Ready to merge' }}
-    # A cancelled run leaves the check out, which holds the merge just as well.
-    if: ${{ !cancelled() }}
-    needs: [scope, shell-screens, build, faults, update-faults, play]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - name: Everything the change needs passed
-        if: ${{ !github.event.pull_request.draft }}
-        env:
-          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-          SHELL_SKIPPED: ${{ needs.scope.outputs.shell != 'false' && needs.shell-screens.result == 'skipped' }}
-          IMAGE_SKIPPED: ${{ needs.scope.outputs.image != 'false' && needs.build.result == 'skipped' && github.event_name != 'pull_request' }}
-        run: |
-          test "$FAILED" = false
-          test "$SHELL_SKIPPED" = false
-          test "$IMAGE_SKIPPED" = false
-
-  # These run whatever the scenarios of the build job say.
   faults:
     name: "VM: faults, controllers and game units"
     if: ${{ !cancelled() && needs.build.outputs.vm-inputs }}
@@ -559,7 +573,7 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario two-discs --label two-discs --payload out/payload --timeout 600
 
-      - name: Games of a Game Gear, a GameCube, a Master System and a Wii are imported and played, and find their saves
+      - name: Games of a Dreamcast, a Game Gear, a GameCube, a Master System and a Wii are imported and played, and find their saves
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario several-consoles --label several-consoles --payload out/payload --timeout 600
 
@@ -665,7 +679,7 @@ jobs:
   publish:
     name: Publish the tested image
     if: ${{ github.ref == 'refs/heads/main' && !inputs.version }}
-    needs: [shell-screens, build, faults, update-faults, play]
+    needs: [shell-screens, build, player, faults, update-faults, play]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -690,8 +704,9 @@ jobs:
 
   report:
     name: Report the state of main
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.version }}
-    needs: [shell-screens, build, faults, update-faults, play, publish]
+    # A push plays no scenario: it can only fail.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.version && (github.event_name != 'push' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    needs: [scope, shell-screens, build, player, faults, update-faults, play, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

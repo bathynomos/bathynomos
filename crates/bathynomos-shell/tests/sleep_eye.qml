@@ -11,36 +11,36 @@ Item {
     // Each phase, what holds at once, then what holds once it has moved.
     readonly property var steps: [
         {
-            phase: Shell.FlameCalms,
-            atOnce: () => flame.opacity < 1 && flame.low === 0,
-            then: () => flame.opacity === 1 && flame.low === 1
+            phase: Shell.EyeShuts,
+            atOnce: () => eye.opacity < 1 && eye.shut === 0,
+            then: () => eye.opacity === 1 && eye.shut === 1
         },
         {
-            phase: Shell.FlameEmbers,
-            atOnce: () => flame.opacity === 1 && flame.low === 1,
-            then: () => flame.opacity === 1 && flame.low === 1
+            phase: Shell.EyeShut,
+            atOnce: () => eye.opacity === 1 && eye.shut === 1,
+            then: () => eye.opacity === 1 && eye.shut === 1
         },
         {
-            phase: Shell.FlameRises,
-            atOnce: () => flame.opacity === 1 && flame.low === 1,
-            then: () => flame.opacity === 1 && flame.low === 0
+            phase: Shell.EyeOpens,
+            atOnce: () => eye.opacity === 1 && eye.shut === 1,
+            then: () => eye.opacity === 1 && eye.shut === 0
         },
         {
-            phase: Shell.FlameOut,
-            atOnce: () => flame.visible,
-            then: () => !flame.visible
+            phase: Shell.EyeAway,
+            atOnce: () => eye.visible,
+            then: () => !eye.visible
         },
         {
             // Asleep behind dark displays: nothing of the picture is left.
-            phase: Shell.FlameEmbers,
-            atOnce: () => flame.opacity === 1 && flame.low === 1,
-            then: () => flame.opacity === 1 && flame.low === 1
+            phase: Shell.EyeShut,
+            atOnce: () => eye.opacity === 1 && eye.shut === 1,
+            then: () => eye.opacity === 1 && eye.shut === 1
         }
     ]
 
     function check(holds: bool, when: string) {
         if (!holds) {
-            console.error("failed: step", step, when, "opacity", flame.opacity, "low", flame.low);
+            console.error("failed: step", step, when, "opacity", eye.opacity, "shut", eye.shut);
             failures += 1;
         }
     }
@@ -48,7 +48,7 @@ Item {
     function next() {
         if (step === steps.length)
             return Qt.exit(failures);
-        flame.phase = steps[step].phase;
+        eye.phase = steps[step].phase;
         check(steps[step].atOnce(), "at once");
         settle.start();
     }
@@ -62,10 +62,10 @@ Item {
         uiScale: 1
     }
 
-    SleepFlame {
-        id: flame
+    SleepEye {
+        id: eye
 
-        phase: Shell.FlameOut
+        phase: Shell.EyeAway
         metrics: metrics
     }
 

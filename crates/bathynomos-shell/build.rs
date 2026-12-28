@@ -31,7 +31,7 @@ const QML_FILES: [&str; 114] = [
     "qml/BathynomOS/Shell/GameDetails.qml",
     "qml/BathynomOS/Shell/PanelGameHeader.qml",
     "qml/BathynomOS/Shell/NoticeLayer.qml",
-    "qml/BathynomOS/Shell/SleepFlame.qml",
+    "qml/BathynomOS/Shell/SleepEye.qml",
     "qml/BathynomOS/Shell/NoController.qml",
     "qml/BathynomOS/Shell/Companion.qml",
     "qml/BathynomOS/Shell/RecentView.qml",
