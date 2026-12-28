@@ -7,6 +7,7 @@ import QtQuick
 // Specification: docs/design/design-system.md.
 QtObject {
     // Colour
+    readonly property color screenBlack: "#000000"
     readonly property color bgBase: "#101113"
     readonly property color bgRaised: "#18191c"
     readonly property color bgElevated: "#222428"
@@ -31,6 +32,8 @@ QtObject {
     // Type
     readonly property string fontFamily: "Manrope"
     readonly property int fontWeight: Font.Medium
+    // A word that stands for a glyph on a button.
+    readonly property int printedWeight: Font.ExtraBold
 
     // Motion, in milliseconds
     readonly property int durationFast: 100
@@ -56,14 +59,16 @@ QtObject {
     readonly property real nudgeSpring: 14.4
     readonly property real nudgeDamping: 0.48
 
+    // The least part of a cover that shows when it fills a square tile
+    readonly property real coverFillShare: 0.9
+
     // Size of an element that answers the player, over its size at rest
     readonly property real tileFocusScale: 1.04
     readonly property real buttonFocusScale: 1.08
     readonly property real pressScale: 0.96
     readonly property real rowPressScale: 0.985
-    readonly property real launchScale: 1.1
+    readonly property real launchScale: 1.5
     readonly property real dialogScale: 0.94
     readonly property real knobScale: 1.22
     readonly property int pressTime: 75
-    readonly property real launchDimLevel: 0.4
 }

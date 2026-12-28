@@ -1,0 +1,192 @@
+# The controls of a Steam Deck (protocols/controller-sheet.md). The places are
+# estimates from public pictures and dimensions: 298 mm wide, 117 mm high. The
+# screen is drawn 82 mm narrower than it is.
+
+left = [["select", "l2", "l1"], ["directions", "l3"], ["l4", "l5"]]
+right = [
+    ["start", "r2", "r1"],
+    ["north", "west", "east", "south"],
+    ["r4", "r5"],
+    ["r3"],
+]
+
+[controls.select]
+glyph = "steamdeck_button_view"
+line = [45, 13]
+turn = 45
+
+[controls.l2]
+glyph = "steamdeck_button_l2"
+line = [14, -5]
+
+[controls.l1]
+glyph = "steamdeck_button_l1"
+line = [10, 3]
+
+[controls.directions]
+line = [8.5, 33]
+
+[controls.l3]
+glyph = "playstation_button_l3"
+line = [45, 46]
+
+[controls.l4]
+glyph = "steamdeck_button_l4"
+line = [-6, 64]
+
+[controls.l5]
+glyph = "steamdeck_button_l5"
+line = [-6, 88]
+
+[controls.start]
+glyph = "steamdeck_button_options"
+line = [171, 13]
+turn = 171
+
+[controls.r2]
+glyph = "steamdeck_button_r2"
+line = [202, -5]
+
+[controls.r1]
+glyph = "steamdeck_button_r1"
+line = [206, 3]
+
+[controls.r4]
+glyph = "steamdeck_button_r4"
+line = [222, 64]
+
+[controls.r5]
+glyph = "steamdeck_button_r5"
+line = [222, 88]
+
+[controls.r3]
+glyph = "playstation_button_r3"
+line = [155, 44.5]
+turn = 155
+
+# Behind the body: the shoulders and the buttons on the back.
+[[parts]]
+kind = "button"
+control = "l2"
+outline = { rectangle = { at = [14, -9], size = [36, 16], corner = 7 } }
+
+[[parts]]
+kind = "button"
+control = "r2"
+outline = { rectangle = { at = [166, -9], size = [36, 16], corner = 7 } }
+
+[[parts]]
+kind = "button"
+control = "l1"
+outline = { rectangle = { at = [10, -4], size = [48, 16], corner = 7 } }
+
+[[parts]]
+kind = "button"
+control = "r1"
+outline = { rectangle = { at = [158, -4], size = [48, 16], corner = 7 } }
+
+[[parts]]
+kind = "button"
+control = "l4"
+outline = { rectangle = { at = [-6, 54], size = [16, 20], corner = 4 } }
+
+[[parts]]
+kind = "button"
+control = "l5"
+outline = { rectangle = { at = [-6, 78], size = [16, 20], corner = 4 } }
+
+[[parts]]
+kind = "button"
+control = "r4"
+outline = { rectangle = { at = [206, 54], size = [16, 20], corner = 4 } }
+
+[[parts]]
+kind = "button"
+control = "r5"
+outline = { rectangle = { at = [206, 78], size = [16, 20], corner = 4 } }
+
+[[parts]]
+kind = "body"
+outline = { rectangle = { at = [0, 0], size = [216, 117], corner = 24 } }
+
+# The screen.
+[[parts]]
+kind = "inset"
+outline = { rectangle = { at = [73, 10], size = [70, 97], corner = 4 } }
+
+# The trackpads.
+[[parts]]
+kind = "inset"
+outline = { rectangle = { at = [23, 57], size = [33, 33], corner = 5 } }
+
+[[parts]]
+kind = "inset"
+outline = { rectangle = { at = [160, 57], size = [33, 33], corner = 5 } }
+
+# The Steam and the quick access buttons.
+[[parts]]
+kind = "inset"
+outline = { rectangle = { at = [33, 98], size = [13, 6], corner = 3 } }
+
+[[parts]]
+kind = "inset"
+outline = { rectangle = { at = [170, 98], size = [13, 6], corner = 3 } }
+
+[[parts]]
+kind = "button"
+control = "select"
+outline = { rectangle = { at = [40, 13], size = [10, 5], corner = 2.5 } }
+
+[[parts]]
+kind = "button"
+control = "start"
+outline = { rectangle = { at = [166, 13], size = [10, 5], corner = 2.5 } }
+
+[[parts]]
+kind = "button"
+control = "directions"
+outline = { cross = { centre = [20, 33], length = 23 } }
+
+[[parts]]
+kind = "button"
+control = "l3"
+outline = { circle = { centre = [52, 37], radius = 11.5 } }
+
+[[parts]]
+kind = "cap"
+control = "l3"
+outline = { circle = { centre = [52, 37], radius = 8 } }
+
+[[parts]]
+kind = "button"
+control = "r3"
+outline = { circle = { centre = [164, 37], radius = 11.5 } }
+
+[[parts]]
+kind = "cap"
+control = "r3"
+outline = { circle = { centre = [164, 37], radius = 8 } }
+
+[[parts]]
+kind = "button"
+control = "north"
+outline = { circle = { centre = [196, 24.4], radius = 5 } }
+sign = "xbox_button_y_outline"
+
+[[parts]]
+kind = "button"
+control = "west"
+outline = { circle = { centre = [187.4, 33], radius = 5 } }
+sign = "xbox_button_x_outline"
+
+[[parts]]
+kind = "button"
+control = "east"
+outline = { circle = { centre = [204.6, 33], radius = 5 } }
+sign = "xbox_button_b_outline"
+
+[[parts]]
+kind = "button"
+control = "south"
+outline = { circle = { centre = [196, 41.6], radius = 5 } }
+sign = "xbox_button_a_outline"

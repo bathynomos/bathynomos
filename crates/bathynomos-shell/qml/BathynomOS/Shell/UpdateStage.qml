@@ -129,8 +129,9 @@ StageTemplate {
     }
 
     Column {
-        anchors.verticalCenter: parent.verticalCenter
-        width: parent.width
+        x: root.metrics.stageControlInset
+        y: root.metrics.stageControlY(parent.height, height)
+        width: parent.width - 2 * x
         spacing: root.metrics.space3
 
         Row {

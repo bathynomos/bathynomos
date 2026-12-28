@@ -138,7 +138,7 @@ fn a_player_order_holds_whole_ids() -> anyhow::Result<()> {
 
 #[test]
 fn game_buttons_are_one_button_or_none_for_every_button() -> anyhow::Result<()> {
-    for buttons in [[0; 11].as_slice(), [13; 12].as_slice()] {
+    for buttons in [[0; 12].as_slice(), [13; 16].as_slice()] {
         let compositor = start()?;
         let mut shell = start_shell(&compositor)?;
         shell.set_game_buttons(ButtonLabels::Xbox, buttons)?;

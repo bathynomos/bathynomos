@@ -92,7 +92,7 @@ RowFrame {
         }
 
         UiText {
-            anchors.top: title.bottom
+            y: root.metrics.bodyLine
             width: parent.width
             metrics: root.metrics
             textStyle: UiText.Caption

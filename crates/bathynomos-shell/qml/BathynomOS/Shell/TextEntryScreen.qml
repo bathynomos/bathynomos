@@ -31,11 +31,15 @@ Item {
     EntryField {
         id: field
 
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: Math.round(root.metrics.narrow ? keyboard.x + keyboard.width - width : (root.width - width) / 2)
         y: Math.round((root.metrics.contentTop + keyboard.y - height) / 2)
         // The Cancel button fits beside the field, which stays in place
-        // when the button comes and goes.
-        width: Math.round(Math.min(root.metrics.textFieldWidth, keyboard.width - 2 * (cancel.width + root.metrics.space4)))
+        // when the button comes and goes; a narrow screen gives the field that
+        // room until a finger needs the button.
+        readonly property real cancelRoom: cancel.width + root.metrics.space4
+        readonly property real sideRoom: !root.metrics.narrow ? 2 * cancelRoom : root.entry.touch ? cancelRoom : 0
+
+        width: Math.round(Math.min(root.metrics.textFieldWidth, keyboard.width - sideRoom))
         metrics: root.metrics
         entry: root.entry
         onCaretRequested: position => root.shell.placeTextCaret(position)
@@ -43,9 +47,12 @@ Item {
     }
 
     UiText {
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: field.bottom
-        anchors.topMargin: root.metrics.space3
+        id: missing
+
+        // Under the field, or on the line of the hints of a narrow screen, whose
+        // keyboard is right under the field.
+        x: root.metrics.narrow ? root.metrics.marginX : field.x + (field.width - width) / 2
+        y: root.metrics.narrow ? root.height - root.metrics.marginBottom - (root.metrics.glyphSize + height) / 2 : field.y + field.height + root.metrics.space3
         visible: !root.entry.ready
         metrics: root.metrics
         textStyle: UiText.Label
@@ -106,8 +113,10 @@ Item {
                 button: HintBar.Accept,
                 label: Strings.holdForAccents
             };
+            // What the text misses takes the room of the accents on this line.
+            const crowded = root.metrics.narrow && missing.visible;
             // Cancel keeps its place as the other one comes and goes.
-            return root.entry.focusHasForms && !variantsOpen ? [accents, back] : [back];
+            return root.entry.focusHasForms && !variantsOpen && !crowded ? [accents, back] : [back];
         }
     }
 

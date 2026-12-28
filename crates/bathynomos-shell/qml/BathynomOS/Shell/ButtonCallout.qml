@@ -7,9 +7,11 @@ RowFrame {
     id: root
 
     required property bool onLeft
-    // The glyph of the button, an item of `metrics.glyphSize`.
+    // What is printed on the button.
     default property alias glyph: glyph.data
     property alias text: label.text
+
+    readonly property real labelMargin: metrics.narrow ? metrics.space2 : metrics.space3
 
     color: focused ? Tokens.bgElevated : Tokens.bgRaised
 
@@ -18,10 +20,10 @@ RowFrame {
 
         anchors.left: root.onLeft ? undefined : parent.left
         anchors.right: root.onLeft ? parent.right : undefined
-        anchors.margins: root.metrics.space4
+        anchors.margins: root.metrics.narrow ? root.metrics.space2 : root.metrics.space4
         anchors.verticalCenter: parent.verticalCenter
-        width: root.metrics.glyphSize
-        height: root.metrics.glyphSize
+        width: childrenRect.width
+        height: root.metrics.calloutGlyph
     }
 
     UiText {
@@ -29,8 +31,10 @@ RowFrame {
 
         anchors.left: root.onLeft ? parent.left : glyph.right
         anchors.right: root.onLeft ? glyph.left : parent.right
-        anchors.margins: root.metrics.space3
-        anchors.verticalCenter: parent.verticalCenter
+        anchors.leftMargin: root.labelMargin
+        anchors.rightMargin: root.labelMargin
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
         metrics: root.metrics
         horizontalAlignment: root.onLeft ? Text.AlignRight : Text.AlignLeft
         color: root.tint
