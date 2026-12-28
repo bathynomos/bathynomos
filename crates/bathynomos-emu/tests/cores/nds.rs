@@ -501,6 +501,15 @@ pub fn buttons_rom() -> Vec<u8> {
     rom(&arm9, &BUTTONS_ARM7)
 }
 
+/// The game of the buttons, which keeps the settings of the console's owner instead: their
+/// language is the lowest three bits. The console leaves them at 0x027ffce4.
+fn settings_rom() -> Vec<u8> {
+    let mut arm9 = [&BUTTONS[..], &TRANSFER, &BUTTONS_DATA].concat();
+    arm9[5] = 0xE3A0_550A; // 814 mov r5, #0x02800000
+    arm9[20] = 0xE515_031C; // 850 ldr r0, [r5, #-0x31c]
+    rom(&arm9, &IDLE_ARM7)
+}
+
 /// A 64 KiB cartridge. Its header leaves out the console maker's logo: a
 /// direct boot reads only the checksum field.
 fn rom(arm9: &[u32], arm7: &[u32]) -> Vec<u8> {
@@ -613,6 +622,27 @@ fn both_screens_the_save_and_the_stylus() -> anyhow::Result<()> {
                 touched,
             },
         )?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_ds_game_is_told_the_language_of_the_player() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    // The console does not speak Dutch.
+    for (code, language) in [("ja", 0), ("en", 1), ("fr", 2), ("nl", 1)] {
+        let mut machine =
+            Machine::load_in_language(MELONDS_DS.name, FILE_NAME, settings_rom(), code)?;
+        machine.run(START_FRAMES)?;
+        let save = machine
+            .core
+            .memory(Memory::SaveRam)
+            .context("the core exposes no save memory")?;
+        ensure!(
+            save[0] & 7 == language,
+            "{code}: the settings are {:#04x}",
+            save[0]
+        );
     }
     Ok(())
 }

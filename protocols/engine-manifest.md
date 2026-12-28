@@ -88,6 +88,10 @@ changes it in a running engine. The compositor applies the setting to every
 engine, whether it takes the placeholder or not
 ([ADR 0037](../docs/adr/0037-the-engine-for-windows-games.md)).
 
+`{language}` also goes to the consoles that have a language of their own. `bathynomos-emu` takes
+it as `--language`, as in `"--language", "{language}"` (default `en`), and tells it to the core
+when the core asks (`GET_LANGUAGE`); a language that no console has is English.
+
 A core's own options are fixed by the manifest, never by the player: `exec`
 carries `"--option", "<key>=<value>"` for each option of the core whose value
 the engine must set (the others keep the core's default), as in
