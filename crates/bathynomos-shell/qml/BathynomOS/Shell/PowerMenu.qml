@@ -58,6 +58,7 @@ DialogTemplate {
     shown: here && shell.powerFocus >= 0
     active: shown && !shell.criticalInFront && !shell.lostDialogOverPowerMenu
     takesTouch: shell.systemLayersTakeTouch
+    spacing: metrics.narrow ? metrics.space3 : metrics.space5
     hints: shell.requestPending ? [] : [
         {
             button: HintBar.Back,

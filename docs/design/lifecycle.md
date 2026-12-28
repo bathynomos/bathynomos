@@ -27,7 +27,7 @@ Rules that hold for every moment below:
 | Anything else | Nothing: no version, no tagline, no spinner, no progress, no text |
 | Minimum time | None. A shell whose first screen is ready when its first frame is due shows that screen instead, and neither the wordmark nor its movement is ever held |
 | Exit | The shell cross-fades the first screen over it in `durationSlow`, on each output separately |
-| Sound | `boot` (677 ms) starts with the first frame of the first screen, whichever screen it is (home, first boot, installer), only on the first screen after power on; never after a shell restart or a wake. It follows the system volume and the interface sounds setting |
+| Sound | `boot` (1300 ms) starts when the first screen shows, whichever screen it is (home, first boot, installer), or once the sound output is known, within 2 s; after that, or if another sound comes first, it is dropped. Only the first start of the shell in a session has it: not its restarts, nor a wake. A session that starts again after a failure has it again. It follows the system volume and the interface sounds setting |
 
 Targets, all unverified: under 15 s from the power button to the first screen on a supported device (the firmware's share is outside BathynomOS's control); the compositor's first frame within 3 s of the kernel's start, and the boot scene committed within 500 ms of the shell's start, on a Steam Deck ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md), [ADR 0015](../adr/0015-text-is-a-client-surface.md)).
 
@@ -69,7 +69,7 @@ Details:
 
 - **Step 2, checking.** A from any controller marks that controller's row "Responds" and moves focus to it; A again from the controller whose row is focused and responds goes to the next step. The hint follows the focused row: "Check" until it shows "Responds", then "Next".
 - **Step 2, no controller.** If no gamepad and no keyboard is connected, the [no-controller state](feedback.md#no-controller) shows over the step, with its text. While it shows, a wireless controller in pairing mode is paired without a question, and its first press closes the state ([feedback.md](feedback.md#pairing-without-a-controller); unverified). A keyboard's Enter counts as the confirm button. When a controller or a keyboard connects, the state closes and the step shows its rows.
-- **Step 3, time zone.** "Time zone" shows "<city> (UTC±hh:mm)", or "UTC" alone. A on it opens the list of regions over Date and time, then A on a region the region's cities, each focused on the current value or, on a console still on UTC, on the region and the city of the language's country, UTC staying the value until A on a city: the same two pages as in [Settings](content.md#language-and-region), shown without the Settings navigation column, with the same letter jump in the cities. A on a city applies it and closes both lists, Date and time showing with the Time zone row focused. B from the cities returns to the regions with the region focused; B from the regions returns to Date and time with the Time zone row focused, without change.
+- **Step 3, time zone.** "Time zone" shows "<city> (UTC±hh:mm)", or "UTC" alone. A on it opens the list of regions over Date and time, then A on a region the region's cities, each focused on the current value or, on a console still on UTC, on the region and the city of the language's country, UTC staying the value until A on a city: the same two pages as in [Settings](content.md#language-and-region), shown without the tabs of Settings, with the same letter jump in the cities. A on a city applies it and closes both lists, Date and time showing with the Time zone row focused. B from the cities returns to the regions with the region focused; B from the regions returns to Date and time with the Time zone row focused, without change.
 - **Step 3, date and time.** The initial value is the hardware clock, read as UTC. A on "Date" or "Time" enters editing: the field being edited (day, month, year; hours, minutes) is drawn with a `focusFill` fill and `textOnFocus` text within the focused row, the colons with `space2` on each side, up and down change it with navigation repeat, left and right move between fields. A keeps the new value, B restores the value from before editing, as a hold of HOME, which opens quick access, and the dimming of the screen do; each leaves editing ([hints](navigation.md#button-grammar)). The value is written through timedated (`SetTime`, `SetTimezone`) when A leaves editing; the time in quick access follows at once. "Time format" cycles with left and right; its default follows the language. This step is the date and time editor; Settings opens the same editor. While [the network sets the clock](content.md#language-and-region), "Date" and "Time" are greyed here too, and the body says so.
 - **Steps 1 and 4 are list steps** and behave alike: focus starts on the current value, A applies the choice and goes to the next step, and coming back with B restores the current value. A step left by a row or a button focuses that element when returned to: Date and time focuses Next when B comes back from step 4, and the Time zone row when the time zone lists close.
 - **Step 4.** The size applies at once to every output. It sets the same value as [Settings > Display > Interface size](content.md#display), which owns it.
@@ -84,7 +84,7 @@ Details:
 
 **Idle.** Dimming and screen off apply ([Idle](#idle)); sleep does not.
 
-**Sound.** `boot` with the first frame of the first step ([Boot](#boot)); then the interface sounds (move, accept, back, boundary).
+**Sound.** `boot` when the first step shows ([Boot](#boot)); then the interface sounds (move, accept, back, boundary).
 
 **What experience.md keeps.** The row "First boot" of the Screens table, pointing to this section, and the "First boot | HOME" row of the states table. Its journey and its power key section are one-sentence summaries linking here.
 
@@ -307,7 +307,7 @@ The installer ends with Power off rather than Restart because the running system
 
 **Idle.** Dimming and screen off apply; sleep is unavailable in the installer ([System events](navigation.md#system-events)).
 
-**Sound.** `boot` with the first frame of the first screen; interface sounds; `error` on Failed.
+**Sound.** `boot` when the first screen shows ([Boot](#boot)); interface sounds; `error` on Failed.
 
 **Two screens.** Primary output only; others show the boot scene.
 

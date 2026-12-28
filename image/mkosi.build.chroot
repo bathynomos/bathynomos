@@ -85,4 +85,5 @@ install -D --mode=0644 LICENSES/CC-BY-4.0.txt "$DESTDIR/usr/share/licenses/bathy
 install -D --mode=0644 crates/bathynomos-design/assets/phosphor/LICENSE "$DESTDIR/usr/share/licenses/phosphor/LICENSE"
 install -D --mode=0644 crates/bathynomos-design/assets/kenney-input-prompts/License.txt "$DESTDIR/usr/share/licenses/kenney-input-prompts/License.txt"
 install -D --mode=0644 --target-directory="$DESTDIR/usr/share/licenses/material-sounds" crates/bathynomos-design/assets/material-sounds/LICENSE crates/bathynomos-design/assets/material-sounds/README.md
+install -D --mode=0644 crates/bathynomos-design/assets/click-and-chime/LICENSE "$DESTDIR/usr/share/licenses/click-and-chime/LICENSE"
 install -D --mode=0644 crates/bathynomos-shell/assets/vector-gamepads/Readme.txt "$DESTDIR/usr/share/licenses/vector-gamepads/Readme.txt"

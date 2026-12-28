@@ -42,7 +42,7 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{Key, Placed};
-use bathynomos_games::Exit;
+use bathynomos_games::{Exit, Position};
 use bathynomos_library::{
     Candidate, Carrier, DriveContents, GameFiles, GamesDrive, GamesDriveId, Hold, ImportEnd,
     ImportReport, Interruption, KnownProgram, MAX_PROFILES, Need, Place as GamesPlace, Prospect,
@@ -79,7 +79,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 97] = [
+const IMPLEMENTED: [&str; 96] = [
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -120,8 +120,7 @@ const IMPLEMENTED: [&str; 97] = [
     FIRST_BOOT_PROFILE,
     FIRST_BOOT_GAMES,
     GAME_BUTTONS,
-    GAME_DETAILS,
-    GAME_OPTIONS,
+    GAME_PAGE,
     "Quick access",
     HOME_LIBRARY,
     HOME_RECENT,
@@ -934,22 +933,22 @@ const PLANS: [Plan; 52] = [
         starts: &[
             Start {
                 path: &OPTIONS,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: false,
             },
             Start {
                 path: &OPTIONS_SUSPENDED,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
             Start {
                 path: &OPTIONS_OTHER_SUSPENDED,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
             Start {
                 path: &LIBRARY_OPTIONS_SUSPENDED,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
         ],
@@ -988,22 +987,22 @@ const PLANS: [Plan; 52] = [
         starts: &[
             Start {
                 path: &OPTIONS,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: false,
             },
             Start {
                 path: &OPTIONS_SUSPENDED_BY_ONE,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
             Start {
                 path: &OPTIONS_OTHER_SUSPENDED_BY_ONE,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
             Start {
                 path: &OPTIONS_PROFILE_WAITING,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: false,
             },
         ],
@@ -2281,26 +2280,19 @@ const SETTINGS_OPEN: [Symbol; 3] = [
     Symbol::A,
 ];
 /// Its rows of Language and region.
-const SETTINGS_REGION: [Symbol; SETTINGS_OPEN.len() + 5] = then(
+const SETTINGS_REGION: [Symbol; SETTINGS_OPEN.len() + 4] = then(
     SETTINGS_OPEN,
-    [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
-    ],
+    [Symbol::R1, Symbol::R1, Symbol::R1, Symbol::R1],
 );
 /// The page of the clock, on a console with a network.
-const SETTINGS_CLOCK: [Symbol; SETTINGS_OPEN.len() + 11] = then(
+const SETTINGS_CLOCK: [Symbol; SETTINGS_OPEN.len() + 10] = then(
     SETTINGS_OPEN,
     [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
@@ -2309,45 +2301,19 @@ const SETTINGS_CLOCK: [Symbol; SETTINGS_OPEN.len() + 11] = then(
     ],
 );
 /// Its rows of Controllers.
-const SETTINGS_CONTROLLERS: [Symbol; SETTINGS_OPEN.len() + 3] = then(
-    SETTINGS_OPEN,
-    [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
-    ],
-);
+const SETTINGS_CONTROLLERS: [Symbol; SETTINGS_OPEN.len() + 2] =
+    then(SETTINGS_OPEN, [Symbol::R1, Symbol::R1]);
 /// Its rows of Sound, on the one that pairs headphones.
-const SETTINGS_SOUND: [Symbol; SETTINGS_OPEN.len() + 3] = then(
-    SETTINGS_OPEN,
-    [
-        Symbol::Move(Direction::Down),
-        Symbol::A,
-        Symbol::Move(Direction::Down),
-    ],
-);
+const SETTINGS_SOUND: [Symbol; SETTINGS_OPEN.len() + 2] =
+    then(SETTINGS_OPEN, [Symbol::R1, Symbol::Move(Direction::Down)]);
 const SETTINGS_CONTROLLERS_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_CONTROLLERS.len()] =
     then(SUSPENDED, SETTINGS_CONTROLLERS);
 /// Its rows of Network.
-const SETTINGS_NETWORK: [Symbol; SETTINGS_OPEN.len() + 4] = then(
-    SETTINGS_OPEN,
-    [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
-    ],
-);
+const SETTINGS_NETWORK: [Symbol; SETTINGS_OPEN.len() + 3] =
+    then(SETTINGS_OPEN, [Symbol::R1, Symbol::R1, Symbol::R1]);
 /// Its rows of Storage, on a console without a network.
-const SETTINGS_STORAGE: [Symbol; SETTINGS_OPEN.len() + 4] = then(
-    SETTINGS_OPEN,
-    [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
-    ],
-);
+const SETTINGS_STORAGE: [Symbol; SETTINGS_OPEN.len() + 3] =
+    then(SETTINGS_OPEN, [Symbol::R1, Symbol::R1, Symbol::R1]);
 const SETTINGS_STORAGE_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_STORAGE.len()] =
     then(SUSPENDED, SETTINGS_STORAGE);
 const SETTINGS_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_OPEN.len()] =
@@ -2424,15 +2390,14 @@ const COPY: [Symbol; 7] = [
     Symbol::A,
 ];
 /// The stage of the update, which waits for a drive.
-const UPDATE_AWAITED: [Symbol; SETTINGS_OPEN.len() + 7] = then(
+const UPDATE_AWAITED: [Symbol; SETTINGS_OPEN.len() + 6] = then(
     SETTINGS_OPEN,
     [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
         Symbol::A,
     ],
 );
@@ -2442,16 +2407,15 @@ const UPDATE_WAITS: [Symbol; UPDATE_APPLIES.len() + 1] =
     then(UPDATE_APPLIES, [Symbol::UpdateReady]);
 /// The stage of the update on a console with a port for a cable, which has one
 /// more section.
-const UPDATE_WITH_PORT: [Symbol; SETTINGS_OPEN.len() + 8] = then(
+const UPDATE_WITH_PORT: [Symbol; SETTINGS_OPEN.len() + 7] = then(
     SETTINGS_OPEN,
     [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
         Symbol::A,
     ],
 );
@@ -2558,9 +2522,8 @@ const BOOT: &str = "Boot";
 const SHUTTING_DOWN: &str = "Shutting down";
 const NO_CONTROLLER: &str = "No-controller state";
 const SETTINGS: &str = "Settings";
-const GAME_OPTIONS: &str = "Game options";
+const GAME_PAGE: &str = "Game page";
 const SORTING: &str = "Sort and filter";
-const GAME_DETAILS: &str = "Game details";
 const REMOVE_GAME: &str = "Remove game";
 const STORAGE_GAMES: &str = "Storage games";
 const STORAGE_SAVES: &str = "Storage saves";
@@ -3046,31 +3009,10 @@ impl Element {
         Self::listed("choice", id, current)
     }
 
-    fn section(section: Section) -> Self {
-        Self {
-            class: Some("section"),
-            ..Self::named(
-                "row",
-                match section {
-                    Section::Display => "Display",
-                    Section::Sound => "Sound",
-                    Section::Controllers => "Controllers",
-                    Section::Network => "Network",
-                    Section::Storage => "Storage",
-                    Section::Region => "Language and region",
-                    Section::System => "System",
-                },
-            )
-        }
-    }
-
     /// The row of a network, which keeps its name wherever it is listed.
     fn network(shell: &Shell, index: usize) -> Self {
         let network = shell.networks().nth(index).map(|(network, _)| &network.id);
-        Self {
-            inner: true,
-            ..Self::listed("network", network, false)
-        }
+        Self::listed("network", network, false)
     }
 
     /// The row of a device paired, which keeps its name wherever it is listed.
@@ -3079,10 +3021,7 @@ impl Element {
             Some(Kind::Audio) => "audio-device",
             _ => "controller",
         };
-        Self {
-            inner: true,
-            ..Self::listed(class, device.map(|device| &device.id), false)
-        }
+        Self::listed(class, device.map(|device| &device.id), false)
     }
 
     fn found(device: &bluetooth::Device) -> Self {
@@ -3100,10 +3039,7 @@ impl Element {
             SettingsRow::Network(index) => return Self::network(shell, index),
             SettingsRow::Controller(index) => {
                 let controller = shell.unpaired_controllers().nth(index);
-                return Self {
-                    inner: true,
-                    ..Self::listed("controller", controller.map(|it| it.id), false)
-                };
+                return Self::listed("controller", controller.map(|it| it.id), false);
             }
             SettingsRow::GamesDrive(index) => {
                 let id = shell.games_drives().get(index).map(|drive| drive.id);
@@ -3144,7 +3080,6 @@ impl Element {
                 | RowKind::Disk
                 | RowKind::ReadOnly => None,
             },
-            inner: true,
             ..Self::named(
                 "row",
                 match row {
@@ -3472,34 +3407,19 @@ fn critical_view(shell: &Shell, dialog: CriticalDialog) -> View {
     }
 }
 
-/// The options panel, or a page over it.
+/// The page of a game, or one over it.
 fn options_view(shell: &Shell, options: &Options) -> View {
     match options.page {
-        Some(GamePage::Details) => {
-            let remove = shell
-                .is_removable(options.game)
-                .then(|| Element::named("row", "Remove game"));
-            return View {
-                node: GAME_DETAILS,
-                elements: remove.iter().cloned().collect(),
-                focus: remove,
-            };
-        }
         Some(GamePage::Buttons(ButtonsPage {
-            focus: ButtonsFocus::Button(position),
+            focus: ButtonsFocus::Button(button),
             choice: Some(choice),
         })) => {
-            let places = shell.placed_buttons();
-            let choices: Vec<_> = places.iter().flat_map(ButtonPlaces::iter).collect();
-            let row =
-                |&(button, place): &_| Element::listed("game-button", button, place == position);
+            let does = shell.does(button);
+            let row = |of| Element::listed("game-button", of, of == does);
             return View {
                 node: CHOOSE_BUTTON,
-                elements: choices.iter().map(row).collect(),
-                focus: choices
-                    .iter()
-                    .find(|(button, _)| *button == choice.focus)
-                    .map(row),
+                elements: shell.button_choices(button).into_iter().map(row).collect(),
+                focus: Some(row(choice.focus)),
             };
         }
         Some(GamePage::Buttons(page)) => {
@@ -3508,11 +3428,10 @@ fn options_view(shell: &Shell, options: &Options) -> View {
                     class: Some("value"),
                     ..Element::named("row", "Button layout")
                 },
-                ButtonsFocus::Button(position) => {
-                    Element::listed("controller-button", position, false)
-                }
+                ButtonsFocus::Button(button) => Element::listed("controller-button", button, false),
             };
-            let buttons = ButtonsPage::positions().map(|(it, _)| ButtonsFocus::Button(it));
+            let buttons = shell.drawing().callouts.buttons();
+            let buttons = buttons.map(|(it, _)| ButtonsFocus::Button(it));
             return View {
                 node: GAME_BUTTONS,
                 elements: std::iter::once(ButtonsFocus::Layout)
@@ -3526,15 +3445,16 @@ fn options_view(shell: &Shell, options: &Options) -> View {
     }
     let entry = |entry| {
         let name = match entry {
-            GameOption::Play if shell.suspended_game() == Some(options.game) => "Resume",
-            GameOption::Play => "Play",
+            GameOption::Play if shell.suspended_game() == Some(options.game) => {
+                return Element::named("button", "Resume");
+            }
+            GameOption::Play => return Element::named("button", "Play"),
             GameOption::Favourite => {
                 return Element {
                     class: Some("toggle"),
                     ..Element::named("row", "Favourite")
                 };
             }
-            GameOption::Details => "Game details",
             GameOption::Buttons => "Buttons",
             GameOption::Move(_) => "Move",
             GameOption::Close => "Close game",
@@ -3543,7 +3463,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
         Element::named("entry", name)
     };
     View {
-        node: GAME_OPTIONS,
+        node: GAME_PAGE,
         elements: shell.option_entries().into_iter().map(entry).collect(),
         focus: Some(entry(options.focus)),
     }
@@ -3565,6 +3485,18 @@ fn sorting_element(shell: &Shell, row: SortingRow) -> Element {
 
 /// The Settings screen, with the rows of every section: the screen shows
 /// those of one at a time.
+/// The section of Settings on the side `direction` of the one that shows.
+fn section_after_move(shell: &Shell, direction: Direction) -> Option<Section> {
+    let sections = Section::shown(shell.conditions());
+    let shown = shell.settings_screen().section();
+    let at = sections.iter().position(|&section| section == shown)?;
+    let beside = match direction {
+        Direction::Left => at.checked_sub(1)?,
+        _ => at + 1,
+    };
+    sections.get(beside).copied()
+}
+
 fn settings_view(shell: &Shell) -> View {
     if let Some(view) = clock_view(shell) {
         return view;
@@ -3735,21 +3667,15 @@ fn settings_view(shell: &Shell) -> View {
                 focus: buttons.contains(&focus).then(|| button(&focus)),
             };
         }
-        Place::Sections => Some(Element::section(screen.section())),
+        Place::NoRow => None,
         Place::Rows => shell.settings_row().map(|row| Element::setting(shell, row)),
     };
-    let sections = Section::shown(shell.conditions());
-    let rows = sections
-        .iter()
+    let rows = Section::shown(shell.conditions())
+        .into_iter()
         .flat_map(|section| section.focusable_rows(shell.conditions()));
     View {
         node: SETTINGS,
-        elements: sections
-            .iter()
-            .copied()
-            .map(Element::section)
-            .chain(rows.map(|row| Element::setting(shell, row)))
-            .collect(),
+        elements: rows.map(|row| Element::setting(shell, row)).collect(),
         focus,
     }
 }
@@ -4265,6 +4191,9 @@ enum Entered {
     Moved,
     /// The node on top did not change, but for the tab it shows.
     Tab,
+    /// Settings, on the section before or after: its row focused last has the
+    /// focus.
+    Section,
     /// The node on top did not change: the row of the controller that pressed
     /// A has the focus and shows that it responds.
     Checked,
@@ -4309,7 +4238,7 @@ struct Expect<'a> {
     behind_home: bool,
     /// The focused element.
     focus: Option<&'a Element>,
-    /// The game of the options panel or of the focused tile.
+    /// The game of the page or of the focused tile.
     game: Option<usize>,
     /// The game open, playing or suspended.
     open: Option<usize>,
@@ -4326,8 +4255,9 @@ struct Expect<'a> {
     /// Whether there are saves of games that are not on the console.
     orphan_saves: bool,
     games_drives: GamesDriveConditions,
-    /// Whether the section of Settings shown has a row that takes the focus.
-    focusable_section: bool,
+    /// Whether Settings shows a section before the one in front, and after it.
+    section_before: bool,
+    section_after: bool,
     /// Whether the open game has several discs.
     discs: bool,
     /// Whether it is an app that asks for the keyboard.
@@ -4643,7 +4573,8 @@ impl Expect<'_> {
             "network-secured" => self.networks.secured,
             "network-connected" => self.networks.connected,
             "network-name-missing" => self.networks.name_missing,
-            "section-has-focusable-row" => self.focusable_section,
+            "section-before" => self.section_before,
+            "section-after" => self.section_after,
             _ => return Err(format!("the condition `{name}` is not walked yet")),
         })
     }
@@ -4651,11 +4582,10 @@ impl Expect<'_> {
     /// Whether `view`, the node on top, shows the elements the graph names:
     /// each named element of its actions while one of them holds, and no
     /// other, unless A acts on the whole node. A pending request holds the
-    /// choices, and a section may have nothing to choose: they still show.
+    /// choices: they still show.
     fn check_elements(&self, view: &View) -> Result<(), String> {
         let shown = Expect {
             pending: false,
-            focusable_section: true,
             ..*self
         };
         let node = self.graph.node(view.node)?;
@@ -4757,7 +4687,7 @@ impl Expect<'_> {
     }
 
     /// A button that acts on the focused element, or on the whole node: its
-    /// action leads to its target, or into the section; with none, nothing
+    /// action leads to its target; with none, nothing
     /// changes.
     fn press(&self, button: &str) -> Result<Outcome, String> {
         let node = self.graph.node(self.top())?;
@@ -4772,10 +4702,17 @@ impl Expect<'_> {
             return Ok(self.same());
         };
         Ok(match edge.target.as_deref() {
+            Some(target) if ["L1", "R1"].contains(&button) => Outcome {
+                entered: Entered::Section,
+                ..self.open(edge, target)
+            },
             Some(target) => self.open(edge, target),
-            None if edge.on.as_deref() == Some("row:section") => self.moved(),
             None if ["L1", "R1"].contains(&button) => Outcome {
-                entered: Entered::Tab,
+                entered: if self.top() == SETTINGS {
+                    Entered::Section
+                } else {
+                    Entered::Tab
+                },
                 ..self.same()
             },
             None if edge.on.as_deref() == Some("row:controller") => Outcome {
@@ -5853,6 +5790,7 @@ impl State {
             library,
             // The same all along a walk.
             platform_order: _,
+            narrow: _,
             home,
             screen,
             asked_text,
@@ -5882,6 +5820,7 @@ impl State {
             // They tell where buttons are, not where anything leads.
             game_layouts: _,
             marks: _,
+            machine: _,
             confirms_right: _,
             // The world tells what of it the screens show.
             update: _,
@@ -5948,6 +5887,8 @@ impl State {
             sound_output: _,
             sound: _,
             move_sound_ms: _,
+            powered_on: _,
+            boot_sound_until_ms: _,
             element_pressed: _,
             // It follows the page that tests.
             test: _,
@@ -6054,13 +5995,10 @@ impl State {
             ..
         } = &mut screen
             && let Some(GamePage::Buttons(page)) = &mut options.page
-            && let ButtonsFocus::Button(position) = &mut page.focus
+            && let ButtonsFocus::Button(button) = &mut page.focus
         {
-            button_does_something = self
-                .shell
-                .placed_buttons()
-                .is_some_and(|places| places.at(*position).is_some());
-            *position = Position::South;
+            button_does_something = self.shell.does(*button).is_some();
+            *button = PadButton::Front(Position::South);
         }
         let mut session = session.clone();
         if let Some(session) = &mut session {
@@ -6215,7 +6153,7 @@ impl State {
             values_changed: if self.shell.sorting().is_some() {
                 self.shell.sorting_rows().contains(&SortingRow::Reset)
             } else {
-                game.is_some_and(|game| self.shell.layout_choice(game) != LayoutChoice::Console)
+                game.is_some_and(|game| self.shell.resets_buttons(game))
             },
             tab_sorted: self.shell.sorting_offered(),
             games: self.shell.library.len(),
@@ -6230,7 +6168,8 @@ impl State {
                 can_move: game.is_some_and(|game| self.can_move(game)),
                 disk: !self.shell.preparable_disks().is_empty(),
             },
-            focusable_section: self.shell.settings_row().is_some(),
+            section_before: self.section_beside(Direction::Left),
+            section_after: self.section_beside(Direction::Right),
             discs: self.world.discs,
             programs: self.world.programs,
             program_keyboard: self.shell.program_keyboard().is_some(),
@@ -6408,6 +6347,14 @@ impl State {
             connected: standing == Some(Standing::Connected),
             name_missing: self.shell.join_error() == Some(JoinError::NameNotFound),
         }
+    }
+
+    /// Whether Settings has a section on the side `direction` of the one it
+    /// shows.
+    fn section_beside(&self, direction: Direction) -> bool {
+        self.shell.settings_open()
+            && !self.shell.makes_room()
+            && section_after_move(&self.shell, direction).is_some()
     }
 
     fn confirmed(&self) -> bool {
@@ -7219,7 +7166,7 @@ impl State {
             Symbol::A
                 if !self.world.sorting
                     && self.shell.options().is_some_and(|it| {
-                        node == GAME_OPTIONS && it.focus == GameOption::Favourite
+                        node == GAME_PAGE && it.focus == GameOption::Favourite
                     }) =>
             {
                 return None;
@@ -8875,6 +8822,30 @@ fn step(
         ),
         Entered::Moved => check_moved(before, &after),
         Entered::Tab => check_tab(before, &after),
+        // On the row focused last there, which the stack does not keep.
+        Entered::Section => {
+            let direction = if symbol == Symbol::L1 {
+                Direction::Left
+            } else {
+                Direction::Right
+            };
+            let section = next.shell.settings_screen().section();
+            let expected = section_after_move(&state.shell, direction)
+                .unwrap_or_else(|| state.shell.settings_screen().section());
+            if section != expected {
+                Err(format!("{section:?} shows, not {expected:?}"))
+            } else {
+                let rows = section.focusable_rows(next.shell.conditions());
+                let mut rows = rows.iter().map(|&row| Element::setting(&next.shell, row));
+                let holds = match &after.focus {
+                    Some(focus) => rows.any(|row| row == *focus),
+                    None => rows.next().is_none(),
+                };
+                holds
+                    .then_some(())
+                    .ok_or_else(|| format!("focus on {:?} in {section:?}", after.focus))
+            }
+        }
         Entered::Checked => {
             let row = Element::controller(expect.presser);
             if after.focus.as_ref() == Some(&row) && next.confirmed() {

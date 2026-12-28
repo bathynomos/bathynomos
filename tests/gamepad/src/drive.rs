@@ -310,7 +310,8 @@ const O: Key = (1, 8);
 const Z: Key = (3, 2);
 const DONE: Key = (4, 10);
 
-/// More than a list or the recent row holds, so that as many presses end on its last item.
+/// More than a list, a row or the tabs of the settings hold, so that as many presses
+/// end on the last item.
 const LIST_END: usize = 10;
 /// Longer than the delay after which a new console turns its screens off.
 const IDLE_TIME: Duration = Duration::from_secs(330);
@@ -573,9 +574,9 @@ impl Driver {
 
     /// From home, opens the dialog that removes the game in focus, on the button that does.
     fn ask_to_remove(&mut self) -> Result<()> {
-        // Remove game is the last of the options, and the dialog has the focus on Cancel.
+        // Remove is the last action of the game's page, and the dialog has the focus on Cancel.
         self.controller.press(Press::Menu)?;
-        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Right; LIST_END])?;
         self.press_all(&[Press::A, Press::Right])
     }
 
@@ -641,12 +642,11 @@ impl Driver {
         self.controller.set(Press::Y, false)
     }
 
-    /// From home, takes a picture of the details of the focused game under `name`.
-    pub fn capture_details(&mut self, name: &str) -> Result<()> {
-        // Under Play, in the options of the game.
-        self.press_all(&[Press::Menu, Press::Down, Press::A])?;
+    /// From home, takes a picture of the page of the focused game under `name`.
+    pub fn capture_game_page(&mut self, name: &str) -> Result<()> {
+        self.controller.press(Press::Menu)?;
         self.capture(name)?;
-        self.press_all(&[Press::B, Press::B])
+        self.controller.press(Press::B)
     }
 
     fn import(&mut self, choose: &[Press], finished: &[Event]) -> Result<()> {
@@ -671,8 +671,8 @@ impl Driver {
         self.wait(&[DISKS_LISTED])?;
         self.controller.press(Press::Home)?;
         self.open_settings()?;
-        // Storage is over Region and System; the disks are its last rows, the new one the last.
-        self.press_all(&[Press::Up, Press::Up, Press::Right])?;
+        // Storage is before Region and System; the disks are its last rows, the new one the last.
+        self.press_all(&[Press::L1, Press::L1])?;
         self.press_all(&[Press::Down; LIST_END])?;
         // The dialog has the focus on Cancel.
         self.press_all(&[Press::A, Press::Right])?;
@@ -731,10 +731,10 @@ impl Driver {
     /// Moves the first game of home's row from its drive to the console, and has the harness
     /// unplug the drive.
     pub fn move_first_game_to_the_console(&mut self) -> Result<()> {
-        // Move to this console is over Remove game, the last of the options.
+        // Move is before Remove, the last on the line of the page.
         self.controller.press(Press::Menu)?;
-        self.press_all(&[Press::Down; LIST_END])?;
-        self.controller.press(Press::Up)?;
+        self.press_all(&[Press::Right; LIST_END])?;
+        self.controller.press(Press::Left)?;
         self.capture("game-to-move")?;
         self.controller.press(Press::A)?;
         self.wait(&[GAME_MOVED])?;
@@ -1100,7 +1100,7 @@ impl Driver {
 
     /// From home: System update in Settings, the first row of its section.
     fn open_update(&mut self) -> Result<()> {
-        self.open_system_settings()?;
+        self.open_settings()?;
         self.controller.press(Press::A)
     }
 
@@ -1127,19 +1127,13 @@ impl Driver {
     fn open_settings(&mut self) -> Result<()> {
         // Settings is under the recent row, right of Add.
         self.press_all(&[Press::Down, Press::Right, Press::A])?;
-        self.press_all(&[Press::Down; LIST_END])
-    }
-
-    /// From home: Settings, its last section, the first row of it.
-    fn open_system_settings(&mut self) -> Result<()> {
-        self.open_settings()?;
-        self.controller.press(Press::Right)
+        self.press_all(&[Press::R1; LIST_END])
     }
 
     /// From home: the last row of Settings, Factory reset, the button that erases, then the
     /// same one in the dialog, which takes the focus.
     pub fn open_reset_dialog(&mut self) -> Result<()> {
-        self.open_system_settings()?;
+        self.open_settings()?;
         self.press_all(&[Press::Down; LIST_END])?;
         self.press_all(&[Press::A, Press::Down, Press::A, Press::Right])
     }

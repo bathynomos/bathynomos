@@ -174,7 +174,8 @@ const ROUND_TRIP_PICTURES: [&str; 3] = [GAME_PICTURE, "quick-access", "home"];
 pub const HOME_IMPORTED_PICTURE: &str = "home-imported";
 const IMPORT_PICTURES: [&str; 3] = ["import", HOME_IMPORTED_PICTURE, "game-to-remove"];
 /// The pictures it asks for in the games drive scenario that show each another screen: the
-/// question before the drive is erased, then as in the import scenario, and the options of the game before it moves.
+/// question before the drive is erased, then as in the import scenario, and the page of the game
+/// before it moves.
 const GAMES_DRIVE_PICTURES: [&str; 4] = [
     "drive-to-erase",
     "import",

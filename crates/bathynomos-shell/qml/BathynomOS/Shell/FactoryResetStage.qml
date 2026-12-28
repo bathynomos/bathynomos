@@ -37,7 +37,8 @@ StageTemplate {
     }
 
     Column {
-        anchors.verticalCenter: parent.verticalCenter
+        x: root.metrics.stageControlInset
+        y: root.metrics.stageControlY(parent.height, height)
         spacing: root.metrics.space3
 
         PillButton {

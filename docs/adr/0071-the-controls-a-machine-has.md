@@ -1,6 +1,6 @@
 # 0071: The controls of a machine come from a sheet of data
 
-Status: accepted (2026-12-25), not built. Amends [0034](0034-button-layouts-of-games.md): back buttons, and the controls the page shows.
+Status: accepted (2026-12-25). Amends [0034](0034-button-layouts-of-games.md): back buttons, and the controls the page shows.
 
 ## Context
 The page that changes the [buttons of a game](../design/content.md#buttons-of-a-game) knows three controllers, by the labels on their face buttons, and gives each the same twelve buttons. Machines differ more than that: a Steam Deck has four buttons on its back and two trackpads, a handheld with an Allwinner H700 may have no sticks. The page would offer a player a button they do not have and leave out some they do.
@@ -13,7 +13,7 @@ It also needs a picture of each. BathynomOS draws no art of its own, and a searc
 **A sheet describes the machine, and no code names it.**
 - `BATHYNOMOS_CONTROLLER_SHEET`, a udev property set through hwdb beside `BATHYNOMOS_BUTTON_LABELS` ([0012](0012-shell-protocol-input-and-outputs.md)), names the sheet of a controller. Without it, the labels choose one of the three drawings.
 - The compositor passes the name on in `bathynomos_shell_v1`, for the controller whose labels it announces.
-- The shell reads `/usr/share/bathynomos/controllers/<name>.toml`: the controls there are, what is printed on each, their places in millimetres, and the order of their callouts. The screen may be narrower than it is, to leave room for the controls. A sheet that is missing or cannot be read counts as no property.
+- The shell reads `/usr/share/bathynomos/controllers/<name>.toml`: the controls there are, what is printed on each, their places in millimetres, and the order of their callouts. The screen may be smaller than it is, to leave room for the controls. A sheet that is missing or cannot be read counts as no property.
 
 A new machine is one sheet and one line of hwdb.
 

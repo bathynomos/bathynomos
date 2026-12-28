@@ -60,6 +60,7 @@ mod update;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Duration;
 
 pub use bathynomos_design::navigation::Direction;
@@ -69,8 +70,8 @@ use bathynomos_design::text_entry::{
     self, Arrangement, Button as TextButton, Reply, Request, TextEntry, Typed,
 };
 use bathynomos_games::{
-    ButtonLayout, ButtonMarks, ButtonPlaces, ControllerHints, Exit, GameButton, GameId, Position,
-    ProfileId, ProgramSettings, SaveError, SeenButtons, SystemId,
+    BackButtons, ButtonLayout, ButtonMarks, ButtonPlaces, ControllerHints, Exit, GameButton,
+    GameId, PadButton, ProfileId, ProgramSettings, SaveError, SeenButtons, SystemId,
 };
 use bathynomos_library::{
     Game, GamesDriveId, Place as GamesPlace, Play, Profile, Transfer, TransferId,
@@ -78,6 +79,7 @@ use bathynomos_library::{
 use bathynomos_wireless::{bluetooth, network as wireless};
 
 use crate::clock::{ClockCommand, Date, Time, TimeZones};
+use crate::drawing::Drawing;
 use crate::drives::{Drive, DriveId, GamesDrives};
 use crate::importer::Report;
 use crate::installation::{self, Disk};
@@ -136,7 +138,7 @@ pub use notices::{
     Class, FAILURE_MS, INFO_MS, MAX_NOTICES, Notice, NoticeKind, NoticeTone, Notices,
     SAVE_ERROR_EVERY_MS, Subject,
 };
-pub use options::{ButtonChoice, ButtonsFocus, ButtonsPage, GameOption, GamePage, Options, Side};
+pub use options::{ButtonChoice, ButtonsFocus, ButtonsPage, GameOption, GamePage, Options};
 pub use profiles::{ProfileRow, Profiles, ProfilesPlace};
 pub use recipe::{RecipePage, RecipeRefusal, RecipeRow, Supply, SupplyFrom};
 pub use settings::{
@@ -328,6 +330,9 @@ pub enum Input {
         /// Those that show in full.
         rows: usize,
     },
+    /// Whether the interface has the layout of a narrow screen: the buttons of
+    /// quick access are on a line.
+    Narrow(bool),
     /// The platforms of games in the order of their names.
     PlatformOrder(Vec<SystemId>),
     /// The number of columns the view gives the pictures of profiles.
@@ -344,6 +349,9 @@ pub enum Input {
     GameMapped(String),
     /// `bathynomos_shell_v1.game_gone`.
     GameGone(String),
+    /// On startup, before the first screen: no shell ran before this one in
+    /// the session.
+    PoweredOn,
     /// On startup, once: the game that survived a shell restart, if any.
     /// Arrives before or after the first `Foreground`; until it does, and
     /// until the game it names is adopted, no game is started.
@@ -446,6 +454,9 @@ pub enum Input {
     Language(Language),
     /// `bathynomos_shell_v1.button_labels`: the marks on the controller last used.
     Marks(ButtonMarks),
+    /// `bathynomos_shell_v1.controller_sheet`: the machine that the sheet of that
+    /// controller describes, if it has one.
+    Machine(Option<Arc<Drawing>>),
     /// `bathynomos_shell_v1.confirm_button`: whether the right button of that
     /// controller confirms, and not the bottom one.
     ConfirmsRight(bool),
@@ -791,6 +802,13 @@ pub enum MenuEntry {
     Power,
 }
 
+impl MenuEntry {
+    /// Whether left and right change it, and A does nothing on it.
+    pub fn is_adjusted(self) -> bool {
+        matches!(self, Self::Volume | Self::Screen | Self::Brightness)
+    }
+}
+
 /// What the console asks of logind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PowerRequest {
@@ -804,9 +822,9 @@ pub enum PowerRequest {
 pub enum Confirm {
     /// Close the suspended game to play `to`; over home.
     Switch { to: usize },
-    /// Close the open game; over quick access or its options panel.
+    /// Close the open game; over quick access or its page.
     Close,
-    /// Remove a game from the console; over its options panel or its details.
+    /// Remove a game from the console; over its page.
     RemoveGame { game: usize },
     /// Forget a drive for games that is not connected; over its page.
     ForgetDrive { id: GamesDriveId },
@@ -917,7 +935,7 @@ pub enum Screen {
     /// The first screen is not ready yet: the boot scene shows, or the
     /// picture a previous shell left, and nothing acts.
     Starting,
-    /// Home in front, with the options panel of a game over it or not, and a
+    /// Home in front, with the page of a game over it or not, and a
     /// confirm dialog over them or not.
     Home {
         options: Option<Options>,
@@ -1002,9 +1020,9 @@ pub type TextAnswer = fn(&mut Shell, Option<String>) -> Vec<Effect>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Asker {
     Home,
-    /// The options panel of a game.
+    /// The page of a game.
     Options,
-    /// A page over that panel.
+    /// A page over that one.
     GamePage,
     Settings,
     Profiles,
@@ -1073,7 +1091,7 @@ impl Screen {
         dialog: None,
     };
 
-    /// Home, with the options panel or without.
+    /// Home, with the page of a game or without.
     const fn home(options: Option<Options>) -> Self {
         Self::Home {
             options,
@@ -1334,9 +1352,9 @@ enum Accepts {
     /// Sorts or filters the library.
     Sorting(SortingRow),
     /// Lists what the button can do.
-    ChooseFor(Position),
-    /// Has the button do that of the game's console.
-    Choose(Position, GameButton),
+    ChooseFor(PadButton),
+    /// Has the button do that of the game's console, or nothing.
+    Choose(PadButton, Option<GameButton>),
     Close {
         game: usize,
     },
@@ -1352,7 +1370,6 @@ enum Accepts {
     DeleteSave(ProfileId, GameId),
     DrivePage(GamesDriveId, Option<DriveAction>),
     System(SystemButton),
-    Section(Section),
     Row(SettingsRow),
     NetworkPage {
         row: NetworkRow,
@@ -1444,6 +1461,8 @@ pub struct Shell {
     /// The platforms of games in the order of their names, in the language of
     /// the interface.
     platform_order: Vec<SystemId>,
+    /// See [`Input::Narrow`].
+    narrow: bool,
     home: Home,
     settings_screen: SettingsScreen,
     networks: Networks,
@@ -1493,6 +1512,7 @@ pub struct Shell {
     /// The buttons of the games that the player set apart from the console's.
     game_layouts: BTreeMap<GameId, GameLayout>,
     marks: ButtonMarks,
+    machine: Option<Arc<Drawing>>,
     confirms_right: bool,
     screen: Screen,
     /// Over home and Settings, and under every other layer.
@@ -1589,6 +1609,10 @@ pub struct Shell {
     sound: Option<Sound>,
     /// When the focus last moved with a sound.
     move_sound_ms: Option<u64>,
+    /// Whether this is the first shell of the session.
+    powered_on: bool,
+    /// Until when the sound of a console that is on waits for an output.
+    boot_sound_until_ms: Option<u64>,
     /// Whether the input handled last pressed the focused element.
     element_pressed: bool,
     /// The controller of the press that the last input was.
@@ -1600,6 +1624,7 @@ impl Shell {
         Self {
             library: Library::default(),
             platform_order: Vec::new(),
+            narrow: false,
             home: Home::default(),
             settings_screen: SettingsScreen::default(),
             networks: Networks::default(),
@@ -1630,6 +1655,7 @@ impl Shell {
             preferences: settings.preferences,
             game_layouts: settings.game_layouts,
             marks: ButtonMarks::Unknown,
+            machine: None,
             confirms_right: false,
             screen: Screen::Starting,
             asked_text: None,
@@ -1687,6 +1713,8 @@ impl Shell {
             now_ms: 0,
             sound: None,
             move_sound_ms: None,
+            powered_on: false,
+            boot_sound_until_ms: None,
             element_pressed: false,
             pressed_by: None,
         }
@@ -1832,7 +1860,7 @@ impl Shell {
         &self.home
     }
 
-    /// The options panel of a game, under quick access or not; none while it
+    /// The page of a game, under quick access or not; none while it
     /// is closed.
     pub fn options(&self) -> Option<Options> {
         match self.screen {
@@ -1856,7 +1884,7 @@ impl Shell {
         }
     }
 
-    /// The entries of the options panel; none while it is closed.
+    /// What can be done with the game whose page is open; none without one.
     pub fn option_entries(&self) -> Vec<GameOption> {
         self.options().map_or_else(Vec::new, |options| {
             Options::entries(&self.game_conditions(options.game))
@@ -1888,21 +1916,64 @@ impl Shell {
         !self.recovering && self.session_game() != Some(game) && self.missing_drive(game).is_none()
     }
 
-    /// A page of the panel, which is a screen of its own, stays where the
-    /// layers close; the panel, if it shows, closes with them.
+    /// A page over that of the game stays where the layers close; the page of
+    /// the game, if it shows, closes with them.
     fn without_layers(options: Option<Options>) -> Option<Options> {
         options
             .filter(|options| options.page.is_some())
             .map(Options::without_choice)
     }
 
-    /// Where the buttons of the game's console are, on the open page of its
-    /// buttons.
+    /// Where the buttons of the game's console are on the front of the
+    /// controller, on the open page of its buttons.
     pub fn placed_buttons(&self) -> Option<ButtonPlaces> {
         let options = self.options()?;
         let page = options.buttons_page()?;
         let marks = page.choice.map_or(self.marks, |choice| choice.marks);
         self.button_places(options.game, marks)
+    }
+
+    /// What a button of the controller does in the game, on that page.
+    pub fn does(&self, button: PadButton) -> Option<GameButton> {
+        match button {
+            PadButton::Front(position) => self.placed_buttons()?.at(position),
+            PadButton::Back(button) => {
+                let game = self.options()?.game;
+                self.back_buttons(game).get(&button).copied()
+            }
+        }
+    }
+
+    /// What `button` can do in the game, on that page: nothing only when it
+    /// takes nothing from another, as on the back.
+    pub fn button_choices(&self, button: PadButton) -> Vec<Option<GameButton>> {
+        let places = self.placed_buttons();
+        let nothing = matches!(button, PadButton::Back(_)).then_some(None);
+        let buttons = places.iter().flat_map(ButtonPlaces::iter);
+        nothing
+            .into_iter()
+            .chain(buttons.map(|(button, _)| Some(button)))
+            .collect()
+    }
+
+    /// What the buttons on the back of a controller do in the game, among the
+    /// buttons of its console.
+    fn back_buttons(&self, game: usize) -> BackButtons {
+        let chosen = self.game_layout(game).map(|layout| &layout.back);
+        let console = self.library.buttons(game);
+        chosen
+            .into_iter()
+            .flatten()
+            .filter(|(_, does)| {
+                console.is_some_and(|console| console.original().any(|(it, _)| it == **does))
+            })
+            .map(|(&button, &does)| (button, does))
+            .collect()
+    }
+
+    /// Whether Y on that page has something to put back.
+    pub fn resets_buttons(&self, game: usize) -> bool {
+        self.layout_choice(game) != LayoutChoice::Console || !self.back_buttons(game).is_empty()
     }
 
     /// The layout chosen for the game; the console's when the places kept for
@@ -1941,6 +2012,19 @@ impl Shell {
 
     pub fn marks(&self) -> ButtonMarks {
         self.marks
+    }
+
+    /// The machine that has the controller last used, when a sheet describes
+    /// it.
+    pub fn machine(&self) -> Option<&Arc<Drawing>> {
+        self.machine.as_ref()
+    }
+
+    /// The drawing of the controller last used.
+    pub fn drawing(&self) -> &Drawing {
+        self.machine
+            .as_deref()
+            .unwrap_or_else(|| Drawing::of(self.marks))
     }
 
     /// Whether the right button confirms on the controller last used.
@@ -2431,6 +2515,11 @@ impl Shell {
             }
     }
 
+    /// The connectors of the panels of the machine.
+    pub fn built_in_panels(&self) -> impl Iterator<Item = &str> {
+        self.displays.panels()
+    }
+
     /// The mode the Screen rows show, which applies once it has rested; none
     /// while there is no choice of screens.
     pub fn screen_choice(&self) -> Option<Mode> {
@@ -2545,11 +2634,12 @@ impl Shell {
     pub fn game_buttons(&self) -> Option<GameButtons> {
         let game = self.session_game()?;
         let console = self.library.buttons(game);
+        let back = self.back_buttons(game);
         Some(ButtonMarks::ALL.map(|marks| {
             let places = self.button_places(game, marks);
             let seen = console
                 .zip(places)
-                .map(|(console, places)| console.seen(&places));
+                .map(|(console, places)| console.seen(&places, &back));
             (marks, seen.unwrap_or_default())
         }))
     }
@@ -2918,7 +3008,8 @@ impl Shell {
         // shows again.
         let settings_in_front = self.screen == Screen::SETTINGS && !self.system_layer_open();
         if settings_in_front && self.sleep != Sleep::Asleep {
-            self.settings_screen.settle_row(self.conditions());
+            let conditions = self.conditions();
+            self.settings_screen.settle_row(conditions);
         }
         if self.can_idle() {
             self.idle.run(self.now_ms);
@@ -2927,6 +3018,7 @@ impl Shell {
         }
         let lights = self.idle.light_displays(self.displays.enabled());
         effects.extend(lights.into_iter().map(Effect::LightDisplay));
+        self.boot_sound();
         if !self.preferences.interface_sounds {
             self.sound = None;
         }
@@ -3052,7 +3144,7 @@ impl Shell {
         bluetooth_effects(commands)
     }
 
-    /// Which layers are open: the options panel, a page over it, the list of
+    /// Which layers are open: the page of a game, one over it, the list of
     /// what a button does over that, "Sort and filter", "Who's playing?", a dialog over home,
     /// quick access, a dialog over it, the options of a transfer, the power
     /// menu, the no-controller layer, the dialog about lost controllers, and
@@ -3257,6 +3349,10 @@ impl Shell {
                 Vec::new()
             }
             Input::ScreenReady => self.screen_ready(),
+            Input::PoweredOn => {
+                self.powered_on = true;
+                Vec::new()
+            }
             Input::SceneShown => {
                 self.scene_awaited = false;
                 Vec::new()
@@ -3264,6 +3360,10 @@ impl Shell {
             Input::LibraryGrid { columns, rows } => {
                 self.home.columns = columns.max(1);
                 self.home.rows = rows.max(1);
+                Vec::new()
+            }
+            Input::Narrow(narrow) => {
+                self.narrow = narrow;
                 Vec::new()
             }
             Input::PlatformOrder(platforms) => {
@@ -3418,10 +3518,16 @@ impl Shell {
             }
             Input::Marks(marks) => {
                 let changed = std::mem::replace(&mut self.marks, marks) != marks;
+                self.settle_button_focus();
                 changed
                     .then_some(Effect::TellController)
                     .into_iter()
                     .collect()
+            }
+            Input::Machine(machine) => {
+                self.machine = machine;
+                self.settle_button_focus();
+                Vec::new()
             }
             Input::ConfirmsRight(right) => {
                 let changed = std::mem::replace(&mut self.confirms_right, right) != right;
@@ -3565,7 +3671,7 @@ impl Shell {
     }
 
     /// The profile's history of a game changed. The focus stays on the same
-    /// game, in the recent row and in the library: on that of the options panel
+    /// game, in the recent row and in the library: on that of the page of a game
     /// while it is open. Returns the game if it is listed.
     fn history_changed(&mut self, game: GameId, play: Play) -> Option<usize> {
         self.profiles.played(game, play);
@@ -3862,6 +3968,7 @@ impl Shell {
             effects.push(Effect::Milestone(Milestone::HomeShown));
         }
         if self.sleep != Sleep::Asleep {
+            self.wait_for_boot_sound();
             effects.extend(self.adopt());
             effects.extend(self.act_on_reports());
         }
@@ -4104,16 +4211,16 @@ impl Shell {
                 options: Some(options),
                 dialog: None,
             } => match options.focus {
+                focus if options.page.is_none() && !self.option_entries().contains(&focus) => {
+                    Accepts::Nothing
+                }
                 _ if options.page.is_some() => match options.page {
                     Some(GamePage::Buttons(ButtonsPage {
-                        focus: ButtonsFocus::Button(position),
+                        focus: ButtonsFocus::Button(button),
                         choice,
-                    })) => choice.map_or(Accepts::ChooseFor(position), |choice| {
-                        Accepts::Choose(position, choice.focus)
+                    })) => choice.map_or(Accepts::ChooseFor(button), |choice| {
+                        Accepts::Choose(button, choice.focus)
                     }),
-                    Some(GamePage::Details) if self.is_removable(options.game) => {
-                        Accepts::RemoveGame(options.game)
-                    }
                     _ => Accepts::Nothing,
                 },
                 GameOption::Play => Accepts::Game {
@@ -4121,7 +4228,7 @@ impl Shell {
                     open: self.suspended_game(),
                 },
                 GameOption::Favourite => Accepts::Favourite(options.game),
-                GameOption::Details | GameOption::Buttons => Accepts::GamePage(options.focus),
+                GameOption::Buttons => Accepts::GamePage(options.focus),
                 GameOption::Move(to) => Accepts::MoveGame {
                     game: options.game,
                     to,
@@ -4151,7 +4258,7 @@ impl Shell {
                 }
             }
             Screen::Settings { dialog: None } => match self.settings_screen.place() {
-                Place::Sections => Accepts::Section(self.settings_screen.section()),
+                Place::NoRow => Accepts::Nothing,
                 Place::Rows => self
                     .settings_row()
                     .filter(|row| row.kind() != RowKind::Value)
@@ -4266,6 +4373,9 @@ impl Shell {
 
     /// L1 and R1 show the tab on the side `direction`.
     fn change_tab(&mut self, direction: Direction) -> Vec<Effect> {
+        if self.section_tabs_in_front() {
+            return self.change_section(direction);
+        }
         if !self.library_in_front() {
             return self.change_avatar_tab(direction);
         }
@@ -4284,6 +4394,32 @@ impl Shell {
             self.sound = Some(Sound::Boundary);
             self.boundary(Some(direction), false)
         }
+    }
+
+    /// Whether L1 and R1 change the section of Settings: on its rows and on the
+    /// pages they open, but not on a stage, nor while the clock is edited, nor on
+    /// the page that makes room for an import.
+    fn section_tabs_in_front(&self) -> bool {
+        self.screen == Screen::SETTINGS
+            && self.settings_screen.place().has_tabs()
+            && !self.makes_room()
+            && self.editor.is_none()
+            && !self.system_layer_open()
+    }
+
+    /// Shows the section on the side `direction`, with its row in focus. The
+    /// page open from a row closes.
+    fn change_section(&mut self, direction: Direction) -> Vec<Effect> {
+        let conditions = self.conditions();
+        if !self.settings_screen.move_section(direction, conditions) {
+            self.sound = Some(Sound::Boundary);
+            return self.boundary(Some(direction), false);
+        }
+        self.settings_screen.place = Place::NoRow;
+        self.zone_lists = None;
+        self.stop_repeat();
+        self.sound = self.move_sound(false);
+        Vec::new()
     }
 
     /// Whether A comes just after what it does has changed.
@@ -5256,7 +5392,7 @@ impl Shell {
         self.held = None;
     }
 
-    /// ≡ opens the options panel of the focused game, and closes it.
+    /// ≡ opens the page of the focused game, and closes it.
     fn toggle_options(&mut self) {
         if let Screen::Home {
             options,
@@ -5279,7 +5415,7 @@ impl Shell {
         }
     }
 
-    /// The options panel, or a page over it.
+    /// The page of a game, or one over it.
     fn act_options(&mut self, mut options: Options, action: Act, repeat: bool) -> Vec<Effect> {
         if let Some(page) = options.page {
             return self.act_game_page(options, page, action, repeat);
@@ -5289,7 +5425,7 @@ impl Shell {
                 self.screen = Screen::HOME;
                 Vec::new()
             }
-            Act::Move(direction @ (Direction::Up | Direction::Down)) => {
+            Act::Move(direction) if direction.is_across() => {
                 if options.move_focus(direction, &self.game_conditions(options.game)) {
                     self.screen = Screen::home(Some(options));
                     Vec::new()
@@ -5298,17 +5434,13 @@ impl Shell {
                 }
             }
             Act::Move(direction) => self.boundary(Some(direction), repeat),
+            Act::Accept if !self.option_entries().contains(&options.focus) => Vec::new(),
             Act::Accept => match options.focus {
                 GameOption::Play => self.activate(options.game),
                 GameOption::Favourite => vec![Effect::SetFavourite {
                     game: options.game,
                     favourite: !self.library.play(options.game).favourite,
                 }],
-                GameOption::Details => {
-                    options.page = Some(GamePage::Details);
-                    self.screen = Screen::home(Some(options));
-                    Vec::new()
-                }
                 GameOption::Buttons => {
                     options.page = Some(GamePage::Buttons(ButtonsPage::OPENED));
                     self.screen = Screen::home(Some(options));
@@ -5327,7 +5459,7 @@ impl Shell {
         }
     }
 
-    /// A page over the options panel of a game: B gives the panel back.
+    /// A page over that of a game, which B gives back.
     fn act_game_page(
         &mut self,
         mut options: Options,
@@ -5339,38 +5471,26 @@ impl Shell {
             (
                 _,
                 GamePage::Buttons(ButtonsPage {
-                    focus: ButtonsFocus::Button(position),
+                    focus: ButtonsFocus::Button(button),
                     choice: Some(choice),
                 }),
-            ) => return self.act_button_choice(position, choice, action, repeat),
+            ) => return self.act_button_choice(button, choice, action, repeat),
             (Act::Back, _) => options.page = None,
             (Act::Move(direction), GamePage::Buttons(page)) => {
                 return self.move_on_buttons(options, page, direction, repeat);
             }
-            (Act::Move(direction), GamePage::Details) => {
-                return self.boundary(Some(direction), repeat);
-            }
             (Act::Accept, GamePage::Buttons(page)) => {
-                let ButtonsFocus::Button(position) = page.focus else {
+                let ButtonsFocus::Button(button) = page.focus else {
                     return Vec::new();
                 };
-                let Some(places) = self.placed_buttons() else {
-                    return Vec::new();
-                };
-                let does = places.at(position);
-                let choice = does
-                    .or(places.iter().map(|(button, _)| button).next())
-                    .map(|focus| ButtonChoice {
-                        focus,
-                        marks: self.marks,
-                    });
+                let does = self.does(button);
+                let choices = self.button_choices(button);
+                let current = choices.iter().find(|&&choice| choice == does);
+                let choice = current.or(choices.first()).map(|&focus| ButtonChoice {
+                    focus,
+                    marks: self.marks,
+                });
                 options.page = Some(GamePage::Buttons(ButtonsPage { choice, ..page }));
-            }
-            (Act::Accept, GamePage::Details) => {
-                if self.is_removable(options.game) {
-                    self.ask(Confirm::RemoveGame { game: options.game });
-                }
-                return Vec::new();
             }
         }
         self.screen = Screen::home(Some(options));
@@ -5392,7 +5512,7 @@ impl Shell {
             self.stop_repeat();
             return self.change_layout(options.game, direction == Direction::Right);
         }
-        let Some(focus) = page.focus.step(direction) else {
+        let Some(focus) = page.focus.step(direction, &self.drawing().callouts) else {
             return self.boundary(Some(direction), repeat);
         };
         options.page = Some(GamePage::Buttons(ButtonsPage { focus, ..page }));
@@ -5400,30 +5520,25 @@ impl Shell {
         Vec::new()
     }
 
-    /// The list of what the button at `position` can do.
+    /// The list of what `button` can do.
     fn act_button_choice(
         &mut self,
-        position: Position,
+        button: PadButton,
         choice: ButtonChoice,
         action: Act,
         repeat: bool,
     ) -> Vec<Effect> {
         match action {
             Act::Move(direction @ (Direction::Up | Direction::Down)) => {
-                let places = self.placed_buttons();
-                let buttons: Vec<_> = places
-                    .iter()
-                    .flat_map(ButtonPlaces::iter)
-                    .map(|(button, _)| button)
-                    .collect();
-                let Some(focus) = step_in(&buttons, Some(choice.focus), direction) else {
+                let choices = self.button_choices(button);
+                let Some(focus) = step_in(&choices, Some(choice.focus), direction) else {
                     return self.boundary(Some(direction), repeat);
                 };
                 self.set_button_choice(Some(ButtonChoice { focus, ..choice }));
                 Vec::new()
             }
             Act::Move(direction) => self.boundary(Some(direction), repeat),
-            Act::Accept => self.choose_button(position, choice.focus),
+            Act::Accept => self.choose_button(button, choice.focus),
             Act::Back => {
                 self.set_button_choice(None);
                 Vec::new()
@@ -5441,8 +5556,21 @@ impl Shell {
             &LayoutChoice::PRESETS
         };
         settings::cycle(&mut choice, choices, forward);
-        let custom = self.custom_places(game).cloned();
-        self.set_game_layout(game, GameLayout { choice, custom })
+        let layout = GameLayout {
+            choice,
+            ..self.kept_layout(game)
+        };
+        self.set_game_layout(game, layout)
+    }
+
+    /// What is kept for the game, without places that are not those of its
+    /// buttons.
+    fn kept_layout(&self, game: usize) -> GameLayout {
+        GameLayout {
+            choice: self.layout_choice(game),
+            custom: self.custom_places(game).cloned(),
+            back: self.back_buttons(game),
+        }
     }
 
     fn set_game_layout(&mut self, game: usize, layout: GameLayout) -> Vec<Effect> {
@@ -5458,7 +5586,8 @@ impl Shell {
     }
 
     /// Y on the page of the buttons of a game gives it the console's layout
-    /// again. The player's own, if any, is kept among the layouts.
+    /// again, and nothing to do to the buttons on the back. The player's own
+    /// layout, if any, is kept among the layouts.
     fn reset_buttons(&mut self) -> Vec<Effect> {
         let Screen::Home {
             options: Some(options),
@@ -5471,20 +5600,15 @@ impl Shell {
             .buttons_page()
             .is_some_and(|page| page.choice.is_none());
         let game = options.game;
-        if !on_page
-            || self.power_menu.is_some()
-            || self.layout_choice(game) == LayoutChoice::Console
-        {
+        if !on_page || self.power_menu.is_some() || !self.resets_buttons(game) {
             return Vec::new();
         }
-        let custom = self.custom_places(game).cloned();
-        self.set_game_layout(
-            game,
-            GameLayout {
-                choice: LayoutChoice::Console,
-                custom,
-            },
-        )
+        let layout = GameLayout {
+            choice: LayoutChoice::Console,
+            back: BackButtons::new(),
+            ..self.kept_layout(game)
+        };
+        self.set_game_layout(game, layout)
     }
 
     /// The list of what a button does, while it is open.
@@ -5502,30 +5626,54 @@ impl Shell {
         }
     }
 
-    /// The button at `position` does `button` of the game's console from now
-    /// on, and what it did goes to the button that did that. The layout becomes
-    /// the player's own, from the places shown; it stays as it is when nothing
-    /// changes.
-    fn choose_button(&mut self, position: Position, button: GameButton) -> Vec<Effect> {
+    /// The button does `chosen` of the game's console from now on, or nothing.
+    /// What a button on the front did goes to the one that did that, and the
+    /// layout becomes the player's own, from the places shown; one on the back
+    /// changes no other. Nothing is stored when nothing changes.
+    fn choose_button(&mut self, button: PadButton, chosen: Option<GameButton>) -> Vec<Effect> {
         let shown = self.placed_buttons();
+        let changes = self.does(button) != chosen;
         self.set_button_choice(None);
-        let Some((mut places, options)) = shown.zip(self.options()) else {
+        let Some((mut places, options)) = shown.zip(self.options()).filter(|_| changes) else {
             return Vec::new();
         };
-        if places.get(button) == Some(position) {
-            return Vec::new();
+        let mut layout = self.kept_layout(options.game);
+        match (button, chosen) {
+            (PadButton::Front(position), Some(chosen)) => {
+                places.put(chosen, position);
+                layout.choice = LayoutChoice::Custom;
+                layout.custom = Some(places);
+            }
+            (PadButton::Back(button), Some(chosen)) => {
+                layout.back.insert(button, chosen);
+            }
+            (PadButton::Back(button), None) => {
+                layout.back.remove(&button);
+            }
+            (PadButton::Front(_), None) => return Vec::new(),
         }
-        places.put(button, position);
-        self.set_game_layout(
-            options.game,
-            GameLayout {
-                choice: LayoutChoice::Custom,
-                custom: Some(places),
-            },
-        )
+        self.set_game_layout(options.game, layout)
     }
 
-    /// Opens a confirm dialog over home, and over the options panel if it is
+    /// The focus of the page of the buttons leaves one that the controller
+    /// taken now does not have.
+    fn settle_button_focus(&mut self) {
+        let Some(page) = self.options().and_then(|options| options.buttons_page()) else {
+            return;
+        };
+        if let ButtonsFocus::Button(focused) = page.focus
+            && !self
+                .drawing()
+                .callouts
+                .buttons()
+                .any(|(it, _)| it == focused)
+            && let Some(options) = self.options_mut()
+        {
+            options.page = Some(GamePage::Buttons(ButtonsPage::OPENED));
+        }
+    }
+
+    /// Opens a confirm dialog over home, and over the page of a game if it is
     /// open.
     fn ask(&mut self, confirm: Confirm) {
         self.screen = Screen::Home {
@@ -5598,8 +5746,8 @@ impl Shell {
         Vec::new()
     }
 
-    /// B goes up one place: from a page to the row that opened it, from the
-    /// rows to the sections, and from there to home.
+    /// B goes up one place: from a page to the row that opened it, and from the
+    /// rows to home.
     fn act_settings(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
         if self.editor.is_some() {
             return self.act_editor(action, repeat);
@@ -5608,26 +5756,11 @@ impl Shell {
             return self.act_zone_lists(action, repeat);
         }
         match (self.settings_screen.place(), action) {
-            (Place::Sections, Act::Back) => {
+            (Place::NoRow, Act::Back) => {
                 self.screen = Screen::HOME;
                 Vec::new()
             }
-            (Place::Sections, Act::Move(direction @ (Direction::Up | Direction::Down))) => {
-                let conditions = self.conditions();
-                if self.settings_screen.move_section(direction, conditions) {
-                    Vec::new()
-                } else {
-                    self.boundary(Some(direction), repeat)
-                }
-            }
-            (Place::Sections, Act::Accept | Act::Move(Direction::Right))
-                if self.settings_row().is_some() =>
-            {
-                self.settings_screen.place = Place::Rows;
-                self.stop_repeat();
-                Vec::new()
-            }
-            (Place::Sections, Act::Accept) => self.boundary(None, repeat),
+            (Place::NoRow, Act::Accept) => self.boundary(None, repeat),
             (Place::Rows, _) => self.act_settings_row(action, repeat),
             (Place::Controller(row), Act::Move(direction @ (Direction::Up | Direction::Down))) => {
                 match step_in(&self.controller_rows(), Some(row), direction) {
@@ -5694,7 +5827,7 @@ impl Shell {
             (Place::UpdateStage { step, focus }, _) => {
                 self.act_update_stage(step, focus, action, repeat)
             }
-            (Place::Sections, Act::Move(direction)) => self.boundary(Some(direction), repeat),
+            (Place::NoRow, Act::Move(direction)) => self.boundary(Some(direction), repeat),
             (
                 Place::Network(_)
                 | Place::Controller(_)
@@ -5816,9 +5949,8 @@ impl Shell {
                 Some(SettingsRow::Disk(row)) => self.act_disk(row),
                 _ => Vec::new(),
             },
-            (Act::Back | Act::Move(Direction::Left), _) => {
-                self.settings_screen.place = Place::Sections;
-                self.stop_repeat();
+            (Act::Back, _) => {
+                self.screen = Screen::HOME;
                 Vec::new()
             }
             (Act::Move(direction), _) => self.boundary(Some(direction), repeat),
@@ -5941,7 +6073,7 @@ impl Shell {
                     .map(|_| ClockRow::TimeZone),
                 Place::DateAndTime(Edited::Date) => Some(ClockRow::Date),
                 Place::DateAndTime(Edited::Time) => Some(ClockRow::Time),
-                Place::Sections
+                Place::NoRow
                 | Place::Network(_)
                 | Place::Controller(_)
                 | Place::ControllerTest
@@ -6208,7 +6340,7 @@ impl Shell {
         }
     }
 
-    /// A on a game, from its tile or its options panel: resumes it, or plays
+    /// A on a game, from its tile or its page: resumes it, or plays
     /// it once the player has told who plays. A game a previous
     /// shell left running may still be adopted: nothing starts until
     /// recovery is done.
@@ -6538,6 +6670,7 @@ impl Shell {
     fn act_menu(&mut self, over: MenuOver, action: Act, repeat: bool) -> Vec<Effect> {
         let focused = self.menu_entry();
         match action {
+            Act::Move(direction) if self.narrow => self.move_on_sheet(focused, direction, repeat),
             Act::Move(direction @ (Direction::Up | Direction::Down)) => {
                 match step_in(&self.menu_entries(), focused, direction) {
                     Some(entry) => {
@@ -6585,6 +6718,38 @@ impl Shell {
                     Vec::new()
                 }
             },
+        }
+    }
+
+    /// Quick access on a narrow screen: rows that left and right change, over
+    /// a line of buttons.
+    fn move_on_sheet(
+        &mut self,
+        focused: Option<MenuEntry>,
+        direction: Direction,
+        repeat: bool,
+    ) -> Vec<Effect> {
+        let (rows, buttons): (Vec<_>, Vec<_>) = self
+            .menu_entries()
+            .into_iter()
+            .partition(|entry| entry.is_adjusted());
+        let on_row = focused.is_some_and(MenuEntry::is_adjusted);
+        let next = match direction {
+            _ if on_row && direction.is_across() => return self.adjust(focused, direction, repeat),
+            Direction::Down if on_row => {
+                step_in(&rows, focused, direction).or(buttons.first().copied())
+            }
+            Direction::Up if on_row => step_in(&rows, focused, direction),
+            Direction::Up => rows.last().copied(),
+            Direction::Down => None,
+            Direction::Left | Direction::Right => step_in(&buttons, focused, direction),
+        };
+        match next {
+            Some(entry) => {
+                self.menu_entry = Some(entry);
+                Vec::new()
+            }
+            None => self.boundary(Some(direction), repeat),
         }
     }
 

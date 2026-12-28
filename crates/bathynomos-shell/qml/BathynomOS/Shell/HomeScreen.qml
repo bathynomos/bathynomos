@@ -3,9 +3,9 @@ import BathynomOS.Design
 import BathynomOS.Shell
 
 // What the primary output shows: the recent row, the library, Settings, the
-// installer, the first boot, Add, Import, Profiles or a page of the options of a
-// game, and the panel and dialogs over them. A launch stays on home: the
-// chosen tile keeps its place.
+// installer, the first boot, Add, Import, Profiles, the page of a game or that of
+// its buttons, and the panel and dialogs over them. A launch is over it, and
+// leaves the place as it was.
 WindowContent {
     id: root
 
@@ -13,10 +13,10 @@ WindowContent {
     readonly property string page: {
         if (shell.textEntry.open)
             return "text entry";
-        if (shell.detailsOpen)
-            return "details";
         if (shell.buttonsOpen)
             return "buttons";
+        if (itemShows)
+            return "game";
         if (shell.firstBootOpen)
             return `first boot, ${firstBoot.page}`;
         if (shell.installerOpen)
@@ -43,10 +43,12 @@ WindowContent {
         }
     }
     readonly property bool takesFocus: [Shell.Home, Shell.SettingsScreen, Shell.InstallerScreen, Shell.FirstBoot, Shell.AddScreen, Shell.ImportScreen, Shell.ProfilesScreen].includes(shell.screen) && showsFocus
-    readonly property bool recentOpen: !shell.libraryOpen && !shell.settingsOpen && !setupOpen && !shell.addOpen && !shell.importOpen && !shell.profilesOpen && !gamePageOpen
-    readonly property bool libraryOpen: shell.libraryOpen && !gamePageOpen
-    // Whether a page of the options panel is open over home.
-    readonly property bool gamePageOpen: shell.detailsOpen || shell.buttonsOpen
+    readonly property bool recentOpen: !shell.libraryOpen && !shell.settingsOpen && !setupOpen && !shell.addOpen && !shell.importOpen && !shell.profilesOpen && !shell.optionsOpen && !itemShows
+    readonly property bool libraryOpen: shell.libraryOpen && !shell.optionsOpen && !itemShows
+    // Whether the page of a game is open, without that of its buttons over it.
+    readonly property bool itemOpen: shell.optionsOpen && !shell.buttonsOpen
+    // A game launched from its page goes black over it.
+    readonly property bool itemShows: itemOpen || launch.leaving !== null && shell.launchedGame >= 0 && !shell.optionsOpen
     // The stages of Settings take its place.
     readonly property bool resetOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtFactoryReset
     readonly property bool updateOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtUpdateStage
@@ -61,6 +63,15 @@ WindowContent {
     // Whether a dialog or quick access is over what the window shows.
     readonly property bool layered: shell.screen === Shell.QuickAccess || shell.homeDialog !== Shell.NoDialog || shell.whoPlaysFocus >= 0 || shell.systemLayerOpen
 
+    // Whichever the shell tells first, that the page of a game closes or that the
+    // game is launched, the cover leaves from the page.
+    onItemOpenChanged: {
+        if (itemOpen)
+            launch.leaving = gamePage.tile;
+        else
+            Qt.callLater(launch.settle);
+    }
+
     // The primary hint on a game.
     function playHint(game) {
         return {
@@ -71,11 +82,20 @@ WindowContent {
 
     ready: recent.ready
 
+    // The focus moves otherwise in the layout of a narrow screen.
+    function reportLayout() {
+        shell.setNarrow(metrics.narrow);
+    }
+
     Metrics {
         id: metrics
 
+        viewWidth: root.width
         viewHeight: root.height
+        panelHeight: root.panelHeight
         uiScale: root.shell.uiScale
+        // Once the width and the height are both in.
+        onNarrowChanged: Qt.callLater(root.reportLayout)
     }
 
     Connections {
@@ -117,10 +137,13 @@ WindowContent {
                 takesTouch: root.takesFocus && root.recentOpen
                 finger: root.finger
                 showsFocus: root.showsFocus
+                away: launch.away
                 visible: root.recentOpen
             }
 
             LibraryView {
+                id: library
+
                 anchors.fill: parent
                 shell: root.shell
                 metrics: metrics
@@ -128,6 +151,7 @@ WindowContent {
                 active: root.takesFocus && root.libraryOpen
                 finger: root.finger
                 showsFocus: root.showsFocus
+                away: launch.away
                 visible: root.libraryOpen
             }
 
@@ -138,6 +162,7 @@ WindowContent {
                 shell: root.shell
                 metrics: metrics
                 active: root.takesFocus && root.settingsOpen
+                titleWidth: title.implicitWidth
                 showsFocus: root.showsFocus
                 visible: root.settingsOpen
             }
@@ -253,14 +278,15 @@ WindowContent {
                 visible: root.shell.profilesOpen
             }
 
-            GameDetails {
-                id: details
+            GamePage {
+                id: gamePage
 
                 anchors.fill: parent
                 shell: root.shell
                 metrics: metrics
-                active: root.shell.detailsOpen && !root.layered && !root.shell.textEntry.open
-                visible: root.shell.detailsOpen
+                away: launch.away
+                active: root.itemOpen && !root.layered && !root.shell.textEntry.open
+                visible: root.itemShows
             }
 
             GameButtons {
@@ -286,25 +312,41 @@ WindowContent {
                     showsFocus: root.showsFocus
                 }
 
+                ControllerStatus {
+                    visible: metrics.narrow && root.recentOpen && root.shell.players.length > 1 && root.shell.systemFocus !== Shell.ProfileButton
+                    metrics: metrics
+                    players: root.shell.players
+                }
+
+                DisplayModeIcon {
+                    visible: metrics.narrow && root.recentOpen && mode !== Shell.NoChoice
+                    metrics: metrics
+                    mode: root.shell.displayMode
+                }
+
                 UiText {
-                    visible: !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
+                    id: title
+
+                    visible: !(metrics.narrow && root.libraryOpen && root.shell.libraryTabs.length > 1) && !(root.settingsOpen && !settings.titleShows) && !root.itemShows && !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
                     metrics: metrics
                     textStyle: UiText.Title
+                    width: Math.min(implicitWidth, root.width - 2 * metrics.marginX)
+                    elide: Text.ElideRight
                     text: {
                         if (root.shell.profilesOpen || firstBoot.picturesOpen)
                             return profiles.title;
-                        if (root.shell.detailsOpen)
-                            return root.shell.titleIsApp(root.shell.optionsGame) ? qsTr("App details") : qsTr("Game details");
                         if (root.shell.buttonsOpen)
                             //: Where the buttons of a game are on the controller.
                             return qsTr("Buttons");
-                        return root.shell.settingsOpen ? qsTr("Settings") : qsTr("Library");
+                        if (root.shell.settingsOpen)
+                            return metrics.narrow && settings.inControllerTest ? Strings.testButtons : qsTr("Settings");
+                        return Strings.library;
                     }
                 }
 
                 UiText {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.libraryOpen
+                    visible: root.libraryOpen && !(metrics.narrow && root.shell.libraryTabs.length > 1)
                     metrics: metrics
                     textStyle: UiText.Label
                     color: Tokens.textTertiary
@@ -320,7 +362,8 @@ WindowContent {
             }
 
             Row {
-                visible: root.recentOpen
+                // The system buttons take their place on a narrow screen.
+                visible: root.recentOpen && !metrics.narrow
                 anchors.left: parent.left
                 anchors.leftMargin: metrics.marginX
                 anchors.bottom: parent.bottom
@@ -342,13 +385,13 @@ WindowContent {
             HintBar {
                 id: hintBar
 
-                visible: root.takesFocus || details.active || gameButtons.active || root.shell.launchCancellable
+                visible: root.takesFocus || gamePage.active || gameButtons.active
                 anchors.right: parent.right
                 anchors.rightMargin: metrics.marginX
                 metrics: metrics
                 buttonLabels: root.shell.buttonLabels
                 confirmsRight: root.shell.confirmsRight
-                takesTouch: root.libraryOpen || root.shell.launchCancellable
+                takesTouch: root.libraryOpen
                 onBackTapped: finger => root.shell.touchBack(finger)
                 hints: {
                     const open = {
@@ -368,17 +411,10 @@ WindowContent {
                         //: What a button does: opens the options of the focused game.
                         label: qsTr("Options")
                     };
-                    if (root.shell.detailsOpen)
-                        return details.hints;
                     if (root.shell.buttonsOpen)
                         return gameButtons.hints;
-                    if (root.shell.launchCancellable)
-                        return [
-                            {
-                                button: HintBar.Back,
-                                label: qsTr("Cancel")
-                            }
-                        ];
+                    if (root.itemOpen)
+                        return gamePage.hints;
                     if (root.pairingOpen)
                         return pairingStage.hints;
                     if (root.playerOrderOpen)
@@ -395,7 +431,7 @@ WindowContent {
                         return profiles.hints;
                     if (root.shell.libraryOpen) {
                         const game = root.shell.libraryGame;
-                        return game < 0 ? [back] : [options, back, root.playHint(game)];
+                        return game < 0 ? [back] : metrics.narrow ? [options, root.playHint(game)] : [options, back, root.playHint(game)];
                     }
                     if (recent.inSystemRow)
                         return [back, open];
@@ -403,14 +439,6 @@ WindowContent {
                         return [options, root.playHint(recent.focusedGame)];
                     return recent.libraryFocused || recent.focusedComing !== null ? [open] : [];
                 }
-            }
-
-            GameOptions {
-                anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                open: root.shell.optionsOpen && !root.gamePageOpen
-                showsFocus: !root.layered
             }
 
             SortingPanel {
@@ -437,12 +465,78 @@ WindowContent {
         }
     }
 
+    LaunchCover {
+        id: launch
+
+        // Whether the game came to the front, whatever is over it since.
+        property bool shown: false
+        // The cover of the page that is open, or that the game is launched from until
+        // the black hides it.
+        property Item leaving: null
+
+        function settle() {
+            if (!root.itemOpen && (launched < 0 || covers))
+                leaving = null;
+        }
+
+        anchors.fill: parent
+        metrics: metrics
+        launched: root.shell.launchedGame
+        inFront: shown && launched >= 0
+        onLaunchedChanged: Qt.callLater(settle)
+        onCoversChanged: settle()
+        // A page over home may still be there when the game that it launches is told.
+        tileOf: game => leaving ?? (root.shell.libraryOpen ? library : recent).tileOf(game)
+
+        GameTile {
+            anchors.fill: parent
+            metrics: metrics
+            name: launch.game >= 0 ? root.shell.titleName(launch.game) : ""
+            cover: launch.game >= 0 ? root.shell.titleCover(launch.game) : ""
+            paused: launch.launched < 0 && launch.game === root.shell.suspendedGame
+            spinner: launch.game >= 0 && launch.game === root.shell.spinnerGame
+
+            FocusRing {
+                visible: (launch.tile?.focused ?? false) && !root.shell.focusHidden
+                opacity: 1 - launch.level
+                metrics: metrics
+                targetRadius: parent.radius
+            }
+        }
+    }
+
+    Connections {
+        target: root.shell
+
+        function onScreenChanged() {
+            if (root.shell.screen === Shell.Playing)
+                launch.shown = true;
+            else if (root.shell.launchedGame < 0)
+                launch.shown = false;
+        }
+    }
+
+    HintBar {
+        visible: root.shell.launchCancellable
+        anchors.right: parent.right
+        anchors.rightMargin: metrics.marginX
+        metrics: metrics
+        buttonLabels: root.shell.buttonLabels
+        confirmsRight: root.shell.confirmsRight
+        takesTouch: true
+        onBackTapped: finger => root.shell.touchBack(finger)
+        hints: [
+            {
+                button: HintBar.Back,
+                label: qsTr("Cancel")
+            }
+        ]
+    }
+
     WhoPlaysDialog {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.Home && root.shell.homeDialog === Shell.NoDialog && !root.shell.systemLayerOpen
-        panelWidth: root.shell.optionsOpen ? metrics.overlayPanelWidth : 0
-        panelAtLeft: true
     }
 
     ConfirmDialog {
@@ -453,8 +547,6 @@ WindowContent {
         dialog: root.shell.homeDialog
         focusIndex: root.shell.homeDialogFocus
         active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
-        panelWidth: root.shell.optionsOpen ? metrics.overlayPanelWidth : 0
-        panelAtLeft: true
     }
 
     ConfirmDialog {
@@ -464,8 +556,6 @@ WindowContent {
         dialog: root.shell.homeDialog
         focusIndex: root.shell.homeDialogFocus
         active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
-        panelWidth: metrics.overlayPanelWidth
-        panelAtLeft: true
     }
 
     ConfirmDialog {
@@ -481,8 +571,6 @@ WindowContent {
         shell: root.shell
         metrics: metrics
         active: [Shell.Home, Shell.SettingsScreen].includes(root.shell.screen) && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
-        panelWidth: root.shell.detailsOpen || root.shell.settingsOpen ? 0 : metrics.overlayPanelWidth
-        panelAtLeft: true
     }
 
     DeleteSaveDialog {

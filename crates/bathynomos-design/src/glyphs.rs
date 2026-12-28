@@ -9,7 +9,7 @@
 use crate::svg::attribute;
 
 /// The glyphs under their names in Kenney Input Prompts.
-const GLYPHS: [(&str, &str); 43] = [
+const GLYPHS: [(&str, &str); 57] = [
     (
         "playstation5_button_create",
         include_str!("../assets/kenney-input-prompts/playstation5_button_create.svg"),
@@ -57,6 +57,46 @@ const GLYPHS: [(&str, &str); 43] = [
     (
         "playstation_trigger_r2",
         include_str!("../assets/kenney-input-prompts/playstation_trigger_r2.svg"),
+    ),
+    (
+        "steamdeck_button_l1",
+        include_str!("../assets/kenney-input-prompts/steamdeck_button_l1.svg"),
+    ),
+    (
+        "steamdeck_button_l2",
+        include_str!("../assets/kenney-input-prompts/steamdeck_button_l2.svg"),
+    ),
+    (
+        "steamdeck_button_l4",
+        include_str!("../assets/kenney-input-prompts/steamdeck_button_l4.svg"),
+    ),
+    (
+        "steamdeck_button_l5",
+        include_str!("../assets/kenney-input-prompts/steamdeck_button_l5.svg"),
+    ),
+    (
+        "steamdeck_button_options",
+        include_str!("../assets/kenney-input-prompts/steamdeck_button_options.svg"),
+    ),
+    (
+        "steamdeck_button_r1",
+        include_str!("../assets/kenney-input-prompts/steamdeck_button_r1.svg"),
+    ),
+    (
+        "steamdeck_button_r2",
+        include_str!("../assets/kenney-input-prompts/steamdeck_button_r2.svg"),
+    ),
+    (
+        "steamdeck_button_r4",
+        include_str!("../assets/kenney-input-prompts/steamdeck_button_r4.svg"),
+    ),
+    (
+        "steamdeck_button_r5",
+        include_str!("../assets/kenney-input-prompts/steamdeck_button_r5.svg"),
+    ),
+    (
+        "steamdeck_button_view",
+        include_str!("../assets/kenney-input-prompts/steamdeck_button_view.svg"),
     ),
     (
         "switch_button_home",
@@ -107,8 +147,16 @@ const GLYPHS: [(&str, &str); 43] = [
         include_str!("../assets/kenney-input-prompts/xbox_button_a.svg"),
     ),
     (
+        "xbox_button_a_outline",
+        include_str!("../assets/kenney-input-prompts/xbox_button_a_outline.svg"),
+    ),
+    (
         "xbox_button_b",
         include_str!("../assets/kenney-input-prompts/xbox_button_b.svg"),
+    ),
+    (
+        "xbox_button_b_outline",
+        include_str!("../assets/kenney-input-prompts/xbox_button_b_outline.svg"),
     ),
     (
         "xbox_button_menu",
@@ -123,8 +171,16 @@ const GLYPHS: [(&str, &str); 43] = [
         include_str!("../assets/kenney-input-prompts/xbox_button_x.svg"),
     ),
     (
+        "xbox_button_x_outline",
+        include_str!("../assets/kenney-input-prompts/xbox_button_x_outline.svg"),
+    ),
+    (
         "xbox_button_y",
         include_str!("../assets/kenney-input-prompts/xbox_button_y.svg"),
+    ),
+    (
+        "xbox_button_y_outline",
+        include_str!("../assets/kenney-input-prompts/xbox_button_y_outline.svg"),
     ),
     (
         "xbox_dpad",

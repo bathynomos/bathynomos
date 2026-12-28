@@ -17,7 +17,9 @@ use crate::displays::DisplayId;
 use crate::game_protocol::LAST_SCREEN;
 use crate::input::buttons::GameButtons;
 use crate::input::controllers::ControllerId;
-use crate::input::{ButtonLabels, ConfirmChoice, ConfirmPlace, ShellInput, SystemKey, UiAction};
+use crate::input::{
+    Appearance, ButtonLabels, ConfirmChoice, ConfirmPlace, ShellInput, SystemKey, UiAction,
+};
 use crate::layout::{Arrangement, ScreenLayout};
 use crate::protocols::bathynomos_shell::bathynomos_display_v1::{self, BathynomosDisplayV1};
 use crate::protocols::bathynomos_shell::bathynomos_shell_v1::{self, BathynomosShellV1};
@@ -97,7 +99,7 @@ impl GlobalDispatch<BathynomosShellV1, ShellGlobal> for State {
             send_primary_output_to(&shell, primary);
         }
         shell.confirm_button(protocol_place(state.bathynomos.confirm_place()));
-        shell.button_labels(protocol_labels(state.bathynomos.button_labels));
+        send_appearance_to(&shell, &state.bathynomos.hinted);
         state.bathynomos.bind_controllers(&shell);
         state.bathynomos.keyboards.tell_all(&shell);
         shell.primary_touch(state.bathynomos.touch.on_primary().into());
@@ -538,10 +540,15 @@ pub fn send_app_plays(bathynomos: &Bathynomos) {
     }
 }
 
-pub fn send_button_labels(bathynomos: &Bathynomos) {
+pub fn send_appearance(bathynomos: &Bathynomos) {
     if let Some(shell) = &bathynomos.shell {
-        shell.button_labels(protocol_labels(bathynomos.button_labels));
+        send_appearance_to(shell, &bathynomos.hinted);
     }
+}
+
+fn send_appearance_to(shell: &BathynomosShellV1, appearance: &Appearance) {
+    shell.controller_sheet(appearance.sheet.clone());
+    shell.button_labels(protocol_labels(appearance.labels));
 }
 
 fn send_primary_output_to(shell: &BathynomosShellV1, primary: &Output) {

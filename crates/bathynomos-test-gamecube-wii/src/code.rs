@@ -6,7 +6,7 @@
 /// looks for a Wii Remote, r18 is the request it sent last, r15 the next one, r17 how many are
 /// left, and r16 the place of the player among what the Remotes tell.
 #[rustfmt::skip]
-pub const GAME: [u32; 281] = [
+pub const GAME: [u32; 328] = [
     0x3FE0_C002, // 000 start: lis 31,0xC002                ; the data, not cached
     0x3FA0_CC01, // 004 lis 29,0xCC01
     0x3BBD_8000, // 008 addi 29,29,-0x8000                  ; the write gather pipe
@@ -68,7 +68,7 @@ pub const GAME: [u32; 281] = [
     0x3A20_0000, // 0e8 li 17,0
     0x3A00_0000, // 0ec li 16,0
     0x3BDF_0900, // 0f0 ready: addi 30,31,0x900
-    0x4800_01C5, // 0f4 bl send
+    0x4800_0371, // 0f4 bl speak
     0x801F_0000, // 0f8 frame: lwz 0,0(31)
     0x2C00_0000, // 0fc cmpwi 0,0
     0x4082_00A4, // 100 bne join
@@ -288,6 +288,53 @@ pub const GAME: [u32; 281] = [
     0x9003_0000, // 458 stw 0,0(3)
     0x9343_0008, // 45c stw 26,8(3)
     0x4BFF_FF28, // 460 b submit
+    0x7EC8_02A6, // 464 speak: mflr 22                  ; adds the language to the colour of the top, if asked
+    0x801F_0018, // 468 lwz 0,0x18(31)
+    0x2C00_0000, // 46c cmpwi 0,0
+    0x4182_00A8, // 470 beq tail
+    0x801F_0000, // 474 lwz 0,0(31)
+    0x2C00_0000, // 478 cmpwi 0,0
+    0x4082_0058, // 47c bne sysconf
+    0x3CC0_CC00, // 480 lis 6,0xCC00                    ; GameCube: from the memory that keeps its settings
+    0x3800_0140, // 484 li 0,0x140
+    0x9006_6800, // 488 stw 0,0x6800(6)
+    0x3C00_2000, // 48c lis 0,0x2000
+    0x6000_0500, // 490 ori 0,0,0x0500
+    0x9006_6810, // 494 stw 0,0x6810(6)
+    0x3800_0035, // 498 li 0,0x35
+    0x9006_680C, // 49c stw 0,0x680C(6)
+    0x8006_680C, // 4a0 asked: lwz 0,0x680C(6)
+    0x7000_0001, // 4a4 andi. 0,0,1
+    0x4082_FFF8, // 4a8 bne asked
+    0x3800_0031, // 4ac li 0,0x31
+    0x9006_680C, // 4b0 stw 0,0x680C(6)
+    0x8006_680C, // 4b4 told: lwz 0,0x680C(6)
+    0x7000_0001, // 4b8 andi. 0,0,1
+    0x4082_FFF8, // 4bc bne told
+    0x8066_6810, // 4c0 lwz 3,0x6810(6)
+    0x3800_0000, // 4c4 li 0,0
+    0x9006_6800, // 4c8 stw 0,0x6800(6)
+    0x5463_421E, // 4cc rlwinm 3,3,8,8,15
+    0x4800_0044, // 4d0 b colour
+    0x7FD8_F378, // 4d4 sysconf: mr 24,30               ; Wii: from the file of its settings
+    0x3BDF_3E00, // 4d8 addi 30,31,0x3E00
+    0x4BFF_FE55, // 4dc bl requests
+    0x7F1E_C378, // 4e0 mr 30,24
+    0x3C80_C003, // 4e4 lis 4,0xC003
+    0x3884_0FFF, // 4e8 addi 4,4,0x0FFF
+    0x3CE0_2E4C, // 4ec lis 7,0x2E4C
+    0x60E7_4E47, // 4f0 ori 7,7,0x4E47
+    0x38A0_0000, // 4f4 li 5,0
+    0x8C04_0001, // 4f8 find: lbzu 0,1(4)               ; the value follows the name IPL.LNG
+    0x54A5_402E, // 4fc slwi 5,5,8
+    0x7CA5_0378, // 500 or 5,5,0
+    0x7C05_3800, // 504 cmpw 5,7
+    0x4082_FFF0, // 508 bne find
+    0x8864_0001, // 50c lbz 3,1(4)
+    0x5463_801E, // 510 slwi 3,3,16
+    0x7F39_1A14, // 514 colour: add 25,25,3             ; in its green
+    0x7EC8_03A6, // 518 tail: mtlr 22
+    0x4BFF_FD9C, // 51c b send
 ];
 
 /// What a disc loads its program with: the console calls it for what to read and where to put

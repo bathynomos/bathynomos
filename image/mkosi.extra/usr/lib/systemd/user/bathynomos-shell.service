@@ -28,6 +28,9 @@ Environment=QT_WAYLAND_DISABLE_WINDOWDECORATION=1
 # player's service manager has it, and keeps it from its units unless they ask.
 AmbientCapabilities=CAP_WAKE_ALARM
 ExecStart=/usr/bin/bathynomos-shell
+# Tells the first start from a restart, which has no sound.
+RuntimeDirectory=bathynomos-shell
+RuntimeDirectoryPreserve=yes
 Restart=on-failure
 # Only a failure past the start limit counts as one for OnFailure=.
 RestartMode=direct

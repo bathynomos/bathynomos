@@ -4,7 +4,10 @@
 //! lives; the game supervisor runs on its own thread and reports back
 //! through the Qt event loop.
 
-use std::path::PathBuf;
+use std::env;
+use std::fs::File;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, mpsc};
 use std::thread;
@@ -23,7 +26,7 @@ use bathynomos_shell::language;
 use bathynomos_shell::library::Library;
 use bathynomos_shell::logind::Inhibit;
 use bathynomos_shell::moves::Moves;
-use bathynomos_shell::paths::{AVATARS_DIR, CATALOG_DIR, Paths};
+use bathynomos_shell::paths::{AVATARS_DIR, CATALOG_DIR, CONTROLLERS_DIR, Paths};
 use bathynomos_shell::profiles;
 use bathynomos_shell::recipes::{self, Recipes};
 use bathynomos_shell::settings::Settings;
@@ -56,6 +59,10 @@ struct Cli {
     /// Pictures that profiles have.
     #[arg(long, value_name = "DIR", default_value = AVATARS_DIR)]
     avatars: PathBuf,
+
+    /// Sheets of the controls of machines.
+    #[arg(long, value_name = "DIR", default_value = CONTROLLERS_DIR)]
+    controllers: PathBuf,
 
     /// The program that reads discs.
     #[arg(long, value_name = "FILE", default_value = bathynomos_library::DISC_READER)]
@@ -94,6 +101,17 @@ fn main() -> ExitCode {
     }
 }
 
+/// Whether no shell ran before this one in the session, which the runtime
+/// directory of the unit remembers.
+fn is_first_start() -> anyhow::Result<bool> {
+    let directory = env::var_os("RUNTIME_DIRECTORY").context("RUNTIME_DIRECTORY is not set")?;
+    match File::create_new(Path::new(&directory).join("started")) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(false),
+        Err(error) => Err(error).context("cannot write in the runtime directory"),
+    }
+}
+
 fn run(cli: Cli) -> anyhow::Result<i32> {
     let mut paths = Paths::new(
         cli.engines,
@@ -107,6 +125,10 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     if installs {
         paths.first_boot = installation::first_boot_record(&cli.installation);
     }
+    let first_start = is_first_start().unwrap_or_else(|error| {
+        warn!("cannot tell a start from a restart: {error:#}");
+        false
+    });
     let avatars = paths.avatars.clone();
     let settings = Settings::load(&paths.settings);
 
@@ -181,6 +203,9 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                         warn!("a report arrived after the shell closed");
                     }
                 };
+                if first_start {
+                    report(Input::PoweredOn);
+                }
                 match language {
                     Ok(language) => report(Input::Language(language)),
                     Err(error) => error!(%error, "cannot read the system locale"),
@@ -359,7 +384,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         bluetooth,
         network,
     };
-    let controller = ShellController::create(shell, services, avatars);
+    let controller = ShellController::create(shell, services, avatars, cli.controllers);
     let mut host = Host::bind(controller, covers)?;
     let qt_thread = host
         .qt_thread()
