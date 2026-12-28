@@ -795,10 +795,28 @@ impl Session<'_> {
         let about = capture(
             "settings-about",
             STILL,
-            &|frame| layout.shows_about(frame),
+            &|frame| layout.shows_about(frame, false),
             "About",
         )?;
         failures.extend(layout.check_section(&about, SETTINGS_SECTIONS - 1));
+        press(plumber, "ui_down")?;
+        press(plumber, "ui_accept")?;
+        capture(
+            "settings-licences",
+            STILL,
+            &|frame| layout.shows_about(frame, true),
+            "the list of the licences",
+        )?;
+        press(plumber, "ui_accept")?;
+        capture(
+            "settings-licence",
+            STILL,
+            &|frame| layout.shows_about(frame, false),
+            "the text of a licence",
+        )?;
+        for _ in ["the list", "About"] {
+            press(plumber, "ui_back")?;
+        }
         press(plumber, "ui_back")?;
         press(plumber, "ui_down")?;
         press(plumber, "ui_accept")?;
@@ -1539,6 +1557,8 @@ impl Session<'_> {
         engines: &Path,
         log: &Path,
     ) -> Result<Guard> {
+        let components = self.runtime.join("components.json");
+        fixture::components(&components)?;
         let mut shell = self.client("bathynomos-shell", log)?;
         shell
             .arg("--data-dir")
@@ -1549,6 +1569,10 @@ impl Session<'_> {
             .arg(repo_root().join("crates/bathynomos-design/assets/avatars"))
             .arg("--controllers")
             .arg(repo_root().join("image/mkosi.extra/usr/share/bathynomos/controllers"))
+            .arg("--components")
+            .arg(components)
+            .arg("--licences")
+            .arg(repo_root().join("LICENSES"))
             .arg("--engines")
             .arg(engines)
             .arg("--updates")

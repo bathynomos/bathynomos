@@ -17,7 +17,7 @@ use bathynomos_games::{Engines, Games, ProfileId};
 use bathynomos_library::{BathynomosApps, Catalogues, Profile};
 use bathynomos_shell::bridge::host::Host;
 use bathynomos_shell::catalogues;
-use bathynomos_shell::controller::{Services, ShellController};
+use bathynomos_shell::controller::{Installed, Services, ShellController};
 use bathynomos_shell::covers::Covers;
 use bathynomos_shell::first_boot::Step;
 use bathynomos_shell::importer::{Finds, Importer};
@@ -66,6 +66,14 @@ struct Cli {
     /// Sheets of the controls of machines.
     #[arg(long, value_name = "DIR", default_value = CONTROLLERS_DIR)]
     controllers: PathBuf,
+
+    /// The list of what the console is made of.
+    #[arg(long, value_name = "FILE", default_value = bathynomos_components::LIST)]
+    components: PathBuf,
+
+    /// The texts of its licences.
+    #[arg(long, value_name = "DIR", default_value = bathynomos_components::TEXTS_DIR)]
+    licences: PathBuf,
 
     /// The program that reads discs.
     #[arg(long, value_name = "FILE", default_value = bathynomos_library::DISC_READER)]
@@ -411,7 +419,13 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         bluetooth,
         network,
     };
-    let controller = ShellController::create(shell, services, avatars, cli.controllers);
+    let installed = Installed {
+        avatars,
+        controllers: cli.controllers,
+        components: cli.components,
+        licences: cli.licences,
+    };
+    let controller = ShellController::create(shell, services, installed);
     let mut host = Host::bind(controller, covers)?;
     let qt_thread = host
         .qt_thread()

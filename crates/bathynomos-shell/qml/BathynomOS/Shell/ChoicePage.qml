@@ -36,6 +36,13 @@ Item {
         metrics: root.metrics
     }
 
+    ScrollFade {
+        anchors.bottom: list.bottom
+        width: parent.width
+        metrics: root.metrics
+        hidden: list.contentHeight - list.scroll - list.height
+    }
+
     JumpLetter {
         id: jump
 

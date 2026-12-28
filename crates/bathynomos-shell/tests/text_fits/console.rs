@@ -8,6 +8,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use bathynomos_components::{LIST, TEXTS_DIR};
 use bathynomos_design::avatars;
 use bathynomos_games::{ButtonMarks, Engines, GameId, SystemId};
 use bathynomos_library::{
@@ -18,7 +19,7 @@ use bathynomos_recipe::{Kind, Recipe};
 use bathynomos_shell::audio;
 use bathynomos_shell::bridge::controller::ffi::QAbstractListModel;
 use bathynomos_shell::clock::{self, Date, Time};
-use bathynomos_shell::controller::{Services, ShellController};
+use bathynomos_shell::controller::{Installed, Services, ShellController};
 use bathynomos_shell::drives::{Drive, DriveId};
 use bathynomos_shell::first_boot::Step;
 use bathynomos_shell::importer::{Found, Place, Report};
@@ -501,13 +502,14 @@ impl Console {
             bluetooth: async_channel::unbounded().0,
             network: async_channel::unbounded().0,
         };
+        let installed = Installed {
+            avatars: AVATARS.into(),
+            controllers: CONTROLLERS.into(),
+            components: LIST.into(),
+            licences: TEXTS_DIR.into(),
+        };
         let mut console = Self {
-            controller: ShellController::create(
-                shell,
-                services,
-                AVATARS.into(),
-                CONTROLLERS.into(),
-            ),
+            controller: ShellController::create(shell, services, installed),
             now: 10_000,
         };
         // The controllers are no longer waited for.

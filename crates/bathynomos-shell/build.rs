@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `BathynomOS.Shell` QML module.
-const QML_FILES: [&str; 133] = [
+const QML_FILES: [&str; 136] = [
     "qml/BathynomOS/Shell/ShellWindow.qml",
     "qml/BathynomOS/Shell/WindowContent.qml",
     "qml/BathynomOS/Shell/HomeScreen.qml",
@@ -51,6 +51,9 @@ const QML_FILES: [&str; 133] = [
     "qml/BathynomOS/Shell/PicturePreview.qml",
     "qml/BathynomOS/Shell/KeyboardPreview.qml",
     "qml/BathynomOS/Shell/AboutPage.qml",
+    "qml/BathynomOS/Shell/TextPage.qml",
+    "qml/BathynomOS/Shell/ScrollFade.qml",
+    "qml/BathynomOS/Shell/LicencePages.qml",
     "qml/BathynomOS/Shell/FactoryResetStage.qml",
     "qml/BathynomOS/Shell/FirstBootView.qml",
     "qml/BathynomOS/Shell/TimeZonePages.qml",
