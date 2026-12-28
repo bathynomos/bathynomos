@@ -22,7 +22,7 @@ use bathynomos_wireless::network::{
 use super::battery::CRITICAL_COUNT_MS;
 use super::devices::NOTHING_FOUND_MS;
 use super::recipe::{RecipePage, RecipeRefusal};
-use super::sleep_flame::FLAME_MS;
+use super::sleep_eye::EYE_MS;
 use super::transfers::REMAINING_AFTER_MS;
 use super::update::RETRY_MS;
 use super::*;
@@ -138,7 +138,7 @@ struct Console {
     lights: Vec<(u32, Light)>,
 }
 
-/// The default settings, without the idle timers nor the flame around a sleep.
+/// The default settings, without the idle timers nor the eye around a sleep.
 fn attended() -> Settings {
     let mut settings = Settings::default();
     settings.preferences.screen_off = ScreenOff::Never;
@@ -2286,13 +2286,13 @@ fn a_save_that_fails_as_the_game_is_suspended_is_told_over_home_once() -> TestRe
 }
 
 #[test]
-fn failing_saves_are_not_told_as_the_flame_rises() -> TestResult {
-    let mut console = playing_by_the_flame()?;
+fn failing_saves_are_not_told_as_the_eye_opens() -> TestResult {
+    let mut console = playing_under_the_eye()?;
     console.input(Input::SaveError(Some(SaveError::NoSpace)));
     console.input(Input::GoingToSleep);
     console.wait(SAVE_ERROR_EVERY_MS - 1);
     console.input(Input::Woke);
-    console.wait(FLAME_MS);
+    console.wait(EYE_MS);
     assert_eq!(console.notices(), []);
     console.wait(SAVE_ERROR_EVERY_MS - 1);
     assert_eq!(console.notices(), [], "the time starts anew");
@@ -2794,8 +2794,8 @@ fn sleep_pauses_the_game_until_the_wake() -> TestResult {
     Ok(())
 }
 
-/// A console whose flame shows around a sleep, its game in front.
-fn playing_by_the_flame() -> Result<Console, InvalidGameId> {
+/// A console whose eye shows around a sleep, its game in front.
+fn playing_under_the_eye() -> Result<Console, InvalidGameId> {
     let mut console = handheld(20)?;
     console.shell.preferences.reduced_motion = false;
     console.play(1, UNIT);
@@ -2804,40 +2804,40 @@ fn playing_by_the_flame() -> Result<Console, InvalidGameId> {
 }
 
 #[test]
-fn the_flame_calms_down_before_a_sleep_and_rises_before_the_game_resumes() -> TestResult {
-    let mut console = playing_by_the_flame()?;
+fn the_eye_shuts_before_a_sleep_and_opens_before_the_game_resumes() -> TestResult {
+    let mut console = playing_under_the_eye()?;
     assert_eq!(
         console.input(Input::GoingToSleep),
         [Effect::PauseGame, Effect::MapNotices]
     );
-    assert_eq!(console.shell.flame_phase(), FlamePhase::Calms);
-    assert_eq!(console.wait(FLAME_MS - 1), []);
-    assert_eq!(console.lights(), [], "the flame is seen");
+    assert_eq!(console.shell.eye_phase(), EyePhase::Shuts);
+    assert_eq!(console.wait(EYE_MS - 1), []);
+    assert_eq!(console.lights(), [], "the eye is seen");
     assert_eq!(console.wait(1), [Effect::ReleaseInhibitor]);
     assert_eq!(console.lights(), [(PANEL, Light::Off)]);
-    assert_eq!(console.shell.flame_phase(), FlamePhase::Embers);
+    assert_eq!(console.shell.eye_phase(), EyePhase::Shut);
 
     assert_eq!(
         console.input(Input::Woke),
         [Effect::TakeInhibitor, Effect::ReadConsole]
     );
-    assert_eq!(console.shell.flame_phase(), FlamePhase::Rises);
+    assert_eq!(console.shell.eye_phase(), EyePhase::Opens);
     assert_eq!(console.lights(), [(PANEL, Light::Lit)]);
-    assert_eq!(console.wait(FLAME_MS - 1), [], "the game waits, unseen");
+    assert_eq!(console.wait(EYE_MS - 1), [], "the game waits, unseen");
     assert_eq!(console.wait(1), [Effect::ResumeGame, Effect::UnmapNotices]);
-    assert_eq!(console.shell.flame_phase(), FlamePhase::Out);
+    assert_eq!(console.shell.eye_phase(), EyePhase::Away);
     Ok(())
 }
 
 #[test]
-fn a_sleep_given_up_while_the_flame_calms_down_lets_nothing_go() -> TestResult {
-    let mut console = playing_by_the_flame()?;
+fn a_sleep_given_up_while_the_eye_shuts_lets_nothing_go() -> TestResult {
+    let mut console = playing_under_the_eye()?;
     console.input(Input::GoingToSleep);
-    console.wait(FLAME_MS / 2);
+    console.wait(EYE_MS / 2);
     console.input(Input::Woke);
-    assert_eq!(console.shell.flame_phase(), FlamePhase::Rises);
+    assert_eq!(console.shell.eye_phase(), EyePhase::Opens);
     assert_eq!(
-        console.wait(FLAME_MS),
+        console.wait(EYE_MS),
         [Effect::ResumeGame, Effect::UnmapNotices]
     );
     assert_eq!(console.lights(), []);
@@ -2845,8 +2845,8 @@ fn a_sleep_given_up_while_the_flame_calms_down_lets_nothing_go() -> TestResult {
 }
 
 #[test]
-fn a_flame_that_nobody_sees_does_not_hold_the_sleep() -> TestResult {
-    let mut closed = playing_by_the_flame()?;
+fn an_eye_that_nobody_sees_does_not_hold_the_sleep() -> TestResult {
+    let mut closed = playing_under_the_eye()?;
     closed.input(Input::Display(DisplayEvent::LidClosed(true)));
     let mut dimmed = left_alone()?;
     dimmed.shell.preferences.reduced_motion = false;
@@ -2857,55 +2857,55 @@ fn a_flame_that_nobody_sees_does_not_hold_the_sleep() -> TestResult {
     for mut console in [closed, dimmed, off] {
         let effects = console.input(Input::GoingToSleep);
         assert!(effects.contains(&Effect::ReleaseInhibitor));
-        assert_eq!(console.shell.flame_phase(), FlamePhase::Embers);
+        assert_eq!(console.shell.eye_phase(), EyePhase::Shut);
         console.input(Input::Woke);
-        assert_eq!(console.shell.flame_phase(), FlamePhase::Rises);
+        assert_eq!(console.shell.eye_phase(), EyePhase::Opens);
     }
     Ok(())
 }
 
 #[test]
-fn a_closed_lid_does_not_hide_the_flame_of_a_television() -> TestResult {
+fn a_closed_lid_does_not_hide_the_eye_of_a_television() -> TestResult {
     let mut console = handheld(20)?;
     console.shell.preferences.reduced_motion = false;
     console.dock();
     console.input(Input::Display(DisplayEvent::LidClosed(true)));
     let effects = console.input(Input::GoingToSleep);
     assert!(!effects.contains(&Effect::ReleaseInhibitor));
-    assert_eq!(console.shell.flame_phase(), FlamePhase::Calms);
+    assert_eq!(console.shell.eye_phase(), EyePhase::Shuts);
     Ok(())
 }
 
 #[test]
-fn nothing_acts_under_the_flame() -> TestResult {
+fn nothing_acts_under_the_eye() -> TestResult {
     let mut console = handheld(20)?;
     console.shell.preferences.reduced_motion = false;
     console.input(Input::GoingToSleep);
     console.press(Action::Accept);
-    console.wait(FLAME_MS);
+    console.wait(EYE_MS);
     console.input(Input::Woke);
     for action in [Action::Accept, Action::Accept, Action::Quick, Action::Right] {
         assert_eq!(console.press(action), []);
     }
     assert_eq!(console.screen(), &home());
     assert_eq!(console.shell.home().recent_focus, 0);
-    console.wait(FLAME_MS);
+    console.wait(EYE_MS);
     console.press(Action::Right);
     assert_eq!(console.shell.home().recent_focus, 1);
     Ok(())
 }
 
 #[test]
-fn a_finger_that_lands_under_the_flame_does_nothing() -> TestResult {
+fn a_finger_that_lands_under_the_eye_does_nothing() -> TestResult {
     let mut console = handheld(20)?;
     console.shell.preferences.reduced_motion = false;
     console.input(Input::TouchScreen(true));
     console.settle();
     console.input(Input::GoingToSleep);
-    console.wait(FLAME_MS);
+    console.wait(EYE_MS);
     console.input(Input::Woke);
     console.input(Input::Touch(Touch::Landed { finger: FINGER }));
-    console.wait(FLAME_MS);
+    console.wait(EYE_MS);
     let element = Element {
         list: List::RecentRow,
         index: 1,
@@ -2920,16 +2920,16 @@ fn a_finger_that_lands_under_the_flame_does_nothing() -> TestResult {
 }
 
 #[test]
-fn a_dialog_opened_under_the_flame_takes_no_accept_as_it_appears() -> TestResult {
+fn a_dialog_opened_under_the_eye_takes_no_accept_as_it_appears() -> TestResult {
     let mut console = handheld(20)?;
     console.shell.preferences.reduced_motion = false;
     console.input(Input::SleepAvailable(true));
     console.input(battery(5, Charge::Discharging, Warning::Critical));
     console.input(Input::GoingToSleep);
-    console.wait(FLAME_MS);
+    console.wait(EYE_MS);
     console.input(Input::Woke);
     assert!(console.shell.critical_dialog_in_front());
-    console.wait(FLAME_MS);
+    console.wait(EYE_MS);
     assert_eq!(console.press(Action::Accept), []);
     assert_eq!(
         console.press(Action::Accept),
@@ -2939,13 +2939,13 @@ fn a_dialog_opened_under_the_flame_takes_no_accept_as_it_appears() -> TestResult
 }
 
 #[test]
-fn a_sleep_as_the_flame_rises_calms_it_down_again() -> TestResult {
-    let mut console = playing_by_the_flame()?;
+fn a_sleep_as_the_eye_opens_shuts_it_again() -> TestResult {
+    let mut console = playing_under_the_eye()?;
     for reduced_motion in [false, true] {
         console.input(Input::GoingToSleep);
-        console.wait(FLAME_MS);
+        console.wait(EYE_MS);
         console.input(Input::Woke);
-        console.wait(FLAME_MS / 2);
+        console.wait(EYE_MS / 2);
         console.lights();
         console.shell.preferences.reduced_motion = reduced_motion;
         let effects = console.input(Input::GoingToSleep);
@@ -2954,22 +2954,22 @@ fn a_sleep_as_the_flame_rises_calms_it_down_again() -> TestResult {
             reduced_motion,
             "reduced motion holds nothing"
         );
-        console.wait(FLAME_MS);
+        console.wait(EYE_MS);
         assert_eq!(console.lights(), [(PANEL, Light::Off)]);
         console.input(Input::Woke);
-        console.wait(FLAME_MS);
-        assert_eq!(console.shell.flame_phase(), FlamePhase::Out);
+        console.wait(EYE_MS);
+        assert_eq!(console.shell.eye_phase(), EyePhase::Away);
     }
     Ok(())
 }
 
 #[test]
-fn a_shutdown_puts_out_the_flame_of_a_sleep() -> TestResult {
+fn a_shutdown_takes_away_the_eye_of_a_sleep() -> TestResult {
     let mut console = handheld(20)?;
     console.shell.preferences.reduced_motion = false;
     console.input(Input::GoingToSleep);
     let effects = console.input(Input::ShuttingDown);
-    assert_eq!(console.shell.flame_phase(), FlamePhase::Out);
+    assert_eq!(console.shell.eye_phase(), EyePhase::Away);
     assert!(effects.contains(&Effect::UnmapNotices));
     Ok(())
 }
@@ -14891,6 +14891,7 @@ fn wifi(networks: &[Network]) -> Wifi {
     Wifi {
         enabled: true,
         hardware_blocked: false,
+        ready: true,
         networks: networks.to_vec(),
         connection: None,
         failure: None,
@@ -17976,11 +17977,11 @@ fn the_keyboard_over_a_program_types_nothing_during_a_sleep() -> TestResult {
     let typed = |effect: &Effect| matches!(effect, Effect::Type(_));
     console.input(Input::Pressed(Action::Context));
     let mut effects = console.input(Input::GoingToSleep);
-    effects.extend(console.wait(FLAME_MS + 5_000));
+    effects.extend(console.wait(EYE_MS + 5_000));
     effects.extend(console.input(Input::Woke));
-    assert_eq!(console.shell.flame_phase(), FlamePhase::Rises);
+    assert_eq!(console.shell.eye_phase(), EyePhase::Opens);
     effects.extend(console.press(Action::Accept));
-    effects.extend(console.wait(FLAME_MS));
+    effects.extend(console.wait(EYE_MS));
     assert!(!effects.iter().any(typed), "{effects:?}");
 
     assert!(console.types(), "it is there again");
@@ -18477,13 +18478,13 @@ fn an_app_used_by_touch_goes_on_as_the_console_wakes() -> TestResult {
     console.input(Input::GoingToSleep);
     assert!(console.input(Input::Woke).contains(&Effect::ResumeGame));
 
-    // The flame hides the app until it is out.
+    // The eye hides the app until it is away.
     console.shell.preferences.reduced_motion = false;
     console.lights();
     console.input(Input::GoingToSleep);
-    console.wait(FLAME_MS);
+    console.wait(EYE_MS);
     assert!(!console.input(Input::Woke).contains(&Effect::ResumeGame));
-    assert_eq!(console.wait(FLAME_MS - 1), []);
+    assert_eq!(console.wait(EYE_MS - 1), []);
     assert!(console.wait(1).contains(&Effect::ResumeGame));
     Ok(())
 }

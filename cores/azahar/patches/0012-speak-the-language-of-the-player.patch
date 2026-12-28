@@ -1,0 +1,125 @@
+Speak the language of the player
+
+The language of the console was an option of the core, English unless it was set.
+It now follows the frontend's by default, as in other cores. It was also written in
+the console's settings only when the game asked for the region of the console: one
+that asked for the language alone had the one saved there, English at first.
+
+diff --git a/src/citra_libretro/core_settings.cpp b/src/citra_libretro/core_settings.cpp
+index c3061d2..8a08302 100644
+--- a/src/citra_libretro/core_settings.cpp
++++ b/src/citra_libretro/core_settings.cpp
+@@ -247,6 +247,7 @@ static constexpr retro_core_option_v2_definition option_definitions[] = {
+         nullptr,
+         config::category::system,
+         {
++            { "Auto", "Auto (Frontend's Language)" },
+             { "English", "English" },
+             { "Japanese", "Japanese" },
+             { "French", "French" },
+@@ -261,7 +262,7 @@ static constexpr retro_core_option_v2_definition option_definitions[] = {
+             { "Simplified Chinese", "Simplified Chinese" },
+             { nullptr, nullptr }
+         },
+-        "english"
++        "Auto"
+     },
+ 
+     // Audio Category
+@@ -943,7 +944,39 @@ static int GetRegionValue(const std::string& name) {
+     return -1; // Auto
+ }
+ 
++static Service::CFG::SystemLanguage GetFrontendLanguage() {
++    switch (LibRetro::GetLanguage()) {
++    case RETRO_LANGUAGE_JAPANESE:
++        return Service::CFG::LANGUAGE_JP;
++    case RETRO_LANGUAGE_FRENCH:
++        return Service::CFG::LANGUAGE_FR;
++    case RETRO_LANGUAGE_SPANISH:
++        return Service::CFG::LANGUAGE_ES;
++    case RETRO_LANGUAGE_GERMAN:
++        return Service::CFG::LANGUAGE_DE;
++    case RETRO_LANGUAGE_ITALIAN:
++        return Service::CFG::LANGUAGE_IT;
++    case RETRO_LANGUAGE_DUTCH:
++        return Service::CFG::LANGUAGE_NL;
++    case RETRO_LANGUAGE_PORTUGUESE_BRAZIL:
++    case RETRO_LANGUAGE_PORTUGUESE_PORTUGAL:
++        return Service::CFG::LANGUAGE_PT;
++    case RETRO_LANGUAGE_RUSSIAN:
++        return Service::CFG::LANGUAGE_RU;
++    case RETRO_LANGUAGE_KOREAN:
++        return Service::CFG::LANGUAGE_KO;
++    case RETRO_LANGUAGE_CHINESE_TRADITIONAL:
++        return Service::CFG::LANGUAGE_TW;
++    case RETRO_LANGUAGE_CHINESE_SIMPLIFIED:
++        return Service::CFG::LANGUAGE_ZH;
++    default:
++        return Service::CFG::LANGUAGE_EN;
++    }
++}
++
+ static Service::CFG::SystemLanguage GetLanguageValue(const std::string& name) {
++    if (name == "Auto")
++        return GetFrontendLanguage();
+     if (name == "Japanese")
+         return Service::CFG::LANGUAGE_JP;
+     if (name == "French")
+@@ -977,7 +1010,7 @@ static void ParseSystemOptions(void) {
+         GetRegionValue(LibRetro::FetchVariable(config::system::region_value, "Auto"));
+ 
+     LibRetro::settings.language_value =
+-        GetLanguageValue(LibRetro::FetchVariable(config::system::language_value, "English"));
++        GetLanguageValue(LibRetro::FetchVariable(config::system::language_value, "Auto"));
+ }
+ 
+ static Settings::AudioEmulation GetAudioEmulation(const std::string& name) {
+diff --git a/src/citra_libretro/environment.cpp b/src/citra_libretro/environment.cpp
+index 311d42d..0718fb3 100644
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -205,6 +205,14 @@ std::string FetchVariable(std::string key, std::string def) {
+     return std::string(var.value);
+ }
+ 
++retro_language GetLanguage() {
++    unsigned language = RETRO_LANGUAGE_ENGLISH;
++    if (!environ_cb(RETRO_ENVIRONMENT_GET_LANGUAGE, &language)) {
++        return RETRO_LANGUAGE_ENGLISH;
++    }
++    return static_cast<retro_language>(language);
++}
++
+ std::string GetSaveDir() {
+     char* var = nullptr;
+     if (!environ_cb(RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY, &var) || var == nullptr) {
+diff --git a/src/citra_libretro/environment.h b/src/citra_libretro/environment.h
+index 7bb208f..bdd4eb8 100644
+--- a/src/citra_libretro/environment.h
++++ b/src/citra_libretro/environment.h
+@@ -64,6 +64,8 @@ std::string GetSystemDir();
+ /// Fetches a variable by key name.
+ std::string FetchVariable(std::string key, std::string def);
+ 
++retro_language GetLanguage();
++
+ /// Returns a logging backend, or null if the frontend refuses to provide one.
+ retro_log_printf_t GetLoggingBackend();
+ 
+diff --git a/src/core/hle/service/cfg/cfg.cpp b/src/core/hle/service/cfg/cfg.cpp
+index a73a149..61b6b03 100644
+--- a/src/core/hle/service/cfg/cfg.cpp
++++ b/src/core/hle/service/cfg/cfg.cpp
+@@ -646,6 +646,11 @@ void Module::Interface::GetConfig(Kernel::HLERequestContext& ctx) {
+     u32 block_id = rp.Pop<u32>();
+     auto& buffer = rp.PopMappedBuffer();
+ 
++    if (block_id == LanguageBlockID) {
++        // The language is settled with the region, which the title may not have asked for yet.
++        (void)cfg->GetSystemLanguage();
++    }
++
+     IPC::RequestBuilder rb = rp.MakeBuilder(1, 2);
+     std::vector<u8> data(size);
+     rb.Push(cfg->GetConfigBlock(block_id, size, AccessFlag::UserRead, data.data()));

@@ -57,7 +57,18 @@ pub const ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION: c_uint = 59;
 pub const ENVIRONMENT_SET_MESSAGE_EXT: c_uint = 60;
 pub const ENVIRONMENT_GET_TARGET_SAMPLE_RATE: c_uint = 81;
 
+/// `enum retro_language`.
 pub const LANGUAGE_ENGLISH: c_uint = 0;
+pub const LANGUAGE_JAPANESE: c_uint = 1;
+pub const LANGUAGE_FRENCH: c_uint = 2;
+pub const LANGUAGE_SPANISH: c_uint = 3;
+pub const LANGUAGE_GERMAN: c_uint = 4;
+pub const LANGUAGE_ITALIAN: c_uint = 5;
+pub const LANGUAGE_DUTCH: c_uint = 6;
+pub const LANGUAGE_PORTUGUESE_PORTUGAL: c_uint = 8;
+pub const LANGUAGE_RUSSIAN: c_uint = 9;
+pub const LANGUAGE_KOREAN: c_uint = 10;
+pub const LANGUAGE_CHINESE_SIMPLIFIED: c_uint = 12;
 
 /// `enum retro_hw_context_type`.
 pub const HW_CONTEXT_OPENGLES3: c_uint = 4;

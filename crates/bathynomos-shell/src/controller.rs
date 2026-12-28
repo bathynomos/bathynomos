@@ -29,6 +29,7 @@ use bathynomos_library::{
     Reason, TransferFailure,
 };
 use bathynomos_recipe::{Build, Kind, Recipe};
+use bathynomos_sounds::SoundSender;
 use bathynomos_wireless::{bluetooth, network};
 use cxx::UniquePtr;
 use cxx_qt::CxxQtType;
@@ -60,11 +61,10 @@ use crate::logind::PowerCommand;
 use crate::network_view::NetworkView;
 use crate::recipes;
 use crate::settings::{ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, UiScale};
-use crate::sounds::SoundSender;
 use crate::state::{
     self, AddRow, Battery, ButtonsFocus, ButtonsPage, Charge, ChargeLimit, Configuration, Confirm,
     Connection, ControllerEvent, ControllerTest, Copying, Dialog, Display, DisplayEvent,
-    DisplayName, Edited, Effect, Element, Entry, FlamePhase, GameButtons, GameOption, GamePage,
+    DisplayName, Edited, Effect, Element, Entry, EyePhase, GameButtons, GameOption, GamePage,
     Group, HomeView, Identity, ImportStep, Input, KeyboardEvent, Level, LibraryTab, Light,
     LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice,
     NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest, PowerRow,
@@ -193,7 +193,7 @@ impl ShellController {
         self.as_mut().rust_mut().publish_text_entry();
         self.as_mut().request_game_buttons(&before);
         if let Some(sound) = self.shell.sound()
-            && self.services.sounds.send(sound).is_err()
+            && self.services.sounds.send(sound.into()).is_err()
         {
             error!("nothing plays the interface sounds any more");
         }
@@ -564,10 +564,7 @@ impl ShellController {
                 before.indicator_shown != after.indicator_shown,
                 Self::indicator_shown_changed,
             ),
-            (
-                before.flame_phase != after.flame_phase,
-                Self::flame_phase_changed,
-            ),
+            (before.eye_phase != after.eye_phase, Self::eye_phase_changed),
             (before.players != after.players, Self::players_changed),
             (
                 before.controller_prompt != after.controller_prompt,
@@ -1982,8 +1979,8 @@ impl ShellController {
         self.view.indicator_muted
     }
 
-    pub(crate) fn flame_phase(&self) -> ffi::FlamePhase {
-        self.view.flame_phase
+    pub(crate) fn eye_phase(&self) -> ffi::EyePhase {
+        self.view.eye_phase
     }
 
     pub(crate) fn indicator_shown(&self) -> bool {
@@ -2756,7 +2753,7 @@ struct View {
     indicator_percent: i32,
     indicator_muted: bool,
     indicator_shown: bool,
-    flame_phase: ffi::FlamePhase,
+    eye_phase: ffi::EyePhase,
     players: Vec<i32>,
     no_controller_open: bool,
     touch_dismisses: bool,
@@ -4242,7 +4239,7 @@ impl View {
             indicator_percent,
             indicator_muted,
             indicator_shown: shell.level_indicator().is_some(),
-            flame_phase: ffi_flame_phase(shell.flame_phase()),
+            eye_phase: ffi_eye_phase(shell.eye_phase()),
             players: shell
                 .controllers()
                 .players()
@@ -4513,6 +4510,7 @@ fn system(system: SystemId) -> ffi::System {
         SystemId::Psp => ffi::System::PlayStationPortable,
         SystemId::Gc => ffi::System::GameCube,
         SystemId::Wii => ffi::System::Wii,
+        SystemId::Dc => ffi::System::Dreamcast,
         SystemId::Pc => ffi::System::Pc,
         SystemId::Native => ffi::System::Native,
     }
@@ -4703,12 +4701,12 @@ fn minutes(delay: Option<u16>) -> i32 {
     delay.map_or(0, i32::from)
 }
 
-fn ffi_flame_phase(phase: FlamePhase) -> ffi::FlamePhase {
+fn ffi_eye_phase(phase: EyePhase) -> ffi::EyePhase {
     match phase {
-        FlamePhase::Out => ffi::FlamePhase::FlameOut,
-        FlamePhase::Calms => ffi::FlamePhase::FlameCalms,
-        FlamePhase::Embers => ffi::FlamePhase::FlameEmbers,
-        FlamePhase::Rises => ffi::FlamePhase::FlameRises,
+        EyePhase::Away => ffi::EyePhase::EyeAway,
+        EyePhase::Shuts => ffi::EyePhase::EyeShuts,
+        EyePhase::Shut => ffi::EyePhase::EyeShut,
+        EyePhase::Opens => ffi::EyePhase::EyeOpens,
     }
 }
 

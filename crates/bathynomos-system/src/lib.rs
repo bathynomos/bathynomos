@@ -5,5 +5,6 @@
 pub mod bus;
 pub mod journal;
 pub mod locale;
+pub mod logind;
 pub mod service;
 pub mod system_units;

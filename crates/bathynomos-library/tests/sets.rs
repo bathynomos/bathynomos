@@ -18,7 +18,9 @@ use tempfile::TempDir;
 mod image;
 mod program;
 
-use image::{GAMECUBE, RAW_SECTOR, SECTOR, TRACK, cd_chd, iso, nintendo, playstation, raw, zip};
+use image::{
+    GAMECUBE, RAW_SECTOR, SECTOR, TRACK, cd_chd, dreamcast, iso, nintendo, playstation, raw, zip,
+};
 use program::program;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -27,7 +29,7 @@ static ONE: LazyLock<Vec<u8>> = LazyLock::new(|| chd(1));
 static TWO: LazyLock<Vec<u8>> = LazyLock::new(|| chd(2));
 static THREE: LazyLock<Vec<u8>> = LazyLock::new(|| chd(3));
 /// The consoles that have an engine.
-const SYSTEMS: [SystemId; 3] = [SystemId::Ps1, SystemId::Gc, SystemId::Wii];
+const SYSTEMS: [SystemId; 4] = [SystemId::Ps1, SystemId::Gc, SystemId::Wii, SystemId::Dc];
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x40\0\0\0\x40\x08\x06\0\0\0\0\0\0\0\
                      \0\0\0\0IDAT\0\0\0\0";
 
@@ -380,6 +382,33 @@ fn the_discs_of_a_gamecube_game_are_one_game() -> TestResult {
             .content
             .ends_with("content/game.m3u")
     );
+    Ok(())
+}
+
+#[test]
+fn the_discs_of_a_dreamcast_game_are_one_game() -> TestResult {
+    let first = raw(&iso("", None), 1);
+    let [one, two] = [0, 1].map(|number| raw(&dreamcast(number), 1));
+    let music = vec![0; RAW_SECTOR];
+    let [sheet_one, sheet_two] = ["a", "b"].map(|disc| {
+        format!(
+            "3\n1 0 4 2352 {disc}1.bin 0\n2 9 0 2352 {disc}2.raw 0\n3 45000 4 2352 {disc}3.bin 0\n"
+        )
+    });
+    let console = Console::with(&[
+        ("Quest (Disc 1).gdi", sheet_one.as_bytes()),
+        ("a1.bin", &first),
+        ("a2.raw", &music),
+        ("a3.bin", &one),
+        ("Quest (Disc 2).gdi", sheet_two.as_bytes()),
+        ("b1.bin", &first),
+        ("b2.raw", &music),
+        ("b3.bin", &two),
+    ])?;
+    console.import()?;
+    let game = console.only_game()?;
+    assert_eq!(game.system, SystemId::Dc);
+    assert_eq!(game.id, id(&[&first, &music, &one, &first, &music, &two]));
     Ok(())
 }
 
