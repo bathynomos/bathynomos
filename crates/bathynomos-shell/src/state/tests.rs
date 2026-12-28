@@ -2021,7 +2021,7 @@ fn a_game_starts_with_its_screens_as_the_player_left_them() -> TestResult {
 }
 
 #[test]
-fn a_restarted_shell_arranges_the_screens_of_a_game_still_launching() -> TestResult {
+fn a_restarted_shell_arranges_the_screens_of_the_game() -> TestResult {
     let library = library_of_two_platforms(20)?;
     let screens = GameScreens {
         swapped: true,
@@ -2043,16 +2043,12 @@ fn a_restarted_shell_arranges_the_screens_of_a_game_still_launching() -> TestRes
                 ending: false,
             })),
         );
-        let arranges = shell
-            .handle(0, Input::Foreground(None))
-            .contains(&Effect::ArrangeScreens {
-                instance: UNIT.into(),
-                screens,
-            });
-        assert_eq!(
-            arranges, !mapped,
-            "the compositor keeps those of a game it shows"
-        );
+        let effects = shell.handle(0, Input::Foreground(None));
+        let arranged = Effect::ArrangeScreens {
+            instance: UNIT.into(),
+            screens,
+        };
+        assert!(effects.contains(&arranged), "mapped {mapped}: {effects:?}");
     }
     Ok(())
 }

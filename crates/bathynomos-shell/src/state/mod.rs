@@ -7533,17 +7533,17 @@ impl Shell {
         if self.screen == Screen::ShuttingDown {
             return self.adopt_to_stop(mapped, paused);
         }
+        // The compositor forgets what the previous shell told of a game that had
+        // not connected, even if the game shows since.
+        let mut effects = self.arrange_launched_screens();
         if !mapped {
             self.launch(game);
-            // The compositor forgets what the previous shell told of a game that
-            // had not connected.
-            let mut effects = self.arrange_launched_screens();
             if paused {
                 effects.push(Effect::ResumeGame);
             }
             return effects;
         }
-        let mut effects = self.adopt_as_shown();
+        effects.extend(self.adopt_as_shown());
         self.arrange_home();
         self.screen = match (in_front, paused) {
             (true, paused) => {
