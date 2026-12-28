@@ -104,7 +104,7 @@ pub(crate) struct State {
     /// The game's own folder, below all that its installer wrote.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,
-    /// The program that starts it.
+    /// What starts it, a program or a shortcut to one.
     pub program: String,
     pub size: u64,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

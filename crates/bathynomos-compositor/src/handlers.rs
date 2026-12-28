@@ -59,6 +59,7 @@ use smithay::{
 };
 
 use crate::accept::Resilient;
+use crate::input::keyboard_focus::KeyboardFocus;
 use crate::popups;
 use crate::shell_protocol;
 use crate::state::{ClientState, State};
@@ -194,7 +195,7 @@ impl XdgShellHandler for State {
 }
 
 impl SeatHandler for State {
-    type KeyboardFocus = WlSurface;
+    type KeyboardFocus = KeyboardFocus;
     type PointerFocus = WlSurface;
     type TouchFocus = WlSurface;
 
@@ -202,7 +203,7 @@ impl SeatHandler for State {
         &mut self.bathynomos.seat_state
     }
 
-    fn focus_changed(&mut self, _seat: &Seat<Self>, _focused: Option<&WlSurface>) {}
+    fn focus_changed(&mut self, _seat: &Seat<Self>, _focused: Option<&KeyboardFocus>) {}
 
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
         self.bathynomos.set_cursor(image);
@@ -222,9 +223,13 @@ impl Dispatch<WlSeat, SeatUserData<State>> for State {
         if matches!(request, wl_seat::Request::GetPointer { .. }) {
             state.pointer_requested(client);
         }
+        let binds_keyboard = matches!(request, wl_seat::Request::GetKeyboard { .. });
         <SeatState<State> as Dispatch<WlSeat, SeatUserData<State>, Self>>::request(
             state, client, resource, request, data, handle, data_init,
         );
+        if binds_keyboard {
+            state.bathynomos.keyboard_bound(client);
+        }
     }
 
     fn destroyed(

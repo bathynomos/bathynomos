@@ -48,6 +48,7 @@ mod programs;
 mod recipe;
 mod saves;
 mod scan;
+mod store_notes;
 mod title;
 mod transfers;
 mod tree;

@@ -164,7 +164,9 @@ pub(crate) struct Staged {
 
 /// The game an installer left in its staging directory.
 pub(crate) struct Setup {
-    /// The path of its program below what the installer wrote.
+    /// What starts it, a program or a shortcut to one, below what the installer wrote.
+    pub entry: String,
+    /// The path of its program, from the same place.
     pub program: String,
     /// The name its installer gives it.
     pub title: Option<String>,
@@ -644,7 +646,7 @@ impl Library {
             title: &title,
             extension: format.extension,
             entry: match &setup {
-                Some(setup) => Some(&setup.program),
+                Some(setup) => Some(&setup.entry),
                 None => candidate.files.first().map(|file| file.path.as_str()),
             },
             is_setup: setup.is_some(),
@@ -668,8 +670,9 @@ impl Library {
         }
         if setup.is_some() || changed.is_some() {
             let entry = game.entry.unwrap_or_default().to_owned();
+            let program = setup.as_ref().map(|setup| setup.program.as_str());
             let mut state =
-                Self::state_of_import(staging.path(), &title, entry, game.size, setup.is_some())?;
+                Self::state_of_import(staging.path(), &title, entry, game.size, program)?;
             if changed.is_some() {
                 state.origin = Some(digest.to_string());
                 state.additions.push(candidate.added(&digest, added));

@@ -321,18 +321,19 @@ impl Library {
             .ok_or(Failure::Skip(Reason::DoesNotGoWith))
     }
 
-    /// What the files of a new game in `staging` are, which an installer left if `is_setup`.
+    /// What the files of a new game in `staging` are, which `entry` starts.
+    /// `installed` is its program when an installer left it.
     pub(crate) fn state_of_import(
         staging: &Path,
         title: &str,
-        program: String,
+        entry: String,
         size: u64,
-        is_setup: bool,
+        installed: Option<&str>,
     ) -> io::Result<State> {
-        let mut state = State::new(program, size);
-        if is_setup {
+        let mut state = State::new(entry, size);
+        if let Some(program) = installed {
             let registered = take_registered(staging)?;
-            state.folder = Some(own_folder(&state.program, &registered));
+            state.folder = Some(own_folder(program, &registered));
             state.follow(title, &registered);
         }
         Ok(state)
@@ -421,14 +422,14 @@ fn put_together(before: &WindowsGame, staged: &Staged) -> Result<State, Failure>
     let over = Over {
         written: &written,
         folder: &folder,
-        program: &before.state.program,
+        entry: &before.state.program,
     };
-    let Some((program, size)) = installers::game_with(&setup, &over)? else {
+    let Some((entry, size)) = installers::game_with(&setup, &over)? else {
         warn!(game = %before.game.id, "an installer does not go with a game");
         return Err(Failure::Skip(Reason::DoesNotGoWith));
     };
     remove_tree(&written)?;
-    (state.program, state.size) = (program, size);
+    (state.program, state.size) = (entry, size);
     state.follow(&before.game.title, &registered);
     Ok(state)
 }
