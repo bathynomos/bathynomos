@@ -7,7 +7,7 @@ use std::thread;
 use std::time::{Duration, UNIX_EPOCH};
 
 use bathynomos_games::GameId;
-use bathynomos_library::{self as library, CanRun, Error};
+use bathynomos_library::{self as library, CanRun, Error, Library};
 use bathynomos_peer::{
     self as peer, CoverSize, GameKey, PublicKey, Request, TransferFailure, TransferState,
 };
@@ -18,7 +18,7 @@ use tracing::{error, info, warn};
 
 use super::{Answer, Keeper, device_id};
 use crate::home_devices::{
-    ElsewhereGame, ElsewherePlay, ElsewhereVersion, HomeTransfer, HomeTransferFailure,
+    DeviceId, ElsewhereGame, ElsewherePlay, ElsewhereVersion, HomeTransfer, HomeTransferFailure,
     HomeTransferState, News, Report, Runs, VersionId,
 };
 use crate::io_priority;
@@ -124,7 +124,7 @@ impl<R: Fn(Report)> Keeper<R> {
 
     /// Tells the shell which games the other devices have, if that changed, and which came.
     pub(super) fn tell_elsewhere(&mut self) {
-        self.tell_arrivals();
+        let has_come = self.tell_arrivals();
         let games = match self.games_elsewhere() {
             Ok(games) => games,
             Err(error) => {
@@ -132,18 +132,22 @@ impl<R: Fn(Report)> Keeper<R> {
                 return;
             }
         };
-        if *games != *self.games.elsewhere {
+        let is_changed = *games != *self.games.elsewhere;
+        if is_changed {
             self.games.elsewhere = Arc::clone(&games);
             self.tell(Report::Elsewhere(games));
+        }
+        if is_changed || has_come {
             self.tell_transfers();
         }
     }
 
     /// Tells the shell of the games asked for that are here now, whichever way they came: from
-    /// a device, even after the player gave them up, or from a drive.
-    fn tell_arrivals(&mut self) {
+    /// a device, even after the player gave them up, or from a drive. Whether any is.
+    fn tell_arrivals(&mut self) -> bool {
+        let mut has_come = false;
         for id in self.games.due.clone() {
-            let game = match self.library.game(&id) {
+            let game = match self.library.game_known_as(&id) {
                 Ok(Some(game)) => game,
                 Ok(None) => continue,
                 Err(error) => {
@@ -157,8 +161,9 @@ impl<R: Fn(Report)> Keeper<R> {
             self.tell(Report::Arrived(Box::new(game)));
             // What was played of it elsewhere counts here.
             self.tell(Report::PlayersChanged);
-            self.tell_transfers();
+            has_come = true;
         }
+        has_come
     }
 
     /// Whether the wishes that `is_over` picks are all forgotten.
@@ -180,10 +185,23 @@ impl<R: Fn(Report)> Keeper<R> {
         is_done
     }
 
-    /// A device that left takes with it the wishes for what no other has.
-    pub(super) fn forget_lost_wishes(&mut self) {
+    /// The devices that left take with them the wishes for what they alone had. Called before
+    /// their lists are forgotten.
+    pub(super) fn forget_wishes_with(&mut self, left: &BTreeSet<DeviceId>) {
         let elsewhere = Arc::clone(&self.games.elsewhere);
-        self.forget_wishes(|key| listed(&elsewhere, key).is_none());
+        self.forget_wishes(|key| {
+            listed(&elsewhere, key).is_some_and(|version| {
+                let mut devices = version.devices.iter();
+                devices.all(|device| left.contains(device))
+            })
+        });
+        self.tell_transfers();
+    }
+
+    /// This console is out of its home.
+    pub(super) fn forget_games(&mut self) {
+        self.games.coming.clear();
+        self.games.due.clear();
         self.tell_transfers();
     }
 
@@ -287,7 +305,8 @@ impl<R: Fn(Report)> Keeper<R> {
         for key in wanted {
             games.due.insert(key.game);
             if games.coming.iter().all(|coming| coming.key != key) {
-                games.coming.push(Coming::new(key, &games.elsewhere));
+                let coming = Coming::new(key, &self.library, &games.elsewhere);
+                games.coming.push(coming);
             }
         }
         self.tell_arrivals();
@@ -323,7 +342,7 @@ impl<R: Fn(Report)> Keeper<R> {
             }
         }
         self.games.due.insert(game);
-        let coming = Coming::new(key.clone(), &self.games.elsewhere);
+        let coming = Coming::new(key.clone(), &self.library, &self.games.elsewhere);
         match self.coming(&key) {
             Some(known) => known.state = coming.state,
             None => self.games.coming.push(coming),
@@ -345,16 +364,21 @@ impl<R: Fn(Report)> Keeper<R> {
             client.changed();
         }
         self.tell_transfers();
+        self.retry_without_room();
     }
 
-    /// Something was removed here, perhaps: tries again those that lacked room.
+    /// Something was removed here, perhaps: tries again those that lacked room and have it now.
     pub(super) fn retry_without_room(&self) {
         let Some(client) = self.client() else {
             return;
         };
         let no_room = TransferState::Failed(TransferFailure::NoRoom);
         for coming in self.games.coming.iter().filter(|it| it.state == no_room) {
-            client.fetch(coming.key.clone());
+            match self.library.has_room_for_game(&coming.key, coming.size) {
+                Ok(true) => client.fetch(coming.key.clone()),
+                Ok(false) => {}
+                Err(error) => error!(%error, "cannot tell whether a game has room"),
+            }
         }
     }
 
@@ -427,11 +451,14 @@ impl<R: Fn(Report)> Keeper<R> {
 }
 
 impl Coming {
-    fn new(key: GameKey, elsewhere: &[ElsewhereGame]) -> Self {
-        let game = elsewhere.iter().find(|game| game.id == key.game);
+    fn new(key: GameKey, library: &Library, elsewhere: &[ElsewhereGame]) -> Self {
         let version = listed(elsewhere, &key);
+        let title = library.wanted_title(&key).unwrap_or_else(|error| {
+            error!(%error, "cannot read the title of a game that was asked for");
+            None
+        });
         Self {
-            title: game.map_or_else(String::new, |game| game.title.clone()),
+            title: title.unwrap_or_default(),
             size: version.map_or(0, |version| version.size),
             received: 0,
             state: TransferState::Waiting,
@@ -460,7 +487,7 @@ fn version_id(key: &GameKey) -> VersionId {
     VersionId(*key.version.as_bytes())
 }
 
-fn key_of(game: GameId, version: VersionId) -> GameKey {
+pub(super) fn key_of(game: GameId, version: VersionId) -> GameKey {
     GameKey {
         game,
         version: Digest::from_bytes(version.0),

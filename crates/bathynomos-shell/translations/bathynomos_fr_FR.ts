@@ -490,12 +490,12 @@
     </message>
     <message>
         <source>Which version do you want?</source>
-        <translation>Quelle version voulez-vous ?</translation>
+        <translation>Quelle version voulez-vous&#x202f;?</translation>
     </message>
     <message>
         <source>Added: %1 · %2</source>
         <extracomment>What tells a version of a game from another: %1 is the day it was added to its console, and %2 its size.</extracomment>
-        <translation>Ajoutée : %1 · %2</translation>
+        <translation>Ajoutée&#xa0;: %1 · %2</translation>
     </message>
 </context>
 <context>

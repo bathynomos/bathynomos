@@ -16,7 +16,7 @@ use super::transfers::Speed;
 use super::{Accepts, Act, Direction, Effect, NoticeKind, Shell, Subject, TextSubject};
 use crate::home_devices::{
     Command, Device, DeviceId, ElsewhereGame, ElsewherePlay, ElsewhereVersion, HomeTransfer,
-    HomeTransferState, Runs, Seen, VersionId,
+    HomeTransferFailure, HomeTransferState, Runs, Seen, VersionId,
 };
 use crate::library::{folded, order_of};
 use crate::settings::LibrarySort;
@@ -570,7 +570,8 @@ impl Shell {
         self.elsewhere.asked.retain(|asked| !listed.contains(asked));
         let failed: Vec<_> = (self.elsewhere.transfers.iter())
             .filter(|now| {
-                matches!(now.state, HomeTransferState::Failed(_))
+                // One that is gone may only be on its way to another drive: the list tells it.
+                matches!(now.state, HomeTransferState::Failed(why) if why != HomeTransferFailure::Gone)
                     && !before
                         .iter()
                         .any(|it| it.game == now.game && it.state == now.state)

@@ -555,11 +555,37 @@ impl Library {
         if wanted.len() >= MAX_WANTED {
             return Ok(false);
         }
+        let lists = self.known_lists()?;
+        let mut listed = lists.iter().flat_map(|(_, list)| &list.games);
+        let title = listed
+            .find(|listed| listed.key == *game)
+            .map_or("", |listed| &listed.title);
         self.db().execute(
-            "INSERT INTO wanted_games (game, version) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
-            [game.game.to_string(), game.version.to_string()],
+            "INSERT INTO wanted_games (game, version, title) VALUES (?1, ?2, ?3)
+             ON CONFLICT DO NOTHING",
+            [&game.game.to_string(), &game.version.to_string(), title],
         )?;
         Ok(true)
+    }
+
+    /// The title that a game had when it was asked for: its console may be out of the home, or
+    /// list it no more.
+    pub fn wanted_title(&self, game: &GameKey) -> Result<Option<String>> {
+        let title = self
+            .db()
+            .query_row(
+                "SELECT title FROM wanted_games WHERE game = ?1 AND version = ?2",
+                [game.game.to_string(), game.version.to_string()],
+                |row| decoded(row.get(0)),
+            )
+            .optional()?;
+        Ok(title.flatten())
+    }
+
+    /// The game that another console knows as `game`, if it is here, where a set of discs may
+    /// have another id.
+    pub fn game_known_as(&self, game: &GameId) -> Result<Option<Game>> {
+        self.game(&self.other_ids()?.here(game))
     }
 
     /// No longer asks for a game. What was received of it is deleted.

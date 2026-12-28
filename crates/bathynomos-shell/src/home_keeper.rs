@@ -43,7 +43,7 @@ use crate::home_devices::{
     SaveState, Seen, UnknownPlayer,
 };
 use crate::state::{Input, TransferEvent};
-use crate::{importer, profiles};
+use crate::{importer, profiles, storage};
 
 use games::Games;
 
@@ -112,6 +112,8 @@ pub enum Local {
     TimeZone(String),
     /// What this console runs is not what it was.
     Runs,
+    /// The room that is taken was measured, as after something was deleted.
+    Measured,
 }
 
 impl Local {
@@ -120,6 +122,7 @@ impl Local {
         match report {
             Input::TimeZone(zone) => Some(Self::TimeZone(zone.clone())),
             Input::Beyond(_) => Some(Self::Runs),
+            Input::Storage(storage::Report::Measured(_)) => Some(Self::Measured),
             // It comes from them.
             Input::Profile(profiles::Report::ReadAgain(..)) => None,
             Input::Profile(_)
@@ -281,7 +284,6 @@ impl<R: Fn(Report)> Keeper<R> {
         self.tell_carried();
         self.tell_elsewhere();
         self.go_on_with_games();
-        self.forget_lost_wishes();
         loop {
             // A search that ends and begins again keeps the program.
             if commands.is_empty() {
@@ -295,6 +297,7 @@ impl<R: Fn(Report)> Keeper<R> {
                     self.follow_clock();
                 }
                 Next::Local(Local::Runs) => self.tell_elsewhere(),
+                Next::Local(Local::Measured) => self.retry_without_room(),
                 Next::Notice(notice) => self.hear(notice),
                 Next::Answer(answer) => self.answered(answer),
                 Next::Leave => self.forget_home(),
@@ -645,7 +648,6 @@ impl<R: Fn(Report)> Keeper<R> {
                 self.tell_of_devices();
                 self.show_home();
                 self.tell_elsewhere();
-                self.forget_lost_wishes();
             }
             Part::Players => {
                 self.tell(Report::PlayersChanged);
@@ -687,7 +689,18 @@ impl<R: Fn(Report)> Keeper<R> {
                 self.tell(Report::News(news));
             }
         }
-        self.known = names;
+        self.now_known(names);
+    }
+
+    /// The devices of the home are these now.
+    fn now_known(&mut self, names: Vec<(PublicKey, String)>) {
+        let before = std::mem::replace(&mut self.known, names);
+        let is_in = |key: &PublicKey| self.known.iter().any(|(known, _)| known == key);
+        let left = before.iter().map(|(key, _)| key).filter(|key| !is_in(key));
+        let left: BTreeSet<_> = left.map(device_id).collect();
+        if !left.is_empty() {
+            self.forget_wishes_with(&left);
+        }
     }
 
     fn names(&self) -> Result<Vec<(PublicKey, String)>, Error> {
@@ -723,6 +736,7 @@ impl<R: Fn(Report)> Keeper<R> {
         };
         self.known = self.names().unwrap_or_default();
         self.show_home();
+        self.forget_games();
         self.tell_elsewhere();
         self.go_on_with_games();
     }
@@ -922,16 +936,15 @@ impl<R: Fn(Report)> Keeper<R> {
             error!(why, "what the player asked of the devices is not kept");
             self.tell(Report::News(News::NotChanged));
         }
-        let known = self.names().unwrap_or_default();
-        let before = std::mem::replace(&mut self.known, known);
+        match self.names() {
+            Ok(names) => self.now_known(names),
+            Err(error) => error!(%error, "cannot read the devices of the home"),
+        }
         if let Some(client) = self.client() {
             client.changed();
         }
         self.show_home();
         self.tell_elsewhere();
-        if self.known.len() < before.len() {
-            self.forget_lost_wishes();
-        }
     }
 
     fn meet(&mut self, id: FoundId) {

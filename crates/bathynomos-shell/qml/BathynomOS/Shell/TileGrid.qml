@@ -214,12 +214,15 @@ Item {
 
         x: root.metrics.marginX
         y: root.metrics.narrow ? root.metrics.libraryNameTop : root.height - root.metrics.marginBottom - (root.metrics.glyphSize + height) / 2
+        // What is told of the tile keeps its room beside a long name.
+        readonly property real factsRoom: told.text === "" || told.implicitWidth > room / 2 ? 0 : told.implicitWidth + spacing
+
         spacing: root.metrics.space5
 
         UiText {
             id: name
 
-            width: Math.min(implicitWidth, line.room)
+            width: Math.min(implicitWidth, line.room - line.factsRoom)
             metrics: root.metrics
             textStyle: root.metrics.narrow ? UiText.Body : UiText.Label
             elide: Text.ElideRight
@@ -227,6 +230,8 @@ Item {
         }
 
         UiText {
+            id: told
+
             anchors.baseline: name.baseline
             // A word cut short tells nothing.
             visible: text !== "" && width >= implicitWidth

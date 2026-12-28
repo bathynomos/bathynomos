@@ -77,18 +77,24 @@ impl Library {
             warn!(%from, game = %key.game, "refusing a game");
             return Ok(Reception::Refused);
         }
-        let item = Item::Game(key);
-        let here = self.incoming(&item)?;
-        let held = here.map_or(Ok(0), |incoming| incoming.held())?;
-        let size = offer.contents.size().saturating_sub(held);
-        let needed = size
-            .saturating_add(self.games_coming_beside(&item)?)
-            .saturating_add(STORAGE_RESERVE);
-        if !self.has_free(needed)? {
+        if !self.has_room_for_game(&key, offer.contents.size())? {
             return Ok(Reception::NoRoom);
         }
         let reception = self.begin_receiving(from, Offer::Game(offer), 0, |_| None)?;
         Ok(reception.unwrap_or(Reception::NoRoom))
+    }
+
+    /// Whether what is still to come of a game of `size` bytes fits beside the other games on
+    /// their way.
+    pub fn has_room_for_game(&self, key: &GameKey, size: u64) -> Result<bool> {
+        let item = Item::Game(key.clone());
+        let here = self.incoming(&item)?;
+        let held = here.map_or(Ok(0), |incoming| incoming.held())?;
+        let needed = size
+            .saturating_sub(held)
+            .saturating_add(self.games_coming_beside(&item)?)
+            .saturating_add(STORAGE_RESERVE);
+        self.has_free(needed)
     }
 
     /// Whether a game that a device sends without being asked is taken: only once the player

@@ -156,7 +156,8 @@ Item {
             height: root.metrics.contentBottom - y
             clip: true
             interactive: false
-            contentHeight: column.height
+            // The last row comes to the top as well.
+            contentHeight: Math.max(column.height, scroll + height)
             contentY: scroll
             transform: Nudge {
                 id: nudge

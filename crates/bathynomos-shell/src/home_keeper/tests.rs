@@ -13,8 +13,11 @@ use bathynomos_games::SystemId;
 use bathynomos_library::{DISC_READER, GameTypes, Interrupt, Place};
 use tempfile::TempDir;
 
+use super::games::key_of;
 use super::*;
-use crate::home_devices::{ElsewhereGame, HomeTransferFailure, HomeTransferState, Runs};
+use crate::home_devices::{
+    ElsewhereGame, HomeTransfer, HomeTransferFailure, HomeTransferState, Runs, VersionId,
+};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -693,9 +696,8 @@ fn a_game_that_comes_another_way_is_no_longer_asked_for() -> TestResult {
     Ok(())
 }
 
-#[test]
-fn a_game_that_its_console_removed_is_told_to_be_gone() -> TestResult {
-    let (salon, bedroom) = paired()?;
+/// A game of `salon` that `bedroom` asked for and holds back.
+fn held_game(salon: &Console, bedroom: &Console) -> TestResult<(GameId, VersionId)> {
     let game = salon.import()?;
     salon.changes.try_send(Local::Changed)?;
     let version = bedroom.wait_elsewhere(1)?.remove(0).versions[0].id;
@@ -705,16 +707,52 @@ fn a_game_that_its_console_removed_is_told_to_be_gone() -> TestResult {
         Report::Transfers(mut transfers) => transfers.pop(),
         _ => None,
     })?;
-    salon.library.remove(&game, |_| {})?;
+    Ok((game, version))
+}
+
+#[test]
+fn a_game_that_no_console_lists_any_more_stays_asked_for() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let (game, version) = held_game(&salon, &bedroom)?;
+    let title = salon.library.game(&game)?.ok_or("no game")?.title;
+    let told_to_be = |state| {
+        bedroom.wait_for("its state", |report| match report {
+            Report::Transfers(mut transfers) => {
+                transfers.pop().filter(|transfer| transfer.state == state)
+            }
+            _ => None,
+        })
+    };
+    salon.ask(Command::ShowGames(false))?;
     salon.changes.try_send(Local::Changed)?;
-    let gone = HomeTransferState::Failed(HomeTransferFailure::Gone);
-    bedroom.wait_for("its loss", |report| match report {
+    told_to_be(HomeTransferState::Failed(HomeTransferFailure::Gone))?;
+    let wanted = key_of(game, version);
+    assert!(bedroom.library.wanted_games()?.contains(&wanted));
+    assert_eq!(bedroom.library.wanted_title(&wanted)?, Some(title));
+    salon.ask(Command::ShowGames(true))?;
+    salon.changes.try_send(Local::Changed)?;
+    told_to_be(HomeTransferState::Queued)?;
+    Ok(())
+}
+
+#[test]
+fn a_device_that_leaves_takes_the_wishes_for_what_it_alone_had() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    held_game(&salon, &bedroom)?;
+    let (device, with) = (salon.id()?, Vec::new());
+    bedroom.ask(Command::Remove { device, with })?;
+    bedroom.wait_for("the end of the wait", |report| match report {
         Report::Transfers(transfers) => {
-            let is_told = transfers.iter().any(|transfer| transfer.state == gone);
-            is_told.then_some(())
+            let is_gone = |it: &HomeTransfer| matches!(it.state, HomeTransferState::Failed(_));
+            assert!(
+                !transfers.iter().any(is_gone),
+                "it is not told to have failed"
+            );
+            transfers.is_empty().then_some(())
         }
         _ => None,
     })?;
+    assert!(bedroom.library.wanted_games()?.is_empty());
     Ok(())
 }
 
