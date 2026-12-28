@@ -136,6 +136,8 @@ const WINDOWS_ENGINE_IDENTIFIER: &str = "bathynomos-pc";
 const NATIVE_ENGINE_IDENTIFIER: &str = "bathynomos-native";
 /// The shell's `MESSAGE` when its alarm woke the console to look at its battery.
 const WOKEN_FOR_BATTERY: &str = "woken to look at the battery";
+/// The compositor's `MESSAGE` when the shell lights an output or turns it off, to its `F_LEVEL`.
+const OUTPUT_LEVEL_REQUESTED: &str = "output level requested";
 const GAME_LAUNCHED: &str = "game launched";
 const GAME_RESUMED: &str = "game resumed";
 const ENGINE_STARTING: &str = "starting";
@@ -797,6 +799,8 @@ pub struct Play {
     pub power_off: bool,
     /// The console woke from sleep to look at its battery.
     pub woken_for_battery: bool,
+    /// It lit a picture after that.
+    pub lit_for_battery: bool,
     /// A game unit failed.
     pub game_unit_failed: bool,
 }
@@ -831,6 +835,11 @@ impl Play {
                 Some(message) if message == exiting => self.exits_in_play.extend(pid),
                 _ => return false,
             }
+        } else if self.woken_for_battery
+            && identifier == Some(COMPOSITOR_IDENTIFIER)
+            && message == Some(OUTPUT_LEVEL_REQUESTED)
+        {
+            self.lit_for_battery |= entry.text("F_LEVEL") != Some("0.0");
         } else if let Some(POWER_KEY_LONG_PRESS_MESSAGE_ID | SHUTDOWN_MESSAGE_ID) = message_id {
             self.power_off = true;
         } else if is_game(entry.text("USER_UNIT")) && message_id == Some(UNIT_FAILED_MESSAGE_ID) {
@@ -842,10 +851,14 @@ impl Play {
     }
 
     /// Fails on what must not happen during play, in which the game is started `starts` times:
-    /// a failed game unit, a last game host that exited, or more game hosts than starts.
+    /// a failed game unit, a last game host that exited, more game hosts than starts, or a picture
+    /// while the console looks at its battery.
     fn failure(&self, starts: usize) -> Option<String> {
         if self.game_unit_failed {
             return Some("a game unit failed".to_owned());
+        }
+        if self.lit_for_battery {
+            return Some("a screen lit as the console looked at its battery".to_owned());
         }
         if let Some(pid) = self.exits_in_play.get(starts - 1) {
             return Some(format!("game host {pid} exited during play"));
@@ -3882,6 +3895,16 @@ mod tests {
         ]);
         assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Passed);
         assert_eq!(observe(&entries).play.check_power_off(1), None);
+
+        for (level, lit) in [("0.0", false), ("1.0", true)] {
+            entries.push(entry(&[
+                ("SYSLOG_IDENTIFIER", COMPOSITOR_IDENTIFIER),
+                ("MESSAGE", OUTPUT_LEVEL_REQUESTED),
+                ("F_LEVEL", level),
+            ]));
+            let failure = observe(&entries).play.check_power_off(1);
+            assert_eq!(failure.is_some(), lit, "at the level {level}");
+        }
     }
 
     #[test]

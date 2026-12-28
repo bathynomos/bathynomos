@@ -4747,6 +4747,11 @@ fn an_empty_battery_powers_a_sleeping_console_off_in_the_dark() -> TestResult {
         [Effect::TakeInhibitor],
         "UPower powers it off"
     );
+    assert_eq!(
+        console.input(Input::Display(DisplayEvent::LidClosed(false))),
+        [],
+        "it was open"
+    );
     assert_eq!(console.wait(20_000), []);
     assert_eq!(console.input(Input::ShuttingDown), [Effect::ShowHome]);
     assert_eq!(
@@ -4789,7 +4794,10 @@ fn a_player_who_comes_while_the_console_looks_at_its_battery_finds_it_awake() ->
         Input::Pressed(Action::Guide),
         Input::Display(DisplayEvent::LidClosed(false)),
     ] {
-        let mut console = asleep_over_a_game()?;
+        let mut console = handheld(20)?;
+        console.play(0, UNIT);
+        console.input(Input::Display(DisplayEvent::LidClosed(true)));
+        console.input(Input::GoingToSleep);
         console.input(Input::WokeForBattery);
         let effects = console.input(input.clone());
         assert!(effects.contains(&Effect::TakeInhibitor), "{input:?}");

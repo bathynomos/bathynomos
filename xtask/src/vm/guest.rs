@@ -587,8 +587,8 @@ ExecStart=/usr/bin/sh -c 'echo 1 > /sys/module/test_power/parameters/battery_cap
 const LENGTH_VARIABLE: &str = "BATHYNOMOS_VM_SECONDS";
 
 /// Has the kernel stop a sleep once every program is frozen, wait a second and wake up, which it
-/// counts as a sleep. Nothing would wake the virtual machine, and its graphics card, its shares
-/// and its journal do not come back from a real one. The clock of the watchdogs, which a real
+/// counts as a sleep. The virtual graphics card loses its pictures in a real one, which only the
+/// empty battery scenario has, with its screens off. The clock of the watchdogs, which a real
 /// sleep stops, runs on: the five seconds that the kernel waits by itself would end the shell.
 const BRIEF_SLEEP: &str = "\
 ExecStartPre=/usr/bin/sh -c 'echo freezer > /sys/power/pm_test'

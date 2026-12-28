@@ -12,12 +12,16 @@ A console left asleep without its charger went on until its battery was empty: t
 
 **UPower decides, as when the console is awake.** It holds the only levels, and powers off through logind. The shell only stays awake, in the dark, when UPower says that the battery is empty. The console does not power off after a number of days: with charge left, nothing is lost by sleeping on.
 
+It costs one timer of the kernel, no memory worth counting, nothing in the image, and no wake-up during a game: the alarm is set only for a sleep.
+
 The steps are in [lifecycle.md](../design/lifecycle.md#battery-during-sleep).
 
 ## What was tried
 The kernel's simulated battery has a charge that a test can set. The scenario `empty-battery` plays a game, drains the battery until the console sleeps by itself, empties it during the sleep, and finds the save after the power off.
 
 The machine of that scenario sleeps to RAM and its own clock wakes it, unlike in the light sleep (`s2idle`), which QEMU's clock does not end. QEMU resets the devices that share the harness's files as it wakes, and Linux has no code to start them again: they are told to keep their state.
+
+The first runs showed two things that a test double had hidden: UPower refuses to read a battery on demand outside its debug mode, so the shell gives it a second to do so by itself after a wake; and logind repeats the state of the lid at each wake, so only a lid that was closed counts as one that opens.
 
 ## Alternatives rejected
 - **systemd's suspend-then-hibernate**, which looks at the battery in the same way: it ends in a hibernation, which needs a space on the disk as large as the memory, and where that is missing it only sleeps.

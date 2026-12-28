@@ -533,16 +533,13 @@ pub enum Input {
 }
 
 impl Input {
-    /// Whether it tells that someone is at the console: a press, or the lid that
-    /// opens. A controller may connect by itself.
-    fn is_from_player(&self) -> bool {
+    fn is_press(&self) -> bool {
         matches!(
             self,
             Self::Pressed(_)
                 | Self::PressedOn { .. }
                 | Self::PowerKey { pressed: true }
                 | Self::LevelKey { pressed: true, .. }
-                | Self::Display(DisplayEvent::LidClosed(false))
         )
     }
 
@@ -3185,8 +3182,20 @@ impl Shell {
         self.screen == Screen::Playing && !self.system_layer_open()
     }
 
+    /// Whether someone is at the console: a press, or the lid that opens, which is
+    /// also reported when it has not moved. A controller may connect by itself.
+    fn tells_of_a_player(&self, input: &Input) -> bool {
+        match input {
+            Input::Display(DisplayEvent::LidClosed(false)) => self.displays.is_lid_closed(),
+            input => input.is_press(),
+        }
+    }
+
     fn dispatch(&mut self, input: Input) -> Vec<Effect> {
-        if self.sleep == Sleep::Asleep && self.battery_check.is_some() && input.is_from_player() {
+        if self.sleep == Sleep::Asleep
+            && self.battery_check.is_some()
+            && self.tells_of_a_player(&input)
+        {
             let mut effects = self.woke();
             effects.extend(self.dispatch(input));
             return effects;
