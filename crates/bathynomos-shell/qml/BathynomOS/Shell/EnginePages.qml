@@ -121,6 +121,42 @@ Item {
                     opensPage: false
                 }))]
 
+    // What the page of an engine tells, then what it does.
+    readonly property var engineRows: {
+        if (!inEngine)
+            return [];
+        const rows = [
+            {
+                text: engine.problem === Shell.NoProblem ? qsTr("Runs") : Strings.unusable,
+                value: about(engine)
+            }
+        ];
+        if (engine.network)
+            rows.push({
+                //: The console's network, which an engine uses.
+                text: qsTr("Network"),
+                //: The network, by an engine.
+                value: qsTr("Used")
+            });
+        if (engine.measurable)
+            rows.push({
+                text: qsTr("Space used"),
+                value: Strings.measured(engine.size)
+            });
+        if (engine.takesFiles)
+            rows.push({
+                text: importFiles,
+                value: engine.copied >= 0 ? Strings.share(engine.copied, engine.total) : "",
+                opensPage: true
+            });
+        rows.push({
+            text: removeEngine,
+            value: engine.held ? blocker : "",
+            held: engine.held
+        });
+        return rows;
+    }
+
     // The name of a file, a folder or a drive.
     function fileName(file) {
         return file.name || Strings.drive("");
@@ -285,68 +321,44 @@ Item {
         text: root.noFile
     }
 
-    Column {
-        width: parent.width
+    UiText {
+        x: root.metrics.rowPadding
+        width: parent.width - 2 * x
         visible: root.inEngine
+        metrics: root.metrics
+        textStyle: UiText.Heading
+        elide: Text.ElideRight
+        text: root.engine.name ?? ""
+    }
 
-        UiText {
-            x: root.metrics.rowPadding
-            width: parent.width - 2 * x
-            height: root.metrics.headingLine + root.metrics.space4
-            metrics: root.metrics
-            textStyle: UiText.Heading
-            elide: Text.ElideRight
-            text: root.engine.name ?? ""
-        }
+    RowList {
+        id: enginePage
 
-        MenuRow {
-            readonly property bool usable: root.engine.problem === Shell.NoProblem
+        y: root.metrics.headingLine + root.metrics.space4
+        width: parent.width
+        height: parent.height - y
+        visible: root.inEngine
+        metrics: root.metrics
+        // The last rows are those that take the focus.
+        focusIndex: root.inEngine ? root.engineRows.length - (root.onImport ? 2 : 1) : -1
 
-            width: parent.width
-            metrics: root.metrics
-            text: usable ? qsTr("Runs") : Strings.unusable
-            value: root.inEngine ? root.about(root.engine) : ""
-            cycles: false
-        }
+        Repeater {
+            model: root.engineRows
 
-        MenuRow {
-            width: parent.width
-            metrics: root.metrics
-            visible: root.engine.network ?? false
-            //: The console's network, which an engine uses.
-            text: qsTr("Network")
-            //: The network, by an engine.
-            value: qsTr("Used")
-            cycles: false
-        }
+            delegate: MenuRow {
+                required property int index
+                required property var modelData
 
-        MenuRow {
-            width: parent.width
-            metrics: root.metrics
-            visible: root.engine.measurable ?? true
-            text: qsTr("Space used")
-            value: Strings.measured(root.engine.size ?? -1)
-            cycles: false
-        }
-
-        MenuRow {
-            width: parent.width
-            visible: root.engine.takesFiles ?? false
-            metrics: root.metrics
-            text: root.importFiles
-            value: root.engine.copied >= 0 ? Strings.share(root.engine.copied, root.engine.total) : ""
-            opensPage: true
-            focused: root.onImport && root.showsFocus
-        }
-
-        MenuRow {
-            width: parent.width
-            metrics: root.metrics
-            text: root.removeEngine
-            value: root.engine.held ? root.blocker : ""
-            cycles: false
-            held: root.engine.held ?? false
-            focused: root.inEngine && !root.onImport && root.showsFocus
+                y: enginePage.topOf(this)
+                width: enginePage.width
+                metrics: root.metrics
+                text: modelData.text
+                value: modelData.value
+                cycles: false
+                opensPage: modelData.opensPage ?? false
+                held: modelData.held ?? false
+                focused: enginePage.focusIndex === index && root.showsFocus
+            }
         }
     }
 }
