@@ -15,6 +15,7 @@ use bathynomos_wireless::network::{
 };
 use futures_util::future::{self, Either};
 
+use crate::repair::TWO_BANDS;
 use crate::service::Service;
 use crate::time_server::AHEAD;
 
@@ -34,13 +35,26 @@ const SET_BACK: i64 = 2 * 60 * 60;
 /// systemd-timesyncd asks again half a minute after a question that got no answer.
 const CLOCK_TIMEOUT: Duration = Duration::from_secs(90);
 
+/// Ends on [`TWO_BANDS`].
 pub async fn check() -> Result<()> {
+    with_client(join).await
+}
+
+/// Turns Wi-Fi off.
+pub async fn check_off() -> Result<()> {
+    with_client(turn_off).await
+}
+
+/// Runs `checks` with a client, which ends with them.
+async fn with_client(
+    checks: impl AsyncFnOnce(Service<Command, Event>) -> Result<()>,
+) -> Result<()> {
     let (commands, received) = async_channel::unbounded();
     let (reports, events) = async_channel::unbounded();
     let client = serve(received, |event| {
         let _ = reports.try_send(event);
     });
-    let checks = join(Service::new(commands, events));
+    let checks = checks(Service::new(commands, events));
     match future::select(pin!(checks), pin!(client)).await {
         Either::Left((result, _)) => result,
         Either::Right(_) => bail!("the network client stopped"),
@@ -148,11 +162,22 @@ async fn join(service: Service<Command, Event>) -> Result<()> {
     for id in [&wpa2, &wpa3, &hidden] {
         service.send(Command::Forget(id.clone())).await?;
     }
+    let two_bands = secured(TWO_BANDS)?;
     wait_wifi(&service, "networks-forgotten", |wifi| {
-        wifi.connection.is_none() && wifi.networks.iter().all(|network| !network.known)
+        wifi.connection.is_none()
+            && wifi.networks.iter().all(|network| !network.known)
+            && find(wifi, &two_bands).is_some_and(|network| network.signal.is_some())
     })
     .await?;
     service.send(Command::Scan(false)).await?;
+    service.send(join_with(&two_bands, PASSWORD)?).await?;
+    wait_wifi(&service, "two-bands-joined", |wifi| {
+        connected(wifi, &two_bands)
+    })
+    .await
+}
+
+async fn turn_off(service: Service<Command, Event>) -> Result<()> {
     service.send(Command::SetWifi(false)).await?;
     wait_wifi(&service, "wifi-off", |wifi| !wifi.enabled).await
 }
@@ -299,7 +324,7 @@ fn set_clock_back() -> Result<()> {
     output("busctl", arguments).map(drop)
 }
 
-async fn wait_until(what: &str, holds: impl Fn() -> bool) -> Result<()> {
+pub async fn wait_until(what: &str, holds: impl Fn() -> bool) -> Result<()> {
     let deadline = Instant::now() + CLOCK_TIMEOUT;
     while !holds() {
         if Instant::now() > deadline {
@@ -315,7 +340,7 @@ fn hostname() -> Result<String> {
     fs::read_to_string("/proc/sys/kernel/hostname").context("hostname")
 }
 
-fn output<'a>(program: &str, arguments: impl Iterator<Item = &'a str>) -> Result<String> {
+pub fn output<'a>(program: &str, arguments: impl Iterator<Item = &'a str>) -> Result<String> {
     let output = process::Command::new(program)
         .args(arguments)
         .output()
