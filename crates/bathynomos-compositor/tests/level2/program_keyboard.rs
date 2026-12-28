@@ -221,3 +221,23 @@ fn a_finger_beside_the_keys_reaches_the_program() -> anyhow::Result<()> {
     ensure!(game.client.take_touch_events()?.is_empty());
     Ok(())
 }
+
+#[test]
+fn a_text_input_enters_once_when_the_shell_restarts_over_a_program() -> anyhow::Result<()> {
+    let (compositor, mut shell, mut game, window) = start()?;
+    game.client.bind_text_input()?;
+    show_overlay(&mut shell)?;
+    ensure_text(&mut game.client, &[])?;
+    shell.bind_input_method()?;
+    ensure_text(&mut game.client, &[])?;
+
+    drop(shell);
+    compositor.wait_log("shell gone")?;
+    game.client
+        .wait_toplevel(&window, "the game to be active", |t| t.is_activated())?;
+    ensure_text(&mut game.client, &[])?;
+
+    let mut shell = start_shell(&compositor)?;
+    shell.bind_input_method()?;
+    ensure_text(&mut game.client, &[TextEvent::Enter])
+}
