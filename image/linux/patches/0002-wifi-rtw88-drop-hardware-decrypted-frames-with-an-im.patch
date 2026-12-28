@@ -1,0 +1,382 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Robert Beckett <bob.beckett@collabora.com>
+Date: Tue, 8 Dec 2026 19:12:09 +0000
+Subject: [PATCH] wifi: rtw88: drop hardware-decrypted frames with an
+ implausible CCMP PN
+
+A Steam Deck LCD (RTL8822CE) on some 5 GHz APs goes to "limited
+connectivity" during large downloads. The device occasionally delivers a
+hardware-decrypted frame, with no CRC or ICV error and a well-formed CCMP
+header, whose PN is far beyond the transmitter's sequence (in the field:
+the low 16 bits follow the sequence, the upper 32 are garbage). mac80211
+stores that PN as the key's replay counter and then drops every genuine
+frame as a replay until the next rekey. The previous patch only catches
+frames whose CCMP header is malformed.
+
+The device also reports some frames whose CCMP MIC failed as decrypted
+without error: with a wrong key installed, a few percent of the MPDUs from
+the 3rd-7th of an A-MPDU on come up with neither the ICV error nor the
+software-decryption bit set. So a frame's PN cannot be trusted just
+because the hardware passed it.
+
+A transmitter numbers all frames under a key from one PN counter shared by
+every TID, so a genuine frame can only be ahead of the highest PN received
+under that key by the frames lost in between. Track that PN for each CCMP
+key in the security CAM, starting from mac80211's RX sequence counters when
+the key is installed, and drop a hardware-decrypted frame that jumps more
+than 2^24 beyond it. Group frames find their key by the key ID in the CCMP
+header, pairwise frames by the transmitter address. A dropped PN never
+becomes the reference. To cope with APs that announce a wrong group RSC, a
+run of jumping PNs that keep increasing in small steps is accepted as the
+real sequence; garbage PNs, and retransmissions of one, do not form such a
+run.
+
+The dropped frame is just skipped on PCI, USB and SDIO, through a new
+pkt_stat->drop, as an error return would abort the rest of a USB or SDIO
+aggregate.
+
+rtw89 has a similar workaround for abnormal PNs from some AP firmwares,
+see commit bda294ed0ed0 ("wifi: rtw89: Drop malformed AMPDU frames with
+abnormal PN").
+
+Tested on a Steam Deck LCD by corrupting the CCMP header of received
+frames the way the field's frames are: without this patch one such frame
+stalls the link; with it the frame is dropped and throughput (~770 Mbit/s,
+VHT80 2SS) is unaffected, including when the corrupted frame is the first
+one under a new key.
+
+Link: https://lore.kernel.org/linux-wireless/20261016191100.1781056-1-bob.beckett@collabora.com/
+Signed-off-by: Robert Beckett <bob.beckett@collabora.com>
+Link: https://lore.kernel.org/r/20261208-bob-rtw-next-pn-guard-v2-2-8bf529dfa26f@collabora.com
+[Adapted to Linux 7.3: rtw_sdio_rx_skb() starts otherwise.]
+---
+ drivers/net/wireless/realtek/rtw88/mac80211.c |   2 +
+ drivers/net/wireless/realtek/rtw88/main.c     |   1 +
+ drivers/net/wireless/realtek/rtw88/main.h     |  14 ++
+ drivers/net/wireless/realtek/rtw88/pci.c      |   2 +-
+ drivers/net/wireless/realtek/rtw88/rx.c       | 137 ++++++++++++++++++
+ drivers/net/wireless/realtek/rtw88/rx.h       |   4 +
+ drivers/net/wireless/realtek/rtw88/sdio.c     |   5 +
+ drivers/net/wireless/realtek/rtw88/sec.c      |   3 +
+ drivers/net/wireless/realtek/rtw88/usb.c      |   3 +
+ 9 files changed, 170 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/wireless/realtek/rtw88/mac80211.c b/drivers/net/wireless/realtek/rtw88/mac80211.c
+index 2a9b09f..2d05be2 100644
+--- a/drivers/net/wireless/realtek/rtw88/mac80211.c
++++ b/drivers/net/wireless/realtek/rtw88/mac80211.c
+@@ -14,6 +14,7 @@
+ #include "debug.h"
+ #include "wow.h"
+ #include "sar.h"
++#include "rx.h"
+ 
+ static void rtw_ops_tx(struct ieee80211_hw *hw,
+ 		       struct ieee80211_tx_control *control,
+@@ -617,6 +618,7 @@ static int rtw_ops_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
+ 		key->hw_key_idx = hw_key_idx;
+ 		rtw_sec_write_cam(rtwdev, sec, sta, key,
+ 				  hw_key_type, hw_key_idx);
++		rtw_rx_pn_guard_set_key(rtwdev, vif, sta, key);
+ 		break;
+ 	case DISABLE_KEY:
+ 		rtw_hci_flush_all_queues(rtwdev, false);
+diff --git a/drivers/net/wireless/realtek/rtw88/main.c b/drivers/net/wireless/realtek/rtw88/main.c
+index cd92543..99d36b0 100644
+--- a/drivers/net/wireless/realtek/rtw88/main.c
++++ b/drivers/net/wireless/realtek/rtw88/main.c
+@@ -2173,6 +2173,7 @@ int rtw_core_init(struct rtw_dev *rtwdev)
+ 	skb_queue_head_init(&rtwdev->tx_report.queue);
+ 
+ 	spin_lock_init(&rtwdev->txq_lock);
++	spin_lock_init(&rtwdev->rx_pn_lock);
+ 	spin_lock_init(&rtwdev->tx_report.q_lock);
+ 
+ 	mutex_init(&rtwdev->mutex);
+diff --git a/drivers/net/wireless/realtek/rtw88/main.h b/drivers/net/wireless/realtek/rtw88/main.h
+index c6e981b..4b31dd4 100644
+--- a/drivers/net/wireless/realtek/rtw88/main.h
++++ b/drivers/net/wireless/realtek/rtw88/main.h
+@@ -637,6 +637,16 @@ struct rtw_tx_pkt_info {
+ 	bool bt_null;
+ };
+ 
++/* CCMP PN tracking for the key in one security CAM entry */
++struct rtw_rx_pn_guard {
++	u64 pn;		/* highest PN accepted, see rtw_rx_pn_guard() */
++	u64 run_pn;
++	u8 ta[ETH_ALEN];
++	u8 run_len;
++	bool valid;
++	bool group;
++};
++
+ struct rtw_rx_pkt_stat {
+ 	bool phy_status;
+ 	bool icv_err;
+@@ -644,6 +654,7 @@ struct rtw_rx_pkt_stat {
+ 	bool decrypted;
+ 	bool is_c2h;
+ 	bool channel_invalid;
++	bool drop;	/* rejected by the PN guard, don't pass it on */
+ 
+ 	s32 signal_power;
+ 	u16 pkt_len;
+@@ -2070,6 +2081,9 @@ struct rtw_dev {
+ 	struct rtw_fw_state fw;
+ 	struct rtw_efuse efuse;
+ 	struct rtw_sec_desc sec;
++	struct rtw_rx_pn_guard rx_pn_guard[RTW_MAX_SEC_CAM_NUM];
++	/* protects rx_pn_guard between key changes and the RX path */
++	spinlock_t rx_pn_lock;
+ 	struct rtw_traffic_stats stats;
+ 	struct rtw_regd regd;
+ 	struct rtw_bf_info bf_info;
+diff --git a/drivers/net/wireless/realtek/rtw88/pci.c b/drivers/net/wireless/realtek/rtw88/pci.c
+index 5b00c1e..9915a4f 100644
+--- a/drivers/net/wireless/realtek/rtw88/pci.c
++++ b/drivers/net/wireless/realtek/rtw88/pci.c
+@@ -1070,7 +1070,7 @@ static u32 rtw_pci_rx_napi(struct rtw_dev *rtwdev, struct rtw_pci *rtwpci,
+ 		rx_desc = skb->data;
+ 		ret = rtw_rx_query_rx_desc(rtwdev, rx_desc,
+ 					   &pkt_stat, &rx_status);
+-		if (ret)
++		if (ret || pkt_stat.drop)
+ 			goto next_rp;
+ 
+ 		/* offset from rx_desc to payload */
+diff --git a/drivers/net/wireless/realtek/rtw88/rx.c b/drivers/net/wireless/realtek/rtw88/rx.c
+index 2b2d40c..c1acf36 100644
+--- a/drivers/net/wireless/realtek/rtw88/rx.c
++++ b/drivers/net/wireless/realtek/rtw88/rx.c
+@@ -2,6 +2,8 @@
+ /* Copyright(c) 2018-2019  Realtek Corporation
+  */
+ 
++#include <linux/unaligned.h>
++
+ #include "main.h"
+ #include "mac.h"
+ #include "rx.h"
+@@ -266,6 +268,7 @@ static void rtw_rx_fill_rx_status(struct rtw_dev *rtwdev,
+ #define RTW_CCMP_RSVD_OCTET	2
+ #define RTW_CCMP_KEYID_OCTET	3
+ #define RTW_CCMP_EXT_IV		BIT(5)
++#define RTW_CCMP_KEYID		GENMASK(7, 6)
+ 
+ static bool rtw_rx_ccmp_hdr_valid(struct rtw_rx_pkt_stat *pkt_stat,
+ 				  struct ieee80211_hdr *hdr)
+@@ -285,6 +288,137 @@ static bool rtw_rx_ccmp_hdr_valid(struct rtw_rx_pkt_stat *pkt_stat,
+ 	       (iv[RTW_CCMP_KEYID_OCTET] & RTW_CCMP_EXT_IV);
+ }
+ 
++static u8 rtw_rx_ccmp_keyid(const u8 *iv)
++{
++	return u8_get_bits(iv[RTW_CCMP_KEYID_OCTET], RTW_CCMP_KEYID);
++}
++
++static u64 rtw_rx_ccmp_pn(const u8 *iv)
++{
++	/* PN0-PN1, then the reserved and key ID octets, then PN2-PN5 */
++	return get_unaligned_le16(iv) | (u64)get_unaligned_le32(iv + 4) << 16;
++}
++
++#define RTW_RX_PN_GUARD_JUMP	BIT_ULL(24)
++#define RTW_RX_PN_GUARD_RUN	8
++#define RTW_RX_PN_GUARD_STEP	BIT_ULL(16)
++
++/* called once the key is in its CAM entry, key->hw_key_idx */
++void rtw_rx_pn_guard_set_key(struct rtw_dev *rtwdev, struct ieee80211_vif *vif,
++			     struct ieee80211_sta *sta,
++			     struct ieee80211_key_conf *key)
++{
++	struct rtw_rx_pn_guard *pg = &rtwdev->rx_pn_guard[key->hw_key_idx];
++	struct ieee80211_key_seq seq;
++	u64 pn = 0;
++	int tid;
++
++	if (key->cipher != WLAN_CIPHER_SUITE_CCMP)
++		return;
++
++	for (tid = 0; tid < IEEE80211_NUM_TIDS; tid++) {
++		ieee80211_get_key_rx_seq(key, tid, &seq);
++		pn = max(pn, get_unaligned_be48(seq.ccmp.pn));
++	}
++
++	guard(spinlock_bh)(&rtwdev->rx_pn_lock);
++	pg->pn = pn;
++	ether_addr_copy(pg->ta, sta ? sta->addr : vif->bss_conf.bssid);
++	pg->group = !(key->flags & IEEE80211_KEY_FLAG_PAIRWISE);
++	pg->run_len = 0;
++	pg->valid = true;
++}
++
++void rtw_rx_pn_guard_clear(struct rtw_dev *rtwdev, u8 hw_key_idx)
++{
++	guard(spinlock_bh)(&rtwdev->rx_pn_lock);
++	rtwdev->rx_pn_guard[hw_key_idx].valid = false;
++}
++
++static struct rtw_rx_pn_guard *
++rtw_rx_pn_guard_find(struct rtw_dev *rtwdev, struct ieee80211_hdr *hdr,
++		     const u8 *iv)
++{
++	struct rtw_rx_pn_guard *pg;
++	int i;
++
++	if (is_multicast_ether_addr(hdr->addr1)) {
++		/* group keys use the CAM entry of their key ID */
++		pg = &rtwdev->rx_pn_guard[rtw_rx_ccmp_keyid(iv)];
++		if (pg->valid && pg->group &&
++		    ether_addr_equal(pg->ta, hdr->addr2))
++			return pg;
++		return NULL;
++	}
++
++	for (i = 0; i < ARRAY_SIZE(rtwdev->rx_pn_guard); i++) {
++		pg = &rtwdev->rx_pn_guard[i];
++		if (pg->valid && !pg->group &&
++		    ether_addr_equal(pg->ta, hdr->addr2))
++			return pg;
++	}
++	return NULL;
++}
++
++/*
++ * A run of jumping PNs that keep increasing in small steps is the
++ * transmitter's real sequence, e.g. after an AP announced a wrong group RSC.
++ * Garbage PNs do not form one, nor do retransmissions, which repeat a PN.
++ */
++static bool rtw_rx_pn_guard_run(struct rtw_rx_pn_guard *pg, u64 pn)
++{
++	if (pg->run_len && pn > pg->run_pn &&
++	    pn - pg->run_pn <= RTW_RX_PN_GUARD_STEP) {
++		pg->run_pn = pn;
++		if (++pg->run_len < RTW_RX_PN_GUARD_RUN)
++			return false;
++		pg->run_len = 0;
++		return true;
++	}
++
++	if (!pg->run_len || pn != pg->run_pn) {
++		pg->run_pn = pn;
++		pg->run_len = 1;
++	}
++	return false;
++}
++
++static void rtw_rx_pn_guard(struct rtw_dev *rtwdev,
++			    struct rtw_rx_pkt_stat *pkt_stat,
++			    struct ieee80211_hdr *hdr)
++{
++	struct rtw_rx_pn_guard *pg;
++	const u8 *iv;
++	u64 pn;
++
++	if (!ieee80211_is_data(hdr->frame_control) ||
++	    !ieee80211_has_protected(hdr->frame_control))
++		return;
++
++	/* rtw_rx_ccmp_hdr_valid() checked that the CCMP header is there */
++	iv = (u8 *)hdr + ieee80211_hdrlen(hdr->frame_control);
++
++	guard(spinlock_bh)(&rtwdev->rx_pn_lock);
++	pg = rtw_rx_pn_guard_find(rtwdev, hdr, iv);
++	if (!pg)
++		return;
++
++	pn = rtw_rx_ccmp_pn(iv);
++	if (pn <= pg->pn)
++		return;
++
++	if (pn - pg->pn > RTW_RX_PN_GUARD_JUMP &&
++	    !rtw_rx_pn_guard_run(pg, pn)) {
++		pkt_stat->drop = true;
++		dev_warn_ratelimited(rtwdev->dev,
++				     "dropping frame from %pM with CCMP PN 0x%012llx, expected about 0x%012llx\n",
++				     hdr->addr2, pn, pg->pn);
++		return;
++	}
++
++	pg->pn = pn;
++}
++
+ int rtw_rx_query_rx_desc(struct rtw_dev *rtwdev, void *rx_desc8,
+ 			 struct rtw_rx_pkt_stat *pkt_stat,
+ 			 struct ieee80211_rx_status *rx_status)
+@@ -357,6 +491,9 @@ int rtw_rx_query_rx_desc(struct rtw_dev *rtwdev, void *rx_desc8,
+ 		pkt_stat->decrypted = false;
+ 	}
+ 
++	if (pkt_stat->decrypted && enc_type == RX_DESC_ENC_AES)
++		rtw_rx_pn_guard(rtwdev, pkt_stat, hdr);
++
+ 	rtw_rx_fill_rx_status(rtwdev, pkt_stat, hdr, rx_status);
+ 
+ 	return 0;
+diff --git a/drivers/net/wireless/realtek/rtw88/rx.h b/drivers/net/wireless/realtek/rtw88/rx.h
+index 74359f6..ce194fa 100644
+--- a/drivers/net/wireless/realtek/rtw88/rx.h
++++ b/drivers/net/wireless/realtek/rtw88/rx.h
+@@ -48,6 +48,10 @@ void rtw_rx_stats(struct rtw_dev *rtwdev, struct ieee80211_vif *vif,
+ int rtw_rx_query_rx_desc(struct rtw_dev *rtwdev, void *rx_desc8,
+ 			 struct rtw_rx_pkt_stat *pkt_stat,
+ 			 struct ieee80211_rx_status *rx_status);
++void rtw_rx_pn_guard_set_key(struct rtw_dev *rtwdev, struct ieee80211_vif *vif,
++			     struct ieee80211_sta *sta,
++			     struct ieee80211_key_conf *key);
++void rtw_rx_pn_guard_clear(struct rtw_dev *rtwdev, u8 hw_key_idx);
+ void rtw_update_rx_freq_from_ie(struct rtw_dev *rtwdev, struct sk_buff *skb,
+ 				struct ieee80211_rx_status *rx_status,
+ 				struct rtw_rx_pkt_stat *pkt_stat);
+diff --git a/drivers/net/wireless/realtek/rtw88/sdio.c b/drivers/net/wireless/realtek/rtw88/sdio.c
+index 8466aba..cfaa67a 100644
+--- a/drivers/net/wireless/realtek/rtw88/sdio.c
++++ b/drivers/net/wireless/realtek/rtw88/sdio.c
+@@ -963,6 +963,11 @@ static void rtw_sdio_rx_skb(struct rtw_dev *rtwdev, struct sk_buff *skb,
+ 			    u32 pkt_offset, struct rtw_rx_pkt_stat *pkt_stat,
+ 			    struct ieee80211_rx_status *rx_status)
+ {
++	if (pkt_stat->drop) {
++		dev_kfree_skb_any(skb);
++		return;
++	}
++
+ 	*IEEE80211_SKB_RXCB(skb) = *rx_status;
+ 
+ 	if (pkt_stat->is_c2h) {
+diff --git a/drivers/net/wireless/realtek/rtw88/sec.c b/drivers/net/wireless/realtek/rtw88/sec.c
+index ce46e5b..24d0961 100644
+--- a/drivers/net/wireless/realtek/rtw88/sec.c
++++ b/drivers/net/wireless/realtek/rtw88/sec.c
+@@ -4,6 +4,7 @@
+ 
+ #include "main.h"
+ #include "sec.h"
++#include "rx.h"
+ #include "reg.h"
+ 
+ int rtw_sec_get_free_cam(struct rtw_sec_desc *sec)
+@@ -88,6 +89,8 @@ void rtw_sec_clear_cam(struct rtw_dev *rtwdev,
+ 	u32 command;
+ 	u32 addr;
+ 
++	rtw_rx_pn_guard_clear(rtwdev, hw_key_idx);
++
+ 	clear_bit(hw_key_idx, sec->cam_map);
+ 	cam->valid = false;
+ 	cam->key = NULL;
+diff --git a/drivers/net/wireless/realtek/rtw88/usb.c b/drivers/net/wireless/realtek/rtw88/usb.c
+index 5c76670..9274240 100644
+--- a/drivers/net/wireless/realtek/rtw88/usb.c
++++ b/drivers/net/wireless/realtek/rtw88/usb.c
+@@ -708,6 +708,9 @@ static void rtw_usb_rx_handler(struct work_struct *work)
+ 				goto skip_packet;
+ 			}
+ 
++			if (pkt_stat.drop)
++				goto skip_packet;
++
+ 			skb = alloc_skb(skb_len, GFP_ATOMIC);
+ 			if (!skb) {
+ 				rtw_dbg(rtwdev, RTW_DBG_USB,

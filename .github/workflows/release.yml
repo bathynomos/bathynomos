@@ -115,6 +115,7 @@ jobs:
     needs: prepare
     uses: ./.github/workflows/image.yml
     permissions:
+      actions: read
       contents: read
       pull-requests: read
       # For its jobs that report on main, which a release does not run.
