@@ -320,6 +320,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-container"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "crc32fast",
+ "libc",
+ "rustix 1.1.6",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
 name = "bathynomos-controller"
 version = "0.0.0"
 dependencies = [
@@ -355,6 +368,7 @@ name = "bathynomos-emu"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "bathynomos-container",
  "bathynomos-engine",
  "bathynomos-games",
  "bathynomos-test-dreamcast",
