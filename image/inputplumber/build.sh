@@ -53,6 +53,9 @@
 # - 0017: the virtual consoles are read and looked up again, never to be managed.
 # - 0018: udev removes and adds every input device each time InputPlumber starts or
 #   stops, even when it had hidden none.
+# - 0019: the events of a device are sent from a task each, so a release can come
+#   before its press on a busy machine. The button then looks held, and its next
+#   press is dropped.
 #
 # The source comes from GitHub at build time, and so does the git dependency
 # its Cargo.lock pins (evdev); both are checked by their commit hashes.

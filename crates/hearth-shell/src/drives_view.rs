@@ -53,7 +53,6 @@ struct DiskView {
 impl DrivesView {
     pub fn of(shell: &Shell) -> Self {
         let drives = shell.games_drives();
-        let place = |id| optional_index(drives.iter().position(|drive| drive.id == id));
         Self {
             away: shell
                 .library()
@@ -84,13 +83,12 @@ impl DrivesView {
                 })
                 .collect(),
             page: match shell.settings_screen().place() {
-                Place::GamesDrive { id, .. } => place(id),
+                Place::GamesDrive { id, .. } => {
+                    place_position(shell, hearth_library::Place::Drive(id))
+                }
                 _ => -1,
             },
-            new_games: match shell.new_games_place() {
-                hearth_library::Place::Console => -1,
-                hearth_library::Place::Drive(id) => place(id),
-            },
+            new_games: place_position(shell, shell.new_games_place()),
             disks: shell
                 .preparable_disks()
                 .into_iter()
@@ -121,6 +119,12 @@ impl DrivesView {
         }
         self
     }
+}
+
+/// Of a place for games among the drives; -1 for the console.
+pub fn place_position(shell: &Shell, place: hearth_library::Place) -> i32 {
+    let mut drives = shell.games_drives().iter();
+    optional_index(drives.position(|drive| hearth_library::Place::Drive(drive.id) == place))
 }
 
 impl DriveView {

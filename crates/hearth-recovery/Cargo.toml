@@ -21,7 +21,7 @@ hearth-games = { path = "../hearth-games" }
 hearth-system = { path = "../hearth-system" }
 thiserror.workspace = true
 tracing.workspace = true
-zbus = "6"
+zbus = "6.9"
 
 [build-dependencies]
 cxx-qt-build = "0.10"

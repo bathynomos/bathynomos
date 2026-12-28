@@ -272,6 +272,14 @@ public:
         set_confirm_button(static_cast<std::uint32_t>(choice));
     }
 
+    // An empty layout is one the shell does not know yet.
+    void setKeyboardLayout(const QString &layout, const QString &variant)
+    {
+        if (!layout.isEmpty()) {
+            set_keyboard_layout(layout, variant);
+        }
+    }
+
     void setPlayerOrder(const QList<std::uint32_t> &controllers)
     {
         set_player_order(words(controllers));
@@ -673,6 +681,10 @@ bool ShellHost::bind()
             [this] { m_protocol->setConfirmButton(m_controller.confirmChoice()); },
             Qt::QueuedConnection);
     m_protocol->setConfirmButton(m_controller.confirmChoice());
+    connect(&m_controller, &ShellController::xkbChanged, this,
+            [this] { m_protocol->setKeyboardLayout(m_controller.xkbLayout(), m_controller.xkbVariant()); },
+            Qt::QueuedConnection);
+    m_protocol->setKeyboardLayout(m_controller.xkbLayout(), m_controller.xkbVariant());
     connect(&m_controller, &ShellController::languageChanged, this, &ShellHost::applyLanguage,
             Qt::QueuedConnection);
     connect(&m_controller, &ShellController::lightRequested, this, &ShellHost::lightDisplay,

@@ -27,7 +27,7 @@ The machine has 1 GB, of which the kernel leaves some 880 MiB to programs. The f
 | Kernel, system services and sound | about 134 | | 110 |
 | All | 560 | | 350, which leaves 530 to a game |
 
-The other costs during a game nobody touches: at most 10 wake-ups a second for the shell and for InputPlumber, checked by the play scenario, and a system of at most 1,900 MB on the disk, checked as the image is built. Processor time is not a limit in the cloud, where it is that of the drawing.
+The other costs during a game nobody touches: at most 10 wake-ups a second for the shell and for InputPlumber, checked by the play scenario, and a system of at most 1,975 MB on the disk, raised by 75 for NVIDIA's firmware and NVK ([0080](0080-the-open-driver-for-nvidia-cards.md)), checked as the image is built. Processor time is not a limit in the cloud, where it is that of the drawing.
 
 A real machine answers in one step: a game played from the [self-test drive](0061-a-drive-that-tests-a-machine.md) for a few minutes leaves the memory and the processor time of each part in `report.toml`, under `cost`.
 
@@ -41,6 +41,8 @@ A real machine answers in one step: a game played from the [self-test drive](006
 - Measured in the VM of 1 GB, by asking the kernel to take back all it could from the shell during a game: 124 MB of its memory took 22 MB compressed, and it kept 6 MB as they were. Under this load the shell costs 28 MB instead of 208.
 - Measured in the same VM with a second program that takes 520 MB of data that does not compress, where 371 MiB were left: nothing was stopped, the shell went from 249 to 49 MB and the compositor from 107 to 36, and 202 MB took 26 MB compressed. Home came back 2.3 seconds after the game ended, with an emulated processor.
 - The first image built with this decision, and without what only builds and developers read, takes 1,879 MB instead of about 2,350. In its play scenario, the system and the game took 515 MiB and left 369.
+- `/usr` is compressed in blocks of 16 KiB instead of 4. The one of 1,968 MB takes 1,884 instead, and is built no slower. With its partition in memory but nothing decompressed, ten programs started one after the other in 0.66 s instead of 1.0, for as much memory; decompressing libraries for ARM, on an emulated processor, took 0.81 s instead of 1.50. The ten programs also read 148 MB of the disk instead of 160. Single pages read at random read twice as much and keep twice the memory, which the kernel can take back; with blocks of 64 KiB they keep four times as much. Unverified: the time on a real disk or card.
+- `/usr` is compressed at level -1 of zstd, the one `mkfs.erofs` 1.9.4 takes when none is named, though it documents 3. Level 3 takes 1,722 MB instead of 1,884, but its update file is of 1,631 MB instead of 1,507: what is compressed well already does not compress again. The slots have a fixed size, while every update is downloaded.
 - The index of libraries comes with the image, so no service reads every library at the first start any more. The kernel counts a file for the unit that read it first: some 50 MiB of libraries moved to the compositor and to the shell, whose limits went up, while the whole takes less.
 - Unverified on a real machine: how long home takes to come back from there, and whether a game feels it.
 - The ARM image needs the package in its container (0050) and a kernel with zram and zstd, which Arch Linux ARM's has.

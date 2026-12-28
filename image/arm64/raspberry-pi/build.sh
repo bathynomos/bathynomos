@@ -30,7 +30,7 @@ SUMS
 cd "$work/u-boot"
 cp "$raspberry_pi/u-boot.config" board/raspberrypi/rpi/hearth.config
 cp "$raspberry_pi/u-boot.env" board/raspberrypi/rpi/hearth.env
-make rpi_arm64_defconfig hearth.config
+make rpi_arm64_defconfig hearth-common.config hearth.config
 make --jobs "$(nproc)" u-boot.bin dtbs DEVICE_TREE=broadcom/bcm2711-rpi-4-b
 
 usr="$DESTDIR/usr"

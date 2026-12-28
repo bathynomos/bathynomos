@@ -54,7 +54,7 @@ use hearth_wireless::network::{
     Wired, WiredLink,
 };
 
-use super::settings::CLOCK_ROWS;
+use super::settings::{CLOCK_ROWS, physical_keyboards};
 use super::tests::{KEYBOARD, opening_for};
 use super::transfers::{Entry as TransferEntry, Phase};
 use super::*;
@@ -65,6 +65,7 @@ use crate::importer::{Found, Report};
 use crate::library::tests::{
     library, library_of_apps, library_of_two_platforms, library_with_buttons,
 };
+use crate::moves::NotMoved;
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::tests::with_recipes;
@@ -78,7 +79,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 96] = [
+const IMPLEMENTED: [&str; 97] = [
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -98,6 +99,7 @@ const IMPLEMENTED: [&str; 96] = [
     REMOVE_TRANSFER,
     ADD_PROFILE,
     LANGUAGE,
+    PHYSICAL_KEYBOARD,
     DATE_AND_TIME,
     "Asleep",
     BATTERY_CRITICAL,
@@ -2290,7 +2292,7 @@ const SETTINGS_REGION: [Symbol; SETTINGS_OPEN.len() + 5] = then(
     ],
 );
 /// The page of the clock, on a console with a network.
-const SETTINGS_CLOCK: [Symbol; SETTINGS_OPEN.len() + 10] = then(
+const SETTINGS_CLOCK: [Symbol; SETTINGS_OPEN.len() + 11] = then(
     SETTINGS_OPEN,
     [
         Symbol::Move(Direction::Down),
@@ -2299,6 +2301,7 @@ const SETTINGS_CLOCK: [Symbol; SETTINGS_OPEN.len() + 10] = then(
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::A,
+        Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
@@ -2525,8 +2528,9 @@ const UPDATE: &str = "0.2.0";
 const CONTROLLERS: [u32; 2] = [1, 2];
 /// In a region and at a place there that are not the first.
 const TIME_ZONE: &str = "America/Anchorage";
-/// How far down the regions and the cities the walk goes.
-const ZONE_ROWS: usize = 3;
+/// How far down a long list the walk goes: the time zones and the layouts of a
+/// physical keyboard.
+const LIST_ROWS: usize = 3;
 /// The one region where the walk goes further, by letter: up from there, every city is a
 /// state.
 const SMALL_REGION: Region = Region::Antarctica;
@@ -2576,6 +2580,7 @@ const ABOUT: &str = "About";
 const RESET: &str = "Factory reset (explain)";
 const CONFIRM_RESET: &str = "Factory reset (confirm)";
 const LANGUAGE: &str = "Language page";
+const PHYSICAL_KEYBOARD: &str = "Physical keyboard page";
 const CONTROLLER_PAGE: &str = "Controller page";
 const HEADPHONES_PAGE: &str = "Headphones page";
 const CONTROLLER_TEST: &str = "Controller test";
@@ -2970,6 +2975,10 @@ struct Element {
 
 impl Element {
     fn unnamed(kind: &'static str, id: impl std::fmt::Debug) -> Self {
+        Self::identified(kind, format!("{kind}:{id:?}"))
+    }
+
+    fn identified(kind: &'static str, id: String) -> Self {
         Self {
             kind,
             name: None,
@@ -2978,7 +2987,7 @@ impl Element {
             current: false,
             starts: false,
             asks_for: None,
-            id: format!("{kind}:{id:?}"),
+            id,
         }
     }
 
@@ -3028,8 +3037,7 @@ impl Element {
     fn named(kind: &'static str, name: &'static str) -> Self {
         Self {
             name: Some(name),
-            id: format!("{kind}:{name}"),
-            ..Self::unnamed(kind, name)
+            ..Self::identified(kind, [kind, ":", name].concat())
         }
     }
 
@@ -3175,6 +3183,7 @@ impl Element {
                     SettingsRow::Disk(_) => "disk",
                     SettingsRow::Language => "Language",
                     SettingsRow::KeyboardLayout => "Keyboard layout",
+                    SettingsRow::PhysicalKeyboard => "Physical keyboard",
                     SettingsRow::TimeZone => "Time zone",
                     SettingsRow::DateAndTime => "Date and time",
                     SettingsRow::TimeFormat => "Time format",
@@ -3192,11 +3201,12 @@ impl Element {
     /// Whether an action's `on` value accepts the element: the kind alone,
     /// or the kind and the name or the class.
     fn accepted_by(&self, on: &str) -> bool {
-        on == self.kind
-            || [self.name, self.class]
-                .into_iter()
-                .flatten()
-                .any(|name| on == format!("{}:{name}", self.kind))
+        match on.split_once(':') {
+            Some((kind, name)) => {
+                kind == self.kind && [self.name, self.class].contains(&Some(name))
+            }
+            None => on == self.kind,
+        }
     }
 }
 
@@ -3526,6 +3536,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
             }
             GameOption::Details => "Game details",
             GameOption::Buttons => "Buttons",
+            GameOption::Move(_) => "Move",
             GameOption::Close => "Close game",
             GameOption::Remove => "Remove game",
         };
@@ -3565,6 +3576,17 @@ fn settings_view(shell: &Shell) -> View {
             return View {
                 node: LANGUAGE,
                 elements: Language::all().map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
+        Place::PhysicalKeyboard(focused) => {
+            let row = |layout| {
+                let current = layout == shell.preferences().physical_keyboard;
+                Element::listed("layout", layout, current)
+            };
+            return View {
+                node: PHYSICAL_KEYBOARD,
+                elements: physical_keyboards().into_iter().map(row).collect(),
                 focus: Some(row(focused)),
             };
         }
@@ -4273,6 +4295,8 @@ struct GamesDriveConditions {
     import_to_drive: bool,
     /// Whether the drive of the game is not connected.
     away: bool,
+    /// Whether the game can go to another place.
+    can_move: bool,
     /// Whether one can be prepared.
     disk: bool,
 }
@@ -4310,6 +4334,8 @@ struct Expect<'a> {
     programs: bool,
     /// Whether the keyboard is open over it.
     program_keyboard: bool,
+    /// Whether a keyboard that can drive the interface is there.
+    keyboard: bool,
     /// Whether an external display is connected beside the console's panel.
     external: bool,
     /// Whether the console's own panel is on, which has a backlight.
@@ -4568,6 +4594,7 @@ impl Expect<'_> {
             "games-go-to-drive" => self.games_drives.import_to_drive,
             "games-drive-used" => self.games_drives.used,
             "game-drive-away" => self.games_drives.away,
+            "game-can-move" => self.games_drives.can_move,
             "disk-to-prepare" => self.games_drives.disk,
             "request-pending" => self.pending,
             "sleep-available" => self.can_sleep && self.phase() == SHELL_PHASE,
@@ -4588,6 +4615,7 @@ impl Expect<'_> {
             "several-discs" => self.discs,
             "takes-keyboard" | "asks-for-keyboard" => self.programs,
             "program-keyboard-open" => self.program_keyboard,
+            "keyboard-listed" => self.keyboard,
             // The walks open no app used by touch.
             "touch-app-in-front" | "leaves-app" => false,
             "disc-in-drive" => self.focus.is_some_and(|focus| focus.current),
@@ -5839,6 +5867,8 @@ impl State {
             time_zone,
             chosen_zone,
             chosen_language,
+            // Only what a physical keyboard types depends on it, which no node shows.
+            language_read: _,
             add,
             transfers,
             // No program is installed.
@@ -6070,8 +6100,10 @@ impl State {
             (time_zone, chosen_zone),
         );
         // They tell which element of a list is the current one.
-        let choosing = matches!(settings_screen.place(), Place::Language(_))
-            || first_boot.is_some()
+        let choosing = matches!(
+            settings_screen.place(),
+            Place::Language(_) | Place::PhysicalKeyboard(_)
+        ) || first_boot.is_some()
             || zone_lists.is_some();
         choosing.then_some(choices).hash(&mut hasher);
         new_order.hash(&mut hasher);
@@ -6121,6 +6153,19 @@ impl State {
 
     fn on_stack(&self, id: &str) -> bool {
         self.stack.iter().any(|entry| entry.node == id)
+    }
+
+    /// Whether a place other than that of the game is connected, and no transfer is
+    /// about the game.
+    fn can_move(&self, game: usize) -> bool {
+        let Some(game) = self.shell.library.get(game) else {
+            return false;
+        };
+        let mut drives = self.shell.games_drives().iter();
+        let elsewhere = game.place != GamesPlace::Console
+            || drives.any(|drive| self.shell.drive_connected(drive.id));
+        let mut listed = self.shell.transfers().entries().iter();
+        elsewhere && listed.all(|entry| entry.program != Some(game.id))
     }
 
     /// What the graph allows from here, `view` being what the shell shows.
@@ -6180,12 +6225,14 @@ impl State {
                 used: drive.is_some_and(|id| !self.shell.games_on_drive(id).is_empty()),
                 import_to_drive: to_drive.is_some(),
                 away: game.is_some_and(|game| self.shell.missing_drive(game).is_some()),
+                can_move: game.is_some_and(|game| self.can_move(game)),
                 disk: !self.shell.preparable_disks().is_empty(),
             },
             focusable_section: self.shell.settings_row().is_some(),
             discs: self.world.discs,
             programs: self.world.programs,
             program_keyboard: self.shell.program_keyboard().is_some(),
+            keyboard: self.shell.no_controller.has_keyboard(),
             external: self.world.external == Some(true),
             panel: self.world.panel,
             can_sleep: self.world.can_sleep,
@@ -6479,6 +6526,8 @@ impl State {
                     id: *game,
                     kept: None,
                 }));
+            } else if let Effect::MoveGame { game, .. } = effect {
+                self.handle(Input::NotMoved(*game, NotMoved::NoRoom));
             } else if let Effect::Storage(command) = effect {
                 self.storage_command(command.clone());
             } else if let Effect::ChangeDisc(place) = effect {
@@ -6751,11 +6800,18 @@ impl State {
         }
     }
 
-    /// The last row the walk goes to in a list of time zones.
-    fn at_last_zone(&self) -> bool {
-        self.shell
-            .zone_lists()
-            .is_some_and(|lists| lists.city().unwrap_or(lists.region()) + 1 >= ZONE_ROWS)
+    /// Whether the focus is on the last row the walk goes to in a long list.
+    fn at_last_row(&self) -> bool {
+        let row = match self.shell.settings_screen().place() {
+            Place::PhysicalKeyboard(focused) => physical_keyboards()
+                .iter()
+                .position(|&choice| choice == focused),
+            _ => self
+                .shell
+                .zone_lists()
+                .map(|lists| lists.city().unwrap_or(lists.region())),
+        };
+        row.is_some_and(|row| row + 1 >= LIST_ROWS)
     }
 
     /// Whether R2 stays among the few cities of [`SMALL_REGION`].
@@ -7242,7 +7298,7 @@ impl State {
                     Happening::OpenersGone(&OPENED_BY_NETWORKS)
                 });
             }
-            Symbol::Move(Direction::Down) if self.at_last_zone() => return None,
+            Symbol::Move(Direction::Down) if self.at_last_row() => return None,
             // Too many states for the walk over the networks: two others switch it.
             Symbol::A
                 if self.world.network.is_some()
@@ -8737,10 +8793,11 @@ fn step(
         }
     }
     if symbol == Symbol::GamesDrive {
-        // The entry that removes a game goes with its drive.
+        // The entries that remove a game and move it go with its drive.
         for entry in &mut stack {
             let focus = &mut entry.focus;
-            focus.take_if(|focus| focus.id.ends_with(":Remove game"));
+            focus
+                .take_if(|focus| focus.id.ends_with(":Remove game") || focus.id.ends_with(":Move"));
         }
     }
     if next.shell.home.view == HomeView::Library {

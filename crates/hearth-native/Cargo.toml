@@ -18,9 +18,10 @@ rustix = { version = "1", features = ["process"] }
 tracing.workspace = true
 
 [dev-dependencies]
+hearth-test-save = { path = "../hearth-test-save" }
 hearth-test-unit = { path = "../hearth-test-unit" }
 tempfile.workspace = true
-zbus = { version = "6", features = ["p2p"] }
+zbus = { version = "6.9", features = ["p2p"] }
 
 [lints]
 workspace = true

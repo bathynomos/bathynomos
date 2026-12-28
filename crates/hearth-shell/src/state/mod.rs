@@ -72,7 +72,9 @@ use hearth_games::{
     ButtonLayout, ButtonMarks, ButtonPlaces, ControllerHints, Exit, GameButton, GameId, Position,
     ProfileId, ProgramSettings, SaveError, SeenButtons, SystemId,
 };
-use hearth_library::{Game, GamesDriveId, Play, Profile, Transfer, TransferId};
+use hearth_library::{
+    Game, GamesDriveId, Place as GamesPlace, Play, Profile, Transfer, TransferId,
+};
 use hearth_wireless::{bluetooth, network as wireless};
 
 use crate::clock::{ClockCommand, Date, Time, TimeZones};
@@ -81,9 +83,10 @@ use crate::importer::Report;
 use crate::installation::{self, Disk};
 use crate::language::Language;
 use crate::library::Library;
+use crate::moves::NotMoved;
 use crate::profiles::{Report as ProfileReport, Request as ProfileRequest};
 use crate::recipes;
-use crate::settings::{GameLayout, HourCycle, LayoutChoice, Preferences, Settings};
+use crate::settings::{GameLayout, HourCycle, LayoutChoice, PhysicalLayout, Preferences, Settings};
 use crate::storage::{Command as StorageCommand, Report as StorageReport};
 use crate::updates::{self, Update};
 use add::Add;
@@ -138,6 +141,7 @@ pub use profiles::{ProfileRow, Profiles, ProfilesPlace};
 pub use recipe::{RecipePage, RecipeRefusal, RecipeRow, Supply, SupplyFrom};
 pub use settings::{
     ControllerRow, NetworkRow, Place, ResetButton, RowKind, Section, SettingsRow, SettingsScreen,
+    physical_keyboards,
 };
 pub use sleep_flame::FlamePhase;
 pub use sorting::{Filter, SortingRow};
@@ -510,6 +514,8 @@ pub enum Input {
     Transfers(Vec<Transfer>),
     /// The library accepted a transfer that the player asked for.
     TransferAdded(Transfer),
+    /// The transfer that [`Effect::MoveGame`] asked for is not in the list.
+    NotMoved(GameId, NotMoved),
     /// What becomes of the recipe whose page is open, or of its files.
     Recipe(recipes::Report),
     /// What a run of a transfer tells of it.
@@ -683,6 +689,12 @@ pub enum Effect {
     /// Deletes a game from the console, but for its saves and its history.
     /// `Report::Removed` answers it.
     RemoveGame(GameId),
+    /// Asks for the transfer that moves a game. Answered by [`Input::TransferAdded`] or
+    /// [`Input::NotMoved`].
+    MoveGame {
+        game: GameId,
+        to: GamesPlace,
+    },
     /// `Report::FreeSpace` answers it.
     ReadFreeSpace,
     /// `Input::Storage` answers it.
@@ -1303,6 +1315,10 @@ enum Accepts {
     Close {
         game: usize,
     },
+    MoveGame {
+        game: usize,
+        to: GamesPlace,
+    },
     RemoveGame(usize),
     StorageGame {
         game: usize,
@@ -1430,6 +1446,8 @@ pub struct Shell {
     chosen_zone: Option<String>,
     /// The same, for `language`.
     chosen_language: Option<Language>,
+    /// Whether the language of the system was read.
+    language_read: bool,
     /// While it is open, under Import or not.
     add: Option<Add>,
     transfers: Transfers,
@@ -1570,6 +1588,7 @@ impl Shell {
             time_connections: None,
             chosen_zone: None,
             chosen_language: None,
+            language_read: false,
             add: None,
             transfers: Transfers::default(),
             refused_files: HashMap::new(),
@@ -1678,6 +1697,16 @@ impl Shell {
 
     fn arrangement_of_language(&self) -> Arrangement {
         Arrangement::of_locale(self.language().locale())
+    }
+
+    /// The layout of the keys of a physical keyboard: the one the player named,
+    /// or else that of the on-screen keyboard's letters.
+    /// None while it depends on the language and that is not read yet.
+    pub fn physical_layout(&self) -> Option<PhysicalLayout> {
+        self.preferences.physical_keyboard.or_else(|| {
+            let known = self.preferences.keyboard.is_some() || self.language_read;
+            known.then(|| PhysicalLayout::of_arrangement(self.arrangement()))
+        })
     }
 
     /// Back on the language's arrangement, the keyboard follows the language
@@ -1802,7 +1831,7 @@ impl Shell {
     /// The entries of the options panel; none while it is closed.
     pub fn option_entries(&self) -> Vec<GameOption> {
         self.options().map_or_else(Vec::new, |options| {
-            Options::entries(self.game_conditions(options.game))
+            Options::entries(&self.game_conditions(options.game))
         })
     }
 
@@ -1814,6 +1843,7 @@ impl Shell {
             markable: self.recent().library_tile()
                 && !self.library.get(game).is_some_and(Game::is_app),
             has_buttons: self.library.buttons(game).is_some(),
+            moves_to: self.places_to_move(game),
         }
     }
 
@@ -1974,6 +2004,7 @@ impl Shell {
             airplane_mode: self.airplane_mode(),
             controllers: self.unpaired_controllers().count(),
             foldable_keyboard: self.folded.is_some() && self.no_controller.has_built_in_keyboard(),
+            keyboard: self.no_controller.has_keyboard(),
             players: self.can_order_players(),
             games: !self.storage_games().is_empty(),
             kept_saves: !self.kept_saves().is_empty(),
@@ -2650,6 +2681,7 @@ impl Shell {
                     | Input::Storage(_)
                     | Input::Transfer(..)
                     | Input::TransferAdded(_)
+                    | Input::NotMoved(..)
                     | Input::Recipe(_)
                     | Input::TransferOriginBack(_)
                     | Input::Bluetooth(_)
@@ -2757,7 +2789,7 @@ impl Shell {
         if let Some(game) = self.options().map(|options| options.game) {
             let conditions = self.game_conditions(game);
             if let Some(options) = self.options_mut() {
-                options.settle(conditions);
+                options.settle(&conditions);
             }
         }
         let other_layers = self.layers() != layers;
@@ -3292,6 +3324,7 @@ impl Shell {
             Input::ShutdownCancelled => self.shutdown_cancelled(),
             Input::Language(language) => {
                 self.language = language;
+                self.language_read = true;
                 Vec::new()
             }
             Input::InputIdle(idle) => {
@@ -3441,6 +3474,10 @@ impl Shell {
             Input::Recipe(report) => self.recipe_reported(report),
             Input::Transfers(kept) => self.keep_transfers(kept),
             Input::TransferAdded(transfer) => self.add_transfer(transfer),
+            Input::NotMoved(game, why) => {
+                self.move_refused(&game, why);
+                Vec::new()
+            }
             Input::Transfer(id, run, event) => self.transfer_reported(id, run, event),
             Input::TransferOriginBack(id) => self.transfer_origin_back(id),
             Input::ImportLines(lines) => {
@@ -4012,6 +4049,10 @@ impl Shell {
                 },
                 GameOption::Favourite => Accepts::Favourite(options.game),
                 GameOption::Details | GameOption::Buttons => Accepts::GamePage(options.focus),
+                GameOption::Move(to) => Accepts::MoveGame {
+                    game: options.game,
+                    to,
+                },
                 GameOption::Close => Accepts::Close { game: options.game },
                 GameOption::Remove => Accepts::RemoveGame(options.game),
             },
@@ -4044,7 +4085,7 @@ impl Shell {
                     .map_or(Accepts::Nothing, Accepts::Row),
                 Place::UpdateStage { step, focus } => self.update_accepts(step, focus),
                 Place::DateAndTime(edited) => self.clock_accepts(edited),
-                Place::Language(_) | Place::About => Accepts::Nothing,
+                Place::Language(_) | Place::PhysicalKeyboard(_) | Place::About => Accepts::Nothing,
                 Place::StorageGames(game) => Accepts::StorageGame {
                     game,
                     removable: self.is_removable(game),
@@ -4326,6 +4367,8 @@ impl Shell {
             (NoticeKind::WaitForInstallation, Subject::Installation)
         } else if self.preparing_disk().is_some() {
             (NoticeKind::WaitForDrive, Subject::GamesDrives)
+        } else if self.transfers.moves_now() {
+            (NoticeKind::WaitForMove, Subject::Import)
         } else {
             (NoticeKind::WaitForImport, Subject::Import)
         };
@@ -5111,7 +5154,7 @@ impl Shell {
                 None => {
                     self.screen = Screen::home(
                         self.focused_game()
-                            .map(|game| Options::new(game, self.game_conditions(game))),
+                            .map(|game| Options::new(game, &self.game_conditions(game))),
                     )
                 }
             }
@@ -5129,7 +5172,7 @@ impl Shell {
                 Vec::new()
             }
             Act::Move(direction @ (Direction::Up | Direction::Down)) => {
-                if options.move_focus(direction, self.game_conditions(options.game)) {
+                if options.move_focus(direction, &self.game_conditions(options.game)) {
                     self.screen = Screen::home(Some(options));
                     Vec::new()
                 } else {
@@ -5153,6 +5196,7 @@ impl Shell {
                     self.screen = Screen::home(Some(options));
                     Vec::new()
                 }
+                GameOption::Move(place) => self.ask_to_move(options.game, place),
                 GameOption::Close => {
                     self.ask(Confirm::Close);
                     Vec::new()
@@ -5543,6 +5587,7 @@ impl Shell {
                 | Place::KeptSaves(_)
                 | Place::GamesDrive { .. }
                 | Place::Language(_)
+                | Place::PhysicalKeyboard(_)
                 | Place::DateAndTime(_)
                 | Place::About
                 | Place::FactoryReset(_),
@@ -5566,6 +5611,12 @@ impl Shell {
                 self.stop_repeat();
                 self.chosen_language = Some(language);
                 vec![Effect::SetLanguage(language)]
+            }
+            (Act::Accept, Place::PhysicalKeyboard(layout)) => {
+                self.settings_screen.place = Place::Rows;
+                self.stop_repeat();
+                self.preferences.physical_keyboard = layout;
+                vec![Effect::StoreSettings]
             }
             (Act::Accept, Place::DateAndTime(_)) => self.edit_clock(),
             (Act::Accept, Place::Network(row)) => self.act_network_page(row),
@@ -5603,7 +5654,8 @@ impl Shell {
             }
             (Act::Accept, Some(RowKind::Toggle)) => self.change_setting(row, true),
             (Act::Accept, Some(RowKind::Page(page))) => {
-                self.settings_screen.open(page, self.language());
+                let keyboard = self.preferences.physical_keyboard;
+                self.settings_screen.open(page, self.language(), keyboard);
                 self.stop_repeat();
                 Vec::new()
             }
@@ -5739,6 +5791,9 @@ impl Shell {
         if let Place::Language(focused) = &mut self.settings_screen.place {
             *focused = language;
         }
+        if let Place::PhysicalKeyboard(focused) = &mut self.settings_screen.place {
+            *focused = self.preferences.physical_keyboard;
+        }
         if let Some(first_boot) = &mut self.first_boot {
             first_boot.focus_choices(language, self.preferences.ui_scale);
         }
@@ -5778,6 +5833,7 @@ impl Shell {
                 | Place::KeptSaves(_)
                 | Place::GamesDrive { .. }
                 | Place::Language(_)
+                | Place::PhysicalKeyboard(_)
                 | Place::About
                 | Place::FactoryReset(_)
                 | Place::UpdateStage { .. } => None,
@@ -6094,7 +6150,12 @@ impl Shell {
         let id = self.library.get(game).map(|game| game.id);
         let awaits = id.is_some_and(|id| self.is_being_installed(&id));
         if awaits {
-            self.notify(NoticeKind::BeingInstalled, Subject::Game(game));
+            let kind = if id.is_some_and(|id| self.is_being_moved(&id)) {
+                NoticeKind::BeingMoved
+            } else {
+                NoticeKind::BeingInstalled
+            };
+            self.notify(kind, Subject::Game(game));
         }
         awaits
     }

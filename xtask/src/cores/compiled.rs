@@ -1,4 +1,4 @@
-//! The source files a core's library is compiled from, by the dependency files
+//! The source files a program is compiled from, by the dependency files
 //! (`-MMD`) that the compiler leaves beside the objects.
 
 use std::collections::BTreeSet;
@@ -13,10 +13,19 @@ use crate::licenses::files::files_under;
 /// included, sorted and relative to `source`. Fails when an object has no
 /// dependency file: what it contains would go unnoticed.
 pub fn sources(source: &Path) -> Result<Vec<PathBuf>> {
-    let root = source
-        .canonicalize()
-        .with_context(|| format!("failed to resolve {}", source.display()))?;
-    let objects: Vec<_> = files_under(&root)?
+    sources_of(source, source, source)
+}
+
+/// The same for the objects of `build` only, a directory of `source`, some of which may
+/// have been compiled from the directory `other`, if it exists.
+pub fn sources_of(source: &Path, build: &Path, other: &Path) -> Result<Vec<PathBuf>> {
+    let resolved = |path: &Path| {
+        path.canonicalize()
+            .with_context(|| format!("failed to resolve {}", path.display()))
+    };
+    let root = resolved(source)?;
+    let build = resolved(build)?;
+    let objects: Vec<_> = files_under(&build)?
         .into_iter()
         .filter(|path| path.extension().is_some_and(|extension| extension == "o"))
         .filter(|path| !is_compiler_test(path))
@@ -24,7 +33,7 @@ pub fn sources(source: &Path) -> Result<Vec<PathBuf>> {
     ensure!(!objects.is_empty(), "the build left no object");
     let mut sources = BTreeSet::new();
     for object in objects {
-        let object = root.join(object);
+        let object = build.join(object);
         let dependencies = dependency_file(&object).with_context(|| {
             format!(
                 "{} has no dependency file: the recipe must compile with -MMD",
@@ -40,7 +49,7 @@ pub fn sources(source: &Path) -> Result<Vec<PathBuf>> {
             dependencies.display()
         );
         for name in names {
-            let path = resolve(&name, &dependencies, &root)
+            let path = resolve(&name, &dependencies, &root, other)
                 .with_context(|| dependencies.display().to_string())?;
             // The rest is the system's: the headers of the C library and of the compiler.
             if let Ok(path) = path.strip_prefix(&root) {
@@ -86,12 +95,13 @@ fn prerequisites(text: &str) -> Vec<String> {
 
 /// The file that `name` stands for. The compiler gives relative names from the
 /// directory it ran in, which the dependency file does not say: the name is tried
-/// from each parent of that file, and must lead to one file only.
-fn resolve(name: &str, dependencies: &Path, root: &Path) -> Result<PathBuf> {
+/// from each parent of that file and from `other`, and must lead to one file only.
+fn resolve(name: &str, dependencies: &Path, root: &Path, other: &Path) -> Result<PathBuf> {
     let found: BTreeSet<_> = dependencies
         .ancestors()
         .skip(1)
         .take_while(|directory| directory.starts_with(root))
+        .chain([other])
         .filter_map(|directory| directory.join(name).canonicalize().ok())
         .collect();
     let mut found = found.into_iter();
@@ -138,6 +148,26 @@ mod tests {
         assert_eq!(
             sources(root.path())?,
             ["core/a b.h", "core/a.c", "port/main.c"].map(PathBuf::from)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_objects_can_be_those_of_one_build() -> Result<()> {
+        let root = tree(&[
+            ("a.h", ""),
+            ("lib/a.c", ""),
+            ("second/src/b.c", ""),
+            ("build/one/a.o", ""),
+            ("build/one/a.d", "a.o: lib/a.c a.h\n"),
+            ("build/one/second/b.o", ""),
+            ("build/one/second/b.d", "b.o: src/b.c ../a.h\n"),
+            ("build/two/c.o", ""),
+        ])?;
+        let source = root.path();
+        assert_eq!(
+            sources_of(source, &source.join("build/one"), &source.join("second"))?,
+            ["a.h", "lib/a.c", "second/src/b.c"].map(PathBuf::from)
         );
         Ok(())
     }

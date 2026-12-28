@@ -18,6 +18,7 @@ use crate::controls::{self, Control};
 use crate::games::{Rgb, SIGNATURE};
 use crate::machine::Machine;
 use crate::support::harness::{self, Frame, Game, Launch, Session, wait_until};
+use crate::support::kept::{Run, read_kept_save};
 use crate::video::layout::{self, Rect};
 use crate::video::split::Split;
 use crate::{
@@ -966,6 +967,27 @@ fn a_3ds_game_that_crashes_or_cannot_start_is_a_crash() -> anyhow::Result<()> {
         );
     }
     Ok(())
+}
+
+#[test]
+fn a_kept_3ds_save_is_read() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let content = cxi();
+    read_kept_save(
+        "3ds",
+        |session, run| {
+            let game = start_game(session, &content)?;
+            game.connect()?;
+            wait_for(session, &game, run == Run::Kept, false)?;
+            Ok(game)
+        },
+        |session| {
+            session.save_dir().is_ok_and(|saves| {
+                std::fs::read(saves.join("core").join(SAVE_FILE))
+                    .is_ok_and(|file| file == SIGNATURE)
+            })
+        },
+    )
 }
 
 #[test]

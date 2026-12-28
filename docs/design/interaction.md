@@ -17,7 +17,7 @@ The shell receives semantic actions from the compositor ([`hearth-shell-v1`](../
 | `guide` | ⌂ | HOME. Pressed: goes home ([HOME](navigation.md#home)). Held: opens [quick access](experience.md#quick-access); closes it when open |
 | `quick` | ··· | Opens and closes quick access, as a hold of HOME does (the Steam Deck's ··· button); no other meaning |
 
-A press acts on press, except `guide` ([Holding HOME](#holding-home)). Keyboard keys from keyboards InputPlumber does not manage map to the same actions: arrows, Enter (accept), Escape (back), Super (guide). While a game has keyboard focus, these keys go to the game, except Super, which the compositor always sends to the shell as `guide` ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)).
+A press acts on press, except `guide` ([Holding HOME](#holding-home)). Keyboard keys from keyboards InputPlumber does not manage map to the same actions: arrows, Enter (accept), Escape or a Back key (back), Super (guide), the overview key of a Chromebook (quick access). While a game has keyboard focus, these keys go to the game, except Super and the overview key, which the compositor always sends to the shell ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)). The other keys of a Chromebook's top row, Refresh and Full screen among them, mean nothing to Hearth. The keys of a keyboard type what [Physical keyboard](content.md#language-and-region) says is printed on them, in Hearth and in every program.
 
 While text entry shows, the buttons type ([keyboard.md](keyboard.md#controller)), and so do the keys of a connected keyboard.
 
