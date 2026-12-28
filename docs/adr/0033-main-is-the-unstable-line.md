@@ -47,9 +47,9 @@ The repository now belongs to an organization, so it has [GitHub's merge queue](
 The rule of `main` on GitHub sets the queue, and two of its settings are part of this decision:
 
 - **Every entry must pass, not only the last of a group** (`ALLGREEN`). Each is compared with the one ahead to decide whether it needs the image, so a documentation PR behind a failed image PR would otherwise carry it into `main`.
-- **A check has 240 minutes to answer.** The time limits of the jobs in a row add up to 175, and they may wait for a runner. An entry that runs out of time leaves the queue.
+- **A check has 240 minutes to answer.** The time limits of the jobs in a row add up to 190, and they may wait for a runner. An entry that runs out of time leaves the queue.
 
-Four entries are tested at the same time, for the 20 jobs of the free plan.
+Four entries are tested at the same time, for the 20 jobs of the free plan (60 since [2026-12-27](#amended-2026-12-27-sixty-runners)).
 
 A scenario that a PR breaks now shows after it joined the queue, where it delays those behind it, and GitHub does not stop the runs that this makes useless. A PR that is likely to break one therefore runs them by hand first.
 
@@ -71,3 +71,12 @@ From 13:40 to 16:20 that day, all 20 runners were busy, and `ARM` on ready PRs t
 Before it tests an entry again, the queue deletes the branch of its last test, but GitHub lets the runs of that branch go on. From 22:00 to 10:00 UTC on the night of 24 December, with all 20 runners busy, 14 % of the minutes of the queue went to such runs. The workflow `Queue` now stops them when their branch is deleted, which also cuts short the other tests of an entry that failed. It needs a runner itself, so it waits its turn when all are busy.
 
 From 10:00 to 22:45 UTC on 25 December, `ARM` on ready PRs still took 6 % of the minutes of runners. Of the 56 that ended on their own since 10:00 the day before, one failed, for a defect that the same PR's `CI` found too. `ARM` therefore runs only once a night on `main`, and by hand for a PR that touches what depends on the processor. A defect that only ARM shows is found up to a day later, and a failed night opens an issue.
+
+## Amended (2026-12-27): sixty runners
+In the 24 hours before 16:15 UTC on 27 December, the runners of the organization worked 465 of the 480 hours they had. The project then took a plan with 60 jobs at a time. More runners shorten a wait, not a job, and the longest of the queue built the image and then played 15 scenarios for 25 minutes, one after the other. So the work is shared out again:
+
+- **The scenarios of what a player does have a job of their own,** beside the others, once the image is built.
+- **A ready PR gets the shell captures at two sizes,** the narrowest and the widest, and the queue takes all four. They took 80 of the 465 hours. Of their 44 runs on PRs, one failed at the widest size alone and one at all four. A layout that breaks only on a handheld or on a television now shows in the queue.
+- **After a merge that changes the keys of its caches, `main` builds the image and plays nothing:** the queue has just tested the same commit. These runs took 28 hours. `CI` runs then too, to save the cores, which someone had to start by hand. The packages that the VM jobs install change with the snapshot of Arch alone, and wait for the next run that plays.
+
+Tests of the shell that start only when what they read changes were left out: of the last 95 merged PRs, they would have spared 9, and a list of what they read can miss something.

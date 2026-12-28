@@ -83,9 +83,9 @@ cargo xtask card <family> <machine>          # the card of one of them, from tha
 `main` is the unstable line, and only snapshots of it that pass every scenario are published (ADR 0033). CI has four stages:
 
 1. **Every push:** `CI`, the fast checks; for documentation, only those that read it. A PR stays a draft while it is written and reviewed.
-2. **Ready for review:** the shell captures of `image`, unless only documentation or tools change, once the review is done, `CI` is green and the PR is marked ready, and again on each push from then on: put fixes together in one push.
-3. **In the merge queue:** the same checks again, on `main` with the PRs ahead and this one. If the PR changes how the image is built, started, installed, updated or tested, or how the compositor drives real displays (the paths are in `image.yml`), also the image and every scenario.
-4. **On main, twice a day,** and after a merge that changes the keys of the image's caches (the paths are in `image.yml`): every scenario, on everything merged since the last run. A failure opens an issue and stops the image from being published. Nothing else joins the queue until the change that caused it is fixed or reverted.
+2. **Ready for review:** the shell captures of `image` at the narrowest and the widest size, unless only documentation or tools change, once the review is done, `CI` is green and the PR is marked ready, and again on each push from then on: put fixes together in one push.
+3. **In the merge queue:** the same checks again and the shell captures at every size, on `main` with the PRs ahead and this one. If the PR changes how the image is built, started, installed, updated or tested, or how the compositor drives real displays (the paths are in `image.yml`), also the image and every scenario.
+4. **On main, twice a day:** every scenario, on everything merged since the last run. A failure opens an issue and stops the image from being published. Nothing else joins the queue until the change that caused it is fixed or reverted.
 
 `main` only moves through the queue. Once `Checks` and `Ready to merge` are green on the last commit of a PR, add it:
 
@@ -97,7 +97,7 @@ The answer only says that the request was received: `GET` the same address with 
 
 The queue tests several PRs at once and merges them in order. One that fails leaves the queue, and those behind it are tested again without it: read the failed run, fix the branch, and add the PR again. Never cancel a run of the queue: its check would stay missing, and the queue would wait for it until its time limit. `Queue` stops those of an entry that leaves the queue or is tested again on another branch.
 
-The queue runs every scenario of a PR that changes the image, so a branch does not run them before it, with two exceptions: a PR that adds or rewrites a scenario, and one that repairs a failed run of `main` outside the paths of `image.yml`. These run `image` by hand on their branch, once, when it has stopped moving. Any other run by hand on a branch takes runners from the queue: the organization has 20 for all its repositories, and GitHub gives them to whoever asked first (ADR 0033). A push that makes a run by hand useless does not stop it: cancel it.
+The queue runs every scenario of a PR that changes the image, so a branch does not run them before it, with two exceptions: a PR that adds or rewrites a scenario, and one that repairs a failed run of `main` outside the paths of `image.yml`. These run `image` by hand on their branch, once, when it has stopped moving. Any other run by hand on a branch takes runners from the queue: the organization has 60 for all its repositories, and GitHub gives them to whoever asked first (ADR 0033). A push that makes a run by hand useless does not stop it: cancel it.
 
 `ARM` runs the tests of `CI` on a 64-bit ARM machine every night on `main`. No merge waits for it: a failed night opens an issue, which a PR of its own repairs. A PR that touches what depends on the processor runs it by hand on its branch, once, when it has stopped moving.
 
@@ -105,13 +105,13 @@ The queue runs every scenario of a PR that changes the image, so a branch does n
 
 `release` prepares a release, or rehearses one with keys thrown away afterwards, which a PR that changes how a release is made does once, when it is ready. After a change to what `image` or `image-arm64` does for a release, start a rehearsal by hand. Only the project owner decides on a release ([docs/releasing.md](docs/releasing.md)).
 
-The runs of `image` on `main`, and that of `CI` every night, save the compiled dependencies that all the other runs start from, except those of `ARM`. After a merge that changes the Rust toolchain, a libretro core or how `xtask` builds them, run `CI` by hand on `main`, or every run of it compiles them again until the night. GitHub can start a scheduled run hours late, or not at all: if `main` has had no run of `image` for a day, start one by hand.
+The runs of `image` on `main`, and that of `CI` every night, save the compiled dependencies that all the other runs start from, except those of `ARM`. A merge that changes the Rust toolchain, a core, a library, the packages of the image or how `xtask` builds them starts the run that saves the result, which plays no scenario: nobody starts one by hand for that. GitHub can start a scheduled run hours late, or not at all: if `main` has had no run of `image` for a day, start one by hand.
 
 While `main` fails, one PR repairs or reverts, with the label `urgent`, and nobody else pushes or adds a PR to the queue until it is in. Those already there are tested on the broken `main`, so they leave the queue if they need what it broke.
 
 - It passes the same checks as any PR. The project owner can move it to the front of the queue on GitHub's website.
 - If one of its jobs waits for a runner, its author cancels the runs of other PRs, and notes which. Never those of the queue, nor those of `main` unless they cannot pass.
-- Once it is merged, its author starts `image` by hand on `main`, unless the merge did, which closes the issue if it passes. The cancelled runs are run again, and the PRs that left the queue are added again.
+- Once it is merged, its author starts `image` by hand on `main`, which closes the issue if it passes. The cancelled runs are run again, and the PRs that left the queue are added again.
 
 ## Post-mortem rules
 
