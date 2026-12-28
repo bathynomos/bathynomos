@@ -59,9 +59,8 @@ ExecStop=-/usr/bin/cp --recursive --no-preserve=ownership /var/lib/systemd/cored
 /// reports a frame that did not reach its output: the interrupts and the time of each CPU, its
 /// timers and what it runs, and the blocked tasks. The interrupts are read again a second after
 /// the rest: next to the timers due, they tell whether a CPU still takes its timer interrupt.
-/// Without huge pages, as every unit here that follows the journal: the kernel would put the
-/// files that `journalctl` reads in such pages, and journald, which shares them, would write
-/// 2 MiB back for every line, as it does not on a player's console.
+/// Without huge pages, as every unit here that follows the journal: it would bring them back for
+/// journald, whose unit says what they cost, and which nothing follows on a player's console.
 pub const LATE_FRAMES_SERVICE: &str = "hearth-vm-late-frames.service";
 
 const LATE_FRAMES_SERVICE_UNIT: &str = "\
