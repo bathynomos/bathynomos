@@ -16,6 +16,7 @@ mod installation;
 mod layers;
 mod progress;
 mod proton;
+mod registry;
 
 use std::fs::File;
 use std::io::Read as _;
@@ -41,8 +42,9 @@ struct Cli {
 enum Command {
     /// Run a game, as the main process of its unit.
     Run(Run),
-    /// Run the installer of a game to its end, without a display, and keep
-    /// what it writes.
+    /// Run the installer of a game to its end, and keep what it writes. With a
+    /// display, the player sees it and answers it; without one, it runs
+    /// unattended.
     Install(Install),
     /// Report the crash of a Windows program to the engine that runs it.
     /// Windows' postmortem debugger, started by Wine in the game's unit.
@@ -118,6 +120,11 @@ pub struct Install {
     /// writes.
     #[arg(long, value_name = "DIR")]
     staging_dir: PathBuf,
+
+    /// Directory of what the installers of a game wrote, which this one
+    /// updates or adds to.
+    #[arg(long, value_name = "DIR")]
+    content_dir: Option<PathBuf>,
 
     /// The installer, in a directory that holds its other files and nothing
     /// else.

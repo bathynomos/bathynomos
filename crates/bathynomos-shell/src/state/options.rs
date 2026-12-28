@@ -18,6 +18,8 @@ pub enum GameOption {
     Favourite,
     /// Shows for a game whose engine places the buttons of its console.
     Buttons,
+    /// Shows for a game that something was added to.
+    Additions,
     /// Copies the game to this place, then takes it away from its own. Shows for each other
     /// place that is connected, while the game has no unit.
     Move(Place),
@@ -35,12 +37,38 @@ pub(super) struct GameConditions {
     pub(super) markable: bool,
     pub(super) has_buttons: bool,
     pub(super) moves_to: Vec<Place>,
+    pub(super) has_additions: bool,
 }
 
 /// A page over that of a game.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GamePage {
+    /// What was added to the game.
+    Additions(AdditionsPage),
     Buttons(ButtonsPage),
+}
+
+/// The page of what was added to a game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct AdditionsPage {
+    /// Has the focus while there is a previous version.
+    pub focus: PreviousRow,
+    /// The first line that shows of the list of what was added.
+    pub first_line: usize,
+}
+
+impl AdditionsPage {
+    pub(super) const OPENED: Self = Self {
+        focus: PreviousRow::GoBack,
+        first_line: 0,
+    };
+}
+
+/// What can be done with the previous version of a game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PreviousRow {
+    GoBack,
+    Delete,
 }
 
 /// The page of the buttons of a game.
@@ -133,6 +161,7 @@ impl Options {
             (GameOption::Close, conditions.suspended),
             (GameOption::Favourite, conditions.markable),
             (GameOption::Buttons, conditions.has_buttons),
+            (GameOption::Additions, conditions.has_additions),
         ];
         let last = [(GameOption::Remove, conditions.removable)];
         (first.into_iter().chain(moves).chain(last))
@@ -157,7 +186,10 @@ impl Options {
     }
 
     pub fn buttons_page(&self) -> Option<ButtonsPage> {
-        self.page.map(|GamePage::Buttons(page)| page)
+        match self.page {
+            Some(GamePage::Buttons(page)) => Some(page),
+            _ => None,
+        }
     }
 
     /// The list of what a button does is closed.

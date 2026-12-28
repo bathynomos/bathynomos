@@ -61,9 +61,11 @@ Item {
         facts: {
             if (actions.game < 0)
                 return [];
-            // What may be cut short comes last: the address of a catalogue can be long.
+            // What may be cut short comes last: the address of a catalogue or a version can be long.
             const size = Strings.size(root.title.size);
-            const origin = (root.title.program ? [size, root.origin()] : [Strings.platform(root.title.system), size]).filter(fact => fact !== "").join(" · ");
+            //: %1 is the version of a game, as its makers write it.
+            const version = root.shell.gameVersion !== "" ? qsTr("Version %1").arg(root.shell.gameVersion) : "";
+            const origin = (root.title.program ? [size, root.origin()] : [Strings.platform(root.title.system), size, version]).filter(fact => fact !== "").join(" · ");
             const state = actions.beyond ? [Strings.beyond] : root.title.slow === true ? [Strings.slow] : [];
             const played = Strings.playedLines(actions.app, root.title.playSeconds, root.title.lastPlayed);
             if (root.metrics.itemBeside)

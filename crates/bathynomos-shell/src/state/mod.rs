@@ -20,6 +20,7 @@
 //! The notice layer is mapped while notices or the level indicator show.
 
 mod add;
+mod additions;
 mod airplane;
 mod app_updates;
 mod battery;
@@ -29,6 +30,7 @@ mod clock;
 mod conformance;
 mod controller_test;
 mod controllers;
+mod destination;
 mod devices;
 mod displays;
 mod first_boot;
@@ -76,14 +78,14 @@ use bathynomos_games::{
     GameId, PadButton, ProfileId, ProgramSettings, SaveError, SeenButtons, SystemId,
 };
 use bathynomos_library::{
-    Game, GamesDriveId, Place as GamesPlace, Play, Profile, Transfer, TransferId,
+    Additions, Game, GamesDriveId, Place as GamesPlace, Play, Profile, Transfer, TransferId,
 };
 use bathynomos_wireless::{bluetooth, network as wireless};
 
 use crate::clock::{ClockCommand, Date, Time, TimeZones};
 use crate::drawing::Drawing;
 use crate::drives::{Drive, DriveId, GamesDrives};
-use crate::importer::Report;
+use crate::importer::{Report, VersionCommand};
 use crate::installation::{self, Disk};
 use crate::language::Language;
 use crate::library::Library;
@@ -125,6 +127,7 @@ pub use catalogues::{Adding, CatalogueRow, NotAdded, ShelfRow, name_of, offered}
 pub use clock::{ClockRow, Edited, Editor, Field, ZoneLists};
 pub use controller_test::{ControllerTest, TestAxis, TestButton, TestEvent};
 pub use controllers::{Connection, Controller, ControllerBattery, ControllerEvent, Controllers};
+pub use destination::DestinationPage;
 pub use devices::{Pairable, PairingHint};
 pub use displays::{
     Configuration, Display, DisplayEvent, DisplayName, Identity, Key, Memory, Mode,
@@ -143,7 +146,10 @@ pub use notices::{
     Class, FAILURE_MS, INFO_MS, MAX_NOTICES, Notice, NoticeKind, NoticeTone, Notices,
     SAVE_ERROR_EVERY_MS, Subject,
 };
-pub use options::{ButtonChoice, ButtonsFocus, ButtonsPage, GameOption, GamePage, Options};
+pub use options::{
+    AdditionsPage, ButtonChoice, ButtonsFocus, ButtonsPage, GameOption, GamePage, Options,
+    PreviousRow,
+};
 pub use profiles::{ProfileRow, Profiles, ProfilesPlace};
 pub use recipe::{RecipePage, RecipeRefusal, RecipeRow, Supply, SupplyFrom};
 pub use settings::{
@@ -419,6 +425,8 @@ pub enum Input {
     GameEnding,
     /// The game ended, by itself or after `StopGame`.
     GameExited(Exit),
+    /// The installer that the player answers ended, by itself or after `StopGame`.
+    InstallerEnded,
     /// The supervisor can no longer watch the game unit, which it stopped
     /// or killed.
     GameLost,
@@ -545,6 +553,8 @@ pub enum Input {
     /// The number of lines the view shows at once of the list of what was
     /// not imported.
     ImportLines(usize),
+    /// The same for the list of what was added to a game.
+    AdditionLines(usize),
     /// What an update of the system comes to.
     Update(updates::Report),
 }
@@ -570,6 +580,7 @@ impl Input {
                 | Self::GameEnding
                 | Self::GameExited(_)
                 | Self::GameLost
+                | Self::InstallerEnded
                 | Self::Profile(_)
         )
     }
@@ -717,6 +728,8 @@ pub enum Effect {
     /// Deletes a game from the console, but for its saves and its history.
     /// `Report::Removed` answers it.
     RemoveGame(GameId),
+    /// `Report::Additions`, `Report::WentBack` or `Report::PreviousDeleted` answers it.
+    Version(VersionCommand),
     /// Asks for the transfer that moves a game. Answered by [`Input::TransferAdded`] or
     /// [`Input::NotMoved`].
     MoveGame {
@@ -779,6 +792,8 @@ pub enum Milestone {
     /// The suspended game resumes in front: from home, after a sleep,
     /// or found paused there by a shell that starts.
     GameResumed { game: usize },
+    /// An installer that the player answers comes to the front.
+    InstallerShown,
 }
 
 /// An entry of quick access. Each one shows only where it applies
@@ -829,6 +844,10 @@ pub enum Confirm {
     Close,
     /// Remove a game from the console; over its page.
     RemoveGame { game: usize },
+    /// Give a game the files of its previous version; over what was added to it.
+    GoBack { game: usize },
+    /// Delete the previous version of a game; over the same.
+    DeletePrevious { game: usize },
     /// Forget a drive for games that is not connected; over its page.
     ForgetDrive { id: GamesDriveId },
     /// Erase the disk chosen to keep games on it; over Settings.
@@ -854,6 +873,9 @@ pub enum Confirm {
     CatalogueRefused,
     /// Remove the catalogue whose page shows; over it.
     RemoveCatalogue,
+    /// Open the installer of the focused transfer, in place of the open game; over the
+    /// list.
+    OpenInstaller,
     /// Close the open game for `to` to become the current profile; over
     /// Profiles.
     SwitchProfile { to: ProfileId },
@@ -887,6 +909,8 @@ impl Confirm {
             | Self::RemoveProfile
             | Self::Close
             | Self::RemoveGame { .. }
+            | Self::GoBack { .. }
+            | Self::DeletePrevious { .. }
             | Self::DeleteSave
             | Self::ForgetDrive { .. }
             | Self::PrepareDrive
@@ -895,6 +919,7 @@ impl Confirm {
             | Self::RemoveTransfer
             | Self::AddCatalogue
             | Self::RemoveCatalogue
+            | Self::OpenInstaller
             | Self::Erase
             | Self::Install
             | Self::ForgetNetwork
@@ -1181,17 +1206,35 @@ impl Screen {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum AfterStop {
     Home,
-    /// The launch of `game`, which fails if the stop is not over at `by`.
+    /// The start of `program`, which fails if the stop is not over at `by`.
     Start {
-        game: usize,
+        program: Program,
         by: u64,
     },
 }
 
-/// The game unit the shell supervises; at most one.
+/// What the shell opens in front of the player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Program {
+    /// A game or an app, by its index in the library.
+    Game(usize),
+    /// An installer that the player answers, by its transfer.
+    Installer(TransferId),
+}
+
+impl Program {
+    fn game(self) -> Option<usize> {
+        match self {
+            Self::Game(game) => Some(game),
+            Self::Installer(_) => None,
+        }
+    }
+}
+
+/// The unit the shell supervises; at most one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Session {
-    game: usize,
+    program: Program,
     /// The unit's name, also its Wayland instance id; known once started.
     instance: Option<String>,
     /// Set from the moment the game is closing, for the player or because it
@@ -1214,6 +1257,9 @@ struct Session {
     leads: bool,
     /// Whether the game has come to the front once.
     shown: bool,
+    /// Whether an installer whose window went from the front brings back the next one: the
+    /// player has pressed nothing since.
+    comes_back: bool,
     /// The time played since the game started, as last read.
     length: Duration,
     /// What the library's record does not count of it yet.
@@ -1223,9 +1269,9 @@ struct Session {
 }
 
 impl Session {
-    fn new(game: usize, instance: Option<String>) -> Self {
+    fn new(program: Program, instance: Option<String>) -> Self {
         Self {
-            game,
+            program,
             instance,
             stopping: None,
             stop_at: None,
@@ -1233,6 +1279,7 @@ impl Session {
             failed: None,
             launched: false,
             shown: false,
+            comes_back: false,
             leads: false,
             length: Duration::ZERO,
             unrecorded: Duration::ZERO,
@@ -1357,7 +1404,7 @@ enum Accepts {
     /// Plays or resumes the game, or asks to close the one `open` first.
     Game {
         game: usize,
-        open: Option<usize>,
+        open: Option<Program>,
     },
     /// Opens the page of the downloads.
     Downloads,
@@ -1379,6 +1426,7 @@ enum Accepts {
         to: GamesPlace,
     },
     RemoveGame(usize),
+    Previous(PreviousRow),
     StorageGame {
         game: usize,
         removable: bool,
@@ -1520,6 +1568,10 @@ pub struct Shell {
     transfer_runs: HashMap<TransferId, Run>,
     next_run: RunId,
     import: Import,
+    /// What was added to the game whose page was opened last, once it was read.
+    additions: Option<(GameId, Additions)>,
+    /// The lines of the list of it that the view shows at once.
+    addition_lines: usize,
     storage: Storage,
     drives: Drives,
     catalogues: Catalogues,
@@ -1668,6 +1720,8 @@ impl Shell {
             transfer_runs: HashMap::new(),
             next_run: RunId::FIRST,
             import: Import::default(),
+            additions: None,
+            addition_lines: 0,
             storage: Storage::default(),
             drives: Drives::default(),
             catalogues: Catalogues::default(),
@@ -1927,6 +1981,7 @@ impl Shell {
                 && !self.library.get(game).is_some_and(Game::is_app),
             has_buttons: self.library.buttons(game).is_some(),
             moves_to: self.places_to_move(game),
+            has_additions: self.has_additions(game),
         }
     }
 
@@ -1940,7 +1995,22 @@ impl Shell {
     /// Whether the game can leave the console: its files are within reach, it has no
     /// unit, nor may it have one that a previous shell left.
     pub fn is_removable(&self, game: usize) -> bool {
-        !self.recovering && self.session_game() != Some(game) && self.missing_drive(game).is_none()
+        !self.recovering
+            && self.session_game() != Some(game)
+            && !self.installer_changes(game)
+            && self.missing_drive(game).is_none()
+    }
+
+    /// Whether an installer that is open, or whose game is being kept, goes into `game`.
+    fn installer_changes(&self, game: usize) -> bool {
+        let id = self.id_of(game);
+        self.transfers.entries().iter().any(|entry| {
+            let into = entry
+                .installer
+                .as_ref()
+                .and_then(|installer| installer.game());
+            entry.phase.runs() && into.is_some() && into == id
+        })
     }
 
     /// A page over that of the game stays where the layers close; the page of
@@ -2211,7 +2281,7 @@ impl Shell {
             .session
             .as_ref()
             .filter(|session| session.leads)
-            .map(|session| session.game);
+            .and_then(|session| session.program.game());
         let order = open.into_iter().chain(
             self.library
                 .by_activity()
@@ -2222,16 +2292,17 @@ impl Shell {
     }
 
     /// The entries of quick access; none while it is closed. Close game
-    /// shows while a game is open, Keyboard over a program until it is open,
-    /// Change disc over a game of several discs, Screen while there is a choice
-    /// of screens, Airplane mode on a console to carry, with a radio.
-    /// Downloads shows while something comes. Sleep and Power hide while something
-    /// is written.
+    /// shows while a game is open or an installer runs, Keyboard over a
+    /// program until it is open, Change disc over a game of several discs,
+    /// Screen while there is a choice of screens, Airplane mode on a console
+    /// to carry, with a radio. Downloads shows while something comes. Sleep
+    /// and Power hide while something is written.
     pub fn menu_entries(&self) -> Vec<MenuEntry> {
         if !matches!(self.screen, Screen::QuickAccess { .. }) {
             return Vec::new();
         }
-        let game_open = self.suspended_game().is_some();
+        let installs = matches!(self.running_program(), Some(Program::Installer(_)));
+        let program_open = installs || self.suspended_program().is_some();
         [
             (MenuEntry::Volume, true),
             (MenuEntry::Screen, self.displays.mode().is_some()),
@@ -2242,7 +2313,7 @@ impl Shell {
             ),
             (MenuEntry::Keyboard, self.program_keyboard_offered()),
             (MenuEntry::ChangeDisc, self.discs().is_some()),
-            (MenuEntry::CloseGame, game_open),
+            (MenuEntry::CloseGame, program_open),
             (MenuEntry::Downloads, self.downloads_offered()),
             (MenuEntry::Sleep, self.sleep_offered()),
             (MenuEntry::Power, !self.writing()),
@@ -2346,15 +2417,23 @@ impl Shell {
             .is_some_and(|battery| battery.charge == Charge::Discharging)
     }
 
+    /// Whether the console stays awake for a transfer when nobody touches it. An installer
+    /// that the player answers goes on until it waits behind home.
+    fn transfers_hold_sleep(&self) -> bool {
+        let mut entries = self.transfers.entries().iter();
+        self.transfers.holds_sleep_timer(self.on_battery())
+            || entries
+                .any(|entry| entry.phase == Phase::Open && !self.installer_waits(entry.transfer.id))
+    }
+
     fn idle_delays(&self) -> Delays {
-        let sleep_minutes =
-            if !self.sleep_offered() || self.transfers.holds_sleep_timer(self.on_battery()) {
-                None
-            } else if self.displays.picture_on_panel() {
-                self.preferences.sleep_after.minutes()
-            } else {
-                self.preferences.sleep_after_on_tv.minutes()
-            };
+        let sleep_minutes = if !self.sleep_offered() || self.transfers_hold_sleep() {
+            None
+        } else if self.displays.picture_on_panel() {
+            self.preferences.sleep_after.minutes()
+        } else {
+            self.preferences.sleep_after_on_tv.minutes()
+        };
         Delays {
             screen_off: self.preferences.screen_off,
             sleep_minutes,
@@ -2648,12 +2727,20 @@ impl Shell {
     /// of controllers from being tested, and whether it is closing.
     pub fn blocked_by(&self) -> Option<(usize, bool)> {
         let session = self.session.as_ref()?;
-        Some((session.game, session.stopping.is_some()))
+        Some((session.program.game()?, session.stopping.is_some()))
     }
 
     /// The game whose unit is alive, whatever it is doing.
     pub fn session_game(&self) -> Option<usize> {
-        self.session.as_ref().map(|session| session.game)
+        self.session.as_ref()?.program.game()
+    }
+
+    /// The transfer of the installer that is open, or closing.
+    pub fn session_installer(&self) -> Option<TransferId> {
+        match self.session.as_ref()?.program {
+            Program::Installer(id) => Some(id),
+            Program::Game(_) => None,
+        }
     }
 
     /// What the open game sees for each button of a controller, by the marks
@@ -2674,19 +2761,26 @@ impl Shell {
     /// The game that runs or is paused, has a toplevel to show and is not
     /// being closed: the one A resumes.
     pub fn suspended_game(&self) -> Option<usize> {
-        self.session
-            .as_ref()
-            .filter(|session| session.stopping.is_none())
-            .filter(|_| self.shown_instance().is_some())
-            .map(|session| session.game)
+        self.suspended_program()?.game()
+    }
+
+    /// The same, for an installer too.
+    fn suspended_program(&self) -> Option<Program> {
+        self.shown_instance()?;
+        self.running_program()
     }
 
     /// The game whose unit is alive and that the shell is not closing.
     fn open_game(&self) -> Option<usize> {
+        self.running_program()?.game()
+    }
+
+    /// The same, for an installer too.
+    fn running_program(&self) -> Option<Program> {
         self.session
             .as_ref()
             .filter(|session| session.stopping.is_none())
-            .map(|session| session.game)
+            .map(|session| session.program)
     }
 
     /// Why the open game's last save failed, or none while its saves reach
@@ -2704,9 +2798,12 @@ impl Shell {
 
     /// How long the open game has been played in all, as last read.
     pub fn play_time(&self) -> Duration {
-        self.session.as_ref().map_or(Duration::ZERO, |session| {
-            self.library.play(session.game).play_time + session.unrecorded
-        })
+        let session = self.session.as_ref();
+        session
+            .and_then(|session| Some((session.program.game()?, session.unrecorded)))
+            .map_or(Duration::ZERO, |(game, unrecorded)| {
+                self.library.play(game).play_time + unrecorded
+            })
     }
 
     pub fn notices(&self) -> &[Notice] {
@@ -2861,7 +2958,7 @@ impl Shell {
         let (screen, view) = (std::mem::discriminant(&self.screen), self.home.view);
         let sleep_offered = self.sleep_offered();
         let copied = self.import.copying().is_some();
-        let transfer_held_sleep = self.transfers.holds_sleep_timer(self.on_battery());
+        let transfer_held_sleep = self.transfers_hold_sleep();
         let on_panel = self.displays.picture_on_panel();
         let power_menu_was_in_front = self.power_menu_in_front();
         let power_rows = self.power_menu.map(|_| self.power_rows());
@@ -2891,7 +2988,7 @@ impl Shell {
             self.idle.restart_sleep(now_ms);
             self.renew_power_menu();
         }
-        if transfer_held_sleep && !self.transfers.holds_sleep_timer(self.on_battery()) {
+        if transfer_held_sleep && !self.transfers_hold_sleep() {
             self.idle.restart_sleep(now_ms);
         }
         if self.power_menu_in_front() && !power_menu_was_in_front {
@@ -2960,6 +3057,7 @@ impl Shell {
                 options.settle(&conditions);
             }
         }
+        self.settle_transfer_options();
         let other_layers = self.layers() != layers;
         if other_layers {
             self.held = None;
@@ -3440,7 +3538,11 @@ impl Shell {
                 let Some(game) = self.history_changed(game, play) else {
                     return Vec::new();
                 };
-                if let Some(session) = self.session.as_mut().filter(|open| open.game == game) {
+                if let Some(session) = self
+                    .session
+                    .as_mut()
+                    .filter(|open| open.program == Program::Game(game))
+                {
                     session.unrecorded = Duration::ZERO;
                 }
                 vec![Effect::TitleChanged { game }]
@@ -3483,6 +3585,7 @@ impl Shell {
                 Vec::new()
             }
             Input::GameExited(exit) => self.ended(Some(exit)),
+            Input::InstallerEnded => self.installer_ended(),
             Input::GoingToSleep => self.going_to_sleep(),
             Input::Woke => self.woke(),
             Input::StayedAwake => {
@@ -3685,6 +3788,10 @@ impl Shell {
                 self.import.set_visible_lines(lines);
                 Vec::new()
             }
+            Input::AdditionLines(lines) => {
+                self.set_addition_lines(lines);
+                Vec::new()
+            }
             Input::Update(report) => {
                 self.update_reported(report);
                 Vec::new()
@@ -3710,7 +3817,13 @@ impl Shell {
 
     /// Lists a game just imported, or updates the one it completes. The focus
     /// stays on the same game, in the recent row and in the library.
-    fn add_game(&mut self, game: bathynomos_library::Game) -> Vec<Effect> {
+    fn add_game(&mut self, mut game: bathynomos_library::Game) -> Vec<Effect> {
+        // Its drive may have left as it was written.
+        if let bathynomos_library::Place::Drive(drive) = game.place
+            && !self.drive_connected(drive)
+        {
+            game.files = None;
+        }
         let in_row = self.recent().slot(self.home.recent_focus);
         let in_tab = self.focused_in_library();
         if let Some(game) = self.library.update(&game) {
@@ -4066,8 +4179,11 @@ impl Shell {
         }
         let focus_was_hidden = self.focus_hidden();
         self.touch.interrupt();
+        if action == Action::Accept && self.accept_comes_too_soon() {
+            return Vec::new();
+        }
+        self.keep_installer_behind();
         match action {
-            Action::Accept if self.accept_comes_too_soon() => return Vec::new(),
             Action::Accept | Action::Option if focus_was_hidden => return Vec::new(),
             Action::Guide => {
                 self.guide_pressed_ms = Some(self.now_ms);
@@ -4095,10 +4211,13 @@ impl Shell {
             None => match action {
                 Action::Option => {
                     let before = self.scene();
-                    self.toggle_options();
+                    let effects = self.toggle_options();
                     self.toggle_transfer_options();
+                    if matches!(self.screen, Screen::Import { dialog: None }) {
+                        self.open_destinations();
+                    }
                     self.sound = self.options_answer(&before);
-                    Vec::new()
+                    effects
                 }
                 Action::Action => {
                     let before = self.scene();
@@ -4243,14 +4362,19 @@ impl Shell {
                     })) => choice.map_or(Accepts::ChooseFor(button), |choice| {
                         Accepts::Choose(button, choice.focus)
                     }),
+                    Some(GamePage::Additions(page))
+                        if self.previous_rows(options.game).contains(&page.focus) =>
+                    {
+                        Accepts::Previous(page.focus)
+                    }
                     _ => Accepts::Nothing,
                 },
                 GameOption::Play => Accepts::Game {
                     game: options.game,
-                    open: self.suspended_game(),
+                    open: self.suspended_program(),
                 },
                 GameOption::Favourite => Accepts::Favourite(options.game),
-                GameOption::Buttons => Accepts::GamePage(options.focus),
+                GameOption::Buttons | GameOption::Additions => Accepts::GamePage(options.focus),
                 GameOption::Move(to) => Accepts::MoveGame {
                     game: options.game,
                     to,
@@ -4272,7 +4396,7 @@ impl Shell {
                 match self.focused_slot() {
                     Some(Slot::Game(game)) => Accepts::Game {
                         game,
-                        open: self.suspended_game(),
+                        open: self.suspended_program(),
                     },
                     Some(Slot::Transfer(_)) => Accepts::Downloads,
                     Some(Slot::Library) => Accepts::Library,
@@ -5036,12 +5160,17 @@ impl Shell {
             session.stop_at = None;
             session.failed = Some(NoticeKind::DisplayFailed);
         }
-        if let Some(AfterStop::Start { game, by }) = session.stopping
+        if let Some(AfterStop::Start { program, by }) = session.stopping
             && now_ms >= by
         {
             session.stopping = Some(AfterStop::Home);
-            self.notify(NoticeKind::StartFailed, Subject::Game(game));
-            self.leave_launch();
+            match program {
+                Program::Game(game) => {
+                    self.notify(NoticeKind::StartFailed, Subject::Game(game));
+                    self.leave_launch();
+                }
+                Program::Installer(id) => self.tell_installer_waits(id),
+            }
             self.swallow_accept();
         }
         if gone {
@@ -5373,7 +5502,7 @@ impl Shell {
     }
 
     /// ≡ opens the page of the focused game, and closes it.
-    fn toggle_options(&mut self) {
+    fn toggle_options(&mut self) -> Vec<Effect> {
         if let Screen::Home {
             options,
             dialog: None,
@@ -5386,13 +5515,15 @@ impl Shell {
                 Some(options) if options.page.is_some() => {}
                 Some(_) => self.screen = Screen::HOME,
                 None => {
-                    self.screen = Screen::home(
-                        self.focused_game()
-                            .map(|game| Options::new(game, &self.game_conditions(game))),
-                    )
+                    if let Some(game) = self.focused_game() {
+                        let options = Options::new(game, &self.game_conditions(game));
+                        self.screen = Screen::home(Some(options));
+                        return self.read_additions(game);
+                    }
                 }
             }
         }
+        Vec::new()
     }
 
     /// The page of a game, or one over it.
@@ -5426,6 +5557,11 @@ impl Shell {
                     self.screen = Screen::home(Some(options));
                     Vec::new()
                 }
+                GameOption::Additions => {
+                    options.page = Some(GamePage::Additions(AdditionsPage::OPENED));
+                    self.screen = Screen::home(Some(options));
+                    Vec::new()
+                }
                 GameOption::Move(place) => self.ask_to_move(options.game, place),
                 GameOption::Close => {
                     self.ask(Confirm::Close);
@@ -5455,6 +5591,9 @@ impl Shell {
                     choice: Some(choice),
                 }),
             ) => return self.act_button_choice(button, choice, action, repeat),
+            (_, GamePage::Additions(page)) => {
+                return self.act_additions(options, page, action, repeat);
+            }
             (Act::Back, _) => options.page = None,
             (Act::Move(direction), GamePage::Buttons(page)) => {
                 return self.move_on_buttons(options, page, direction, repeat);
@@ -6410,7 +6549,7 @@ impl Shell {
     fn launch_after_stop(&mut self, game: usize) {
         if let Some(session) = &mut self.session {
             session.stopping = Some(AfterStop::Start {
-                game,
+                program: Program::Game(game),
                 by: self.now_ms + CLOSING_WAIT_MS,
             });
         }
@@ -6426,7 +6565,7 @@ impl Shell {
     /// have gone while another game closed.
     fn begin(&mut self, game: usize) -> Vec<Effect> {
         if self.asks_for_drive(game) {
-            if self.is_launching(game) {
+            if self.is_launching(Program::Game(game)) {
                 self.leave_launch();
             }
             return self.change_profile();
@@ -6434,7 +6573,7 @@ impl Shell {
         if !self.profiles.settled() {
             return self.change_profile();
         }
-        self.session = Some(Session::new(game, None));
+        self.session = Some(Session::new(Program::Game(game), None));
         vec![Effect::StartGame { game }]
     }
 
@@ -6468,7 +6607,8 @@ impl Shell {
     /// The paused game that a sleep, a restart of the shell, the end of a
     /// controller or a critical battery left in front resumes once the
     /// console is awake and its picture back, something drives it and no
-    /// dialog holds it, unless what happened meanwhile took it away.
+    /// dialog holds it, unless what happened meanwhile took it away. So does
+    /// an installer without a window, which nothing else would resume.
     fn resume_if_due(&mut self) -> Vec<Effect> {
         if self.sleep == Sleep::Asleep
             || self.sleep_eye.is_moving()
@@ -6477,6 +6617,11 @@ impl Shell {
             || !std::mem::take(&mut self.resume_due)
         {
             return Vec::new();
+        }
+        if self.shown_instance().is_none()
+            && matches!(self.running_program(), Some(Program::Installer(_)))
+        {
+            return vec![Effect::ResumeGame];
         }
         if !self.screen.shows_the_game() || self.shown_instance().is_none() {
             return Vec::new();
@@ -6576,6 +6721,8 @@ impl Shell {
             (Confirm::Close, Screen::QuickAccess { over, .. }) => self.close_from_menu(over),
             (Confirm::Close, _) => self.close_suspended(),
             (Confirm::RemoveGame { game }, _) => self.remove_game(game),
+            (Confirm::GoBack { game }, _) => self.go_back(game),
+            (Confirm::DeletePrevious { game }, _) => self.delete_previous(game),
             (Confirm::DeleteSave, _) => self.delete_save(),
             (Confirm::ForgetDrive { id }, _) => self.forget_drive(id),
             (Confirm::PrepareDrive, _) => self.prepare_drive(),
@@ -6585,6 +6732,7 @@ impl Shell {
             (Confirm::AddCatalogue, _) => self.add_catalogue(),
             (Confirm::NoCatalogue, _) => self.retry_catalogue(),
             (Confirm::RemoveCatalogue, _) => self.remove_catalogue(),
+            (Confirm::OpenInstaller, _) => self.open_installer(),
             (Confirm::Install, _) => self.install(),
             (Confirm::SwitchProfile { to }, _) => self.close_and_switch(to),
             (Confirm::RemoveProfile, _) => self.remove_profile(),
@@ -6957,11 +7105,17 @@ impl Shell {
     /// unit usually follows; a unit that still runs after a while can never
     /// show again, and is stopped. A launch goes on until its unit ends.
     fn game_gone(&mut self, instance: String) -> Vec<Effect> {
-        self.mapped.remove(&instance);
+        let had_window = self.mapped.remove(&instance);
+        if self.session_installer().is_some() {
+            if had_window {
+                self.installer_hidden();
+            }
+            return Vec::new();
+        }
         let stop_at = self.now_ms + GONE_GRACE_MS;
         let launching = self
-            .session_game()
-            .is_some_and(|game| self.is_launching(game));
+            .running_program()
+            .is_some_and(|program| self.is_launching(program));
         if let Some(session) = self.session.as_mut().filter(|session| {
             session.instance.as_ref() == Some(&instance) && session.stopping.is_none() && !launching
         }) {
@@ -6984,7 +7138,7 @@ impl Shell {
         else {
             return Vec::new();
         };
-        let game = session.game;
+        let program = session.program;
         session.stopping = Some(AfterStop::Home);
         let effects = if session.ending {
             session.stop_at = Some(now_ms);
@@ -6993,7 +7147,7 @@ impl Shell {
             session.failed = Some(notice);
             vec![Effect::StopGame]
         };
-        self.leave_game(self.is_launching(game));
+        self.leave_game(self.is_launching(program));
         effects
     }
 
@@ -7115,14 +7269,15 @@ impl Shell {
     /// power menu or the critical battery dialog is. After HOME, it pauses
     /// behind home instead, under the menus that are open.
     fn launched(&mut self) -> Vec<Effect> {
+        if self.session_installer().is_some() {
+            return self.installer_opened();
+        }
         let Some(launch) = self.current_launch() else {
             return Vec::new();
         };
-        let Some(session) = self
-            .session
-            .as_mut()
-            .filter(|session| session.game == launch.game && session.stopping.is_none())
-        else {
+        let Some(session) = self.session.as_mut().filter(|session| {
+            session.program == Program::Game(launch.game) && session.stopping.is_none()
+        }) else {
             return Vec::new();
         };
         let Some(instance) = session.instance.clone() else {
@@ -7140,9 +7295,15 @@ impl Shell {
             }
             return vec![Effect::PauseGame];
         }
+        self.bring_forward(instance)
+    }
+
+    /// The program that opened comes to the front, under quick access and the layers of the
+    /// system that are open.
+    fn bring_forward(&mut self, instance: String) -> Vec<Effect> {
         let mut effects = self.show_game(instance, Vec::new());
         effects.extend(self.first_shown());
-        if menu_open || self.system_layer_open() {
+        if self.menu_open() {
             self.screen = Screen::MENU_OVER_GAME;
         } else {
             self.forget_held_home();
@@ -7157,11 +7318,13 @@ impl Shell {
         match &mut self.session {
             Some(session) if !session.shown => {
                 session.shown = true;
-                let game = session.game;
-                vec![
-                    Effect::GameShown,
-                    Effect::Milestone(Milestone::GameLaunched { game }),
-                ]
+                match session.program {
+                    Program::Game(game) => vec![
+                        Effect::GameShown,
+                        Effect::Milestone(Milestone::GameLaunched { game }),
+                    ],
+                    Program::Installer(_) => vec![Effect::Milestone(Milestone::InstallerShown)],
+                }
             }
             _ => Vec::new(),
         }
@@ -7218,7 +7381,7 @@ impl Shell {
         let in_front = self.foreground.as_ref() == Some(&Some(instance.clone()));
         self.session = Some(Session {
             ending,
-            ..Session::new(game, Some(instance))
+            ..Session::new(Program::Game(game), Some(instance))
         });
         // A game started: the first boot was done, even if its record was lost.
         self.first_boot = None;
@@ -7274,23 +7437,36 @@ impl Shell {
         let Some(session) = self.session.take() else {
             return Vec::new();
         };
-        match session.stopping {
-            Some(AfterStop::Start { game, .. }) => self.begin(game),
-            Some(AfterStop::Home) => self.change_profile(),
-            None => {
-                self.notify(NoticeKind::of_start(exit), Subject::Game(session.game));
-                if self.is_launching(session.game) {
-                    self.leave_launch();
-                }
-                Vec::new()
+        if session.stopping.is_none()
+            && let Program::Game(game) = session.program
+        {
+            self.notify(NoticeKind::of_start(exit), Subject::Game(game));
+            if self.is_launching(session.program) {
+                self.leave_launch();
             }
+        }
+        self.follow_stop(session.stopping)
+    }
+
+    /// What waited for the end of the program that was open.
+    fn follow_stop(&mut self, stopping: Option<AfterStop>) -> Vec<Effect> {
+        match stopping {
+            Some(AfterStop::Start {
+                program: Program::Game(game),
+                ..
+            }) => self.begin(game),
+            Some(AfterStop::Start {
+                program: Program::Installer(id),
+                ..
+            }) => self.begin_installer(id),
+            Some(AfterStop::Home) | None => self.change_profile(),
         }
     }
 
-    /// Whether `game` is launching, under quick access or not.
-    fn is_launching(&self, game: usize) -> bool {
+    /// Whether `program` is launching, under quick access or not.
+    fn is_launching(&self, program: Program) -> bool {
         self.current_launch()
-            .is_some_and(|launch| launch.game == game)
+            .is_some_and(|launch| Program::Game(launch.game) == program)
     }
 
     /// The game ended; `exit` is `None` when the supervisor lost track of
@@ -7310,7 +7486,7 @@ impl Shell {
         };
         // A launch ends with its game only when the shell did not stop it:
         // a game stopped to start again launches anew.
-        let launching = session.stopping.is_none() && self.is_launching(session.game);
+        let launching = session.stopping.is_none() && self.is_launching(session.program);
         // The game's place in the row may change with its end: focus stays on
         // the same element.
         if let Some(Slot::Game(_)) = focused {
@@ -7332,14 +7508,13 @@ impl Shell {
                 notice => notice,
             },
         };
-        if let Some(kind) = notice {
-            self.notify(kind, Subject::Game(session.game));
+        if let Some(kind) = notice
+            && let Program::Game(game) = session.program
+        {
+            self.notify(kind, Subject::Game(game));
         }
         self.leave_game(launching);
-        match session.stopping {
-            Some(AfterStop::Start { game, .. }) => self.begin(game),
-            Some(AfterStop::Home) | None => self.change_profile(),
-        }
+        self.follow_stop(session.stopping)
     }
 
     /// Whether the open game plays: the time until the next notice of a failed
@@ -7351,7 +7526,7 @@ impl Shell {
     /// Tells the player that the open game could not save, unless they were
     /// told less than [`SAVE_ERROR_EVERY_MS`] ago.
     fn tell_save_error(&mut self) {
-        if let Some(game) = self.session.as_ref().map(|session| session.game)
+        if let Some(game) = self.session_game()
             && let Some(error) = self.saves.error
             && self.saves.due_ms().is_some_and(|due| due <= self.now_ms)
         {
@@ -7410,10 +7585,14 @@ impl Shell {
         let Some(session) = &mut self.session else {
             return Vec::new();
         };
-        if !resumable || !session.launched || session.failed.is_some() {
+        // An installer was told to end anyway.
+        let Some(game) = session
+            .program
+            .game()
+            .filter(|_| resumable && session.launched && session.failed.is_none())
+        else {
             return vec![Effect::KillGame];
-        }
-        let game = session.game;
+        };
         let after = session.stopping.take();
         self.profiles.drop_choice();
         self.notify(NoticeKind::CloseFailed, Subject::Game(game));
