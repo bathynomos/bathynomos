@@ -55,7 +55,7 @@ use crate::protocols::bathynomos_shell::{
 pub use crate::protocols::bathynomos_shell::bathynomos_controller_input_v1::{Axis, Button};
 pub use crate::protocols::bathynomos_shell::bathynomos_controller_v1::ConnectionType;
 pub use crate::protocols::bathynomos_shell::bathynomos_shell_v1::{
-    Action, ButtonLabels, ConfirmChoice, ConfirmPlace, Posture, Role, SystemKey,
+    Action, ButtonLabels, ConfirmChoice, ConfirmPlace, Posture, Role, ScreenLayout, SystemKey,
 };
 
 /// What the shell has been told, in arrival order.
@@ -251,6 +251,8 @@ pub struct ClientState {
     game_frames: Vec<u32>,
     /// The display a game is told it is shown on.
     pub display_size: Option<(u32, u32)>,
+    /// The main screens the game was told, oldest first.
+    pub main_screens: Vec<u32>,
     /// Toplevels created with `Client::create_window`, in creation order.
     pub toplevels: Vec<ToplevelInfo>,
     popups: Vec<PopupInfo>,
@@ -653,6 +655,20 @@ impl Client {
     /// Like [`Client::set_player_order`], with an array of any length.
     pub fn set_player_order_bytes(&mut self, bytes: Vec<u8>) -> anyhow::Result<()> {
         self.shell()?.set_player_order(bytes);
+        self.connection.flush()?;
+        Ok(())
+    }
+
+    /// Arranges the screens of the game `instance_id`.
+    pub fn set_game_screens(
+        &mut self,
+        instance_id: &str,
+        layout: ScreenLayout,
+        first_together: u32,
+        first_apart: u32,
+    ) -> anyhow::Result<()> {
+        self.shell()?
+            .set_game_screens(instance_id.to_owned(), layout, first_together, first_apart);
         self.connection.flush()?;
         Ok(())
     }
@@ -1614,6 +1630,7 @@ impl Dispatch<bathynomos_game_v1::BathynomosGameV1, ()> for ClientState {
             bathynomos_game_v1::Event::DisplaySize { width, height } => {
                 state.display_size = Some((width, height));
             }
+            bathynomos_game_v1::Event::MainScreen { screen } => state.main_screens.push(screen),
         }
     }
 }

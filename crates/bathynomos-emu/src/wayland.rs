@@ -47,8 +47,13 @@ pub enum Event {
         screen: usize,
         serial: u32,
     },
-    /// The frame callback fired: the compositor wants the next frame.
-    FrameDone,
+    /// The frame callback of this turn fired: the compositor wants the next
+    /// frame.
+    FrameDone {
+        turn: u32,
+    },
+    /// The game keeps pace with another screen: [`Events::main_screen`].
+    MainScreenChanged,
     /// The compositor placed a toplevel on an output, or the screen it is
     /// shown on changed: another output, one that went away, or a new geometry
     /// of it. [`Events::screen`] has the screen.
@@ -81,6 +86,8 @@ pub enum Touch {
 pub struct Events {
     queue: VecDeque<Event>,
     outputs: Outputs<wl_output::WlOutput>,
+    /// The screen that the primary output shows.
+    main_screen: usize,
     /// An output appeared and has not been described yet.
     output_appeared: bool,
     /// The touch screens of the seat, while it has any and the game uses them.
@@ -93,6 +100,7 @@ impl Events {
         Events {
             queue: VecDeque::new(),
             outputs: Outputs::new(toplevels),
+            main_screen: 0,
             output_appeared: false,
             touch: None,
         }
@@ -118,10 +126,15 @@ impl Events {
         self.outputs.placed()
     }
 
-    /// The refreshes per second of the output of screen 0, which paces the
-    /// game, if known.
+    /// The screen that paces the game: the one the primary output shows. The
+    /// other may be hidden, or on a display that is silent.
+    pub fn main_screen(&self) -> usize {
+        self.main_screen
+    }
+
+    /// The refreshes per second of the output of the main screen, if known.
     pub fn refresh_rate(&self) -> Option<f64> {
-        self.outputs.refresh_rate(0)
+        self.outputs.refresh_rate(self.main_screen)
     }
 
     fn screen_changed(&mut self, changed: bool) {
@@ -256,7 +269,10 @@ impl Toplevels {
                         );
                     }
                     Event::Configure { screen, serial } => toplevels[screen].serial = Some(serial),
-                    Event::FrameDone | Event::ScreenChanged | Event::Touch(_) => {}
+                    Event::FrameDone { .. }
+                    | Event::MainScreenChanged
+                    | Event::ScreenChanged
+                    | Event::Touch(_) => {}
                 }
             }
         }
@@ -499,7 +515,24 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Events {
 }
 
 delegate_noop!(Events: ignore wl_compositor::WlCompositor);
-delegate_noop!(Events: ignore bathynomos_game_v1::BathynomosGameV1);
+
+impl Dispatch<bathynomos_game_v1::BathynomosGameV1, ()> for Events {
+    fn event(
+        events: &mut Events,
+        _: &bathynomos_game_v1::BathynomosGameV1,
+        event: bathynomos_game_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Events>,
+    ) {
+        if let bathynomos_game_v1::Event::MainScreen { screen } = event {
+            let screen = (screen as usize).min(SCREENS - 1);
+            if std::mem::replace(&mut events.main_screen, screen) != screen {
+                events.queue.push_back(Event::MainScreenChanged);
+            }
+        }
+    }
+}
 
 impl Dispatch<wl_surface::WlSurface, usize> for Events {
     fn event(
@@ -682,17 +715,17 @@ impl Dispatch<xdg_toplevel::XdgToplevel, usize> for Events {
     }
 }
 
-impl Dispatch<wl_callback::WlCallback, ()> for Events {
+impl Dispatch<wl_callback::WlCallback, u32> for Events {
     fn event(
         events: &mut Events,
         _: &wl_callback::WlCallback,
         event: wl_callback::Event,
-        _: &(),
+        turn: &u32,
         _: &Connection,
         _: &QueueHandle<Events>,
     ) {
         if let wl_callback::Event::Done { .. } = event {
-            events.queue.push_back(Event::FrameDone);
+            events.queue.push_back(Event::FrameDone { turn: *turn });
         }
     }
 }

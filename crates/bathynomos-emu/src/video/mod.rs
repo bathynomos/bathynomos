@@ -23,7 +23,7 @@ pub use self::hardware::CoreContext;
 pub use self::original::Cache;
 pub use self::rendering::{Game, Kind, frame_period};
 pub use self::screen::{OutputGeometry, Screen};
-pub use self::screens::{Presentation, Screens};
+pub use self::screens::{Pace, Presentation, Screens};
 pub use self::split::{SCREENS, Split, TOUCH_SCREEN};
 
 use std::rc::Rc;
@@ -300,15 +300,15 @@ impl Window {
         Ok(())
     }
 
-    /// Commits the frame drawn. With `paced`, asks for the frame callback that
-    /// drives the next frame first.
-    fn commit<D>(&self, queue: &QueueHandle<D>, paced: bool) -> anyhow::Result<()>
+    /// Commits the frame drawn. With a `turn`, asks first for the frame callback
+    /// that drives the next frame, which bears it.
+    fn commit<D>(&self, queue: &QueueHandle<D>, turn: Option<u32>) -> anyhow::Result<()>
     where
-        D: wayland_client::Dispatch<wayland_client::protocol::wl_callback::WlCallback, ()>
+        D: wayland_client::Dispatch<wayland_client::protocol::wl_callback::WlCallback, u32>
             + 'static,
     {
-        if paced {
-            self.toplevel.surface.frame(queue, ());
+        if let Some(turn) = turn {
+            self.toplevel.surface.frame(queue, turn);
         }
         self.surface.swap()
     }
