@@ -385,7 +385,7 @@
     </message>
     <message>
         <source>Copied</source>
-        <extracomment>How much of a game was copied from a USB drive, or downloaded.</extracomment>
+        <extracomment>How much of a game was copied from a drive, or downloaded.</extracomment>
         <translation>Copié</translation>
     </message>
     <message>
@@ -409,6 +409,10 @@
         <source>Keep the USB drive connected until the end.</source>
         <translation>Laissez la clé USB branchée jusqu’à la fin.</translation>
     </message>
+    <message>
+        <source>Size</source>
+        <translation>Taille</translation>
+    </message>
 </context>
 <context>
     <name>DownloadRow</name>
@@ -420,7 +424,7 @@
     <message>
         <source>%1 · %2</source>
         <comment>speed and time left</comment>
-        <extracomment>The speed of a download, or &quot;Copying&quot;, and the time left, such as &quot;About 6 min&quot;.</extracomment>
+        <extracomment>The speed of a download, &quot;Copying&quot; or &quot;Moving&quot;, and the time left, such as &quot;About 6 min&quot;.</extracomment>
         <translation>%1 · %2</translation>
     </message>
 </context>
@@ -2041,6 +2045,19 @@ Leaves out a file that a program can do without.</extracomment>
         <source>What was already copied is deleted.</source>
         <translation>Ce qui a déjà été copié sera supprimé.</translation>
     </message>
+    <message>
+        <source>Stop</source>
+        <translation>Arrêter</translation>
+    </message>
+    <message>
+        <source>Stop moving %1?</source>
+        <extracomment>%1 is the title of a game or an app that goes to another drive.</extracomment>
+        <translation>Arrêter le déplacement de %1&#xa0;?</translation>
+    </message>
+    <message>
+        <source>It stays where it is.</source>
+        <translation>Rien ne change de place.</translation>
+    </message>
 </context>
 <context>
     <name>ReplaceProgramDialog</name>
@@ -2548,11 +2565,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Efface le disque, puis y garde des jeux. Les sauvegardes restent sur la console.</translation>
     </message>
     <message>
-        <source>This console</source>
-        <extracomment>Where new games are kept: on this console.</extracomment>
-        <translation>Cette console</translation>
-    </message>
-    <message>
         <source>Preparing…</source>
         <extracomment>A drive is being erased to keep games.</extracomment>
         <translation>Préparation…</translation>
@@ -2608,6 +2620,14 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Charge limit</source>
         <translation>Limite de charge</translation>
+    </message>
+    <message>
+        <source>Physical keyboard</source>
+        <translation>Clavier physique</translation>
+    </message>
+    <message>
+        <source>What is printed on the keys of your keyboard. Automatic follows Keyboard layout.</source>
+        <translation>Ce qui est imprimé sur les touches de votre clavier. Automatique suit le réglage Disposition du clavier.</translation>
     </message>
 </context>
 <context>
@@ -2780,7 +2800,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Needs the games drive</source>
-        <extracomment>The drive that keeps games, where a transfer goes.</extracomment>
+        <extracomment>The drive that keeps games, where a transfer goes or takes a game from.</extracomment>
         <translation>Disque de jeux requis</translation>
     </message>
     <message>
@@ -3825,6 +3845,79 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>%1&#xa0;: ajout impossible</translation>
     </message>
     <message>
+        <source>English (US)</source>
+        <translation>Anglais (États-Unis)</translation>
+    </message>
+    <message>
+        <source>English (UK)</source>
+        <translation>Anglais (Royaume-Uni)</translation>
+    </message>
+    <message>
+        <source>French</source>
+        <translation>Français</translation>
+    </message>
+    <message>
+        <source>French (Belgium)</source>
+        <translation>Français (Belgique)</translation>
+    </message>
+    <message>
+        <source>French (Canada)</source>
+        <translation>Français (Canada)</translation>
+    </message>
+    <message>
+        <source>French (Switzerland)</source>
+        <translation>Français (Suisse)</translation>
+    </message>
+    <message>
+        <source>German</source>
+        <translation>Allemand</translation>
+    </message>
+    <message>
+        <source>German (Switzerland)</source>
+        <translation>Allemand (Suisse)</translation>
+    </message>
+    <message>
+        <source>Italian</source>
+        <translation>Italien</translation>
+    </message>
+    <message>
+        <source>Spanish</source>
+        <translation>Espagnol</translation>
+    </message>
+    <message>
+        <source>Spanish (Latin America)</source>
+        <translation>Espagnol (Amérique latine)</translation>
+    </message>
+    <message>
+        <source>Portuguese</source>
+        <translation>Portugais</translation>
+    </message>
+    <message>
+        <source>Portuguese (Brazil)</source>
+        <translation>Portugais (Brésil)</translation>
+    </message>
+    <message>
+        <source>Swedish</source>
+        <translation>Suédois</translation>
+    </message>
+    <message>
+        <source>Norwegian</source>
+        <translation>Norvégien</translation>
+    </message>
+    <message>
+        <source>Danish</source>
+        <translation>Danois</translation>
+    </message>
+    <message>
+        <source>Finnish</source>
+        <translation>Finnois</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <extracomment>A setting that follows another one by itself.</extracomment>
+        <translation>Automatique</translation>
+    </message>
+    <message>
         <source>%1/s</source>
         <extracomment>A speed; %1 is a size, such as &quot;36 MB&quot;, that comes each second.</extracomment>
         <translation>%1/s</translation>
@@ -3936,6 +4029,66 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Shake Nunchuk</source>
         <extracomment>What a button does in place of a movement: shaking the Nunchuk of the Wii.</extracomment>
         <translation>Secouer le Nunchuk</translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t be moved</source>
+        <translation>Déplacement impossible</translation>
+    </message>
+    <message>
+        <source>Moving</source>
+        <extracomment>The state of a game that goes to another drive.</extracomment>
+        <translation>Déplacement</translation>
+    </message>
+    <message>
+        <source>The game stayed where it was. Try again.</source>
+        <translation>Le jeu est resté où il était. Réessayez.</translation>
+    </message>
+    <message>
+        <source>Stop moving</source>
+        <extracomment>Leaves a game that goes to another drive where it is.</extracomment>
+        <translation>Arrêter le déplacement</translation>
+    </message>
+    <message>
+        <source>This console</source>
+        <translation>Cette console</translation>
+    </message>
+    <message>
+        <source>Move to this console</source>
+        <extracomment>Has a game that is on a drive kept on the console.</extracomment>
+        <translation>Déplacer vers cette console</translation>
+    </message>
+    <message>
+        <source>Move to %1</source>
+        <extracomment>Has a game kept on another drive; %1 is the name of the drive.</extracomment>
+        <translation>Déplacer vers %1</translation>
+    </message>
+    <message>
+        <source>%1 is being moved</source>
+        <extracomment>%1 is the title of a game or an app that goes to another drive.</extracomment>
+        <translation>%1 est en cours de déplacement</translation>
+    </message>
+    <message>
+        <source>%1 was moved</source>
+        <extracomment>%1 is the title of a game or an app, now on another drive.</extracomment>
+        <translation>%1&#xa0;: déplacement terminé</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t be moved</source>
+        <extracomment>%1 is the title of a game or an app.</extracomment>
+        <translation>%1&#xa0;: déplacement impossible</translation>
+    </message>
+    <message>
+        <source>Not enough space to move %1</source>
+        <extracomment>%1 is the title of a game or an app.</extracomment>
+        <translation>Pas assez d’espace pour déplacer %1</translation>
+    </message>
+    <message>
+        <source>Wait until the move finishes</source>
+        <translation>Attendez la fin du déplacement</translation>
+    </message>
+    <message>
+        <source>Connect the games drive again: it goes on by itself.</source>
+        <translation>Rebranchez le disque de jeux&#xa0;: la suite se fait toute seule.</translation>
     </message>
 </context>
 <context>

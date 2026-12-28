@@ -234,6 +234,7 @@ Item {
                 case Shell.DriveNotForgotten:
                 case Shell.GamesDriveUnreadable:
                 case Shell.WaitForDrive:
+                case Shell.WaitForMove:
                     return "hard-drive";
                 case Shell.GamesToImport:
                 case Shell.ProgramFound:
@@ -249,6 +250,9 @@ Item {
                 case Shell.RecipeNoRoom:
                 case Shell.NothingToSupply:
                 case Shell.BeingInstalled:
+                case Shell.BeingMoved:
+                case Shell.GameMoved:
+                case Shell.NoRoomToMove:
                 case Shell.NoGamesFound:
                 case Shell.DriveRemoved:
                 case Shell.RemovedDuringImport:

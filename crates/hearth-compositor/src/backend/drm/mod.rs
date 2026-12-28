@@ -175,12 +175,25 @@ fn display_gpu(seat: &str) -> anyhow::Result<PathBuf> {
 }
 
 fn has_connectors(gpu: &Path) -> std::io::Result<bool> {
+    Ok(!connectors(gpu)?.is_empty())
+}
+
+/// Whether a display may be on `gpu`. The kernel does not know before it has first looked.
+fn may_have_display(gpu: &Path) -> std::io::Result<bool> {
+    Ok(connectors(gpu)?.iter().any(|connector| {
+        connector
+            .attribute_value("status")
+            .is_some_and(|status| status != "disconnected")
+    }))
+}
+
+fn connectors(gpu: &Path) -> std::io::Result<Vec<Device>> {
     let device = Device::from_devnum(DeviceType::Character, std::fs::metadata(gpu)?.rdev())?;
     let mut connectors = Enumerator::new()?;
     connectors.match_parent(&device)?;
     connectors.match_subsystem("drm")?;
     connectors.match_property("DEVTYPE", "drm_connector")?;
-    Ok(connectors.scan_devices()?.next().is_some())
+    Ok(connectors.scan_devices()?.collect())
 }
 
 impl Drm {
@@ -358,14 +371,7 @@ impl Drm {
 
     fn udev_event(&mut self, hearth: &mut Hearth, event: UdevEvent) {
         match event {
-            UdevEvent::Added { device_id, path } => {
-                if device_id == self.node.dev_id()
-                    && self.gpu.is_none()
-                    && let Err(error) = self.gpu_added(hearth, &path)
-                {
-                    tracing::error!("cannot open {}: {error:#}", path.display());
-                }
-            }
+            UdevEvent::Added { .. } => {}
             UdevEvent::Changed { device_id } => {
                 if device_id == self.node.dev_id() {
                     self.scan_connectors(hearth);
@@ -377,6 +383,38 @@ impl Drm {
                 }
             }
         }
+        self.leave_dark_gpu(hearth);
+    }
+
+    /// Ends the process if it shows nothing and another GPU is the one to open, as when a
+    /// driver takes the place of the firmware's framebuffer late. The next process opens it,
+    /// and clients start again with it: those that run draw with the GPU they were told of
+    /// (ADR 0080).
+    fn leave_dark_gpu(&self, hearth: &Hearth) {
+        if self
+            .gpu
+            .as_ref()
+            .is_some_and(|gpu| !gpu.connected.is_empty())
+        {
+            return;
+        }
+        match self.gpu_to_open() {
+            Ok(Some(path)) => {
+                tracing::warn!(device = %path.display(), "no display here, leaving for another GPU");
+                hearth.stop();
+            }
+            Ok(None) => {}
+            Err(error) => tracing::info!("no GPU to open: {error:#}"),
+        }
+    }
+
+    /// The GPU that drives the displays, unless the open one is to stay: it is that
+    /// GPU, or that GPU has no display either.
+    fn gpu_to_open(&self) -> anyhow::Result<Option<PathBuf>> {
+        let path = display_gpu(&self.session.seat())?;
+        let stays = self.gpu.is_some()
+            && (DrmNode::from_path(&path)? == self.node || !may_have_display(&path)?);
+        Ok((!stays).then_some(path))
     }
 
     fn session_event(&mut self, hearth: &mut Hearth, event: SessionEvent) {
@@ -408,6 +446,7 @@ impl Drm {
                 gpu.retired.clear();
                 gpu.keep_dark_outputs_off();
                 self.scan_connectors(hearth);
+                self.leave_dark_gpu(hearth);
                 hearth.queue_redraw_all();
             }
         }

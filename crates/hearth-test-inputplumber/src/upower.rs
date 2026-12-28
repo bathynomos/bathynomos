@@ -2,11 +2,10 @@
 //! of batteries and to the batteries of controllers.
 
 use anyhow::Context;
-use zbus::blocking::Connection;
-use zbus::blocking::connection::Builder;
-use zbus::blocking::object_server::InterfaceRef;
-use zbus::object_server::{Interface, SignalEmitter};
-use zbus::zvariant::{ObjectPath, OwnedObjectPath};
+use async_io::block_on;
+use zbus::connection::{Builder, Connection};
+use zbus::object_server::{Interface, InterfaceRef, SignalEmitter};
+use zbus::{ObjectPath, OwnedObjectPath};
 
 use crate::SystemBus;
 
@@ -176,26 +175,30 @@ pub struct FakeUPower {
 impl FakeUPower {
     /// Takes UPower's name on `bus`, with `device` as its display device.
     pub fn start(bus: &SystemBus, device: DisplayDevice) -> anyhow::Result<FakeUPower> {
-        let connection = Builder::address(bus.address())?
-            .serve_at(MANAGER, Manager::default())?
-            .serve_at(DISPLAY_DEVICE, device)?
-            .name(BUS_NAME)?
-            .build()?;
+        let connection = Builder::address(bus.address())
+            .serve_at(MANAGER, Manager::default())
+            .serve_at(DISPLAY_DEVICE, device)
+            .name(BUS_NAME)
+            .build();
+        let connection = block_on(connection)?;
         Ok(FakeUPower { connection })
     }
 
     /// Replaces what the display device tells, and announces it with one
     /// signal, as UPower does.
     pub fn set(&self, device: DisplayDevice) -> anyhow::Result<()> {
-        let served = self
-            .connection
-            .object_server()
-            .interface::<_, DisplayDevice>(DISPLAY_DEVICE)
-            .context("the display device is not served")?;
-        let mut current = served.get_mut();
-        *current = device;
-        async_io::block_on(current.percentage_changed(served.signal_emitter()))?;
-        Ok(())
+        block_on(async {
+            let served = self
+                .connection
+                .object_server()
+                .interface::<_, DisplayDevice>(DISPLAY_DEVICE)
+                .await
+                .context("the display device is not served")?;
+            let mut current = served.get_mut().await;
+            *current = device;
+            current.percentage_changed(served.signal_emitter()).await?;
+            Ok(())
+        })
     }
 
     /// Connects a controller of the Bluetooth `address`, with its battery at
@@ -221,21 +224,23 @@ impl FakeUPower {
 
     /// Has a battery of the console refuse to change its limit from now on.
     pub fn refuse_charge_limit(&self, name: &str) -> anyhow::Result<()> {
-        let server = self.connection.object_server();
-        let battery = server.interface::<_, BatteryDevice>(battery_path(name)?)?;
-        battery.get_mut().refuses = true;
-        Ok(())
+        let path = battery_path(name)?;
+        block_on(async {
+            let server = self.connection.object_server();
+            let battery = server.interface::<_, BatteryDevice>(path).await?;
+            battery.get_mut().await.refuses = true;
+            Ok(())
+        })
     }
 
     fn connect(&self, path: OwnedObjectPath, device: impl Interface) -> anyhow::Result<()> {
-        self.connection.object_server().at(&path, device)?;
-        let manager = self.manager()?;
-        manager.get_mut().devices.push(path.clone());
-        async_io::block_on(Manager::device_added(
-            manager.signal_emitter(),
-            path.as_ref(),
-        ))?;
-        Ok(())
+        block_on(async {
+            self.connection.object_server().at(&path, device).await?;
+            let manager = self.manager().await?;
+            manager.get_mut().await.devices.push(path.clone());
+            Manager::device_added(manager.signal_emitter(), path.as_ref()).await?;
+            Ok(())
+        })
     }
 
     pub fn disconnect_controller(&self, address: &str) -> anyhow::Result<()> {
@@ -247,20 +252,24 @@ impl FakeUPower {
     }
 
     fn disconnect<D: Interface>(&self, path: &OwnedObjectPath) -> anyhow::Result<()> {
-        let manager = self.manager()?;
-        manager.get_mut().devices.retain(|device| device != path);
-        self.connection.object_server().remove::<D, _>(path)?;
-        async_io::block_on(Manager::device_removed(
-            manager.signal_emitter(),
-            path.as_ref(),
-        ))?;
-        Ok(())
+        block_on(async {
+            let manager = self.manager().await?;
+            manager
+                .get_mut()
+                .await
+                .devices
+                .retain(|device| device != path);
+            self.connection.object_server().remove::<D, _>(path).await?;
+            Manager::device_removed(manager.signal_emitter(), path.as_ref()).await?;
+            Ok(())
+        })
     }
 
-    fn manager(&self) -> anyhow::Result<InterfaceRef<Manager>> {
+    async fn manager(&self) -> anyhow::Result<InterfaceRef<Manager>> {
         self.connection
             .object_server()
             .interface(MANAGER)
+            .await
             .context("the manager is not served")
     }
 }

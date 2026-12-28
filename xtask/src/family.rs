@@ -10,8 +10,9 @@ use anyhow::{Context, Result, bail};
 
 use crate::{image, recreate_dir, repo_root, run_command, self_test, spawn_error};
 
-/// What the families and the Chromebooks fetch the same U-Boot with.
+/// What fetches U-Boot, the same for every machine, and the directory of what it adds.
 const FETCH_U_BOOT: &str = "fetch-u-boot.sh";
+const SHARED_U_BOOT: &str = "u-boot";
 
 #[derive(clap::Args)]
 pub struct CardArgs {
@@ -101,18 +102,26 @@ impl Family {
     /// machine. `distribution` says which packages they are built from and with.
     pub fn build(&self, distribution: &str) -> Result<()> {
         self.build_part("packages", &[], distribution)?;
-        self.build_part("loaders", &[FETCH_U_BOOT], distribution)
+        self.build_part("loaders", &[FETCH_U_BOOT, SHARED_U_BOOT], distribution)
     }
 
     /// Runs `<part>/build.sh <work> <output>`, unless nothing it reads has changed since. The
     /// script finds this program in `XTASK`.
-    /// It reads its own directory, and `shared` beside those of the families.
+    /// It reads its own directory, and the files and directories `shared` beside those of the
+    /// families.
     fn build_part(&self, part: &str, shared: &[&str], distribution: &str) -> Result<()> {
         let output = self.output.join(part);
         let marker = self.output.join(format!("{part}.inputs"));
         let inputs = {
             let mut files = files_under(&self.sources.join(part))?;
-            files.extend(shared.iter().map(|name| self.sources.with_file_name(name)));
+            for name in shared {
+                let path = self.sources.with_file_name(name);
+                if path.is_dir() {
+                    files.extend(files_under(&path)?);
+                } else {
+                    files.push(path);
+                }
+            }
             format!("{distribution}\n{}", hashes(&files)?)
         };
         if fs::read_to_string(&marker).is_ok_and(|built| built == inputs) {
@@ -193,6 +202,7 @@ mod tests {
             run_command(Command::new("chmod").arg("+x").arg(&script))?;
         }
         fs::write(root.join("image/arm64").join(FETCH_U_BOOT), "one")?;
+        fs::create_dir_all(root.join("image/arm64").join(SHARED_U_BOOT))?;
         Family::open(root, "f")
     }
 
@@ -214,10 +224,15 @@ mod tests {
         family.build("date 1")?;
         assert_eq!(runs()?, "packages\nloaders\nloaders\nloaders\n");
 
+        let shared = root.path().join("image/arm64").join(SHARED_U_BOOT);
+        fs::write(shared.join("hearth-common.config"), "one")?;
+        family.build("date 1")?;
+        assert_eq!(runs()?, "packages\nloaders\nloaders\nloaders\nloaders\n");
+
         family.build("date 2")?;
         assert_eq!(
             runs()?,
-            "packages\nloaders\nloaders\nloaders\npackages\nloaders\n"
+            "packages\nloaders\nloaders\nloaders\nloaders\npackages\nloaders\n"
         );
         Ok(())
     }

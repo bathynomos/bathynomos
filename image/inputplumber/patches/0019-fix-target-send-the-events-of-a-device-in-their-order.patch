@@ -1,0 +1,378 @@
+fix(target): send the events of a device in their order
+
+The dbus and debug targets sent each event from a task of its own, and nothing
+kept these tasks in order. On a busy machine, where a press and its release are
+read at once, the release could be sent first: whoever listens then saw the button
+held, and missed its next press.
+
+Send them all from one task per device, fed by a channel.
+
+diff --git a/Cargo.toml b/Cargo.toml
+index d147232..5117fb2 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -147,6 +147,9 @@ xdg = "3.0.0"
+ zbus = { version = "5.12.0", default-features = false, features = ["tokio"] }
+ zbus_macros = "5.12.0"
+ 
++[dev-dependencies]
++zbus = { version = "5.12.0", default-features = false, features = ["p2p"] }
++
+ [profile.release]
+ debug = false
+ strip = true
+diff --git a/src/input/target/dbus.rs b/src/input/target/dbus.rs
+index 50da1dc..8cabe5b 100644
+--- a/src/input/target/dbus.rs
++++ b/src/input/target/dbus.rs
+@@ -3,7 +3,8 @@ use std::{
+     error::Error,
+ };
+ 
+-use zbus::object_server::Interface;
++use tokio::sync::mpsc::{self, UnboundedSender};
++use zbus::{object_server::Interface, Connection};
+ 
+ use crate::{
+     dbus::interface::{
+@@ -53,6 +54,8 @@ struct State {
+ pub struct DBusDevice {
+     state: State,
+     dbus: Option<DBusInterfaceManager>,
++    /// Events for the task that sends them as signals, in their order.
++    signals: Option<UnboundedSender<DBusEvent>>,
+     device: Option<CompositeDeviceClient>,
+ }
+ 
+@@ -68,6 +71,7 @@ impl DBusDevice {
+         Self {
+             state: State::default(),
+             dbus: None,
++            signals: None,
+             device: None,
+         }
+     }
+@@ -241,76 +245,90 @@ impl DBusDevice {
+             return Ok(());
+         }
+ 
+-        // DBus events can only be written if there is a DBus path reference.
+-        let Some(dbus) = self.dbus.as_ref() else {
+-            return Err("No dbus interface manager exists to send events to".into());
++        // DBus events can only be written once the DBus interface is started.
++        let Some(signals) = self.signals.as_ref() else {
++            return Err("No dbus interface exists to send events to".into());
+         };
++        signals.send(event)?;
+ 
+-        // Send the input event signal based on the type of value
+-        let path = dbus.path().to_string();
+-        let conn = dbus.connection().clone();
++        Ok(())
++    }
++
++    /// Starts the task that sends the events as signals of the given path.
++    /// There is one for all of them: a press and its release that come close
++    /// together must not overtake each other.
++    fn start_signals(&mut self, conn: Connection, path: String) {
++        let (tx, mut rx) = mpsc::unbounded_channel();
++        self.signals = Some(tx);
+         tokio::task::spawn(async move {
+-            // Get the object instance at the given path so we can send DBus signal
+-            // updates
+-            let iface_ref = match conn
+-                .object_server()
+-                .interface::<_, TargetDBusInterface>(path.as_str())
+-                .await
+-            {
+-                Ok(refr) => refr,
+-                Err(e) => {
+-                    log::error!("Failed to get interface: {e:?}");
+-                    return;
+-                }
+-            };
+-            let result = match event.value {
+-                InputValue::Bool(value) => {
+-                    let value = match value {
+-                        true => 1.0,
+-                        false => 0.0,
+-                    };
+-                    TargetDBusInterface::input_event(
+-                        iface_ref.signal_emitter(),
+-                        event.action.as_string(),
+-                        value,
+-                    )
+-                    .await
+-                }
+-                InputValue::Float(value) => {
+-                    TargetDBusInterface::input_event(
+-                        iface_ref.signal_emitter(),
+-                        event.action.as_string(),
+-                        value,
+-                    )
+-                    .await
+-                }
+-                InputValue::Touch {
+-                    index,
+-                    is_touching,
+-                    pressure,
+-                    x,
+-                    y,
+-                } => {
+-                    // Send the input event signal
+-                    TargetDBusInterface::touch_event(
+-                        iface_ref.signal_emitter(),
+-                        event.action.as_string(),
+-                        index as u32,
+-                        is_touching,
+-                        pressure.unwrap_or(1.0),
+-                        x.unwrap_or(0.0),
+-                        y.unwrap_or(0.0),
+-                    )
+-                    .await
+-                }
+-                _ => Ok(()),
+-            };
+-            if let Err(e) = result {
+-                log::error!("Failed to send event: {e:?}");
++            while let Some(event) = rx.recv().await {
++                Self::send_signal(&conn, &path, event).await;
+             }
+         });
++    }
+ 
+-        Ok(())
++    /// Sends the given event as a signal of the given path
++    async fn send_signal(conn: &Connection, path: &str, event: DBusEvent) {
++        // Get the object instance at the given path so we can send DBus signal
++        // updates
++        let iface_ref = match conn
++            .object_server()
++            .interface::<_, TargetDBusInterface>(path)
++            .await
++        {
++            Ok(refr) => refr,
++            Err(e) => {
++                log::error!("Failed to get interface: {e:?}");
++                return;
++            }
++        };
++
++        // Send the input event signal based on the type of value
++        let result = match event.value {
++            InputValue::Bool(value) => {
++                let value = match value {
++                    true => 1.0,
++                    false => 0.0,
++                };
++                TargetDBusInterface::input_event(
++                    iface_ref.signal_emitter(),
++                    event.action.as_string(),
++                    value,
++                )
++                .await
++            }
++            InputValue::Float(value) => {
++                TargetDBusInterface::input_event(
++                    iface_ref.signal_emitter(),
++                    event.action.as_string(),
++                    value,
++                )
++                .await
++            }
++            InputValue::Touch {
++                index,
++                is_touching,
++                pressure,
++                x,
++                y,
++            } => {
++                // Send the input event signal
++                TargetDBusInterface::touch_event(
++                    iface_ref.signal_emitter(),
++                    event.action.as_string(),
++                    index as u32,
++                    is_touching,
++                    pressure.unwrap_or(1.0),
++                    x.unwrap_or(0.0),
++                    y.unwrap_or(0.0),
++                )
++                .await
++            }
++            _ => Ok(()),
++        };
++        if let Err(e) = result {
++            log::error!("Failed to send event: {e:?}");
++        }
+     }
+ 
+     /// Checks if the given button event has changed from the previous state.
+@@ -351,6 +369,7 @@ impl TargetInputDevice for DBusDevice {
+             DBusInterfaceManager::new(dbus.connection().clone(), dbus.path().to_string()).ok();
+         let iface = TargetDBusInterface::new();
+         dbus.register(iface);
++        self.start_signals(dbus.connection().clone(), dbus.path().to_string());
+     }
+ 
+     fn on_composite_device_attached(
+@@ -498,3 +517,55 @@ impl TargetOutputDevice for DBusDevice {
+         Ok(())
+     }
+ }
++
++#[cfg(test)]
++mod tests {
++    use futures::StreamExt;
++    use zbus::{connection, Guid, MatchRule, MessageStream};
++
++    use super::*;
++
++    /// A press and its release may come at once when the machine is busy.
++    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
++    async fn signals_are_sent_in_the_order_of_the_events() -> Result<(), Box<dyn Error>> {
++        const PRESSES: usize = 2000;
++        const PATH: &str = "/org/shadowblip/InputPlumber/devices/target/dbus0";
++
++        let (service, client) = tokio::net::UnixStream::pair()?;
++        let guid = Guid::generate();
++        let (service, client) = tokio::try_join!(
++            connection::Builder::unix_stream(service)
++                .server(guid)?
++                .p2p()
++                .build(),
++            connection::Builder::unix_stream(client).p2p().build(),
++        )?;
++        let mut signals = MessageStream::for_match_rule(
++            MatchRule::builder().member("InputEvent")?.build(),
++            &client,
++            Some(2 * PRESSES),
++        )
++        .await?;
++
++        service
++            .object_server()
++            .at(PATH, TargetDBusInterface::new())
++            .await?;
++        let mut device = DBusDevice::new();
++        device.start_signals(service.clone(), PATH.to_string());
++
++        let accept = Capability::DBus(Action::Accept);
++        for _ in 0..PRESSES {
++            for pressed in [true, false] {
++                device.write_event(NativeEvent::new(accept.clone(), InputValue::Bool(pressed)))?;
++            }
++        }
++
++        for index in 0..2 * PRESSES {
++            let message = signals.next().await.ok_or("the connection ended")??;
++            let (_, value) = message.body().deserialize::<(String, f64)>()?;
++            assert_eq!(value, f64::from(index % 2 == 0), "event {index}");
++        }
++        Ok(())
++    }
++}
+diff --git a/src/input/target/debug.rs b/src/input/target/debug.rs
+index 0707f43..6e57859 100644
+--- a/src/input/target/debug.rs
++++ b/src/input/target/debug.rs
+@@ -1,7 +1,7 @@
+ use std::{collections::HashSet, error::Error, fmt::Debug};
+ 
+ use packed_struct::prelude::*;
+-use tokio::sync::mpsc::{self, error::TryRecvError, Receiver};
++use tokio::sync::mpsc::{self, error::TryRecvError, Receiver, UnboundedSender};
+ use zbus::Connection;
+ 
+ use crate::{
+@@ -29,6 +29,8 @@ use super::{
+ pub struct DebugDevice {
+     conn: Connection,
+     dbus_path: Option<String>,
++    /// States for the task that sends them as signals, in their order.
++    reports: Option<UnboundedSender<Vec<u8>>>,
+     composite_device: Option<CompositeDeviceClient>,
+     capabilities: HashSet<Capability>,
+     capabilities_rx: Option<Receiver<HashSet<Capability>>>,
+@@ -42,6 +44,7 @@ impl DebugDevice {
+         Self {
+             conn,
+             dbus_path: None,
++            reports: None,
+             composite_device: None,
+             capabilities: HashSet::new(),
+             capabilities_rx: None,
+@@ -146,33 +149,48 @@ impl DebugDevice {
+ 
+     /// Write the current device state to the virtual device
+     fn write_state(&mut self) -> Result<(), Box<dyn Error>> {
+-        let Some(dbus_path) = self.dbus_path.clone() else {
++        let Some(reports) = self.reports.as_ref() else {
+             return Ok(());
+         };
+-        let conn = self.conn.clone();
+ 
+         // Write the state to the dbus interface
+         let data = self.state.pack()?;
++        reports.send(data.to_vec())?;
++
++        Ok(())
++    }
++
++    /// Starts the task that sends the states as signals of the given path.
++    /// There is one for all of them: the last one sent must be the current one.
++    fn start_reports(&mut self, dbus_path: String) {
++        let (tx, mut rx) = mpsc::unbounded_channel();
++        self.reports = Some(tx);
++        let conn = self.conn.clone();
+         tokio::task::spawn(async move {
+-            // Get the object instance at the given path so we can send DBus signal
+-            // updates
+-            let iface_ref = match conn
+-                .object_server()
+-                .interface::<_, TargetDebugInterface>(dbus_path.clone())
+-                .await
+-            {
+-                Ok(iface) => iface,
+-                Err(e) => {
+-                    log::error!("Failed to get DBus interface for debug device to signal: {e:?}");
+-                    return;
+-                }
+-            };
+-            if let Err(e) = iface_ref.input_report(data.to_vec()).await {
+-                log::error!("Failed to send input report signal: {e}");
++            while let Some(report) = rx.recv().await {
++                Self::send_report(&conn, &dbus_path, report).await;
+             }
+         });
++    }
+ 
+-        Ok(())
++    /// Sends the given state as a signal of the given path
++    async fn send_report(conn: &Connection, dbus_path: &str, report: Vec<u8>) {
++        // Get the object instance at the given path so we can send DBus signal
++        // updates
++        let iface_ref = match conn
++            .object_server()
++            .interface::<_, TargetDebugInterface>(dbus_path)
++            .await
++        {
++            Ok(iface) => iface,
++            Err(e) => {
++                log::error!("Failed to get DBus interface for debug device to signal: {e:?}");
++                return;
++            }
++        };
++        if let Err(e) = iface_ref.input_report(report).await {
++            log::error!("Failed to send input report signal: {e}");
++        }
+     }
+ }
+ 
+@@ -186,6 +204,7 @@ impl TargetInputDevice for DebugDevice {
+         let iface = TargetDebugInterface::new();
+         dbus.register(iface);
+         self.dbus_path = Some(dbus.path().to_string());
++        self.start_reports(dbus.path().to_string());
+     }
+ 
+     fn on_composite_device_attached(

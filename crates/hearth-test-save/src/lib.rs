@@ -1,6 +1,9 @@
 //! Test support: what the test games leave in their save directory. The save
 //! container of `hearth-emu` is read independently of the engine's code, so
-//! that a test checks the format and not only a round trip.
+//! that a test checks the format and not only a round trip. [`kept`] holds the
+//! saves of earlier versions.
+
+pub mod kept;
 
 use std::fs;
 use std::path::{Path, PathBuf};

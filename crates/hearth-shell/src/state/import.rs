@@ -1258,7 +1258,22 @@ impl Shell {
                 {
                     game.files = None;
                 }
+                let index = self.library.position(&id);
+                let left = index
+                    .and_then(|index| self.library.get(index))
+                    .is_some_and(|before| before.place != game.place);
+                let row = index
+                    .filter(|&index| left && self.focused_listed_game() == Some(index))
+                    .and_then(|index| self.listed_game(index));
                 let mut effects = self.add_game(game);
+                if let Some(row) = row {
+                    self.swallow_settings_accept();
+                    self.listed_game_removed(row);
+                }
+                if left {
+                    // The open page of a recipe may take files from where the game was.
+                    effects.extend(self.look_again());
+                }
                 effects.extend(self.storage_game_added(id));
                 return effects;
             }

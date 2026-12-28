@@ -8,6 +8,7 @@ pub mod text;
 use std::fs::File;
 use std::io::Write;
 use std::os::fd::AsFd;
+use std::os::unix::fs::FileExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -264,6 +265,8 @@ pub struct ClientState {
     controllers: Vec<(u32, hearth_controller_v1::HearthControllerV1)>,
     /// `wl_keyboard` focus and key events, in arrival order.
     pub keyboard_events: Vec<KeyboardEvent>,
+    /// The keymap that `wl_keyboard` sent last, in the XKB text format.
+    pub keymap: String,
     /// `wl_touch` events, in arrival order.
     pub touch_events: Vec<TouchEvent>,
     /// Events of the text input and the input method, in arrival order.
@@ -651,6 +654,13 @@ impl Client {
 
     pub fn set_confirm_button(&mut self, choice: ConfirmChoice) -> anyhow::Result<()> {
         self.shell()?.set_confirm_button(choice);
+        self.connection.flush()?;
+        Ok(())
+    }
+
+    pub fn set_keyboard_layout(&mut self, layout: &str, variant: &str) -> anyhow::Result<()> {
+        self.shell()?
+            .set_keyboard_layout(layout.into(), variant.into());
         self.connection.flush()?;
         Ok(())
     }
@@ -1671,6 +1681,13 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for ClientState {
         _: &QueueHandle<Self>,
     ) {
         match event {
+            wl_keyboard::Event::Keymap { fd, size, .. } => {
+                let mut keymap = vec![0; size as usize];
+                state.keymap = match File::from(fd).read_exact_at(&mut keymap, 0) {
+                    Ok(()) => String::from_utf8_lossy(&keymap).into_owned(),
+                    Err(error) => format!("unreadable: {error}"),
+                };
+            }
             wl_keyboard::Event::Enter { surface, .. } => state
                 .keyboard_events
                 .push(KeyboardEvent::Enter(surface.id())),

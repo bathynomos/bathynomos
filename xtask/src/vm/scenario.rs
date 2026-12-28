@@ -68,6 +68,10 @@ pub const VERSION_IDENTIFIER: &str = "hearth-vm-version";
 /// System unit that shows a sentence once no session can run.
 const LAST_RESORT_UNIT: &str = "hearth-last-resort.service";
 
+/// What systemd logs once a factory reset is done and its request removed from the EFI variables.
+const RESET_COMPLETE_UNIT: &str = "systemd-factory-reset-complete.service";
+const RESET_COMPLETE_MESSAGE: &str = "Successfully left factory reset mode.";
+
 /// Restarts of the session that systemd schedules before that; its start limit refuses the
 /// last one.
 const SESSION_RESTARTS: u32 = 3;
@@ -161,8 +165,13 @@ const ROUND_TRIP_PICTURES: [&str; 3] = [GAME_PICTURE, "quick-access", "home"];
 pub const HOME_IMPORTED_PICTURE: &str = "home-imported";
 const IMPORT_PICTURES: [&str; 3] = ["import", HOME_IMPORTED_PICTURE, "game-to-remove"];
 /// The pictures it asks for in the games drive scenario that show each another screen: the
-/// question before the drive is erased, then as in the import scenario.
-const GAMES_DRIVE_PICTURES: [&str; 3] = ["drive-to-erase", "import", HOME_IMPORTED_PICTURE];
+/// question before the drive is erased, then as in the import scenario, and the options of the game before it moves.
+const GAMES_DRIVE_PICTURES: [&str; 4] = [
+    "drive-to-erase",
+    "import",
+    HOME_IMPORTED_PICTURE,
+    "game-to-move",
+];
 /// The pictures it asks for in the two screens scenario, with a button held: before the
 /// television is unplugged, while it is, and once it is plugged in again.
 pub const PANEL_ALONE_PICTURE: &str = "panel-alone";
@@ -346,6 +355,12 @@ pub enum Scenario {
     /// update is being written; the same version then boots as in `boot`, without the
     /// player's data, and the player goes through the first boot again.
     FactoryReset,
+    /// On a machine started by U-Boot, whose system keeps the EFI variables, the player has the
+    /// console erase everything from Settings. The power is cut once systemd has removed the
+    /// request from memory, before the system saves that. The next boot erases again; the
+    /// player goes through the first boot and restarts, and the console still has their data.
+    /// U-Boot first tries a USB drive with a damaged boot loader, and must not take its variables.
+    ResetPowerCut,
     /// The shell cannot draw, and reaches its start limit. With a gamepad, the player has the
     /// recovery client erase everything; the same version then boots as in `boot`, without
     /// the player's data, with a shell that starts, and the player goes through the first boot.
@@ -400,8 +415,8 @@ pub enum Scenario {
     /// As `import`, but a second drive is plugged in and prepared for games from Settings
     /// first, and the game goes to it. That drive is unplugged during play, which closes the
     /// game. The console restarts without it, and asks for it when the player chooses the
-    /// game. Once it is back, the game finds its save and is played until the power key is
-    /// held.
+    /// game. Once it is back, the player moves the game to the console, and the drive goes
+    /// again: the game finds its save and is played until the power key is held.
     GamesDrive,
     /// As `import`, but the drive holds the installer of a Windows game of several files, which
     /// draws with Direct3D: it is installed, and left for home and played on before it is
@@ -590,7 +605,7 @@ impl Scenario {
         (self.updates() && self != Self::OnlineUpdate)
             || self.imports()
             || self.starts_usb_drive()
-            || self == Self::Services
+            || matches!(self, Self::Services | Self::ResetPowerCut)
     }
 
     /// Whether the firmware starts the USB drive, as the internal disk has no boot files.
@@ -610,7 +625,7 @@ impl Scenario {
     pub fn restarts(self) -> bool {
         self.updates()
             || self.plays_after_restart()
-            || matches!(self, Self::Install | Self::Recovery)
+            || matches!(self, Self::Install | Self::ResetPowerCut | Self::Recovery)
             || (self.ends_before_session() && self != Self::AlteredKernel)
     }
 
@@ -634,6 +649,8 @@ pub struct Machine<'a> {
     pub outputs: &'a [Output],
     /// Controllers built into the machine.
     pub controllers: u32,
+    /// Whether the driver of the graphics card loads after the initrd, and slowly.
+    pub late_graphics: bool,
     /// Whether QEMU emulates the processor.
     pub emulated: bool,
 }
@@ -717,6 +734,8 @@ pub struct Observations {
     pub update_started: bool,
     /// The firmware refused to start the kernel image.
     pub kernel_refused: bool,
+    /// U-Boot tried the USB drive first, which could not start.
+    pub usb_drive_failed: bool,
     pub play: Play,
     /// What logind said, in any boot, of a sleep or a shutdown that no longer waited for a
     /// program.
@@ -1114,6 +1133,12 @@ impl Observations {
         }
     }
 
+    /// Whether `entry` says that the second boot has erased the console, which the reset power
+    /// cut scenario cuts short there.
+    pub fn is_reset_to_cut(&self, entry: &Entry) -> bool {
+        self.boot_ids.len() == 2 && reset_done(entry)
+    }
+
     /// The run of the compositor process `pid`, begun by its first entry.
     fn run(&mut self, pid: u32) -> &mut CompositorRun {
         let index = match self.runs.iter().position(|run| run.pid == pid) {
@@ -1220,6 +1245,9 @@ fn boot_and_unit(
 /// - Factory reset passes once the installed version booted twice, each time without the
 ///   player's data, and in the second boot, which passes as Boot does, the gamepad's drive
 ///   is done with the first boot. It fails if the drive does.
+/// - Reset power cut passes once the installed version booted four times, the second cut
+///   short, and the player's data, new in the third, is intact in the fourth, which passes
+///   as Boot does. It fails if the drive does.
 /// - Controller passes once Boot passes, the virtual gamepad replayed its recording and
 ///   the compositor saw a controller connected and one with the gamepad's button labels,
 ///   which the image's udev hwdb gives it; it fails if the replay fails or the
@@ -1406,12 +1434,17 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                 verdict => verdict,
             }
         }
-        Scenario::Update | Scenario::OnlineUpdate | Scenario::Rollback | Scenario::PowerCuts => {
+        Scenario::Update
+        | Scenario::OnlineUpdate
+        | Scenario::Rollback
+        | Scenario::PowerCuts
+        | Scenario::ResetPowerCut => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }
             let update = match scenario {
                 Scenario::PowerCuts => interrupted(observations),
+                Scenario::ResetPowerCut => reset_cut(observations),
                 _ => trial(scenario, &observations.boots),
             };
             match update {
@@ -1697,6 +1730,47 @@ fn reset(observations: &Observations) -> Verdict {
             _ => Verdict::Pending,
         },
         _ => Verdict::Pending,
+    }
+}
+
+/// Decides the boots of the reset power cut scenario, all of the installed version: the
+/// player's data is new in the first and in the one after the cut, and kept in the last. The
+/// boot that is cut ends before the unit that looks at the data.
+fn reset_cut(observations: &Observations) -> Verdict {
+    const DATA: [PlayerData; 3] = [PlayerData::Written, PlayerData::Written, PlayerData::Intact];
+    let boots = observations.boots.as_slice();
+    if observations.boot_ids.len() > DATA.len() + 1 || boots.len() > DATA.len() {
+        return Verdict::Failed("the guest booted more often than it should".to_owned());
+    }
+    if boots.iter().any(|boot| boot.emergency_mode) {
+        return Verdict::Failed("a boot did not reach the session".to_owned());
+    }
+    if boots.windows(2).any(|pair| {
+        pair[1].version.is_some() && pair[0].version.is_some() && pair[1].version != pair[0].version
+    }) {
+        return Verdict::Failed("the guest booted another version".to_owned());
+    }
+    for (index, (boot, expected)) in boots.iter().zip(DATA).enumerate() {
+        if let Some(data) = boot.data
+            && data != expected
+        {
+            return Verdict::Failed(format!(
+                "the player's data was {data:?} instead of {expected:?} in session {}",
+                index + 1
+            ));
+        }
+    }
+    if observations.boot_ids.len() == DATA.len() + 1
+        && boots.len() == DATA.len()
+        && boots.iter().all(|boot| boot.data.is_some())
+    {
+        if observations.usb_drive_failed {
+            Verdict::Passed
+        } else {
+            Verdict::Failed("U-Boot did not try the damaged USB drive".to_owned())
+        }
+    } else {
+        Verdict::Pending
     }
 }
 
@@ -2005,6 +2079,13 @@ pub fn refuses_kernel(console: &str) -> bool {
         .any(|line| line.contains(r"\EFI\Linux\hearth") && line.contains("Access denied"))
 }
 
+/// Whether U-Boot wrote to the console that it tried a USB drive and could not start it.
+pub fn fails_usb_drive(console: &str) -> bool {
+    console
+        .split("Booting bootflow '")
+        .any(|attempt| attempt.starts_with("usb_mass_storage") && attempt.contains("Boot failed"))
+}
+
 /// Whether the compositor reports a keyboard in `entry`.
 pub fn connects_keyboard(entry: &Entry) -> bool {
     entry.text("SYSLOG_IDENTIFIER") == Some(COMPOSITOR_IDENTIFIER)
@@ -2077,6 +2158,12 @@ impl fmt::Display for Request<'_> {
             Self::Touch(target) => write!(f, "{TOUCH_PREFIX}{target}"),
         }
     }
+}
+
+/// Whether systemd has just erased the console and removed the request from memory.
+fn reset_done(entry: &Entry) -> bool {
+    entry.text("_SYSTEMD_UNIT") == Some(RESET_COMPLETE_UNIT)
+        && entry.text("MESSAGE") == Some(RESET_COMPLETE_MESSAGE)
 }
 
 /// The request in `entry`, if the virtual gamepad makes one.
@@ -2285,6 +2372,7 @@ mod tests {
         Machine {
             outputs,
             controllers: 0,
+            late_graphics: false,
             emulated: false,
         }
     }
@@ -2602,6 +2690,7 @@ mod tests {
         let handheld = Machine {
             outputs: &outputs,
             controllers: 1,
+            late_graphics: false,
             emulated: false,
         };
         let boot = |extra| evaluate(Scenario::Boot, handheld, &observe(&after_boot(extra)));
@@ -3077,6 +3166,68 @@ mod tests {
             vec![version("b", "1"), version("c", "1")],
         ] {
             assert!(matches!(decide(last), Verdict::Failed(_)));
+        }
+    }
+
+    #[test]
+    fn a_reset_cut_short_is_decided_by_the_data_of_each_session() {
+        let session = |boot_id: &str, version: &str, data: &str| {
+            vec![
+                entry(&[
+                    ("_BOOT_ID", boot_id),
+                    ("_SYSTEMD_UNIT", VERSION_UNIT),
+                    ("SYSLOG_IDENTIFIER", VERSION_IDENTIFIER),
+                    ("MESSAGE", version),
+                ]),
+                entry(&[
+                    ("_BOOT_ID", boot_id),
+                    ("SYSLOG_IDENTIFIER", DATA_IDENTIFIER),
+                    ("MESSAGE", data),
+                ]),
+            ]
+        };
+        let cut = entry(&[
+            ("_BOOT_ID", "b"),
+            ("_SYSTEMD_UNIT", RESET_COMPLETE_UNIT),
+            ("MESSAGE", RESET_COMPLETE_MESSAGE),
+        ]);
+        assert!(reset_done(&cut));
+        let start = || [session("a", "1", DATA_WRITTEN), vec![cut.clone()]].concat();
+        let tried = "** Booting bootflow 'usb_mass_storage.lun0.bootdev.part_1' with efi\r\n\
+            Boot failed (err=-22)\r\n\
+            ** Booting bootflow 'virtio-blk#32.bootdev.part_1' with efi\r\n";
+        let decide_after = |console: &str, last: &[Vec<Entry>]| {
+            let mut observations = observe(&[start(), last.concat()].concat());
+            observations.usb_drive_failed = fails_usb_drive(console);
+            reset_cut(&observations)
+        };
+        let decide = |last: &[Vec<Entry>]| decide_after(tried, last);
+        let erased = || session("c", "1", DATA_WRITTEN);
+
+        assert_eq!(decide(&[]), Verdict::Pending);
+        assert_eq!(decide(&[erased()]), Verdict::Pending);
+        assert_eq!(
+            decide(&[erased(), session("d", "1", DATA_INTACT)]),
+            Verdict::Passed
+        );
+        assert!(matches!(
+            decide_after(
+                &tried.replace("usb_mass_storage", "virtio-blk#31"),
+                &[erased(), session("d", "1", DATA_INTACT)]
+            ),
+            Verdict::Failed(_)
+        ));
+        for last in [
+            vec![session("c", "1", DATA_INTACT)],
+            vec![erased(), session("d", "1", DATA_WRITTEN)],
+            vec![erased(), session("d", "2", DATA_INTACT)],
+            vec![
+                erased(),
+                session("d", "1", DATA_INTACT),
+                session("e", "1", DATA_INTACT),
+            ],
+        ] {
+            assert!(matches!(decide(&last), Verdict::Failed(_)));
         }
     }
 
