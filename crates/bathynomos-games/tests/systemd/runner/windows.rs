@@ -105,7 +105,8 @@ impl Run {
         self.clean_up();
 
         let menus = async {
-            let (_, files) = self
+            // Held to the end: without its handle, the compositor lets no program of a game in.
+            let (_game, files) = self
                 .start_windows(engine, &programs.menus, "menus.exe")
                 .await?;
             let result = files.beside("menus");
