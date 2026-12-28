@@ -1,3 +1,7 @@
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+
 use super::*;
 use crate::key::KeyError;
 use crate::message::REQUEST_LIMIT;
@@ -553,9 +557,7 @@ fn a_full_list_still_removes_whoever_filled_it() -> TestResult {
         accomplices.push(accomplice);
     }
     for number in 0..MAX_ENTRIES {
-        let removed = RemovedDevice {
-            key: accomplices[number].id(),
-        };
+        let removed = json!({ "key": accomplices[number].id(), "new": "\\\"".repeat(38) });
         for by in 0..MAX_REMOVERS + 1 {
             let by = &accomplices[(number + by) % MAX_ENTRIES].key;
             held.removals.push(Statement::sign(by, REMOVAL, &removed)?);
@@ -566,7 +568,13 @@ fn a_full_list_still_removes_whoever_filled_it() -> TestResult {
     let c = Member::console("C")?;
     assert_eq!(a.add(&c), Err(ListError::Full));
     assert_eq!(a.list.statements().entries.len(), MAX_ENTRIES);
-    let size = serde_json::to_vec(&a.list.statements())?.len();
+    // With those that A may sign itself beside the others.
+    let mut largest = a.list.statements();
+    assert!(largest.removals.len() > MAX_REMOVERS * (MAX_ENTRIES - 5));
+    largest
+        .removals
+        .extend_from_within(..largest.removals.len() / MAX_REMOVERS);
+    let size = serde_json::to_vec(&largest)?.len();
     assert!(size < REQUEST_LIMIT, "{size}");
 
     a.remove(thief.id())?;
@@ -735,6 +743,77 @@ fn two_removals_of_one_signer_do_not_replace_each_other_for_ever() -> TestResult
     a.list.merge(&one);
     assert_eq!(a.list.statements(), b.list.statements());
     assert!(!a.list.merge(&b.list.statements()).changed);
+    Ok(())
+}
+
+/// Each of these would drop the one that another keeps, if the lists had to be the same.
+#[test]
+fn a_device_keeps_its_own_removal_beside_those_of_the_home() -> TestResult {
+    let mut gone = Member::console("Gone")?;
+    let mut members = Vec::new();
+    for number in 0..MAX_REMOVERS + 2 {
+        members.push(Member::console(&number.to_string())?);
+    }
+    let (first, others) = members.split_first_mut().ok_or("no member")?;
+    pair(first, &mut gone)?;
+    for other in others.iter_mut() {
+        pair(first, other)?;
+    }
+    for other in others.iter_mut() {
+        other.hear(first);
+    }
+    for member in &mut members {
+        member.remove(gone.id())?;
+    }
+    for _ in 0..2 {
+        for one in 0..members.len() {
+            let said = members[one].list.statements();
+            for member in &mut members {
+                member.list.merge(&said);
+            }
+        }
+    }
+    let said: Vec<_> = members.iter().map(|one| one.list.statements()).collect();
+    for member in &mut members {
+        let own = member.id();
+        let removals = member.list.statements().removals;
+        assert!(removals.iter().any(|removal| removal.by == own));
+        assert!(removals.len() <= MAX_REMOVERS + 1);
+        for said in &said {
+            assert!(!member.list.merge(said).changed);
+        }
+    }
+    Ok(())
+}
+
+/// Each console of a full list was added by the one before.
+#[test]
+fn a_long_chain_costs_little() -> TestResult {
+    let mut a = Member::console("A")?;
+    let mut thief = Member::console("Thief")?;
+    pair(&mut a, &mut thief)?;
+    let mut chain = Statements::default();
+    let mut others = Statements::default();
+    let mut last: Option<SecretKey> = None;
+    for number in 0..MAX_ENTRIES {
+        let next = Member::console(&number.to_string())?;
+        chain.entries.push(Statement::sign(
+            last.as_ref().unwrap_or(&thief.key),
+            ENTRY,
+            &next.device,
+        )?);
+        let other = Member::console("Other")?;
+        others
+            .entries
+            .push(Statement::sign(&thief.key, ENTRY, &other.device)?);
+        last = Some(next.key);
+    }
+    a.hear(&thief);
+    a.list.merge(&chain);
+    assert_eq!(a.list.statements().entries.len(), MAX_ENTRIES);
+    let begin = Instant::now();
+    assert!(!a.list.merge(&others).changed);
+    assert!(begin.elapsed() < Duration::from_secs(5), "{begin:?}");
     Ok(())
 }
 

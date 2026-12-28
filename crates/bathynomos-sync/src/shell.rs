@@ -80,9 +80,6 @@ struct Shared {
     state: Mutex<State>,
     /// Told once the client is dropped.
     dropped: Condvar,
-    /// What the programs asked of the shell. Another one starts only once nothing is left of
-    /// the one before.
-    load: Arc<Load>,
 }
 
 #[derive(Default)]
@@ -256,7 +253,6 @@ impl Drop for Client {
         }
         drop(state);
         self.shared.dropped.notify_all();
-        self.shared.load.end();
         self.notices.close();
     }
 }
@@ -277,7 +273,8 @@ impl Link {
         let mut delay = FIRST_DELAY;
         loop {
             let begin = Instant::now();
-            let end = self.connect();
+            let load = Arc::new(Load::default());
+            let end = self.connect(&load);
             let has_started = {
                 let mut state = lock(&self.shared.state);
                 state.link = None;
@@ -304,7 +301,8 @@ impl Link {
                     break;
                 }
             }
-            self.shared.load.wait_empty();
+            // The next program finds nothing of this one under way in the store.
+            load.wait_calls();
             stopped?;
             if begin.elapsed() >= STANDING {
                 delay = FIRST_DELAY;
@@ -326,7 +324,7 @@ impl Link {
     }
 
     /// Serves one program until its end.
-    fn connect(&self) -> Result<(), FrameError> {
+    fn connect(&self, load: &Arc<Load>) -> Result<(), FrameError> {
         let link = UnixStream::connect(&self.socket)?;
         {
             let mut state = lock(&self.shared.state);
@@ -336,13 +334,18 @@ impl Link {
             state.link = Some(link.try_clone()?);
         }
         let outbox = Outbox::open(link.try_clone()?)?;
-        let end = self.serve(&link, &outbox);
+        let end = self.serve(&link, &outbox, load);
         // Those who still answer a call hold the outbox, which alone would keep the program.
         let _ = link.shutdown(Shutdown::Both);
         end
     }
 
-    fn serve(&self, link: &UnixStream, outbox: &Outbox) -> Result<(), FrameError> {
+    fn serve(
+        &self,
+        link: &UnixStream,
+        outbox: &Outbox,
+        load: &Arc<Load>,
+    ) -> Result<(), FrameError> {
         outbox.send(Frame::new(Kind::Start, 0, &self.start)?);
         let requests = Arc::new(Pending::new(REQUESTS_AT_ONCE));
         let begin = Instant::now();
@@ -377,7 +380,7 @@ impl Link {
                     self.notify(Notice::Event(event))?;
                 }
                 Kind::Call | Kind::Ask => {
-                    let held = self.shared.load.hold(&frame).ok_or(FrameError::OutOfTurn)?;
+                    let held = load.hold(&frame).ok_or(FrameError::OutOfTurn)?;
                     self.server.answer(frame, held, outbox.clone());
                 }
                 Kind::Answer => {

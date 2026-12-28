@@ -10,13 +10,16 @@ use rustix::fs::{OFlags, fcntl_getfl};
 
 use super::sinks::Sinks;
 use crate::frame::{Frame, FrameError, Kind};
-use crate::link::{Held, Outbox};
+use crate::link::{Held, Load, Outbox};
 use crate::message::{Ask, Call, Reply};
 
 pub(super) struct Server {
     store: Arc<dyn Store>,
     services: Arc<dyn Services>,
     sinks: Sinks,
+    /// The asks of every program so far that wait for an answer. A player may leave one there
+    /// longer than the program that passed it on lasts.
+    asks: Arc<Load>,
 }
 
 /// A reply, with what goes beside its JSON.
@@ -32,6 +35,7 @@ impl Server {
             store,
             services,
             sinks: Sinks::default(),
+            asks: Arc::default(),
         }
     }
 
@@ -58,6 +62,9 @@ impl Server {
         let unreadable = |error: serde_json::Error| StoreError::Other(error.to_string());
         if question.kind == Kind::Ask {
             let ask: Ask = question.said().map_err(unreadable)?;
+            let Some(_held) = self.asks.hold(&question) else {
+                return Ok((Reply::Told(None), Full::default()));
+            };
             let told = (ask.service.len() + ask.body.len() <= ASK_LIMIT)
                 .then(|| self.services.answer(&ask.from, &ask.service, &ask.body))
                 .flatten();

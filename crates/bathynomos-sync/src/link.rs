@@ -161,14 +161,11 @@ impl Load {
         self.less.notify_all();
     }
 
-    /// Waits until nothing is under way. Once this is over, an ask counts no more: it may wait
-    /// for a player.
-    pub(crate) fn wait_empty(&self) {
-        let _empty = self
+    /// Waits until no call is under way. An ask may wait for a player, and touches no store.
+    pub(crate) fn wait_calls(&self) {
+        let _none = self
             .less
-            .wait_while(lock(&self.now), |now| {
-                now.calls > 0 || now.asks > 0 && !now.is_over
-            })
+            .wait_while(lock(&self.now), |now| now.calls > 0)
             .unwrap_or_else(PoisonError::into_inner);
     }
 

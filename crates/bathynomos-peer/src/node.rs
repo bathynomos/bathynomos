@@ -120,7 +120,8 @@ pub enum TransferState {
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Event {
-    /// The devices that also are adding one, by name; the whole list each time.
+    /// The devices that also are adding one, by name; the whole list each time, of
+    /// [`MAX_CANDIDATES`](crate::MAX_CANDIDATES) at most.
     Candidates(Vec<Candidate>),
     /// The digits to show and compare, and who the other end says it is.
     Compare {

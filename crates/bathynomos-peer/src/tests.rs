@@ -142,7 +142,7 @@ async fn a_changed_random_value_shows_no_digits() -> TestResult {
 }
 
 #[tokio::test]
-async fn a_device_that_proves_no_key_is_neither_listed_nor_paired() -> TestResult {
+async fn a_device_that_proves_no_key_is_refused_and_not_told_of() -> TestResult {
     let mut one = Member::console("One").await?;
     one.node()?.open_pairing();
     let stranger = Stranger::new()?;
@@ -155,17 +155,22 @@ async fn a_device_that_proves_no_key_is_neither_listed_nor_paired() -> TestResul
         key: one.id(),
         ..stranger.introduction("Copy")
     };
-    for (introduction, failure) in [
-        (stolen, PairingFailure::Different),
-        (unreadable, PairingFailure::Different),
-        (copy, PairingFailure::SameKey),
-    ] {
+    for introduction in [stolen, unreadable, copy] {
         let random = Random::generate()?;
-        let asked = stranger.ask_to_pair(&one, &introduction, &random).await?;
-        let step = one.wait_for("a step", Some).await?;
-        assert_eq!(step, Event::PairingFailed(failure));
-        drop(asked);
+        let (connection, ..) = stranger.ask_to_pair(&one, &introduction, &random).await?;
+        let ended = timeout(Duration::from_secs(5), connection.closed()).await?;
+        assert!(matches!(ended, TransportError::Refused), "{ended}");
     }
+    // The first thing told is the attempt of a device that is sound.
+    let (connection, _sending, mut receiving) = stranger
+        .ask_to_pair(&one, &stranger.introduction("Sound"), &Random::generate()?)
+        .await?;
+    let _reply: Value = wire::receive(&mut receiving, LIMIT).await?;
+    connection.close(crate::transport::Closing::Done);
+    assert_eq!(
+        one.wait_for("a step", Some).await?,
+        Event::PairingFailed(PairingFailure::Lost)
+    );
     Ok(())
 }
 

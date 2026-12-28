@@ -31,6 +31,7 @@ pub use devices::{
     Statements, is_device_name,
 };
 pub use key::{InvalidHex, KeyError, PublicKey, SecretKey, Signature};
+pub use meeting::MAX_CANDIDATES;
 pub use message::{ANSWER_LIMIT, ASK_LIMIT, Answer, COVER_LIMIT, REQUEST_LIMIT, Request};
 pub use node::{
     Candidate, CandidateId, Event, Friend, Node, NodeSettings, PairingFailure, Part, RequestError,

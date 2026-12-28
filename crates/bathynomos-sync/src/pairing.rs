@@ -1,9 +1,6 @@
 //! What the shell checks of the events of the program.
 
-use bathynomos_peer::{Digits, Event, Introduction, is_device_name};
-
-/// Devices that add one at the same time, far above what a home has.
-const MAX_CANDIDATES: usize = 64;
+use bathynomos_peer::{Digits, Event, Introduction, MAX_CANDIDATES, is_device_name};
 
 /// The pairing under way, as the shell saw it. It signs the entry of a device upon
 /// [`Event::Paired`], so the program may say that only of the device whose digits the player

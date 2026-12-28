@@ -22,7 +22,7 @@ use bathynomos_save::Digest;
 use tempfile::TempDir;
 
 use crate::frame::{End, Frame, FrameError, Kind};
-use crate::link::{CALLS_AT_ONCE, Outbox};
+use crate::link::{ASKS_AT_ONCE, CALLS_AT_ONCE, Outbox};
 use crate::message::{Answered, Ask, Asked, Call, Command, Reply, Start, Started};
 use crate::program::store::Remote;
 use crate::{Client, Notice, SOCKET_NAME};
@@ -551,6 +551,32 @@ fn a_client_that_is_dropped_ends_the_program() -> TestResult {
     shell.listener.set_nonblocking(true)?;
     thread::sleep(Duration::from_secs(1));
     assert!(shell.listener.accept().is_err(), "nobody connects again");
+    Ok(())
+}
+
+#[test]
+fn an_ask_without_an_answer_holds_up_no_other_program() -> TestResult {
+    let shell = Shell::new(Arc::new(memory()?))?;
+    let device = device()?;
+    let link = shell.program()?;
+    for id in 0..u64::try_from(ASKS_AT_ONCE)? {
+        let ask = Ask {
+            from: device,
+            service: memory::SILENT.to_owned(),
+            body: String::new(),
+        };
+        Frame::new(Kind::Ask, id, &ask)?.write(&link)?;
+    }
+    drop(link);
+    assert_eq!(shell.notices.recv_blocking()?, Notice::Ended);
+    let link = shell.program()?;
+    let remote = remote(&link)?;
+    remote.overview()?;
+    assert_eq!(
+        remote.answer(&device, "echo", "hello"),
+        None,
+        "the asks of all the programs count together"
+    );
     Ok(())
 }
 

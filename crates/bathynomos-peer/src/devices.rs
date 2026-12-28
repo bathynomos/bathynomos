@@ -176,6 +176,8 @@ pub struct DeviceList {
     /// what follows from the statements.
     vouched: BTreeSet<PublicKey>,
     present: BTreeMap<PublicKey, Device>,
+    /// Whether these two follow from the statements held now.
+    is_settled: bool,
 }
 
 impl DeviceList {
@@ -187,6 +189,7 @@ impl DeviceList {
             removals: BTreeMap::new(),
             vouched: BTreeSet::from([own]),
             present: BTreeMap::new(),
+            is_settled: true,
         }
     }
 
@@ -272,6 +275,7 @@ impl DeviceList {
         let mut without = self.clone();
         // Never kept: only who would be out of the list counts here.
         without.removals.entry(*key).or_default();
+        without.is_settled = false;
         without.settle();
         let key = *key;
         self.devices()
@@ -454,6 +458,10 @@ impl DeviceList {
     /// Works out who is in, and what each device is. Both only depend on the statements held,
     /// so that two devices that hold the same agree.
     fn settle(&mut self) {
+        if self.is_settled {
+            return;
+        }
+        self.is_settled = true;
         // An entry counts by who signed it, whose own kind an entry says: what devices are is
         // first read from the last word of every console, then from those of consoles in.
         let said: BTreeSet<PublicKey> = self
@@ -495,26 +503,26 @@ impl DeviceList {
         let mut reached = BTreeSet::from([self.own]);
         let is_in = |key: &PublicKey| *key == self.own || !self.is_removed(key);
         let may_add = |key: &PublicKey| *key == self.own || is_console(key);
-        loop {
-            let more: Vec<PublicKey> = self
-                .entries
-                .iter()
-                .filter(|(key, entries)| {
-                    !reached.contains(*key)
-                        && entries.keys().any(|(by, _)| {
-                            reached.contains(by)
-                                && may_add(by)
-                                && (is_in(by) || self.sole_remover(by) == Some(**key))
-                        })
-                })
-                .map(|(key, _)| *key)
-                .collect();
-            if more.is_empty() {
-                reached.retain(is_in);
-                return reached;
+        let mut added_by: BTreeMap<PublicKey, Vec<PublicKey>> = BTreeMap::new();
+        for (key, entries) in &self.entries {
+            for (by, _) in entries.keys() {
+                added_by.entry(*by).or_default().push(*key);
             }
-            reached.extend(more);
         }
+        let mut next = vec![self.own];
+        while let Some(by) = next.pop() {
+            if !may_add(&by) {
+                continue;
+            }
+            let successor = self.sole_remover(&by);
+            for key in added_by.get(&by).into_iter().flatten() {
+                if (is_in(&by) || successor == Some(*key)) && reached.insert(*key) {
+                    next.push(*key);
+                }
+            }
+        }
+        reached.retain(is_in);
+        reached
     }
 
     /// The device that alone removed `removed`. If that one had added it, its player has just
@@ -576,6 +584,7 @@ impl DeviceList {
             return false;
         };
         if let Some(entries) = self.entries.get_mut(&key) {
+            self.is_settled = false;
             entries.remove(&place);
             if entries.is_empty() {
                 self.entries.remove(&key);
@@ -671,6 +680,7 @@ impl DeviceList {
             return false;
         }
         entries.insert(place, entry);
+        self.is_settled = false;
         true
     }
 
@@ -686,13 +696,15 @@ impl DeviceList {
             return false;
         }
         removals.insert(statement.by, statement);
+        self.is_settled = false;
         true
     }
 
     /// Drops the removals of a device beyond [`MAX_REMOVERS`], and returns each as the device
     /// removed and who signed it. The others may not know the friends of a removed device, and
     /// take no removal from them: those that a device of the home signed stay first. This
-    /// device never drops its own, which it alone may be able to tell.
+    /// device never drops its own, which it alone may be able to tell, so two lists can differ
+    /// in the removals of one device, never in who is in.
     fn limit_removals(&mut self) -> Vec<(PublicKey, PublicKey)> {
         let mut dropped = Vec::new();
         for (key, removals) in &self.removals {
@@ -713,14 +725,14 @@ impl DeviceList {
 
 /// The last entry of each device that signed one, whatever kind it says.
 fn last_words(entries: &Entries) -> impl Iterator<Item = &Entry> {
-    entries
-        .iter()
-        .filter(|((by, _), entry)| {
-            entries
-                .iter()
-                .all(|((other, _), later)| other != by || later.order() <= entry.order())
-        })
-        .map(|(_, entry)| entry)
+    let mut last: BTreeMap<PublicKey, &Entry> = BTreeMap::new();
+    for ((by, _), entry) in entries {
+        let held = last.entry(*by).or_insert(entry);
+        if held.order() < entry.order() {
+            *held = entry;
+        }
+    }
+    last.into_values()
 }
 
 fn is_signed_by(entries: &Entries, by: &PublicKey) -> bool {

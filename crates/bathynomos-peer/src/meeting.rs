@@ -46,10 +46,12 @@ const LOOK_EVERY: Duration = Duration::from_secs(2);
 const MAX_CONNECTIONS: usize = 32;
 
 /// Connections of others at once from one address, so that one that connects again and again
-/// does not take every place. A machine that takes many addresses still can: with IPv6 nothing
-/// tells it from as many devices of the home, and the devices that this one finds have places
-/// of their own.
+/// does not take every place. A machine that takes many addresses, or many names in what it
+/// announces, still can: nothing tells it from as many devices of the home.
 const MAX_FROM_ONE_ADDRESS: usize = 8;
+
+/// Devices of [`Event::Candidates`] at most.
+pub const MAX_CANDIDATES: usize = 2 * MAX_CONNECTIONS;
 
 /// Attempts of other devices that were given the random value of this one, and that the player
 /// answered in no way, before it takes no more of them until the page is opened again.
@@ -183,6 +185,7 @@ impl State {
         }
         let mut candidates: Vec<_> = candidates.into_values().collect();
         candidates.sort_by(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id)));
+        candidates.truncate(MAX_CANDIDATES);
         candidates
     }
 }
@@ -307,12 +310,20 @@ impl Meeting {
         }
     }
 
-    /// Begins an attempt with the device of `connection`, unless there is one already.
+    /// Begins an attempt with the device of `connection`, unless there is one already. One that
+    /// another device asked for, and that the player knows nothing of yet, gives way.
     fn ask(&self, hub: &Arc<Hub>, connection: Connection) {
         let course = {
             let mut state = lock(&self.state);
-            if !state.is_open || state.attempt.is_some() {
+            if !state.is_open {
                 return;
+            }
+            if let Some(present) = &state.attempt {
+                if present.is_asking || present.digits.is_some() || present.with == connection.peer
+                {
+                    return;
+                }
+                present.halt.send_replace(true);
             }
             state.begin(connection.peer, true)
         };
@@ -557,6 +568,11 @@ async fn reply(
         .map_err(WireError::lost)??;
     match opening {
         Opening::Introduce => wire::send(&mut sending, &hub.introduction, LIMIT).await,
+        Opening::Pair { introduction, .. } if is_sound(hub, connection, &introduction).is_err() => {
+            // The player chose nothing of this, and is told nothing.
+            connection.close(Closing::Refused);
+            Ok(())
+        }
         Opening::Pair {
             introduction,
             commitment,
@@ -666,7 +682,7 @@ async fn asking(hub: &Hub, connection: &Connection) -> Result<Agreed, PairingFai
     })
 }
 
-/// The part of the device that is asked.
+/// The part of the device that is asked, by one whose introduction is sound.
 async fn asked(
     hub: &Hub,
     connection: &Connection,
@@ -674,7 +690,6 @@ async fn asked(
     commitment: Digest,
     (mut sending, mut receiving): (SendStream, RecvStream),
 ) -> Result<Agreed, PairingFailure> {
-    is_sound(hub, connection, &with)?;
     let link = Link(connection);
     let (own, own_random) = (hub.side(), random()?);
     let reply = Reply::Pair {
