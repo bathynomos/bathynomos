@@ -12,7 +12,8 @@
 //! played here a few times since
 //! ([ADR 0104](../../../../docs/adr/0104-what-a-console-keeps-of-its-home.md)).
 
-use std::collections::BTreeSet;
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -53,6 +54,9 @@ const SIZE: u64 = 1024 * 1024 * 1024;
 /// How many of the saves of a game that one app replaced are kept, for a profile: it could replace them again and again between two sessions.
 const BY_APP: usize = 10;
 
+/// The days of which a save that each device sent is kept, for a game.
+const DAYS_OF_ARRIVALS: usize = 7;
+
 /// The sessions of a game during which a save that was replaced beside them is held.
 const SESSIONS_HELD: usize = 5;
 
@@ -91,20 +95,21 @@ pub(crate) struct EarlierEntry {
 /// Where a save comes from. The saves of each are kept apart: what another console says of
 /// its own, dates and sessions included, can so push out none that was played here, nor can
 /// one that a crash cut push out the last whole one.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Origin {
     PlayedHere,
     /// Played here by a run of the game that did not end as it should.
     Cut,
-    Arrived,
+    /// Another device sent it: this one.
+    Arrived(String),
 }
 
 impl Origin {
     fn of(record: &LocalRecord) -> Self {
-        match (record.has_arrived, record.is_in_use) {
-            (true, _) => Self::Arrived,
-            (false, true) => Self::Cut,
-            (false, false) => Self::PlayedHere,
+        match &record.arrived_from {
+            Some(from) => Self::Arrived(from.clone()),
+            None if record.is_in_use => Self::Cut,
+            None => Self::PlayedHere,
         }
     }
 }
@@ -231,7 +236,7 @@ impl Library {
         &self,
         profile: &ProfileId,
         game: &GameId,
-        current: &LocalRecord,
+        current: Option<&LocalRecord>,
         played: Option<SessionId>,
     ) -> Result<()> {
         let mut entries = self.earlier_entries(profile, game)?;
@@ -250,7 +255,7 @@ impl Library {
             .filter(|entry| entry.replaced.since.is_some())
             .map(|entry| entry.number)
             .collect();
-        for origin in [Origin::PlayedHere, Origin::Cut, Origin::Arrived] {
+        for origin in [Origin::PlayedHere, Origin::Cut] {
             let mut spread = SPREAD;
             for entry in entries.iter().filter(|entry| entry.origin == origin) {
                 if size_of(&entry.save())? >= LARGE {
@@ -268,7 +273,8 @@ impl Library {
                 .unzip();
             // The last one of an origin that the current save is not of is what the others of it
             // come before.
-            let beside = if Origin::of(current) == origin {
+            let current = current.filter(|current| Origin::of(current) == origin);
+            let beside = if let Some(current) = current {
                 Some(&current.save)
             } else {
                 kept.extend(numbers.pop());
@@ -278,6 +284,7 @@ impl Library {
             let worth = numbers.into_iter().zip(is_kept);
             kept.extend(worth.filter_map(|(number, is_kept)| is_kept.then_some(number)));
         }
+        kept.extend(worthy_arrivals(&entries));
         let last_whole = entries
             .iter()
             .rfind(|entry| entry.origin == Origin::PlayedHere)
@@ -294,8 +301,9 @@ impl Library {
         self.limit_history()
     }
 
-    /// Deletes saves of the history while it takes more than it may, those that arrived first,
-    /// then the oldest.
+    /// Deletes saves of the history while it takes more than it may: first those that arrived,
+    /// the largest before the others, then the oldest. What a device sends to take the place of
+    /// another save is so gone before that one.
     fn limit_history(&self) -> Result<()> {
         let mut size = 0u64;
         let mut free_to_go = Vec::new();
@@ -311,13 +319,12 @@ impl Library {
                     let taken = size_of(&entry.save())?;
                     size = size.saturating_add(taken);
                     if entry.replaced.since.is_none() {
-                        free_to_go.push((
-                            (entry.origin != Origin::Arrived, entry.replaced.replaced),
-                            taken,
-                            profile,
-                            game,
-                            entry.number,
-                        ));
+                        let replaced = entry.replaced.replaced;
+                        let order = match entry.origin {
+                            Origin::Arrived(_) => (false, Reverse(taken), -replaced),
+                            Origin::PlayedHere | Origin::Cut => (true, Reverse(0), replaced),
+                        };
+                        free_to_go.push((order, taken, profile, game, entry.number));
                     }
                 }
             }
@@ -353,6 +360,17 @@ impl Library {
             else {
                 continue;
             };
+            if let Origin::Arrived(_) = origin {
+                // The first one counts, whatever the device sends again.
+                if same.since.is_none() && new.since.is_some() {
+                    Replaced {
+                        since: new.since,
+                        ..same
+                    }
+                    .write(&entry)?;
+                }
+                return delete_dir(entered);
+            }
             if new.since.is_none() && same.since.is_some() {
                 new.since = same.since;
                 new.write(entered)?;
@@ -384,6 +402,23 @@ impl Library {
         let removed = self.set_aside(&self.history_dir(profile, game), &name, &removed_name)?;
         removed.map_or(Ok(()), |removed| removed.delete())
     }
+}
+
+/// Those of `entries`, the oldest first, that another device sent and that are worth keeping:
+/// for each device, the first one that was replaced on each of the last days. The days are
+/// those of this console. A stolen device can send any number of saves, each newer than the
+/// last: what was there before them stays.
+fn worthy_arrivals(entries: &[EarlierEntry]) -> Vec<u64> {
+    let mut first: BTreeMap<&Origin, BTreeMap<i64, u64>> = BTreeMap::new();
+    for entry in entries {
+        if let Origin::Arrived(_) = entry.origin {
+            let day = entry.replaced.replaced.div_euclid(86_400);
+            let days = first.entry(&entry.origin).or_default();
+            days.entry(day).or_insert(entry.number);
+        }
+    }
+    let last = |days: BTreeMap<i64, u64>| days.into_values().rev().take(DAYS_OF_ARRIVALS);
+    first.into_values().flat_map(last).collect()
 }
 
 fn earlier(history: &Path) -> io::Result<Vec<EarlierEntry>> {

@@ -178,9 +178,9 @@ pub struct LocalRecord {
     /// Whether a game that may be cut while it writes has started and not ended cleanly.
     #[serde(default)]
     pub is_in_use: bool,
-    /// Whether another device made this state, which then nobody played on here.
-    #[serde(default)]
-    pub has_arrived: bool,
+    /// The device that sent this state, which then nobody played on here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arrived_from: Option<String>,
     /// The saves that the player did not choose, when this one was chosen here.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub not_chosen: BTreeSet<RevisionId>,
@@ -195,7 +195,7 @@ impl LocalRecord {
             save,
             set_aside,
             is_in_use: false,
-            has_arrived: false,
+            arrived_from: None,
             not_chosen: BTreeSet::new(),
             unknown: Map::new(),
         }
@@ -227,7 +227,7 @@ impl LocalRecord {
         Ok(Self {
             save,
             set_aside,
-            has_arrived: is_same && previous.has_arrived,
+            arrived_from: previous.arrived_from.clone().filter(|_| is_same),
             ..previous.clone()
         })
     }
@@ -418,14 +418,14 @@ mod tests {
     fn a_save_that_arrived_is_played_here_once_it_changes() -> TestResult {
         let none = BTreeSet::new();
         let arrived = LocalRecord {
-            has_arrived: true,
+            arrived_from: Some("a console".to_owned()),
             ..LocalRecord::new(Record::first(content(1), None, made()?)?, none.clone())
         };
         let of = |byte| {
             LocalRecord::of_content(Some(&arrived), content(byte), none.clone(), None, made()?)
         };
-        assert!(of(1)?.has_arrived);
-        assert!(!of(2)?.has_arrived);
+        assert!(of(1)?.arrived_from.is_some());
+        assert!(of(2)?.arrived_from.is_none());
         Ok(())
     }
 }

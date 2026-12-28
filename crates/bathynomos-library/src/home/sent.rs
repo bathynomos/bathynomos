@@ -4,7 +4,6 @@
 use std::path::{Path, PathBuf};
 
 use bathynomos_games::{GameId, ProfileId};
-use bathynomos_peer::PublicKey;
 
 use super::carried::{MAX_CARRIED, MAX_CARRIED_SAVE};
 use super::kept::FILES_DIR;
@@ -20,9 +19,12 @@ const FROM_LIMIT: u64 = 256;
 /// consoles of a home make.
 const MAX_STATES: usize = 16;
 
-/// Bytes of a save that arrives at most, and of all those of one device that wait: those of a
-/// program for a computer can be large.
-const MAX_SAVE: u64 = 4 * 1024 * 1024 * 1024;
+/// Bytes of a save that arrives at most: those of a program for a computer can be large, and
+/// no other console lets a game keep as much.
+const MAX_SAVE: u64 = 512 * 1024 * 1024;
+const MAX_SAVE_OF_A_PROGRAM: u64 = 4 * 1024 * 1024 * 1024;
+
+/// Bytes of all the saves of one device that wait at most.
 pub(super) const MAX_SENT: u64 = 8 * 1024 * 1024 * 1024;
 
 /// Bytes of [`MAX_CARRIED`] that one device may take.
@@ -84,9 +86,17 @@ impl Library {
         Ok(sent)
     }
 
+    /// Bytes of a save of `game` that arrives at most.
+    pub(super) fn largest_save(&self, game: &GameId) -> Result<u64> {
+        Ok(if self.may_be_cut(game)? {
+            MAX_SAVE_OF_A_PROGRAM
+        } else {
+            MAX_SAVE
+        })
+    }
+
     /// Bytes that `from` may still have carried for the others.
-    pub(super) fn carried_left(&self, sent: &[Sent], from: &PublicKey) -> u64 {
-        let from = from.to_string();
+    pub(super) fn carried_left(&self, sent: &[Sent], from: &str) -> u64 {
         let extras = || sent.iter().filter(|save| save.is_extra);
         let of_all: u64 = extras().map(|save| save.size).sum();
         let of_one: u64 = extras()
@@ -101,15 +111,14 @@ impl Library {
     /// are in `beside`, and how many bytes of its saves can then be on their way beside it.
     pub(super) fn share_of(
         &self,
-        from: &PublicKey,
+        from: &str,
         beside: &[PathBuf],
         size: u64,
         is_extra: bool,
     ) -> Result<Option<u64>> {
         let sent = self.sent_saves()?;
-        let key = from.to_string();
-        let states = beside.iter().filter(|save| sender(save) == key).count();
-        if states >= MAX_STATES || size > MAX_SAVE {
+        let states = beside.iter().filter(|save| sender(save) == from).count();
+        if states >= MAX_STATES {
             return Ok(None);
         }
         if is_extra {
@@ -118,7 +127,7 @@ impl Library {
         }
         let taken: u64 = sent
             .iter()
-            .filter(|save| save.from == key && !save.is_extra)
+            .filter(|save| save.from == from && !save.is_extra)
             .map(|save| save.size)
             .sum();
         Ok(MAX_SENT.checked_sub(taken.saturating_add(size)))

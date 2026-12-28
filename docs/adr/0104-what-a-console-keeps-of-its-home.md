@@ -19,8 +19,9 @@ Status: accepted (2026-12-28). Applies [0046](0046-saves-and-profiles-across-con
 - **What another console says of its saves decides nothing about those played here.** The dates and the sessions of a save are the words of whoever sent it, so the ones that arrived, the ones played here and the ones that a crash cut are each counted apart. A stolen console can so push out only what consoles sent. A save of the same content brings its ancestors, and nothing else of what it says.
 - **A game that runs keeps its save**, also when the shell starts again beside it: the games that run are in `<data>/home/open.json`, which counts until the machine starts again. What arrives meanwhile waits.
 - **Nothing of the home keeps a game from starting**, nor the library from opening: a save that cannot be read, compared or kept is logged, and stays as it is.
-- **A save that arrived and that a newer one replaces before anyone used it is deleted**: whoever played it has it still. A console that sends its save at each pause of a game so leaves one.
-- **Each console has a share, and fills no other.** A save has 4 GB at most. Of one console, 8 GB can wait, sixteen states of one save, and sixteen saves on their way; over that, the first ones on their way are dropped. It has half of the 512 MB for saves whose game is not here. What is only announced takes no room: each file is received if the engines have what they need after it.
+- **No word of another console deletes a save.** One that arrived and that a newer one replaces, used here or not, goes to the history. Of those of each console, the first that was replaced on a day stays, for the last seven such days by the clock of this console. A console that sends its save at each pause of a game so leaves one a day. The one that was stolen may be the one that the player played on: its newer saves never erase what it sent before.
+- **Over the 1 GB, what arrived goes before what was played here**, the largest first.
+- **Each console has a share, and fills no other.** A save has 512 MB at most, or 4 GB for a program made for computers. Of one console, 8 GB can wait, sixteen states of one save, and sixteen saves on their way; over that, the first ones on their way are dropped. It has half of the 512 MB for saves whose game is not here. What is only announced takes no room: each file is received if the engines have what they need after it.
 - **The data of an app never leaves**, and takes no part in any of this: it holds sign-ins. A save whose game the library has no trace of stays too, unless it is a container of [0013](0013-game-saves.md).
 - **A set of discs with two ids** is one game for saves, favourites and play times, when either id is that of one of its discs, for a disc of one file, or that of all.
 
@@ -43,7 +44,8 @@ Status: accepted (2026-12-28). Applies [0046](0046-saves-and-profiles-across-con
 - A console tells nothing of a game with an update ([0055](0055-updates-and-add-ons-of-imported-games.md)) before that record is built, and refuses one that has it.
 - A set whose discs have several files each, completed on one console and imported whole on another, is still two games.
 - A stolen console can tell a false time of play for another, which nobody can take back. No save depends on it.
-- What a stolen console sends can go on through the others, and then counts as theirs. The saves that they send can so be refused until it leaves the home, and no save is lost.
+- What a stolen console sends can go on through the others, and then counts as theirs. The saves that they send can so be refused until it leaves the home. No save is lost.
+- What a stolen console sends on the day of the theft can push out what it had sent earlier that day, but for the first.
 - One lock covers the saves of all games: a game can wait for a save of several gigabytes that arrives to be put in its place.
 - After many exchanges with a stolen console, a save can forget which ones it comes from: the player is then asked once more, and no save is lost.
 

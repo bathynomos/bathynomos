@@ -30,6 +30,7 @@ use tracing::{error, info, warn};
 
 use super::kept::{KeptSave, write_json};
 use super::players::{read_json, to_json};
+use super::sent::sender;
 use crate::import::space;
 use crate::library::{Error, Library, Result, decoded, lock, sync_dir, unix_seconds};
 use crate::saves::{EarlierEntry, NewSave, REMOVED, Replacement, delete_dir, emptied, entries};
@@ -318,19 +319,20 @@ impl Library {
         self.keep_beside_current(profile, as_it_is, false)
     }
 
-    /// Moves a save that waits, and that the player did not choose, to the history.
+    /// Moves a save that waits to the history. `is_held` for one that the player did not choose.
     pub(super) fn keep_waiting(
         &self,
         profile: &ProfileId,
         game: &GameId,
         save: &KeptSave,
+        is_held: bool,
     ) -> Result<()> {
         self.check_room(save.offer.contents.size())?;
         let record = &save.offer.record;
         let mut prepare = |copy: &Path| {
             save.lay_out(copy)?;
             LocalRecord {
-                has_arrived: true,
+                arrived_from: Some(sender(&save.directory)),
                 ..LocalRecord::new(record.clone(), BTreeSet::new())
             }
             .write(copy)
@@ -341,7 +343,7 @@ impl Library {
             is_whole: true,
             prepare: &mut prepare,
         };
-        self.keep_beside_current(profile, new, true)?;
+        self.keep_beside_current(profile, new, is_held)?;
         Ok(delete_dir(&save.directory)?)
     }
 

@@ -99,6 +99,20 @@ impl Incoming {
         self.sizes.get(digest).copied()
     }
 
+    /// Deletes the files of an earlier offer that this one has not.
+    fn delete_others(&self) -> io::Result<()> {
+        for entry in entries(&self.directory.join(FILES_DIR))? {
+            let path = entry.path();
+            let digest = path
+                .file_stem()
+                .and_then(|name| name.to_str()?.parse().ok());
+            if digest.is_none_or(|digest: Digest| !self.sizes.contains_key(&digest)) {
+                fs::remove_file(path)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Whether every file is there. What is there was checked.
     pub fn is_whole(&self) -> io::Result<bool> {
         for (digest, _) in self.contents().files() {
@@ -180,21 +194,21 @@ impl Library {
     ) -> Result<Option<Reception>> {
         let item = offer.item();
         let directory = self.incoming_dir_of(&item)?;
-        if !directory.try_exists()? {
-            let coming = entries(&self.incoming_dir(&item))?;
-            match item {
-                Item::Game(_) if coming.len() >= MAX_GAMES => {
-                    warn!("too many games are being received at once");
-                    return Ok(None);
-                }
-                Item::Game(_) => {}
-                Item::Save(_) => self.limit_saves_of(from, coming, beside)?,
+        let mut coming = entries(&self.incoming_dir(&item))?;
+        coming.retain(|entry| entry.path() != directory);
+        match item {
+            Item::Game(_) if coming.len() >= MAX_GAMES => {
+                warn!("too many games are being received at once");
+                return Ok(None);
             }
+            Item::Game(_) => {}
+            Item::Save(_) => self.limit_saves_of(from, coming, beside)?,
         }
         create_durably(&directory.join(FILES_DIR))?;
         fs::write(directory.join(FROM_FILE), from.to_string())?;
         write_json(&directory, OFFER_FILE, &offer)?;
         let incoming = Incoming::new(directory, offer);
+        incoming.delete_others()?;
         let missing = incoming.missing(held)?;
         self.hold_incoming(item, incoming);
         Ok(Some(Reception::Missing(missing)))

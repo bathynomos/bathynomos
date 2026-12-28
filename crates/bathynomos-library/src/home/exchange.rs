@@ -18,8 +18,9 @@ use super::choices::{create_durably, is_readable};
 use super::incoming::{Incoming, OFFER_FILE, open_below};
 use super::kept::KeptSave;
 use super::saves::{CurrentSave, Found, is_of_this_console, meaning};
+use super::sent::sender;
 use crate::import::STORAGE_RESERVE;
-use crate::library::{Library, Result, lock, sync_dir};
+use crate::library::{Error, Library, Result, lock, sync_dir};
 use crate::saves::{delete_dir, directory_name, entries};
 use crate::title;
 
@@ -191,7 +192,7 @@ impl Library {
         }
         let ids = self.other_ids()?;
         let _saves = lock(&self.saves_lock);
-        let mut carried_left = self.carried_left(&self.sent_saves()?, from);
+        let mut carried_left = self.carried_left(&self.sent_saves()?, &from.to_string());
         let mut states: BTreeMap<(ProfileId, GameId), (Vec<Record>, bool)> = BTreeMap::new();
         let mut lacking = Vec::new();
         for head in heads.into_iter().take(MAX_HEADS) {
@@ -346,7 +347,12 @@ impl Library {
         let is_extra = !self.is_played_here(&profile, &game)? && !self.is_in_library(&game)?;
         let beside = self.kept_beside(&profile, &game)?;
         let places: Vec<PathBuf> = beside.into_iter().map(|save| save.directory).collect();
-        let Some(share) = self.share_of(from, &places, size, is_extra)? else {
+        let share = if size > self.largest_save(&game)? {
+            None
+        } else {
+            self.share_of(&from.to_string(), &places, size, is_extra)?
+        };
+        let Some(share) = share else {
             warn!(%from, %game, size, "a console sends more than its share");
             return Ok(if is_extra {
                 Reception::Refused
@@ -399,10 +405,14 @@ impl Library {
     /// Whether this console has the save of `record` already. One with the same content as a
     /// save here is the same save, and both end with one revision.
     fn learn_record(&self, profile: &ProfileId, game: &GameId, record: &Record) -> Result<Known> {
-        for present in self.states(profile, game)? {
-            if record.revision.id == present.revision.id && record.content != present.content {
-                return Ok(Known::AsAnother);
-            }
+        let states = self.states(profile, game)?;
+        let is_another = |present: &Record| {
+            record.revision.id == present.revision.id && record.content != present.content
+        };
+        if states.iter().any(is_another) {
+            return Ok(Known::AsAnother);
+        }
+        for present in states {
             match record.relation(&present) {
                 Relation::Older => return Ok(Known::Yes),
                 Relation::Newer | Relation::Apart => {}
@@ -468,8 +478,18 @@ impl Library {
             self.drop_incoming(&item)?;
             return Ok(matches!(known, Known::Yes));
         }
-        let is_extra = !self.is_played_here(&profile, &game)?;
-        let beside = if is_extra {
+        let is_carried = !self.is_played_here(&profile, &game)?;
+        // Others may have come since it was offered.
+        let states = self.kept_beside(&profile, &game)?;
+        let states: Vec<PathBuf> = states.into_iter().map(|save| save.directory).collect();
+        let is_extra = is_carried && !self.is_in_library(&game)?;
+        let from = sender(&save.directory);
+        let share = self.share_of(&from, &states, save.offer.contents.size(), is_extra)?;
+        if share.is_none() {
+            self.drop_incoming(&item)?;
+            return Err(Error::NoRoom);
+        }
+        let beside = if is_carried {
             self.carried_dir_of(&profile, &game)
         } else {
             self.waiting_dir_of(&profile, &game)
@@ -484,8 +504,8 @@ impl Library {
             parent.map_or(Ok(()), sync_dir)?;
         }
         fs::remove_file(place.join(OFFER_FILE))?;
-        info!(%profile, %game, is_extra, "a save arrived");
-        if is_extra {
+        info!(%profile, %game, is_carried, "a save arrived");
+        if is_carried {
             self.tidy_carried(&profile, &game)?;
         } else if !self.is_open(&profile, &game) {
             self.settle_newest(&profile, &game, false)?;
