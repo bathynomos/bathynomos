@@ -70,6 +70,8 @@ A is right for a lone driver. For fixes, it is a patched kernel that does not sa
 ## Tried
 On 2026-12-23, 18 commits of Valve's tree, six of the first series among them, were applied to 7.3.9 without a conflict. Realtek's patch applies too. With Arch's configuration, but Ubuntu's compiler and no debug information, the drivers they change compile; `amdgpu`, the largest, takes under four minutes on four cores. The whole kernel was not built to the end, so its time is an estimate. The two patches to rework were not written, and nothing was run on a machine.
 
+On 2026-12-28 the whole package was built on four cores in 79 minutes and 30 GB, with Arch's compiler and the five patches for Wi-Fi. It is as large as Arch's, 159 MB.
+
 ## Consequences
 - **The code comes in "Developer mode and polish".** The Wi-Fi patches came first, on x86-64. The ARM image keeps the kernel of Arch Linux ARM until its turn.
 - **`image/linux/build.sh`** takes Arch's recipe at a commit, adds the series to its sources and leaves out the headers and the documentation, which the image does not have. The package has the release number of Arch's with `.1` added. The build fails if the snapshot has another version than the recipe.
