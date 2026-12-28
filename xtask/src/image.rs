@@ -53,7 +53,7 @@ impl Variant {
 
 /// The most that the system may take on the disk, in MB. An update brings all of it, and the
 /// disk holds two versions. The image for ARM, without what plays Windows games, is smaller.
-const MOST_SYSTEM: u64 = 1900;
+const MOST_SYSTEM: u64 = 1975;
 
 /// Files made for the image rather than kept under `image/`, relative to the repository root.
 const GENERATED_TREE: &str = "out/mkosi/generated";

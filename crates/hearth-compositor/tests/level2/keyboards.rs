@@ -11,6 +11,7 @@ const OUTPUT: &str = "HDMI-A-1:1280x720";
 const KEY_A: u32 = 30;
 const KEY_B: u32 = 48;
 const KEY_VOLUMEDOWN: u32 = 114;
+const KEY_SCALE: u32 = 120;
 const KEY_LEFTMETA: u32 = 125;
 const KEY_BRIGHTNESSUP: u32 = 225;
 
@@ -235,5 +236,34 @@ fn the_built_in_keyboards_come_back_when_the_shell_goes() -> anyhow::Result<()> 
     machine.shell = start_shell(&machine.compositor)?;
     let typed = machine.type_keys(&[(KEY_A, "down", "own")])?;
     assert_eq!(typed, [(KEY_A, true)]);
+    Ok(())
+}
+
+#[test]
+fn a_game_gets_the_keymap_of_the_layout_the_shell_names() -> anyhow::Result<()> {
+    let mut machine = Convertible::start()?;
+    machine.game.roundtrip()?;
+    assert!(machine.game.state.keymap.contains("English (US)"));
+    machine.shell.set_keyboard_layout("fr", "")?;
+    machine
+        .game
+        .wait_for("a French keymap", |state| state.keymap.contains("French"))?;
+    machine.shell.set_keyboard_layout("no such layout", "")?;
+    machine.shell.roundtrip()?;
+    machine.game.roundtrip()?;
+    assert!(machine.game.state.keymap.contains("French"));
+    Ok(())
+}
+
+#[test]
+fn the_overview_key_opens_quick_access_over_a_game() -> anyhow::Result<()> {
+    let mut machine = Convertible::start()?;
+    let typed = machine.type_keys(&[(KEY_SCALE, "down", "own"), (KEY_SCALE, "up", "own")])?;
+    assert_eq!(typed, [], "the game does not see the key");
+    let quick = |pressed| ShellEvent::Action {
+        action: Action::Quick,
+        pressed,
+    };
+    assert_eq!(machine.shell_input()?, [quick(true), quick(false)]);
     Ok(())
 }

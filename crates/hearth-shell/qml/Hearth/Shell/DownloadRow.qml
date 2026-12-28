@@ -31,10 +31,10 @@ RowFrame {
         if (transfer.group !== Shell.CurrentGroup)
             //: The state of a download, such as "Waiting", and its size.
             return qsTr("%1 · %2").arg(state).arg(Strings.size(transfer.total)) + "\u009C" + state;
-        const speed = transfer.speed >= 0 && !transfer.fromDrive ? Strings.speed(transfer.speed) : state;
+        const speed = transfer.speed >= 0 && !transfer.fromDrive && !transfer.moves ? Strings.speed(transfer.speed) : state;
         if (transfer.remaining < 0)
             return speed;
-        //: The speed of a download, or "Copying", and the time left, such as "About 6 min".
+        //: The speed of a download, "Copying" or "Moving", and the time left, such as "About 6 min".
         return qsTr("%1 · %2", "speed and time left").arg(speed).arg(Strings.timeLeft(transfer.remaining)) + "\u009C" + speed;
     }
 

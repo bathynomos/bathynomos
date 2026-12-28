@@ -44,6 +44,10 @@ const MIDDLE: [usize; 2] = [13, 87];
 /// button takes. Its square takes 6%.
 const HELD_BUTTON_SHARE: usize = 3;
 
+/// Lines in which old and new pixels may mix in a picture read during its copy to the graphics
+/// card. Three have been seen.
+const MIXED_LINES: usize = 8;
+
 /// Smallest difference of a channel that counts: a step of the 15-bit colours of the test
 /// game.
 const COLOUR_STEP: u8 = 8;
@@ -292,6 +296,41 @@ impl Picture {
                 .iter()
                 .zip(&other.pixels)
                 .all(|(&a, &b)| !differ(a, b))
+    }
+
+    /// Whether the picture was taken while the graphics card received `after` in place of
+    /// `before`.
+    pub fn is_torn_between(&self, before: &Self, after: &Self) -> bool {
+        let sizes = [self, before].map(|picture| (picture.width, picture.height));
+        sizes[0] == sizes[1]
+            && self.uncopied(after).is_some_and(|rest| {
+                let old = &before.pixels[before.pixels.len() - rest.len()..];
+                rest.iter().zip(old).all(|(&a, &b)| !differ(a, b))
+            })
+    }
+
+    /// Whether the picture was taken while the graphics card received `after` in place of
+    /// black, which a new mode starts from.
+    pub fn is_torn_over_black(&self, after: &Self) -> bool {
+        self.uncopied(after)
+            .is_some_and(|rest| rest.iter().all(|&pixel| !differ(pixel, BLACK)))
+    }
+
+    /// What follows the first lines of `after` in the picture, if it starts with them, without
+    /// the lines where old and new pixels mix.
+    fn uncopied(&self, after: &Self) -> Option<&[Colour]> {
+        if (self.width, self.height) != (after.width, after.height) {
+            return None;
+        }
+        let copied = self
+            .pixels
+            .iter()
+            .zip(&after.pixels)
+            .take_while(|&(&a, &b)| !differ(a, b))
+            .count();
+        self.pixels
+            .get(copied + MIXED_LINES * self.width..)
+            .filter(|rest| copied >= self.width && !rest.is_empty())
     }
 
     pub fn shown(&self) -> Shown {
@@ -743,6 +782,42 @@ mod tests {
         let shade = |step| upright([red + step, green, blue], &[]);
         assert!(shade(0).looks_like(&shade(COLOUR_STEP - 1)));
         assert!(!shade(0).looks_like(&shade(COLOUR_STEP)));
+    }
+
+    #[test]
+    fn tells_a_picture_taken_during_a_copy() {
+        let before = upright(PANEL, &[]);
+        let after = upright(HOME, &[]);
+        for (rest, over_before, over_black) in [
+            (PANEL, true, false),
+            (BLACK, false, true),
+            (BAND, false, false),
+        ] {
+            let torn = |areas: &[[usize; 4]]| {
+                let areas: Vec<_> = areas.iter().map(|&area| (area, rest)).collect();
+                let picture = upright(HOME, &areas);
+                (
+                    picture.is_torn_between(&before, &after),
+                    picture.is_torn_over_black(&after),
+                )
+            };
+            let expected = (over_before, over_black);
+            assert_eq!(torn(&[[0, 40, 160, 100]]), expected);
+            let mixed = [
+                [90, 40, 160, 41],
+                [120, 41, 160, 42],
+                [20, 42, 160, 43],
+                [0, 43, 160, 100],
+            ];
+            assert_eq!(torn(&mixed), expected);
+            for whole in [[0, 40, 160, 60], [0, 0, 160, 100], [0, 93, 160, 100]] {
+                assert_eq!(torn(&[whole]), (false, false), "{whole:?}");
+            }
+        }
+        let torn = upright(HOME, &[([0, 40, 160, 100], PANEL)]);
+        assert!(!torn.is_torn_between(&after, &before));
+        let turned = picture(PanelOrientation::LeftSideUp, PANEL, &[]);
+        assert!(!torn.is_torn_between(&turned, &after));
     }
 
     #[test]

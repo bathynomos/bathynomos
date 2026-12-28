@@ -34,6 +34,7 @@ use hearth_shell::first_boot::Step;
 use hearth_shell::importer::Report;
 use hearth_shell::installation::{self, Disk};
 use hearth_shell::language::Language;
+use hearth_shell::moves::{Move, NotMoved};
 use hearth_shell::recipes::{self, Find};
 use hearth_shell::settings::UiScale;
 use hearth_shell::state::{
@@ -529,6 +530,97 @@ fn games_drives(check: &mut Check, scale: UiScale) -> Result<()> {
         "NoticeLayer",
         "notice of a game whose drive is away",
     );
+    game_moves(check, id, &open)
+}
+
+/// The move of a game to the drive `id`, from its options to its end.
+fn game_moves(
+    check: &mut Check,
+    id: GamesDriveId,
+    open: &dyn Fn() -> Result<Console>,
+) -> Result<()> {
+    let to = Place::Drive(id);
+    let game = console::game(0)?.id;
+    let dir = tempfile::tempdir()?;
+    let library = Library::open(
+        &dir.path().join("library"),
+        &dir.path().join("catalog"),
+        Path::new(DISC_READER),
+    )?;
+    let subject = Move {
+        game,
+        from: Place::Console,
+    }
+    .subject()?;
+    let transfer = library
+        .add_transfer(
+            &TransferRequest {
+                title: GAME.to_owned(),
+                cover: None,
+                origin: String::new(),
+                subject,
+                carrier: Carrier::Drive,
+                resumable: false,
+                place: Place::Console,
+                size: 987_654_321,
+                room: 1000,
+            },
+            &[],
+        )?
+        .ok_or("no room for a transfer")?;
+    let transfer = Transfer {
+        place: to,
+        ..transfer
+    };
+    let told = |event| Input::Transfer(transfer.id, TransferRun::FIRST, event);
+
+    let mut console = open()?;
+    console.press(Action::Option);
+    check.home(
+        &mut console,
+        "GameOptions",
+        "options of a game that can move",
+    );
+    console.press(Action::Back);
+    console.input(Input::TransferAdded(transfer.clone()));
+    let mut notice = |console: &mut Console, scene: &str| {
+        let scene = format!("notice of a move, {scene}");
+        check.view(console, "NoticeLayer", "NoticeLayer", &scene);
+    };
+    notice(&mut console, "asked");
+    let mut console = open()?;
+    console.input(Input::NotMoved(game, NotMoved::NoRoom));
+    notice(&mut console, "without room");
+    let failed = TransferEvent::Stopped(TransferStopped::Failed(TransferFailure::CannotPrepare));
+    for event in [TransferEvent::Done, failed] {
+        let mut console = open()?;
+        console.input(Input::Transfers(vec![transfer.clone()]));
+        console.input(told(event));
+        notice(&mut console, &format!("{event:?}"));
+    }
+
+    let begun = TransferEvent::Step(TransferStep::Progress(TransferProgress {
+        received: 7_340_032,
+        to_write: 1,
+    }));
+    let away = TransferEvent::Stopped(TransferStopped::Needs(Need::GamesDrive));
+    for event in [begun, away, failed] {
+        let mut console = open()?;
+        console.input(Input::Transfers(vec![transfer.clone()]));
+        console.input(told(event));
+        console.presses(&[Action::Down, Action::Accept, Action::Accept]);
+        check.home(&mut console, "DownloadsView", &format!("a move, {event:?}"));
+        console.press(Action::Option);
+        check.home(
+            &mut console,
+            "TransferOptions",
+            &format!("options of a move, {event:?}"),
+        );
+        if event == begun {
+            console.press(Action::Accept);
+            check.home(&mut console, "RemoveTransferDialog", "a move being stopped");
+        }
+    }
     Ok(())
 }
 
