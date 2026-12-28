@@ -61,6 +61,10 @@ const GENERATED_TREE: &str = "out/mkosi/generated";
 /// Directories used by mkosi, relative to the repository root.
 const MKOSI_DIRS: [&str; 2] = ["out/mkosi/packages", "out/mkosi/build"];
 
+/// What `image/linux/build.sh` made, the kernel of the image for PCs (ADR 0045), relative to
+/// the repository root.
+const KERNEL_DIR: &str = "out/linux";
+
 /// Package databases of the pinned snapshot, relative to the repository root.
 const DATABASES_DIR: &str = "out/mkosi/databases";
 
@@ -112,6 +116,11 @@ pub fn build(
     if let Some(family) = family {
         Family::open(root, family)?.build(&databases.distribution)?;
     }
+    let kernel = (Arch::HOST == Arch::X86_64).then(|| root.join(KERNEL_DIR));
+    if let Some(kernel) = &kernel {
+        // Without it, mkosi would take Arch's.
+        check_kernel(kernel)?;
+    }
     let generated = root.join(GENERATED_TREE);
     update::install_keyring(root, &generated, update_keyring)?;
     let boot_key = BootKey::open(root)?;
@@ -123,6 +132,7 @@ pub fn build(
             generated: &generated,
             boot_key: &boot_key,
             databases: &databases,
+            kernel: kernel.as_deref(),
         },
         output_dir,
         workspace_dir,
@@ -144,6 +154,25 @@ pub fn build(
     }
     if Arch::HOST == Arch::X86_64 {
         check_microcode(&output_dir.join("bathynomos.efi"))?;
+    }
+    Ok(())
+}
+
+/// Fails unless `dir` holds one kernel, as a package.
+fn check_kernel(dir: &Path) -> Result<()> {
+    let mut packages = 0;
+    if dir.is_dir() {
+        for entry in fs::read_dir(dir)? {
+            let name = entry?.file_name();
+            let name = name.to_string_lossy();
+            packages += usize::from(name.starts_with("linux-") && name.contains(".pkg.tar."));
+        }
+    }
+    if packages != 1 {
+        bail!(
+            "{} holds {packages} kernels instead of one: image/linux/build.sh builds it",
+            dir.display()
+        );
     }
     Ok(())
 }
@@ -264,6 +293,8 @@ struct Inputs<'a> {
     generated: &'a Path,
     boot_key: &'a BootKey,
     databases: &'a Databases,
+    /// Directory of the package that replaces the kernel of the distribution, if there is one.
+    kernel: Option<&'a Path>,
 }
 
 fn mkosi_args(
@@ -288,6 +319,9 @@ fn mkosi_args(
         "--cache-directory".to_owned(),
         inputs.databases.dir.display().to_string(),
     ];
+    if let Some(dir) = inputs.kernel {
+        args.extend(["--package-directory".to_owned(), dir.display().to_string()]);
+    }
     if inputs.databases.complete {
         args.extend(["--cache-only".to_owned(), "metadata".to_owned()]);
     }
@@ -336,6 +370,7 @@ mod tests {
                 generated: Path::new("/r/generated"),
                 boot_key: &boot_key(),
                 databases: &databases,
+                kernel: None,
             },
             Path::new("/r/o"),
             workspace_dir.map(Path::new),
@@ -366,6 +401,47 @@ mod tests {
                 "build",
             ]
         );
+    }
+
+    #[test]
+    fn the_kernel_comes_before_that_of_the_distribution() {
+        let databases = Databases {
+            dir: PathBuf::from("/r/databases"),
+            distribution: String::new(),
+            complete: false,
+        };
+        let args = mkosi_args(
+            &Inputs {
+                image_dir: Path::new("/r/image"),
+                generated: Path::new("/r/generated"),
+                boot_key: &boot_key(),
+                databases: &databases,
+                kernel: Some(Path::new("/r/linux")),
+            },
+            Path::new("/r/o"),
+            None,
+            Variant::Prod,
+            None,
+            None,
+        );
+        assert_eq!(
+            args[12..],
+            ["--package-directory", "/r/linux", "--force", "build"]
+        );
+    }
+
+    #[test]
+    fn an_image_is_not_built_without_one_kernel() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let dir = root.path().join("linux");
+        assert!(check_kernel(&dir).is_err());
+        fs::create_dir(&dir)?;
+        assert!(check_kernel(&dir).is_err());
+        fs::write(dir.join("linux-1-1.1-x86_64.pkg.tar.zst"), "")?;
+        check_kernel(&dir)?;
+        fs::write(dir.join("linux-2-1.1-x86_64.pkg.tar.zst"), "")?;
+        assert!(check_kernel(&dir).is_err());
+        Ok(())
     }
 
     /// The first boot copies the image's `/etc` to the state partition, which no update
@@ -521,6 +597,7 @@ mod tests {
                 generated: Path::new("/r/generated"),
                 boot_key: &boot_key(),
                 databases: &databases,
+                kernel: None,
             },
             Path::new("/r/o"),
             None,
