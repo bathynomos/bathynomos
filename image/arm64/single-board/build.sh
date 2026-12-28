@@ -25,8 +25,8 @@ unset CROSS_COMPILE
 
 # The place of a boot loader: from 32 KiB to 1 MiB, where the first partition starts. It
 # is filled, and ends with a line that tells the installer that this one is whole
-# (hearth-boot-loader@.service).
-mark='\nhearth-boot-loader\n'
+# (bathynomos-boot-loader@.service).
+mark='\nbathynomos-boot-loader\n'
 size=$((1024 * 1024 - 32 * 1024 - $(printf "$mark" | wc -c)))
 
 if [ $# -gt 0 ]; then
@@ -87,9 +87,9 @@ ROW
     cd "$work/u-boot"
     git clean --quiet -dfx
     cat "$single_board/u-boot.config" "$single_board/${processor%,*}.config" \
-        > configs/hearth-processor.config
+        > configs/bathynomos-processor.config
     if [ -f "$single_board/$name.config" ]; then
-        cat "$single_board/$name.config" >> configs/hearth-processor.config
+        cat "$single_board/$name.config" >> configs/bathynomos-processor.config
     fi
     for board in $(awk -v processor="$processor" '$2 == processor { print $1 }' "$work/boards"); do
         read -r config tree <<ROW
@@ -97,15 +97,15 @@ $(awk -v board="$board" '$1 == board { print $3, $4 }' "$work/boards")
 ROW
         # Linux's device tree of this very board: some configurations have those of several,
         # which do not all fit, and some an older one of U-Boot's own.
-        cat configs/hearth-processor.config - > configs/hearth.config <<TREE
+        cat configs/bathynomos-processor.config - > configs/bathynomos.config <<TREE
 CONFIG_OF_UPSTREAM=y
 CONFIG_DEFAULT_DEVICE_TREE="$tree"
 CONFIG_OF_LIST="$tree"
 TREE
-        make "${config}_defconfig" hearth.config
+        make "${config}_defconfig" bathynomos.config
         # An option that the board does not allow is dropped without an error.
-        if grep '^CONFIG_' configs/hearth.config | grep -vxFf .config \
-            || sed -n 's/^# \(CONFIG_[A-Z0-9_]*\) is not set$/^\1=/p' configs/hearth.config \
+        if grep '^CONFIG_' configs/bathynomos.config | grep -vxFf .config \
+            || sed -n 's/^# \(CONFIG_[A-Z0-9_]*\) is not set$/^\1=/p' configs/bathynomos.config \
                 | grep -f - .config; then
             echo "the configuration of $board differs in the options above" >&2
             exit 1

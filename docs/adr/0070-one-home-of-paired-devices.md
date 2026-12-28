@@ -5,17 +5,17 @@ Status: accepted (2026-12-25), not built. "Local sync" and "Home service" delive
 - [0047](0047-a-phone-as-second-screen.md): its devices are shown with those of the home;
 - [0051](0051-one-place-to-add-games-and-apps.md): one page for the games of all the player's devices, in place of a row for each, which may put forward the player's own games and search them;
 - [0034](0034-button-layouts-of-games.md): the layout the player made for a game is shared between consoles;
-- [0041](0041-recipes.md): Hearth's own apps on one device share the sign-in to a media server;
+- [0041](0041-recipes.md): BathynomOS's own apps on one device share the sign-in to a media server;
 - [0020](0020-offline-first-and-player-engines.md): another service listens on the local network, only while a device is paired or being paired.
 
-The designs of [#244](https://github.com/hearth-console/hearth/issues/244) (between consoles), [#245](https://github.com/hearth-console/hearth/issues/245) (home service) and [#309](https://github.com/hearth-console/hearth/issues/309) (another screen, away from home) hold for what is not repeated here.
+The designs of [#244](https://github.com/bathynomos/bathynomos/issues/244) (between consoles), [#245](https://github.com/bathynomos/bathynomos/issues/245) (home service) and [#309](https://github.com/bathynomos/bathynomos/issues/309) (another screen, away from home) hold for what is not repeated here.
 
 ## Context
-The plan was made for two consoles and an optional server. A home may have several consoles, most of them off at a given time, beside media servers, phones, computers and e-readers that only run Hearth's applications. Then:
+The plan was made for two consoles and an optional server. A home may have several consoles, most of them off at a given time, beside media servers, phones, computers and e-readers that only run BathynomOS's applications. Then:
 - **Pairing two by two does not scale**: eight devices make 28 pairs, each with its code, and its question for each player.
 - **Two consoles are seldom on together**, and each has only the saves of its own games, so it cannot pass on those of another.
 - **Pairing was designed four times**: consoles (#244), a phone (0047), a computer and a tunnel (#309).
-- **Nothing says what media servers already keep**, so Hearth could do it again.
+- **Nothing says what media servers already keep**, so BathynomOS could do it again.
 - **A game that is on another console is out of sight**, and a console short of room has nowhere to put one.
 
 ## Decision
@@ -32,20 +32,20 @@ The plan was made for two consoles and an optional server. A home may have sever
 | Display, sound, Wi-Fi, controllers, storage | The device | Never: they describe the machine |
 | Saves of a PC game played on another system | The store of that game | By the store ("Stores") |
 
-**Hearth never keeps a second copy of what a media server keeps.** Two keepers would disagree, and other clients of that server would be left out.
+**BathynomOS never keeps a second copy of what a media server keeps.** Two keepers would disagree, and other clients of that server would be left out.
 
 ### The devices of a home
 | Kind | Takes part | Holds |
 |---|---|---|
-| Hearth console | Fully | Its games, the profiles, the saves it can carry |
+| BathynomOS console | Fully | Its games, the profiles, the saves it can carry |
 | Home service, optional | Fully, without screen or player | All the saves with more earlier ones, games |
 | Phone, tablet, e-reader, computer with another system | Through applications; as a second screen and controller; the computer also with the preparation tool | Its offline copies |
-| Media server | Not a member: it knows accounts, not devices of Hearth | Media, places, lists |
+| Media server | Not a member: it knows accounts, not devices of BathynomOS | Media, places, lists |
 
 A console that also starts another system is absent from the home while that one runs.
 
 - **A home is a list of devices**: for each, its public key, kind, name, and the console that added it, whose signature covers the entry. No member is the master.
-- **A device joins once, on any console, and the others learn it from the list.** Only consoles add devices. `hearth-home` can remove one, in its terminal.
+- **A device joins once, on any console, and the others learn it from the list.** Only consoles add devices. `bathynomos-home` can remove one, in its terminal.
 - **One page in Settings, "My devices", and two gestures.** Between two devices with a screen, the six digits of #244, confirmed on both. With a phone, the QR code of 0047. The home service shows its digits in its terminal.
 - **The player decides the kind**, on the console that adds: "Add <name> as a console? It will receive the saves of the players you choose." What a device says of itself only words the question. A QR code never adds a console or a home service. Rights follow from the kind alone.
 - **Consoles and the home service hold the whole list.** Any other device holds only the names and keys of these, passes nothing on, and is never told that a save exists.
@@ -65,7 +65,7 @@ A console that also starts another system is absent from the home while that one
 - **It does not sign the device out of a media server.** The page says so, and offers to revoke its key where the server allows it.
 
 ### Who holds the keys
-The shell keeps the list, in its own database, and signs an entry only once the player confirms it there. `hearth-home` signs one thing, a removal asked in its terminal; what the removed device had added is then asked on the next console that hears of it. `hearth-sync`, the sandboxed program of #244, gets the list, checks what it receives against it, and can sign no entry. It alone speaks the protocol of the members; the second screen keeps its own service.
+The shell keeps the list, in its own database, and signs an entry only once the player confirms it there. `bathynomos-home` signs one thing, a removal asked in its terminal; what the removed device had added is then asked on the next console that hears of it. `bathynomos-sync`, the sandboxed program of #244, gets the list, checks what it receives against it, and can sign no entry. It alone speaks the protocol of the members; the second screen keeps its own service.
 
 ### Consoles carry the saves of the others
 - **A console takes the saves of the players it knows, also for games it does not have**, within a limit (512 MB, less on a small card) and up to a size for each (16 MB); both are to be tuned. Larger ones are only announced. A hundred saves of 128 KiB, the largest of the GBA, take 12.5 MiB.
@@ -79,7 +79,7 @@ The shell keeps the list, in its own database, and signs an entry only once the 
 - **"All my games" is a page of "Add"**, in place of a row for each paired console or server in 0051. It shows the games of the home that this console does not have. The library stays the place of those it has, so no game is in both. With no device paired, it says so and leads to "My devices".
 - **It tells what is available now**, from a device that answers, and what is on a device that is off, with its name and when it was last seen: "On <console>, last seen yesterday".
 - **It holds hundreds of games**, with a controller and on a weak console, in tabs that L1 and R1 switch:
-  - **"Selection"**, where it opens: the title of the focused game and where it is, over rows of tiles, as the home of Hearth Cinema has them. The first, "Continue", holds what this player started on another device; "Never played" and "Recently added" follow. A row ends with "See all", which opens the grid, and one with nothing in it is not shown.
+  - **"Selection"**, where it opens: the title of the focused game and where it is, over rows of tiles, as the home of BathynomOS Cinema has them. The first, "Continue", holds what this player started on another device; "Never played" and "Recently added" follow. A row ends with "See all", which opens the grid, and one with nothing in it is not shown.
   - **"All"** and **"Available now"**: the grid of the library, with the same sort, filter and jump by letter, on the same buttons. Here the filter also has a search and the device. The line at the bottom has the title, then the device and the size in place of the play time.
 - **It has no look of its own.** The grid is the template T2 Grid ([templates.md](../design/templates.md)). The rows are a new one, T10 Browse, shared with the applications. It joins the design documents before this page is built, with the mark of a tile whose device is off.
 - **The rows come from what this console knows**: the list of games, and the saves and play time of the player who is signed in, which the devices already share. Dates only order the tiles: a wrong clock costs nothing else. Covers load as they come into view.
@@ -115,7 +115,7 @@ The shell keeps the list, in its own database, and signs an entry only once the 
   - Kavita, with its [auth keys](https://wiki.kavitareader.com/guides/user-settings/3rdpartyclients/), and Navidrome, with [a key for each player since 0.65](https://github.com/navidrome/navidrome/releases/tag/v0.65.0): the same, if an application may create one without the password (unverified).
 
   Where a server offers none, the password is typed.
-- **Hearth's own applications on one device share the sign-in**: whoever linked one finds the next one linked. Those from catalogues get nothing of it, and the data of an app is still never sent (0046).
+- **BathynomOS's own applications on one device share the sign-in**: whoever linked one finds the next one linked. Those from catalogues get nothing of it, and the data of an app is still never sent (0046).
 
 ### Away from home
 "Play away from home" (#309) uses the same list: an entry also holds the device's WireGuard key.
@@ -131,7 +131,7 @@ The shell keeps the list, in its own database, and signs an entry only once the 
 - **The applications** compare places without clocks, and share a sign-in on one device, without waiting for any of these. On a console, where an app sees only its own files, the shared sign-in comes with "Local sync".
 
 ## Alternatives rejected
-- **Places and lists through Hearth**: a second keeper, as above.
+- **Places and lists through BathynomOS**: a second keeper, as above.
 - **The media server as the store of saves**: none has a place for them, and a console would need an account.
 - **A master console**: it would be the one that is off, or lost.
 - **Phones as carriers of saves**: Android limits what an application does in the background, so nobody could count on them.

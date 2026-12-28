@@ -1,12 +1,12 @@
 # Documentation
 
-New to Hearth? The [README](../README.md) shows what it is and how far along it is. This page leads to the rest.
+New to BathynomOS? The [README](../README.md) shows what it is and how far along it is. This page leads to the rest.
 
 ## I want to install it and play
 
 The [player's guide](guide.md) goes from an empty USB drive to the first game, then to updates and what to do when something goes wrong.
 
-## I want to understand how Hearth works
+## I want to understand how BathynomOS works
 
 | Read | To learn |
 |---|---|
@@ -30,7 +30,7 @@ A few records explain most of the project: [offline first](adr/0020-offline-firs
 
 | Read | To learn |
 |---|---|
-| [Contributing](../CONTRIBUTING.md) | How to build Hearth, test it and propose a change |
+| [Contributing](../CONTRIBUTING.md) | How to build BathynomOS, test it and propose a change |
 | [Working rules](../AGENTS.md) | The principles and conventions every change follows, and the full list of checks |
 | [Interfaces](../protocols/README.md) | The protocols between the components |
 | [Engine manifests](../protocols/engine-manifest.md) | How a program that runs games is described and isolated |

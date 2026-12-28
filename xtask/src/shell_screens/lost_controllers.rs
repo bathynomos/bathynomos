@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use hearth_test_inputplumber::FakeInputPlumber;
+use bathynomos_test_inputplumber::FakeInputPlumber;
 
 use super::layout::Home;
 use super::{

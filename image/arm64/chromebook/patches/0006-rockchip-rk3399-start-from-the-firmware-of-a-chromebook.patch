@@ -1,4 +1,4 @@
-From: The Hearth Authors
+From: The BathynomOS Authors
 Subject: [PATCH] rockchip: rk3399: start from the firmware of a Chromebook
 
 One U-Boot for Bob, Kevin and Scarlet. The firmware has set up the DRAM and

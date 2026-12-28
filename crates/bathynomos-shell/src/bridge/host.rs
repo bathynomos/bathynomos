@@ -1,0 +1,106 @@
+//! The C++ host of the shell's windows (`cpp/shell_host.h`): the
+//! `bathynomos_shell_v1` connection on Qt's own `wl_display`, the home, quick
+//! access and notice windows with their roles, keyboard input, the tick
+//! timer and the service manager's readiness and watchdog.
+
+use cxx::UniquePtr;
+use cxx_qt::{CxxQtThread, Threading};
+
+use crate::bridge::controller::ShellController;
+use crate::covers::Covers;
+
+#[cxx::bridge(namespace = "bathynomos")]
+mod ffi {
+    // SAFETY: the declarations match cpp/shell_host.h.
+    unsafe extern "C++" {
+        include!("bathynomos-shell/shell_host.h");
+        include!("bathynomos-shell/src/bridge/controller.cxxqt.h");
+
+        type ShellHost;
+        type ShellController = crate::bridge::controller::ShellController;
+
+        /// The host keeps a reference to the controller, which must outlive
+        /// it. It calls the controller from the Qt event loop only: its
+        /// slots on the controller's display effects are queued, so it never
+        /// re-enters `ShellController::handle`.
+        #[rust_name = "new_shell_host"]
+        unsafe fn newShellHost(
+            controller: Pin<&mut ShellController>,
+            covers: Box<Covers>,
+        ) -> UniquePtr<ShellHost>;
+
+        fn bind(self: Pin<&mut ShellHost>) -> bool;
+        fn load(self: Pin<&mut ShellHost>) -> bool;
+        #[rust_name = "start_watchdog"]
+        fn startWatchdog(self: Pin<&mut ShellHost>, interval_ms: i32);
+    }
+
+    extern "Rust" {
+        type Covers;
+
+        /// The image file of the cover `id`; empty without one.
+        fn file(self: &Covers, id: &str) -> Vec<u8>;
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum HostError {
+    #[error("the shell controller could not be created")]
+    NoController,
+    #[error("bathynomos_shell_v1 is unavailable: the shell runs only under bathynomos-compositor")]
+    NoProtocol,
+    #[error("the shell's views could not be loaded")]
+    Views,
+}
+
+/// The controller and the host that serves it, dropped host first.
+pub struct Host {
+    host: UniquePtr<ffi::ShellHost>,
+    controller: UniquePtr<ShellController>,
+}
+
+impl Host {
+    /// Binds `bathynomos_shell_v1` for the controller; the views show
+    /// `covers`.
+    pub fn bind(
+        mut controller: UniquePtr<ShellController>,
+        covers: Covers,
+    ) -> Result<Self, HostError> {
+        let pinned = controller.as_mut().ok_or(HostError::NoController)?;
+        // SAFETY: `Host` owns the controller and drops it after the host,
+        // its fields being dropped in order. The host calls the controller
+        // only from the event loop, never while a call of the controller is
+        // under way (`ShellHost::bind` in cpp/shell_host.cpp).
+        let host = unsafe { ffi::new_shell_host(pinned, Box::new(covers)) };
+        let mut this = Self { host, controller };
+        if this.host.as_mut().is_some_and(|host| host.bind()) {
+            Ok(this)
+        } else {
+            Err(HostError::NoProtocol)
+        }
+    }
+
+    /// For reports from other threads.
+    pub fn qt_thread(&self) -> Option<CxxQtThread<ShellController>> {
+        self.controller.as_ref().map(Threading::qt_thread)
+    }
+
+    /// Pings the service manager's watchdog every `interval_ms` from the Qt
+    /// event loop.
+    pub fn start_watchdog(&mut self, interval_ms: i32) {
+        if let Some(host) = self.host.as_mut() {
+            host.start_watchdog(interval_ms);
+        }
+    }
+
+    /// Loads the boot scene, which shows once the compositor names the
+    /// primary output; the first screen follows once the library is open, and
+    /// readiness is reported on its first frame.
+    pub fn load(&mut self) -> Result<(), HostError> {
+        if self.host.as_mut().is_some_and(|host| host.load()) {
+            Ok(())
+        } else {
+            Err(HostError::Views)
+        }
+    }
+}

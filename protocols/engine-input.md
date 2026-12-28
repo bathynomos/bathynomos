@@ -86,7 +86,7 @@ the touch screen, so a touch never reaches the other screen.
   - *A console without a right stick*, such as the Nintendo DS: the stick is the
     stylus's, always.
   - *A console with one*, the C-stick of the New Nintendo 3DS: the stick is the
-    game's in every game, as nothing Hearth reads says which games use it. The
+    game's in every game, as nothing BathynomOS reads says which games use it. The
     stylus borrows it: a click of the right stick takes the stylus out or puts it
     away, at once. To build: the player can give the stick to the stylus for one
     game, on the page of its buttons. That is a setting of the engine, beside the
@@ -115,7 +115,7 @@ Verification: at level 3, recordings are replayed through virtual
 controllers in the VM. Level 2 has no `/dev/uinput`, so reading a device is not
 exercised there; the cores' tests feed evdev events to the host's mapping, with
 the layout of each engine manifest, and check every button the game reads
-(`crates/hearth-emu/tests/cores/controls.rs`) and that a Nintendo DS and a
+(`crates/bathynomos-emu/tests/cores/controls.rs`) and that a Nintendo DS and a
 Nintendo 3DS game feel the stylus at the pixel it points at (`nds.rs` and
 `n3ds.rs` there). They do not go through the host's main loop: that a manifest's
 layout reaches a device is unverified until level 3.

@@ -1,5 +1,5 @@
 [package]
-name = "hearth-test-program"
+name = "bathynomos-test-program"
 description = "A native game that keeps what it saw in its save, installed from a recipe in a VM scenario."
 version.workspace = true
 edition.workspace = true

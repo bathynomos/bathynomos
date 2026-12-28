@@ -20,7 +20,7 @@ pub struct CardArgs {
     family: String,
     /// The machine, as the family names it.
     machine: String,
-    /// Disk image to start [default: out/image/<family>/prod/hearth.raw]
+    /// Disk image to start [default: out/image/<family>/prod/bathynomos.raw]
     #[arg(long, value_name = "PATH")]
     image: Option<PathBuf>,
     /// Make the card that tests the machine and holds its report (ADR 0061), rather than a
@@ -44,14 +44,13 @@ pub fn card(args: &CardArgs) -> Result<()> {
             loader.display()
         );
     }
-    let image = args
-        .image
-        .clone()
-        .unwrap_or_else(|| image::output_dir(&root, Some(&args.family), "prod").join("hearth.raw"));
+    let image = args.image.clone().unwrap_or_else(|| {
+        image::output_dir(&root, Some(&args.family), "prod").join("bathynomos.raw")
+    });
     let dir = root.join("out/card");
     fs::create_dir_all(&dir).with_context(|| format!("failed to create {}", dir.display()))?;
     let kind = if args.self_test { "self-test-" } else { "" };
-    let card = dir.join(format!("hearth-{kind}{}.raw", args.machine));
+    let card = dir.join(format!("bathynomos-{kind}{}.raw", args.machine));
     if args.self_test {
         self_test::make(&image, &card)?;
     } else {
@@ -68,7 +67,7 @@ pub fn card(args: &CardArgs) -> Result<()> {
 }
 
 /// The identifier of the image that has no family, `ImageId=` in mkosi's configuration.
-pub const IMAGE_ID: &str = "hearth";
+pub const IMAGE_ID: &str = "bathynomos";
 
 /// The identifier of the image, that of `family` if there is one. The files of an update start
 /// with it, so a console takes its own only.
@@ -225,7 +224,7 @@ mod tests {
         assert_eq!(runs()?, "packages\nloaders\nloaders\nloaders\n");
 
         let shared = root.path().join("image/arm64").join(SHARED_U_BOOT);
-        fs::write(shared.join("hearth-common.config"), "one")?;
+        fs::write(shared.join("bathynomos-common.config"), "one")?;
         family.build("date 1")?;
         assert_eq!(runs()?, "packages\nloaders\nloaders\nloaders\nloaders\n");
 

@@ -3,15 +3,15 @@
 Programs written for this repository and built from source by `cargo xtask`;
 no ROM file is checked in. The PlayStation games shared by several
 tests are written in Rust, in
-[`hearth-test-ps1`](../../crates/hearth-test-ps1/src/lib.rs), those of the
+[`bathynomos-test-ps1`](../../crates/bathynomos-test-ps1/src/lib.rs), those of the
 Master System and the Game Gear in
-[`hearth-test-sega-8-bit`](../../crates/hearth-test-sega-8-bit/src/lib.rs),
+[`bathynomos-test-sega-8-bit`](../../crates/bathynomos-test-sega-8-bit/src/lib.rs),
 those of the GameCube and the Wii in
-[`hearth-test-gamecube-wii`](../../crates/hearth-test-gamecube-wii/src/lib.rs),
+[`bathynomos-test-gamecube-wii`](../../crates/bathynomos-test-gamecube-wii/src/lib.rs),
 and the PSP game in
-[`hearth-test-psp`](../../crates/hearth-test-psp/src/lib.rs).
+[`bathynomos-test-psp`](../../crates/bathynomos-test-psp/src/lib.rs).
 
-- `hearth-test/`: a Game Boy Advance program for the game scenarios. A band at
+- `bathynomos-test/`: a Game Boy Advance program for the game scenarios. A band at
   the top of the screen changes colour every frame, a row of squares lights up
   for held buttons, a square wave plays (an octave higher while A is held),
   and battery RAM holds the signature `HRTH`, then the boot count, the number
@@ -23,4 +23,4 @@ and the PSP game in
 
 Build them, the games in Rust that the scenarios play, and the cover and
 the packages, one of them damaged, that the import scenario puts beside
-`hearth-test.gba`, with `cargo xtask test-rom`; it needs `arm-none-eabi-gcc`.
+`bathynomos-test.gba`, with `cargo xtask test-rom`; it needs `arm-none-eabi-gcc`.

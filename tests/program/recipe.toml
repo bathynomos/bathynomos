@@ -6,10 +6,10 @@ title = "Test program"
 version = "1"
 network = true
 licence = "GPL-3.0-or-later"
-sources = "https://github.com/hearth-console/hearth"
+sources = "https://github.com/bathynomos/bathynomos"
 build = "official"
 
-exec = ["{program}/hearth-test-program", "play"]
+exec = ["{program}/bathynomos-test-program", "play"]
 
 [[file]]
 id = "original"
@@ -17,5 +17,5 @@ label = "Your copy of the test program"
 names = ["original.dat"]
 
 [prepare]
-exec = ["{program}/hearth-test-program", "prepare", "{file:original}"]
+exec = ["{program}/bathynomos-test-program", "prepare", "{file:original}"]
 space = 1000000

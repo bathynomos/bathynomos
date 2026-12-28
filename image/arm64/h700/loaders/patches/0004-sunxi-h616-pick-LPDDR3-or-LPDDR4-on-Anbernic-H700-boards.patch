@@ -7,7 +7,7 @@ reads PH6 with the pull-up on: high selects LPDDR4, low LPDDR3.
 Do the same, set DCDC3 to 1.2 V for LPDDR3 and use that type's
 settings. Builds both timing backends.
 
-[Hearth: without the device tree, which build.sh writes]
+[BathynomOS: without the device tree, which build.sh writes]
 
 Link: https://github.com/Jacob-Matthew-Cook/distribution/tree/9e3f86365953c54de93f7e30c5a0e2eda8b04115/projects/ROCKNIX/devices/H700/packages/u-boot/patches
 ---

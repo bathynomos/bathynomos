@@ -1,4 +1,4 @@
-From: The Hearth Authors
+From: The BathynomOS Authors
 Subject: [PATCH] mediatek: mt8183: start from the firmware of a Chromebook
 
 One U-Boot for the machines made from Kukui and Jacuzzi. U-Boot has drivers for

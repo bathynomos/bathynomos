@@ -5,10 +5,10 @@ Status: accepted (2026-12-22), amended by [0043](0043-cores-that-draw-with-vulka
 ## Context
 The cores of the first systems draw with the CPU and hand the host a picture in memory. From the PSP and the Nintendo 3DS on, a system's own GPU is too much for that: the software renderers of PPSSPP and Azahar are the references their authors check against, not ones to play with (speed on real games unverified). libretro lets such a core ask for a rendering context (`SET_HW_RENDER`): the host creates the context and a framebuffer, and the core draws each frame into it.
 
-`hearth-emu` draws with OpenGL ES 3 through EGL. The picture has to get from the core's context to the host's without passing through memory. EGL shares textures between two contexts only when both belong to the same client API: `eglCreateContext` with a `share_context` of another one is the error `EGL_BAD_CONTEXT` (EGL 1.5, 3.7.1), and OpenGL and OpenGL ES are two. Mesa accepts the pair all the same.
+`bathynomos-emu` draws with OpenGL ES 3 through EGL. The picture has to get from the core's context to the host's without passing through memory. EGL shares textures between two contexts only when both belong to the same client API: `eglCreateContext` with a `share_context` of another one is the error `EGL_BAD_CONTEXT` (EGL 1.5, 3.7.1), and OpenGL and OpenGL ES are two. Mesa accepts the pair all the same.
 
 ## Decision
-- **OpenGL ES only.** The host accepts a request for OpenGL ES 3.x and refuses any other, so a core is built for OpenGL ES when it can be: PPSSPP with `USING_GLES2` and a patch, because it then asks for OpenGL ES 2 and a depth buffer, Azahar with `USING_GLES`, which asks for 3.2. A core that asks for a depth or stencil buffer in the host's framebuffer is refused until one that Hearth ships needs it.
+- **OpenGL ES only.** The host accepts a request for OpenGL ES 3.x and refuses any other, so a core is built for OpenGL ES when it can be: PPSSPP with `USING_GLES2` and a patch, because it then asks for OpenGL ES 2 and a depth buffer, Azahar with `USING_GLES`, which asks for 3.2. A core that asks for a depth or stencil buffer in the host's framebuffer is refused until one that BathynomOS ships needs it.
 - **One context per core, shared with the host's.** It uses the host's display and configuration, and no surface (`EGL_KHR_surfaceless_context`). Neither side sees the other's state; textures, and the fences below, are all they share. The host's context stays current except while the core runs a frame or is told of its context.
 - **One framebuffer.** It has one colour texture of the largest size the core declares once its game is loaded, and does not grow: the host refuses a larger one declared later, and a larger frame is an error.
 - **Fences both ways.** Leaving the core's context puts a fence after what the core drew, and the host's next commands wait for it on the GPU (`glWaitSync`); entering does the same for the host's last reads. The CPU never waits.
@@ -29,4 +29,4 @@ The cores of the first systems draw with the CPU and hand the host a picture in 
 - An upscaled resolution needs its option set before the core declares its largest size.
 
 ## What would change it
-A core Hearth wants that has no OpenGL ES renderer, or an EGL extension that shares textures between client APIs.
+A core BathynomOS wants that has no OpenGL ES renderer, or an EGL extension that shares textures between client APIs.

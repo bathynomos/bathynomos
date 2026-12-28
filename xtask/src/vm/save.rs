@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use anyhow::{Context, Result, bail};
-use hearth_games::{GameId, ProfileId};
+use bathynomos_games::{GameId, ProfileId};
 
 use super::guest::PLAY_SECONDS;
 use super::scenario::Scenario;
@@ -53,7 +53,7 @@ impl Save {
 
     /// Reads the save that the test ROM left in `game`, its save directory.
     pub fn read(game: &Path) -> Result<Self> {
-        hearth_test_save::saved_ram(game)
+        bathynomos_test_save::saved_ram(game)
             .as_deref()
             .and_then(Self::parse)
             .with_context(|| format!("{} holds no save of the test ROM", game.display()))
@@ -63,9 +63,9 @@ impl Save {
     fn read_windows(saves: &Path) -> Result<Self> {
         let game = one_game(saves)?;
         Self::read_lengths(
-            &hearth_test_save::installed_windows_picture(&game),
-            &hearth_test_save::windows_data(&game, "played"),
-            &hearth_test_save::windows_data(&game, "presses"),
+            &bathynomos_test_save::installed_windows_picture(&game),
+            &bathynomos_test_save::windows_data(&game, "played"),
+            &bathynomos_test_save::windows_data(&game, "presses"),
         )
     }
 

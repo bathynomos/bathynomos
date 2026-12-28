@@ -18,7 +18,7 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Factory reset | T4 Stage, T6 Dialog | [lifecycle.md](lifecycle.md#factory-reset) | Installable and updatable |
 | Installation to an internal disk | T4 Stage | [lifecycle.md](lifecycle.md#installation) | Installable and updatable |
 | Shell restarted after a crash | none visible | [experience.md](experience.md#states-and-transitions) | One game |
-| Unrecoverable shell failure (restart loop) | Failure screen (`hearth-recovery`) | [lifecycle.md](lifecycle.md#unrecoverable-failure) | Installable and updatable |
+| Unrecoverable shell failure (restart loop) | Failure screen (`bathynomos-recovery`) | [lifecycle.md](lifecycle.md#unrecoverable-failure) | Installable and updatable |
 | No session can run | Flat `bgBase` and one English sentence (Plymouth) | [lifecycle.md](lifecycle.md#unrecoverable-failure) | Installable and updatable |
 | **System feedback** | | | |
 | Volume change and mute | Level indicator, quick access row | [feedback.md](feedback.md#volume-and-brightness) | One game |

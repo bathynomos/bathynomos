@@ -1,5 +1,5 @@
 From c634393edf4127687ab4af6038d0d5eac06d9cf7 Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 17:09:06 +0000
 Subject: [PATCH 03/12] IOS/KD: create the download list when there is none
 

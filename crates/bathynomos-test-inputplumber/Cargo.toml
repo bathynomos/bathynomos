@@ -1,0 +1,17 @@
+[package]
+name = "bathynomos-test-inputplumber"
+description = "Test support: a private system bus, and a fake InputPlumber and UPower on it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+async-io = "2"
+async-lock = "3"
+zbus = "6.9"
+
+[lints]
+workspace = true
