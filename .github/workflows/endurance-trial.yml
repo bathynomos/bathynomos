@@ -1,0 +1,64 @@
+# Temporary: tries the scenario of this branch on an image of main, and is removed before the merge.
+name: endurance-trial
+
+on:
+  push:
+    branches: [claude/project-thread-tt82rd]
+    paths: [.github/workflows/endurance-trial.yml]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  play:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: short
+            length: 2700
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    container:
+      image: archlinux:base-20261213.0.638843@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/arch-snapshot
+        with:
+          packages: >-
+            rustup gcc pkgconf dosfstools mtools zstd
+            qemu-system-x86 qemu-system-x86-firmware qemu-hw-display-virtio-vga qemu-hw-display-virtio-gpu
+            qemu-img edk2-ovmf virt-firmware python python-cryptography python-pyee
+            clang libpipewire
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vm-inputs
+          run-id: 52120332175
+          github-token: ${{ github.token }}
+          path: out
+      - run: |
+          tar --extract --file=out/vm-inputs.tar.zst
+          rm out/vm-inputs.tar.zst
+          rustup toolchain install
+          cargo build --package hearth-test-gamepad --release --locked
+          install -D --mode=0755 target/release/hearth-test-gamepad out/payload/hearth-test-gamepad
+          sed -i 's|^    let mut credentials = vec!\[$|&Credential::new("systemd.unit-dropin.systemd-journald.service", include_str!("../../../image/mkosi.extra/usr/lib/systemd/system/systemd-journald.service.d/50-hearth.conf")),|' xtask/src/vm/guest.rs
+          grep -n "unit-dropin.systemd-journald" xtask/src/vm/guest.rs
+          cargo build --package xtask --locked
+      - run: target/debug/xtask vm --twin tv-1080p --scenario endurance --label endurance --payload out/payload --length ${{ matrix.length }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: trial-${{ matrix.name }}
+          path: |
+            out/vm/*/summary.json
+            out/vm/*/endurance.jsonl
+            out/vm/*/*.png
+            out/vm/*/*.log
+            out/vm/*/journal.*
+            out/vm/*/guest/
+          retention-days: 7
+# Fifth try: the journal out of huge pages.
