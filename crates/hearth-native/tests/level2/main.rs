@@ -11,6 +11,7 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt as _;
 use std::time::Instant;
 
+use hearth_test_save::kept;
 use hearth_test_unit::{Unit, wait_for};
 
 use crate::harness::Console;
@@ -298,5 +299,29 @@ fn a_preparation_that_refuses_the_files_says_why() -> TestResult {
         fs::read_to_string(console.path("game/setup/output"))?,
         "reading\nnot the right file"
     );
+    Ok(())
+}
+
+#[test]
+fn the_kept_save_of_a_native_game_is_read() -> TestResult {
+    let mut console = Console::new()?;
+    console.write("game/content/home/.quest", "content")?;
+    console.write("game/content/program/removed", "content")?;
+    console.write("game/content/program/chapter/one", "content")?;
+    let saves = console.path("saves/ann");
+    if kept::writing() {
+        let script = "echo changed > ~/.quest; echo progress > progress; \
+                      rm removed; rm -r chapter; mkdir chapter";
+        assert_eq!(console.play("ann", script)?.status()?, 0);
+        kept::keep("native", &saves)?;
+        fs::remove_dir_all(&saves)?;
+    }
+    fs::create_dir_all(&saves)?;
+    kept::restore("native", &saves)?;
+    let script = r#"
+        [ "$(cat ~/.quest)" = changed ] && [ "$(cat progress)" = progress ] &&
+        [ ! -e removed ] && [ -d chapter ] && [ ! -e chapter/one ]
+    "#;
+    assert_eq!(console.play("ann", script)?.status()?, 0);
     Ok(())
 }

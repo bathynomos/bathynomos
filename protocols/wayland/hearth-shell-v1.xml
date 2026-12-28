@@ -365,6 +365,19 @@
       <arg name="choice" type="uint" enum="confirm_choice"/>
     </request>
 
+    <request name="set_keyboard_layout">
+      <description summary="what is printed on the keys of the keyboards">
+        The layout and the variant, as xkeyboard-config names them, that the
+        seat's keymap follows from now on, for every client and every
+        keyboard. An empty variant is the layout's own. A layout that does not
+        compile is ignored. The layout is us until the first request. It is the
+        compositor's state: it outlives this object and is not stored across
+        compositor restarts.
+      </description>
+      <arg name="layout" type="string"/>
+      <arg name="variant" type="string"/>
+    </request>
+
     <enum name="confirm_place">
       <entry name="bottom" value="0" summary="back is the right button"/>
       <entry name="right" value="1" summary="back is the bottom button"/>

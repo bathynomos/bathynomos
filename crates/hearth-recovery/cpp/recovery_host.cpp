@@ -65,6 +65,7 @@ std::optional<Button> buttonOfKey(int key)
         return Button::Accept;
     case Qt::Key_Escape:
     case Qt::Key_Backspace:
+    case Qt::Key_Back:
         return Button::Back;
     case Qt::Key_Up:
         return Button::Up;

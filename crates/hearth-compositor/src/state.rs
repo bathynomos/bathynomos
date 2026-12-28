@@ -124,6 +124,8 @@ pub struct Hearth {
     /// Runs while InputPlumber may still bring the controllers back.
     pub interruption_timer: Option<RegistrationToken>,
     pub keyboards: Keyboards,
+    /// The layout and variant of the keymap, once the shell has named them.
+    pub keyboard_layout: Option<(String, String)>,
     pub controller_objects: HashMap<ControllerId, HearthControllerV1>,
     /// The raw input of one controller, while the shell reads it.
     pub input_stream: Option<InputStream>,
@@ -304,6 +306,7 @@ impl Hearth {
             controllers: Registry::default(),
             interruption_timer: None,
             keyboards: Keyboards::default(),
+            keyboard_layout: None,
             controller_objects: HashMap::new(),
             input_stream: None,
             next_input_stream: 0,
@@ -506,6 +509,13 @@ impl Hearth {
         }
     }
 
+    /// Ends the process in order, as when it is asked to.
+    pub fn stop(&self) {
+        self.service.stopping();
+        self.loop_signal.stop();
+        self.loop_signal.wakeup();
+    }
+
     /// Completes `frame` at the vertical blank that follows it. `presented`
     /// is true when it reached the output.
     pub fn frame_done(&mut self, output: &Output, frame: FrameId, presented: bool) {
@@ -641,10 +651,6 @@ impl Hearth {
                     .is_some_and(|t| t.elapsed() > PRESENTATION_DEADLINE)
             })
             .map(|e| &e.output)
-    }
-
-    pub fn stopping(&self) {
-        self.service.stopping();
     }
 
     /// An id no toplevel had before.

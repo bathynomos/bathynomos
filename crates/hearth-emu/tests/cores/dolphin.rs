@@ -20,6 +20,7 @@ use crate::discs::{self, Changer, Set};
 use crate::games::{BLACK, Rgb};
 use crate::machine::Machine;
 use crate::support::harness::{self, Frame, Game as Running, Launch, Session, wait_until};
+use crate::support::kept::{Run, read_kept_save};
 use crate::video::layout;
 use crate::{Played, SERIAL, core_library, game_loaded_field, manifest_arguments};
 
@@ -491,6 +492,27 @@ impl Console {
         Ok(())
     }
 
+    fn check_kept_save(&self) -> anyhow::Result<()> {
+        let rect = self.picture();
+        let cache = tempfile::tempdir()?;
+        read_kept_save(
+            self.system.as_str(),
+            |session, run| {
+                let game = self.host(session, Game::new(self.game), "unknown", cache.path())?;
+                game.connect()?;
+                let top = match run {
+                    Run::First => FIRST,
+                    Run::Kept => AGAIN,
+                };
+                session
+                    .capture_until(|frame| Screen::shown(frame, rect).top == top)
+                    .with_context(|| format!("log:\n{}", game.log()))?;
+                Ok(game)
+            },
+            |session| self.is_saved(session),
+        )
+    }
+
     /// A game can write its save elsewhere first, then put it in the place of the one before.
     fn check_replaced_save(&self) -> anyhow::Result<()> {
         let session = Session::start()?;
@@ -708,6 +730,18 @@ fn dolphin_runs_a_gamecube_game_and_finds_its_save_again() -> anyhow::Result<()>
 fn dolphin_runs_a_wii_game_and_finds_its_save_again() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     WII.check_picture_and_save()
+}
+
+#[test]
+fn a_kept_gamecube_save_is_read() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    GAMECUBE.check_kept_save()
+}
+
+#[test]
+fn a_kept_wii_save_is_read() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    WII.check_kept_save()
 }
 
 #[test]

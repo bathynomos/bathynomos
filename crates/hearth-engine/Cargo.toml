@@ -26,7 +26,7 @@ wayland-backend = "0.3"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client"] }
 wayland-scanner = "0.31"
-zbus = { version = "6", features = ["p2p"] }
+zbus = { version = "6.9", features = ["p2p"] }
 
 [dev-dependencies]
 tempfile.workspace = true

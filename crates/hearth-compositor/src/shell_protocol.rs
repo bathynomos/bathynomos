@@ -279,6 +279,9 @@ impl Dispatch<HearthShellV1, ()> for State {
                 };
                 state.hearth.set_confirm(choice);
             }
+            hearth_shell_v1::Request::SetKeyboardLayout { layout, variant } => {
+                state.set_keyboard_layout(&layout, &variant);
+            }
         }
     }
 
