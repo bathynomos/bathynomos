@@ -512,7 +512,8 @@ impl Notices {
         if hidden {
             self.hidden_since_ms.get_or_insert(now_ms);
         } else if let Some(since_ms) = self.hidden_since_ms.take() {
-            self.hidden_ms += now_ms - since_ms;
+            // A `Tick` that waited for the inputs before it may be earlier than the last one.
+            self.hidden_ms += now_ms.saturating_sub(since_ms);
         }
     }
 

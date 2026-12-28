@@ -98,6 +98,11 @@ const BUS_RETRY_DELAY: Duration = Duration::from_secs(5);
 /// read and replaced.
 const METHOD_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// Longest wait for the reply to a ping. The shell may wait for two in a row
+/// before it opens the power menu, once the power key has been held for three
+/// seconds, and logind powers off after five.
+const PING_TIMEOUT: Duration = Duration::from_millis(750);
+
 /// Delay before a listing of the devices, a read of the gamepad order or a
 /// change of a device's setup that failed is made again.
 const RETRY_DELAY: Duration = Duration::from_secs(1);
@@ -362,16 +367,23 @@ async fn run(
 }
 
 async fn connect() -> zbus::Result<Connection> {
-    zbus::connection::Builder::system().build().await
+    within_timeout(zbus::connection::Builder::system().build()).await
 }
 
 /// Waits for the outcome of method calls, for [`METHOD_TIMEOUT`] at most.
 async fn within_timeout<T, E: From<std::io::Error>>(
     outcome: impl Future<Output = Result<T, E>>,
 ) -> Result<T, E> {
+    within(METHOD_TIMEOUT, outcome).await
+}
+
+async fn within<T, E: From<std::io::Error>>(
+    timeout: Duration,
+    outcome: impl Future<Output = Result<T, E>>,
+) -> Result<T, E> {
     outcome
         .or(async {
-            async_io::Timer::after(METHOD_TIMEOUT).await;
+            async_io::Timer::after(timeout).await;
             Err(std::io::Error::from(std::io::ErrorKind::TimedOut).into())
         })
         .await
@@ -596,7 +608,11 @@ impl Calls {
         let connection = self.connection.clone();
         let owner = owner.to_owned();
         self.spawn(async move {
-            let result = call(&connection, MANAGER_OBJECT, PEER, "Ping", &()).await;
+            let result = within(
+                PING_TIMEOUT,
+                call(&connection, MANAGER_OBJECT, PEER, "Ping", &()),
+            )
+            .await;
             Completion::Pinged {
                 owner,
                 result: result.map(drop),
