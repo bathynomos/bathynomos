@@ -1,0 +1,52 @@
+winewayland: Read the DPI of a window before locking its data.
+
+wayland_set_cursor() asks win32u for the DPI while it holds the lock of the
+window data. win32u takes the user lock for that, which the thread of the window
+can hold while it flushes a surface, and the flush waits for the window data.
+Both threads then wait for ever: the thread that hangs is the one that reads the
+display's events, so the window gets no key and no pointer. This happens as the
+pointer enters a window that draws its first pictures.
+
+diff --git a/dlls/winewayland.drv/wayland_pointer.c b/dlls/winewayland.drv/wayland_pointer.c
+index dba0bde..3c4a0ef 100644
+--- a/dlls/winewayland.drv/wayland_pointer.c
++++ b/dlls/winewayland.drv/wayland_pointer.c
+@@ -4,6 +4,8 @@
+  * Copyright (c) 2020 Alexandros Frantzis for Collabora Ltd
+  * Copyright (c) 2026 Etaash Mathamsetty
+  *
++ * Changed for BathynomOS on 2026-12-27: wayland_set_cursor() reads the DPI before it locks the window data.
++ *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+  * License as published by the Free Software Foundation; either
+@@ -1161,7 +1163,7 @@ static void wayland_set_cursor(HWND hwnd, HCURSOR hcursor, BOOL use_hcursor)
+     struct wayland_surface *surface;
+     struct wayland_win_data *data;
+     ICONINFOEXW info = {0};
+-    double scale;
++    double scale, dpi_scale;
+     BOOL reapply_clip = FALSE;
+ 
+     if (use_hcursor && hcursor && !get_icon_info(hcursor, &info))
+@@ -1170,6 +1172,10 @@ static void wayland_set_cursor(HWND hwnd, HCURSOR hcursor, BOOL use_hcursor)
+         use_hcursor = FALSE;
+     }
+ 
++    /* These take the user lock, which a thread that flushes a window surface
++     * holds while it waits for the window data. */
++    dpi_scale = (double)NtUserGetWinMonitorDpi(hwnd, MDT_RAW_DPI) / NtUserGetDpiForWindow(hwnd);
++
+     if ((data = wayland_win_data_get(hwnd)))
+     {
+         if (!(surface = data->wayland_surface))
+@@ -1177,8 +1183,7 @@ static void wayland_set_cursor(HWND hwnd, HCURSOR hcursor, BOOL use_hcursor)
+             wayland_win_data_release(data);
+             return;
+         }
+-        scale = (double)NtUserGetWinMonitorDpi(hwnd, MDT_RAW_DPI) / NtUserGetDpiForWindow(hwnd);
+-        scale *= surface->window.scale;
++        scale = dpi_scale * surface->window.scale;
+         if (use_hcursor) surface->hcursor = hcursor;
+         /* this hcursor must always be valid due to above */
+         else hcursor = surface->hcursor;

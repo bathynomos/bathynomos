@@ -27,7 +27,7 @@ use crate::downloads;
 use crate::fetch::FetchFailed;
 use crate::files::{At, GameFile};
 use crate::format;
-use crate::import::{self, CopyFailure, Failure, ImportEnd, Staging};
+use crate::import::{self, COPY_STAGING, CopyFailure, Failure, ImportEnd, Staging};
 use crate::interrupt::{Interrupt, Interruption, REMOVAL_REPORTED_WITHIN};
 use crate::library::{
     CONTENT_DIR, Error, Game, Installed, InstalledProgram, Library, Result, lock, remove_tree,
@@ -249,6 +249,9 @@ pub enum NotInstalled {
     Outdated,
     /// It is of one of BathynomOS's own apps, and their list has it no more.
     Withdrawn,
+    /// The installer that the player answered ended without installing: what held it back
+    /// still does.
+    Closed,
     /// No drive has this download, by its place in the recipe.
     LacksDownload(usize),
     /// The player did not supply this file, which the recipe requires.
@@ -291,6 +294,7 @@ impl From<Failure> for NotInstalled {
     fn from(failure: Failure) -> Self {
         match failure {
             Failure::Skip(reason) => Self::Failed(reason),
+            Failure::Hold(_) => Self::Closed,
             Failure::End(ImportEnd::Interrupted(interruption), _) => {
                 Self::Interrupted(interruption)
             }
@@ -884,7 +888,7 @@ impl Library {
         let sizes = self.sizes(recipe, &supplied, root)?;
         let downloaded = self.downloaded(found, root);
         self.make_room(root, sizes.room.saturating_sub(downloaded))?;
-        let staging = Staging::create(&root.incoming_dir())?;
+        let staging = Staging::create(&root.incoming_dir(), COPY_STAGING)?;
         let content = staging.path().join(CONTENT_DIR);
         let work = staging.path().join("work");
         fs::create_dir(&work)?;
@@ -1186,9 +1190,7 @@ impl Library {
         if known.is_some() {
             info!(game = %id, revision = recipe.revision, "a program takes the place of another version");
         }
-        if let (Place::Drive(_), Some(art)) = (root.place, cover) {
-            staging.move_cover(art, &self.cover_path(&id, art))?;
-        }
+        self.place_cover(&id, cover, root, &staging)?;
         let installed = self.put_in_place(&game, None, root, staging, known.as_ref())?;
         if let Place::Drive(_) = root.place {
             self.delete_other_covers(&id, cover);

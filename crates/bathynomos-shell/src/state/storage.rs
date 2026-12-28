@@ -3,7 +3,7 @@
 //! (`docs/design/content.md`, "Storage").
 
 use bathynomos_games::GameId;
-use bathynomos_library::{Place as GamesPlace, STORAGE_RESERVE, Save, Usage};
+use bathynomos_library::{Game, Place as GamesPlace, STORAGE_RESERVE, Save, Usage};
 
 use super::games_drives::DriveFocus;
 use super::settings::{Place, Section};
@@ -142,6 +142,22 @@ impl Shell {
         self.games_in(GamesPlace::Console)
     }
 
+    /// What `game` takes: its files, and those of the previous version it keeps, once they
+    /// are measured. Its page measures them as it opens, and Settings those of every game.
+    pub fn size_taken(&self, game: usize) -> u64 {
+        let Some(title) = self.library.get(game) else {
+            return 0;
+        };
+        let previous = if self.options().is_some_and(|options| options.game == game) {
+            let additions = self.additions(game);
+            additions.and_then(|additions| Some(additions.previous.as_ref()?.size))
+        } else {
+            let usage = self.storage.usage.as_ref();
+            usage.and_then(|usage| usage.previous.get(&title.id).copied())
+        };
+        title.size + previous.unwrap_or(0)
+    }
+
     /// The save that a dialog asks to delete, whether a menu is over it or not.
     pub fn save_asked(&self) -> Option<&Save> {
         self.settings_dialog()
@@ -205,9 +221,10 @@ impl Shell {
                 {
                     let games = self.storage_games().into_iter();
                     let games = games.filter_map(|game| self.library.get(game));
+                    let previous = |game: &Game| usage.previous.get(&game.id).copied();
                     let saves = usage.saves.iter().map(|save| save.size);
                     self.storage.other = games
-                        .map(|game| game.size)
+                        .map(|game| game.size + previous(game).unwrap_or(0))
                         .chain(saves)
                         .fold(usage.total.saturating_sub(usage.free), u64::saturating_sub);
                     self.storage_measured(usage);

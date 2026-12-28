@@ -6,7 +6,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{fs, io, mem, thread};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 
 use crate::Machine;
 use crate::controller::{Controller, Press};
@@ -49,6 +49,13 @@ const REMOVED_GAME_IMPORTED: Event = Event {
     fields: &[("IMPORTED", "1"), ("FAILED", "1")],
     ..IMPORT_FINISHED
 };
+const ONE_GAME_WAITS: Event = Event {
+    fields: &[("IMPORTED", "1"), ("UPDATED", "1"), ("FAILED", "0")],
+    ..IMPORT_FINISHED
+};
+const INSTALLER_WAITS: Event = shell("an installer waits for an answer");
+const INSTALLER_SHOWN: Event = shell("installer shown");
+const GAME_INSTALLED: Event = shell("game installed");
 const PROGRAM_INSTALLED: Event = shell("a program is installed");
 const NEWER_LIST: Event = shell("a newer list of BathynomOS's apps is offered");
 const CATALOGUE_OFFERED: Event = shell("a catalogue is offered");
@@ -271,6 +278,9 @@ const READ_ONLY_MOUNTS: &str = "/run/media/";
 /// The shell's record of the first boot.
 const FIRST_BOOT_RECORD: &str = "/var/lib/bathynomos/first-boot.toml";
 
+/// Where the library keeps what a transfer downloads.
+const TRANSFERS: &str = "/var/lib/bathynomos/library/transfers";
+
 /// Waits from power on.
 const BOOT_TIMEOUT: Duration = Duration::from_secs(180);
 /// Waits for a step the shell or the game host takes on a press.
@@ -322,12 +332,20 @@ const CATALOGUE_ADDRESS: [Key; 10] = [
     (3, 8),
 ];
 
+/// Takes the pointer from the middle of the screen onto the button of `tests/windows/question.c`,
+/// which starts at a fifteenth of the height of the screen from there and is ten times as wide:
+/// the pointer crosses a little more than that height in a second.
+const PUSH_TO_BUTTON: Duration = Duration::from_millis(250);
+
 /// More than a list, a row or the tabs of the settings hold, so that as many presses
 /// end on the last item.
 const LIST_END: usize = 10;
 /// Longer than the delay after which a new console turns its screens off.
 const IDLE_TIME: Duration = Duration::from_secs(330);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+/// What a paused download has to stop, under the minute after which it stops by itself.
+const DOWNLOAD_STOP_TIME: Duration = Duration::from_secs(20);
 
 /// The displays, as the kernel shows them.
 const CONNECTORS: &str = "/sys/class/drm";
@@ -590,6 +608,46 @@ impl Driver {
         self.press_all(&[Press::A, Press::Home])
     }
 
+    /// As `import_games`, with two games and a patch of the first on the drive. The patch goes
+    /// into its game, and the other game, which asks a question before it installs, waits for
+    /// the player in the downloads.
+    pub fn import_beside_a_game_that_asks(&mut self) -> Result<()> {
+        self.import(&[], &[INSTALLER_WAITS, ONE_GAME_WAITS])?;
+        self.capture("home-imported")
+    }
+
+    /// From home, opens what the game that waits in the downloads asks, types the word it wants
+    /// with the on-screen keyboard and clicks its button with the pointer, which installs it.
+    /// The first game imported keeps the focus, behind it.
+    pub fn answer_the_game_that_asks(&mut self) -> Result<()> {
+        // Add is under the recent row, and Downloads over the drive, its first row.
+        self.press_all(&[Press::Down, Press::A, Press::Up, Press::A])?;
+        self.capture("downloads")?;
+        // A on the game that waits, the first entry, offers its questions, with the focus on Cancel.
+        self.controller.press(Press::A)?;
+        self.capture("question-offered")?;
+        self.press_all(&[Press::Right, Press::A])?;
+        println!("waiting for: {}", INSTALLER_SHOWN.message);
+        self.journal
+            .wait(&[INSTALLER_SHOWN, INPUT_TO_GAME], WINDOWS_START_TIMEOUT)?;
+        self.capture("question")?;
+        // Over the entry that stops the installer, Downloads, Sleep and Power.
+        self.open_keyboard(4)?;
+        self.capture("question-keyboard")?;
+        // From G, on the row of A and S: G, A, S.
+        self.controller.press(Press::A)?;
+        self.press_all(&[Press::Left; 4])?;
+        self.press_all(&[Press::A, Press::Right, Press::A, Press::B])?;
+        self.wait(&[INPUT_TO_GAME])?;
+        self.capture("question-answered")?;
+        self.controller.push_right(PUSH_TO_BUTTON)?;
+        self.controller.press(Press::A)?;
+        println!("waiting for: {}", GAME_INSTALLED.message);
+        self.journal
+            .wait(&[GAME_INSTALLED, INPUT_TO_SHELL], IMPORT_TIMEOUT)?;
+        self.capture("home-answered")
+    }
+
     /// From home, opens the dialog that removes the game in focus, on the button that does.
     fn ask_to_remove(&mut self) -> Result<()> {
         // Remove is the last action of the game's page, and the dialog has the focus on Cancel.
@@ -786,7 +844,8 @@ impl Driver {
 
     /// As `install_program`, for the one app of the catalogue whose address is the only thing on
     /// the USB drive, once the player added that. Its address is typed first, and what is found
-    /// there is not added.
+    /// there is not added. The download of the app, of which the server holds some back, is
+    /// paused and resumed, and left going.
     pub fn install_from_a_catalogue(&mut self) -> Result<()> {
         self.engine = Engine::Native;
         self.press_all(&[Press::Down, Press::A, Press::A])?;
@@ -807,8 +866,62 @@ impl Driver {
         self.capture("catalogue")?;
         self.controller.press(Press::A)?;
         self.wait(&[RECIPE_GIVEN])?;
+        self.capture("recipe")?;
+        self.controller.press(Press::A)?;
+        let part = self.wait_for_a_part(0)?;
         // The page of the catalogue, the list, the drive and Add.
-        self.install_from_its_page(4)
+        self.press_all(&[Press::B; 4])?;
+        // Add, then the downloads, which have the focus while one goes on.
+        self.press_all(&[Press::A, Press::A])?;
+        ensure!(is_downloading()?, "no program downloads");
+        // Pause, on the one download.
+        self.controller.press(Press::A)?;
+        self.wait_for_the_download_to_stop()?;
+        self.capture("download-paused")?;
+        // Resume.
+        self.controller.press(Press::A)?;
+        self.wait_for_a_part(part)?;
+        Ok(())
+    }
+
+    /// As `start`, on a console that restarted during a download, up to the app it was of being
+    /// installed without a press, which may come before home does anything else.
+    pub fn start_with_installation(machine: Machine) -> Result<Self> {
+        let mut driver = Self::start_after(&[HOME_SHOWN, PROGRAM_INSTALLED], machine)?;
+        driver.engine = Engine::Native;
+        driver.capture("home-installed")?;
+        Ok(driver)
+    }
+
+    /// Waits until no program downloads, well before one would give up a silent server.
+    fn wait_for_the_download_to_stop(&self) -> Result<()> {
+        let deadline = Instant::now() + DOWNLOAD_STOP_TIME;
+        while is_downloading()? {
+            if Instant::now() >= deadline {
+                bail!("the download goes on {DOWNLOAD_STOP_TIME:?} after it was paused");
+            }
+            thread::sleep(POLL_INTERVAL);
+        }
+        Ok(())
+    }
+
+    /// Waits until the one download holds more than `bytes` and grows no more, as where the
+    /// server holds the rest back, and returns what it holds.
+    fn wait_for_a_part(&self, bytes: u64) -> Result<u64> {
+        let deadline = Instant::now() + self.machine.wait_time(STEP_TIMEOUT);
+        let mut held = 0;
+        loop {
+            thread::sleep(REST_TIME);
+            let now = downloaded()?;
+            if now > bytes && now == held {
+                println!("{now} bytes are downloaded");
+                return Ok(now);
+            }
+            if Instant::now() >= deadline {
+                bail!("the download stayed at {now} bytes");
+            }
+            held = now;
+        }
     }
 
     /// From the page of a recipe, installs its program and goes back to home, `depth` pages
@@ -986,14 +1099,21 @@ impl Driver {
     /// From the program, types the letter that has the focus, G, and Enter with the on-screen
     /// keyboard of quick access, and closes the keyboard.
     pub fn type_into_the_program(&mut self) -> Result<()> {
-        self.controller.hold(Press::Home)?;
-        self.wait(&[INPUT_TO_SHELL])?;
-        // Over Close game, Sleep and Power, the last three entries.
-        self.press_all(&[Press::Down; LIST_END])?;
-        self.press_all(&[Press::Up, Press::Up, Press::Up, Press::A])?;
+        // Over the entry that ends the program, Sleep and Power.
+        self.open_keyboard(3)?;
         self.capture("program-keyboard")?;
         self.press_all(&[Press::A, Press::Menu, Press::B])?;
         self.wait(&[INPUT_TO_GAME])
+    }
+
+    /// From the program in front, opens the on-screen keyboard over it, from its entry in quick
+    /// access, which has `under` others below.
+    fn open_keyboard(&mut self, under: usize) -> Result<()> {
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_SHELL])?;
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&vec![Press::Up; under])?;
+        self.controller.press(Press::A)
     }
 
     /// From a game on the television, chooses Both in the menu's Screen row, which is under
@@ -1335,6 +1455,30 @@ fn check_screens(lit: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Whether the program that downloads for the console runs.
+fn is_downloading() -> Result<bool> {
+    let processes = fs::read_dir("/proc").context("reading /proc")?;
+    // A process that ended meanwhile has no name any more.
+    Ok(processes
+        .flatten()
+        .any(|process| fs::read(process.path().join("comm")).is_ok_and(|name| name == b"curl\n")))
+}
+
+/// Bytes that the console holds of the first download of the one transfer that has one.
+fn downloaded() -> Result<u64> {
+    let transfers = match fs::read_dir(TRANSFERS) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        transfers => transfers.with_context(|| format!("reading {TRANSFERS}"))?,
+    };
+    for transfer in transfers {
+        match fs::metadata(transfer?.path().join("0/download")) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            download => return Ok(download.context("reading a download")?.len()),
+        }
+    }
+    Ok(0)
 }
 
 /// Has the service manager that `manager`, options of systemctl, selects do `command`.

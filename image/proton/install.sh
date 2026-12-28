@@ -2,7 +2,7 @@
 # Installs Proton, which runs Windows games (ADR 0037), into the image, from the
 # package that CachyOS publishes. Called by third-party.sh.
 #
-# The package, the module of Wine built from its sources and the licence texts
+# The package, the modules of Wine built from its sources and the licence texts
 # stay in the build directory. CachyOS keeps only the current version in its
 # repository, and older ones in its archive. Raise the version together with the
 # snapshot of mkosi.conf, which the package must have been built against.
@@ -71,7 +71,7 @@ bsdtar --extract --file "$package" --directory "$proton" --strip-components 5 \
     --exclude "$source/protonfixes/winetricks" \
     "$source"
 
-# Wine's driver host with the patches of BathynomOS, in place of the package's. Built
+# The modules of Wine with the patches of BathynomOS, in place of the package's. Built
 # again for each package, and so for each snapshot.
 wine="$downloads/wine-$({ echo "$wine_commit"; cat image/proton/wine.sh image/proton/patches/*; } | sha256sum | cut -c 1-16)"
 if [ ! -d "$wine" ]; then
@@ -80,6 +80,7 @@ if [ ! -d "$wine" ]; then
     mv "$wine.part" "$wine"
 fi
 install --mode=0644 "$wine/ntoskrnl.exe" "$proton/files/lib/wine/x86_64-windows/ntoskrnl.exe"
+install --mode=0755 "$wine/winewayland.so" "$proton/files/lib/wine/x86_64-unix/winewayland.so"
 
 # The package's own texts leave out several components.
 texts="$downloads/licenses-$(sha256sum image/proton/licenses.sh | cut -c 1-16)"
