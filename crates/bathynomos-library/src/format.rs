@@ -24,6 +24,10 @@ const TYPES: &[FileType] = &[
     FileType::n3ds_title("cci"),
     FileType::n3ds_title("cxi"),
     FileType::n3ds_title("3dsx"),
+    FileType {
+        extension: "cia",
+        system: System::N3dsInstallable,
+    },
     FileType::disc("chd", Image::Chd),
     FileType::disc("cue", Image::Cue),
     FileType::disc("gdi", Image::Gdi),
@@ -57,6 +61,9 @@ pub(crate) enum System {
     /// Its extension, for the Nintendo 3DS. Its headers say whether its console's keys
     /// protect it.
     N3dsTitle,
+    /// Its extension, for a title that a Nintendo 3DS installs: a game, or what goes with
+    /// one.
+    N3dsInstallable,
     /// The disc it holds.
     InDisc(Image),
     /// The discs it lists.
@@ -89,7 +96,7 @@ impl FileType {
     pub(crate) fn may_be_for(self, systems: &[SystemId]) -> bool {
         match self.system {
             System::Of(system) => systems.contains(&system),
-            System::N3dsTitle => systems.contains(&SystemId::N3ds),
+            System::N3dsTitle | System::N3dsInstallable => systems.contains(&SystemId::N3ds),
             System::InDisc(image) => image.systems().iter().any(|one| systems.contains(one)),
             System::Set => discs::SYSTEMS.iter().any(|one| systems.contains(one)),
         }
@@ -102,6 +109,12 @@ impl FileType {
         }
     }
 }
+
+/// The game in a title that a Nintendo 3DS installs, as the library keeps it.
+pub(crate) const N3DS_PROGRAM: GameFormat = GameFormat {
+    system: SystemId::N3ds,
+    extension: "cxi",
+};
 
 /// Extension of BathynomOS game packages.
 pub const PACKAGE_EXTENSION: &str = "bathynomos";
@@ -204,7 +217,7 @@ mod tests {
     fn system(name: &str) -> Option<SystemId> {
         match file_type(name)?.system {
             System::Of(system) => Some(system),
-            System::N3dsTitle => Some(SystemId::N3ds),
+            System::N3dsTitle | System::N3dsInstallable => Some(SystemId::N3ds),
             System::InDisc(_) | System::Set => None,
         }
     }

@@ -700,6 +700,7 @@ pub(crate) mod tests {
     use std::time::Duration;
 
     use bathynomos_library::ImportEnd;
+    use bathynomos_test_n3ds as n3ds;
 
     use super::*;
 
@@ -801,6 +802,43 @@ pub(crate) mod tests {
             place: Place::Drive(DriveId(1)),
             scan: ScanId(1),
             contents,
+        }))
+    }
+
+    /// What the scan of a drive finds that holds a Nintendo 3DS game, its update, and the
+    /// update of a game that the console has not.
+    pub(crate) fn found_titles() -> Result<Arc<Found>, Error> {
+        const TITLES: [(&str, u32, u32); 3] = [
+            ("a.cia", n3ds::GAME, 1),
+            ("b.cia", n3ds::UPDATE, 1),
+            ("c.cia", n3ds::UPDATE, 2),
+        ];
+        let dir = tempfile::tempdir()?;
+        let library = Library::open(
+            &dir.path().join("library"),
+            &dir.path().join("catalog"),
+            Path::new(bathynomos_library::DISC_READER),
+        )?;
+        let drive = dir.path().join("drive");
+        fs::create_dir(&drive)?;
+        for (file, kind, game) in TITLES {
+            let title = n3ds::Title {
+                kind,
+                game,
+                version: 0,
+                contents: &[(0, &n3ds::program(game))],
+                absent: &[],
+                name: None,
+                encrypted: false,
+            };
+            fs::write(drive.join(file), title.build())?;
+        }
+        let interrupt = Interrupt::new();
+        let scanned = library.scan(&[drive], &[SystemId::N3ds], &interrupt, |_| {})?;
+        Ok(Arc::new(Found {
+            place: Place::Drive(DriveId(1)),
+            scan: ScanId(1),
+            contents: scanned.ok_or("the scan was interrupted")?,
         }))
     }
 

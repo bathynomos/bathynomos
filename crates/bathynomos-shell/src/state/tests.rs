@@ -33,7 +33,7 @@ use super::*;
 use crate::callouts::{Callouts, Control, FACE_BUTTONS};
 use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
-use crate::importer::tests::{Finding, found, found_folders};
+use crate::importer::tests::{Finding, found, found_folders, found_titles};
 use crate::importer::{self, Found, Report, VersionCommand};
 use crate::installers;
 use crate::library::Library;
@@ -9243,6 +9243,7 @@ impl Console {
 fn updates_of_a_game(count: usize) -> Additions {
     let update = |index| Addition {
         name: format!("Update {index}"),
+        kind: None,
         version: None,
         added: SystemTime::UNIX_EPOCH,
     };
@@ -9298,6 +9299,19 @@ fn the_player_corrects_which_game_a_find_is_for() -> ImportResult {
     let candidates = copying.candidates().iter();
     let into: Vec<_> = candidates.map(|it| it.goes_into().copied()).collect();
     assert_eq!(into, [None, Some(ids[0])]);
+    Ok(())
+}
+
+#[test]
+fn an_update_is_chosen_with_its_game_and_left_without_it() -> ImportResult {
+    let mut console = Console::for_windows(1)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&found_titles()?));
+    console.press(Action::Accept);
+    let copying = console.shell.import().copying().ok_or("no copy")?;
+    let copied: Vec<_> = copying.candidates().iter().map(|it| it.title()).collect();
+    assert_eq!(copied, ["a", "b"]);
     Ok(())
 }
 

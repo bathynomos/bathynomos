@@ -11,9 +11,10 @@ use bathynomos_games::{SystemId, is_storable};
 
 use crate::chd::DiscReader;
 use crate::discs;
-use crate::encryption;
-use crate::format::{FileType, GameFormat, System};
+use crate::format::{self, FileType, GameFormat, System};
+use crate::n3ds;
 use crate::package::{self, Archive, PackageError};
+use crate::titles::Holds;
 
 /// Where a file is.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
@@ -105,23 +106,54 @@ pub(crate) trait Folder {
     fn system_of_chd(&mut self, file: &Found) -> Result<Option<SystemId>, PackageError>;
 }
 
-/// The game whose entry file, of type `kind`, is `entry`, called `name` in `folder`: its
-/// format, and its files, the entry first, or none for a game of one file.
+/// What a file is recognised as.
+pub(crate) struct Recognised {
+    pub format: GameFormat,
+    /// Those of a game of several, the entry first; none for a game of one file.
+    pub files: Vec<GameFile>,
+    pub holds: Holds,
+}
+
+impl Recognised {
+    pub(crate) fn game(format: GameFormat, files: Vec<GameFile>) -> Self {
+        Self {
+            format,
+            files,
+            holds: Holds::default(),
+        }
+    }
+}
+
+/// The game whose entry file, of type `kind`, is `entry`, called `name` in `folder`, or the
+/// title in that file that goes with a game.
 pub(crate) fn of_game(
     kind: FileType,
     name: &str,
     entry: &Found,
     folder: &mut dyn Folder,
-) -> Result<(GameFormat, Vec<GameFile>), PackageError> {
+) -> Result<Recognised, PackageError> {
+    let mut read = |offset, limit| folder.read_at(entry, offset, limit);
     let image = match kind.system {
-        System::Of(system) => return Ok((kind.format(system), Vec::new())),
+        System::Of(system) => return Ok(Recognised::game(kind.format(system), Vec::new())),
         System::N3dsTitle => {
-            encryption::check(entry, folder)?;
-            return Ok((kind.format(SystemId::N3ds), Vec::new()));
+            return Ok(Recognised {
+                format: kind.format(SystemId::N3ds),
+                files: Vec::new(),
+                holds: n3ds::of_program(&mut read)?,
+            });
+        }
+        System::N3dsInstallable => {
+            // The end of an entry is as far as all that comes before it.
+            let is_near = matches!(entry.at, At::File(_));
+            return Ok(Recognised {
+                format: format::N3DS_PROGRAM,
+                files: Vec::new(),
+                holds: n3ds::of_cia(&mut read, entry.size, is_near)?,
+            });
         }
         System::Set => {
             let (system, files) = discs::of_list(name, folder)?;
-            return Ok((GameFormat::set(system), files));
+            return Ok(Recognised::game(GameFormat::set(system), files));
         }
         System::InDisc(image) => image,
     };
@@ -130,7 +162,7 @@ pub(crate) fn of_game(
         1 => Vec::new(),
         _ => distinct(files)?,
     };
-    Ok((kind.format(system), files))
+    Ok(Recognised::game(kind.format(system), files))
 }
 
 /// The files of a game, if the console can keep them together.

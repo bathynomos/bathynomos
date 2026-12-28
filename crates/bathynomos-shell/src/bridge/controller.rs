@@ -806,6 +806,16 @@ pub mod ffi {
         FromGame,
     }
 
+    /// What a title that goes with a game says that it is.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum TitleKind {
+        /// A game, or an addition that does not say.
+        NoTitle,
+        UpdateTitle,
+        AddOnTitle,
+    }
+
     /// Why a file was not imported.
     #[qenum]
     #[namespace = "bathynomos::Shell"]
@@ -815,6 +825,8 @@ pub mod ffi {
         NotRecognised,
         EncryptedGame,
         DoesNotGoWith,
+        GameMissing,
+        OlderUpdate,
         AfterAnother,
         GameOpen,
         ForWhichGame,
@@ -2553,6 +2565,12 @@ pub mod ffi {
         /// The title of a game found on the drive.
         #[qinvokable]
         fn found_title(self: &ShellController, found: i32) -> QString;
+        #[qinvokable]
+        fn found_kind(self: &ShellController, found: i32) -> TitleKind;
+        /// The place of the game found on the drive that an update or an add-on found there
+        /// is for; -1 for none.
+        #[qinvokable]
+        fn found_with(self: &ShellController, found: i32) -> i32;
         /// The bytes of a game found on the drive.
         #[qinvokable]
         fn found_bytes(self: &ShellController, found: i32) -> f64;

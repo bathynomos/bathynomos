@@ -1184,6 +1184,16 @@
         <translation>Pas assez d’espace</translation>
     </message>
     <message>
+        <source>Update for %1</source>
+        <extracomment>Of an update on a USB drive: %1 is the title of its game.</extracomment>
+        <translation>Mise à jour pour %1</translation>
+    </message>
+    <message>
+        <source>Add-on for %1</source>
+        <extracomment>Of an add-on on a USB drive: %1 is the title of its game.</extracomment>
+        <translation>Extension pour %1</translation>
+    </message>
+    <message>
         <source>Being added</source>
         <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
         <translation>En cours d’ajout</translation>
@@ -3289,6 +3299,26 @@ Leaves out a file that a program can do without.</extracomment>
         </translation>
     </message>
     <message>
+        <source>Update</source>
+        <extracomment>In the list of what was added to a game.</extracomment>
+        <translation>Mise à jour</translation>
+    </message>
+    <message>
+        <source>Add-on</source>
+        <extracomment>In the list of what was added to a game.</extracomment>
+        <translation>Extension</translation>
+    </message>
+    <message>
+        <source>%1 isn&apos;t on the console</source>
+        <extracomment>Why an update or an add-on was not added: %1 is the title of its game.</extracomment>
+        <translation>%1 n’est pas sur la console</translation>
+    </message>
+    <message>
+        <source>The console has a newer one</source>
+        <extracomment>Why an update or an add-on was not added: its game has a later version of it.</extracomment>
+        <translation>La console en a une plus récente</translation>
+    </message>
+    <message>
         <source>Address of the catalogue</source>
         <extracomment>The title of the screen where the player types where a list of games and apps is, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Adresse du catalogue</translation>
@@ -4633,6 +4663,7 @@ The questions that a game asks before it installs wait behind home.</extracommen
     </message>
     <message>
         <source>Its game isn&apos;t on the console</source>
+        <extracomment>Of an update or an add-on whose game the player does not have.</extracomment>
         <translation>Son jeu n’est pas sur la console</translation>
     </message>
     <message>

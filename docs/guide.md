@@ -103,11 +103,12 @@ BathynomOS never writes to that drive.
 | GameCube, Wii | `.iso`, `.gcm`, `.ciso`, `.wbfs`, `.gcz`, `.wia`, `.rvz` |
 | PlayStation Portable | `.iso`, `.cso`, `.chd` |
 | Nintendo DS | `.nds` |
-| Nintendo 3DS | `.3ds`, `.cci`, `.cxi`, `.3dsx`, decrypted |
+| Nintendo 3DS | `.3ds`, `.cci`, `.cxi`, `.3dsx`, `.cia`, decrypted |
 | Windows | the whole folder of the game, or its installer |
 
 - **ZIP archives** work too, except for Windows games and `.chd` files, which have to be unpacked first.
 - **A PlayStation, Dreamcast or GameCube game on several discs:** put the discs in the same folder, as the same type of file, with the same name but for "(Disc 1)", "(Disc 2)". They become one game.
+- **An update or an add-on of a Nintendo 3DS game:** a decrypted `.cia` file goes into its game, which keeps its saves. The game has to be on the console, or in the same import.
 - **A cover:** put a PNG or JPEG picture with the name of the game beside it.
 - **Windows games** have to be free of copy protection and of a store's program. An installer that asks questions does not work yet.
 

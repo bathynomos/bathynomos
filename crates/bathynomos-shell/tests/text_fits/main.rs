@@ -24,7 +24,7 @@ use bathynomos_library::{
     Addition, Additions, Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents,
     FromGame, Game, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InstallSizes,
     Interruption, KnownProgram, Library, MAX_PROFILES, Need, NotImported, Place as GamesPlace,
-    PreviousVersion, Prospect, Reason, RecipeOrigin, STORAGE_RESERVE, Save, Transfer,
+    PreviousVersion, Prospect, Reason, RecipeOrigin, STORAGE_RESERVE, Save, TitleKind, Transfer,
     TransferFailure, TransferProgress, TransferRequest,
 };
 use bathynomos_shell::catalogues::{self, NoCatalogue};
@@ -56,7 +56,7 @@ use bathynomos_wireless::network::{self, Link, NetworkId, Security, Signal, Wifi
 use console::{
     APPS, ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, FILE, GAME, HEADPHONES, MENU_ENTRIES,
     NARROW, NETWORK, OTHER_GAME, PLATFORMS, PROFILE, folders, found, is_narrow, longest_address,
-    network, wifi, windows_game, with_recipe,
+    network, titles_for_games, wifi, windows_game, with_recipe,
 };
 
 const CHECK: &str = include_str!("check.qml");
@@ -184,6 +184,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     quick_access(&mut check, scale)?;
     importing(&mut check, scale)?;
     updates_of_games(&mut check, scale)?;
+    titles_of_games(&mut check, scale)?;
     recipes(&mut check, scale)?;
     catalogues(&mut check, scale)?;
     downloads(&mut check, scale)?;
@@ -1430,6 +1431,7 @@ fn additions(check: &mut Check, scale: UiScale) -> Result<()> {
         } else {
             "Island".to_owned()
         },
+        kind: [None, Some(TitleKind::Update), Some(TitleKind::AddOn)][index % 3],
         version: index.is_multiple_of(3).then(|| VERSION.to_owned()),
         added: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
     };
@@ -1840,6 +1842,27 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
     Ok(())
 }
 
+/// The updates and the add-ons on a drive that say which game they are for.
+fn titles_of_games(check: &mut Check, scale: UiScale) -> Result<()> {
+    let (drive, scan) = (DriveId(1), ScanId(2));
+    let found = titles_for_games(scan)?;
+    let mut console = Console::for_windows(3, 1, scale)?;
+    console.presses(&[Action::Down, Action::Accept, Action::Accept]);
+    console.plug(1);
+    console.import(Report::Scanned {
+        drive,
+        scan,
+        found: Some(Arc::clone(&found)),
+    });
+    check.home(&mut console, "ImportChoice", "import with titles");
+    for find in 0..found.contents.games.len() {
+        console.press(Action::Down);
+        let scene = format!("import on title {find}");
+        check.home(&mut console, "ImportChoice", &scene);
+    }
+    Ok(())
+}
+
 /// What a drive holds for games of the console: their rows, the list that corrects which
 /// game each is for, the copy and its end.
 fn updates_of_games(check: &mut Check, scale: UiScale) -> Result<()> {
@@ -1889,6 +1912,8 @@ fn updates_of_games(check: &mut Check, scale: UiScale) -> Result<()> {
     };
     let failures = [
         Reason::DoesNotGoWith,
+        Reason::GameMissing,
+        Reason::Older,
         Reason::AfterAnother,
         Reason::GameOpen,
         Reason::ForWhichGame,

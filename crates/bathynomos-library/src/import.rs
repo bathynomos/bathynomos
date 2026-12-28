@@ -14,7 +14,7 @@
 use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Read, Seek as _, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{MutexGuard, TryLockError};
@@ -37,6 +37,7 @@ use crate::library::{
 use crate::package::{self, Archive, Package, PackageError};
 use crate::places::{Place, Root};
 use crate::scan::{Candidate, NotImported, Reason, Source};
+use crate::titles::Holds;
 use crate::transfers::Hold;
 use crate::updates::Steps;
 
@@ -234,7 +235,7 @@ impl Library {
             let start = copied;
             let mut kept_here = 0;
             // What it is for may have come with this import.
-            let into = match self.windows_games() {
+            let into = match self.changeable_games() {
                 Ok(there) => {
                     let known = candidate
                         .goes_into()
@@ -285,8 +286,9 @@ impl Library {
             let not_imported = |reason| {
                 warn!(?reason, "a game was not imported");
                 let game = into.and_then(|id| self.game(&id).ok().flatten());
+                let named = || candidate.title_kind().map(|_| candidate.title.clone());
                 NotImported {
-                    game: game.map(|game| game.title),
+                    game: game.map(|game| game.title).or_else(named),
                     ..NotImported::new(candidate.file_name(), reason)
                 }
             };
@@ -320,7 +322,10 @@ impl Library {
                 }
                 Ok(None) => report.already_on_console += 1,
                 Err(Failure::Skip(reason)) => {
-                    if let Some(game) = into {
+                    // A title does not need another one to be there.
+                    if let Some(game) = into
+                        && candidate.title_kind().is_none()
+                    {
                         steps.note(game, false);
                     }
                     report.not_imported.push(not_imported(reason));
@@ -436,6 +441,9 @@ impl Library {
     ) -> Result<Option<(Game, MutexGuard<'_, ()>)>, Failure> {
         let is_installer = matches!(candidate.source, Source::Installer { .. });
         let several = !is_installer && !candidate.files.is_empty();
+        if into.is_none() && candidate.title_kind().is_some() {
+            return Err(Failure::Skip(Reason::GameMissing));
+        }
         if into.is_some_and(|game| steps.has_failed(game)) {
             return Err(Failure::Skip(Reason::AfterAnother));
         }
@@ -548,12 +556,13 @@ impl Library {
             .map_err(|error| fail(error.into()))?;
         let staging = Staging::create(&root.incoming_dir(), COPY_STAGING)?;
         let cover = install_cover(candidate, archive.as_mut(), &staging.path).map_err(fail)?;
-        let game_file = staging
-            .path
-            .join(format!("game.{}", candidate.format.extension));
+        let game_file = staging.path.join(candidate.file_on_console());
         let mut destination = File::create_new(game_file)?;
-        let mut copy_from =
-            |file: &mut dyn Read, size| copy(file, &mut destination, size, interrupt, progress);
+        let part = match &candidate.holds {
+            Holds::GameIn(_, part) => Some(part),
+            Holds::Game(_) | Holds::Title(_) => None,
+        };
+        let size = candidate.size();
         let copied = match (&candidate.source, &mut archive) {
             (
                 Source::ZipEntry { entry: game, .. }
@@ -565,10 +574,30 @@ impl Library {
             ) => archive
                 .by_index(game.index)
                 .map_err(|error| package::from_zip(error).into())
-                .and_then(|mut file| copy_from(&mut file, game.size)),
+                .and_then(|mut file| {
+                    let Some(part) = part else {
+                        return copy(&mut file, &mut destination, size, interrupt, progress);
+                    };
+                    io::copy(&mut (&mut file).take(part.start), &mut io::sink())
+                        .map_err(CopyFailure::Read)?;
+                    let mut kept = (&mut file).take(size);
+                    let copied = copy(&mut kept, &mut destination, size, interrupt, progress)?;
+                    // An archive finds damage only at the end of a file.
+                    let rest = game.size.saturating_sub(part.end);
+                    copy(&mut file, &mut io::sink(), rest, interrupt, &mut |_| {})?;
+                    Ok(copied)
+                }),
             _ => File::open(source)
                 .map_err(CopyFailure::Read)
-                .and_then(|mut file| copy_from(&mut file, candidate.size())),
+                .and_then(|mut file| {
+                    let Some(part) = part else {
+                        return copy(&mut file, &mut destination, size, interrupt, progress);
+                    };
+                    file.seek(SeekFrom::Start(part.start))
+                        .map_err(CopyFailure::Read)?;
+                    let mut kept = file.take(size);
+                    copy(&mut kept, &mut destination, size, interrupt, progress)
+                }),
         }
         .map_err(fail)?;
         destination
