@@ -22,7 +22,7 @@ export XTASK="$BUILDDIR/target/debug/xtask"
 
 hash=$({
     echo "$toolchain"
-    find image/inputplumber image/third-party.sh rust-toolchain.toml xtask/src/licenses -type f -exec sha256sum {} + | LC_ALL=C sort
+    find image/inputplumber image/third-party.sh rust-toolchain.toml xtask/src/licenses crates/bathynomos-components -type f -exec sha256sum {} + | LC_ALL=C sort
 } | sha256sum | cut -d ' ' -f 1)
 built="$BUILDDIR/inputplumber/$hash"
 

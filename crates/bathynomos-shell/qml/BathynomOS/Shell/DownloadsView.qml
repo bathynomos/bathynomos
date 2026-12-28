@@ -78,7 +78,10 @@ Item {
         }
         if (shell.transferAction >= 0)
             return Strings.transferOption(shell.transferAction, focused);
-        return focused.hasOptions ? qsTr("Options") : qsTr("Choose");
+        if (focused.hasOptions)
+            return qsTr("Options");
+        // Nothing can be done while a game that asks questions opens or is installed.
+        return focused.state === Shell.TransferCopying ? qsTr("Choose") : "";
     }
 
     function header(group: int): string {

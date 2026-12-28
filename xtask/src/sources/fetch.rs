@@ -89,6 +89,7 @@ impl<'a> Fetcher<'a> {
                 checkout.copy(&directory)?;
                 if let Some(proton) = proton {
                     checkout.copy_submodules(&directory, &proton.unused, work)?;
+                    proton.withhold(&directory)?;
                 }
                 checkouts.push(checkout);
             } else if let Some(address) = address.strip_prefix("hg+") {
@@ -170,6 +171,15 @@ impl Proton {
 
     fn leaves_out(&self, address: &str) -> bool {
         self.left_out.iter().any(|start| address.starts_with(start))
+    }
+
+    /// Removes from its sources, in `directory`, those that may not be given out.
+    fn withhold(&self, directory: &Path) -> Result<()> {
+        for path in &self.withheld {
+            fs::remove_dir_all(directory.join(path))
+                .with_context(|| format!("failed to leave out {path}"))?;
+        }
+        Ok(())
     }
 }
 
@@ -615,6 +625,20 @@ mod tests {
             assert!(sources(&files).is_err());
             files.pop();
         }
+        Ok(())
+    }
+
+    #[test]
+    fn what_may_not_be_given_out_is_removed() -> Result<()> {
+        let proton = Exceptions::read(&repo_root())?.proton;
+        let sources = tempfile::tempdir()?;
+        for path in proton.withheld.iter().map(String::as_str).chain(["wine"]) {
+            fs::create_dir(sources.path().join(path))?;
+        }
+        proton.withhold(sources.path())?;
+        let left = fs::read_dir(sources.path())?.count();
+        assert_eq!(left, 1);
+        assert!(proton.withhold(sources.path()).is_err(), "it is not there");
         Ok(())
     }
 

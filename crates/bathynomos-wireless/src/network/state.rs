@@ -164,6 +164,8 @@ pub struct Connection {
 pub enum Link {
     Connecting,
     Connected,
+    /// Up, but what the network sends is lost, and connecting again did not help.
+    Silent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

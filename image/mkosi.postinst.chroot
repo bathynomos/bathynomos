@@ -1,0 +1,6 @@
+#!/bin/sh
+# The components of the image with their licences, which About shows (ADR 0039): made
+# here because mkosi then forgets which packages it installed.
+set -eu
+
+"$BUILDDIR/target/debug/xtask" licenses list --root /

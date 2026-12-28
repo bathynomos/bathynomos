@@ -13,15 +13,16 @@ use async_io::Timer;
 use futures_util::future::{Either, select};
 use futures_util::stream::FuturesUnordered;
 use futures_util::{FutureExt, StreamExt};
-use tracing::{error, info};
+use tracing::{error, info, warn};
 use zbus::connection::Builder;
 use zbus::fdo::{self, DBusProxy, NameOwnerChangedStream};
 use zbus::names::{BusName, OwnedUniqueName, WellKnownName};
 use zbus::{Connection, Message, MessageStream, OwnedObjectPath};
 
 use super::bus::{self, NetworkManager};
-use super::model::{Limits, Model};
+use super::model::{Limits, Model, Watched};
 use super::profile::Purpose;
+use super::silence;
 use super::state::{Command, Event, Refusal, State};
 
 /// The longest wait for the bus, and for the answer to a call.
@@ -42,7 +43,23 @@ const LIMITS: Limits = Limits {
 /// Follows NetworkManager and serves `commands`, one after the other, until their channel
 /// closes. NetworkManager is started if it does not run; it may be absent or restart.
 pub async fn serve(commands: Receiver<Command>, report: impl Fn(Event)) {
-    serve_through(system, SCAN_EVERY, LIMITS, commands, report).await;
+    serve_through(system, watch, SCAN_EVERY, LIMITS, commands, report).await;
+}
+
+/// Waits until a connection carries nothing, or carries something again if it did not.
+fn watch(watched: &Watched) -> Watch {
+    let (interface, silent) = (watched.interface.clone(), watched.silent);
+    Box::pin(async move {
+        let result = if silent {
+            silence::over(&interface).await
+        } else {
+            silence::lost(&interface).await
+        };
+        if let Err(error) = result {
+            warn!(%error, "cannot tell whether the Wi-Fi connection carries anything");
+            future::pending().await
+        }
+    })
 }
 
 async fn system() -> zbus::Result<Connection> {
@@ -55,6 +72,7 @@ async fn system() -> zbus::Result<Connection> {
 
 pub(super) async fn serve_through(
     connect: impl AsyncFn() -> zbus::Result<Connection>,
+    watch: impl Fn(&Watched) -> Watch,
     scan_every: Duration,
     limits: Limits,
     commands: Receiver<Command>,
@@ -63,6 +81,7 @@ pub(super) async fn serve_through(
     let mut client = Client {
         commands,
         report,
+        watch,
         reported: None,
         scan_every,
         limits,
@@ -96,11 +115,16 @@ type Owner = Option<OwnedUniqueName>;
 enum Done {
     Read(OwnedObjectPath, Option<Purpose>),
     Performed(Result<Option<OwnedObjectPath>, Refusal>),
-    /// A scan or a task, whose effects come as signals.
+    /// The network in use was asked for again: its new active connection, if there is one.
+    Reconnected(Option<OwnedObjectPath>),
+    /// A scan or another task, whose effects come as signals.
     Other,
 }
 
 type Job = Pin<Box<dyn Future<Output = Done> + Send>>;
+
+/// Ends when there is something to say of a connection.
+pub(super) type Watch = Pin<Box<dyn Future<Output = ()> + Send>>;
 
 /// What the loop wakes up for.
 enum Wake {
@@ -110,6 +134,8 @@ enum Wake {
     Owner(Owner),
     Signal(Message),
     Done(Done),
+    /// The Wi-Fi connection stopped to carry anything, or carries something again.
+    Seen,
     Report,
     /// The model has something to do.
     Model,
@@ -134,9 +160,10 @@ async fn start(daemon: &DBusProxy<'_>, name: &WellKnownName<'_>) -> Infallible {
     }
 }
 
-struct Client<R> {
+struct Client<R, W> {
     commands: Receiver<Command>,
     report: R,
+    watch: W,
     /// The state last reported.
     reported: Option<Option<State>>,
     scan_every: Duration,
@@ -151,7 +178,7 @@ struct Client<R> {
     lost: bool,
 }
 
-impl<R: Fn(Event)> Client<R> {
+impl<R: Fn(Event), W: Fn(&Watched) -> Watch> Client<R, W> {
     fn report(&mut self, state: Option<State>) {
         if self.reported.as_ref() != Some(&state) {
             (self.report)(Event::State(state.clone()));
@@ -254,6 +281,7 @@ impl<R: Fn(Event)> Client<R> {
         let mut jobs = FuturesUnordered::<Job>::new();
         let mut report_at = Some(Instant::now());
         let mut scan_at = self.scanning.then(Instant::now);
+        let mut watch: Option<(Watched, Watch)> = None;
         loop {
             for path in model.profiles_to_read() {
                 let manager = manager.clone();
@@ -275,7 +303,15 @@ impl<R: Fn(Event)> Client<R> {
                 (self.report)(Event::Found { ssid, network });
             }
             let complete = model.is_complete();
-            let ready = complete && self.performing.is_none();
+            // A command could be about the connection that another one is to replace.
+            let ready = complete && self.performing.is_none() && !model.is_reconnecting();
+            let watched = model.watched();
+            if watch.as_ref().map(|(watched, _)| watched) != watched.as_ref() {
+                watch = watched.map(|watched| {
+                    let ends = (self.watch)(&watched);
+                    (watched, ends)
+                });
+            }
             let wake = match self.queued.pop_front_if(|_| ready) {
                 Some(command) => Wake::Command(Some(command)),
                 None => {
@@ -283,9 +319,12 @@ impl<R: Fn(Event)> Client<R> {
                         owners,
                         &mut signals,
                         &mut jobs,
-                        report_at.filter(|_| complete),
-                        model.wake(),
-                        scan_at,
+                        watch.as_mut().filter(|_| ready).map(|(_, watch)| watch),
+                        Due {
+                            report: report_at.filter(|_| complete),
+                            model: model.wake(),
+                            scan: scan_at,
+                        },
                         ready.then_some(&self.commands),
                     )
                     .await
@@ -297,7 +336,7 @@ impl<R: Fn(Event)> Client<R> {
                     report_at.get_or_insert_with(|| Instant::now() + REPORT_AFTER);
                 }
             };
-            if matches!(wake, Wake::Done(_)) {
+            if matches!(wake, Wake::Done(_) | Wake::Seen) {
                 // An answer is read in the light of the signals sent before it, which are all
                 // queued by now.
                 while let Some(Some(Ok(signal))) = signals.next().now_or_never() {
@@ -362,7 +401,23 @@ impl<R: Fn(Event)> Client<R> {
                     }
                     report_at.get_or_insert_with(Instant::now);
                 }
+                Wake::Done(Done::Reconnected(active)) => {
+                    model.reconnected(active);
+                    report_at.get_or_insert_with(Instant::now);
+                }
                 Wake::Done(Done::Other) => {}
+                Wake::Seen => {
+                    let repair = watch
+                        .take()
+                        .and_then(|(watched, _)| model.seen(&watched, Instant::now()));
+                    if let Some(reconnection) = repair {
+                        let manager = manager.clone();
+                        jobs.push(Box::pin(async move {
+                            Done::Reconnected(manager.reconnect(&reconnection).await)
+                        }));
+                    }
+                    report_at.get_or_insert_with(Instant::now);
+                }
             }
         }
     }
@@ -381,19 +436,25 @@ fn next_owner(change: Option<fdo::NameOwnerChanged>) -> zbus::Result<Owner> {
         .map(|owner| owner.to_owned().into()))
 }
 
+/// When the loop has something to do by itself.
+struct Due {
+    report: Option<Instant>,
+    model: Option<Instant>,
+    scan: Option<Instant>,
+}
+
 /// Waits for the first of these. Commands come last: they are planned from all that is known.
 async fn wake(
     owners: &mut NameOwnerChangedStream,
     signals: &mut MessageStream,
     jobs: &mut FuturesUnordered<Job>,
-    report_at: Option<Instant>,
-    model_at: Option<Instant>,
-    scan_at: Option<Instant>,
+    mut watch: Option<&mut Watch>,
+    due: Due,
     commands: Option<&Receiver<Command>>,
 ) -> Wake {
-    let mut report = report_at.map(Timer::at);
-    let mut model = model_at.map(Timer::at);
-    let mut scan = scan_at.map(Timer::at);
+    let mut report = due.report.map(Timer::at);
+    let mut model = due.model.map(Timer::at);
+    let mut scan = due.scan.map(Timer::at);
     let mut command = pin!(async {
         match commands {
             Some(commands) => commands.recv().await.ok(),
@@ -415,6 +476,11 @@ async fn wake(
         }
         if let Poll::Ready(Some(done)) = jobs.poll_next_unpin(cx) {
             return Poll::Ready(Wake::Done(done));
+        }
+        if let Some(watch) = &mut watch
+            && watch.poll_unpin(cx).is_ready()
+        {
+            return Poll::Ready(Wake::Seen);
         }
         if let Some(timer) = &mut report
             && timer.poll_unpin(cx).is_ready()
