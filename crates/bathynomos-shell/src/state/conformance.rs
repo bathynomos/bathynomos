@@ -5900,7 +5900,7 @@ impl State {
             // False once `feed` returns: the scene shows at once.
             scene_awaited: _,
             // At rest once `handle` of a sleep or a wake returns.
-            sleep_flame: _,
+            sleep_eye: _,
             // The same all along a walk.
             sleep_available: _,
             volume: _,
@@ -7443,7 +7443,7 @@ impl State {
                 }
                 self.world.request = None;
                 self.handle(Input::GoingToSleep);
-                self.wait_for_the_flame();
+                self.wait_for_the_eye();
                 return Some(Happening::Event(&["prepare-for-sleep"]));
             }
             Symbol::Refused => {
@@ -7795,7 +7795,7 @@ impl State {
                     return None;
                 }
                 self.handle(Input::Woke);
-                self.wait_for_the_flame();
+                self.wait_for_the_eye();
                 self.asks_again();
                 // The press that woke the console is past.
                 self.now += WAKE_SWALLOW_MS;
@@ -7871,8 +7871,8 @@ impl State {
             .then_some(&["game-failed"])
     }
 
-    fn wait_for_the_flame(&mut self) {
-        while let Some(due) = self.shell.sleep_flame.next_deadline_ms() {
+    fn wait_for_the_eye(&mut self) {
+        while let Some(due) = self.shell.sleep_eye.next_deadline_ms() {
             self.now = due;
             self.handle(Input::Tick);
         }
