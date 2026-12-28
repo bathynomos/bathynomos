@@ -1,0 +1,32 @@
+From 24041b634ca375eb85786411470c4984df1aa49e Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:15:13 +0000
+Subject: [PATCH 06/10] Leave out the interpreter of the sound chip where it is
+ not used
+
+Its file does not name its licence.
+---
+ core/hw/aica/CMakeLists.txt | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/core/hw/aica/CMakeLists.txt b/core/hw/aica/CMakeLists.txt
+index 5339ddd2..1d217061 100644
+--- a/core/hw/aica/CMakeLists.txt
++++ b/core/hw/aica/CMakeLists.txt
+@@ -9,8 +9,12 @@ target_sources(${PROJECT_NAME} PRIVATE
+         dsp.h
+         dsp_arm32.cpp
+         dsp_arm64.cpp
+-        dsp_interp.cpp
+         dsp_x64.cpp
+         dsp_x86.cpp
+         sgc_if.cpp
+         sgc_if.h)
++
++# The others have a recompiler.
++if(NOT "x86_64" IN_LIST ARCHITECTURE AND NOT "arm64" IN_LIST ARCHITECTURE)
++	target_sources(${PROJECT_NAME} PRIVATE dsp_interp.cpp)
++endif()
+-- 
+2.43.0
+

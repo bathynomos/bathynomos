@@ -8,6 +8,8 @@ Master System and the Game Gear in
 [`bathynomos-test-sega-8-bit`](../../crates/bathynomos-test-sega-8-bit/src/lib.rs),
 those of the GameCube and the Wii in
 [`bathynomos-test-gamecube-wii`](../../crates/bathynomos-test-gamecube-wii/src/lib.rs),
+those of the Dreamcast in
+[`bathynomos-test-dreamcast`](../../crates/bathynomos-test-dreamcast/src/lib.rs),
 and the PSP game in
 [`bathynomos-test-psp`](../../crates/bathynomos-test-psp/src/lib.rs).
 

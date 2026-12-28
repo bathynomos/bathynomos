@@ -1,11 +1,14 @@
 //! The console a disc image is for, as its own file system tells: other consoles' discs
 //! have the same file names ([ADR 0018](../../../docs/adr/0018-game-library.md)).
 
+use std::ops::RangeInclusive;
+
 use bathynomos_games::SystemId;
 use flate2::{Decompress, FlushDecompress, Status};
 
-use crate::cue;
+use crate::cue::{self, DataTrack};
 use crate::files::{At, Folder, Found, GameFile};
+use crate::gdi;
 use crate::package::PackageError;
 
 /// The bytes of a sector that belong to its files.
@@ -44,6 +47,10 @@ pub(crate) enum Image {
     Chd,
     /// Files that a sheet describes.
     Cue,
+    /// The same, for a GD-ROM of the Dreamcast.
+    Gdi,
+    /// The format of DiscJuggler, that of the CDs made for the Dreamcast.
+    Cdi,
     /// A disc of the GameCube or of the Wii.
     Nintendo(Container),
 }
@@ -69,8 +76,9 @@ impl Image {
         match self {
             Self::Iso => &[SystemId::Psp, SystemId::Gc, SystemId::Wii],
             Self::Cso => &[SystemId::Psp],
-            Self::Chd => &[SystemId::Ps1, SystemId::Psp],
-            Self::Cue => &[SystemId::Ps1],
+            Self::Chd => &[SystemId::Ps1, SystemId::Psp, SystemId::Dc],
+            Self::Cue => &[SystemId::Ps1, SystemId::Dc],
+            Self::Gdi | Self::Cdi => &[SystemId::Dc],
             Self::Nintendo(_) => &[SystemId::Gc, SystemId::Wii],
         }
     }
@@ -98,27 +106,60 @@ pub(crate) fn system(
         }),
         Image::Chd => folder.system_of_chd(entry),
         Image::Cue => {
-            let Some(track) = cue::data_track(entry, folder)? else {
-                return Ok(None);
-            };
-            let Some(file) = files.first().and_then(|sheet| {
-                let path = cue::beside(&sheet.path, &track.file);
-                files.iter().find(|file| file.path == path)
-            }) else {
-                return Ok(None);
-            };
-            identify(&mut |number| {
-                let sector = track.first_sector + u64::from(number);
-                let bytes = read_at(
-                    folder,
-                    &file.found,
-                    sector * track.sector_size as u64,
-                    track.sector_size,
-                )?;
-                Ok(bytes.and_then(|bytes| data(&bytes)))
-            })
+            for track in cue::data_tracks(entry, folder)? {
+                if let Some(system) = system_of_track(&track, files, folder)? {
+                    return Ok(Some(system));
+                }
+            }
+            Ok(None)
         }
+        Image::Gdi => gdi::data_track(entry, folder)?
+            .map_or(Ok(None), |track| system_of_track(&track, files, folder)),
+        Image::Cdi => discjuggler(entry, folder),
     }
+}
+
+/// The console of the disc whose sheet comes first of `files`, as one of its tracks tells.
+fn system_of_track(
+    track: &DataTrack,
+    files: &[GameFile],
+    folder: &mut dyn Folder,
+) -> Result<Option<SystemId>, PackageError> {
+    let Some(file) = files.first().and_then(|sheet| {
+        let path = cue::beside(&sheet.path, &track.file);
+        files.iter().find(|file| file.path == path)
+    }) else {
+        return Ok(None);
+    };
+    identify(&mut |number| {
+        let Some(place) = track
+            .first_sector
+            .checked_add(number.into())
+            .and_then(|sector| sector.checked_mul(track.sector_size as u64))
+        else {
+            return Ok(None);
+        };
+        let bytes = read_at(folder, &file.found, place, track.sector_size)?;
+        Ok(bytes.and_then(|bytes| data(&bytes)))
+    })
+}
+
+/// The console of a disc in the format of DiscJuggler, which the Dreamcast alone has here. The
+/// end of the file tells whether it is one: an entry of an archive is taken as it is when that
+/// is out of reach.
+fn discjuggler(file: &Found, folder: &mut dyn Folder) -> Result<Option<SystemId>, PackageError> {
+    const END: usize = 8;
+    const VERSIONS: RangeInclusive<u32> = 0x8000_0004..=0x8000_0006;
+
+    let Some(at) = file.size.checked_sub(END as u64) else {
+        return Ok(None);
+    };
+    if !is_in_reach(file, at) {
+        return Ok(Some(SystemId::Dc));
+    }
+    Ok(read_at(folder, file, at, END)?
+        .filter(|end| VERSIONS.contains(&little_endian(end, 0)) && little_endian(end, 4) != 0)
+        .map(|_| SystemId::Dc))
 }
 
 /// The console of a disc of the GameCube or of the Wii, which the words of its header
@@ -174,8 +215,11 @@ pub(crate) fn size_of_wbfs(
 
 pub(crate) type ReadSector<'a> = dyn FnMut(u32) -> Result<Option<Vec<u8>>, PackageError> + 'a;
 
-/// `sector` gives the data of a sector, or `None` past the end of the disc.
+/// `sector` gives the data of a sector of the track read, or `None` past its end.
 pub(crate) fn identify(sector: &mut ReadSector<'_>) -> Result<Option<SystemId>, PackageError> {
+    if sector(0)?.is_some_and(|start| start.starts_with(b"SEGA SEGAKATANA ")) {
+        return Ok(Some(SystemId::Dc));
+    }
     let Some(volume) = sector(VOLUME)? else {
         return Ok(None);
     };
