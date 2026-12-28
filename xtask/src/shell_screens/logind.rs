@@ -1,5 +1,5 @@
 //! A stand-in for logind on the private system bus: it announces a sleep or a
-//! shutdown, and tells when the shell lets it go on.
+//! shutdown, and tells when the shell lets it go on. A sleep ends as soon as it starts.
 
 use std::io::{PipeReader, Read};
 use std::sync::mpsc::{self, Sender};
@@ -22,11 +22,18 @@ pub struct FakeLogind {
 }
 
 impl FakeLogind {
-    pub fn start(address: &str) -> Result<Self> {
+    /// `can_suspend` is what it answers when it is asked whether the machine
+    /// can sleep.
+    pub fn start(address: &str, can_suspend: &'static str) -> Result<Self> {
         let (taken, inhibitors) = mpsc::channel();
         let (restart, restarts) = mpsc::channel();
+        let manager = Manager {
+            taken,
+            restart,
+            can_suspend,
+        };
         let bus = Builder::address(address)
-            .serve_at(PATH, Manager { taken, restart })
+            .serve_at(PATH, manager)
             .name(BUS_NAME)
             .build();
         let bus = block_on(bus).context("cannot stand in for logind")?;
@@ -103,10 +110,11 @@ impl Inhibitor {
     }
 }
 
-/// The part of logind's manager that the shell and the recovery client use.
+/// The part of logind's manager that the programs of the interface use.
 struct Manager {
     taken: Sender<PipeReader>,
     restart: Sender<()>,
+    can_suspend: &'static str,
 }
 
 #[zbus::interface(name = "org.freedesktop.login1.Manager")]
@@ -131,7 +139,18 @@ impl Manager {
     }
 
     fn can_suspend(&self) -> &str {
-        "no"
+        self.can_suspend
+    }
+
+    async fn suspend(
+        &self,
+        _interactive: bool,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> zbus::fdo::Result<()> {
+        for start in [true, false] {
+            Self::prepare_for_sleep(&emitter, start).await?;
+        }
+        Ok(())
     }
 
     #[zbus(property)]

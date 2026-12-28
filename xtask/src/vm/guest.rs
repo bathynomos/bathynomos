@@ -1,6 +1,7 @@
 //! Guest configuration passed to systemd through SMBIOS credentials.
 
 use std::fmt::Write as _;
+use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -58,6 +59,8 @@ ExecStop=-/usr/bin/cp --recursive --no-preserve=ownership /var/lib/systemd/cored
 /// reports a frame that did not reach its output: the interrupts and the time of each CPU, its
 /// timers and what it runs, and the blocked tasks. The interrupts are read again a second after
 /// the rest: next to the timers due, they tell whether a CPU still takes its timer interrupt.
+/// Without huge pages, as every unit here that follows the journal: it would bring them back for
+/// journald, whose unit says what they cost, and which nothing follows on a player's console.
 pub const LATE_FRAMES_SERVICE: &str = "bathynomos-vm-late-frames.service";
 
 const LATE_FRAMES_SERVICE_UNIT: &str = "\
@@ -67,8 +70,9 @@ Description=Report the state of the kernel when a frame is late
 ConditionPathExists=!/etc/initrd-release
 
 [Service]
+MemoryTHP=disable
 ExecStart=/usr/bin/sh -c '\
-journalctl --follow --lines=0 --output=cat _COMM=bathynomos-composit | \
+journalctl --follow --lines=0 --output=cat _COMM=bathynomos-comp | \
 while read -r line; do \
 case \"$$line\" in *\"has not reached its output\"*) \
 cat /proc/interrupts /proc/stat; \
@@ -274,6 +278,17 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             PLAYERS_FILE,
         ],
         Scenario::TouchApp => &[GAMEPAD_BINARY, APP_RECIPE, APP_DOWNLOAD],
+        Scenario::Endurance => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            TEST_ROM,
+            GAME_GEAR_ROM,
+            GAMECUBE_DISC,
+            MASTER_SYSTEM_ROM,
+            WII_DISC,
+            APP_RECIPE,
+            APP_DOWNLOAD,
+        ],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
         Scenario::SeveralConsoles => &[
             GAMEPAD_BINARY,
@@ -296,6 +311,14 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::AlteredKernel
         | Scenario::NoSession
         | Scenario::SelfTest => &[],
+    }
+}
+
+/// The folders of the payload whose content is on the USB drive of `scenario`, which imports it.
+pub fn drive_folders(scenario: Scenario) -> Vec<&'static str> {
+    match scenario {
+        Scenario::Endurance => vec![PAYLOAD_GAMES, PAYLOAD_SEVERAL_CONSOLES, PAYLOAD_TOUCH_APP],
+        _ => vec![games_folder(scenario)],
     }
 }
 
@@ -482,6 +505,9 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         }
         Scenario::MachineFit => "machine-fit".to_owned(),
         Scenario::Profiles => format!("profiles /run/payload/{PLAY_RECORDING}"),
+        Scenario::Endurance => {
+            format!("endurance /run/payload/{PLAY_RECORDING} --seconds ${{{LENGTH_VARIABLE}}}")
+        }
         Scenario::Update | Scenario::Rollback => "update --pictured".to_owned(),
         Scenario::OnlineUpdate => "update --online --pictured".to_owned(),
         // A picture would need the connection to QEMU that an armed cut holds.
@@ -496,6 +522,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         _ => format!("replay /run/payload/{GAMEPAD_RECORDING}"),
     };
     let (condition, before) = match scenario {
+        Scenario::Endurance => (String::new(), BRIEF_SLEEP.to_owned()),
         Scenario::Update | Scenario::OnlineUpdate | Scenario::PowerCuts => {
             (format!("ConditionPathExists=!{ON_TRIAL}\n"), String::new())
         }
@@ -516,6 +543,7 @@ Before=bathynomos-session.service user@1000.service
 
 [Service]
 Type=exec
+MemoryTHP=disable
 ExecStartPre=/usr/bin/modprobe --all usbip-vudc vhci-hcd libcomposite usb_f_fs
 {before}ExecStart=/run/payload/{GAMEPAD_BINARY} {options}{mode}
 ExecStop=/run/payload/{GAMEPAD_BINARY} unplug
@@ -554,6 +582,29 @@ Before=suspend.target
 Type=oneshot
 ExecStart=/usr/bin/sh -c 'echo 1 > /sys/module/test_power/parameters/battery_capacity'
 ";
+
+/// The environment variable of [`GAMEPAD_UNIT`] that tells how long the endurance scenario lasts.
+const LENGTH_VARIABLE: &str = "BATHYNOMOS_VM_SECONDS";
+
+/// Has the kernel stop a sleep once every program is frozen, wait a second and wake up, which it
+/// counts as a sleep. Nothing would wake the virtual machine, and its graphics card, its shares
+/// and its journal do not come back from a real one. The clock of the watchdogs, which a real
+/// sleep stops, runs on: the five seconds that the kernel waits by itself would end the shell.
+const BRIEF_SLEEP: &str = "\
+ExecStartPre=/usr/bin/sh -c 'echo freezer > /sys/power/pm_test'
+ExecStartPre=/usr/bin/sh -c 'echo 1 > /sys/module/suspend/parameters/pm_test_delay'
+";
+
+/// What makes the endurance scenario last `length`.
+pub fn length_credential(length: Duration) -> Credential {
+    Credential::new(
+        format!("systemd.unit-dropin.{GAMEPAD_UNIT}"),
+        format!(
+            "[Service]\nEnvironment={LENGTH_VARIABLE}={}\n",
+            length.as_secs()
+        ),
+    )
+}
 
 /// System unit of the services scenario: a sound card with speakers and a headphone jack, before
 /// the session starts. It is the kernel's loopback card, with the controls that tell the sound
@@ -1253,7 +1304,8 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
         Scenario::Controller
         | Scenario::TwoDiscs
         | Scenario::SeveralConsoles
-        | Scenario::MachineFit => credentials.extend([
+        | Scenario::MachineFit
+        | Scenario::Endurance => credentials.extend([
             Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
             Credential::new(
                 format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
@@ -1450,7 +1502,8 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         | Scenario::Install
         | Scenario::TwoDiscs
         | Scenario::SeveralConsoles
-        | Scenario::MachineFit => {
+        | Scenario::MachineFit
+        | Scenario::Endurance => {
             let _ = write!(cmdline, " systemd.wants={GAMEPAD_UNIT}");
         }
         Scenario::Wireless => {
@@ -1803,9 +1856,16 @@ mod tests {
             (Scenario::NativeGame, PLAYERS_FILE),
             (Scenario::TouchApp, APP_RECIPE),
             (Scenario::TouchApp, APP_DOWNLOAD),
+            (Scenario::Endurance, TEST_ROM),
+            (Scenario::Endurance, WII_DISC),
+            (Scenario::Endurance, APP_RECIPE),
         ] {
             assert!(payload_files(scenario).contains(&game));
-            assert!(game.starts_with(&format!("{}/", games_folder(scenario))));
+            assert!(
+                drive_folders(scenario)
+                    .iter()
+                    .any(|folder| game.starts_with(&format!("{folder}/")))
+            );
         }
         for scenario in [Scenario::Play, Scenario::TwoScreens] {
             assert!(library_unit(scenario).contains(&format!(

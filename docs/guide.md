@@ -166,7 +166,7 @@ BathynomOS has no button to go back from a version that starts. You can install 
 - **The most recent Intel graphics** may leave the screen dark.
 - **Steam Deck OLED:** no sound from the speakers or the headphone jack, and no microphone ([#221](https://github.com/bathynomos/bathynomos/issues/221)).
 - **Laptops with some Realtek Wi-Fi adapters** can lose the connection often ([#232](https://github.com/bathynomos/bathynomos/issues/232)).
-- **PSP, DS and 3DS games** that follow the language of their console are in English ([#268](https://github.com/bathynomos/bathynomos/issues/268)).
+- **GameCube, Wii and Dreamcast games** that follow the language of their console are in English ([#446](https://github.com/bathynomos/bathynomos/issues/446)).
 - **The firmware of the computer** cannot be updated from BathynomOS ([#226](https://github.com/bathynomos/bathynomos/issues/226)). Update it before you install.
 
 ## 10. Report a problem

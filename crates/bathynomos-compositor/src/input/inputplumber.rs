@@ -34,7 +34,7 @@
 //! follows its bus name, rediscovers devices through its object manager and
 //! applies the current mode to every device as soon as it appears.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -60,6 +60,7 @@ use crate::input::{
     ButtonLabels, ConfirmChoice, ControllerEvent, ControllerFocus, InputSource, ShellInput,
     monotonic_ms,
 };
+use crate::protocols::bathynomos_shell::bathynomos_shell_v1::BathynomosShellV1;
 
 const BUS_NAME: &str = "org.shadowblip.InputPlumber";
 const MANAGER_PATH: &str = "/org/shadowblip/InputPlumber";
@@ -70,6 +71,7 @@ const DBUS_DEVICE: &str = "org.shadowblip.Input.DBusDevice";
 const DEBUG_DEVICE: &str = "org.shadowblip.Input.Debug";
 const FORCE_FEEDBACK: &str = "org.shadowblip.Output.ForceFeedback";
 const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
+const PEER: &str = "org.freedesktop.DBus.Peer";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const DBUS_DEVICES: &str = "DbusDevices";
 const SOURCE_DEVICE_PATHS: &str = "SourceDevicePaths";
@@ -95,6 +97,14 @@ const BUS_RETRY_DELAY: Duration = Duration::from_secs(5);
 /// Longest wait for the reply to a method call, or for a device profile to be
 /// read and replaced.
 const METHOD_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Longest wait for the reply to a ping. The shell may wait for two in a row
+/// before it opens the power menu, once the power key has been held for three
+/// seconds, and logind powers off after five.
+const PING_TIMEOUT: Duration = Duration::from_millis(750);
+
+/// How long the motors turn when the shell asks for it.
+const VIBRATION: Duration = Duration::from_millis(500);
 
 /// Delay before a listing of the devices, a read of the gamepad order or a
 /// change of a device's setup that failed is made again.
@@ -143,6 +153,8 @@ enum Command {
     SetVibration(bool),
     /// Turn the motors of every controller off.
     StopVibration,
+    /// Have this composite device vibrate for a moment.
+    Vibrate(String),
     /// Choose the button that confirms.
     SetConfirm(ConfirmChoice),
     /// Have InputPlumber create the virtual gamepads of these composite
@@ -154,6 +166,9 @@ enum Command {
         stream: u64,
     },
     StopInput,
+    /// Tell the main loop once every input that InputPlumber has sent by now
+    /// was told.
+    Sync(BathynomosShellV1),
 }
 
 /// What the bridge tells the main loop.
@@ -167,6 +182,9 @@ pub enum Event {
         removed: Vec<String>,
         added: Vec<ControllerInfo>,
     },
+    /// The motors of a composite device, which may not be a controller, came
+    /// or went.
+    Vibration { device: String, available: bool },
     /// An input of a controller or of a system key.
     Input(ControllerEvent),
     /// A change in the raw input of the controller under test.
@@ -179,6 +197,8 @@ pub enum Event {
     InputFailed { stream: u64 },
     /// InputPlumber did not take the order of [`InputPlumber::set_order`].
     OrderFailed,
+    /// Answers [`InputPlumber::sync`].
+    Synced(BathynomosShellV1),
 }
 
 /// Handle to the bridge thread. Dropping it stops the thread.
@@ -241,6 +261,11 @@ impl InputPlumber {
         self.send(Command::StopVibration);
     }
 
+    /// Has the composite device at `path` vibrate for a moment, if it can.
+    pub fn vibrate(&mut self, path: String) {
+        self.send(Command::Vibrate(path));
+    }
+
     /// Chooses the button that confirms, from the next press on.
     pub fn set_confirm(&mut self, choice: ConfirmChoice) {
         self.send(Command::SetConfirm(choice));
@@ -267,6 +292,12 @@ impl InputPlumber {
     /// again as the focus requires.
     pub fn stop_input(&mut self) {
         self.send(Command::StopInput);
+    }
+
+    /// Has the bridge send [`Event::Synced`] with `shell` after every input that
+    /// InputPlumber has sent by now, or once InputPlumber is late to answer.
+    pub fn sync(&mut self, shell: BathynomosShellV1) {
+        self.send(Command::Sync(shell));
     }
 
     fn send(&self, command: Command) {
@@ -311,6 +342,7 @@ async fn run(
         stream: None,
         stopping: HashSet::new(),
         queued_order: None,
+        syncs: VecDeque::new(),
         owner: None,
         listed_at: Sequence::default(),
         ended: HashMap::new(),
@@ -348,16 +380,23 @@ async fn run(
 }
 
 async fn connect() -> zbus::Result<Connection> {
-    zbus::connection::Builder::system().build().await
+    within_timeout(zbus::connection::Builder::system().build()).await
 }
 
 /// Waits for the outcome of method calls, for [`METHOD_TIMEOUT`] at most.
 async fn within_timeout<T, E: From<std::io::Error>>(
     outcome: impl Future<Output = Result<T, E>>,
 ) -> Result<T, E> {
+    within(METHOD_TIMEOUT, outcome).await
+}
+
+async fn within<T, E: From<std::io::Error>>(
+    timeout: Duration,
+    outcome: impl Future<Output = Result<T, E>>,
+) -> Result<T, E> {
     outcome
         .or(async {
-            async_io::Timer::after(METHOD_TIMEOUT).await;
+            async_io::Timer::after(timeout).await;
             Err(std::io::Error::from(std::io::ErrorKind::TimedOut).into())
         })
         .await
@@ -453,6 +492,11 @@ enum Completion {
         path: OwnedObjectPath,
         result: zbus::Result<()>,
     },
+    /// A device was asked to vibrate, then to stop.
+    Vibrated {
+        path: OwnedObjectPath,
+        result: zbus::Result<()>,
+    },
     OrderWritten {
         result: zbus::Result<()>,
     },
@@ -483,6 +527,11 @@ enum Completion {
         device: OwnedObjectPath,
         candidate: String,
         targets: zbus::Result<Vec<OwnedObjectPath>>,
+    },
+    /// The InputPlumber `owner` answered a ping, or is late to.
+    Pinged {
+        owner: String,
+        result: zbus::Result<()>,
     },
     /// A listing of the objects of the InputPlumber `owner`.
     Listed {
@@ -571,6 +620,24 @@ impl Calls {
         });
     }
 
+    /// Asks the InputPlumber `owner` for an answer, which it gives after the
+    /// signals it has sent.
+    fn ping(&self, owner: &str) {
+        let connection = self.connection.clone();
+        let owner = owner.to_owned();
+        self.spawn(async move {
+            let result = within(
+                PING_TIMEOUT,
+                call(&connection, MANAGER_OBJECT, PEER, "Ping", &()),
+            )
+            .await;
+            Completion::Pinged {
+                owner,
+                result: result.map(drop),
+            }
+        });
+    }
+
     /// Turns the motors of the device at `path` off.
     fn stop_vibration(&self, path: &OwnedObjectPath) {
         let connection = self.connection.clone();
@@ -578,6 +645,26 @@ impl Calls {
         self.spawn(async move {
             let result = stop_motors(&connection, &path).await;
             Completion::VibrationStopped { path, result }
+        });
+    }
+
+    /// Turns the motors of the device at `path` on for [`VIBRATION`].
+    fn vibrate(&self, path: &OwnedObjectPath) {
+        let connection = self.connection.clone();
+        let path = path.clone();
+        self.spawn(async move {
+            let started = call(
+                &connection,
+                path.as_str(),
+                FORCE_FEEDBACK,
+                "Rumble",
+                &(1.0_f64,),
+            )
+            .await;
+            async_io::Timer::after(VIBRATION).await;
+            let stopped = stop_motors(&connection, &path).await;
+            let result = started.and(stopped);
+            Completion::Vibrated { path, result }
         });
     }
 
@@ -975,6 +1062,8 @@ struct Bridge {
     /// manager does not suspend a device while a stop of its debug target
     /// is under way.
     queued_order: Option<Vec<String>>,
+    /// Who waits for [`Event::Synced`], in the order of their requests.
+    syncs: VecDeque<BathynomosShellV1>,
     /// Unique bus name of the running InputPlumber, if any.
     owner: Option<String>,
     /// Where the reply to the device listing came in the messages received.
@@ -1088,16 +1177,28 @@ impl Bridge {
                     self.forget_all();
                     self.owner = None;
                 }
-                Wake::Signal(Some(Ok(message))) => self.signal(&calls, &message),
-                Wake::Signal(Some(Err(error))) => {
-                    tracing::debug!(%error, "unreadable InputPlumber signal");
+                Wake::Signal(Some(signal)) => self.received(&calls, signal),
+                Wake::Done(Ok(completion)) => {
+                    // The signals received before the answer come first.
+                    if matches!(completion, Completion::Pinged { .. }) {
+                        while let Some(Some(signal)) = future::poll_once(signals.next()).await {
+                            self.received(&calls, signal);
+                        }
+                    }
+                    self.completed(&calls, completion);
                 }
-                Wake::Done(Ok(completion)) => self.completed(&calls, completion),
                 Wake::Done(Err(_)) => {
                     return Err(anyhow!("the channel of call results closed"));
                 }
                 Wake::Due => self.act_on_due(&calls),
             }
+        }
+    }
+
+    fn received(&mut self, calls: &Calls, signal: zbus::Result<Message>) {
+        match signal {
+            Ok(message) => self.signal(calls, &message),
+            Err(error) => tracing::debug!(%error, "unreadable InputPlumber signal"),
         }
     }
 
@@ -1181,7 +1282,13 @@ impl Bridge {
                 Some(Some(Command::StartInput { stream, .. })) => {
                     self.send(Event::InputFailed { stream });
                 }
-                Some(Some(Command::SetOrder(_) | Command::StopInput | Command::StopVibration)) => {}
+                Some(Some(Command::Sync(shell))) => self.send(Event::Synced(shell)),
+                Some(Some(
+                    Command::SetOrder(_)
+                    | Command::StopInput
+                    | Command::StopVibration
+                    | Command::Vibrate(_),
+                )) => {}
                 Some(None) => return false,
                 None => return true,
             }
@@ -1212,12 +1319,27 @@ impl Bridge {
                     }
                 }
             }
+            Command::Vibrate(device) => {
+                let device = self.vibrating.iter().find(|path| path.as_str() == device);
+                if let Some(path) = device
+                    && self.vibration
+                {
+                    calls.vibrate(path);
+                }
+            }
             Command::SetConfirm(choice) => self.confirm = choice,
             Command::SetOrder(order) => {
                 self.queued_order = Some(order);
                 self.write_queued_order(calls);
             }
             Command::StartInput { device, stream } => self.start_input(calls, &device, stream),
+            Command::Sync(shell) => match &self.owner {
+                Some(owner) => {
+                    calls.ping(owner);
+                    self.syncs.push_back(shell);
+                }
+                None => self.send(Event::Synced(shell)),
+            },
             Command::StopInput => {
                 if self.end_stream(calls).is_some() {
                     self.apply_setups(calls);
@@ -1370,6 +1492,10 @@ impl Bridge {
         }
         self.listed_at = objects.listed_at;
         self.vibrating = objects.vibrating.into_iter().collect();
+        // A compositor that went during a vibration left it on.
+        for path in &self.vibrating {
+            calls.stop_vibration(path);
+        }
         self.gamepad_order = None;
         objects
             .devices
@@ -1419,6 +1545,11 @@ impl Bridge {
                     tracing::warn!(device = path.as_str(), %error, "cannot stop the vibration");
                 }
             }
+            Completion::Vibrated { path, result } => {
+                if let Err(error) = result {
+                    tracing::warn!(device = path.as_str(), %error, "cannot make it vibrate");
+                }
+            }
             Completion::OrderWritten { result } => {
                 if let Err(error) = result {
                     tracing::error!(%error, "cannot write the gamepad order");
@@ -1431,6 +1562,17 @@ impl Bridge {
                 }
                 self.stopping.remove(&target);
                 self.write_queued_order(calls);
+            }
+            Completion::Pinged { owner, result } => {
+                if self.owner.as_ref() != Some(&owner) {
+                    return;
+                }
+                if let Err(error) = result {
+                    tracing::warn!(%error, "InputPlumber does not answer");
+                }
+                if let Some(shell) = self.syncs.pop_front() {
+                    self.send(Event::Synced(shell));
+                }
             }
             Completion::DebugCreated { stream, result } => {
                 let current = self.stream.as_mut().filter(|current| current.id == stream);
@@ -1736,6 +1878,10 @@ impl Bridge {
         };
         if interfaces.contains_key(FORCE_FEEDBACK) {
             self.vibrating.insert(path.clone());
+            self.send(Event::Vibration {
+                device: path.to_string(),
+                available: true,
+            });
             self.apply_setup(calls, &path);
         }
         let listed = message.recv_position() < self.listed_at && self.devices.contains_key(&path);
@@ -1761,6 +1907,10 @@ impl Bridge {
         }
         if has(FORCE_FEEDBACK) {
             self.vibrating.remove(&path);
+            self.send(Event::Vibration {
+                device: path.to_string(),
+                available: false,
+            });
         }
         if has(COMPOSITE_DEVICE) {
             if message.recv_position() > self.listed_at
@@ -2142,6 +2292,9 @@ impl Bridge {
         for input in self.decoder.forget_all(monotonic_ms()) {
             self.send_input(input, None);
         }
+        for shell in std::mem::take(&mut self.syncs) {
+            self.send(Event::Synced(shell));
+        }
     }
 
     /// Takes the manager's `GamepadOrder`: every known device it lists is a
@@ -2175,7 +2328,10 @@ impl Bridge {
         added.sort_by_key(|(_, device)| device.id);
         let added: Vec<(OwnedObjectPath, ControllerInfo)> = added
             .into_iter()
-            .map(|(path, device)| (path.clone(), controller_info(path, device)))
+            .map(|(path, device)| {
+                let vibrates = self.vibrating.contains(path);
+                (path.clone(), controller_info(path, device, vibrates))
+            })
             .collect();
         if removed.is_empty() && added.is_empty() {
             return;
@@ -2248,7 +2404,7 @@ fn creation_order(a: &OwnedObjectPath, b: &OwnedObjectPath) -> std::cmp::Orderin
 }
 
 /// What the main loop is told of a new controller.
-fn controller_info(path: &OwnedObjectPath, device: &Device) -> ControllerInfo {
+fn controller_info(path: &OwnedObjectPath, device: &Device, vibrates: bool) -> ControllerInfo {
     ControllerInfo {
         path: path.to_string(),
         name: device
@@ -2260,6 +2416,7 @@ fn controller_info(path: &OwnedObjectPath, device: &Device) -> ControllerInfo {
         connection: device.facts.connection,
         labels: device.facts.labels,
         syspath: device.facts.syspath.clone(),
+        vibrates,
     }
 }
 

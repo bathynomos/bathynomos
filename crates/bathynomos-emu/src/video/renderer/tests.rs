@@ -11,6 +11,13 @@ const PICTURE: (u32, u32) = (77, 51);
 /// A frame the core drew before, whose texture the next one takes.
 const LARGER: (u32, u32) = (32, 24);
 
+/// How far a pixel may be from its exact value, out of 255. OpenGL leaves the precision of
+/// the filter to the driver, and Mesa's software renderer blends in 8 bits: a weight off by
+/// 1/256 moves the value by less than 1, along each side, and so does what each of the two
+/// blends in a row leaves out. It rounds on x86, and only cuts elsewhere, as on ARM. With
+/// the colours of 5 or 6 bits widened to 8, the errors add up to less than 4 on this picture.
+const PRECISION: f64 = 4.0;
+
 /// A pixel in `format`, and the colour it stands for.
 fn pixel(format: PixelFormat, x: u32, y: u32) -> (Vec<u8>, [f64; 3]) {
     let mixed = (x * 7919 + y * 104_729 + x * y * 31) % 65_521;
@@ -132,7 +139,7 @@ fn every_format_is_filtered_the_same_up_to_the_edge_of_the_frame() -> anyhow::Re
                 let wanted = expected(format, x, y, (f64::from(prescale.0), f64::from(prescale.1)));
                 for (seen, wanted) in seen.iter().zip(wanted) {
                     assert!(
-                        (f64::from(*seen) - wanted).abs() < 1.6,
+                        (f64::from(*seen) - wanted).abs() < PRECISION,
                         "{format:?} at {x}, {y}, prescale {prescale:?}: {seen}, not {wanted:.1}"
                     );
                 }

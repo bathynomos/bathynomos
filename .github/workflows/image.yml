@@ -76,7 +76,7 @@ jobs:
       - id: shell
         uses: ./.github/actions/changes
         with:
-          unrelated: ^(docs|tools|LICENSES)/|\.md$|^(REUSE|sources)\.toml$|^\.github/workflows/(arm|arm64-packages|ci|image-arm64|release|sources|tests)\.yml$|^image/(arm64|mkosi\.conf\.d/arm64)/
+          unrelated: ^(docs|tools|LICENSES)/|\.md$|^(REUSE|sources)\.toml$|^\.github/workflows/(arm|arm64-packages|ci|endurance|image-arm64|release|sources|tests)\.yml$|^image/(arm64|mkosi\.conf\.d/arm64)/
       # The displays of a real machine are only driven in a VM.
       - id: image
         uses: ./.github/actions/changes
@@ -89,7 +89,7 @@ jobs:
             ^crates/bathynomos-compositor/src/backend/drm/
             ^crates/bathynomos-games/tests/systemd/
             ^crates/bathynomos-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
-            ^crates/bathynomos-(machine|recovery|system)/src/
+            ^crates/bathynomos-(machine|recovery|report|self-test|shell-client|system)/(cpp|src)/
             ^crates/bathynomos-test-(dreamcast|gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
@@ -480,9 +480,9 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario install --label install --payload out/payload --timeout 600
 
-      - name: The self-test drive starts the console, reports on the machine and leaves its disk alone
+      - name: The self-test drive goes through its tests, reports on the machine and leaves its disk alone
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: target/debug/xtask vm --twin steam-deck-lcd --scenario self-test --label self-test
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario self-test --label self-test --timeout 400
 
       - name: Update from a USB drive
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

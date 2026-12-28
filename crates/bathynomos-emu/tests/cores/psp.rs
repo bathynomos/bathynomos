@@ -8,7 +8,7 @@ use anyhow::{Context as _, bail, ensure};
 use bathynomos_games::GameButton;
 use bathynomos_test_psp::{
     AGAIN, ASK, AUTOSAVE, COUNT, CRASH, FIRST, HEAVY, QUIT, SAVE_FILE, SAVED, SCREEN, SIGNATURE,
-    WRITE, WRITTEN, disc, game, program,
+    SPEAK, WRITE, WRITTEN, disc, game, program,
 };
 use rustix::process::Signal;
 
@@ -115,6 +115,17 @@ fn psp_controls() -> anyhow::Result<()> {
         machine.player.pads[0].apply(control.event(false));
         run_until(&mut machine, screen(FIRST, 0, CENTRE))
             .with_context(|| format!("{control:?} let go"))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_psp_game_is_told_the_language_of_the_player() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    // The console does not speak Polish.
+    for (code, language) in [("ja", 0), ("en", 1), ("fr", 2), ("pl", 1)] {
+        let mut machine = Machine::load_in_language(CORE, FILE_NAME, game(Some(&SPEAK)), code)?;
+        run_until(&mut machine, screen([language, 0, 0], 0, CENTRE)).context(code)?;
     }
     Ok(())
 }

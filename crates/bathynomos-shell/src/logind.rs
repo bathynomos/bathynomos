@@ -20,18 +20,15 @@ use async_io::Timer;
 use futures_util::{StreamExt, future, stream};
 use tracing::{debug, error, info, warn};
 use zbus::fdo::PropertiesProxy;
-use zbus::proxy::CacheProperties;
 use zbus::{Connection, OwnedFd};
 
 use crate::battery_alarm::{BatteryAlarm, check_after};
 use crate::state::{DisplayEvent, Input, PowerRequest};
 use crate::upower;
 use bathynomos_system::bus::{CALL_TIMEOUT, RECONNECT_AFTER, system, system_waiting, within};
+use bathynomos_system::logind::{DESTINATION, MANAGER, PATH, can_sleep, manager};
 use bathynomos_system::system_units;
 
-const DESTINATION: &str = "org.freedesktop.login1";
-const PATH: &str = "/org/freedesktop/login1";
-const MANAGER: &str = "org.freedesktop.login1.Manager";
 /// The session of the caller, or the one its user has on the seat.
 const SESSION_PATH: &str = "/org/freedesktop/login1/session/auto";
 const SESSION: &str = "org.freedesktop.login1.Session";
@@ -52,18 +49,6 @@ const BATTERY_READ_WITHIN: Duration = Duration::from_secs(1);
 const CHECK_UNREAD_AFTER: Duration = Duration::from_mins(30);
 /// What the kernel has counted of its suspensions since it started.
 const SUSPENSIONS: &str = "/sys/power/suspend_stats";
-
-/// logind's manager, its properties read anew each time: it tells of no
-/// change to some.
-async fn manager(bus: &Connection) -> zbus::Result<zbus::Proxy<'static>> {
-    zbus::proxy::Builder::new(bus)
-        .destination(DESTINATION)
-        .path(PATH)
-        .interface(MANAGER)
-        .cache_properties(CacheProperties::No)
-        .build()
-        .await
-}
 
 /// What an inhibitor holds back, until its descriptor is closed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -204,17 +189,6 @@ fn report_answer(asked: PowerRequest, answer: zbus::Result<Answer>, report: &imp
             report(Input::RequestRefused(asked));
         }
     }
-}
-
-/// Whether the console can sleep, now or once a write that blocks sleep ends
-/// (`docs/design/lifecycle.md`, "Availability").
-async fn can_sleep(bus: &Connection) -> zbus::Result<bool> {
-    let reply = bus
-        .call_method(Some(DESTINATION), PATH, Some(MANAGER), "CanSuspend", &())
-        .await?;
-    let answer: String = reply.body().deserialize()?;
-    debug!(answer, "CanSuspend");
-    Ok(matches!(answer.as_str(), "yes" | "inhibited"))
 }
 
 /// Asks logind for `request`, as the user of the active session.

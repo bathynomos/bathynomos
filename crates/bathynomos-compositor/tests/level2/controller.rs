@@ -4,9 +4,12 @@
 use std::time::{Duration, Instant};
 
 use anyhow::ensure;
+use rustix::process::Signal;
 use tempfile::TempDir;
 
-use crate::client::{Action, ButtonLabels, Client, ConfirmChoice, Role, ShellEvent, WindowSpec};
+use crate::client::{
+    Action, ButtonLabels, Client, ConfirmChoice, ControllerEvent, Role, ShellEvent, WindowSpec,
+};
 use crate::expected::opaque;
 use crate::harness::Compositor;
 use crate::scenario::{
@@ -191,6 +194,49 @@ fn actions_reach_the_shell_only_while_it_has_focus() -> anyhow::Result<()> {
             == 2
     })?;
     shell.unmap(&overlay)
+}
+
+#[test]
+fn a_release_that_waits_reaches_the_shell_before_the_answer_to_its_sync() -> anyhow::Result<()> {
+    let rig = Rig::start()?;
+    let mut shell = start_shell(&rig.compositor)?;
+    show_home(&mut shell)?;
+    rig.wait_mode(SHELL_MODE)?;
+
+    for round in 1..=20 {
+        rig.emit("ui_right", 1.0)?;
+        shell.wait_for("the press", |state| {
+            state.shell_events.last() == Some(&pressed(Action::Right))
+        })?;
+        rig.compositor.signal(Signal::STOP)?;
+        shell.sync_input()?;
+        rig.emit("ui_right", 0.0)?;
+        rig.compositor.signal(Signal::CONT)?;
+        shell.wait_for("the answer", |state| {
+            state.shell_events.last() == Some(&ShellEvent::InputSynced)
+        })?;
+        ensure!(
+            count(&shell, &released(Action::Right)) == round,
+            "the shell was answered before the release: {:?}",
+            shell.state.shell_events
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_sync_is_answered_without_inputplumber() -> anyhow::Result<()> {
+    let mut rig = Rig::start()?;
+    let mut shell = start_shell(&rig.compositor)?;
+    show_home(&mut shell)?;
+    rig.wait_mode(SHELL_MODE)?;
+    rig.emit("ui_right", 1.0)?;
+    shell.wait_shell_event("the press", |event| *event == pressed(Action::Right))?;
+
+    rig.plumber.stop();
+    shell.wait_shell_event("the release", |event| *event == released(Action::Right))?;
+    shell.sync_input()?;
+    shell.wait_shell_event("the answer", |event| *event == ShellEvent::InputSynced)
 }
 
 #[test]
@@ -697,6 +743,47 @@ fn the_shell_turns_off_the_motors_a_frozen_game_left_on() -> anyhow::Result<()> 
     rig.plumber.wait_vibration(rig.controller, true)?;
     rig.plumber.turn_motors_on(rig.controller);
     shell.stop_vibration()?;
+    rig.plumber.wait_motors_off(rig.controller)
+}
+
+#[test]
+fn the_shell_makes_a_controller_vibrate_for_a_moment() -> anyhow::Result<()> {
+    let rig = Rig::start()?;
+    let mut shell = start_shell(&rig.compositor)?;
+    show_home(&mut shell)?;
+    rig.wait_mode(SHELL_MODE)?;
+    rig.plumber.add_motors(rig.controller)?;
+    let told = ShellEvent::Controller {
+        id: 0,
+        event: ControllerEvent::Vibration(true),
+    };
+    shell.wait_shell_event("the motors", |event| *event == told)?;
+    shell.set_vibration(false)?;
+    rig.plumber.wait_vibration(rig.controller, false)?;
+    shell.vibrate(0)?;
+    shell.set_vibration(true)?;
+    rig.plumber.wait_vibration(rig.controller, true)?;
+
+    shell.vibrate(0)?;
+    rig.plumber.wait_rumbles(rig.controller, 1)?;
+    rig.plumber.wait_motors_off(rig.controller)?;
+
+    let _game = connect_game(&mut shell, "game-a")?;
+    shell.vibrate(0)?;
+    // Commands reach InputPlumber in order.
+    shell.stop_vibration()?;
+    shell.set_vibration(false)?;
+    rig.plumber.wait_vibration(rig.controller, false)?;
+    let rumbles = rig.plumber.rumbles(rig.controller);
+    ensure!(rumbles == 1, "the motors turned {rumbles} times");
+    Ok(())
+}
+
+#[test]
+fn motors_that_an_earlier_compositor_left_on_are_turned_off() -> anyhow::Result<()> {
+    let mut rig = Rig::start()?;
+    rig.plumber.add_motors(rig.controller)?;
+    rig.plumber.restart()?;
     rig.plumber.wait_motors_off(rig.controller)
 }
 

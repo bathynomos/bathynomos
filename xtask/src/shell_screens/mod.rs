@@ -21,7 +21,8 @@
 //! library opens, home, a shell that goes and the next one, between which
 //! home stays, and the boot scene again at a shutdown, which waits for it. Then
 //! comes that of a console whose shell went for good, where the recovery client
-//! shows the failure screen.
+//! shows the failure screen, and that of a machine started from the self-test
+//! drive, whose player goes through its tests.
 //! Before it, a console with networks in range joins one.
 //!
 //! The libraries with games have three profiles, and the other one lets the
@@ -48,6 +49,7 @@ mod lost_controllers;
 mod network;
 mod no_controller;
 mod recovery;
+mod self_test;
 mod sink;
 mod touch;
 
@@ -208,6 +210,8 @@ pub fn run(args: &Args) -> Result<()> {
         "-p",
         "bathynomos-recovery",
         "-p",
+        "bathynomos-self-test",
+        "-p",
         "bathynomos-emu",
         "-p",
         "bathynomos-native",
@@ -326,6 +330,9 @@ pub fn run(args: &Args) -> Result<()> {
     at_each_size("recovery", recovery::GAMES, &|session, data, catalog| {
         first_boot::complete(data)?;
         recovery::capture_all(session, &plumber, data, catalog, engine.manifests())
+    })?;
+    at_each_size("self-test", 0, &|session, _, _| {
+        self_test::capture_all(session, &plumber)
     })?;
     at_each_size("installer", 0, &|session, data, catalog| {
         installer::capture_all(
@@ -458,6 +465,7 @@ impl Session<'_> {
             notify,
             shell_log,
         } = self.start(data, catalog, engines)?;
+        let shell_id = shell.0.id();
         let mut captures = Captures {
             session: self,
             shell: &mut shell,
@@ -596,7 +604,7 @@ impl Session<'_> {
             "the system row",
         )?;
         failures.extend(layout.check_title(&system, 0, tiles, false));
-        press(plumber, "ui_right")?;
+        press_on_a_late_shell(plumber, shell_id, "ui_right")?;
         capture(
             "home-system-settings",
             STILL,
@@ -1606,6 +1614,16 @@ impl Session<'_> {
         ))
     }
 
+    /// Starts the tests of the self-test drive on the compositor, logging to
+    /// `log`.
+    fn start_self_test(&self, state: &Path, log: &Path) -> Result<Guard> {
+        let mut tests = self.client("bathynomos-self-test", log)?;
+        tests.env("STATE_DIRECTORY", state);
+        Ok(Guard(
+            tests.spawn().context("cannot start bathynomos-self-test")?,
+        ))
+    }
+
     /// A program that draws the interface, as its unit starts it.
     fn client(&self, program: &str, log: &Path) -> Result<Command> {
         let mut command = Command::new(self.bin.join(program));
@@ -1742,6 +1760,26 @@ fn press_on(plumber: &FakeInputPlumber, controller: u32, event: &str) -> Result<
         thread::sleep(PRESS);
     }
     Ok(())
+}
+
+/// Presses and releases a button as in [`press`], with the shell stopped from the
+/// press until it has lasted long enough to repeat: the shell must still see it as
+/// short.
+fn press_on_a_late_shell(plumber: &FakeInputPlumber, shell: u32, event: &str) -> Result<()> {
+    plumber.emit_intercepted(CONTROLLER, event, 1.0)?;
+    thread::sleep(PRESS);
+    signal(shell, "STOP")?;
+    plumber.emit_intercepted(CONTROLLER, event, 0.0)?;
+    thread::sleep(HOLD);
+    signal(shell, "CONT")
+}
+
+fn signal(process: u32, signal: &str) -> Result<()> {
+    run_command(
+        Command::new("kill")
+            .arg(format!("-{signal}"))
+            .arg(process.to_string()),
+    )
 }
 
 /// Presses and releases a key of the console, by its evdev code.

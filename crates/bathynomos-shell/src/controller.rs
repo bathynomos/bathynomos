@@ -29,6 +29,7 @@ use bathynomos_library::{
     Reason, TransferFailure,
 };
 use bathynomos_recipe::{Build, Kind, Recipe};
+use bathynomos_sounds::SoundSender;
 use bathynomos_wireless::{bluetooth, network};
 use cxx::UniquePtr;
 use cxx_qt::CxxQtType;
@@ -60,7 +61,6 @@ use crate::logind::PowerCommand;
 use crate::network_view::NetworkView;
 use crate::recipes;
 use crate::settings::{ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, UiScale};
-use crate::sounds::SoundSender;
 use crate::state::{
     self, AddRow, Battery, ButtonsFocus, ButtonsPage, Charge, ChargeLimit, Configuration, Confirm,
     Connection, ControllerEvent, ControllerTest, Copying, Dialog, Display, DisplayEvent,
@@ -117,6 +117,9 @@ pub struct ShellControllerRust {
     shell: Shell,
     /// Whether the first screen has shown.
     started: bool,
+    /// Until when the inputs are known once the compositor has answered
+    /// `input_sync_requested`; `None` unless it is asked.
+    input_known_until_ms: Option<u64>,
     /// What the properties show, as last published.
     view: View,
     /// The game at each row of the title list, as Qt's views know it.
@@ -167,6 +170,7 @@ impl ShellController {
         ffi::new_shell_controller(ffi::ShellSetup {
             state: Box::new(ShellControllerRust {
                 started: false,
+                input_known_until_ms: None,
                 view: View::of(&shell),
                 rows: shell.library().rows().to_vec(),
                 shell,
@@ -193,7 +197,7 @@ impl ShellController {
         self.as_mut().rust_mut().publish_text_entry();
         self.as_mut().request_game_buttons(&before);
         if let Some(sound) = self.shell.sound()
-            && self.services.sounds.send(sound).is_err()
+            && self.services.sounds.send(sound.into()).is_err()
         {
             error!("nothing plays the interface sounds any more");
         }
@@ -1488,8 +1492,21 @@ impl ShellController {
         }));
     }
 
-    pub(crate) fn tick(self: Pin<&mut Self>) {
-        self.handle_now(Input::Tick);
+    /// While a button is held, the state first hears of a release that may be
+    /// waiting: when the machine is busy, a short press must not count as held.
+    pub(crate) fn tick(mut self: Pin<&mut Self>) {
+        if !self.shell.is_holding() {
+            self.handle_now(Input::Tick);
+        } else if self.input_known_until_ms.is_none() {
+            self.as_mut().rust_mut().input_known_until_ms = Some(input::now_ms());
+            self.input_sync_requested();
+        }
+    }
+
+    pub(crate) fn input_synced(mut self: Pin<&mut Self>) {
+        if let Some(until_ms) = self.as_mut().rust_mut().input_known_until_ms.take() {
+            self.handle(until_ms, Input::Tick);
+        }
     }
 
     pub(crate) fn no_controller_open(&self) -> bool {

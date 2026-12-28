@@ -9,11 +9,13 @@
 
 mod controller;
 mod drive;
+mod endurance;
 mod gadget;
 mod journal;
 mod listeners;
 mod recording;
 mod rest;
+mod usage;
 mod xpad;
 
 use std::fs;
@@ -164,6 +166,15 @@ enum Mode {
     /// Installs the app of the recipe on the USB drive on the empty console, then opens and quits
     /// it by touch, with the gamepad unplugged.
     TouchApp,
+    /// Imports the games of the USB drive into the empty console and installs its app, then plays
+    /// each, sleeps, installs the app again and leaves the console alone, over and over, and
+    /// measures what the console uses after each round. A console that has them goes on from there.
+    Endurance {
+        recording: PathBuf,
+        /// How long to go on; the last round is played to its end.
+        #[arg(long, value_parser = parse_seconds)]
+        seconds: Duration,
+    },
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, unplugs the gamepad and plugs it in several times, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
@@ -423,6 +434,17 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             let mut driver = Driver::start_with_drive(machine)?;
             driver.install_program()?;
             driver.use_app_by_touch()?;
+            driver
+        }
+        Mode::Endurance { recording, seconds } => {
+            let recording = read(&recording)?;
+            let is_set_up = Driver::is_set_up();
+            let mut driver = Driver::start_with_drive(machine)?;
+            if !is_set_up {
+                driver.import_games()?;
+                driver.install_app()?;
+            }
+            endurance::play(&mut driver, &recording, seconds)?;
             driver
         }
         Mode::KillInputPlumber { recording } => {

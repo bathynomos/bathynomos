@@ -195,6 +195,22 @@ fn a_search_reports_the_devices_of_use_in_order_until_it_stops() -> TestResult {
 }
 
 #[test]
+fn a_search_that_hears_anything_tells_it_once() -> TestResult {
+    let (console, bluez) = Console::with_bluez()?;
+    bluez.bring(MOUSE, "Mouse", "input-mouse", &[])?;
+    for _ in 0..2 {
+        console.send(Command::StartSearch)?;
+        console.wait_for(&Event::Heard)?;
+        bluez.sight(MOUSE)?;
+        thread::sleep(QUIET);
+        assert!(!console.events.try_iter().any(|event| event == Event::Heard));
+        console.send(Command::StopSearch)?;
+        bluez.wait_for_call("StopDiscovery", "")?;
+    }
+    Ok(())
+}
+
+#[test]
 fn a_search_that_fails_is_reported_once_and_tried_again() -> TestResult {
     let (console, bluez) = Console::with_bluez()?;
     bluez.refuse_searches(3);
@@ -626,7 +642,7 @@ fn adapters_that_do_not_work_take_turns_and_say_so_once() -> TestResult {
     loop {
         match console.events.recv_timeout(TIMEOUT)? {
             Event::Found(found) if names(&found) == ["Pad"] => break,
-            Event::Adapter(Adapter::On) => {}
+            Event::Adapter(Adapter::On) | Event::Heard => {}
             event => return Err(format!("{event:?}").into()),
         }
     }

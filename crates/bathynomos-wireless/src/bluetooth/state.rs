@@ -175,6 +175,7 @@ struct Reported {
     adapter: Option<Adapter>,
     paired: Vec<Device>,
     found: Vec<Device>,
+    heard: bool,
 }
 
 #[derive(Debug)]
@@ -1109,6 +1110,11 @@ impl State {
             self.reported.paired.clone_from(&paired);
             self.report(Event::Paired(paired));
         }
+        let heard = self.searching && self.objects.as_ref().is_some_and(Objects::hears);
+        if heard && !self.reported.heard {
+            self.report(Event::Heard);
+        }
+        self.reported.heard = heard || (self.searching && self.reported.heard);
         if self.reported.found != found {
             self.reported.found.clone_from(&found);
             self.report(Event::Found(found));
