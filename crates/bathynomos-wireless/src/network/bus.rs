@@ -14,7 +14,7 @@ use zbus::{
     Connection, DynamicType, MatchRule, MessageStream, OwnedObjectPath, OwnedVariant, Variant,
 };
 
-use super::model::{self, Call, Change, Interfaces, Reconnection, Task};
+use super::model::{self, Band, Call, Change, Interfaces, Reconnection, Task};
 use super::profile::{self, Purpose, ReadSettings};
 use super::state::{Refusal, Ssid};
 use crate::errors::is_gone;
@@ -192,21 +192,23 @@ impl NetworkManager {
         let Reconnection {
             profile,
             device,
-            low_band,
+            band,
         } = reconnection;
         let result = async {
-            if *low_band {
-                self.use_low_band(profile).await?;
+            match band {
+                Band::Unchanged => {}
+                Band::Low => self.use_low_band(profile).await?,
+                Band::Any => self.use_any_band(profile).await?,
             }
             self.activate(profile, device).await
         };
         match result.await {
             Ok(active) => {
-                info!(low_band, "the Wi-Fi connection is made again");
+                info!(?band, "the Wi-Fi connection is made again");
                 Some(active)
             }
             Err(error) => {
-                warn!(low_band, error = name(&error), "it cannot be made again");
+                warn!(?band, error = name(&error), "it cannot be made again");
                 None
             }
         }
@@ -267,7 +269,14 @@ impl NetworkManager {
                 self.call(MANAGER_PATH, PROPERTIES, "Set", &property)
                     .await?;
             }
-            Call::Activate { profile, device } => {
+            Call::Activate {
+                profile,
+                device,
+                one_band,
+            } => {
+                if one_band {
+                    self.use_any_band(&profile).await?;
+                }
                 return self.activate(&profile, &device).await.map(Some);
             }
             Call::AddAndActivate {
