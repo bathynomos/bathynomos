@@ -561,8 +561,14 @@ pub enum Place {
         step: UpdateStep,
         focus: UpdateButton,
     },
-    /// On the page, which takes no focus.
-    About,
+    /// On the page, on one of the rows that open another one.
+    About(AboutRow),
+    /// On the text of the legal notices.
+    LegalNotices,
+    /// On the list of what the console is made of, on one component.
+    Licences(usize),
+    /// On the text of its licences.
+    LicenceText(usize),
     /// On the stage, in place of the whole screen, which explains the reset.
     FactoryReset(ResetButton),
 }
@@ -582,7 +588,10 @@ impl Place {
             | Self::Language(_)
             | Self::PhysicalKeyboard(_)
             | Self::DateAndTime(_)
-            | Self::About => true,
+            | Self::About(_)
+            | Self::LegalNotices
+            | Self::Licences(_)
+            | Self::LicenceText(_) => true,
             Self::ControllerTest
             | Self::PlayerOrder
             | Self::Pairing
@@ -590,6 +599,17 @@ impl Place {
             | Self::FactoryReset(_) => false,
         }
     }
+}
+
+/// The rows of About that open a page, in their order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AboutRow {
+    LegalNotices,
+    Licences,
+}
+
+impl AboutRow {
+    pub const ALL: [Self; 2] = [Self::LegalNotices, Self::Licences];
 }
 
 /// The rows of a network's page, in their order.
@@ -675,7 +695,7 @@ impl SettingsScreen {
             Page::Language => Place::Language(language),
             Page::PhysicalKeyboard => Place::PhysicalKeyboard(keyboard),
             Page::DateAndTime => Place::DateAndTime(CLOCK_ROWS[0]),
-            Page::About => Place::About,
+            Page::About => Place::About(AboutRow::ALL[0]),
             Page::FactoryReset => Place::FactoryReset(ResetButton::Back),
         };
     }
@@ -712,7 +732,10 @@ impl SettingsScreen {
             | Place::KeptSaves(_)
             | Place::GamesDrive { .. }
             | Place::UpdateStage { .. }
-            | Place::About => None,
+            | Place::About(_)
+            | Place::LegalNotices
+            | Place::Licences(_)
+            | Place::LicenceText(_) => None,
         };
         moved.inspect(|&place| self.place = place).is_some()
     }

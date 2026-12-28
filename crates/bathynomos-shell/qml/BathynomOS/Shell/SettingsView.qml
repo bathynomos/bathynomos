@@ -33,6 +33,10 @@ Item {
     readonly property bool inDrive: shell.settingsPlace === Shell.AtGamesDrive
     readonly property bool inController: shell.settingsPlace === Shell.AtController
     readonly property bool inControllerTest: shell.settingsPlace === Shell.AtControllerTest
+    readonly property bool inAbout: shell.settingsPlace === Shell.AtAbout
+    readonly property bool inLicences: shell.settingsPlace === Shell.AtLicences
+    // A page of text takes the whole width.
+    readonly property bool inText: [Shell.AtLegalNotices, Shell.AtLicenceText].includes(shell.settingsPlace)
     readonly property int firstController: shell.settingsRows.indexOf(Shell.ControllerRow)
     // The place of the first row of the list of networks, with "Other
     // network" at its end.
@@ -58,7 +62,7 @@ Item {
     readonly property bool titleShows: !tabsShow || !metrics.narrow && metrics.marginX + titleWidth + metrics.space5 + tabs.widest <= width - metrics.marginX
     readonly property real contentX: metrics.marginX - metrics.rowPadding
     // Whether what has the focus shows beside the rows.
-    readonly property bool previewShows: !inControllerTest && !metrics.narrow
+    readonly property bool previewShows: !inControllerTest && !inText && !metrics.narrow
     readonly property real rowsWidth: previewShows ? Math.round(width * metrics.listShare) - contentX : width - 2 * contentX
     readonly property real rowsTop: metrics.narrow ? metrics.contentTop : metrics.settingsTop
     readonly property real rowsBottom: explanation.visible ? explanation.y - metrics.space4 : contentBottom
@@ -93,6 +97,10 @@ Item {
             return shell.titleName(storedGameFocus);
         if (inDrive)
             return storedGameFocus >= 0 ? shell.titleName(storedGameFocus) : Strings.driveName(pageDrive);
+        if (inAbout)
+            return shell.settingsPageFocus === 1 ? Strings.licences : Strings.legalNotices;
+        if (inLicences)
+            return shell.componentName(shell.settingsPageFocus);
         if (inKeptSaves)
             return keptSave(shell.keptSaves[shell.settingsPageFocus]).text;
         return "";
@@ -105,6 +113,10 @@ Item {
             return shell.networkSetsClock ? Strings.networkSetsClock : "";
         if (inNetwork)
             return networkPage.focusText;
+        if (inAbout && shell.settingsPageFocus === 1)
+            return qsTr("The licence text of each open-source component of the console.");
+        if (inLicences)
+            return Strings.allLicences(shell.componentLicences(shell.settingsPageFocus));
         if (inStorageGames)
             return qsTr("Games, largest first. Choose one to remove it.");
         if (inDrive) {
@@ -125,7 +137,7 @@ Item {
             return focusIcon === "game-controller" ? controllerPicture : iconPicture;
         if (inNetwork || inDrive)
             return iconPicture;
-        if (shell.settingsPlace === Shell.AtAbout)
+        if (inAbout)
             return wordmarkPicture;
         switch (focusedRow) {
         case Shell.PictureRow:
@@ -182,7 +194,15 @@ Item {
             return Strings.clockHints(shell.editedField !== Shell.NoField);
         if (inSection && focusedRow < 0)
             return [back];
-        if (inZones || inLanguages || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
+        if (inText)
+            return [back,
+                {
+                    button: HintBar.Jump,
+                    //: What L2 and R2 do on a page of text: they scroll it by a page.
+                    label: qsTr("Page")
+                }
+            ];
+        if (inZones || inAbout || inLicences || inLanguages || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
             return [back,
                 {
                     button: HintBar.Accept,
@@ -961,22 +981,12 @@ Item {
                     }
                 }
 
-                Rectangle {
+                ScrollFade {
                     visible: root.metrics.narrow
                     y: rows.y + rows.height - height
                     width: parent.width
-                    height: root.metrics.hintFade
-                    opacity: Math.max(0, Math.min(1, (rows.contentHeight - rows.scroll - rows.height) / height))
-                    gradient: Gradient {
-                        GradientStop {
-                            position: 0
-                            color: Qt.alpha(Tokens.bgBase, 0)
-                        }
-                        GradientStop {
-                            position: 1
-                            color: Tokens.bgBase
-                        }
-                    }
+                    metrics: root.metrics
+                    hidden: rows.contentHeight - rows.scroll - rows.height
                 }
 
                 StorageUsage {
@@ -1150,7 +1160,19 @@ Item {
                 width: parent.width
                 shell: root.shell
                 metrics: root.metrics
-                visible: root.shell.settingsPlace === Shell.AtAbout
+                height: root.rowsBottom - y
+                focusIndex: root.inAbout ? root.shell.settingsPageFocus : -1
+                showsFocus: root.showsFocus
+                visible: root.inAbout
+            }
+
+            LicencePages {
+                y: root.rowsTop
+                width: parent.width
+                height: root.rowsBottom - y
+                shell: root.shell
+                metrics: root.metrics
+                showsFocus: root.showsFocus
             }
 
             UiText {

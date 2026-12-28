@@ -59,7 +59,7 @@ use super::catalogues::{CatalogueRow, ShelfRow, offered};
 use super::destination::DestinationPage;
 use super::options::PreviousRow;
 use super::settings::{CLOCK_ROWS, physical_keyboards};
-use super::tests::{KEYBOARD, opening_for};
+use super::tests::{KEYBOARD, components, opening_for};
 use super::transfers::{Entry as TransferEntry, Order, Phase};
 use super::*;
 use crate::catalogues::{self, NoCatalogue, NoRecipe};
@@ -86,7 +86,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 109] = [
+const IMPLEMENTED: [&str; 112] = [
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -100,6 +100,9 @@ const IMPLEMENTED: [&str; 109] = [
     JOINING,
     JOIN_FAILED,
     ABOUT,
+    LEGAL_NOTICES,
+    LICENCES,
+    LICENCE_TEXT,
     ADD,
     BATHYNOMOS_APPS,
     CATALOGUES,
@@ -200,14 +203,12 @@ const IMPLEMENTED: [&str; 109] = [
 /// Elements of the implemented nodes that the shell does not show yet: a
 /// node and the `on` value of its actions. One that shows fails the walk
 /// until it leaves this list.
-const GAPS: [(&str, &str); 7] = [
+const GAPS: [(&str, &str); 5] = [
     ("Quick access", "row:Layout"),
     (SETTINGS, "row:Button layout"),
     (SETTINGS, "row:Screen arrangement"),
     (SETTINGS, "row:How to prepare a USB drive"),
     (SETTINGS, "row:Import games"),
-    (ABOUT, "row:Legal notices"),
-    (ABOUT, "row:Open-source licences"),
 ];
 /// Buttons of the implemented nodes that the shell does not take yet.
 const BUTTON_GAPS: [(&str, &str); 8] = [
@@ -2967,6 +2968,11 @@ const GAME_BUTTONS: &str = "Game buttons";
 const CHOOSE_BUTTON: &str = "Choose a button";
 const IDLE: &str = "Idle";
 const ABOUT: &str = "About";
+const LEGAL_NOTICES: &str = "Legal notices";
+const LICENCES: &str = "Licences";
+const LICENCE_TEXT: &str = "Licence text";
+/// What the console is made of; two of a letter.
+const COMPONENTS: [&str; 3] = ["curl", "Qt", "qtbase"];
 const RESET: &str = "Factory reset (explain)";
 const CONFIRM_RESET: &str = "Factory reset (confirm)";
 const LANGUAGE: &str = "Language page";
@@ -3990,9 +3996,35 @@ fn settings_view(shell: &Shell) -> View {
                 focus: Some(Element::edited(focused)),
             };
         }
-        Place::About => {
+        Place::About(focused) => {
+            let row = |row| {
+                let name = match row {
+                    AboutRow::LegalNotices => "Legal notices",
+                    AboutRow::Licences => "Open-source licences",
+                };
+                Element::named("row", name)
+            };
             return View {
                 node: ABOUT,
+                elements: AboutRow::ALL.into_iter().map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
+        Place::Licences(focused) => {
+            let row = |component| Element::listed("component", component, false);
+            return View {
+                node: LICENCES,
+                elements: (0..COMPONENTS.len()).map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
+        place @ (Place::LegalNotices | Place::LicenceText(_)) => {
+            return View {
+                node: if place == Place::LegalNotices {
+                    LEGAL_NOTICES
+                } else {
+                    LICENCE_TEXT
+                },
                 elements: Vec::new(),
                 focus: None,
             };
@@ -5813,6 +5845,9 @@ enum Question {
     Clock,
     /// The time zone set, which timedated reports.
     TimeZone(String),
+    Components,
+    /// The page of text scrolled to one of its ends.
+    TextScrolled(TextEnds),
 }
 
 /// What the outside world knows of the game unit, as far as the walk
@@ -6108,6 +6143,13 @@ impl World {
                 }
                 Effect::ReadTimeZones => self.question = Some(Question::TimeZones),
                 Effect::ReadClock => self.question = Some(Question::Clock),
+                Effect::ReadComponents => self.question = Some(Question::Components),
+                Effect::ScrollText { forward, .. } => {
+                    self.question = Some(Question::TextScrolled(TextEnds {
+                        start: !forward,
+                        end: *forward,
+                    }));
+                }
                 Effect::SetClock(ClockCommand::SetTimeZone(id)) => {
                     self.question = Some(Question::TimeZone(id.clone()));
                 }
@@ -6576,10 +6618,16 @@ impl State {
             storage,
             // The world keeps what they are.
             drives: _,
+            // The same once read.
+            components: _,
+            text_ends,
         } = &self.shell;
         let mut hasher = DefaultHasher::new();
         radios.hash(&mut hasher);
         network_time.hash(&mut hasher);
+        if self.shell.text_in_front() {
+            text_ends.hash(&mut hasher);
+        }
         // The order of the games' last plays, not their times.
         library.rows().hash(&mut hasher);
         let mut played: Vec<_> = library
@@ -7256,6 +7304,8 @@ impl State {
                     command: ClockCommand::SetTimeZone(id),
                     taken: true,
                 },
+                Question::Components => Input::Components(components(&COMPONENTS)),
+                Question::TextScrolled(ends) => Input::TextScrolled(ends),
             });
         }
     }

@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use async_channel::Sender;
+use bathynomos_components::Component;
 use bathynomos_design::avatars::{self, COLLECTIONS};
 use bathynomos_design::bridge::ControllerButton;
 use bathynomos_design::text_entry::{self, Arrangement, HardwareKey, TextEntryView, Typed};
@@ -59,22 +60,23 @@ use crate::input::{self, DisplayInfo, GameButton, RawAxis, RawButton, ShellActio
 use crate::installer_view::InstallerView;
 use crate::keymap;
 use crate::language::Language;
+use crate::licences;
 use crate::logind::PowerCommand;
 use crate::network_view::NetworkView;
 use crate::recipes;
 use crate::settings::{ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, UiScale};
 use crate::sheet;
 use crate::state::{
-    self, AddRow, Battery, ButtonsFocus, Charge, ChargeLimit, Configuration, Confirm, Connection,
-    ControllerEvent, ControllerTest, Copying, DestinationPage, Dialog, Display, DisplayEvent,
-    DisplayName, Edited, Effect, Element, Entry, EyePhase, GameButtons, GameOption, GamePage,
-    Group, HomeView, Identity, ImportStep, Input, KeyboardEvent, Level, LibraryTab, Light,
-    LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice,
+    self, AboutRow, AddRow, Battery, ButtonsFocus, Charge, ChargeLimit, Configuration, Confirm,
+    Connection, ControllerEvent, ControllerTest, Copying, DestinationPage, Dialog, Display,
+    DisplayEvent, DisplayName, Edited, Effect, Element, Entry, EyePhase, GameButtons, GameOption,
+    GamePage, Group, HomeView, Identity, ImportStep, Input, KeyboardEvent, Level, LibraryTab,
+    Light, LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice,
     NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest, PowerRow,
     ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen,
-    Section, SettingsRow, Shell, Slot, SortingRow, SoundOutput, Speed, Step, Stop, Subject, Supply,
-    SupplyFrom, SystemButton, TestEvent, TextSubject, Touch, TransferAction, TransferOrder,
-    UpdateStep, Warning, physical_keyboards,
+    ScrollStep, Section, SettingsRow, Shell, Slot, SortingRow, SoundOutput, Speed, Step, Stop,
+    Subject, Supply, SupplyFrom, SystemButton, TestEvent, TextEnds, TextSubject, Touch,
+    TransferAction, TransferOrder, UpdateStep, Warning, physical_keyboards,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
@@ -117,6 +119,18 @@ pub struct Services {
     pub network: Sender<network::Command>,
 }
 
+/// What the shell shows of the files that the image has.
+pub struct Installed {
+    /// The directory of the pictures of profiles.
+    pub avatars: PathBuf,
+    /// The directory of the sheets of the controls of machines.
+    pub controllers: PathBuf,
+    /// The list of what the console is made of.
+    pub components: PathBuf,
+    /// The directory of the texts of its licences.
+    pub licences: PathBuf,
+}
+
 pub struct ShellControllerRust {
     shell: Shell,
     /// Whether the first screen has shown.
@@ -133,10 +147,9 @@ pub struct ShellControllerRust {
     open_games: Option<Vec<GameId>>,
     /// Read once: none of it changes while the shell runs.
     about: About,
-    /// Where the files of the pictures of profiles are.
-    avatars: PathBuf,
-    /// Where the sheets of the controls of machines are.
-    controllers: PathBuf,
+    /// The paragraphs of the licences that show.
+    licence_text: Vec<String>,
+    installed: Installed,
     /// The machines of the sheets asked for, none for one that cannot be read:
     /// each is read once, as players may take turns with their controllers.
     machines: HashMap<String, Option<Arc<Drawing>>>,
@@ -154,7 +167,7 @@ impl ShellControllerRust {
         if let Some(known) = self.machines.get(name) {
             return known.clone();
         }
-        let machine = sheet::read(&self.controllers, name)
+        let machine = sheet::read(&self.installed.controllers, name)
             .inspect_err(|error| warn!(name, %error, "the sheet of a controller is ignored"))
             .ok()
             .map(Arc::new);
@@ -205,14 +218,7 @@ impl cxx_qt::Constructor<(ffi::ShellSetup,)> for ShellController {
 }
 
 impl ShellController {
-    /// `avatars` is the directory of the pictures of profiles, `controllers`
-    /// that of the sheets of the controls of machines.
-    pub fn create(
-        shell: Shell,
-        services: Services,
-        avatars: PathBuf,
-        controllers: PathBuf,
-    ) -> UniquePtr<Self> {
+    pub fn create(shell: Shell, services: Services, installed: Installed) -> UniquePtr<Self> {
         ffi::new_shell_controller(ffi::ShellSetup {
             state: Box::new(ShellControllerRust {
                 started: false,
@@ -223,10 +229,10 @@ impl ShellController {
                 services,
                 open_games: Some(Vec::new()),
                 about: About::read(),
+                licence_text: Vec::new(),
                 text_entry: TextEntryView::create(),
                 program_keyboard: TextEntryView::create(),
-                avatars,
-                controllers,
+                installed,
                 machines: HashMap::new(),
             }),
         })
@@ -249,6 +255,11 @@ impl ShellController {
             && self.services.sounds.send(sound.into()).is_err()
         {
             error!("nothing plays the interface sounds any more");
+        }
+        if self.view.settings_place != ffi::SettingsPlace::AtLicenceText
+            && !self.licence_text.is_empty()
+        {
+            self.as_mut().show_licence(Vec::new());
         }
         self.as_mut().rust_mut().tell_open_games();
         for effect in effects {
@@ -722,6 +733,10 @@ impl ShellController {
             ),
             (before.import != after.import, Self::import_changed),
             (
+                before.components != after.components,
+                Self::components_changed,
+            ),
+            (
                 before.settings_place != after.settings_place,
                 Self::settings_place_changed,
             ),
@@ -821,6 +836,61 @@ impl ShellController {
         }
     }
 
+    fn read_components(self: Pin<&mut Self>) {
+        match licences::components(&self.installed.components) {
+            Ok(components) => self.handle_now(Input::Components(components)),
+            Err(error) => error!(%error, "cannot read what the console is made of"),
+        }
+    }
+
+    fn read_licence(self: Pin<&mut Self>, component: usize) {
+        let Some(component) = self.shell.components().get(component) else {
+            return;
+        };
+        match licences::text(component, &self.installed.licences) {
+            Ok(paragraphs) => self.show_licence(paragraphs),
+            Err(error) => error!(component.name, %error, "cannot read a licence"),
+        }
+    }
+
+    fn show_licence(mut self: Pin<&mut Self>, paragraphs: Vec<String>) {
+        self.as_mut().rust_mut().licence_text = paragraphs;
+        self.licence_text_changed();
+    }
+
+    pub(crate) fn components(&self) -> QList<QVariant> {
+        licences::list(self.shell.components())
+    }
+
+    fn component(&self, component: i32) -> Option<&Component> {
+        self.shell
+            .components()
+            .get(usize::try_from(component).ok()?)
+    }
+
+    pub(crate) fn component_name(&self, component: i32) -> QString {
+        self.component(component)
+            .map(|component| QString::from(component.name.as_str()))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn component_licences(&self, component: i32) -> QStringList {
+        let licences = self.component(component).map(|part| part.licenses.iter());
+        string_list(licences.unwrap_or_default().map(String::as_str))
+    }
+
+    pub(crate) fn licence_text(&self) -> QStringList {
+        string_list(self.licence_text.iter().map(String::as_str))
+    }
+
+    pub(crate) fn text_scrolled(self: Pin<&mut Self>, start: bool, end: bool) {
+        let ends = TextEnds { start, end };
+        // Each frame of a scroll tells them.
+        if self.shell.text_ends() != ends {
+            self.handle_now(Input::TextScrolled(ends));
+        }
+    }
+
     fn run(self: Pin<&mut Self>, effect: Effect) {
         let command = match effect {
             Effect::StartGame { game } => {
@@ -905,6 +975,11 @@ impl ShellController {
                     return;
                 }
             },
+            Effect::ReadComponents => return self.read_components(),
+            Effect::ReadLicence(component) => return self.read_licence(component),
+            Effect::ScrollText { step, forward } => {
+                return self.text_scroll_requested(step == ScrollStep::Page, forward);
+            }
             Effect::ReadClock => {
                 let (date, time) = clock::now(self.shell.time_zone());
                 return self.handle_now(Input::Clock { date, time });
@@ -1203,7 +1278,7 @@ impl ShellController {
 
     pub(crate) fn avatar_source(&self, name: &QString) -> QUrl {
         avatars::file(&name.to_string())
-            .map(|file| self.avatars.join(file))
+            .map(|file| self.installed.avatars.join(file))
             .and_then(|path| Some(QUrl::from_local_file(&QString::from(path.to_str()?))))
             .unwrap_or_default()
     }
@@ -3096,6 +3171,8 @@ struct View {
     profiles: ProfilesView,
     update: UpdateView,
     settings_place: ffi::SettingsPlace,
+    /// How many are known: they do not change once read.
+    components: usize,
     settings_section: ffi::SettingsSection,
     settings_sections: Vec<ffi::SettingsSection>,
     network: NetworkView,
@@ -4799,6 +4876,7 @@ impl View {
             profiles: ProfilesView::of(shell, home_dialog),
             update: UpdateView::of(shell),
             settings_place: settings_place(settings.place()),
+            components: shell.components().len(),
             settings_section: settings_section(settings.section()),
             settings_focus: optional_index(
                 shell
@@ -5133,7 +5211,10 @@ fn settings_place(place: Place) -> ffi::SettingsPlace {
         Place::PhysicalKeyboard(_) => ffi::SettingsPlace::AtPhysicalKeyboard,
         Place::DateAndTime(_) => ffi::SettingsPlace::AtDateAndTime,
         Place::UpdateStage { .. } => ffi::SettingsPlace::AtUpdateStage,
-        Place::About => ffi::SettingsPlace::AtAbout,
+        Place::About(_) => ffi::SettingsPlace::AtAbout,
+        Place::LegalNotices => ffi::SettingsPlace::AtLegalNotices,
+        Place::Licences(_) => ffi::SettingsPlace::AtLicences,
+        Place::LicenceText(_) => ffi::SettingsPlace::AtLicenceText,
         Place::FactoryReset(_) => ffi::SettingsPlace::AtFactoryReset,
     }
 }
@@ -5156,6 +5237,9 @@ fn settings_page_focus(shell: &Shell) -> i32 {
         Place::Controller(row) => controller_page_row(row).repr,
         Place::Network(NetworkRow::Connection) => 0,
         Place::Network(NetworkRow::Forget) => 1,
+        Place::About(AboutRow::LegalNotices) => 0,
+        Place::About(AboutRow::Licences) => 1,
+        Place::Licences(component) | Place::LicenceText(component) => index(component),
         Place::FactoryReset(ResetButton::Back) => 0,
         Place::FactoryReset(ResetButton::Erase) => 1,
         Place::UpdateStage { step, focus } => {

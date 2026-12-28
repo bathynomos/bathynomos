@@ -52,6 +52,27 @@ QtObject {
         return text.replace(/%([1-9])/g, (marker, place) => values[place - 1] ?? marker);
     }
 
+    //: The page of the console's copyright, warranty and trademarks, in About.
+    readonly property string legalNotices: qsTr("Legal notices")
+    //: The list, in About, of the software that the console is made of, with their licences.
+    readonly property string licences: qsTr("Open-source licences")
+    readonly property string severalLicences: qsTr("Several licences")
+    //: In place of the name of a licence that no other software uses.
+    readonly property string ownLicence: qsTr("Its own licence")
+
+    // The licence of a component, in a word. `licences` are SPDX expressions, which
+    // all apply.
+    function licence(licences) {
+        if (licences.length !== 1 || / (AND|OR) /.test(licences[0]))
+            return severalLicences;
+        return licences[0].startsWith("LicenseRef-") ? ownLicence : licences[0];
+    }
+
+    // All of them.
+    function allLicences(licences) {
+        return [...new Set(licences.map(terms => terms.replace(/LicenseRef-[\w.-]+/g, ownLicence)))].join(", ");
+    }
+
     function gameCount(count) {
         return qsTr("%Ln games", "", count);
     }

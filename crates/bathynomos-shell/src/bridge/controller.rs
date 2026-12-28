@@ -252,6 +252,9 @@ pub mod ffi {
         AtDateAndTime,
         AtUpdateStage,
         AtAbout,
+        AtLegalNotices,
+        AtLicences,
+        AtLicenceText,
         AtFactoryReset,
     }
 
@@ -1440,6 +1443,8 @@ pub mod ffi {
         #[qproperty(QString, game_extensions, READ = game_extensions, NOTIFY = library_opened)]
         #[qproperty(QString, processor, READ = processor, CONSTANT)]
         #[qproperty(i32, memory_gb, READ = memory_gb, CONSTANT)]
+        #[qproperty(QList_QVariant, components, READ = components, NOTIFY = components_changed)]
+        #[qproperty(QStringList, licence_text, READ = licence_text, NOTIFY = licence_text_changed)]
         #[qproperty(*mut TextEntryView, text_entry, READ = text_entry, CONSTANT)]
         #[qproperty(*mut TextEntryView, program_keyboard, READ = program_keyboard, CONSTANT)]
         #[qproperty(bool, program_keyboard_at_top, READ = program_keyboard_at_top, NOTIFY = program_keyboard_at_top_changed)]
@@ -2125,6 +2130,11 @@ pub mod ffi {
         fn test_axes(self: &ShellController) -> QList_i32;
         /// The version of the system; empty when unknown.
         fn console_version(self: &ShellController) -> QString;
+        /// What the console is made of, `{ name: string, licences: list<string> }` each,
+        /// once its list was opened.
+        fn components(self: &ShellController) -> QList_QVariant;
+        /// The paragraphs of the licences that show; an empty one is between two texts.
+        fn licence_text(self: &ShellController) -> QStringList;
         /// The processor's name; empty when unknown.
         fn processor(self: &ShellController) -> QString;
         /// The memory as sold; 0 when unknown.
@@ -2177,6 +2187,13 @@ pub mod ffi {
         fn library_total_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn sorting_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn components_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn licence_text_changed(self: Pin<&mut ShellController>);
+        /// `Effect::ScrollText`: by a page, or else by a line.
+        #[qsignal]
+        fn text_scroll_requested(self: Pin<&mut ShellController>, page: bool, forward: bool);
         /// `Effect::ShowLetter`.
         #[qsignal]
         fn letter_reached(self: Pin<&mut ShellController>, letter: &QString);
@@ -2543,6 +2560,16 @@ pub mod ffi {
         /// The systems that have a name, in the order of their names.
         #[qinvokable]
         fn set_platform_order(self: Pin<&mut ShellController>, platforms: &QList_i32);
+        /// The name of the component of this index.
+        #[qinvokable]
+        fn component_name(self: &ShellController, component: i32) -> QString;
+        /// The licences of the component of this index.
+        #[qinvokable]
+        fn component_licences(self: &ShellController, component: i32) -> QStringList;
+        /// Whether each end of the page of text open shows, once the view laid it out or
+        /// scrolled it.
+        #[qinvokable]
+        fn text_scrolled(self: Pin<&mut ShellController>, start: bool, end: bool);
         /// The number of columns the view lays out in the grid of pictures.
         #[qinvokable]
         fn set_avatar_columns(self: Pin<&mut ShellController>, columns: i32);

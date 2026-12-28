@@ -7,13 +7,14 @@ use std::collections::HashMap;
 use std::time::SystemTime;
 
 use anyhow::{Context, anyhow};
+use bathynomos_components::{LIST, TEXTS_DIR};
 use bathynomos_design::avatars;
 use bathynomos_design::text_entry::{Charset, Kind, Limit, Request};
 use bathynomos_games::ProfileId;
 use bathynomos_library::{Profile, ProfileName};
 use bathynomos_shell::audio;
 use bathynomos_shell::bridge::host::Host;
-use bathynomos_shell::controller::{Services, ShellController};
+use bathynomos_shell::controller::{Installed, Services, ShellController};
 use bathynomos_shell::covers::Covers;
 use bathynomos_shell::input::now_ms;
 use bathynomos_shell::language::Language;
@@ -146,7 +147,13 @@ fn main() -> anyhow::Result<()> {
 
     bathynomos_shell::bridge::init();
     let mut app = QGuiApplication::new();
-    let controller = ShellController::create(shell, services, AVATARS.into(), CONTROLLERS.into());
+    let installed = Installed {
+        avatars: AVATARS.into(),
+        controllers: CONTROLLERS.into(),
+        components: LIST.into(),
+        licences: TEXTS_DIR.into(),
+    };
+    let controller = ShellController::create(shell, services, installed);
     let mut host = Host::bind(controller, Covers::default())?;
     host.load()?;
     // The state is past its first screen already: only the views are left to
