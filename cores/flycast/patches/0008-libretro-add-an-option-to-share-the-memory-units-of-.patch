@@ -1,5 +1,5 @@
 From 1bdb408bd6c9d9228006f2f83734b7bf21a7005c Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 19:56:14 +0000
 Subject: [PATCH 08/10] libretro: add an option to share the memory units of a
  save folder

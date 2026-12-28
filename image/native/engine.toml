@@ -1,6 +1,6 @@
 systems = ["native"]
 exec = [
-    "/usr/bin/hearth-native", "run",
+    "/usr/bin/bathynomos-native", "run",
     "--save-dir", "{save_dir}",
     "--content-dir", "{content_dir}",
     "--language", "{language}",
@@ -16,7 +16,7 @@ exec = [
     "{content}",
 ]
 prepare = [
-    "/usr/bin/hearth-native", "prepare",
+    "/usr/bin/bathynomos-native", "prepare",
     "--content-dir", "{content_dir}",
     "{content}",
 ]

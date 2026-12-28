@@ -1,5 +1,5 @@
 From 24041b634ca375eb85786411470c4984df1aa49e Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 19:15:13 +0000
 Subject: [PATCH 06/10] Leave out the interpreter of the sound chip where it is
  not used

@@ -1,5 +1,5 @@
 From f01a33e62756d163fa7fd3c2a0fae8a3e1759f7a Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 22:31:25 +0000
 Subject: [PATCH 12/12] CMake: quote an option that has a space
 

@@ -1,6 +1,6 @@
 systems = ["3ds"]
 exec = [
-    "/usr/bin/hearth-emu",
+    "/usr/bin/bathynomos-emu",
     "--core", "/usr/lib/libretro/azahar_libretro.so",
     "--system", "{system}",
     "--save-dir", "{save_dir}",

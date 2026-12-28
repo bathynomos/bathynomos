@@ -1,5 +1,5 @@
 From 1015994372c375aae6794d7a2ec0a7f174c634ba Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 19:15:11 +0000
 Subject: [PATCH 05/10] CMake: add an option to leave out the arcade boards
 

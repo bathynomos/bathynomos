@@ -3,15 +3,15 @@
 Status: accepted (2026-12-21), amended (2026-12-22, and 2026-12-23: a plain tile in place of one coloured from the game id)
 
 ## Context
-A game shows its cover in the library, on home and in game options ([experience.md](../design/experience.md#home), [content.md](../design/content.md#game-options)). The owner of the project asked for covers during the import too, in its Choose step, before anything is copied ([content.md](../design/content.md#import)). Hearth ships no art ([assets.md](../design/assets.md)), so every cover comes from the player. [ADR 0018](0018-game-library.md) made `.hearth` packages the only way to bring one, which leaves most games, raw files and ZIP archives that players already own, without a cover unless the player builds a package on a computer.
+A game shows its cover in the library, on home and in game options ([experience.md](../design/experience.md#home), [content.md](../design/content.md#game-options)). The owner of the project asked for covers during the import too, in its Choose step, before anything is copied ([content.md](../design/content.md#import)). BathynomOS ships no art ([assets.md](../design/assets.md)), so every cover comes from the player. [ADR 0018](0018-game-library.md) made `.bathynomos` packages the only way to bring one, which leaves most games, raw files and ZIP archives that players already own, without a cover unless the player builds a package on a computer.
 
-Players who keep covers keep them beside their games: frontends on other systems read an image of the game's name from a folder, and collections of zipped games often ship an image of the archive's name next to it. The earlier Hearth prototype read package art, with fixed limits (PNG, JPEG or WebP, at most 8 MiB, no side over 4096 px, no animation), and let package art win over any other source so that a stale image could not hide the package's. Those limits fit a cover decoded on a handheld; WebP is dropped below for the reason given.
+Players who keep covers keep them beside their games: frontends on other systems read an image of the game's name from a folder, and collections of zipped games often ship an image of the archive's name next to it. The earlier BathynomOS prototype read package art, with fixed limits (PNG, JPEG or WebP, at most 8 MiB, no side over 4096 px, no animation), and let package art win over any other source so that a stale image could not hide the package's. Those limits fit a cover decoded on a handheld; WebP is dropped below for the reason given.
 
 [ADR 0020](0020-offline-first-and-player-engines.md) keeps the console fully usable offline and welcomes online features as a bonus.
 
 ## Decision
 - **Sources, in order.** A game's cover is the first of:
-  1. the cover its `.hearth` package names ([ADR 0018](0018-game-library.md#decision));
+  1. the cover its `.bathynomos` package names ([ADR 0018](0018-game-library.md#decision));
   2. an image beside the game file with the same name, case ignored: `Zelda (USA).png` or `.jpg` next to `Zelda (USA).sfc` in a folder of the drive, or next to the game's entry in a folder of its ZIP archive. An image named like an archive or a package is the cover of the game it holds, if it holds exactly one: `Ecco.zip` and `Ecco.jpg`. When several images share the name, a PNG wins over a JPEG, then the name that sorts first, so the choice never depends on the order in which the drive lists its folder; the choice is by name, and an image chosen that fails its checks leaves the game without a cover;
   3. the icon a game embeds, for the systems whose files carry one (the DS banner, the 3DS SMDH), read when those systems arrive;
   4. otherwise the plain tile ([GameTile](../design/design-system.md#components)), drawn from interface primitives.
@@ -25,7 +25,7 @@ Players who keep covers keep them beside their games: frontends on other systems
 - **WebP**: not read by every image decoder the shell could use, and players' covers are PNG or JPEG.
 - **Decoding and resizing at import**: an image decoder in the library for work the shell's decoder does when it shows the cover; the size and side limits already bound the decode.
 - **Scanning a covers folder (`covers/<name>.png`, `Named_Boxarts/`)**: several conventions to support and to explain for little gain over "next to the game".
-- **A generated placeholder image**: it would be art made by Hearth; the plain tile is an interface primitive.
+- **A generated placeholder image**: it would be art made by BathynomOS; the plain tile is an interface primitive.
 
 ## Consequences
 - Raw files and ZIP archives get covers without a package.
@@ -35,7 +35,7 @@ Players who keep covers keep them beside their games: frontends on other systems
 - An image that fails the checks shows nowhere, without a message: the game shows its plain tile.
 
 ## What would change it
-A licence-compatible source of box art keyed by hash; an online cover source (its own record, under [ADR 0020](0020-offline-first-and-player-engines.md)); a system whose game files carry an icon; a decoder in the shell that reads WebP everywhere Hearth runs.
+A licence-compatible source of box art keyed by hash; an online cover source (its own record, under [ADR 0020](0020-offline-first-and-player-engines.md)); a system whose game files carry an icon; a decoder in the shell that reads WebP everywhere BathynomOS runs.
 
 ## Amended (2026-12-22)
 The size and side limits do not bound the decode of a JPEG: each scan costs the decoder a pass over the whole image and can take a few bytes, so 8 MiB can hold minutes of work. A JPEG with more than 100 start-of-scan markers is therefore refused like any cover that fails its checks; encoders write about ten scans. The markers are counted over the whole file, whatever their place, so that no decoder can find more scans than the check did.

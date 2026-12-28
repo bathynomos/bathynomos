@@ -1,5 +1,5 @@
 From bdbd568c5705d52c4ff8f2faf0712ffb9fb04350 Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 19:14:44 +0000
 Subject: [PATCH 01/10] Load a game when the frontend has no log
 

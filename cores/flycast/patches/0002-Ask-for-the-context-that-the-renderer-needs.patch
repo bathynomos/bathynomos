@@ -1,5 +1,5 @@
 From ff9ef8d8977661e31ccf86009f367c140b10a063 Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 19:14:44 +0000
 Subject: [PATCH 02/10] Ask for the context that the renderer needs
 

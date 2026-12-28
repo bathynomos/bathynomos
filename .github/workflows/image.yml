@@ -83,11 +83,11 @@ jobs:
             ^\.github/workflows/image\.yml$
             ^Cargo\.toml$
             ^cores/
-            ^crates/hearth-compositor/src/backend/drm/
-            ^crates/hearth-games/tests/systemd/
-            ^crates/hearth-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
-            ^crates/hearth-(machine|recovery|system)/src/
-            ^crates/hearth-test-(dreamcast|gamecube-wii|ps1|psp|sega-8-bit)/
+            ^crates/bathynomos-compositor/src/backend/drm/
+            ^crates/bathynomos-games/tests/systemd/
+            ^crates/bathynomos-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
+            ^crates/bathynomos-(machine|recovery|system)/src/
+            ^crates/bathynomos-test-(dreamcast|gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
             ^tests/
@@ -144,7 +144,7 @@ jobs:
             { factory = adapter
               args = {
                 factory.name = support.null-audio-sink
-                node.name = "hearth-screens-sink"
+                node.name = "bathynomos-screens-sink"
                 media.class = Audio/Sink
                 audio.position = [ FL FR ]
               }
@@ -165,19 +165,19 @@ jobs:
           EOF
           systemctl --user start pipewire.service wireplumber.service
           # Game units see /home, /tmp, /var and /run replaced.
-          sudo install -d --owner="$USER" /srv/hearth-shell-screens
+          sudo install -d --owner="$USER" /srv/bathynomos-shell-screens
       - name: Capture the shell
         run: |
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-          cargo xtask shell-screens --out target/shell-screens --games-dir /srv/hearth-shell-screens --size ${{ matrix.size }}
+          cargo xtask shell-screens --out target/shell-screens --games-dir /srv/bathynomos-shell-screens --size ${{ matrix.size }}
       - name: Type on the on-screen keyboard
         run: cargo xtask text-entry --out target/shell-screens/text-entry --size ${{ matrix.size }}
       - name: Show the journal of the game units
         if: failure()
         run: |
           systemctl --version
-          journalctl --user --no-pager --since=-30min --unit='hearth-game-*'
+          journalctl --user --no-pager --since=-30min --unit='bathynomos-game-*'
       - name: Upload the captures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -312,12 +312,12 @@ jobs:
         # Built against the image's Arch snapshot, so it runs on the image's libraries.
         shell: bash
         run: |
-          executable=$(cargo test --package hearth-games --test systemd --locked --no-run --message-format=json \
+          executable=$(cargo test --package bathynomos-games --test systemd --locked --no-run --message-format=json \
             | jq --raw-output 'select(.profile.test and .target.name == "systemd") | .executable')
-          install -D --mode=0755 "$executable" out/payload/hearth-games-systemd
+          install -D --mode=0755 "$executable" out/payload/bathynomos-games-systemd
           cargo --locked xtask test-windows-game
-          install -D --mode=0644 out/windows/hearth-test.exe "out/payload/windows/Hearth Test/hearth-test.exe"
-          install -D --mode=0644 "out/windows/Hearth Test Setup.msi" "out/payload/windows-installer/Hearth Test Setup.msi"
+          install -D --mode=0644 out/windows/bathynomos-test.exe "out/payload/windows/BathynomOS Test/bathynomos-test.exe"
+          install -D --mode=0644 "out/windows/BathynomOS Test Setup.msi" "out/payload/windows-installer/BathynomOS Test Setup.msi"
           cargo --locked xtask test-program
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
           install -D --mode=0644 --target-directory=out/payload/touch-app out/program/app-drive/*
@@ -327,28 +327,28 @@ jobs:
       - name: Build the virtual gamepad
         # Built against the image's Arch snapshot, so it runs on the image's libraries.
         run: |
-          cargo build --package hearth-test-gamepad --release --locked
-          install -D --mode=0755 target/release/hearth-test-gamepad out/payload/hearth-test-gamepad
+          cargo build --package bathynomos-test-gamepad --release --locked
+          install -D --mode=0755 target/release/bathynomos-test-gamepad out/payload/bathynomos-test-gamepad
           install -D --mode=0644 tests/gamepad/recordings/every-control.rec out/payload/every-control.rec
 
       - name: Build the payload of the scenarios that play
         id: payload
         # Built against the image's Arch snapshot, so it runs on the image's libraries.
         run: |
-          cargo build --package hearth-test-library --release --locked
-          install -D --mode=0755 target/release/hearth-test-library out/payload/hearth-test-library
+          cargo build --package bathynomos-test-library --release --locked
+          install -D --mode=0755 target/release/bathynomos-test-library out/payload/bathynomos-test-library
           install -D --mode=0644 tests/gamepad/recordings/play.rec out/payload/play.rec
           cargo --locked xtask test-rom
-          install -D --mode=0644 out/roms/hearth-test.gba out/payload/games/hearth-test.gba
-          install -D --mode=0644 --target-directory=out/payload/import out/roms/hearth-test.gba out/roms/hearth-test.png out/roms/packaged.hearth out/roms/damaged.hearth
-          install -D --mode=0644 out/roms/two-screens.nds out/payload/two-screens/hearth-test.nds
+          install -D --mode=0644 out/roms/bathynomos-test.gba out/payload/games/bathynomos-test.gba
+          install -D --mode=0644 --target-directory=out/payload/import out/roms/bathynomos-test.gba out/roms/bathynomos-test.png out/roms/packaged.bathynomos out/roms/damaged.bathynomos
+          install -D --mode=0644 out/roms/two-screens.nds out/payload/two-screens/bathynomos-test.nds
           install -D --mode=0644 out/roms/dreamcast.chd out/payload/several-consoles/Dreamcast.chd
           install -D --mode=0644 out/roms/game-gear.gg "out/payload/several-consoles/Game Gear.gg"
           install -D --mode=0644 out/roms/gamecube.iso out/payload/several-consoles/GameCube.iso
           install -D --mode=0644 out/roms/master-system.sms "out/payload/several-consoles/Master System.sms"
           install -D --mode=0644 out/roms/wii.iso out/payload/several-consoles/Wii.iso
           for disc in 1 2; do
-            install -D --mode=0644 "out/roms/two-discs (Disc $disc).chd" "out/payload/two-discs/hearth-test (Disc $disc).chd"
+            install -D --mode=0644 "out/roms/two-discs (Disc $disc).chd" "out/payload/two-discs/bathynomos-test (Disc $disc).chd"
           done
           install -D --mode=0644 --target-directory=out/payload/machine-fit out/roms/heavy.cso out/roms/refused.3ds
 
@@ -357,8 +357,8 @@ jobs:
         # come from it, so all run on the image's libraries. Bumble runs on the host.
         run: |
           radios=out/payload/radios
-          cargo build --package hearth-test-radios --release --locked
-          install -D --mode=0755 --target-directory="$radios" target/release/hearth-test-radios \
+          cargo build --package bathynomos-test-radios --release --locked
+          install -D --mode=0755 --target-directory="$radios" target/release/bathynomos-test-radios \
             /usr/bin/hostapd /usr/bin/iw /usr/bin/busybox /usr/bin/btattach
           install -D --mode=0644 --target-directory="$radios" \
             tests/radios/bluetooth.py tests/radios/hostapd.conf tests/radios/udhcpd.conf \
@@ -371,7 +371,7 @@ jobs:
       - name: Pack the inputs of the VM jobs
         run: |
           tar --create --sparse --file=out/vm-inputs.tar.zst --use-compress-program='zstd -T0' \
-            out/image/prod/hearth.raw out/boot-key/certificate.pem out/update out/payload target/debug/xtask
+            out/image/prod/bathynomos.raw out/boot-key/certificate.pem out/update out/payload target/debug/xtask
 
       - name: Upload the inputs of the VM jobs
         id: vm-inputs
@@ -444,7 +444,7 @@ jobs:
 
       - name: Installation of the release
         if: ${{ !cancelled() && inputs.version && steps.payload.outcome == 'success' }}
-        run: target/debug/xtask vm --twin tv-1080p --scenario install --label install-release --image out/image/update/hearth.raw --payload out/payload --timeout 600
+        run: target/debug/xtask vm --twin tv-1080p --scenario install --label install-release --image out/image/update/bathynomos.raw --payload out/payload --timeout 600
 
       - name: Pack the release
         if: ${{ inputs.version }}
@@ -676,15 +676,15 @@ jobs:
 
       - name: Compress image
         run: |
-          tar --extract --file=vm-inputs.tar.zst out/image/prod/hearth.raw out/boot-key/certificate.pem
-          zstd -T0 -10 out/image/prod/hearth.raw -o hearth.raw.zst
+          tar --extract --file=vm-inputs.tar.zst out/image/prod/bathynomos.raw out/boot-key/certificate.pem
+          zstd -T0 -10 out/image/prod/bathynomos.raw -o bathynomos.raw.zst
           mv out/boot-key/certificate.pem .
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: hearth-image
+          name: bathynomos-image
           path: |
-            hearth.raw.zst
+            bathynomos.raw.zst
             certificate.pem
           compression-level: 0
           retention-days: 7

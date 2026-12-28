@@ -5,68 +5,68 @@ version = 1
 [[annotations]]
 path = ["**"]
 precedence = "closest"
-SPDX-FileCopyrightText = "2026 The Hearth Authors"
+SPDX-FileCopyrightText = "2026 The BathynomOS Authors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
-path = "crates/hearth-design/assets/phosphor/**"
+path = "crates/bathynomos-design/assets/phosphor/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2023 Phosphor Icons"
 SPDX-License-Identifier = "MIT"
 
 # The letters after the H are outlines of Manrope.
 [[annotations]]
-path = "crates/hearth-design/assets/logo/*.svg"
+path = "crates/bathynomos-design/assets/logo/*.svg"
 precedence = "override"
-SPDX-FileCopyrightText = ["2026 The Hearth Authors", "2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)"]
+SPDX-FileCopyrightText = ["2026 The BathynomOS Authors", "2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)"]
 SPDX-License-Identifier = "GPL-3.0-or-later AND OFL-1.1"
 
 # The pictures of the player profiles, whose changes take the licence of the
 # original.
 [[annotations]]
-path = ["crates/hearth-design/assets/avatars/cubes/**", "crates/hearth-design/assets/avatars/round-animals/**"]
+path = ["crates/bathynomos-design/assets/avatars/cubes/**", "crates/bathynomos-design/assets/avatars/round-animals/**"]
 precedence = "override"
-SPDX-FileCopyrightText = ["Kenney (https://kenney.nl)", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["Kenney (https://kenney.nl)", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
-path = ["crates/hearth-design/assets/avatars/people/**", "crates/hearth-design/assets/avatars/cuddly/**"]
+path = ["crates/bathynomos-design/assets/avatars/people/**", "crates/bathynomos-design/assets/avatars/cuddly/**"]
 precedence = "override"
-SPDX-FileCopyrightText = ["DiceBear (https://www.dicebear.com)", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["DiceBear (https://www.dicebear.com)", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
-path = "crates/hearth-design/assets/avatars/birds-and-cats/**"
+path = "crates/bathynomos-design/assets/avatars/birds-and-cats/**"
 precedence = "override"
-SPDX-FileCopyrightText = ["David Revoy (https://www.davidrevoy.com)", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["David Revoy (https://www.davidrevoy.com)", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
-path = "crates/hearth-design/assets/avatars/emoji/**"
+path = "crates/bathynomos-design/assets/avatars/emoji/**"
 precedence = "override"
-SPDX-FileCopyrightText = ["Microsoft Corporation", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["Microsoft Corporation", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "crates/hearth-design/assets/avatars/prints/*.jpg"
+path = "crates/bathynomos-design/assets/avatars/prints/*.jpg"
 precedence = "override"
 SPDX-FileCopyrightText = "Ohara Koson (1877-1945)"
 SPDX-License-Identifier = "CC-PDM-1.0"
 
 [[annotations]]
-path = "crates/hearth-design/assets/kenney-input-prompts/**"
+path = "crates/bathynomos-design/assets/kenney-input-prompts/**"
 precedence = "override"
 SPDX-FileCopyrightText = "Kenney (https://kenney.nl)"
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
-path = "crates/hearth-shell/protocols/ext-idle-notify-v1.xml"
+path = "crates/bathynomos-shell/protocols/ext-idle-notify-v1.xml"
 precedence = "override"
 SPDX-FileCopyrightText = ["2015 Martin Gräßlin", "2022 Simon Ser"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "crates/hearth-shell/protocols/input-method-unstable-v2.xml"
+path = "crates/bathynomos-shell/protocols/input-method-unstable-v2.xml"
 precedence = "override"
 SPDX-FileCopyrightText = [
     "2008-2011 Kristian Høgsberg",
@@ -80,7 +80,7 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "crates/hearth-shell/protocols/virtual-keyboard-unstable-v1.xml"
+path = "crates/bathynomos-shell/protocols/virtual-keyboard-unstable-v1.xml"
 precedence = "override"
 SPDX-FileCopyrightText = [
     "2008-2011 Kristian Høgsberg",
@@ -91,13 +91,13 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "crates/hearth-shell/assets/vector-gamepads/**"
+path = "crates/bathynomos-shell/assets/vector-gamepads/**"
 precedence = "override"
 SPDX-FileCopyrightText = "TheHoodieGuy02 (https://opengameart.org/users/thehoodieguy02)"
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
-path = "crates/hearth-design/assets/material-sounds/**"
+path = "crates/bathynomos-design/assets/material-sounds/**"
 precedence = "override"
 SPDX-FileCopyrightText = "Google LLC (https://m2.material.io/design/sound/sound-resources.html)"
 SPDX-License-Identifier = "CC-BY-4.0"
@@ -118,39 +118,39 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 [[annotations]]
 path = ["image/proton/patches/**"]
 precedence = "override"
-SPDX-FileCopyrightText = ["2016 Sebastian Lackner", "2016 Aric Stewart for CodeWeavers", "2019 Zebediah Figura", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2016 Sebastian Lackner", "2016 Aric Stewart for CodeWeavers", "2019 Zebediah Figura", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "LGPL-2.1-or-later"
 
 # Changes to U-Boot, which take the licence of the file they change.
 [[annotations]]
 path = "image/arm64/chromebook/patches/0001-*"
 precedence = "override"
-SPDX-FileCopyrightText = ["2025 Vitalii Skorkin", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2025 Vitalii Skorkin", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "BSD-3-Clause"
 
 [[annotations]]
 path = "image/arm64/chromebook/patches/0002-*"
 precedence = "override"
-SPDX-FileCopyrightText = ["2018 The Linux Foundation", "2025 Qualcomm Innovation Center, Inc.", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2018 The Linux Foundation", "2025 Qualcomm Innovation Center, Inc.", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-only"
 
 [[annotations]]
 path = "image/arm64/chromebook/patches/0003-*"
 precedence = "override"
-SPDX-FileCopyrightText = ["2019 Google LLC", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2019 Google LLC", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-or-later OR MIT"
 
 # A change to Trusted Firmware-A, whose licence it takes.
 [[annotations]]
 path = "image/arm64/single-board/patches/0001-*"
 precedence = "override"
-SPDX-FileCopyrightText = ["2016 ARM Limited and Contributors", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2016 ARM Limited and Contributors", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "BSD-3-Clause"
 
 [[annotations]]
 path = ["image/arm64/chromebook/patches/0004-*", "image/arm64/u-boot/patches/*"]
 precedence = "override"
-SPDX-FileCopyrightText = ["2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
 # Changes to Linux, from the authors that each one names, by way of ROCKNIX
@@ -160,7 +160,7 @@ SPDX-License-Identifier = "GPL-2.0-or-later"
 [[annotations]]
 path = "image/arm64/h700/packages/linux/patches/*"
 precedence = "override"
-SPDX-FileCopyrightText = ["The authors named in each patch", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["The authors named in each patch", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-only"
 
 # Changes to U-Boot: three from its mailing list, which name their pages, and one by
@@ -168,65 +168,65 @@ SPDX-License-Identifier = "GPL-2.0-only"
 [[annotations]]
 path = "image/arm64/h700/loaders/patches/*"
 precedence = "override"
-SPDX-FileCopyrightText = ["The authors named in each patch", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["The authors named in each patch", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
 [[annotations]]
 path = "image/arm64/chromebook/patches/0005-*"
 precedence = "override"
-SPDX-FileCopyrightText = ["2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-only AND GPL-2.0-or-later"
 
 [[annotations]]
 path = "image/arm64/chromebook/patches/0006-*"
 precedence = "override"
-SPDX-FileCopyrightText = ["2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
 [[annotations]]
 path = "image/arm64/chromebook/patches/0007-*"
 precedence = "override"
-SPDX-FileCopyrightText = ["2020 BayLibre, SAS", "2020 MediaTek Inc.", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2020 BayLibre, SAS", "2020 MediaTek Inc.", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-only"
 
 [[annotations]]
 path = "image/arm64/chromebook/patches/0008-*"
 precedence = "override"
-SPDX-FileCopyrightText = ["2021 MediaTek Inc.", "2021 BayLibre, SAS", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2021 MediaTek Inc.", "2021 BayLibre, SAS", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-only"
 
 # Changes to alsa-ucm-conf, whose licence they take.
 [[annotations]]
 path = ["image/arm64/alsa-ucm-conf/**"]
 precedence = "override"
-SPDX-FileCopyrightText = ["2019 Advanced Linux Sound Architecture (ALSA) project", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2019 Advanced Linux Sound Architecture (ALSA) project", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "BSD-3-Clause"
 
 [[annotations]]
 path = "tests/u-boot/patches/0001-*"
 precedence = "override"
-SPDX-FileCopyrightText = ["2016 Alexander Graf", "2023 Heinrich Schuchardt", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2016 Alexander Graf", "2023 Heinrich Schuchardt", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
 # Changes to SameBoy, whose licence they take.
 [[annotations]]
 path = ["cores/sameboy/patches/**"]
 precedence = "override"
-SPDX-FileCopyrightText = ["2015-2026 Lior Halphon", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2015-2026 Lior Halphon", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "MIT"
 
 # Changes to Mesen and Mesen-S, whose licence they take.
 [[annotations]]
 path = ["cores/mesen/patches/**", "cores/mesen-s/patches/**"]
 precedence = "override"
-SPDX-FileCopyrightText = ["2014-2019 M. Bibaud", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2014-2019 M. Bibaud", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # Changes to SwanStation, whose licence they take.
 [[annotations]]
 path = "cores/swanstation/patches/**"
 precedence = "override"
-SPDX-FileCopyrightText = ["SwanStation contributors", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["SwanStation contributors", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-3.0-only"
 
 # Licence texts that SwanStation leaves out of its source.
@@ -285,21 +285,21 @@ SPDX-License-Identifier = "Apache-2.0"
 [[annotations]]
 path = "cores/blastem/patches/**"
 precedence = "override"
-SPDX-FileCopyrightText = ["2013-2026 Michael Pavone", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2013-2026 Michael Pavone", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # Changes to Dolphin, whose licence they take.
 [[annotations]]
 path = "cores/dolphin/patches/**"
 precedence = "override"
-SPDX-FileCopyrightText = ["2003-2026 Dolphin Emulator Project", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2003-2026 Dolphin Emulator Project", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
 # Changes to Flycast, whose licence they take.
 [[annotations]]
 path = "cores/flycast/patches/**"
 precedence = "override"
-SPDX-FileCopyrightText = ["2018-2026 Flycast Project", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2018-2026 Flycast Project", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
 # Licences of what Flycast is built with, which its source leaves out: MiniUPnP, and the font
@@ -320,21 +320,21 @@ SPDX-License-Identifier = "HPND"
 [[annotations]]
 path = "cores/gearsystem/patches/**"
 precedence = "override"
-SPDX-FileCopyrightText = ["2013 Ignacio Sanchez", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2013 Ignacio Sanchez", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # Changes to melonDS DS and melonDS, whose licence they take.
 [[annotations]]
 path = ["cores/melonds-ds/patches/**"]
 precedence = "override"
-SPDX-FileCopyrightText = ["melonDS DS and melonDS contributors", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["melonDS DS and melonDS contributors", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 # Changes to PPSSPP, whose licence they take.
 [[annotations]]
 path = ["cores/ppsspp/patches/**"]
 precedence = "override"
-SPDX-FileCopyrightText = ["2012 PPSSPP Project", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2012 PPSSPP Project", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-or-later"
 
 # Captures of the interface, with the art of the games they show, credited one
@@ -342,7 +342,7 @@ SPDX-License-Identifier = "GPL-2.0-or-later"
 [[annotations]]
 path = "docs/images/*.png"
 precedence = "override"
-SPDX-FileCopyrightText = ["2026 The Hearth Authors", "The authors of the games shown, listed in docs/images/README.md"]
+SPDX-FileCopyrightText = ["2026 The BathynomOS Authors", "The authors of the games shown, listed in docs/images/README.md"]
 SPDX-License-Identifier = "GPL-3.0-or-later AND GPL-3.0-only AND MPL-2.0 AND CC-BY-4.0 AND MIT AND Zlib AND CC0-1.0"
 
 # Licence texts of crates published without one.
@@ -428,18 +428,18 @@ SPDX-License-Identifier = "MIT"
 [[annotations]]
 path = "libraries/libavcodec/patches/**"
 precedence = "override"
-SPDX-FileCopyrightText = ["2000-2026 the FFmpeg developers", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["2000-2026 the FFmpeg developers", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "LGPL-2.1-or-later"
 
 # Changes to Azahar, whose newer files are under this licence.
 [[annotations]]
 path = ["cores/azahar/patches/**"]
 precedence = "override"
-SPDX-FileCopyrightText = ["Citra Emulator Project / Azahar Emulator Project", "2026 The Hearth Authors"]
+SPDX-FileCopyrightText = ["Citra Emulator Project / Azahar Emulator Project", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
-path = "crates/hearth-controller/assets/sdl/**"
+path = "crates/bathynomos-controller/assets/sdl/**"
 precedence = "override"
 SPDX-FileCopyrightText = "Valve Corporation"
 SPDX-License-Identifier = "Zlib"

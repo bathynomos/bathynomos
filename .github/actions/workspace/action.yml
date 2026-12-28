@@ -26,7 +26,7 @@ runs:
           pipewire pipewire-bin wireplumber dbus dbus-daemon
           ${{ inputs.qt == 'true' && 'libgl1-mesa-dev lld' || '' }} ${{ inputs.packages }}
 
-    # Qt 6.8 LTS for hearth-shell (ADR 0010). The Linux desktop base
+    # Qt 6.8 LTS for bathynomos-shell (ADR 0010). The Linux desktop base
     # package carries QtWaylandClient, its private headers and
     # qtwaylandscanner.
     - name: Restore Qt

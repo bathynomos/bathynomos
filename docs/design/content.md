@@ -211,7 +211,7 @@ What comes over a network, or from a recipe. Its states, and what its options ho
 | Paused | "Paused" | Resume |
 | Installing | "Installing" | — |
 | Needs the player | "Needs other files", "Needs its USB drive", or "Needs the games drive" for [one that keeps games](../adr/0057-games-on-a-second-drive.md) | Continue |
-| Failed | "Damaged file", "Not enough space", "Needs a newer Hearth", "The drive can't be read" or "Couldn't be prepared" | Try again, after Free up space when it lacked room |
+| Failed | "Damaged file", "Not enough space", "Needs a system update", "The drive can't be read" or "Couldn't be prepared" | Try again, after Free up space when it lacked room |
 
 - **A way out.** In the right column, what needs the player or failed shows its reason beside a `warning` icon, then a sentence that says what to do: "Remove a game you no longer play: it goes on by itself.", "Connect the drive again: it goes on by itself.", and so on, with "Free space", that of the place where it goes, under the sizes when it lacked room.
 - **Options.** ≡ opens a T5 Panel from the left, under the cover, the title, the origin and the size, and closes it: Free up space `hard-drive`, Resume and Continue `play`, Try again `arrow-clockwise`, Pause `pause`, Do this one first `arrow-fat-line-up`, then, with several downloads, Pause all `pause` and Resume all `play`, and Remove `trash`. Focus is on the first one. An action closes the panel; an entry that no longer applies leaves it, by stable focus. The panel closes when its download ends.
@@ -237,7 +237,7 @@ A game that goes to another place ([ADR 0057](../adr/0057-games-on-a-second-driv
 
 ## Import
 
-T4 Stage for the steps, notice for drive events. Milestone: Library and import. The drive is mounted read-only by udisks2; Hearth never writes to it. Three steps (Choose, Copy, Done) carry the step indicator.
+T4 Stage for the steps, notice for drive events. Milestone: Library and import. The drive is mounted read-only by udisks2; BathynomOS never writes to it. Three steps (Choose, Copy, Done) carry the step indicator.
 
 Entry points: Home > Add > USB drive, a copy from a drive in [Downloads](#downloads), Settings > Games > Import games, and first boot's "Import <n> games". Each opens the state the drives lead to: the copy while one runs; otherwise, with a drive mounted, Reading, which the result of the scan replaces at once when it has ended (Choose when games were found), or Several drives; with no drive, No drive.
 
@@ -264,7 +264,7 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 | No drive | "Import games" | "Copy your games onto a USB drive, then plug it into the console." | Button "How to prepare the drive" | B Back, A Open |
 | Reading | "Reading the USB drive" | "Keep the USB drive connected." | Progress bar, "<n> files checked" | B Back |
 | Unreadable drive | "This USB drive can't be read" | "Prepare it on a computer as described in the help, then copy your games again." | Button "How to prepare the drive" | B Back, A Open |
-| Nothing found | "No games found" | "Hearth looks for games anywhere on the drive." | Button "How to prepare the drive" | B Back, A Open |
+| Nothing found | "No games found" | "BathynomOS looks for games anywhere on the drive." | Button "How to prepare the drive" | B Back, A Open |
 | Several drives | "Choose a USB drive" | "Several USB drives are connected." | One row per drive: the `usb` icon, its label (or "USB drive" without one), value its size | B Back, A Choose |
 | Choose (step 1) | "<n> new games" (or "No new games") | "On the USB drive “<label>”. Choose the games to import." ("Choose the games to import from the USB drive." without a label) then "Free space after import: <size>" | Button "Import <k> games · <size>" (focused), then section "On the drive": one row per game, its cover at the start (`rowArt`, cropped square, radius `radiusSmall`; a game without a cover gets the plain tile of [GameTile](design-system.md#components), without the title the row already shows), then the title, size and a toggle right; games already on the console last, toggle off, value "Already on the console". A new game [beyond the console](#games-beyond-the-console) has its toggle off too, value "Can't run on this console", and can still be included. A on a game row includes or excludes it. While the selection does not fit, the body adds, in `warning` with the `warning` icon, "Not enough space: <size> needed, <size> free. Exclude some games, or remove others to make room." (without ", or remove others to make room" when the row below does not show), the button is greyed ([Unavailable elements](navigation.md#within-a-screen): A on it shows the notice "Not enough space for these games") and a row "Manage storage" `caret-right` follows it, unless the place the games go to holds none ([Unavailable elements](navigation.md#within-a-screen)); the button is enabled, and the row goes, once the selection fits. With no game selected the button reads "Import games" and is greyed too, with the reason line "No game is included" and the notice "Include a game to import it" | B Back, A Import <k> games, Choose on Manage storage or a recipe, or Include / Exclude on a game row |
 | Copy (step 2) | "Importing games" | "Keep the USB drive connected until the end. You can go back home and play while games are copied." ("Keep both drives connected until the end. …" when the games go to a [drive](#games-drives)) | The game being copied: its cover (`panelArt`, or a plain tile as in Choose), then its title (heading) and "Game <i> of <k>" beside it; progress bar for the whole import, then one line: "<percent> % · <size> of <size>" at the start and, after 5 s of copying, "About <duration>" at the end, from the measured rate (for example "42 % · 540 MB of 1.3 GB", "About 2 min"); button "Stop importing" | B Back, A Stop importing |
@@ -272,7 +272,7 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 | Drive removed | "The USB drive was removed" | "<n> of <k> games were imported. Plug the drive back in to import the rest." | Button "OK" | B OK |
 | Storage full | "Storage is full" ("The drive for games is full" when the games go to [one](#games-drives)) | "<n> of <k> games were imported.", then "Remove games to make room." when the row shows | Row "Manage storage" `caret-right` (focused; [hidden](navigation.md#within-a-screen) when the place the games go to holds none), then button "OK" | B OK, A Choose on the row |
 
-- **Titles** of raw files are cleaned file names (experience.md rule) until the library knows better; a `.hearth` package gives its own title and art. Other games take as cover a PNG or JPEG image with the same name next to them, and otherwise get the plain tile ([ADR 0021](../adr/0021-game-visuals.md)).
+- **Titles** of raw files are cleaned file names (experience.md rule) until the library knows better; a `.bathynomos` package gives its own title and art. Other games take as cover a PNG or JPEG image with the same name next to them, and otherwise get the plain tile ([ADR 0021](../adr/0021-game-visuals.md)).
 - **Already on the console**: before copying, a candidate whose name and size match a game imported earlier is marked "Already on the console" (unverified heuristic, [ADR 0018](../adr/0018-game-library.md)); during the copy the game id (SHA-256) decides. A game found identical after copying is discarded and counted in "Already on the console", not as a failure. Two identical files on one drive are listed once.
 - **Copy**: one game at a time, written to a temporary file, verified, then moved into the library; the game appears in the library and on home as soon as it is moved, with its art. A game never appears half-copied.
 - **Installers**: the installer of a Windows game is a game like any other in the list, by the name of its file without the words that say it installs, and its size is that of its files. It is run, unattended and without a window, where another game would be copied, with the same progress bar, and the game takes the name its installer gives it ([ADR 0054](../adr/0054-installers-of-windows-games.md)). One that asks questions will be opened for the player to answer ([ADR 0056](../adr/0056-a-pointer-moved-by-the-controller.md), not built).
@@ -282,7 +282,7 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 | Cause | Reason text |
 |---|---|
 | Package fails its integrity check, or file truncated | "Damaged file" |
-| Package made by a newer Hearth | "Needs a newer Hearth" |
+| Package made by a newer BathynomOS | "Needs a system update" |
 | Not recognised as a game | "Not a recognised game" |
 | Nintendo 3DS game its console's keys still protect | "Encrypted game" |
 | Installer of a Windows game that fails, asks for something or leaves no game | "Couldn't be installed" |
@@ -337,7 +337,7 @@ Hints: B Back, A Install or Update on the button, Choose on a row.
 
 ### Import help
 
-T4 Stage, title "Prepare a USB drive", opened by "How to prepare the drive" here, from Settings > Games and from first boot. The only screen that names file types. Body "Hearth takes .hearth packages, whole folders or installers of Windows games, and game files: <extension list>. To show a cover, put a PNG or JPEG image with the same name next to a game." The extension list is generated from the systems the console supports ([technical-needs.md](technical-needs.md#supported-file-types)), so it grows with each milestone that adds a system; it is in the body, the shorter column, to leave it room at every screen and interface size. Control group: three numbered rows of body text.
+T4 Stage, title "Prepare a USB drive", opened by "How to prepare the drive" here, from Settings > Games and from first boot. The only screen that names file types. Body "BathynomOS takes .bathynomos packages, whole folders or installers of Windows games, and game files: <extension list>. To show a cover, put a PNG or JPEG image with the same name next to a game." The extension list is generated from the systems the console supports ([technical-needs.md](technical-needs.md#supported-file-types)), so it grows with each milestone that adds a system; it is in the body, the shorter column, to leave it room at every screen and interface size. Control group: three numbered rows of body text.
 
 1. "On a computer, format the drive as exFAT or FAT32." (unverified: the list depends on the filesystems the image's udisks2 and kernel mount; NTFS and ext4 likely.)
 2. "Copy your games anywhere on the drive."
@@ -604,7 +604,7 @@ The strongest access point of a network tells how it is joined. If it takes only
 - **Try again** joins again with the same password.
 - **The join ends with its dialog.** Cancel, B, HOME and sleep all cancel it: nothing of it goes on behind another screen or a game. Quick access over the dialog cancels nothing.
 - **A failed or cancelled join leaves no trace.** A new network does not become known, and a known one keeps its saved password until another one has worked, but is not joined by itself again before the next start or the next join. The console stays disconnected from the network it used before the join, which it joins again by itself when it is in range.
-- **Connected without use.** A network that lets the console in and leads nowhere, or that waits for a sign-in on a web page (hotels), reads "Connected": Hearth does not test what a network reaches.
+- **Connected without use.** A network that lets the console in and leads nowhere, or that waits for a sign-in on a web page (hotels), reads "Connected": BathynomOS does not test what a network reaches.
 - Sound: `error` when a join fails, a wrong password included; none on success.
 
 ### Network page
@@ -663,7 +663,7 @@ Settings > System > About. T3.
 
 | Row | Value | Source |
 |---|---|---|
-| Version | "Hearth <version>" | `os-release` `IMAGE_VERSION` |
+| Version | "BathynomOS <version>" | `os-release` `IMAGE_VERSION` |
 | Released | date | image build date |
 | Processor | model name | `/proc/cpuinfo` |
 | Graphics | renderer name | OpenGL renderer of the shell's context (unverified: readable names on every driver) |
@@ -672,7 +672,7 @@ Settings > System > About. T3.
 
 Section "Legal information":
 
-- **Legal notices** `caret-right`: a text page with Hearth's copyright, warranty disclaimer and the statement that product names belong to their owners and that Hearth is not affiliated with them. Text to be written by the project owner (unverified).
+- **Legal notices** `caret-right`: a text page with BathynomOS's copyright, warranty disclaimer and the statement that product names belong to their owners and that BathynomOS is not affiliated with them. Text to be written by the project owner (unverified).
 - **Open-source licences** `caret-right` (description "The licence text of each open-source component of the console."): a list of every component of the image, name left, licence identifier right ("Qt · LGPL-3.0-only"), alphabetical; L2 and R2 jump by letter ([button grammar](navigation.md#button-grammar)). A opens the component's licence text.
 
 Paragraphs (descriptions, body text, text pages such as legal notices and a licence) are in body type and at most `readingWidth` wide, from the start of the content column; rows are not limited. Up and down scroll by one line with the [navigation repeat](interaction.md#navigation-repeat), L2 and R2 by a page ([button grammar](navigation.md#button-grammar)); the scroll uses the spring tokens. Hints: B Back, the L2 and R2 glyphs "Page" (together one hint).

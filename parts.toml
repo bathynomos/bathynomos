@@ -1,4 +1,4 @@
-# What Hearth is made of that ages without it: `cargo xtask parts` (ADR 0072).
+# What BathynomOS is made of that ages without it: `cargo xtask parts` (ADR 0072).
 #
 # No version is written here. Each is read from the files that pin it, by the text
 # around it: `{}` stands for the version, and a space for any space or end of line.
@@ -70,12 +70,12 @@ follow = { branch = "main" }
 [[library]]
 name = "libavcodec"
 follow = { releases = "n{}" }
-test = "The test `sunshine` of `hearth-gamestream`, for H.264 without a graphics card"
+test = "The test `sunshine` of `bathynomos-gamestream`, for H.264 without a graphics card"
 
 [[library]]
 name = "moonlight-common-c"
 follow = { branch = "master" }
-test = "The test `sunshine` of `hearth-gamestream`"
+test = "The test `sunshine` of `bathynomos-gamestream`"
 
 # The other parts.
 
@@ -139,7 +139,7 @@ digests = { "image/fetch-catalogs.sh" = [
 ] }
 images = ["x86-64", "arm64"]
 follow = { nothing = "it changes every day; taken again when new games are missing" }
-test = "The tests of `hearth-library`"
+test = "The tests of `bathynomos-library`"
 
 [[part]]
 name = "Manrope, the typeface"
@@ -340,9 +340,9 @@ test = "The fast checks"
 [[part]]
 name = "List of controllers of SDL"
 source = "https://github.com/libsdl-org/SDL"
-version = { files = ["crates/hearth-controller/build.rs"], text = "knows, as of /// {}, by" }
+version = { files = ["crates/bathynomos-controller/build.rs"], text = "knows, as of /// {}, by" }
 follow = { releases = "release-{}" }
-test = "The tests of `hearth-controller`"
+test = "The tests of `bathynomos-controller`"
 
 [[part]]
 name = "Rust"
@@ -353,9 +353,9 @@ test = "The fast checks"
 
 [[part]]
 name = "Community recipes, which CI reads"
-source = "https://github.com/bathynomos/hearth-recipes"
-version = { files = [".github/workflows/ci.yml"], text = "repository: bathynomos/hearth-recipes ref: {}" }
-commit = { files = [".github/workflows/ci.yml"], text = "repository: bathynomos/hearth-recipes ref: {}" }
+source = "https://github.com/bathynomos/bathynomos-recipes"
+version = { files = [".github/workflows/ci.yml"], text = "repository: bathynomos/bathynomos-recipes ref: {}" }
+commit = { files = [".github/workflows/ci.yml"], text = "repository: bathynomos/bathynomos-recipes ref: {}" }
 follow = { nothing = "moved when a change of the format needs it" }
 test = "The job `lint`"
 
@@ -472,4 +472,4 @@ source = "https://github.com/LizardByte/Sunshine"
 version = { files = [".github/workflows/tests.yml"], text = "# {} IMAGE: lizardbyte/sunshine@" }
 digests = { ".github/workflows/tests.yml" = ["lizardbyte/sunshine@sha256:{}"] }
 follow = { releases = "v{}" }
-test = "The test `sunshine` of `hearth-gamestream`"
+test = "The test `sunshine` of `bathynomos-gamestream`"

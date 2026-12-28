@@ -12,7 +12,7 @@ until it is stopped. Without a Vulkan driver, it ends at once. The `games` and
 
 - `picture`, beside the program: one more byte each time it starts, once its
   first picture has been drawn;
-- `loopback`, in `%APPDATA%\Hearth Test`, once it has received its own message
+- `loopback`, in `%APPDATA%\BathynomOS Test`, once it has received its own message
   through the local address;
 - `played`, there too: one more byte every 100 ms;
 - `presses`, there too: one more byte each time a button of the first

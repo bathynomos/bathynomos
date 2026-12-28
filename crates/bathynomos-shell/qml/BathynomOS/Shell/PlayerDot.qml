@@ -1,0 +1,23 @@
+import QtQuick
+import BathynomOS.Design
+
+// A player's number in a dot.
+Rectangle {
+    id: root
+
+    required property Metrics metrics
+    required property int player
+
+    implicitWidth: metrics.playerDot
+    implicitHeight: metrics.playerDot
+    radius: width / 2
+    color: Tokens.accent
+
+    UiText {
+        anchors.centerIn: parent
+        metrics: root.metrics
+        textStyle: UiText.Caption
+        color: Tokens.textOnAccent
+        text: root.player
+    }
+}

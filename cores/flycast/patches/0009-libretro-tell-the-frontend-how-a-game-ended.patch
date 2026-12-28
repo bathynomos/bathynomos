@@ -1,5 +1,5 @@
 From c2318d410f6d547fcf41a29c07b3864864701516 Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 19:57:49 +0000
 Subject: [PATCH 09/10] libretro: tell the frontend how a game ended
 

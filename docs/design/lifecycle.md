@@ -29,7 +29,7 @@ Rules that hold for every moment below:
 | Exit | The shell cross-fades the first screen over it in `durationSlow`, on each output separately |
 | Sound | `boot` (677 ms) starts with the first frame of the first screen, whichever screen it is (home, first boot, installer), only on the first screen after power on; never after a shell restart or a wake. It follows the system volume and the interface sounds setting |
 
-Targets, all unverified: under 15 s from the power button to the first screen on a supported device (the firmware's share is outside Hearth's control); the compositor's first frame within 3 s of the kernel's start, and the boot scene committed within 500 ms of the shell's start, on a Steam Deck ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md), [ADR 0015](../adr/0015-text-is-a-client-surface.md)).
+Targets, all unverified: under 15 s from the power button to the first screen on a supported device (the firmware's share is outside BathynomOS's control); the compositor's first frame within 3 s of the kernel's start, and the boot scene committed within 500 ms of the shell's start, on a Steam Deck ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md), [ADR 0015](../adr/0015-text-is-a-client-surface.md)).
 
 **No display.** A console without a panel may start before its television. The shell waits for a display, however long, and shows the first screen on the first one that connects. A version on trial ([Confirming a boot](#boot)) does not wait: without a display it can prove nothing, and restarts after 120 s. A television left off for three attempts brings the previous version back, as if the new one had not started.
 
@@ -50,7 +50,7 @@ The record is then cleared. The notice appears on whatever screen is first (home
 
 ## First boot
 
-**Trigger.** The first screen after an installation or a factory reset: the shell finds no completed first-boot record under `/var/lib/hearth/`.
+**Trigger.** The first screen after an installation or a factory reset: the shell finds no completed first-boot record under `/var/lib/bathynomos/`.
 
 **Template.** T4 Stage on the primary output, one step per screen, [StepDots](design-system.md#components) at the bottom left, one per step. Secondary outputs show the boot scene (wordmark only) until home.
 
@@ -63,7 +63,7 @@ The record is then cleared. The notice appears on whatever screen is first (home
 | 3 | "Date and time" | "Set the clock of the console. You can change it later in Settings." | Rows: "Time zone" `caret-right`, "Date", "Time", "Time format" (24-hour, 12-hour), then a "Next" button | A on Next |
 | 4 | "Interface size" | "You can change it later in Settings." | Rows "Standard", "Large", "Larger", the current one with a `check` icon and focused | A on a size: applied at once, next step |
 | 5 | "Your profile" | "Choose a picture and a name. You can change them later from home." | The [avatar](design-system.md#components) of the first profile, `avatarTile` wide, `space4` above the rows "Name", with the name as its value, and "Picture", both `caret-right`, then a "Next" button (focused) | A on Next |
-| 6 | "Your games" | "Copy your games onto a USB drive, then plug it into the console. Hearth offers to import them." | Buttons "How to prepare the drive" and "Go to home" (focused). While drives holding new games are connected, "Import <n> games" (n is the sum of the new games over the connected drives) shows before "Go to home" and is focused instead, unless the player has moved the focus | A on Go to home: home, with the step-6 record written. A on Import <n> games: the same, then Import opens over home ([content.md](content.md#import)) |
+| 6 | "Your games" | "Copy your games onto a USB drive, then plug it into the console. BathynomOS offers to import them." | Buttons "How to prepare the drive" and "Go to home" (focused). While drives holding new games are connected, "Import <n> games" (n is the sum of the new games over the connected drives) shows before "Go to home" and is focused instead, unless the player has moved the focus | A on Go to home: home, with the step-6 record written. A on Import <n> games: the same, then Import opens over home ([content.md](content.md#import)) |
 
 Details:
 
@@ -96,7 +96,7 @@ Details:
 
 | Trigger | Source |
 |---|---|
-| Power key, short press | `hearth_shell_v1.system_key` power, released within 3 s; the shell calls logind `Suspend` ([system event](navigation.md#system-events)) |
+| Power key, short press | `bathynomos_shell_v1.system_key` power, released within 3 s; the shell calls logind `Suspend` ([system event](navigation.md#system-events)) |
 | Sleep in quick access or the power menu, or in the critical battery dialog, or the end of that dialog's countdown | the shell calls logind `Suspend`; the menu or dialog stays until sleep starts |
 | Idle timer | the shell calls logind `Suspend` ([Idle](#idle)) |
 | Power menu left alone for 10 s | the shell calls logind `Suspend` ([Power menu](#power-menu)) |
@@ -220,7 +220,7 @@ System update from a USB drive, the reference path, which never needs a network 
 
 | From | Event | To | Effects |
 |---|---|---|---|
-| Found | Update | Applying | record version <new> in `/var/lib/hearth/update.toml`; start the sysupdate job for the drive's version; take the sleep block inhibitor |
+| Found | Update | Applying | record version <new> in `/var/lib/bathynomos/update.toml`; start the sysupdate job for the drive's version; take the sleep block inhibitor |
 | Found | Later, B | the screen that opened the update | |
 | Waiting | a drive holds an update, or the look online finds one | Found | |
 | Found, online | the console is no longer connected | Waiting | an A pressed within 500 ms does nothing |
@@ -236,7 +236,7 @@ System update from a USB drive, the reference path, which never needs a network 
 
 A power cut during Applying leaves the running version untouched; its record does not say that the update is ready, so the next boot shows no notice and the drive offers the update again. A power cut in the half minute or so after Ready can lose the update as well: the running version starts again and the drive offers the update again.
 
-**Rollback.** Automatic, at boot ([Boot](#boot)): no screen, the notice only. The shell's settings and library formats under `/var/lib/hearth/` stay readable by the previous version, because a rollback boots it on data the newer version wrote. A version that failed to start is offered again as long as the drive is connected, and whenever it is inserted again; there is no manual rollback in v1.
+**Rollback.** Automatic, at boot ([Boot](#boot)): no screen, the notice only. The shell's settings and library formats under `/var/lib/bathynomos/` stay readable by the previous version, because a rollback boots it on data the newer version wrote. A version that failed to start is offered again as long as the drive is connected, and whenever it is inserted again; there is no manual rollback in v1.
 
 **Sound.** `accept` and `back` on buttons; `error` when a Stopped state appears; none on completion.
 
@@ -269,7 +269,7 @@ The erase at boot recreates a partition rather than overwriting it, so the stand
 
 ## Installation
 
-**Preparing and booting the drive.** The installer drive is prepared on a computer, outside the console: exception (a) of [principle 7](experience.md#principles). The console boots from it with the firmware's own boot key, which belongs to the firmware and not to Hearth (exception (b) of [principle 7](experience.md#principles)), so the documentation of each supported device names its key (there is no in-house hardware profile format, [ADR 0009](../adr/0009-inputplumber-and-standard-hardware-knowledge.md)). Steam Deck: hold Volume down and press Power to open the firmware's boot manager, then choose the drive (unverified: not confirmed against Valve's documentation). Once the installer runs, a controller is enough.
+**Preparing and booting the drive.** The installer drive is prepared on a computer, outside the console: exception (a) of [principle 7](experience.md#principles). The console boots from it with the firmware's own boot key, which belongs to the firmware and not to BathynomOS (exception (b) of [principle 7](experience.md#principles)), so the documentation of each supported device names its key (there is no in-house hardware profile format, [ADR 0009](../adr/0009-inputplumber-and-standard-hardware-knowledge.md)). Steam Deck: hold Volume down and press Power to open the firmware's boot manager, then choose the drive (unverified: not confirmed against Valve's documentation). Once the installer runs, a controller is enough.
 
 **Trigger.** The console booted from the installation medium, which its kernel command line tells ([technical-needs.md](technical-needs.md#installer-detection)). The USB image is an installer only; it does not offer play. With no controller connected, the [no-controller state](feedback.md#no-controller) shows over the installer, whatever its state.
 
@@ -278,15 +278,15 @@ The erase at boot recreates a partition rather than overwriting it, so the stand
 | State | Title | Body | Control group | Hints |
 |---|---|---|---|---|
 | Language | "Language" | as [First boot](#first-boot) step 1 | Language list; A on a language opens Choose, or No drive when no internal drive is large enough | A Choose |
-| Choose | "Install Hearth" | "Hearth will be installed on this console's internal storage. Everything on it will be erased, including any other system." | One row per internal drive large enough (its model, "Internal storage" when it is unknown, with its size as the value), then button "Install". Focus starts on the first drive row, or on "Install" when there is a single drive; that single drive row then shows its check in `textSecondary` and is not focusable | B Back, A Choose (a drive) or Install |
-| Choose, battery low (under 50 % and not charging) | "Install Hearth" | as Choose | "Install" greyed in `textDisabled`, still focusable, with the line "Connect the charger to install." in `textSecondary` beneath it; A on it shows the notice "Connect the charger to install" ([Unavailable elements](navigation.md#within-a-screen)) | B Back, A Install |
-| No drive | "Install Hearth" | "No internal storage large enough was found. Hearth needs at least 32 GB." (minimum unverified) | Button "Power off" | B Back, A Power off |
+| Choose | "Install BathynomOS" | "BathynomOS will be installed on this console's internal storage. Everything on it will be erased, including any other system." | One row per internal drive large enough (its model, "Internal storage" when it is unknown, with its size as the value), then button "Install". Focus starts on the first drive row, or on "Install" when there is a single drive; that single drive row then shows its check in `textSecondary` and is not focusable | B Back, A Choose (a drive) or Install |
+| Choose, battery low (under 50 % and not charging) | "Install BathynomOS" | as Choose | "Install" greyed in `textDisabled`, still focusable, with the line "Connect the charger to install." in `textSecondary` beneath it; A on it shows the notice "Connect the charger to install" ([Unavailable elements](navigation.md#within-a-screen)) | B Back, A Install |
+| No drive | "Install BathynomOS" | "No internal storage large enough was found. BathynomOS needs at least 32 GB." (minimum unverified) | Button "Power off" | B Back, A Power off |
 | Confirm | T6 Dialog: "Erase <model> · <size>?" | "Everything on it will be erased. This can't be undone." | "Cancel" (focused), "Erase and install"; if the battery got low meanwhile, "Erase and install" leads back to Choose with the notice "Connect the charger to install" | B Cancel |
 | Installing | "Installing" | "Keep the USB drive connected and the console turned on." | Progress bar and percentage | none |
 | Done | "Installation complete" | "Power off the console, remove the USB drive, then turn the console on." | Button "Power off" (focused) | A Power off |
 | Failed | "Installation failed" | "The system couldn't be copied. The USB drive or the internal storage may be damaged." | Buttons "Try again" (focused), "Power off"; with the battery low, "Try again" is greyed as "Install" in Choose | B Back, A Try again |
 
-**Mechanism.** Install starts `hearth-install@<disk>.service`, in which the running version is checked, the bar still at 0 %, then copied by systemd-repart onto the chosen disk, authorized by polkit ([ADR 0028](../adr/0028-updates-and-installation-by-systemd.md)). The chosen language is copied to the new `/var` with first boot's step-1 record, so first boot on the internal storage starts at step 2 ([First boot](#first-boot)). Progress comes from the service; without it the bar cannot be shown ([technical-needs.md](technical-needs.md#installation-service)). A shell that restarts meanwhile asks systemd for that service, and shows Installing or Done again.
+**Mechanism.** Install starts `bathynomos-install@<disk>.service`, in which the running version is checked, the bar still at 0 %, then copied by systemd-repart onto the chosen disk, authorized by polkit ([ADR 0028](../adr/0028-updates-and-installation-by-systemd.md)). The chosen language is copied to the new `/var` with first boot's step-1 record, so first boot on the internal storage starts at step 2 ([First boot](#first-boot)). Progress comes from the service; without it the bar cannot be shown ([technical-needs.md](technical-needs.md#installation-service)). A shell that restarts meanwhile asks systemd for that service, and shows Installing or Done again.
 
 The installer ends with Power off rather than Restart because the running system lives on the USB drive and the firmware may boot it again.
 
@@ -302,7 +302,7 @@ The installer ends with Power off rather than Restart because the running system
 
 Three cases, from most to least likely. In none of them is a log line, unit name or error code shown.
 
-**1. The shell cannot start**. `hearth-shell.service` restarts after a crash; a restart is invisible ([experience.md](experience.md#states-and-transitions)): the compositor keeps the last shell frame on screen until the new shell's first frame has faded in over it, and the game, if any, continues. When the unit reaches its start limit (4 starts in 150 s, each at most 30 s long once a display is there), it enters the failed state and `hearth-recovery`, a separate client of the compositor, takes the shell's place and draws the failure screen on the primary output and the boot scene on the others ([ADR 0015](../adr/0015-text-is-a-client-surface.md); its needs are in [technical-needs.md](technical-needs.md#failure-screen)). The compositor draws no text. The recovery client reads the interface language from the system locale, like the shell.
+**1. The shell cannot start**. `bathynomos-shell.service` restarts after a crash; a restart is invisible ([experience.md](experience.md#states-and-transitions)): the compositor keeps the last shell frame on screen until the new shell's first frame has faded in over it, and the game, if any, continues. When the unit reaches its start limit (4 starts in 150 s, each at most 30 s long once a display is there), it enters the failed state and `bathynomos-recovery`, a separate client of the compositor, takes the shell's place and draws the failure screen on the primary output and the boot scene on the others ([ADR 0015](../adr/0015-text-is-a-client-surface.md); its needs are in [technical-needs.md](technical-needs.md#failure-screen)). The compositor draws no text. The recovery client reads the interface language from the system locale, like the shell.
 
 While a game is being played, the recovery client shows nothing and the player keeps playing; a game that the shell left paused under its menu goes on. On HOME, pressed or held, or when the game ends, it stops the game, which lets the engine write its save, then shows the screen. A restart or a power off meanwhile waits for the game to stop, as in [Power off and restart](#power-off-and-restart).
 

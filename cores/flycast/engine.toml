@@ -1,6 +1,6 @@
 systems = ["dc"]
 exec = [
-    "/usr/bin/hearth-emu",
+    "/usr/bin/bathynomos-emu",
     "--core", "/usr/lib/libretro/flycast_libretro.so",
     "--system", "{system}",
     "--save-dir", "{save_dir}",

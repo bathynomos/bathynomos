@@ -1,5 +1,5 @@
 From 9e359ac2ce4fb8fe9d3b5f59fdf9dcb8e161a777 Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 20:04:19 +0000
 Subject: [PATCH 10/10] libretro: declare the size of the picture
 
