@@ -27,7 +27,7 @@ use bathynomos_games::{
 };
 use bathynomos_library::{
     Addition, Candidate, Carrier, FoundRecipe, Game, Hold, Need, NotImported, Offer, Play, Profile,
-    ProfileName, Reason, RecipeOrigin, TransferFailure,
+    ProfileName, Reason, RecipeOrigin, TitleKind, TransferFailure,
 };
 use bathynomos_recipe::{Build, Kind};
 use bathynomos_sounds::SoundSender;
@@ -1942,6 +1942,7 @@ impl ShellController {
                     "name",
                     QVariant::from(&QString::from(addition.name.as_str())),
                 ),
+                ("kind", QVariant::from(&title_kind(addition.kind).repr)),
                 (
                     "version",
                     QVariant::from(&QString::from(
@@ -2674,6 +2675,19 @@ impl ShellController {
     pub(crate) fn found_runs(&self, found: i32) -> bool {
         self.found_game(found)
             .is_none_or(|game| !self.view.import.beyond.contains(&game.system()))
+    }
+
+    pub(crate) fn found_kind(&self, found: i32) -> ffi::TitleKind {
+        title_kind(self.found_game(found).and_then(Candidate::title_kind))
+    }
+
+    pub(crate) fn found_with(&self, found: i32) -> i32 {
+        let contents = self.view.import.found.as_ref().map(|found| &found.contents);
+        let game = self
+            .found_game(found)
+            .zip(contents)
+            .and_then(|(title, contents)| contents.game_of(title));
+        optional_index(game)
     }
 
     pub(crate) fn import_goes_into(&self) -> QList<i32> {
@@ -5759,6 +5773,14 @@ fn refused_name(refusal: &RecipeRefusal) -> &str {
     }
 }
 
+fn title_kind(kind: Option<TitleKind>) -> ffi::TitleKind {
+    match kind {
+        None => ffi::TitleKind::NoTitle,
+        Some(TitleKind::Update) => ffi::TitleKind::UpdateTitle,
+        Some(TitleKind::AddOn) => ffi::TitleKind::AddOnTitle,
+    }
+}
+
 fn import_failure(reason: Reason) -> ffi::ImportFailure {
     match reason {
         Reason::Damaged => ffi::ImportFailure::DamagedFile,
@@ -5766,6 +5788,8 @@ fn import_failure(reason: Reason) -> ffi::ImportFailure {
         Reason::NotRecognised => ffi::ImportFailure::NotRecognised,
         Reason::Encrypted => ffi::ImportFailure::EncryptedGame,
         Reason::DoesNotGoWith => ffi::ImportFailure::DoesNotGoWith,
+        Reason::GameMissing => ffi::ImportFailure::GameMissing,
+        Reason::Older => ffi::ImportFailure::OlderUpdate,
         Reason::AfterAnother => ffi::ImportFailure::AfterAnother,
         Reason::GameOpen => ffi::ImportFailure::GameOpen,
         Reason::ForWhichGame => ffi::ImportFailure::ForWhichGame,

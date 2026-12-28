@@ -17,7 +17,7 @@ use rusqlite::{Row, params};
 use sha2::{Digest, Sha256};
 use tracing::{error, info, warn};
 
-use crate::additions::WindowsGame;
+use crate::additions::ChangeableGame;
 use crate::files::{At, GameFile};
 use crate::import::{self, Copied, CopyFailure, Failure, ImportEnd, Staged};
 use crate::interrupt::{Interrupt, Interruption};
@@ -87,7 +87,7 @@ impl Library {
     pub(crate) fn stage_several(
         &self,
         candidate: &Candidate,
-        over: Option<&WindowsGame>,
+        over: Option<&ChangeableGame>,
         root: &Root,
         interrupt: &Interrupt,
         progress: &mut dyn FnMut(u64, u64),

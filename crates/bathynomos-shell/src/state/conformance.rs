@@ -7617,6 +7617,7 @@ impl State {
                         version: None,
                         added: vec![Addition {
                             name: "Update".into(),
+                            kind: None,
                             version: None,
                             added: SystemTime::UNIX_EPOCH,
                         }],

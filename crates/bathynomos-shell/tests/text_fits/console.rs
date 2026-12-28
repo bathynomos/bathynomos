@@ -33,6 +33,7 @@ use bathynomos_shell::state::{
     Identity, Input, ScanId, Shell, Volume,
 };
 use bathynomos_shell::storage;
+use bathynomos_test_n3ds as n3ds;
 use bathynomos_wireless::bluetooth::{self, Device};
 use bathynomos_wireless::network::{
     Event, InvalidSsid, Network, NetworkId, Security, Signal, Ssid, State, Wifi, Wired, WiredLink,
@@ -264,6 +265,51 @@ pub fn folders(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
     let mut contents = contents.ok_or("the scan was interrupted")?;
     for find in contents.games.iter_mut().skip(1) {
         find.send_to(Some(windows_game(0)?.id));
+    }
+    Ok(Arc::new(Found {
+        place: Place::Drive(DriveId(1)),
+        scan,
+        contents,
+    }))
+}
+
+/// What the scan of a drive finds that holds a Nintendo 3DS game with its update and its
+/// add-on, those of a game of the console, and an update alone.
+pub fn titles_for_games(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
+    const TITLES: [(&str, u32, u32); 6] = [
+        ("a.cia", n3ds::GAME, 1),
+        ("b.cia", n3ds::UPDATE, 1),
+        ("c.cia", n3ds::ADD_ON, 1),
+        ("d.cia", n3ds::UPDATE, 2),
+        ("e.cia", n3ds::ADD_ON, 2),
+        ("f.cia", n3ds::UPDATE, 3),
+    ];
+    let dir = tempfile::tempdir()?;
+    let library = bathynomos_library::Library::open(
+        &dir.path().join("library"),
+        &dir.path().join("catalog"),
+        Path::new(bathynomos_library::DISC_READER),
+    )?;
+    let drive = dir.path().join("drive");
+    fs::create_dir(&drive)?;
+    for (file, kind, game) in TITLES {
+        let title = n3ds::Title {
+            kind,
+            game,
+            version: 0,
+            contents: &[(0, &n3ds::program(game))],
+            absent: &[],
+            name: Some(GAME),
+            encrypted: false,
+        };
+        fs::write(drive.join(file), title.build())?;
+    }
+    let contents = library.scan(&[drive], &[SystemId::N3ds], &Interrupt::new(), |_| {})?;
+    let mut contents = contents.ok_or("the scan was interrupted")?;
+    let game = windows_game(0)?.id;
+    // Those of the console, in the order of their files.
+    for find in &mut contents.games[3..5] {
+        find.send_to(Some(game));
     }
     Ok(Arc::new(Found {
         place: Place::Drive(DriveId(1)),
