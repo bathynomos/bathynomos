@@ -20,7 +20,7 @@ use zbus::names::{BusName, OwnedUniqueName, WellKnownName};
 use zbus::{Connection, Message, MessageStream, OwnedObjectPath};
 
 use super::bus::{self, NetworkManager};
-use super::model::{Limits, Model, Watched};
+use super::model::{Limits, Model, Reconnection, Watched};
 use super::profile::Purpose;
 use super::silence;
 use super::state::{Command, Event, Refusal, State};
@@ -160,6 +160,11 @@ async fn start(daemon: &DBusProxy<'_>, name: &WellKnownName<'_>) -> Infallible {
     }
 }
 
+fn reconnect(manager: &NetworkManager, reconnection: Reconnection) -> Job {
+    let manager = manager.clone();
+    Box::pin(async move { Done::Reconnected(manager.reconnect(&reconnection).await) })
+}
+
 struct Client<R, W> {
     commands: Receiver<Command>,
     report: R,
@@ -297,6 +302,9 @@ impl<R: Fn(Event), W: Fn(&Watched) -> Watch> Client<R, W> {
                     Done::Other
                 }));
             }
+            if let Some(reconnection) = model.take_reconnection(Instant::now()) {
+                jobs.push(reconnect(manager, reconnection));
+            }
             if let Some((ssid, network)) = model.take_found() {
                 // The state first, so that it tells what is known of the network.
                 self.report(Some(model.state()));
@@ -411,10 +419,7 @@ impl<R: Fn(Event), W: Fn(&Watched) -> Watch> Client<R, W> {
                         .take()
                         .and_then(|(watched, _)| model.seen(&watched, Instant::now()));
                     if let Some(reconnection) = repair {
-                        let manager = manager.clone();
-                        jobs.push(Box::pin(async move {
-                            Done::Reconnected(manager.reconnect(&reconnection).await)
-                        }));
+                        jobs.push(reconnect(manager, reconnection));
                     }
                     report_at.get_or_insert_with(Instant::now);
                 }

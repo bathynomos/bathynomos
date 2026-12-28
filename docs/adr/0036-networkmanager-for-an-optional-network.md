@@ -36,7 +36,7 @@ A driver or an access point can fail so that the connection stays up while the k
 
 Neither half is enough alone. A router that is off does not answer either, and a healthy network has frames dropped too: the access point sends the console's own broadcasts back to it. If they are many, the console asks more questions, up to a hundred. The comparison is what keeps a quiet network, one without the Internet and one whose router is off from being taken for a fault.
 
-**What it does.** It has NetworkManager connect again through the same profile, which gives new keys. If that fails within ten minutes, it does it once more at 2.4 GHz only, if the network has an access point there. A try can fail by itself, so NetworkManager has a minute to connect on this band; after that the console connects on any. The profile is free again as soon as a connection is up, so the next one, after a sleep or a restart, may use 5 GHz. After that the console leaves the connection alone and Settings says that it does not hold.
+**What it does.** It has NetworkManager connect again through the same profile, which gives new keys. If that fails within ten minutes, it does it once more at 2.4 GHz only, if the network has an access point there. A try can fail by itself, so NetworkManager has a minute to connect on this band; after that the console connects on any. The profile is free again as soon as a connection is up, so the next one, after a sleep or a restart, may use 5 GHz. If this one fails too, the console leaves the connection alone and Settings says that it does not hold.
 
 **What it does not see.**
 

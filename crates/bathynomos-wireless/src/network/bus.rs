@@ -14,7 +14,7 @@ use zbus::{
     Connection, DynamicType, MatchRule, MessageStream, OwnedObjectPath, OwnedVariant, Variant,
 };
 
-use super::model::{self, Call, Change, Interfaces, Reconnection, Task};
+use super::model::{self, Band, Call, Change, Interfaces, Reconnection, Task};
 use super::profile::{self, Purpose, ReadSettings};
 use super::state::{Refusal, Ssid};
 use crate::errors::is_gone;
@@ -177,10 +177,7 @@ impl NetworkManager {
                 .map(drop),
             Task::Delete(profile) => self.delete(profile).await,
             Task::Autoconnect(profile) => self.set_autoconnect(profile, true).await,
-            Task::AnyBand { profile, connect } => match connect {
-                Some(device) => self.activate_on_any_band(profile, device).await.map(drop),
-                None => self.use_any_band(profile).await,
-            },
+            Task::AnyBand(profile) => self.use_any_band(profile).await,
             Task::GiveUp(active) => self.deactivate(active).await,
             Task::Scan { device, ssid } => return self.scan(device, Some(ssid)).await,
         };
@@ -195,21 +192,23 @@ impl NetworkManager {
         let Reconnection {
             profile,
             device,
-            low_band,
+            band,
         } = reconnection;
         let result = async {
-            if *low_band {
-                self.use_low_band(profile).await?;
+            match band {
+                Band::Unchanged => {}
+                Band::Low => self.use_low_band(profile).await?,
+                Band::Any => self.use_any_band(profile).await?,
             }
             self.activate(profile, device).await
         };
         match result.await {
             Ok(active) => {
-                info!(low_band, "the Wi-Fi connection is made again");
+                info!(?band, "the Wi-Fi connection is made again");
                 Some(active)
             }
             Err(error) => {
-                warn!(low_band, error = name(&error), "it cannot be made again");
+                warn!(?band, error = name(&error), "it cannot be made again");
                 None
             }
         }
@@ -226,15 +225,6 @@ impl NetworkManager {
             .call(MANAGER_PATH, model::MANAGER, "ActivateConnection", &body)
             .await?;
         reply.body().deserialize()
-    }
-
-    async fn activate_on_any_band(
-        &self,
-        profile: &OwnedObjectPath,
-        device: &OwnedObjectPath,
-    ) -> zbus::Result<OwnedObjectPath> {
-        self.use_any_band(profile).await?;
-        self.activate(profile, device).await
     }
 
     /// Deletes a profile, which may be gone already.
@@ -284,12 +274,10 @@ impl NetworkManager {
                 device,
                 one_band,
             } => {
-                let active = if one_band {
-                    self.activate_on_any_band(&profile, &device).await
-                } else {
-                    self.activate(&profile, &device).await
-                };
-                return active.map(Some);
+                if one_band {
+                    self.use_any_band(&profile).await?;
+                }
+                return self.activate(&profile, &device).await.map(Some);
             }
             Call::AddAndActivate {
                 settings,
