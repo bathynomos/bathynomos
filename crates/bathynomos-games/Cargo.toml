@@ -12,6 +12,7 @@ async-io = "2"
 async-lock = "3"
 blocking.workspace = true
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
+bathynomos-id = { path = "../bathynomos-id" }
 bathynomos-machine-report = { path = "../bathynomos-machine-report" }
 rustix = { version = "1", features = ["fs", "pipe"] }
 serde = { version = "1", features = ["derive"] }

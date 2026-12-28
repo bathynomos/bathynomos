@@ -46,7 +46,7 @@ cargo test --workspace --locked   # levels 1 and 2
 cargo test -p bathynomos-shell --test text_fits --locked   # after a change of a screen or of a text, 10 minutes
 cargo clippy -p bathynomos-emu --test cores --test cores-ps1 --locked -- -D warnings   # `--all-targets` skips it
 cargo clippy -p bathynomos-shell --test text_fits --locked -- -D warnings   # skipped too
-cargo clippy -p bathynomos-games --test systemd --locked -- -D warnings   # skipped too; the checks themselves run in CI
+cargo clippy -p bathynomos-games -p bathynomos-sync --test systemd --locked -- -D warnings   # skipped too; the checks themselves run in CI
 cargo clippy -p bathynomos-design -p bathynomos-controller --no-default-features --all-targets --locked -- -D warnings   # as an application without Qt or controllers uses them
 BATHYNOMOS_CORES_DIR=<built cores> cargo test -p bathynomos-emu --test cores --test cores-ps1 --locked   # CI only
 cargo clippy -p bathynomos-gamestream --test sunshine --locked -- -D warnings   # skipped too

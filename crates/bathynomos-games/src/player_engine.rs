@@ -12,10 +12,10 @@ use toml::Table;
 
 use crate::bounded::{read_manifest_file, read_toml};
 use crate::manifest::{Arg, Manifest, ManifestError, RefusedManifest, command_line, is_engine_id};
-use crate::names::{is_bidi_format, is_storable};
 use crate::system::SystemId;
 use crate::words::{Words, WordsError};
 use crate::{Engine, Engines};
+use bathynomos_id::{is_bidi_format, is_storable};
 
 /// The manifest of a player engine, in its directory.
 pub const ENGINE_MANIFEST: &str = "engine.toml";

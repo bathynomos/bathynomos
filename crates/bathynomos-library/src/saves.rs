@@ -32,11 +32,13 @@ use tracing::{error, warn};
 use crate::import::space;
 use crate::library::{IN_LIBRARY, Library, Result, decoded, lock, sync_dir};
 pub use content::SaveState;
+pub(crate) use content::{copy, read};
+pub(crate) use history::EarlierEntry;
 use replacement::ARRIVING;
 pub use replacement::{Cause, NewSave, Replacement};
 
 /// Directory of the saves being deleted, under the saves; no profile id has this form.
-const REMOVED: &str = ".removed";
+pub(crate) const REMOVED: &str = ".removed";
 
 /// What a profile's game has saved.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -48,7 +50,8 @@ pub struct Save {
     pub title: Option<String>,
     /// Whether the game is in the library, on the console or on a drive.
     pub installed: bool,
-    /// Size of the files, in bytes, those of the earlier saves included.
+    /// Size of the files, in bytes, those of the earlier saves and of the ones that wait for the
+    /// player's choice included.
     pub size: u64,
     /// When a file was last written.
     pub written: SystemTime,
@@ -78,8 +81,8 @@ impl Removed {
 impl Library {
     /// The directory where `profile` saves `game`, created durably if needed: that of the
     /// player's engine of id `player_engine`, or of BathynomOS's own. `None` when the console has
-    /// no such profile. It fails while a save that takes the place of this one
-    /// cannot do so: the game would play on with the earlier one.
+    /// no such profile. It fails while a save that takes the place of this one cannot do so: the
+    /// game would play on with the earlier one.
     pub fn create_save_dir(
         &self,
         profile: &ProfileId,
@@ -87,6 +90,16 @@ impl Library {
         player_engine: Option<&str>,
     ) -> Result<Option<PathBuf>> {
         let _saves = lock(&self.saves_lock);
+        self.make_save_dir(profile, game, player_engine)
+    }
+
+    /// As [`Library::create_save_dir`], for a caller that holds `saves_lock`.
+    pub(crate) fn make_save_dir(
+        &self,
+        profile: &ProfileId,
+        game: &GameId,
+        player_engine: Option<&str>,
+    ) -> Result<Option<PathBuf>> {
         if !self.profiles()?.iter().any(|known| known.id == *profile) {
             return Ok(None);
         }
@@ -103,10 +116,10 @@ impl Library {
         Ok(Some(save_dir))
     }
 
-    /// The saves of every profile, in no particular order, those of which only earlier ones
-    /// are left included. What several engines keep of a game is one save. A game that was
-    /// started but never wrote a file has no save, and one
-    /// that cannot be read is logged and left out.
+    /// The saves of every profile, in no particular order, those of which only earlier ones or
+    /// waiting ones are left included. What several engines keep of a game is one save. A game
+    /// that was started but never wrote a file has no save, and one that cannot be read is
+    /// logged and left out.
     pub fn saves(&self) -> Result<Vec<Save>> {
         let _saves = lock(&self.saves_lock);
         let mut saves = Vec::new();
@@ -121,18 +134,32 @@ impl Library {
                 error!(path = %history.display(), %error, "cannot list earlier saves");
                 Vec::new()
             });
+            let waiting =
+                entries(&self.waiting_dir_of_profile(&profile.id)).unwrap_or_else(|error| {
+                    error!(profile = %profile.id, %error, "cannot list the saves that wait");
+                    Vec::new()
+                });
             let (mut present, unreadable) = measure_by_game(&games);
             let (mut earlier, _) = measure_by_game(&earlier);
+            let (mut waiting, _) = measure_by_game(&waiting);
             // A game whose only saves cannot be read is left out, earlier ones or not.
-            earlier.retain(|game, _| present.contains_key(game) || !unreadable.contains(game));
-            let games: HashSet<GameId> = present.keys().chain(earlier.keys()).copied().collect();
+            for beside in [&mut earlier, &mut waiting] {
+                beside.retain(|game, _| present.contains_key(game) || !unreadable.contains(game));
+            }
+            let games: HashSet<GameId> = present
+                .keys()
+                .chain(earlier.keys())
+                .chain(waiting.keys())
+                .copied()
+                .collect();
             for game in games {
                 let present = present.remove(&game);
                 let earlier = earlier.remove(&game);
-                let Some((_, written)) = present.or(earlier) else {
+                let waiting = waiting.remove(&game);
+                let Some((_, written)) = present.or(earlier).or(waiting) else {
                     continue;
                 };
-                let size = [present, earlier]
+                let size = [present, earlier, waiting]
                     .iter()
                     .flatten()
                     .map(|(size, _)| size)
@@ -191,6 +218,11 @@ impl Library {
             game.to_string(),
             format!("{profile}-{game}-history"),
         );
+        let waiting = (
+            self.waiting_dir_of_profile(profile),
+            game.to_string(),
+            format!("{profile}-{game}-waiting"),
+        );
         let saves = entries(&profile_dir)?;
         let saves = saves.iter().filter_map(directory_name::<SaveName>);
         let saves = saves.filter(|save| save.game == *game).map(|save| {
@@ -199,7 +231,7 @@ impl Library {
             (profile_dir.clone(), name, removed_name)
         });
         let mut removed = Vec::new();
-        for (parent, name, removed_name) in std::iter::once(earlier).chain(saves) {
+        for (parent, name, removed_name) in [earlier, waiting].into_iter().chain(saves) {
             match self.set_aside(&parent, &name, &removed_name) {
                 Ok(None) => {}
                 Ok(Some(aside)) => removed.push((parent.join(name), aside)),
@@ -307,7 +339,7 @@ impl Library {
         self.saves_dir().join(profile.to_string())
     }
 
-    fn save_dir(&self, profile: &ProfileId, game: &GameId) -> PathBuf {
+    pub(crate) fn save_dir(&self, profile: &ProfileId, game: &GameId) -> PathBuf {
         self.profile_saves_dir(profile).join(game.to_string())
     }
 
@@ -315,7 +347,7 @@ impl Library {
         self.history.join(profile.to_string())
     }
 
-    fn history_dir(&self, profile: &ProfileId, game: &GameId) -> PathBuf {
+    pub(crate) fn history_dir(&self, profile: &ProfileId, game: &GameId) -> PathBuf {
         self.profile_history_dir(profile).join(game.to_string())
     }
 }
@@ -384,7 +416,7 @@ fn measure_by_game(
 }
 
 /// The id that names `entry`, if it is a directory.
-fn directory_name<Id: FromStr>(entry: &fs::DirEntry) -> Option<Id> {
+pub(crate) fn directory_name<Id: FromStr>(entry: &fs::DirEntry) -> Option<Id> {
     if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
         return None;
     }
@@ -392,7 +424,7 @@ fn directory_name<Id: FromStr>(entry: &fs::DirEntry) -> Option<Id> {
 }
 
 /// The entries of a directory; none when it does not exist.
-fn entries(dir: &Path) -> io::Result<Vec<fs::DirEntry>> {
+pub(crate) fn entries(dir: &Path) -> io::Result<Vec<fs::DirEntry>> {
     match fs::read_dir(dir) {
         Ok(entries) => entries.collect(),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -400,8 +432,19 @@ fn entries(dir: &Path) -> io::Result<Vec<fs::DirEntry>> {
     }
 }
 
+/// The directory at `path`, empty.
+pub(crate) fn emptied(path: &Path) -> io::Result<()> {
+    delete_dir(path)?;
+    fs::create_dir(path)
+}
+
+/// The size of the files under `dir`.
+pub(crate) fn size_of(dir: &Path) -> io::Result<u64> {
+    Ok(measure(dir)?.map_or(0, |(size, _)| size))
+}
+
 /// Deletes a directory with its content, if it exists.
-fn delete_dir(dir: &Path) -> io::Result<()> {
+pub(crate) fn delete_dir(dir: &Path) -> io::Result<()> {
     let deleted = match fs::remove_dir_all(dir) {
         Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
             open_up(dir)?;

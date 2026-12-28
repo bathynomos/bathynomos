@@ -29,7 +29,7 @@ use super::content::{self, SaveState};
 use super::history::{REPLACED, Replaced, SAVE};
 use super::{delete_dir, entries, measure};
 use crate::import::{is_storage_full, space};
-use crate::library::{Library, Result, lock, sync_dir};
+use crate::library::{Error, Library, Result, lock, sync_dir};
 
 /// Saves that are about to take the place of others, under the saves; no profile id has this
 /// form.
@@ -47,15 +47,17 @@ pub struct NewSave<'a> {
     pub game: GameId,
     /// The save that it was made from, as [`Library::read_save`] gave it.
     pub seen: Option<SaveState>,
-    /// Makes the new save of a copy of the present save directory, whose path it gets. The
-    /// links in it may lead anywhere.
+    /// Whether `prepare` starts from an empty directory, not from a copy of the present save.
+    pub is_whole: bool,
+    /// Makes the new save in the directory whose path it gets. The links in it may lead
+    /// anywhere.
     pub prepare: &'a mut dyn FnMut(&Path) -> io::Result<()>,
 }
 
-/// Why saves are replaced, for their history.
+/// The app that replaces saves, for their history.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Cause {
-    /// What brings the new ones.
+    /// The app.
     pub by: String,
     /// The same for the replacements that belong together, and for no other.
     pub session: String,
@@ -198,7 +200,7 @@ impl Library {
     }
 
     /// Gives `profile` these saves, all of them or none. Those that they replace go to the
-    /// history. None of the games is open.
+    /// history. [`Error::GameOpen`] while one of the games runs.
     ///
     /// Once it is decided, a failure is logged, and the replacement completed before one of
     /// the games starts or its save is read.
@@ -212,12 +214,41 @@ impl Library {
             if self.create_save_dir(profile, &save.game, None)?.is_none() {
                 return Ok(Replacement::NoProfile);
             }
+            self.describe_save(profile, &save.game);
         }
-        let Some(prepared) = self.prepare_saves(profile, cause, saves)? else {
+        let Some(prepared) = self.prepare_saves(profile, Some(cause), saves, true)? else {
             return Ok(Replacement::NoRoom);
         };
         let _saves = lock(&self.saves_lock);
-        for save in saves.iter() {
+        self.decide_saves(profile, Some(cause), saves, prepared)
+    }
+
+    /// As [`Library::replace_saves`] for one save, whose directory is there, by a caller that
+    /// holds `saves_lock`. `is_held` as the history says it of the one that is replaced.
+    pub(crate) fn replace_save(
+        &self,
+        profile: &ProfileId,
+        save: NewSave<'_>,
+        is_held: bool,
+    ) -> Result<Replacement> {
+        let mut saves = [save];
+        match self.prepare_saves(profile, None, &mut saves, is_held)? {
+            Some(prepared) => self.decide_saves(profile, None, &saves, prepared),
+            None => Ok(Replacement::NoRoom),
+        }
+    }
+
+    fn decide_saves(
+        &self,
+        profile: &ProfileId,
+        cause: Option<&Cause>,
+        saves: &[NewSave<'_>],
+        prepared: Prepared,
+    ) -> Result<Replacement> {
+        for save in saves {
+            if self.is_open(profile, &save.game) {
+                return Err(Error::GameOpen);
+            }
             self.settle_save(profile, &save.game)?;
             let save_dir = self.save_dir(profile, &save.game);
             let present = content::read(&save_dir)?;
@@ -226,7 +257,7 @@ impl Library {
             }
         }
         let decided = prepared.decide()?;
-        info!(%profile, by = cause.by, saves = saves.len(), "saves take the place of others");
+        info!(%profile, by = cause.map(|cause| &cause.by), saves = saves.len(), "saves take the place of others");
         if let Err(error) = self.resume(decided) {
             error!(%profile, %error, "saves wait to take their place");
         }
@@ -246,29 +277,66 @@ impl Library {
         if self.create_save_dir(profile, &game, None)?.is_none() {
             return Ok(false);
         }
-        let Some(prepared) = self.prepare_saves(profile, cause, &mut [save])? else {
+        let Some(prepared) = self.prepare_saves(profile, Some(cause), &mut [save], true)? else {
             return Ok(false);
         };
+        let _saves = lock(&self.saves_lock);
+        self.put_beside(profile, Some(cause), game, &prepared, true)
+    }
+
+    /// As [`Library::keep_beside`], for a caller that holds `saves_lock`. `is_held` as the
+    /// history says it.
+    pub(crate) fn keep_save(
+        &self,
+        profile: &ProfileId,
+        save: NewSave<'_>,
+        is_held: bool,
+    ) -> Result<bool> {
+        let game = save.game;
+        match self.prepare_saves(profile, None, &mut [save], is_held)? {
+            Some(prepared) => self.put_beside(profile, None, game, &prepared, is_held),
+            None => Ok(false),
+        }
+    }
+
+    fn put_beside(
+        &self,
+        profile: &ProfileId,
+        cause: Option<&Cause>,
+        game: GameId,
+        prepared: &Prepared,
+        is_held: bool,
+    ) -> Result<bool> {
         let part = Part::new(&prepared.dir, *profile, game);
         fs::remove_file(part.save().join(MARK))?;
         let Some(state) = content::read(&part.save())? else {
             return Ok(true);
         };
-        let _saves = lock(&self.saves_lock);
         if !is_there(&self.save_dir(profile, &game))? {
             return Ok(false);
         }
-        Replaced::new(cause, &[game], Some(&state)).write(&part.dir)?;
+        Replaced::new(cause, &[game], Some(&state), is_held).write(&part.dir)?;
         rustix::fs::syncfs(File::open(&part.dir)?).map_err(io::Error::from)?;
         self.enter_history(profile, &game, &part.dir)?;
         Ok(true)
     }
 
     /// Completes what is decided for a save. The caller holds `saves_lock`.
-    pub(super) fn settle_save(&self, profile: &ProfileId, game: &GameId) -> io::Result<()> {
+    pub(crate) fn settle_save(&self, profile: &ProfileId, game: &GameId) -> io::Result<()> {
         for decided in self.decided()? {
             let mut parts = decided.parts.iter();
             if parts.any(|part| part.profile == *profile && part.game == *game) {
+                self.settle(&decided)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Completes what is decided for the saves of a profile, whose directories are about to
+    /// have another name. The caller holds `saves_lock`.
+    pub(crate) fn settle_saves_of(&self, profile: &ProfileId) -> io::Result<()> {
+        for decided in self.decided()? {
+            if decided.parts.iter().any(|part| part.profile == *profile) {
                 self.settle(&decided)?;
             }
         }
@@ -324,11 +392,12 @@ impl Library {
     fn prepare_saves(
         &self,
         profile: &ProfileId,
-        cause: &Cause,
+        cause: Option<&Cause>,
         saves: &mut [NewSave<'_>],
+        is_held: bool,
     ) -> Result<Option<Prepared>> {
         let mut size = MARGIN;
-        for save in saves.iter() {
+        for save in saves.iter().filter(|save| !save.is_whole) {
             let present = measure(&self.save_dir(profile, &save.game))?;
             size = size.saturating_add(present.map_or(0, |(size, _)| size));
         }
@@ -349,11 +418,15 @@ impl Library {
             for save in saves {
                 let part = Part::new(&prepared.dir, *profile, save.game);
                 fs::create_dir(&part.dir)?;
-                content::copy(&self.save_dir(profile, &save.game), &part.save())?;
+                if save.is_whole {
+                    fs::create_dir(part.save())?;
+                } else {
+                    content::copy(&self.save_dir(profile, &save.game), &part.save())?;
+                }
                 (save.prepare)(&part.save())?;
                 content::let_move(&part.save())?;
                 write_anew(&part.save().join(MARK), id.to_string().as_bytes())?;
-                Replaced::new(cause, &games, save.seen.as_ref()).write(&part.dir)?;
+                Replaced::new(cause, &games, save.seen.as_ref(), is_held).write(&part.dir)?;
                 self.create_history_dir(profile, &save.game)?;
             }
             Ok(rustix::fs::syncfs(File::open(&prepared.dir)?)?)
@@ -587,6 +660,7 @@ mod tests {
                 saves.push(NewSave {
                     game: *game,
                     seen: self.seen(game)?,
+                    is_whole: false,
                     prepare,
                 });
             }
@@ -601,16 +675,18 @@ mod tests {
                 NewSave {
                     game: GAMES[0],
                     seen: self.seen(&GAMES[0])?,
+                    is_whole: false,
                     prepare: &mut one,
                 },
                 NewSave {
                     game: GAMES[1],
                     seen: self.seen(&GAMES[1])?,
+                    is_whole: false,
                     prepare: &mut other,
                 },
             ];
             let library = &self.library;
-            let prepared = library.prepare_saves(&self.player, &cause(), &mut saves)?;
+            let prepared = library.prepare_saves(&self.player, Some(&cause()), &mut saves, true)?;
             let decided = prepared.ok_or("no room")?.decide()?;
             Ok(Decided::open(decided)?.ok_or("not a replacement")?)
         }
@@ -656,10 +732,8 @@ mod tests {
             bench.replace(&[game], &level.to_string())?;
         }
         let earlier = bench.earlier(&game)?;
-        assert_eq!(
-            (earlier.len(), earlier.last()),
-            (10, Some(&"14".to_owned()))
-        );
+        assert_eq!(earlier.len(), 10);
+        assert_eq!((earlier[0].as_str(), earlier[9].as_str()), ("1", "14"));
         Ok(())
     }
 
@@ -673,11 +747,13 @@ mod tests {
             NewSave {
                 game: GAMES[0],
                 seen: bench.seen(&GAMES[0])?,
+                is_whole: false,
                 prepare: &mut one,
             },
             NewSave {
                 game: GAMES[1],
                 seen,
+                is_whole: false,
                 prepare: &mut other,
             },
         ];
@@ -829,6 +905,7 @@ mod tests {
         let save = NewSave {
             game: GAMES[0],
             seen: bench.seen(&GAMES[0])?,
+            is_whole: false,
             prepare: &mut other,
         };
         assert!(bench.library.keep_beside(&bench.player, &cause(), save)?);

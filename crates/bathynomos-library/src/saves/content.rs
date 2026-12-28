@@ -65,7 +65,7 @@ impl Kind {
 
 /// The save in `save_dir`; `None` when no game wrote anything there. What cannot be read is an
 /// error, and never a missing save.
-pub(super) fn read(save_dir: &Path) -> io::Result<Option<SaveState>> {
+pub(crate) fn read(save_dir: &Path) -> io::Result<Option<SaveState>> {
     let mut hasher = Sha256::new();
     let mut written = None;
     let mut pending = match list(save_dir, true) {
@@ -110,7 +110,7 @@ pub(super) fn read(save_dir: &Path) -> io::Result<Option<SaveState>> {
 }
 
 /// Copies the save directory `from`, its records included, to the new directory `to`.
-pub(super) fn copy(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn copy(from: &Path, to: &Path) -> io::Result<()> {
     let mut modes = Vec::new();
     let mut pending = vec![(from.to_owned(), to.to_owned())];
     while let Some((from_dir, to_dir)) = pending.pop() {

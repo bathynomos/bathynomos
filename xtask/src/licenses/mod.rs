@@ -20,7 +20,7 @@ use crates::Graph;
 use files::{copy, files_under};
 
 /// BathynomOS's own programs in the image.
-const PROGRAMS: [&str; 12] = [
+const PROGRAMS: [&str; 13] = [
     "bathynomos-app-network",
     "bathynomos-compositor",
     "bathynomos-disc",
@@ -33,10 +33,11 @@ const PROGRAMS: [&str; 12] = [
     "bathynomos-report",
     "bathynomos-self-test",
     "bathynomos-shell",
+    "bathynomos-sync",
 ];
 
 /// The packages that build them.
-const PACKAGES: [&str; 12] = [
+const PACKAGES: [&str; 13] = [
     "bathynomos-app-network",
     "bathynomos-compositor",
     "bathynomos-emu",
@@ -49,6 +50,7 @@ const PACKAGES: [&str; 12] = [
     "bathynomos-report",
     "bathynomos-self-test",
     "bathynomos-shell",
+    "bathynomos-sync",
 ];
 
 /// Where the image installs licence texts and notices.

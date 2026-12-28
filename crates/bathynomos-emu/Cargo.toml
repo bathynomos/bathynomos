@@ -14,6 +14,7 @@ clap.workspace = true
 crc32fast = "1"
 evdev = "0.13"
 glow = "0.18"
+bathynomos-container = { path = "../bathynomos-container" }
 bathynomos-engine = { path = "../bathynomos-engine" }
 inotify = { version = "0.11", default-features = false }
 khronos-egl = { version = "6", features = ["static"] }
