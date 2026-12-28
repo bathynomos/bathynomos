@@ -14,7 +14,7 @@ precedence = "override"
 SPDX-FileCopyrightText = "2023 Phosphor Icons"
 SPDX-License-Identifier = "MIT"
 
-# The letters after the H are outlines of Manrope.
+# The letters are outlines of Manrope.
 [[annotations]]
 path = "crates/bathynomos-design/assets/logo/*.svg"
 precedence = "override"
@@ -294,6 +294,27 @@ path = "cores/dolphin/patches/**"
 precedence = "override"
 SPDX-FileCopyrightText = ["2003-2026 Dolphin Emulator Project", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Changes to Flycast, whose licence they take.
+[[annotations]]
+path = "cores/flycast/patches/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["2018-2026 Flycast Project", "2026 The BathynomOS Authors"]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Licences of what Flycast is built with, which its source leaves out: MiniUPnP, and the font
+# of the X Window System that gives it its Japanese letters.
+[[annotations]]
+path = "cores/flycast/licenses/miniupnpc.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2005-2023 Thomas Bernard"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "cores/flycast/licenses/sony-misc.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "1989 Sony Corp."
+SPDX-License-Identifier = "HPND"
 
 # Changes to Gearsystem, whose licence they take.
 [[annotations]]

@@ -1,0 +1,270 @@
+From 1015994372c375aae6794d7a2ec0a7f174c634ba Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:15:11 +0000
+Subject: [PATCH 05/10] CMake: add an option to leave out the arcade boards
+
+Their games' list has the key of each cartridge that is encrypted, and the
+emulation of their card readers the memories of real cards. The memories that
+some games start with, and the fonts of a printer, go with them.
+---
+ CMakeLists.txt               |   1 +
+ core/hw/maple/CMakeLists.txt |   7 +-
+ core/hw/naomi/CMakeLists.txt |   5 ++
+ core/hw/naomi/no_arcade.cpp  | 133 +++++++++++++++++++++++++++++++++++
+ resources/resources.cmake    |  60 ++++++++--------
+ 5 files changed, 175 insertions(+), 31 deletions(-)
+ create mode 100644 core/hw/naomi/no_arcade.cpp
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 01152335..e9041cd0 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -93,6 +93,7 @@ set(MOLTENVK_DYLIB "" CACHE FILEPATH "Path to macOS MoltenVK dylib for macOS Vul
+ option(USE_DX9 "Build with Direct3D 9 support" ON)
+ option(USE_DX11 "Build with Direct3D 11 support" ON)
+ option(LIBRETRO "Build libretro core" OFF)
++option(ENABLE_ARCADE "Emulate the arcade boards" ON)
+ option(USE_OPENGL "Use OpenGL API" ON)
+ option(USE_VIDEOCORE "RPI: use the legacy Broadcom GLES libraries" OFF)
+ option(USE_ALSA "Build with ALSA support" ON)
+diff --git a/core/hw/maple/CMakeLists.txt b/core/hw/maple/CMakeLists.txt
+index ec2c047c..c7c7f859 100644
+--- a/core/hw/maple/CMakeLists.txt
++++ b/core/hw/maple/CMakeLists.txt
+@@ -6,5 +6,8 @@ target_sources(${PROJECT_NAME} PRIVATE
+         maple_helper.cpp
+         maple_helper.h
+         maple_if.cpp
+-        maple_if.h
+-        maple_jvs.cpp)
++        maple_if.h)
++
++if(ENABLE_ARCADE)
++	target_sources(${PROJECT_NAME} PRIVATE maple_jvs.cpp)
++endif()
+diff --git a/core/hw/naomi/CMakeLists.txt b/core/hw/naomi/CMakeLists.txt
+index d9f20512..0f8c2ad9 100644
+--- a/core/hw/naomi/CMakeLists.txt
++++ b/core/hw/naomi/CMakeLists.txt
+@@ -1,3 +1,8 @@
++if(NOT ENABLE_ARCADE)
++	target_sources(${PROJECT_NAME} PRIVATE no_arcade.cpp)
++	return()
++endif()
++
+ target_sources(${PROJECT_NAME} PRIVATE
+         atomiswave.cpp
+         atomiswave.h
+diff --git a/core/hw/naomi/no_arcade.cpp b/core/hw/naomi/no_arcade.cpp
+new file mode 100644
+index 00000000..13179d83
+--- /dev/null
++++ b/core/hw/naomi/no_arcade.cpp
+@@ -0,0 +1,133 @@
++/*
++	This file is part of Flycast.
++
++    Flycast is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 2 of the License, or
++    (at your option) any later version.
++
++    Flycast is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with Flycast.  If not, see <https://www.gnu.org/licenses/>.
++ */
++// What the rest of the emulator asks of the arcade boards, in a build without them.
++#include "atomiswave.h"
++#include "card_reader.h"
++#include "hw/maple/maple_devs.h"
++#include "naomi.h"
++#include "naomi_cart.h"
++#include "naomi_flashrom.h"
++#include "systemsp.h"
++
++bool bios_loaded = false;
++u8 *EEPROM = nullptr;
++Cartridge *CurrentCartridge = nullptr;
++InputDescriptors *NaomiGameInputs = nullptr;
++
++int naomi_cart_GetPlatform(const char *path)
++{
++	return DC_PLATFORM_DREAMCAST;
++}
++
++void naomi_cart_LoadRom(const std::string& path, const std::string& fileName, LoadProgress *progress)
++{
++	throw NaomiCartException("Arcade games are not supported");
++}
++
++void naomi_cart_LoadBios(const char *filename) {}
++void naomi_cart_ConfigureEEPROM() {}
++void naomi_cart_serialize(Serializer& ser) {}
++void naomi_cart_deserialize(Deserializer& deser) {}
++
++void naomi_reg_Init() {}
++void naomi_reg_Term() {}
++void naomi_reg_Reset(bool hard) {}
++void naomi_Serialize(Serializer& ser) {}
++void naomi_Deserialize(Deserializer& deser) {}
++
++u32 ReadMem_naomi(u32 addr, u32 size)
++{
++	return 0;
++}
++void WriteMem_naomi(u32 addr, u32 data, u32 size) {}
++
++void NaomiBoardIDWrite(u16 data) {}
++u16 NaomiBoardIDRead()
++{
++	return 0;
++}
++
++u32 g2ext_readMem(u32 addr, u32 size)
++{
++	return 0;
++}
++void g2ext_writeMem(u32 addr, u32 data, u32 size) {}
++
++void write_naomi_flash(u32 addr, u8 value) {}
++u8 read_naomi_eeprom(u32 offset)
++{
++	return 0;
++}
++void write_naomi_eeprom(u32 offset, u8 value) {}
++void configure_maxspeed_flash(bool enableNetwork, bool master) {}
++
++void insertRfidCard(int playerNum) {}
++
++std::shared_ptr<maple_device> MIE::Create()
++{
++	return nullptr;
++}
++
++std::shared_ptr<maple_device> RFIDReaderWriter::Create()
++{
++	return nullptr;
++}
++
++namespace atomiswave
++{
++
++u32 readMem_A0_006(u32 addr, u32 size)
++{
++	return 0;
++}
++void writeMem_A0_006(u32 addr, u32 data, u32 size) {}
++
++}
++
++namespace card_reader
++{
++
++void derbyInit() {}
++void insertCard(int playerNum) {}
++bool readerAvailable()
++{
++	return false;
++}
++
++}
++
++namespace systemsp
++{
++
++SystemSpCart *SystemSpCart::Instance = nullptr;
++
++template<typename T>
++T readMemArea0(u32 addr)
++{
++	return 0;
++}
++template u8 readMemArea0(u32 addr);
++template u16 readMemArea0(u32 addr);
++template u32 readMemArea0(u32 addr);
++
++template<typename T>
++void writeMemArea0(u32 addr, T v) {}
++template void writeMemArea0(u32 addr, u8 v);
++template void writeMemArea0(u32 addr, u16 v);
++template void writeMemArea0(u32 addr, u32 v);
++
++}
+diff --git a/resources/resources.cmake b/resources/resources.cmake
+index 9bf4830a..3077c832 100644
+--- a/resources/resources.cmake
++++ b/resources/resources.cmake
+@@ -1,35 +1,37 @@
+ cmrc_add_resource_library(flycast-resources ALIAS flycast::res NAMESPACE flycast)
+ 
+-cmrc_add_resources(flycast-resources
+-        WHENCE resources
+-        resources/flash/alienfnt.nvmem.zip	# network settings
+-        resources/flash/gunsur2.nvmem.zip
+-        resources/flash/mazan.nvmem.zip		# free play, calibrated
+-        resources/flash/otrigger.nvmem.zip
+-        resources/flash/wldkicks.nvmem.zip	# free play
+-        resources/flash/wldkicksj.nvmem.zip	# free play
+-        resources/flash/wldkicksu.nvmem.zip	# free play
+-        resources/flash/f355.nvmem.zip		# printer on
+-        resources/flash/f355twin.nvmem.zip	# printer on
+-        resources/flash/f355twn2.nvmem.zip	# printer on
+-        resources/flash/dirtypig.nvmem.zip	# 4 players
+-        resources/flash/dirtypig.nvmem2.zip
+-        resources/flash/vf4.nvmem.zip		# card all day, stage select
+-        resources/flash/vf4evob.nvmem.zip	# card all day, stage select
+-        resources/flash/vf4tuned.nvmem.zip  # card all day, stage select, 45 sec time limit, 3 match
+-        resources/flash/magicpop.nvmem.zip	# debug: comm and all errors disabled
+-        resources/flash/ochaken.nvmem.zip	# debug: comm and all errors disabled
+-        resources/flash/puyomedal.nvmem.zip	# debug: comm and all errors disabled
+-        resources/flash/unomedal.nvmem.zip	# debug: comm and all errors disabled
+-        resources/flash/westdrmg.nvmem.zip	# debug: comm and all errors disabled
+-        resources/flash/smarinef.nvmem.zip	# standard cabinet
+-        resources/picture/f355_print_template.png)
++if(ENABLE_ARCADE)
++    cmrc_add_resources(flycast-resources
++            WHENCE resources
++            resources/flash/alienfnt.nvmem.zip	# network settings
++            resources/flash/gunsur2.nvmem.zip
++            resources/flash/mazan.nvmem.zip		# free play, calibrated
++            resources/flash/otrigger.nvmem.zip
++            resources/flash/wldkicks.nvmem.zip	# free play
++            resources/flash/wldkicksj.nvmem.zip	# free play
++            resources/flash/wldkicksu.nvmem.zip	# free play
++            resources/flash/f355.nvmem.zip		# printer on
++            resources/flash/f355twin.nvmem.zip	# printer on
++            resources/flash/f355twn2.nvmem.zip	# printer on
++            resources/flash/dirtypig.nvmem.zip	# 4 players
++            resources/flash/dirtypig.nvmem2.zip
++            resources/flash/vf4.nvmem.zip		# card all day, stage select
++            resources/flash/vf4evob.nvmem.zip	# card all day, stage select
++            resources/flash/vf4tuned.nvmem.zip  # card all day, stage select, 45 sec time limit, 3 match
++            resources/flash/magicpop.nvmem.zip	# debug: comm and all errors disabled
++            resources/flash/ochaken.nvmem.zip	# debug: comm and all errors disabled
++            resources/flash/puyomedal.nvmem.zip	# debug: comm and all errors disabled
++            resources/flash/unomedal.nvmem.zip	# debug: comm and all errors disabled
++            resources/flash/westdrmg.nvmem.zip	# debug: comm and all errors disabled
++            resources/flash/smarinef.nvmem.zip	# standard cabinet
++            resources/picture/f355_print_template.png)
+ 
+-cmrc_add_resources(flycast-resources
+-        fonts/printer_ascii8x16.bin.zip
+-        fonts/printer_ascii12x24.bin.zip
+-        fonts/printer_kanji16x16.bin.zip
+-        fonts/printer_kanji24x24.bin.zip)
++    cmrc_add_resources(flycast-resources
++            fonts/printer_ascii8x16.bin.zip
++            fonts/printer_ascii12x24.bin.zip
++            fonts/printer_kanji16x16.bin.zip
++            fonts/printer_kanji24x24.bin.zip)
++endif()
+ 
+ if(NOT LIBRETRO)
+     cmrc_add_resources(flycast-resources
+-- 
+2.43.0
+

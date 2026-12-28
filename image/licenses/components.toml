@@ -26,6 +26,10 @@ name = "Dolphin"
 directory = "dolphin"
 
 [[component]]
+name = "Flycast"
+directory = "flycast"
+
+[[component]]
 name = "Gearsystem"
 directory = "gearsystem"
 

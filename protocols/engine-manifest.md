@@ -88,6 +88,10 @@ changes it in a running engine. The compositor applies the setting to every
 engine, whether it takes the placeholder or not
 ([ADR 0037](../docs/adr/0037-the-engine-for-windows-games.md)).
 
+`{language}` also goes to the consoles that have a language of their own. `bathynomos-emu` takes
+it as `--language`, as in `"--language", "{language}"` (default `en`), and tells it to the core
+when the core asks (`GET_LANGUAGE`); a language that no console has is English.
+
 A core's own options are fixed by the manifest, never by the player: `exec`
 carries `"--option", "<key>=<value>"` for each option of the core whose value
 the engine must set (the others keep the core's default), as in
@@ -264,6 +268,7 @@ and reads controllers as described in [engine input](engine-input.md).
 | `psp` | PlayStation Portable | 1 | Breadth and dual screen |
 | `gc` | GameCube | 1 | More consoles |
 | `wii` | Wii | 1 | More consoles |
+| `dc` | Dreamcast | 1 | More consoles |
 | `pc` | PC (Windows) | 1 | PC games, offline |
 | `native` | Native games and apps, from [recipes](recipe.md) | 1 | Developer mode and polish |
 
@@ -343,7 +348,7 @@ resume_points = false
 
 | Key | Values | Meaning |
 |---|---|---|
-| `media` | array of `battery-ram`, `command-chip`, `memory-card`, `system-storage` | The save media the system's games use; each game uses one or more of them. Battery RAM is written byte by byte (NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, GBA SRAM games); a chip is written by commands (GBA flash and EEPROM games, a few NES, Game Gear and Game Boy Color games, N64, DS); a memory card (PlayStation, GameCube); the console's own storage (Nintendo 3DS, PSP, Wii). |
+| `media` | array of `battery-ram`, `command-chip`, `memory-card`, `system-storage` | The save media the system's games use; each game uses one or more of them. Battery RAM is written byte by byte (NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, GBA SRAM games); a chip is written by commands (GBA flash and EEPROM games, a few NES, Game Gear and Game Boy Color games, N64, DS); a memory card (PlayStation, GameCube, Dreamcast); the console's own storage (Nintendo 3DS, PSP, Wii). |
 | `resume_points` | boolean | Whether the engine can save a resume point for the system. `false` for every system in v1. |
 
 Each profile has its own save directory for a game,

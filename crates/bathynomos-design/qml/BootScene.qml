@@ -1,9 +1,9 @@
 import QtQuick
 import BathynomOS.Design
 
-// BathynomOS's logo alone, on every output. Its flame lights and shows the name as
-// the console starts, burns while it waits, and goes out as it powers off or
-// restarts. Nothing waits for it.
+// BathynomOS's logo alone, on every output. As the console starts, the woodlouse walks
+// in, rolls into a ball along the name and is its O; it blinks while the console waits.
+// As it powers off or restarts, the logo goes, the eye last. Nothing waits for it.
 Rectangle {
     id: root
 
@@ -14,7 +14,7 @@ Rectangle {
     property bool fades: false
     // Whether the machine draws too slowly for a fade to show. The console
     // then stops without one, since logind waits for the scene for a few seconds
-    // only, and the logo stays still: the flame would be out before it shows.
+    // only, and the logo stays still: it would be gone before it shows.
     property bool slow: false
     // Whether the console powers off or restarts.
     property bool leaving: false
@@ -24,25 +24,48 @@ Rectangle {
     property real cover: showing ? 1 : 0
     // Whether the console began to stop on such a machine.
     property bool atOnce: false
-    // Since the flame lit, or began to go out, in seconds.
+    // Since the woodlouse came, or the logo began to go, in seconds.
     property real elapsed: clock.elapsedTime
-    readonly property var moment: still || atOnce ? atRest : leaving ? goesOut(elapsed) : lights(elapsed)
-    // What showed of the name when the console began to stop.
-    property var leftover: ({
-            name: 0,
-            letters: 0
-        })
-    // How it stands without a movement.
+    readonly property var moment: still || atOnce ? atRest : leaving ? goes(elapsed) : givenUp && !showing ? leftover : comes(elapsed)
+    // Whether the console went on after all: what is left of the logo fades with the scene.
+    property bool givenUp: false
+    // What showed when the console began to stop, or went on.
+    property var leftover: alone
+    // The pose that follows the last one of the woodlouse is the ball.
+    readonly property int asBall: Logo.curlPoses + 1
+    readonly property real size: Math.min(metrics.bootLogoSize, (width - 2 * metrics.marginX) * Logo.height / Logo.width(metrics.bootLogoSize))
+    // The whole logo without a movement. Across, all is in the units of the drawing.
+    // `turn`, in degrees, is what is left of the roll, and `walked` is in seconds.
     readonly property var atRest: ({
-            name: 1,
-            arch: -1,
-            letters: -1,
-            light: 1,
-            flame: 1,
-            opacity: 1,
-            low: 0,
-            life: 0
+            alone: false,
+            pose: asBall,
+            x: Logo.middle(size),
+            turn: 0,
+            walked: 0,
+            shut: 0,
+            lettersEnd: Logo.width(size),
+            letters: 1,
+            body: 1,
+            eye: 1
         })
+    // The ball in the middle of the scene, larger.
+    readonly property var alone: Object.assign({}, atRest, {
+        alone: true
+    })
+
+    // How far it goes as it walks, recoils and rolls up.
+    readonly property real walkLength: 1.3 * Logo.height
+    readonly property real recoil: 0.05 * Logo.height
+    readonly property real curlLength: 0.6 * Logo.height
+
+    // When each movement of the start ends, in seconds.
+    readonly property real walks: 0.55
+    readonly property real recoils: walks + 0.12
+    readonly property real rollsUp: recoils + 0.3
+    readonly property real rolls: rollsUp + 0.95
+    readonly property real looks: rolls + 0.18
+    // When the last of the logo is gone.
+    readonly property real gone: 0.65
 
     // The part of the way from `from` to `to` where `time` is, from 0 to 1.
     function part(time: real, from: real, to: real): real {
@@ -50,93 +73,173 @@ Rectangle {
     }
 
     function smooth(x: real): real {
-        return x * x * x * (x * (6 * x - 15) + 10);
+        return x * x * (3 - 2 * x);
     }
 
-    function mix(from: real, to: real, x: real): real {
-        return from + (to - from) * x;
+    // How far the ball rolls as it turns by `degrees`.
+    function rolled(degrees: real): real {
+        return degrees * Math.PI / 180 * Logo.ballRadius;
     }
 
-    // `arch` and `letters`: how far the light reaches, in heights of the H.
-    // `name`: from the H alone in the middle to the whole name.
-    function lights(time: real): var {
-        const caught = Math.max(0, time - 0.15);
-        // It catches, rises past its height and settles.
-        const flame = 1 - Math.exp(-7.5 * caught) * (Math.cos(11 * caught) + 0.68 * Math.sin(11 * caught));
-        return {
-            name: smooth(part(time, 0.85, 1.6)),
-            arch: mix(0.15, 1.7, 1 - Math.pow(1 - part(time, 0.2, 1.15), 4)),
-            letters: 9 * smooth(part(time, 0.8, 2.2)),
-            light: part(time, 0.18, 0.45),
-            flame: flame,
-            opacity: part(time, 0.15, 0.2),
-            low: 0,
-            life: mix(part(time, 0.3, 0.7), 0.4, part(time, 1.7, 2.6))
-        };
+    function comes(time: real): var {
+        if (time >= looks)
+            return atRest;
+        // What the ball turns by from the last pose to its place in the name.
+        const wholeTurn = 645;
+        const rollStart = atRest.x - rolled(wholeTurn);
+        const curlStart = rollStart - curlLength;
+        const stance = Object.assign({}, atRest, {
+            pose: 0,
+            walked: Math.min(time, walks),
+            lettersEnd: 0
+        });
+        if (time < walks) {
+            const lit = part(time, 0, 0.15);
+            const ahead = walkLength * Math.pow(1 - time / walks, 1.5);
+            return Object.assign(stance, {
+                x: curlStart - ahead,
+                body: lit,
+                eye: lit
+            });
+        }
+        if (time < recoils) {
+            const back = part(time, walks, recoils);
+            return Object.assign(stance, {
+                x: curlStart - recoil * Math.sin(Math.PI * back),
+                turn: -3.5 * Math.sin(Math.PI * back),
+                shut: smooth(back)
+            });
+        }
+        stance.shut = 1;
+        if (time < rollsUp) {
+            const curled = part(time, recoils, rollsUp);
+            // The poses turn it so that it leaves the last one at the speed of the roll.
+            const speed = rolled(wholeTurn) * (rollsUp - recoils) / (rolls - rollsUp);
+            return Object.assign(stance, {
+                pose: Math.min(asBall - 1, Math.max(1, Math.round(curled * asBall))),
+                x: curlStart + curlLength * smooth(curled) + speed * curled * curled * (curled - 1)
+            });
+        }
+        // It slows down until it is in its place, on the letters that it uncovers.
+        const way = part(time, rollsUp, rolls);
+        const left = wholeTurn * (1 - smooth(way) - way * (1 - way) * (1 - way));
+        const looked = part(time, rolls, looks);
+        const x = atRest.x - rolled(left);
+        return Object.assign(stance, {
+            pose: asBall,
+            x: x,
+            turn: -left,
+            shut: 1 - smooth(looked),
+            lettersEnd: x + (atRest.lettersEnd - x) * looked
+        });
     }
 
-    // The H alone, once the name that showed has left. The screen goes dark
-    // about 0.8 s after the console begins to stop, sooner on some machines:
-    // the flame is out before, and a cut shows only a lower flame.
-    function goesOut(time: real): var {
-        const falls = smooth(part(time, 0.1, 0.45));
-        // One last leap before it is out.
-        const leap = 0.3 * Math.exp(-Math.pow((time - 0.5) / 0.05, 2));
-        const out = part(time, 0.54, 0.64);
-        const kept = 1 - smooth(part(time, 0, 0.35));
-        return {
-            name: kept * leftover.name,
-            arch: mix(1.7, 0.43, falls),
-            letters: kept * leftover.letters,
-            light: mix(1, 0.55, falls) * (1 - part(time, 0.5, 0.65)),
-            flame: (1 + leap) * (1 - 0.6 * out),
-            opacity: 1 - out,
-            low: falls,
-            life: mix(0.4, 0.7, falls)
-        };
+    // The screen goes dark about 0.8 s after the console begins to stop, sooner on some
+    // machines: the eye is out before, and a cut shows only what is left of the logo.
+    function goes(time: real): var {
+        return Object.assign({}, leftover, {
+            letters: 1 - smooth(part(time, 0, 0.28)),
+            body: leftover.body * (1 - smooth(part(time, 0.12, 0.42))),
+            eye: leftover.eye * (1 - smooth(part(time, 0.42, gone))),
+            shut: Math.max(leftover.shut, smooth(part(time, 0.34, gone)))
+        });
     }
 
     color: Tokens.bgBase
     opacity: atOnce ? 1 : cover
     visible: opacity > 0
     onLeavingChanged: {
+        if (leaving)
+            leftover = elapsed > 0 ? comes(elapsed) : alone;
+        else
+            leftover = still || atOnce ? atRest : goes(elapsed);
         atOnce = leaving && slow;
-        leftover = leaving ? lights(elapsed) : lights(0);
+        givenUp = !leaving;
         clock.reset();
     }
     // The next time that the scene shows, it starts anew.
-    onVisibleChanged: if (!visible)
-        clock.reset()
+    onVisibleChanged: if (!visible) {
+        givenUp = false;
+        clock.reset();
+    }
 
     CrossFade on cover {
         enabled: root.fades
     }
 
     Wordmark {
-        id: logo
+        id: name
 
-        // The H alone is larger, and in the middle of the scene.
-        readonly property real zoom: root.mix(1.6, 1, root.moment.name)
-
-        x: root.width / 2 - zoom * root.mix(hearthX * factor, width / 2, root.moment.name)
-        y: (root.height - zoom * height) / 2
-        transformOrigin: Item.TopLeft
-        scale: zoom
+        anchors.centerIn: parent
+        visible: !root.moment.alone
         metrics: root.metrics
-        size: root.metrics.bootLogoSize
-        archReach: root.moment.arch
-        lettersReach: root.moment.letters
-        light: root.moment.light
-        flameScale: root.moment.flame
-        flameOpacity: root.moment.opacity
-        low: root.moment.low
-        life: root.moment.life
-        time: root.elapsed
+        size: root.size
+        lettersEnd: root.moment.lettersEnd
+        lettersOpacity: root.moment.letters
+        ballX: root.moment.x
+        ball.visible: root.moment.pose === root.asBall
+        ball.rotation: root.moment.turn
+        ball.shut: Math.max(root.moment.shut, blink.shut)
+        ball.bodyOpacity: root.moment.body
+        ball.eyeOpacity: root.moment.eye
+
+        Woodlouse {
+            x: root.moment.x * name.factor
+            y: name.ball.y + name.ball.height
+            visible: root.moment.pose < root.asBall
+            rotation: root.moment.turn
+            size: root.size
+            pose: Math.min(root.moment.pose, root.asBall - 1)
+            walked: root.moment.walked
+            shut: root.moment.shut
+            bodyOpacity: root.moment.body
+            eyeOpacity: root.moment.eye
+        }
+    }
+
+    LogoBall {
+        anchors.centerIn: parent
+        visible: root.moment.alone
+        diameter: root.metrics.bootBallSize
+        shut: root.moment.shut
+        bodyOpacity: root.moment.body
+        eyeOpacity: root.moment.eye
     }
 
     FrameAnimation {
         id: clock
 
-        running: root.visible && !root.still && !root.atOnce && (!root.leaving || elapsedTime < 0.7)
+        running: root.visible && !root.still && !root.atOnce && elapsedTime < (root.leaving ? root.gone : root.looks)
+    }
+
+    // Between two blinks, nothing is drawn.
+    Timer {
+        interval: Tokens.blinkInterval
+        repeat: true
+        running: root.visible && !root.leaving && root.moment === root.atRest && !root.still
+        onTriggered: blink.start()
+        onRunningChanged: if (!running)
+            blink.complete()
+    }
+
+    SequentialAnimation {
+        id: blink
+
+        property real shut: 0
+
+        NumberAnimation {
+            target: blink
+            property: "shut"
+            to: 1
+            duration: Tokens.durationFast
+            easing.type: Tokens.easingMove
+        }
+        NumberAnimation {
+            target: blink
+            property: "shut"
+            to: 0
+            duration: Tokens.durationFast
+            easing.type: Tokens.easingMove
+        }
     }
 }

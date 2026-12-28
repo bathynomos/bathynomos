@@ -30,6 +30,10 @@ name = "dolphin"
 follow = { branch = "master" }
 
 [[core]]
+name = "flycast"
+follow = { branch = "master" }
+
+[[core]]
 name = "gearsystem"
 follow = { releases = "{}" }
 

@@ -559,16 +559,51 @@ const DIVISION: [u32; 16] = [
     0x3EAA_AAAB, // 03c
 ];
 
+/// Reads the language in the console's settings, and nothing else of them. The program ends as
+/// a game does if it is number 0, or as one that crashes.
+#[rustfmt::skip]
+const LANGUAGE: [u32; 19] = [
+    0xE28F_5028, // 560 adr r5, cfg
+    0xEBFF_FF65, // 564 bl service
+    0xE1A0_1000, // 568 mov r1, r0
+    0xE24D_D008, // 56c sub sp, sp, #8
+    0xE58B_D010, // 570 str sp, [r11, #16]                     ; the buffer of the answer
+    0xE28F_0020, // 574 adr r0, setting
+    0xEBFF_FF78, // 578 bl call                                ; GetConfig(1 byte, language)
+    0xE350_0000, // 57c cmp r0, #0
+    0x05DD_0000, // 580 ldrbeq r0, [sp]
+    0x0350_0000, // 584 cmpeq r0, #0                           ; the number of the language
+    0x1F00_003C, // 588 svcne 0x3c                             ; Break
+    0xEF00_0003, // 58c svc 0x03                               ; ExitProcess
+    0x3A67_6663, // 590 cfg: .ascii "cfg:u\0\0\0"
+    0x0000_0075, // 594
+    0x0000_0005, // 598 .word 5
+    0x0001_0082, // 59c setting: .word 0x00010082, 1, 0xa0002, 1 << 4 | 0xc
+    0x0000_0001, // 5a0
+    0x000A_0002, // 5a4
+    0x0000_001C, // 5a8
+];
+
+/// The game, which ends as `LANGUAGE` says for the language `number`.
+fn speaking(number: u8) -> Vec<u8> {
+    const COMPARISON: usize = 9;
+    let mut code = LANGUAGE;
+    code[COMPARISON] |= u32::from(number);
+    continuing(&code)
+}
+
 /// The game, which runs `DIVISION` once it has painted.
 fn dividing() -> Vec<u8> {
+    continuing(&DIVISION)
+}
+
+/// The game, which runs `code` once it has painted.
+fn continuing(code: &[u32]) -> Vec<u8> {
     let end = PROGRAM.len() * 4;
     // The processor counts from two instructions further.
     let branch = 0xEA00_0000 | ((end - LOOP_END - 8) / 4) as u32;
     let mut image = ending(branch);
-    write_words(
-        &mut image[FILE_SYSTEM + FILE_SYSTEM_HEADER + end..],
-        &DIVISION,
-    );
+    write_words(&mut image[FILE_SYSTEM + FILE_SYSTEM_HEADER + end..], code);
     image
 }
 
@@ -845,12 +880,17 @@ fn wait_for(session: &Session, game: &Game, saved: bool, two_outputs: bool) -> a
 
 /// Starts the game host on the file as the shell does, which knows nothing of the GPU.
 fn start_game(session: &Session, content: &[u8]) -> anyhow::Result<Game> {
-    start_game_with(session, content, "unknown")
+    start_game_with(session, content, "unknown", "en")
 }
 
-fn start_game_with(session: &Session, content: &[u8], gpu_power: &str) -> anyhow::Result<Game> {
+fn start_game_with(
+    session: &Session,
+    content: &[u8],
+    gpu_power: &str,
+    language: &str,
+) -> anyhow::Result<Game> {
     let mut arguments = manifest_arguments(CORE)?;
-    arguments.extend(["--gpu-power", gpu_power].map(str::to_owned));
+    arguments.extend(["--gpu-power", gpu_power, "--language", language].map(str::to_owned));
     session.start_game(&Launch {
         core: &core_library(CORE)?,
         system: "3ds",
@@ -893,6 +933,19 @@ fn a_3ds_game_rounds_as_it_asks() -> anyhow::Result<()> {
     let mut game = start_game(&session, &dividing())?;
     let status = game.wait_own_exit()?;
     ensure!(status.success(), "{status}; log:\n{}", game.log());
+    Ok(())
+}
+
+#[test]
+fn a_3ds_game_is_told_the_language_of_the_player() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    // The console does not speak Polish.
+    for (code, language) in [("fr", 2), ("ru", 10), ("pl", 1)] {
+        let mut game = start_game_with(&session, &speaking(language), "unknown", code)?;
+        let status = game.wait_own_exit()?;
+        ensure!(status.success(), "{code}: {status}; log:\n{}", game.log());
+    }
     Ok(())
 }
 
@@ -957,7 +1010,7 @@ fn azahar_runs_a_3ds_game_on_one_and_two_outputs() -> anyhow::Result<()> {
     first.signal(Signal::TERM)?;
     ensure!(first.exit_code()? == 0, "log:\n{}", first.log());
 
-    let mut second = start_game_with(&session, &content, GPU_POWER)?;
+    let mut second = start_game_with(&session, &content, GPU_POWER, "en")?;
     second.connect()?;
     for (game, scale) in [(&first, 1.0), (&second, 2.0)] {
         ensure!(

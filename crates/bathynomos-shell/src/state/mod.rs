@@ -47,7 +47,7 @@ mod profiles;
 mod program_keyboard;
 mod recipe;
 mod settings;
-mod sleep_flame;
+mod sleep_eye;
 mod sorting;
 mod sound;
 mod sound_output;
@@ -107,7 +107,7 @@ use options::GameConditions;
 use profiles::{ProfilesAccept, WhoPlays};
 use program_keyboard::ProgramKeyboard;
 use settings::Conditions;
-use sleep_flame::SleepFlame;
+use sleep_eye::SleepEye;
 use sound_output::OutputChange;
 use storage::Storage;
 use touch::Touched;
@@ -143,7 +143,7 @@ pub use settings::{
     ControllerRow, NetworkRow, Place, ResetButton, RowKind, Section, SettingsRow, SettingsScreen,
     physical_keyboards,
 };
-pub use sleep_flame::FlamePhase;
+pub use sleep_eye::EyePhase;
 pub use sorting::{Filter, SortingRow};
 pub use sound_output::{SETTLE_MS, SoundOutput};
 pub use storage::Room;
@@ -1496,7 +1496,7 @@ pub struct Shell {
     /// Whether the console shuts down and the boot scene does not cover the
     /// primary output yet. logind bounds the wait, as when no output is on.
     scene_awaited: bool,
-    sleep_flame: SleepFlame,
+    sleep_eye: SleepEye,
     first_screen: FirstScreen,
     sleep_available: bool,
     volume: Option<Volume>,
@@ -1616,7 +1616,7 @@ impl Shell {
             pending: None,
             release_due: false,
             scene_awaited: false,
-            sleep_flame: SleepFlame::default(),
+            sleep_eye: SleepEye::default(),
             first_screen: FirstScreen::Loading,
             sleep_available: false,
             volume: None,
@@ -2370,9 +2370,9 @@ impl Shell {
         self.battery.current()
     }
 
-    /// What the flame of the logo does around a sleep.
-    pub fn flame_phase(&self) -> FlamePhase {
-        self.sleep_flame.phase()
+    /// What the eye of the logo does around a sleep.
+    pub fn eye_phase(&self) -> EyePhase {
+        self.sleep_eye.phase()
     }
 
     /// The level the indicator shows; none while it is hidden.
@@ -2610,7 +2610,7 @@ impl Shell {
             self.pending.and_then(|pending| pending.until_ms),
             self.critical_dialog
                 .and_then(|dialog| dialog.next_second_ms(self.now_ms)),
-            self.sleep_flame.next_deadline_ms(),
+            self.sleep_eye.next_deadline_ms(),
             self.guide_pressed_ms.map(|at| at + HOME_HOLD_MS),
             self.power_pressed_ms.map(|at| at + POWER_HOLD_MS),
             self.power_menu_sleep_ms(),
@@ -2838,11 +2838,11 @@ impl Shell {
             effects.extend(self.type_text(text_entry::Input::ReleaseAll));
         }
         effects.extend(self.follow_program_keyboard());
-        // The flame shows in their layer, over everything.
+        // The ball of the logo shows in their layer, over everything.
         // Those that arrive while asleep or before the first screen wait for it.
-        let flame_shows = self.flame_phase() != FlamePhase::Out;
+        let eye_shows = self.eye_phase() != EyePhase::Away;
         let overlays_show =
-            self.sleep != Sleep::Asleep && !flame_shows && !self.screen.is_boot_scene();
+            self.sleep != Sleep::Asleep && !eye_shows && !self.screen.is_boot_scene();
         // The rows of quick access show the levels in its place.
         let indicator_shows = overlays_show && !matches!(self.screen, Screen::QuickAccess { .. });
         self.indicator = self
@@ -2857,7 +2857,7 @@ impl Shell {
             self.sound = Some(class.sound());
         }
         let notices_wanted =
-            flame_shows || !self.notices.as_slice().is_empty() || self.indicator.is_some();
+            eye_shows || !self.notices.as_slice().is_empty() || self.indicator.is_some();
         if notices_wanted != self.notices_mapped {
             self.notices_mapped = notices_wanted;
             effects.push(if notices_wanted {
@@ -3836,10 +3836,10 @@ impl Shell {
         effects
     }
 
-    /// Whether a press or release is ignored: while asleep, while the flame
+    /// Whether a press or release is ignored: while asleep, while the ball
     /// covers the picture, and the first one within `WAKE_SWALLOW_MS` of waking.
     fn swallowed(&mut self) -> bool {
-        if self.sleep_flame.is_moving() {
+        if self.sleep_eye.is_moving() {
             return true;
         }
         match self.sleep {
@@ -4541,7 +4541,7 @@ impl Shell {
         };
         self.release_all();
         self.sleep = Sleep::Asleep;
-        self.flame_sleeps();
+        self.eye_shuts();
         self.notices.withdraw(self.now_ms);
         effects.extend(self.display_changed(DisplayEvent::GoingToSleep));
         if self.recovered.is_some() {
@@ -4551,17 +4551,17 @@ impl Shell {
         effects
     }
 
-    /// The flame calms down over a lit picture, which then goes dark. With
-    /// reduced motion, and over the boot scene, which has its own flame, the
+    /// The eye shuts over a lit picture, which then goes dark. With
+    /// reduced motion, and over the boot scene, which has its own logo, the
     /// picture goes dark at once.
-    fn flame_sleeps(&mut self) {
+    fn eye_shuts(&mut self) {
         if !self.preferences.reduced_motion && !self.screen.is_boot_scene() {
             let seen = !self.idle.is_idle() && !self.displays.is_under_the_lid();
-            self.sleep_flame.sleep(self.now_ms, seen);
+            self.sleep_eye.sleep(self.now_ms, seen);
         } else {
-            self.sleep_flame.put_out();
+            self.sleep_eye.take_away();
         }
-        if !self.sleep_flame.is_moving() {
+        if !self.sleep_eye.is_moving() {
             self.idle.sleep();
         }
     }
@@ -4570,9 +4570,9 @@ impl Shell {
     /// not saved: the game a previous shell left is known and, before a
     /// shutdown, home hides the open game, which is then stopped. A shutdown
     /// also waits for the boot scene, the last picture the console shows, and a
-    /// sleep for the flame.
+    /// sleep for the eye.
     fn let_go(&mut self) -> Vec<Effect> {
-        if !self.release_due || self.recovering || self.sleep_flame.is_moving() {
+        if !self.release_due || self.recovering || self.sleep_eye.is_moving() {
             return Vec::new();
         }
         let mut effects = Vec::new();
@@ -4632,7 +4632,7 @@ impl Shell {
         self.resume_due = false;
         self.release_all();
         self.sleep = Sleep::Awake;
-        self.sleep_flame.put_out();
+        self.sleep_eye.take_away();
         self.notices.withdraw(self.now_ms);
         self.screen = Screen::ShuttingDown;
         self.scene_awaited = true;
@@ -4695,7 +4695,7 @@ impl Shell {
             swallow_until_ms: self.now_ms + WAKE_SWALLOW_MS,
         };
         self.release_due = false;
-        self.sleep_flame.wake(self.now_ms);
+        self.sleep_eye.wake(self.now_ms);
         self.idle.activity(self.now_ms);
         self.no_controller.woke(self.now_ms);
         self.sound_output.woke(self.now_ms);
@@ -4710,10 +4710,10 @@ impl Shell {
     fn tick(&mut self) -> Vec<Effect> {
         self.notices.expire(self.now_ms);
         let now_ms = self.now_ms;
-        match self.sleep_flame.tick(now_ms) {
-            Some(FlamePhase::Embers) => self.idle.sleep(),
-            // What opened under the flame shows only now.
-            Some(FlamePhase::Out) if self.accept_from_ms.is_some() => self.swallow_accept(),
+        match self.sleep_eye.tick(now_ms) {
+            Some(EyePhase::Shut) => self.idle.sleep(),
+            // What opened under the ball shows only now.
+            Some(EyePhase::Away) if self.accept_from_ms.is_some() => self.swallow_accept(),
             _ => {}
         }
         self.indicator
@@ -6236,7 +6236,7 @@ impl Shell {
     /// dialog holds it, unless what happened meanwhile took it away.
     fn resume_if_due(&mut self) -> Vec<Effect> {
         if self.sleep == Sleep::Asleep
-            || self.sleep_flame.is_moving()
+            || self.sleep_eye.is_moving()
             || !(self.no_controller.is_driven() || self.touch_is_enough())
             || self.dialog_holds_game()
             || !std::mem::take(&mut self.resume_due)

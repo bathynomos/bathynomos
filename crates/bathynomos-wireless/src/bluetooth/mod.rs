@@ -138,6 +138,9 @@ pub enum Event {
     /// Every device found by the search, in order of discovery; empty when it ends. A device
     /// stays here until its pairing succeeds.
     Found(Vec<Device>),
+    /// The search hears a device, whether or not the console has a use for it. Told once for
+    /// each search.
+    Heard,
     /// A search cannot start on any adapter. It is tried again until it is stopped; the failure
     /// is reported again only when it changes.
     SearchFailed(Failure),
