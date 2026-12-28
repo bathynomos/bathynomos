@@ -129,9 +129,9 @@ Details:
 A sleeping console runs no program, so its battery could empty unseen ([ADR 0103](../adr/0103-a-sleeping-console-looks-at-its-battery.md)). The console wakes by itself to look at it, and powers off before it is empty.
 
 1. **The alarm.** On `PrepareForSleep(true)`, before the shell lets the system sleep, it reads the battery and sets an alarm on the machine's clock: 3 minutes for each percent left, so 5 hours for a full battery and 9 minutes at 3 %. A console that loses 10 % an hour asleep, far more than it should, still has half of its charge at each look. When the battery cannot be read, the alarm comes after 30 minutes; without a battery there is none. With the charger connected there is one all the same, since it can be unplugged during the sleep.
-2. **The look.** When the alarm woke the console, the outputs stay off, no sound plays, the game stays paused and nothing opens. The shell gives UPower one second to read the battery anew, sets the alarm again and asks logind for sleep.
+2. **The look.** When the alarm woke the console, the outputs stay off, no sound plays, the game stays paused and nothing opens. The shell takes its delay inhibitor again, gives UPower one second to read the battery anew, sets the alarm again and asks logind for sleep.
 3. **Empty.** At UPower's action level (2 %), the same as awake, the shell does not ask for sleep: UPower powers off through logind after its own delay of 20 s. The game's save was written when the sleep began, and the game stops as in any [power off](#power-off-and-restart), but the outputs stay off. If the charger comes first, the console sleeps again.
-4. **A player who comes.** A press, a key of the console or the lid that opens during a look wakes the console as usual, once that second is over, and so does a sleep that logind refuses, with its notice.
+4. **A player who comes.** A press, a key of the console or the lid that opens during a look ends it and wakes the console as usual. In the moment between the shell's request and the sleep, it is too late: the console lights and sleeps all the same. A sleep that logind refuses wakes it too, with its notice.
 
 The console never powers off because of time alone: with charge left, a sleep lasts as long as the player likes.
 

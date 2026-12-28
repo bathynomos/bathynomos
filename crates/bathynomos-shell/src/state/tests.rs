@@ -4723,6 +4723,10 @@ fn a_console_that_woke_for_its_battery_sleeps_again_in_the_dark() -> TestResult 
         assert_eq!(effects, []);
         assert_eq!(
             console.input(Input::WokeForBattery),
+            [Effect::TakeInhibitor]
+        );
+        assert_eq!(
+            console.input(Input::LookedAtBattery),
             [Effect::Request(PowerRequest::Sleep)]
         );
         assert_eq!(console.wait(1000), []);
@@ -4744,7 +4748,11 @@ fn an_empty_battery_powers_a_sleeping_console_off_in_the_dark() -> TestResult {
     console.input(battery(2, Charge::Discharging, Warning::Action));
     assert_eq!(
         console.input(Input::WokeForBattery),
-        [Effect::TakeInhibitor],
+        [Effect::TakeInhibitor]
+    );
+    assert_eq!(
+        console.input(Input::LookedAtBattery),
+        [],
         "UPower powers it off"
     );
     assert_eq!(
@@ -4761,7 +4769,8 @@ fn an_empty_battery_powers_a_sleeping_console_off_in_the_dark() -> TestResult {
     );
     assert_eq!(console.shell.idle.light, Light::Off);
 
-    console.input(Input::ShutdownCancelled);
+    let effects = console.input(Input::ShutdownCancelled);
+    assert!(effects.contains(&Effect::ReadConsole));
     assert_eq!(console.shell.idle.light, Light::Lit);
     Ok(())
 }
@@ -4771,6 +4780,7 @@ fn a_charger_lets_a_console_with_an_empty_battery_sleep_again() -> TestResult {
     let mut console = asleep_over_a_game()?;
     console.input(battery(2, Charge::Discharging, Warning::Action));
     console.input(Input::WokeForBattery);
+    console.input(Input::LookedAtBattery);
     assert_eq!(
         console.input(battery(2, Charge::Charging, Warning::None)),
         [Effect::Request(PowerRequest::Sleep)]
@@ -4804,6 +4814,7 @@ fn a_player_who_comes_while_the_console_looks_at_its_battery_finds_it_awake() ->
         assert_eq!(console.shell.idle.light, Light::Lit, "{input:?}");
         assert_eq!(console.screen(), &Screen::Playing, "{input:?}");
         assert_eq!(console.input(Input::PowerKey { pressed: false }), []);
+        assert_eq!(console.input(Input::LookedAtBattery), [], "{input:?}");
     }
     Ok(())
 }
@@ -4812,6 +4823,7 @@ fn a_player_who_comes_while_the_console_looks_at_its_battery_finds_it_awake() ->
 fn a_sleep_refused_after_a_look_at_the_battery_wakes_the_console() -> TestResult {
     let mut console = asleep_over_a_game()?;
     console.input(Input::WokeForBattery);
+    console.input(Input::LookedAtBattery);
     let effects = console.input(Input::RequestRefused(PowerRequest::Sleep));
     assert!(effects.contains(&Effect::TakeInhibitor));
     assert_eq!(console.shell.idle.light, Light::Lit);

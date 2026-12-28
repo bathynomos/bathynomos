@@ -385,8 +385,8 @@ async fn watch(
 }
 
 /// Sets the alarm before a sleep and stops it after. If it is what woke the console,
-/// reports the battery, sets the alarm anew, since the sleep may go on, and returns
-/// [`Input::WokeForBattery`]; otherwise returns `input`.
+/// reports [`Input::WokeForBattery`] and the battery, sets the alarm anew, since the
+/// sleep may go on, and returns [`Input::LookedAtBattery`]; otherwise returns `input`.
 async fn follow_alarm(
     bus: &Connection,
     alarm: &BatteryAlarm,
@@ -395,6 +395,8 @@ async fn follow_alarm(
 ) -> Input {
     let rang = matches!(input, Input::Woke) && alarm.rang();
     if rang {
+        info!("woken to look at the battery");
+        report(Input::WokeForBattery);
         Timer::after(BATTERY_READ_WITHIN).await;
     }
     let mut after = None;
@@ -420,12 +422,7 @@ async fn follow_alarm(
         }
         Err(error) => warn!(%error, "cannot set the alarm for the battery"),
     }
-    if rang {
-        info!("woken to look at the battery");
-        Input::WokeForBattery
-    } else {
-        input
-    }
+    if rang { Input::LookedAtBattery } else { input }
 }
 
 /// Reads what logind may have told before it was followed, or before it
@@ -780,7 +777,10 @@ mod tests {
             charge: Charge::Discharging,
             warning: Warning::None,
         }));
-        assert_eq!(follow(Input::Woke), (Input::WokeForBattery, vec![read]));
+        assert_eq!(
+            follow(Input::Woke),
+            (Input::LookedAtBattery, vec![Input::WokeForBattery, read])
+        );
         assert_eq!(alarm.remaining_minutes()?, 119, "for the rest of the sleep");
 
         assert_eq!(follow(Input::Woke), (Input::Woke, vec![]), "by the player");

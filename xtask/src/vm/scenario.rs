@@ -151,8 +151,10 @@ pub const GAME_UNIT_PREFIX: &str = "bathynomos-game-";
 /// `MESSAGE_ID` of logind's entry about the power key held past its long press.
 const POWER_KEY_LONG_PRESS_MESSAGE_ID: &str = "3e0117101eb243c1b9a50db3494ab10b";
 
-/// `MESSAGE_ID` of logind's entry about a shutdown that begins, whoever asked for it.
-const SHUTDOWN_MESSAGE_ID: &str = "98268866d1d54a499c4e98921d93bc40";
+/// `MESSAGE_ID` of logind's entry as it accepts a request, whose `ACTION` is [`POWER_OFF`] or
+/// another, such as a sleep.
+const REQUEST_MESSAGE_ID: &str = "9e7066279dc8403da79ce4b1a69064b2";
+const POWER_OFF: &str = "poweroff";
 
 const LOGIND_UNIT: &str = "systemd-logind.service";
 
@@ -795,7 +797,7 @@ pub struct Play {
     /// after it.
     pub exits_in_play: Vec<u32>,
     pub exits_at_power_off: Vec<u32>,
-    /// logind saw the power key held past its long press, or began a shutdown.
+    /// logind saw the power key held past its long press, or a program asked it to power off.
     pub power_off: bool,
     /// The console woke from sleep to look at its battery.
     pub woken_for_battery: bool,
@@ -840,7 +842,9 @@ impl Play {
             && message == Some(OUTPUT_LEVEL_REQUESTED)
         {
             self.lit_for_battery |= entry.text("F_LEVEL") != Some("0.0");
-        } else if let Some(POWER_KEY_LONG_PRESS_MESSAGE_ID | SHUTDOWN_MESSAGE_ID) = message_id {
+        } else if message_id == Some(POWER_KEY_LONG_PRESS_MESSAGE_ID)
+            || message_id == Some(REQUEST_MESSAGE_ID) && entry.text("ACTION") == Some(POWER_OFF)
+        {
             self.power_off = true;
         } else if is_game(entry.text("USER_UNIT")) && message_id == Some(UNIT_FAILED_MESSAGE_ID) {
             self.game_unit_failed = true;
@@ -3884,15 +3888,14 @@ mod tests {
     #[test]
     fn an_empty_battery_passes_once_the_console_woke_to_look_at_it() {
         let woken = logged(SHELL_UNIT, SHELL_IDENTIFIER, "700", WOKEN_FOR_BATTERY);
-        let mut entries = played(vec![gamepad_done()]);
+        let requested = |action| entry(&[("MESSAGE_ID", REQUEST_MESSAGE_ID), ("ACTION", action)]);
+        let mut entries = played(vec![gamepad_done(), requested("suspend")]);
         assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Pending);
         entries.push(woken);
         assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Passed);
 
-        entries.extend([
-            entry(&[("MESSAGE_ID", SHUTDOWN_MESSAGE_ID)]),
-            engine(ENGINE_EXITING),
-        ]);
+        assert!(observe(&entries).play.check_power_off(1).is_some());
+        entries.extend([requested(POWER_OFF), engine(ENGINE_EXITING)]);
         assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Passed);
         assert_eq!(observe(&entries).play.check_power_off(1), None);
 

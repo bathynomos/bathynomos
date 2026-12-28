@@ -413,9 +413,10 @@ pub enum Input {
     GoingToSleep,
     /// logind's `PrepareForSleep(false)`: the system woke up.
     Woke,
-    /// The same, but the console woke by itself to look at its battery, which has
-    /// just been reported.
+    /// The same, but the console woke by itself to look at its battery.
     WokeForBattery,
+    /// What that look found has been reported.
+    LookedAtBattery,
     /// The same, but the kernel refused to suspend.
     StayedAwake,
     /// Whether logind can put the console to sleep; no until it says so.
@@ -1308,6 +1309,8 @@ enum Sleep {
 /// its battery (`docs/design/lifecycle.md`, "Battery during sleep").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum BatteryCheck {
+    /// UPower reads the battery.
+    Looks,
     SleepsAgain,
     /// UPower powers it off.
     PowersOff,
@@ -3356,6 +3359,7 @@ impl Shell {
             Input::GoingToSleep => self.going_to_sleep(),
             Input::Woke => self.woke(),
             Input::WokeForBattery => self.woke_for_battery(),
+            Input::LookedAtBattery => self.looked_at_battery(),
             Input::StayedAwake => {
                 self.request_failed(Asked::Power(PowerRequest::Sleep));
                 self.woke()
@@ -4735,11 +4739,12 @@ impl Shell {
         }
         self.release_due = false;
         self.scene_awaited = false;
-        if self.battery_check.take().is_some() {
-            self.idle.activity(self.now_ms);
-        }
         self.release_all();
-        let mut effects = vec![Effect::TakeInhibitor];
+        let mut effects = if self.battery_check.is_some() {
+            self.leave_the_dark()
+        } else {
+            vec![Effect::TakeInhibitor]
+        };
         match self.first_screen {
             FirstScreen::Loading => self.screen = Screen::Starting,
             FirstScreen::Ready => effects.extend(self.show_first_screen()),
@@ -4772,17 +4777,23 @@ impl Shell {
         self.sleep = Sleep::Woken {
             swallow_until_ms: self.now_ms + WAKE_SWALLOW_MS,
         };
-        self.battery_check = None;
         self.release_due = false;
         self.sleep_eye.wake(self.now_ms);
+        let mut effects = self.leave_the_dark();
+        effects.extend(self.adopt());
+        effects.extend(self.act_on_reports());
+        effects
+    }
+
+    /// The screens light, and what may have changed during the sleep is read again.
+    fn leave_the_dark(&mut self) -> Vec<Effect> {
+        self.battery_check = None;
         self.idle.activity(self.now_ms);
         self.no_controller.woke(self.now_ms);
         self.sound_output.woke(self.now_ms);
         self.update.look_again();
         let mut effects = vec![Effect::TakeInhibitor, Effect::ReadConsole];
         effects.extend(self.display_changed(DisplayEvent::Woke));
-        effects.extend(self.adopt());
-        effects.extend(self.act_on_reports());
         effects
     }
 
@@ -4793,9 +4804,17 @@ impl Shell {
         if self.sleep != Sleep::Asleep {
             return Vec::new();
         }
+        self.battery_check = Some(BatteryCheck::Looks);
+        vec![Effect::TakeInhibitor]
+    }
+
+    fn looked_at_battery(&mut self) -> Vec<Effect> {
+        if self.battery_check != Some(BatteryCheck::Looks) {
+            return Vec::new();
+        }
         if self.battery.is_empty() {
             self.battery_check = Some(BatteryCheck::PowersOff);
-            vec![Effect::TakeInhibitor]
+            Vec::new()
         } else {
             self.sleep_again()
         }

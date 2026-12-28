@@ -27,7 +27,8 @@ pub fn check_after(percent: u8) -> Duration {
 pub struct BatteryAlarm(OwnedFd);
 
 impl BatteryAlarm {
-    /// Fails on a machine whose clock cannot wake it.
+    /// Fails without `CAP_WAKE_ALARM`. On a machine whose clock cannot wake it, the alarm
+    /// rings only once something else does.
     pub fn new() -> io::Result<Self> {
         Self::on(TimerfdClockId::BoottimeAlarm)
     }
