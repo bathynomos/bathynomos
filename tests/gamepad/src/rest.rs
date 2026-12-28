@@ -9,6 +9,8 @@ use std::{fs, thread};
 
 use anyhow::{Context, Result, ensure};
 
+use crate::usage;
+
 /// How long the wake-ups are counted.
 const LENGTH: Duration = Duration::from_secs(10);
 /// A program at rest only answers its watchdog and a few timers. One poll or animation left
@@ -77,6 +79,8 @@ pub fn check_memory() -> Result<()> {
     let left = mebibytes("MemAvailable:")?;
     let taken = mebibytes("MemTotal:")? - left;
     println!("the system and a small game take {taken} MiB of memory, and leave {left}");
+    // From a run that passes too: what a failed one holds more shows against it.
+    println!("{}", usage::memory_report()?);
     ensure!(
         taken <= MOST_MEMORY,
         "the system takes too much memory from the game: at most {MOST_MEMORY} MiB"
