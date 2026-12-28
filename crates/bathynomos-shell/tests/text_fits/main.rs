@@ -17,6 +17,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use bathynomos_components::Component;
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
 use bathynomos_games::{Exit, GameId, Position, SaveError, Termination};
@@ -75,9 +76,27 @@ const NARROW_SIZES: [&str; 3] = ["640x480@70x53", "720x480@71x48", "720x720@71x7
 /// The model of a disk, in place of a name.
 const DISK: &str = "Western Digital WD_BLACK SN850X NVMe Solid State Drive";
 /// What a text may be cut short in: names that the interface does not choose.
-const NAMES: [&str; 12] = [
+const NAMES: [&str; 13] = [
     GAME, OTHER_GAME, CONTROLLER, HEADPHONES, DISPLAY, DRIVE, FILE, ARCHIVE, DISK, NETWORK,
-    PROFILE, ADDRESS,
+    PROFILE, ADDRESS, COMPONENT,
+];
+/// The longest name of a part of the console.
+const COMPONENT: &str = "8th Gen Console Vector Gamepad Collection";
+/// As many as one of them has.
+const LICENCES: [&str; 13] = [
+    "GPL-2.0-or-later",
+    "GPL-3.0-or-later",
+    "GPL-3.0-only",
+    "LGPL-2.1-or-later",
+    "Apache-2.0",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Zlib",
+    "Libpng",
+    "BSL-1.0",
+    "OFL-1.1",
+    "LicenseRef-public-domain",
 ];
 /// The most slots before the Library tile.
 const ROW_SLOTS: usize = 12;
@@ -381,9 +400,32 @@ fn settings(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "ResetDialog", "confirming the factory reset");
     console.presses(&[Action::Back, Action::Back, Action::Up, Action::Accept]);
     check.home(&mut console, "AboutPage", "settings, About");
+    console.press(Action::Accept);
+    check.home(&mut console, "TextPage", "About, legal notices");
+    console.presses(&[Action::Back, Action::Down, Action::Accept]);
+    console.input(Input::Components(components()));
+    check.home(&mut console, "LicencePages", "About, licences");
+    console.presses(&[Action::Down, Action::Accept]);
+    check.home(&mut console, "TextPage", "About, text of a licence");
+    console.presses(&[Action::Back; 2]);
     region(check, scale)?;
     storage(check, scale)?;
     games_drives(check, scale)
+}
+
+/// Under one licence, under many, and under its own.
+fn components() -> Vec<Component> {
+    let licences = [
+        ("libfdk-aac", ["LicenseRef-Fraunhofer"].as_slice()),
+        (COMPONENT, &LICENCES),
+        ("ncurses", &["X11-distribute-modifications-variant"]),
+    ];
+    let component = |(name, licences): (&str, &[&str])| Component {
+        name: name.to_owned(),
+        licenses: licences.iter().map(|&licence| licence.to_owned()).collect(),
+        texts: Vec::new(),
+    };
+    licences.into_iter().map(component).collect()
 }
 
 /// Settings > Storage, its pages and the dialog about a save.
@@ -927,6 +969,14 @@ fn networks(check: &mut Check, scale: UiScale) -> Result<()> {
         console.presses(&[Action::Down; 4]);
         settings(&mut console, "SettingsView", "the last row");
     }
+
+    let mut console = Console::new(1, scale)?;
+    console.open_wifi_without_files();
+    check.home(
+        &mut console,
+        "SettingsView",
+        "settings, Wi-Fi without its files",
+    );
 
     let mut console = Console::new(1, scale)?;
     console.networks(wifi(vec![]));
@@ -2827,6 +2877,10 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
     console.open_networks();
     console.press(Action::Accept);
     notice(&mut console, "notice of Wi-Fi blocked");
+    let mut console = Console::new(1, scale)?;
+    console.open_wifi_without_files();
+    console.press(Action::Accept);
+    notice(&mut console, "notice of Wi-Fi without its files");
     let in_airplane_mode = |needed: bool| -> Result<Console> {
         let mut console = Console::new(1, scale)?;
         console.bluetooth(vec![]);

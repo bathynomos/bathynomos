@@ -14,6 +14,7 @@ pub struct NetworkView {
     wired_connected: bool,
     wifi_on: bool,
     wifi_blocked: bool,
+    wifi_lacks_files: bool,
     wifi_connected: bool,
     networks: Vec<NetworkRowView>,
     search: ffi::NetworkSearch,
@@ -41,6 +42,7 @@ impl NetworkView {
             wired_connected,
             wifi_on: shell.wifi_on(),
             wifi_blocked: shell.wifi_blocked(),
+            wifi_lacks_files: shell.wifi_lacks_files(),
             wifi_connected: shell.wifi_connected(),
             networks: shell
                 .networks()
@@ -122,6 +124,10 @@ impl ShellController {
 
     pub(crate) fn wifi_blocked(&self) -> bool {
         self.network_view().wifi_blocked
+    }
+
+    pub(crate) fn wifi_lacks_files(&self) -> bool {
+        self.network_view().wifi_lacks_files
     }
 
     pub(crate) fn wifi_connected(&self) -> bool {

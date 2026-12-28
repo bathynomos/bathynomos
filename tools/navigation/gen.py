@@ -24,8 +24,8 @@ WAIT_NOTICE = "greyed: notice Wait until <operation> finishes"
 CLOSING = "greyed: notice <title> is closing"
 CONNECTING = "greyed: notice Connecting…, or Wait for the other device on another row"
 NETWORK_SETS_CLOCK = "greyed: notice The network sets the clock"
-SWITCHED_OFF = ("greyed: notice Turned off by a switch on this device, or The controller you're using needs "
-                "Bluetooth")
+SWITCHED_OFF = ("greyed: notice Turned off by a switch on this device, Wi-Fi isn't available, or The controller "
+                "you're using needs Bluetooth")
 WRITES = ["Installer: Installing", "Update (applying)", "Import: Copy"]
 SECTIONS = ["Display", "Sound", "Controllers", "Network", "Games", "Storage", "Language and region",
             "System"]

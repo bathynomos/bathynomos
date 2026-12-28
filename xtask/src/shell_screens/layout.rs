@@ -1167,16 +1167,16 @@ impl Home {
         Vec::new()
     }
 
-    /// Whether About shows: its name at the top of the list, its first row
-    /// under it, and no focus.
-    pub fn shows_about(&self, frame: &Frame) -> bool {
+    /// Whether a page of About shows: its name at the top of the list, and its first
+    /// row or text under it, with the focus or not.
+    pub fn shows_about(&self, frame: &Frame, focused: bool) -> bool {
         let (left, right) = self.settings_rows();
         let label = left + self.px(ROW_PADDING);
         let name = self.px(SETTINGS_TOP);
         let row = name + self.px(HEADING_LINE + SPACE4);
         frame.draws_in(label, name, right, name + self.px(HEADING_LINE))
             && frame.draws_in(label, row, right, row + self.px(ROW_HEIGHT))
-            && !frame.draws_in(left, name, label - INSET, row + self.px(ROW_HEIGHT))
+            && frame.draws_in(left, name, label - INSET, row + self.px(ROW_HEIGHT)) == focused
     }
 
     /// Whether a stage shows: text on its left, and neither the sections of

@@ -689,6 +689,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "async-io",
+ "bathynomos-components",
  "bathynomos-design",
  "bathynomos-games",
  "bathynomos-library",

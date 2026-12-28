@@ -19,6 +19,7 @@
 //! front.
 //! The notice layer is mapped while notices or the level indicator show.
 
+mod about;
 mod add;
 mod additions;
 mod airplane;
@@ -67,6 +68,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bathynomos_components::Component;
 pub use bathynomos_design::navigation::Direction;
 use bathynomos_design::navigation::Repeat;
 use bathynomos_design::sounds::Sound;
@@ -124,6 +126,7 @@ use storage::Storage;
 use touch::Touched;
 use transfers::{Event, Order, Run, RunId, Transfers};
 
+pub use about::{ScrollStep, TextEnds};
 pub use add::{AddRow, Group, Listed, TransferAction};
 pub use battery::{Battery, Charge, ChargeLimit, CriticalButton, CriticalDialog, Warning};
 pub use catalogues::{Adding, CatalogueRow, NotAdded, ShelfRow, name_of, offered};
@@ -156,8 +159,8 @@ pub use options::{
 pub use profiles::{ProfileRow, Profiles, ProfilesPlace};
 pub use recipe::{RecipePage, RecipeRefusal, RecipeRow, Supply, SupplyFrom};
 pub use settings::{
-    ControllerRow, NetworkRow, Place, ResetButton, RowKind, Section, SettingsRow, SettingsScreen,
-    physical_keyboards,
+    AboutRow, ControllerRow, NetworkRow, Place, ResetButton, RowKind, Section, SettingsRow,
+    SettingsScreen, physical_keyboards,
 };
 pub use sleep_eye::EyePhase;
 pub use sorting::{Filter, SortingRow};
@@ -501,6 +504,10 @@ pub enum Input {
     },
     /// Answers [`Effect::ReadTimeZones`].
     TimeZones(TimeZones),
+    /// Answers [`Effect::ReadComponents`], sorted by name.
+    Components(Vec<Component>),
+    /// The view scrolled the page of text open, or laid it out.
+    TextScrolled(TextEnds),
     /// Answers [`Effect::ReadClock`].
     Clock {
         date: Date,
@@ -519,6 +526,8 @@ pub enum Input {
     /// BlueZ reported a change of the Bluetooth devices, or of a pairing.
     Bluetooth(bluetooth::Event),
     Network(wireless::Event),
+    /// Whether the Wi-Fi of the machine lacks the files that only ChromeOS has.
+    WifiLacksFiles(bool),
     /// The compositor reported a change of the displays, or logind one of
     /// the lid.
     Display(DisplayEvent),
@@ -718,6 +727,15 @@ pub enum Effect {
     ReadTimeZones,
     /// Asks for the date and time to edit.
     ReadClock,
+    /// Asks for what the console is made of; answered by [`Input::Components`].
+    ReadComponents,
+    /// Reads the licences of the component at this place.
+    ReadLicence(usize),
+    /// Scrolls the page of text open; answered by [`Input::TextScrolled`].
+    ScrollText {
+        step: ScrollStep,
+        forward: bool,
+    },
     /// Records that the first boot is done up to this step.
     RecordFirstBoot(Step),
     /// Erases the disk and installs the system on it; `Input::Installation`
@@ -1510,6 +1528,9 @@ enum Accepts {
     TransferAction(TransferId, TransferAction),
     Import(ImportAccept),
     Profiles(ProfilesAccept),
+    About(AboutRow),
+    /// Shows the licences of a component.
+    Licence(usize),
     Reset(ResetButton),
     Update(UpdateStep, UpdateButton),
     Entry(MenuEntry),
@@ -1597,6 +1618,9 @@ pub struct Shell {
     first_boot: Option<FirstBoot>,
     /// The lists of the time zones, while they are open.
     zone_lists: Option<ZoneLists>,
+    /// What the console is made of, once its list was opened.
+    components: Vec<Component>,
+    text_ends: TextEnds,
     /// The date or the time being edited, over the row that shows it.
     editor: Option<Editor>,
     /// The system's.
@@ -1764,6 +1788,8 @@ impl Shell {
             radios: Radios::default(),
             first_boot: None,
             zone_lists: None,
+            components: Vec::new(),
+            text_ends: TextEnds::OPENED,
             editor: None,
             time_zone: String::new(),
             network_time: false,
@@ -2267,6 +2293,7 @@ impl Shell {
             screen_filled: self.preferences.picture.fill_screen,
             wired: self.networks.has_wired(),
             wifi: self.networks.wifi().is_some(),
+            wifi_lacks_files: self.wifi_lacks_files(),
             networks: self.networks.listed(),
             radio: self.has_radio(),
             bluetooth: self.has_bluetooth(),
@@ -3053,6 +3080,7 @@ impl Shell {
                     | Input::TransferOriginBack(_)
                     | Input::Bluetooth(_)
                     | Input::Network(_)
+                    | Input::WifiLacksFiles(_)
                     | Input::NetworkTime(_)
                     | Input::Update(_)
                     | Input::Disks(_)
@@ -3829,6 +3857,15 @@ impl Shell {
                 }
                 Vec::new()
             }
+            Input::Components(components) => {
+                self.components = components;
+                self.open_licences();
+                Vec::new()
+            }
+            Input::TextScrolled(ends) => {
+                self.text_ends = ends;
+                Vec::new()
+            }
             Input::Clock { date, time } => {
                 if let Some(edited) = self.focused_clock_row().and_then(ClockRow::edited) {
                     self.editor = Some(Editor::new(edited, date, time));
@@ -3896,6 +3933,10 @@ impl Shell {
             Input::Bluetooth(event) => self.bluetooth_event(event),
             Input::Network(event) => {
                 self.network_event(event);
+                Vec::new()
+            }
+            Input::WifiLacksFiles(lacks) => {
+                self.networks.lacks_files = lacks;
                 Vec::new()
             }
             Input::Display(event) => self.display_changed(event),
@@ -4343,7 +4384,10 @@ impl Shell {
         }
         if action.direction().is_some()
             || matches!(action, Action::L2 | Action::R2)
-                && (self.library_in_front() || self.cities_in_front())
+                && (self.library_in_front()
+                    || self.cities_in_front()
+                    || self.licence_in_front().is_some()
+                    || self.text_in_front())
         {
             self.held = Some(Held::new(action, self.now_ms));
         }
@@ -4552,7 +4596,11 @@ impl Shell {
                     .map_or(Accepts::Nothing, Accepts::Row),
                 Place::UpdateStage { step, focus } => self.update_accepts(step, focus),
                 Place::DateAndTime(edited) => self.clock_accepts(edited),
-                Place::Language(_) | Place::PhysicalKeyboard(_) | Place::About => Accepts::Nothing,
+                Place::Language(_) | Place::PhysicalKeyboard(_) => Accepts::Nothing,
+                place @ (Place::About(_)
+                | Place::LegalNotices
+                | Place::Licences(_)
+                | Place::LicenceText(_)) => Self::about_accepts(place),
                 Place::StorageGames(game) => Accepts::StorageGame {
                     game,
                     removable: self.is_removable(game),
@@ -6132,6 +6180,13 @@ impl Shell {
             }
             (Place::NoRow, Act::Move(direction)) => self.boundary(Some(direction), repeat),
             (
+                place @ (Place::About(_)
+                | Place::LegalNotices
+                | Place::Licences(_)
+                | Place::LicenceText(_)),
+                _,
+            ) => self.act_about(place, action, repeat),
+            (
                 Place::Network(_)
                 | Place::Controller(_)
                 | Place::ControllerTest
@@ -6143,7 +6198,6 @@ impl Shell {
                 | Place::Language(_)
                 | Place::PhysicalKeyboard(_)
                 | Place::DateAndTime(_)
-                | Place::About
                 | Place::FactoryReset(_),
                 _,
             ) => self.act_settings_page(action, repeat),
@@ -6391,7 +6445,10 @@ impl Shell {
                 | Place::GamesDrive { .. }
                 | Place::Language(_)
                 | Place::PhysicalKeyboard(_)
-                | Place::About
+                | Place::About(_)
+                | Place::LegalNotices
+                | Place::Licences(_)
+                | Place::LicenceText(_)
                 | Place::FactoryReset(_)
                 | Place::UpdateStage { .. } => None,
             };

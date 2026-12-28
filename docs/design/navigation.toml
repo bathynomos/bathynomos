@@ -2072,13 +2072,13 @@ hint = "Turn off"
 button = "A"
 on = "row:toggle"
 when = "switch-blocked, not toggled-on"
-effect = "greyed: notice Turned off by a switch on this device, or The controller you're using needs Bluetooth"
+effect = "greyed: notice Turned off by a switch on this device, Wi-Fi isn't available, or The controller you're using needs Bluetooth"
 hint = "Turn on"
 [[node.action]]
 button = "A"
 on = "row:toggle"
 when = "switch-blocked, toggled-on"
-effect = "greyed: notice Turned off by a switch on this device, or The controller you're using needs Bluetooth"
+effect = "greyed: notice Turned off by a switch on this device, Wi-Fi isn't available, or The controller you're using needs Bluetooth"
 hint = "Turn off"
 
 [[node]]

@@ -29,6 +29,10 @@
         <extracomment>The console&apos;s memory: %1 is a number of gigabytes.</extracomment>
         <translation>%1&#xa0;Go</translation>
     </message>
+    <message>
+        <source>Legal information</source>
+        <translation>Informations légales</translation>
+    </message>
 </context>
 <context>
     <name>AddCatalogueDialog</name>
@@ -1701,6 +1705,45 @@
     </message>
 </context>
 <context>
+    <name>LicencePages</name>
+    <message>
+        <source>Copyright © %1 The BathynomOS Authors</source>
+        <extracomment>%1 is a year, such as &quot;2026&quot;.</extracomment>
+        <translation>Copyright © %1 The BathynomOS Authors</translation>
+    </message>
+    <message>
+        <source>BathynomOS is free software. You can share it and change it under the terms of the GNU General Public License, version 3 or any later version, as published by the Free Software Foundation.</source>
+        <translation>BathynomOS est un logiciel libre. Vous pouvez le partager et le modifier selon les termes de la licence publique générale GNU (GNU General Public License), version&#xa0;3 ou toute version ultérieure, publiée par la Free Software Foundation.</translation>
+    </message>
+    <message>
+        <source>BathynomOS comes without any warranty, to the extent permitted by law. That licence gives the full terms.</source>
+        <translation>BathynomOS est fourni sans aucune garantie, dans les limites permises par la loi. Cette licence donne les conditions complètes.</translation>
+    </message>
+    <message>
+        <source>BathynomOS also contains software, typefaces, pictures and sounds made by others, each under its own licence. You can read them all in “%1”.</source>
+        <extracomment>%1 is the name of the page that lists them.</extracomment>
+        <translation>BathynomOS contient aussi des logiciels, des polices, des images et des sons créés par d’autres, chacun sous sa propre licence. Vous pouvez toutes les lire dans «&#xa0;%1&#xa0;».</translation>
+    </message>
+    <message>
+        <source>The source code of BathynomOS, and that of the free software it contains, can be downloaded for free. How to get it is explained at %1.</source>
+        <extracomment>%1 is the address of a page.</extracomment>
+        <translation>Le code source de BathynomOS, et celui des logiciels libres qu’il contient, se télécharge gratuitement. La marche à suivre est expliquée sur %1.</translation>
+    </message>
+    <message>
+        <source>The names and trademarks of consoles, games and other products belong to their respective owners. BathynomOS is an independent project: these owners do not make, sponsor or approve it.</source>
+        <translation>Les noms et les marques des consoles, des jeux et des autres produits appartiennent à leurs propriétaires respectifs. BathynomOS est un projet indépendant&#xa0;: ces propriétaires ne l’ont ni créé, ni parrainé, ni approuvé.</translation>
+    </message>
+    <message>
+        <source>BathynomOS comes without any game. Only use games that you have the right to use.</source>
+        <translation>BathynomOS est fourni sans aucun jeu. N’utilisez que des jeux que vous avez le droit d’utiliser.</translation>
+    </message>
+    <message>
+        <source>This text can&apos;t be read.</source>
+        <extracomment>In place of the text of a licence.</extracomment>
+        <translation>Ce texte est illisible.</translation>
+    </message>
+</context>
+<context>
     <name>LostControllers</name>
     <message>
         <source>Continue without them</source>
@@ -2269,10 +2312,6 @@
         <translation>Licence&#xa0;: %1</translation>
     </message>
     <message>
-        <source>Several licences</source>
-        <translation>Plusieurs licences</translation>
-    </message>
-    <message>
         <source>Built by %1, not by the project that makes it.</source>
         <extracomment>%1 is the name of who built a program that others wrote.</extracomment>
         <translation>Construit par %1, et non par le projet qui en est l’auteur.</translation>
@@ -2519,6 +2558,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Retour</translation>
     </message>
     <message>
+        <source>Page</source>
+        <extracomment>What L2 and R2 do on a page of text: they scroll it by a page.</extracomment>
+        <translation>Page</translation>
+    </message>
+    <message>
         <source>Choose</source>
         <translation>Choisir</translation>
     </message>
@@ -2582,6 +2626,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>About</source>
         <translation>À propos</translation>
+    </message>
+    <message>
+        <source>Wi-Fi isn&apos;t available. It needs files that only ChromeOS has. Put ChromeOS back with Google&apos;s recovery tool, then install BathynomOS again. A wired connection works right now.</source>
+        <extracomment>What the player does when the Wi-Fi of the machine lacks its files. Google&apos;s tool puts ChromeOS back on it.</extracomment>
+        <translation>Le Wi-Fi n’est pas disponible. Il manque des fichiers que seul ChromeOS possède. Remettez ChromeOS avec l’outil de récupération de Google, puis installez BathynomOS de nouveau. Une connexion filaire fonctionne dès maintenant.</translation>
     </message>
     <message>
         <source>Makes text and controls larger on all screens.</source>
@@ -2707,6 +2756,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Connu</translation>
     </message>
     <message>
+        <source>The licence text of each open-source component of the console.</source>
+        <translation>Le texte de la licence de chaque composant libre de la console.</translation>
+    </message>
+    <message>
         <source>Out of range</source>
         <translation>Hors de portée</translation>
     </message>
@@ -2755,6 +2808,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Joins a network that doesn&apos;t show its name.</source>
         <translation>Pour un réseau qui n’affiche pas son nom.</translation>
+    </message>
+    <message>
+        <source>Not available</source>
+        <extracomment>The value of Wi-Fi in Settings.</extracomment>
+        <translation>Non disponible</translation>
     </message>
     <message>
         <source>Networks</source>
@@ -3142,6 +3200,25 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Library</source>
         <extracomment>The page of all the games and apps.</extracomment>
         <translation>Bibliothèque</translation>
+    </message>
+    <message>
+        <source>Legal notices</source>
+        <extracomment>The page of the console&apos;s copyright, warranty and trademarks, in About.</extracomment>
+        <translation>Mentions légales</translation>
+    </message>
+    <message>
+        <source>Open-source licences</source>
+        <extracomment>The list, in About, of the software that the console is made of, with their licences.</extracomment>
+        <translation>Licences libres</translation>
+    </message>
+    <message>
+        <source>Several licences</source>
+        <translation>Plusieurs licences</translation>
+    </message>
+    <message>
+        <source>Its own licence</source>
+        <extracomment>In place of the name of a licence that no other software uses.</extracomment>
+        <translation>Sa propre licence</translation>
     </message>
     <message numerus="yes">
         <source>%Ln games shown</source>
@@ -4135,6 +4212,10 @@ Leaves out a file that a program can do without.</extracomment>
         <source>%1 is closing</source>
         <extracomment>%1 is the title of a game.</extracomment>
         <translation>%1 est en cours de fermeture</translation>
+    </message>
+    <message>
+        <source>Wi-Fi isn&apos;t available</source>
+        <translation>Le Wi-Fi n’est pas disponible</translation>
     </message>
     <message>
         <source>The controller&apos;s buttons can&apos;t be tested right now</source>

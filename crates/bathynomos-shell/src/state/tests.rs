@@ -5621,7 +5621,7 @@ fn settings_open_from_the_system_row_and_b_goes_back_one_place_at_a_time() -> Te
     console.open_section(Section::System);
     console.focus_setting(SettingsRow::About);
     console.press(Action::Accept);
-    let about = (Section::System, Place::About);
+    let about = (Section::System, Place::About(AboutRow::LegalNotices));
     assert_eq!(console.place(), about);
     assert_eq!(
         console.press(Action::Left),
@@ -5639,6 +5639,80 @@ fn settings_open_from_the_system_row_and_b_goes_back_one_place_at_a_time() -> Te
         console.shell.home().system_focus,
         Some(SystemButton::Settings)
     );
+    Ok(())
+}
+
+pub(super) fn components(names: &[&str]) -> Vec<Component> {
+    let component = |name: &&str| Component {
+        name: (*name).to_owned(),
+        licenses: vec!["MIT".to_owned()],
+        texts: vec!["LICENSE".into()],
+    };
+    names.iter().map(component).collect()
+}
+
+#[test]
+fn about_opens_the_licences_and_their_texts_scroll_to_their_ends() -> TestResult {
+    let mut console = Console::new(3)?;
+    console.open_settings();
+    console.open_section(Section::System);
+    console.focus_setting(SettingsRow::About);
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    let row = (Section::System, Place::About(AboutRow::Licences));
+    assert_eq!(console.press(Action::Accept), [Effect::ReadComponents]);
+    assert_eq!(console.place(), row, "until the list is read");
+    console.input(Input::Components(components(&["curl", "Qt", "qtbase"])));
+    assert_eq!(console.place(), (Section::System, Place::Licences(0)));
+
+    let jump = console.press(Action::R2);
+    assert_eq!(jump, [Effect::ShowLetter("Q".to_owned())]);
+    assert_eq!(console.press(Action::Accept), [Effect::ReadLicence(1)]);
+    assert_eq!(console.place(), (Section::System, Place::LicenceText(1)));
+
+    let scroll = |step, forward| [Effect::ScrollText { step, forward }];
+    let boundary = |direction| [Effect::Boundary(Some(direction))];
+    assert_eq!(console.press(Action::Up), boundary(Direction::Up));
+    assert_eq!(console.press(Action::Down), scroll(ScrollStep::Line, true));
+    console.input(Input::TextScrolled(TextEnds {
+        start: false,
+        end: false,
+    }));
+    assert_eq!(console.press(Action::Up), scroll(ScrollStep::Line, false));
+    assert_eq!(console.press(Action::R2), scroll(ScrollStep::Page, true));
+    console.input(Input::TextScrolled(TextEnds {
+        start: false,
+        end: true,
+    }));
+    assert_eq!(console.press(Action::R2), boundary(Direction::Down));
+    assert_eq!(console.press(Action::L2), scroll(ScrollStep::Page, false));
+
+    console.press(Action::Back);
+    assert_eq!(console.place(), (Section::System, Place::Licences(1)));
+    console.press(Action::Back);
+    assert_eq!(console.place(), row);
+    assert_eq!(console.press(Action::Accept), [], "it is read once");
+    assert_eq!(console.place(), (Section::System, Place::Licences(0)));
+    Ok(())
+}
+
+#[test]
+fn a_list_of_licences_that_comes_late_or_empty_opens_nothing() -> TestResult {
+    let mut console = Console::new(3)?;
+    console.open_settings();
+    console.open_section(Section::System);
+    console.focus_setting(SettingsRow::About);
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.input(Input::Components(Vec::new()));
+    assert_eq!(
+        console.place(),
+        (Section::System, Place::About(AboutRow::Licences))
+    );
+    console.press(Action::Back);
+    console.input(Input::Components(components(&["curl"])));
+    assert_eq!(console.place(), (Section::System, Place::Rows));
     Ok(())
 }
 
@@ -17807,6 +17881,64 @@ fn a_network_the_console_cannot_join_says_why() -> NetworkResult {
         shown
             .iter()
             .any(|(kind, _)| **kind == NoticeKind::WifiBlocked)
+    );
+    Ok(())
+}
+
+#[test]
+fn wifi_without_its_files_says_so() -> NetworkResult {
+    let mut console = Console::new(1)?;
+    console.input(Input::WifiLacksFiles(true));
+    assert!(
+        !console
+            .shell
+            .settings_sections()
+            .contains(&Section::Network)
+    );
+    let wired = Wired {
+        enabled: true,
+        link: WiredLink::Unplugged,
+    };
+    for wired in [None, Some(wired)] {
+        console.network_event(wireless::Event::State(Some(State { wifi: None, wired })));
+        assert!(
+            console
+                .shell
+                .settings_sections()
+                .contains(&Section::Network)
+        );
+    }
+    console.open_settings();
+    while console.place().0 != Section::Network {
+        console.press(Action::R1);
+    }
+    console.press(Action::Right);
+    let rows = [SettingsRow::WiredConnection, SettingsRow::Wifi];
+    assert_eq!(console.shell.settings_rows(), rows);
+    console.focus_setting(SettingsRow::Wifi);
+    let effects = console.press(Action::Accept);
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Network(_)))
+    );
+    let shown = console.notice_kinds();
+    assert!(
+        shown
+            .iter()
+            .any(|(kind, _)| **kind == NoticeKind::WifiLacksFiles)
+    );
+    // An adapter plugged in has its own.
+    console.wifi(wifi(&[]));
+    assert!(!console.shell.wifi_lacks_files());
+    console.network_event(wireless::Event::State(Some(State {
+        wifi: None,
+        wired: Some(wired),
+    })));
+    console.input(Input::WifiLacksFiles(false));
+    assert_eq!(
+        console.shell.settings_rows(),
+        [SettingsRow::WiredConnection]
     );
     Ok(())
 }

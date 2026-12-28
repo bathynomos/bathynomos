@@ -11,7 +11,18 @@ Item {
     // What is done, then the scroll it leads to.
     readonly property var steps: [
         {
-            act: () => list.focusIndex = 29,
+            // The rows before the first one that takes the focus show with it.
+            act: () => {
+                list.firstFocus = 2;
+                list.focusIndex = 2;
+            },
+            scroll: 0
+        },
+        {
+            act: () => {
+                list.firstFocus = 0;
+                list.focusIndex = 29;
+            },
             scroll: 2700
         },
         {
