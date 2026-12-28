@@ -1,4 +1,4 @@
-From: The Hearth Authors
+From: The BathynomOS Authors
 Subject: [PATCH] arm64: dts: qcom: sc7180-trogdor: keep the USB hub on
 
 Every USB port is behind this hub. Linux switches off an unused supply

@@ -268,8 +268,8 @@ mod tests {
             shell_started(40),
             resources(SHELL_UNIT, 130),
             resources(COMPOSITOR_UNIT, 230),
-            resources("hearth-game-1234.service", 75),
-            resources("hearth-games.slice", 999),
+            resources("bathynomos-game-1234.service", 75),
+            resources("bathynomos-games.slice", 999),
         ]);
         assert_eq!(
             usage,
@@ -290,7 +290,7 @@ mod tests {
             shell_started(11),
             resources(SHELL_UNIT, memory.shell),
             resources(COMPOSITOR_UNIT, memory.compositor),
-            resources("hearth-game-1234.service", memory.game),
+            resources("bathynomos-game-1234.service", memory.game),
         ];
         assert_eq!(error(&usage(&within)), "");
         for (index, over, name) in [
@@ -303,7 +303,7 @@ mod tests {
             ),
             (
                 3,
-                resources("hearth-game-1234.service", memory.game + 1),
+                resources("bathynomos-game-1234.service", memory.game + 1),
                 "game",
             ),
         ] {

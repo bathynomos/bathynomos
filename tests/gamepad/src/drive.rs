@@ -85,7 +85,7 @@ const AWAKE: Event = Event {
 const DISC_CHANGED: Event = Engine::GameHost.event("disc changed");
 
 const UPDATE_BEING_WRITTEN: Event = Event {
-    identifier: "hearth-vm-write-update",
+    identifier: "bathynomos-vm-write-update",
     message: "update being written",
     fields: &[],
 };
@@ -93,10 +93,10 @@ const UPDATE_BEING_WRITTEN: Event = Event {
 /// The unit of InputPlumber.
 pub const INPUT_PLUMBER: &str = "inputplumber.service";
 
-const SHELL: &str = "hearth-shell.service";
+const SHELL: &str = "bathynomos-shell.service";
 
 /// The options of systemctl that select the player's service manager.
-const PLAYER: [&str; 2] = ["--user", "--machine=hearth@.host"];
+const PLAYER: [&str; 2] = ["--user", "--machine=bathynomos@.host"];
 
 const INPUT_PLUMBER_GONE: Event =
     compositor("InputPlumber went away; controllers wait for it", &[]);
@@ -124,7 +124,7 @@ const CONTROLLERS_REORDERED: Event = Event {
 };
 
 const FAILURE_SHOWN: Event = Event {
-    identifier: "hearth-recovery",
+    identifier: "bathynomos-recovery",
     message: "failure screen shown",
     fields: &[],
 };
@@ -132,7 +132,7 @@ const FAILURE_SHOWN: Event = Event {
 /// The shell names its fields without the `F_` that the other programs put before theirs.
 const fn shell(message: &'static str) -> Event {
     Event {
-        identifier: "hearth-shell",
+        identifier: "bathynomos-shell",
         message,
         fields: &[],
     }
@@ -157,9 +157,9 @@ impl Engine {
     const fn event(self, message: &'static str) -> Event {
         Event {
             identifier: match self {
-                Self::GameHost => "hearth-emu",
-                Self::Windows => "hearth-pc",
-                Self::Native => "hearth-native",
+                Self::GameHost => "bathynomos-emu",
+                Self::Windows => "bathynomos-pc",
+                Self::Native => "bathynomos-native",
             },
             message,
             fields: &[],
@@ -194,7 +194,7 @@ const fn compositor(
     fields: &'static [(&'static str, &'static str)],
 ) -> Event {
     Event {
-        identifier: "hearth-compositor",
+        identifier: "bathynomos-compositor",
         message,
         fields,
     }
@@ -259,14 +259,14 @@ const CHOOSE_FRENCH_AND_PARIS: FirstBootPresses = [
 /// Where the system and the shell keep these choices.
 const LOCALE: &str = "/etc/locale.conf";
 const TIME_ZONE: &str = "/etc/localtime";
-const SETTINGS: &str = "/var/lib/hearth/settings.toml";
+const SETTINGS: &str = "/var/lib/bathynomos/settings.toml";
 
 /// Where the drives for games are mounted, and where the others are, which apps may read.
 const GAMES_MOUNTS: &str = "/media/";
 const READ_ONLY_MOUNTS: &str = "/run/media/";
 
 /// The shell's record of the first boot.
-const FIRST_BOOT_RECORD: &str = "/var/lib/hearth/first-boot.toml";
+const FIRST_BOOT_RECORD: &str = "/var/lib/bathynomos/first-boot.toml";
 
 /// Waits from power on.
 const BOOT_TIMEOUT: Duration = Duration::from_secs(180);
@@ -289,7 +289,7 @@ const DISC_READ_TIME: Duration = Duration::from_secs(15);
 /// The game of a Wii shows its picture once it has connected the Wii Remotes, after some four
 /// seconds; this leaves room for a slow machine.
 const CONSOLE_START_TIME: Duration = Duration::from_secs(10);
-/// Longer than the play that `hearth-emu` takes to tell that the machine has power to spare, five
+/// Longer than the play that `bathynomos-emu` takes to tell that the machine has power to spare, five
 /// minutes, and that a start is too slow, two minutes, each by stretches of 15 seconds, the first
 /// ten seconds left out. A tenth of the light stretches may miss frames, which happens on a busy
 /// host: more of them allow for more. None may be late because of the drawing.
@@ -315,7 +315,7 @@ const CONNECTORS: &str = "/sys/class/drm";
 
 /// Directory shared with the harness, which creates `captured-<name>` there once it has
 /// taken the picture that `capture <name>` asked for.
-pub const RESULTS_DIR: &str = "/run/hearthvm";
+pub const RESULTS_DIR: &str = "/run/bathynomosvm";
 /// File that it creates there once a finger has touched what `touch <target>` asked for.
 const TOUCHED: &str = "touched";
 
@@ -1068,7 +1068,7 @@ impl Driver {
     pub fn write_update(&mut self) -> Result<()> {
         systemctl(
             &PLAYER,
-            &["start", "--no-block", "hearth-vm-write-update.service"],
+            &["start", "--no-block", "bathynomos-vm-write-update.service"],
         )?;
         self.wait(&[UPDATE_BEING_WRITTEN])
     }

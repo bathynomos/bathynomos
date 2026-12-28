@@ -8,7 +8,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use hearth_test_endurance::SAMPLES;
+use bathynomos_test_endurance::SAMPLES;
 
 use crate::drive::{Driver, RESULTS_DIR};
 use crate::recording::Recording;

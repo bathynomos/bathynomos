@@ -64,7 +64,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(500);
 /// Longest wait for the emulated Bluetooth adapter to accept QEMU.
 const BLUETOOTH_START_TIMEOUT: Duration = Duration::from_secs(20);
 /// What `bluetooth.py` prints when its headphones receive a sound other than silence.
-const HEADPHONES_HEARD: &str = "Hearth Test Headphones: sound";
+const HEADPHONES_HEARD: &str = "BathynomOS Test Headphones: sound";
 
 /// As `POLL_INTERVAL`, while an update is about to lose power.
 const POWER_CUT_POLL_INTERVAL: Duration = Duration::from_millis(20);
@@ -110,7 +110,7 @@ const USB_DRIVE_FREE_KIB: u64 = 65536;
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// Disk image to boot [default: out/image/prod/hearth.raw]
+    /// Disk image to boot [default: out/image/prod/bathynomos.raw]
     #[arg(long, value_name = "PATH")]
     image: Option<PathBuf>,
     /// Certificate of the key that signed the image, the only one the machine trusts
@@ -201,7 +201,7 @@ impl ResultsDir {
 
     /// What the endurance scenario measured, in the runs before on the same disk too.
     fn samples(&self) -> PathBuf {
-        self.0.join(hearth_test_endurance::SAMPLES)
+        self.0.join(bathynomos_test_endurance::SAMPLES)
     }
 
     fn vars(&self) -> PathBuf {
@@ -447,7 +447,7 @@ struct Summary<'a> {
     /// How what the console uses changed over hours.
     #[serde(skip_serializing_if = "Option::is_none")]
     endurance: Option<&'a Endurance>,
-    /// Tells a slow runner from a slow Hearth: those of CI are not all the same.
+    /// Tells a slow runner from a slow BathynomOS: those of CI are not all the same.
     host_processor: Option<&'a str>,
     passed: bool,
     failure: Option<String>,
@@ -542,7 +542,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
     let image = args
         .image
         .clone()
-        .unwrap_or_else(|| root.join("out/image/prod/hearth.raw"));
+        .unwrap_or_else(|| root.join("out/image/prod/bathynomos.raw"));
     let image = std::path::absolute(&image)
         .with_context(|| format!("invalid image path {}", image.display()))?;
     if !image.is_file() {

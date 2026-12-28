@@ -9,8 +9,8 @@ use std::ffi::OsStr;
 use std::fmt;
 use std::path::Path;
 
+use bathynomos_test_sega_8_bit::System;
 use clap::ValueEnum;
-use hearth_test_sega_8_bit::System;
 use serde::{Serialize, Serializer};
 
 use super::budget::Usage;
@@ -18,25 +18,25 @@ use super::journal::Entry;
 use super::output::{Output, expected_primary};
 
 /// User unit of the compositor.
-pub const COMPOSITOR_UNIT: &str = "hearth-compositor.service";
+pub const COMPOSITOR_UNIT: &str = "bathynomos-compositor.service";
 
 /// User unit of the shell.
-pub const SHELL_UNIT: &str = "hearth-shell.service";
+pub const SHELL_UNIT: &str = "bathynomos-shell.service";
 
 /// User unit that reports on the machine each time the compositor starts.
-const MACHINE_UNIT: &str = "hearth-machine.service";
+const MACHINE_UNIT: &str = "bathynomos-machine.service";
 
 /// User unit of the recovery client, which takes the shell's place once it has failed for good.
-pub const RECOVERY_UNIT: &str = "hearth-recovery.service";
+pub const RECOVERY_UNIT: &str = "bathynomos-recovery.service";
 
 /// System unit that runs the player's session.
-const SESSION_UNIT: &str = "hearth-session.service";
+const SESSION_UNIT: &str = "bathynomos-session.service";
 
 /// `SYSLOG_IDENTIFIER` of the compositor's journal entries.
-const COMPOSITOR_IDENTIFIER: &str = "hearth-compositor";
+const COMPOSITOR_IDENTIFIER: &str = "bathynomos-compositor";
 
 /// Executable of the compositor, as systemd-coredump reports it in `COREDUMP_EXE`.
-const COMPOSITOR_EXE: &str = "/usr/bin/hearth-compositor";
+const COMPOSITOR_EXE: &str = "/usr/bin/bathynomos-compositor";
 
 /// Start of the message the compositor logs once per output after presenting its first
 /// frame; `<connector> <W>x<H>` follows.
@@ -58,15 +58,15 @@ const EMERGENCY_UNIT: &str = "emergency.service";
 const RESCUE_UNIT: &str = "rescue.service";
 
 /// System unit that fails boot in the boot failure scenarios.
-pub const FAILURE_UNIT: &str = "hearth-vm-failure.service";
+pub const FAILURE_UNIT: &str = "bathynomos-vm-failure.service";
 
 /// System unit of the update scenarios that logs the version of the system, and the
 /// `SYSLOG_IDENTIFIER` it logs under.
-pub const VERSION_UNIT: &str = "hearth-vm-version.service";
-pub const VERSION_IDENTIFIER: &str = "hearth-vm-version";
+pub const VERSION_UNIT: &str = "bathynomos-vm-version.service";
+pub const VERSION_IDENTIFIER: &str = "bathynomos-vm-version";
 
 /// System unit that shows a sentence once no session can run.
-const LAST_RESORT_UNIT: &str = "hearth-last-resort.service";
+const LAST_RESORT_UNIT: &str = "bathynomos-last-resort.service";
 
 /// What systemd logs once a factory reset is done and its request removed from the EFI variables.
 const RESET_COMPLETE_UNIT: &str = "systemd-factory-reset-complete.service";
@@ -78,12 +78,12 @@ const SESSION_RESTARTS: u32 = 3;
 
 /// System unit that waits for the first screen of a version on trial, and restarts the
 /// machine when the shell fails.
-pub const CONFIRM_UNIT: &str = "hearth-confirm-boot.service";
+pub const CONFIRM_UNIT: &str = "bathynomos-confirm-boot.service";
 
 /// User unit of the scenarios that follow the player's data, which writes or checks it, the
 /// `SYSLOG_IDENTIFIER` it logs under, and what it logs.
-pub const DATA_UNIT: &str = "hearth-vm-data.service";
-pub const DATA_IDENTIFIER: &str = "hearth-vm-data";
+pub const DATA_UNIT: &str = "bathynomos-vm-data.service";
+pub const DATA_IDENTIFIER: &str = "bathynomos-vm-data";
 pub const DATA_WRITTEN: &str = "written";
 pub const DATA_INTACT: &str = "intact";
 pub const DATA_LOST: &str = "lost";
@@ -104,8 +104,8 @@ const RESTARTED_BOOTS: usize = 2;
 
 /// System unit of the scenarios that drive the console with a virtual gamepad, and the
 /// `SYSLOG_IDENTIFIER` it logs under.
-pub const GAMEPAD_UNIT: &str = "hearth-vm-gamepad.service";
-const GAMEPAD_IDENTIFIER: &str = "hearth-test-gamepad";
+pub const GAMEPAD_UNIT: &str = "bathynomos-vm-gamepad.service";
+const GAMEPAD_IDENTIFIER: &str = "bathynomos-test-gamepad";
 /// What it logs to ask the harness for a television unplugged, or plugged in.
 const UNPLUG_TELEVISION: &str = "unplug the television";
 const PLUG_TELEVISION: &str = "plug the television in";
@@ -118,7 +118,7 @@ const MIDDLE: &str = "the middle";
 
 /// `SYSLOG_IDENTIFIER`s of the shell and of the game host, and what they log as a game
 /// starts, comes back to the front, and as the game host writes its save on its way out.
-const SHELL_IDENTIFIER: &str = "hearth-shell";
+const SHELL_IDENTIFIER: &str = "bathynomos-shell";
 /// The shell's `MESSAGE` when it reads the system locale, with the interface's language
 /// in `LANGUAGE`.
 const SYSTEM_LOCALE: &str = "system locale";
@@ -131,9 +131,9 @@ const CHOSEN_LANGUAGE: &str = "fr_FR";
 const APPLYING_UPDATE: &str = "applying the update";
 const UPDATED: &str = "the system is updated";
 const ROLLED_BACK: &str = "the update did not start";
-const ENGINE_IDENTIFIER: &str = "hearth-emu";
-const WINDOWS_ENGINE_IDENTIFIER: &str = "hearth-pc";
-const NATIVE_ENGINE_IDENTIFIER: &str = "hearth-native";
+const ENGINE_IDENTIFIER: &str = "bathynomos-emu";
+const WINDOWS_ENGINE_IDENTIFIER: &str = "bathynomos-pc";
+const NATIVE_ENGINE_IDENTIFIER: &str = "bathynomos-native";
 const GAME_LAUNCHED: &str = "game launched";
 const GAME_RESUMED: &str = "game resumed";
 const ENGINE_STARTING: &str = "starting";
@@ -142,7 +142,7 @@ const ENGINE_EXITING: &str = "save written; exiting";
 const PROGRAM_EXITING: &str = "exiting";
 
 /// Prefix of the transient user units of games.
-pub const GAME_UNIT_PREFIX: &str = "hearth-game-";
+pub const GAME_UNIT_PREFIX: &str = "bathynomos-game-";
 
 /// `MESSAGE_ID` of logind's entry about the power key held past its long press.
 const POWER_KEY_LONG_PRESS_MESSAGE_ID: &str = "3e0117101eb243c1b9a50db3494ab10b";
@@ -213,7 +213,7 @@ pub const CONSOLES: [Console; 4] = [
     Console {
         first_picture: "gamecube",
         again_picture: "gamecube-again",
-        colours: hearth_test_gamecube_wii::TOP_COLOURS,
+        colours: bathynomos_test_gamecube_wii::TOP_COLOURS,
         lines: [2, 25],
     },
     Console {
@@ -225,7 +225,7 @@ pub const CONSOLES: [Console; 4] = [
     Console {
         first_picture: "wii",
         again_picture: "wii-again",
-        colours: hearth_test_gamecube_wii::TOP_COLOURS,
+        colours: bathynomos_test_gamecube_wii::TOP_COLOURS,
         lines: [2, 25],
     },
 ];
@@ -281,22 +281,22 @@ const LABELS_FIELD: &str = "F_LABELS";
 const GAMEPAD_LABELS: &str = "Xbox";
 
 /// System unit that installs the system on the internal disk, as the guest names it.
-const INSTALLER_UNIT: &str = "hearth-install@vda.service";
+const INSTALLER_UNIT: &str = "bathynomos-install@vda.service";
 
 /// User units of the install scenario: on the medium, checks that the installer
 /// refuses it; on the installed system, checks what the installation brought from there.
-pub const MEDIUM_UNIT: &str = "hearth-vm-medium.service";
-pub const INSTALLED_UNIT: &str = "hearth-vm-installed.service";
+pub const MEDIUM_UNIT: &str = "bathynomos-vm-medium.service";
+pub const INSTALLED_UNIT: &str = "bathynomos-vm-installed.service";
 
 /// User unit of the services scenario.
-pub const SERVICES_UNIT: &str = "hearth-vm-services.service";
+pub const SERVICES_UNIT: &str = "bathynomos-vm-services.service";
 
 /// User unit of the wireless scenario.
-pub const WIRELESS_UNIT: &str = "hearth-vm-wireless.service";
+pub const WIRELESS_UNIT: &str = "bathynomos-vm-wireless.service";
 
 /// User unit of the games scenario, and the `SYSLOG_IDENTIFIER` it logs its checks under.
-pub const GAMES_CHECK_UNIT: &str = "hearth-vm-games.service";
-pub const GAMES_CHECK_IDENTIFIER: &str = "hearth-games-check";
+pub const GAMES_CHECK_UNIT: &str = "bathynomos-vm-games.service";
+pub const GAMES_CHECK_IDENTIFIER: &str = "bathynomos-games-check";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -384,7 +384,7 @@ pub enum Scenario {
     /// session also turns off and on a cable that is plugged in from the start, and pairs
     /// headphones, which its sound reaches.
     Wireless,
-    /// The compositor boots as in `boot`, and every `hearth-games` check passes against it:
+    /// The compositor boots as in `boot`, and every `bathynomos-games` check passes against it:
     /// game units start, pause, stop, recover and stay in their sandbox on the real image.
     Games,
     /// With a gamepad alone, the first boot is done, then the first game of the library
@@ -709,7 +709,7 @@ pub struct Observations {
     pub session_restarts: u32,
     /// What the system manager reported in each boot, in order of first entry.
     pub boots: Vec<Boot>,
-    /// Results of the `hearth-games` checks.
+    /// Results of the `bathynomos-games` checks.
     pub games: GameChecks,
     /// Controllers the compositor saw connected.
     pub controllers_connected: u32,
@@ -935,7 +935,7 @@ pub enum PlayerData {
     Lost,
 }
 
-/// What the `hearth-games` checks logged: `check=<name> result=pass|fail|blocked[ detail=…]`
+/// What the `bathynomos-games` checks logged: `check=<name> result=pass|fail|blocked[ detail=…]`
 /// per check, then `done passed=<n> failed=<n> blocked=<n>`, or `error detail=…` if the run
 /// could not go on.
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
@@ -1853,7 +1853,7 @@ fn closed_before_restart(
     }
 }
 
-const RECOVERY_STARTED: &str = "hearth-recovery.service started for a shell that restarts";
+const RECOVERY_STARTED: &str = "bathynomos-recovery.service started for a shell that restarts";
 
 fn times(count: u32) -> String {
     match count {
@@ -2076,7 +2076,7 @@ fn compositor_message(entry: &Entry) -> Option<&str> {
 pub fn refuses_kernel(console: &str) -> bool {
     console
         .lines()
-        .any(|line| line.contains(r"\EFI\Linux\hearth") && line.contains("Access denied"))
+        .any(|line| line.contains(r"\EFI\Linux\bathynomos") && line.contains("Access denied"))
 }
 
 /// Whether U-Boot wrote to the console that it tried a USB drive and could not start it.
@@ -2299,8 +2299,9 @@ mod tests {
     }
 
     fn core_dump(exe: &str, pid: &str) -> Entry {
-        let message = format!("Process {pid} (hearth-composit) of user 1000 dumped core.");
-        let filename = format!("/var/lib/systemd/coredump/core.hearth-composit.1000.b.{pid}.1.zst");
+        let message = format!("Process {pid} (bathynomos-composit) of user 1000 dumped core.");
+        let filename =
+            format!("/var/lib/systemd/coredump/core.bathynomos-composit.1000.b.{pid}.1.zst");
         entry(&[
             ("SYSLOG_IDENTIFIER", "systemd-coredump"),
             ("MESSAGE_ID", COREDUMP_MESSAGE_ID),
@@ -2444,7 +2445,7 @@ mod tests {
         with_shell.push(shell_started());
         assert!(matches!(
             games(&booted_without_shell(with_shell)),
-            Verdict::Failed(reason) if reason == "hearth-shell.service started"
+            Verdict::Failed(reason) if reason == "bathynomos-shell.service started"
         ));
     }
 
@@ -2491,14 +2492,14 @@ mod tests {
         ));
         assert!(matches!(
             games(&[unit_failed]),
-            Verdict::Failed(reason) if reason.contains("hearth-vm-games.service failed")
+            Verdict::Failed(reason) if reason.contains("bathynomos-vm-games.service failed")
         ));
     }
 
     #[test]
     fn games_ignores_lines_from_other_units() {
         let elsewhere = entry(&[
-            ("_SYSTEMD_USER_UNIT", "hearth-game-1.service"),
+            ("_SYSTEMD_USER_UNIT", "bathynomos-game-1.service"),
             ("SYSLOG_IDENTIFIER", GAMES_CHECK_IDENTIFIER),
             ("MESSAGE", "check=start result=fail"),
         ]);
@@ -2537,11 +2538,11 @@ mod tests {
         for fields in [
             [
                 ("_SYSTEMD_USER_UNIT", COMPOSITOR_UNIT),
-                ("SYSLOG_IDENTIFIER", "hearth-shell"),
+                ("SYSLOG_IDENTIFIER", "bathynomos-shell"),
                 ("_PID", P1),
             ],
             [
-                ("_SYSTEMD_USER_UNIT", "hearth-shell.service"),
+                ("_SYSTEMD_USER_UNIT", "bathynomos-shell.service"),
                 ("SYSLOG_IDENTIFIER", COMPOSITOR_IDENTIFIER),
                 ("_PID", P1),
             ],
@@ -2627,7 +2628,7 @@ mod tests {
         );
         assert!(matches!(
             boot(&after_boot(vec![failed_report])),
-            Verdict::Failed(reason) if reason == "hearth-machine.service failed"
+            Verdict::Failed(reason) if reason == "bathynomos-machine.service failed"
         ));
     }
 
@@ -2652,7 +2653,7 @@ mod tests {
         ));
         assert!(matches!(
             boot(&[frame_1(P1), frame_2(P1), started(), shell_started(), shell_started()]),
-            Verdict::Failed(reason) if reason == "hearth-shell.service started more than once"
+            Verdict::Failed(reason) if reason == "bathynomos-shell.service started more than once"
         ));
     }
 
@@ -2770,7 +2771,8 @@ mod tests {
             [CoreDump {
                 pid: 812,
                 filename: Some(
-                    "/var/lib/systemd/coredump/core.hearth-composit.1000.b.812.1.zst".to_owned()
+                    "/var/lib/systemd/coredump/core.bathynomos-composit.1000.b.812.1.zst"
+                        .to_owned()
                 ),
             }]
         );
@@ -2853,7 +2855,7 @@ mod tests {
         );
         assert!(matches!(
             crash(&[shell_restarted(), shell_restarted()]),
-            Verdict::Failed(reason) if reason.contains("hearth-shell.service failed or restarted")
+            Verdict::Failed(reason) if reason.contains("bathynomos-shell.service failed or restarted")
         ));
     }
 
@@ -2892,7 +2894,7 @@ mod tests {
         assert_eq!(crashed(vec![shell_started()]), Verdict::Passed);
         assert!(matches!(
             crashed(vec![shell_started(), shell_started()]),
-            Verdict::Failed(reason) if reason == "hearth-shell.service started more than once"
+            Verdict::Failed(reason) if reason == "bathynomos-shell.service started more than once"
         ));
     }
 
@@ -3505,7 +3507,8 @@ mod tests {
             observations.kernel_refused = refuses_kernel(console);
             evaluate(Scenario::AlteredKernel, machine(&outputs()), &observations)
         };
-        let refusal = "Error loading EFI binary \\EFI\\Linux\\hearth_0.1.0.efi: Access denied\r\n";
+        let refusal =
+            "Error loading EFI binary \\EFI\\Linux\\bathynomos_0.1.0.efi: Access denied\r\n";
         assert_eq!(altered(refusal, &[]), Verdict::Passed);
         assert_eq!(
             altered(&refusal.replace("Access denied", "Load error"), &[]),
@@ -3765,7 +3768,7 @@ mod tests {
         ));
     }
 
-    const GAME_UNIT: &str = "hearth-game-0123456789abcdef0123456789abcdef.service";
+    const GAME_UNIT: &str = "bathynomos-game-0123456789abcdef0123456789abcdef.service";
 
     fn logged(unit: &str, identifier: &str, pid: &str, message: &str) -> Entry {
         entry(&[
@@ -3858,7 +3861,7 @@ mod tests {
 
     #[test]
     fn a_delay_of_logind_that_runs_out_is_kept_after_a_restart() {
-        let message = "Delay lock is active (UID 1000/hearth, PID 812/hearth-shell) but inhibitor \
+        let message = "Delay lock is active (UID 1000/bathynomos, PID 812/bathynomos-shell) but inhibitor \
                        timeout is reached.";
         let said_by = |unit| {
             observe(&[
@@ -4001,8 +4004,8 @@ mod tests {
             (shell_failed(), format!("{SHELL_UNIT} failed")),
             (shell_restarted(), format!("{SHELL_UNIT} failed")),
             (
-                core_dump("/usr/bin/hearth-emu", "1200"),
-                "/usr/bin/hearth-emu dumped core".to_owned(),
+                core_dump("/usr/bin/bathynomos-emu", "1200"),
+                "/usr/bin/bathynomos-emu dumped core".to_owned(),
             ),
         ] {
             let mut entries = entries.clone();
@@ -4076,7 +4079,7 @@ mod tests {
         assert_eq!(killed(vec![resumed()]), Verdict::Passed);
         assert!(matches!(
             killed(vec![resumed(), shell_failed()]),
-            Verdict::Failed(reason) if reason.contains("hearth-shell.service failed or restarted")
+            Verdict::Failed(reason) if reason.contains("bathynomos-shell.service failed or restarted")
         ));
     }
 
@@ -4100,7 +4103,7 @@ mod tests {
                 Scenario::ShellKilled,
                 &killed(vec![shell_started(), shell_failed(), shell_restarted()])
             ),
-            Verdict::Failed(reason) if reason.contains("hearth-shell.service failed or restarted")
+            Verdict::Failed(reason) if reason.contains("bathynomos-shell.service failed or restarted")
         ));
         let recovery = unit_event(RECOVERY_UNIT, UNIT_STARTED_MESSAGE_ID, "done");
         assert_eq!(
@@ -4112,7 +4115,7 @@ mod tests {
         );
         assert!(matches!(
             verdict(Scenario::Play, &played(vec![shell_failed()])),
-            Verdict::Failed(reason) if reason.contains("hearth-shell.service failed or restarted")
+            Verdict::Failed(reason) if reason.contains("bathynomos-shell.service failed or restarted")
         ));
     }
 }

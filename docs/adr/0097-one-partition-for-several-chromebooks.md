@@ -59,7 +59,7 @@ The address of each U-Boot was not computed in these trials, and the header of t
 - **A compressed U-Boot**: every generation accepts it, and the partition has the room without it.
 
 ## Consequences
-- **[0082](0082-how-a-chromebook-starts.md) holds for all of them**: developer mode, the warning of the firmware, nothing on the screen before Hearth.
+- **[0082](0082-how-a-chromebook-starts.md) holds for all of them**: developer mode, the warning of the firmware, nothing on the screen before BathynomOS.
 - **Bob before its revision 4 and Kevin before its revision 6 do not start**: Linux has no device tree with their names.
 - **A USB 3 drive on an RK3399 may be read at USB 2 speed**, depending on the side its plug is on: U-Boot does not know that side.
 - **A new U-Boot can break one family and not the others**, and the VM of the nightly test shows neither. Each raise of its commit needs the checks above.

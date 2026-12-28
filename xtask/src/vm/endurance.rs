@@ -32,7 +32,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
-use hearth_test_endurance::{SAMPLES, Sample, Service};
+use bathynomos_test_endurance::{SAMPLES, Sample, Service};
 use serde::Serialize;
 
 /// The exit criterion of the beta: 72 hours, and no growth after the first.
@@ -518,7 +518,7 @@ mod tests {
     use super::*;
 
     const ROUNDS: u64 = 25;
-    const SHELL: &str = "/user.slice/hearth-shell.service";
+    const SHELL: &str = "/user.slice/bathynomos-shell.service";
 
     /// A number up to `size` that looks drawn by chance, the same at each run.
     fn noise(round: u64, size: u64) -> u64 {
@@ -637,7 +637,7 @@ mod tests {
     fn processes_left_behind_fail_though_each_has_a_name_of_its_own() {
         let failure = failure_with(|round, sample| {
             for left in 0..round {
-                let name = format!("/user.slice/hearth-game-{left}.service");
+                let name = format!("/user.slice/bathynomos-game-{left}.service");
                 sample.services.insert(
                     name,
                     Service {

@@ -4,7 +4,7 @@ Working rules for agents and humans.
 
 ## Principles
 
-1. **Console, not desktop.** The system is never visible: no cursor, no window appearing, no black frame; the one exception is in [experience.md](docs/design/experience.md#principles), principle 5. HOME always answers. Hearth decides what is on screen, who receives input and when a game runs.
+1. **Console, not desktop.** The system is never visible: no cursor, no window appearing, no black frame; the one exception is in [experience.md](docs/design/experience.md#principles), principle 5. HOME always answers. BathynomOS decides what is on screen, who receives input and when a game runs.
 2. **The assembled product, in the cloud, is the judge.** A milestone is done when the real image, booted in a VM by CI, passes a scenario and leaves evidence (screenshots, audio, log). Real hardware is the exception.
 3. **Isolation.** Compositor, shell and game run in separate units; any one can crash without taking down the others.
 4. **No in-house root code.** Privileged work goes through udisks2, logind, systemd-sysupdate, template units and polkit, over D-Bus.
@@ -33,7 +33,7 @@ Working rules for agents and humans.
 - A structural decision gets a short ADR in `docs/adr/`. A decision that is replaced is marked superseded, not deleted.
 - Work follows the [order of the plan](ARCHITECTURE.md#milestones), whose milestones have names and no numbers, and never comes down to a single part under way. The current milestone comes first. As soon as it has no other independent part to start, those of the next milestones start, several at a time, in that order, except where a decision record sets a later start. "ARM" is worked on beside the others, as the project owner wants. A part is independent when it needs nothing unmerged and does not rewrite what an open pull request changes. An idea without a place in the plan is an issue labelled `idea`; one that is refused is closed with the reason. A new idea is studied, with a throwaway prototype if it needs one, and given a place in the plan; its code starts in its turn, by the same rule. Repairs, of `main`, of CI or of what is delivered, belong to no milestone and do not wait.
 - Several agents in parallel, never two on the same component.
-- `hearth-old` (the earlier project, not public) is a read-only reference: copy file by file when a milestone needs it; none of its decisions are binding.
+- `bathynomos-old` (the earlier project, not public) is a read-only reference: copy file by file when a milestone needs it; none of its decisions are binding.
 - Anything unverified is marked "unverified".
 
 ## Verification
@@ -43,25 +43,25 @@ reuse lint
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked   # levels 1 and 2
-cargo test -p hearth-shell --test text_fits --locked   # after a change of a screen or of a text, 10 minutes
-cargo clippy -p hearth-emu --test cores --test cores-ps1 --locked -- -D warnings   # `--all-targets` skips it
-cargo clippy -p hearth-shell --test text_fits --locked -- -D warnings   # skipped too
-cargo clippy -p hearth-games --test systemd --locked -- -D warnings   # skipped too; the checks themselves run in CI
-cargo clippy -p hearth-design -p hearth-controller --no-default-features --all-targets --locked -- -D warnings   # as an application without Qt or controllers uses them
-HEARTH_CORES_DIR=<built cores> cargo test -p hearth-emu --test cores --test cores-ps1 --locked   # CI only
-cargo clippy -p hearth-gamestream --test sunshine --locked -- -D warnings   # skipped too
-HEARTH_LIBRARIES_DIR=<built libraries> xvfb-run -s "-screen 0 1280x720x24 -noreset" cargo test -p hearth-gamestream --test sunshine --locked   # needs Sunshine and Avahi, as `tests.yml` installs them
+cargo test -p bathynomos-shell --test text_fits --locked   # after a change of a screen or of a text, 10 minutes
+cargo clippy -p bathynomos-emu --test cores --test cores-ps1 --locked -- -D warnings   # `--all-targets` skips it
+cargo clippy -p bathynomos-shell --test text_fits --locked -- -D warnings   # skipped too
+cargo clippy -p bathynomos-games --test systemd --locked -- -D warnings   # skipped too; the checks themselves run in CI
+cargo clippy -p bathynomos-design -p bathynomos-controller --no-default-features --all-targets --locked -- -D warnings   # as an application without Qt or controllers uses them
+BATHYNOMOS_CORES_DIR=<built cores> cargo test -p bathynomos-emu --test cores --test cores-ps1 --locked   # CI only
+cargo clippy -p bathynomos-gamestream --test sunshine --locked -- -D warnings   # skipped too
+BATHYNOMOS_LIBRARIES_DIR=<built libraries> xvfb-run -s "-screen 0 1280x720x24 -noreset" cargo test -p bathynomos-gamestream --test sunshine --locked   # needs Sunshine and Avahi, as `tests.yml` installs them
 cargo deny check
 cargo xtask cores check   # recipes and engine manifests of `cores/`
 cargo xtask parts check   # every part fetched from elsewhere is in parts.toml, and its version where it says; `watch` compares them with their sources
-cargo xtask licenses hearth   # every crate of Hearth's programs has an allowed licence and its text
+cargo xtask licenses bathynomos   # every crate of BathynomOS's programs has an allowed licence and its text
 cargo xtask cores build --toolchain <system> --destdir <dir>   # CI only: installs the cores, building those that changed
 cargo xtask libraries check   # recipes of `libraries/`; `build` installs them, with the options of `cores build`
 cargo xtask machines --packages <dir> --u-boot <dir>   # at a new date of the ARM packages, or a new U-Boot: the machines they start and their sound, from the packages of the kernel, of its firmware, of alsa-ucm-conf and of systemd unpacked in the first, after `depmod`, and the boards of U-Boot's source
 cargo xtask translations check   # every string of the interface in every language; `update` extracts new ones
 cargo xtask shell-screens --games-dir <dir>   # captures of the shell under the headless compositor, a game played included; needs systemd 257 or later and PipeWire with a sink in the user session
 cargo xtask text-entry   # the on-screen keyboard under the headless compositor, typed on and timed
-python3 -B tools/design/check.py crates/*/qml crates/hearth-shell/examples   # no literal colour, size or duration
+python3 -B tools/design/check.py crates/*/qml crates/bathynomos-shell/examples   # no literal colour, size or duration
 python3 -B tools/navigation/check.py docs/design/navigation.toml
 python3 -B tools/navigation/gen.py <file> && diff -u docs/design/navigation.toml <file>   # the graph is up to date
 ```

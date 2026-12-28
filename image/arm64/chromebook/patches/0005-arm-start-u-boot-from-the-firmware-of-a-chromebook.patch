@@ -1,4 +1,4 @@
-From: The Hearth Authors
+From: The BathynomOS Authors
 Subject: [PATCH] arm: start U-Boot from the firmware of a Chromebook
 
 The firmware of a Chromebook starts a kernel for 64-bit ARM from a ChromeOS
@@ -60,7 +60,7 @@ index 00000000..57e9d119
 + * U-Boot started by the firmware of a Chromebook in place of a kernel: the
 + * device tree and the memory are those that the firmware passes.
 + *
-+ * Copyright (C) 2026 The Hearth Authors
++ * Copyright (C) 2026 The BathynomOS Authors
 + */
 +
 +#include <fdtdec.h>

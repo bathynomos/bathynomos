@@ -13,22 +13,22 @@ base64.workspace = true
 clap.workspace = true
 dtoolkit = "0.6"
 goblin = { version = "0.10", default-features = false, features = ["std", "elf32", "elf64", "endian_fd", "pe32", "pe64"] }
-hearth-games = { path = "../crates/hearth-games" }
-hearth-library = { path = "../crates/hearth-library" }
-hearth-linguist = { path = "../crates/hearth-linguist" }
-hearth-test-bluez = { path = "../crates/hearth-test-bluez" }
-hearth-test-inputplumber = { path = "../crates/hearth-test-inputplumber" }
-hearth-test-localed = { path = "../crates/hearth-test-localed" }
-hearth-test-networkmanager = { path = "../crates/hearth-test-networkmanager" }
-hearth-test-timedated = { path = "../crates/hearth-test-timedated" }
-hearth-test-endurance = { path = "../crates/hearth-test-endurance" }
-hearth-test-ps1 = { path = "../crates/hearth-test-ps1" }
-hearth-test-psp = { path = "../crates/hearth-test-psp" }
-hearth-test-save = { path = "../crates/hearth-test-save" }
-hearth-test-gamecube-wii = { path = "../crates/hearth-test-gamecube-wii" }
-hearth-test-sega-8-bit = { path = "../crates/hearth-test-sega-8-bit" }
-hearth-test-sysupdate = { path = "../crates/hearth-test-sysupdate" }
-hearth-test-udisks = { path = "../crates/hearth-test-udisks" }
+bathynomos-games = { path = "../crates/bathynomos-games" }
+bathynomos-library = { path = "../crates/bathynomos-library" }
+bathynomos-linguist = { path = "../crates/bathynomos-linguist" }
+bathynomos-test-bluez = { path = "../crates/bathynomos-test-bluez" }
+bathynomos-test-inputplumber = { path = "../crates/bathynomos-test-inputplumber" }
+bathynomos-test-localed = { path = "../crates/bathynomos-test-localed" }
+bathynomos-test-networkmanager = { path = "../crates/bathynomos-test-networkmanager" }
+bathynomos-test-timedated = { path = "../crates/bathynomos-test-timedated" }
+bathynomos-test-endurance = { path = "../crates/bathynomos-test-endurance" }
+bathynomos-test-ps1 = { path = "../crates/bathynomos-test-ps1" }
+bathynomos-test-psp = { path = "../crates/bathynomos-test-psp" }
+bathynomos-test-save = { path = "../crates/bathynomos-test-save" }
+bathynomos-test-gamecube-wii = { path = "../crates/bathynomos-test-gamecube-wii" }
+bathynomos-test-sega-8-bit = { path = "../crates/bathynomos-test-sega-8-bit" }
+bathynomos-test-sysupdate = { path = "../crates/bathynomos-test-sysupdate" }
+bathynomos-test-udisks = { path = "../crates/bathynomos-test-udisks" }
 memchr = "2.8"
 png = "0.18"
 serde.workspace = true

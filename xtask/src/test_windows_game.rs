@@ -17,7 +17,7 @@ pub fn run() -> Result<()> {
     let output = repo_root().join(OUTPUT_DIR);
     fs::create_dir_all(&output)
         .with_context(|| format!("failed to create {}", output.display()))?;
-    let program = output.join("hearth-test.exe");
+    let program = output.join("bathynomos-test.exe");
     run_command(
         Command::new("x86_64-w64-mingw32-gcc")
             .args([
@@ -42,7 +42,7 @@ pub fn run() -> Result<()> {
     )?;
     println!("Windows test game: {}", program.display());
 
-    let installer = output.join("Hearth Test Setup.msi");
+    let installer = output.join("BathynomOS Test Setup.msi");
     run_command(
         Command::new("wixl")
             .args(["--arch", "x64"])

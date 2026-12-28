@@ -6,12 +6,12 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use hearth_test_endurance::{Sample, Service};
+use bathynomos_test_endurance::{Sample, Service};
 use rustix::fs::statvfs;
 use rustix::param::clock_ticks_per_second;
 
 /// Where the player's data is, and the journal, on the same partition.
-const DATA: &str = "/var/lib/hearth";
+const DATA: &str = "/var/lib/bathynomos";
 const JOURNAL: &str = "/var/log/journal";
 
 /// The internal disk of the virtual machine, whose written sectors the kernel counts, each of 512
@@ -20,7 +20,7 @@ const DISK: &str = "/sys/class/block/vda/stat";
 const WRITTEN_SECTORS: usize = 6;
 
 /// What the names of the harness's own units hold.
-const HARNESS: &str = "/hearth-vm-";
+const HARNESS: &str = "/bathynomos-vm-";
 
 /// Memory in `/proc/<pid>/smaps_rollup` that no file on a disk holds: what several processes share
 /// counts for each in part.

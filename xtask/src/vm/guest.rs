@@ -19,26 +19,26 @@ use super::scenario::{
 use crate::arch::Arch;
 
 /// 9p mount tag of the results share exported by QEMU.
-pub const RESULTS_MOUNT_TAG: &str = "hearth-results";
+pub const RESULTS_MOUNT_TAG: &str = "bathynomos-results";
 
 /// The mounts of the shares wait until the transport of 9p is loaded: while udev loads it, the
 /// kernel already takes a mount, but knows none of the shares.
 const RESULTS_MOUNT_UNIT: &str = "\
 [Unit]
-Description=Hearth VM test results share
+Description=BathynomOS VM test results share
 ConditionPathExists=!/etc/initrd-release
 Wants=modprobe@9pnet_virtio.service
 After=modprobe@9pnet_virtio.service
 
 [Mount]
-What=hearth-results
-Where=/run/hearthvm
+What=bathynomos-results
+Where=/run/bathynomosvm
 Type=9p
 Options=trans=virtio,version=9p2000.L,msize=262144
 ";
 
 /// Guest unit that exports the core dumps when the VM shuts down.
-const RESULTS_SERVICE: &str = "hearth-vm-results.service";
+const RESULTS_SERVICE: &str = "bathynomos-vm-results.service";
 
 /// No `ExecStart=`: systemd.service(5) allows that for `Type=oneshot` with
 /// `RemainAfterExit=yes` and an `ExecStop=`.
@@ -47,12 +47,12 @@ const RESULTS_SERVICE_UNIT: &str = "\
 Description=Export core dumps to the VM test host
 # systemd.wants= on the kernel command line also applies in the initrd.
 ConditionPathExists=!/etc/initrd-release
-RequiresMountsFor=/run/hearthvm /var/lib/systemd/coredump
+RequiresMountsFor=/run/bathynomosvm /var/lib/systemd/coredump
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStop=-/usr/bin/cp --recursive --no-preserve=ownership /var/lib/systemd/coredump /run/hearthvm/
+ExecStop=-/usr/bin/cp --recursive --no-preserve=ownership /var/lib/systemd/coredump /run/bathynomosvm/
 ";
 
 /// Guest unit that writes the state of the kernel to the journal each time the compositor
@@ -61,7 +61,7 @@ ExecStop=-/usr/bin/cp --recursive --no-preserve=ownership /var/lib/systemd/cored
 /// the rest: next to the timers due, they tell whether a CPU still takes its timer interrupt.
 /// Without huge pages, as every unit here that follows the journal: it would bring them back for
 /// journald, whose unit says what they cost, and which nothing follows on a player's console.
-pub const LATE_FRAMES_SERVICE: &str = "hearth-vm-late-frames.service";
+pub const LATE_FRAMES_SERVICE: &str = "bathynomos-vm-late-frames.service";
 
 const LATE_FRAMES_SERVICE_UNIT: &str = "\
 [Unit]
@@ -72,7 +72,7 @@ ConditionPathExists=!/etc/initrd-release
 [Service]
 MemoryTHP=disable
 ExecStart=/usr/bin/sh -c '\
-journalctl --follow --lines=0 --output=cat _COMM=hearth-composit | \
+journalctl --follow --lines=0 --output=cat _COMM=bathynomos-composit | \
 while read -r line; do \
 case \"$$line\" in *\"has not reached its output\"*) \
 cat /proc/interrupts /proc/stat; \
@@ -82,15 +82,15 @@ esac; done'
 ";
 
 /// User unit of the scenarios that break the compositor from outside.
-const CRASH_SERVICE: &str = "hearth-vm-crash.service";
+const CRASH_SERVICE: &str = "bathynomos-vm-crash.service";
 
 /// The compositor is aborted, or stopped so that it misses its watchdog, once the shell is
 /// ready on it; in the early crash scenario, as soon as the compositor itself is ready,
 /// while the shell starts.
 fn crash_unit(scenario: Scenario) -> String {
     let units = match scenario {
-        Scenario::EarlyCrash => "hearth-compositor.service",
-        _ => "hearth-compositor.service hearth-shell.service",
+        Scenario::EarlyCrash => "bathynomos-compositor.service",
+        _ => "bathynomos-compositor.service bathynomos-shell.service",
     };
     let signal = match scenario {
         Scenario::Hang => "SIGSTOP",
@@ -105,7 +105,7 @@ Requisite={units}
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/systemctl --user kill --kill-whom=main --signal={signal} hearth-compositor.service
+ExecStart=/usr/bin/systemctl --user kill --kill-whom=main --signal={signal} bathynomos-compositor.service
 ",
         scenario
     )
@@ -136,20 +136,20 @@ ExecStart=/usr/bin/false
 }
 
 /// File system label of the USB drive that a scenario plugs in.
-pub const USB_DRIVE_LABEL: &str = "HEARTHUSB";
+pub const USB_DRIVE_LABEL: &str = "BATHYNUSB";
 
 /// 9p mount tag of the read-only payload share exported by QEMU.
-pub const PAYLOAD_MOUNT_TAG: &str = "hearth-payload";
+pub const PAYLOAD_MOUNT_TAG: &str = "bathynomos-payload";
 
-/// File the games scenario expects in the payload: the `hearth-games` systemd checks,
+/// File the games scenario expects in the payload: the `bathynomos-games` systemd checks,
 /// built from the same Arch snapshot as the image.
-pub const GAMES_CHECK_BINARY: &str = "hearth-games-systemd";
+pub const GAMES_CHECK_BINARY: &str = "bathynomos-games-systemd";
 
 /// The Windows test game, which it expects there too.
-const WINDOWS_GAME: &str = "windows/Hearth Test/hearth-test.exe";
+const WINDOWS_GAME: &str = "windows/BathynomOS Test/bathynomos-test.exe";
 
 /// The installer of that game, which the Windows game scenario expects.
-const WINDOWS_INSTALLER: &str = "windows-installer/Hearth Test Setup.msi";
+const WINDOWS_INSTALLER: &str = "windows-installer/BathynomOS Test Setup.msi";
 
 /// The driver those scenarios expect besides: Vulkan on the processor, for Direct3D, from the
 /// same Arch snapshot as the image, which has drivers for graphics processors only.
@@ -157,25 +157,25 @@ const VULKAN_DRIVER: &str = "libvulkan_lvp.so";
 
 /// Files the controller scenario expects in the payload: the virtual gamepad, built from
 /// the same Arch snapshot as the image, and the recording it replays.
-const GAMEPAD_BINARY: &str = "hearth-test-gamepad";
+const GAMEPAD_BINARY: &str = "bathynomos-test-gamepad";
 const GAMEPAD_RECORDING: &str = "every-control.rec";
 
 /// Files the scenarios that play a game expect in the payload besides the virtual
 /// gamepad: the recording played in a loop, the tool that imports games into the
 /// library, built like the gamepad, and the games to import.
 const PLAY_RECORDING: &str = "play.rec";
-const LIBRARY_BINARY: &str = "hearth-test-library";
-const TEST_ROM: &str = "games/hearth-test.gba";
+const LIBRARY_BINARY: &str = "bathynomos-test-library";
+const TEST_ROM: &str = "games/bathynomos-test.gba";
 /// The drive of the import scenario: the same ROM with its cover, a package, and a
 /// damaged one.
-const IMPORTED_ROM: &str = "import/hearth-test.gba";
-const IMPORTED_COVER: &str = "import/hearth-test.png";
-const IMPORTED_PACKAGE: &str = "import/packaged.hearth";
-const DAMAGED_PACKAGE: &str = "import/damaged.hearth";
+const IMPORTED_ROM: &str = "import/bathynomos-test.gba";
+const IMPORTED_COVER: &str = "import/bathynomos-test.png";
+const IMPORTED_PACKAGE: &str = "import/packaged.bathynomos";
+const DAMAGED_PACKAGE: &str = "import/damaged.bathynomos";
 
-const TWO_SCREEN_TEST_ROM: &str = "two-screens/hearth-test.nds";
-const FIRST_TEST_DISC: &str = "two-discs/hearth-test (Disc 1).chd";
-const SECOND_TEST_DISC: &str = "two-discs/hearth-test (Disc 2).chd";
+const TWO_SCREEN_TEST_ROM: &str = "two-screens/bathynomos-test.nds";
+const FIRST_TEST_DISC: &str = "two-discs/bathynomos-test (Disc 1).chd";
+const SECOND_TEST_DISC: &str = "two-discs/bathynomos-test (Disc 2).chd";
 const GAME_GEAR_ROM: &str = "several-consoles/Game Gear.gg";
 const GAMECUBE_DISC: &str = "several-consoles/GameCube.iso";
 const MASTER_SYSTEM_ROM: &str = "several-consoles/Master System.sms";
@@ -185,13 +185,13 @@ const REFUSED_GAME: &str = "machine-fit/refused.3ds";
 
 /// The drive of the native game scenario: its recipe, what the recipe downloads, and the
 /// player's file.
-const RECIPE: &str = "native-game/test-program.hearth-recipe";
-const RECIPE_DOWNLOAD: &str = "native-game/hearth-test-program.tar.gz";
+const RECIPE: &str = "native-game/test-program.bathynomos-recipe";
+const RECIPE_DOWNLOAD: &str = "native-game/bathynomos-test-program.tar.gz";
 const PLAYERS_FILE: &str = "native-game/original.dat";
 
 /// The drive of the touch app scenario: its recipe, and what the recipe downloads.
-const APP_RECIPE: &str = "touch-app/test-app.hearth-recipe";
-const APP_DOWNLOAD: &str = "touch-app/hearth-test-program.tar.gz";
+const APP_RECIPE: &str = "touch-app/test-app.bathynomos-recipe";
+const APP_DOWNLOAD: &str = "touch-app/bathynomos-test-program.tar.gz";
 
 /// Folders of the payload that hold the games to import, and those of the import, two
 /// screens, two discs, several consoles, machine fit, Windows game, native game and touch app
@@ -209,7 +209,7 @@ const PAYLOAD_TOUCH_APP: &str = "touch-app";
 /// Files the wireless scenario expects in the payload besides the access point's tools and
 /// settings: the checks, built like the gamepad, and for the host the Bluetooth devices with
 /// the library they run on.
-const RADIOS_BINARY: &str = "radios/hearth-test-radios";
+const RADIOS_BINARY: &str = "radios/bathynomos-test-radios";
 pub const RADIOS_BLUETOOTH: &str = "radios/bluetooth.py";
 pub const RADIOS_BUMBLE: &str = "radios/bumble.whl";
 
@@ -338,13 +338,13 @@ pub fn games_folder(scenario: Scenario) -> &'static str {
 
 const PAYLOAD_MOUNT_UNIT: &str = "\
 [Unit]
-Description=Hearth VM test payload share
+Description=BathynomOS VM test payload share
 ConditionPathExists=!/etc/initrd-release
 Wants=modprobe@9pnet_virtio.service
 After=modprobe@9pnet_virtio.service
 
 [Mount]
-What=hearth-payload
+What=bathynomos-payload
 Where=/run/payload
 Type=9p
 Options=ro,trans=virtio,version=9p2000.L,msize=262144
@@ -352,10 +352,10 @@ Options=ro,trans=virtio,version=9p2000.L,msize=262144
 
 /// Where the guest runs the checks from, on its root partition: the checks start themselves
 /// as the engine of game units, which see `/run`, where the payload is, and `/var` empty.
-const GAMES_CHECK_PATH: &str = "/srv/hearth-vm/hearth-games-systemd";
+const GAMES_CHECK_PATH: &str = "/srv/bathynomos-vm/bathynomos-games-systemd";
 
 /// Guest unit that installs the checks at [`GAMES_CHECK_PATH`] before the session starts.
-const PAYLOAD_SERVICE: &str = "hearth-vm-payload.service";
+const PAYLOAD_SERVICE: &str = "bathynomos-vm-payload.service";
 
 fn payload_service_unit() -> String {
     format!(
@@ -364,7 +364,7 @@ fn payload_service_unit() -> String {
 Description=Install the game unit checks from the VM test payload
 ConditionPathExists=!/etc/initrd-release
 RequiresMountsFor=/run/payload
-Before=hearth-session.service
+Before=bathynomos-session.service
 
 [Service]
 Type=oneshot
@@ -374,11 +374,11 @@ ExecStart=/usr/bin/install -D --mode=0755 /run/payload/{GAMES_CHECK_BINARY} {GAM
 }
 
 /// Guest unit that installs [`VULKAN_DRIVER`] where games see it, before the session starts.
-const VULKAN_SERVICE: &str = "hearth-vm-vulkan.service";
+const VULKAN_SERVICE: &str = "bathynomos-vm-vulkan.service";
 
 /// Where the driver is installed, and where Vulkan's loader is told of it.
-const VULKAN_DRIVER_PATH: &str = "/srv/hearth-vm/libvulkan_lvp.so";
-const VULKAN_DRIVER_MANIFEST: &str = "/etc/vulkan/icd.d/hearth-vm.json";
+const VULKAN_DRIVER_PATH: &str = "/srv/bathynomos-vm/libvulkan_lvp.so";
+const VULKAN_DRIVER_MANIFEST: &str = "/etc/vulkan/icd.d/bathynomos-vm.json";
 
 fn vulkan_service_unit() -> String {
     format!(
@@ -387,7 +387,7 @@ fn vulkan_service_unit() -> String {
 Description=Install the Vulkan driver of the VM test payload
 ConditionPathExists=!/etc/initrd-release
 RequiresMountsFor=/run/payload
-Before=hearth-session.service
+Before=bathynomos-session.service
 
 [Service]
 Type=oneshot
@@ -416,13 +416,13 @@ fn home_network_tmpfiles() -> String {
     // NetworkManager ignores a profile that others can read.
     format!(
         "d {RUNTIME_CONNECTIONS} 0700 root root -\n\
-         f~ {RUNTIME_CONNECTIONS}/hearth-wired.nmconnection 0600 root root - {}\n",
+         f~ {RUNTIME_CONNECTIONS}/bathynomos-wired.nmconnection 0600 root root - {}\n",
         BASE64.encode(profile)
     )
 }
 
 const WIRED_CONNECTION: &str = include_str!(
-    "../../../image/mkosi.extra/usr/lib/NetworkManager/system-connections/hearth-wired.nmconnection"
+    "../../../image/mkosi.extra/usr/lib/NetworkManager/system-connections/bathynomos-wired.nmconnection"
 );
 const RUNTIME_CONNECTIONS: &str = "/run/NetworkManager/system-connections";
 const ROUTER: &str = "10.0.2.2";
@@ -430,7 +430,7 @@ const NAME_SERVER: &str = "10.0.2.3";
 
 /// System unit that imports the payload's games into the player's library, as the
 /// player, before the session starts.
-const LIBRARY_SERVICE: &str = "hearth-vm-library.service";
+const LIBRARY_SERVICE: &str = "bathynomos-vm-library.service";
 
 fn library_unit(scenario: Scenario) -> String {
     let games = games_folder(scenario);
@@ -439,12 +439,12 @@ fn library_unit(scenario: Scenario) -> String {
 [Unit]
 Description=Import the VM test payload's games into the library
 ConditionPathExists=!/etc/initrd-release
-RequiresMountsFor=/run/payload /var/lib/hearth
-Before=hearth-session.service
+RequiresMountsFor=/run/payload /var/lib/bathynomos
+Before=bathynomos-session.service
 
 [Service]
 Type=oneshot
-User=hearth
+User=bathynomos
 ExecStart=/run/payload/{LIBRARY_BINARY} /run/payload/{games}
 "
     )
@@ -453,19 +453,19 @@ ExecStart=/run/payload/{LIBRARY_BINARY} /run/payload/{games}
 /// System unit that exports the player's saves and library when the VM shuts down, in the scenarios
 /// that play. The game runs under the player's user manager, so the unit starts before
 /// that manager and stops after it, once the game has written its save.
-const SAVES_SERVICE: &str = "hearth-vm-saves.service";
+const SAVES_SERVICE: &str = "bathynomos-vm-saves.service";
 
 const SAVES_SERVICE_UNIT: &str = "\
 [Unit]
 Description=Export the player's saves and library to the VM test host
 ConditionPathExists=!/etc/initrd-release
-RequiresMountsFor=/run/hearthvm /var/lib/hearth
-Before=hearth-session.service user@1000.service
+RequiresMountsFor=/run/bathynomosvm /var/lib/bathynomos
+Before=bathynomos-session.service user@1000.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStop=/usr/bin/cp --recursive --no-preserve=ownership /var/lib/hearth/saves /var/lib/hearth/library /run/hearthvm/
+ExecStop=/usr/bin/cp --recursive --no-preserve=ownership /var/lib/bathynomos/saves /var/lib/bathynomos/library /run/bathynomosvm/
 ";
 
 /// System unit of the scenarios that use a gamepad: plugs a USB gamepad into a virtual host
@@ -536,8 +536,8 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
 [Unit]
 Description=Drive the console with a USB gamepad (VM {} scenario)
 ConditionPathExists=!/etc/initrd-release
-{condition}RequiresMountsFor=/run/hearthvm /run/payload /sys/kernel/config
-Before=hearth-session.service user@1000.service
+{condition}RequiresMountsFor=/run/bathynomosvm /run/payload /sys/kernel/config
+Before=bathynomos-session.service user@1000.service
 
 [Service]
 Type=exec
@@ -551,7 +551,7 @@ ExecStop=/run/payload/{GAMEPAD_BINARY} unplug
 }
 
 /// The environment variable of [`GAMEPAD_UNIT`] that tells how long the endurance scenario lasts.
-const LENGTH_VARIABLE: &str = "HEARTH_VM_SECONDS";
+const LENGTH_VARIABLE: &str = "BATHYNOMOS_VM_SECONDS";
 
 /// Has the kernel stop a sleep once every program is frozen, wait a second and wake up, which it
 /// counts as a sleep. Nothing would wake the virtual machine, and its graphics card, its shares
@@ -576,11 +576,11 @@ pub fn length_credential(length: Duration) -> Credential {
 /// System unit of the services scenario: a sound card with speakers and a headphone jack, before
 /// the session starts. It is the kernel's loopback card, with the controls that tell the sound
 /// server of both.
-const SOUND_CARD_SERVICE: &str = "hearth-vm-sound-card.service";
+const SOUND_CARD_SERVICE: &str = "bathynomos-vm-sound-card.service";
 
 /// The controls, as `alsactl` saves them, and where the guest finds them.
 const SOUND_CARD_CONTROLS: &str = include_str!("../../../tests/sound-card/headphones.state");
-const SOUND_CARD_CONTROLS_PATH: &str = "/run/hearth-vm-sound-card.state";
+const SOUND_CARD_CONTROLS_PATH: &str = "/run/bathynomos-vm-sound-card.state";
 
 fn sound_card_unit() -> String {
     format!(
@@ -588,7 +588,7 @@ fn sound_card_unit() -> String {
 [Unit]
 Description=Sound card with a headphone jack (VM services scenario)
 ConditionPathExists=!/etc/initrd-release
-Before=hearth-session.service
+Before=bathynomos-session.service
 
 [Service]
 Type=oneshot
@@ -641,8 +641,8 @@ fn services_unit() -> String {
         "\
 [Unit]
 Description=Use system services as the player's session (VM services scenario)
-After=hearth-shell.service {device_unit}
-Requisite=hearth-shell.service
+After=bathynomos-shell.service {device_unit}
+Requisite=bathynomos-shell.service
 Wants={device_unit}
 
 [Service]
@@ -668,10 +668,10 @@ ExecStart=/usr/bin/timeout 30 sh -c 'until findmnt --source LABEL={USB_DRIVE_LAB
 }
 
 /// The shell's record of the first boot.
-const FIRST_BOOT_RECORD: &str = "/var/lib/hearth/first-boot.toml";
+const FIRST_BOOT_RECORD: &str = "/var/lib/bathynomos/first-boot.toml";
 
 /// Condition of the units of the install scenario that belong to the medium.
-const ON_THE_MEDIUM: &str = "ConditionKernelCommandLine=hearth.installer";
+const ON_THE_MEDIUM: &str = "ConditionKernelCommandLine=bathynomos.installer";
 
 /// User unit of the install scenario on the medium: the installer refuses the medium itself.
 fn medium_unit() -> String {
@@ -683,7 +683,7 @@ Description=Check that the installer refuses its medium (VM install scenario)
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/sh -c 'test -b /dev/sda && test ! -e /dev/hearth/install/sda && case $$(systemctl --no-ask-password start hearth-install@sda.service 2>&1) in *\"Assertion failed\"*) ;; *) exit 1 ;; esac'
+ExecStart=/usr/bin/sh -c 'test -b /dev/sda && test ! -e /dev/bathynomos/install/sda && case $$(systemctl --no-ask-password start bathynomos-install@sda.service 2>&1) in *\"Assertion failed\"*) ;; *) exit 1 ;; esac'
 "
     )
 }
@@ -707,7 +707,7 @@ fn installed_unit() -> String {
         "\
 [Unit]
 Description=Check the state of the installed system (VM install scenario)
-ConditionKernelCommandLine=!hearth.installer
+ConditionKernelCommandLine=!bathynomos.installer
 
 [Service]
 Type=oneshot
@@ -722,7 +722,7 @@ ExecStart=/usr/bin/test -e /sys/block/dm-0/slaves/vda{verity} -a -e /sys/block/d
 /// System unit of the wireless scenario: an access point on the second of two simulated
 /// Wi-Fi radios, in a network namespace of its own, so that the console reaches it only
 /// over the air. It gives addresses, and the time under the name of the console's server.
-const ACCESS_POINT_SERVICE: &str = "hearth-vm-access-point.service";
+const ACCESS_POINT_SERVICE: &str = "bathynomos-vm-access-point.service";
 
 const ACCESS_POINT_SERVICE_UNIT: &str = "\
 [Unit]
@@ -734,27 +734,27 @@ RequiresMountsFor=/run/payload
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/bin/modprobe mac80211_hwsim radios=2
-ExecStart=/usr/bin/ip netns add hearth-vm-air
-ExecStart=/run/payload/radios/iw phy phy1 set netns name hearth-vm-air
-ExecStart=/usr/bin/ip -n hearth-vm-air link add br0 type bridge
-ExecStart=/usr/bin/ip -n hearth-vm-air address add 10.90.0.1/24 dev br0
-ExecStart=/usr/bin/ip -n hearth-vm-air link set br0 up
+ExecStart=/usr/bin/ip netns add bathynomos-vm-air
+ExecStart=/run/payload/radios/iw phy phy1 set netns name bathynomos-vm-air
+ExecStart=/usr/bin/ip -n bathynomos-vm-air link add br0 type bridge
+ExecStart=/usr/bin/ip -n bathynomos-vm-air address add 10.90.0.1/24 dev br0
+ExecStart=/usr/bin/ip -n bathynomos-vm-air link set br0 up
 # It gives the time that the clock has now, an hour ahead, whatever the checks do to the
 # clock after.
-ExecStart=/usr/bin/sh -c 'ip netns exec hearth-vm-air /run/payload/radios/hearth-test-radios time-server &'
+ExecStart=/usr/bin/sh -c 'ip netns exec bathynomos-vm-air /run/payload/radios/bathynomos-test-radios time-server &'
 # hostapd derives the addresses of its three networks from this one, which NetworkManager
 # may have changed.
-ExecStart=/usr/bin/ip -n hearth-vm-air link set wlan1 address 02:00:00:00:01:00
+ExecStart=/usr/bin/ip -n bathynomos-vm-air link set wlan1 address 02:00:00:00:01:00
 # NetworkManager turns every radio of the machine off with the Wi-Fi, this one too.
 ExecStart=/usr/bin/sh -c 'until systemctl --quiet is-active NetworkManager.service && [ \"$$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager WirelessEnabled)\" = \"b true\" ]; do sleep 0.2; done'
-ExecStart=/usr/bin/ip netns exec hearth-vm-air /run/payload/radios/hostapd -B /run/payload/radios/hostapd.conf
-ExecStart=/usr/bin/ip netns exec hearth-vm-air /run/payload/radios/busybox udhcpd /run/payload/radios/udhcpd.conf
-ExecStart=/usr/bin/ip netns exec hearth-vm-air /run/payload/radios/busybox dnsd -d -c /run/payload/radios/dnsd.conf
+ExecStart=/usr/bin/ip netns exec bathynomos-vm-air /run/payload/radios/hostapd -B /run/payload/radios/hostapd.conf
+ExecStart=/usr/bin/ip netns exec bathynomos-vm-air /run/payload/radios/busybox udhcpd /run/payload/radios/udhcpd.conf
+ExecStart=/usr/bin/ip netns exec bathynomos-vm-air /run/payload/radios/busybox dnsd -d -c /run/payload/radios/dnsd.conf
 ";
 
 /// System units of the wireless scenario: restart NetworkManager when the player's session,
 /// which may not, asks for it with a file.
-const NETWORK_RESTART: &str = "hearth-vm-network-restart";
+const NETWORK_RESTART: &str = "bathynomos-vm-network-restart";
 
 const NETWORK_RESTART_PATH_UNIT: &str = "\
 [Unit]
@@ -762,7 +762,7 @@ Description=Wait for a request to restart NetworkManager (VM wireless scenario)
 ConditionPathExists=!/etc/initrd-release
 
 [Path]
-PathExists=/run/hearth/vm-restart-network
+PathExists=/run/bathynomos/vm-restart-network
 ";
 
 const NETWORK_RESTART_SERVICE_UNIT: &str = "\
@@ -771,13 +771,13 @@ Description=Restart NetworkManager (VM wireless scenario)
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/rm /run/hearth/vm-restart-network
+ExecStart=/usr/bin/rm /run/bathynomos/vm-restart-network
 ExecStart=/usr/bin/systemctl restart NetworkManager.service
 ";
 
 /// System unit of the wireless scenario: the Bluetooth adapter that `bluetooth.py` emulates on
 /// the host, behind a USB serial converter.
-const ADAPTER_SERVICE: &str = "hearth-vm-bluetooth-adapter.service";
+const ADAPTER_SERVICE: &str = "bathynomos-vm-bluetooth-adapter.service";
 
 const ADAPTER_SERVICE_UNIT: &str = "\
 [Unit]
@@ -796,7 +796,7 @@ ExecStart=/run/payload/radios/btattach --bredr /dev/ttyUSB0 --protocol h4 --spee
 /// The drop-ins also apply in the initrd, which must not start them either.
 const LATE_NETWORK_DROPIN: &str = "\
 [Service]
-ExecStartPre=+/usr/bin/sh -c 'until [ -S /run/user/1000/wayland-hearth ]; do sleep 0.2; done'
+ExecStartPre=+/usr/bin/sh -c 'until [ -S /run/user/1000/wayland-bathynomos ]; do sleep 0.2; done'
 ";
 
 /// User unit of the wireless scenario: drives the networks as the shell does, and pairs headphones.
@@ -805,8 +805,8 @@ fn wireless_unit() -> String {
         "\
 [Unit]
 Description=Use a cable, Wi-Fi networks and headphones as the player's session (VM wireless scenario)
-After=hearth-compositor.service
-Requisite=hearth-compositor.service
+After=bathynomos-compositor.service
+Requisite=bathynomos-compositor.service
 
 [Service]
 Type=oneshot
@@ -824,9 +824,9 @@ const ON_TRIAL: &str =
 const NOT_RESET: &str = "!/run/systemd/factory-reset-complete";
 
 /// File among the player's data that tells that the update was applied, or is about to be.
-const UPDATE_APPLIED: &str = "/var/lib/hearth/.vm-update-applied";
+const UPDATE_APPLIED: &str = "/var/lib/bathynomos/.vm-update-applied";
 
-const WRITE_UPDATE_UNIT: &str = "hearth-vm-write-update.service";
+const WRITE_UPDATE_UNIT: &str = "bathynomos-vm-write-update.service";
 
 /// User unit of the factory reset scenario, which the gamepad's drive starts: starts the
 /// update that the shell found on the USB drive, and says once it writes to the free slot.
@@ -841,7 +841,7 @@ Description=Write the update on the USB drive (VM factory reset scenario)
 [Service]
 Type=oneshot
 TimeoutStartSec=90
-SyslogIdentifier=hearth-vm-write-update
+SyslogIdentifier=bathynomos-vm-write-update
 ExecStart=/usr/bin/sh -c 'free=$$(lsblk -no PARTTYPE /dev/vda{free_slot}); test -n \"$$free\" || exit 1; updatectl --no-ask-password update & until [ \"$$(lsblk -no PARTTYPE /dev/vda{free_slot})\" != \"$$free\" ]; do sleep 0.1; done; echo update being written; wait'
 "
     )
@@ -855,11 +855,11 @@ fn data_unit() -> String {
         "\
 [Unit]
 Description=Check the player's data (VM scenarios)
-Before=hearth-shell.service
+Before=bathynomos-shell.service
 
 [Service]
 Type=oneshot
-WorkingDirectory=/var/lib/hearth
+WorkingDirectory=/var/lib/bathynomos
 SyslogIdentifier={DATA_IDENTIFIER}
 ExecStart=/usr/bin/sh -c 'if [ -e .vm-data ]; then sha256sum --quiet --check .vm-data.sum && echo {DATA_INTACT} || echo {DATA_LOST}; else head --bytes=16M /dev/urandom >.vm-data && sha256sum .vm-data >.vm-data.sum && sync && echo {DATA_WRITTEN}; fi'
 "
@@ -885,12 +885,12 @@ ExecStart=/usr/bin/sh -c '. /usr/lib/os-release; set -- /boot/FSCK*; if [ -e \"$
 
 /// System unit of the online update scenario: adds the server of the harness to the hosts
 /// and its certificate to the authorities of the image, whose own files stay as they are.
-const RELEASE_SERVICE: &str = "hearth-vm-release.service";
-const RELEASE_CERTIFICATE: &str = "/run/hearth-vm-release.crt";
+const RELEASE_SERVICE: &str = "bathynomos-vm-release.service";
+const RELEASE_CERTIFICATE: &str = "/run/bathynomos-vm-release.crt";
 
 fn release_unit() -> String {
     let added = |line: &str, to: &str| {
-        let whole = format!("/run/hearth-vm-{}", to.rsplit('/').next().unwrap_or(to));
+        let whole = format!("/run/bathynomos-vm-{}", to.rsplit('/').next().unwrap_or(to));
         format!(
             "ExecStart=/usr/bin/sh -c '{{ cat {to} && {line}; }} >{whole}'\n\
              ExecStart=/usr/bin/mount --bind {whole} {to}\n"
@@ -923,7 +923,7 @@ RemainAfterExit=yes
 /// guest restarts, which is what a power cut right after the update leaves: systemd-sysupdate
 /// renames the file last, and Linux writes the size of a renamed file later on this file
 /// system.
-const LOSE_UPDATE_SERVICE: &str = "hearth-vm-lose-update.service";
+const LOSE_UPDATE_SERVICE: &str = "bathynomos-vm-lose-update.service";
 
 fn lose_update_unit() -> String {
     format!(
@@ -945,12 +945,12 @@ ExecStop=/usr/bin/sh -c 'for kernel in /boot/EFI/Linux/%M_*+3*.efi; do [ -s \"$$
 }
 
 /// File that tells that the first update was lost.
-const UPDATE_LOST: &str = "/var/lib/hearth/.vm-update-lost";
+const UPDATE_LOST: &str = "/var/lib/bathynomos/.vm-update-lost";
 
 /// System unit that leaves the shell without a graphics driver, so that it starts and ends
 /// before its first frame: while the version is on trial in the rollback scenario, until the
 /// factory reset in the recovery one.
-const BREAK_SHELL_SERVICE: &str = "hearth-vm-break-shell.service";
+const BREAK_SHELL_SERVICE: &str = "bathynomos-vm-break-shell.service";
 
 /// Drop-in that leaves a program without a graphics driver.
 const NO_GRAPHICS: &str = "[Service]\nEnvironment=__EGL_VENDOR_LIBRARY_DIRS=/nonexistent\n";
@@ -969,12 +969,12 @@ Description=Keep the shell from drawing (VM {scenario} scenario)
 ConditionPathExists=!/etc/initrd-release
 ConditionPathExists={condition}
 After=systemd-factory-reset-complete.service
-Before=hearth-session.service
+Before=bathynomos-session.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/mkdir --parents /run/systemd/user/hearth-shell.service.d
-ExecStart=/usr/bin/sh -c 'printf \"{drop_in}\" > /run/systemd/user/hearth-shell.service.d/50-vm.conf'
+ExecStart=/usr/bin/mkdir --parents /run/systemd/user/bathynomos-shell.service.d
+ExecStart=/usr/bin/sh -c 'printf \"{drop_in}\" > /run/systemd/user/bathynomos-shell.service.d/50-vm.conf'
 "
     )
 }
@@ -986,13 +986,13 @@ fn games_check_unit() -> String {
         "\
 [Unit]
 Description=Check game units against the compositor (VM games scenario)
-After=hearth-compositor.service
-Requisite=hearth-compositor.service
+After=bathynomos-compositor.service
+Requisite=bathynomos-compositor.service
 
 [Service]
 Type=oneshot
 SyslogIdentifier={GAMES_CHECK_IDENTIFIER}
-ExecStart={GAMES_CHECK_PATH} run --windows-game \"/run/payload/{WINDOWS_GAME}\" /var/lib/hearth
+ExecStart={GAMES_CHECK_PATH} run --windows-game \"/run/payload/{WINDOWS_GAME}\" /var/lib/bathynomos
 "
     )
 }
@@ -1036,12 +1036,12 @@ fn panel_rules(outputs: &[Output]) -> Option<Credential> {
         .filter(|output| output.built_in)
         .map(|output| {
             format!(
-                "SUBSYSTEM==\"drm\", KERNEL==\"card*-{}\", ENV{{HEARTH_BUILT_IN}}=\"1\"\n",
+                "SUBSYSTEM==\"drm\", KERNEL==\"card*-{}\", ENV{{BATHYNOMOS_BUILT_IN}}=\"1\"\n",
                 output.connector
             )
         })
         .collect();
-    (!rules.is_empty()).then(|| Credential::new("udev.rules.90-hearth-vm-panels", rules))
+    (!rules.is_empty()).then(|| Credential::new("udev.rules.90-bathynomos-vm-panels", rules))
 }
 
 /// The rule that keeps the driver of a slow graphics card from loading for longer than the rest
@@ -1049,7 +1049,7 @@ fn panel_rules(outputs: &[Output]) -> Option<Credential> {
 fn slow_graphics_rule(late_graphics: bool) -> Option<Credential> {
     late_graphics.then(|| {
         Credential::new(
-            "udev.rules.10-hearth-vm-slow-graphics",
+            "udev.rules.10-bathynomos-vm-slow-graphics",
             "ACTION==\"add\", SUBSYSTEM==\"pci\", ATTR{class}==\"0x030000\", \
              PROGRAM=\"/usr/bin/sleep 8\"\n",
         )
@@ -1103,7 +1103,10 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
             "journal.forward_to_socket",
             format!("vsock:{VMADDR_CID_HOST}:{journal_port}"),
         ),
-        Credential::new("systemd.extra-unit.run-hearthvm.mount", RESULTS_MOUNT_UNIT),
+        Credential::new(
+            "systemd.extra-unit.run-bathynomosvm.mount",
+            RESULTS_MOUNT_UNIT,
+        ),
         Credential::new(
             format!("systemd.extra-unit.{RESULTS_SERVICE}"),
             RESULTS_SERVICE_UNIT,
@@ -1362,7 +1365,7 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
     }
     if machine.emulated {
         credentials.push(Credential::new(
-            "systemd.unit-dropin.dev-hearth-gpu.device~60-vm-emulated",
+            "systemd.unit-dropin.dev-bathynomos-gpu.device~60-vm-emulated",
             EMULATED_GPU_LIMIT,
         ));
         credentials.push(Credential::new(
@@ -1510,7 +1513,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
 
 /// tmpfiles.d lines installing the user unit `name`, which the user session starts.
 fn session_unit_tmpfiles(name: &str, content: &str) -> String {
-    let wants = format!("{RUNTIME_USER_UNITS}/hearth-session.target.wants");
+    let wants = format!("{RUNTIME_USER_UNITS}/bathynomos-session.target.wants");
     [
         user_unit_tmpfiles(name, content),
         directory(&wants),
@@ -1572,8 +1575,8 @@ mod tests {
         ];
         assert_eq!(
             kernel_cmdline("ttyS0", Scenario::Boot, machine(&outputs, 0)),
-            "console=ttyS0 systemd.wants=hearth-vm-results.service \
-             systemd.wants=hearth-vm-late-frames.service \
+            "console=ttyS0 systemd.wants=bathynomos-vm-results.service \
+             systemd.wants=bathynomos-vm-late-frames.service \
              video=Virtual-1:panel_orientation=right_side_up"
         );
         assert!(
@@ -1581,12 +1584,12 @@ mod tests {
         );
         assert!(
             kernel_cmdline("ttyS0", Scenario::Games, machine(&outputs[1..], 0)).ends_with(
-                " systemd.wants=hearth-vm-payload.service systemd.wants=hearth-vm-vulkan.service"
+                " systemd.wants=bathynomos-vm-payload.service systemd.wants=bathynomos-vm-vulkan.service"
             )
         );
         assert!(
             kernel_cmdline("ttyS0", Scenario::Services, machine(&outputs[1..], 0))
-                .ends_with(" systemd.wants=hearth-vm-sound-card.service")
+                .ends_with(" systemd.wants=bathynomos-vm-sound-card.service")
         );
     }
 
@@ -1603,8 +1606,8 @@ mod tests {
         );
         outputs[0].built_in = true;
         let rules = Credential::new(
-            "udev.rules.90-hearth-vm-panels",
-            "SUBSYSTEM==\"drm\", KERNEL==\"card*-Virtual-1\", ENV{HEARTH_BUILT_IN}=\"1\"\n",
+            "udev.rules.90-bathynomos-vm-panels",
+            "SUBSYSTEM==\"drm\", KERNEL==\"card*-Virtual-1\", ENV{BATHYNOMOS_BUILT_IN}=\"1\"\n",
         );
         assert!(credentials(Scenario::Boot, machine(&outputs, 0), 1024).contains(&rules));
         assert!(
@@ -1623,7 +1626,7 @@ mod tests {
             };
             let slow = credentials(Scenario::Boot, machine, 1024)
                 .iter()
-                .any(|credential| credential.name == "udev.rules.10-hearth-vm-slow-graphics");
+                .any(|credential| credential.name == "udev.rules.10-bathynomos-vm-slow-graphics");
             assert_eq!(slow, late_graphics);
             assert_eq!(
                 kernel_cmdline("ttyS0", Scenario::Boot, machine).contains(UDEV_CREDENTIALS_SERVICE),
@@ -1637,11 +1640,11 @@ mod tests {
         let outputs = [parse("Virtual-1=1920x1080")];
         assert!(
             kernel_cmdline("ttyS0", Scenario::InitrdFailure, machine(&outputs, 0))
-                .contains(" rd.systemd.wants=hearth-vm-failure.service")
+                .contains(" rd.systemd.wants=bathynomos-vm-failure.service")
         );
         assert!(
             kernel_cmdline("ttyS0", Scenario::SystemFailure, machine(&outputs, 0))
-                .contains(" systemd.wants=hearth-vm-failure.service")
+                .contains(" systemd.wants=bathynomos-vm-failure.service")
         );
         assert!(
             kernel_cmdline("ttyS0", Scenario::Rescue, machine(&outputs, 0))
@@ -1676,17 +1679,17 @@ mod tests {
         assert_eq!(lines.len(), 4);
         assert_eq!(lines[0], "d /run/systemd/user 0755 root root -");
         let unit = lines[1]
-            .strip_prefix("f~ /run/systemd/user/hearth-vm-crash.service 0644 root root - ")
+            .strip_prefix("f~ /run/systemd/user/bathynomos-vm-crash.service 0644 root root - ")
             .unwrap_or_default();
         assert_eq!(decode(unit), crash_unit);
         assert_eq!(
             lines[2],
-            "d /run/systemd/user/hearth-session.target.wants 0755 root root -"
+            "d /run/systemd/user/bathynomos-session.target.wants 0755 root root -"
         );
         assert_eq!(
             lines[3],
-            "L /run/systemd/user/hearth-session.target.wants/hearth-vm-crash.service \
-             - - - - /run/systemd/user/hearth-vm-crash.service"
+            "L /run/systemd/user/bathynomos-session.target.wants/bathynomos-vm-crash.service \
+             - - - - /run/systemd/user/bathynomos-vm-crash.service"
         );
     }
 
@@ -1716,7 +1719,7 @@ mod tests {
         }
         let lines = emulated_limits_tmpfiles();
         let shell =
-            "f~ /run/systemd/user/hearth-shell.service.d/50-vm-emulated.conf 0644 root root - ";
+            "f~ /run/systemd/user/bathynomos-shell.service.d/50-vm-emulated.conf 0644 root root - ";
         let content = lines.lines().find_map(|line| line.strip_prefix(shell));
         assert_eq!(content.map(decode).as_deref(), Some(EMULATED_LIMITS));
         let logind = "f~ /run/systemd/logind.conf.d/60-vm-emulated.conf 0644 root root - ";
@@ -1739,9 +1742,9 @@ mod tests {
             names(Scenario::Boot),
             [
                 "journal.forward_to_socket",
-                "systemd.extra-unit.run-hearthvm.mount",
-                "systemd.extra-unit.hearth-vm-results.service",
-                "systemd.extra-unit.hearth-vm-late-frames.service",
+                "systemd.extra-unit.run-bathynomosvm.mount",
+                "systemd.extra-unit.bathynomos-vm-results.service",
+                "systemd.extra-unit.bathynomos-vm-late-frames.service",
             ]
         );
         assert_eq!(
@@ -1752,13 +1755,13 @@ mod tests {
             names(Scenario::Games)[4..],
             [
                 "systemd.extra-unit.run-payload.mount",
-                "systemd.extra-unit.hearth-vm-payload.service",
-                "systemd.extra-unit.hearth-vm-vulkan.service",
+                "systemd.extra-unit.bathynomos-vm-payload.service",
+                "systemd.extra-unit.bathynomos-vm-vulkan.service",
                 "tmpfiles.extra",
             ]
         );
         assert!(PAYLOAD_MOUNT_UNIT.contains(&format!("What={PAYLOAD_MOUNT_TAG}\n")));
-        assert!(services_unit().contains("\nWants=dev-disk-by\\x2dlabel-HEARTHUSB.device\n"));
+        assert!(services_unit().contains("\nWants=dev-disk-by\\x2dlabel-BATHYNUSB.device\n"));
         assert!(
             gamepad_unit(Scenario::Controller, machine(&[], 0)).contains(&format!(
                 "ExecStart=/run/payload/{GAMEPAD_BINARY} replay /run/payload/{GAMEPAD_RECORDING}\n"

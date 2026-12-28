@@ -46,7 +46,7 @@ pub fn check() -> Result<()> {
 
     let runtime = env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
     ensure!(
-        UnixStream::connect(Path::new(&runtime).join("hearth-app-network")).is_err(),
+        UnixStream::connect(Path::new(&runtime).join("bathynomos-app-network")).is_err(),
         "the service that joins networks is in reach"
     );
     Ok(())

@@ -1,5 +1,5 @@
 From 889385a80cf3f8dd0ff170967fa088a6bcd1e447 Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Tue, 22 Dec 2026 07:19:59 +0000
 Subject: [PATCH 2/4] Fail to load a game that cannot start
 

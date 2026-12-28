@@ -1,0 +1,33 @@
+import QtQuick
+import BathynomOS.Design
+import BathynomOS.Shell
+
+// Confirms that the console forgets a paired device.
+QuestionDialog {
+    id: root
+
+    // One of the shell's `devices` or `headphones`.
+    required property var device
+
+    shown: shell.homeDialog === Shell.ForgetDeviceDialog
+    focusIndex: shell.homeDialogFocus
+    //: Makes the console forget a paired Bluetooth device.
+    confirmation: qsTr("Forget")
+
+    UiText {
+        width: parent.width
+        metrics: root.metrics
+        textStyle: UiText.Title
+        wrapMode: Text.Wrap
+        //: %1 is the name of a Bluetooth device.
+        text: qsTr("Forget %1?").arg(root.device?.name ?? "")
+    }
+
+    UiText {
+        width: parent.width
+        metrics: root.metrics
+        color: Tokens.textSecondary
+        wrapMode: Text.Wrap
+        text: qsTr("It will need to be paired again to be used.")
+    }
+}
