@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use bathynomos_test_endurance::{Sample, Service};
 use rustix::fs::statvfs;
-use rustix::param::clock_ticks_per_second;
+use rustix::param::{clock_ticks_per_second, page_size};
 
 /// Where the player's data is, and the journal, on the same partition.
 const DATA: &str = "/var/lib/bathynomos";
@@ -37,6 +37,15 @@ const MAPPED_MEMORY: [&str; 5] = [
 /// Memory in `/proc/meminfo` that the kernel cannot take back.
 const KERNEL_MEMORY: [&str; 4] = ["SUnreclaim:", "KernelStack:", "PageTables:", "Percpu:"];
 
+/// The memory that the kernel can give at once, in KiB. `MemAvailable` leaves out the free pages
+/// that each processor keeps in a list of its own, up to tens of MiB after a large release, though
+/// the kernel empties these lists when memory runs short.
+pub fn available_kib() -> Result<u64> {
+    let available = sum_of(&fs::read_to_string("/proc/meminfo")?, &["MemAvailable:"]);
+    let listed_pages = sum_of(&fs::read_to_string("/proc/zoneinfo")?, &["count:"]);
+    Ok(available + listed_pages * page_size() as u64 / 1024)
+}
+
 /// Measures the console, which took `answers_ms` to answer the presses of the last round.
 pub fn measure(answers_ms: BTreeMap<String, u64>) -> Result<Sample> {
     let memory = fs::read_to_string("/proc/meminfo")?;
@@ -49,7 +58,7 @@ pub fn measure(answers_ms: BTreeMap<String, u64>) -> Result<Sample> {
         kernel_kib: sum_of(&memory, &KERNEL_MEMORY),
         shared_kib: sum_of(&memory, &["Shmem:"]),
         used_kib: sum_of(&memory, &["MemTotal:", "SwapTotal:"])
-            .saturating_sub(sum_of(&memory, &["MemAvailable:", "SwapFree:"])),
+            .saturating_sub(available_kib()? + sum_of(&memory, &["SwapFree:"])),
         data_kib: kib(data.f_blocks - data.f_bfree).saturating_sub(journal_kib),
         journal_kib,
         free_kib: kib(data.f_bavail),

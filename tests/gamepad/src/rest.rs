@@ -18,8 +18,8 @@ const LENGTH: Duration = Duration::from_secs(10);
 const MOST_PER_SECOND: u64 = 10;
 
 /// The most memory that the whole system takes during a small game, that game included, in
-/// MiB (ADR 0098). It leaves 320 on a machine of 1 GB before anything is compressed.
-const MOST_MEMORY: u64 = 560;
+/// MiB (ADR 0098). It leaves 340 on a machine of 1 GB before anything is compressed.
+const MOST_MEMORY: u64 = 540;
 
 /// A service that has nothing to do for a running game.
 pub struct Service {
@@ -76,7 +76,7 @@ pub fn check_memory() -> Result<()> {
             .with_context(|| format!("the kernel does not tell {name}"))
     };
     ensure!(mebibytes("SwapTotal:")? > 0, "there is no compressed swap");
-    let left = mebibytes("MemAvailable:")?;
+    let left = usage::available_kib()? / 1024;
     let taken = mebibytes("MemTotal:")? - left;
     println!("the system and a small game take {taken} MiB of memory, and leave {left}");
     // From a run that passes too: what a failed one holds more shows against it.
