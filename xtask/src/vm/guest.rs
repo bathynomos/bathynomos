@@ -186,9 +186,11 @@ const RECIPE: &str = "native-game/test-program.bathynomos-recipe";
 const RECIPE_DOWNLOAD: &str = "native-game/bathynomos-test-program.tar.gz";
 const PLAYERS_FILE: &str = "native-game/original.dat";
 
-/// The drive of the touch app scenario: its recipe, and what the recipe downloads.
+/// The drive of the touch app scenario: its recipe, what the recipe downloads, and the video
+/// that the app plays from it.
 const APP_RECIPE: &str = "touch-app/test-app.bathynomos-recipe";
 const APP_DOWNLOAD: &str = "touch-app/bathynomos-test-program.tar.gz";
+const APP_VIDEO: &str = "touch-app/drive.video";
 
 /// Folders of the payload that hold the games to import, and those of the import, two
 /// screens, two discs, several consoles, machine fit, Windows game, native game and touch app
@@ -274,7 +276,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             RECIPE_DOWNLOAD,
             PLAYERS_FILE,
         ],
-        Scenario::TouchApp => &[GAMEPAD_BINARY, APP_RECIPE, APP_DOWNLOAD],
+        Scenario::TouchApp => &[GAMEPAD_BINARY, APP_RECIPE, APP_DOWNLOAD, APP_VIDEO],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
         Scenario::SeveralConsoles => &[
             GAMEPAD_BINARY,
@@ -1265,7 +1267,7 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                     gamepad_unit(scenario, machine),
                 ),
             ]);
-            if scenario == Scenario::NativeGame {
+            if scenario.has_a_cable() {
                 credentials.push(Credential::new("tmpfiles.extra", home_network_tmpfiles()));
             }
             if scenario == Scenario::WindowsGame {
@@ -1749,6 +1751,7 @@ mod tests {
             (Scenario::NativeGame, PLAYERS_FILE),
             (Scenario::TouchApp, APP_RECIPE),
             (Scenario::TouchApp, APP_DOWNLOAD),
+            (Scenario::TouchApp, APP_VIDEO),
         ] {
             assert!(payload_files(scenario).contains(&game));
             assert!(game.starts_with(&format!("{}/", games_folder(scenario))));
