@@ -96,16 +96,16 @@ fn resolve(
 /// the crates, which are in the list then, are removed.
 pub fn components(root: &Path, others: &[Other]) -> Result<Vec<Component>> {
     let licenses = root.join(LICENSES_DIR);
-    let (mut components, mut listed) = packages(root)?;
+    let (mut components, mut listed, mut problems) = packages(root)?;
     let crates = crates::take_installed(&licenses)?;
     listed.extend(crates.iter().flat_map(|krate| krate.texts.clone()));
     components.extend(crates);
     let mut components = by_name(components);
-    let mut problems: Vec<_> = components
+    let without_text = components
         .iter()
         .filter(|component| component.texts.is_empty())
-        .map(|component| format!("{} has no licence text", component.name))
-        .collect();
+        .map(|component| format!("{} has no licence text", component.name));
+    problems.extend(without_text);
 
     let mut texts: BTreeMap<&Path, Vec<PathBuf>> = BTreeMap::new();
     for file in files_under(&licenses)? {
@@ -140,12 +140,13 @@ pub fn components(root: &Path, others: &[Other]) -> Result<Vec<Component>> {
 }
 
 /// The packages installed in `root`, each under the name of what it was built from, and every
-/// file they have in [`LICENSES_DIR`].
-fn packages(root: &Path) -> Result<(Vec<Component>, BTreeSet<PathBuf>)> {
+/// file they have in [`LICENSES_DIR`]. Last, what is wrong with these files.
+fn packages(root: &Path) -> Result<(Vec<Component>, BTreeSet<PathBuf>, Vec<String>)> {
     let licenses = root.join(LICENSES_DIR);
     let database = root.join(PACKAGES);
     let mut components = Vec::new();
     let mut files = BTreeSet::new();
+    let mut problems = Vec::new();
     for directory in entries(&database)? {
         if !directory.is_dir() {
             continue;
@@ -160,7 +161,10 @@ fn packages(root: &Path) -> Result<(Vec<Component>, BTreeSet<PathBuf>)> {
         for file in Entry::parse(&installed).values("FILES") {
             // A name that ends with a slash is a directory, whose files have their own lines.
             if file.starts_with(LICENSES_DIR) && !file.ends_with('/') {
-                texts.extend(behind(root, Path::new(file))?);
+                match behind(root, Path::new(file))? {
+                    found if found.is_empty() => problems.push(format!("{file} is missing")),
+                    found => texts.extend(found),
+                }
             }
         }
         files.extend(texts.iter().cloned());
@@ -182,7 +186,7 @@ fn packages(root: &Path) -> Result<(Vec<Component>, BTreeSet<PathBuf>)> {
             texts,
         });
     }
-    Ok((components, files))
+    Ok((components, files, problems))
 }
 
 /// What `directory` holds, in an order that does not change from one build to the next.
@@ -224,9 +228,11 @@ fn add_new<T: PartialEq>(to: &mut Vec<T>, items: Vec<T>) {
     }
 }
 
-/// The files at `path` of the tree `root`, relative to [`LICENSES_DIR`]. A package can have a
-/// link there, to the directory of another.
+/// The files at `path` of the tree `root`, relative to [`LICENSES_DIR`]: none when it is
+/// missing. A package can have a link there, to the directory of another or to a text among
+/// its documentation, which keeps the name of the link.
 fn behind(root: &Path, path: &Path) -> Result<Vec<PathBuf>> {
+    let mut within = path.strip_prefix(LICENSES_DIR)?.to_owned();
     let mut path = path.to_owned();
     while root.join(&path).is_symlink() {
         let target = fs::read_link(root.join(&path))?;
@@ -234,15 +240,19 @@ fn behind(root: &Path, path: &Path) -> Result<Vec<PathBuf>> {
             Ok(target) => target.to_owned(),
             Err(_) => path.with_file_name(target),
         };
+        if let Ok(relative) = path.strip_prefix(LICENSES_DIR) {
+            within = relative.to_owned();
+        }
     }
-    let relative = path
-        .strip_prefix(LICENSES_DIR)
-        .with_context(|| format!("a licence text is in {}", path.display()))?;
-    if !root.join(&path).is_dir() {
-        return Ok(vec![relative.to_owned()]);
+    let target = root.join(&path);
+    if target.is_file() {
+        return Ok(vec![within]);
     }
-    let files = files_under(&root.join(&path))?;
-    Ok(files.into_iter().map(|file| relative.join(file)).collect())
+    if !target.is_dir() {
+        return Ok(Vec::new());
+    }
+    let files = files_under(&target)?;
+    Ok(files.into_iter().map(|file| within.join(file)).collect())
 }
 
 /// Replaces the page `file` of `licenses` by its text, unless it is one already.
@@ -400,7 +410,13 @@ mod tests {
         package(root, "linux", "linux", "GPL-2.0-only", &[])?;
         let own = ["usr/share/licenses/mesa/LICENSE"];
         package(root, "mesa", "mesa", "MIT", &own)?;
-        let link = ["usr/share/licenses/mesa-drivers"];
+        let documented = "usr/share/doc/mesa-drivers/NOTICE";
+        write(root, documented, "A text")?;
+        std::os::unix::fs::symlink(format!("/{documented}"), licenses.join("mesa/NOTICE"))?;
+        let link = [
+            "usr/share/licenses/mesa-drivers",
+            "usr/share/licenses/mesa/NOTICE",
+        ];
         package(root, "mesa-drivers", "mesa", "GPL2", &link)?;
         write(root, &format!("{PACKAGES}/ALPM_DB_VERSION"), "9")?;
         let anyhow = component("anyhow", &["MIT"], &["crates/anyhow-1/LICENSE"]);
@@ -428,7 +444,7 @@ mod tests {
                 component(
                     "mesa",
                     &["MIT", "GPL-2.0-only"],
-                    &["mesa/LICENSE", "spdx/GPL-2.0-only.txt"]
+                    &["mesa/LICENSE", "mesa/NOTICE", "spdx/GPL-2.0-only.txt"]
                 ),
                 component(
                     "Engine",
@@ -444,16 +460,18 @@ mod tests {
     }
 
     #[test]
-    fn a_text_of_nothing_and_a_package_without_text_are_refused() -> Result<()> {
+    fn everything_that_is_wrong_is_told_at_once() -> Result<()> {
         let image = image()?;
         package(image.path(), "bare", "bare", "Zlib", &[])?;
+        fs::remove_dir_all(image.path().join("usr/share/doc"))?;
         let problems = components(image.path(), &[other("Wine", "engine/parts/wine")])
             .err()
             .context("the image is accepted")?
             .to_string();
         assert_eq!(
             problems,
-            "bare has no licence text\n\
+            "usr/share/licenses/mesa/NOTICE is missing\n\
+             bare has no licence text\n\
              engine/LICENSE belongs to no component\n\
              engine/notices.html belongs to no component"
         );
