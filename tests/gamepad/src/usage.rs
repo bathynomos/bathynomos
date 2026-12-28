@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::os::unix::fs::MetadataExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use bathynomos_test_endurance::{Sample, Service};
 use rustix::fs::statvfs;
-use rustix::param::clock_ticks_per_second;
+use rustix::param::{clock_ticks_per_second, page_size};
 
 /// Where the player's data is, and the journal, on the same partition.
 const DATA: &str = "/var/lib/bathynomos";
@@ -25,8 +25,26 @@ const HARNESS: &str = "/bathynomos-vm-";
 /// Memory in `/proc/<pid>/smaps_rollup` that no file on a disk holds: what several processes share
 /// counts for each in part.
 const OWN_MEMORY: [&str; 3] = ["Pss_Anon:", "Pss_Shmem:", "SwapPss:"];
+/// What the report on the memory tells of each process: its own memory, the part of it in huge
+/// pages, and the files it maps.
+const MAPPED_MEMORY: [&str; 5] = [
+    "Pss_Anon:",
+    "AnonHugePages:",
+    "Pss_Shmem:",
+    "SwapPss:",
+    "Pss_File:",
+];
 /// Memory in `/proc/meminfo` that the kernel cannot take back.
 const KERNEL_MEMORY: [&str; 4] = ["SUnreclaim:", "KernelStack:", "PageTables:", "Percpu:"];
+
+/// The memory that the kernel can give at once, in KiB. `MemAvailable` leaves out the free pages
+/// that each processor keeps in a list of its own, up to tens of MiB after a large release, though
+/// the kernel empties these lists when memory runs short.
+pub fn available_kib() -> Result<u64> {
+    let available = sum_of(&fs::read_to_string("/proc/meminfo")?, &["MemAvailable:"]);
+    let listed_pages = sum_of(&fs::read_to_string("/proc/zoneinfo")?, &["count:"]);
+    Ok(available + listed_pages * page_size() as u64 / 1024)
+}
 
 /// Measures the console, which took `answers_ms` to answer the presses of the last round.
 pub fn measure(answers_ms: BTreeMap<String, u64>) -> Result<Sample> {
@@ -40,7 +58,7 @@ pub fn measure(answers_ms: BTreeMap<String, u64>) -> Result<Sample> {
         kernel_kib: sum_of(&memory, &KERNEL_MEMORY),
         shared_kib: sum_of(&memory, &["Shmem:"]),
         used_kib: sum_of(&memory, &["MemTotal:", "SwapTotal:"])
-            .saturating_sub(sum_of(&memory, &["MemAvailable:", "SwapFree:"])),
+            .saturating_sub(available_kib()? + sum_of(&memory, &["SwapFree:"])),
         data_kib: kib(data.f_blocks - data.f_bfree).saturating_sub(journal_kib),
         journal_kib,
         free_kib: kib(data.f_bavail),
@@ -50,18 +68,61 @@ pub fn measure(answers_ms: BTreeMap<String, u64>) -> Result<Sample> {
     })
 }
 
-/// What the processes of each control group use, those of the kernel and of the harness aside.
-fn services() -> Result<BTreeMap<String, Service>> {
-    let mut services: BTreeMap<String, Service> = BTreeMap::new();
-    for process in fs::read_dir("/proc")? {
-        let process = process?;
-        let is_process = process
+/// What holds the memory: the figures of the kernel, then a line for each process, the largest
+/// first.
+pub fn memory_report() -> Result<String> {
+    let mut report = fs::read_to_string("/proc/meminfo")?;
+    let mut held: Vec<_> = processes()?
+        .iter()
+        .filter_map(|path| held_by(path))
+        .collect();
+    held.sort_unstable_by(|a, b| b.cmp(a));
+    for (_, line) in held {
+        report.push_str(&line);
+        report.push('\n');
+    }
+    Ok(report)
+}
+
+/// The memory of its own that `process` holds, in KiB, and the line that describes all it maps.
+fn held_by(process: &Path) -> Option<(u64, String)> {
+    let memory = memory_of(process)?;
+    let name = fs::read_to_string(process.join("comm")).ok()?;
+    let mut line = format!("{} {}", process.file_name()?.display(), name.trim_end());
+    for field in MAPPED_MEMORY {
+        line.push_str(&format!(" {field} {} kB", sum_of(&memory, &[field])));
+    }
+    Some((sum_of(&memory, &OWN_MEMORY), line))
+}
+
+/// What the kernel sums up of the memory that `process` maps. One of the kernel maps none, and
+/// any other may have ended.
+fn memory_of(process: &Path) -> Option<String> {
+    fs::read_to_string(process.join("smaps_rollup"))
+        .ok()
+        .filter(|memory| !memory.is_empty())
+}
+
+fn processes() -> Result<Vec<PathBuf>> {
+    let mut processes = Vec::new();
+    for entry in fs::read_dir("/proc")? {
+        let entry = entry?;
+        let is_process = entry
             .file_name()
             .to_str()
             .is_some_and(|name| name.bytes().all(|byte| byte.is_ascii_digit()));
-        // A process may end at any time, and one of the kernel has no memory of its own.
-        if is_process
-            && let Some((group, used)) = used_by(&process.path())
+        if is_process {
+            processes.push(entry.path());
+        }
+    }
+    Ok(processes)
+}
+
+/// What the processes of each control group use, those of the kernel and of the harness aside.
+fn services() -> Result<BTreeMap<String, Service>> {
+    let mut services: BTreeMap<String, Service> = BTreeMap::new();
+    for process in processes()? {
+        if let Some((group, used)) = used_by(&process)
             && !group.contains(HARNESS)
         {
             let service = services.entry(group).or_default();
@@ -78,7 +139,7 @@ fn services() -> Result<BTreeMap<String, Service>> {
 fn used_by(process: &Path) -> Option<(String, Service)> {
     let read = |name| fs::read_to_string(process.join(name)).ok();
     let count = |name| Some(fs::read_dir(process.join(name)).ok()?.count() as u64);
-    let memory = read("smaps_rollup").filter(|memory| !memory.is_empty())?;
+    let memory = memory_of(process)?;
     let groups = read("cgroup")?;
     let group = groups.lines().find_map(|line| line.strip_prefix("0::"))?;
     let used = Service {
@@ -165,6 +226,16 @@ mod tests {
         let text = "Pss:  900 kB\nPss_Anon:  100 kB\nPss_File:  700 kB\nPss_Shmem: 20 kB\n\
                     SwapPss:  3 kB\n";
         assert_eq!(sum_of(text, &OWN_MEMORY), 123);
+    }
+
+    #[test]
+    fn reports_what_the_kernel_and_this_process_hold() -> Result<()> {
+        let report = memory_report()?;
+        assert!(report.contains("MemAvailable:"));
+        let this = format!("{} ", std::process::id());
+        let line = report.lines().find(|line| line.starts_with(&this));
+        assert!(line.is_some_and(|line| line.contains("AnonHugePages: ")));
+        Ok(())
     }
 
     #[test]
