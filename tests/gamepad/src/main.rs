@@ -460,11 +460,17 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
         }
         Mode::Catalogue { recording } => {
             let recording = read(&recording)?;
-            let mut driver = Driver::start_with_drive(machine)?;
-            driver.install_from_a_catalogue()?;
-            driver.launch_first_game()?;
-            driver.replay(&recording)?;
-            driver
+            if Driver::is_set_up() {
+                let mut driver = Driver::start_with_installation(machine)?;
+                driver.launch_first_game()?;
+                driver.replay(&recording)?;
+                driver
+            } else {
+                let mut driver = Driver::start_with_drive(machine)?;
+                driver.install_from_a_catalogue()?;
+                driver.restart()?;
+                driver
+            }
         }
         Mode::KillInputPlumber { recording } => {
             let recording = read(&recording)?;
