@@ -57,7 +57,7 @@ A two-screen game alone on one output shares it as `set_game_screens` of [`bathy
 |---|---|
 | Side by side | Both screens at the same scale (default on landscape outputs) |
 | Stacked | Screen 0 above screen 1 (default on portrait outputs) |
-| Large and small | Screen 0 on three quarters of the output, screen 1 in the corner beside it, or under it on a portrait output |
+| Large and small | Screen 0 on three quarters of the output, screen 1 in the middle of the rest, beside it, or under it on a portrait output |
 | One screen | Screen 0 alone |
 
 [Swapped](#swap-screens), the two screens trade places in every layout: screen 1 is on the left, above, large or alone.

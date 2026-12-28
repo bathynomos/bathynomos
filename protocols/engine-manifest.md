@@ -230,10 +230,10 @@ toplevel of its own, which the compositor places
   `"--screen", "0,0,256x192", "--screen", "0,192,256x192"`; those of the
   Nintendo 3DS, whose lower screen is narrower and centred, are
   `"--screen", "0,0,400x240", "--screen", "40,240,320x240"`.
-- `"--stylus", "<position>"`, a position as for `--button`, lets the first
-  player use the touch screen without touching: the right stick moves a stylus
-  that `bathynomos-emu` draws, and the button at that position touches with it. The
-  button presses nothing else, and the game sees the right stick centred.
+- `"--stylus", "<position>"`, a position as for `--button`, lets any
+  controller use the touch screen without touching: the right stick moves a
+  stylus that `bathynomos-emu` draws, and the button at that position touches
+  with it. The button presses nothing else, and the game sees the right stick centred.
 - `"--stylus-shares-stick", "true"` (default `false`) is for a console with a
   stick of its own at the right, such as the C-stick of a New Nintendo 3DS. The
   game has the stick until the button of `--stylus` or a click of the stick

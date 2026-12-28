@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::ensure;
 
-use crate::client::{Fill, Role, ScreenLayout, ShellEvent, Window, WindowSpec};
+use crate::client::{Client, Fill, Role, ScreenLayout, ShellEvent, Window, WindowSpec};
 use crate::expected::{dimmed, opaque};
 use crate::harness::Compositor;
 use crate::scenario::{
@@ -15,7 +15,7 @@ use crate::scenario::{
 
 /// A dual-screen game with one toplevel on each of two outputs, which the
 /// shell has not yet put in the foreground.
-fn dual_screen_game(shell: &mut crate::client::Client) -> anyhow::Result<(Game, Window, Window)> {
+fn dual_screen_game(shell: &mut Client) -> anyhow::Result<(Game, Window, Window)> {
     let mut game = connect_game(shell, "ds")?;
     game.client.bind_game()?;
     let first = game.client.show(WindowSpec::opaque(GAME_A).screen(0))?;
@@ -285,5 +285,45 @@ fn a_screen_left_out_keeps_its_place_and_gets_no_frame() -> anyhow::Result<()> {
     shell.set_game_screens("ds", ScreenLayout::Single, 0, 0)?;
     capture_centre(&compositor, "HDMI-A-1", opaque(GAME_A), 0)?.check(|_, _| opaque(GAME_A))?;
     game.client.wait_frames(&first, 1)?;
+    compositor.check_alive()
+}
+
+/// The main screen that a game with this instance id is told as it connects.
+fn main_screen_of_a_new_game(shell: &mut Client, instance_id: &str) -> anyhow::Result<u32> {
+    let mut game = connect_game(shell, instance_id)?;
+    game.client.bind_game()?;
+    game.client.roundtrip()?;
+    match game.client.state.main_screens[..] {
+        [screen] => Ok(screen),
+        ref told => anyhow::bail!("main screens {told:?}"),
+    }
+}
+
+#[test]
+fn an_arrangement_lasts_as_long_as_its_game() -> anyhow::Result<()> {
+    let compositor = Compositor::start(&["HDMI-A-1:1920x1080"])?;
+    compositor.wait_first_frame("HDMI-A-1")?;
+    let mut shell = start_shell(&compositor)?;
+    for id in ["ds", "never-started"] {
+        shell.set_game_screens(id, ScreenLayout::Automatic, 1, 0)?;
+    }
+    shell.roundtrip()?;
+    ensure!(main_screen_of_a_new_game(&mut shell, "ds")? == 1);
+    shell.wait_shell_event("the game gone", |event| {
+        *event == ShellEvent::GameGone("ds".to_owned())
+    })?;
+    ensure!(main_screen_of_a_new_game(&mut shell, "ds")? == 0);
+
+    // A game that runs keeps its own when the shell starts again.
+    shell.set_game_screens("kept", ScreenLayout::Automatic, 1, 0)?;
+    shell.roundtrip()?;
+    let mut kept = connect_game(&mut shell, "kept")?;
+    kept.client.bind_game()?;
+    kept.client.roundtrip()?;
+    drop(shell);
+    let mut shell = start_shell(&compositor)?;
+    kept.client.roundtrip()?;
+    ensure!(kept.client.state.main_screens == [1]);
+    ensure!(main_screen_of_a_new_game(&mut shell, "never-started")? == 0);
     compositor.check_alive()
 }

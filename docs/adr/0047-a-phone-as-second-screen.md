@@ -86,7 +86,7 @@ On a cloud machine of 4 cores without a GPU, which also ran the browser, with 60
 - The pairing and the listening rule serve "Play on another screen" as they are. "Local sync" and "Home service" pair consoles and servers, whose own programs can check each other: their ADRs reuse the code, the key and the refusal of others, not the web page.
 - `bathynomos_shell_v1` gains a request for the places of the two screens, on one display and on two, the layout and the swap together, which also answers [open question 2](../design/README.md#open-questions) of the design. The layouts lose one value, since the swap chooses which screen "One screen" shows. The navigation graph gains the row with the code, and the descriptions of `bathynomos-game-v1` and of the stylus change with it.
 - From a web page, the buttons of the device do not reach quick access: a swap then needs a controller of the console, or an application on the device.
-- Level 2 covers the swap on one and two displays, a finger down as the menu opens, a remote display that falls silent or leaves while it shows screen 0, screen 0 hidden by a layout, and the stylus moved by the second player.
+- Level 2 covers the swap on one and two displays, a finger down as the menu opens, a remote display that falls silent or leaves while it shows screen 0, and screen 0 hidden by a layout. It has no `/dev/uinput`, so a unit test covers the stylus that any controller moves.
 - To settle before delivery: whether H.264 can be distributed in the image under its patents, for which VP8 is the fallback that every browser plays.
 
 ## What would change it

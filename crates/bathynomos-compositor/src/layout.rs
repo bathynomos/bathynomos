@@ -258,12 +258,11 @@ fn share(size: Size<i32, Logical>, layout: ScreenLayout, first: bool) -> Placeme
         (ScreenLayout::SideBySide, false) => (w / 2, 0, w / 2, h),
         (ScreenLayout::Stacked, true) => (0, 0, w, h / 2),
         (ScreenLayout::Stacked, false) => (0, h / 2, w, h / 2),
-        // A 4:3 screen fills three quarters of a 16:9 output, and the corner
-        // beside it.
+        // A 4:3 screen fills three quarters of a 16:9 output.
         (ScreenLayout::LargeAndSmall, true) if wide => (0, 0, w - w / 4, h),
-        (ScreenLayout::LargeAndSmall, false) if wide => (w - w / 4, h - h / 3, w / 4, h / 3),
+        (ScreenLayout::LargeAndSmall, false) if wide => (w - w / 4, 0, w / 4, h),
         (ScreenLayout::LargeAndSmall, true) => (0, 0, w, h - h / 4),
-        (ScreenLayout::LargeAndSmall, false) => (w - w / 2, h - h / 4, w / 2, h / 4),
+        (ScreenLayout::LargeAndSmall, false) => (0, h - h / 4, w, h / 4),
         (ScreenLayout::Single, _) => (0, 0, w, h),
     };
     Placement {
@@ -729,14 +728,11 @@ mod tests {
         assert_eq!(shares(ScreenLayout::Automatic, high), stacked);
         assert_eq!(
             shares(ScreenLayout::LargeAndSmall, wide),
-            [
-                Some(rect(1440, 720, 480, 360)),
-                Some(rect(0, 0, 1440, 1080))
-            ]
+            [Some(rect(1440, 0, 480, 1080)), Some(rect(0, 0, 1440, 1080))]
         );
         assert_eq!(
             shares(ScreenLayout::LargeAndSmall, high),
-            [Some(rect(400, 960, 400, 320)), Some(rect(0, 0, 800, 960))]
+            [Some(rect(0, 960, 800, 320)), Some(rect(0, 0, 800, 960))]
         );
         assert_eq!(
             shares(ScreenLayout::Single, wide),
