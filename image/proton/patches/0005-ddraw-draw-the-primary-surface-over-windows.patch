@@ -1,0 +1,322 @@
+ddraw: Share the primary surface with the windows in front of it.
+
+In exclusive mode without back buffers, DirectDraw and GDI draw to one picture on
+Windows, that of the screen. Programs open windows over it for their menus, and draw
+these menus to the primary surface. In Wine, each window has a surface of its own,
+which starts white, and hides the primary surface: the menus are white. See
+https://bugs.winehq.org/show_bug.cgi?id=59782.
+
+Copy what is drawn to the primary surface to the windows in front of the
+swapchain window, and what GDI drew in them back to the primary surface before the
+program reads it. Ask for a paint of what a window covered once it is gone, as
+Windows does. Windows are looked at with each drawing to the primary surface: a
+paint comes with the next one, and a window hidden and shown again between two
+drawings is not noticed. With back buffers or a clipper, nothing changes.
+
+diff --git a/dlls/ddraw/ddraw_private.h b/dlls/ddraw/ddraw_private.h
+index f4e81901..dd0cc36a 100644
+--- a/dlls/ddraw/ddraw_private.h
++++ b/dlls/ddraw/ddraw_private.h
+@@ -1,6 +1,8 @@
+ /*
+  * Copyright 2006 Stefan Dösinger
+  *
++ * Changed for BathynomOS on 2026-12-28: popups over the primary surface.
++ *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+  * License as published by the Free Software Foundation; either
+@@ -125,6 +127,7 @@ struct ddraw
+     HWND                    focuswindow;
+     HWND                    devicewindow;
+     HWND                    dest_window;
++    unsigned int            popup_count; /* drawn over by the primary surface */
+ 
+     /* For the dll unload cleanup code */
+     struct list ddraw_list_entry;
+@@ -239,6 +242,7 @@ struct ddraw_texture
+ HRESULT ddraw_surface_create(struct ddraw *ddraw, const DDSURFACEDESC2 *surface_desc,
+         struct ddraw_surface **surface, IUnknown *outer_unknown, unsigned int version);
+ struct wined3d_rendertarget_view *ddraw_surface_get_rendertarget_view(struct ddraw_surface *surface);
++void ddraw_surface_read_popups(struct ddraw_surface *surface, const RECT *rect);
+ HRESULT ddraw_surface_update_frontbuffer(struct ddraw_surface *surface,
+         const RECT *rect, BOOL read, unsigned int swap_interval);
+ 
+diff --git a/dlls/ddraw/palette.c b/dlls/ddraw/palette.c
+index e656a7b4..f79a56bd 100644
+--- a/dlls/ddraw/palette.c
++++ b/dlls/ddraw/palette.c
+@@ -1,6 +1,8 @@
+ /*
+  * Copyright 2006 Stefan Dösinger
+  *
++ * Changed for BathynomOS on 2026-12-28: popups over the primary surface.
++ *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+  * License as published by the Free Software Foundation; either
+@@ -170,6 +172,9 @@ static HRESULT WINAPI ddraw_palette_SetEntries(IDirectDrawPalette *iface,
+         return DDERR_INVALIDPARAMS;
+ 
+     wined3d_mutex_lock();
++    /* What GDI drew has to follow the new entries too. */
++    if (palette->flags & DDPCAPS_PRIMARYSURFACE)
++        ddraw_surface_read_popups(palette->ddraw->primary, NULL);
+     hr = wined3d_palette_set_entries(palette->wined3d_palette, flags, start, count, entries);
+ 
+     if (SUCCEEDED(hr) && palette->flags & DDPCAPS_PRIMARYSURFACE)
+diff --git a/dlls/ddraw/surface.c b/dlls/ddraw/surface.c
+index ca24be21..94367913 100644
+--- a/dlls/ddraw/surface.c
++++ b/dlls/ddraw/surface.c
+@@ -6,6 +6,8 @@
+  * Copyright (c) 2006 Stefan Dösinger
+  * Copyright (c) 2011 Ričardas Barkauskas for CodeWeavers
+  *
++ * Changed for BathynomOS on 2026-12-28: the primary surface is drawn over popups.
++ *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+  * License as published by the Free Software Foundation; either
+@@ -66,6 +68,186 @@ static BOOL ddraw_gdi_is_front(struct ddraw *ddraw)
+     return surface->surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE;
+ }
+ 
++/* In ddraw exclusive mode without back buffers, ddraw and GDI draw to the same
++ * picture, that of the screen: ddraw draws over the windows in front of the
++ * swapchain window, and reads what GDI drew in them. Windows have surfaces of
++ * their own here, so the primary surface is copied to and from these popups. */
++static BOOL ddraw_surface_has_popups(const struct ddraw_surface *surface)
++{
++    return surface->surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE
++            && surface->ddraw->swapchain_window && surface->ddraw->cooperative_level & DDSCL_EXCLUSIVE
++            && !surface->surface_desc.dwBackBufferCount && !surface->clipper;
++}
++
++/* The size of a popup, set on those that hold the picture of the primary surface.
++ * A popup that is hidden or changes size gets a new, white window surface. */
++static const WCHAR popup_prop[] = L"__wine_ddraw_popup";
++
++static HANDLE ddraw_get_popup_size(const RECT *rect)
++{
++    return ULongToHandle(MAKELONG(rect->right - rect->left, rect->bottom - rect->top));
++}
++
++static HWND ddraw_get_next_popup(HWND window, RECT *rect)
++{
++    DWORD process;
++
++    while ((window = GetWindow(window, GW_HWNDPREV)))
++    {
++        if (!GetWindowThreadProcessId(window, &process) || process != GetCurrentProcessId())
++            continue;
++        if (!IsWindowVisible(window))
++            RemovePropW(window, popup_prop);
++        else if (GetWindowRect(window, rect) && !IsRectEmpty(rect))
++            break;
++    }
++    return window;
++}
++
++static HRESULT ddraw_surface_get_picture_dc(struct ddraw_surface *surface, unsigned int flags, HDC *dc)
++{
++    struct wined3d_texture *texture = ddraw_surface_get_default_texture(surface, flags);
++    HRESULT hr;
++
++    /* A second DC would take the place of that of the program. */
++    if ((*dc = surface->dc))
++        return DD_OK;
++
++    if (SUCCEEDED(hr = wined3d_texture_get_dc(texture, surface->sub_resource_idx, dc)) && surface->palette)
++        wined3d_palette_apply_to_dc(surface->palette->wined3d_palette, *dc);
++    return hr;
++}
++
++static void ddraw_surface_release_picture_dc(struct ddraw_surface *surface, HDC dc)
++{
++    if (dc != surface->dc)
++        wined3d_texture_release_dc(ddraw_surface_get_default_texture(surface, 0), surface->sub_resource_idx, dc);
++}
++
++/* Copies the pixels of a popup that differ from those of the primary surface.
++ * The others keep their palette index, which several colours can share. */
++static void ddraw_read_popup(HDC picture_dc, HWND window, const RECT *window_rect, const RECT *rect)
++{
++    int x, y, start, w = rect->right - rect->left, h = rect->bottom - rect->top;
++    BITMAPINFO info = {{sizeof(info.bmiHeader), w, -2 * h, 1, 32, BI_RGB}};
++    const DWORD *picture, *drawn;
++    HDC window_dc, dc;
++    HBITMAP bitmap;
++    DWORD *bits;
++
++    /* The picture, then the window below it. */
++    if (!(bitmap = CreateDIBSection(NULL, &info, DIB_RGB_COLORS, (void **)&bits, NULL, 0)))
++        return;
++    dc = CreateCompatibleDC(NULL);
++    SelectObject(dc, bitmap);
++    if ((window_dc = GetDCEx(window, NULL, DCX_WINDOW | DCX_CACHE)))
++    {
++        BitBlt(dc, 0, 0, w, h, picture_dc, rect->left, rect->top, SRCCOPY);
++        BitBlt(dc, 0, h, w, h, window_dc,
++                rect->left - window_rect->left, rect->top - window_rect->top, SRCCOPY);
++        ReleaseDC(window, window_dc);
++        GdiFlush();
++
++        for (y = 0; y < h; ++y)
++        {
++            picture = bits + y * w;
++            drawn = picture + h * w;
++            for (x = 0; x < w; ++x)
++            {
++                for (start = x; x < w && (picture[x] ^ drawn[x]) & 0xffffff; ++x);
++                if (x > start)
++                    BitBlt(picture_dc, rect->left + start, rect->top + y, x - start, 1, dc, start, h + y, SRCCOPY);
++            }
++        }
++    }
++    DeleteDC(dc);
++    DeleteObject(bitmap);
++}
++
++void ddraw_surface_read_popups(struct ddraw_surface *surface, const RECT *rect)
++{
++    RECT picture, window_rect, r;
++    HDC dc = NULL;
++    HWND window;
++
++    if (!ddraw_surface_has_popups(surface) || !surface->ddraw->popup_count)
++        return;
++
++    SetRect(&picture, 0, 0, surface->surface_desc.dwWidth, surface->surface_desc.dwHeight);
++    if (rect)
++        picture = *rect;
++
++    /* From the lowest, so that the topmost one is what remains. */
++    window = surface->ddraw->swapchain_window;
++    while ((window = ddraw_get_next_popup(window, &window_rect)))
++    {
++        if (GetPropW(window, popup_prop) != ddraw_get_popup_size(&window_rect)
++                || !IntersectRect(&r, &window_rect, &picture))
++            continue;
++        if (!dc && FAILED(ddraw_surface_get_picture_dc(surface, DDRAW_SURFACE_RW, &dc)))
++            return;
++        ddraw_read_popup(dc, window, &window_rect, &r);
++    }
++    if (dc)
++        ddraw_surface_release_picture_dc(surface, dc);
++}
++
++/* A popup that appears gets the whole picture, then paints itself on it. What a
++ * popup covered is painted again once it is gone. */
++static void ddraw_surface_update_popups(struct ddraw_surface *surface, const RECT *rect)
++{
++    const UINT redraw_flags = RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN;
++    struct ddraw *ddraw = surface->ddraw;
++    HWND window = ddraw->swapchain_window;
++    HDC picture_dc = NULL, dc;
++    unsigned int known = 0;
++    BOOL uncovered, new;
++    RECT picture, area, r;
++    HANDLE size;
++
++    SetRect(&picture, 0, 0, surface->surface_desc.dwWidth, surface->surface_desc.dwHeight);
++
++    /* A popup can have the size of another ddraw object. */
++    if (ddraw->popup_count)
++    {
++        while ((window = ddraw_get_next_popup(window, &r)))
++            known += GetPropW(window, popup_prop) == ddraw_get_popup_size(&r) && IntersectRect(&area, &r, &picture);
++    }
++    uncovered = known < ddraw->popup_count;
++    if (uncovered)
++        RedrawWindow(ddraw->swapchain_window, NULL, NULL, redraw_flags);
++
++    window = ddraw->swapchain_window;
++    ddraw->popup_count = 0;
++    while ((window = ddraw_get_next_popup(window, &r)))
++    {
++        if (!IntersectRect(&area, &r, &picture))
++            continue;
++        size = ddraw_get_popup_size(&r);
++        new = !known || GetPropW(window, popup_prop) != size;
++        if (new || uncovered)
++            RedrawWindow(window, NULL, NULL, redraw_flags);
++        if (!new && rect && !IntersectRect(&area, &r, rect))
++        {
++            ++ddraw->popup_count;
++            continue;
++        }
++
++        if (!picture_dc && FAILED(ddraw_surface_get_picture_dc(surface, DDRAW_SURFACE_READ, &picture_dc)))
++            break;
++        if (!(dc = GetDCEx(window, NULL, DCX_WINDOW | DCX_CACHE)))
++            continue;
++        BitBlt(dc, area.left - r.left, area.top - r.top, area.right - area.left, area.bottom - area.top,
++                picture_dc, area.left, area.top, SRCCOPY);
++        ReleaseDC(window, dc);
++        SetPropW(window, popup_prop, size);
++        ++ddraw->popup_count;
++    }
++
++    if (picture_dc)
++        ddraw_surface_release_picture_dc(surface, picture_dc);
++}
++
+ /* This is slow, of course. Also, in case of locks, we can't prevent other
+  * applications from drawing to the screen while we've locked the frontbuffer.
+  * We'd like to do this in wined3d instead, but for that to work wined3d needs
+@@ -75,6 +257,7 @@ HRESULT ddraw_surface_update_frontbuffer(struct ddraw_surface *surface,
+ {
+     struct wined3d_texture *dst_texture, *wined3d_texture;
+     struct ddraw *ddraw = surface->ddraw;
++    const RECT *drawn = rect;
+     HDC surface_dc, screen_dc;
+     HWND dest_window = NULL;
+     int x, y, w, h;
+@@ -150,7 +333,10 @@ HRESULT ddraw_surface_update_frontbuffer(struct ddraw_surface *surface,
+         /* Nothing to do, we control the frontbuffer, or at least the parts we
+          * care about. */
+         if (read)
++        {
++            ddraw_surface_read_popups(surface, rect);
+             return DD_OK;
++        }
+ 
+         if (swap_interval)
+             dst_texture = wined3d_swapchain_get_back_buffer(ddraw->wined3d_swapchain, 0);
+@@ -164,6 +350,8 @@ HRESULT ddraw_surface_update_frontbuffer(struct ddraw_surface *surface,
+             hr = wined3d_swapchain_present(ddraw->wined3d_swapchain, rect, rect, NULL, swap_interval, 0);
+             ddraw->flags |= DDRAW_SWAPPED;
+         }
++        if (SUCCEEDED(hr) && ddraw_surface_has_popups(surface))
++            ddraw_surface_update_popups(surface, drawn);
+         return hr;
+     }
+ 
+@@ -566,6 +754,7 @@ static HRESULT ddraw_surface_set_palette(struct ddraw_surface *surface, IDirectD
+     prev = surface->palette;
+     if (surface->surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE)
+     {
++        ddraw_surface_read_popups(surface, NULL);
+         if (prev)
+             prev->flags &= ~DDPCAPS_PRIMARYSURFACE;
+         if (palette_impl)
+@@ -1682,6 +1871,9 @@ static HRESULT ddraw_surface_blt_clipped(struct ddraw_surface *dst_surface, cons
+     {
+         if (src_surface && src_surface->surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE)
+             hr = ddraw_surface_update_frontbuffer(src_surface, &src_rect, TRUE, 0);
++        /* The destination shows where the source is transparent. */
++        if (flags & (DDBLT_KEYSRC | DDBLT_KEYSRCOVERRIDE | DDBLT_KEYDEST | DDBLT_KEYDESTOVERRIDE))
++            ddraw_surface_read_popups(dst_surface, &dst_rect);
+         if (SUCCEEDED(hr))
+             hr = ddraw_surface_blt(dst_surface, &dst_rect, src_surface, &src_rect, flags, fill_colour, fx, filter);
+         if (SUCCEEDED(hr) && (dst_surface->surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE))
+@@ -4590,6 +4782,8 @@ static HRESULT WINAPI DECLSPEC_HOTPATCH ddraw_surface7_BltFast(IDirectDrawSurfac
+ 
+     if (src_impl->surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE)
+         hr = ddraw_surface_update_frontbuffer(src_impl, src_rect, TRUE, 0);
++    if (flags & (WINED3D_BLT_SRC_CKEY | WINED3D_BLT_DST_CKEY))
++        ddraw_surface_read_popups(dst_impl, &dst_rect);
+     if (SUCCEEDED(hr))
+         hr = wined3d_device_context_blt(dst_impl->ddraw->immediate_context,
+                 ddraw_surface_get_any_texture(dst_impl, DDRAW_SURFACE_RW), dst_impl->sub_resource_idx, &dst_rect,

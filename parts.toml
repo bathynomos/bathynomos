@@ -107,7 +107,7 @@ commit = { files = ["image/proton/install.sh"], text = "wine_commit={}" }
 patches = "image/proton/patches"
 images = ["x86-64"]
 follow = { nothing = "the commit that Proton records; the build fails when it is another, or when a patch no longer applies" }
-test = "The scenario `windows-game`"
+test = "The scenarios `windows-game` and `games`"
 
 [[part]]
 name = "Licence texts of Wine Mono"

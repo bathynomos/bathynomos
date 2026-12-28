@@ -10,7 +10,7 @@ use bathynomos_games::{
     Termination,
 };
 
-use super::{Outcome, Run, fail, program_settings, within};
+use super::{Outcome, Run, WindowsPrograms, fail, program_settings, within};
 
 /// Where the image has the manifests of its engines.
 pub(super) const ENGINES_DIR: &str = "/usr/share/bathynomos/engines";
@@ -32,8 +32,8 @@ struct Files {
 
 impl Files {
     /// What the game wrote beside its program.
-    fn picture(&self) -> PathBuf {
-        bathynomos_test_save::windows_picture(&self.save_dir)
+    fn beside(&self, name: &str) -> PathBuf {
+        bathynomos_test_save::windows_beside(&self.save_dir, name)
     }
 
     /// What the game wrote in the directory Windows gives programs for their data.
@@ -43,7 +43,7 @@ impl Files {
 }
 
 impl Run {
-    pub(super) async fn windows_games(&mut self, program: &Path) {
+    pub(super) async fn windows_games(&mut self, programs: &WindowsPrograms) {
         let engines = match Engines::load(Path::new(ENGINES_DIR)) {
             Ok(engines) => engines,
             Err(error) => return self.record("windows-start", Err(fail(error))),
@@ -53,11 +53,11 @@ impl Run {
             return self.record("windows-start", Err(missing));
         };
 
-        match self.start_windows(engine, program, "game.exe").await {
+        match self.start_windows(engine, &programs.game, "game.exe").await {
             Ok((game, files)) => {
                 self.record("windows-start", Ok(()));
                 let saves = async {
-                    wait_for(&files.picture()).await?;
+                    wait_for(&files.beside("picture")).await?;
                     wait_for(&files.data("played")).await?;
                     let content = fs::read_dir(&files.content_dir).map_err(fail)?.count();
                     if content != 1 {
@@ -92,7 +92,9 @@ impl Run {
         self.clean_up();
 
         let crashed = async {
-            let (game, _) = self.start_windows(engine, program, "crash.exe").await?;
+            let (game, _) = self
+                .start_windows(engine, &programs.game, "crash.exe")
+                .await?;
             match within(PLAY_LIMIT, game.ended()).await?.map_err(fail)? {
                 CRASHED => self.no_unit_left(),
                 exit => Err(format!("exit {exit:?}")),
@@ -100,6 +102,21 @@ impl Run {
         }
         .await;
         self.record("windows-crash", crashed);
+        self.clean_up();
+
+        let menus = async {
+            let (_, files) = self
+                .start_windows(engine, &programs.menus, "menus.exe")
+                .await?;
+            let result = files.beside("menus");
+            wait_for(&result).await?;
+            match fs::read_to_string(&result).map_err(fail)?.as_str() {
+                "right" => Ok(()),
+                wrong => Err(wrong.to_owned()),
+            }
+        }
+        .await;
+        self.record("windows-menus", menus);
         self.clean_up();
     }
 
