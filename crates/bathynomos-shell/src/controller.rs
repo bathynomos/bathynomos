@@ -5311,6 +5311,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::NetworkSetsClock => ffi::NoticeKind::NetworkSetsClock,
         NoticeKind::NetworkTooOld => ffi::NoticeKind::NetworkTooOld,
         NoticeKind::WifiBlocked => ffi::NoticeKind::WifiBlocked,
+        NoticeKind::WifiLacksFiles => ffi::NoticeKind::WifiLacksFiles,
         NoticeKind::BluetoothOff => ffi::NoticeKind::BluetoothOff,
         NoticeKind::BluetoothNeeded => ffi::NoticeKind::BluetoothNeeded,
         NoticeKind::DeviceConnecting => ffi::NoticeKind::DeviceConnecting,

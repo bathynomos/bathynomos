@@ -22,6 +22,8 @@ pub const SEARCH_MS: u64 = 10_000;
 pub(super) struct Networks {
     /// None while nothing can be told of them.
     state: Option<State>,
+    /// Whether the Wi-Fi of the machine lacks the files that only ChromeOS has.
+    pub(super) lacks_files: bool,
     /// While the section shows Wi-Fi networks.
     list: Option<List>,
     /// The network whose row had the focus when the list closed.
@@ -297,6 +299,17 @@ impl Shell {
         self.networks
             .wifi()
             .is_some_and(|wifi| wifi.hardware_blocked)
+    }
+
+    /// Whether the console has no Wi-Fi because that of the machine lacks the files that only
+    /// ChromeOS has. Another adapter does without them.
+    pub fn wifi_lacks_files(&self) -> bool {
+        self.networks.lacks_files
+            && self
+                .networks
+                .state
+                .as_ref()
+                .is_some_and(|state| state.wifi.is_none())
     }
 
     /// Whether the wired connection is on, and whether a cable connects the
@@ -658,8 +671,12 @@ impl Shell {
             .collect()
     }
 
-    /// Switches Wi-Fi, unless a switch of the device keeps it off.
+    /// Switches Wi-Fi, unless it lacks its files or a switch of the device keeps it off.
     pub(super) fn switch_wifi(&mut self) -> Vec<Effect> {
+        if self.wifi_lacks_files() {
+            self.notify(NoticeKind::WifiLacksFiles, Subject::Console);
+            return Vec::new();
+        }
         if self.wifi_blocked() {
             self.notify(NoticeKind::WifiBlocked, Subject::Console);
             return Vec::new();

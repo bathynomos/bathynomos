@@ -38,7 +38,7 @@ use bathynomos_shell::supervisor::{Command, Supervisor};
 use bathynomos_shell::transfers::Transfers;
 use bathynomos_shell::{
     audio, backlight, clock, drives, first_boot, installation, logind, machine, storage, updates,
-    upower,
+    upower, wifi_files,
 };
 use bathynomos_system::{journal, service};
 use bathynomos_wireless::{bluetooth, network};
@@ -91,6 +91,10 @@ struct Cli {
     /// What the installer shares with the unit that installs the system.
     #[arg(long, value_name = "DIR", default_value = installation::DIRECTORY)]
     installation: PathBuf,
+
+    /// Where the system tells that the Wi-Fi of the machine lacks its files.
+    #[arg(long, value_name = "DIR", default_value = wifi_files::DIRECTORY)]
+    wifi: PathBuf,
 }
 
 fn main() -> ExitCode {
@@ -366,9 +370,12 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                         bluetooth::serve(bluetooth_commands, move |event| {
                             bluetooth_report(Input::Bluetooth(event));
                         }),
-                        network::serve(network_commands, move |event| {
-                            network_report(Input::Network(event));
-                        }),
+                        future::join(
+                            network::serve(network_commands, move |event| {
+                                network_report(Input::Network(event));
+                            }),
+                            wifi_files::watch(&cli.wifi, report.clone()),
+                        ),
                     ),
                 );
                 let mut supervisor =

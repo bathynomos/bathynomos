@@ -33,6 +33,8 @@ pub(super) struct Conditions {
     pub(super) wired: bool,
     /// Whether there is a Wi-Fi adapter.
     pub(super) wifi: bool,
+    /// Whether that of the machine is missing for want of its files.
+    pub(super) wifi_lacks_files: bool,
     /// How many networks are listed; none while Wi-Fi is off.
     pub(super) networks: Option<usize>,
     /// Whether there is a radio that airplane mode turns off.
@@ -97,7 +99,12 @@ impl Section {
     pub(super) fn shown(conditions: Conditions) -> Vec<Self> {
         Self::ALL
             .into_iter()
-            .filter(|&section| section != Self::Network || conditions.wired || conditions.radio)
+            .filter(|&section| {
+                section != Self::Network
+                    || conditions.wired
+                    || conditions.radio
+                    || conditions.wifi_lacks_files
+            })
             .collect()
     }
 
@@ -131,7 +138,7 @@ impl Section {
                 SettingsRow::AirplaneMode => conditions.radio,
                 SettingsRow::Bluetooth => conditions.bluetooth && conditions.airplane_mode,
                 SettingsRow::WiredConnection => conditions.wired,
-                SettingsRow::Wifi => conditions.wifi,
+                SettingsRow::Wifi => conditions.wifi || conditions.wifi_lacks_files,
                 SettingsRow::OtherNetwork => conditions.networks.is_some(),
                 SettingsRow::LookForUpdates => conditions.wired || conditions.wifi,
                 SettingsRow::KeptSaves => conditions.kept_saves,
@@ -197,7 +204,7 @@ pub enum SettingsRow {
     Bluetooth,
     /// Shows with a port for a network cable.
     WiredConnection,
-    /// Shows with a Wi-Fi adapter.
+    /// Shows with a Wi-Fi adapter, or one that lacks its files.
     Wifi,
     /// One of those listed, by its place.
     Network(usize),
@@ -853,6 +860,7 @@ mod tests {
         screen_filled: false,
         wired: true,
         wifi: true,
+        wifi_lacks_files: false,
         networks: Some(0),
         radio: true,
         bluetooth: true,
@@ -878,6 +886,7 @@ mod tests {
         screen_filled: false,
         wired: false,
         wifi: false,
+        wifi_lacks_files: false,
         networks: None,
         radio: false,
         bluetooth: false,

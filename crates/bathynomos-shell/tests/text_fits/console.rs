@@ -654,6 +654,15 @@ impl Console {
         self.cable(Some(wifi));
     }
 
+    /// Opens Settings > Network on the Wi-Fi of a machine that lacks its files.
+    pub fn open_wifi_without_files(&mut self) {
+        self.cable(None);
+        self.input(Input::WifiLacksFiles(true));
+        self.open_section(3);
+        // Past Wired connection.
+        self.press(Action::Down);
+    }
+
     /// Connects it by cable to a network whose time its clock follows.
     pub fn follow_network_time(&mut self) {
         self.cable(None);

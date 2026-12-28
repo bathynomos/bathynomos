@@ -1,0 +1,10 @@
+[Unit]
+Description=Tell the shell that the Wi-Fi lacks its files
+# The installer found them nowhere (ADR 0068).
+RequiresMountsFor=/boot
+ConditionPathExists=!/boot/firmware/qcom/sc7180-trogdor
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/touch /run/bathynomos-wifi/lacks-files

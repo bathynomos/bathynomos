@@ -456,14 +456,14 @@ See [Controller pages](#controller-pages) for the controller page, the controlle
 
 ### Network section
 
-Milestone: Network and wireless. Owner of every value: NetworkManager ([technical-needs.md](technical-needs.md#network)). Shown only while the console has a Wi-Fi adapter, a Bluetooth adapter or a network port (`wifi-adapter`, `bluetooth-adapter`, `network-port`), so a console with none has no Network section. Pages, strings and failures are in [Network](#network). Airplane mode comes first because it changes the rows under it, and the networks last so that nothing sits under a list that grows.
+Milestone: Network and wireless. Owner of every value: NetworkManager ([technical-needs.md](technical-needs.md#network)). Shown only while the console has a Wi-Fi adapter, a Bluetooth adapter or a network port (`wifi-adapter`, `bluetooth-adapter`, `network-port`), so a console with none has no Network section; a Wi-Fi without its files counts as an adapter here. Pages, strings and failures are in [Network](#network). Airplane mode comes first because it changes the rows under it, and the networks last so that nothing sits under a list that grows.
 
 | Row | Control and values | Default | Description |
 |---|---|---|---|
 | Airplane mode † | Toggle, see [Airplane mode](#airplane-mode) | Off | "Turns off Wi-Fi, and Bluetooth unless your controller needs it." While it leaves Bluetooth on: "Bluetooth stays on for your controller." (hidden without a radio) |
 | Bluetooth † | Toggle | — | "Wireless controllers and headphones use Bluetooth." (shown in airplane mode, with a Bluetooth adapter; outside of it, Bluetooth is always on) |
 | Wired connection † | Toggle | On | "Connects when a network cable is plugged in." While connected: "Connected by cable." (hidden without a network port) |
-| Wi-Fi † | Toggle | Off | "The console works without a network." (hidden without a Wi-Fi adapter) |
+| Wi-Fi † | Toggle; [greyed](navigation.md#within-a-screen) where it [lacks its files](#wi-fi-without-its-files) | Off | "The console works without a network." (hidden without a Wi-Fi adapter) |
 | *Networks* (section) † | One row per network, see [The network list](#the-network-list) | — | shown while Wi-Fi is on |
 | Other network † | A opens the [text entry](#text-typed-to-join) for the name of a network that does not show its name | — | "Joins a network that doesn't show its name." (shown while Wi-Fi is on; the last row) |
 
@@ -577,6 +577,10 @@ One switch turns off every radio of the console, for a plane or a hospital. It i
 - **Each radio can come back alone**, as planes allow: the Wi-Fi and Bluetooth rows work in airplane mode, which stays on. While the controller in use needs Bluetooth, its row is greyed, with the reason line and the notice "The controller you're using needs Bluetooth".
 - **Off.** Bluetooth turns on, and so does Wi-Fi if airplane mode turned it off.
 - **It lasts** across sleep and restarts, until the player turns it off. Status: an `airplane` icon in the [status area](experience.md#home).
+
+### Wi-Fi without its files
+
+On some machines the Wi-Fi needs files that only ChromeOS has, and the installer did not find them ([ADR 0068](../adr/0068-the-wifi-firmware-of-a-chromebook.md)). The Wi-Fi row then shows, greyed, with the reason line "Not available" and the description "Wi-Fi isn't available. It needs files that only ChromeOS has. Put ChromeOS back with Google's recovery tool, then install BathynomOS again. A wired connection works right now." A shows the notice "Wi-Fi isn't available". With another Wi-Fi adapter, the row is that adapter's. Nothing else tells of it, the first boot included: it has no step about a network.
 
 ### The network list
 

@@ -17029,6 +17029,64 @@ fn a_network_the_console_cannot_join_says_why() -> NetworkResult {
 }
 
 #[test]
+fn wifi_without_its_files_says_so() -> NetworkResult {
+    let mut console = Console::new(1)?;
+    console.input(Input::WifiLacksFiles(true));
+    assert!(
+        !console
+            .shell
+            .settings_sections()
+            .contains(&Section::Network)
+    );
+    let wired = Wired {
+        enabled: true,
+        link: WiredLink::Unplugged,
+    };
+    for wired in [None, Some(wired)] {
+        console.network_event(wireless::Event::State(Some(State { wifi: None, wired })));
+        assert!(
+            console
+                .shell
+                .settings_sections()
+                .contains(&Section::Network)
+        );
+    }
+    console.open_settings();
+    while console.place().0 != Section::Network {
+        console.press(Action::R1);
+    }
+    console.press(Action::Right);
+    let rows = [SettingsRow::WiredConnection, SettingsRow::Wifi];
+    assert_eq!(console.shell.settings_rows(), rows);
+    console.focus_setting(SettingsRow::Wifi);
+    let effects = console.press(Action::Accept);
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Network(_)))
+    );
+    let shown = console.notice_kinds();
+    assert!(
+        shown
+            .iter()
+            .any(|(kind, _)| **kind == NoticeKind::WifiLacksFiles)
+    );
+    // An adapter plugged in has its own.
+    console.wifi(wifi(&[]));
+    assert!(!console.shell.wifi_lacks_files());
+    console.network_event(wireless::Event::State(Some(State {
+        wifi: None,
+        wired: Some(wired),
+    })));
+    console.input(Input::WifiLacksFiles(false));
+    assert_eq!(
+        console.shell.settings_rows(),
+        [SettingsRow::WiredConnection]
+    );
+    Ok(())
+}
+
+#[test]
 fn wifi_turned_off_closes_what_its_networks_opened() -> NetworkResult {
     let home = secured("Home")?;
     let mut console = Console::on_networks(wifi(std::slice::from_ref(&home)))?;

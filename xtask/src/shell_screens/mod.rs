@@ -1556,7 +1556,9 @@ impl Session<'_> {
             .arg("--kernel-command-line")
             .arg(self.kernel_command_line())
             .arg("--installation")
-            .arg(self.installation());
+            .arg(self.installation())
+            .arg("--wifi")
+            .arg(self.runtime.join("wifi"));
         Ok(Guard(
             shell.spawn().context("cannot start bathynomos-shell")?,
         ))
