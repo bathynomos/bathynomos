@@ -218,6 +218,7 @@ const CATALOGUE_DOWNLOAD: &str = "catalogue/server/bathynomos-test-program.tar.g
 const PLAYER_ENGINE: &str = "player-engine/engine.bathynomos-engine";
 const GAME_OF_ENGINE: &str = "player-engine/game.htst";
 const FILE_OF_ENGINE: &str = "player-engine/original.dat";
+pub const CATALOGUE_DOWNLOAD_NAME: &str = "bathynomos-test-program.tar.gz";
 
 /// Folders of the payload that hold the games to import, and those of the import, two
 /// screens, two discs, several consoles, machine fit, Windows game, native game, touch app,
@@ -1957,6 +1958,7 @@ mod tests {
                 .iter()
                 .all(|other| *other < FILE_OF_ENGINE)
         );
+        assert!(CATALOGUE_DOWNLOAD.ends_with(&format!("/{CATALOGUE_DOWNLOAD_NAME}")));
         for scenario in [Scenario::Play, Scenario::TwoScreens] {
             assert!(library_unit(scenario).contains(&format!(
                 "ExecStart=/run/payload/{LIBRARY_BINARY} /run/payload/{}\n",
