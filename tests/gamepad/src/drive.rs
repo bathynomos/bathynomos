@@ -23,6 +23,7 @@ const SHELL_READY: Event = shell("ready");
 /// The disks that may be erased, when the shell starts and each time one comes or goes.
 const DISKS_LISTED: Event = shell("disks");
 const GAMES_DRIVE_CONNECTED: Event = shell("drive for games connected");
+const GAMES_DRIVE_GONE: Event = shell("drive for games disconnected");
 const DRIVE_READ: Event = shell("USB drive read");
 const IMPORT_FINISHED: Event = shell("import finished");
 const DAMAGED_GAME_REFUSED: Event = Event {
@@ -42,6 +43,7 @@ const SAID_SLOW: Event = Event {
     ..shell("whether the console keeps up is recorded")
 };
 const GAME_REMOVED: Event = shell("game removed");
+const GAME_MOVED: Event = shell("game moved");
 /// The other game is already there, and the package is as damaged as before.
 const REMOVED_GAME_IMPORTED: Event = Event {
     fields: &[("IMPORTED", "1"), ("FAILED", "1")],
@@ -690,6 +692,20 @@ impl Driver {
         self.wait(&[GAMES_DRIVE_CONNECTED])
     }
 
+    /// Moves the first game of home's row from its drive to the console, and has the harness
+    /// unplug the drive.
+    pub fn move_first_game_to_the_console(&mut self) -> Result<()> {
+        // Move to this console is over Remove game, the last of the options.
+        self.controller.press(Press::Menu)?;
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.controller.press(Press::Up)?;
+        self.capture("game-to-move")?;
+        self.controller.press(Press::A)?;
+        self.wait(&[GAME_MOVED])?;
+        println!("unplug the drive for games");
+        self.wait(&[GAMES_DRIVE_GONE])
+    }
+
     /// From the home of a console without games, installs the program of the one recipe of the
     /// USB drive, with a picture of each screen on the way, and goes back to home, where it has
     /// the focus.
@@ -719,7 +735,7 @@ impl Driver {
         Ok(())
     }
 
-    /// Checks that the shell and InputPlumber leave the processor to the game in front.
+    /// Checks that the console leaves the processor and the memory to the game in front.
     pub fn check_rest(&self) -> Result<()> {
         thread::sleep(REST_TIME);
         rest::check(&[
@@ -731,7 +747,8 @@ impl Driver {
                 name: INPUT_PLUMBER,
                 manager: &[],
             },
-        ])
+        ])?;
+        rest::check_memory()
     }
 
     /// From the game to home with a press of HOME, and back with A on its tile.

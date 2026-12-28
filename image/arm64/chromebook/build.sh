@@ -34,7 +34,7 @@ test "$(git -C "$work/vboot" rev-parse HEAD)" = "$vboot"
 # are read from what the build leaves there.
 build_family() {
     source="$work/$1"
-    git -C "$work/u-boot" worktree add --quiet --detach "$source"
+    cp --recursive "$work/u-boot" "$source"
     cd "$source"
     git apply "$chromebook"/patches/*.patch
     cp "$chromebook/u-boot.config" board/hearth.config
@@ -48,7 +48,7 @@ build_family() {
         tree="${tree%.dts}"
         trees="$trees $tree"
     done
-    make "$2_defconfig" hearth.config
+    make "$2_defconfig" hearth-common.config hearth.config
     make --jobs "$(nproc)" DEVICE_TREE="$tree" CONFIG_OF_LIST="$trees" \
         u-boot-nodtb.bin dtbs tools
 

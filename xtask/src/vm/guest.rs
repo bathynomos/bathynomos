@@ -224,6 +224,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::PowerCuts
         | Scenario::Install
         | Scenario::FactoryReset
+        | Scenario::ResetPowerCut
         | Scenario::Recovery => &[GAMEPAD_BINARY],
         Scenario::Wireless => &[
             RADIOS_BINARY,
@@ -485,6 +486,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::PowerCuts => "update".to_owned(),
         Scenario::Install => "install".to_owned(),
         Scenario::FactoryReset => "factory-reset".to_owned(),
+        Scenario::ResetPowerCut => "reset-again".to_owned(),
         Scenario::Recovery => "recover".to_owned(),
         Scenario::InputPlumberKilled => {
             format!("kill-input-plumber /run/payload/{PLAY_RECORDING}")
@@ -991,6 +993,18 @@ fn panel_rules(outputs: &[Output]) -> Option<Credential> {
     (!rules.is_empty()).then(|| Credential::new("udev.rules.90-hearth-vm-panels", rules))
 }
 
+/// The rule that keeps the driver of a slow graphics card from loading for longer than the rest
+/// of the system takes to start. Only the firmware's framebuffer is there meanwhile.
+fn slow_graphics_rule(late_graphics: bool) -> Option<Credential> {
+    late_graphics.then(|| {
+        Credential::new(
+            "udev.rules.10-hearth-vm-slow-graphics",
+            "ACTION==\"add\", SUBSYSTEM==\"pci\", ATTR{class}==\"0x030000\", \
+             PROGRAM=\"/usr/bin/sleep 8\"\n",
+        )
+    })
+}
+
 /// The programs that systemd restarts when they are slow to start or to answer.
 const WATCHED_UNITS: [&str; 3] = [COMPOSITOR_UNIT, SHELL_UNIT, RECOVERY_UNIT];
 
@@ -1049,6 +1063,7 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
         ),
     ];
     credentials.extend(panel_rules(machine.outputs));
+    credentials.extend(slow_graphics_rule(machine.late_graphics));
     match scenario {
         Scenario::Boot
         | Scenario::Rescue
@@ -1095,7 +1110,7 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
             ),
             Credential::new(format!("systemd.extra-unit.{VERSION_UNIT}"), version_unit()),
         ]),
-        Scenario::PowerCuts => credentials.extend([
+        Scenario::PowerCuts | Scenario::ResetPowerCut => credentials.extend([
             Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
             Credential::new(
                 format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
@@ -1327,7 +1342,7 @@ pub fn release_credentials(certificate: &str) -> [Credential; 2] {
 
 /// Extra kernel command line arguments, handed to systemd-stub. `serial_port` takes the
 /// kernel's messages.
-pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, outputs: &[Output]) -> String {
+pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_>) -> String {
     let mut cmdline = format!(
         "console={serial_port} systemd.wants={RESULTS_SERVICE} systemd.wants={LATE_FRAMES_SERVICE}"
     );
@@ -1353,7 +1368,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, outputs: &[Output])
                  systemd.wants={GAMEPAD_UNIT}"
             );
         }
-        Scenario::PowerCuts | Scenario::FactoryReset => {
+        Scenario::PowerCuts | Scenario::FactoryReset | Scenario::ResetPowerCut => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={VERSION_UNIT} systemd.wants={GAMEPAD_UNIT}"
@@ -1424,10 +1439,10 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, outputs: &[Output])
         | Scenario::NoSession
         | Scenario::SelfTest => {}
     }
-    if outputs.iter().any(|output| output.built_in) {
+    if machine.late_graphics || machine.outputs.iter().any(|output| output.built_in) {
         let _ = write!(cmdline, " systemd.wants={UDEV_CREDENTIALS_SERVICE}");
     }
-    for output in outputs {
+    for output in machine.outputs {
         if let Some(orientation) = output.panel_orientation {
             let _ = write!(
                 cmdline,
@@ -1482,6 +1497,7 @@ mod tests {
         Machine {
             outputs,
             controllers,
+            late_graphics: false,
             emulated: false,
         }
     }
@@ -1502,19 +1518,21 @@ mod tests {
             parse("Virtual-2=1920x1080"),
         ];
         assert_eq!(
-            kernel_cmdline("ttyS0", Scenario::Boot, &outputs),
+            kernel_cmdline("ttyS0", Scenario::Boot, machine(&outputs, 0)),
             "console=ttyS0 systemd.wants=hearth-vm-results.service \
              systemd.wants=hearth-vm-late-frames.service \
              video=Virtual-1:panel_orientation=right_side_up"
         );
-        assert!(!kernel_cmdline("ttyS0", Scenario::Boot, &outputs[1..]).contains("video="));
         assert!(
-            kernel_cmdline("ttyS0", Scenario::Games, &outputs[1..]).ends_with(
+            !kernel_cmdline("ttyS0", Scenario::Boot, machine(&outputs[1..], 0)).contains("video=")
+        );
+        assert!(
+            kernel_cmdline("ttyS0", Scenario::Games, machine(&outputs[1..], 0)).ends_with(
                 " systemd.wants=hearth-vm-payload.service systemd.wants=hearth-vm-vulkan.service"
             )
         );
         assert!(
-            kernel_cmdline("ttyS0", Scenario::Services, &outputs[1..])
+            kernel_cmdline("ttyS0", Scenario::Services, machine(&outputs[1..], 0))
                 .ends_with(" systemd.wants=hearth-vm-sound-card.service")
         );
     }
@@ -1527,7 +1545,8 @@ mod tests {
         ];
         assert_eq!(panel_rules(&outputs), None);
         assert!(
-            !kernel_cmdline("ttyS0", Scenario::Boot, &outputs).contains(UDEV_CREDENTIALS_SERVICE)
+            !kernel_cmdline("ttyS0", Scenario::Boot, machine(&outputs, 0))
+                .contains(UDEV_CREDENTIALS_SERVICE)
         );
         outputs[0].built_in = true;
         let rules = Credential::new(
@@ -1536,27 +1555,47 @@ mod tests {
         );
         assert!(credentials(Scenario::Boot, machine(&outputs, 0), 1024).contains(&rules));
         assert!(
-            kernel_cmdline("ttyS0", Scenario::Boot, &outputs).contains(UDEV_CREDENTIALS_SERVICE)
+            kernel_cmdline("ttyS0", Scenario::Boot, machine(&outputs, 0))
+                .contains(UDEV_CREDENTIALS_SERVICE)
         );
+    }
+
+    #[test]
+    fn a_slow_graphics_card_is_made_by_udev() {
+        let outputs = [parse("Virtual-1=1920x1080")];
+        for late_graphics in [false, true] {
+            let machine = Machine {
+                late_graphics,
+                ..machine(&outputs, 0)
+            };
+            let slow = credentials(Scenario::Boot, machine, 1024)
+                .iter()
+                .any(|credential| credential.name == "udev.rules.10-hearth-vm-slow-graphics");
+            assert_eq!(slow, late_graphics);
+            assert_eq!(
+                kernel_cmdline("ttyS0", Scenario::Boot, machine).contains(UDEV_CREDENTIALS_SERVICE),
+                late_graphics
+            );
+        }
     }
 
     #[test]
     fn kernel_cmdline_makes_boot_fail_only_in_failure_scenarios() {
         let outputs = [parse("Virtual-1=1920x1080")];
         assert!(
-            kernel_cmdline("ttyS0", Scenario::InitrdFailure, &outputs)
+            kernel_cmdline("ttyS0", Scenario::InitrdFailure, machine(&outputs, 0))
                 .contains(" rd.systemd.wants=hearth-vm-failure.service")
         );
         assert!(
-            kernel_cmdline("ttyS0", Scenario::SystemFailure, &outputs)
+            kernel_cmdline("ttyS0", Scenario::SystemFailure, machine(&outputs, 0))
                 .contains(" systemd.wants=hearth-vm-failure.service")
         );
         assert!(
-            kernel_cmdline("ttyS0", Scenario::Rescue, &outputs)
+            kernel_cmdline("ttyS0", Scenario::Rescue, machine(&outputs, 0))
                 .ends_with(" systemd.unit=rescue.target")
         );
         for scenario in [Scenario::Boot, Scenario::Crash, Scenario::Games] {
-            let cmdline = kernel_cmdline("ttyS0", scenario, &outputs);
+            let cmdline = kernel_cmdline("ttyS0", scenario, machine(&outputs, 0));
             assert!(
                 !cmdline.contains("failure") && !cmdline.contains("systemd.unit="),
                 "{cmdline}"

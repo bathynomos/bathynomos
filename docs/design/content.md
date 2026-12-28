@@ -22,12 +22,13 @@ Entries are navigation entries with icons from the [icon table](design-system.md
 | Game state | Entries | Milestone |
 |---|---|---|
 | Suspended (paused) | Resume `play` · Favourite `star` · Game details `info` with `caret-right` · Buttons `game-controller` with `caret-right` · Close game `x`, after a `space4` gap | One game (Resume, Close game); Library and import (others) |
-| Not running, nothing suspended | Play `play` · Favourite `star` · Game details `info` with `caret-right` · Buttons `game-controller` with `caret-right` · Remove game `trash`, after a `space4` gap | One game (Play); Library and import (others) |
-| Not running, another game suspended | Play `play` · Favourite `star` · Game details `info` with `caret-right` · Buttons `game-controller` with `caret-right` · Remove game `trash`, after a `space4` gap | as above |
+| Not running, nothing suspended | Play `play` · Favourite `star` · Game details `info` with `caret-right` · Buttons `game-controller` with `caret-right` · Move to <place> `hard-drive` · Remove game `trash`, after a `space4` gap | One game (Play); Library and import (others) |
+| Not running, another game suspended | Play `play` · Favourite `star` · Game details `info` with `caret-right` · Buttons `game-controller` with `caret-right` · Move to <place> `hard-drive` · Remove game `trash`, after a `space4` gap | as above |
 
 - **Resume** and **Play** do what A does on the tile ([experience.md](experience.md#journeys)). With two profiles or more, Play first asks ["Who's playing?"](experience.md#whos-playing), in a dialog beside the panel, and B there returns to the panel with Play focused; Resume never asks. While another game is suspended, Play then opens the switch dialog, which stands there too.
 - **Favourite**: a toggle row; A switches it (hint "Add to favourites" or "Remove from favourites"), the panel stays open, the Favourites tab appears or disappears behind it. The row is [hidden](navigation.md#within-a-screen) while the console holds 12 games and apps or fewer, since the Favourites tab cannot show then, and for an app. Stored in the library database, for the current profile. Milestone: Library and import.
 - **Game details** and **Buttons**, the rows with `caret-right`, open [Game details](#game-details) and [Buttons of a game](#buttons-of-a-game); B there returns to this panel with the row focused. Buttons is [hidden](navigation.md#within-a-screen) for a game whose engine places no buttons.
+- **Move to <drive>** and **Move to this console**, one entry for each other connected place that keeps games ([Games drives](#games-drives)), close the panel and add the move to the list of [transfers](#a-game-that-moves). They are [hidden](navigation.md#within-a-screen) while the game is open, while its drive is not connected and while the list has a transfer of the game. Milestone: Developer mode and polish.
 - **Close game** opens the close dialog of [experience.md](experience.md#close-a-game) over the panel; Cancel returns to the panel.
 - **Remove game** opens [Remove a game](#remove-a-game) over the panel. It is [hidden](navigation.md#within-a-screen) while the game is suspended or closing: a running game is closed first.
 
@@ -175,7 +176,7 @@ Entry points: Home > Add > Downloads, the tile of a game that comes on [home](ex
 | "Needs you" | What failed or needs the player |
 | "In progress" | What copies or is installed, the import first |
 | "Up next" | What waits or is paused, in the order of their turns |
-| "Finished" | The last ten games and apps added to the library, the last one first |
+| "Finished" | The last ten games and apps added to the library, but for those that the other groups have, the last one first |
 
 A row has the cover (`rowArt`), the title ("<n> games" for an import of several) with the percentage at the right, and a line in caption type. Once something of it came, a ProgressBar `sliderTrack` high closes it, in `textDisabled` while the player paused it. The line:
 
@@ -220,7 +221,19 @@ What comes over a network, or from a recipe. Its states, and what its options ho
 - **Remove** takes the download off the list at once while nothing was received. Otherwise it asks first, in a T6 dialog: "Stop adding <title>?", "What was already copied is deleted.", buttons Cancel (focused), Remove.
 - **Room.** What does not fit, with what the others and a running import have still to write, is refused where it is asked, with the text of [Import](#import)'s Choose.
 - **Notices**, Info with the `download-simple` icon, 6 s, none while the page is on screen: "<title> was added". The two that need the player are Warnings: "<title> needs you to continue" and "<title> couldn't be added". A start, a pause or a wait for the network gives none.
-- **Power.** Only a copy from a drive is a [write in progress](navigation.md#system-events). A download is interrupted by a sleep, a restart or a power off, and goes on afterwards.
+- **Power.** Only a copy from a drive and [a game that moves](#a-game-that-moves) are a [write in progress](navigation.md#system-events). A download is interrupted by a sleep, a restart or a power off, and goes on afterwards.
+
+### A game that moves
+
+A game that goes to another place ([ADR 0057](../adr/0057-games-on-a-second-drive.md)) is on the same page, asked for in [Game options](#game-options). It differs from a download in this:
+
+- In place of its origin, it says where it goes: "Move to <drive>" or "Move to this console".
+- Its state is "Moving" during the copy, "Moving · About 2 min" in its row. The right column has the row "Copied", or "Size" before anything was, and no sentence about the USB drive.
+- It is never paused. While one of the two drives is not connected, it reads "Needs the games drive", and it starts again by itself once the drive is back. A failure without a reason of its own reads "Couldn't be moved", with "The game stayed where it was. Try again."
+- In place of Remove, its options have "Stop moving" `x`. The dialog asks "Stop moving <title>?", with the body "It stays where it is.", buttons Cancel (focused), Stop.
+- The game cannot be opened during the copy: a notice says "<title> is being moved", as it does when the move is asked. A move waits, in its turn, for the game to be closed.
+- The end is told by "<title> was moved" (Info), on the page too, since a move leaves the day the game came, which orders the finished ones, or by "<title> couldn't be moved" (Warning). A game that does not fit where it would go is refused at once: "Not enough space to move <title>" (Info).
+- Forgetting a drive removes the moves to it and from it. Ejecting it during one shows the notice "Wait until the move finishes", as the power key does during this [write in progress](navigation.md#system-events).
 
 ## Import
 
@@ -428,14 +441,15 @@ See [Storage](#storage). Milestone: Library and import.
 | Row | Control and values | Default | Description | Milestone | Owner |
 |---|---|---|---|---|---|
 | Language `caret-right` | The current language, in itself. Page: one row per shipped translation, each written in itself, `check` on the right of the current one | the first-boot choice | — | Library and import | system locale, set by the shell through localed `SetLocale` ([technical-needs.md](technical-needs.md#interface-language)) |
-| Keyboard layout | QWERTY, AZERTY, QWERTZ: the [arrangement of the letters](keyboard.md) of the on-screen keyboard, the same setting as its Arrangement key | from the language | "Where the letters are on the on-screen keyboard." | Profiles, keyboard and touch | shell |
+| Keyboard layout | QWERTY, AZERTY, QWERTZ: the [arrangement of the letters](keyboard.md) of the on-screen keyboard, the same setting as its Arrangement key; a physical keyboard left on Automatic types the matching layout | from the language | "Where the letters are on the on-screen keyboard." | Profiles, keyboard and touch | shell |
+| Physical keyboard † `caret-right` | What is printed on the keys of a keyboard. Page: "Automatic", which follows Keyboard layout (QWERTY types English (US), AZERTY French, QWERTZ German), then the layouts, `check` on the right of the current one | Automatic | "What is printed on the keys of your keyboard. Automatic follows Keyboard layout." (hidden without a keyboard) | Profiles, keyboard and touch | shell, applied by the compositor |
 | Time zone `caret-right` | "<city> (UTC±hh:mm)", or "UTC" alone. Page: a list of regions, with UTC, which has no place, as the last one, then a list of the region's cities with their current offset ("Paris · UTC+1"), sorted by name; B from the cities returns to the regions with the region focused. The same structure as in [first boot](lifecycle.md#first-boot) | the first-boot choice; UTC if none was made | — | Library and import | systemd-timedated `SetTimezone` |
 | Date and time `caret-right` | Page: the rows "Date" and "Time" only, edited as in [first boot step 3](lifecycle.md#first-boot) | — | "Set here by hand, or by the network while the console is connected." | Library and import; for the network's time, Network and wireless | systemd-timedated `SetTime`; systemd-timesyncd |
 | Time format | 24-hour, 12-hour | from the language | — | Library and import | shell |
 
 **Time from the network** (Network and wireless). While the console is connected and its clock follows the network's time (`network-time`), the rows "Date" and "Time" of the Date and time page, and of the first boot, keep their values and are [greyed](navigation.md#within-a-screen), with the description "The network sets the clock", which A shows as a notice. When the connection ends they can be edited again, at once. A field being edited when the network's time arrives closes and keeps nothing. There is no setting for it: Settings > Network decides whether the console has a network, and the time zone stays the player's choice. The clock changes without a notice.
 
-Each page in this section returns to its row with B. A list page (language, time zone regions and cities) opens with focus on the current value; choosing a language or a city applies it and returns to its row in this section. L2 and R2 jump by letter in the city lists, and in the language list when it is longer than one screen ([button grammar](navigation.md#button-grammar)). The interface changes language at once, without a restart.
+Each page in this section returns to its row with B. A list page (language, physical keyboard, time zone regions and cities) opens with focus on the current value; choosing a language, a layout or a city applies it and returns to its row in this section. L2 and R2 jump by letter in the city lists, and in the language list when it is longer than one screen ([button grammar](navigation.md#button-grammar)). The interface changes language at once, without a restart.
 
 ### System
 

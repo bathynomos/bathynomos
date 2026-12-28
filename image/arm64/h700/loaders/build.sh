@@ -36,7 +36,7 @@ cd "$work/u-boot"
 git apply "$here"/patches/*.patch
 cp "$here/u-boot.config" board/sunxi/hearth.config
 cp "$here/u-boot.env" board/sunxi/hearth.env
-make anbernic_rg35xx_h700_defconfig hearth.config
+make anbernic_rg35xx_h700_defconfig hearth-common.config hearth.config
 
 # write.sh puts it at 256 KiB, and the first partition starts at 1 MiB.
 limit=$((1024 * 1024 - 256 * 1024))
@@ -68,4 +68,4 @@ done
 "$XTASK" licenses u-boot --source "$work/u-boot" --trees hearth \
     --machines h700 --destdir "$output/notices"
 "$XTASK" licenses trusted-firmware --source "$work/trusted-firmware" \
-    --destdir "$output/notices"
+    --platform sun50i_h616 --destdir "$output/notices"

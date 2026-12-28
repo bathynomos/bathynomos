@@ -2,7 +2,7 @@
 //! (`docs/design/content.md`, "Add" and "Downloads").
 
 use hearth_games::GameId;
-use hearth_library::{Hold, Need, Place as GamesPlace, Transfer, TransferFailure, TransferId};
+use hearth_library::{Hold, Need, Place, Transfer, TransferFailure, TransferId};
 
 use super::settings::{SettingsRow, SettingsScreen};
 use super::transfers::{Entry, Event, Order, Phase, Run, RunId, Speed, Step, Stopped, Transfers};
@@ -10,6 +10,7 @@ use super::{
     Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Section, Shell,
     Sleep, Slot, Subject, step_in,
 };
+use crate::moves::{Move, NotMoved};
 
 /// How many of the games that came last the page of the downloads shows.
 const FINISHED: usize = 10;
@@ -123,16 +124,19 @@ impl Shell {
     }
 
     /// The entries of the page: by group, the import first, then the transfers in
-    /// the order of their turns, then the games that came last.
+    /// the order of their turns, then the games that came last and have no transfer.
     pub fn listed(&self) -> Vec<Listed> {
         let import = self.import.copying().map(|_| Listed::Import);
         let transfers = self.transfers.entries().iter();
         let transfers = transfers.map(|entry| Listed::Transfer(entry.transfer.id));
         let mut listed: Vec<_> = import.into_iter().chain(transfers).collect();
         listed.sort_by_key(|&entry| self.group(entry));
-        let finished = self.library.by_date_added().into_iter().take(FINISHED);
-        listed
-            .extend(finished.filter_map(|game| Some(Listed::Finished(self.library.get(game)?.id))));
+        let entries = self.transfers.entries();
+        let finished = (self.library.by_date_added().into_iter())
+            .filter_map(|game| Some(self.library.get(game)?.id))
+            .filter(|&id| entries.iter().all(|entry| entry.program != Some(id)))
+            .take(FINISHED);
+        listed.extend(finished.map(Listed::Finished));
         listed
     }
 
@@ -149,7 +153,7 @@ impl Shell {
     }
 
     /// The games that come and have a tile on home: the first ones that go on by
-    /// themselves, but for new versions of what is in the library.
+    /// themselves, but for what is in the library: new versions, and games that move.
     pub(super) fn coming(&self) -> impl Iterator<Item = TransferId> {
         let is_new = |entry: &&Entry| {
             let known = entry.program.as_ref().map(|id| self.library.position(id));
@@ -164,7 +168,7 @@ impl Shell {
         coming.map(|entry| entry.transfer.id)
     }
 
-    /// Whether something is on its way to the console, or waits to be.
+    /// Whether something is on its way to the console or to another drive, or waits to be.
     pub fn is_downloading(&self) -> bool {
         self.import.copying().is_some() || !self.transfers.entries().is_empty()
     }
@@ -447,13 +451,35 @@ impl Shell {
     /// Opens Settings on the games that take the room of a transfer.
     fn open_storage(&mut self, id: TransferId) {
         let place = self.transfers.get(id).map(|entry| entry.transfer.place);
-        let drive = (self.games_drives().iter())
-            .position(|drive| place == Some(GamesPlace::Drive(drive.id)));
+        let drive =
+            (self.games_drives().iter()).position(|drive| place == Some(Place::Drive(drive.id)));
         let row = drive.map_or(SettingsRow::GamesOnConsole, SettingsRow::GamesDrive);
         self.settings_screen = SettingsScreen::at(Section::Storage, row);
         self.storage.forget();
         self.home.show_recent(0);
         self.screen = Screen::SETTINGS;
+    }
+
+    /// A on a place where a game can move: the panel closes, and the library
+    /// answers with the transfer.
+    pub(super) fn ask_to_move(&mut self, game: usize, to: Place) -> Vec<Effect> {
+        self.screen = Screen::HOME;
+        let game = self.library.get(game);
+        game.map(|game| Effect::MoveGame { game: game.id, to })
+            .into_iter()
+            .collect()
+    }
+
+    pub(super) fn move_refused(&mut self, game: &GameId, why: NotMoved) {
+        let Some(index) = self.library.position(game) else {
+            return;
+        };
+        let title = self.library.get(index).map(|game| game.title.clone());
+        let kind = match why {
+            NotMoved::NoRoom => NoticeKind::NoRoomToMove,
+            NotMoved::Unreadable => NoticeKind::MoveFailed(title.unwrap_or_default()),
+        };
+        self.notify(kind, Subject::Game(index));
     }
 
     /// The player confirmed the removal of the focused transfer.
@@ -465,12 +491,14 @@ impl Shell {
     }
 
     pub(super) fn keep_transfers(&mut self, kept: Vec<Transfer>) -> Vec<Effect> {
-        let connected = self.drives.connected();
+        let connected = self.places();
         let found = self.import.found_on_drives();
         self.change_transfers(|transfers| {
             transfers.keep(kept, |transfer, need| match need {
                 Need::GamesDrive => {
-                    matches!(transfer.place, GamesPlace::Drive(id) if connected.contains(&id))
+                    let leaves = Move::of(transfer).map(|moved| moved.from);
+                    let mut used = std::iter::once(transfer.place).chain(leaves);
+                    used.all(|place| connected.contains(&place))
                 }
                 Need::Drive => found.iter().any(|found| found.has_origin_of(transfer)),
                 Need::OtherFiles => false,
@@ -480,6 +508,9 @@ impl Shell {
 
     pub(super) fn add_transfer(&mut self, transfer: Transfer) -> Vec<Effect> {
         let id = transfer.id;
+        if let Some(game) = Move::of(&transfer).and_then(|it| self.library.position(&it.game)) {
+            self.notify(NoticeKind::BeingMoved, Subject::Game(game));
+        }
         let mut effects = self.change_transfers(|transfers| transfers.add(transfer));
         effects.extend(self.program_asked(id));
         effects.extend(self.read_free_space_again());
@@ -531,9 +562,12 @@ impl Shell {
         }
         let notice = self.transfers.get(id).and_then(|entry| {
             let title = entry.transfer.title.clone();
+            let moves = entry.leaves.is_some();
             match event {
+                Event::Done if moves => Some(NoticeKind::GameMoved(title)),
                 Event::Done => Some(NoticeKind::TransferAdded(title)),
                 Event::Stopped(Stopped::Needs(_)) => Some(NoticeKind::TransferNeedsPlayer(title)),
+                Event::Stopped(Stopped::Failed(_)) if moves => Some(NoticeKind::MoveFailed(title)),
                 Event::Stopped(Stopped::Failed(_)) => Some(NoticeKind::TransferFailed(title)),
                 Event::Step(_) | Event::Stopped(Stopped::Carrier(_) | Stopped::OriginGone) => None,
             }
@@ -541,16 +575,18 @@ impl Shell {
         let mut effects = self.change_transfers(|transfers| transfers.event(id, event));
         let goes_on = event != Event::Done
             && (self.transfers.get(id)).is_some_and(|entry| entry.transfer.hold.is_none());
+        // The list does not tell that a game was moved.
+        let listed = self.transfers_open() && !matches!(notice, Some(NoticeKind::GameMoved(_)));
         // None for an event that came too late, nor while the list tells it.
         if let Some(notice) = notice
             && !effects.is_empty()
             && !goes_on
-            && !(self.add_open() && self.transfers_open())
+            && !(self.add_open() && listed)
         {
             self.notify(notice, Subject::Transfer(id));
         }
         if event == Event::Done {
-            effects.extend(self.read_free_space_again());
+            effects.push(Effect::ReadFreeSpace);
         }
         effects
     }

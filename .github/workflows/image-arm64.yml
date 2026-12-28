@@ -46,7 +46,7 @@ jobs:
       packages: read
     container: &container
       # The packages of the date in image/mkosi.conf.d/arm64.
-      image: ghcr.io/hearth-console/hearth/arm64-packages@sha256:dcc8780708600fb40e7f469501836fe574bdf14f9c17389e01bad09aed16c2bb
+      image: ghcr.io/bathynomos/hearth/arm64-packages@sha256:dcc8780708600fb40e7f469501836fe574bdf14f9c17389e01bad09aed16c2bb
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -57,17 +57,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
-      - name: The machines and their modules are those of the packages
+      - name: The machines, their modules and their boot loaders are those of the packages
         run: |
           mkdir "$RUNNER_TEMP/packages"
-          for package in linux-aarch64 linux-firmware-other linux-firmware-qcom alsa-ucm-conf; do
+          for package in linux-aarch64 linux-firmware-other linux-firmware-qcom alsa-ucm-conf systemd; do
             # Each lies beside its signature.
             tar --extract --file "$(find /srv/packages -name "$package-[0-9]*" ! -name '*.sig')" \
               --directory "$RUNNER_TEMP/packages"
           done
           # The indexes of the modules, which pacman makes when it installs the kernel.
           depmod --basedir "$RUNNER_TEMP/packages/usr" "$(ls "$RUNNER_TEMP/packages/usr/lib/modules")"
-          cargo --locked xtask machines --check --packages "$RUNNER_TEMP/packages"
+          image/arm64/fetch-u-boot.sh "$RUNNER_TEMP/u-boot"
+          cargo --locked xtask machines --check --packages "$RUNNER_TEMP/packages" \
+            --u-boot "$RUNNER_TEMP/u-boot"
       - name: Build image
         # The container's overlay root cannot host mkosi's overlay mounts.
         run: cargo --locked xtask image --workspace-dir "$RUNNER_TEMP/mkosi"
@@ -92,6 +94,8 @@ jobs:
         run: tests/u-boot/build.sh
       - name: The previous version is back after an update that does not start, through U-Boot
         run: target/debug/xtask vm --twin tv-1080p --scenario rollback --label rollback --update out/update --payload out/payload --u-boot out/u-boot/flash.bin --cpus 4 --timeout 3600
+      - name: A factory reset cut short erases once more, then never again, through U-Boot
+        run: target/debug/xtask vm --twin tv-1080p --scenario reset-power-cut --label reset-power-cut --payload out/payload --u-boot out/u-boot/flash.bin --cpus 4 --timeout 3600
       - name: The release starts on a 1080p TV
         if: ${{ inputs.version }}
         run: target/debug/xtask vm --twin tv-1080p --label release --image out/image/update/hearth.raw --cpus 4
@@ -147,7 +151,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &built out/families
-          key: family-${{ matrix.family }}-${{ hashFiles(format('image/arm64/{0}/**', matrix.family), 'image/arm64/fetch-u-boot.sh', 'image/mkosi.conf', 'image/mkosi.conf.d/arm64/mkosi.conf') }}
+          key: family-${{ matrix.family }}-${{ hashFiles(format('image/arm64/{0}/**', matrix.family), 'image/arm64/fetch-u-boot.sh', 'image/arm64/u-boot/**', 'image/mkosi.conf', 'image/mkosi.conf.d/arm64/mkosi.conf') }}
           # What an older one holds of the same recipes is not built again.
           restore-keys: family-${{ matrix.family }}-
       - name: Install the pinned Rust toolchain

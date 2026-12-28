@@ -10,6 +10,7 @@ use hearth_library::{
     TransferProgress,
 };
 
+use crate::moves::Move;
 use crate::recipes::Subject;
 
 /// Between two samples of a [`Speed`].
@@ -49,8 +50,10 @@ impl Phase {
 pub struct Entry {
     pub transfer: Transfer,
     pub phase: Phase,
-    /// The program whose files it puts in place, if it installs one.
+    /// The program or the game whose files it puts in place, if there is one.
     pub program: Option<GameId>,
+    /// Where it takes the game from, if it moves one.
+    pub leaves: Option<Place>,
     /// Its origin, or a drive that it needs, was told to be back since its run started.
     origin_came: bool,
     /// Room was made since it lacked some.
@@ -218,7 +221,8 @@ pub struct Transfers {
 
 impl Transfers {
     /// The list as the library kept it, whose transfers go on by themselves. What some of them
-    /// needed may have come before the list: `is_there` tells.
+    /// needed may have come before the list, and a drive for games may have gone: `is_there`
+    /// tells.
     pub fn keep(
         &mut self,
         kept: Vec<Transfer>,
@@ -227,10 +231,15 @@ impl Transfers {
         let mut orders = Vec::new();
         self.entries = kept.into_iter().map(waiting).collect();
         for Entry { transfer, .. } in &mut self.entries {
-            if let Some(Hold::Needs(need)) = transfer.hold
-                && is_there(transfer, need)
-            {
-                transfer.hold = None;
+            let hold = match transfer.hold {
+                Some(Hold::Needs(need)) if !is_there(transfer, need) => continue,
+                None | Some(Hold::Needs(_)) => {
+                    (!is_there(transfer, Need::GamesDrive)).then_some(Hold::Needs(Need::GamesDrive))
+                }
+                Some(Hold::Paused | Hold::Failed(_)) => continue,
+            };
+            if hold != transfer.hold {
+                transfer.hold = hold;
                 orders.push(Order::Record(transfer.id));
             }
         }
@@ -393,9 +402,9 @@ impl Transfers {
         self.then_turns(vec![Order::Remove(id)])
     }
 
-    /// Removes those that go to `place`, which is no more.
-    pub fn remove_to(&mut self, place: Place) -> Vec<Order> {
-        self.remove_those(|entry| entry.transfer.place == place)
+    /// Removes those that go to `place`, which is no more, or leave it.
+    pub fn remove_about(&mut self, place: Place) -> Vec<Order> {
+        self.remove_those(|entry| entry.uses(place))
     }
 
     /// Removes those of `program`, which leaves the console.
@@ -454,22 +463,29 @@ impl Transfers {
         self.then_turns(orders.into_iter().collect())
     }
 
-    /// The drive for games `id` is connected: the transfers that go there can.
+    /// The drive for games `id` is connected: the transfers that go there, or leave it, can.
     pub fn drive_back(&mut self, id: GamesDriveId) -> Vec<Order> {
         let there = Place::Drive(id);
         let entries = self.entries.iter_mut();
         let orders = entries
-            .filter(|entry| entry.transfer.place == there)
+            .filter(|entry| entry.uses(there))
             .filter_map(|entry| entry.comes_back(Need::GamesDrive))
             .collect();
         self.then_turns(orders)
     }
 
-    /// Whether a transfer writes to `place` now.
-    pub fn write_to(&self, place: Place) -> bool {
+    /// Whether a transfer writes to `place` now, or takes a game from it.
+    pub fn use_now(&self, place: Place) -> bool {
         self.entries
             .iter()
-            .any(|entry| entry.phase.has_turn() && entry.transfer.place == place)
+            .any(|entry| entry.phase.has_turn() && entry.uses(place))
+    }
+
+    /// Whether a game is on its way to another place.
+    pub fn moves_now(&self) -> bool {
+        self.entries
+            .iter()
+            .any(|entry| entry.phase.has_turn() && entry.leaves.is_some())
     }
 
     /// An event that crossed an interruption or a removal is dropped.
@@ -485,9 +501,12 @@ impl Transfers {
             entry.transfer.progress = entry.transfer.progress.from_the_start();
         }
         let orders = match event {
-            // Its run may have looked for what it needs just before it came.
+            // Its run may have looked for what it needs, or failed for want of it, just before
+            // it came.
             Event::Stopped(
-                Stopped::OriginGone | Stopped::Needs(Need::Drive | Need::GamesDrive),
+                Stopped::OriginGone
+                | Stopped::Needs(Need::Drive | Need::GamesDrive)
+                | Stopped::Failed(TransferFailure::CannotPrepare | TransferFailure::UnreadableDrive),
             ) if entry.origin_came => {
                 entry.phase = Phase::Waiting;
                 Vec::new()
@@ -513,7 +532,11 @@ impl Transfers {
             Event::Stopped(Stopped::Needs(need)) => entry.hold(Hold::Needs(need)),
             Event::Stopped(Stopped::Failed(failure)) => entry.hold(Hold::Failed(failure)),
             Event::Done => {
+                let moved = entry.leaves.is_some();
                 self.entries.retain(|entry| entry.transfer.id != id);
+                if moved {
+                    self.storage_freed();
+                }
                 vec![Order::Remove(id)]
             }
         };
@@ -611,6 +634,10 @@ impl Transfers {
 }
 
 impl Entry {
+    fn uses(&self, place: Place) -> bool {
+        self.transfer.place == place || self.leaves == Some(place)
+    }
+
     /// What the transfer waited for is there: `need`, or its origin.
     fn comes_back(&mut self, need: Need) -> Option<Order> {
         self.origin_came = self.phase.has_turn();
@@ -637,11 +664,13 @@ impl Entry {
 }
 
 fn waiting(transfer: Transfer) -> Entry {
-    let subject = Subject::of(&transfer);
+    let moved = Move::of(&transfer);
+    let installs = || Subject::of(&transfer).map(|subject| GameId::of_recipe(&subject.id));
     Entry {
+        program: moved.map(|moved| moved.game).or_else(installs),
+        leaves: moved.map(|moved| moved.from),
         transfer,
         phase: Phase::Waiting,
-        program: subject.map(|subject| GameId::of_recipe(&subject.id)),
         origin_came: false,
         retries: false,
     }
@@ -690,7 +719,7 @@ pub(super) mod tests {
         let kept = asked(&carriers)?;
         let ids: Vec<_> = kept.iter().map(|transfer| transfer.id).collect();
         let mut transfers = Transfers::default();
-        let orders = transfers.keep(kept, |_, _| false);
+        let orders = transfers.keep(kept, |_, need| need == Need::GamesDrive);
         let ids = ids.try_into().map_err(|_| "a transfer was refused")?;
         Ok((transfers, ids, orders))
     }
@@ -808,6 +837,28 @@ pub(super) mod tests {
         assert_eq!(transfers.room_read(beside(0)), goes_on);
         transfers.event(a, full);
         assert_eq!(transfers.room_read(beside(0)), [], "it tried since");
+        Ok(())
+    }
+
+    #[test]
+    fn a_game_that_moved_leaves_its_room_to_what_lacked_some() -> TestResult {
+        let mut kept = asked(&[Carrier::Drive, Carrier::Network])?;
+        kept[0].place = Place::Drive(GamesDriveId::from_bytes([1; 16]));
+        kept[0].subject = Move {
+            game: GameId::of_recipe("example"),
+            from: Place::Console,
+        }
+        .subject()?;
+        let [moved, full] = [kept[0].id, kept[1].id];
+        let mut transfers = Transfers::default();
+        transfers.keep(kept, |_, _| true);
+        transfers.set_open(Some(Vec::new()));
+        let stopped = Stopped::Failed(TransferFailure::NotEnoughSpace);
+        transfers.event(full, Event::Stopped(stopped));
+        transfers.event(moved, Event::Done);
+        let free = BTreeMap::from([(Place::Console, i64::try_from(Place::Console.reserve())?)]);
+        let goes_on = [Order::Record(full), Order::Start(full)];
+        assert_eq!(transfers.room_read(free), goes_on);
         Ok(())
     }
 
@@ -942,7 +993,7 @@ pub(super) mod tests {
         kept[0].resumable = false;
         let (id, whole) = (kept[0].id, kept[0].progress);
         let mut transfers = Transfers::default();
-        transfers.keep(kept, |_, _| false);
+        transfers.keep(kept, |_, need| need == Need::GamesDrive);
         let most = TransferProgress {
             received: 9,
             to_write: 1,

@@ -14,7 +14,7 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
-zbus = "6"
+zbus = "6.9"
 
 [dev-dependencies]
 hearth-test-bluez = { path = "../hearth-test-bluez" }

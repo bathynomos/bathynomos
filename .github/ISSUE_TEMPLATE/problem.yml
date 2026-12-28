@@ -1,0 +1,77 @@
+name: Report a problem
+description: Something does not work on a console with Hearth, or while you install it.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. Please look at the [known issues](https://github.com/hearth-console/hearth/blob/main/docs/guide.md#9-known-issues) first.
+
+        Everything you write here is public. Leave out anything private, and never attach a game or a file copied from a console.
+  - type: input
+    id: version
+    attributes:
+      label: Version of Hearth
+      description: In Settings > System > About. If Hearth does not start, the version in the name of the file you downloaded.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: moment
+    attributes:
+      label: When does it happen?
+      options:
+        - Preparing the USB drive, or starting from it
+        - Installing
+        - Starting the console
+        - On the home screen or in Settings
+        - Adding games
+        - In a game
+        - With a controller, the sound, the screen or the network
+        - Sleeping or waking
+        - Updating
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: machine
+    attributes:
+      label: Computer
+      description: Its maker and model. For one built from parts, the processor and the graphics card.
+      placeholder: Lenovo IdeaPad 5
+    validations:
+      required: true
+  - type: input
+    id: devices
+    attributes:
+      label: Controller, screen and other devices
+      description: Those that have to do with the problem, and how they are connected.
+      placeholder: Xbox Wireless Controller over Bluetooth, television over HDMI
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Step by step, from the home screen if you can. For a game, its title and its console.
+      placeholder: |
+        1. I started a game.
+        2. I pressed HOME.
+        3. I opened the game again.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+      description: Copy the words on the screen, or add a photo of it.
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often?
+      options:
+        - Every time
+        - Sometimes
+        - Once
+    validations:
+      required: true
