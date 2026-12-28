@@ -1,22 +1,22 @@
-# The sources of what Hearth contains
+# The sources of what BathynomOS contains
 
-Each version of Hearth has the sources of everything its images hold: Hearth, the packages of Arch Linux and Arch Linux ARM with their recipes, the cores, InputPlumber and Proton. They are in one place for all versions, `ghcr.io/hearth-console/hearth/sources`, where each version has its number and `main` has the newest. [ADR 0074](adr/0074-the-sources-of-what-the-images-contain.md) says why.
+Each version of BathynomOS has the sources of everything its images hold: BathynomOS, the packages of Arch Linux and Arch Linux ARM with their recipes, the cores, InputPlumber and Proton. They are in one place for all versions, `ghcr.io/bathynomos/bathynomos/sources`, where each version has its number and `main` has the newest. [ADR 0074](adr/0074-the-sources-of-what-the-images-contain.md) says why.
 
 ## Get them
 
 With [ORAS](https://oras.land), without an account:
 
 ```sh
-oras manifest fetch --pretty ghcr.io/hearth-console/hearth/sources:1.2.0   # the names and the hashes
-oras pull ghcr.io/hearth-console/hearth/sources:1.2.0                      # everything, several GB
-oras blob fetch --output bash.tar.zst ghcr.io/hearth-console/hearth/sources@sha256:<hash>   # one component
+oras manifest fetch --pretty ghcr.io/bathynomos/bathynomos/sources:1.2.0   # the names and the hashes
+oras pull ghcr.io/bathynomos/bathynomos/sources:1.2.0                      # everything, several GB
+oras blob fetch --output bash.tar.zst ghcr.io/bathynomos/bathynomos/sources@sha256:<hash>   # one component
 ```
 
 | Directory | Content |
 |---|---|
-| `hearth/` | this repository at the commit of the version, and the crates its programs are built with |
+| `bathynomos/` | this repository at the commit of the version, and the crates its programs are built with |
 | `arch/`, `arch-linux-arm/`, `cachyos/` | a package each: its recipe (`PKGBUILD`), and beside it the sources that the recipe names |
-| `parts/` | a source that Hearth builds itself, before the patches, which are in `hearth/` |
+| `parts/` | a source that BathynomOS builds itself, before the patches, which are in `bathynomos/` |
 
 ## Publish them
 

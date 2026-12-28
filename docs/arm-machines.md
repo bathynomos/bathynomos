@@ -2,7 +2,7 @@
 
 Written by `cargo xtask machines` from the kernel of the image ([ADR 0059](adr/0059-arm-machines-from-device-trees.md)). The numbers count device trees: a machine may have several, one for each version of its board.
 
-513 machines have storage, a USB port, a screen or an output for one, and a GPU with OpenGL ES 3. The image has the drivers of all four for 313 of them. **None is known to work until someone tries it**, and each needs firmware that starts UEFI programs from a USB drive, its own or one that Hearth provides. The Anbernic handhelds with an Allwinner H700 are not here: they have an image of their own, with another kernel, and none has been tried either ([ADR 0069](adr/0069-a-family-with-a-kernel-of-its-own.md), [first try](first-try-h700.md)).
+513 machines have storage, a USB port, a screen or an output for one, and a GPU with OpenGL ES 3. The image has the drivers of all four for 313 of them. **None is known to work until someone tries it**, and each needs firmware that starts UEFI programs from a USB drive, its own or one that BathynomOS provides. The Anbernic handhelds with an Allwinner H700 are not here: they have an image of their own, with another kernel, and none has been tried either ([ADR 0069](adr/0069-a-family-with-a-kernel-of-its-own.md), [first try](first-try-h700.md)).
 
 ## Expected to start
 
@@ -35,11 +35,11 @@ Written by `cargo xtask machines` from the kernel of the image ([ADR 0059](adr/0
 
 ## Recognized by their firmware
 
-Their own firmware starts Hearth but gives no device tree: the kernel image holds it, and systemd chooses it ([ADR 0096](adr/0096-arm-laptops-with-uefi.md)).
+Their own firmware starts BathynomOS but gives no device tree: the kernel image holds it, and systemd chooses it ([ADR 0096](adr/0096-arm-laptops-with-uefi.md)).
 
 Dell XPS 13 9345; Lenovo ThinkPad T14s Gen 6 (LCD); Lenovo ThinkPad T14s Gen 6 (OLED); Lenovo ThinkPad X13s; Lenovo Yoga Slim 7x; Qualcomm Technologies, Inc. X1E001DE Snapdragon Devkit for Windows; Qualcomm Technologies, Inc. X1E80100 CRD.
 
-## With a boot loader of Hearth
+## With a boot loader of BathynomOS
 
 Of those, the single-board computers for which `image/arm64/single-board` has a boot loader to build ([ADR 0095](adr/0095-boot-loaders-of-single-board-computers.md), which says which ones were), and the name of the file.
 

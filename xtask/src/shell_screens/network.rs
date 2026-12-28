@@ -5,8 +5,8 @@
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use hearth_test_inputplumber::FakeInputPlumber;
-use hearth_test_networkmanager::{EAP, FakeNetworkManager, Outcome, PSK};
+use bathynomos_test_inputplumber::FakeInputPlumber;
+use bathynomos_test_networkmanager::{EAP, FakeNetworkManager, Outcome, PSK};
 
 use super::layout::{Frame, Home, NETWORK_SECTION, SETTINGS_SECTIONS};
 use super::{

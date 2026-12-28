@@ -6,8 +6,8 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use hearth_test_inputplumber::FakeInputPlumber;
-use hearth_test_udisks::{FakeDrive, FakeUdisks};
+use bathynomos_test_inputplumber::FakeInputPlumber;
+use bathynomos_test_udisks::{FakeDrive, FakeUdisks};
 
 use super::{
     Captures, Console, ENGLISH, STILL, Session, fixture, press, qml_warnings, read_log, wait_until,

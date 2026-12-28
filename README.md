@@ -1,6 +1,6 @@
 <div align="center">
 
-# Hearth
+# BathynomOS
 
 **A game console operating system for the PC you already own.**
 
@@ -9,16 +9,16 @@ No desktop, no keyboard, no account, no network needed.
 
 [What it does](#what-it-does) · [Project status](#project-status) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
-<img src="docs/images/home.png" width="860" alt="The home screen of Hearth: a row of game covers, the picture of the current player above it, and buttons for importing games, settings and power below it">
+<img src="docs/images/home.png" width="860" alt="The home screen of BathynomOS: a row of game covers, the picture of the current player above it, and buttons for importing games, settings and power below it">
 
 </div>
 
-Hearth turns a PC into a games console. It replaces the whole system, from the first picture on the screen to power off, with one interface made for a television or a handheld and driven entirely by a controller.
+BathynomOS turns a PC into a games console. It replaces the whole system, from the first picture on the screen to power off, with one interface made for a television or a handheld and driven entirely by a controller.
 
-Classic games are its first library, and Windows games join them. They start from the home screen, wait for you when you go back to it, and keep their saves, as games made for the machine would. Hearth never asks you to configure anything, or to know what runs them.
+Classic games are its first library, and Windows games join them. They start from the home screen, wait for you when you go back to it, and keep their saves, as games made for the machine would. BathynomOS never asks you to configure anything, or to know what runs them.
 
 > [!IMPORTANT]
-> Hearth is in development, and **there is nothing to download yet**. It installs from a USB drive in virtual machines, and has never been tried on a real PC or handheld. Until the first release, the only way to get it is to [build it from source](CONTRIBUTING.md#build-and-test).
+> BathynomOS is in development, and **there is nothing to download yet**. It installs from a USB drive in virtual machines, and has never been tried on a real PC or handheld. Until the first release, the only way to get it is to [build it from source](CONTRIBUTING.md#build-and-test).
 
 ## What it does
 
@@ -52,7 +52,7 @@ Classic games are its first library, and Windows games join them. They start fro
 - **Hard to break.** The system is read-only and verified at startup, an update that cannot start gives way to the version before it, and a game that crashes does not take the console down with it. If the interface itself cannot start, a simple screen lets you restart or erase the console with the controller.
 - **English and French,** with more languages to come.
 
-Hearth comes without games: you bring your own.
+BathynomOS comes without games: you bring your own.
 
 ## Project status
 
@@ -63,18 +63,18 @@ Hearth comes without games: you bring your own.
 | **Next** | The beta |
 | **Later** | PC game stores, NVIDIA graphics, and more consoles |
 
-The automated tests play small games written for Hearth, the Windows one with Direct3D. No commercial game has been tested yet, on any system.
+The automated tests play small games written for BathynomOS, the Windows one with Direct3D. No commercial game has been tested yet, on any system.
 
 The target is any PC with a 64-bit Intel or AMD processor, desktop or handheld, that starts with UEFI and has AMD or Intel graphics. The [roadmap](ARCHITECTURE.md#milestones) says what each step must prove before it counts as done.
 
 ## Under the hood
 
-Hearth is an image of Arch Linux with its own Wayland compositor, written in Rust, and an interface in Qt Quick. Each game runs in its own sandbox, through [libretro](https://www.libretro.com/) cores built from source, or through [Proton](https://github.com/CachyOS/proton-cachyos) for Windows games. The main branch is tested as a whole system: virtual machines start it and play it with a virtual controller.
+BathynomOS is an image of Arch Linux with its own Wayland compositor, written in Rust, and an interface in Qt Quick. Each game runs in its own sandbox, through [libretro](https://www.libretro.com/) cores built from source, or through [Proton](https://github.com/CachyOS/proton-cachyos) for Windows games. The main branch is tested as a whole system: virtual machines start it and play it with a virtual controller.
 
-[ARCHITECTURE.md](ARCHITECTURE.md) explains how the parts fit together, and the [documentation](docs/README.md) leads to everything else. To build Hearth or work on it, start with [CONTRIBUTING.md](CONTRIBUTING.md).
+[ARCHITECTURE.md](ARCHITECTURE.md) explains how the parts fit together, and the [documentation](docs/README.md) leads to everything else. To build BathynomOS or work on it, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-Hearth is free software under the [GPL-3.0-or-later](LICENSE). The [cores](docs/adr/0022-libretro-cores.md) and the [typeface, icons and button glyphs](docs/design/assets.md) it includes keep their own licences. The games in the pictures are free homebrew, [credited here](docs/images/README.md).
+BathynomOS is free software under the [GPL-3.0-or-later](LICENSE). The [cores](docs/adr/0022-libretro-cores.md) and the [typeface, icons and button glyphs](docs/design/assets.md) it includes keep their own licences. The games in the pictures are free homebrew, [credited here](docs/images/README.md).
 
-Hearth is an independent project, not affiliated with any console maker. Product names belong to their owners.
+BathynomOS is an independent project, not affiliated with any console maker. Product names belong to their owners.

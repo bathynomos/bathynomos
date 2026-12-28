@@ -182,7 +182,7 @@ const MENU_GROUPS: [usize; 3] = [1, 1, 1];
 pub const CLOSE_GAME: usize = 1;
 /// The place of Power, the last entry.
 pub const POWER: usize = 2;
-/// The picture of hearth-emu's test core, by quarter: top left, top right,
+/// The picture of bathynomos-emu's test core, by quarter: top left, top right,
 /// bottom left, bottom right.
 const GAME_QUARTERS: [[u8; 3]; 4] = [
     [0xff, 0x00, 0x00],

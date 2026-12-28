@@ -3,7 +3,7 @@
 Status: accepted (2026-12-24). Completes [0054](0054-installers-of-windows-games.md), and amends [0031](0031-games-of-several-files.md) (a game's files can be replaced), [0037](0037-the-engine-for-windows-games.md) (the registry a player already has) and [0018](0018-game-library.md) (a Nintendo 3DS title that is not a game). Nothing of it is built: Windows games are planned for "Developer mode and polish", Nintendo 3DS games for "More consoles".
 
 ## Context
-A game the player imports can get a patch or an extension later. Three records left this open: [0031](0031-games-of-several-files.md) has no rule to replace part of `content/`, [0037](0037-the-engine-for-windows-games.md) found that the registry of a player hides what a later installer writes, and [0054](0054-installers-of-windows-games.md) refuses such installers. Recipes and Hearth's own apps have their updates ([0041](0041-recipes.md#updates), [0052](0052-hearths-own-apps.md)), and those of a store's games belong to the record of each store.
+A game the player imports can get a patch or an extension later. Three records left this open: [0031](0031-games-of-several-files.md) has no rule to replace part of `content/`, [0037](0037-the-engine-for-windows-games.md) found that the registry of a player hides what a later installer writes, and [0054](0054-installers-of-windows-games.md) refuses such installers. Recipes and BathynomOS's own apps have their updates ([0041](0041-recipes.md#updates), [0052](0052-bathynomos-own-apps.md)), and those of a store's games belong to the record of each store.
 
 What a player can bring depends on the console the game was made for:
 
@@ -13,7 +13,7 @@ What a player can bring depends on the console the game was made for:
 | Windows, from a folder | The folder of the newer version | Nothing exact |
 | Nintendo 3DS | Titles for an update and for add-on content (`.cia`) | The number of the title, whose low half is that of the game |
 | PSP | Add-on content, which its maker encrypts | Not studied |
-| Cartridges, PlayStation, DS | Nothing from their makers. Players make patches of their own | [#272](https://github.com/hearth-console/hearth/issues/272), in the preparation tool |
+| Cartridges, PlayStation, DS | Nothing from their makers. Players make patches of their own | [#272](https://github.com/bathynomos/bathynomos/issues/272), in the preparation tool |
 
 Trials outside the repository, with Wine from the pinned Proton, started without its script, the `null` display driver of 0054, and overlays mounted without privileges. The installers were written for the trial, with NSIS and Inno Setup:
 
@@ -34,7 +34,7 @@ Unverified: the patches of a store, MSI packages, and everything about the Ninte
 ## Decision
 ### What the player sees
 - **What is brought for a game goes into that game.** It keeps its id, so its tile, its saves of every player, its play time, its favourite and its buttons. It never gets a tile of its own.
-- **In the import**, its row says "For <title>", with the cover of that game. For a Windows game Hearth cannot tell a patch from an extension, so it uses the same words for both; for a Nintendo 3DS game it can, and says "Update" or "Add-on".
+- **In the import**, its row says "For <title>", with the cover of that game. For a Windows game BathynomOS cannot tell a patch from an extension, so it uses the same words for both; for a Nintendo 3DS game it can, and says "Update" or "Add-on".
 - **The details of the game** gain the version when it is known, the list of what was added, each with its name, its version if it states one and its date, and the rows "Go back to the previous version" and "Delete the previous version", with the size this frees. The last two show only while there is one.
 - **It is for every player** of the console, as the game is.
 
@@ -55,7 +55,7 @@ Unverified: the patches of a store, MSI packages, and everything about the Ninte
 
 The game's own folder is the one registered for Windows' list of programs, or else that of its program, without a last `bin`, `System` or `Binaries/Win64` (0037). A folder above it, such as one that a store makes for all its games, does not count.
 
-A folder that Hearth matched by its name must also hold a program at the same path as the game's. One the player matched by hand is accepted when it is the folder of a game. What passes by mistake is undone by going back.
+A folder that BathynomOS matched by its name must also hold a program at the same path as the game's. One the player matched by hand is accepted when it is the folder of a game. What passes by mistake is undone by going back.
 
 ### How it is applied
 - **From an installer, over a game from an installer.** The installer runs as in 0054, silently, without a display or a network, with the game's `setup/` below it and an empty layer above. Whether it is a patch, an extension or a whole newer version makes no difference.
@@ -94,7 +94,7 @@ A folder that Hearth matched by its name must also hold a program at the same pa
 ### Nintendo 3DS games
 - **A `.cia` that holds an update or add-on content is recognised**; one that holds a game still is not. One that is encrypted is refused as the games are (0018).
 - **It is unpacked by the library**, below the directory of the game, with `previous/` as above. The engine binds it read-only where the core looks for installed titles. The core then starts the game with its update by itself, as its source reads.
-- **A version of Hearth that does not know them** can come back after a failed update of the system. `additions.toml` has a `format`, and a game whose format is unknown is not started: it reads "Needs a newer Hearth".
+- **A version of BathynomOS that does not know them** can come back after a failed update of the system. `additions.toml` has a `format`, and a game whose format is unknown is not started: it reads "Needs a system update".
 - **It comes with "More consoles"**, whose Wii U has titles of the same kind.
 
 ## Alternatives rejected
@@ -110,7 +110,7 @@ A folder that Hearth matched by its name must also hold a program at the same pa
 
 ## Consequences
 - 0031's question on updates is settled: `content/` is replaced, never written.
-- `hearth-pc` gains the reading and writing of Wine's registry files, with tests on files that the pinned Proton wrote. The [engine manifest](../../protocols/engine-manifest.md) will say how an installer is given the game below it.
+- `bathynomos-pc` gains the reading and writing of Wine's registry files, with tests on files that the pinned Proton wrote. The [engine manifest](../../protocols/engine-manifest.md) will say how an installer is given the game below it.
 - A patch that needs an earlier one fails alone, and says only that it doesn't go with the game.
 - An installer that renames a folder of the game may leave it as it was without saying so. It is a known limit: how many patches do so is to be measured on real ones before "Developer mode and polish" closes.
 - The database remembers every digest a game ever had, even once the game is removed, as it does those of discs. A newer folder that once updated a game is imported as that game, and finds its saves.

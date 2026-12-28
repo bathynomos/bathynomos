@@ -1,6 +1,6 @@
 # Screen templates
 
-Every screen of the shell and of Hearth's applications is an instance of one of twelve templates, and every transient element is one of four layers. A new screen picks a template; it does not invent a layout. A screen that fits no template is a design change: add or change a template here first, and every screen that uses it changes with it.
+Every screen of the shell and of BathynomOS's applications is an instance of one of twelve templates, and every transient element is one of four layers. A new screen picks a template; it does not invent a layout. A screen that fits no template is a design change: add or change a template here first, and every screen that uses it changes with it.
 
 Regions are given in design units (see [design-system.md](design-system.md#units-and-scaling)). `W` is the window width in units.
 
@@ -35,7 +35,7 @@ One full-screen moment sits outside the frame because nothing else is on screen:
 
 ### T10 Browse
 
-- **Top.** On the console, the title and the tab bar of T2, whose tabs never take the focus. In an application, the menu of `Hearth.Kit`: profile or settings at the left, search and pages in the middle, time at the right; the focus enters it from the first row.
+- **Top.** On the console, the title and the tab bar of T2, whose tabs never take the focus. In an application, the menu of `BathynomOS.Kit`: profile or settings at the left, search and pages in the middle, time at the right; the focus enters it from the first row.
 - **What has the focus**, in words, at `marginX`, from `tabbedContentTop` on the console and under the menu in an application: its name in display type on one line, or its logo; one line of facts in label type, `textSecondary`, separated by " · "; in an application, a summary on at most three lines in body type. It has no button, since A acts on the tile, and does not repeat the cover, which is in the row.
 - **Behind**, `bgBase`. A film or a series has its backdrop. A cover is never enlarged or blurred into one here: only its own page (T11) does that.
 - **Rows.** A heading in label type, then the tiles `space4` under it, `homeTileGap` apart, the first at `marginX`, the last cut by the edge of the screen when the row goes on. A row has at most twelve tiles, then one that opens the rest as a T2 Grid. Games are `homeTile` in the first row and `libraryTile` in the others; the covers of films and books keep their shape and are `uprightTile` wide. An empty row is not shown, and a row keeps the tile that it was left on.
@@ -79,7 +79,7 @@ Every template has these.
 | 640x480, 720x480, 720x720, on a panel of 3 to 4 inches | Layouts of their own, below |
 | Upright, on a phone or a tablet; applications only | The same pages, words and order, with the regions one under the other |
 | Touch | Everything in an application; on the console, what [interaction.md](interaction.md#touch) lists |
-| Electronic paper; Hearth Reader only | Layouts of its own, below. Nothing has the focus, so T10 has no words above its rows. Pages turn instead of scrolling, nothing fades and no tile is cut by the edge. Loading is said in words, since a spinner cannot turn. In T12, a tap in the middle shows the controls until the next one |
+| Electronic paper; BathynomOS Reader only | Layouts of its own, below. Nothing has the focus, so T10 has no words above its rows. Pages turn instead of scrolling, nothing fades and no tile is cut by the edge. Loading is said in words, since a spinner cannot turn. In T12, a tap in the middle shows the controls until the next one |
 
 A panel of 3 to 4 inches and electronic paper do not get the large layouts made smaller: each template has a layout drawn for them, with the same purpose, names, words, buttons and elements, and its own regions. A template says here how it is laid out there before a screen that uses it is built for them. None is settled yet.
 

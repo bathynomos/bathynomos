@@ -28,7 +28,7 @@ impl BootKey {
             run_command(
                 Command::new("openssl")
                     .args(["req", "-x509", "-newkey", "rsa:2048", "-noenc"])
-                    .args(["-days", "3650", "-subj", "/CN=Hearth test images"])
+                    .args(["-days", "3650", "-subj", "/CN=BathynomOS test images"])
                     .arg("-keyout")
                     .arg(new.join(PRIVATE_KEY))
                     .arg("-out")

@@ -1,4 +1,4 @@
-From: The Hearth Authors
+From: The BathynomOS Authors
 Subject: [PATCH] arm: snapdragon: place the image at the start of the memory
 
 The header of a Linux kernel tells how far from the start of the memory the

@@ -1,4 +1,4 @@
-//! `cargo xtask parts`: what Hearth is made of that ages without it
+//! `cargo xtask parts`: what BathynomOS is made of that ages without it
 //! ([ADR 0072](../../../docs/adr/0072-keeping-every-part-current.md)). `parts.toml`
 //! names each part, and the file that pins its version.
 
@@ -66,7 +66,7 @@ pub struct Part {
     pub unused_submodules: Vec<String>,
     /// The images that hold what is built or taken from its source.
     pub images: Vec<Image>,
-    /// Hearth's changes to its source, in the order they are applied.
+    /// BathynomOS's changes to its source, in the order they are applied.
     pub patches: Vec<PathBuf>,
     follow: Follow,
     /// What shows that a new version works, for whoever updates it.

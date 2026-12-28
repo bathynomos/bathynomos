@@ -89,7 +89,7 @@ fn pack(version: &str) -> Result<()> {
     }
     let medium = release.join("medium.raw");
     let built = image::output_dir(&root, None, update::BUILD);
-    installer::make(&built.join("hearth.raw"), &medium)?;
+    installer::make(&built.join("bathynomos.raw"), &medium)?;
     update::compress(&medium, &release.join(medium_name(version, Arch::HOST)))?;
     fs::remove_file(&medium).with_context(|| format!("failed to remove {}", medium.display()))?;
 
@@ -433,7 +433,7 @@ impl ReleaseFiles {
 
 /// The name of the installation medium of `version` for `arch`.
 fn medium_name(version: &str, arch: Arch) -> String {
-    format!("hearth-installer_{version}.{}.raw.zst", arch.name())
+    format!("bathynomos-installer_{version}.{}.raw.zst", arch.name())
 }
 
 #[cfg(test)]
@@ -442,14 +442,14 @@ mod tests {
 
     fn names() -> Vec<String> {
         [
-            "hearth-installer_1.2.0.arm64.raw.zst",
-            "hearth-installer_1.2.0.x86-64.raw.zst",
-            "hearth_1.2.0.arm64.efi",
-            "hearth_1.2.0.usr-arm64-verity.b1.raw.zst",
-            "hearth_1.2.0.usr-arm64.b2.raw.zst",
-            "hearth_1.2.0.usr-x86-64-verity.a1.raw.zst",
-            "hearth_1.2.0.usr-x86-64.a2.raw.zst",
-            "hearth_1.2.0.x86-64.efi",
+            "bathynomos-installer_1.2.0.arm64.raw.zst",
+            "bathynomos-installer_1.2.0.x86-64.raw.zst",
+            "bathynomos_1.2.0.arm64.efi",
+            "bathynomos_1.2.0.usr-arm64-verity.b1.raw.zst",
+            "bathynomos_1.2.0.usr-arm64.b2.raw.zst",
+            "bathynomos_1.2.0.usr-x86-64-verity.a1.raw.zst",
+            "bathynomos_1.2.0.usr-x86-64.a2.raw.zst",
+            "bathynomos_1.2.0.x86-64.efi",
         ]
         .map(str::to_owned)
         .into()
@@ -461,10 +461,10 @@ mod tests {
         assert_eq!(
             files.names(),
             [
-                "hearth_1.2.0.arm64.efi",
-                "hearth_1.2.0.usr-arm64-verity.b1.raw.zst",
-                "hearth_1.2.0.usr-arm64.b2.raw.zst",
-                "hearth-installer_1.2.0.arm64.raw.zst",
+                "bathynomos_1.2.0.arm64.efi",
+                "bathynomos_1.2.0.usr-arm64-verity.b1.raw.zst",
+                "bathynomos_1.2.0.usr-arm64.b2.raw.zst",
+                "bathynomos-installer_1.2.0.arm64.raw.zst",
             ]
         );
         assert!(ReleaseFiles::find(&names(), "1.2.0", Arch::X86_64).is_ok());
@@ -474,7 +474,7 @@ mod tests {
     #[test]
     fn a_release_that_lacks_or_repeats_a_file_is_refused() {
         let mut repeated = names();
-        repeated.push("hearth_1.2.0.usr-x86-64.a3.raw.zst".to_owned());
+        repeated.push("bathynomos_1.2.0.usr-x86-64.a3.raw.zst".to_owned());
         assert!(ReleaseFiles::find(&repeated, "1.2.0", Arch::X86_64).is_err());
         assert!(ReleaseFiles::find(&names()[..7], "1.2.0", Arch::X86_64).is_err());
         assert!(ReleaseFiles::find(&names(), "1.2", Arch::X86_64).is_err());
@@ -484,7 +484,7 @@ mod tests {
     fn a_release_takes_no_file_of_a_family() {
         let family: Vec<_> = names()
             .iter()
-            .map(|name| name.replacen("hearth_", "hearth-family_", 1))
+            .map(|name| name.replacen("bathynomos_", "bathynomos-family_", 1))
             .collect();
         assert!(ReleaseFiles::find(&family, "1.2.0", Arch::Arm64).is_err());
     }

@@ -32,7 +32,7 @@ Read in systemd 263, the version of the image ([`pe.c`](https://github.com/syste
 | Gives none, and the machine is in the list with its tree in the image | That of the image |
 | Gives none, otherwise | None: Linux uses ACPI |
 
-So **the tree of a machine that Hearth starts through U-Boot must never be in this image**. None is: systemd's list names no Chromebook of 0082 and no Raspberry Pi. And there must never be a single tree: mkosi would then give it to every machine. The command refuses to write such a list.
+So **the tree of a machine that BathynomOS starts through U-Boot must never be in this image**. None is: systemd's list names no Chromebook of 0082 and no Raspberry Pi. And there must never be a single tree: mkosi would then give it to every machine. The command refuses to write such a list.
 
 With both a device tree and ACPI, Linux [takes the device tree](https://github.com/torvalds/linux/blob/v7.4/arch/arm64/kernel/acpi.c).
 
@@ -71,7 +71,7 @@ mkosi 27.1 reads the configuration, and its own function finds the trees where t
 - **The X13s needs a setting of its firmware**: "Linux Boot", without which the firmware's own services [fail](https://github.com/jhovold/linux/wiki/X13s). Such a firmware may give a device tree; that of the image then replaces it.
 - **Confirming an update depends on variables of the firmware.** Linux reads them on these laptops through a driver that lists each machine, and lists them all. Whether the variable that counts the attempts is among them is unverified. If not, an update would go back after three starts.
 - **From a USB drive, a trial without installing starts the ADSP**, and may lose the drive on an X13s.
-- **A T14s may not start.** [Its page](https://github.com/jhovold/linux/wiki/T14s) names a model with 64 GB of memory that starts only without the upper half, a fault of the firmware that can keep systemd-boot from starting the kernel unless the drive is chosen in the F12 menu, and `efi=noruntime` as needed there too. Whether each still holds with Linux 7.4 is unverified, and Hearth works around none.
+- **A T14s may not start.** [Its page](https://github.com/jhovold/linux/wiki/T14s) names a model with 64 GB of memory that starts only without the upper half, a fault of the firmware that can keep systemd-boot from starting the kernel unless the drive is chosen in the F12 menu, and `efi=noruntime` as needed there too. Whether each still holds with Linux 7.4 is unverified, and BathynomOS works around none.
 - **The XPS 13 decodes no video on its own processor**: linux-firmware lacks its file, `qcvss8380.mbn`.
 - **Wi-Fi and Bluetooth may change address** at each start on an X13s, which breaks pairing. Its Bluetooth may need an address set by hand.
 - **The speakers have no active protection in Linux yet.** [A developer of their support](https://github.com/jhovold/linux/wiki/T14s) advises a low volume on the T14s. The drivers of these sound cards [cap the volume](https://github.com/torvalds/linux/blob/v7.4/sound/soc/qcom/x1e80100.c) until then.
