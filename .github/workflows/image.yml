@@ -396,6 +396,7 @@ jobs:
           install -D --mode=0755 "$executable" out/payload/bathynomos-games-systemd
           cargo --locked xtask test-windows-game
           install -D --mode=0644 out/windows/bathynomos-test.exe "out/payload/windows/BathynomOS Test/bathynomos-test.exe"
+          install -D --mode=0644 --target-directory=out/payload/windows out/windows/menus.exe
           install -D --mode=0644 --target-directory=out/payload/windows-installer "out/windows/BathynomOS Test Setup.msi" "out/windows/BathynomOS Test Patch.msi" "out/windows/BathynomOS Asking Setup.msi"
           cargo --locked xtask test-program
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*

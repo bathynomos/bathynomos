@@ -147,6 +147,7 @@ pub const GAMES_CHECK_BINARY: &str = "bathynomos-games-systemd";
 
 /// The Windows test game, which it expects there too.
 const WINDOWS_GAME: &str = "windows/BathynomOS Test/bathynomos-test.exe";
+const WINDOWS_MENUS: &str = "windows/menus.exe";
 
 /// The installer of that game, which the Windows game scenario expects, its patch, and the one
 /// that asks a question.
@@ -243,7 +244,12 @@ pub const PLAY_SECONDS: u32 = 600;
 /// payload.
 pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
     match scenario {
-        Scenario::Games => &[GAMES_CHECK_BINARY, WINDOWS_GAME, VULKAN_DRIVER],
+        Scenario::Games => &[
+            GAMES_CHECK_BINARY,
+            WINDOWS_GAME,
+            WINDOWS_MENUS,
+            VULKAN_DRIVER,
+        ],
         Scenario::Controller => &[GAMEPAD_BINARY, GAMEPAD_RECORDING],
         Scenario::Update
         | Scenario::OnlineUpdate
@@ -1115,7 +1121,7 @@ Requisite=bathynomos-compositor.service
 [Service]
 Type=oneshot
 SyslogIdentifier={GAMES_CHECK_IDENTIFIER}
-ExecStart={GAMES_CHECK_PATH} run --windows-game \"/run/payload/{WINDOWS_GAME}\" /var/lib/bathynomos
+ExecStart={GAMES_CHECK_PATH} run --windows-game \"/run/payload/{WINDOWS_GAME}\" --windows-menus /run/payload/{WINDOWS_MENUS} /var/lib/bathynomos
 "
     )
 }

@@ -79,8 +79,11 @@ if [ ! -d "$wine" ]; then
     image/proton/wine.sh "$commit" "$wine_commit" "$wine.part"
     mv "$wine.part" "$wine"
 fi
-install --mode=0644 "$wine/ntoskrnl.exe" "$proton/files/lib/wine/x86_64-windows/ntoskrnl.exe"
-install --mode=0755 "$wine/winewayland.so" "$proton/files/lib/wine/x86_64-unix/winewayland.so"
+install --mode=0755 --target-directory="$proton/files/lib/wine/x86_64-unix" "$wine"/x86_64-unix/*
+for architecture in i386-windows x86_64-windows; do
+    install --mode=0644 --target-directory="$proton/files/lib/wine/$architecture" \
+        "$wine/$architecture"/*
+done
 
 # The package's own texts leave out several components.
 texts="$downloads/licenses-$(sha256sum image/proton/licenses.sh | cut -c 1-16)"
