@@ -103,7 +103,7 @@ jobs:
         uses: ./.github/actions/changes
         with:
           related: ^image/(linux/|mkosi\.conf$)
-      # It takes 80 minutes to build, a third of what the queue waits for: every run takes the one
+      # It takes two hours to build, half of what the queue waits for: every run takes the one
       # that another run of this repository built from the same files, but for a release.
       # The container only bootstraps the tools, which come from the snapshot.
       - name: Look for the kernel
@@ -216,7 +216,7 @@ jobs:
     needs: scope
     if: ${{ inputs.version || (needs.scope.outputs.image == 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.kernel == 'true')) }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 200
     container: &arch
       # Bootstraps pacman only; every tool then comes from the image's snapshot.
       image: archlinux:base-20261213.0.638843@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
