@@ -79,6 +79,7 @@ pub enum ShellEvent {
     RetainedFrame(String),
     ConfirmButton(ConfirmPlace),
     ButtonLabels(ButtonLabels),
+    ControllerSheet(String),
     Foreground(String),
     GameMapped(String),
     GameGone(String),
@@ -1980,6 +1981,9 @@ impl Dispatch<bathynomos_shell_v1::BathynomosShellV1, ()> for ClientState {
             bathynomos_shell_v1::Event::ButtonLabels {
                 labels: WEnum::Value(labels),
             } => ShellEvent::ButtonLabels(labels),
+            bathynomos_shell_v1::Event::ControllerSheet { name } => {
+                ShellEvent::ControllerSheet(name)
+            }
             bathynomos_shell_v1::Event::ConfirmButton {
                 place: WEnum::Value(place),
             } => ShellEvent::ConfirmButton(place),

@@ -100,6 +100,7 @@ Screen {
 
                 ActionRow {
                     metrics: root.metrics
+                    room: root.metrics.viewWidth
                     icon: "play"
                     action: "Play"
                     focusIndex: 1

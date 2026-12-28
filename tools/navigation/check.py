@@ -47,7 +47,7 @@ MENU_ELSE = {"open"}
 BUTTONS = {"A", "Y", "option", "L1", "R1", "L2", "R2", "left-right", "up-down"}
 ON_KINDS = {"game", "tile", "slot", "button", "entry", "row", "key"}
 NAMELESS = {"game", "slot"}
-ROW_ROLES = {"value", "toggle", "section", "field", "choice"}
+ROW_ROLES = {"value", "toggle", "field", "choice"}
 ROW_FAMILIES = {"controller", "controller-button", "disk", "drive", "game", "game-button", "games-drive", "save",
                 "language", "layout", "region", "city", "component", "size", "output", "network", "device-with-display",
                 "keyboard", "gamepad", "audio-device", "transfer", "download", "recipe", "file", "supply"}
@@ -92,7 +92,7 @@ TOGGLE_VERBS = {"Turn on": "Turn off", "Include": "Exclude", "Add to favourites"
 STATE_HINTS = {"game": ("game-suspended", {"Play": "Resume"}, True),
                "row:toggle": ("toggled-on", TOGGLE_VERBS, True),
                "row:controller": ("focused-row-confirmed", {"Check": "Next"}, False)}
-ROLE_HINTS = {"tile": {"Open"}, "entry": {"Choose"}, "row": {"Choose"}, "row:field": {"Edit"},
+ROLE_HINTS = {"tile": {"Open"}, "entry": {"Choose"}, "entry:Move": {"Move to <place>"}, "row": {"Choose"}, "row:field": {"Edit"},
               "row:download": {"Free up space", "Resume", "Continue", "Try again", "Pause", "Do this one first",
                                "Options"}}
 EDITING_HINTS = {"A": "Keep", "up-down": "Adjust"}

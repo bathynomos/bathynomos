@@ -151,13 +151,13 @@ Column {
         }
 
         UiText {
-            visible: root.copies && root.transfer.fromDrive
+            visible: text !== ""
             width: parent.width
             metrics: root.metrics
             textStyle: UiText.Label
             color: Tokens.textSecondary
             wrapMode: Text.Wrap
-            text: qsTr("Keep the USB drive connected until the end.")
+            text: Strings.transferHelp(root.transfer)
         }
     }
 

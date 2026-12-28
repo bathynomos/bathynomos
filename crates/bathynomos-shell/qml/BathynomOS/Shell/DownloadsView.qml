@@ -5,7 +5,8 @@ import BathynomOS.Design
 import BathynomOS.Shell
 
 // The page of the downloads: what comes to the console, what waits and what came,
-// with the details of the focused one beside them.
+// with the details of the focused one beside them. A narrow screen has the list
+// alone, and under it what the focused one needs from the player.
 Item {
     id: root
 
@@ -41,7 +42,7 @@ Item {
             finished: -1
         })
     readonly property real gap: metrics.space6
-    readonly property real columnWidth: (width - gap) / 2 - metrics.marginX
+    readonly property real columnWidth: metrics.narrow ? width - 2 * metrics.marginX : (width - gap) / 2 - metrics.marginX
 
     readonly property var hints: {
         const hints = [
@@ -137,11 +138,14 @@ Item {
     }
 
     Item {
+        // The rows go past the margins, for their text to be in line with the title.
+        readonly property real inset: root.metrics.narrow ? root.metrics.rowPadding : root.metrics.space2
+
         visible: !root.empty
-        x: root.metrics.marginX - root.metrics.space2
+        x: root.metrics.marginX - inset
         y: root.metrics.contentTop
-        width: root.columnWidth + root.metrics.space2
-        height: root.metrics.contentBottom - y
+        width: root.columnWidth + (root.metrics.narrow ? 2 : 1) * inset
+        height: (help.visible ? help.y - root.metrics.space3 : root.metrics.contentBottom) - y
         transform: Nudge {
             id: nudge
 
@@ -175,7 +179,7 @@ Item {
 
         ScrollIndicator {
             anchors.left: list.right
-            anchors.leftMargin: root.metrics.space3
+            anchors.leftMargin: root.metrics.narrow ? root.metrics.scrollIndicatorGap : root.metrics.space3
             height: list.height
             metrics: root.metrics
             total: list.contentHeight
@@ -184,8 +188,22 @@ Item {
         }
     }
 
+    UiText {
+        id: help
+
+        visible: root.metrics.narrow && text !== ""
+        x: root.metrics.marginX
+        y: root.metrics.contentBottom - height
+        width: root.columnWidth
+        metrics: root.metrics
+        textStyle: UiText.Label
+        color: Tokens.textSecondary
+        wrapMode: Text.Wrap
+        text: root.focused === undefined ? "" : Strings.transferHelp(root.focused)
+    }
+
     Loader {
-        active: root.focused !== undefined
+        active: root.focused !== undefined && !root.metrics.narrow
         x: root.width - root.metrics.marginX - width
         y: root.metrics.contentTop
         width: root.columnWidth - root.metrics.space3

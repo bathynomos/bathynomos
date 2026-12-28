@@ -16,9 +16,21 @@ namespace bathynomos {
 class ShellClient : public QObject
 {
     Q_OBJECT
+    // The connectors of the panels of the machine, whose size gives the scale.
+    Q_PROPERTY(QStringList builtInPanels READ builtInPanels NOTIFY builtInPanelsChanged)
 
 public:
     using QObject::QObject;
+
+    QStringList builtInPanels() const { return m_builtInPanels; }
+    // A panel stays known once removed: one that comes back has the same connector.
+    void addBuiltInPanel(const QString &connector)
+    {
+        if (!m_builtInPanels.contains(connector)) {
+            m_builtInPanels.append(connector);
+            Q_EMIT builtInPanelsChanged();
+        }
+    }
 
     // A button was pressed, on the controller of this id or, if it is negative,
     // on a keyboard.
@@ -45,6 +57,7 @@ public:
     virtual void primaryTouch(bool) { }
 
 Q_SIGNALS:
+    void builtInPanelsChanged();
     // The client has something to show, from now on.
     void showRequested();
     // The client wants the raw input of this controller, which meanwhile presses
@@ -57,6 +70,9 @@ Q_SIGNALS:
     void vibrationRequested(std::uint32_t controller);
     // The program is done, and ends there: the screen is the shell's.
     void leaveRequested();
+
+private:
+    QStringList m_builtInPanels;
 };
 
 } // namespace bathynomos

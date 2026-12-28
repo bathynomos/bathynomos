@@ -43,7 +43,7 @@ reuse lint
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked   # levels 1 and 2
-cargo test -p bathynomos-shell --test text_fits --locked   # after a change of a screen or of a text, 10 minutes
+cargo test -p bathynomos-shell --test text_fits --locked   # after a change of a screen or of a text, 20 minutes; `-- 1/3` for the first third
 cargo clippy -p bathynomos-emu --test cores --test cores-ps1 --locked -- -D warnings   # `--all-targets` skips it
 cargo clippy -p bathynomos-shell --test text_fits --locked -- -D warnings   # skipped too
 cargo clippy -p bathynomos-games --test systemd --locked -- -D warnings   # skipped too; the checks themselves run in CI

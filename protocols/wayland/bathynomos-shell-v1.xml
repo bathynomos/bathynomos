@@ -340,9 +340,21 @@
       <description summary="the labels button hints show">
         Those of the controller whose input reached the shell last. While
         no connected controller has, those of player 1, and without one
-        those of before. Sent on bind and when they change.
+        those of before. Sent on bind and when they or controller_sheet
+        change.
       </description>
       <arg name="labels" type="uint" enum="button_labels"/>
+    </event>
+
+    <event name="controller_sheet">
+      <description summary="the sheet that describes that controller">
+        The name of the sheet that lists the controls of the controller whose
+        labels button_labels gives (ADR 0071), from the udev property
+        BATHYNOMOS_CONTROLLER_SHEET of its devices, which the image sets through
+        udev hwdb. Empty for a controller without the property. Sent right
+        before each button_labels event.
+      </description>
+      <arg name="name" type="string"/>
     </event>
 
     <enum name="confirm_choice">
@@ -417,16 +429,20 @@
         While a game has focus, every controller with these labels presents
         its buttons to it as the array says (ADR 0034): entry n is what the
         game sees for the button of value n in game_button, a button or none.
+        Four entries follow for the buttons on the back, L4, R4, L5 and R5
+        (ADR 0071): the button each repeats. With none, it stays as the
+        virtual gamepad has it, for a game that knows such buttons.
         Any other array, and unknown labels, are the game_buttons error. Two
         buttons may be seen as one. Neither the shell's actions nor
         bathynomos_controller_input_v1 are concerned.
-        Every button is seen as itself until the first request. The choice is
-        the compositor's state: it outlives this object and is not stored
-        across compositor restarts. The shell sends it before show_game.
+        Every button is seen as itself until the first request, and those on
+        the back repeat none. The choice is the compositor's state: it
+        outlives this object and is not stored across compositor restarts.
+        The shell sends it before show_game.
       </description>
       <arg name="labels" type="uint" enum="button_labels"/>
       <arg name="buttons" type="array"
-           summary="12 game_button values, 32-bit unsigned integers in native byte order"/>
+           summary="16 game_button values, 32-bit unsigned integers in native byte order"/>
     </request>
 
     <request name="set_vibration">
@@ -705,7 +721,7 @@
     <event name="connector">
       <description summary="where the display is connected">
         Sent once, first. built_in tells the machine's own panel: an eDP,
-        LVDS or DSI connector, unless the udev property BATHYNOMOS_BUILT_IN of
+        LVDS, DSI or DPI connector, unless the udev property BATHYNOMOS_BUILT_IN of
         the connector's device says otherwise (ADR 0009).
       </description>
       <arg name="name" type="string" summary="the kernel's connector name, such as HDMI-A-1"/>
