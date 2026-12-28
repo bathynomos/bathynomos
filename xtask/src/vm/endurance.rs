@@ -10,7 +10,8 @@
 //! - in all the runs that followed each other on one disk, if the slopes of the runs agree
 //!   ([`agree`]) and each third of them grows too. Each run starts the console anew, so chance
 //!   in one says nothing of the others, and a leak too slow for one run shows. The slope is then
-//!   that of the second half: what every start does once, or a cache that fills, is over;
+//!   the smaller of that of the runs and that of their second half: a cache that fills is over in
+//!   the second, and a single late step hardly shows in the first;
 //! - from one run to the next, if what a run uses carries on growing: what stays on the disk can
 //!   weigh on every start.
 //!
@@ -349,7 +350,7 @@ fn total(sample: &Sample) -> Service {
             files: total.files + used.files,
             threads: total.threads + used.threads,
             processes: total.processes + used.processes,
-            written_kib: total.written_kib + used.written_kib,
+            ..total
         })
 }
 
@@ -384,7 +385,7 @@ fn figures(runs: &[Vec<Series>]) -> Vec<Figure> {
             };
             let established =
                 agree(&slopes(0, 1)) && (0..3).all(|third| mean(&slopes(third, 3)) > 0.0);
-            let growth = mean(&slopes(1, 2));
+            let growth = mean(&slopes(0, 1)).min(mean(&slopes(1, 2)));
             figures.push(last.figure(Span::Each, &levels, growth, established));
         }
         if runs.len() >= FEWEST_VALUES {
@@ -691,6 +692,14 @@ mod tests {
     fn a_cache_that_fills_in_two_hours_of_every_run_passes() {
         let samples = runs(15, |_, round, sample| {
             shell(sample).memory_kib += 2_000 * round.min(10);
+        });
+        assert_eq!(failure(&samples), "");
+    }
+
+    #[test]
+    fn a_step_late_in_every_run_passes_over_a_slight_drift() {
+        let samples = runs(15, |_, round, sample| {
+            shell(sample).memory_kib = 130_000 + round + if round >= 24 { 1_000 } else { 0 };
         });
         assert_eq!(failure(&samples), "");
     }

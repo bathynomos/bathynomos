@@ -65,12 +65,12 @@ The beta asks for 72 hours without a crash and without growth after the first ho
 
 **What counts as growth.** A limit on the last figure would be a guess, and would miss a slow leak. A figure fails if its growth is both established and too large.
 
-- Established over the runs, from five: their slopes agree by Student's test, with one chance in 20,000 for noise, and each third of the runs grows on average. Each run starts the console anew, so chance in one says nothing of the others. The slope judged is that of the second half of the runs, since every start opens the same files and fills the same caches at about the same time.
+- Established over the runs, from five: their slopes agree by Student's test, with one chance in 20,000 for noise, and each third of the runs grows on average. Each run starts the console anew, so chance in one says nothing of the others. The slope judged is the smaller of that of the runs and that of their second half, since every start opens the same files and fills the same caches at about the same time.
 - Established from one run to the next, from ten: the medians of the runs grow by the Mann-Kendall test, with the same certainty, and in each third of the runs.
 - Established within the last run, by the same test on its samples, while there are fewer than five. The test takes samples for independent, which memory is not: hence the thirds, without which a file opened once for good would fail a run, and a wider limit for memory.
 - Too large: the slope, carried on for 72 hours, passes what the figure may take. For memory, 32 MiB, a tenth of what a small game leaves on a machine with 1 GB ([0098](0098-memory-for-the-game-first.md)), and all of it, 320 MiB, for one run alone. For the disk, what is left of it in a year. For the time and the writes of a round, as much again. For files, threads and processes, nothing.
 
-How small a leak shows depends on how much a figure moves by itself. In the first run of five hours, the shell moved by 28 MiB from one round to the next, by whole pictures that the drawing without a graphics processor keeps or gives back, and every other program by about 1 MiB. Simulated with the shell's figures, 15 runs fail for a leak of 200 MiB in 72 hours more than eight times in ten, for one of 100 MiB once in three, and one run alone needs 800 MiB. For a program that moves by 6 MiB, 15 runs fail for 64 MiB nine times in ten.
+How small a leak shows depends on how much a figure moves by itself. In the first run of five hours, the shell moved within 28 MiB, by whole pictures that the drawing without a graphics processor keeps or gives back, and every other program by about 1 MiB. Simulated with the shell's figures, 15 runs fail for a leak of 200 MiB in 72 hours about eight times in ten, for one of 100 MiB once in three, and one run alone needs 800 MiB. For a program that moves by 6 MiB, 15 runs fail for 64 MiB nine times in ten.
 
 **What this does not prove:**
 
