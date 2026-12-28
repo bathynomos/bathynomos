@@ -163,7 +163,7 @@ impl Content {
                     held: name.is_some(),
                 },
             }
-        } else if !lit_by_shell(outputs, output) {
+        } else if !lit_by_shell(outputs, output) || (scenario.empties_battery() && name.is_none()) {
             Self::Off
         } else if scenario == Scenario::TwoDiscs && name == Some(FIRST_DISC_PICTURE) {
             Self::Filled(two_discs::COLOURS[0], PICTURE_LINES)
@@ -984,6 +984,10 @@ mod tests {
         assert_eq!(
             contents(Scenario::TwoScreens, &docked, Some(SWAPPED_PICTURE)),
             [Content::Game, Content::LowerScreen { held: true }]
+        );
+        assert_eq!(
+            contents(Scenario::EmptyBattery, &docked, None),
+            [Content::Off, Content::Off]
         );
         let [first, second] = two_discs::COLOURS.map(filled);
         for (name, content) in [

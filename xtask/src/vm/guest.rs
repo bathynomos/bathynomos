@@ -213,6 +213,7 @@ pub const CATALOGUE_SERVER: &str = "catalogue/server";
 const CATALOGUE_ADDRESS: &str = "catalogue/drive/test.bathynomos-source";
 const CATALOGUE_INDEX: &str = "catalogue/server/index.toml";
 const CATALOGUE_DOWNLOAD: &str = "catalogue/server/bathynomos-test-program.tar.gz";
+pub const CATALOGUE_DOWNLOAD_NAME: &str = "bathynomos-test-program.tar.gz";
 
 /// Folders of the payload that hold the games to import, and those of the import, two
 /// screens, two discs, several consoles, machine fit, Windows game, native game, touch app and
@@ -269,9 +270,8 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
-        | Scenario::InputPlumberKilled => {
-            &[GAMEPAD_BINARY, PLAY_RECORDING, LIBRARY_BINARY, TEST_ROM]
-        }
+        | Scenario::InputPlumberKilled
+        | Scenario::EmptyBattery => &[GAMEPAD_BINARY, PLAY_RECORDING, LIBRARY_BINARY, TEST_ROM],
         Scenario::TwoScreens => &[
             GAMEPAD_BINARY,
             PLAY_RECORDING,
@@ -547,6 +547,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::GamesDrive => format!("games-drive /run/payload/{PLAY_RECORDING}"),
         Scenario::WindowsGame => format!("windows-game /run/payload/{PLAY_RECORDING}"),
         Scenario::NativeGame => format!("native-game /run/payload/{PLAY_RECORDING}"),
+        Scenario::EmptyBattery => format!("drain-battery /run/payload/{PLAY_RECORDING}"),
         Scenario::TouchApp => "touch-app".to_owned(),
         Scenario::BathynomosApp => format!("bathynomos-app /run/payload/{PLAY_RECORDING}"),
         Scenario::Catalogue => format!("catalogue /run/payload/{PLAY_RECORDING}"),
@@ -604,12 +605,43 @@ ExecStop=/run/payload/{GAMEPAD_BINARY} unplug
     )
 }
 
+/// System unit of the empty battery scenario: a battery in use, before anything looks for one. It
+/// is the kernel's simulated one, whose charge is a parameter of its module.
+const BATTERY_SERVICE: &str = "bathynomos-vm-battery.service";
+
+const BATTERY_UNIT: &str = "\
+[Unit]
+Description=Battery in use (VM empty battery scenario)
+ConditionPathExists=!/etc/initrd-release
+Before=bathynomos-session.service upower.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/modprobe test_power ac_online=off usb_online=off battery_status=discharging
+";
+
+/// System unit of the same scenario, which the sleep brings along: the battery is found empty when
+/// the machine wakes, before any program knows that it did.
+const EMPTY_BATTERY_SERVICE: &str = "bathynomos-vm-empty-battery.service";
+
+const EMPTY_BATTERY_UNIT: &str = "\
+[Unit]
+Description=Battery that sleep has emptied (VM empty battery scenario)
+DefaultDependencies=no
+After=systemd-suspend.service
+Before=suspend.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sh -c 'echo 1 > /sys/module/test_power/parameters/battery_capacity'
+";
+
 /// The environment variable of [`GAMEPAD_UNIT`] that tells how long the endurance scenario lasts.
 const LENGTH_VARIABLE: &str = "BATHYNOMOS_VM_SECONDS";
 
 /// Has the kernel stop a sleep once every program is frozen, wait a second and wake up, which it
-/// counts as a sleep. Nothing would wake the virtual machine, and its graphics card, its shares
-/// and its journal do not come back from a real one. The clock of the watchdogs, which a real
+/// counts as a sleep. The virtual graphics card loses its pictures in a real one, which only the
+/// empty battery scenario has, with its screens off. The clock of the watchdogs, which a real
 /// sleep stops, runs on: the five seconds that the kernel waits by itself would end the shell.
 const BRIEF_SLEEP: &str = "\
 ExecStartPre=/usr/bin/sh -c 'echo freezer > /sys/power/pm_test'
@@ -1387,21 +1419,40 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
-        | Scenario::InputPlumberKilled => credentials.extend([
-            Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
-            Credential::new(
-                format!("systemd.extra-unit.{LIBRARY_SERVICE}"),
-                library_unit(scenario),
-            ),
-            Credential::new(
-                format!("systemd.extra-unit.{SAVES_SERVICE}"),
-                SAVES_SERVICE_UNIT,
-            ),
-            Credential::new(
-                format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
-                gamepad_unit(scenario, machine),
-            ),
-        ]),
+        | Scenario::InputPlumberKilled
+        | Scenario::EmptyBattery => {
+            credentials.extend([
+                Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
+                Credential::new(
+                    format!("systemd.extra-unit.{LIBRARY_SERVICE}"),
+                    library_unit(scenario),
+                ),
+                Credential::new(
+                    format!("systemd.extra-unit.{SAVES_SERVICE}"),
+                    SAVES_SERVICE_UNIT,
+                ),
+                Credential::new(
+                    format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
+                    gamepad_unit(scenario, machine),
+                ),
+            ]);
+            if scenario.empties_battery() {
+                credentials.extend([
+                    Credential::new(
+                        format!("systemd.extra-unit.{BATTERY_SERVICE}"),
+                        BATTERY_UNIT,
+                    ),
+                    Credential::new(
+                        format!("systemd.extra-unit.{EMPTY_BATTERY_SERVICE}"),
+                        EMPTY_BATTERY_UNIT,
+                    ),
+                    Credential::new(
+                        "systemd.unit-dropin.suspend.target",
+                        format!("[Unit]\nWants={EMPTY_BATTERY_SERVICE}\n"),
+                    ),
+                ]);
+            }
+        }
         Scenario::Import
         | Scenario::GamesDrive
         | Scenario::WindowsGame
@@ -1579,12 +1630,16 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
-        | Scenario::InputPlumberKilled => {
+        | Scenario::InputPlumberKilled
+        | Scenario::EmptyBattery => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={LIBRARY_SERVICE} systemd.wants={SAVES_SERVICE} \
                  systemd.wants={GAMEPAD_UNIT}"
             );
+            if scenario.empties_battery() {
+                let _ = write!(cmdline, " systemd.wants={BATTERY_SERVICE}");
+            }
         }
         Scenario::Import
         | Scenario::GamesDrive
@@ -1932,6 +1987,7 @@ mod tests {
                     .any(|folder| game.starts_with(&format!("{folder}/")))
             );
         }
+        assert!(CATALOGUE_DOWNLOAD.ends_with(&format!("/{CATALOGUE_DOWNLOAD_NAME}")));
         for scenario in [Scenario::Play, Scenario::TwoScreens] {
             assert!(library_unit(scenario).contains(&format!(
                 "ExecStart=/run/payload/{LIBRARY_BINARY} /run/payload/{}\n",

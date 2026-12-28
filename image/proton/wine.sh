@@ -12,6 +12,8 @@
 #   again.
 # - 0002: a window over which the pointer appears while it draws its first pictures
 #   can block for ever, with no key and no pointer.
+# - 0003: at the start of an environment, a window of the clipboard can be faster than
+#   the desktop it needs. No program of that start can then open a window.
 set -euo pipefail
 
 proton=$1
