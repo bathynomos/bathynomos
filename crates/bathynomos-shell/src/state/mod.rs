@@ -521,6 +521,8 @@ pub enum Input {
     /// BlueZ reported a change of the Bluetooth devices, or of a pairing.
     Bluetooth(bluetooth::Event),
     Network(wireless::Event),
+    /// Whether the Wi-Fi of the machine lacks the files that only ChromeOS has.
+    WifiLacksFiles(bool),
     /// The compositor reported a change of the displays, or logind one of
     /// the lid.
     Display(DisplayEvent),
@@ -2259,6 +2261,7 @@ impl Shell {
             screen_filled: self.preferences.picture.fill_screen,
             wired: self.networks.has_wired(),
             wifi: self.networks.wifi().is_some(),
+            wifi_lacks_files: self.wifi_lacks_files(),
             networks: self.networks.listed(),
             radio: self.has_radio(),
             bluetooth: self.has_bluetooth(),
@@ -2998,6 +3001,7 @@ impl Shell {
                     | Input::TransferOriginBack(_)
                     | Input::Bluetooth(_)
                     | Input::Network(_)
+                    | Input::WifiLacksFiles(_)
                     | Input::NetworkTime(_)
                     | Input::Update(_)
                     | Input::Disks(_)
@@ -3846,6 +3850,10 @@ impl Shell {
             Input::Bluetooth(event) => self.bluetooth_event(event),
             Input::Network(event) => {
                 self.network_event(event);
+                Vec::new()
+            }
+            Input::WifiLacksFiles(lacks) => {
+                self.networks.lacks_files = lacks;
                 Vec::new()
             }
             Input::Display(event) => self.display_changed(event),

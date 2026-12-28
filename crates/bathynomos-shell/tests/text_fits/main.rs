@@ -971,6 +971,14 @@ fn networks(check: &mut Check, scale: UiScale) -> Result<()> {
     }
 
     let mut console = Console::new(1, scale)?;
+    console.open_wifi_without_files();
+    check.home(
+        &mut console,
+        "SettingsView",
+        "settings, Wi-Fi without its files",
+    );
+
+    let mut console = Console::new(1, scale)?;
     console.networks(wifi(vec![]));
     console.open_networks();
     for _ in 0..10 {
@@ -2857,6 +2865,10 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
     console.open_networks();
     console.press(Action::Accept);
     notice(&mut console, "notice of Wi-Fi blocked");
+    let mut console = Console::new(1, scale)?;
+    console.open_wifi_without_files();
+    console.press(Action::Accept);
+    notice(&mut console, "notice of Wi-Fi without its files");
     let in_airplane_mode = |needed: bool| -> Result<Console> {
         let mut console = Console::new(1, scale)?;
         console.bluetooth(vec![]);

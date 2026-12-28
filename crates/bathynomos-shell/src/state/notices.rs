@@ -212,6 +212,8 @@ pub enum NoticeKind {
     NetworkTooOld,
     /// A switch of the device keeps Wi-Fi off.
     WifiBlocked,
+    /// The Wi-Fi of the machine lacks its files.
+    WifiLacksFiles,
     /// Airplane mode keeps Bluetooth off: no controller can be paired.
     BluetoothOff,
     /// Bluetooth cannot go off: the player acts through it.
@@ -302,6 +304,7 @@ impl NoticeKind {
             | Self::NetworkNeedsAccount
             | Self::NetworkTooOld
             | Self::WifiBlocked
+            | Self::WifiLacksFiles
             | Self::GameBeyondConsole
             | Self::BluetoothOff
             | Self::BluetoothNeeded

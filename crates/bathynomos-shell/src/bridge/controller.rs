@@ -970,6 +970,7 @@ pub mod ffi {
         NetworkTooOld,
         NetworkSetsClock,
         WifiBlocked,
+        WifiLacksFiles,
         BluetoothOff,
         BluetoothNeeded,
         DeviceConnecting,
@@ -1398,6 +1399,7 @@ pub mod ffi {
         #[qproperty(bool, wired_connected, READ = wired_connected, NOTIFY = network_changed)]
         #[qproperty(bool, wifi_on, READ = wifi_on, NOTIFY = network_changed)]
         #[qproperty(bool, wifi_blocked, READ = wifi_blocked, NOTIFY = network_changed)]
+        #[qproperty(bool, wifi_lacks_files, READ = wifi_lacks_files, NOTIFY = network_changed)]
         #[qproperty(bool, wifi_connected, READ = wifi_connected, NOTIFY = network_changed)]
         #[qproperty(QList_QVariant, networks, READ = networks, NOTIFY = network_changed)]
         #[qproperty(NetworkSearch, network_search, READ = network_search, NOTIFY = network_changed)]
@@ -2034,6 +2036,8 @@ pub mod ffi {
         fn wifi_on(self: &ShellController) -> bool;
         /// Whether a switch of the device keeps Wi-Fi off.
         fn wifi_blocked(self: &ShellController) -> bool;
+        /// Whether there is no Wi-Fi for want of the files that only ChromeOS has.
+        fn wifi_lacks_files(self: &ShellController) -> bool;
         /// Whether the console is connected by Wi-Fi.
         fn wifi_connected(self: &ShellController) -> bool;
         /// The networks of the rows, in their order, as maps: `name`,

@@ -2618,6 +2618,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>À propos</translation>
     </message>
     <message>
+        <source>Wi-Fi isn&apos;t available. It needs files that only ChromeOS has. Put ChromeOS back with Google&apos;s recovery tool, then install BathynomOS again. A wired connection works right now.</source>
+        <extracomment>What the player does when the Wi-Fi of the machine lacks its files. Google&apos;s tool puts ChromeOS back on it.</extracomment>
+        <translation>Le Wi-Fi n’est pas disponible. Il manque des fichiers que seul ChromeOS possède. Remettez ChromeOS avec l’outil de récupération de Google, puis installez BathynomOS de nouveau. Une connexion filaire fonctionne dès maintenant.</translation>
+    </message>
+    <message>
         <source>Makes text and controls larger on all screens.</source>
         <translation>Agrandit le texte et les éléments de l’interface sur tous les écrans.</translation>
     </message>
@@ -2793,6 +2798,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Joins a network that doesn&apos;t show its name.</source>
         <translation>Pour un réseau qui n’affiche pas son nom.</translation>
+    </message>
+    <message>
+        <source>Not available</source>
+        <extracomment>The value of Wi-Fi in Settings.</extracomment>
+        <translation>Non disponible</translation>
     </message>
     <message>
         <source>Networks</source>
@@ -4192,6 +4202,10 @@ Leaves out a file that a program can do without.</extracomment>
         <source>%1 is closing</source>
         <extracomment>%1 is the title of a game.</extracomment>
         <translation>%1 est en cours de fermeture</translation>
+    </message>
+    <message>
+        <source>Wi-Fi isn&apos;t available</source>
+        <translation>Le Wi-Fi n’est pas disponible</translation>
     </message>
     <message>
         <source>The controller&apos;s buttons can&apos;t be tested right now</source>

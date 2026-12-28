@@ -1215,6 +1215,8 @@ QtObject {
             return qsTr("The console can't join a network whose protection is too old");
         case Shell.WifiBlocked:
             return wifiBlocked;
+        case Shell.WifiLacksFiles:
+            return qsTr("Wi-Fi isn't available");
         case Shell.BluetoothOff:
             return bluetoothOff;
         case Shell.BluetoothNeeded:

@@ -294,7 +294,7 @@ Item {
     // Whether what A does on the row is not possible.
     function isGreyed(row, network) {
         if (row === Shell.WifiRow)
-            return shell.wifiBlocked;
+            return shell.wifiBlocked || shell.wifiLacksFiles;
         if (row === Shell.PairControllerRow || row === Shell.PairHeadphonesRow)
             return !shell.bluetoothOn;
         if (row === Shell.BluetoothRow)
@@ -465,6 +465,10 @@ Item {
         case Shell.WiredRow:
             return shell.wiredConnected ? qsTr("Connected by cable.") : qsTr("Connects when a network cable is plugged in.");
         case Shell.WifiRow:
+            if (shell.wifiLacksFiles)
+                //: What the player does when the Wi-Fi of the machine lacks its
+                //: files. Google's tool puts ChromeOS back on it.
+                return qsTr("Wi-Fi isn't available. It needs files that only ChromeOS has. Put ChromeOS back with Google's recovery tool, then install BathynomOS again. A wired connection works right now.");
             return qsTr("The console works without a network.");
         case Shell.OtherNetworkRow:
             return qsTr("Joins a network that doesn't show its name.");
@@ -580,6 +584,9 @@ Item {
         case Shell.BluetoothRow:
             return shell.bluetoothNeeded ? Strings.bluetoothNeeded : "";
         case Shell.WifiRow:
+            if (shell.wifiLacksFiles)
+                //: The value of Wi-Fi in Settings.
+                return qsTr("Not available");
             return shell.wifiBlocked ? Strings.wifiBlocked : "";
         case Shell.NetworkRow:
             return network ? standing(network) : "";

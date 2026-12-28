@@ -48,3 +48,4 @@ mod throttle;
 pub mod transfers;
 pub mod updates;
 pub mod upower;
+pub mod wifi_files;

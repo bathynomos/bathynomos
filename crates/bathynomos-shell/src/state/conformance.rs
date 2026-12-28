@@ -279,7 +279,8 @@ struct Plan {
     /// back.
     players: bool,
     /// Whether the console has a port for a cable, which has an update to offer
-    /// if the drives do, or else a Wi-Fi adapter too, with networks in range.
+    /// if the drives do and whose Wi-Fi lacks its files, or else a Wi-Fi adapter too, with
+    /// networks in range.
     networks: bool,
     /// Whether a cable connects the console, and the network's time comes and
     /// goes.
@@ -7105,7 +7106,9 @@ impl State {
         NetworkConditions {
             listed: self.shell.networks().next().is_some(),
             blocked: match self.shell.settings_row() {
-                Some(SettingsRow::Wifi) => self.shell.wifi_blocked(),
+                Some(SettingsRow::Wifi) => {
+                    self.shell.wifi_blocked() || self.shell.wifi_lacks_files()
+                }
                 Some(SettingsRow::Bluetooth) => {
                     self.shell.bluetooth_wanted() && self.shell.needs_bluetooth()
                 }
@@ -9314,6 +9317,9 @@ fn walk(
             0,
             Input::Network(wireless::Event::State(Some(state.clone()))),
         );
+    }
+    if plan.networks && plan.updates {
+        shell.handle(0, Input::WifiLacksFiles(true));
     }
     if plan.network_time {
         let wired = wireless::State {
