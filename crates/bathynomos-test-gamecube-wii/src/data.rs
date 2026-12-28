@@ -14,10 +14,10 @@ const PHYSICAL: u32 = 0x0002_0000;
 
 /// Where the program finds each part of its data, as its code has it.
 const READ_SAVE: usize = 0x10;
-/// Whether the program tells the language of its console.
-const TELLS_LANGUAGE: usize = 0x18;
 /// How many requests connect one Wii Remote.
 const REQUESTS: usize = 0x14;
+/// Whether the program tells the language of its console.
+const TELLS_LANGUAGE: usize = 0x18;
 const CARD_READ: usize = 0x20;
 const CARD_WRITES: usize = 0x40;
 const FILE_READ: usize = 0x300;

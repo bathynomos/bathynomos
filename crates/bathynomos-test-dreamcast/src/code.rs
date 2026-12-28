@@ -135,11 +135,11 @@ pub const GAME: [u16; 688] = [
     0x0000, // 0fe
     0x2202, // 100 mov.l r0,@r2
     0xE703, // 102 mov #3,r7                    ; the drive has no request yet
-    0xD001, // 104 call bios
+    0xD001, // 104 call language
     0xA003, // 106
     0x0009, // 108
     0x0009, // 10a
-    0x0534, // 10c                               ; the first call goes through `language`
+    0x0534, // 10c
     0x8C01, // 10e
     0x400B, // 110
     0x0009, // 112
