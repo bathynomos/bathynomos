@@ -12,7 +12,7 @@ use crate::libretro::{
     self, CoreLibrary, DEVICE_ANALOG, DEVICE_ID_ANALOG_X, DEVICE_ID_ANALOG_Y,
     DEVICE_ID_JOYPAD_MASK, DEVICE_INDEX_ANALOG_BUTTON, DEVICE_INDEX_ANALOG_LEFT,
     DEVICE_INDEX_ANALOG_RIGHT, DEVICE_JOYPAD, Environment, Frame, Frontend, Geometry,
-    HardwareFrame, OptionOverride, RumbleEffect, Timing,
+    HardwareFrame, Language, OptionOverride, RumbleEffect, Timing,
 };
 use crate::players::Joining;
 use crate::{Played, built_directory, core_library, manifest_values};
@@ -103,6 +103,23 @@ impl Frontend for Player {
     fn powered_off(&mut self) {}
 }
 
+/// What BathynomOS chooses for a game as it starts.
+#[derive(Default)]
+struct Choices<'a> {
+    /// The option that sets the level of the picture.
+    level: Option<&'a str>,
+    language: Language,
+}
+
+impl<'a> Choices<'a> {
+    fn at_level(level: &'a str) -> Choices<'a> {
+        Choices {
+            level: Some(level),
+            ..Choices::default()
+        }
+    }
+}
+
 /// A core running a game.
 // Fields drop in order: the core goes before the context it draws with.
 pub struct Machine {
@@ -126,7 +143,21 @@ impl Machine {
         rom: Vec<u8>,
         pads: Vec<Mapper>,
     ) -> anyhow::Result<Machine> {
-        Self::load_with(played.into(), file_name, rom, pads, None)
+        Self::load_with(played.into(), file_name, rom, pads, Choices::default())
+    }
+
+    /// The same without a controller, for a player who speaks the language of this code.
+    pub fn load_in_language<'a>(
+        played: impl Into<Played<'a>>,
+        file_name: &str,
+        rom: Vec<u8>,
+        code: &str,
+    ) -> anyhow::Result<Machine> {
+        let choices = Choices {
+            language: code.into(),
+            ..Choices::default()
+        };
+        Self::load_with(played.into(), file_name, rom, Vec::new(), choices)
     }
 
     /// Loads a game of several `discs`, files of the type `extension`, with the disc `first`,
@@ -151,21 +182,29 @@ impl Machine {
             let path = directory.path().join(format!("{first}.{extension}"));
             (first, path)
         });
-        Self::start(played.into(), directory, &content, None, first, pads, None)
+        Self::start(
+            played.into(),
+            directory,
+            &content,
+            None,
+            first,
+            pads,
+            Choices::default(),
+        )
     }
 
-    /// The same, at the level that sets `level`.
+    /// The same, with what BathynomOS chooses.
     fn load_with(
         played: Played<'_>,
         file_name: &str,
         rom: Vec<u8>,
         pads: Vec<Mapper>,
-        level: Option<&str>,
+        choices: Choices<'_>,
     ) -> anyhow::Result<Machine> {
         let directory = tempfile::tempdir()?;
         let content = directory.path().join(file_name);
         std::fs::write(&content, &rom)?;
-        Self::start(played, directory, &content, Some(rom), None, pads, level)
+        Self::start(played, directory, &content, Some(rom), None, pads, choices)
     }
 
     fn start(
@@ -175,13 +214,13 @@ impl Machine {
         data: Option<Vec<u8>>,
         disc: Option<(u32, PathBuf)>,
         pads: Vec<Mapper>,
-        level: Option<&str>,
+        choices: Choices<'_>,
     ) -> anyhow::Result<Machine> {
         let c_path = |path: &Path| std::ffi::CString::new(path.as_os_str().as_encoded_bytes());
         let options = manifest_values(played, "--option")?
             .iter()
             .map(String::as_str)
-            .chain(level)
+            .chain(choices.level)
             .map(|option| option.parse::<OptionOverride>())
             .collect::<Result<_, _>>()
             .map_err(anyhow::Error::msg)?;
@@ -189,7 +228,8 @@ impl Machine {
             Some(system) => built_directory(&system)?,
             None => directory.path().to_owned(),
         };
-        let environment = Environment::new(c_path(directory.path())?, c_path(&system)?, options);
+        let environment = Environment::new(c_path(directory.path())?, c_path(&system)?, options)
+            .in_language(choices.language);
         let mut library = CoreLibrary::open(&core_library(played.core)?, environment)?;
         if let Some((disc, path)) = disc {
             ensure!(library.start_with_disc(disc, &path), "the core refused");
@@ -231,8 +271,13 @@ impl Machine {
         for level in &levels {
             let (scale, option) = level.split_once(':').context("a level without a scale")?;
             let scale: u32 = scale.parse()?;
-            let mut machine =
-                Self::load_with(played, file_name, rom.to_vec(), Vec::new(), Some(option))?;
+            let mut machine = Self::load_with(
+                played,
+                file_name,
+                rom.to_vec(),
+                Vec::new(),
+                Choices::at_level(option),
+            )?;
             let (geometry, _) = machine.core.av_info();
             ensure!(
                 (geometry.width, geometry.height) == (size.0 * scale, size.1 * scale),
@@ -257,8 +302,13 @@ impl Machine {
             .rev()
             .map(|level| level.split_once(':').context("a level without a scale"));
         let (_, richest) = levels.next().context("no levels")??;
-        let mut machine =
-            Self::load_with(played, file_name, rom.to_vec(), Vec::new(), Some(richest))?;
+        let mut machine = Self::load_with(
+            played,
+            file_name,
+            rom.to_vec(),
+            Vec::new(),
+            Choices::at_level(richest),
+        )?;
         machine.run_until_drawn()?;
         machine.run(30)?;
         for level in levels {

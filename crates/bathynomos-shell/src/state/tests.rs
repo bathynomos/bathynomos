@@ -14891,6 +14891,7 @@ fn wifi(networks: &[Network]) -> Wifi {
     Wifi {
         enabled: true,
         hardware_blocked: false,
+        ready: true,
         networks: networks.to_vec(),
         connection: None,
         failure: None,

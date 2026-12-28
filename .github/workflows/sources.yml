@@ -1,11 +1,12 @@
-# Publishes the sources of what the images hold (ADR 0074): each week, while they still are
-# where they came from, and for each release, whose draft waits for them. Only what the
-# registry does not have yet is fetched.
+# Publishes the sources of what the images hold (ADR 0074): each day, so that new ones are
+# taken while they still are where they came from, and a server that did not answer is asked
+# again, and for each release, whose draft waits for them. Only what the registry does not
+# have yet is fetched.
 name: Sources
 
 on:
   schedule:
-    - cron: "47 1 * * 3"
+    - cron: "47 1 * * *"
   workflow_dispatch:
   workflow_call:
     inputs:

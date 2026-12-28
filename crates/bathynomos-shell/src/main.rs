@@ -31,8 +31,8 @@ use bathynomos_shell::state::{Input, Shell};
 use bathynomos_shell::supervisor::{Command, Supervisor};
 use bathynomos_shell::transfers::Transfers;
 use bathynomos_shell::{
-    audio, backlight, clock, drives, first_boot, installation, logind, machine, sounds, storage,
-    updates, upower,
+    audio, backlight, clock, drives, first_boot, installation, logind, machine, storage, updates,
+    upower,
 };
 use bathynomos_system::{journal, service};
 use bathynomos_wireless::{bluetooth, network};
@@ -344,7 +344,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         supervisor: commands,
         power,
         volume,
-        sounds: sounds::play().context("cannot start the interface sounds")?,
+        sounds: bathynomos_sounds::play("bathynomos-shell")
+            .context("cannot start the interface sounds")?,
         brightness,
         language: language_choice,
         charge_limit,

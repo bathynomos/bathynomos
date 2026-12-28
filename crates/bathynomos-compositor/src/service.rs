@@ -2,11 +2,11 @@
 //!
 //! The compositor runs as `bathynomos-compositor.service` (`Type=notify`). It
 //! reports readiness once every output shows its first frame and the
-//! Wayland socket listens, and pings the watchdog while the main loop runs and
-//! no output is stalled, so a stalled loop or a stuck display gets the
-//! compositor restarted. A ping due during a stall goes out as soon as the
-//! stall ends, so that a display that works again, or one unplugged in the
-//! middle of a frame, does not.
+//! Wayland socket listens, and pings the watchdog while the main loop runs, no
+//! output is stalled and the connected displays are not all dark, so a stalled
+//! loop or a stuck display gets the compositor restarted. A ping due meanwhile
+//! goes out as soon as that ends, so that a display that works again, or one
+//! unplugged in the middle of a frame, does not.
 
 use sd_notify::NotifyState;
 use smithay::reexports::calloop::LoopHandle;
@@ -28,6 +28,7 @@ impl Service {
             let interval = timeout / 2;
             loop_handle
                 .insert_source(Timer::from_duration(interval), move |_, _, state| {
+                    state.light_a_display();
                     state.bathynomos.watchdog_ping_due();
                     TimeoutAction::ToDuration(interval)
                 })
@@ -51,15 +52,15 @@ impl Service {
         self.ping_due = true;
     }
 
-    /// Pings the watchdog if a ping is due, unless an output is `stalled`.
-    pub fn ping_if_due(&mut self, stalled: bool) {
-        if self.take_ping(stalled) {
+    /// Pings the watchdog if a ping is due, unless the displays are `stuck`.
+    pub fn ping_if_due(&mut self, stuck: bool) {
+        if self.take_ping(stuck) {
             notify(NotifyState::Watchdog);
         }
     }
 
-    fn take_ping(&mut self, stalled: bool) -> bool {
-        !stalled && std::mem::take(&mut self.ping_due)
+    fn take_ping(&mut self, stuck: bool) -> bool {
+        !stuck && std::mem::take(&mut self.ping_due)
     }
 
     pub fn is_ready(&self) -> bool {

@@ -777,6 +777,39 @@ impl Home {
             .then(|| self.place((start + end) / 2.0, bottom - self.px(GLYPH_SIZE / 2.0)))
     }
 
+    /// Whether the test pattern of the self-test drive shows: red, green and
+    /// blue at the top, from left to right, in a white frame.
+    pub fn shows_test_pattern(&self, frame: &Frame) -> bool {
+        let column = |place: f64| frame.colour(self.width * place, self.height / 20.0);
+        [column(0.2), column(0.5), column(0.8)] == [[255, 0, 0], [0, 255, 0], [0, 0, 255]].map(Some)
+            && [0.0, self.width - 1.0]
+                .iter()
+                .all(|&x| frame.colour(x, self.height / 2.0) == Some([255; 3]))
+            && [0.0, self.height - 1.0]
+                .iter()
+                .all(|&y| frame.colour(self.width / 2.0, y) == Some([255; 3]))
+    }
+
+    /// Whether something shows in the middle, as the control asked for does.
+    pub fn shows_prompt(&self, frame: &Frame) -> bool {
+        let (left, right) = (self.width / 3.0, self.width * 2.0 / 3.0);
+        frame.draws_in(left, self.height / 3.0, right, self.height * 2.0 / 3.0)
+    }
+
+    /// Whether the circle to touch shows there, a place in fractions of the width
+    /// and the height.
+    pub fn shows_mark(&self, frame: &Frame, (x, y): (f64, f64)) -> bool {
+        frame.is(self.width * x, self.height * y, FOCUS_FILL) == Some(true)
+    }
+
+    /// Whether the text in the middle takes half of the width of a column of text.
+    pub fn shows_wide_text(&self, frame: &Frame) -> bool {
+        let (top, bottom) = (self.height * 0.4, self.height * 0.65);
+        let left = self.width / 2.0 - self.px(BOOT_MESSAGE_WIDTH) / 2.0;
+        let quarter = self.px(BOOT_MESSAGE_WIDTH) / 4.0;
+        frame.draws_in(left, top, left + quarter, bottom)
+    }
+
     /// Whether a hint shows at the bottom right.
     pub fn shows_hint(&self, frame: &Frame) -> bool {
         let right = self.width - self.px(MARGIN_X);
