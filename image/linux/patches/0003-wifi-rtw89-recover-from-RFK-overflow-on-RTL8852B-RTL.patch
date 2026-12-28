@@ -1,0 +1,225 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Chih-Kang Chang <gary.chang@realtek.com>
+Date: Fri, 4 Dec 2026 07:28:57 +0000
+Subject: [PATCH] wifi: rtw89: recover from RFK overflow on RTL8852B/RTL8852BT
+
+The RTL8852B/RTL8852BT may occasionally encounter an RFK overflow
+condition, preventing the device from transmitting or receiving
+packets, including beacon frames.
+
+To recover from this condition, check the RFK status upon beacon loss
+and trigger an RF reset if an overflow is detected.
+
+Signed-off-by: Chih-Kang Chang <gary.chang@realtek.com>
+Signed-off-by: Ping-Ke Shih <pkshih@realtek.com>
+Link: https://lore.kernel.org/r/20261204072858.56688-2-pkshih@realtek.com
+[Commit 06240bebf2b2 of Linux.]
+---
+ drivers/net/wireless/realtek/rtw89/core.h          | 9 +++++++++
+ drivers/net/wireless/realtek/rtw89/mac.c           | 3 +++
+ drivers/net/wireless/realtek/rtw89/rtw8851b.c      | 1 +
+ drivers/net/wireless/realtek/rtw89/rtw8852a.c      | 1 +
+ drivers/net/wireless/realtek/rtw89/rtw8852b.c      | 1 +
+ drivers/net/wireless/realtek/rtw89/rtw8852b_rfk.c  | 4 ++--
+ drivers/net/wireless/realtek/rtw89/rtw8852b_rfk.h  | 1 +
+ drivers/net/wireless/realtek/rtw89/rtw8852bt.c     | 1 +
+ drivers/net/wireless/realtek/rtw89/rtw8852bt_rfk.c | 4 ++--
+ drivers/net/wireless/realtek/rtw89/rtw8852bt_rfk.h | 1 +
+ drivers/net/wireless/realtek/rtw89/rtw8852c.c      | 1 +
+ drivers/net/wireless/realtek/rtw89/rtw8922a.c      | 1 +
+ drivers/net/wireless/realtek/rtw89/rtw8922d.c      | 1 +
+ 13 files changed, 25 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/net/wireless/realtek/rtw89/core.h b/drivers/net/wireless/realtek/rtw89/core.h
+index 2b21d96..5a559e6 100644
+--- a/drivers/net/wireless/realtek/rtw89/core.h
++++ b/drivers/net/wireless/realtek/rtw89/core.h
+@@ -4911,6 +4911,7 @@ struct rtw89_chip_ops {
+ 	void (*rfk_scan)(struct rtw89_dev *rtwdev, struct rtw89_vif_link *rtwvif_link,
+ 			 bool start);
+ 	void (*rfk_track)(struct rtw89_dev *rtwdev);
++	void (*lck_check)(struct rtw89_dev *rtwdev);
+ 	void (*power_trim)(struct rtw89_dev *rtwdev);
+ 	void (*set_txpwr)(struct rtw89_dev *rtwdev,
+ 			  const struct rtw89_chan *chan,
+@@ -8669,6 +8670,14 @@ static inline void rtw89_chip_rfk_hw_init(struct rtw89_dev *rtwdev)
+ 		chip->ops->rfk_hw_init(rtwdev);
+ }
+ 
++static inline void rtw89_chip_lck_check(struct rtw89_dev *rtwdev)
++{
++	const struct rtw89_chip_info *chip = rtwdev->chip;
++
++	if (chip->ops->lck_check)
++		chip->ops->lck_check(rtwdev);
++}
++
+ static inline
+ void rtw89_chip_bb_preinit(struct rtw89_dev *rtwdev)
+ {
+diff --git a/drivers/net/wireless/realtek/rtw89/mac.c b/drivers/net/wireless/realtek/rtw89/mac.c
+index df396fb..01ea734 100644
+--- a/drivers/net/wireless/realtek/rtw89/mac.c
++++ b/drivers/net/wireless/realtek/rtw89/mac.c
+@@ -5419,6 +5419,9 @@ rtw89_mac_bcn_fltr_rpt(struct rtw89_dev *rtwdev, struct rtw89_vif_link *rtwvif_l
+ 			if (start_detect)
+ 				return;
+ 
++			rtw89_leave_lps(rtwdev);
++			rtw89_chip_lck_check(rtwdev);
++
+ 			ieee80211_beacon_loss(vif);
+ 		}
+ 
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8851b.c b/drivers/net/wireless/realtek/rtw89/rtw8851b.c
+index db37ad6..c914902 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8851b.c
++++ b/drivers/net/wireless/realtek/rtw89/rtw8851b.c
+@@ -2513,6 +2513,7 @@ static const struct rtw89_chip_ops rtw8851b_chip_ops = {
+ 	.rfk_band_changed	= rtw8851b_rfk_band_changed,
+ 	.rfk_scan		= rtw8851b_rfk_scan,
+ 	.rfk_track		= rtw8851b_rfk_track,
++	.lck_check		= NULL,
+ 	.power_trim		= rtw8851b_power_trim,
+ 	.set_txpwr		= rtw8851b_set_txpwr,
+ 	.set_txpwr_ctrl		= rtw8851b_set_txpwr_ctrl,
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8852a.c b/drivers/net/wireless/realtek/rtw89/rtw8852a.c
+index 5d7b5d1..73fb941 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8852a.c
++++ b/drivers/net/wireless/realtek/rtw89/rtw8852a.c
+@@ -2284,6 +2284,7 @@ static const struct rtw89_chip_ops rtw8852a_chip_ops = {
+ 	.rfk_band_changed	= rtw8852a_rfk_band_changed,
+ 	.rfk_scan		= rtw8852a_rfk_scan,
+ 	.rfk_track		= rtw8852a_rfk_track,
++	.lck_check		= NULL,
+ 	.power_trim		= rtw8852a_power_trim,
+ 	.set_txpwr		= rtw8852a_set_txpwr,
+ 	.set_txpwr_ctrl		= rtw8852a_set_txpwr_ctrl,
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8852b.c b/drivers/net/wireless/realtek/rtw89/rtw8852b.c
+index 3566233..e232d94 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8852b.c
++++ b/drivers/net/wireless/realtek/rtw89/rtw8852b.c
+@@ -866,6 +866,7 @@ static const struct rtw89_chip_ops rtw8852b_chip_ops = {
+ 	.rfk_band_changed	= rtw8852b_rfk_band_changed,
+ 	.rfk_scan		= rtw8852b_rfk_scan,
+ 	.rfk_track		= rtw8852b_rfk_track,
++	.lck_check		= rtw8852b_lck_check,
+ 	.power_trim		= rtw8852bx_power_trim,
+ 	.set_txpwr		= rtw8852bx_set_txpwr,
+ 	.set_txpwr_ctrl		= rtw8852bx_set_txpwr_ctrl,
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8852b_rfk.c b/drivers/net/wireless/realtek/rtw89/rtw8852b_rfk.c
+index 29a82b1..3abbe5e 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8852b_rfk.c
++++ b/drivers/net/wireless/realtek/rtw89/rtw8852b_rfk.c
+@@ -4015,7 +4015,7 @@ static bool _set_s0_arfc18(struct rtw89_dev *rtwdev, u32 val)
+ 	return !!ret;
+ }
+ 
+-static void _lck_check(struct rtw89_dev *rtwdev)
++void rtw8852b_lck_check(struct rtw89_dev *rtwdev)
+ {
+ 	u32 tmp;
+ 
+@@ -4069,7 +4069,7 @@ static void _set_ch(struct rtw89_dev *rtwdev, u32 val)
+ 
+ 	timeout = _set_s0_arfc18(rtwdev, val);
+ 	if (!timeout)
+-		_lck_check(rtwdev);
++		rtw8852b_lck_check(rtwdev);
+ }
+ 
+ static void _ch_setting(struct rtw89_dev *rtwdev, enum rtw89_rf_path path,
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8852b_rfk.h b/drivers/net/wireless/realtek/rtw89/rtw8852b_rfk.h
+index 5fae980..7fd7fdd 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8852b_rfk.h
++++ b/drivers/net/wireless/realtek/rtw89/rtw8852b_rfk.h
+@@ -7,6 +7,7 @@
+ 
+ #include "core.h"
+ 
++void rtw8852b_lck_check(struct rtw89_dev *rtwdev);
+ void rtw8852b_rck(struct rtw89_dev *rtwdev);
+ void rtw8852b_dack(struct rtw89_dev *rtwdev, enum rtw89_chanctx_idx chanctx_idx);
+ void rtw8852b_iqk(struct rtw89_dev *rtwdev, enum rtw89_phy_idx phy_idx,
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8852bt.c b/drivers/net/wireless/realtek/rtw89/rtw8852bt.c
+index 3d93cee..675f169 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8852bt.c
++++ b/drivers/net/wireless/realtek/rtw89/rtw8852bt.c
+@@ -733,6 +733,7 @@ static const struct rtw89_chip_ops rtw8852bt_chip_ops = {
+ 	.rfk_band_changed	= rtw8852bt_rfk_band_changed,
+ 	.rfk_scan		= rtw8852bt_rfk_scan,
+ 	.rfk_track		= rtw8852bt_rfk_track,
++	.lck_check		= rtw8852bt_lck_check,
+ 	.power_trim		= rtw8852bx_power_trim,
+ 	.set_txpwr		= rtw8852bx_set_txpwr,
+ 	.set_txpwr_ctrl		= rtw8852bx_set_txpwr_ctrl,
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8852bt_rfk.c b/drivers/net/wireless/realtek/rtw89/rtw8852bt_rfk.c
+index 433807e..91c0beb 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8852bt_rfk.c
++++ b/drivers/net/wireless/realtek/rtw89/rtw8852bt_rfk.c
+@@ -4074,7 +4074,7 @@ static bool _set_s0_arfc18(struct rtw89_dev *rtwdev, u32 val)
+ 	return !!ret;
+ }
+ 
+-static void _lck_check(struct rtw89_dev *rtwdev)
++void rtw8852bt_lck_check(struct rtw89_dev *rtwdev)
+ {
+ 	u32 tmp;
+ 
+@@ -4132,7 +4132,7 @@ static void _set_ch(struct rtw89_dev *rtwdev, u32 val)
+ 	timeout = _set_s0_arfc18(rtwdev, val);
+ 	rtw89_write_rf(rtwdev, RF_PATH_A, RR_LDO, RFREG_MASK, bak);
+ 	if (!timeout)
+-		_lck_check(rtwdev);
++		rtw8852bt_lck_check(rtwdev);
+ }
+ 
+ static void _ch_setting(struct rtw89_dev *rtwdev, enum rtw89_rf_path path,
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8852bt_rfk.h b/drivers/net/wireless/realtek/rtw89/rtw8852bt_rfk.h
+index a663bbd..55d3163 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8852bt_rfk.h
++++ b/drivers/net/wireless/realtek/rtw89/rtw8852bt_rfk.h
+@@ -7,6 +7,7 @@
+ 
+ #include "core.h"
+ 
++void rtw8852bt_lck_check(struct rtw89_dev *rtwdev);
+ void rtw8852bt_rck(struct rtw89_dev *rtwdev);
+ void rtw8852bt_dack(struct rtw89_dev *rtwdev, enum rtw89_chanctx_idx chanctx_idx);
+ void rtw8852bt_iqk(struct rtw89_dev *rtwdev, enum rtw89_phy_idx phy_idx,
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8852c.c b/drivers/net/wireless/realtek/rtw89/rtw8852c.c
+index c68959b..fc78eb5 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8852c.c
++++ b/drivers/net/wireless/realtek/rtw89/rtw8852c.c
+@@ -3081,6 +3081,7 @@ static const struct rtw89_chip_ops rtw8852c_chip_ops = {
+ 	.rfk_band_changed	= rtw8852c_rfk_band_changed,
+ 	.rfk_scan		= rtw8852c_rfk_scan,
+ 	.rfk_track		= rtw8852c_rfk_track,
++	.lck_check		= NULL,
+ 	.power_trim		= rtw8852c_power_trim,
+ 	.set_txpwr		= rtw8852c_set_txpwr,
+ 	.set_txpwr_ctrl		= rtw8852c_set_txpwr_ctrl,
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8922a.c b/drivers/net/wireless/realtek/rtw89/rtw8922a.c
+index 2d225e0..240f1e4 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8922a.c
++++ b/drivers/net/wireless/realtek/rtw89/rtw8922a.c
+@@ -3148,6 +3148,7 @@ static const struct rtw89_chip_ops rtw8922a_chip_ops = {
+ 	.rfk_band_changed	= rtw8922a_rfk_band_changed,
+ 	.rfk_scan		= rtw8922a_rfk_scan,
+ 	.rfk_track		= rtw8922a_rfk_track,
++	.lck_check		= NULL,
+ 	.power_trim		= rtw8922a_power_trim,
+ 	.set_txpwr		= rtw8922a_set_txpwr,
+ 	.set_txpwr_ctrl		= rtw8922a_set_txpwr_ctrl,
+diff --git a/drivers/net/wireless/realtek/rtw89/rtw8922d.c b/drivers/net/wireless/realtek/rtw89/rtw8922d.c
+index 142e693..5040ea0 100644
+--- a/drivers/net/wireless/realtek/rtw89/rtw8922d.c
++++ b/drivers/net/wireless/realtek/rtw89/rtw8922d.c
+@@ -3629,6 +3629,7 @@ static const struct rtw89_chip_ops rtw8922d_chip_ops = {
+ 	.rfk_band_changed	= rtw8922d_rfk_band_changed,
+ 	.rfk_scan		= rtw8922d_rfk_scan,
+ 	.rfk_track		= rtw8922d_rfk_track,
++	.lck_check		= NULL,
+ 	.power_trim		= rtw8922d_power_trim,
+ 	.set_txpwr		= rtw8922d_set_txpwr,
+ 	.set_txpwr_ctrl		= rtw8922d_set_txpwr_ctrl,
