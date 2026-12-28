@@ -52,6 +52,9 @@ use crate::sheet;
 use crate::storage::{self, DriveReport};
 use crate::updates::{self, Failure, Update};
 
+mod home_saves;
+pub(super) mod my_devices;
+
 const UNIT: &str = "bathynomos-game-1.service";
 const OTHER_UNIT: &str = "bathynomos-game-2.service";
 const COLUMNS: usize = 6;
@@ -338,6 +341,8 @@ impl Console {
                 | Subject::Transfer(_)
                 | Subject::Profiles
                 | Subject::Catalogue
+                | Subject::HomeDevices
+                | Subject::HomeDevice(_)
                 | Subject::Drive(_)
                 | Subject::Update
                 | Subject::UpdateOnline

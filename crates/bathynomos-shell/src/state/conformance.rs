@@ -2896,6 +2896,8 @@ const HOME_LIBRARY: &str = "Home Library";
 const LAUNCHING: &str = "Launching";
 const LAUNCHING_SPINNER: &str = "Launching (spinner)";
 const CONFIRM_SWITCH: &str = "Confirm (switch)";
+const CHOOSE_SAVE: &str = "Choose a save";
+const WENT_FURTHER: &str = "Went further";
 const CONFIRM_CLOSE: &str = "Confirm (close)";
 const CHANGE_DISC: &str = "Change disc";
 const POWER_MENU: &str = "Power menu";
@@ -2965,6 +2967,8 @@ const ENGINE_FILES: &str = "Engine files";
 const STOP_FILES: &str = "Stop importing files";
 const REMOVE_ENGINE: &str = "Remove engine";
 const NETWORK_PAGE: &str = "Network page";
+const REMOVE_DEVICE: &str = "Remove device";
+const STOP_SHARING: &str = "Stop sharing";
 const FORGET_NETWORK: &str = "Forget network";
 const JOINING: &str = "Joining network";
 const JOIN_FAILED: &str = "Join failed";
@@ -3476,6 +3480,7 @@ impl Element {
                 | RowKind::Device
                 | RowKind::PlayerOrder
                 | RowKind::Pairing
+                | RowKind::MyDevices
                 | RowKind::StorageGames
                 | RowKind::KeptSaves
                 | RowKind::GamesDrive
@@ -3511,6 +3516,7 @@ impl Element {
                     SettingsRow::Wifi => "Wi-Fi",
                     SettingsRow::Network(_) => "network",
                     SettingsRow::OtherNetwork => "Other network",
+                    SettingsRow::MyDevices => "My devices",
                     SettingsRow::GamesOnConsole => "Games on the console",
                     SettingsRow::Saves => "Saves",
                     SettingsRow::KeptSaves => "Saves without a game",
@@ -3576,6 +3582,8 @@ fn view(shell: &Shell) -> View {
     let dialog = |dialog: &Dialog| {
         let (node, confirm) = match dialog.confirm {
             Confirm::Switch { .. } => (CONFIRM_SWITCH, "Close and play"),
+            Confirm::ChooseSave { .. } => (CHOOSE_SAVE, ""),
+            Confirm::WentFurther { .. } => (WENT_FURTHER, ""),
             Confirm::Close => (CONFIRM_CLOSE, "Close game"),
             Confirm::RemoveGame { .. } => (REMOVE_GAME, "Remove"),
             Confirm::DeleteSave => (DELETE_SAVE, "Delete"),
@@ -3597,6 +3605,8 @@ fn view(shell: &Shell) -> View {
             Confirm::Joining => (JOINING, ""),
             Confirm::JoinFailed => (JOIN_FAILED, "Try again"),
             Confirm::ForgetDevice => (FORGET_DEVICE, "Forget"),
+            Confirm::RemoveDevice => (REMOVE_DEVICE, "Remove"),
+            Confirm::LeaveDevices => (STOP_SHARING, "Stop sharing"),
             Confirm::CompareCode => (COMPARE_CODE, "Pair"),
             Confirm::TypeCode => (TYPE_CODE, ""),
             Confirm::DeveloperMode => (DEVELOPER_MODE, "Turn on"),
@@ -3608,6 +3618,8 @@ fn view(shell: &Shell) -> View {
         let button = |button: &DialogButton| {
             let name = match button {
                 DialogButton::Confirm => confirm,
+                DialogButton::Save(place) => return Element::listed("save", place, false),
+                DialogButton::GoOnHere => "Continue here",
                 DialogButton::Cancel if dialog.confirm == Confirm::JoinFailed => "Cancel",
                 DialogButton::Cancel => "Cancel",
             };
@@ -4069,6 +4081,19 @@ fn settings_view(shell: &Shell) -> View {
                 node: GAMES_DRIVE,
                 elements: shell.drive_page(id).iter().map(row).collect(),
                 focus: Some(row(&focus)),
+            };
+        }
+        Place::MyDevices(place) => {
+            return View {
+                node: match place {
+                    DevicesPlace::List(_) => "My devices",
+                    DevicesPlace::Device(..) => "Home device",
+                    DevicesPlace::Removing(..) => "Devices it added",
+                    DevicesPlace::Adding(_) => "Add a console",
+                    DevicesPlace::Player(..) => "Unknown player",
+                },
+                elements: Vec::new(),
+                focus: None,
             };
         }
         Place::Engines(focused) => {
@@ -5043,6 +5068,10 @@ impl Expect<'_> {
 
     fn condition(&self, name: &str) -> Result<bool, String> {
         Ok(match name {
+            // No walk has something that keeps the devices of a home.
+            "home-devices" | "text-for-device-address" | "went-further" | "save-on-its-way" => {
+                false
+            }
             "first-boot" => self.phase() == FIRST_BOOT_PHASE,
             "installer" => self.phase() == INSTALLER_PHASE,
             "no-internal-drive" => self.disks == 0,
@@ -6486,6 +6515,8 @@ impl State {
             add,
             // Their focus is read below.
             catalogues: _,
+            // None is told of in the walks.
+            my_devices: _,
             transfers,
             // No program is installed.
             refused_files: _,
@@ -6592,6 +6623,8 @@ impl State {
             file_browser: _,
             // Only what is being read counts, not how many times something was.
             last_listing: _,
+            // Those of the open dialog: no walk awaits the save of another device.
+            home_saves: _,
         } = &self.shell;
         let mut hasher = DefaultHasher::new();
         radios.hash(&mut hasher);
@@ -9508,6 +9541,8 @@ fn asks_about_drives(shell: &Shell) -> bool {
         Some(
             Confirm::RemoveGame { .. }
                 | Confirm::Switch { .. }
+                | Confirm::ChooseSave { .. }
+                | Confirm::WentFurther { .. }
                 | Confirm::ForgetDrive { .. }
                 | Confirm::PrepareDrive
         )

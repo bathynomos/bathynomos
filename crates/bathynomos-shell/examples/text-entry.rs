@@ -134,6 +134,7 @@ fn main() -> anyhow::Result<()> {
         charge_limit,
         clock,
         catalogues: async_channel::unbounded().0,
+        home_devices: async_channel::unbounded().0,
         importer,
         engines: async_channel::unbounded().0,
         storage,

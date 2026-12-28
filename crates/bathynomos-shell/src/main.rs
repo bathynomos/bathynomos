@@ -421,6 +421,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         storage,
         transfers,
         catalogues,
+        // Nothing keeps the devices of a home yet: Settings does not show them.
+        home_devices: async_channel::unbounded().0,
         updates,
         installer,
         bluetooth,

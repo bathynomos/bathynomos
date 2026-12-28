@@ -12,6 +12,7 @@ use super::recipe::RecipeRefusal;
 use super::sound_output::SoundOutput;
 use crate::catalogues::NoRecipe;
 use crate::drives::DriveId;
+use crate::home_devices::{DeviceId, News};
 use crate::player_engines::Failure;
 
 /// How long an info notice of one part shows.
@@ -168,6 +169,10 @@ pub enum NoticeKind {
     NoRecipe(NoRecipe),
     /// The console could not keep the catalogue that the player added.
     CatalogueNotAdded,
+    /// Something happened to the devices of the home.
+    HomeDevices(News),
+    /// The launch waits for a save that comes from the console of this name.
+    SaveOnItsWay(String),
     /// Neither the drive nor the library has what the recipe asks for.
     NothingToSupply,
     /// The game does not open while another version takes its place.
@@ -298,6 +303,8 @@ impl NoticeKind {
             | Self::CannotInstall(_)
             | Self::NoRecipe(_)
             | Self::CatalogueNotAdded
+            | Self::HomeDevices(_)
+            | Self::SaveOnItsWay(_)
             | Self::NothingToSupply
             | Self::BeingInstalled
             | Self::BeingMoved
@@ -478,6 +485,10 @@ pub enum Subject {
     Catalogue,
     /// The engines that the player brings.
     Engines,
+    /// The devices of the home.
+    HomeDevices,
+    /// One of them.
+    HomeDevice(DeviceId),
     /// The players.
     Profiles,
     /// The update of the system.

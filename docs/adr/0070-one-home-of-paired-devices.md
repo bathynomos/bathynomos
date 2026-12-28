@@ -89,7 +89,7 @@ The shell keeps the list, in a file of its own, and signs an entry only once the
 - **Each device tells the list of its games**: id, digests, title, system, size, date added, a small cover, and the format of its saves. The first row asks a device that answers for the full cover, and shows the small one meanwhile. The list has a revision and only its device changes it. Consoles and the home service keep the last one of every member, so it is there without a network. Taking games from it is refused if they have left since, and the entry says so.
 - **A game this console cannot run says why, and cannot be asked for** ([0048](0048-what-a-machine-can-run.md)). One that needs a player's engine shows only in developer mode.
 - **It is not the store front that 0051 rejects.** It holds only what the player already has on their own devices: what is put forward comes from their own games and play, nothing is for sale, and no stranger publishes there. Games owned in a store stay on the page of that store.
-- **What it tells of others.** Every player of a console already sees all its games; now the players of the other devices see them too. "My devices" has a switch for each console, "Show its games to the other devices", on by default. Who plays what is never part of the list.
+- **What it tells of others.** Every player of a console already sees all its games; now the players of the other devices see them too. "My devices" has a switch for each console, "Show its games", on by default. Who plays what is never part of the list.
 
 ### The home service keeps games
 - **It is a full keeper of games**, always optional. Whatever it holds is "Available now" for every console while it runs.

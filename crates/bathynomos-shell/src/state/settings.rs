@@ -7,6 +7,7 @@ use bathynomos_games::{ButtonLayout, Picture, Surround};
 use bathynomos_library::GamesDriveId;
 
 use super::games_drives::DriveFocus;
+use super::my_devices::DevicesPlace;
 use super::update::{UpdateButton, UpdateStep};
 use super::{Direction, Edited, step_in};
 use crate::language::Language;
@@ -40,6 +41,8 @@ pub(super) struct Conditions {
     /// Whether there is a Bluetooth adapter.
     pub(super) bluetooth: bool,
     pub(super) airplane_mode: bool,
+    /// Whether something keeps the devices of the home.
+    pub(super) home_devices: bool,
     /// How many controllers are connected otherwise than as a paired device.
     pub(super) controllers: usize,
     /// Whether the machine has a built-in keyboard and tells when it is
@@ -133,6 +136,7 @@ impl Section {
                 SettingsRow::Bluetooth => conditions.bluetooth && conditions.airplane_mode,
                 SettingsRow::WiredConnection => conditions.wired,
                 SettingsRow::Wifi => conditions.wifi,
+                SettingsRow::MyDevices => conditions.home_devices,
                 SettingsRow::OtherNetwork => conditions.networks.is_some(),
                 SettingsRow::LookForUpdates => conditions.wired || conditions.wifi,
                 SettingsRow::KeptSaves => conditions.kept_saves,
@@ -201,6 +205,8 @@ pub enum SettingsRow {
     WiredConnection,
     /// Shows with a Wi-Fi adapter.
     Wifi,
+    /// Opens the page of the devices of the home; shows once something keeps them.
+    MyDevices,
     /// One of those listed, by its place.
     Network(usize),
     /// Joins a network that does not show its name.
@@ -262,6 +268,8 @@ pub enum RowKind {
     PlayerOrder,
     /// A opens the page that pairs, unless Bluetooth is off.
     Pairing,
+    /// A opens the page of the devices of the home.
+    MyDevices,
     /// A opens the list of the games.
     StorageGames,
     /// A opens the list of the saves without a game.
@@ -293,7 +301,7 @@ pub enum Page {
 impl SettingsRow {
     /// But for the networks, the controllers, the devices, the headphones, the drives and the
     /// disks.
-    const ALL: [Self; 42] = [
+    const ALL: [Self; 43] = [
         Self::InterfaceSize,
         Self::ReducedMotion,
         Self::ScreenOff,
@@ -316,6 +324,7 @@ impl SettingsRow {
         Self::Bluetooth,
         Self::WiredConnection,
         Self::Wifi,
+        Self::MyDevices,
         Self::OtherNetwork,
         Self::GamesOnConsole,
         Self::Saves,
@@ -365,7 +374,8 @@ impl SettingsRow {
             | Self::WiredConnection
             | Self::Wifi
             | Self::Network(_)
-            | Self::OtherNetwork => Section::Network,
+            | Self::OtherNetwork
+            | Self::MyDevices => Section::Network,
             Self::GamesOnConsole
             | Self::Saves
             | Self::KeptSaves
@@ -422,6 +432,7 @@ impl SettingsRow {
             Self::PairHeadphones | Self::PairController => RowKind::Pairing,
             Self::Network(_) => RowKind::Network,
             Self::OtherNetwork => RowKind::OtherNetwork,
+            Self::MyDevices => RowKind::MyDevices,
             Self::GamesOnConsole => RowKind::StorageGames,
             Self::KeptSaves => RowKind::KeptSaves,
             Self::GamesDrive(_) => RowKind::GamesDrive,
@@ -496,6 +507,7 @@ impl Preferences {
             | SettingsRow::Wifi
             | SettingsRow::Network(_)
             | SettingsRow::OtherNetwork
+            | SettingsRow::MyDevices
             | SettingsRow::GamesOnConsole
             | SettingsRow::Saves
             | SettingsRow::KeptSaves
@@ -556,6 +568,8 @@ pub enum Place {
     /// On the page that pairs, in place of the whole screen;
     /// [`super::Shell::focused_found`] tells where.
     Pairing,
+    /// On the page of the devices of the home, or on one that it opens.
+    MyDevices(DevicesPlace),
     /// On the list of the games on the console, on one of them.
     StorageGames(usize),
     /// On the list of the saves without a game, on one of its rows.
@@ -597,28 +611,15 @@ impl Place {
     /// Whether the tabs of the sections show over it: a stage hides them, and
     /// L1 and R1 are buttons to try in the test of a controller.
     pub(super) fn has_tabs(self) -> bool {
-        match self {
-            Self::NoRow
-            | Self::Rows
-            | Self::Network(_)
-            | Self::Controller(_)
-            | Self::StorageGames(_)
-            | Self::KeptSaves(_)
-            | Self::GamesDrive { .. }
-            | Self::Engines(_)
-            | Self::AddEngine(_)
-            | Self::Engine(..)
-            | Self::EngineFiles(_)
-            | Self::Language(_)
-            | Self::PhysicalKeyboard(_)
-            | Self::DateAndTime(_)
-            | Self::About => true,
+        !matches!(
+            self,
             Self::ControllerTest
-            | Self::PlayerOrder
-            | Self::Pairing
-            | Self::UpdateStage { .. }
-            | Self::FactoryReset(_) => false,
-        }
+                | Self::PlayerOrder
+                | Self::Pairing
+                | Self::MyDevices(DevicesPlace::Adding(_))
+                | Self::UpdateStage { .. }
+                | Self::FactoryReset(_)
+        )
     }
 }
 
@@ -747,6 +748,7 @@ impl SettingsScreen {
             | Place::ControllerTest
             | Place::PlayerOrder
             | Place::Pairing
+            | Place::MyDevices(_)
             | Place::StorageGames(_)
             | Place::KeptSaves(_)
             | Place::GamesDrive { .. }
@@ -900,6 +902,7 @@ mod tests {
         radio: true,
         bluetooth: true,
         airplane_mode: true,
+        home_devices: true,
         controllers: 0,
         foldable_keyboard: true,
         keyboard: true,
@@ -926,6 +929,7 @@ mod tests {
         radio: false,
         bluetooth: false,
         airplane_mode: false,
+        home_devices: false,
         controllers: 0,
         foldable_keyboard: false,
         keyboard: false,

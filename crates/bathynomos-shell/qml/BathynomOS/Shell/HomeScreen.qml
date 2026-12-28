@@ -38,6 +38,8 @@ WindowContent {
             return "pairing";
         case Shell.AtPlayerOrder:
             return "player order";
+        case Shell.AtAddingDevice:
+            return `adding a device, step ${shell.addingDevice.step}`;
         default:
             return "settings";
         }
@@ -54,7 +56,8 @@ WindowContent {
     readonly property bool updateOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtUpdateStage
     readonly property bool pairingOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtPairing
     readonly property bool playerOrderOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtPlayerOrder
-    readonly property bool stageOpen: resetOpen || updateOpen || pairingOpen || playerOrderOpen
+    readonly property bool addingDeviceOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtAddingDevice
+    readonly property bool stageOpen: resetOpen || updateOpen || pairingOpen || playerOrderOpen || addingDeviceOpen
     readonly property bool settingsOpen: shell.settingsOpen && !stageOpen
     readonly property bool setupOpen: shell.firstBootOpen || shell.installerOpen
     // Whether no layer is over home, so that it shows its focus. A launch is
@@ -209,6 +212,17 @@ WindowContent {
                 active: root.takesFocus && root.playerOrderOpen
                 glyph: hintBar.glyph(HintBar.Accept)
                 visible: root.playerOrderOpen
+            }
+
+            AddDeviceStage {
+                id: addDeviceStage
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.takesFocus && root.addingDeviceOpen
+                showsFocus: root.showsFocus && focusIndex >= 0
+                visible: root.addingDeviceOpen
             }
 
             FirstBootView {
@@ -426,10 +440,26 @@ WindowContent {
                         return gameButtons.hints;
                     if (root.itemOpen)
                         return gamePage.hints;
+                    if (root.shell.launchCancellable)
+                        return [
+                            {
+                                button: HintBar.Back,
+                                label: qsTr("Cancel")
+                            },
+                            ...(root.shell.startsWithoutSave ? [
+                                    {
+                                        button: HintBar.Accept,
+                                        //: What A does while a game waits for a save that comes from another console.
+                                        label: qsTr("Play without it")
+                                    }
+                                ] : [])
+                        ];
                     if (root.pairingOpen)
                         return pairingStage.hints;
                     if (root.playerOrderOpen)
                         return playerOrderStage.hints;
+                    if (root.addingDeviceOpen)
+                        return addDeviceStage.hints;
                     if (root.stageOpen)
                         return root.updateOpen ? updateStage.hints : resetStage.hints;
                     if (root.settingsOpen)
@@ -664,6 +694,18 @@ WindowContent {
         active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
     }
 
+    ChooseSaveDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    }
+
+    WentFurtherDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    }
+
     ReplaceProgramDialog {
         shell: root.shell
         metrics: metrics
@@ -714,6 +756,18 @@ WindowContent {
         shell: root.shell
         metrics: metrics
         device: settings.device
+        active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    }
+
+    RemoveDeviceDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    }
+
+    LeaveDevicesDialog {
+        shell: root.shell
+        metrics: metrics
         active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
     }
 

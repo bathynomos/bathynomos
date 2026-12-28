@@ -45,7 +45,9 @@ impl Shell {
         };
         options.take_if(|&mut Options { game, .. }| unlisted(game));
         dialog.take_if(|Dialog { confirm, .. }| match *confirm {
-            Confirm::Switch { to: game } | Confirm::RemoveGame { game } => unlisted(game),
+            Confirm::Switch { to: game }
+            | Confirm::RemoveGame { game }
+            | Confirm::ChooseSave { game, .. } => unlisted(game),
             _ => false,
         });
     }

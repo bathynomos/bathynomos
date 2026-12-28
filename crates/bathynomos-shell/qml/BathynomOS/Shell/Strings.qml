@@ -82,6 +82,12 @@ QtObject {
         return profile.number > 0 ? defaultName.arg(profile.number) : profile.name;
     }
 
+    // The day and the time of `unixMs`: "Today, 20:15".
+    function moment(unixMs) {
+        //: %1 is a day, such as "Today" or "18 July 2026", and %2 a time, such as "20:15".
+        return qsTr("%1, %2").arg(WallClock.day(unixMs, WallClock.today)).arg(WallClock.timeOf(unixMs));
+    }
+
     // Hours and minutes: "12 h 40 min", "1 h 02 min", "47 min".
     function duration(seconds) {
         const hours = Math.floor(seconds / 3600);
@@ -92,6 +98,12 @@ QtObject {
         }
         //: A length of play: %1 hours and %2 minutes, always two digits, "12 h 05 min".
         return qsTr("%L1 h %2 min").arg(hours).arg(String(minutes).padStart(2, "0"));
+    }
+
+    // What tells a save from the others of its game: when it was written and how long the game
+    // had been played.
+    function saveFacts(save) {
+        return `${moment(save.written)} · ${duration(save.played)}`;
     }
 
     // How long and when a game was last played, or when an app was last opened,
@@ -626,6 +638,45 @@ QtObject {
         }
     }
 
+    //: The page of the consoles and of the server that share games and saves with this one.
+    readonly property string myDevices: qsTr("My devices")
+    readonly property string addConsole: qsTr("Add a console")
+    //: Makes a device the player's no more.
+    readonly property string removeDevice: qsTr("Remove this device")
+    //: Takes the console out of the devices of the player, which share games and saves.
+    readonly property string stopSharing: qsTr("Stop sharing")
+
+    //: The player has to say if a device stays, or who a player is.
+    readonly property string waitsForAnswer: qsTr("Waiting for your answer")
+
+    // For a device as the shell's `homeDevice` has it.
+    function homeDeviceIcon(device) {
+        return device.server ? "hard-drive" : "device-tablet";
+    }
+
+    // When such a device last answered.
+    function seen(device) {
+        if (device.seen === 0)
+            //: In place of when a device was last seen: it is on and answers.
+            return qsTr("Now");
+        //: In place of when a device was last seen.
+        return device.seen < 0 ? qsTr("Not seen yet") : moment(device.seen);
+    }
+
+    // What such a device is, when it was seen and what added it.
+    function homeDeviceFacts(device) {
+        const facts = [device.friend ? qsTr("A friend's console") : device.server ? qsTr("Home server") : qsTr("Console")];
+        if (device.seen > 0)
+            //: %1 is a day and a time, such as "Today, 20:15".
+            facts.push(qsTr("Last seen: %1").arg(moment(device.seen)));
+        else
+            facts.push(device.seen === 0 ? qsTr("On now") : seen(device));
+        if (device.addedBy !== "")
+            //: %1 is the name of the console that added this one.
+            facts.push(qsTr("Added by %1").arg(device.addedBy));
+        return facts.join(" · ");
+    }
+
     // What A does on a setting that is on or off.
     function switches(on) {
         return on ? turnOff : turnOn;
@@ -647,6 +698,13 @@ QtObject {
         case Shell.CatalogueAddressText:
             //: The title of the screen where the player types where a list of games and apps is, such as "example.org/games".
             return qsTr("Address of the catalogue");
+        case Shell.ConsoleNameText:
+            return qsTr("Name of this console");
+        case Shell.DeviceNameText:
+            return qsTr("Name of the device");
+        case Shell.DeviceAddressText:
+            //: The title of the screen where the player types where another console is on the network.
+            return qsTr("Address of the other console");
         default:
             //: The title of the screen where the player types a name.
             return qsTr("Name");
@@ -952,6 +1010,23 @@ QtObject {
             return notDownloaded;
         case Shell.CatalogueNotAdded:
             return qsTr("The catalogue couldn't be added");
+        case Shell.HomeDeviceAdded:
+            //: %1 is the name of a device that another console of the player added.
+            return qsTr("%1 was added to your devices").arg(name);
+        case Shell.HomeDeviceRemoved:
+            //: %1 is the name of a device that another console of the player removed.
+            return qsTr("%1 was removed from your devices").arg(name);
+        case Shell.TakenOutOfHome:
+            //: %1 is the name of the device that removed this console.
+            return qsTr("%1 removed this console from your devices. It keeps its games and saves.").arg(name);
+        case Shell.SaveOnItsWay:
+            //: While a game starts: %1 is the name of the console that its newest save comes from.
+            return qsTr("Your save is coming from %1").arg(name);
+        case Shell.NoRoomForSave:
+            //: %1 is the title of a game.
+            return qsTr("There is no room for the newest save of %1. Free up space to go on from it.").arg(name);
+        case Shell.HomeNotChanged:
+            return qsTr("Your devices couldn't be changed");
         case Shell.NothingToSupply:
             return qsTr("There is no such file on the USB drive or the console");
         case Shell.BeingInstalled:

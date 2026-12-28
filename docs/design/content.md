@@ -464,6 +464,7 @@ Milestone: Network and wireless. Owner of every value: NetworkManager ([technica
 | Bluetooth † | Toggle | — | "Wireless controllers and headphones use Bluetooth." (shown in airplane mode, with a Bluetooth adapter; outside of it, Bluetooth is always on) |
 | Wired connection † | Toggle | On | "Connects when a network cable is plugged in." While connected: "Connected by cable." (hidden without a network port) |
 | Wi-Fi † | Toggle | Off | "The console works without a network." (hidden without a Wi-Fi adapter) |
+| [My devices](#my-devices) `caret-right` | "<n> devices", or "Waiting for your answer" while a player or a device does | — | "The consoles that share games and saves with this one." (shown once the console keeps a list of them) |
 | *Networks* (section) † | One row per network, see [The network list](#the-network-list) | — | shown while Wi-Fi is on |
 | Other network † | A opens the [text entry](#text-typed-to-join) for the name of a network that does not show its name | — | "Joins a network that doesn't show its name." (shown while Wi-Fi is on; the last row) |
 
@@ -661,6 +662,63 @@ Opened from a known network's row. T3. Heading: the network's name. Rows, focus 
 When the connection starts or ends while the page shows, the first row changes in place and keeps the focus it had. B returns to the network's row.
 
 **Forget** is a T6 Dialog: title "Forget <name>?", body "The console will need its password to join it again." (an open network: "The console won't join it by itself any more."), buttons "Cancel" (focused) and "Forget". Forget disconnects, deletes the network and its password, and closes the dialog and the page. The network's row stays, as a new network's; one that was out of range goes, and focus follows [stable focus](navigation.md#navigation-stack).
+
+## My devices
+
+Milestone: Local sync ([ADR 0070](../adr/0070-one-home-of-paired-devices.md)). The consoles and the home server that belong to the players of a home share their games and their saves over its own network. The page shows what the console knows without a network. It never speaks of keys, addresses or servers but to type an address.
+
+T3, heading "My devices", opened from its row in [Network](#network-section). Its sections, each under a header, with the focus on the first row:
+
+| Section | Rows |
+|---|---|
+| New players | One per player that the console and the others have not matched: their name, "Plays on <console>" or "Plays on this console", `caret-right`. Opens [the question](#who-a-player-is) |
+| At home | One per device, those that wait for an answer first: its icon, its name, "Now" or the day and the time when it last answered, or "Waiting for your answer", `caret-right`. Opens [its page](#the-page-of-a-device). Then "Add a console", which opens [the stage](#adding-a-console) |
+| Friends' consoles | One per console of a friend, as above. Nothing is shared with them: games can be sent |
+| Removed | Read only: a device taken out that some still accept, "Accepted by <devices> until next turned on" |
+| This console | "Name", which opens the text entry; "Show its games", a toggle, on; "Stop sharing", while there is a device |
+
+**Stop sharing** is a T6 Dialog: "Stop sharing with your other devices?", "This console keeps its games and saves. To share again, it has to be added again.", buttons "Cancel" (focused) and "Stop sharing".
+
+### The page of a device
+
+T3. Heading: its name. Under it: "Console", "Home server" or "A friend's console" · "On now", "Last seen: <day>, <time>" or "Not seen yet" · "Added by <device>". Rows: "Name", for a device of the home, which every device then shows; "Remove this device".
+
+- **A removal** asks first about the devices that this one had added, if there are: a T3 page, "Remove this device", "<name> had added these devices. Turn off those that don't stay.", with a toggle for each, on, then "Remove <name>".
+- **The dialog**, T6: "Remove <name>?", "It receives nothing more, and keeps what it has. Your devices that are off refuse it once they are on again. To sign its apps out, change your passwords."; for a friend's console, "It can no longer send games to this console, or ask for them." Buttons "Cancel" (focused) and "Remove".
+- **A device that a removed one had added**, when another console removed it: its page says "The device that added it was removed. It receives no game and no save until you keep it.", with the rows "Keep this device" (focused) and "Remove this device".
+
+The page of a device that another one removes closes, with its dialog.
+
+### Adding a console
+
+T4 Stage, in place of the whole screen. Both consoles open it: while it is open, and only then, each looks for the others and can be found. Sleep and HOME end it.
+
+| Step | Title | Body | Control |
+|---|---|---|---|
+| The search | "Add a console" | "On the other console, open Settings, then Network, “My devices” and “Add a console”." | "Consoles found": one row per console, by its name, then "Type an address", and "Searching…" |
+| The meeting | "Add a console" | None | A Spinner, "Connecting to <name>…" |
+| The digits, on both, whichever chose the other | "Same digits on both screens?" | "<name> shows six digits too. If they differ, another device is in between: don't add it." | The six digits, at twice the Display size, by threes; "The digits are the same", "They differ" (focused, so that nobody answers without looking) |
+| The other player compares | "Answer on <name> too" | "Say there that the digits are the same." | A Spinner |
+| What it is | "Add <name> as a console?" | "It will receive the saves of the players you choose."; on the second button, "You will be able to send games to each other. No save is shared." | "My console" (focused), "A friend's console" |
+| The console keeps it | "Add a console" | None | A Spinner, "Adding <name>…" |
+
+A home server shows "Add <name> to your devices?", "It will keep the saves of the players you choose, even while your consoles are off.", and the button "Add" alone.
+
+What ends it shows in its place, with `warning-circle` and the button "Try again", which searches again: "The digits differ", "The other device gave up", "Both are the same console", "The other device no longer answers", "Nothing answers at this address", "<name> already shares with other devices", "The device couldn't be added", each with what to do. B gives up a step and searches again; from the search and from a failure it goes back to the page.
+
+### Who a player is
+
+T3. Opens by itself for each new player once a device was added, one after the other, then from their rows: B leaves the question for later, and nothing of the player is shared until it is answered. Heading "Who is <player>?", under it "This player plays on <console>." or "Your other consoles don't know this player." Rows, with what each does beside them:
+
+| Row | Description |
+|---|---|
+| "The same as <player>", one per player of this console, or of the others for a player of this one | "Their saves and their play time are put together. No save is lost." |
+| "Add this player here", or "Add to the other consoles" | "This console gets this profile, with its saves.", or "The other consoles get this profile, with its saves." |
+| "Keep only on <console>", or "Keep only here" | "The saves of this player stay on their console." |
+
+### What the other devices change
+
+Notices, Info with the `devices` icon, 6 s, on every device of the home: "<device> was added to your devices", "<device> was removed from your devices". On a console that another one takes out: "<device> removed this console from your devices. It keeps its games and saves." When a change could not be kept: "Your devices couldn't be changed". A newer save that waits because there is no room to keep both: "There is no room for the newest save of <title>. Free up space to go on from it."
 
 ## Storage
 

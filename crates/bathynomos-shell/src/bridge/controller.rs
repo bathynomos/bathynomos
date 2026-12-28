@@ -232,6 +232,11 @@ pub mod ffi {
         AtControllerTest,
         AtPlayerOrder,
         AtPairing,
+        AtMyDevices,
+        AtHomeDevice,
+        AtRemovingDevice,
+        AtAddingDevice,
+        AtUnknownPlayer,
         AtStorageGames,
         AtKeptSaves,
         AtGamesDrive,
@@ -292,6 +297,7 @@ pub mod ffi {
         /// One for each of `networks`.
         NetworkRow,
         OtherNetworkRow,
+        MyDevicesRow,
         StorageGamesRow,
         SavesRow,
         /// The saves of the games that are not on the console.
@@ -676,6 +682,8 @@ pub mod ffi {
         NoCatalogueDialog,
         CatalogueRefusedDialog,
         RemoveCatalogueDialog,
+        ChooseSaveDialog,
+        WentFurtherDialog,
         SwitchProfileDialog,
         RemoveProfileDialog,
         EraseDialog,
@@ -684,6 +692,8 @@ pub mod ffi {
         JoiningDialog,
         JoinFailedDialog,
         ForgetDeviceDialog,
+        RemoveDeviceDialog,
+        LeaveDevicesDialog,
         CompareCodeDialog,
         TypeCodeDialog,
     }
@@ -736,6 +746,79 @@ pub mod ffi {
         /// The console has an older version, from the same catalogue.
         OfferUpdate,
         OfferOnConsole,
+    }
+
+    /// A row of "My devices".
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum HomeRow {
+        UnknownPlayerRow,
+        HomeDeviceRow,
+        AddHomeDeviceRow,
+        FriendConsoleRow,
+        ConsoleNameRow,
+        ShowGamesRow,
+        LeaveHomeRow,
+    }
+
+    /// A row of the page of a device of the home.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum HomeDeviceAction {
+        NameHomeDevice,
+        KeepHomeDevice,
+        RemoveHomeDevice,
+    }
+
+    /// How far the stage that adds a device is.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum AddingDeviceStep {
+        LookingForDevices,
+        MeetingDevice,
+        ComparingDigits,
+        WaitingForOtherDevice,
+        /// The player says what it is added as.
+        AskingDeviceKind,
+        KeepingDevice,
+        DeviceNotAdded,
+    }
+
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum AddingDeviceChoice {
+        FoundDevice,
+        TypeDeviceAddress,
+        DigitsAreTheSame,
+        DigitsDiffer,
+        AddToHome,
+        AddAsFriend,
+        LookAgain,
+    }
+
+    /// Why a device was not added.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum AddingDeviceFailure {
+        DeviceDigitsDiffer,
+        DeviceRefused,
+        /// Both are copies of the same console.
+        DeviceIsThisConsole,
+        DeviceLost,
+        /// Nothing answers at the address typed.
+        NoDeviceThere,
+        DeviceInAnotherHome,
+        /// The console could not keep it.
+        DeviceNotKept,
+    }
+
+    /// Who a player that nobody recognised is.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum UnknownPlayerAnswer {
+        SamePlayer,
+        AddPlayer,
+        KeepPlayerApart,
     }
 
     /// What the console knows of a catalogue.
@@ -969,6 +1052,14 @@ pub mod ffi {
         RecipeNotDownloaded,
         /// The console could not keep the catalogue that the player added.
         CatalogueNotAdded,
+        HomeDeviceAdded,
+        HomeDeviceRemoved,
+        /// Another device took this console out of the home.
+        TakenOutOfHome,
+        HomeNotChanged,
+        /// A newer save has no room beside the one that it replaces.
+        NoRoomForSave,
+        SaveOnItsWay,
         NothingToSupply,
         BeingInstalled,
         BeingMoved,
@@ -1165,6 +1256,9 @@ pub mod ffi {
         /// The name of a network that does not show it.
         NetworkNameText,
         CatalogueAddressText,
+        ConsoleNameText,
+        DeviceNameText,
+        DeviceAddressText,
     }
 
     // SAFETY: the declarations below are generated into C++ by cxx-qt and
@@ -1340,6 +1434,21 @@ pub mod ffi {
         #[qproperty(QList_QVariant, catalogue_offers, READ = catalogue_offers, NOTIFY = catalogue_offers_changed)]
         #[qproperty(i32, catalogue_focus, READ = catalogue_focus, NOTIFY = catalogues_changed)]
         #[qproperty(QMap_QString_QVariant, added_catalogue, READ = added_catalogue, NOTIFY = catalogues_changed)]
+        #[qproperty(QList_QVariant, my_devices, READ = my_devices, NOTIFY = my_devices_changed)]
+        #[qproperty(QList_QVariant, removed_devices, READ = removed_devices, NOTIFY = my_devices_changed)]
+        #[qproperty(QMap_QString_QVariant, home_device, READ = home_device, NOTIFY = my_devices_changed)]
+        #[qproperty(QList_i32, home_device_rows, READ = home_device_rows, NOTIFY = my_devices_changed)]
+        #[qproperty(QList_QVariant, added_devices, READ = added_devices, NOTIFY = my_devices_changed)]
+        #[qproperty(QMap_QString_QVariant, adding_device, READ = adding_device, NOTIFY = my_devices_changed)]
+        #[qproperty(QList_QVariant, adding_choices, READ = adding_choices, NOTIFY = my_devices_changed)]
+        #[qproperty(QMap_QString_QVariant, unknown_player, READ = unknown_player, NOTIFY = my_devices_changed)]
+        #[qproperty(QList_QVariant, player_answers, READ = player_answers, NOTIFY = my_devices_changed)]
+        /// Whether A starts the game that launches with the save that is here, while a newer one
+        /// is on its way.
+        #[qproperty(bool, starts_without_save, READ = starts_without_save, NOTIFY = starts_without_save_changed)]
+        /// The console where the player went further with the open game; empty without one.
+        #[qproperty(QString, further_console, READ = further_console, NOTIFY = further_console_changed)]
+        #[qproperty(QList_QVariant, saves_to_choose, READ = saves_to_choose, NOTIFY = saves_to_choose_changed)]
         #[qproperty(bool, import_open, READ = import_open, NOTIFY = import_changed)]
         #[qproperty(ImportStep, import_step, READ = import_step, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, import_drives, READ = import_drives, NOTIFY = import_changed)]
@@ -1858,6 +1967,38 @@ pub mod ffi {
         /// string, server: string, failure: CatalogueFailure }`: `name` is empty until its
         /// server answered, and `server` unless the address leads to another.
         fn added_catalogue(self: &ShellController) -> QMap_QString_QVariant;
+        /// The rows of "My devices", each `{ row: HomeRow, device: map, player: map, on:
+        /// bool }`: `device` as `homeDevice`, `player` as `unknownPlayer`, each empty but for the
+        /// rows that they are for. The name of this console is that of the device of its row.
+        fn my_devices(self: &ShellController) -> QList_QVariant;
+        /// The devices taken out that some still accept, each `{ name: string, acceptedBy:
+        /// list<string> }`.
+        fn removed_devices(self: &ShellController) -> QList_QVariant;
+        /// The device of the page open, or that of the last one, `{ name: string, seen: real,
+        /// server: bool, undecided: bool, friend: bool, addedBy: string }`: `seen` is in
+        /// milliseconds since the Unix epoch, 0 for now and -1 for never.
+        fn home_device(self: &ShellController) -> QMap_QString_QVariant;
+        /// The rows of its page, as `HomeDeviceAction`.
+        fn home_device_rows(self: &ShellController) -> QList_i32;
+        /// The devices that it had added, each `{ device: map, stays: bool }`.
+        fn added_devices(self: &ShellController) -> QList_QVariant;
+        /// How far the stage that adds a device is, `{ step: AddingDeviceStep, name: string,
+        /// server: bool, digits: string, failure: AddingDeviceFailure }`.
+        fn adding_device(self: &ShellController) -> QMap_QString_QVariant;
+        /// What the player chooses from on it, each `{ choice: AddingDeviceChoice, name: string
+        /// }`.
+        fn adding_choices(self: &ShellController) -> QList_QVariant;
+        /// The player that the page open asks about, `{ profile: map, playsOn: string }`:
+        /// `playsOn` is empty for this console.
+        fn unknown_player(self: &ShellController) -> QMap_QString_QVariant;
+        /// Who they may be, each `{ answer: UnknownPlayerAnswer, profile: map }`.
+        fn player_answers(self: &ShellController) -> QList_QVariant;
+        /// The saves of the dialog that asks which one to go on from, each `{ holder: string,
+        /// written: int, played: int }`: `holder` is empty for this console, `written` in
+        /// milliseconds since the Unix epoch and `played` in seconds.
+        fn saves_to_choose(self: &ShellController) -> QList_QVariant;
+        fn starts_without_save(self: &ShellController) -> bool;
+        fn further_console(self: &ShellController) -> QString;
         fn import_open(self: &ShellController) -> bool;
         fn import_step(self: &ShellController) -> ImportStep;
         fn import_drives(self: &ShellController) -> QList_QVariant;
@@ -2405,6 +2546,14 @@ pub mod ffi {
         fn catalogues_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn catalogue_offers_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn my_devices_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn saves_to_choose_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn starts_without_save_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn further_console_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn import_changed(self: Pin<&mut ShellController>);
         #[qsignal]
