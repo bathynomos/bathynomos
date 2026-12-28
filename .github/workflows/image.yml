@@ -83,7 +83,7 @@ jobs:
             ^crates/bathynomos-compositor/src/backend/drm/
             ^crates/bathynomos-games/tests/systemd/
             ^crates/bathynomos-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
-            ^crates/bathynomos-(machine|recovery|report|self-test|shell-client|system)/(cpp|src)/
+            ^crates/bathynomos-(components|machine|recovery|report|self-test|shell-client|system)/(cpp|src)/
             ^crates/bathynomos-test-(dreamcast|gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
@@ -221,7 +221,7 @@ jobs:
           path: &third-party |
             out/mkosi/build/cores/built
             out/mkosi/build/inputplumber
-          key: image-third-party-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs') }}
+          key: image-third-party-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs', 'crates/bathynomos-components/**') }}
           restore-keys: image-third-party-${{ env.snapshot }}-
 
       # Its publisher promises neither how long it keeps a version nor its address.
@@ -315,7 +315,7 @@ jobs:
           install -D --mode=0755 "$executable" out/payload/bathynomos-games-systemd
           cargo --locked xtask test-windows-game
           install -D --mode=0644 out/windows/bathynomos-test.exe "out/payload/windows/BathynomOS Test/bathynomos-test.exe"
-          install -D --mode=0644 "out/windows/BathynomOS Test Setup.msi" "out/payload/windows-installer/BathynomOS Test Setup.msi"
+          install -D --mode=0644 --target-directory=out/payload/windows-installer "out/windows/BathynomOS Test Setup.msi" "out/windows/BathynomOS Test Patch.msi" "out/windows/BathynomOS Asking Setup.msi"
           cargo --locked xtask test-program
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
           install -D --mode=0644 --target-directory=out/payload/touch-app out/program/app-drive/*
@@ -359,8 +359,8 @@ jobs:
           install -D --mode=0755 --target-directory="$radios" target/release/bathynomos-test-radios \
             /usr/bin/hostapd /usr/bin/iw /usr/bin/busybox /usr/bin/btattach
           install -D --mode=0644 --target-directory="$radios" \
-            tests/radios/bluetooth.py tests/radios/hostapd.conf tests/radios/udhcpd.conf \
-            tests/radios/dnsd.conf
+            tests/radios/bluetooth.py tests/radios/hostapd.conf tests/radios/hostapd-5ghz.conf \
+            tests/radios/udhcpd.conf tests/radios/dnsd.conf
           curl --fail --silent --show-error --location --proto '=https' --retry 8 --output "$radios/bumble.whl" \
             https://files.pythonhosted.org/packages/5f/e1/0aa861a4e035bdc7d786d20c3b78a559e9f0c857fce06b02ec6a4d969a1e/bumble-0.0.236-py3-none-any.whl
           echo "e31b0f9fc49112538638040f38bfb19feefd7a5038340fc33f1607372f342052  $radios/bumble.whl" \
@@ -407,7 +407,7 @@ jobs:
     name: ${{ github.event.pull_request.draft && 'Not run on a draft' || 'Ready to merge' }}
     # A cancelled run leaves the check out, which holds the merge just as well.
     if: ${{ !cancelled() }}
-    needs: [scope, shell-screens, build, player, faults, update-faults, play]
+    needs: [scope, shell-screens, build, player, installation, faults, update-faults, play]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -488,6 +488,34 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario round-trips --label round-trips --payload out/payload --timeout 900
 
+      - name: Upload VM results
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vm-results-player
+          path: &results |
+            out/vm/*/summary.json
+            out/vm/*/*.png
+            out/vm/*/film/
+            out/vm/*/*.wav
+            out/vm/*/*.log
+            out/vm/*/journal.*
+            out/vm/*/guest/
+          retention-days: 14
+
+  installation:
+    name: "VM: installation, updates and the self-test drive"
+    if: ${{ !cancelled() && needs.build.outputs.vm-inputs }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container: *arch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: setup
+        uses: ./.github/actions/vm-setup
+
       - name: Installation from a USB drive to the internal disk
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario install --label install --payload out/payload --timeout 600
@@ -512,15 +540,8 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vm-results-player
-          path: &results |
-            out/vm/*/summary.json
-            out/vm/*/*.png
-            out/vm/*/film/
-            out/vm/*/*.wav
-            out/vm/*/*.log
-            out/vm/*/journal.*
-            out/vm/*/guest/
+          name: vm-results-installation
+          path: *results
           retention-days: 14
 
   faults:
@@ -573,9 +594,9 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario controller --label controller --payload out/payload
 
-      - name: A Bluetooth gamepad is paired, a cable connects and Wi-Fi networks are joined
+      - name: A Bluetooth gamepad is paired, a cable connects, Wi-Fi networks are joined, and a connection that carries nothing is repaired
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: target/debug/xtask vm --twin tv-1080p --scenario wireless --label wireless --payload out/payload --timeout 360
+        run: target/debug/xtask vm --twin tv-1080p --scenario wireless --label wireless --payload out/payload --timeout 480
 
       - name: The failure screen erases a console whose shell cannot start
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -695,7 +716,7 @@ jobs:
   publish:
     name: Publish the tested image
     if: ${{ github.ref == 'refs/heads/main' && !inputs.version }}
-    needs: [shell-screens, build, player, faults, update-faults, play]
+    needs: [shell-screens, build, player, installation, faults, update-faults, play]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -722,7 +743,7 @@ jobs:
     name: Report the state of main
     # A push plays no scenario: it can only fail.
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.version && (github.event_name != 'push' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
-    needs: [scope, shell-screens, build, player, faults, update-faults, play, publish]
+    needs: [scope, shell-screens, build, player, installation, faults, update-faults, play, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

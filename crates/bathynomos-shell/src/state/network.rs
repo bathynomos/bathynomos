@@ -129,6 +129,8 @@ pub enum Standing {
     OutOfRange,
     Connecting,
     Connected,
+    /// The console is on it, but nothing the network sends comes through.
+    Silent,
     /// It asks for a user account, which the console cannot give.
     NeedsAccount,
     /// Its protection is too old for the console to join it.
@@ -233,6 +235,7 @@ impl Networks {
             (Security::Outdated, _) => Standing::TooOld,
             (_, Some(Link::Connected)) => Standing::Connected,
             (_, Some(Link::Connecting)) => Standing::Connecting,
+            (_, Some(Link::Silent)) => Standing::Silent,
             _ if !network.known => Standing::New,
             _ if network.signal.is_none() => Standing::OutOfRange,
             _ => Standing::Known,

@@ -15,6 +15,7 @@ mod harness;
 mod keyboards;
 mod offered_displays;
 mod output_levels;
+mod pointer;
 mod primary;
 mod program_keyboard;
 mod protocol_errors;

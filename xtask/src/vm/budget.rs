@@ -38,14 +38,15 @@ impl Memory {
         let one_screen = Self {
             compositor: 400,
             shell: 624,
-            // The game for the Game Boy Advance.
-            game: 112,
+            // The game for the Game Boy Advance, up to 109 since the kernel has only its memory
+            // to gather into huge pages (ADR 0098).
+            game: 128,
         };
         match scenario {
             Scenario::TwoScreens => Self {
                 compositor: 432,
                 shell: 768,
-                game: 288,
+                game: 320,
             },
             // Each unplug shows the dialog about the controller over the game: a second window,
             // which the processor draws here and which stays ready for the next time.
@@ -74,10 +75,12 @@ impl Memory {
                 game: 1344,
                 ..one_screen
             },
-            // On an output of four times the pixels.
+            // On an output of four times the pixels. The player also answers a game that
+            // installs: quick access and the on-screen keyboard are each a window more, of about
+            // 190 MiB there, which stays ready for the next time.
             Scenario::WindowsGame => Self {
                 compositor: 512,
-                shell: 1024,
+                shell: 1536,
                 game: 960,
             },
             _ => one_screen,

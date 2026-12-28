@@ -528,11 +528,11 @@ impl Shell {
         effects
     }
 
-    /// Whether a transfer replaces the files of `program` now, which cannot start
-    /// meanwhile.
+    /// Whether the files of `program` are being replaced, which cannot start meanwhile.
     pub(super) fn is_being_installed(&self, program: &GameId) -> bool {
         let mut entries = self.transfers.entries().iter();
-        entries.any(|entry| entry.program == Some(*program) && entry.phase.has_turn())
+        self.transfers.is_changing(program)
+            || entries.any(|entry| entry.program == Some(*program) && entry.phase.has_turn())
     }
 
     /// Whether a transfer takes the files of `game` to another place now.
@@ -550,7 +550,7 @@ impl Shell {
     }
 
     /// Whether one installs or moves it.
-    fn is_in_transfers(&self, program: &GameId) -> bool {
+    pub(super) fn is_in_transfers(&self, program: &GameId) -> bool {
         self.listed_about(program).next().is_some()
     }
 
@@ -677,7 +677,8 @@ impl Shell {
     }
 
     /// A transfer that installs the program of the page was added: it takes the
-    /// place of those that were held back, and the page closes.
+    /// place of those that were held back, and the page closes. What an installer adds to a
+    /// game is still to come when that game moves.
     pub(super) fn program_asked(&mut self, id: TransferId) -> Vec<Effect> {
         let Some(program) = self.transfers.get(id).and_then(|entry| entry.program) else {
             return Vec::new();
@@ -685,6 +686,7 @@ impl Shell {
         let entries = self.transfers.entries().iter();
         let before: Vec<_> = entries
             .filter(|entry| entry.transfer.id != id && entry.program == Some(program))
+            .filter(|entry| entry.installer.is_none())
             .map(|entry| entry.transfer.id)
             .collect();
         let mut effects = Vec::new();

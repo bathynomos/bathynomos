@@ -148,8 +148,11 @@ pub const GAMES_CHECK_BINARY: &str = "bathynomos-games-systemd";
 /// The Windows test game, which it expects there too.
 const WINDOWS_GAME: &str = "windows/BathynomOS Test/bathynomos-test.exe";
 
-/// The installer of that game, which the Windows game scenario expects.
+/// The installer of that game, which the Windows game scenario expects, its patch, and the one
+/// that asks a question.
 const WINDOWS_INSTALLER: &str = "windows-installer/BathynomOS Test Setup.msi";
+const WINDOWS_PATCH: &str = "windows-installer/BathynomOS Test Patch.msi";
+const ASKING_INSTALLER: &str = "windows-installer/BathynomOS Asking Setup.msi";
 
 /// The driver those scenarios expect besides: Vulkan on the processor, for Direct3D, from the
 /// same Arch snapshot as the image, which has drivers for graphics processors only.
@@ -210,6 +213,7 @@ pub const CATALOGUE_SERVER: &str = "catalogue/server";
 const CATALOGUE_ADDRESS: &str = "catalogue/drive/test.bathynomos-source";
 const CATALOGUE_INDEX: &str = "catalogue/server/index.toml";
 const CATALOGUE_DOWNLOAD: &str = "catalogue/server/bathynomos-test-program.tar.gz";
+pub const CATALOGUE_DOWNLOAD_NAME: &str = "bathynomos-test-program.tar.gz";
 
 /// Folders of the payload that hold the games to import, and those of the import, two
 /// screens, two discs, several consoles, machine fit, Windows game, native game, touch app and
@@ -254,6 +258,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             RADIOS_BLUETOOTH,
             RADIOS_BUMBLE,
             "radios/hostapd.conf",
+            "radios/hostapd-5ghz.conf",
             "radios/udhcpd.conf",
             "radios/dnsd.conf",
             "radios/hostapd",
@@ -286,6 +291,8 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             GAMEPAD_BINARY,
             PLAY_RECORDING,
             WINDOWS_INSTALLER,
+            WINDOWS_PATCH,
+            ASKING_INSTALLER,
             VULKAN_DRIVER,
         ],
         Scenario::NativeGame => &[
@@ -798,8 +805,8 @@ ExecStart=/usr/bin/test -e /sys/block/dm-0/slaves/vda{verity} -a -e /sys/block/d
     )
 }
 
-/// System unit of the wireless scenario: an access point on the second of two simulated
-/// Wi-Fi radios, in a network namespace of its own, so that the console reaches it only
+/// System unit of the wireless scenario: an access point on the second and third of three
+/// simulated Wi-Fi radios, in a network namespace of its own, so that the console reaches it only
 /// over the air. It gives addresses, and the time under the name of the console's server.
 const ACCESS_POINT_SERVICE: &str = "bathynomos-vm-access-point.service";
 
@@ -812,21 +819,25 @@ RequiresMountsFor=/run/payload
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/modprobe mac80211_hwsim radios=2
+ExecStart=/usr/bin/modprobe mac80211_hwsim radios=3
 ExecStart=/usr/bin/ip netns add bathynomos-vm-air
 ExecStart=/run/payload/radios/iw phy phy1 set netns name bathynomos-vm-air
+ExecStart=/run/payload/radios/iw phy phy2 set netns name bathynomos-vm-air
+# The kernel doubts a neighbour that gave no sign for this long, in milliseconds, instead of
+# half a minute.
+ExecStart=/usr/bin/sh -c 'echo 5000 > /proc/sys/net/ipv4/neigh/wlan0/base_reachable_time_ms'
 ExecStart=/usr/bin/ip -n bathynomos-vm-air link add br0 type bridge
 ExecStart=/usr/bin/ip -n bathynomos-vm-air address add 10.90.0.1/24 dev br0
 ExecStart=/usr/bin/ip -n bathynomos-vm-air link set br0 up
 # It gives the time that the clock has now, an hour ahead, whatever the checks do to the
 # clock after.
 ExecStart=/usr/bin/sh -c 'ip netns exec bathynomos-vm-air /run/payload/radios/bathynomos-test-radios time-server &'
-# hostapd derives the addresses of its three networks from this one, which NetworkManager
+# hostapd derives the addresses of its four networks at 2.4 GHz from this one, which NetworkManager
 # may have changed.
 ExecStart=/usr/bin/ip -n bathynomos-vm-air link set wlan1 address 02:00:00:00:01:00
 # NetworkManager turns every radio of the machine off with the Wi-Fi, this one too.
 ExecStart=/usr/bin/sh -c 'until systemctl --quiet is-active NetworkManager.service && [ \"$$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager WirelessEnabled)\" = \"b true\" ]; do sleep 0.2; done'
-ExecStart=/usr/bin/ip netns exec bathynomos-vm-air /run/payload/radios/hostapd -B /run/payload/radios/hostapd.conf
+ExecStart=/usr/bin/ip netns exec bathynomos-vm-air /run/payload/radios/hostapd -B /run/payload/radios/hostapd.conf /run/payload/radios/hostapd-5ghz.conf
 ExecStart=/usr/bin/ip netns exec bathynomos-vm-air /run/payload/radios/busybox udhcpd /run/payload/radios/udhcpd.conf
 ExecStart=/usr/bin/ip netns exec bathynomos-vm-air /run/payload/radios/busybox dnsd -d -c /run/payload/radios/dnsd.conf
 ";
@@ -852,6 +863,39 @@ Description=Restart NetworkManager (VM wireless scenario)
 Type=oneshot
 ExecStart=/usr/bin/rm /run/bathynomos/vm-restart-network
 ExecStart=/usr/bin/systemctl restart NetworkManager.service
+";
+
+/// System units of the wireless scenario: have the access points do what the player's session
+/// writes to a file. `lose` makes the console take a wrong counter for the reference of its
+/// keys, as a faulty driver does, and drop all that follows until it has new ones. `router-off`
+/// leaves the access points without a router behind them, until `router-on`.
+const AIR: &str = "bathynomos-vm-air";
+
+const AIR_PATH_UNIT: &str = "\
+[Unit]
+Description=Wait for a request to the access points (VM wireless scenario)
+ConditionPathExists=!/etc/initrd-release
+
+[Path]
+PathExists=/run/bathynomos/vm-air
+";
+
+const AIR_SERVICE_UNIT: &str = "\
+[Unit]
+Description=Access points at fault (VM wireless scenario)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sh -ec '\
+    request=$$(cat /run/bathynomos/vm-air); \
+    rm /run/bathynomos/vm-air; \
+    count() { for key in /sys/kernel/debug/ieee80211/phy[12]/keys/*; do if [ -e $$key/station ]; then echo $$1 > $$key/tx_spec; fi; done; }; \
+    case $$request in \
+        lose) count ffffffffff; sleep 2; count 1;; \
+        router-off) ip -n bathynomos-vm-air address del 10.90.0.1/24 dev br0;; \
+        router-on) ip -n bathynomos-vm-air address add 10.90.0.1/24 dev br0;; \
+        *) exit 1;; \
+    esac'
 ";
 
 /// System unit of the wireless scenario: the Bluetooth adapter that `bluetooth.py` emulates on
@@ -1334,6 +1378,11 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                 format!("systemd.extra-unit.{NETWORK_RESTART}.service"),
                 NETWORK_RESTART_SERVICE_UNIT,
             ),
+            Credential::new(format!("systemd.extra-unit.{AIR}.path"), AIR_PATH_UNIT),
+            Credential::new(
+                format!("systemd.extra-unit.{AIR}.service"),
+                AIR_SERVICE_UNIT,
+            ),
             Credential::new(
                 "systemd.unit-dropin.NetworkManager.service",
                 LATE_NETWORK_DROPIN,
@@ -1573,7 +1622,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
             let _ = write!(
                 cmdline,
                 " systemd.wants={ACCESS_POINT_SERVICE} systemd.wants={ADAPTER_SERVICE} \
-                 systemd.wants={NETWORK_RESTART}.path"
+                 systemd.wants={NETWORK_RESTART}.path systemd.wants={AIR}.path"
             );
         }
         Scenario::Play
@@ -1919,6 +1968,8 @@ mod tests {
             (Scenario::MachineFit, HEAVY_GAME),
             (Scenario::MachineFit, REFUSED_GAME),
             (Scenario::WindowsGame, WINDOWS_INSTALLER),
+            (Scenario::WindowsGame, WINDOWS_PATCH),
+            (Scenario::WindowsGame, ASKING_INSTALLER),
             (Scenario::NativeGame, RECIPE),
             (Scenario::NativeGame, RECIPE_DOWNLOAD),
             (Scenario::NativeGame, PLAYERS_FILE),
@@ -1936,6 +1987,7 @@ mod tests {
                     .any(|folder| game.starts_with(&format!("{folder}/")))
             );
         }
+        assert!(CATALOGUE_DOWNLOAD.ends_with(&format!("/{CATALOGUE_DOWNLOAD_NAME}")));
         for scenario in [Scenario::Play, Scenario::TwoScreens] {
             assert!(library_unit(scenario).contains(&format!(
                 "ExecStart=/run/payload/{LIBRARY_BINARY} /run/payload/{}\n",

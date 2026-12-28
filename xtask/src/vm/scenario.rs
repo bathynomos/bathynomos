@@ -169,6 +169,16 @@ pub const ROUND_TRIPS: u32 = 50;
 /// first, then quick access over it, then home.
 pub const GAME_PICTURE: &str = "game";
 const ROUND_TRIP_PICTURES: [&str; 3] = [GAME_PICTURE, "quick-access", "home"];
+/// The same in the Windows game scenario, after the downloads, where a game waits for an answer,
+/// and what it asks. The picture of the word typed there differs by that word only.
+const WINDOWS_GAME_PICTURES: [&str; 6] = [
+    "downloads",
+    "question-offered",
+    "question",
+    GAME_PICTURE,
+    "quick-access",
+    "home",
+];
 /// Names of pictures it asks for in the import scenario: the games to choose from, then home.
 /// The picture of what became of them differs from the first by a few words only.
 pub const HOME_IMPORTED_PICTURE: &str = "home-imported";
@@ -281,7 +291,8 @@ const NATIVE_GAME_PICTURES: [&str; 6] = [
 /// the page of one by a few words and a button only.
 const BATHYNOMOS_APP_PICTURES: [&str; 2] = ["recipe", "home-installed"];
 /// Those of the scenario that adds a catalogue. The catalogues of the drive and the page of one
-/// differ from the page of its app by a few words and a button only.
+/// differ from the page of its app by a few words and a button only, and the paused downloads
+/// by too little of the screen to tell them apart.
 const CATALOGUE_PICTURES: [&str; 4] = [
     "catalogue-address",
     "add-catalogue",
@@ -498,7 +509,9 @@ pub enum Scenario {
     BathynomosApp,
     /// On a console without games, a USB drive has the address of a catalogue, whose server a
     /// cable leads to. The player looks for it by its address typed with the controller, adds it
-    /// from the drive, installs the app that it offers and plays.
+    /// from the drive and installs the app that it offers. Its download, which the server gives a
+    /// part at a time, is paused and resumed, then cut by a restart, after which it ends by
+    /// itself, and the player plays.
     Catalogue,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
@@ -568,6 +581,8 @@ impl Scenario {
     fn starts_before_restart(self) -> usize {
         match self {
             Self::MachineFit => 2,
+            // Its app is still downloading then.
+            Self::Catalogue => 0,
             _ => 1,
         }
     }
@@ -634,7 +649,8 @@ impl Scenario {
     /// Names of the pictures taken during the scenario that show each another screen.
     pub fn pictures(self) -> &'static [&'static str] {
         match self {
-            Self::RoundTrips | Self::WindowsGame => &ROUND_TRIP_PICTURES,
+            Self::RoundTrips => &ROUND_TRIP_PICTURES,
+            Self::WindowsGame => &WINDOWS_GAME_PICTURES,
             Self::Import => &IMPORT_PICTURES,
             Self::GamesDrive => &GAMES_DRIVE_PICTURES,
             Self::TwoScreens => &TWO_SCREENS_PICTURES,
@@ -685,11 +701,15 @@ impl Scenario {
         matches!(self, Self::Install | Self::SelfTest)
     }
 
-    /// Whether it plays a game, restarts the console and plays that game again.
+    /// Whether the gamepad restarts the console, and a game is played after that.
     pub fn plays_after_restart(self) -> bool {
         matches!(
             self,
-            Self::Import | Self::GamesDrive | Self::MachineFit | Self::WindowsGame
+            Self::Import
+                | Self::GamesDrive
+                | Self::MachineFit
+                | Self::WindowsGame
+                | Self::Catalogue
         )
     }
 

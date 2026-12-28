@@ -1,80 +1,75 @@
 <div align="center">
 
-# BathynomOS
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/name-on-dark.svg">
+  <img src="docs/images/name-on-light.svg" width="420" alt="BathynomOS">
+</picture>
+</p>
 
-**A game console operating system for the PC you already own.**
+**Turn a PC into a game console.**
 
-Turn it on, pick up a controller, play.<br>
-No desktop, no keyboard, no account, no network needed.
+[Website](https://bathynomos.github.io) · [Trailer](https://www.youtube.com/watch?v=su8ppSibioo) · [Player's guide](docs/guide.md) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
-[What it does](#what-it-does) · [Project status](#project-status) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
-
-<img src="docs/images/home.png" width="860" alt="The home screen of BathynomOS: a row of game covers, the picture of the current player above it, and buttons for importing games, settings and power below it">
+<p><img src="docs/images/home.png" width="860" alt="The home screen of BathynomOS: a row of game covers, with buttons to add games, open the settings and power off below it"></p>
 
 </div>
 
-BathynomOS turns a PC into a games console. It replaces the whole system, from the first picture on the screen to power off, with one interface made for a television or a handheld and driven entirely by a controller.
+BathynomOS replaces the operating system of a PC, under a television or in your hands. Turn it on, pick up a controller, play: no desktop, no keyboard, no account, no network needed.
 
-Classic games are its first library, and Windows games join them. They start from the home screen, wait for you when you go back to it, and keep their saves, as games made for the machine would. BathynomOS never asks you to configure anything, or to know what runs them.
+Classic console games and Windows games sit side by side. They start from the home screen, wait for you when you go back to it, and keep their saves. You never have to know what runs them.
 
-> [!IMPORTANT]
-> BathynomOS is in development, and **there is nothing to download yet**. It installs from a USB drive in virtual machines, and has never been tried on a real PC or handheld. Until the first release, the only way to get it is to [build it from source](CONTRIBUTING.md#build-and-test).
+> [!NOTE]
+> BathynomOS is in development, and there is no version to download yet: the first will be the beta. Until then, you can [build it from source](CONTRIBUTING.md#build-and-test).
 
 ## What it does
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/library.png" alt="The library, a grid of sixteen game covers"></td>
-<td width="50%"><img src="docs/images/import.png" alt="The import screen, listing the four new games found on a USB drive"></td>
+<td width="50%"><img src="docs/images/game.png" alt="The page of a game: its cover, its play time, and buttons to play it, make it a favourite or remove it"></td>
+<td width="50%"><img src="docs/images/import.png" alt="Four new games found on a USB drive, and the button that imports them"></td>
 </tr>
 <tr>
-<td valign="top"><b>All your games in one place.</b> One library for every system, with the picture you put beside each game.</td>
-<td valign="top"><b>Add games from a USB drive.</b> Plug it in, choose the games, and they are copied to the console.</td>
+<td valign="top"><b>Choose a game, and play.</b> There is nothing to set up.</td>
+<td valign="top"><b>Add your games from a USB drive.</b> Plug it in, and pick those to copy.</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/first-boot.png" alt="The date and time step of the first boot, the third of six"></td>
-<td width="50%"><img src="docs/images/settings.png" alt="The settings, open on Display, with Sound, Controllers, Network, Language and region, and System below it"></td>
+<td width="50%"><img src="docs/images/first-boot.png" alt="The pictures that a player can choose from for their profile"></td>
+<td width="50%"><img src="docs/images/settings.png" alt="The display settings, with a preview of the picture of a game"></td>
 </tr>
 <tr>
-<td valign="top"><b>Ready in six steps.</b> Language, controller, clock, interface size, profile, games: the first boot takes you to the home screen.</td>
-<td valign="top"><b>Settings in plain words.</b> The picture, the sound, the controllers and the language, without a technical menu.</td>
+<td valign="top"><b>A profile for each player,</b> with their own saves and recent games.</td>
+<td valign="top"><b>Settings in plain words,</b> without a technical menu.</td>
 </tr>
 </table>
 
-- **Ten systems so far:** NES, Super NES, Mega Drive, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, PSP, Nintendo DS and Nintendo 3DS. DS and 3DS games can use two displays, one for each screen.
-- **Windows games too,** copied as a folder or installed by their own installer, with nothing to click. Those that ask questions while they install, or need a keyboard, do not work yet.
-- **A controller is enough,** from the first boot to the last setting. Button hints match the Xbox, PlayStation or Nintendo controller in your hands, and each game can have its own button layout.
-- **Games that fit your machine.** 3D and Windows games start at a size that the graphics chip should handle, and it follows what they really take as you play. A game that your machine cannot run, or not fast enough, says so in plain words.
-- **HOME always answers.** One button takes you out of any game, and the game is still there when you come back.
-- **A profile for each player,** with its own saves, play time and recent games. Names are typed with the controller, or with a finger on a touch screen.
-- **Offline by design.** Everything works without a network, installation and updates included. Wi-Fi or a cable only adds convenience: updates over the network, and a clock that sets itself.
-- **Wireless controllers and headphones,** paired over Bluetooth from the settings. A game waits when a player's controller turns off.
-- **Hard to break.** The system is read-only and verified at startup, an update that cannot start gives way to the version before it, and a game that crashes does not take the console down with it. If the interface itself cannot start, a simple screen lets you restart or erase the console with the controller.
-- **English and French,** with more languages to come.
+- **A controller is enough** once the PC has started from the USB drive, even to install or to type a name. The buttons on screen are those of the one you hold.
+- **HOME always answers.** The game waits where you left it.
+- **Offline by design.** You can install, play and update without a network.
+- **Games that fit your machine.** The size of the picture follows what the graphics chip can do.
+- **Two screens.** Nintendo DS and 3DS games show theirs on one display, or on two.
+- **Hard to break.** The system is read-only, and an update that does not start gives way to the version before it.
 
-BathynomOS comes without games: you bring your own.
+**Consoles:** NES, Super NES, Nintendo DS, Nintendo 3DS, GameCube, Wii, Game Boy, Game Boy Color, Game Boy Advance, Master System, Mega Drive, Game Gear, Dreamcast, PlayStation and PSP. BathynomOS comes without games: you bring your own.
 
-## Project status
+**Computers:** desktops, laptops and handhelds with a 64-bit Intel or AMD processor, AMD or Intel graphics, and UEFI.
 
-| Stage | What |
+## Where it stands
+
+| | |
 |---|---|
-| **Works today,** in automated tests | Installing and updating from a USB drive, updating over the network, first boot, home, library, USB import, settings, player profiles, typing with a controller or by touch, the ten systems above, Windows games, PlayStation games of several discs, saves, several controllers, Wi-Fi, Bluetooth controllers and headphones, a second display, games sized to the machine |
-| **In progress** | Managing storage, apps and native Linux games, a developer mode for the engines players bring themselves |
-| **Next** | The beta |
-| **Later** | PC game stores, NVIDIA graphics, and more consoles |
+| **Ready** | Installation, updates, first start, library, USB import, the consoles above, Windows games, profiles, saves, Wi-Fi, Bluetooth, two screens |
+| **Being finished for the beta** | Windows installers that ask questions, more languages than English and French, apps and native games, a developer mode |
+| **Later** | PC game stores, NVIDIA graphics, more consoles |
 
-The automated tests play small games written for BathynomOS, the Windows one with Direct3D. No commercial game has been tested yet, on any system.
-
-The target is any PC with a 64-bit Intel or AMD processor, desktop or handheld, that starts with UEFI and has AMD or Intel graphics. The [roadmap](ARCHITECTURE.md#milestones) says what each step must prove before it counts as done.
+"Ready" means that it passes automated tests, in which virtual machines start the whole system and play it with a virtual controller. The [guide](docs/guide.md#9-known-issues) lists the known issues, and the [roadmap](ARCHITECTURE.md#milestones) what each step must prove.
 
 ## Under the hood
 
-BathynomOS is an image of Arch Linux with its own Wayland compositor, written in Rust, and an interface in Qt Quick. Each game runs in its own sandbox, through [libretro](https://www.libretro.com/) cores built from source, or through [Proton](https://github.com/CachyOS/proton-cachyos) for Windows games. The main branch is tested as a whole system: virtual machines start it and play it with a virtual controller.
+An image of Arch Linux, a Wayland compositor of its own written in Rust, and an interface in Qt Quick. Each game runs in its own sandbox, through [libretro](https://www.libretro.com/) cores built from source, or [Proton](https://github.com/CachyOS/proton-cachyos) for Windows games. [ARCHITECTURE.md](ARCHITECTURE.md) explains how the parts fit together.
 
-[ARCHITECTURE.md](ARCHITECTURE.md) explains how the parts fit together, and the [documentation](docs/README.md) leads to everything else. To build BathynomOS or work on it, start with [CONTRIBUTING.md](CONTRIBUTING.md).
+## Licence
 
-## License
+BathynomOS is free software under the [GPL-3.0-or-later](LICENSE). The [cores](docs/adr/0022-libretro-cores.md) and the [typeface, icons and button glyphs](docs/design/assets.md) keep their own licences. The games in the pictures are free, and [credited here](docs/images/README.md).
 
-BathynomOS is free software under the [GPL-3.0-or-later](LICENSE). The [cores](docs/adr/0022-libretro-cores.md) and the [typeface, icons and button glyphs](docs/design/assets.md) it includes keep their own licences. The games in the pictures are free homebrew, [credited here](docs/images/README.md).
-
-BathynomOS is an independent project, not affiliated with any console maker. Product names belong to their owners.
+It is an independent project, not affiliated with any console maker. Product names belong to their owners.
