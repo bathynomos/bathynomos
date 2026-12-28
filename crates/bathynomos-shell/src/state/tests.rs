@@ -721,6 +721,31 @@ fn a_held_direction_repeats_then_accelerates() -> TestResult {
 }
 
 #[test]
+fn what_a_hold_would_act_on_is_held_until_its_release() -> TestResult {
+    for [press, release] in [
+        [Input::Pressed(Action::Down), Input::Released(Action::Down)],
+        [
+            Input::Pressed(Action::Guide),
+            Input::Released(Action::Guide),
+        ],
+        [true, false].map(|pressed| Input::PowerKey { pressed }),
+        [true, false].map(|pressed| Input::LevelKey {
+            key: VOLUME_UP,
+            pressed,
+        }),
+    ] {
+        let mut console = console_at(heard(50))?;
+        console.open_library();
+        assert!(!console.shell.is_holding());
+        console.input(press.clone());
+        assert!(console.shell.is_holding(), "{press:?}");
+        console.input(release);
+        assert!(!console.shell.is_holding(), "{press:?}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_stalled_clock_repeats_once() -> TestResult {
     let mut console = Console::new(500)?;
     console.open_library();

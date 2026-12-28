@@ -17,6 +17,7 @@
 #include <QtGui/QSurfaceFormat>
 #include <QtQml/QQmlError>
 #include <QtQuick/QQuickItem>
+#include <qpa/qwindowsysteminterface.h>
 #include <QtWaylandClient/QWaylandClientExtensionTemplate>
 #include <QtWaylandClient/private/qwaylandscreen_p.h>
 #include <QtWaylandClient/private/qwaylandwindow_p.h>
@@ -432,6 +433,16 @@ protected:
         m_host.m_controller.systemKey(static_cast<SystemKey>(key), state == state_pressed, time);
     }
 
+    // The keys and touches read before this event wait in Qt's own queue, which
+    // is emptied first, and not from inside the dispatch of Wayland events.
+    void bathynomos_shell_v1_input_synced() override
+    {
+        QMetaObject::invokeMethod(&m_host, [this] {
+            QWindowSystemInterface::flushWindowSystemEvents();
+            m_host.m_controller.inputSynced();
+        }, Qt::QueuedConnection);
+    }
+
 private:
     friend class ControllerProxy;
     friend class DisplayProxy;
@@ -667,6 +678,8 @@ bool ShellHost::bind()
     connect(&m_controller, &ShellController::builtInKeyboardsOffChanged, this,
             [this] { m_protocol->turn_off_built_in_keyboards(m_controller.builtInKeyboardsOff()); },
             Qt::QueuedConnection);
+    connect(&m_controller, &ShellController::inputSyncRequested, this,
+            [this] { m_protocol->sync_input(); }, Qt::QueuedConnection);
     connect(&m_controller, &ShellController::vibrationStopRequested, this,
             [this] { m_protocol->stop_vibration(); }, Qt::QueuedConnection);
     connect(&m_controller, &ShellController::playerOrderRequested, this,

@@ -2271,6 +2271,9 @@ pub mod ffi {
         /// No `Input::Tick` is due.
         #[qsignal]
         fn tick_cancelled(self: Pin<&mut ShellController>);
+        /// Before `Input::Tick`, while a button is held.
+        #[qsignal]
+        fn input_sync_requested(self: Pin<&mut ShellController>);
         /// `Effect::LoadScreens`.
         #[qsignal]
         fn library_opened(self: Pin<&mut ShellController>);
@@ -2496,6 +2499,8 @@ pub mod ffi {
         );
         /// The time announced by `tick_scheduled` has come.
         fn tick(self: Pin<&mut ShellController>);
+        /// Every input received before `input_sync_requested` was given.
+        fn input_synced(self: Pin<&mut ShellController>);
 
         #[cxx_override]
         #[rust_name = "row_count"]

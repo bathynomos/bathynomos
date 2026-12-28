@@ -244,6 +244,9 @@ impl Dispatch<BathynomosShellV1, ()> for State {
             bathynomos_shell_v1::Request::StopVibration => {
                 state.bathynomos.inputplumber.stop_vibration()
             }
+            bathynomos_shell_v1::Request::SyncInput => {
+                state.bathynomos.inputplumber.sync(shell.clone());
+            }
             bathynomos_shell_v1::Request::SetConfirmButton { choice } => {
                 let choice = match choice.into_result() {
                     Ok(bathynomos_shell_v1::ConfirmChoice::Follow) => ConfirmChoice::Follow,

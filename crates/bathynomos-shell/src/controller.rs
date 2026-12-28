@@ -117,6 +117,9 @@ pub struct ShellControllerRust {
     shell: Shell,
     /// Whether the first screen has shown.
     started: bool,
+    /// Until when the inputs are known once the compositor has answered
+    /// `input_sync_requested`; `None` unless it is asked.
+    input_known_until_ms: Option<u64>,
     /// What the properties show, as last published.
     view: View,
     /// The game at each row of the title list, as Qt's views know it.
@@ -167,6 +170,7 @@ impl ShellController {
         ffi::new_shell_controller(ffi::ShellSetup {
             state: Box::new(ShellControllerRust {
                 started: false,
+                input_known_until_ms: None,
                 view: View::of(&shell),
                 rows: shell.library().rows().to_vec(),
                 shell,
@@ -1488,8 +1492,21 @@ impl ShellController {
         }));
     }
 
-    pub(crate) fn tick(self: Pin<&mut Self>) {
-        self.handle_now(Input::Tick);
+    /// While a button is held, the state first hears of a release that may be
+    /// waiting: when the machine is busy, a short press must not count as held.
+    pub(crate) fn tick(mut self: Pin<&mut Self>) {
+        if !self.shell.is_holding() {
+            self.handle_now(Input::Tick);
+        } else if self.input_known_until_ms.is_none() {
+            self.as_mut().rust_mut().input_known_until_ms = Some(input::now_ms());
+            self.input_sync_requested();
+        }
+    }
+
+    pub(crate) fn input_synced(mut self: Pin<&mut Self>) {
+        if let Some(until_ms) = self.as_mut().rust_mut().input_known_until_ms.take() {
+            self.handle(until_ms, Input::Tick);
+        }
     }
 
     pub(crate) fn no_controller_open(&self) -> bool {

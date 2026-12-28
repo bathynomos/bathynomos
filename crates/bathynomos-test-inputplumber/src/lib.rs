@@ -1677,7 +1677,7 @@ impl FakeInputPlumber {
     /// Drops the connection: the controllers go back to mode `0` and to
     /// their first profile, games may use their motors, and no debug target
     /// survives.
-    fn stop(&mut self) {
+    pub fn stop(&mut self) {
         self.connection = None;
         {
             let mut state = self.shared.lock();

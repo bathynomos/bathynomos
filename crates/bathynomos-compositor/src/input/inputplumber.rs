@@ -34,7 +34,7 @@
 //! follows its bus name, rediscovers devices through its object manager and
 //! applies the current mode to every device as soon as it appears.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -60,6 +60,7 @@ use crate::input::{
     ButtonLabels, ConfirmChoice, ControllerEvent, ControllerFocus, InputSource, ShellInput,
     monotonic_ms,
 };
+use crate::protocols::bathynomos_shell::bathynomos_shell_v1::BathynomosShellV1;
 
 const BUS_NAME: &str = "org.shadowblip.InputPlumber";
 const MANAGER_PATH: &str = "/org/shadowblip/InputPlumber";
@@ -70,6 +71,7 @@ const DBUS_DEVICE: &str = "org.shadowblip.Input.DBusDevice";
 const DEBUG_DEVICE: &str = "org.shadowblip.Input.Debug";
 const FORCE_FEEDBACK: &str = "org.shadowblip.Output.ForceFeedback";
 const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
+const PEER: &str = "org.freedesktop.DBus.Peer";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const DBUS_DEVICES: &str = "DbusDevices";
 const SOURCE_DEVICE_PATHS: &str = "SourceDevicePaths";
@@ -154,6 +156,9 @@ enum Command {
         stream: u64,
     },
     StopInput,
+    /// Tell the main loop once every input that InputPlumber has sent by now
+    /// was told.
+    Sync(BathynomosShellV1),
 }
 
 /// What the bridge tells the main loop.
@@ -179,6 +184,8 @@ pub enum Event {
     InputFailed { stream: u64 },
     /// InputPlumber did not take the order of [`InputPlumber::set_order`].
     OrderFailed,
+    /// Answers [`InputPlumber::sync`].
+    Synced(BathynomosShellV1),
 }
 
 /// Handle to the bridge thread. Dropping it stops the thread.
@@ -269,6 +276,12 @@ impl InputPlumber {
         self.send(Command::StopInput);
     }
 
+    /// Has the bridge send [`Event::Synced`] with `shell` after every input that
+    /// InputPlumber has sent by now, or once InputPlumber is late to answer.
+    pub fn sync(&mut self, shell: BathynomosShellV1) {
+        self.send(Command::Sync(shell));
+    }
+
     fn send(&self, command: Command) {
         if let Err(error) = self.commands.try_send(command) {
             tracing::error!(
@@ -311,6 +324,7 @@ async fn run(
         stream: None,
         stopping: HashSet::new(),
         queued_order: None,
+        syncs: VecDeque::new(),
         owner: None,
         listed_at: Sequence::default(),
         ended: HashMap::new(),
@@ -484,6 +498,11 @@ enum Completion {
         candidate: String,
         targets: zbus::Result<Vec<OwnedObjectPath>>,
     },
+    /// The InputPlumber `owner` answered a ping, or is late to.
+    Pinged {
+        owner: String,
+        result: zbus::Result<()>,
+    },
     /// A listing of the objects of the InputPlumber `owner`.
     Listed {
         owner: String,
@@ -567,6 +586,20 @@ impl Calls {
                 buttons_changed,
                 vibration_set,
                 loaded: Box::new(loaded),
+            }
+        });
+    }
+
+    /// Asks the InputPlumber `owner` for an answer, which it gives after the
+    /// signals it has sent.
+    fn ping(&self, owner: &str) {
+        let connection = self.connection.clone();
+        let owner = owner.to_owned();
+        self.spawn(async move {
+            let result = call(&connection, MANAGER_OBJECT, PEER, "Ping", &()).await;
+            Completion::Pinged {
+                owner,
+                result: result.map(drop),
             }
         });
     }
@@ -975,6 +1008,8 @@ struct Bridge {
     /// manager does not suspend a device while a stop of its debug target
     /// is under way.
     queued_order: Option<Vec<String>>,
+    /// Who waits for [`Event::Synced`], in the order of their requests.
+    syncs: VecDeque<BathynomosShellV1>,
     /// Unique bus name of the running InputPlumber, if any.
     owner: Option<String>,
     /// Where the reply to the device listing came in the messages received.
@@ -1088,16 +1123,28 @@ impl Bridge {
                     self.forget_all();
                     self.owner = None;
                 }
-                Wake::Signal(Some(Ok(message))) => self.signal(&calls, &message),
-                Wake::Signal(Some(Err(error))) => {
-                    tracing::debug!(%error, "unreadable InputPlumber signal");
+                Wake::Signal(Some(signal)) => self.received(&calls, signal),
+                Wake::Done(Ok(completion)) => {
+                    // The signals received before the answer come first.
+                    if matches!(completion, Completion::Pinged { .. }) {
+                        while let Some(Some(signal)) = future::poll_once(signals.next()).await {
+                            self.received(&calls, signal);
+                        }
+                    }
+                    self.completed(&calls, completion);
                 }
-                Wake::Done(Ok(completion)) => self.completed(&calls, completion),
                 Wake::Done(Err(_)) => {
                     return Err(anyhow!("the channel of call results closed"));
                 }
                 Wake::Due => self.act_on_due(&calls),
             }
+        }
+    }
+
+    fn received(&mut self, calls: &Calls, signal: zbus::Result<Message>) {
+        match signal {
+            Ok(message) => self.signal(calls, &message),
+            Err(error) => tracing::debug!(%error, "unreadable InputPlumber signal"),
         }
     }
 
@@ -1181,6 +1228,7 @@ impl Bridge {
                 Some(Some(Command::StartInput { stream, .. })) => {
                     self.send(Event::InputFailed { stream });
                 }
+                Some(Some(Command::Sync(shell))) => self.send(Event::Synced(shell)),
                 Some(Some(Command::SetOrder(_) | Command::StopInput | Command::StopVibration)) => {}
                 Some(None) => return false,
                 None => return true,
@@ -1218,6 +1266,13 @@ impl Bridge {
                 self.write_queued_order(calls);
             }
             Command::StartInput { device, stream } => self.start_input(calls, &device, stream),
+            Command::Sync(shell) => match &self.owner {
+                Some(owner) => {
+                    calls.ping(owner);
+                    self.syncs.push_back(shell);
+                }
+                None => self.send(Event::Synced(shell)),
+            },
             Command::StopInput => {
                 if self.end_stream(calls).is_some() {
                     self.apply_setups(calls);
@@ -1431,6 +1486,17 @@ impl Bridge {
                 }
                 self.stopping.remove(&target);
                 self.write_queued_order(calls);
+            }
+            Completion::Pinged { owner, result } => {
+                if self.owner.as_ref() != Some(&owner) {
+                    return;
+                }
+                if let Err(error) = result {
+                    tracing::warn!(%error, "InputPlumber does not answer");
+                }
+                if let Some(shell) = self.syncs.pop_front() {
+                    self.send(Event::Synced(shell));
+                }
             }
             Completion::DebugCreated { stream, result } => {
                 let current = self.stream.as_mut().filter(|current| current.id == stream);
@@ -2141,6 +2207,9 @@ impl Bridge {
         self.reconcile();
         for input in self.decoder.forget_all(monotonic_ms()) {
             self.send_input(input, None);
+        }
+        for shell in std::mem::take(&mut self.syncs) {
+            self.send(Event::Synced(shell));
         }
     }
 
