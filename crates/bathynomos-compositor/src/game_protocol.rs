@@ -1,9 +1,10 @@
-//! `bathynomos_game_v1`: the screens of dual-screen games, the size of display a game is shown, and
-//! how many of its pictures were.
+//! `bathynomos_game_v1`: the screens of dual-screen games, the size of display a game is shown,
+//! how many of its pictures were, and the screen it keeps pace with.
 
 use std::cell::Cell;
 
 use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel::XdgToplevel;
+use smithay::reexports::wayland_server::backend::ClientId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{
     Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource,
@@ -11,13 +12,13 @@ use smithay::reexports::wayland_server::{
 use smithay::wayland::compositor::with_states;
 
 use crate::protocols::bathynomos_game::bathynomos_game_v1::{self, BathynomosGameV1};
-use crate::state::{ClientState, State, logical_size};
+use crate::state::{Bathynomos, ClientState, State, logical_size};
 use crate::windows::ClientKind;
 
 const VERSION: u32 = 1;
 
 /// Highest valid screen index.
-const LAST_SCREEN: u32 = 1;
+pub const LAST_SCREEN: u32 = 1;
 
 /// Per-surface storage of the screen a game assigned to its toplevel.
 #[derive(Debug, Default)]
@@ -38,6 +39,13 @@ pub fn screen(surface: &WlSurface) -> u32 {
     assigned_screen(surface).unwrap_or(0)
 }
 
+/// A bound `bathynomos_game_v1`, and the main screen it was last told.
+pub struct GameObject {
+    game: BathynomosGameV1,
+    instance_id: String,
+    main_screen: u32,
+}
+
 /// Global data: the global is visible to game clients only.
 pub struct GameGlobal;
 
@@ -49,13 +57,22 @@ impl GlobalDispatch<BathynomosGameV1, GameGlobal> for State {
     fn bind(
         state: &mut Self,
         _handle: &DisplayHandle,
-        _client: &Client,
+        client: &Client,
         resource: New<BathynomosGameV1>,
         _global_data: &GameGlobal,
         data_init: &mut DataInit<'_, Self>,
     ) {
         let game = data_init.init(resource, ());
         send_display_size(state, &game);
+        if let Some(instance_id) = instance_id(client) {
+            let main_screen = state.bathynomos.main_screen(&instance_id);
+            game.main_screen(main_screen);
+            state.bathynomos.game_objects.push(GameObject {
+                game,
+                instance_id,
+                main_screen,
+            });
+        }
     }
 
     fn can_view(client: Client, _global_data: &GameGlobal) -> bool {
@@ -99,6 +116,26 @@ impl Dispatch<BathynomosGameV1, ()> for State {
             }
         }
     }
+
+    fn destroyed(state: &mut Self, _client: ClientId, game: &BathynomosGameV1, _data: &()) {
+        state
+            .bathynomos
+            .game_objects
+            .retain(|object| object.game != *game);
+    }
+}
+
+/// Tells the games whose main screen is another since they were last told.
+pub fn send_main_screens(bathynomos: &mut Bathynomos) {
+    let mut objects = std::mem::take(&mut bathynomos.game_objects);
+    for object in &mut objects {
+        let main_screen = bathynomos.main_screen(&object.instance_id);
+        if object.main_screen != main_screen {
+            object.main_screen = main_screen;
+            object.game.main_screen(main_screen);
+        }
+    }
+    bathynomos.game_objects = objects;
 }
 
 fn send_display_size(state: &State, game: &BathynomosGameV1) {
