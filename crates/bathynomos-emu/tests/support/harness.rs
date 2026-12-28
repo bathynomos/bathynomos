@@ -18,7 +18,7 @@ use rustix::process::{Pid, Signal, kill_process};
 use tempfile::TempDir;
 
 use super::game_client::GameClient;
-use super::shell::{GameSocket, Shell};
+use super::shell::{GameSocket, ScreenLayout, Shell};
 use bathynomos_test_pipewire::PipeWire;
 
 /// Upper bound for anything the binaries are asked to do.
@@ -343,6 +343,16 @@ impl Game {
         let mut shell = lock(&self.shell);
         shell.wait_display(second)?;
         shell.set_primary_output(primary)
+    }
+
+    /// Has the shell arrange the screens of the game.
+    pub fn arrange(
+        &self,
+        layout: ScreenLayout,
+        first_together: u32,
+        first_apart: u32,
+    ) -> anyhow::Result<()> {
+        lock(&self.shell).set_game_screens(&self.instance_id, layout, first_together, first_apart)
     }
 
     /// Has the shell show the game, as it does once the game is ready.

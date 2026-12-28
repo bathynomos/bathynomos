@@ -25,7 +25,16 @@ pub struct Presentation {
     pub cache: Rc<Cache>,
 }
 
-/// One window for each screen, screen 0 first, which paces the game.
+/// The frame callback that drives the next frame of the game.
+#[derive(Clone, Copy, Debug)]
+pub struct Pace {
+    /// The screen that asks for it.
+    pub screen: usize,
+    /// What it bears, to tell it from one asked before.
+    pub turn: u32,
+}
+
+/// One window for each screen, screen 0 first.
 pub struct Screens {
     windows: Vec<Window>,
     split: Option<Split>,
@@ -162,7 +171,7 @@ impl Screens {
     }
 
     /// Draws the latest frame on every screen, with `mark` on the touch
-    /// screen, and commits them. With `paced`, screen 0 asks for the frame
+    /// screen, and commits them. With `pace`, its screen asks for the frame
     /// callback that drives the next frame: the two screens may be on outputs
     /// of different refresh rates, and the game follows one.
     ///
@@ -171,17 +180,18 @@ impl Screens {
     pub fn present<D>(
         &mut self,
         queue: &QueueHandle<D>,
-        paced: bool,
+        pace: Option<Pace>,
         mark: Option<Mark>,
     ) -> anyhow::Result<()>
     where
-        D: Dispatch<WlCallback, ()> + 'static,
+        D: Dispatch<WlCallback, u32> + 'static,
     {
         for window in &mut self.windows {
             window.draw(self.settings, mark)?;
         }
         for (screen, window) in self.windows.iter().enumerate() {
-            window.commit(queue, paced && screen == 0)?;
+            let turn = pace.filter(|pace| pace.screen == screen).map(|p| p.turn);
+            window.commit(queue, turn)?;
         }
         Ok(())
     }
