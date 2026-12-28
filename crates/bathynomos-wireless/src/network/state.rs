@@ -83,6 +83,8 @@ pub struct Wifi {
     pub enabled: bool,
     /// A hardware switch keeps the radio off, whatever `enabled` says.
     pub hardware_blocked: bool,
+    /// Whether it can look for networks: not while it turns on, nor without its firmware.
+    pub ready: bool,
     /// The network in use, then those in range from the strongest to the weakest, then the
     /// known ones out of range, each by name.
     pub networks: Vec<Network>,

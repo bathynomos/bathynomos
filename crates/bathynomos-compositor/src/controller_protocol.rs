@@ -73,6 +73,10 @@ impl Bathynomos {
                     self.set_button_labels(labels);
                 }
             }
+            Event::Vibration { device, available } => {
+                let deltas = self.controllers.set_vibrates(&device, available);
+                self.apply(deltas);
+            }
             Event::Input(event) => {
                 self.shell_input(event.input, event.source);
                 self.player_active();
@@ -168,6 +172,13 @@ impl Bathynomos {
                         controller.player(number);
                     }
                 }
+                Delta::Vibration(id) => {
+                    if let Some(info) = self.controllers.info(id)
+                        && let Some(controller) = self.controller_objects.get(&id)
+                    {
+                        controller.vibration(info.vibrates.into());
+                    }
+                }
                 Delta::Active(id) => {
                     if let Some(controller) = self.controller_objects.get(&id) {
                         controller.active();
@@ -184,7 +195,7 @@ impl Bathynomos {
     }
 
     /// Creates the object of controller `id` for `shell` and sends its
-    /// name, connection, device and labels.
+    /// name, connection, device, labels and motors.
     fn create_controller(
         &mut self,
         shell: &BathynomosShellV1,
@@ -205,6 +216,9 @@ impl Bathynomos {
         controller.connection(protocol_connection(info.connection));
         controller.device(info.syspath.clone());
         controller.button_labels(protocol_labels(info.labels));
+        if info.vibrates {
+            controller.vibration(1);
+        }
         self.controller_objects.insert(id, controller.clone());
         Some(controller)
     }
@@ -242,6 +256,16 @@ impl Bathynomos {
             controller: id,
             object: input,
         });
+    }
+
+    /// The shell asked for controller `id` to vibrate. The motors are a game's
+    /// while one is connected.
+    fn vibrate(&mut self, id: ControllerId) {
+        if self.games.is_empty()
+            && let Some(info) = self.controllers.info(id)
+        {
+            self.inputplumber.vibrate(info.path.clone());
+        }
     }
 
     /// Ends the raw input stream, telling the shell if `notify`; the
@@ -300,6 +324,7 @@ impl Dispatch<BathynomosControllerV1, ControllerData> for State {
                 let input = data_init.init(input, ());
                 state.bathynomos.start_input(controller, data.id, input);
             }
+            bathynomos_controller_v1::Request::Vibrate => state.bathynomos.vibrate(data.id),
         }
     }
 

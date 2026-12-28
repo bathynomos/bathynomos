@@ -230,6 +230,14 @@ EVENTS = [
                        "the picture moves: notice Now showing on <display name>"),
 ]
 
+
+def self_test(name, *actions, fresh="none"):
+    return Node("Self-test: " + name, "step", "self-test", "../adr/0061-a-drive-that-tests-a-machine.md", fresh,
+                "opener", back="none", home="none", menu="none", phase="self-test", flow="Self-test",
+                back_reason="A test is answered or waited out, never gone back to.",
+                home_reason="The shell has not started.", actions=list(actions))
+
+
 BOOT = [
     screen("Boot", "boot", "lifecycle.md#boot", "none", "none", back="none", home="none", menu="none", phase="boot",
            event="power on or restart",
@@ -240,7 +248,44 @@ BOOT = [
                           effect="no record: Language; after a USB install, whose installer wrote step 1's record "
                                  "with its language: Controller"),
                     event("removable-boot", "Installer: Language"), event("shell-start-limit", "Failure"),
-                    event("no-session", "No session")]),
+                    event("self-test-drive", "Self-test: Welcome"), event("no-session", "No session")]),
+    self_test("Welcome", accept("button:Start", "Start", "Self-test: Picture"),
+              event("time-up", "Self-test: Picture")),
+    self_test("Picture", accept("button:Yes", "Yes", "Self-test: Sound"),
+              accept("button:No", "No", "Self-test: Sound"),
+              event("time-up", "Self-test: Sound"), fresh="safe-choice"),
+    self_test("Sound", *[accept("button:" + place, place, "Self-test: Vibration",
+                                effect="after the right side; else the other side")
+                         for place in ("Left", "Both", "Right", "Neither")],
+              event("time-up", "Self-test: Vibration", effect="as an answer; the side counts as blocked"),
+              fresh="safe-choice"),
+    self_test("Vibration", accept("button:Yes", "Yes", "Self-test: Touch"),
+              accept("button:No", "No", "Self-test: Touch"),
+              event("cannot-vibrate", "Self-test: Touch",
+                    effect="at once, when no controller is there or the one in hand has no motors"),
+              event("time-up", "Self-test: Touch"), fresh="safe-choice"),
+    self_test("Touch", accept("button:It doesn't respond", "It doesn't respond", "Self-test: Control",
+                              effect="after the last corner; else the next one"),
+              event("corner-tested", "Self-test: Control", effect="after the last corner; else the next one"),
+              event("no-touch-screen", "Self-test: Control", effect="at once"),
+              event("time-up", "Self-test: Control",
+                    effect="when no corner was touched yet, or after the last one; else the next one")),
+    self_test("Control",
+              event("control-tested", "Self-test: Sleep",
+                    effect="after the last control, to End where the machine cannot sleep; else the next one"),
+              event("controller-lost", effect="the screen asks for a controller, then for the same control"),
+              event("no-controller-left", "Self-test: End", effect="after 30 s; the controls left count as blocked"),
+              event("time-up", "Self-test: Sleep", effect="as control-tested; the control counts as blocked")),
+    self_test("Sleep", accept("button:Sleep", "Sleep", "Self-test: Asleep"),
+              event("time-up", "Self-test: End")),
+    self_test("Asleep",
+              event("woken", "Self-test: Awake"),
+              event("sleep-refused", "Self-test: End")),
+    self_test("Awake", accept("button:Yes", "Yes", "Self-test: End"),
+              accept("button:No", "No", "Self-test: End"),
+              event("time-up", "Self-test: End"), fresh="safe-choice"),
+    self_test("End", accept("button:Start BathynomOS", "Start BathynomOS", effect="as time-up"),
+              event("time-up", START)),
     screen("No session", "plymouth", "lifecycle.md#unrecoverable-failure", "none", "none", back="none", home="none",
            menu="none", phase="failure", event="no session can run",
            back_reason="Only the power key is read.", home_reason="No program that reads a controller runs."),

@@ -945,7 +945,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
                 (args.scenario == Scenario::SelfTest)
                     .then(|| {
                         let dmi = twin.as_ref().and_then(|twin| twin.dmi.as_ref());
-                        check_self_test(results, drive, dmi).err()
+                        check_self_test(results, drive, dmi, touch_screen.is_some()).err()
                     })
                     .flatten()
                     .map(|err| format!("{err:#}"))
@@ -1211,11 +1211,16 @@ fn check_played(
     }
 }
 
-/// Checks that the self-test `drive` holds the report of a machine with this identity, whose
-/// internal disk it left as it was.
-fn check_self_test(results: &ResultsDir, drive: &Path, dmi: Option<&Dmi>) -> Result<()> {
+/// Checks that the self-test `drive` holds the report of a machine with this identity, and with
+/// a touch screen or not, whose internal disk it left as it was.
+fn check_self_test(
+    results: &ResultsDir,
+    drive: &Path,
+    dmi: Option<&Dmi>,
+    touch_screen: bool,
+) -> Result<()> {
     self_test::copy_reports(drive, &results.reports())?;
-    report::check(&results.reports(), dmi)?;
+    report::check(&results.reports(), dmi, touch_screen)?;
     report::check_firmware(&results.vars())?;
     run_command(
         Command::new("qemu-img")
