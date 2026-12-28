@@ -40,25 +40,32 @@ const MAINTENANCE_STARTS: &[&str] = &["oalinst", "repair", "unins"];
 /// Ends of a word in such names, as in `StarQuestSetup_x64`.
 const INSTALLER_ENDS: &[&str] = &["install", "installer", "setup"];
 
-/// Parts of the names of programs that install what a game needs, report its crashes, or play
-/// the games of another system and need to be told which.
+/// Parts of the names of programs that install what a game needs or report its crashes.
 const HELPERS: &[&str] = &[
     "crashhandler",
     "crashpad",
     "crashreport",
     "crashsender",
     "directx",
-    "dosbox",
     "dotnet",
     "physx",
-    "scummvm",
     "vcredist",
 ];
+
+/// Parts of the names of programs that play the games of another system, and need to be told
+/// which.
+const PLAYERS: &[&str] = &["dosbox", "scummvm"];
 
 /// Ends of a word in the names of programs that go with a game, and start it only when nothing
 /// else does.
 const COMPANIONS: &[&str] = &[
-    "config", "editor", "launcher", "server", "settings", "updater",
+    "config",
+    "configuration",
+    "editor",
+    "launcher",
+    "server",
+    "settings",
+    "updater",
 ];
 
 /// Extension of Mega Drive games, and of the texts that come with many programs.
@@ -82,6 +89,8 @@ pub(crate) struct Program {
     /// Letters and digits of its name, lowercase, without its extension.
     name: String,
     is_companion: bool,
+    /// It plays the games of another system: alone, it starts none.
+    pub is_player: bool,
     size: u64,
     has_window: bool,
 }
@@ -171,7 +180,7 @@ fn find_programs(
             && format::extension_of(&name).as_deref() == Some(PROGRAM_EXTENSION)
         {
             match program(&entry, &name, below) {
-                Ok(program) => programs.extend(program),
+                Ok(program) => programs.extend(program.filter(|program| !program.is_player)),
                 Err(error) => read = read.and(Err(error)),
             }
         }
@@ -196,6 +205,7 @@ pub(crate) fn program(entry: &DirEntry, name: &str, below: &str) -> io::Result<O
         path: format!("{below}{name}"),
         name: letters(stem),
         is_companion: is_companion(stem),
+        is_player: is_player(stem),
         size: entry.metadata()?.len(),
         has_window,
     }))
@@ -203,18 +213,37 @@ pub(crate) fn program(entry: &DirEntry, name: &str, below: &str) -> io::Result<O
 
 fn is_helper(stem: &str) -> bool {
     let name = letters(stem);
-    is_no_installer(stem)
-        || INSTALLER_STARTS.iter().any(|start| name.starts_with(start))
-        || has_word_ending(stem, INSTALLER_ENDS)
+    HELPERS.iter().any(|part| name.contains(part)) || installs_or_removes(stem)
+}
+
+fn installs_or_removes(name: &str) -> bool {
+    let letters = letters(name);
+    [INSTALLER_STARTS, MAINTENANCE_STARTS]
+        .concat()
+        .iter()
+        .any(|start| letters.starts_with(start))
+        || has_word_ending(name, INSTALLER_ENDS)
 }
 
 /// Whether the name `stem` is that of a program that neither starts nor installs a game.
 pub(crate) fn is_no_installer(stem: &str) -> bool {
     let name = letters(stem);
-    HELPERS.iter().any(|part| name.contains(part))
+    is_player(stem)
+        || HELPERS.iter().any(|part| name.contains(part))
         || MAINTENANCE_STARTS
             .iter()
             .any(|start| name.starts_with(start))
+}
+
+fn is_player(stem: &str) -> bool {
+    let name = letters(stem);
+    PLAYERS.iter().any(|part| name.contains(part))
+}
+
+/// Whether the name of a shortcut says that it starts something else than the game, such as its
+/// settings.
+pub(crate) fn is_beside_a_game(name: &str) -> bool {
+    installs_or_removes(name) || is_companion(name)
 }
 
 fn is_companion(stem: &str) -> bool {
@@ -371,6 +400,7 @@ mod tests {
             path: path.to_owned(),
             name: letters(format::stem(path)),
             is_companion: is_companion(format::stem(path)),
+            is_player: is_player(format::stem(path)),
             size,
             has_window,
         }
@@ -446,12 +476,24 @@ mod tests {
             "AUTORUN",
             "UnityCrashHandler64",
             "CrashReportClient",
-            "DOSBox",
         ] {
             assert!(is_helper(name), "{name}");
         }
+        for name in ["DOSBox", "dosbox-x", "ScummVM"] {
+            assert!(is_no_installer(name) && is_player(name), "{name}");
+        }
         for name in ["CrashQuest", "Crashlands", "Quest", "Unison", "Car Repair"] {
             assert!(!is_helper(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn the_name_of_a_shortcut_says_what_is_not_the_game() {
+        for name in ["Quest Setup", "Uninstall Quest", "Configuration"] {
+            assert!(is_beside_a_game(name), "{name}");
+        }
+        for name in ["Quest", "Quest (DirectX 11)", "Quest (safe mode)"] {
+            assert!(!is_beside_a_game(name), "{name}");
         }
     }
 

@@ -11,6 +11,7 @@ pub mod buttons;
 pub mod controllers;
 pub mod inputplumber;
 pub mod keyboard;
+pub mod keyboard_focus;
 pub mod keyboards;
 pub mod pointer;
 pub mod raw;

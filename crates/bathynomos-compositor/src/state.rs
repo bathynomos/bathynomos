@@ -15,7 +15,6 @@ use smithay::reexports::calloop::{LoopHandle, LoopSignal, RegistrationToken};
 use smithay::reexports::wayland_server::backend::{
     ClientData, ClientId, DisconnectReason, GlobalId,
 };
-use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Display, DisplayHandle};
 use smithay::utils::{Clock, Logical, Monotonic, Point, SERIAL_COUNTER, Size};
 use smithay::wayland::compositor::{CompositorClientState, CompositorState};
@@ -36,6 +35,7 @@ use crate::displays::{DisplayId, Displays};
 use crate::game_protocol::GameObject;
 use crate::input::controllers::{ControllerId, Registry};
 use crate::input::inputplumber::{Event, InputPlumber};
+use crate::input::keyboard_focus::{KeyboardFocus, ProgramKeyboard};
 use crate::input::keyboards::Keyboards;
 use crate::input::pointer::Pointer;
 use crate::input::touch::Touch;
@@ -105,9 +105,11 @@ pub struct Bathynomos {
     pub dim_timer: Option<RegistrationToken>,
     /// The shell's `bathynomos_shell_v1` object, while it exists.
     pub shell: Option<BathynomosShellV1>,
-    /// The surface that should have keyboard focus; applied after each
-    /// dispatch, since the seat needs the whole state to move focus.
-    pub keyboard_focus: Option<WlSurface>,
+    /// What should have keyboard focus; applied after each dispatch, since the
+    /// seat needs the whole state to move focus.
+    pub keyboard_focus: Option<KeyboardFocus>,
+    /// The keyboards of the program that has the focus, as far as it knows.
+    pub program_keyboards: Vec<ProgramKeyboard>,
     pub touch: Touch,
     pub pointer: Pointer,
     pub controller_focus: ControllerFocus,
@@ -298,6 +300,7 @@ impl Bathynomos {
             dim_timer: None,
             shell: None,
             keyboard_focus: None,
+            program_keyboards: Vec::new(),
             touch: Touch::default(),
             pointer: Pointer::default(),
             controller_focus,

@@ -26,6 +26,7 @@ use smithay::wayland::security_context::SecurityContext;
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
 use crate::game_protocol;
+use crate::input::keyboard_focus::KeyboardFocus;
 use crate::input::{
     Appearance, ConfirmChoice, ConfirmPlace, ControllerFocus, InputSource, ShellInput, UiAction,
     monotonic_ms,
@@ -968,6 +969,8 @@ impl Bathynomos {
         let focus = self
             .focus_target(&entries, &foreground)
             .filter(|_| !withheld);
+        self.keyboard_focus = focus.and_then(|index| self.keyboard_focus_on(index, &entries));
+        let active_program = (self.keyboard_focus.as_ref()).and_then(KeyboardFocus::program);
 
         for (toplevel, entry) in self.toplevels.iter_mut().zip(&entries) {
             let arrangement = layout::dual_arrangement(&entries, &entry.role);
@@ -1005,7 +1008,7 @@ impl Bathynomos {
                         };
                         state.states.set(xdg_toplevel::State::Fullscreen);
                     }
-                    if focus == Some(index) {
+                    if focus == Some(index) || active_program == Some(surface.wl_surface()) {
                         state.states.set(xdg_toplevel::State::Activated);
                     } else {
                         state.states.unset(xdg_toplevel::State::Activated);
@@ -1040,10 +1043,6 @@ impl Bathynomos {
             self.start_dim_timer();
         }
 
-        self.keyboard_focus = focus
-            .and_then(|i| self.toplevels.get(i))
-            .and_then(|t| t.surface().cloned());
-
         let keyboard_shown =
             layout::shown_keyboard(&entries, &foreground, self.shell_bound()).is_some();
         let controller_focus =
@@ -1062,6 +1061,27 @@ impl Bathynomos {
             }
         }
         self.queue_redraw_all();
+    }
+
+    /// The focus of the toplevel at `index`. The program that the shell takes it
+    /// from keeps it as far as it knows, while it has a window.
+    fn keyboard_focus_on(&self, index: usize, entries: &[Entry]) -> Option<KeyboardFocus> {
+        let toplevel = &self.toplevels[index];
+        let surface = toplevel.surface()?.clone();
+        if toplevel.kind != ClientKind::Shell {
+            return Some(KeyboardFocus::Program(surface));
+        }
+        let program = self
+            .keyboard_focus
+            .as_ref()
+            .and_then(KeyboardFocus::program);
+        let behind = (self.toplevels.iter().zip(entries))
+            .filter(|(_, entry)| entry.mapped)
+            .find_map(|(toplevel, _)| toplevel.surface().filter(|s| Some(*s) == program));
+        Some(KeyboardFocus::Shell {
+            surface,
+            behind: behind.cloned(),
+        })
     }
 
     /// The toplevel with keyboard focus: the topmost overlay while one is
