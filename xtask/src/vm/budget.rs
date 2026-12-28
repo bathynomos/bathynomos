@@ -45,7 +45,7 @@ impl Memory {
             Scenario::TwoScreens => Self {
                 compositor: 432,
                 shell: 768,
-                game: 288,
+                game: 320,
             },
             // Each unplug shows the dialog about the controller over the game: a second window,
             // which the processor draws here and which stays ready for the next time.
