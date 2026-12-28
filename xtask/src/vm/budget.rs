@@ -58,7 +58,7 @@ impl Memory {
                 ..one_screen
             },
             // The memory of a GameCube or a Wii, and the code that Dolphin translates for it.
-            Scenario::SeveralConsoles => Self {
+            Scenario::SeveralConsoles | Scenario::Endurance => Self {
                 game: 768,
                 ..one_screen
             },

@@ -777,6 +777,13 @@ name = "bathynomos-test-dreamcast"
 version = "0.0.0"
 
 [[package]]
+name = "bathynomos-test-endurance"
+version = "0.0.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "bathynomos-test-gamecube-wii"
 version = "0.0.0"
 dependencies = [
@@ -789,6 +796,7 @@ name = "bathynomos-test-gamepad"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "bathynomos-test-endurance",
  "clap",
  "evdev",
  "rustix 1.1.6",
@@ -4269,6 +4277,7 @@ dependencies = [
  "bathynomos-linguist",
  "bathynomos-test-bluez",
  "bathynomos-test-dreamcast",
+ "bathynomos-test-endurance",
  "bathynomos-test-gamecube-wii",
  "bathynomos-test-inputplumber",
  "bathynomos-test-localed",

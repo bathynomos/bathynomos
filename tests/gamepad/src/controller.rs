@@ -81,6 +81,7 @@ fn udevadm(arguments: &[&str]) -> Result<String> {
 pub struct Controller {
     gadget: Gadget,
     pad: Pad,
+    pressed: Instant,
 }
 
 impl Controller {
@@ -88,6 +89,7 @@ impl Controller {
         Ok(Self {
             gadget: Gadget::connect().context("connecting the USB gamepad")?,
             pad: Pad::default(),
+            pressed: Instant::now(),
         })
     }
 
@@ -158,7 +160,13 @@ impl Controller {
         self.press_for(press, HOLD_TIME)
     }
 
+    /// The start of the last press.
+    pub fn pressed(&self) -> Instant {
+        self.pressed
+    }
+
     fn press_for(&mut self, press: Press, length: Duration) -> Result<()> {
+        self.pressed = Instant::now();
         for (pressed, pause) in [(true, length), (false, PRESS_TIME)] {
             self.set(press, pressed)?;
             thread::sleep(pause);
