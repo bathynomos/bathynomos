@@ -20,8 +20,7 @@ UMask=0077
 # Transfers give way to play. A game is in bathynomos-games.slice, which has more
 # than three times the processor of this slice, and the reads of the program
 # come after those of a game on a disk that has priorities. Its writes are
-# bounded by the network. While a game uses the network, the shell has the
-# program hold back the other games (bathynomos_sync::Client::hold_games).
+# bounded by the network.
 Slice=background.slice
 IOSchedulingClass=best-effort
 IOSchedulingPriority=7

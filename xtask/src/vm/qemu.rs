@@ -170,7 +170,7 @@ impl SharedNetwork {
         };
         if self.console > 1 {
             return vec![format!(
-                "{},reconnect=1,id=cable",
+                "{},reconnect-ms=1000,id=cable",
                 cable(self.console, "off")
             )];
         }
@@ -808,7 +808,9 @@ mod tests {
         );
         assert_eq!(
             netdevs(3),
-            ["stream,server=off,addr.type=unix,addr.path=/n/cable-3.sock,reconnect=1,id=cable"]
+            [
+                "stream,server=off,addr.type=unix,addr.path=/n/cable-3.sock,reconnect-ms=1000,id=cable"
+            ]
         );
     }
 

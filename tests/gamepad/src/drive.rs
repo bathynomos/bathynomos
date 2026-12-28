@@ -374,8 +374,9 @@ const LIST_END: usize = 10;
 const IDLE_TIME: Duration = Duration::from_secs(330);
 /// Where the drives of several consoles tell each other how far they are.
 const STEPS: &str = "/run/steps";
-/// Waits for the drive of another console, which boots, pairs or plays meanwhile.
-const OTHER_CONSOLE_TIMEOUT: Duration = Duration::from_secs(300);
+/// Waits for the drive of another console, which boots, pairs with a third one or plays
+/// meanwhile.
+const OTHER_CONSOLE_TIMEOUT: Duration = Duration::from_secs(600);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// The displays, as the kernel shows them.
