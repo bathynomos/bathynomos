@@ -514,7 +514,7 @@ Milestone: Network and wireless. Owner of every value: NetworkManager ([technica
 | Airplane mode † | Toggle, see [Airplane mode](#airplane-mode) | Off | "Turns off Wi-Fi, and Bluetooth unless your controller needs it." While it leaves Bluetooth on: "Bluetooth stays on for your controller." (hidden without a radio) |
 | Bluetooth † | Toggle | — | "Wireless controllers and headphones use Bluetooth." (shown in airplane mode, with a Bluetooth adapter; outside of it, Bluetooth is always on) |
 | Wired connection † | Toggle | On | "Connects when a network cable is plugged in." While connected: "Connected by cable." (hidden without a network port) |
-| Wi-Fi † | Toggle; [greyed](navigation.md#within-a-screen) where it [lacks its files](#wi-fi-without-its-files) | Off | "The console works without a network." (hidden without a Wi-Fi adapter) |
+| Wi-Fi † | Toggle; [greyed](navigation.md#within-a-screen) where it [lacks its files](#wi-fi-without-its-files) | Off | "The console works without a network." (hidden without a Wi-Fi adapter, unless it is there and lacks its files) |
 | *Networks* (section) † | One row per network, see [The network list](#the-network-list) | — | shown while Wi-Fi is on |
 | Other network † | A opens the [text entry](#text-typed-to-join) for the name of a network that does not show its name | — | "Joins a network that doesn't show its name." (shown while Wi-Fi is on; the last row) |
 
