@@ -4394,7 +4394,7 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Haut et bas</translation>
     </message>
     <message>
-        <source>Large and small</source>
+        <source>One larger</source>
         <extracomment>The two screens of a game: one large, the other small beside or under it.</extracomment>
         <translation>Grand et petit</translation>
     </message>
