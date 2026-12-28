@@ -74,8 +74,8 @@ pub fn capture_all(
     for _ in 0..NETWORK_SECTION {
         press(plumber, "ui_r1")?;
     }
-    // Past airplane mode, the wired connection and Wi-Fi.
-    presses(&["ui_down", "ui_down", "ui_down"])?;
+    // Past airplane mode, the wired connection, Wi-Fi and the devices of the home.
+    presses(&["ui_down", "ui_down", "ui_down", "ui_down"])?;
     take("list", STILL, &|layout, frame| layout.shows_settings(frame))?;
     press(plumber, "ui_accept")?;
     take("join-failed", STILL, &shows_dialog)?;
