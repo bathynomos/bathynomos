@@ -15,7 +15,7 @@ use crate::{recreate_dir, repo_root, run_command};
 
 const SOURCES: &str = "tests/program";
 const OUTPUT_DIR: &str = "out/program";
-const PROGRAM: &str = "hearth-test-program";
+const PROGRAM: &str = "bathynomos-test-program";
 
 /// A recipe of the program, and the drive that installs it.
 struct Kind {
@@ -79,7 +79,7 @@ fn write_drive(kind: &Kind, sources: &Path, output: &Path) -> Result<()> {
     cargo(&[
         "run",
         "--package",
-        "hearth-recipe-tool",
+        "bathynomos-recipe-tool",
         "--",
         "pack",
         "--output",

@@ -2,7 +2,7 @@ systems = ["gb", "gbc"]
 # SameBoy runs each game on the console its header asks for: a Game Boy Color
 # when the game has colours for it, whatever the file's extension.
 exec = [
-    "/usr/bin/hearth-emu",
+    "/usr/bin/bathynomos-emu",
     "--core", "/usr/lib/libretro/sameboy_libretro.so",
     "--system", "{system}",
     "--save-dir", "{save_dir}",

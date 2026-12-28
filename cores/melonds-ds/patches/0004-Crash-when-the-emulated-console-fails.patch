@@ -1,5 +1,5 @@
 From 5cc2b05bb0438660032378b876b406e9e611e599 Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Tue, 22 Dec 2026 13:33:32 +0000
 Subject: [PATCH 4/4] Crash when the emulated console fails
 

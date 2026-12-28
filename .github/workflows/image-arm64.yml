@@ -88,8 +88,8 @@ jobs:
         run: cargo --locked xtask update "$VERSION" ${KEYRING:+--update-keyring "$KEYRING"} --workspace-dir "$RUNNER_TEMP/mkosi"
       - name: Build the virtual gamepad
         run: |
-          cargo build --package hearth-test-gamepad --release --locked
-          install -D --mode=0755 target/release/hearth-test-gamepad out/payload/hearth-test-gamepad
+          cargo build --package bathynomos-test-gamepad --release --locked
+          install -D --mode=0755 target/release/bathynomos-test-gamepad out/payload/bathynomos-test-gamepad
       - name: Build U-Boot for the virtual machine
         run: tests/u-boot/build.sh
       - name: The previous version is back after an update that does not start, through U-Boot
@@ -98,7 +98,7 @@ jobs:
         run: target/debug/xtask vm --twin tv-1080p --scenario reset-power-cut --label reset-power-cut --payload out/payload --u-boot out/u-boot/flash.bin --cpus 4 --timeout 3600
       - name: The release starts on a 1080p TV
         if: ${{ inputs.version }}
-        run: target/debug/xtask vm --twin tv-1080p --label release --image out/image/update/hearth.raw --cpus 4
+        run: target/debug/xtask vm --twin tv-1080p --label release --image out/image/update/bathynomos.raw --cpus 4
       - name: Pack the release
         if: ${{ inputs.version }}
         env:
@@ -165,26 +165,26 @@ jobs:
           path: *built
           key: ${{ steps.built.outputs.cache-primary-key }}
       - name: The console starts on a 1080p TV
-        run: target/debug/xtask vm --twin tv-1080p --image "out/image/$FAMILY/prod/hearth.raw" --cpus 4
+        run: target/debug/xtask vm --twin tv-1080p --image "out/image/$FAMILY/prod/bathynomos.raw" --cpus 4
       - name: Compress the image
-        run: zstd -T0 -10 "out/image/$FAMILY/prod/hearth.raw" -o "out/hearth-$FAMILY.raw.zst"
+        run: zstd -T0 -10 "out/image/$FAMILY/prod/bathynomos.raw" -o "out/bathynomos-$FAMILY.raw.zst"
       - name: Build an update
         run: cargo --locked xtask update 999.0.0 --family "$FAMILY" --workspace-dir "$RUNNER_TEMP/mkosi"
       - name: Build the virtual gamepad
         run: |
-          cargo build --package hearth-test-gamepad --release --locked
-          install -D --mode=0755 target/release/hearth-test-gamepad out/payload/hearth-test-gamepad
+          cargo build --package bathynomos-test-gamepad --release --locked
+          install -D --mode=0755 target/release/bathynomos-test-gamepad out/payload/bathynomos-test-gamepad
       - name: Build U-Boot for the virtual machine
         run: tests/u-boot/build.sh
       - name: The previous version is back after an update that does not start, through U-Boot
-        run: target/debug/xtask vm --twin tv-1080p --scenario rollback --label rollback --image "out/image/$FAMILY/prod/hearth.raw" --update out/update --payload out/payload --u-boot out/u-boot/flash.bin --cpus 4 --timeout 3600
+        run: target/debug/xtask vm --twin tv-1080p --scenario rollback --label rollback --image "out/image/$FAMILY/prod/bathynomos.raw" --update out/update --payload out/payload --u-boot out/u-boot/flash.bin --cpus 4 --timeout 3600
       - name: Upload the image, the boot loaders and the results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: family-${{ matrix.family }}
           path: |
-            out/hearth-*.raw.zst
+            out/bathynomos-*.raw.zst
             out/families/*/loaders/
             out/vm/*/summary.json
             out/vm/*/*.png

@@ -1,5 +1,5 @@
 [package]
-name = "hearth-test-radios"
+name = "bathynomos-test-radios"
 description = "Joins Wi-Fi networks and pairs headphones over simulated radios, for level 3 scenarios."
 version.workspace = true
 edition.workspace = true
@@ -12,7 +12,7 @@ anyhow.workspace = true
 async-channel = "2"
 async-io = "2"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
-hearth-wireless = { path = "../../crates/hearth-wireless" }
+bathynomos-wireless = { path = "../../crates/bathynomos-wireless" }
 tracing-subscriber.workspace = true
 zbus = "6.9"
 

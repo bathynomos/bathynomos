@@ -23,7 +23,7 @@ const SECTOR: u64 = 512;
 const BOOT_LOADER_START: u64 = 32 << 10;
 
 /// The boot loader's configuration in the image.
-const LOADER_CONF: &str = include_str!("../../image/mkosi.extra/usr/lib/hearth/loader.conf");
+const LOADER_CONF: &str = include_str!("../../image/mkosi.extra/usr/lib/bathynomos/loader.conf");
 
 /// How much of an image is searched at a time.
 const SEARCH_CHUNK: u64 = 4 << 20;

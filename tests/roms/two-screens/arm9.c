@@ -1,5 +1,5 @@
 /*
- * Hearth two-screen test ROM, main processor: the pictures of both screens
+ * BathynomOS two-screen test ROM, main processor: the pictures of both screens
  * and the save.
  *
  * - Upper screen: a band at the top changes colour every frame.

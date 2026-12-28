@@ -1,4 +1,4 @@
-From: The Hearth Authors
+From: The BathynomOS Authors
 Subject: [PATCH] fix(rockchip): link the Cortex-M0 firmware of RK3399 with LLVM
 
 LLD stops on two things that GNU ld lets pass. The unwinding tables, which

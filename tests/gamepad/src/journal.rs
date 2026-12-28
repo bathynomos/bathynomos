@@ -164,10 +164,11 @@ mod tests {
 
     #[test]
     fn keeps_text_fields() -> Result<()> {
-        let entry =
-            parse(r#"{"MESSAGE":"home shown","SYSLOG_IDENTIFIER":"hearth-shell","RAW":[1,2]}"#)?;
+        let entry = parse(
+            r#"{"MESSAGE":"home shown","SYSLOG_IDENTIFIER":"bathynomos-shell","RAW":[1,2]}"#,
+        )?;
         assert_eq!(field(&entry, "MESSAGE"), Some("home shown"));
-        assert_eq!(field(&entry, "SYSLOG_IDENTIFIER"), Some("hearth-shell"));
+        assert_eq!(field(&entry, "SYSLOG_IDENTIFIER"), Some("bathynomos-shell"));
         assert_eq!(field(&entry, "RAW"), None);
         Ok(())
     }

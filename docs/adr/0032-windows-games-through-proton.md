@@ -35,13 +35,13 @@ The `native` variant of Proton-CachyOS (11.0-20261204) ran the test program and 
   - A window with a parent (`xdg_toplevel.set_parent`) is a dialog: centred over its main window, at that window's scale or smaller if it would not fit, and above it. A window without one is a main window, whatever the order in which windows appear.
   - A popup (`xdg_popup`), which Proton uses for menus, lists and tooltips, is above its window, at its scale and where the game puts it. It takes the touches on it, and never the keyboard.
   - Whatever a game leaves uncovered or transparent is black.
-- **Every window is told that the compositor decorates it** (`xdg-decoration`, always server-side), and Hearth draws no decoration. Proton takes up version 2 of the protocol only and draws a title bar without it. Smithay 0.7.1 offers version 1, so the compositor creates the global itself, until a release of Smithay offers version 2.
-- **`hearth-emu` is unchanged.** It is fullscreen, and draws its bars itself. "Picture", "Around the picture" and "Fill the screen" do not apply to PC games.
+- **Every window is told that the compositor decorates it** (`xdg-decoration`, always server-side), and BathynomOS draws no decoration. Proton takes up version 2 of the protocol only and draws a title bar without it. Smithay 0.7.1 offers version 1, so the compositor creates the global itself, until a release of Smithay offers version 2.
+- **`bathynomos-emu` is unchanged.** It is fullscreen, and draws its bars itself. "Picture", "Around the picture" and "Fill the screen" do not apply to PC games.
 
 ### What the engine's own record decides
 This record covers the picture and the choice of Proton. The engine that starts Windows games needs its own record before it ships. The prototype gives it these facts, measured with Wine 11.23 where Proton is not named:
 
-- **Pause.** Freezing the control group stops all nine Wine processes in under 2 ms, with no processor time used while frozen, and the game goes on afterwards. Wine cannot stop a game inside `Pause()`, so the record must say what makes a save durable and what [`org.hearth.Game1`](../../protocols/dbus/org.hearth.Game1.xml) and [0013](0013-game-saves.md) promise.
+- **Pause.** Freezing the control group stops all nine Wine processes in under 2 ms, with no processor time used while frozen, and the game goes on afterwards. Wine cannot stop a game inside `Pause()`, so the record must say what makes a save durable and what [`org.bathynomos.Game1`](../../protocols/dbus/org.bathynomos.Game1.xml) and [0013](0013-game-saves.md) promise.
 - **End of a game.** Wine's background processes outlive the game and keep Wayland connections, and a launcher may end before its game does. The record must define the end of a game and map it to the exit statuses of the [engine manifest](../../protocols/engine-manifest.md).
 - **Environment.** A Windows environment is 382 MiB. One whose `windows`, `Program Files` and `ProgramData` link to a shared read-only copy is 3 MiB and starts, with Wine's own update of the environment turned off. Games write to these directories and installers write everywhere, so the layers for the system, the game and the player, and what an update or a rollback of Wine does to them, are to be decided.
 - **Installers.** NSIS, Inno Setup (which GOG uses) and MSI installers ran with no window, in a complete writable environment.
@@ -50,10 +50,10 @@ This record covers the picture and the choice of Proton. The engine that starts 
 - **Connections.** Each Wine process opens its own Wayland connection, where the manifest allows an engine one, and the compositor reports the game gone when the last one closes. The record must say who notices a lost connection.
 - **Vibration.** Wine drives it alone, so the "Vibration" setting needs a way in.
 - **Buttons of dialogs.** Nothing presses them with a controller yet; the way out is HOME, then closing the game.
-- **Launch.** Proton's script shows a window for an instant before that of the game, and prepares an environment itself. The record must say what Hearth runs of that script, and how a game's fixes are found without Steam.
+- **Launch.** Proton's script shows a window for an instant before that of the game, and prepares an environment itself. The record must say what BathynomOS runs of that script, and how a game's fixes are found without Steam.
 
 ### Size
-Proton-CachyOS takes 582 MiB, compressed as in the image (erofs, zstd), with .NET (wine-mono), HTML views (wine-gecko), DXVK and vkd3d-proton inside. The parts of plain Wine that do the same take 513 MiB. Proton is under many licences, listed in its [source](https://github.com/CachyOS/proton-cachyos); the record of the engine lists them before it ships, and leaves out the parts Hearth has no use for.
+Proton-CachyOS takes 582 MiB, compressed as in the image (erofs, zstd), with .NET (wine-mono), HTML views (wine-gecko), DXVK and vkd3d-proton inside. The parts of plain Wine that do the same take 513 MiB. Proton is under many licences, listed in its [source](https://github.com/CachyOS/proton-cachyos); the record of the engine lists them before it ships, and leaves out the parts BathynomOS has no use for.
 
 Vulkan drivers and the libraries of Proton that the image lacks come on top; those for AMD and Intel are about 62 MiB before compression. `/usr` took 2 GiB before compression at the end of "One game", and [0027](0027-verified-system-in-two-slots.md) reconsiders its slots near 6 GiB. It runs 32-bit games without 32-bit Linux libraries.
 
@@ -63,15 +63,15 @@ Vulkan drivers and the libraries of Proton that the image lacks come on top; tho
 - **Plain Wine**: smaller, and with the same picture, but without the patches for commercial games, their videos and their launchers, nor the fixes for single games. Heroic and Lutris have both left builds of Wine for builds of Proton.
 - **GE-Proton**: more frequent versions, but it has no variant for the libraries of the system: it needs the Steam Linux Runtime, a download and a second set of system libraries in the image.
 - **umu-launcher**: it brings the runtime and finds the fixes of a game. The first is not needed, and the second is in Proton itself.
-- **Patching Proton to accept version 1 of `xdg-decoration`**: Hearth would build and carry a modified Proton for what the compositor can offer itself.
+- **Patching Proton to accept version 1 of `xdg-decoration`**: BathynomOS would build and carry a modified Proton for what the compositor can offer itself.
 - **Every window fullscreen**, as before this record: dialogs and splash screens are stretched.
 - **Taking a window opened over another for a dialog**: a game that opens while its splash screen is still there would be shown tiny. The prototype did this first.
 - **Asking the engine to draw its own black around the picture**, as 0016 does: Wine draws windows, not screens.
 - **Wine's virtual desktop**: it does not contain the windows with the Wayland driver.
 
 ## Consequences
-- Hearth follows the versions of Proton-CachyOS, and patches it only for a fault that nothing outside it can solve ([0037](0037-the-engine-for-windows-games.md)). A new version comes with a system update, and is tested before it ships.
-- Proton-CachyOS calls its Wayland driver experimental, and Hearth depends on it.
+- BathynomOS follows the versions of Proton-CachyOS, and patches it only for a fault that nothing outside it can solve ([0037](0037-the-engine-for-windows-games.md)). A new version comes with a system update, and is tested before it ships.
+- Proton-CachyOS calls its Wayland driver experimental, and BathynomOS depends on it.
 - A window that is not fullscreen is composed instead of being handed to a display plane, unless the plane can scale it. A fullscreen game can still use one.
 - The cross-fade between home and a game draws home on top both ways, over the opaque game. A game is now several layers (its black, its windows), and each fading over the other would darken its picture for the 250 ms.
 - A game that needs a mouse is not playable: the seat has no pointer. [0056](0056-a-pointer-moved-by-the-controller.md) proposes one, after the beta.

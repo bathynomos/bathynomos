@@ -14,7 +14,7 @@ What is known, from the pinned Proton (11.0-20261204) on the prototype's composi
 ## Decision
 ### When it is offered
 - **Every installer first runs without a window**, as in 0054, and most never show one.
-- **Hearth offers to open one that stayed blocked**: it did nothing for the time 0054 gives. It leaves its import and becomes an entry of its own in the [list of transfers](0051-one-place-to-add-games-and-apps.md#the-list-of-transfers), which "needs the player": "This game asks questions before it installs", with the action "Answer". The player is never interrupted, and the other entries go on. The word "installer" is still not used.
+- **BathynomOS offers to open one that stayed blocked**: it did nothing for the time 0054 gives. It leaves its import and becomes an entry of its own in the [list of transfers](0051-one-place-to-add-games-and-apps.md#the-list-of-transfers), which "needs the player": "This game asks questions before it installs", with the action "Answer". The player is never interrupted, and the other entries go on. The word "installer" is still not used.
 - **One that ended with a failure can be opened too**, which goes further than the last resort that was asked for: some do not wait for an answer that cannot come, and fail at once. Its entry has failed, "Couldn't be installed", and offers "Open" beside "Remove", since its window may say why. One that was stopped, that lost its drive or its storage, or that left no game, is not offered.
 - **An installer of a patch or an extension** ([0055](0055-updates-and-add-ons-of-imported-games.md)) that stays blocked is offered in the same way, over its game. One that fails is not: that is how it says that it is for another game.
 - **It starts again from the beginning**, on an empty layer. The dialog that opens it says so, and which buttons do what.
@@ -33,17 +33,17 @@ What is known, from the pinned Proton (11.0-20261204) on the prototype's composi
 
   A long text is scrolled by dragging its bar: InputPlumber cannot turn a stick into a wheel.
 
-  Text is typed on Hearth's keyboard, opened from quick access, as 0035 decides for the fields of a program. A finger on a touch screen goes to the window as it does to any program.
+  Text is typed on BathynomOS's keyboard, opened from quick access, as 0035 decides for the fields of a program. A finger on a touch screen goes to the window as it does to any program.
 - **When it ends, by itself or closed, the pointer goes with it.** Closed or cancelled, the game is not installed, and its entry offers it again while the drive is there.
 
 ### The pointer
-- **The seat has a pointer exactly while a program that the shell opened for it is in front**, never over the interface, and not while quick access or the keyboard covers it. The shell says so with the program, in `hearth_shell_v1`; the compositor decides nothing by itself.
+- **The seat has a pointer exactly while a program that the shell opened for it is in front**, never over the interface, and not while quick access or the keyboard covers it. The shell says so with the program, in `bathynomos_shell_v1`; the compositor decides nothing by itself.
 - **The compositor still draws no cursor of its own.** It shows the surface the program gives it, at the scale of its window, and does not offer `cursor-shape-v1`. It parses no image.
 - **The shell chooses, the compositor applies**: it adds InputPlumber's `mouse` target and the profile when the program takes the focus, and takes both out whenever the pointer goes, the keyboard and quick access included: the intercept mode of InputPlumber holds back only the events of a controller, so a stick that is a mouse would never reach the interface.
 
 ### Games played with a mouse
 Proposed, for after the beta. The same pointer can serve a game that is played with a mouse, which 0032 leaves out.
-- **The player turns it on for a game, in its options.** Nothing tells reliably that a game wants a mouse, and Hearth holds no list of them. The choice is kept with the game, like its button layout.
+- **The player turns it on for a game, in its options.** Nothing tells reliably that a game wants a mouse, and BathynomOS holds no list of them. The choice is kept with the game, like its button layout.
 - **It is enough for games played with a mouse alone**: adventures, strategy, management. A game that hides the pointer to turn a camera also needs `pointer-constraints` and `relative-pointer`, which Wine uses.
 - **It is not enough for games that need a keyboard as well.** Giving keys to the buttons is a larger piece, which needs its own record.
 - **It comes with the stores**, which bring most of these games.

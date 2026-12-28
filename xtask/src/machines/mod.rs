@@ -43,7 +43,7 @@ const FIRMWARE: &str = "image/arm64/laptops/firmware";
 /// What installs the sound profiles in the image, or those of the packages it is given.
 const SOUND_PROFILES: &str = "image/arm64/sound-profiles.sh";
 
-/// GPUs without OpenGL ES 3, which Hearth draws with.
+/// GPUs without OpenGL ES 3, which BathynomOS draws with.
 const OLD_GPUS: [&str; 5] = [
     "arm,mali-300",
     "arm,mali-400",
@@ -355,7 +355,7 @@ impl Needs {
     }
 }
 
-/// A machine that has every part, with a GPU that Hearth can draw with.
+/// A machine that has every part, with a GPU that BathynomOS can draw with.
 struct Machine {
     model: String,
     /// The path of its device tree in the kernel, without the extension.
@@ -508,7 +508,7 @@ fn report(machines: &Machines, boards: &[Board]) -> String {
 
 Written by `cargo xtask machines` from the kernel of the image ([ADR 0059](adr/0059-arm-machines-from-device-trees.md)). The numbers count device trees: a machine may have several, one for each version of its board.
 
-{} machines have storage, a USB port, a screen or an output for one, and a GPU with OpenGL ES 3. The image has the drivers of all four for {} of them. **None is known to work until someone tries it**, and each needs firmware that starts UEFI programs from a USB drive, its own or one that Hearth provides. The Anbernic handhelds with an Allwinner H700 are not here: they have an image of their own, with another kernel, and none has been tried either ([ADR 0069](adr/0069-a-family-with-a-kernel-of-its-own.md), [first try](first-try-h700.md)).
+{} machines have storage, a USB port, a screen or an output for one, and a GPU with OpenGL ES 3. The image has the drivers of all four for {} of them. **None is known to work until someone tries it**, and each needs firmware that starts UEFI programs from a USB drive, its own or one that BathynomOS provides. The Anbernic handhelds with an Allwinner H700 are not here: they have an image of their own, with another kernel, and none has been tried either ([ADR 0069](adr/0069-a-family-with-a-kernel-of-its-own.md), [first try](first-try-h700.md)).
 
 ## Expected to start
 
@@ -533,7 +533,7 @@ Written by `cargo xtask machines` from the kernel of the image ([ADR 0059](adr/0
         "
 ## Recognized by their firmware
 
-Their own firmware starts Hearth but gives no device tree: the kernel image holds it, and systemd chooses it ([ADR 0096](adr/0096-arm-laptops-with-uefi.md)).
+Their own firmware starts BathynomOS but gives no device tree: the kernel image holds it, and systemd chooses it ([ADR 0096](adr/0096-arm-laptops-with-uefi.md)).
 
 {}.
 ",
@@ -541,7 +541,7 @@ Their own firmware starts Hearth but gives no device tree: the kernel image hold
     );
     file.push_str(
         "
-## With a boot loader of Hearth
+## With a boot loader of BathynomOS
 
 Of those, the single-board computers for which `image/arm64/single-board` has a boot loader to build ([ADR 0095](adr/0095-boot-loaders-of-single-board-computers.md), which says which ones were), and the name of the file.
 

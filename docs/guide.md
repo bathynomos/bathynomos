@@ -1,9 +1,9 @@
 # Player's guide
 
-How to put Hearth on a computer, add your games, keep it up to date, and what to do when something goes wrong. You do not need to have installed an operating system before.
+How to put BathynomOS on a computer, add your games, keep it up to date, and what to do when something goes wrong. You do not need to have installed an operating system before.
 
 > [!IMPORTANT]
-> **There is no version to download yet.** This guide is ready for the first one, and nothing in it has been tried on a real machine: so far, Hearth has only run in virtual machines. Do not install it on a computer whose content you need.
+> **There is no version to download yet.** This guide is ready for the first one, and nothing in it has been tried on a real machine: so far, BathynomOS has only run in virtual machines. Do not install it on a computer whose content you need.
 
 1. [What you need](#1-what-you-need)
 2. [Prepare the USB drive](#2-prepare-the-usb-drive)
@@ -28,15 +28,15 @@ How to put Hearth on a computer, add your games, keep it up to date, and what to
 - **A controller**, with a cable or Bluetooth. Step 3 also needs a keyboard on most computers.
 - **A computer with Windows, macOS or Linux** to prepare the drive. It can be the one that you will turn into a console.
 
-Hearth needs no account, and no network once you have downloaded it.
+BathynomOS needs no account, and no network once you have downloaded it.
 
-Hearth is also built for some computers with a 64-bit ARM processor, such as the Raspberry Pi 4 and a few Chromebooks. None has been tried, each family starts in its own way, and Windows games do not run there. This guide does not cover them: see the [list of ARM machines](arm-machines.md).
+BathynomOS is also built for some computers with a 64-bit ARM processor, such as the Raspberry Pi 4 and a few Chromebooks. None has been tried, each family starts in its own way, and Windows games do not run there. This guide does not cover them: see the [list of ARM machines](arm-machines.md).
 
 ## 2. Prepare the USB drive
 
 **This erases the USB drive.** Copy what you want to keep from it first.
 
-1. On the page of the [latest version](https://github.com/hearth-console/hearth/releases/latest), download the file whose name starts with `hearth-installer` and ends with `x86-64.raw.zst`. It is about 2 GB. Leave it as it is, without unpacking it.
+1. On the page of the [latest version](https://github.com/bathynomos/bathynomos/releases/latest), download the file whose name starts with `bathynomos-installer` and ends with `x86-64.raw.zst`. It is about 2 GB. Leave it as it is, without unpacking it.
 2. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/), a free program for Windows, macOS and Linux. It is made for another computer, but writes the file of any system to a drive.
 3. Plug in the USB drive and open Imager.
 4. As the device, choose **No filtering**. As the operating system, choose **Use custom**, at the end of the list, then the file you downloaded.
@@ -47,7 +47,7 @@ If Windows then offers to format the drive, refuse: it cannot read all of it, wh
 
 ## 3. Start the computer from the drive
 
-These settings belong to the computer, not to Hearth, so their names change from one maker to another. If you do not find them, search for the model of your computer with "boot menu" and "Secure Boot".
+These settings belong to the computer, not to BathynomOS, so their names change from one maker to another. If you do not find them, search for the model of your computer with "boot menu" and "Secure Boot".
 
 **Before you start, if this computer has Windows:**
 
@@ -56,40 +56,40 @@ These settings belong to the computer, not to Hearth, so their names change from
 
 1. Turn the computer off, and plug in the USB drive and your controller.
 2. Turn it on and press the key of its setup several times, often F2 or Delete. From Windows, you can go there without that key: Settings > System > Recovery in Windows 11, Settings > Update & Security > Recovery in Windows 10, then Advanced startup > Restart now, then Troubleshoot > Advanced options > UEFI Firmware Settings.
-3. **Turn Secure Boot off**, often under "Security" or "Boot". It only lets a computer start the systems that its maker knows, and Hearth is not one of them.
+3. **Turn Secure Boot off**, often under "Security" or "Boot". It only lets a computer start the systems that its maker knows, and BathynomOS is not one of them.
 4. Save and leave the setup. As the computer starts again, press the key of its boot menu, often F12, F11, F8 or Escape, and choose the USB drive.
 
 On a handheld, buttons replace these keys, often a volume button held while you press Power: look in its maker's documentation. If it only has USB-C ports, the drive needs an adapter.
 
-Hearth then asks for your language. From here on, the controller is enough. A wireless one has to be paired. If there is no keyboard either, Hearth tells you how on the screen. If there is one, as on a laptop, connect the controller with a cable or use the arrows, Enter and Escape, and pair it at the end in Settings > Controllers.
+BathynomOS then asks for your language. From here on, the controller is enough. A wireless one has to be paired. If there is no keyboard either, BathynomOS tells you how on the screen. If there is one, as on a laptop, connect the controller with a cable or use the arrows, Enter and Escape, and pair it at the end in Settings > Controllers.
 
 ## 4. Install
 
-**The installation erases the disk that you choose, all of it:** Windows or any other system, programs, photos, documents. Nothing can bring them back, and Hearth cannot share a disk with another system. Copy what matters to another drive first.
+**The installation erases the disk that you choose, all of it:** Windows or any other system, programs, photos, documents. Nothing can bring them back, and BathynomOS cannot share a disk with another system. Copy what matters to another drive first.
 
 The other disks of the computer are left as they are. If you are not sure which one is which, turn the computer off and unplug those you want to keep.
 
 1. Choose your language.
-2. Choose the disk, then **Install**. Hearth shows its name and its size, and asks once more before it erases it. On battery power, a computer needs a battery at 50 % or more, or its charger.
+2. Choose the disk, then **Install**. BathynomOS shows its name and its size, and asks once more before it erases it. On battery power, a computer needs a battery at 50 % or more, or its charger.
 3. Leave the USB drive in and the computer on until the end.
 4. Choose **Power off**, remove the USB drive, and turn the computer on.
 
-Hearth then asks for a few things, such as the time and your name, and opens the home screen. A wireless controller that you paired during the installation has to be paired again.
+BathynomOS then asks for a few things, such as the time and your name, and opens the home screen. A wireless controller that you paired during the installation has to be paired again.
 
-If another system starts instead, or none, open the setup of the computer again (step 3) and put the disk with Hearth first in the boot order.
+If another system starts instead, or none, open the setup of the computer again (step 3) and put the disk with BathynomOS first in the boot order.
 
 To use the USB drive for something else, choose **Erase** in the list of operating systems of Imager.
 
 ## 5. Add your games
 
-Hearth comes without games: you bring your own.
+BathynomOS comes without games: you bring your own.
 
 1. On a computer, use a USB drive in the exFAT or FAT32 format, as nearly all are sold. FAT32 does not hold files of 4 GB or more.
 2. Copy your games to it, in any folder.
 3. Plug it into the console. On the home screen, choose **Add**, then **USB drive**.
 4. Choose the games, then **Import**. They are copied to the console, and you can unplug the drive at the end.
 
-Hearth never writes to that drive.
+BathynomOS never writes to that drive.
 
 | Games for | Files |
 |---|---|
@@ -131,13 +131,13 @@ An update keeps your games, saves and settings. On battery power, it needs a bat
 
 **With a USB drive.** No network is needed on the console.
 
-1. On the page of the [latest version](https://github.com/hearth-console/hearth/releases/latest), download `SHA256SUMS`, `SHA256SUMS.gpg` and the three files whose names start with `hearth_` and contain `x86-64`.
+1. On the page of the [latest version](https://github.com/bathynomos/bathynomos/releases/latest), download `SHA256SUMS`, `SHA256SUMS.gpg` and the three files whose names start with `bathynomos_` and contain `x86-64`.
 2. Copy these five files to a USB drive in the exFAT or FAT32 format, outside any folder. Do not rename or unpack them.
 3. Plug the drive into the console, and open **Settings > System > System update**.
 
 **Going back to the previous version** happens by itself. The console keeps the version before the update: if the new one does not start after three tries, the previous one comes back with your games and saves, and a message says so. The computer restarts a few times meanwhile, so leave it on.
 
-Hearth has no button to go back from a version that starts. You can install the older version again from a USB drive, but that erases the games and the saves.
+BathynomOS has no button to go back from a version that starts. You can install the older version again from a USB drive, but that erases the games and the saves.
 
 ## 8. When something goes wrong
 
@@ -146,7 +146,7 @@ Hearth has no button to go back from a version that starts. You can install the 
 | The computer does not offer the USB drive | Try another USB port. Write the drive again. Check that the computer is not set to start in "Legacy" or "CSM" mode |
 | It refuses to start the drive, or speaks of a "security violation" | Secure Boot is still on ([step 3](#3-start-the-computer-from-the-drive)) |
 | The screen stays dark | Wait two minutes. Then try another output of the computer, and another screen or cable. With both Intel or AMD and NVIDIA graphics, plug the screen into the output of the first |
-| "No internal storage large enough was found" | Hearth needs an internal disk of 32 GB, and does not install on a USB drive. If the setup of the computer has a storage mode called RAID or Intel RST, choose AHCI instead. A Windows on another disk may then not start |
+| "No internal storage large enough was found" | BathynomOS needs an internal disk of 32 GB, and does not install on a USB drive. If the setup of the computer has a storage mode called RAID or Intel RST, choose AHCI instead. A Windows on another disk may then not start |
 | The controller does nothing | Connect it with a cable. A keyboard works too: the arrows, Enter and Escape |
 | A game does not start | Remove it and add it again. Its save is kept |
 | Nothing answers any more | Hold the power button until the computer turns off, then turn it on |
@@ -154,7 +154,7 @@ Hearth has no button to go back from a version that starts. You can install the 
 
 **A factory reset**, also in Settings > System, erases every game, profile, save and setting, and keeps the system.
 
-**To remove Hearth**, install another system over it, such as Windows from a USB drive made with Microsoft's tool.
+**To remove BathynomOS**, install another system over it, such as Windows from a USB drive made with Microsoft's tool.
 
 ## 9. Known issues
 
@@ -162,15 +162,15 @@ Hearth has no button to go back from a version that starts. You can install the 
 - **No commercial game has been tried**, only small games written for the tests.
 - **NVIDIA graphics** do not work.
 - **The most recent Intel graphics** may leave the screen dark.
-- **Steam Deck OLED:** no sound from the speakers or the headphone jack, and no microphone ([#221](https://github.com/hearth-console/hearth/issues/221)).
-- **Laptops with some Realtek Wi-Fi adapters** can lose the connection often ([#232](https://github.com/hearth-console/hearth/issues/232)).
-- **A console left asleep without its charger** empties its battery ([#214](https://github.com/hearth-console/hearth/issues/214)). Power it off if you leave it for days.
-- **GameCube and Wii games** that follow the language of their console are in English ([#446](https://github.com/hearth-console/hearth/issues/446)).
-- **The firmware of the computer** cannot be updated from Hearth ([#226](https://github.com/hearth-console/hearth/issues/226)). Update it before you install.
+- **Steam Deck OLED:** no sound from the speakers or the headphone jack, and no microphone ([#221](https://github.com/bathynomos/bathynomos/issues/221)).
+- **Laptops with some Realtek Wi-Fi adapters** can lose the connection often ([#232](https://github.com/bathynomos/bathynomos/issues/232)).
+- **A console left asleep without its charger** empties its battery ([#214](https://github.com/bathynomos/bathynomos/issues/214)). Power it off if you leave it for days.
+- **GameCube and Wii games** that follow the language of their console are in English ([#446](https://github.com/bathynomos/bathynomos/issues/446)).
+- **The firmware of the computer** cannot be updated from BathynomOS ([#226](https://github.com/bathynomos/bathynomos/issues/226)). Update it before you install.
 
 ## 10. Report a problem
 
-Look first in the [open issues](https://github.com/hearth-console/hearth/issues): someone may have reported it. If not, fill in [this form](https://github.com/hearth-console/hearth/issues/new?template=problem.yml). It needs a free GitHub account, and everything you write there is public.
+Look first in the [open issues](https://github.com/bathynomos/bathynomos/issues): someone may have reported it. If not, fill in [this form](https://github.com/bathynomos/bathynomos/issues/new?template=problem.yml). It needs a free GitHub account, and everything you write there is public.
 
 What helps most:
 

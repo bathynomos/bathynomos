@@ -6,7 +6,7 @@ Status: accepted (2026-12-21), amended by [0066](0066-games-of-a-computer.md) (a
 The previous plan ran the game as a child of the UI and froze it with SIGSTOP. The game died with the UI, and SIGSTOP stops a process in the middle of a frame and an audio buffer (the earlier project recorded sound persisting after suspend). A console's HOME button pauses any game the same way, cooperative or not.
 
 ## Decision
-Each game runs in a transient systemd unit started through the systemd D-Bus API. A game is a Wayland client in a unit that, when cooperative, exposes the game-host D-Bus interface ([`org.hearth.Game1`](../../protocols/dbus/org.hearth.Game1.xml)). A data manifest describes each engine ([engines and game units](../../protocols/engine-manifest.md)). In v1 there is one engine, `hearth-emu`, a libretro host with one process per game.
+Each game runs in a transient systemd unit started through the systemd D-Bus API. A game is a Wayland client in a unit that, when cooperative, exposes the game-host D-Bus interface ([`org.bathynomos.Game1`](../../protocols/dbus/org.bathynomos.Game1.xml)). A data manifest describes each engine ([engines and game units](../../protocols/engine-manifest.md)). In v1 there is one engine, `bathynomos-emu`, a libretro host with one process per game.
 
 Pause has two phases:
 1. Cooperative: the shell requests a pause; the host finishes the frame, corks and discards its audio, writes the save and acknowledges.

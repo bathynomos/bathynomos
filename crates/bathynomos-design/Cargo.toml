@@ -1,0 +1,28 @@
+[package]
+name = "bathynomos-design"
+description = "The BathynomOS.Design QML module: the design tokens and components shared by BathynomOS's Qt Quick programs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+links = "bathynomos-design"
+
+[features]
+default = ["qt"]
+# The QML module, and what converts to the types of Qt.
+qt = ["dep:cxx", "dep:cxx-qt", "dep:cxx-qt-lib", "dep:cxx-qt-build", "dep:bathynomos-qt-build"]
+
+[dependencies]
+cxx = { version = "1", optional = true }
+cxx-qt = { version = "0.10", optional = true }
+cxx-qt-lib = { version = "0.10", optional = true }
+serde.workspace = true
+unicode-normalization = "0.1"
+
+[build-dependencies]
+cxx-qt-build = { version = "0.10", optional = true }
+bathynomos-qt-build = { path = "../bathynomos-qt-build", optional = true }
+
+[lints]
+workspace = true

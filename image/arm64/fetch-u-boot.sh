@@ -1,7 +1,7 @@
 #!/bin/sh
 # Fetches U-Boot (GPL-2.0) into the new directory $1, from its repository, checked
-# by its commit hash, with what every U-Boot of Hearth shares: the patches and the
-# configuration `hearth-common.config` in the directory u-boot, beside this script.
+# by its commit hash, with what every U-Boot of BathynomOS shares: the patches and the
+# configuration `bathynomos-common.config` in the directory u-boot, beside this script.
 #
 # The patches are dropped once a release of U-Boot includes them.
 #
@@ -16,4 +16,4 @@ git -C "$1" fetch --quiet --depth 1 https://github.com/u-boot/u-boot.git "$commi
 git -C "$1" checkout --quiet FETCH_HEAD
 test "$(git -C "$1" rev-parse HEAD)" = "$commit"
 git -C "$1" apply "$shared"/patches/*.patch
-cp "$shared/hearth-common.config" "$1/board/"
+cp "$shared/bathynomos-common.config" "$1/board/"

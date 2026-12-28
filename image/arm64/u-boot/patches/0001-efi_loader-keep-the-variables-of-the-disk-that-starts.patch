@@ -1,4 +1,4 @@
-From: The Hearth Authors
+From: The BathynomOS Authors
 Subject: [PATCH] efi_loader: keep the variables of the disk that starts
 
 The file of the UEFI variables is on the first EFI system partition found, which

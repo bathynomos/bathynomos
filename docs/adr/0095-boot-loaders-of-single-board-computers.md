@@ -3,7 +3,7 @@
 Status: accepted (2026-12-25). Completes [0050](0050-an-image-for-64-bit-arm.md) and [0059](0059-arm-machines-from-device-trees.md) for the boards with a processor of Rockchip or Allwinner. Not tried on a board.
 
 ## Context
-The processor of a single-board computer has a small program inside, which reads the next one from a fixed place of the medium: [sector 64](https://github.com/u-boot/u-boot/blob/904d52b8cc8ae5e7983fc2a328a1fde200702c93/doc/board/rockchip/rockchip.rst) for Rockchip; [8 KiB or 128 KiB](https://github.com/u-boot/u-boot/blob/904d52b8cc8ae5e7983fc2a328a1fde200702c93/doc/board/allwinner/sunxi.rst) for the Allwinner H6. That program starts the memory, which differs from board to board, so there is one boot loader per board, while Hearth has one image for all ([#337](https://github.com/hearth-console/hearth/issues/337)).
+The processor of a single-board computer has a small program inside, which reads the next one from a fixed place of the medium: [sector 64](https://github.com/u-boot/u-boot/blob/904d52b8cc8ae5e7983fc2a328a1fde200702c93/doc/board/rockchip/rockchip.rst) for Rockchip; [8 KiB or 128 KiB](https://github.com/u-boot/u-boot/blob/904d52b8cc8ae5e7983fc2a328a1fde200702c93/doc/board/allwinner/sunxi.rst) for the Allwinner H6. That program starts the memory, which differs from board to board, so there is one boot loader per board, while BathynomOS has one image for all ([#337](https://github.com/bathynomos/bathynomos/issues/337)).
 
 U-Boot gives each of these boards UEFI, from where everything is as in 0050. It names the device tree of each of its configurations, and `cargo xtask machines` already knows by their device trees which machines the image has the drivers for.
 
@@ -23,9 +23,9 @@ U-Boot gives each of these boards UEFI, from where everything is as in 0050. It 
 
 **USB first, then the SD card, then the internal storage**, without a keyboard or a picture, as on the other machines. No settings are kept, nor read from those another U-Boot left.
 
-**The installer copies the boot loader** to the disk it installs on (`hearth-boot-loader@.service`), since systemd-repart copies partitions only, and erases the rest. It takes that of the medium, which is by construction the one of this board. If the medium has none, because the board started from a U-Boot of its own, it puts back the one of the disk. If the installation fails, the boot loader goes back only where the disk was erased: until then, the disk may hold another system. It takes only a boot loader of Hearth, which ends with a mark: any other may go on inside a partition, and would not start once that is erased.
+**The installer copies the boot loader** to the disk it installs on (`bathynomos-boot-loader@.service`), since systemd-repart copies partitions only, and erases the rest. It takes that of the medium, which is by construction the one of this board. If the medium has none, because the board started from a U-Boot of its own, it puts back the one of the disk. If the installation fails, the boot loader goes back only where the disk was erased: until then, the disk may hold another system. It takes only a boot loader of BathynomOS, which ends with a mark: any other may go on inside a partition, and would not start once that is erased.
 
-**A board with a U-Boot in its SPI flash needs none of this**, if that one gives UEFI: Rockchip's processors [look there first, then on the eMMC, then on the SD card](https://wiki.pine64.org/wiki/RK3399_boot_sequence). Hearth does not write to that memory: a mistake there needs tools to repair.
+**A board with a U-Boot in its SPI flash needs none of this**, if that one gives UEFI: Rockchip's processors [look there first, then on the eMMC, then on the SD card](https://wiki.pine64.org/wiki/RK3399_boot_sequence). BathynomOS does not write to that memory: a mistake there needs tools to repair.
 
 **An update does not touch the boot loader**, as 0050 says.
 
@@ -33,8 +33,8 @@ U-Boot gives each of these boards UEFI, from where everything is as in 0050. It 
 - **Eight boot loaders were built**, on x86-64: RockPro64, Pinebook Pro and ROC-RK3399-PC-PLUS (RK3399), Orange Pi 3 (H6), Orange Pi 3B (RK3566), NanoPi M5 (RK3576), ROCK 5B+ and NanoPC-T6 (RK3588). They take from 803 to 937 KiB of the 992. The 77 others are not built yet, and no workflow builds them: some may not fit.
 - `mkimage` and `dumpimage` of U-Boot recognise their parts, where the first one looks for the second: the start of the memory and SPL, then U-Boot, Trusted Firmware-A and the device tree.
 - **On a disk made by systemd-repart from the partition files of an installed one**, the first partition starts at 1 MiB, after the end of the largest, which leaves the table as it was.
-- **The configurations of all 85 boards** were made, not compiled: each has every option that Hearth asks for, which the build checks.
-- **The commands of the installer**, on disk images: a boot loader on the medium replaces that of the disk, one on the disk alone comes back after the partitions are made, one that is not of Hearth is not copied, and none leaves a blank. The units themselves have not run.
+- **The configurations of all 85 boards** were made, not compiled: each has every option that BathynomOS asks for, which the build checks.
+- **The commands of the installer**, on disk images: a boot loader on the medium replaces that of the disk, one on the disk alone comes back after the partitions are made, one that is not of BathynomOS is not copied, and none leaves a blank. The units themselves have not run.
 - **The start-up commands**, in a U-Boot built for QEMU's 64-bit machine with the same options: systemd-boot starts from the USB drive before the internal one, and from the internal one if the USB drive holds no boot loader.
 - **The code of the RK3399's second processor**, by reading its first bytes: the table of its entry points is right.
 
@@ -50,11 +50,11 @@ U-Boot gives each of these boards UEFI, from where everything is as in 0050. It 
 
 ## Consequences
 - **The first start is from an SD card**, or an eMMC written on another machine: these processors do not start from a USB drive by themselves. Once the board has its boot loader on the eMMC, or in its SPI flash, the installer works from USB.
-- **A disk with another system's boot loader loses it.** If the board started from that one, it needs an SD card with the boot loader of Hearth to start again. So does a board that loses its power while the installer writes its disk.
+- **A disk with another system's boot loader loses it.** If the board started from that one, it needs an SD card with the boot loader of BathynomOS to start again. So does a board that loses its power while the installer writes its disk.
 - **The Tanix TX6 starts from its SD card or its internal storage only**: its U-Boot does not drive its USB ports.
 - **An installation on an NVMe drive or a USB drive does not start alone**: the card or the eMMC that holds the boot loader has to stay.
 - **A system already on the eMMC of a Rockchip board starts before the card.** It has to be erased first, or the eMMC switched off if the board has a way to.
-- **On the few Rockchip boards whose device tree counts the SD card first**, U-Boot looks at the eMMC before the card. It matters when both hold Hearth.
+- **On the few Rockchip boards whose device tree counts the SD card first**, U-Boot looks at the eMMC before the card. It matters when both hold BathynomOS.
 - **A board with an H6 does not sleep**: U-Boot says that this needs one more program, for a third kind of processor, which is left out.
 - **The build needs `lld`, `llvm`, `swig`, `python-setuptools` and `python-pyelftools`** in the container of packages, beside what U-Boot already needs.
 - **Releases do not carry these files yet.** `cargo xtask installer --boot-loader <file>` puts one on a medium.

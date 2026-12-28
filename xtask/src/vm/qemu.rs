@@ -93,10 +93,10 @@ const ARM64_FIRMWARE: &[(&str, &str)] = &[(
 pub const ARM64_FLASH_SIZE: u64 = 64 * 1024 * 1024;
 
 impl Firmware {
-    /// Uses `HEARTH_OVMF_CODE` and `HEARTH_OVMF_VARS` if set, else the first installed pair.
+    /// Uses `BATHYNOMOS_OVMF_CODE` and `BATHYNOMOS_OVMF_VARS` if set, else the first installed pair.
     pub fn find(arch: Arch) -> Result<Self> {
-        let code = std::env::var_os("HEARTH_OVMF_CODE");
-        let vars = std::env::var_os("HEARTH_OVMF_VARS");
+        let code = std::env::var_os("BATHYNOMOS_OVMF_CODE");
+        let vars = std::env::var_os("BATHYNOMOS_OVMF_VARS");
         match (code, vars) {
             (Some(code), Some(vars)) => Ok(Self {
                 code: code.into(),
@@ -114,11 +114,11 @@ impl Firmware {
             .find(|firmware| firmware.code.is_file() && firmware.vars.is_file())
             .ok_or_else(|| {
                 anyhow::anyhow!(
-                    "no UEFI firmware found; install it or set HEARTH_OVMF_CODE and \
-                         HEARTH_OVMF_VARS"
+                    "no UEFI firmware found; install it or set BATHYNOMOS_OVMF_CODE and \
+                         BATHYNOMOS_OVMF_VARS"
                 )
             }),
-            _ => bail!("HEARTH_OVMF_CODE and HEARTH_OVMF_VARS must be set together"),
+            _ => bail!("BATHYNOMOS_OVMF_CODE and BATHYNOMOS_OVMF_VARS must be set together"),
         }
     }
 
@@ -424,7 +424,7 @@ fn gpu_device(arch: Arch, outputs: &[Output]) -> String {
         .enumerate()
         .map(|(index, output)| {
             json!({
-                "name": format!("hearth-{}", index + 1),
+                "name": format!("bathynomos-{}", index + 1),
                 "xres": output.mode.width,
                 "yres": output.mode.height,
             })
@@ -542,7 +542,7 @@ mod tests {
             option_values(&args, "-device"),
             [
                 "virtio-blk-pci,drive=disk0,bootindex=0",
-                r#"{"driver":"virtio-vga","id":"gpu0","max_outputs":2,"outputs":[{"name":"hearth-1","xres":800,"yres":1280},{"name":"hearth-2","xres":1920,"yres":1080}]}"#,
+                r#"{"driver":"virtio-vga","id":"gpu0","max_outputs":2,"outputs":[{"name":"bathynomos-1","xres":800,"yres":1280},{"name":"bathynomos-2","xres":1920,"yres":1080}]}"#,
                 "virtio-multitouch-pci",
                 "qemu-xhci,id=usb",
                 "usb-audio,bus=usb.0,audiodev=audio0",
@@ -575,9 +575,9 @@ mod tests {
         assert_eq!(
             option_values(&args, "-virtfs"),
             [
-                "local,path=/out/vm/boot/guest,mount_tag=hearth-results,\
+                "local,path=/out/vm/boot/guest,mount_tag=bathynomos-results,\
                  security_model=none,id=results",
-                "local,path=/out/payload,mount_tag=hearth-payload,\
+                "local,path=/out/payload,mount_tag=bathynomos-payload,\
                  security_model=none,readonly=on,id=payload",
             ]
         );
@@ -638,7 +638,7 @@ mod tests {
             option_values(&args, "-device"),
             [
                 "virtio-blk-pci,drive=disk0,bootindex=0",
-                r#"{"driver":"virtio-vga","id":"gpu0","max_outputs":1,"outputs":[{"name":"hearth-1","xres":1280,"yres":800}]}"#,
+                r#"{"driver":"virtio-vga","id":"gpu0","max_outputs":1,"outputs":[{"name":"bathynomos-1","xres":1280,"yres":800}]}"#,
                 "virtio-net-pci,netdev=cable,romfile=",
                 "qemu-xhci,id=usb",
                 "usb-audio,bus=usb.0,audiodev=audio0",
@@ -698,7 +698,7 @@ mod tests {
             option_values(&args, "-device"),
             [
                 "virtio-blk-pci,drive=disk0,bootindex=0",
-                r#"{"driver":"virtio-gpu-pci","id":"gpu0","max_outputs":1,"outputs":[{"name":"hearth-1","xres":1280,"yres":800}]}"#,
+                r#"{"driver":"virtio-gpu-pci","id":"gpu0","max_outputs":1,"outputs":[{"name":"bathynomos-1","xres":1280,"yres":800}]}"#,
                 "qemu-xhci,id=usb",
                 "usb-audio,bus=usb.0,audiodev=audio0",
                 "virtio-keyboard-pci",

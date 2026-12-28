@@ -1,6 +1,6 @@
 systems = ["nds"]
 exec = [
-    "/usr/bin/hearth-emu",
+    "/usr/bin/bathynomos-emu",
     "--core", "/usr/lib/libretro/melonds-ds_libretro.so",
     "--system", "{system}",
     "--save-dir", "{save_dir}",

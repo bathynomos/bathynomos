@@ -5,7 +5,7 @@
 # Called by third-party.sh.
 #
 # The firmware picks the device tree of the machine, completes it, and passes it
-# on with the U-Boot of its family, which looks for Hearth's boot loader on a USB
+# on with the U-Boot of its family, which looks for BathynomOS's boot loader on a USB
 # drive, then on the internal storage.
 #
 # The patches are dropped once a release of U-Boot includes them.
@@ -37,10 +37,10 @@ build_family() {
     cp --recursive "$work/u-boot" "$source"
     cd "$source"
     git apply "$chromebook"/patches/*.patch
-    cp "$chromebook/u-boot.config" board/hearth.config
-    cp "$chromebook/u-boot.env" board/hearth.env
+    cp "$chromebook/u-boot.config" board/bathynomos.config
+    cp "$chromebook/u-boot.env" board/bathynomos.env
     if [ -n "$4" ]; then
-        echo "kernel_addr_r=$4" >> board/hearth.env
+        echo "kernel_addr_r=$4" >> board/bathynomos.env
     fi
     trees=
     for tree in dts/upstream/src/arm64/"$3"*.dts; do
@@ -48,7 +48,7 @@ build_family() {
         tree="${tree%.dts}"
         trees="$trees $tree"
     done
-    make "$2_defconfig" hearth-common.config hearth.config
+    make "$2_defconfig" bathynomos-common.config bathynomos.config
     make --jobs "$(nproc)" DEVICE_TREE="$tree" CONFIG_OF_LIST="$trees" \
         u-boot-nodtb.bin dtbs tools
 
@@ -69,7 +69,7 @@ PATH="$work/sc7180/scripts/dtc:$PATH" "$work/sc7180/tools/mkimage" -f "$work/u-b
 cd "$work/vboot"
 # Its warnings are errors by default, and it calls functions that OpenSSL 3 deprecates.
 make --jobs "$(nproc)" USE_FLASHROM=0 WERROR= futil
-# The keys are public: in developer mode, the only one that starts Hearth, the
+# The keys are public: in developer mode, the only one that starts BathynomOS, the
 # firmware accepts any.
 keys=tests/devkeys
 kernel="$work/chromebook.kernel"
@@ -82,6 +82,6 @@ build/futility/futility vbutil_kernel --pack "$kernel" --version 1 --arch aarch6
 build/futility/futility vbutil_kernel --verify "$kernel" --signpubkey "$keys/kernel_subkey.vbpubk"
 
 usr="$DESTDIR/usr"
-install -D --mode=0644 "$kernel" "$usr/lib/hearth/chromebook.kernel"
+install -D --mode=0644 "$kernel" "$usr/lib/bathynomos/chromebook.kernel"
 install -D --mode=0644 "$SRCDIR/image/mkosi.conf.d/arm64/mkosi.repart/05-chromebook.conf" \
-    "$usr/lib/hearth/install.repart.d/05-chromebook.conf"
+    "$usr/lib/bathynomos/install.repart.d/05-chromebook.conf"

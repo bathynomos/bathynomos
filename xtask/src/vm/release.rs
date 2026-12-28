@@ -1,4 +1,4 @@
-//! The latest release of Hearth, published in the network of the guest in place of the
+//! The latest release of BathynomOS, published in the network of the guest in place of the
 //! one on GitHub: `tests/online/release.py` serves it, with a certificate of its own.
 
 use std::fs;

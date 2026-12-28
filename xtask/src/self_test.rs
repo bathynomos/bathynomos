@@ -14,16 +14,16 @@ use crate::{disk, repo_root, run_command};
 const PROFILE: &str = "self-test";
 
 /// The partition of the reports, by the name that the image looks for
-/// (`image/system-disk/usr/lib/udev/rules.d/91-hearth-system-disk.rules`).
-const REPORTS_PARTITION: &str = "hearth-reports";
+/// (`image/system-disk/usr/lib/udev/rules.d/91-bathynomos-system-disk.rules`).
+const REPORTS_PARTITION: &str = "bathynomos-reports";
 /// The name of the drive on a computer.
-const REPORTS_LABEL: &str = "HEARTH";
+const REPORTS_LABEL: &str = "BATHYNOMOS";
 /// Room for the journals and the core dumps of many starts.
 const REPORTS_SIZE: u64 = 512 << 20;
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// Disk image to start from the drive [default: out/image/prod/hearth.raw]
+    /// Disk image to start from the drive [default: out/image/prod/bathynomos.raw]
     #[arg(long, value_name = "PATH")]
     image: Option<PathBuf>,
 }
@@ -33,10 +33,10 @@ pub fn run(args: &Args) -> Result<()> {
     let image = args
         .image
         .clone()
-        .unwrap_or_else(|| root.join("out/image/prod/hearth.raw"));
+        .unwrap_or_else(|| root.join("out/image/prod/bathynomos.raw"));
     let dir = root.join("out/self-test");
     fs::create_dir_all(&dir).with_context(|| format!("failed to create {}", dir.display()))?;
-    let drive = dir.join("hearth-self-test.raw");
+    let drive = dir.join("bathynomos-self-test.raw");
     make(&image, &drive)?;
     println!("self-test drive: {}", drive.display());
     Ok(())
