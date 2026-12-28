@@ -2,14 +2,18 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::Path;
 
 use bathynomos_games::{GameId, SystemId};
-use bathynomos_library::{Cause, Error, MAX_CARRIED_SAVE, NewSave, SaveVersion};
+use bathynomos_library::{
+    Cause, Error, GameTypes, Interrupt, MAX_CARRIED_SAVE, NewSave, Place, SaveVersion,
+};
 use bathynomos_peer::{Item, Offer, Reception, SaveOffer, Store as _, StoreError};
 use bathynomos_save::{Contents, Digest, Entry, Record};
 use serde_json::{Value, json};
+use zip::ZipWriter;
+use zip::write::SimpleFileOptions;
 
 use crate::console::{Console, TestResult, assert_settled, exchange, home, paired, write_save};
 use crate::program::program;
@@ -949,4 +953,81 @@ fn a_save_that_an_app_replaced_can_be_returned_to() -> TestResult {
         Some(&b"never described"[..])
     );
     Ok(())
+}
+
+/// Installs on `console` a program whose recipe says that `local` stays there.
+fn install_with_local(console: &Console, revision: u32, local: &str) -> TestResult<GameId> {
+    let drive = console.dir.path().join("drive");
+    fs::write(drive.join("quest"), b"program")?;
+    let recipe = format!(
+        "format = 2\nid = \"example-quest\"\nrevision = {revision}\ntitle = \"Example Quest\"\n\
+         version = \"1.0\"\nlicence = \"MIT\"\nsources = \"https://example.org/quest\"\n\
+         build = \"official\"\nexec = [\"{{program}}/quest\"]\ntype = \"game\"\n\
+         saves = {{ local = [{local}] }}\n\
+         [[download]]\nurl = \"https://example.org/quest\"\nsize = 7\nsha256 = \"{}\"\n\
+         kind = \"file\"\nname = \"quest\"\nexecutable = true\n",
+        Digest::of(b"program")
+    );
+    let mut archive = ZipWriter::new(fs::File::create(drive.join("quest.bathynomos-recipe"))?);
+    archive.start_file("recipe.toml", SimpleFileOptions::default())?;
+    archive.write_all(recipe.as_bytes())?;
+    archive.finish()?;
+    let interrupt = Interrupt::new();
+    let types = GameTypes::known(&[SystemId::Native]);
+    let found = console
+        .library
+        .scan(&[drive], &types, &interrupt, |_| {})?
+        .and_then(|mut found| found.recipes.pop())
+        .ok_or("no recipe")?;
+    let installed = console.library.install_program(
+        &found,
+        &BTreeMap::new(),
+        Place::Console,
+        &interrupt,
+        |_| {},
+    );
+    Ok(installed.map_err(|error| format!("{error:?}"))?.id)
+}
+
+#[test]
+fn what_a_recipe_calls_local_stays_on_each_console() -> TestResult {
+    const VIDEO: &str = "home/.config/quest/video.cfg";
+    let play = |console: &Console, game: &GameId, progress: &str, video: &str| -> TestResult {
+        let session = console.library.begin_session(&console.player, game)?;
+        let dir = session.ok_or("no such profile")?.save_dir;
+        fs::create_dir_all(dir.join("home/.config/quest"))?;
+        fs::write(dir.join("home/quest.sav"), progress)?;
+        fs::write(dir.join(VIDEO), video)?;
+        Ok(console.library.end_session(&console.player, game, true)?)
+    };
+    let found = |console: &Console, game: &GameId| -> TestResult<(String, String)> {
+        let dir = console.save_dir(game);
+        Ok((
+            fs::read_to_string(dir.join("home/quest.sav"))?,
+            fs::read_to_string(dir.join(VIDEO))?,
+        ))
+    };
+    let (salon, bedroom) = home()?;
+    let game = install_with_local(&salon, 1, &format!("\"{VIDEO}\""))?;
+    assert_eq!(
+        install_with_local(&bedroom, 1, &format!("\"{VIDEO}\""))?,
+        game
+    );
+
+    play(&salon, &game, "one", "1080p")?;
+    exchange(&salon, &bedroom)?;
+    bedroom.library.waiting_saves(&bedroom.player, &game)?;
+    assert!(!bedroom.save_dir(&game).join(VIDEO).exists());
+    play(&bedroom, &game, "two", "720p")?;
+    exchange(&salon, &bedroom)?;
+    assert_eq!(found(&salon, &game)?, ("two".into(), "1080p".into()));
+    assert_eq!(found(&bedroom, &game)?, ("two".into(), "720p".into()));
+    assert_settled(&salon, &bedroom)?;
+
+    // Other settings alone are no other save.
+    play(&salon, &game, "two", "480p")?;
+    exchange(&salon, &bedroom)?;
+    assert_eq!(found(&bedroom, &game)?, ("two".into(), "720p".into()));
+    assert!(choices(&bedroom, &game)?.is_empty());
+    assert_settled(&salon, &bedroom)
 }

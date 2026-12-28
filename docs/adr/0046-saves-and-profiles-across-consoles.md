@@ -87,7 +87,7 @@ The paths are those of the player's layer, below `home/` or `program/`, under th
 - "Local sync" adds the tables and the record, and `bathynomos-library` reads the containers it only measured until now, to compare them. The format of the container moves to a crate shared with `bathynomos-emu`.
 - The list of ancestors grows by 16 bytes for each exchange that follows a change. It is never cut: a missing ancestor costs a question.
 - A game that writes a log or its settings at every start has a new revision each time. Opened on two consoles that did not meet in between, it leads to a question even if nobody saved. Wine may do so for every Windows game, since it rewrites the registry (unverified): "Local sync" measures it first, and settles what of a Windows game's settings belongs to one machine.
-- Which files each core leaves in the save directory beside the saves is unverified for PPSSPP, melonDS DS and Azahar; "Local sync" checks it.
+- Azahar keeps the memory of its virtual console beside the saves. The identity in it, which some games write in their saves, is drawn at random when a game first starts, and travels with the save. PPSSPP and melonDS DS leave empty directories there, and nothing else.
 
 ## What would change it
 A core whose saves depend on the processor; games that save so often on two consoles that the question becomes usual.
