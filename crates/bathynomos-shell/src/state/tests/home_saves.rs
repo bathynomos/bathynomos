@@ -119,6 +119,20 @@ fn a_launch_waits_for_a_save_on_its_way() -> TestResult {
 }
 
 #[test]
+fn a_launch_that_goes_on_leaves_the_news_of_its_game() -> TestResult {
+    let mut console = launching()?;
+    let game = game(0)?.id;
+    reports(&mut console, 0, SaveState::Arriving(HANDHELD.to_owned()))?;
+    console.wait(SPINNER_AFTER_MS + SAVE_ANSWER_WAIT_MS);
+    let news = News::NoRoomForSave(game);
+    console.input(Input::HomeDevices(Report::News(news.clone())));
+    let started = reports(&mut console, 0, SaveState::Ready)?;
+    assert!(started.contains(&Effect::StartGame { game: 0 }));
+    assert_eq!(console.notices(), [(NoticeKind::HomeDevices(news), 0)]);
+    Ok(())
+}
+
+#[test]
 fn the_player_plays_without_the_save_or_gives_up() -> TestResult {
     for (action, effects) in [
         (

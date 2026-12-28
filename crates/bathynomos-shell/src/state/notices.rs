@@ -581,8 +581,15 @@ impl Notices {
 
     /// Withdraws the notice about `subject`, shown or waiting.
     pub fn remove(&mut self, subject: Subject) {
-        self.shown.retain(|notice| notice.subject != subject);
-        self.waiting.retain(|waiting| waiting.subject != subject);
+        self.remove_if(subject, |_| true);
+    }
+
+    /// The same, if it says what `is_over` tells.
+    pub fn remove_if(&mut self, subject: Subject, is_over: impl Fn(&NoticeKind) -> bool) {
+        self.shown
+            .retain(|notice| notice.subject != subject || !is_over(&notice.kind));
+        self.waiting
+            .retain(|waiting| waiting.subject != subject || !is_over(&waiting.kind));
     }
 
     /// Hides or shows them all: hidden, they keep the time they have left, and

@@ -571,19 +571,27 @@ fn make_one_home(driver: &mut Driver, console: u32) -> Result<()> {
     driver.leave_my_devices()
 }
 
-/// The consoles play in the order of their numbers. Each has the save of every other in the end.
+/// The consoles play in the order of their numbers. Each has the save of every other in the
+/// end, as soon as the game is paused there.
 fn play_on_each_console(driver: &mut Driver, recording: &Recording, console: u32) -> Result<()> {
     for playing in 1..=3 {
         if playing == console {
             driver.launch_first_game()?;
             driver.replay(recording)?;
-            driver.close_game()?;
+            driver.pause_game()?;
         } else {
             driver.wait_for_a_save()?;
         }
         driver.reach(&format!("turn-{playing}-seen-by-{console}"))?;
         for other in 1..=3 {
             driver.wait_for_step(&format!("turn-{playing}-seen-by-{other}"))?;
+        }
+        if playing == console {
+            driver.resume_game()?;
+            driver.close_game()?;
+            driver.reach(&format!("turn-{playing}-over"))?;
+        } else {
+            driver.wait_for_step(&format!("turn-{playing}-over"))?;
         }
     }
     Ok(())

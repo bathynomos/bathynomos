@@ -80,7 +80,7 @@ pub struct PlayerView {
     profile: Option<ProfileView>,
     /// The name of their console; empty for this one.
     plays_here: bool,
-    /// Empty for another console that nothing names.
+    /// The name of their console; empty for this one, or when nothing tells which it is.
     plays_on: String,
 }
 

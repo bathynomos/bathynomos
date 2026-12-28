@@ -148,7 +148,9 @@ impl Shell {
         if self.save_on_its_way().is_some()
             && let Some(game) = self.launch_without_save()
         {
-            self.notices.remove(Subject::Game(game));
+            self.notices.remove_if(Subject::Game(game), |kind| {
+                matches!(kind, NoticeKind::SaveOnItsWay(_))
+            });
         }
         self.home_saves.awaited = None;
     }
