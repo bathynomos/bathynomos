@@ -72,7 +72,7 @@ ConditionPathExists=!/etc/initrd-release
 [Service]
 MemoryTHP=disable
 ExecStart=/usr/bin/sh -c '\
-journalctl --follow --lines=0 --output=cat _COMM=bathynomos-composit | \
+journalctl --follow --lines=0 --output=cat _COMM=bathynomos-comp | \
 while read -r line; do \
 case \"$$line\" in *\"has not reached its output\"*) \
 cat /proc/interrupts /proc/stat; \

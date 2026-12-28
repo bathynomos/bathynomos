@@ -49,9 +49,10 @@ jobs:
           echo "runs=$(jq --null-input --compact-output "[range(1; $RUNS + 1)]")" >> "$GITHUB_OUTPUT"
       - name: Find the image
         id: image
+        # A push to main builds the image without keeping it.
         run: |
           run=${IMAGE_RUN:-$(gh api --method GET "repos/$GH_REPO/actions/workflows/image.yml/runs" \
-            -f branch=main -f status=success -F per_page=1 --jq '.workflow_runs[0].id')}
+            -f branch=main -f status=success --jq 'first(.workflow_runs[] | select(.event != "push")).id')}
           echo "run=$run" >> "$GITHUB_OUTPUT"
           gh api "repos/$GH_REPO/actions/runs/$run" --jq '"\(.html_url) at \(.head_sha)"' >> "$GITHUB_STEP_SUMMARY"
       # Its artifact is deleted after a day, before a run of several is over.
