@@ -191,37 +191,48 @@ impl Client {
         self.tell(&Command::HoldGames(held));
     }
 
-    /// One request to a device that is connected.
-    pub async fn request(
+    /// One request to a device that is connected. It leaves at once; what comes back is waited
+    /// for without this client.
+    pub fn request(
         &self,
         device: &PublicKey,
         request: Request,
-    ) -> Result<Answer, RequestError> {
+    ) -> impl Future<Output = Result<Answer, RequestError>> + Send + use<> {
+        let sent = self.send_request(device, request);
+        async move {
+            let answer = sent?;
+            let in_time = async { answer.recv().await.map_err(|_| RequestError::Lost) };
+            let too_late = async {
+                async_io::Timer::after(REQUEST_TIME).await;
+                Err(RequestError::Lost)
+            };
+            let frame = futures_lite::future::or(in_time, too_late).await?;
+            frame
+                .said::<Answered>()
+                .map_err(|_| RequestError::Misunderstood)?
+                .into()
+        }
+    }
+
+    fn send_request(
+        &self,
+        device: &PublicKey,
+        request: Request,
+    ) -> Result<Receiver<Frame>, RequestError> {
         let (sender, answer) = async_channel::bounded(1);
         let asked = Asked {
             device: *device,
             request,
         };
-        {
-            let state = lock(&self.shared.state);
-            let session = state.session.as_ref().ok_or(RequestError::Offline)?;
-            let id = session.requests.add(sender).ok_or(RequestError::Lost)?;
-            let frame = Frame::new(Kind::Request, id, &asked).map_err(|_| {
-                session.requests.take(id);
-                RequestError::TooLarge
-            })?;
-            session.outbox.send(frame);
-        }
-        let in_time = async { answer.recv().await.map_err(|_| RequestError::Lost) };
-        let too_late = async {
-            async_io::Timer::after(REQUEST_TIME).await;
-            Err(RequestError::Lost)
-        };
-        let frame = futures_lite::future::or(in_time, too_late).await?;
-        frame
-            .said::<Answered>()
-            .map_err(|_| RequestError::Misunderstood)?
-            .into()
+        let state = lock(&self.shared.state);
+        let session = state.session.as_ref().ok_or(RequestError::Offline)?;
+        let id = session.requests.add(sender).ok_or(RequestError::Lost)?;
+        let frame = Frame::new(Kind::Request, id, &asked).map_err(|_| {
+            session.requests.take(id);
+            RequestError::TooLarge
+        })?;
+        session.outbox.send(frame);
+        Ok(answer)
     }
 
     fn tell(&self, command: &Command) {

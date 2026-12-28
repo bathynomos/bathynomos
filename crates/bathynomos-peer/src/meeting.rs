@@ -120,6 +120,8 @@ struct State {
     /// The announcements behind which there is a connection, or an attempt at one.
     called: BTreeSet<String>,
     attempt: Option<Attempt>,
+    /// The number of the last device that the player chose, since the page was opened.
+    chosen: u64,
     /// How many attempts were given the random value of this device since the player last
     /// compared digits.
     unanswered: u32,
@@ -248,10 +250,11 @@ impl Meeting {
     /// The player chose a candidate.
     pub(crate) fn pair(&self, hub: &Arc<Hub>, with: CandidateId) {
         let connection = {
-            let state = lock(&self.state);
+            let mut state = lock(&self.state);
             if !state.is_open {
                 return;
             }
+            state.chosen = state.next();
             let connection = state
                 .connections
                 .values()
@@ -266,9 +269,25 @@ impl Meeting {
 
     /// The player typed the address of a device to pair with.
     pub(crate) fn pair_at(&self, hub: &Arc<Hub>, address: SocketAddr) {
+        let chosen = {
+            let mut state = lock(&self.state);
+            if !state.is_open {
+                return;
+            }
+            state.chosen = state.next();
+            state.chosen
+        };
         let host = hub.clone();
         hub.spawn(async move {
-            let failure = match call(&host, address).await {
+            let called = call(&host, address).await;
+            if lock(&host.meeting.state).chosen != chosen {
+                // The player gave it up.
+                if let Ok(connection) = called {
+                    connection.close(Closing::Refused);
+                }
+                return;
+            }
+            let failure = match called {
                 Ok(connection) => {
                     if enter(&host, connection.clone(), Origin::Opened(None)) {
                         host.meeting.ask(&host, connection);
@@ -283,9 +302,7 @@ impl Meeting {
                     PairingFailure::NotFound
                 }
             };
-            if host.meeting.is_open() {
-                host.tell(Event::PairingFailed(failure));
-            }
+            host.tell(Event::PairingFailed(failure));
         });
     }
 
@@ -423,7 +440,10 @@ async fn reach(hub: &Arc<Hub>, name: String, addresses: Vec<SocketAddr>) {
             }
             Err(TransportError::SameKey) => {
                 // It stays called, so that the player is told once.
-                hub.tell(Event::PairingFailed(PairingFailure::SameKey));
+                let is_free = lock(&hub.meeting.state).attempt.is_none();
+                if is_free {
+                    hub.tell(Event::PairingFailed(PairingFailure::SameKey));
+                }
                 return;
             }
             Err(error) => tracing::debug!(%error, "a device to pair with is not there"),

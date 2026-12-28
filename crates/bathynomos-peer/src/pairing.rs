@@ -61,6 +61,8 @@ pub struct Introduction {
     /// What it says it is. It only words the question: the player decides.
     pub kind: DeviceKind,
     pub name: String,
+    /// Whether it shares with other devices already. It has to leave them to join others.
+    pub is_in_a_home: bool,
 }
 
 impl Introduction {
@@ -71,6 +73,7 @@ impl Introduction {
             proof: Proof::new(key, transport),
             kind,
             name: name.to_owned(),
+            is_in_a_home: false,
         }
     }
 
