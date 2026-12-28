@@ -2871,6 +2871,21 @@ impl Shell {
         self.no_controller.is_listening()
     }
 
+    /// Whether the next `Tick` may act on a button because it is held. The main
+    /// loop then gives every input received until the time of the `Tick` before
+    /// it.
+    pub fn is_holding(&self) -> bool {
+        self.held.is_some()
+            || self.held_level_key.is_some()
+            || self.guide_pressed_ms.is_some()
+            || self.power_pressed_ms.is_some()
+            || self
+                .asked_text
+                .as_ref()
+                .is_some_and(|asked| asked.entry.is_holding())
+            || self.program_keyboard().is_some_and(TextEntry::is_holding)
+    }
+
     /// When the main loop must send the next `Tick`, if ever.
     pub fn next_deadline_ms(&self) -> Option<u64> {
         let spinner = self

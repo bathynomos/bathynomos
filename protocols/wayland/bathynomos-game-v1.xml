@@ -10,8 +10,11 @@
     nothing from this protocol: their only toplevel is screen 0. Dual-screen
     systems (DS, 3DS) assign each toplevel a screen. The compositor shows
     screen 0 on the primary output and screen 1 on the next enabled output,
-    or both side by side on the primary output when it is the only one, and
-    configures each toplevel with the size it is shown at.
+    or the other way round, or both on the primary output when it is the
+    only one, as the player arranged them (set_game_screens in
+    bathynomos_shell_v1). It configures each toplevel with the size it is shown
+    at. A screen that the player left out keeps the size and the output it
+    would be shown at, and gets no frame callback.
 
     The outputs may change while a game runs: a display is connected, or the
     player chooses another. The game gets the new size as usual and is not
@@ -61,6 +64,18 @@
       </description>
       <arg name="width" type="uint"/>
       <arg name="height" type="uint"/>
+    </event>
+
+    <event name="main_screen">
+      <description summary="the screen the game keeps pace with">
+        The screen of a dual-screen game that the primary output shows, or
+        shows first when it has both. It is always shown while the game is
+        the foreground, and the other may not be: the game asks its frame
+        callbacks of the toplevel of this one. A callback asked of the other
+        before may never come. Sent on bind, and when it changes. It means
+        nothing to a game of one screen.
+      </description>
+      <arg name="screen" type="uint"/>
     </event>
 
     <request name="set_display_height">

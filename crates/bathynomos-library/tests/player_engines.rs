@@ -686,7 +686,7 @@ fn a_recipe_of_an_engine_that_breaks_the_format_is_refused_among_the_engines() -
          kind = \"file\"\nname = \"a\"\n",
         "0".repeat(64)
     );
-    let bathynomoss = replaced("example-runner", "bathynomos-runner");
+    let of_bathynomos = replaced("example-runner", "bathynomos-runner");
     for (from, to, manifest, reason) in [
         (
             "format = 1",
@@ -703,7 +703,7 @@ fn a_recipe_of_an_engine_that_breaks_the_format_is_refused_among_the_engines() -
         (
             "example-runner",
             "bathynomos-runner",
-            &bathynomoss,
+            &of_bathynomos,
             Reason::NotRecognised,
         ),
     ] {

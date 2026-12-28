@@ -4,6 +4,7 @@
 mod controller;
 mod network;
 mod sound;
+mod video;
 mod window;
 
 use std::env;
@@ -49,8 +50,9 @@ enum Command {
     Prepare { original: PathBuf },
     /// Plays until it is stopped.
     Play,
-    /// Shows the window until a finger taps it, as an app does whose button quits.
-    Read,
+    /// Plays the video of the server, then at a tap the one of a drive under `drives`, and ends
+    /// at the next, as an app does whose button quits.
+    Videos { drives: PathBuf },
     /// Plays the game `content` as an engine would, until it is stopped.
     Engine {
         /// What it keeps whatever the game.
@@ -86,13 +88,20 @@ fn main() -> Result<()> {
             language,
             content,
         } => run_engine(&data, &saves, &language, &content),
-        Command::Read => window::show(Input::Tap, || Ok(())),
+        Command::Videos { drives } => play_videos(&drives),
     }
 }
 
 fn home() -> Result<PathBuf> {
     let home = env::var_os("HOME").context("HOME is not set")?;
     Ok(home.into())
+}
+
+fn play_videos(drives: &Path) -> Result<()> {
+    let first = video::from_the_server()?;
+    let mut drive = Some(drives);
+    let mut next = || drive.take().map(video::from_a_drive).transpose();
+    window::show(Input::Videos(first, &mut next), || Ok(()))
 }
 
 fn run_engine(data: &Path, saves: &Path, language: &str, content: &Path) -> Result<()> {

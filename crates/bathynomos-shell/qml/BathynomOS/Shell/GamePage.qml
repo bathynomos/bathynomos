@@ -35,7 +35,7 @@ Item {
 
     // Where the recipe of a program came from.
     function origin(): string {
-        if (title.bathynomoss)
+        if (title.ofBathynomos)
             return "BathynomOS";
         //: Who offers a game or an app: this, "BathynomOS" or the name of a catalogue.
         return title.catalogue === "" ? qsTr("USB drive") : title.catalogue;

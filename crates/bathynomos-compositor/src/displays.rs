@@ -5,7 +5,8 @@
 //! which displays are enabled and which one is primary once it has taken the
 //! output policy; until then the compositor applies the default of
 //! `Displays::settled`. Whoever decides, one connected display is always
-//! enabled and primary, as long as the backend can light one.
+//! enabled and primary. When the backend can light none, they are tried again,
+//! then the watchdog has the compositor start afresh (`service`).
 
 use smithay::output::Output;
 
@@ -83,6 +84,11 @@ impl Displays {
 
     pub fn configuration(&self) -> &Configuration {
         &self.configuration
+    }
+
+    /// Whether displays are connected and none is enabled: none could be lit.
+    pub fn all_dark(&self) -> bool {
+        !self.connected.is_empty() && self.configuration.enabled.is_empty()
     }
 
     /// Leaves the choice of the enabled displays to the shell.
@@ -383,6 +389,19 @@ impl Bathynomos {
 }
 
 impl State {
+    /// Whether displays are connected, ours to light, and all dark.
+    pub fn is_dark(&self) -> bool {
+        self.backend.is_active() && self.bathynomos.displays.all_dark()
+    }
+
+    /// Tries the connected displays again if none could be lit.
+    pub fn light_a_display(&mut self) {
+        if self.is_dark() {
+            self.bathynomos
+                .displays_changed(&mut self.backend, &[], Vec::new());
+        }
+    }
+
     /// Answers `configure_outputs`.
     pub fn configure_outputs(&mut self, enabled: &[DisplayId], primary: DisplayId, serial: u32) {
         self.bathynomos

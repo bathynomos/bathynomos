@@ -11,7 +11,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, ensure};
 
 /// A server of the harness on the network of the console, which says [`GREETING`].
-const SERVER: (Ipv4Addr, u16) = (Ipv4Addr::new(10, 0, 2, 100), 80);
+pub const SERVER: (Ipv4Addr, u16) = (Ipv4Addr::new(10, 0, 2, 100), 80);
 const GREETING: &str = "reached\n";
 
 /// The router of the console's network, at the port where `tests/gamepad` listens on the
@@ -61,7 +61,7 @@ pub fn check_absent() -> Result<()> {
     Ok(())
 }
 
-fn connect(server: (Ipv4Addr, u16)) -> std::io::Result<TcpStream> {
+pub fn connect(server: (Ipv4Addr, u16)) -> std::io::Result<TcpStream> {
     let stream = TcpStream::connect_timeout(&SocketAddr::from(server), PATIENCE)?;
     stream.set_read_timeout(Some(PATIENCE))?;
     Ok(stream)

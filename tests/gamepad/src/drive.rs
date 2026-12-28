@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
-use std::{fs, io, thread};
+use std::{fs, io, mem, thread};
 
 use anyhow::{Context, Result, bail, ensure};
 
@@ -93,6 +93,14 @@ const SECOND_SIZE: Event = Event {
 const SIZE_LOWERED: Event = Event {
     fields: &[("F_SCALE", "1")],
     ..Engine::GameHost.event("level lowered in play")
+};
+const GOING_TO_SLEEP: Event = Event {
+    fields: &[("PHASE", "Sleep"), ("UNDER_WAY", "true")],
+    ..shell("logind prepares")
+};
+const AWAKE: Event = Event {
+    fields: &[("PHASE", "Sleep"), ("UNDER_WAY", "false")],
+    ..GOING_TO_SLEEP
 };
 const DISC_CHANGED: Event = Engine::GameHost.event("disc changed");
 
@@ -347,14 +355,19 @@ const CATALOGUE_ADDRESS: [Key; 10] = [
     (3, 8),
 ];
 
-/// More than a list or the tabs of the settings hold, so that Down or R1 as many times ends on
-/// the last one.
+/// More than a list, a row or the tabs of the settings hold, so that as many presses
+/// end on the last item.
 const LIST_END: usize = 10;
+/// Longer than the delay after which a new console turns its screens off.
+const IDLE_TIME: Duration = Duration::from_secs(330);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+/// The displays, as the kernel shows them.
+const CONNECTORS: &str = "/sys/class/drm";
 
 /// Directory shared with the harness, which creates `captured-<name>` there once it has
 /// taken the picture that `capture <name>` asked for.
-const RESULTS_DIR: &str = "/run/bathynomosvm";
+pub const RESULTS_DIR: &str = "/run/bathynomosvm";
 /// File that it creates there once a finger has touched what `touch <target>` asked for.
 const TOUCHED: &str = "touched";
 
@@ -381,6 +394,10 @@ pub struct Driver {
     controller: Controller,
     journal: Journal,
     engine: Engine,
+    /// See [`Self::take_answer_time`].
+    answer_time: Duration,
+    /// The end of what `answer_time` counts.
+    answered: Instant,
 }
 
 impl Driver {
@@ -453,6 +470,8 @@ impl Driver {
             controller: Controller::connect()?,
             journal,
             engine: Engine::GameHost,
+            answer_time: Duration::ZERO,
+            answered: Instant::now(),
         };
         driver.wait(&[GAMEPAD_REGISTERED, INPUT_TO_SHELL])?;
         if machine.handheld {
@@ -523,12 +542,18 @@ impl Driver {
     /// As `launch_first_game`, for the game `tiles` to the right of it. A game that has just
     /// been closed comes first on home.
     pub fn launch_game_after(&mut self, tiles: usize) -> Result<()> {
+        self.focus_after(tiles)?;
+        self.launch_first_game()
+    }
+
+    /// From the first tile of home, once a game has been closed, goes to that `tiles` to the right.
+    pub fn focus_after(&mut self, tiles: usize) -> Result<()> {
         // The shell stores the time played, by which home orders the games.
         thread::sleep(REST_TIME);
         for _ in 0..tiles {
             self.controller.press(Press::Right)?;
         }
-        self.launch_first_game()
+        Ok(())
     }
 
     /// As `launch_first_game`, for a Windows game, the first of the console: the environment
@@ -582,10 +607,7 @@ impl Driver {
     /// From home, removes the game in focus, then imports it again from the USB drive, which
     /// stayed plugged in and is read again.
     pub fn remove_and_import_again(&mut self) -> Result<()> {
-        // Remove is the last action of the game's page, and the dialog has the focus on Cancel.
-        self.controller.press(Press::Menu)?;
-        self.press_all(&[Press::Right; LIST_END])?;
-        self.press_all(&[Press::A, Press::Right])?;
+        self.ask_to_remove()?;
         self.capture("game-to-remove")?;
         self.controller.press(Press::A)?;
         self.wait(&[GAME_REMOVED, DRIVE_READ])?;
@@ -599,6 +621,14 @@ impl Driver {
             self.machine.wait_time(IMPORT_TIMEOUT),
         )?;
         self.press_all(&[Press::A, Press::Home])
+    }
+
+    /// From home, opens the dialog that removes the game in focus, on the button that does.
+    fn ask_to_remove(&mut self) -> Result<()> {
+        // Remove is the last action of the game's page, and the dialog has the focus on Cancel.
+        self.controller.press(Press::Menu)?;
+        self.press_all(&[Press::Right; LIST_END])?;
+        self.press_all(&[Press::A, Press::Right])
     }
 
     /// As `import_games`, with two games on the drive, the second of which the console cannot run:
@@ -824,13 +854,102 @@ impl Driver {
     fn install_from_its_page(&mut self, depth: usize) -> Result<()> {
         self.capture("recipe")?;
         // Install has the focus, with the one file of a drive that can be the player's.
-        self.controller.press(Press::A)?;
-        println!("waiting for: {}", PROGRAM_INSTALLED.message);
-        self.journal
-            .wait(&[PROGRAM_INSTALLED], self.machine.wait_time(IMPORT_TIMEOUT))?;
-        self.press_all(&vec![Press::B; depth])?;
-        self.controller.press(Press::Up)?;
+        self.install_recipe(&[Press::A], depth)?;
         self.capture("home-installed")
+    }
+
+    /// From a recipe, whose Install has the focus, installs its program with the presses `confirm`
+    /// and goes back to home, `depth` pages below.
+    fn install_recipe(&mut self, confirm: &[Press], depth: usize) -> Result<()> {
+        self.press_all(confirm)?;
+        self.wait_up_to(IMPORT_TIMEOUT, &[PROGRAM_INSTALLED], &[])?;
+        self.press_all(&vec![Press::B; depth])?;
+        self.controller.press(Press::Up)
+    }
+
+    /// From home, installs the app of the one recipe of the USB drive, which holds games too, and
+    /// goes back to home, where it has the focus.
+    pub fn install_app(&mut self) -> Result<()> {
+        self.install_app_with(&[Press::A])
+    }
+
+    /// Does as [`Self::install_app`] with an app that has been removed. Its data was kept, which a
+    /// dialog says, with the focus on Cancel.
+    pub fn install_app_again(&mut self) -> Result<()> {
+        self.install_app_with(&[Press::A, Press::Right, Press::A])
+    }
+
+    fn install_app_with(&mut self, confirm: &[Press]) -> Result<()> {
+        // Add is under the recent row, where the drive has the focus. The recipe is under the
+        // games.
+        self.press_all(&[Press::Down, Press::A, Press::A])?;
+        thread::sleep(REST_TIME);
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.controller.press(Press::A)?;
+        thread::sleep(REST_TIME);
+        self.install_recipe(confirm, 2)?;
+        // The app came first, and the focus stayed on the tile where it was.
+        self.press_all(&[Press::Left; LIST_END])
+    }
+
+    /// From home, removes the program in focus, whose recipe the USB drive holds.
+    pub fn remove_program(&mut self) -> Result<()> {
+        self.ask_to_remove()?;
+        self.controller.press(Press::A)?;
+        self.wait(&[GAME_REMOVED, DRIVE_READ])
+    }
+
+    /// As `launch_first_game`, for an app.
+    pub fn launch_first_app(&mut self) -> Result<()> {
+        self.engine = Engine::Native;
+        self.launch_first_game()
+    }
+
+    /// As `launch_game_after`, on a console that also has apps.
+    pub fn launch_emulated_game_after(&mut self, tiles: usize) -> Result<()> {
+        self.engine = Engine::GameHost;
+        self.launch_game_after(tiles)
+    }
+
+    /// From the game, puts the console to sleep from quick access, and waits until it woke up and
+    /// the game goes on.
+    pub fn sleep_during_play(&mut self) -> Result<()> {
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_SHELL])?;
+        self.choose_sleep()?;
+        self.wait_for_the_game()
+    }
+
+    /// As `sleep_during_play`, from home and back to it.
+    pub fn sleep_on_home(&mut self) -> Result<()> {
+        self.controller.hold(Press::Home)?;
+        thread::sleep(REST_TIME);
+        self.choose_sleep()?;
+        thread::sleep(REST_TIME);
+        Ok(())
+    }
+
+    fn choose_sleep(&mut self) -> Result<()> {
+        // Over Power, the last entry.
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::A])?;
+        self.wait(&[GOING_TO_SLEEP])?;
+        // How long the machine sleeps is no answer of the console.
+        let answer_time = self.answer_time;
+        self.wait(&[AWAKE])?;
+        self.answer_time = answer_time;
+        Ok(())
+    }
+
+    /// Leaves the console alone on home until its screens are off, and lights them again.
+    pub fn leave_alone(&mut self) -> Result<()> {
+        println!("left alone for {}s", IDLE_TIME.as_secs());
+        thread::sleep(IDLE_TIME);
+        check_screens(false)?;
+        // The console swallows the press that lights its screens.
+        self.controller.press(Press::B)?;
+        thread::sleep(REST_TIME);
+        check_screens(true)
     }
 
     /// From the home of a console without games, turns on developer mode in Settings, and adds the
@@ -1049,7 +1168,9 @@ impl Driver {
         self.capture("home-without-controller")?;
         self.ask("touch the first tile", TOUCHED)?;
         self.wait(&[GAME_LAUNCHED])?;
-        self.capture("app")?;
+        self.capture("server-video")?;
+        self.ask("touch the middle", TOUCHED)?;
+        self.capture("drive-video")?;
         self.ask("touch the middle", TOUCHED)?;
         self.wait(&[GAME_ENDED])?;
         self.capture("home-after-app")?;
@@ -1252,10 +1373,23 @@ impl Driver {
 
     /// Waits as [`Self::wait`] does, and fails if any of `refused` is logged first.
     fn wait_without(&mut self, events: &[Event], refused: &[Event]) -> Result<()> {
+        self.wait_up_to(STEP_TIMEOUT, events, refused)
+    }
+
+    /// Waits as [`Self::wait_without`] does, for `time` on a machine of ordinary speed.
+    fn wait_up_to(&mut self, time: Duration, events: &[Event], refused: &[Event]) -> Result<()> {
         let messages: Vec<&str> = events.iter().map(|event| event.message).collect();
         println!("waiting for: {}", messages.join(", "));
         self.journal
-            .wait_without(events, refused, self.machine.wait_time(STEP_TIMEOUT))
+            .wait_without(events, refused, self.machine.wait_time(time))?;
+        self.answer_time += self.controller.pressed().max(self.answered).elapsed();
+        self.answered = Instant::now();
+        Ok(())
+    }
+
+    /// How long the console took, since this was last asked, to do what presses asked for.
+    pub fn take_answer_time(&mut self) -> Duration {
+        mem::take(&mut self.answer_time)
     }
 
     /// Kills the shell as a crash would, and waits for its replacement.
@@ -1282,6 +1416,23 @@ impl Driver {
         self.controller.plug_in()?;
         self.wait_with(&[GAMEPAD_REGISTERED, INPUT_TO_GAME], self.engine.resumed())
     }
+}
+
+/// Fails if a display of the console is not lit as `lit` says.
+fn check_screens(lit: bool) -> Result<()> {
+    let expected = if lit { "On" } else { "Off" };
+    for connector in fs::read_dir(CONNECTORS)? {
+        let connector = connector?.path();
+        // The graphics card itself has no such file.
+        let Ok(power) = fs::read_to_string(connector.join("dpms")) else {
+            continue;
+        };
+        let power = power.trim();
+        if power != expected {
+            bail!("{} is {power}, not {expected}", connector.display());
+        }
+    }
+    Ok(())
 }
 
 /// Fails if the test engine still runs: it adds to `played`, in its save, ten times a second.

@@ -50,7 +50,7 @@ impl Memory {
             // Each unplug shows the dialog about the controller over the game: a second window,
             // which the processor draws here and which stays ready for the next time.
             Scenario::InputPlumberKilled => Self {
-                shell: 640,
+                shell: one_screen.shell + 64,
                 ..one_screen
             },
             Scenario::TwoDiscs => Self {
@@ -58,7 +58,7 @@ impl Memory {
                 ..one_screen
             },
             // The memory of a GameCube or a Wii, and the code that Dolphin translates for it.
-            Scenario::SeveralConsoles => Self {
+            Scenario::SeveralConsoles | Scenario::Endurance => Self {
                 game: 768,
                 ..one_screen
             },

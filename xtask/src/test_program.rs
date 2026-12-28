@@ -17,7 +17,7 @@ use zip::{CompressionMethod, ZipWriter};
 
 use crate::shell_screens::build_dir;
 use crate::update::{gpg, make_key};
-use crate::{recreate_dir, repo_root, run_command};
+use crate::{recreate_dir, repo_root, run_command, video};
 
 const SOURCES: &str = "tests/program";
 const OUTPUT_DIR: &str = "out/program";
@@ -76,6 +76,10 @@ pub fn run() -> Result<()> {
     fs::copy(
         sources.join(PLAYERS_FILE),
         output.join(GAME.drive).join(PLAYERS_FILE),
+    )?;
+    fs::write(
+        output.join(APP.drive).join(video::DRIVE_FILE),
+        video::written(video::DRIVE),
     )?;
     println!("USB drives of the test program: {}", output.display());
 

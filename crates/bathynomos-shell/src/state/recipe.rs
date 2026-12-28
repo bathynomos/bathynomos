@@ -1,5 +1,5 @@
-//! The page of a recipe, of a drive or of BathynomOS's own apps, over Import's list: what its program
-//! is, the files that the player supplies, and the button that installs it
+//! The page of a recipe, of a drive, of BathynomOS's own apps or of a catalogue: what
+//! its program is, the files that the player supplies, and the button that installs it
 //! (`docs/design/content.md`, "The page of a recipe").
 
 use std::collections::BTreeMap;

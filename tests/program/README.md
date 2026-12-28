@@ -29,8 +29,11 @@ Of the image, it uses only what [recipes can count on](../../protocols/recipe-of
 
 ## The app
 
-Its recipe says `touch = true`. It shows a white window too, without the text
-field, and ends once a finger has tapped it, for the `touch-app` scenario.
+Its recipe says `touch = true`, `network = true` and `drives = true`. For the
+`touch-app` scenario it plays a video that a server of the harness gives, at a
+tap of a finger the one of its USB drive, `drive.video`, and ends at the next
+tap. A video here is one colour for each frame: the scenario proves that the
+app reaches both sources and shows what it reads, not that a format is decoded.
 
 ## The game offered as an app
 

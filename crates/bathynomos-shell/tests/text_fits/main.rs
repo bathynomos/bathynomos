@@ -5,7 +5,8 @@
 //! picture is drawn.
 //!
 //! This target is not part of `cargo test --workspace`; run it with
-//! `cargo test -p bathynomos-shell --test text_fits`.
+//! `cargo test -p bathynomos-shell --test text_fits`, with `-- 1/3` for
+//! the first third of it.
 
 mod console;
 
@@ -115,14 +116,42 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 fn main() -> Result<()> {
     match std::env::var(SCALE) {
         Ok(scale) => fits_at(UiScale::ALL[scale.parse::<usize>()?]),
-        Err(_) => fits_at_every_scale(),
+        Err(_) => fits_at_every_scale(Part::named(std::env::args().nth(1).as_deref())?),
     }
 }
 
-fn fits_at_every_scale() -> Result<()> {
+/// One of `count` equal parts of the checks, from 0.
+struct Part {
+    index: usize,
+    count: usize,
+}
+
+impl Part {
+    /// From "1/3" for the first of three; all of them without a name.
+    fn named(name: Option<&str>) -> Result<Self> {
+        let Some(name) = name else {
+            return Ok(Self { index: 0, count: 1 });
+        };
+        let (place, count) = name
+            .split_once('/')
+            .ok_or_else(|| format!("{name} is no part, as 1/3 is"))?;
+        let (place, count) = (place.parse::<usize>()?, count.parse()?);
+        if !(1..=count).contains(&place) {
+            return Err(format!("there is no part {name}").into());
+        }
+        Ok(Self {
+            index: place - 1,
+            count,
+        })
+    }
+}
+
+fn fits_at_every_scale(part: Part) -> Result<()> {
     let checks = Language::all()
         .flat_map(|language| (0..UiScale::ALL.len()).map(move |scale| (language, scale)))
-        .flat_map(|(language, scale)| [false, true].map(|narrow| (language, scale, narrow)));
+        .flat_map(|(language, scale)| [false, true].map(|narrow| (language, scale, narrow)))
+        .skip(part.index)
+        .step_by(part.count);
     let checks = checks.map(|(language, scale, narrow)| {
         let check = Command::new(std::env::current_exe()?)
             .envs(narrow.then_some((NARROW, "1")))

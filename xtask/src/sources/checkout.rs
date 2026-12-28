@@ -1,6 +1,6 @@
 //! The files of one commit of a Git repository.
 
-use std::fs;
+use std::fs::{self, File};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -112,6 +112,19 @@ impl Checkout {
         let computed = output(Command::new(hash.program).stdin(archive));
         ensure!(git.wait()?.success(), "`git archive` failed");
         hash.check(&computed?)
+    }
+
+    /// Writes a tar of the commit with its files under `directory`, as a server that publishes
+    /// the repository makes it: with what the project says to leave out or to fill in.
+    pub fn archive_as_published(self, directory: &str, file: &Path) -> Result<()> {
+        fs::remove_file(self.git_dir.join("info/attributes"))?;
+        run_command(
+            self.git()
+                .args(["-c", "core.abbrev=no", "archive", "--format=tar"])
+                .arg(format!("--prefix={directory}/"))
+                .arg(&self.revision)
+                .stdout(File::create(file)?),
+        )
     }
 
     /// Writes the files of the commit.

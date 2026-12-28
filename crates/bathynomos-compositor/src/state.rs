@@ -33,12 +33,13 @@ use crate::backend::{Backend, RenderOutcome};
 use crate::controller_protocol::InputStream;
 use crate::decoration_protocol;
 use crate::displays::{DisplayId, Displays};
+use crate::game_protocol::GameObject;
 use crate::input::controllers::{ControllerId, Registry};
 use crate::input::inputplumber::{Event, InputPlumber};
 use crate::input::keyboards::Keyboards;
 use crate::input::touch::Touch;
 use crate::input::{Appearance, ConfirmChoice, ControllerFocus, UiAction};
-use crate::layout::Layer;
+use crate::layout::{Arrangement, Layer};
 use crate::output_level::{OutputLevel, RESTORE_FADE};
 use crate::protocols::bathynomos_shell::bathynomos_controller_v1::BathynomosControllerV1;
 use crate::protocols::bathynomos_shell::bathynomos_display_v1::BathynomosDisplayV1;
@@ -92,6 +93,10 @@ pub struct Bathynomos {
     pub seat: Seat<State>,
     pub toplevels: Vec<Toplevel>,
     pub games: HashMap<String, Game>,
+    /// How the player arranged the screens of a game, by its instance id.
+    pub arrangements: HashMap<String, Arrangement>,
+    /// The `bathynomos_game_v1` objects of the games.
+    pub game_objects: Vec<GameObject>,
     pub stage: Stage,
     /// Ends the running transition when its time is up.
     pub transition_timer: Option<RegistrationToken>,
@@ -284,6 +289,8 @@ impl Bathynomos {
             seat,
             toplevels: Vec::new(),
             games: HashMap::new(),
+            arrangements: HashMap::new(),
+            game_objects: Vec::new(),
             stage: Stage::new(Instant::now()),
             transition_timer: None,
             dim_timer: None,
@@ -623,7 +630,7 @@ impl Bathynomos {
     }
 
     /// Records that a watchdog ping is due. It goes out after the dispatch,
-    /// or once no output is stalled any more.
+    /// or once no output is stalled any more and a connected display is lit.
     pub fn watchdog_ping_due(&mut self) {
         if let Some(output) = self.stalled_output() {
             tracing::error!(
@@ -965,8 +972,8 @@ impl State {
         self.backend
             .retain_snapshots(|id| bathynomos.wants_snapshot(id));
         self.flush_clients();
-        let stalled = self.bathynomos.stalled_output().is_some();
-        self.bathynomos.service.ping_if_due(stalled);
+        let stuck = self.bathynomos.stalled_output().is_some() || self.is_dark();
+        self.bathynomos.service.ping_if_due(stuck);
         // Idle callbacks run at the end of a dispatch, once the loop has
         // woken up. Those asked for while events are dispatched have run by
         // now; one asked for since then would wait for the next event.

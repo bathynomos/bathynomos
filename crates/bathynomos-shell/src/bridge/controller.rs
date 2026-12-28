@@ -1677,10 +1677,10 @@ pub mod ffi {
         fn option_focus(self: &ShellController) -> i32;
         /// What the page tells of the game: `{ system:
         /// System, systemName: string, size: int, added: int, playSeconds: int, lastPlayed: int,
-        /// favourite: bool, program: bool, bathynomoss: bool, catalogue: string }`,
+        /// favourite: bool, program: bool, ofBathynomos: bool, catalogue: string }`,
         /// sizes in bytes and moments in milliseconds since the Unix epoch,
         /// without `lastPlayed` for a game never played. `program` tells one that
-        /// a recipe installed, which `bathynomoss` and `catalogue` describe as in
+        /// a recipe installed, which `ofBathynomos` and `catalogue` describe as in
         /// `recipe`; the others have none of the three.
         fn option_title(self: &ShellController) -> QMap_QString_QVariant;
         /// Whether the page of the buttons of that game is open over its own;
@@ -2035,11 +2035,11 @@ pub mod ffi {
         /// bool }`.
         fn import_catalogues(self: &ShellController) -> QList_QVariant;
         /// The recipe whose page is open, or was last: `{ title: string, app: bool,
-        /// bathynomoss: bool, catalogue: string, version: string, licence: string, build: ProgramBuild,
+        /// ofBathynomos: bool, catalogue: string, version: string, licence: string, build: ProgramBuild,
         /// builder: string, publishers: string, network: bool, drives: bool,
         /// playerName: bool, bytes: real, installed: bool, updates: bool, older: bool,
         /// refusal: NoticeKind, refusalName: string, said: string, choosing: string }`.
-        /// `bathynomoss` tells one of BathynomOS's own apps, `catalogue` is the name of the one
+        /// `ofBathynomos` tells one of BathynomOS's own apps, `catalogue` is the name of the one
         /// that offers it, empty for another origin, `licence` is empty for several,
         /// `refusal` is -1 when the program can be installed, and `choosing` is the
         /// label of the file whose list is open.
@@ -2701,6 +2701,9 @@ pub mod ffi {
         /// No `Input::Tick` is due.
         #[qsignal]
         fn tick_cancelled(self: Pin<&mut ShellController>);
+        /// Before `Input::Tick`, while a button is held.
+        #[qsignal]
+        fn input_sync_requested(self: Pin<&mut ShellController>);
         /// `Effect::LoadScreens`.
         #[qsignal]
         fn library_opened(self: Pin<&mut ShellController>);
@@ -2929,6 +2932,8 @@ pub mod ffi {
         );
         /// The time announced by `tick_scheduled` has come.
         fn tick(self: Pin<&mut ShellController>);
+        /// Every input received before `input_sync_requested` was given.
+        fn input_synced(self: Pin<&mut ShellController>);
 
         #[cxx_override]
         #[rust_name = "row_count"]

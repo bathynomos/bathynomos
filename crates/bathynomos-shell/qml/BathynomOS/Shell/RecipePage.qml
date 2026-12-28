@@ -27,7 +27,7 @@ Item {
     // What the program is and what it can do.
     function facts(): string {
         const can = [];
-        if (recipe.bathynomoss)
+        if (recipe.ofBathynomos)
             can.push(qsTr("Made by BathynomOS."));
         else if (recipe.catalogue !== "")
             //: %1 is the name of a catalogue of games and apps, or its address.

@@ -21,6 +21,7 @@ bathynomos-test-inputplumber = { path = "../crates/bathynomos-test-inputplumber"
 bathynomos-test-localed = { path = "../crates/bathynomos-test-localed" }
 bathynomos-test-networkmanager = { path = "../crates/bathynomos-test-networkmanager" }
 bathynomos-test-timedated = { path = "../crates/bathynomos-test-timedated" }
+bathynomos-test-endurance = { path = "../crates/bathynomos-test-endurance" }
 bathynomos-test-ps1 = { path = "../crates/bathynomos-test-ps1" }
 bathynomos-test-psp = { path = "../crates/bathynomos-test-psp" }
 bathynomos-test-save = { path = "../crates/bathynomos-test-save" }

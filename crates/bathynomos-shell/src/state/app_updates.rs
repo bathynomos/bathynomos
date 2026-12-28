@@ -112,10 +112,10 @@ impl Shell {
         let catalogues = catalogues
             .map(|catalogue| RecipeOrigin::Catalogue(catalogue.address.clone()))
             .filter(is_used);
-        let bathynomoss =
+        let of_bathynomos =
             (self.import.has_bathynomos_apps()).then_some(RecipeOrigin::BathynomosApps);
         let looks = &self.app_updates.looks;
-        bathynomoss
+        of_bathynomos
             .into_iter()
             .chain(catalogues)
             .map(|origin| {

@@ -129,6 +129,9 @@ pub struct ShellControllerRust {
     shell: Shell,
     /// Whether the first screen has shown.
     started: bool,
+    /// Until when the inputs are known once the compositor has answered
+    /// `input_sync_requested`; `None` unless it is asked.
+    input_known_until_ms: Option<u64>,
     /// What the properties show, as last published.
     view: View,
     /// The game at each row of the title list, as Qt's views know it.
@@ -207,6 +210,7 @@ impl ShellController {
         ffi::new_shell_controller(ffi::ShellSetup {
             state: Box::new(ShellControllerRust {
                 started: false,
+                input_known_until_ms: None,
                 view: View::of(&shell),
                 rows: shell.library().rows().to_vec(),
                 shell,
@@ -1633,8 +1637,21 @@ impl ShellController {
         }));
     }
 
-    pub(crate) fn tick(self: Pin<&mut Self>) {
-        self.handle_now(Input::Tick);
+    /// While a button is held, the state first hears of a release that may be
+    /// waiting: when the machine is busy, a short press must not count as held.
+    pub(crate) fn tick(mut self: Pin<&mut Self>) {
+        if !self.shell.is_holding() {
+            self.handle_now(Input::Tick);
+        } else if self.input_known_until_ms.is_none() {
+            self.as_mut().rust_mut().input_known_until_ms = Some(input::now_ms());
+            self.input_sync_requested();
+        }
+    }
+
+    pub(crate) fn input_synced(mut self: Pin<&mut Self>) {
+        if let Some(until_ms) = self.as_mut().rust_mut().input_known_until_ms.take() {
+            self.handle(until_ms, Input::Tick);
+        }
     }
 
     pub(crate) fn no_controller_open(&self) -> bool {
@@ -1866,8 +1883,8 @@ impl ShellController {
                 let catalogue = QString::from(&origin.catalogue);
                 title.insert(QString::from("program"), QVariant::from(&true));
                 title.insert(
-                    QString::from("bathynomoss"),
-                    QVariant::from(&origin.bathynomoss),
+                    QString::from("ofBathynomos"),
+                    QVariant::from(&origin.of_bathynomos),
                 );
                 title.insert(QString::from("catalogue"), QVariant::from(&catalogue));
             }
@@ -3898,7 +3915,7 @@ impl ImportView {
 struct RecipeView {
     title: String,
     app: bool,
-    bathynomoss: bool,
+    of_bathynomos: bool,
     /// The name of the one that offers it; empty for another origin.
     catalogue: String,
     version: String,
@@ -3961,7 +3978,7 @@ impl RecipeView {
         Some(Self {
             title: recipe.title.in_language(language).to_owned(),
             app: recipe.kind == Kind::App,
-            bathynomoss: page.is_bathynomos(),
+            of_bathynomos: page.is_bathynomos(),
             catalogue: shell.recipe_catalogue().unwrap_or_default(),
             version: recipe.version.clone(),
             licence: if licence.is_several() {
@@ -4018,7 +4035,7 @@ impl RecipeView {
         map([
             ("title", text(&self.title)),
             ("app", QVariant::from(&self.app)),
-            ("bathynomoss", QVariant::from(&self.bathynomoss)),
+            ("ofBathynomos", QVariant::from(&self.of_bathynomos)),
             ("catalogue", text(&self.catalogue)),
             ("version", text(&self.version)),
             ("licence", text(&self.licence)),
@@ -4233,7 +4250,7 @@ struct TitleView {
 #[derive(Clone, PartialEq)]
 struct ProgramOriginView {
     /// Whether it is one of BathynomOS's own apps.
-    bathynomoss: bool,
+    of_bathynomos: bool,
     /// The name of the catalogue; empty for another origin.
     catalogue: String,
 }
@@ -4241,7 +4258,7 @@ struct ProgramOriginView {
 impl ProgramOriginView {
     fn of(shell: &Shell, origin: &RecipeOrigin) -> Self {
         Self {
-            bathynomoss: *origin == RecipeOrigin::BathynomosApps,
+            of_bathynomos: *origin == RecipeOrigin::BathynomosApps,
             catalogue: match origin {
                 RecipeOrigin::Catalogue(address) => shell.catalogue_name(address),
                 RecipeOrigin::BathynomosApps | RecipeOrigin::Drive => String::new(),

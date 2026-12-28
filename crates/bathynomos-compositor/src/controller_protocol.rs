@@ -96,6 +96,7 @@ impl Bathynomos {
                 }
             }
             Event::OrderFailed => self.controllers.order_failed(),
+            Event::Synced(shell) => shell.input_synced(),
         }
     }
 

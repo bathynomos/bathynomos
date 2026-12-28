@@ -3,22 +3,14 @@
 name: CI
 
 # Main itself gets no run, for the queue tested the very commit that it moves to, unless
-# the built cores and libraries change: only a run of main saves them for the others.
+# the toolchain changes: only a run of main saves the compiled dependencies for the others.
 on:
   pull_request:
   merge_group:
   push:
     branches: [main]
     paths:
-      - cores/*/patches/*
-      - cores/*/recipe.toml
-      - libraries/*/patches/*
-      - libraries/*/recipe.toml
       - rust-toolchain.toml
-      - xtask/src/cores/build.rs
-      - xtask/src/cores/compiled.rs
-      - xtask/src/licenses/files.rs
-      - xtask/src/licenses/notice.rs
   # The night's run also saves the caches that the day's runs use.
   schedule:
     - cron: "17 4 * * *"
