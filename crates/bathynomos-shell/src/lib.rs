@@ -22,6 +22,7 @@ pub mod first_boot;
 mod first_boot_view;
 pub mod hid;
 pub mod home_devices;
+pub mod home_keeper;
 pub mod importer;
 pub mod input;
 pub mod installation;

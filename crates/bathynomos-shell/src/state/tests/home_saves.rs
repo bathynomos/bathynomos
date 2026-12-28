@@ -35,7 +35,7 @@ fn save(console: &Console, game: usize, state: SaveState) -> Option<Input> {
 fn saves(count: u8) -> Vec<HomeSave> {
     (0..count)
         .map(|number| HomeSave {
-            id: SaveId([number; 32]),
+            id: SaveId([number; 16]),
             console: (number > 0).then(|| format!("{HANDHELD} {number}")),
             written: SystemTime::UNIX_EPOCH,
             played: Duration::from_secs(60),
@@ -152,7 +152,7 @@ fn a_launch_asks_which_of_all_the_saves_to_continue() -> TestResult {
         [Effect::HomeDevices(Command::ChooseSave(
             player_id(),
             id,
-            SaveId([2; 32])
+            SaveId([2; 16])
         ))]
     );
     let started = reports(&mut console, 0, SaveState::Ready)?;

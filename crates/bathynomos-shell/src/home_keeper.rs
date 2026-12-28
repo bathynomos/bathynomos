@@ -1,0 +1,1036 @@
+//! Keeps the devices of the home: answers what the shell asks of them ([`home_devices`]), signs
+//! what the player decides, and runs the program that faces the network for as long as there is
+//! a device to speak to, or one is being added
+//! ([ADR 0070](../../../docs/adr/0070-one-home-of-paired-devices.md)).
+//!
+//! It has a thread of its own, on which the calls of the library may take their time.
+//!
+//! [`home_devices`]: crate::home_devices
+
+use std::collections::BTreeSet;
+use std::io;
+use std::net::{IpAddr, SocketAddr, ToSocketAddrs as _};
+use std::path::{Path, PathBuf};
+use std::pin::pin;
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, SystemTime};
+
+use async_channel::Receiver;
+use async_io::Timer;
+use bathynomos_games::{GameId, ProfileId};
+use bathynomos_library::{
+    Error, FriendConsole, HomePlayer, HomeStore, Library, PlayerAnswer as WhoPlays, PlayerQuestion,
+    Profile, ProfileAnswer, ProfileName, SaveVersion,
+};
+use bathynomos_peer::{
+    self as peer, CandidateId, Event, Introduction, ListError, NodeSettings, PORT, PairingFailure,
+    Part, PublicKey, Request, Services,
+};
+use bathynomos_save::RevisionId;
+use bathynomos_sync::{Client, Notice, SOCKET_NAME, Stop};
+use bathynomos_system::bus::CALL_TIMEOUT;
+use bathynomos_system::system_units;
+use futures_util::future::{self, Either};
+use tracing::{error, info, warn};
+
+use crate::clock;
+use crate::home_devices::{
+    AddAs, Command, Device, DeviceId, DeviceKind, Digits, Found, FoundId, Friend, Home, HomeSave,
+    News, NotAdded, Other, Player, PlayerAnswer, Removed, Report, SaveId, SaveState, Seen,
+    UnknownPlayer,
+};
+use crate::state::{Input, TransferEvent};
+use crate::{importer, profiles};
+
+/// The unit of the program, which its socket starts.
+const UNIT: &str = "bathynomos-sync.service";
+
+/// How long the other devices have to hear that this console leaves them. Those that do not find
+/// out when they next look for it.
+const FAREWELL: Duration = Duration::from_secs(5);
+
+/// How long the program has to end, which systemd kills well before.
+const STOPPING: Duration = Duration::from_secs(20);
+
+/// Until the time zone is known.
+const UTC: &str = "UTC";
+
+/// How the program is reached, and where it listens for the other devices.
+pub struct Network {
+    pub socket: PathBuf,
+    pub stop: fn() -> Stop,
+    pub address: SocketAddr,
+    /// Whether the consoles of the network find each other by themselves.
+    pub is_announced: bool,
+}
+
+impl Network {
+    /// That of the image, whose sockets are in `runtime_dir`.
+    pub fn of_the_console(runtime_dir: &Path) -> Self {
+        Self {
+            socket: runtime_dir.join(SOCKET_NAME),
+            stop: || Box::new(|| async_io::block_on(stop_unit())),
+            address: SocketAddr::new(IpAddr::from([0u16; 8]), PORT),
+            is_announced: true,
+        }
+    }
+}
+
+async fn stop_unit() -> io::Result<()> {
+    let stopping = async {
+        let bus = zbus::Connection::session()
+            .await
+            .map_err(io::Error::other)?;
+        system_units::stop(&bus, UNIT)
+            .await
+            .map_err(io::Error::other)
+    };
+    match future::select(pin!(stopping), Timer::after(STOPPING + CALL_TIMEOUT)).await {
+        Either::Left((stopped, _)) => stopped,
+        Either::Right(_) => Err(io::ErrorKind::TimedOut.into()),
+    }
+}
+
+/// What happens on this console, beside what the shell asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Local {
+    /// The library holds something else that the other devices may want.
+    Changed,
+    /// The time zone of the console, by its id.
+    TimeZone(String),
+}
+
+impl Local {
+    /// What a report to the shell changes for the other devices.
+    pub fn of(report: &Input) -> Option<Self> {
+        match report {
+            Input::TimeZone(zone) => Some(Self::TimeZone(zone.clone())),
+            // It comes from them.
+            Input::Profile(profiles::Report::ReadAgain(..)) => None,
+            Input::Profile(_)
+            | Input::Marked { .. }
+            | Input::Played { .. }
+            | Input::Recovered(_)
+            | Input::GameExited(_)
+            | Input::GameLost
+            | Input::Import(importer::Report::Imported(_) | importer::Report::Removed { .. })
+            | Input::Transfer(_, _, TransferEvent::Done) => Some(Self::Changed),
+            _ => None,
+        }
+    }
+}
+
+/// No program of this console answers the others yet.
+struct NoServices;
+
+impl Services for NoServices {
+    fn answer(&self, _: &PublicKey, _: &str, _: &str) -> Option<String> {
+        None
+    }
+}
+
+/// The program that faces the network.
+struct Program {
+    client: Client,
+    notices: Receiver<Notice>,
+    /// Whether it is on the network.
+    is_up: bool,
+    /// The name that it says is that of this console.
+    name: String,
+}
+
+/// The device at the other end, while one is being added.
+struct Met {
+    introduction: Introduction,
+    digits: peer::Digits,
+    /// Known once both players said that the digits are the same.
+    transport: Option<PublicKey>,
+}
+
+struct Keeper<R> {
+    library: Arc<Library>,
+    network: Network,
+    report: R,
+    zone: String,
+    program: Option<Program>,
+    /// Whether the stage that adds a device is open.
+    is_looking: bool,
+    found: Vec<(FoundId, CandidateId)>,
+    met: Option<Met>,
+    online: BTreeSet<PublicKey>,
+    /// Those of the home that the player was told of.
+    known: Vec<(PublicKey, String)>,
+    /// The saves on their way, each with the device that sends it.
+    arriving: BTreeSet<(ProfileId, GameId, PublicKey)>,
+    /// The save that the start of a game waits for.
+    awaited: Option<(ProfileId, GameId)>,
+    /// The saves of [`Library::gone_further`] that the player was told of.
+    further: BTreeSet<RevisionId>,
+}
+
+enum Next {
+    Command(Command),
+    Local(Local),
+    Notice(Notice),
+    /// The shell closes.
+    Over,
+}
+
+/// Starts the keeper, which ends once `commands` closes and the program is gone.
+pub fn start(
+    library: Arc<Library>,
+    network: Network,
+    commands: Receiver<Command>,
+    local: Receiver<Local>,
+    report: impl Fn(Report) + Send + 'static,
+) -> io::Result<JoinHandle<()>> {
+    thread::Builder::new()
+        .name("home".into())
+        .spawn(move || Keeper::new(library, network, report).serve(&commands, &local))
+}
+
+impl<R: Fn(Report)> Keeper<R> {
+    fn new(library: Arc<Library>, network: Network, report: R) -> Self {
+        Self {
+            library,
+            network,
+            report,
+            zone: UTC.to_owned(),
+            program: None,
+            is_looking: false,
+            found: Vec::new(),
+            met: None,
+            online: BTreeSet::new(),
+            known: Vec::new(),
+            arriving: BTreeSet::new(),
+            awaited: None,
+            further: BTreeSet::new(),
+        }
+    }
+
+    fn serve(mut self, commands: &Receiver<Command>, local: &Receiver<Local>) {
+        self.known = self.names().unwrap_or_default();
+        self.show_home();
+        loop {
+            // A search that ends and begins again keeps the program.
+            if commands.is_empty() {
+                self.follow_need();
+            }
+            match async_io::block_on(self.next(commands, local)) {
+                Next::Command(command) => self.obey(command),
+                Next::Local(Local::Changed) => self.changed_here(),
+                Next::Local(Local::TimeZone(zone)) => {
+                    self.zone = zone;
+                    self.follow_clock();
+                }
+                Next::Notice(notice) => self.hear(notice),
+                Next::Over => break,
+            }
+        }
+        self.end_program();
+    }
+
+    async fn next(&self, commands: &Receiver<Command>, local: &Receiver<Local>) -> Next {
+        let command = async { commands.recv().await.map_or(Next::Over, Next::Command) };
+        let local = async {
+            match local.recv().await {
+                Ok(local) => Next::Local(local),
+                Err(_) => future::pending().await,
+            }
+        };
+        let notice = async {
+            let Some(program) = &self.program else {
+                return future::pending().await;
+            };
+            match program.notices.recv().await {
+                Ok(notice) => Next::Notice(notice),
+                Err(_) => future::pending().await,
+            }
+        };
+        let (command, local) = (pin!(command), pin!(local));
+        match future::select(future::select(command, local), pin!(notice)).await {
+            Either::Left((Either::Left((next, _)) | Either::Right((next, _)), _))
+            | Either::Right((next, _)) => next,
+        }
+    }
+
+    fn tell(&self, report: Report) {
+        (self.report)(report);
+    }
+
+    fn client(&self) -> Option<&Client> {
+        self.program.as_ref().map(|program| &program.client)
+    }
+
+    /// Has the program run while there is a device to speak to, or one is being added.
+    fn follow_need(&mut self) {
+        let is_needed = self.is_looking
+            || match self.is_paired() {
+                Ok(is_paired) => is_paired,
+                Err(error) => {
+                    error!(%error, "cannot read the devices of the home");
+                    self.program.is_some()
+                }
+            };
+        if !is_needed {
+            self.end_program();
+        } else if self.program.is_none() {
+            match self.start_program() {
+                Ok(program) => self.program = Some(program),
+                Err(error) => {
+                    error!(%error, "cannot speak to the devices of the home");
+                    if self.is_looking {
+                        self.is_looking = false;
+                        self.tell(Report::NotAdded(NotAdded::Failed));
+                    }
+                }
+            }
+        }
+    }
+
+    fn is_paired(&self) -> Result<bool, Error> {
+        Ok(!self.library.home_devices()?.is_empty() || !self.library.friends()?.is_empty())
+    }
+
+    fn start_program(&self) -> Result<Program, Error> {
+        let introduction = self.library.introduction()?;
+        let name = introduction.name.clone();
+        let settings = NodeSettings {
+            transport: self.library.home_transport()?,
+            introduction,
+            address: self.network.address,
+            is_announced: self.network.is_announced,
+        };
+        let (client, notices) = Client::start(
+            self.network.socket.clone(),
+            (self.network.stop)(),
+            &settings,
+            Arc::new(HomeStore::new(Arc::clone(&self.library))),
+            Arc::new(NoServices),
+        )?;
+        Ok(Program {
+            client,
+            notices,
+            is_up: false,
+            name,
+        })
+    }
+
+    fn is_renamed(&self) -> bool {
+        let name = self.library.device_name();
+        (self.program.as_ref()).is_some_and(|program| !name.is_ok_and(|name| name == program.name))
+    }
+
+    fn end_program(&mut self) {
+        let Some(program) = self.program.take() else {
+            return;
+        };
+        if let Err(error) = program.client.end() {
+            error!(%error, "bathynomos-sync may still run");
+        }
+        self.went_offline();
+    }
+
+    /// Nobody is connected any more.
+    fn went_offline(&mut self) {
+        let now = SystemTime::now();
+        for device in std::mem::take(&mut self.online) {
+            self.saw(&device, now);
+        }
+        self.found.clear();
+        if self.met.take().is_some() {
+            self.tell(Report::NotAdded(NotAdded::Lost));
+        }
+        self.arriving.clear();
+        if let Some((player, game)) = self.awaited {
+            self.report_save(player, game);
+        }
+        self.show_home();
+    }
+
+    fn saw(&self, device: &PublicKey, when: SystemTime) {
+        if let Err(error) = self.library.saw_device(device, when) {
+            warn!(%error, "cannot note when a device answered");
+        }
+    }
+
+    fn follow_clock(&self) {
+        self.library.set_wall_clock(clock::ahead_of_utc(&self.zone));
+    }
+
+    fn changed_here(&mut self) {
+        // Summer time may have begun.
+        self.follow_clock();
+        if let Some(client) = self.client() {
+            client.changed();
+            self.show_home();
+        }
+    }
+
+    fn hear(&mut self, notice: Notice) {
+        match notice {
+            Notice::Started { port } => {
+                info!(port, "on the network of the home");
+                if let Some(program) = &mut self.program {
+                    program.is_up = true;
+                }
+                self.give_friends();
+                if let Some(client) = self.client().filter(|_| self.is_looking) {
+                    client.open_pairing();
+                }
+            }
+            Notice::Ended => {
+                if let Some(program) = &mut self.program {
+                    program.is_up = false;
+                }
+                self.went_offline();
+            }
+            Notice::Event(event) => self.happened(event),
+        }
+    }
+
+    fn happened(&mut self, event: Event) {
+        match event {
+            Event::Candidates(candidates) => {
+                let before = std::mem::take(&mut self.found);
+                let mut next = before.iter().map(|(id, _)| id.0 + 1).max().unwrap_or(0);
+                let mut found = Vec::new();
+                for candidate in candidates {
+                    let known = before.iter().find(|(_, of)| *of == candidate.id);
+                    let id = known.map_or(FoundId(next), |(id, _)| *id);
+                    next = next.max(id.0 + 1);
+                    self.found.push((id, candidate.id));
+                    found.push(Found {
+                        id,
+                        name: candidate.name,
+                    });
+                }
+                self.tell(Report::Found(found));
+            }
+            Event::Compare { digits, with } => self.compare(digits, *with),
+            Event::Paired {
+                with, transport, ..
+            } => {
+                if let Some(met) = (self.met.as_mut()).filter(|met| met.introduction == *with) {
+                    met.transport = Some(transport);
+                    if let Some(other) = other(&with) {
+                        self.tell(Report::Agreed(other));
+                    }
+                }
+            }
+            Event::PairingFailed(why) => {
+                self.met = None;
+                self.tell(Report::NotAdded(match why {
+                    PairingFailure::Different => NotAdded::DigitsDiffer,
+                    PairingFailure::Refused => NotAdded::Refused,
+                    PairingFailure::SameKey => NotAdded::SameConsole,
+                    PairingFailure::Lost => NotAdded::Lost,
+                    PairingFailure::NotFound => NotAdded::NotFound,
+                }));
+            }
+            Event::Online { device, .. } => {
+                self.online.insert(device);
+                self.saw(&device, SystemTime::now());
+                self.show_home();
+            }
+            Event::Offline { device } => {
+                self.online.remove(&device);
+                self.saw(&device, SystemTime::now());
+                self.show_home();
+            }
+            Event::RemovedFromHome { by } => self.taken_out(&by),
+            Event::Learnt(part) => self.learnt(part),
+            Event::SavesArriving {
+                from,
+                player,
+                game,
+                is_over,
+            } => self.save_arrives(from, &player, game, is_over),
+            // Nothing asks for games yet.
+            Event::Transfer { .. } => {}
+        }
+    }
+
+    fn compare(&mut self, digits: peer::Digits, with: Introduction) {
+        let Some(other) = other(&with) else {
+            // An application is not added as a console is.
+            if let Some(client) = self.client() {
+                client.answer_pairing(digits, false);
+            }
+            self.tell(Report::NotAdded(NotAdded::Failed));
+            return;
+        };
+        self.met = Some(Met {
+            introduction: with,
+            digits,
+            transport: None,
+        });
+        let mut shown = [0; 6];
+        for (digit, shown) in digits.to_string().bytes().zip(&mut shown) {
+            *shown = digit - b'0';
+        }
+        self.tell(Report::Compare(Digits(shown), other));
+    }
+
+    fn learnt(&mut self, part: Part) {
+        match part {
+            Part::Devices => {
+                self.tell_of_devices();
+                self.show_home();
+            }
+            Part::Players => {
+                self.tell(Report::PlayersChanged);
+                self.show_home();
+            }
+            Part::Marks => self.tell(Report::PlayersChanged),
+            Part::Saves => self.look_further(),
+            Part::Layouts | Part::Games | Part::Wanted => {}
+        }
+    }
+
+    /// What another device added or took out.
+    fn tell_of_devices(&mut self) {
+        let names = match self.names() {
+            Ok(names) => names,
+            Err(error) => {
+                error!(%error, "cannot read the devices of the home");
+                return;
+            }
+        };
+        let is_in = |list: &[(PublicKey, String)], key| list.iter().any(|(known, _)| *known == key);
+        for (key, name) in &names {
+            if !is_in(&self.known, *key) {
+                let news = News::DeviceAdded(device_id(key), name.clone());
+                self.tell(Report::News(news));
+            }
+        }
+        for (key, name) in &self.known {
+            if !is_in(&names, *key) {
+                let news = News::DeviceRemoved(device_id(key), name.clone());
+                self.tell(Report::News(news));
+            }
+        }
+        self.known = names;
+    }
+
+    fn names(&self) -> Result<Vec<(PublicKey, String)>, Error> {
+        let devices = self.library.home_devices()?.into_iter();
+        Ok(devices
+            .map(|known| (known.device.key, known.device.name))
+            .collect())
+    }
+
+    /// Another device of the home took this console out: it goes on alone, under a new key.
+    fn taken_out(&mut self, by: &PublicKey) {
+        let name = self.name_of(by);
+        self.end_program();
+        if let Err(error) = self.library.leave_home() {
+            error!(%error, "cannot forget the home that this console is out of");
+        }
+        self.known = self.names().unwrap_or_default();
+        self.tell(Report::News(News::TakenOut(name)));
+        self.show_home();
+    }
+
+    fn name_of(&self, key: &PublicKey) -> String {
+        let known = self.known.iter().find(|(known, _)| known == key);
+        known.map_or_else(String::new, |(_, name)| name.clone())
+    }
+
+    fn show_home(&self) {
+        match self.home() {
+            Ok(home) => self.tell(Report::Home(Box::new(home))),
+            Err(error) => error!(%error, "cannot read the devices of the home"),
+        }
+    }
+
+    fn home(&self) -> Result<Home, Error> {
+        let library = &self.library;
+        let seen = |key: &PublicKey, last: Option<SystemTime>| {
+            if self.online.contains(key) {
+                Seen::Now
+            } else {
+                last.map_or(Seen::Never, Seen::At)
+            }
+        };
+        let (mut devices, mut undecided) = (Vec::new(), Vec::new());
+        for known in library.home_devices()? {
+            // An application has a page of its own to come.
+            let Some(kind) = kind(known.device.kind) else {
+                continue;
+            };
+            let device = Device {
+                id: device_id(&known.device.key),
+                kind,
+                name: known.device.name,
+                seen: seen(&known.device.key, known.last_seen),
+                added_by: known.added_by.as_ref().map(device_id),
+            };
+            if known.is_undecided {
+                undecided.push(device);
+            } else {
+                devices.push(device);
+            }
+        }
+        let mut friends: Vec<_> = (library.friends()?.into_iter())
+            .map(|friend| Friend {
+                id: device_id(&friend.key),
+                seen: seen(&friend.key, friend.last_seen()),
+                name: friend.name,
+            })
+            .collect();
+        for list in [&mut devices, &mut undecided] {
+            list.sort_by_cached_key(|device| device.name.to_lowercase());
+        }
+        friends.sort_by_cached_key(|friend| friend.name.to_lowercase());
+        let removed = library.removed_devices()?.into_iter().map(|removed| {
+            let accepted_by = removed.accepted_by.into_iter().map(|device| device.name);
+            Removed {
+                name: removed.name,
+                accepted_by: accepted_by.collect(),
+            }
+        });
+        Ok(Home {
+            name: library.device_name()?,
+            shows_games: library.shows_games()?,
+            removed: removed.collect(),
+            players: self.unknown_players(&devices)?,
+            devices,
+            friends,
+            undecided,
+        })
+    }
+
+    fn unknown_players(&self, devices: &[Device]) -> Result<Vec<UnknownPlayer>, Error> {
+        let questions = self.library.player_questions()?;
+        if questions.is_empty() {
+            return Ok(Vec::new());
+        }
+        let profiles = self.library.profiles()?;
+        let elsewhere: Vec<_> = (self.library.home_players()?.into_iter())
+            .map(player_elsewhere)
+            .collect();
+        let consoles = devices.iter().map(|device| device.name.as_str());
+        let consoles = consoles.collect::<Vec<_>>().join(", ");
+        let unknown = questions.into_iter().filter_map(|question| match question {
+            PlayerQuestion::Profile { profile, same_as } => {
+                let known = profiles.iter().find(|known| known.id == profile)?;
+                let mut same = elsewhere.clone();
+                // The likeliest first.
+                same.sort_by_key(|player| Some(player.id) != same_as);
+                Some(UnknownPlayer {
+                    player: player_here(known),
+                    plays_on: None,
+                    same_as: same,
+                })
+            }
+            PlayerQuestion::Player(player) => Some(UnknownPlayer {
+                player: player_elsewhere(player),
+                plays_on: Some(consoles.clone()),
+                same_as: profiles.iter().map(player_here).collect(),
+            }),
+        });
+        Ok(unknown.collect())
+    }
+
+    fn obey(&mut self, command: Command) {
+        let is_done = match command {
+            Command::Look => {
+                self.is_looking = true;
+                // The program says who this console is to the one that it meets.
+                if self.is_renamed() {
+                    self.end_program();
+                }
+                if let Some(program) = self.program.as_ref().filter(|program| program.is_up) {
+                    program.client.open_pairing();
+                }
+                return;
+            }
+            Command::StopLooking => {
+                self.is_looking = false;
+                self.met = None;
+                self.found.clear();
+                if let Some(client) = self.client() {
+                    client.close_pairing();
+                }
+                return;
+            }
+            Command::Meet(id) => return self.meet(id),
+            Command::MeetAt(address) => return self.meet_at(&address),
+            Command::Compared(are_the_same) => {
+                if let (Some(client), Some(met)) = (self.client(), &self.met) {
+                    client.answer_pairing(met.digits, are_the_same);
+                }
+                if !are_the_same {
+                    self.met = None;
+                }
+                return;
+            }
+            Command::Add(kind) => return self.add(kind),
+            Command::PrepareSave(player, game) => return self.report_save(player, game),
+            Command::ChooseSave(player, game, save) => {
+                return self.choose_save(player, game, save);
+            }
+            Command::Rename(name) => self.rename(&name),
+            Command::RenameDevice(device, name) => self.rename_device(device, name),
+            Command::ShowGames(shown) => self.library.set_shows_games(shown).map(|()| true),
+            Command::Remove { device, with } => self.remove(device, &with),
+            Command::ForgetFriend(device) => {
+                let forgotten = self.library.remove_friend(&key(device));
+                self.give_friends();
+                forgotten
+            }
+            Command::Decide { device, stays } => {
+                let device = key(device);
+                self.change_devices(|list, own| {
+                    if stays {
+                        list.keep(own, &device).map(drop)
+                    } else {
+                        list.remove(own, &device)
+                    }
+                })
+            }
+            Command::Leave => self.leave(),
+            Command::Match(player, answer) => self.match_player(player, answer),
+        };
+        let why = match is_done {
+            Ok(true) => None,
+            Ok(false) => Some("it is no longer possible".to_owned()),
+            Err(error) => Some(error.to_string()),
+        };
+        if let Some(why) = why {
+            error!(why, "what the player asked of the devices is not kept");
+            self.tell(Report::News(News::NotChanged));
+        }
+        self.known = self.names().unwrap_or_default();
+        if let Some(client) = self.client() {
+            client.changed();
+        }
+        self.show_home();
+    }
+
+    fn meet(&mut self, id: FoundId) {
+        let found = self.found.iter().find(|(known, _)| *known == id);
+        match (found, self.client()) {
+            (Some((_, candidate)), Some(client)) => client.pair(*candidate),
+            _ => self.tell(Report::NotAdded(NotAdded::Lost)),
+        }
+    }
+
+    fn meet_at(&self, typed: &str) {
+        let program = self.program.as_ref().filter(|program| program.is_up);
+        match (address_of(typed), program) {
+            (Some(address), Some(program)) => program.client.pair_at(address),
+            _ => self.tell(Report::NotAdded(NotAdded::NotFound)),
+        }
+    }
+
+    /// Adds the device that both players just confirmed.
+    fn add(&mut self, kind: AddAs) {
+        let met = self.met.take();
+        let Some((with, transport)) = met.and_then(|met| Some((met.introduction, met.transport?)))
+        else {
+            self.tell(Report::NotAdded(NotAdded::Lost));
+            return;
+        };
+        let added = match kind {
+            AddAs::Member => self.change_devices(|list, own| {
+                let device = peer::Device {
+                    key: with.key,
+                    transport,
+                    proof: with.proof,
+                    kind: with.kind,
+                    name: with.name.clone(),
+                    version: 1,
+                };
+                list.add(own, &device).map(drop)
+            }),
+            AddAs::Friend => self
+                .library
+                .add_friend(&FriendConsole {
+                    key: with.key,
+                    transport,
+                    name: with.name.clone(),
+                    seen: None,
+                })
+                .inspect(|_| self.give_friends()),
+        };
+        match added {
+            Ok(true) => {
+                self.known = self.names().unwrap_or_default();
+                self.show_home();
+                self.tell(Report::Added(device_id(&with.key)));
+            }
+            Ok(false) => self.tell(Report::NotAdded(NotAdded::Failed)),
+            Err(error) => {
+                error!(%error, "a device cannot be kept");
+                self.tell(Report::NotAdded(NotAdded::Failed));
+            }
+        }
+    }
+
+    /// Changes the list and tells those connected. False when the list does not take the change.
+    fn change_devices(
+        &self,
+        change: impl FnOnce(&mut peer::DeviceList, &peer::SecretKey) -> Result<(), ListError>,
+    ) -> Result<bool, Error> {
+        if let Err(error) = self.library.change_devices(change)? {
+            warn!(%error, "the list of devices stays as it is");
+            return Ok(false);
+        }
+        // Those that are here learn it at once.
+        for device in &self.online {
+            self.saw(device, SystemTime::now());
+        }
+        if let Some(client) = self.client() {
+            client.devices_changed();
+        }
+        Ok(true)
+    }
+
+    fn give_friends(&self) {
+        let Some(client) = self.client() else {
+            return;
+        };
+        match self.library.friends() {
+            Ok(friends) => client.set_friends(
+                (friends.into_iter())
+                    .map(|friend| peer::Friend {
+                        key: friend.key,
+                        transport: friend.transport,
+                        name: friend.name,
+                    })
+                    .collect(),
+            ),
+            Err(error) => error!(%error, "cannot read the consoles of friends"),
+        }
+    }
+
+    fn rename(&self, name: &str) -> Result<bool, Error> {
+        let is_named = self.library.set_device_name(name)?;
+        if let Some(client) = self.client() {
+            client.devices_changed();
+        }
+        Ok(is_named)
+    }
+
+    fn rename_device(&self, device: DeviceId, name: String) -> Result<bool, Error> {
+        let device = key(device);
+        self.change_devices(|list, own| list.rename(own, &device, name).map(drop))
+    }
+
+    /// Those that `device` had added and that stay are vouched for by this console.
+    fn remove(&self, device: DeviceId, with: &[DeviceId]) -> Result<bool, Error> {
+        let device = key(device);
+        let with: Vec<_> = with.iter().copied().map(key).collect();
+        self.change_devices(|list, own| {
+            let added: Vec<_> = list.depending_on(&device).map(|added| added.key).collect();
+            for added in added.iter().filter(|added| !with.contains(added)) {
+                list.keep(own, added)?;
+            }
+            for gone in with.iter().chain([&device]) {
+                list.remove(own, gone)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// The others are told first, as long as they answer.
+    fn leave(&mut self) -> Result<bool, Error> {
+        let own = self.library.home_key()?;
+        if !self.change_devices(|list, key| list.remove(key, &own))? {
+            return Ok(false);
+        }
+        let statements = self.library.device_list()?.statements();
+        if let Some(client) = self.client() {
+            let told = self.online.iter().map(async |device| {
+                let request = Request::Devices(statements.clone());
+                if let Err(error) = client.request(device, request).await {
+                    warn!(%error, "a device does not hear that this console leaves");
+                }
+            });
+            let told = pin!(future::join_all(told));
+            async_io::block_on(future::select(told, Timer::after(FAREWELL)));
+        }
+        self.end_program();
+        self.library.leave_home()?;
+        Ok(true)
+    }
+
+    fn match_player(&self, id: ProfileId, answer: PlayerAnswer) -> Result<bool, Error> {
+        let is_here = (self.library.profiles()?.iter()).any(|profile| profile.id == id);
+        let is_done = if is_here {
+            let answer = match answer {
+                PlayerAnswer::SameAs(player) => ProfileAnswer::SameAs(player),
+                PlayerAnswer::Add => ProfileAnswer::Add,
+                PlayerAnswer::KeepApart => ProfileAnswer::KeepHere,
+            };
+            self.library.answer_for_profile(&id, answer)?
+        } else {
+            let answer = match answer {
+                PlayerAnswer::SameAs(profile) => WhoPlays::SameAs(profile),
+                PlayerAnswer::Add => WhoPlays::Add,
+                PlayerAnswer::KeepApart => WhoPlays::NotHere,
+            };
+            let profile = self.library.answer_for_player(&id, answer)?;
+            profile.is_some() || answer == WhoPlays::NotHere
+        };
+        self.tell(Report::PlayersChanged);
+        Ok(is_done)
+    }
+
+    fn save_arrives(&mut self, from: PublicKey, player: &ProfileId, game: GameId, is_over: bool) {
+        let profile = match self.library.profile_of_player(player) {
+            Ok(Some(profile)) => profile,
+            Ok(None) => return,
+            Err(error) => {
+                error!(%error, "cannot tell whose save arrives");
+                return;
+            }
+        };
+        let arrival = (profile, game, from);
+        if is_over {
+            self.arriving.remove(&arrival);
+        } else {
+            self.arriving.insert(arrival);
+        }
+        if self.awaited == Some((profile, game)) {
+            self.report_save(profile, game);
+        }
+    }
+
+    /// Tells the start of a game what is known of its save.
+    fn report_save(&mut self, player: ProfileId, game: GameId) {
+        let mut arriving = self.arriving.iter();
+        if let Some((.., from)) = arriving.find(|(of, it, _)| (*of, *it) == (player, game)) {
+            let state = SaveState::Arriving(self.name_of(from));
+            self.awaited = Some((player, game));
+            self.tell(Report::Save(player, game, state));
+            return;
+        }
+        self.awaited = None;
+        let state = match self.library.waiting_saves(&player, &game) {
+            Ok(waiting) => {
+                if waiting.lacks_room {
+                    self.tell(Report::News(News::NoRoomForSave(game)));
+                }
+                self.to_choose(&waiting.choices)
+            }
+            Err(error) => {
+                warn!(%game, %error, "a game starts without a look at the saves of the others");
+                SaveState::Ready
+            }
+        };
+        self.tell(Report::Save(player, game, state));
+    }
+
+    fn to_choose(&self, choices: &[SaveVersion]) -> SaveState {
+        if choices.is_empty() {
+            return SaveState::Ready;
+        }
+        let own = self.library.home_key().map(|key| key.to_string());
+        let is_own = |console: &str| own.as_ref().is_ok_and(|own| own == console);
+        let saves = choices.iter().map(|save| HomeSave {
+            id: SaveId(*save.revision.as_bytes()),
+            console: (!is_own(&save.made.console)).then(|| save.made.console_name.clone()),
+            written: clock::when_shown(&self.zone, save.made.written),
+            played: Duration::from_secs(save.made.play_time),
+        });
+        SaveState::Differ(saves.collect())
+    }
+
+    fn choose_save(&mut self, player: ProfileId, game: GameId, save: SaveId) {
+        let chosen = (self.library).choose_save(&player, &game, RevisionId::from_bytes(save.0));
+        match chosen {
+            Ok(true) => {
+                if let Some(client) = self.client() {
+                    client.changed();
+                }
+            }
+            // They changed since they were shown.
+            Ok(false) => {}
+            Err(error) => error!(%game, %error, "the save that the player chose is not taken"),
+        }
+        self.report_save(player, game);
+    }
+
+    /// Tells of the open games that went on elsewhere.
+    fn look_further(&mut self) {
+        let further = match self.library.gone_further() {
+            Ok(further) => further,
+            Err(error) => {
+                error!(%error, "cannot tell whether a game went on elsewhere");
+                return;
+            }
+        };
+        for (player, game, save) in further {
+            if self.further.insert(save.revision) {
+                let console = save.made.console_name;
+                self.tell(Report::WentFurther(player, game, console));
+            }
+        }
+    }
+}
+
+/// `None` for what this version cannot add from here.
+fn kind(kind: peer::DeviceKind) -> Option<DeviceKind> {
+    match kind {
+        peer::DeviceKind::Console => Some(DeviceKind::Console),
+        peer::DeviceKind::HomeService => Some(DeviceKind::Server),
+        peer::DeviceKind::Application | peer::DeviceKind::Unknown => None,
+    }
+}
+
+fn other(with: &Introduction) -> Option<Other> {
+    Some(Other {
+        kind: kind(with.kind)?,
+        name: with.name.clone(),
+    })
+}
+
+fn device_id(key: &PublicKey) -> DeviceId {
+    DeviceId(*key.as_bytes())
+}
+
+fn key(device: DeviceId) -> PublicKey {
+    PublicKey::from_bytes(device.0)
+}
+
+fn player_here(profile: &Profile) -> Player {
+    Player {
+        id: profile.id,
+        name: profile.name.clone(),
+        avatar: profile.avatar.clone(),
+    }
+}
+
+fn player_elsewhere(player: HomePlayer) -> Player {
+    let number = player.look.number.unwrap_or(1);
+    let name = player.look.name;
+    Player {
+        id: player.id,
+        name: name.map_or(ProfileName::Default(number), ProfileName::Chosen),
+        avatar: player.look.avatar,
+    }
+}
+
+/// The address that the player typed: of the machine, by its number or its name, with a port
+/// or not.
+fn address_of(typed: &str) -> Option<SocketAddr> {
+    let typed = typed.trim();
+    if let Ok(address) = typed.parse() {
+        return Some(address);
+    }
+    if let Ok(machine) = typed.parse::<IpAddr>() {
+        return Some(SocketAddr::new(machine, PORT));
+    }
+    let (name, port) = match typed.rsplit_once(':') {
+        Some((name, port)) => (name, port.parse().ok()?),
+        None => (typed, PORT),
+    };
+    (name, port).to_socket_addrs().ok()?.next()
+}
+
+#[cfg(test)]
+mod tests;

@@ -301,16 +301,44 @@ impl DeviceList {
             .map(|device| device.transport)
     }
 
-    /// Adds a device that was just paired, or writes the entry of one again, under another
-    /// name for instance. The player confirmed it on this device.
+    /// The entry of this device, once another one added it.
+    pub fn own_entry(&self) -> Option<&Device> {
+        self.present.get(&self.own)
+    }
+
+    /// Adds a device that was just paired, or writes the entry of one again. The player
+    /// confirmed it on this device.
     pub fn add(&mut self, key: &SecretKey, device: &Device) -> Result<Device, ListError> {
+        if device.key == self.own {
+            return Err(ListError::Invalid);
+        }
+        self.write(key, device)
+    }
+
+    /// Gives another name to a device of the home, or to this one, for every device. The entry
+    /// that a device signs of itself lets nobody in.
+    pub fn rename(
+        &mut self,
+        key: &SecretKey,
+        device: &PublicKey,
+        name: String,
+    ) -> Result<Device, ListError> {
+        let known = self.present.get(device).ok_or(ListError::Unknown)?;
+        let renamed = Device {
+            name,
+            ..known.clone()
+        };
+        self.write(key, &renamed)
+    }
+
+    fn write(&mut self, key: &SecretKey, device: &Device) -> Result<Device, ListError> {
         let has_a_removed_key = self
             .removed_transports()
             .any(|transport| transport == device.transport);
         if self.is_removed(&device.key) || has_a_removed_key {
             return Err(ListError::Removed);
         }
-        if key.public() != self.own || device.key == self.own || !is_valid(device) {
+        if key.public() != self.own || !is_valid(device) {
             return Err(ListError::Invalid);
         }
         // A console that was removed or set aside may have written any version.
@@ -447,6 +475,7 @@ impl DeviceList {
     /// Those that signed an entry of a device.
     fn added_by(&self, key: &PublicKey) -> Vec<&Device> {
         self.known()
+            .filter(|device| device.key != *key)
             .filter(|device| {
                 self.entries
                     .get(key)

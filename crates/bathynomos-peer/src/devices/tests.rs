@@ -410,10 +410,47 @@ fn a_new_name_reaches_every_console() -> TestResult {
     c.hear(&a);
     assert_eq!(c.names(), ["A", "B"]);
     assert_eq!(c.list.statements(), a.list.statements());
+    // It gives itself another one, which goes the same way.
+    let own = c.id();
+    let renamed = c.list.rename(&c.key, &own, "Attic".to_owned())?;
+    assert_eq!(renamed.version, 3);
+    a.hear(&c);
+    b.hear(&a);
+    assert_eq!(a.names(), ["Attic", "B"]);
+    assert_eq!(b.names(), ["A", "Attic"]);
     for wrong in ["", " A", "a\nb", "a\u{202e}b", &"x".repeat(33)] {
         c.device.name = wrong.to_owned();
         assert_eq!(a.add(&c), Err(ListError::Invalid), "{wrong:?}");
     }
+    Ok(())
+}
+
+#[test]
+fn a_device_that_names_itself_lets_nobody_in() -> TestResult {
+    let mut a = Member::console("A")?;
+    let mut b = Member::console("B")?;
+    let mut c = Member::console("C")?;
+    let alone = a.id();
+    let unknown = a.list.rename(&a.key, &alone, "Alone".to_owned());
+    assert_eq!(unknown, Err(ListError::Unknown));
+    pair(&mut a, &mut b)?;
+    pair(&mut b, &mut c)?;
+    meet(&mut a, &mut b);
+    c.hear(&b);
+    let own = c.id();
+    c.list.rename(&c.key, &own, "Thief".to_owned())?;
+    a.hear(&c);
+    assert_eq!(a.names(), ["B", "Thief"]);
+    // It stays out with the one that had added it, and is said to come from that one alone.
+    a.remove(b.id())?;
+    assert!(a.names().is_empty());
+    assert_eq!(a.asked(), ["Thief"]);
+    for (_, by) in a.list.undecided() {
+        assert_eq!(by, [&b.device]);
+    }
+    a.remove(own)?;
+    a.hear(&c);
+    assert!(a.names().is_empty() && a.asked().is_empty());
     Ok(())
 }
 

@@ -17,6 +17,7 @@ use crate::home_devices::{
     AddAs, Command, Device, DeviceId, DeviceKind, Digits, Found, FoundId, Friend, Home, MAX_NAME,
     News, NotAdded, Other, PlayerAnswer, Report, UnknownPlayer,
 };
+use crate::profiles::Request as ProfileRequest;
 
 /// The longest address that the player types: that of a device by its name.
 const MAX_ADDRESS: usize = 253;
@@ -604,6 +605,7 @@ impl Shell {
             }
             Report::Added(id) => self.device_added(id),
             Report::Save(player, game, state) => return self.save_reported(player, game, state),
+            Report::PlayersChanged => return vec![Effect::Profile(ProfileRequest::ReadAgain)],
             Report::WentFurther(player, game, console) => self.went_further(player, game, console),
             Report::News(news) => {
                 let subject = match news {

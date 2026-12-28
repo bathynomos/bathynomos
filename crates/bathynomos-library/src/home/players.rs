@@ -187,6 +187,11 @@ impl Library {
             .collect())
     }
 
+    /// The profile here of a player of the home, by any of their ids.
+    pub fn profile_of_player(&self, id: &ProfileId) -> Result<Option<ProfileId>> {
+        Ok(self.players_known()?.profile_of(id))
+    }
+
     /// Whether the other devices know a profile; `None` until the player has said.
     pub fn is_shared_profile(&self, profile: &ProfileId) -> Result<Option<bool>> {
         answer_of(&self.db(), profile)

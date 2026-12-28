@@ -345,6 +345,30 @@ impl Library {
         Ok(())
     }
 
+    /// The open games that their player went on with on another console, from what they saved
+    /// here, each with the save made there.
+    pub fn gone_further(&self) -> Result<Vec<(ProfileId, GameId, SaveVersion)>> {
+        let _saves = lock(&self.saves_lock);
+        let mut further = Vec::new();
+        for (profile, game) in lock(&self.home.open).all() {
+            let Ok(Some(local)) = LocalRecord::read(&self.save_dir(&profile, &game)) else {
+                continue;
+            };
+            let waiting = self.kept_in(&self.waiting_dir_of(&profile, &game))?;
+            let newer = waiting.iter().find(|save| {
+                let record = &save.offer.record;
+                is_readable(record)
+                    && record.content.is_some()
+                    && record.relation(&local.save) == Relation::Newer
+            });
+            further.extend(newer.map(|save| {
+                let size = save.offer.contents.size();
+                (profile, game, version(&save.offer.record, size))
+            }));
+        }
+        Ok(further)
+    }
+
     /// Notes that a paused game goes on.
     pub fn resume_session(&self, profile: &ProfileId, game: &GameId) {
         // A save that is being read is read to its end before the game writes in it.
@@ -381,12 +405,12 @@ impl Library {
         self.tidy_history(profile, game, settled.current.record(), Some(session))
     }
 
-    /// Ends the runs that a shell before this one left open, but for that of the game which
-    /// still runs, if one does. Nothing tells how they ended.
-    pub fn end_other_sessions(&self, running: Option<(&ProfileId, &GameId)>) {
+    /// Ends the runs that a shell before this one left open, but for those of the games that
+    /// still run. Nothing tells how they ended.
+    pub fn end_other_sessions(&self, running: &[(ProfileId, GameId)]) {
         let open = lock(&self.home.open).all();
         for (profile, game) in open {
-            if running == Some((&profile, &game)) {
+            if running.contains(&(profile, game)) {
                 continue;
             }
             if let Err(error) = self.end_session(&profile, &game, false) {

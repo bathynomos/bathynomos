@@ -229,6 +229,7 @@ async fn a_save_that_was_cut_goes_on_where_it_stopped() -> TestResult {
                 player,
                 game,
                 is_over,
+                ..
             } if (player, game, is_over) == (who, what, over) => Some(()),
             _ => None,
         }

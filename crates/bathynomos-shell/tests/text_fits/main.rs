@@ -1490,7 +1490,7 @@ fn saves_of_consoles(check: &mut Check, scale: UiScale) -> Result<()> {
     let player = console::profile(0)?.id;
     let state = |state| Input::HomeDevices(home_devices::Report::Save(player, game, state));
     let save = |number: u8| home_devices::HomeSave {
-        id: home_devices::SaveId([number; 32]),
+        id: home_devices::SaveId([number; 16]),
         console: (number > 0).then(|| DEVICE.to_owned()),
         written: SystemTime::now(),
         played: Duration::from_secs(4_000_000),

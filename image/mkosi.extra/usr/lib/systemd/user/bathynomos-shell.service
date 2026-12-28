@@ -6,6 +6,9 @@ Description=BathynomOS shell
 # while systemd aborts a hung compositor.
 Requires=bathynomos-compositor.service
 After=bathynomos-compositor.service
+# Listens for nobody but the shell, whose connection starts the program (ADR 0070).
+Wants=bathynomos-sync.socket
+After=bathynomos-sync.socket
 PartOf=bathynomos-session.target
 # The interval holds as many starts that hang until their timeout.
 StartLimitIntervalSec=150

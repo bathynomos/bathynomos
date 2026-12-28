@@ -66,7 +66,7 @@ pub use format::{GameTypes, PACKAGE_EXTENSION, known_extensions};
 pub use home::{
     CanRun, EarlierSave, ElsewhereGame, ElsewhereVersion, FriendConsole, HomeDevice, HomePlayer,
     HomeStore, MAX_CARRIED, MAX_CARRIED_SAVE, PlayerAnswer, PlayerQuestion, ProfileAnswer,
-    SaveVersion, Session, WaitingSaves,
+    RemovedDevice, SaveVersion, Session, WaitingSaves,
 };
 pub use import::{ImportEnd, ImportEvent, ImportReport, STORAGE_RESERVE};
 pub use installers::{InstallerFailed, InstallerRun, InstallerRunner};

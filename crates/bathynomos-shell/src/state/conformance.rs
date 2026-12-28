@@ -7670,6 +7670,10 @@ impl State {
                 self.profile_change = Some(ProfileChange::MadeCurrent);
                 ProfileReport::MadeCurrent(self.make_current(chosen))
             }
+            ProfileRequest::ReadAgain => {
+                let listed = self.shell.profiles().listed().cloned().collect();
+                ProfileReport::ReadAgain(listed, self.make_current(self.current))
+            }
         }
     }
 

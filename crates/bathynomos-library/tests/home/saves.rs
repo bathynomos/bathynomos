@@ -854,7 +854,7 @@ fn a_shell_that_starts_again_puts_nothing_under_a_game_that_runs() -> TestResult
     salon.library.begin_session(&salon.player, &game)?;
     let salon = salon.restarted(|_| Ok(()))?;
     assert!(choices(&salon, &game).is_err());
-    salon.library.end_other_sessions(None);
+    salon.library.end_other_sessions(&[]);
     assert_eq!(choices(&salon, &game)?.len(), 2);
     salon.library.begin_session(&salon.player, &game)?;
     let salon = salon.after_a_cut(|_| Ok(()))?;

@@ -44,7 +44,7 @@ The plan was made for two consoles and an optional server. A home may have sever
 
 A console that also starts another system is absent from the home while that one runs.
 
-- **A home is a list of devices**: for each, its public key, the key by which it proves itself on the network, which it signed itself, its kind, its name, and the console that added it, whose signature covers the entry. No member is the master, and none can give another a key.
+- **A home is a list of devices**: for each, its public key, the key by which it proves itself on the network, which it signed itself, its kind, its name, and the console that added it, whose signature covers the entry. A device has one name for all of them: any console can give it another by signing its entry again, itself included, which lets nobody in. No member is the master, and none can give another a key.
 - **A device joins once, on any console, and the others learn it from the list.** Only consoles add devices. `bathynomos-home` can remove one, in its terminal.
 - **One page in Settings, "My devices", and two gestures.** Between two devices with a screen, the six digits of #244, confirmed on both. A console takes no more attempts from others after three that ended before its player compared the digits, until the page is opened again: whoever is between the two could otherwise try until both show the same. With a phone, the QR code of 0047. The home service shows its digits in its terminal.
 - **The player decides the kind**, on the console that adds: "Add <name> as a console? It will receive the saves of the players you choose." What a device says of itself only words the question. A QR code never adds a console or a home service. Rights follow from the kind alone.

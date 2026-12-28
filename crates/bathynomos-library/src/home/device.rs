@@ -8,7 +8,7 @@
 //! could have lost the removal of a stolen device. One write replaces all of it, so that a
 //! console is in one home or in another, never in between.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
@@ -48,6 +48,23 @@ pub struct FriendConsole {
     pub key: PublicKey,
     pub transport: PublicKey,
     pub name: String,
+    /// When it last answered, in seconds since the Unix epoch by the clock of this console.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seen: Option<i64>,
+}
+
+impl FriendConsole {
+    pub fn last_seen(&self) -> Option<SystemTime> {
+        self.seen.map(from_unix_seconds)
+    }
+}
+
+/// A device that this console took out of the home, until every other one knows.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct RemovedDevice {
+    pub name: String,
+    /// Those that did not answer since, and still accept it.
+    pub accepted_by: Vec<Device>,
 }
 
 /// A device of the home, as "My devices" shows it.
@@ -56,8 +73,17 @@ pub struct HomeDevice {
     pub device: Device,
     /// When it last answered, by the clock of this console.
     pub last_seen: Option<SystemTime>,
+    /// The one that alone vouches for it; none when this console or several do.
+    pub added_by: Option<PublicKey>,
     /// Whether only devices that were removed vouch for it: the player keeps it or not.
     pub is_undecided: bool,
+}
+
+/// A removal that some devices have yet to hear of.
+#[derive(Clone, Serialize, Deserialize)]
+struct Untold {
+    name: String,
+    devices: BTreeSet<PublicKey>,
 }
 
 /// The file, whose keys are in hexadecimal digits.
@@ -73,6 +99,9 @@ struct Stored {
     list: Statements,
     #[serde(default)]
     friends: Vec<FriendConsole>,
+    /// The removals that the player decided here.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    untold: Vec<Untold>,
     /// The keys that this console had in homes that it left. What it played under them is
     /// still its own.
     #[serde(default)]
@@ -181,8 +210,12 @@ impl Own {
         self.identity.public()
     }
 
+    /// The one that the home gives it, or else the one that was chosen here.
     pub fn name(&self) -> &str {
-        self.stored.name.as_deref().unwrap_or(DEFAULT_NAME)
+        let given = self.list.own_entry().map(|entry| entry.name.as_str());
+        given
+            .or(self.stored.name.as_deref())
+            .unwrap_or(DEFAULT_NAME)
     }
 
     /// The keys of this console, now and before it left a home.
@@ -250,6 +283,7 @@ impl Stored {
             shows_games: true,
             list: Statements::default(),
             friends: Vec::new(),
+            untold: Vec::new(),
             former: BTreeSet::new(),
             games: 0,
             listed: None,
@@ -300,15 +334,28 @@ impl Library {
         self.with_own(|own| Ok(own.name().to_owned()))
     }
 
-    /// Names this console. The others show the name that it had when they were paired until
-    /// one of them writes its entry again. False for what is no name.
+    /// Names this console, for every device of its home. False for what is no name.
     pub fn set_device_name(&self, name: &str) -> Result<bool> {
         let name = name.trim();
         if !is_device_name(name) {
             return Ok(false);
         }
-        self.with_own(|own| own.change(|stored| stored.name = Some(name.to_owned())))?;
-        Ok(true)
+        self.with_own(|own| {
+            let mut list = own.list.clone();
+            let key = own.key();
+            if list.own_entry().is_some()
+                && let Err(error) = list.rename(&own.identity, &key, name.to_owned())
+            {
+                error!(%error, "the other devices do not learn the name of this console");
+                return Ok(false);
+            }
+            own.change(|stored| {
+                stored.name = Some(name.to_owned());
+                stored.list = list.statements();
+            })?;
+            own.list = list;
+            Ok(true)
+        })
     }
 
     /// Whether the other devices are told of the games of this console.
@@ -323,9 +370,15 @@ impl Library {
     /// The other devices of the home, with those that the player has to decide on.
     pub fn home_devices(&self) -> Result<Vec<HomeDevice>> {
         let mut devices = self.with_own(|own| {
+            let mut added = BTreeMap::new();
+            for by in own.list.devices() {
+                let alone = own.list.depending_on(&by.key);
+                added.extend(alone.map(|device| (device.key, by.key)));
+            }
             let device = |device: &Device, is_undecided| HomeDevice {
                 device: device.clone(),
                 last_seen: None,
+                added_by: added.get(&device.key).copied(),
                 is_undecided,
             };
             let of_the_home = own.list.devices().map(|known| device(known, false));
@@ -343,9 +396,51 @@ impl Library {
         Ok(devices)
     }
 
-    /// Notes that a device answered at `seen`.
+    /// Those that the player took out here, for as long as another device may not know.
+    pub fn removed_devices(&self) -> Result<Vec<RemovedDevice>> {
+        self.with_own(|own| {
+            let removed = own.stored.untold.iter().map(|untold| RemovedDevice {
+                name: untold.name.clone(),
+                accepted_by: (own.list.devices())
+                    .filter(|device| untold.devices.contains(&device.key))
+                    .cloned()
+                    .collect(),
+            });
+            Ok(removed
+                .filter(|removed| !removed.accepted_by.is_empty())
+                .collect())
+        })
+    }
+
+    /// Notes that a device, of the home or of a friend, answered at `seen`. One of the home then
+    /// knows who was taken out.
     pub fn saw_device(&self, device: &PublicKey, seen: SystemTime) -> Result<()> {
-        if !self.with_own(|own| Ok(own.list.device(device).is_some()))? {
+        let is_of_the_home = self.with_own(|own| {
+            if own.list.device(device).is_none() {
+                let friends = &own.stored.friends;
+                if friends.iter().any(|friend| friend.key == *device) {
+                    own.change(|stored| {
+                        for friend in &mut stored.friends {
+                            if friend.key == *device {
+                                friend.seen = Some(unix_seconds(seen));
+                            }
+                        }
+                    })?;
+                }
+                return Ok(false);
+            }
+            let is_told = |untold: &Untold| !untold.devices.contains(device);
+            if !own.stored.untold.iter().all(is_told) {
+                own.change(|stored| {
+                    for untold in &mut stored.untold {
+                        untold.devices.remove(device);
+                    }
+                    stored.untold.retain(|untold| !untold.devices.is_empty());
+                })?;
+            }
+            Ok(true)
+        })?;
+        if !is_of_the_home {
             return Ok(());
         }
         self.db().execute(
@@ -371,7 +466,21 @@ impl Library {
             let mut list = own.list.clone();
             let changed = change(&mut list, &own.identity);
             if changed.is_ok() {
-                own.change(|stored| stored.list = list.statements())?;
+                let left: BTreeSet<_> = list.devices().map(|device| device.key).collect();
+                let gone = own
+                    .list
+                    .devices()
+                    .filter(|device| !left.contains(&device.key));
+                let untold = gone.map(|device| Untold {
+                    name: device.name.clone(),
+                    devices: left.clone(),
+                });
+                let untold: Vec<_> = untold.collect();
+                own.change(|stored| {
+                    stored.list = list.statements();
+                    stored.untold.extend(untold);
+                    stored.untold.retain(|untold| !untold.devices.is_empty());
+                })?;
                 own.list = list;
             }
             Ok(changed)

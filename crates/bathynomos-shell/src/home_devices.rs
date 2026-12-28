@@ -218,6 +218,8 @@ pub enum Report {
     /// Something to tell the player, whatever shows.
     News(News),
     Save(ProfileId, GameId, SaveState),
+    /// Another console changed the players of this one, or what they did.
+    PlayersChanged,
     /// A newer save of a game that is open here came from the console of this name.
     WentFurther(ProfileId, GameId, String),
 }
@@ -237,7 +239,7 @@ pub enum News {
 
 /// A state of a save, by the number that all the devices give it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct SaveId(pub [u8; 32]);
+pub struct SaveId(pub [u8; 16]);
 
 /// A save of a game, as the player tells it from another.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -149,8 +149,9 @@ pub enum Event {
     },
     /// The store took something in: the interface reads it again.
     Learnt(Part),
-    /// Saves of a game are being received, or no longer are.
+    /// Saves of a game are being received from a device, or no longer are.
     SavesArriving {
+        from: PublicKey,
         player: ProfileId,
         game: GameId,
         is_over: bool,

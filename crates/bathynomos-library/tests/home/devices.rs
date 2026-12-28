@@ -45,6 +45,51 @@ fn the_devices_of_the_home_are_listed_with_when_they_answered() -> TestResult {
     assert_eq!(devices[0].device.name, "Bedroom");
     assert_eq!(devices[0].last_seen, Some(seen));
     assert!(!devices[0].is_undecided);
+    assert_eq!(devices[0].added_by, None);
+    Ok(())
+}
+
+#[test]
+fn a_console_has_one_name_in_its_home() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    bedroom.learn_from(&salon)?;
+    assert!(bedroom.library.set_device_name("Attic")?);
+    exchange(&salon, &bedroom)?;
+    assert_eq!(salon.library.home_devices()?[0].device.name, "Attic");
+    let key = bedroom.key()?;
+    salon
+        .library
+        .change_devices(|list, own| list.rename(own, &key, "Cellar".to_owned()))??;
+    exchange(&salon, &bedroom)?;
+    let bedroom = bedroom.restarted(|_| Ok(()))?;
+    assert_eq!(bedroom.library.device_name()?, "Cellar");
+    Ok(())
+}
+
+#[test]
+fn a_removal_is_shown_until_every_other_device_answered() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let attic = Console::new("Attic")?;
+    let device = attic.device()?;
+    salon
+        .library
+        .change_devices(|list, key| list.add(key, &device))??;
+    salon
+        .library
+        .change_devices(|list, key| list.remove(key, &device.key))??;
+    let salon = salon.restarted(|_| Ok(()))?;
+    let removed = salon.library.removed_devices()?;
+    assert_eq!(removed.len(), 1);
+    assert_eq!(removed[0].name, "Attic");
+    let accepted_by: Vec<_> = (removed[0].accepted_by.iter())
+        .map(|device| device.key)
+        .collect();
+    assert_eq!(accepted_by, [bedroom.key()?]);
+    let salon = salon.restarted(|_| Ok(()))?;
+    salon
+        .library
+        .saw_device(&bedroom.key()?, SystemTime::now())?;
+    assert!(salon.library.removed_devices()?.is_empty());
     Ok(())
 }
 
@@ -117,6 +162,7 @@ fn a_friend_is_remembered_apart_from_the_home() -> TestResult {
         key: device.key,
         transport: device.transport,
         name: device.name,
+        seen: None,
     };
     assert!(console.library.add_friend(&friend)?);
     assert!(console.library.add_friend(&friend)?);
@@ -127,6 +173,9 @@ fn a_friend_is_remembered_apart_from_the_home() -> TestResult {
     assert!(!console.library.add_friend(&own)?);
     let console = console.restarted(|_| Ok(()))?;
     assert_eq!(console.library.friends()?, [friend]);
+    let seen = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+    console.library.saw_device(&device.key, seen)?;
+    assert_eq!(console.library.friends()?[0].last_seen(), Some(seen));
     assert!(console.library.home_devices()?.is_empty());
     assert!(console.library.remove_friend(&device.key)?);
     assert!(!console.library.remove_friend(&device.key)?);

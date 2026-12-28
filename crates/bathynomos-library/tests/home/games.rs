@@ -284,6 +284,7 @@ fn a_friend_sends_a_game_once_the_player_accepts_it() -> TestResult {
         key: device.key,
         transport: device.transport,
         name: device.name,
+        seen: None,
     })?);
     assert!(console.store.take_game(&sender, &key)?);
     console.library.unwant_game(&key)?;

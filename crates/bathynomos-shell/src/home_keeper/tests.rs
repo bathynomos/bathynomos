@@ -1,0 +1,527 @@
+//! Consoles that find each other over the network of this machine, each with its library and its
+//! program, asked what the pages ask.
+
+use std::fs;
+use std::os::unix::net::UnixListener;
+use std::path::Path;
+use std::process;
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicUsize, Ordering};
+use std::time::Instant;
+
+use async_channel::Sender;
+use bathynomos_games::SystemId;
+use bathynomos_library::{DISC_READER, GameTypes, Interrupt, Place};
+use tempfile::TempDir;
+
+use super::*;
+
+type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+
+/// How long anything may take. Nothing waits for it to pass unless a test fails.
+const LIMIT: Duration = Duration::from_secs(60);
+
+struct Console {
+    name: &'static str,
+    library: Arc<Library>,
+    player: ProfileId,
+    address: IpAddr,
+    commands: Option<Sender<Command>>,
+    changes: Sender<Local>,
+    reports: Receiver<Report>,
+    keeper: Option<JoinHandle<()>>,
+    /// How many times its program started, and whether it runs.
+    starts: Arc<AtomicUsize>,
+    is_running: Arc<AtomicBool>,
+    dir: TempDir,
+}
+
+/// An address that no other test uses, whose port is thus free.
+fn address() -> IpAddr {
+    static NEXT: AtomicU16 = AtomicU16::new(1);
+    let [high, low] = (process::id() as u16).to_be_bytes();
+    let next = NEXT.fetch_add(1, Ordering::Relaxed);
+    IpAddr::from([127, high, low, next as u8 + 1])
+}
+
+impl Console {
+    fn new(name: &'static str) -> TestResult<Self> {
+        let dir = tempfile::tempdir()?;
+        for made in ["data", "drive"] {
+            fs::create_dir(dir.path().join(made))?;
+        }
+        let library = Arc::new(Library::open(
+            &dir.path().join("data"),
+            &dir.path().join("catalog"),
+            Path::new(DISC_READER),
+        )?);
+        assert!(library.set_device_name(name)?);
+        let player = library.create_profile("cat")?.id;
+        let (starts, is_running) = <(Arc<AtomicUsize>, Arc<AtomicBool>)>::default();
+        let listener = UnixListener::bind(dir.path().join(SOCKET_NAME))?;
+        let (started, runs) = (Arc::clone(&starts), Arc::clone(&is_running));
+        // It ends with the test.
+        thread::spawn(move || {
+            for link in listener.incoming() {
+                let Ok(link) = link else { return };
+                started.fetch_add(1, Ordering::SeqCst);
+                runs.store(true, Ordering::SeqCst);
+                // It fails when its shell leaves.
+                let _ = bathynomos_sync::program::serve(link);
+                runs.store(false, Ordering::SeqCst);
+            }
+        });
+        let address = address();
+        let network = Network {
+            socket: dir.path().join(SOCKET_NAME),
+            stop: || Box::new(|| Ok(())),
+            address: SocketAddr::new(address, PORT),
+            is_announced: false,
+        };
+        let (commands, receiver) = async_channel::unbounded();
+        let (changes, changed) = async_channel::unbounded();
+        let (sender, reports) = async_channel::unbounded();
+        let keeper = start(
+            Arc::clone(&library),
+            network,
+            receiver,
+            changed,
+            move |report| {
+                // The test may be over.
+                let _ = sender.try_send(report);
+            },
+        )?;
+        Ok(Self {
+            name,
+            library,
+            player,
+            address,
+            commands: Some(commands),
+            changes,
+            reports,
+            keeper: Some(keeper),
+            starts,
+            is_running,
+            dir,
+        })
+    }
+
+    fn ask(&self, command: Command) -> TestResult {
+        let commands = self.commands.as_ref().ok_or("the shell is closed")?;
+        Ok(commands.try_send(command)?)
+    }
+
+    fn id(&self) -> TestResult<DeviceId> {
+        Ok(device_id(&self.library.home_key()?))
+    }
+
+    /// What `pick` takes of the first report that it takes; those before are dropped.
+    fn wait_for<T>(&self, what: &str, mut pick: impl FnMut(Report) -> Option<T>) -> TestResult<T> {
+        let begin = Instant::now();
+        while begin.elapsed() < LIMIT {
+            match self.reports.try_recv() {
+                Ok(report) => {
+                    if let Some(picked) = pick(report) {
+                        return Ok(picked);
+                    }
+                }
+                Err(_) => thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        Err(format!("{}: {what} never came", self.name).into())
+    }
+
+    fn wait_home(&self, what: &str, mut is_it: impl FnMut(&Home) -> bool) -> TestResult<Home> {
+        self.wait_for(what, |report| match report {
+            Report::Home(home) if is_it(&home) => Some(*home),
+            _ => None,
+        })
+    }
+
+    fn wait_online(&self, names: &[&str]) -> TestResult<Home> {
+        self.wait_home("the other consoles", |home| {
+            let online = home.devices.iter();
+            let online = online.filter(|device| device.seen == Seen::Now);
+            online
+                .map(|device| device.name.as_str())
+                .eq(names.iter().copied())
+        })
+    }
+
+    fn wait_not_added(&self) -> TestResult<NotAdded> {
+        self.wait_for("the refusal", |report| match report {
+            Report::NotAdded(why) => Some(why),
+            _ => None,
+        })
+    }
+
+    fn wait_stopped(&self) -> TestResult {
+        let begin = Instant::now();
+        while self.is_running.load(Ordering::SeqCst) {
+            if begin.elapsed() > LIMIT {
+                return Err(format!("{}: its program still runs", self.name).into());
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
+    }
+
+    /// The first save that is not on its way.
+    fn wait_save(&self, game: GameId) -> TestResult<SaveState> {
+        self.ask(Command::PrepareSave(self.player, game))?;
+        self.wait_for("the save", |report| match report {
+            Report::Save(player, of, state)
+                if (player, of) == (self.player, game)
+                    && !matches!(state, SaveState::Arriving(_)) =>
+            {
+                Some(state)
+            }
+            _ => None,
+        })
+    }
+
+    fn import(&self) -> TestResult<GameId> {
+        let drive = self.dir.path().join("drive");
+        fs::write(drive.join("Quest.gba"), [1; 4096])?;
+        let types = GameTypes::known(&[SystemId::Gba]);
+        let found = self
+            .library
+            .scan(&[drive], &types, &Interrupt::new(), |_| {})?
+            .ok_or("interrupted")?;
+        let report = self
+            .library
+            .import(&found.games, Place::Console, &Interrupt::new(), |_| {});
+        Ok(*report.imported.first().ok_or("not imported")?)
+    }
+
+    fn save(&self, game: &GameId) -> std::path::PathBuf {
+        let saves = self.dir.path().join("data/saves");
+        let of_player = saves.join(self.player.to_string());
+        of_player.join(game.to_string()).join("progress")
+    }
+
+    /// Plays `game`, in which `progress` is saved.
+    fn play(&self, game: &GameId, progress: &str) -> TestResult {
+        self.library.begin_session(&self.player, game)?;
+        fs::write(self.save(game), progress)?;
+        let hour = Duration::from_secs(3600);
+        self.library
+            .record_session(&self.player, game, SystemTime::now(), hour)?;
+        self.library.end_session(&self.player, game, true)?;
+        Ok(self.changes.try_send(Local::Changed)?)
+    }
+
+    fn wait_progress(&self, game: &GameId, progress: &str) -> TestResult {
+        let begin = Instant::now();
+        // What comes for a game that was never played here waits for its start.
+        while self.wait_save(*game)? != SaveState::Ready
+            || fs::read_to_string(self.save(game)).ok().as_deref() != Some(progress)
+        {
+            if begin.elapsed() > LIMIT {
+                return Err(format!("{}: {progress} never came", self.name).into());
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Console {
+    fn drop(&mut self) {
+        self.commands = None;
+        if let Some(keeper) = self.keeper.take() {
+            // A failure of its own is told by the assertions that wait for it.
+            let _ = keeper.join();
+        }
+    }
+}
+
+/// Has both show the digits.
+fn meet(one: &Console, other: &Console) -> TestResult {
+    one.ask(Command::Look)?;
+    other.ask(Command::Look)?;
+    let begin = Instant::now();
+    loop {
+        // The other one may not listen yet.
+        one.ask(Command::MeetAt(other.address.to_string()))?;
+        let digits = one.wait_for("the digits", |report| match report {
+            Report::Compare(digits, with) => Some(Some((digits, with))),
+            Report::NotAdded(NotAdded::NotFound) => Some(None),
+            _ => None,
+        })?;
+        if let Some((digits, with)) = digits {
+            assert_eq!(with.name, other.name);
+            let shown = other.wait_for("the digits", |report| match report {
+                Report::Compare(digits, with) => Some((digits, with)),
+                _ => None,
+            })?;
+            assert_eq!(shown.0, digits);
+            assert_eq!(shown.1.name, one.name);
+            return Ok(());
+        }
+        if begin.elapsed() > LIMIT {
+            return Err("the other console is never found".into());
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn add(one: &Console, other: &Console, kind: AddAs) -> TestResult {
+    meet(one, other)?;
+    for console in [one, other] {
+        console.ask(Command::Compared(true))?;
+    }
+    for (console, with) in [(one, other), (other, one)] {
+        console.wait_for("the agreement", |report| match report {
+            Report::Agreed(agreed) => (agreed.name == with.name).then_some(()),
+            _ => None,
+        })?;
+        console.ask(Command::Add(kind))?;
+        let added = console.wait_for("the new device", |report| match report {
+            Report::Added(id) => Some(id),
+            _ => None,
+        })?;
+        assert_eq!(added, with.id()?);
+        console.ask(Command::StopLooking)?;
+    }
+    Ok(())
+}
+
+/// Leads two consoles of one home to each other, which hear nothing of what they announce.
+fn lead(one: &Console, other: &Console) -> TestResult {
+    let begin = Instant::now();
+    let one_key = one.library.home_key()?;
+    while other.library.device_list()?.device(&one_key).is_none() {
+        assert!(begin.elapsed() < LIMIT);
+        thread::sleep(Duration::from_millis(5));
+    }
+    one.ask(Command::MeetAt(other.address.to_string()))
+}
+
+/// Two consoles of one home.
+fn paired() -> TestResult<(Console, Console)> {
+    let (salon, bedroom) = (Console::new("Salon")?, Console::new("Bedroom")?);
+    add(&salon, &bedroom, AddAs::Member)?;
+    salon.wait_online(&["Bedroom"])?;
+    bedroom.wait_online(&["Salon"])?;
+    Ok((salon, bedroom))
+}
+
+/// Two consoles of one home, with one player and one game.
+fn shared() -> TestResult<(Console, Console, GameId)> {
+    let (salon, bedroom) = paired()?;
+    salon.ask(Command::Match(salon.player, PlayerAnswer::Add))?;
+    bedroom.wait_home("the question", |home| {
+        let mut players = home.players.iter();
+        players.any(|unknown| {
+            let mut same = unknown.same_as.iter();
+            unknown.player.id == bedroom.player && same.any(|same| same.id == salon.player)
+        })
+    })?;
+    bedroom.ask(Command::Match(
+        bedroom.player,
+        PlayerAnswer::SameAs(salon.player),
+    ))?;
+    bedroom.wait_home("the answer", |home| home.players.is_empty())?;
+    let game = salon.import()?;
+    assert_eq!(bedroom.import()?, game);
+    for console in [&salon, &bedroom] {
+        console.changes.try_send(Local::Changed)?;
+    }
+    Ok((salon, bedroom, game))
+}
+
+#[test]
+fn nothing_faces_the_network_until_a_device_is_added() -> TestResult {
+    let console = Console::new("Alone")?;
+    let home = console.wait_home("the home", |_| true)?;
+    assert_eq!(home.name, "Alone");
+    console.changes.try_send(Local::Changed)?;
+    console.ask(Command::Rename("Salon".into()))?;
+    console.wait_home("the new name", |home| home.name == "Salon")?;
+    assert_eq!(console.starts.load(Ordering::SeqCst), 0);
+
+    console.ask(Command::Look)?;
+    // Nobody is there, which takes a program that runs to tell.
+    let begin = Instant::now();
+    while !console.is_running.load(Ordering::SeqCst) {
+        assert!(begin.elapsed() < LIMIT);
+        thread::sleep(Duration::from_millis(5));
+    }
+    console.ask(Command::StopLooking)?;
+    console.wait_stopped()?;
+    assert_eq!(console.starts.load(Ordering::SeqCst), 1);
+    Ok(())
+}
+
+#[test]
+fn an_address_that_means_nothing_is_not_found() -> TestResult {
+    let console = Console::new("Salon")?;
+    console.ask(Command::Look)?;
+    console.ask(Command::MeetAt("nowhere:at:all".into()))?;
+    assert_eq!(console.wait_not_added()?, NotAdded::NotFound);
+    Ok(())
+}
+
+#[test]
+fn two_consoles_with_the_same_digits_make_a_home() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    salon.ask(Command::RenameDevice(bedroom.id()?, "Attic".into()))?;
+    bedroom.wait_home("the name given elsewhere", |home| home.name == "Attic")?;
+    salon.wait_online(&["Attic"])?;
+    bedroom.ask(Command::Rename("Cellar".into()))?;
+    bedroom.wait_home("its own name", |home| home.name == "Cellar")?;
+    salon.wait_online(&["Cellar"])?;
+    // The shell closes: the program with it, and the other one sees it.
+    drop(salon);
+    let home = bedroom.wait_home("the end", |home| {
+        home.devices.iter().all(|device| device.seen != Seen::Now)
+    })?;
+    assert!(matches!(home.devices[0].seen, Seen::At(_)));
+    Ok(())
+}
+
+#[test]
+fn digits_that_differ_add_nothing() -> TestResult {
+    let (salon, bedroom) = (Console::new("Salon")?, Console::new("Bedroom")?);
+    meet(&salon, &bedroom)?;
+    salon.ask(Command::Compared(false))?;
+    assert_eq!(bedroom.wait_not_added()?, NotAdded::DigitsDiffer);
+    bedroom.ask(Command::Add(AddAs::Member))?;
+    assert_eq!(bedroom.wait_not_added()?, NotAdded::Lost);
+    for console in [&salon, &bedroom] {
+        console.ask(Command::StopLooking)?;
+        console.wait_stopped()?;
+        assert!(console.library.home_devices()?.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_friend_is_no_device_of_the_home() -> TestResult {
+    let (salon, friend) = (Console::new("Salon")?, Console::new("Friend")?);
+    add(&salon, &friend, AddAs::Friend)?;
+    let home = salon.wait_home("the friend", |home| {
+        home.friends.iter().any(|friend| friend.seen == Seen::Now)
+    })?;
+    assert_eq!(home.friends[0].name, "Friend");
+    assert!(home.devices.is_empty());
+    salon.ask(Command::ForgetFriend(friend.id()?))?;
+    salon.wait_home("the end", |home| home.friends.is_empty())?;
+    salon.wait_stopped()
+}
+
+#[test]
+fn a_console_that_is_taken_out_goes_on_alone() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let attic = Console::new("Attic")?;
+    add(&bedroom, &attic, AddAs::Member)?;
+    let (added, home) = {
+        let added = salon.wait_for("the news", |report| match report {
+            Report::News(News::DeviceAdded(id, name)) => Some((id, name)),
+            _ => None,
+        })?;
+        lead(&salon, &attic)?;
+        (added, salon.wait_online(&["Attic", "Bedroom"])?)
+    };
+    assert_eq!(added, (attic.id()?, "Attic".into()));
+    let by = home.devices.iter().find(|device| device.name == "Attic");
+    assert_eq!(by.and_then(|device| device.added_by), Some(bedroom.id()?));
+    attic.wait_online(&["Bedroom", "Salon"])?;
+
+    // The one that it added stays.
+    let was = bedroom.id()?;
+    salon.ask(Command::Remove {
+        device: was,
+        with: Vec::new(),
+    })?;
+    bedroom.wait_for("the news", |report| match report {
+        Report::News(News::TakenOut(by)) => (by == "Salon").then_some(()),
+        _ => None,
+    })?;
+    bedroom.wait_stopped()?;
+    assert_ne!(bedroom.id()?, was);
+    let home = salon.wait_online(&["Attic"])?;
+    assert_eq!(home.devices[0].added_by, None);
+    assert!(home.removed.is_empty());
+    attic.wait_online(&["Salon"])?;
+    Ok(())
+}
+
+#[test]
+fn those_that_do_not_answer_still_accept_a_device_that_was_removed() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let attic = Console::new("Attic")?;
+    add(&salon, &attic, AddAs::Member)?;
+    bedroom.wait_home("the third one", |home| home.devices.len() == 2)?;
+    drop(bedroom);
+    salon.wait_online(&["Attic"])?;
+    salon.ask(Command::Remove {
+        device: attic.id()?,
+        with: Vec::new(),
+    })?;
+    let home = salon.wait_home("the removal", |home| home.devices.len() == 1)?;
+    assert_eq!(home.removed.len(), 1);
+    assert_eq!(home.removed[0].name, "Attic");
+    assert_eq!(home.removed[0].accepted_by, ["Bedroom"]);
+    Ok(())
+}
+
+#[test]
+fn a_console_that_leaves_tells_the_others() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    salon.ask(Command::Leave)?;
+    salon.wait_home("the end", |home| home.devices.is_empty())?;
+    let home = bedroom.wait_home("the end", |home| home.devices.is_empty())?;
+    assert!(home.removed.is_empty());
+    salon.wait_stopped()?;
+    bedroom.wait_stopped()
+}
+
+#[test]
+fn a_save_goes_on_where_it_was_left_on_another_console() -> TestResult {
+    let (salon, bedroom, game) = shared()?;
+    salon.play(&game, "start")?;
+    bedroom.wait_progress(&game, "start")?;
+
+    // Open here, it goes further there.
+    salon.library.begin_session(&salon.player, &game)?;
+    bedroom.play(&game, "further")?;
+    let console = salon.wait_for("the news", |report| match report {
+        Report::WentFurther(player, of, console) => {
+            ((player, of) == (salon.player, game)).then_some(console)
+        }
+        _ => None,
+    })?;
+    assert_eq!(console, "Bedroom");
+    Ok(())
+}
+
+#[test]
+fn the_player_chooses_between_two_saves() -> TestResult {
+    let (salon, bedroom, game) = shared()?;
+    salon.play(&game, "start")?;
+    bedroom.wait_progress(&game, "start")?;
+    salon.library.begin_session(&salon.player, &game)?;
+    bedroom.play(&game, "there")?;
+    salon.wait_for("the news", |report| {
+        matches!(report, Report::WentFurther(..)).then_some(())
+    })?;
+    fs::write(salon.save(&game), "here")?;
+    salon.library.end_session(&salon.player, &game, true)?;
+
+    let SaveState::Differ(saves) = salon.wait_save(game)? else {
+        return Err("the player is not asked".into());
+    };
+    let consoles: Vec<_> = saves.iter().map(|save| save.console.as_deref()).collect();
+    assert_eq!(consoles, [None, Some("Bedroom")]);
+    let since = |save: &HomeSave| SystemTime::now().duration_since(save.written);
+    assert!(since(&saves[1])? < LIMIT);
+    salon.ask(Command::ChooseSave(salon.player, game, saves[1].id))?;
+    let state = salon.wait_for("the choice", |report| match report {
+        Report::Save(_, _, state) => Some(state),
+        _ => None,
+    })?;
+    assert_eq!(state, SaveState::Ready);
+    assert_eq!(fs::read_to_string(salon.save(&game))?, "there");
+    Ok(())
+}

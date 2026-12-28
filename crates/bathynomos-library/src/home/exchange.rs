@@ -471,6 +471,9 @@ impl Library {
             self.drop_incoming(&item)?;
             return Ok(false);
         }
+        // Before the saves are held: a game may be about to start.
+        save.describe()?;
+        rustix::fs::syncfs(File::open(&save.directory)?).map_err(io::Error::from)?;
         let _saves = lock(&self.saves_lock);
         let record = &save.offer.record;
         let known = self.learn_record(&profile, &game, record)?;
@@ -496,8 +499,6 @@ impl Library {
         };
         create_durably(&beside)?;
         let place = beside.join(record.revision.id.to_string());
-        save.describe()?;
-        rustix::fs::syncfs(File::open(&save.directory)?).map_err(io::Error::from)?;
         delete_dir(&place)?;
         fs::rename(&save.directory, &place)?;
         for parent in [place.parent(), save.directory.parent()] {

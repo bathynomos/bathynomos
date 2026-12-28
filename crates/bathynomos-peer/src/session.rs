@@ -388,7 +388,7 @@ async fn fetch_saves(hub: &Arc<Hub>, session: &Session) -> Result<bool, Pause> {
     };
     let from = session.connection.peer;
     let lacking = hub.store(move |store| store.lacking(&from, heads)).await?;
-    let mut arriving = Arriving::new(hub, &lacking);
+    let mut arriving = Arriving::new(hub, from, &lacking);
     let mut is_whole = true;
     for key in lacking {
         let item = Item::Save(key);
@@ -420,16 +420,17 @@ async fn fetch_saves(hub: &Arc<Hub>, session: &Session) -> Result<bool, Pause> {
 /// it.
 struct Arriving<'a> {
     hub: &'a Hub,
+    from: PublicKey,
     left: BTreeMap<(ProfileId, GameId), usize>,
 }
 
 impl<'a> Arriving<'a> {
-    fn new(hub: &'a Hub, saves: &[SaveKey]) -> Self {
+    fn new(hub: &'a Hub, from: PublicKey, saves: &[SaveKey]) -> Self {
         let mut left = BTreeMap::new();
         for key in saves {
             *left.entry((key.player, key.game)).or_default() += 1;
         }
-        let arriving = Self { hub, left };
+        let arriving = Self { hub, from, left };
         for of in arriving.left.keys() {
             arriving.tell(of, false);
         }
@@ -449,6 +450,7 @@ impl<'a> Arriving<'a> {
 
     fn tell(&self, (player, game): &(ProfileId, GameId), is_over: bool) {
         self.hub.tell(Event::SavesArriving {
+            from: self.from,
             player: *player,
             game: *game,
             is_over,

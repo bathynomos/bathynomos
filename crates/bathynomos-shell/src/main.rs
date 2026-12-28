@@ -10,7 +10,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, mpsc};
-use std::thread;
+use std::thread::{self, JoinHandle};
 
 use anyhow::{Context, anyhow};
 use bathynomos_games::{Engines, Games, ProfileId};
@@ -21,6 +21,7 @@ use bathynomos_shell::controller::{Services, ShellController};
 use bathynomos_shell::covers::Covers;
 use bathynomos_shell::engines::{InUse, Wanted};
 use bathynomos_shell::first_boot::Step;
+use bathynomos_shell::home_keeper::{self, Local, Network};
 use bathynomos_shell::importer::{Finds, Importer};
 use bathynomos_shell::installation::Found;
 use bathynomos_shell::installers::{Fetchers, Installers, Preparers, Unpackers};
@@ -38,8 +39,8 @@ use bathynomos_shell::state::{Input, Shell};
 use bathynomos_shell::supervisor::{Command, Supervisor};
 use bathynomos_shell::transfers::Transfers;
 use bathynomos_shell::{
-    audio, backlight, clock, drives, first_boot, installation, logind, machine, player_engines,
-    storage, updates, upower,
+    audio, backlight, clock, drives, first_boot, home_devices, installation, logind, machine,
+    player_engines, storage, updates, upower,
 };
 use bathynomos_system::{journal, service};
 use bathynomos_wireless::{bluetooth, network};
@@ -160,6 +161,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (catalogues, catalogue_commands) = async_channel::unbounded();
     let (updates, update_commands) = async_channel::unbounded();
     let (installer, disks) = async_channel::unbounded();
+    let (home_devices, home_commands) = async_channel::unbounded();
+    let (changes, changed) = async_channel::unbounded();
     let under_way = installer.clone();
     let finds = Finds::default();
     let supervised = settings.clone();
@@ -174,7 +177,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let supervisor = thread::Builder::new()
         .name("supervisor".into())
         .spawn(move || {
-            async_io::block_on(async move {
+            let keeper = async_io::block_on(async move {
                 let (opened, language, installation) =
                     future::join3(open(&paths, wanted), language::current(), async {
                         if installs {
@@ -185,7 +188,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     })
                     .await;
                 let Ok(qt_thread) = controller_ready.recv() else {
-                    return;
+                    return None;
                 };
                 let Opened {
                     engines,
@@ -203,12 +206,17 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                         if qt_thread.queue(ShellController::start_failed).is_err() {
                             warn!("the library failed to open after the shell closed");
                         }
-                        return;
+                        return None;
                     }
                 };
                 info!(games = library.len(), "library opened");
                 opened_covers.open(Arc::clone(&store));
                 let report = move |input| {
+                    if let Some(change) = Local::of(&input)
+                        && changes.try_send(change).is_err()
+                    {
+                        warn!("nothing tells the other devices what changed");
+                    }
                     if qt_thread
                         .queue(move |controller| controller.handle_now(input))
                         .is_err()
@@ -238,6 +246,16 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     profiles,
                     current: player,
                 });
+                let keeper = if installs {
+                    None
+                } else {
+                    let home_report = report.clone();
+                    keep_home(Arc::clone(&store), home_commands, changed, move |report| {
+                        home_report(Input::HomeDevices(report));
+                    })
+                    .inspect_err(|error| error!("no other device is spoken to: {error:#}"))
+                    .ok()
+                };
                 let sound_report = report.clone();
                 let audio = audio::follow(volumes, move |event| {
                     sound_report(match event {
@@ -398,7 +416,14 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 {
                     served.await;
                 }
+                keeper
             });
+            // The program that faces the network ends with the shell.
+            if let Some(keeper) = keeper
+                && keeper.join().is_err()
+            {
+                error!("the thread of the other devices failed");
+            }
         })
         .context("cannot start the supervisor thread")?;
 
@@ -421,8 +446,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         storage,
         transfers,
         catalogues,
-        // Nothing keeps the devices of a home yet: Settings does not show them.
-        home_devices: async_channel::unbounded().0,
+        home_devices,
         updates,
         installer,
         bluetooth,
@@ -451,6 +475,19 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         error!("the supervisor thread failed");
     }
     Ok(code)
+}
+
+/// Speaks to the other devices of the home, for as long as the shell runs.
+fn keep_home(
+    library: Arc<bathynomos_library::Library>,
+    commands: async_channel::Receiver<home_devices::Command>,
+    changes: async_channel::Receiver<Local>,
+    report: impl Fn(home_devices::Report) + Send + 'static,
+) -> anyhow::Result<JoinHandle<()>> {
+    let runtime_dir = env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
+    let network = Network::of_the_console(Path::new(&runtime_dir));
+    home_keeper::start(library, network, commands, changes, report)
+        .context("cannot start its thread")
 }
 
 /// What the supervisor works with, and what the interface starts with.
