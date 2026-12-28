@@ -70,10 +70,10 @@ const OTHER: (&str, GamepadButton) = ("top", GamepadButton::North);
 /// report, with the middle of the circle to touch as fractions of the width and the
 /// height.
 const CORNERS: [(&str, (f64, f64)); 4] = [
-    ("top-left", (0.15, 0.15)),
-    ("top-right", (0.85, 0.15)),
-    ("bottom-right", (0.85, 0.85)),
-    ("bottom-left", (0.15, 0.85)),
+    ("top-left", (0.2, 0.2)),
+    ("top-right", (0.8, 0.2)),
+    ("bottom-right", (0.8, 0.8)),
+    ("bottom-left", (0.2, 0.8)),
 ];
 /// Touched instead of the first corner, as often as [`OTHER`] is pressed.
 const OTHER_CORNER: (&str, (f64, f64)) = CORNERS[1];

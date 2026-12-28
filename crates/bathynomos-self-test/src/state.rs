@@ -179,8 +179,8 @@ pub const CORNERS: [Corner; 4] = [
     },
 ];
 /// How much of the width and of the height, from a corner, belongs to its mark,
-/// which is in the middle of that.
-const CORNER: f64 = 0.3;
+/// which is in the middle of that, above the hints on a small screen.
+const CORNER: f64 = 0.4;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Corner {
@@ -1462,7 +1462,7 @@ mod tests {
         run.touch(0.9, 0.1);
         assert!(run.test.again);
         run.touch(0.9, 0.1);
-        run.touch(0.6, 0.1);
+        run.touch(0.55, 0.1);
         // Nothing more comes.
         run.wait(PRESS);
         // A slip, then the mark.
