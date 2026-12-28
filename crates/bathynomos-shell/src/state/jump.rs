@@ -10,7 +10,7 @@ use crate::settings::LibrarySort;
 impl Shell {
     /// L2 and R2 in the library: the first game of the letter before or after,
     /// by name, and otherwise a page of the grid. In the cities of a time zone,
-    /// the first city of that letter.
+    /// the first city of that letter. "All my games" does as the library.
     pub(super) fn jump(&mut self, forward: bool, repeat: bool) -> Vec<Effect> {
         let (moved, letter) = if self.cities_in_front() {
             let letter = self
@@ -18,6 +18,8 @@ impl Shell {
                 .as_mut()
                 .and_then(|lists| lists.jump(forward));
             (letter.is_some(), letter)
+        } else if self.elsewhere_grid_in_front() {
+            self.jump_elsewhere(forward)
         } else if self.library_in_front() {
             self.jump_in_library(forward)
         } else {

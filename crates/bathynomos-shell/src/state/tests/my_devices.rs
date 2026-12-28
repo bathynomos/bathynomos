@@ -120,7 +120,11 @@ impl Keeper {
             | Command::ChooseSave(..)
             | Command::FollowEarlierSaves(..)
             | Command::ReturnToSave(..)
-            | Command::DeleteSaveEverywhere { .. } => return Vec::new(),
+            | Command::DeleteSaveEverywhere { .. }
+            | Command::ReadCovers(_)
+            | Command::Fetch(..)
+            | Command::StopFetching(..)
+            | Command::HoldGames(_) => return Vec::new(),
             Command::Add(kind) => {
                 let name = self.other.name.clone();
                 match kind {

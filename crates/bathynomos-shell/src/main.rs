@@ -13,7 +13,7 @@ use std::sync::{Arc, mpsc};
 use std::thread::{self, JoinHandle};
 
 use anyhow::{Context, anyhow};
-use bathynomos_games::{Engines, Games, ProfileId};
+use bathynomos_games::{Engines, Games, ProfileId, SystemId};
 use bathynomos_library::{BathynomosApps, Catalogues, Profile};
 use bathynomos_shell::bridge::host::Host;
 use bathynomos_shell::catalogues;
@@ -250,9 +250,17 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     None
                 } else {
                     let home_report = report.clone();
-                    keep_home(Arc::clone(&store), home_commands, changed, move |report| {
-                        home_report(Input::HomeDevices(report));
-                    })
+                    let engines = engines.clone();
+                    let runs = move || machine::runs(&engines.get());
+                    keep_home(
+                        Arc::clone(&store),
+                        runs,
+                        home_commands,
+                        changed,
+                        move |report| {
+                            home_report(Input::HomeDevices(report));
+                        },
+                    )
                     .inspect_err(|error| error!("no other device is spoken to: {error:#}"))
                     .ok()
                 };
@@ -480,13 +488,14 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
 /// Speaks to the other devices of the home, for as long as the shell runs.
 fn keep_home(
     library: Arc<bathynomos_library::Library>,
+    runs: impl Fn() -> Vec<SystemId> + Send + 'static,
     commands: async_channel::Receiver<home_devices::Command>,
     changes: async_channel::Receiver<Local>,
     report: impl Fn(home_devices::Report) + Send + 'static,
 ) -> anyhow::Result<JoinHandle<()>> {
     let runtime_dir = env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")?;
     let network = Network::of_the_console(Path::new(&runtime_dir));
-    home_keeper::start(library, network, commands, changes, report)
+    home_keeper::start(library, runs, network, commands, changes, report)
         .context("cannot start its thread")
 }
 

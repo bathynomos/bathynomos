@@ -7,10 +7,12 @@
 
 use std::collections::BTreeSet;
 use std::fmt;
+use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use bathynomos_games::{GameId, ProfileId};
-use bathynomos_library::ProfileName;
+use bathynomos_games::{GameId, ProfileId, SystemId};
+use bathynomos_library::{Game, ProfileName};
 
 /// The longest name of a device, in characters.
 pub const MAX_NAME: usize = 32;
@@ -224,6 +226,16 @@ pub enum Command {
         game: GameId,
         known: BTreeSet<SaveId>,
     },
+    /// Asks the devices that answer for the full covers of these games of
+    /// [`Report::Elsewhere`], which shows them large.
+    ReadCovers(Vec<GameId>),
+    /// Brings this version of a game from whichever device has it, now or once one answers.
+    /// [`Report::Transfers`] tells what becomes of it.
+    Fetch(GameId, VersionId),
+    /// Gives it up. What was received of it goes.
+    StopFetching(GameId, VersionId),
+    /// Whether the games wait for a program in front that uses the network.
+    HoldGames(bool),
 }
 
 impl Command {
@@ -237,7 +249,11 @@ impl Command {
             Self::Look | Self::Meet(_) | Self::MeetAt(_) | Self::Compared(true) | Self::Add(_) => {
                 Some(Report::NotAdded(NotAdded::Failed))
             }
-            Self::StopLooking | Self::Compared(false) | Self::FollowEarlierSaves(_) => None,
+            Self::StopLooking
+            | Self::Compared(false)
+            | Self::FollowEarlierSaves(_)
+            | Self::ReadCovers(_)
+            | Self::HoldGames(_) => None,
             Self::ReturnToSave(_, game, _) => Some(Report::News(News::NotReturned(game))),
             Self::DeleteSaveEverywhere { .. } => Some(Report::DeletedEverywhere(false)),
             Self::Rename(_)
@@ -247,7 +263,9 @@ impl Command {
             | Self::ForgetFriend(_)
             | Self::Decide { .. }
             | Self::Leave
-            | Self::Match(..) => Some(Report::News(News::NotChanged)),
+            | Self::Match(..)
+            | Self::Fetch(..)
+            | Self::StopFetching(..) => Some(Report::News(News::NotChanged)),
         }
     }
 }
@@ -280,6 +298,13 @@ pub enum Report {
     DeletedEverywhere(bool),
     /// The bytes that the saves of the games that only other devices have take here.
     Carried(u64),
+    /// The games that the other devices have and this console does not, after each change.
+    Elsewhere(Arc<[ElsewhereGame]>),
+    /// Those that were asked for and are not here yet, in the order they were; the whole list
+    /// each time.
+    Transfers(Vec<HomeTransfer>),
+    /// This game came whole from another device.
+    Arrived(Box<Game>),
 }
 
 /// A change that another device made, or something that was not done.
@@ -338,4 +363,90 @@ pub enum SaveState {
     Arriving(String),
     /// None is the newer: the player chooses.
     Differ(Vec<HomeSave>),
+}
+
+/// The files of a version of a game, by their digest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct VersionId(pub [u8; 32]);
+
+/// A game that other devices have and this console does not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElsewhereGame {
+    pub id: GameId,
+    pub title: String,
+    /// None for one that this version of BathynomOS does not know.
+    pub system: Option<SystemId>,
+    pub runs: Runs,
+    /// The best cover received so far.
+    pub cover: Option<PathBuf>,
+    /// One, or more where a disc or an update makes a difference: the player picks.
+    pub versions: Vec<ElsewhereVersion>,
+    /// What the players did with it, on whichever device.
+    pub plays: Vec<ElsewherePlay>,
+}
+
+/// A game as some devices have it, with the same files on each.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElsewhereVersion {
+    pub id: VersionId,
+    /// In bytes.
+    pub size: u64,
+    /// When the first of the devices got it, by its clock.
+    pub added: SystemTime,
+    pub devices: Vec<DeviceId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ElsewherePlay {
+    pub player: ProfileId,
+    pub last: SystemTime,
+    pub time: Duration,
+    /// The name of the console where it was played last.
+    pub console: String,
+}
+
+/// Whether this console runs a game of another device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Runs {
+    Yes,
+    /// The machine cannot, or has no engine for it.
+    No,
+    /// This version of BathynomOS knows neither its console nor its saves.
+    WithNewerBathynomos,
+}
+
+/// A game that comes from another device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HomeTransfer {
+    pub game: GameId,
+    pub version: VersionId,
+    pub title: String,
+    pub cover: Option<PathBuf>,
+    /// In bytes.
+    pub size: u64,
+    pub received: u64,
+    /// The name of the device that it comes from, or that it waits for.
+    pub from: String,
+    pub state: HomeTransferState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HomeTransferState {
+    /// For its turn.
+    Queued,
+    /// For a device that has it.
+    WaitingForDevice,
+    Copying,
+    Installing,
+    Failed(HomeTransferFailure),
+}
+
+/// Why a game did not come.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HomeTransferFailure {
+    NoRoom,
+    /// No device has it any more.
+    Gone,
+    /// The device did not give it, or not whole.
+    Failed,
 }

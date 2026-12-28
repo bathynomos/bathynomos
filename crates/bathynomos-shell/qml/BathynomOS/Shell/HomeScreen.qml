@@ -24,7 +24,7 @@ WindowContent {
         if (shell.installerOpen)
             return `installer, step ${shell.installerStep}`;
         if (shell.addOpen)
-            return shell.catalogueOpen ? "catalogue" : shell.cataloguesOpen ? "catalogues" : shell.transfersOpen ? "downloads" : "add";
+            return shell.catalogueOpen ? "catalogue" : shell.cataloguesOpen ? "catalogues" : shell.transfersOpen ? "downloads" : shell.elsewhereDetailsOpen ? "elsewhere, a game" : shell.elsewhereOpen ? "elsewhere" : "add";
         if (shell.importOpen)
             return `import, step ${shell.importStep}`;
         if (shell.profilesOpen)
@@ -53,6 +53,8 @@ WindowContent {
     readonly property bool itemOpen: shell.optionsOpen && !shell.buttonsOpen && !shell.earlierSavesOpen
     // A game launched from its page goes black over it.
     readonly property bool itemShows: itemOpen || launch.leaving !== null && shell.launchedGame >= 0 && !shell.optionsOpen
+    readonly property bool elsewhereOpen: shell.addOpen && shell.elsewhereOpen && !shell.elsewhereDetailsOpen
+    readonly property bool elsewhereItemOpen: shell.addOpen && shell.elsewhereOpen && shell.elsewhereDetailsOpen
     // The stages of Settings take its place.
     readonly property bool resetOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtFactoryReset
     readonly property bool updateOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtUpdateStage
@@ -66,7 +68,7 @@ WindowContent {
     // not a layer: the chosen tile stays focused.
     readonly property bool showsFocus: !layered && !shell.optionsOpen && shell.sortingFocus < 0 && !shell.transferOptionsOpen && !shell.textEntry.open
     // Whether a dialog or quick access is over what the window shows.
-    readonly property bool layered: shell.screen === Shell.QuickAccess || shell.homeDialog !== Shell.NoDialog || shell.whoPlaysFocus >= 0 || shell.systemLayerOpen
+    readonly property bool layered: shell.screen === Shell.QuickAccess || shell.homeDialog !== Shell.NoDialog || shell.whoPlaysFocus >= 0 || shell.elsewhereVersionsOpen || shell.systemLayerOpen
 
     // Whichever the shell tells first, that the page of a game closes or that the
     // game is launched, the cover leaves from the page.
@@ -258,7 +260,7 @@ WindowContent {
                 metrics: metrics
                 active: root.takesFocus && visible
                 showsFocus: root.showsFocus
-                visible: root.shell.addOpen && !root.shell.transfersOpen && !root.shell.cataloguesOpen
+                visible: root.shell.addOpen && !root.shell.transfersOpen && !root.shell.cataloguesOpen && !root.shell.elsewhereOpen
             }
 
             DownloadsView {
@@ -270,6 +272,28 @@ WindowContent {
                 active: root.takesFocus && visible
                 showsFocus: root.showsFocus
                 visible: root.shell.addOpen && root.shell.transfersOpen
+            }
+
+            ElsewhereView {
+                id: elsewhere
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                hintsLeft: hintBar.x
+                active: root.takesFocus && visible
+                showsFocus: root.showsFocus
+                visible: root.elsewhereOpen
+            }
+
+            ElsewherePage {
+                id: elsewherePage
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.takesFocus && visible
+                visible: root.elsewhereItemOpen
             }
 
             CataloguesView {
@@ -364,12 +388,14 @@ WindowContent {
                 UiText {
                     id: title
 
-                    visible: !(metrics.narrow && (profiles.inPictures && (root.shell.profilesOpen || firstBoot.picturesOpen) || root.libraryOpen && root.shell.libraryTabs.length > 1)) && !(root.settingsOpen && !settings.titleShows) && !root.itemShows && !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
+                    visible: !(metrics.narrow && (profiles.inPictures && (root.shell.profilesOpen || firstBoot.picturesOpen) || root.libraryOpen && root.shell.libraryTabs.length > 1 || root.elsewhereOpen && elsewhere.hasGames)) && !(root.settingsOpen && !settings.titleShows) && !root.itemShows && !root.recentOpen && !root.stageOpen && (!root.shell.addOpen || root.elsewhereOpen) && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
                     metrics: metrics
                     textStyle: UiText.Title
                     width: Math.min(implicitWidth, root.width - 2 * metrics.marginX)
                     elide: Text.ElideRight
                     text: {
+                        if (root.elsewhereOpen)
+                            return Strings.allMyGames;
                         if (root.shell.profilesOpen || firstBoot.picturesOpen)
                             return profiles.title;
                         if (root.shell.buttonsOpen)
@@ -385,11 +411,15 @@ WindowContent {
 
                 UiText {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.libraryOpen && !(metrics.narrow && root.shell.libraryTabs.length > 1)
+                    visible: root.libraryOpen && !(metrics.narrow && root.shell.libraryTabs.length > 1) || root.elsewhereOpen && elsewhere.hasGames && !metrics.narrow
                     metrics: metrics
                     textStyle: UiText.Label
                     color: Tokens.textTertiary
                     text: {
+                        if (root.elsewhereOpen) {
+                            const count = root.shell.elsewhereGames.length;
+                            return elsewhere.showsRows || !root.shell.elsewhereFiltered ? Strings.gameCount(count) : Strings.filteredCount(root.shell.elsewhereOrder.length, count);
+                        }
                         const total = root.shell.libraryTotal;
                         if (root.shell.libraryTab === Shell.AppsTab)
                             return Strings.titleCount(0, total);
@@ -467,7 +497,7 @@ WindowContent {
                     if (root.settingsOpen)
                         return settings.hints;
                     if (root.shell.addOpen)
-                        return root.shell.cataloguesOpen ? catalogues.hints : root.shell.transfersOpen ? downloads.hints : addView.hints;
+                        return root.shell.cataloguesOpen ? catalogues.hints : root.shell.transfersOpen ? downloads.hints : root.elsewhereItemOpen ? elsewherePage.hints : root.elsewhereOpen ? elsewhere.hints : addView.hints;
                     if (root.shell.importOpen)
                         return importView.hints;
                     if (root.shell.profilesOpen)
@@ -707,6 +737,12 @@ WindowContent {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    }
+
+    ChooseVersionDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.AddScreen && !root.shell.systemLayerOpen
     }
 
     ReturnToSaveDialog {

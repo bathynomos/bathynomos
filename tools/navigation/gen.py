@@ -424,7 +424,9 @@ HOME = [
                    accept("entry:Remove game", "Choose", "Remove game", when=REMOVABLE),
                    press("option", "", "pop")]),
     layer("Sort and filter", "T5", "content.md#sort-and-filter",
-          actions=[accept("row:choice", "Choose", effect="set the sort or the platform; applied at once"),
+          actions=[accept("row:Search", "Choose", "Text entry", when="games-elsewhere",
+                          effect="ask for a part of a name"),
+                   accept("row:choice", "Choose", effect="set the sort, the platform or the device; applied at once"),
                    *toggle("Turn on", "Turn off", effect="switch the Never played filter; applied at once"),
                    accept("row:Reset", "Choose", when="values-changed",
                           effect="restore the default sort and filter; the row hides and stable focus applies"),
@@ -796,9 +798,12 @@ SETTINGS = [
                    event("text-entered", "Adding a device", when="text-for-device-address",
                          effect="the key that ends the entry: the console looks for another one there"),
                    event("text-entered", "pop",
-                         when="not text-for-network, not text-for-catalogue, not text-for-device-address",
+                         when="not text-for-network, not text-for-catalogue, not text-for-device-address, "
+                              "not text-for-search",
                          effect="the key that ends the entry: the profile or the device takes the text as its name, "
                                 "unless it is the name that shows"),
+                   event("text-entered", "pop", when="text-for-search",
+                         effect="the key that ends the entry: the grid shows the games whose names have the text"),
                    event("device-answers", "Adding a device", when="text-for-device-address",
                          effect="the player at the other console chose this one: no address is needed"),
                    OPENER_GONE],
@@ -958,6 +963,8 @@ RECIPE_SPEC = "content.md#the-page-of-a-recipe"
 CATALOGUES_SPEC = "content.md#catalogues"
 ADDING_SPEC = "content.md#adding-a-catalogue"
 CATALOGUE_SPEC = "content.md#the-page-of-a-catalogue"
+ELSEWHERE_SPEC = "content.md#all-my-games"
+FREE_ELSEWHERE = "games-elsewhere, not elsewhere-coming, elsewhere-runs"
 
 
 def manage_storage(*lacks_room):
@@ -1015,8 +1022,39 @@ IMPORT = [
     screen("Add", "T4", "content.md#add", "downloads-or-usb-drive", "opener",
            actions=[accept("row:Downloads", "Choose", "Downloads"),
                     *import_entry("row:USB drive", "Choose"),
+                    accept("row:All my games", "Choose", "All my games", when="home-devices"),
                     accept("row:BathynomOS apps", "Choose", "BathynomOS apps", when="bathynomos-apps-offered"),
                     accept("row:Catalogues", "Choose", "Catalogues")]),
+    screen("All my games", "T10", ELSEWHERE_SPEC,
+           actions=[accept("offer", "Download", when=f"{FREE_ELSEWHERE}, not elsewhere-versions",
+                           effect="ask for the game; it comes once a device that has it is on (hint Ask for it)"),
+                    accept("offer", "Choose a version", "Choose a version", when=f"{FREE_ELSEWHERE}, elsewhere-versions"),
+                    accept("offer", "Show", "Downloads", when="games-elsewhere, elsewhere-coming",
+                           effect="focus on its transfer"),
+                    accept("offer", "Details", "Shared game page",
+                           when="games-elsewhere, not elsewhere-coming, not elsewhere-runs"),
+                    accept("tile:See all", "Open", when="games-elsewhere, rows-of-games, on-see-all",
+                           effect="the tab All, with the order and the filter of the row"),
+                    accept("button:My devices", "Open", "My devices", when="none-shared-with",
+                           effect="Settings opens on the page"),
+                    press("option", "Options", "Shared game page", on="offer", when="games-elsewhere"),
+                    press("Y", "Sort and filter", "Sort and filter", hint_in="header",
+                          when="games-elsewhere, not rows-of-games"),
+                    press("L1", "", effect="previous tab, with the focus that it had", hint_in="header",
+                          when="games-elsewhere"),
+                    press("R1", "", effect="next tab, with the focus that it had", hint_in="header",
+                          when="games-elsewhere"),
+                    *letter_jump(when="games-elsewhere, not rows-of-games"), OPENER_GONE]),
+    layer("Shared game page", "T11", ELSEWHERE_SPEC, ret="opener",
+          actions=[accept("button:Download", "Download", when=f"{FREE_ELSEWHERE}, not elsewhere-versions",
+                          effect="ask for the game; it comes once a device that has it is on (hint Ask for it)"),
+                   accept("button:Choose a version", "Choose a version", "Choose a version",
+                          when=f"{FREE_ELSEWHERE}, elsewhere-versions"),
+                   accept("button:Show", "Show", "Downloads", when="games-elsewhere, elsewhere-coming",
+                          effect="focus on its transfer"),
+                   OPENER_GONE]),
+    layer("Choose a version", "T6", ELSEWHERE_SPEC, ret="opener",
+          actions=[accept("row:version", "Choose", "pop", effect="ask for that version"), OPENER_GONE]),
     screen("BathynomOS apps", "T4", "content.md#bathynomos-apps", ret="stable-id",
            actions=[accept("row:recipe", "Choose", "Recipe", when="recipes-found"),
                     event("opener-gone", "pop", effect="a newer list has no app")]),

@@ -8,7 +8,7 @@ use std::path::Path;
 
 use anyhow::Context as _;
 use async_io::Async;
-use bathynomos_games::Engines;
+use bathynomos_games::{Engines, SystemId};
 use bathynomos_machine_report::Machine;
 use inotify::{Inotify, WatchMask};
 use tracing::{error, info};
@@ -31,11 +31,23 @@ pub async fn watch(engines: InUse, report: impl Fn(Input)) {
     }
 }
 
-/// Reports the systems of `engines` beyond this machine, as far as it is known.
-pub fn report_beyond(engines: &Engines, report: &impl Fn(Input)) {
+/// The systems of `engines` beyond this machine, as far as it is known.
+fn beyond(engines: &Engines) -> Vec<SystemId> {
     let machine =
         Machine::read().inspect_err(|error| info!(%error, "nothing is known of the machine"));
-    let beyond = machine.map_or_else(|_| Vec::new(), |machine| engines.beyond(&machine));
+    machine.map_or_else(|_| Vec::new(), |machine| engines.beyond(&machine))
+}
+
+/// The systems whose games run on this console.
+pub fn runs(engines: &Engines) -> Vec<SystemId> {
+    let beyond = beyond(engines);
+    let systems = engines.systems();
+    systems.filter(|system| !beyond.contains(system)).collect()
+}
+
+/// Reports the systems of `engines` beyond this machine.
+pub fn report_beyond(engines: &Engines, report: &impl Fn(Input)) {
+    let beyond = beyond(engines);
     if !beyond.is_empty() {
         info!(
             ?beyond,

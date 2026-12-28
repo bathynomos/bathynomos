@@ -9,9 +9,10 @@ use bathynomos_design::text_entry::{Charset, Kind, Limit, Request};
 use bathynomos_games::ProfileId;
 
 use super::add::{neighbour, vertical};
-use super::settings::Place;
+use super::settings::{Place, Section, SettingsRow, SettingsScreen};
 use super::{
-    Accepts, Act, Confirm, Effect, NoticeKind, Shell, Sleep, Subject, TextAnswer, TextSubject,
+    Accepts, Act, Confirm, Effect, NoticeKind, Screen, Shell, Sleep, Subject, TextAnswer,
+    TextSubject,
 };
 use crate::home_devices::{
     AddAs, Command, Device, DeviceId, DeviceKind, Digits, Found, FoundId, Friend, Home, MAX_NAME,
@@ -284,6 +285,16 @@ impl Shell {
     pub(super) fn open_my_devices(&mut self) {
         let first = self.devices_rows().first().copied();
         self.show_devices(DevicesPlace::List(first.unwrap_or(DevicesRow::Add)));
+    }
+
+    /// Opens the page from another screen: going back leads to the rows of the network.
+    pub(super) fn show_my_devices(&mut self) {
+        self.settings_screen = SettingsScreen::default();
+        self.settings_screen
+            .show_row(Section::Network, SettingsRow::MyDevices);
+        self.storage.forget();
+        self.screen = Screen::SETTINGS;
+        self.open_my_devices();
     }
 
     pub(super) fn my_devices_accepts(&self, place: DevicesPlace) -> Accepts {
@@ -621,6 +632,8 @@ impl Shell {
                 self.my_devices.home = *home;
                 self.my_devices.is_known = true;
                 self.settle_my_devices(&before);
+                self.settle_elsewhere();
+                self.follow_add_rows();
             }
             Report::Found(found) => self.devices_are_found(found),
             Report::Compare(digits, other) => {
@@ -650,6 +663,16 @@ impl Shell {
             }
             Report::DeletedEverywhere(is_done) => return self.deleted_everywhere(is_done),
             Report::Carried(size) => return self.saves_are_carried(size),
+            Report::Elsewhere(games) => self.elsewhere_reported(&games),
+            Report::Transfers(transfers) => self.home_transfers_reported(transfers),
+            Report::Arrived(game) => {
+                let (id, title) = (game.id, game.title.clone());
+                let effects = self.add_game(*game);
+                let subject =
+                    (self.library.position(&id)).map_or(Subject::HomeDevices, Subject::Game);
+                self.notify(NoticeKind::TransferAdded(title), subject);
+                return effects;
+            }
             Report::News(news) => {
                 if let News::NotReturned(game) = news {
                     self.save_not_returned(game);

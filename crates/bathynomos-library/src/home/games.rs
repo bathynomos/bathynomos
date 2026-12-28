@@ -12,8 +12,9 @@ use std::io;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
-use bathynomos_games::{GameId, SystemId};
+use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_peer::{
     ANSWER_LIMIT, GameKey, GameList, GameOffer, Item, ListedGame, PublicKey, Statement, Wanted,
 };
@@ -87,6 +88,18 @@ pub struct ElsewhereGame {
     pub can_run: CanRun,
     /// More than one where a disc or an update makes a difference: the player picks one.
     pub versions: Vec<ElsewhereVersion>,
+    /// What the profiles of this console did with it, on whichever console.
+    pub plays: Vec<ElsewherePlay>,
+}
+
+/// What a profile did with a game, on all the consoles of the home.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ElsewherePlay {
+    pub profile: ProfileId,
+    pub time: Duration,
+    pub last: SystemTime,
+    /// The console where it was played last.
+    pub console: PublicKey,
 }
 
 /// A game as some devices have it, with the same files on each.
@@ -478,6 +491,7 @@ impl Library {
         let here: BTreeSet<GameId> = self.games()?.into_iter().map(|game| game.id).collect();
         let ids = self.other_ids()?;
         let wanted: BTreeSet<GameKey> = self.wanted_games()?.into_iter().collect();
+        let mut plays = self.plays_everywhere()?;
         let mut elsewhere: BTreeMap<GameId, ElsewhereGame> = BTreeMap::new();
         for (device, list) in self.known_lists()? {
             for listed in list.games {
@@ -500,6 +514,9 @@ impl Library {
                         system,
                         can_run: runs,
                         versions: Vec::new(),
+                        plays: plays
+                            .remove(&ids.here(&listed.key.game))
+                            .unwrap_or_default(),
                     });
                 match game
                     .versions

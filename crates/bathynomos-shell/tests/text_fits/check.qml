@@ -248,6 +248,13 @@ Window {
             if (text.around.some(frame => !holds(inside(frame), text.at)))
                 report(text, "overflows its frame");
         }
+        // A list hides what is past its edges.
+        const drawn = text => text.clip.scrolls ? {
+                left: text.at.left,
+                right: text.at.right,
+                top: Math.max(text.at.top, text.clip.top),
+                bottom: Math.min(text.at.bottom, text.clip.bottom)
+            } : text.at;
         all.forEach((text, i) => {
             for (const other of all.slice(i + 1)) {
                 if (ground(other) === ground(text) && meet(seen(text), seen(other)))

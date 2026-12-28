@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::io::Write as _;
+use std::time::Duration;
 
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_library::{CanRun, ElsewhereGame, FriendConsole};
@@ -109,6 +110,7 @@ fn the_games_of_the_others_are_listed_with_who_has_them() -> TestResult {
     assert_eq!(games[0].title, "Quest");
     assert_eq!(games[0].system, Some(SystemId::Gba));
     assert_eq!(games[0].can_run, CanRun::Yes);
+    assert_eq!(games[0].plays, []);
     let version = &games[0].versions[0];
     assert_eq!(version.size, 4096);
     assert_eq!(version.devices, [salon.key()?]);
@@ -136,6 +138,26 @@ fn the_games_of_the_others_are_listed_with_who_has_them() -> TestResult {
     salon.library.set_shows_games(false)?;
     exchange(&salon, &bedroom)?;
     assert!(elsewhere(&bedroom)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_game_that_was_played_on_two_consoles_tells_of_both() -> TestResult {
+    let (salon, bedroom) = home()?;
+    let game = salon.import_gba(1)?;
+    assert_eq!(bedroom.import_gba(1)?, game);
+    bedroom.play(&game, b"here")?;
+    salon.play(&game, b"there")?;
+    bedroom.library.remove(&game, |_| {})?;
+    salon.library.list_games(&|| false)?;
+    exchange(&salon, &bedroom)?;
+    let games = elsewhere(&bedroom)?;
+    let [play] = &games[0].plays[..] else {
+        return Err(format!("{:?}", games[0].plays).into());
+    };
+    assert_eq!(play.profile, bedroom.player);
+    assert_eq!(play.time, Duration::from_secs(2 * 3600));
+    assert!([salon.key()?, bedroom.key()?].contains(&play.console));
     Ok(())
 }
 

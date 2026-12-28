@@ -825,6 +825,12 @@ impl SettingsScreen {
         self.focused.insert(self.section, row);
     }
 
+    /// Gives the focus to a row of another section.
+    pub(super) fn show_row(&mut self, section: Section, row: SettingsRow) {
+        self.section = section;
+        self.focus(row);
+    }
+
     /// Leaves a section that does not show any more for the next one, or else
     /// the one before it.
     pub(super) fn settle_section(&mut self, conditions: Conditions) {
