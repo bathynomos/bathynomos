@@ -532,14 +532,11 @@ impl Model {
             self.search = None;
         }
         if let Some(Replacement::Accepted(path)) = &self.replacement {
-            let ended = self
+            let waits = self
                 .actives
                 .get(path)
-                .is_none_or(|active| active.state == ACTIVE_DEACTIVATED);
-            let begun = self
-                .device(Kind::Wifi)
-                .is_none_or(|(_, device)| device.active == *path);
-            if ended || begun {
+                .is_some_and(|active| active.state == ACTIVE_WAITING);
+            if !waits {
                 self.replacement = None;
             }
         }
@@ -1744,11 +1741,10 @@ mod tests {
 
         let next = [("ActiveConnection", path("next")?.into())];
         model.apply(added("device", DEVICE, &next)?);
+        assert_eq!(model.take_tasks(now), []);
+        model.apply(state(ACTIVE_ACTIVATING)?);
         assert!(!model.is_reconnecting());
-        for under_way in [ACTIVE_WAITING, ACTIVE_ACTIVATING] {
-            model.apply(state(under_way)?);
-            assert_eq!(model.take_tasks(now), []);
-        }
+        assert_eq!(model.take_tasks(now), []);
         model.apply(state(ACTIVE_ACTIVATED)?);
         assert_eq!(model.take_tasks(now), [Task::AnyBand(path("trial")?)]);
         assert_eq!(model.take_tasks(now), []);

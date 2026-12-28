@@ -5,6 +5,8 @@
 use std::fs;
 use std::io;
 use std::net::UdpSocket;
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
@@ -32,20 +34,14 @@ pub async fn check() -> Result<()> {
     let question = Question::new()?;
     question.wait_answer("router-answers").await?;
 
-    // Before any repair, which would count for the next. The console goes on asking the router,
-    // and sends to everybody, as a game that looks for others does: the access point sends it
-    // all back, for the console to drop.
+    // Before any repair, which would count for the next.
+    let game = Game::start()?;
     air("router-off")?;
     question.wait_silence("router-off").await?;
-    let everybody = UdpSocket::bind("0.0.0.0:0")?;
-    everybody.set_broadcast(true)?;
     let start = Instant::now();
     while start.elapsed() < LONG_ENOUGH {
-        for _ in 0..100 {
-            let _ = everybody.send_to(b"anyone?", EVERYBODY);
-            question.ask();
-            Timer::after(Duration::from_millis(20)).await;
-        }
+        question.ask();
+        Timer::after(Duration::from_millis(200)).await;
         if connection()? != first {
             bail!("a router that is off made the console connect again");
         }
@@ -53,6 +49,7 @@ pub async fn check() -> Result<()> {
     if question.is_answered()? {
         bail!("the router was not off");
     }
+    drop(game);
     println!("check=silent-router-left-alone");
     air("router-on")?;
     question.wait_answer("router-answers-again").await?;
@@ -95,6 +92,27 @@ fn expect_band(what: &str, frequency: &str) -> Result<()> {
     }
     println!("check={what}");
     Ok(())
+}
+
+/// A game that looks for others: it sends to everybody until it is dropped, and the access point
+/// sends it all back, for the console to drop.
+struct Game {
+    _running: Sender<()>,
+}
+
+impl Game {
+    fn start() -> Result<Game> {
+        let everybody = UdpSocket::bind("0.0.0.0:0")?;
+        everybody.set_broadcast(true)?;
+        let (running, ended) = mpsc::channel();
+        thread::spawn(move || {
+            let every = Duration::from_millis(20);
+            while ended.recv_timeout(every) == Err(RecvTimeoutError::Timeout) {
+                let _ = everybody.send_to(b"anyone?", EVERYBODY);
+            }
+        });
+        Ok(Game { _running: running })
+    }
 }
 
 /// Questions to the time server of the router, over and over: a console that asks nothing
