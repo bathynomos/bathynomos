@@ -259,18 +259,19 @@ fn an_installed_game_starts_with_the_program_of_its_shortcut() -> TestResult {
 /// Where a console finds what starts the game that an installer leaves with these programs and
 /// these shortcuts, each at its place on `C:`, with its name and its program; and its title.
 fn started(
-    programs: &'static [&str],
+    programs: &'static [(&str, usize)],
     shortcuts: &[(&'static str, &'static str, &'static str)],
 ) -> TestResult<(String, String)> {
     let shortcuts = shortcuts.to_vec();
     let console = Console::new(move |run, _| {
         let setup = run.staging_dir.join("setup");
-        for path in programs {
-            write_in(&setup, &[(&format!("drive_c/{path}"), &program(300))])?;
+        for (path, size) in programs {
+            write_in(&setup, &[(&format!("drive_c/{path}"), &program(*size))])?;
         }
         for (link, name, target) in &shortcuts {
             let (folder, file) = target.rsplit_once('/').ok_or("no folder")?;
-            let noted = shortcut_at(link, name, folder, file);
+            // An installer may write the path of a shortcut in another case.
+            let noted = shortcut_at(&link.to_uppercase(), name, folder, file);
             let note = format!("drive_c/proton_shortcuts/{name}.desktop");
             write_in(
                 &setup,
@@ -293,7 +294,7 @@ fn started(
 
 #[test]
 fn an_installed_game_starts_by_its_shortcut_which_knows_the_arguments() -> TestResult {
-    let programs = &["Games/Quest/Quest.exe"];
+    let programs = &[("Games/Quest/Quest.exe", 300)];
     let of_game = (
         "users/Public/Desktop/Star $Quest.lnk",
         "Star $Quest",
@@ -312,11 +313,11 @@ fn an_installed_game_starts_by_its_shortcut_which_knows_the_arguments() -> TestR
 
 #[test]
 fn the_shortcut_on_the_desktop_says_which_program_is_the_game() -> TestResult {
-    let programs = &["Games/Quest/Quest.exe", "Games/Tools/Tools.exe"];
-    let tools = ("Menu/Tools.lnk", "Tools", "Games/Tools/tools.exe");
-    let on_desktop = ("Desktop/Quest.lnk", "Quest", "Games/Quest/quest.exe");
+    let programs = &[("Games/Quest/play.exe", 300), ("Games/Tools/big.exe", 900)];
+    let tools = ("Menu/Tools.lnk", "Tools", "Games/Tools/big.exe");
+    let on_desktop = ("Desktop/Quest.lnk", "Quest", "Games/Quest/play.exe");
     // Proton notes the last of a name.
-    let of_game = ("Menu/Quest.lnk", "Quest", "Games/Quest/quest.exe");
+    let of_game = ("Menu/Quest.lnk", "Quest", "Games/Quest/play.exe");
     for shortcuts in [vec![tools, on_desktop], vec![tools, on_desktop, of_game]] {
         let (entry, _) = started(programs, &shortcuts)?;
         let last = shortcuts.last().ok_or("no shortcut")?;
@@ -328,8 +329,8 @@ fn the_shortcut_on_the_desktop_says_which_program_is_the_game() -> TestResult {
 #[test]
 fn a_game_played_by_an_emulator_of_its_installer_starts_by_its_shortcut() -> TestResult {
     let programs = &[
-        "Games/Quest/DOSBOX/DOSBox.exe",
-        "Games/Quest/DOSBOX/Quest.exe",
+        ("Games/Quest/DOSBOX/DOSBox.exe", 900),
+        ("Games/Quest/DOSBOX/Quest.exe", 300),
     ];
     let beside = (
         "ProgramData/Start Menu/Graphics.lnk",

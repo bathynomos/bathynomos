@@ -110,6 +110,11 @@ impl Installers {
                 let old = setup.join("drive_c/ProgramData/Quest.lnk");
                 mknodat(CWD, old, FileType::CharacterDevice, Mode::empty(), 0)?;
             }
+            "setup_quest_unlinked" => {
+                put(&[("dosbox.exe", &program(300)), ("game.exe", &program(200))])?;
+                link("Quest", "Games/Quest", "dosbox.exe")?;
+                fs::remove_file(setup.join("drive_c/ProgramData/Quest.lnk"))?;
+            }
             "quest_dlc_program" => {
                 put(&[("expansion.exe", &program(900))])?;
                 link("Quest", "Games/Quest", "expansion.exe")?;
@@ -489,6 +494,14 @@ fn a_patch_that_renames_the_shortcut_of_a_game_starts_it_by_the_new_one() -> Tes
     console.install(&["quest_patch_renames"])?;
     let renamed = files(&console.game()?)?.content;
     assert!(renamed.ends_with("ProgramData/Quest Gold.lnk"));
+    Ok(())
+}
+
+#[test]
+fn an_emulator_whose_shortcut_is_gone_does_not_start_the_game() -> TestResult {
+    let console = Console::new()?;
+    console.install(&["setup_quest_unlinked"])?;
+    assert!(files(&console.game()?)?.content.ends_with("game.exe"));
     Ok(())
 }
 

@@ -690,21 +690,24 @@ impl Shortcut {
     }
 
     /// Finds it among `links`, whatever the case in which it is noted. Proton keeps one note
-    /// for all the shortcuts of a name, that of the last one made.
+    /// for all the shortcuts of a name, that of the last one made, which may be gone while
+    /// that of the desktop is left.
     fn find_among(&mut self, links: &[String]) {
         let Some(noted) = self.link.take().map(|noted| noted.to_lowercase()) else {
             return;
         };
-        self.link = links
-            .iter()
-            .find(|link| link.to_lowercase() == noted)
-            .cloned();
-        self.is_on_desktop = links.iter().any(|link| {
+        let on_desktop = links.iter().find(|link| {
             let link = link.to_lowercase();
             let folder = link.rsplit_once('/').map_or("", |(folder, _)| folder);
             format::base_name(&link) == format::base_name(&noted)
                 && format::base_name(folder) == DESKTOP
         });
+        self.is_on_desktop = on_desktop.is_some();
+        self.link = links
+            .iter()
+            .find(|link| link.to_lowercase() == noted)
+            .or(on_desktop)
+            .cloned();
     }
 
     /// Whether the installer puts the game forward with it.
