@@ -154,7 +154,7 @@ test = "The test `text_fits` of the shell"
 name = "Packages of Arch Linux"
 version = { files = ["image/mkosi.conf"], text = "Snapshot={}" }
 follow = { days = 30 }
-test = "Every scenario"
+test = "Every scenario, then the fast checks with the Qt of the new snapshot"
 
 [[part]]
 name = "Packages of Arch Linux ARM"
@@ -327,7 +327,7 @@ test = "The workflow `image`"
 name = "Qt of the fast checks"
 source = "https://github.com/qt/qtbase"
 version = { files = [".github/actions/workspace/action.yml"], text = "}} desktop {}" }
-follow = { nothing = "the oldest version that the shell and the applications support" }
+follow = { nothing = "the version of the image, which changes with the snapshot of its packages" }
 test = "The fast checks"
 
 [[part]]

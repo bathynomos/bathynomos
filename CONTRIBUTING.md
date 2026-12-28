@@ -20,7 +20,7 @@ BathynomOS is young and changes quickly. Before you start on anything larger tha
 
 ## Build and test
 
-You need Linux and [rustup](https://rustup.rs/), which installs the Rust version the repository asks for. The interface needs Qt 6.8, and the compositor and the game host need the development packages of a few system libraries. The [workspace action](.github/actions/workspace/action.yml) of our CI lists them all, by their Ubuntu names.
+You need Linux and [rustup](https://rustup.rs/), which installs the Rust version the repository asks for. The interface needs Qt 6.8 or later, and the compositor and the game host need the development packages of a few system libraries. The [workspace action](.github/actions/workspace/action.yml) of our CI lists them all, by their Ubuntu names.
 
 ```sh
 cargo test --workspace --locked
