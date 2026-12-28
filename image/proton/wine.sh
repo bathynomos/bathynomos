@@ -14,7 +14,9 @@
 #   again.
 # - 0002: a window over which the pointer appears while it draws its first pictures
 #   can block for ever, with no key and no pointer.
-# - 0003, 0004 and 0005: the menus that an old game shows in windows over its
+# - 0003: at the start of an environment, a window of the clipboard can be faster than
+#   the desktop it needs. No program of that start can then open a window.
+# - 0004, 0005 and 0006: the menus that an old game shows in windows over its
 #   full-screen picture are white, still, or out of place.
 set -euo pipefail
 
