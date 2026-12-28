@@ -1,9 +1,9 @@
-//! `cargo xtask test-program`: builds the native test game and app of `tests/program/`, and
-//! writes the USB drive that installs each: its recipe, what the recipe downloads, and the
-//! player's file of the game. Then writes what offers the program as one of BathynomOS's own apps: a
-//! list that an image ships, and a release with a newer one, signed by a key made for the run. And
-//! what offers it in a catalogue: the files of its server, and a USB drive with its address. And a USB drive that has it as an
-//! engine that the player brings, with a game and the file that it needs.
+//! `cargo xtask test-program`: builds the native test game and app of `tests/program/`, and writes
+//! the USB drive that installs each: its recipe, what the recipe downloads, and the player's file
+//! of the game. Then writes what offers the program as one of BathynomOS's own apps: a list that
+//! an image ships, and a release with a newer one, signed by a key made for the run. And what
+//! offers it in a catalogue: the files of its server, and a USB drive with its address. And a USB
+//! drive that has it as an engine that the player brings, with a game and the file that it needs.
 
 use std::fs::{self, File, Permissions};
 use std::os::unix::fs::PermissionsExt as _;
