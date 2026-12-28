@@ -381,6 +381,11 @@ impl Objects {
         self.devices.get(path)
     }
 
+    /// Whether the search under way saw a device of any kind.
+    pub fn hears(&self) -> bool {
+        self.devices.values().any(|device| device.seen.is_some())
+    }
+
     /// Every pairing of a device that the console has a use for, by path: a device may have one
     /// on each adapter.
     pub fn paired(&self) -> Vec<(&OwnedObjectPath, DeviceId, Kind, &DeviceObject)> {

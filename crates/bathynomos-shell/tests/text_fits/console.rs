@@ -26,7 +26,6 @@ use bathynomos_shell::installation::Found as Installation;
 use bathynomos_shell::language::Language;
 use bathynomos_shell::library::Library;
 use bathynomos_shell::settings::{Settings, UiScale};
-use bathynomos_shell::sounds;
 use bathynomos_shell::state::{
     Action, Configuration, Connection, ControllerBattery, ControllerEvent, Display, DisplayEvent,
     Identity, Input, ScanId, Shell, Volume,
@@ -90,6 +89,7 @@ pub fn wifi(networks: Vec<Network>) -> Wifi {
     Wifi {
         enabled: true,
         hardware_blocked: false,
+        ready: true,
         networks,
         connection: None,
         failure: None,
@@ -445,7 +445,7 @@ impl Console {
             supervisor: async_channel::unbounded().0,
             power: async_channel::unbounded().0,
             volume: audio::channel().0,
-            sounds: sounds::channel().0,
+            sounds: pipewire::channel::channel().0,
             brightness: async_channel::unbounded().0,
             language: async_channel::unbounded().0,
             charge_limit: async_channel::unbounded().0,

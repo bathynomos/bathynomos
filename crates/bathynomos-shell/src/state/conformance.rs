@@ -8109,6 +8109,7 @@ fn networks() -> Result<wireless::State, String> {
         wifi: Some(Wifi {
             enabled: true,
             hardware_blocked: false,
+            ready: true,
             networks: vec![
                 network("Known", Security::Passphrase, true)?,
                 network("New", Security::Passphrase, false)?,

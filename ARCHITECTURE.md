@@ -16,6 +16,7 @@ Three isolated first-party processes, with systemd as the process manager, and a
 | `bathynomos-computer` | Finds the computers of the home network and pairs with one; then wakes it, asks what it offers and what is open on it, and closes a game there. One question, one process. Not in the image yet. (Games of a computer; [0066](docs/adr/0066-games-of-a-computer.md)) | to be started by the shell |
 | `bathynomos-recovery` | Failure screens when the shell cannot start: restart and factory reset. Binds `bathynomos_shell_v1` in the shell's place; shares the design module, typeface, translations, `bathynomos-games` and `bathynomos-system` with it, and no state. ([0015](docs/adr/0015-text-is-a-client-surface.md)) | `bathynomos-recovery.service`, user, started by the shell unit's `OnFailure=` |
 | `bathynomos-report` | On the self-test drive only: writes what the kernel says of the machine, the journal and the core dumps on that drive, whatever becomes of the session. ([0061](docs/adr/0061-a-drive-that-tests-a-machine.md)) | `bathynomos-report.service`, system, as the player's account |
+| `bathynomos-self-test` | On the self-test drive only: the tests of the machine that need its player, in the shell's place before it starts. Shares its windows and its input with `bathynomos-recovery` through `bathynomos-shell-client`. ([0061](docs/adr/0061-a-drive-that-tests-a-machine.md)) | `bathynomos-self-test.service`, user, before `bathynomos-shell.service` |
 
 The shell and the game are both Wayland clients of the compositor, which alone touches the display.
 
@@ -119,7 +120,7 @@ Four levels; the judge is the assembled product ([0005](docs/adr/0005-four-level
 1. **Logic**: unit, property and fuzz tests; UI state on a virtual clock. Anywhere, in seconds.
 2. **Assembled product**: real binaries on the compositor's headless engine (virtual outputs of any size and orientation, hot-plug, exact frame capture), Pixman rendering, with the shell drawing through Mesa's pinned software OpenGL; replayed input. Runs in an agent container.
 3. **Image in a VM**: the real image under QEMU (`cargo xtask vm`) with hardware twins from `tests/twins/` (DMI strings, panel; controllers: USB gadgets on a virtual host controller of the guest, with a real controller's descriptors, replaying recordings) and injected faults as each milestone adds the feature (killed processes, power loss during an update, USB removal during an import). Runs in CI.
-4. **Real hardware**: a [self-test USB drive](docs/adr/0061-a-drive-that-tests-a-machine.md), for the day a machine exists. It starts the image without installing it and writes a report on itself; the tests that a player answers come with "Developer mode and polish". Results in [`docs/hardware-log.md`](docs/hardware-log.md).
+4. **Real hardware**: a [self-test USB drive](docs/adr/0061-a-drive-that-tests-a-machine.md), for the day a machine exists. It starts the image without installing it and writes a report on itself; the player then goes through tests with a controller, some still to come with "Developer mode and polish". Results in [`docs/hardware-log.md`](docs/hardware-log.md).
 
 The harness acts from outside, through signals and systemd. Product binaries carry no test hooks.
 

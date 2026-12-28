@@ -8,13 +8,21 @@ use std::thread;
 use anyhow::{Context, anyhow};
 use async_io::block_on;
 use bathynomos_recovery::bridge::controller::RecoveryController;
-use bathynomos_recovery::bridge::host::Host;
-use bathynomos_recovery::language::Language;
 use bathynomos_recovery::system;
+use bathynomos_shell_client::{Host, Translations, View};
 use bathynomos_system::{journal, service};
 use clap::Parser;
 use cxx_qt_lib::QGuiApplication;
 use tracing::{error, warn};
+
+// `TRANSLATIONS`, every translation of the screen by its locale without the
+// encoding, and `SOURCE`, the place there of the source text's.
+include!(concat!(env!("OUT_DIR"), "/translations.rs"));
+
+const VIEW: View = View {
+    module: "BathynomOS.Recovery",
+    window: "RecoveryWindow",
+};
 
 #[derive(Debug, Parser)]
 #[command(version, about)]
@@ -40,15 +48,19 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli) -> anyhow::Result<i32> {
-    let language = block_on(Language::of_system()).unwrap_or_else(|error| {
+    let translations = Translations {
+        all: TRANSLATIONS,
+        source: SOURCE,
+    };
+    let language = block_on(translations.system_language()).unwrap_or_else(|error| {
         error!(%error, "cannot read the system locale");
-        Language::default()
+        translations.source_language()
     });
 
     bathynomos_recovery::bridge::init();
     let mut app = QGuiApplication::new();
     let (commands, received) = async_channel::unbounded();
-    let mut host = Host::start(RecoveryController::create(commands), language)?;
+    let mut host = Host::start(RecoveryController::create(commands), VIEW, language)?;
     let qt_thread = host
         .qt_thread()
         .ok_or_else(|| anyhow!("the controller is gone"))?;
