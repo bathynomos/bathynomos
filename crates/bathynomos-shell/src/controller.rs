@@ -5593,6 +5593,8 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::Crashed => ffi::NoticeKind::Crashed,
         NoticeKind::DisplayLost => ffi::NoticeKind::DisplayLost,
         NoticeKind::SaveFailed => ffi::NoticeKind::SaveFailed,
+        NoticeKind::SaveUnreadable => ffi::NoticeKind::SaveUnreadable,
+        NoticeKind::NoRoomToStart => ffi::NoticeKind::NoRoomToStart,
         NoticeKind::NotSaved(SaveError::NoSpace) => ffi::NoticeKind::NotSavedStorageFull,
         NoticeKind::NotSaved(SaveError::Failed) => ffi::NoticeKind::NotSaved,
         NoticeKind::ClosedUnsaved => ffi::NoticeKind::ClosedUnsaved,

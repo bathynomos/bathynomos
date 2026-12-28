@@ -855,6 +855,8 @@ pub mod ffi {
         Crashed,
         DisplayLost,
         SaveFailed,
+        SaveUnreadable,
+        NoRoomToStart,
         /// The game could not save, for lack of room.
         NotSavedStorageFull,
         /// It could not save, for any other cause.

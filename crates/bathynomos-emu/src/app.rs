@@ -4,7 +4,7 @@ use std::ffi::c_uint;
 use std::time::{Duration, Instant};
 
 use bathynomos_engine::control::{Command, Publisher, Request, State, Status};
-use bathynomos_engine::{ControllerHints, DiscStatus, Picture, PictureSettings};
+use bathynomos_engine::{ControllerHints, DiscStatus, Picture, PictureSettings, SaveError};
 use calloop::{LoopSignal, PostAction};
 
 use crate::audio::Audio;
@@ -29,13 +29,24 @@ pub enum Exit {
     Gpu,
     /// The compositor connection broke; the save is written.
     WaylandLost,
-    /// The game ended and its save could not be written.
+    /// The game ended and its save could not be written, or it did not start
+    /// because the storage is full.
     SaveFailed,
+    /// The game did not start because its save cannot be read or kept safe.
+    SaveUnreadable,
 }
 
 impl Exit {
     pub const FAILURE: u8 = 1;
     pub const CONTENT: u8 = 2;
+
+    /// The end of a game whose save could not be opened.
+    pub fn of_unopened_save(error: &anyhow::Error) -> Exit {
+        match SaveError::of(error) {
+            SaveError::NoSpace => Exit::SaveFailed,
+            SaveError::Failed => Exit::SaveUnreadable,
+        }
+    }
 
     pub fn status(self) -> u8 {
         match self {
@@ -43,6 +54,7 @@ impl Exit {
             Exit::Gpu => 4,
             Exit::WaylandLost => 6,
             Exit::SaveFailed => 7,
+            Exit::SaveUnreadable => 8,
         }
     }
 }

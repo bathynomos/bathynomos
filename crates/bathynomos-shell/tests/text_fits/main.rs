@@ -2784,6 +2784,7 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
         Exit::GpuFailed,
         Exit::DisplayLost,
         Exit::SaveFailed,
+        Exit::SaveUnreadable,
         Exit::Crashed(Termination::Unknown),
     ] {
         let mut console = Console::with_apps(3, 0, 1, scale)?;
@@ -2817,6 +2818,10 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
     }
     for (scene, input) in [
         ("a game that did not start", Input::GameStartFailed(None)),
+        (
+            "a game with no room to start",
+            Input::GameStartFailed(Some(Exit::SaveFailed)),
+        ),
         ("a game that does not respond", Input::GameEffectFailed),
         ("a full storage", Input::SaveError(Some(SaveError::NoSpace))),
         (

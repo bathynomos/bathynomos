@@ -3471,6 +3471,21 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>%1 a été fermé car sa progression n’a pas pu être sauvegardée, peut-être parce que le stockage est plein</translation>
     </message>
     <message>
+        <source>%1 couldn&apos;t start because its data can&apos;t be read</source>
+        <extracomment>%1 is the title of an app.</extracomment>
+        <translation>%1 n’a pas pu démarrer, car ses données sont illisibles</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t start because its save can&apos;t be read</source>
+        <extracomment>%1 is the title of a game.</extracomment>
+        <translation>%1 n’a pas pu démarrer, car sa sauvegarde est illisible</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t start, perhaps because storage is full</source>
+        <extracomment>%1 is the title of a game or an app.</extracomment>
+        <translation>%1 n’a pas pu démarrer, peut-être parce que le stockage est plein</translation>
+    </message>
+    <message>
         <source>Couldn&apos;t save the data of %1: storage is full, so keep the app open and free some space</source>
         <extracomment>%1 is the title of an app.</extracomment>
         <translation>Impossible d’enregistrer les données de %1&#xa0;: le stockage est plein, gardez l’appli ouverte et libérez de l’espace</translation>

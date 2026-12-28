@@ -194,6 +194,8 @@ A failure notice is shown only for an exit the shell did not request: a game the
 | Closed by the player, its save not written | "<title> closed without saving its latest progress" | 6 s |
 | Display connection lost (status 6) | "<title> was closed when the display restarted, and its save was kept" | 6 s |
 | Save failed at the end of the game (status 7) | "<title> was closed because its progress couldn't be saved, perhaps because storage is full" | 6 s |
+| Did not start: its save cannot be read or kept safe (status 8) | "<title> couldn't start because its save can't be read" | 6 s |
+| Did not start: its save could not be written (status 7) | "<title> couldn't start, perhaps because storage is full" | 6 s |
 | Content unreadable | "<title> can't be read and may be damaged" | 6 s |
 | Display failure, or the game's picture gone with its unit not ending by itself 5 s later, or home in front unasked: the shell closed it | "<title> couldn't display its picture" | 6 s |
 | Start failed | "<title> couldn't start" | 6 s |
