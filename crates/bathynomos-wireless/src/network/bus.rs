@@ -177,7 +177,10 @@ impl NetworkManager {
                 .map(drop),
             Task::Delete(profile) => self.delete(profile).await,
             Task::Autoconnect(profile) => self.set_autoconnect(profile, true).await,
-            Task::AnyBand(profile) => self.use_any_band(profile).await,
+            Task::AnyBand { profile, connect } => match connect {
+                Some(device) => self.activate_on_any_band(profile, device).await.map(drop),
+                None => self.use_any_band(profile).await,
+            },
             Task::GiveUp(active) => self.deactivate(active).await,
             Task::Scan { device, ssid } => return self.scan(device, Some(ssid)).await,
         };
@@ -225,6 +228,15 @@ impl NetworkManager {
         reply.body().deserialize()
     }
 
+    async fn activate_on_any_band(
+        &self,
+        profile: &OwnedObjectPath,
+        device: &OwnedObjectPath,
+    ) -> zbus::Result<OwnedObjectPath> {
+        self.use_any_band(profile).await?;
+        self.activate(profile, device).await
+    }
+
     /// Deletes a profile, which may be gone already.
     async fn delete(&self, profile: &OwnedObjectPath) -> zbus::Result<()> {
         match self
@@ -267,8 +279,17 @@ impl NetworkManager {
                 self.call(MANAGER_PATH, PROPERTIES, "Set", &property)
                     .await?;
             }
-            Call::Activate { profile, device } => {
-                return self.activate(&profile, &device).await.map(Some);
+            Call::Activate {
+                profile,
+                device,
+                one_band,
+            } => {
+                let active = if one_band {
+                    self.activate_on_any_band(&profile, &device).await
+                } else {
+                    self.activate(&profile, &device).await
+                };
+                return active.map(Some);
             }
             Call::AddAndActivate {
                 settings,
