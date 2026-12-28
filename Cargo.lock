@@ -607,6 +607,7 @@ dependencies = [
  "bathynomos-design",
  "bathynomos-games",
  "bathynomos-qt-build",
+ "bathynomos-shell-client",
  "bathynomos-system",
  "clap",
  "cxx",
@@ -614,7 +615,6 @@ dependencies = [
  "cxx-qt-build",
  "cxx-qt-lib",
  "futures-util",
- "thiserror 2.0.21",
  "tracing",
  "zbus",
 ]
@@ -647,6 +647,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-self-test"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-io",
+ "bathynomos-design",
+ "bathynomos-qt-build",
+ "bathynomos-shell-client",
+ "bathynomos-sounds",
+ "bathynomos-system",
+ "bathynomos-wireless",
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "futures-util",
+ "serde",
+ "tempfile",
+ "toml",
+ "tracing",
+]
+
+[[package]]
 name = "bathynomos-shell"
 version = "0.0.0"
 dependencies = [
@@ -659,6 +683,7 @@ dependencies = [
  "bathynomos-machine-report",
  "bathynomos-qt-build",
  "bathynomos-recipe",
+ "bathynomos-sounds",
  "bathynomos-system",
  "bathynomos-test-inputplumber",
  "bathynomos-test-localed",
@@ -674,12 +699,10 @@ dependencies = [
  "cxx-qt-build",
  "cxx-qt-lib",
  "futures-util",
- "hound",
  "inotify",
  "libc",
  "pipewire",
  "pkg-config",
- "rtrb",
  "rustix 1.1.6",
  "serde",
  "serde_json",
@@ -691,6 +714,35 @@ dependencies = [
  "xkbcommon",
  "zbus",
  "zip",
+]
+
+[[package]]
+name = "bathynomos-shell-client"
+version = "0.0.0"
+dependencies = [
+ "bathynomos-design",
+ "bathynomos-qt-build",
+ "bathynomos-system",
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "thiserror 2.0.21",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-sounds"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-design",
+ "bathynomos-test-pipewire",
+ "hound",
+ "pipewire",
+ "rtrb",
+ "tempfile",
+ "tracing",
 ]
 
 [[package]]

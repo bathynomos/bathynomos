@@ -29,6 +29,7 @@ use bathynomos_library::{
     Reason, TransferFailure,
 };
 use bathynomos_recipe::{Build, Kind, Recipe};
+use bathynomos_sounds::SoundSender;
 use bathynomos_wireless::{bluetooth, network};
 use cxx::UniquePtr;
 use cxx_qt::CxxQtType;
@@ -60,7 +61,6 @@ use crate::logind::PowerCommand;
 use crate::network_view::NetworkView;
 use crate::recipes;
 use crate::settings::{ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, UiScale};
-use crate::sounds::SoundSender;
 use crate::state::{
     self, AddRow, Battery, ButtonsFocus, ButtonsPage, Charge, ChargeLimit, Configuration, Confirm,
     Connection, ControllerEvent, ControllerTest, Copying, Dialog, Display, DisplayEvent,
@@ -197,7 +197,7 @@ impl ShellController {
         self.as_mut().rust_mut().publish_text_entry();
         self.as_mut().request_game_buttons(&before);
         if let Some(sound) = self.shell.sound()
-            && self.services.sounds.send(sound).is_err()
+            && self.services.sounds.send(sound.into()).is_err()
         {
             error!("nothing plays the interface sounds any more");
         }

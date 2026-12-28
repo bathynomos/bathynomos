@@ -580,6 +580,17 @@ impl FakeNetworkManager {
         self.set(world, MANAGER_PATH, MANAGER, name, on.into())
     }
 
+    /// Turns Wi-Fi on or off, as another client would.
+    pub fn set_wifi(&self, on: bool) -> Result<()> {
+        let world = &mut *self.world();
+        self.set(world, MANAGER_PATH, MANAGER, "WirelessEnabled", on.into())
+    }
+
+    /// Whether Wi-Fi is on.
+    pub fn wifi(&self) -> Result<bool> {
+        property(&self.world(), MANAGER_PATH, MANAGER, "WirelessEnabled").context("no Wi-Fi")
+    }
+
     /// Plugs a cable, which connects if a profile says so.
     pub fn plug_cable(&self) -> Result<()> {
         let world = &mut *self.world();
