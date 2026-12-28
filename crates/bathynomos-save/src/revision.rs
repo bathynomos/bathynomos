@@ -18,8 +18,7 @@ hexadecimal! {
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Revision {
     pub id: RevisionId,
-    /// Written as the base64 of all of them: there is one more for each exchange, and none
-    /// is ever dropped.
+    /// Written as the base64 of all of them: there is one more for each exchange.
     #[serde(serialize_with = "pack", deserialize_with = "unpack")]
     pub ancestors: BTreeSet<RevisionId>,
 }
@@ -36,13 +35,23 @@ pub enum Relation {
     Apart,
 }
 
+/// The states that one comes from at most, with room to join those of another device.
+/// Someone who plays a game a hundred times a year takes two hundred years to reach it.
+pub const MAX_ANCESTORS: usize = 20_000;
+
 impl Revision {
-    /// A new revision that comes from all of `parents`; without any, a save that starts.
+    /// A new revision that comes from all of `parents`; without any, a save that starts. Of too
+    /// many ancestors, only the parents are left: another device may then ask which save goes
+    /// on, but each still takes it.
     pub fn from_all<'a>(parents: impl IntoIterator<Item = &'a Self>) -> io::Result<Self> {
+        let parents: Vec<_> = parents.into_iter().collect();
         let mut ancestors = BTreeSet::new();
-        for parent in parents {
+        for parent in &parents {
             ancestors.insert(parent.id);
             ancestors.extend(&parent.ancestors);
+        }
+        if ancestors.len() > MAX_ANCESTORS {
+            ancestors = parents.iter().map(|parent| parent.id).collect();
         }
         Ok(Self {
             id: RevisionId::from_bytes(random()?),

@@ -17,5 +17,5 @@ pub use contents::{Contents, Digest, Entry, InvalidContents, Meaning, Part};
 pub use hexadecimal::InvalidHexadecimal;
 pub use history::{Earlier, Spread};
 pub use record::{LocalRecord, Made, RECORD_FILE, ReadError, Record, SessionId};
-pub use revision::{Relation, Revision, RevisionId};
+pub use revision::{MAX_ANCESTORS, Relation, Revision, RevisionId};
 pub use shared::Shared;

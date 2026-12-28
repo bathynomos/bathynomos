@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::contents::Digest;
 use crate::hexadecimal::{hexadecimal, random};
-use crate::revision::{Relation, Revision, RevisionId};
+use crate::revision::{MAX_ANCESTORS, Relation, Revision, RevisionId};
 
 /// The file of a save directory that holds the [`LocalRecord`] of the save.
 pub const RECORD_FILE: &str = ".revision";
@@ -19,7 +19,7 @@ pub const RECORD_FILE: &str = ".revision";
 /// The new record, before it takes the place of the other.
 pub(crate) const NEW_RECORD_FILE: &str = ".revision.new";
 
-/// Longest record read, in bytes: room for more than a hundred thousand ancestors.
+/// Longest record read, in bytes: far more than [`MAX_ANCESTORS`] take.
 const RECORD_LIMIT: u64 = 4 << 20;
 
 hexadecimal! {
@@ -142,10 +142,14 @@ impl Record {
         }
     }
 
-    /// The record that two saves with the same content both end with.
+    /// The record that two saves with the same content both end with. This one stays as it is
+    /// if it would come from too many states, as one made up by a stolen device can.
     #[must_use]
     pub fn joined(&self, other: &Self) -> Self {
         let revision = self.revision.joined(&other.revision);
+        if revision.ancestors.len() > MAX_ANCESTORS / 2 {
+            return self.clone();
+        }
         let kept = if revision.id == self.revision.id {
             self
         } else {
@@ -178,6 +182,9 @@ pub struct LocalRecord {
     /// Whether a game that may be cut while it writes has started and not ended cleanly.
     #[serde(default)]
     pub is_in_use: bool,
+    /// Whether another device made this state, which then nobody played on here.
+    #[serde(default)]
+    pub has_arrived: bool,
     #[serde(flatten)]
     pub unknown: Map<String, Value>,
 }
@@ -189,6 +196,7 @@ impl LocalRecord {
             save,
             set_aside,
             is_in_use: false,
+            has_arrived: false,
             unknown: Map::new(),
         }
     }
@@ -208,7 +216,8 @@ impl LocalRecord {
         let Some(previous) = previous else {
             return Ok(Self::new(Record::first(content, format, made)?, set_aside));
         };
-        let save = if previous.save.content == Some(content) {
+        let is_same = previous.save.content == Some(content);
+        let save = if is_same {
             previous.save.clone()
         } else if set_aside.is_subset(&previous.set_aside) {
             previous.save.next(content, format, made)?
@@ -218,6 +227,7 @@ impl LocalRecord {
         Ok(Self {
             save,
             set_aside,
+            has_arrived: is_same && previous.has_arrived,
             ..previous.clone()
         })
     }
@@ -238,9 +248,13 @@ impl LocalRecord {
 
     /// Writes the record in `directory`, in place of any other, durably.
     pub fn write(&self, directory: &Path) -> io::Result<()> {
+        let text = serde_json::to_vec(self)?;
+        if text.len() as u64 > RECORD_LIMIT {
+            return Err(io::Error::other("a record that is too long to read again"));
+        }
         let new = directory.join(NEW_RECORD_FILE);
         let mut file = File::create(&new)?;
-        file.write_all(&serde_json::to_vec(self)?)?;
+        file.write_all(&text)?;
         file.sync_all()?;
         fs::rename(&new, directory.join(RECORD_FILE))?;
         File::open(directory)?.sync_all()
@@ -362,6 +376,55 @@ mod tests {
         assert_eq!(again.save.relation(&first.save), Relation::Apart);
         let next = LocalRecord::of_content(Some(&again), content(3), damaged, None, made()?)?;
         assert_eq!(next.save.relation(&again.save), Relation::Newer);
+        Ok(())
+    }
+    /// As a stolen device can make them up.
+    fn with_ancestors(record: &Record, count: usize) -> io::Result<Record> {
+        let mut record = record.clone();
+        for _ in 0..count {
+            record
+                .revision
+                .ancestors
+                .insert(RevisionId::from_bytes(random()?));
+        }
+        Ok(record)
+    }
+
+    #[test]
+    fn no_other_device_makes_a_record_too_long_or_takes_its_ancestors() -> TestResult {
+        let first = Record::first(content(1), None, made()?)?;
+        let save = first.next(content(2), None, made()?)?;
+        let joined = save.joined(&with_ancestors(&save, MAX_ANCESTORS)?);
+        assert_eq!(joined, save);
+
+        let newer = with_ancestors(&save, MAX_ANCESTORS)?.next(content(3), None, made()?)?;
+        assert_eq!(newer.revision.ancestors, BTreeSet::from([save.revision.id]));
+
+        let directory = tempfile::tempdir()?;
+        let record = LocalRecord::new(save, BTreeSet::new());
+        record.write(directory.path())?;
+        let long = with_ancestors(&record.save, 10 * MAX_ANCESTORS)?;
+        assert!(
+            LocalRecord::new(long, BTreeSet::new())
+                .write(directory.path())
+                .is_err()
+        );
+        assert_eq!(LocalRecord::read(directory.path())?, Some(record));
+        Ok(())
+    }
+
+    #[test]
+    fn a_save_that_arrived_is_played_here_once_it_changes() -> TestResult {
+        let none = BTreeSet::new();
+        let arrived = LocalRecord {
+            has_arrived: true,
+            ..LocalRecord::new(Record::first(content(1), None, made()?)?, none.clone())
+        };
+        let of = |byte| {
+            LocalRecord::of_content(Some(&arrived), content(byte), none.clone(), None, made()?)
+        };
+        assert!(of(1)?.has_arrived);
+        assert!(!of(2)?.has_arrived);
         Ok(())
     }
 }
