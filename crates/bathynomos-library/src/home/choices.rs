@@ -205,6 +205,9 @@ impl Library {
     /// game goes on from.
     pub fn earlier_saves(&self, profile: &ProfileId, game: &GameId) -> Result<Vec<EarlierSave>> {
         let _saves = lock(&self.saves_lock);
+        if self.keeps_sign_ins(game)? {
+            return Ok(Vec::new());
+        }
         // While the game runs, its save is another one than the copy made as it started.
         let current = if self.is_open(profile, game) {
             None
@@ -316,7 +319,10 @@ impl Library {
             return Ok(false);
         }
         let history = self.history_dir(profile, game);
-        if settled.newest.is_empty() && current.is_none_or(|local| local.save.content.is_none()) {
+        if settled.newest.is_empty()
+            && settled.unreadable.is_empty()
+            && current.is_none_or(|local| local.save.content.is_none())
+        {
             // What a deletion left here, which the other consoles know of.
             let is_any = !entries(&history)?.is_empty();
             delete_dir(&history)?;
@@ -414,7 +420,8 @@ impl Library {
     pub fn gone_further(&self) -> Result<Vec<(ProfileId, GameId, SaveVersion)>> {
         let _saves = lock(&self.saves_lock);
         let mut further = Vec::new();
-        for (profile, game) in lock(&self.home.open).all() {
+        let open = lock(&self.home.open).all();
+        for (profile, game) in open {
             let Ok(Some(local)) = LocalRecord::read(&self.save_dir(&profile, &game)) else {
                 continue;
             };
@@ -427,7 +434,11 @@ impl Library {
             });
             further.extend(newer.map(|save| {
                 let size = save.offer.contents.size();
-                (profile, game, version(&save.offer.record, size))
+                let version = SaveVersion {
+                    sent_by: Some(sender(&save.directory)),
+                    ..version(&save.offer.record, size)
+                };
+                (profile, game, version)
             }));
         }
         Ok(further)
@@ -469,16 +480,32 @@ impl Library {
     }
 
     /// Copies the save of a game that ended to the history, so that its next start does not have
-    /// to. Nothing is done for one that started again since.
+    /// to. The saves of the other games are free meanwhile. Nothing is done for a game that
+    /// started again since: that start kept its save.
     pub fn keep_ended(&self, profile: &ProfileId, game: &GameId) -> Result<()> {
-        let _saves = lock(&self.saves_lock);
-        if self.is_open(profile, game) || self.keeps_sign_ins(game)? {
+        let to_keep = || match self.current_save(profile, game, None)? {
+            Found::Save(save) if !self.is_kept_last(profile, game, &save)? => Ok(Some(save)),
+            _ => Ok::<_, Error>(None),
+        };
+        let (ended, begun) = {
+            let _saves = lock(&self.saves_lock);
+            if self.is_open(profile, game) || self.keeps_sign_ins(game)? {
+                return Ok(());
+            }
+            (to_keep()?, lock(&self.home.open).begun())
+        };
+        let Some(ended) = ended else {
             return Ok(());
+        };
+        let copy = self.copy_current(profile, game, &ended)?;
+        let _saves = lock(&self.saves_lock);
+        if lock(&self.home.open).begun() == begun
+            && let Some(now) = to_keep()?
+            && now.record.save.content == ended.record.save.content
+        {
+            self.enter_current(profile, game, &now, copy)?;
         }
-        match self.current_save(profile, game, None)? {
-            Found::Save(save) => self.keep_current(profile, game, &save),
-            Found::Nothing(_) | Found::Unsettled => Ok(()),
-        }
+        Ok(())
     }
 
     /// Ends the runs that a shell before this one left open, but for those of the games that

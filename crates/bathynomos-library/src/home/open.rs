@@ -49,6 +49,7 @@ pub(super) struct OpenGames {
     directory: PathBuf,
     boot: String,
     games: BTreeMap<(ProfileId, GameId), OpenGame>,
+    begun: u64,
 }
 
 impl OpenGames {
@@ -83,6 +84,7 @@ impl OpenGames {
             games: games
                 .map(|(profile, game, session)| ((profile, game), running(session)))
                 .collect(),
+            begun: 0,
         }
     }
 
@@ -93,7 +95,13 @@ impl OpenGames {
             releases: 0,
         };
         self.games.insert((*profile, *game), open);
+        self.begun += 1;
         self.write();
+    }
+
+    /// How many games were started, to know that none was between two moments.
+    pub fn begun(&self) -> u64 {
+        self.begun
     }
 
     /// The run that it was.
@@ -140,5 +148,44 @@ impl OpenGames {
         if let Err(error) = written {
             error!(%error, "a shell that starts again will not know which games run");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tempfile::tempdir;
+
+    use super::*;
+
+    #[test]
+    fn a_save_is_read_only_while_its_game_is_closed_or_stays_paused() -> io::Result<()> {
+        let directory = tempdir()?;
+        let (player, game) = (ProfileId::generate(), GameId::of_recipe("game"));
+        let mut open = OpenGames::read(directory.path());
+        assert!(open.access(&player, &game) == Access::Closed);
+        open.begin(&player, &game, SessionId::generate()?);
+        assert!(open.access(&player, &game) == Access::Running);
+        open.hold(&player, &game, true);
+        let paused = open.access(&player, &game);
+        open.hold(&player, &game, true);
+        assert!(open.access(&player, &game) == paused);
+        open.hold(&player, &game, false);
+        assert!(open.access(&player, &game) == Access::Running);
+        // It may have saved between the two pauses.
+        open.hold(&player, &game, true);
+        assert!(open.access(&player, &game) != paused);
+        Ok(())
+    }
+
+    #[test]
+    fn a_game_left_open_is_known_after_the_shell_started_again() -> io::Result<()> {
+        let directory = tempdir()?;
+        let (player, game) = (ProfileId::generate(), GameId::of_recipe("game"));
+        OpenGames::read(directory.path()).begin(&player, &game, SessionId::generate()?);
+        let mut open = OpenGames::read(directory.path());
+        assert!(open.access(&player, &game) == Access::Running);
+        open.end(&player, &game);
+        assert!(!OpenGames::read(directory.path()).is_open(&player, &game));
+        Ok(())
     }
 }

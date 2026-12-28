@@ -432,6 +432,8 @@ fn a_save_is_copied_once_its_game_ended() -> TestResult {
     assert_eq!(earlier(&salon, &game)?, before);
     salon.library.begin_session(&salon.player, &game)?;
     assert_eq!(kept()?, before + 1);
+    // Nothing is copied of a game that runs.
+    write_save(&salon.save_dir(&game), b"third", 0)?;
     salon.library.keep_ended(&salon.player, &game)?;
     assert_eq!(kept()?, before + 1);
     Ok(())

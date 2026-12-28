@@ -578,6 +578,10 @@ impl Library {
     /// console, which the list then has to be sent with.
     pub fn leave_home(&self) -> Result<()> {
         self.with_own(|own| {
+            if own.stored.is_forgetting && own.list.devices().next().is_none() {
+                // It is out, and has its new keys: only what came from the others is left.
+                return Ok(());
+            }
             let new = Stored::generate()?;
             let mut former = own.stored.former.clone();
             former.insert(own.key());

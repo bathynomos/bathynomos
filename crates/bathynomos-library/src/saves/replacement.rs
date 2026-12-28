@@ -114,7 +114,7 @@ impl Part {
 }
 
 /// New saves that are prepared, deleted unless they are decided.
-struct Prepared {
+pub(crate) struct Prepared {
     dir: PathBuf,
     is_decided: bool,
 }
@@ -188,6 +188,24 @@ impl Decided {
             parts,
         }))
     }
+}
+
+/// Says what a prepared save that goes to the history is. False when nothing was saved in it.
+fn describe_beside(
+    profile: &ProfileId,
+    cause: Option<&Cause>,
+    game: GameId,
+    prepared: &Prepared,
+    is_held: bool,
+) -> io::Result<bool> {
+    let part = Part::new(&prepared.dir, *profile, game);
+    fs::remove_file(part.save().join(MARK))?;
+    let Some(state) = content::read(&part.save())? else {
+        return Ok(false);
+    };
+    Replaced::new(cause, &[game], Some(&state), is_held).write(&part.dir)?;
+    rustix::fs::syncfs(File::open(&part.dir)?)?;
+    Ok(true)
 }
 
 impl Library {
@@ -280,8 +298,11 @@ impl Library {
         let Some(prepared) = self.prepare_saves(profile, Some(cause), &mut [save], true)? else {
             return Ok(false);
         };
+        if !describe_beside(profile, Some(cause), game, &prepared, true)? {
+            return Ok(true);
+        }
         let _saves = lock(&self.saves_lock);
-        self.put_beside(profile, Some(cause), game, &prepared, true)
+        self.enter_copy(profile, game, &prepared)
     }
 
     /// As [`Library::keep_beside`], for a caller that holds `saves_lock`. `is_held` as the
@@ -294,29 +315,41 @@ impl Library {
     ) -> Result<bool> {
         let game = save.game;
         match self.prepare_saves(profile, None, &mut [save], is_held)? {
-            Some(prepared) => self.put_beside(profile, None, game, &prepared, is_held),
+            Some(prepared) => Ok(!describe_beside(profile, None, game, &prepared, is_held)?
+                || self.enter_copy(profile, game, &prepared)?),
             None => Ok(false),
         }
     }
 
-    fn put_beside(
+    /// Copies the present save as it is, for [`Library::enter_copy`]; `None` without room for
+    /// it. The caller need not hold `saves_lock`, and then makes sure under it that the save is
+    /// still the one that was there before.
+    pub(crate) fn copy_save(&self, profile: &ProfileId, game: &GameId) -> Result<Option<Prepared>> {
+        let as_it_is = NewSave {
+            game: *game,
+            seen: None,
+            is_whole: false,
+            prepare: &mut |_| Ok(()),
+        };
+        let prepared = self.prepare_saves(profile, None, &mut [as_it_is], false)?;
+        if let Some(prepared) = &prepared {
+            describe_beside(profile, None, *game, prepared, false)?;
+        }
+        Ok(prepared)
+    }
+
+    /// Moves a save that was prepared and described to the history of its game. False without
+    /// such a profile. The caller holds `saves_lock`.
+    pub(crate) fn enter_copy(
         &self,
         profile: &ProfileId,
-        cause: Option<&Cause>,
         game: GameId,
         prepared: &Prepared,
-        is_held: bool,
     ) -> Result<bool> {
-        let part = Part::new(&prepared.dir, *profile, game);
-        fs::remove_file(part.save().join(MARK))?;
-        let Some(state) = content::read(&part.save())? else {
-            return Ok(true);
-        };
         if !is_there(&self.save_dir(profile, &game))? {
             return Ok(false);
         }
-        Replaced::new(cause, &[game], Some(&state), is_held).write(&part.dir)?;
-        rustix::fs::syncfs(File::open(&part.dir)?).map_err(io::Error::from)?;
+        let part = Part::new(&prepared.dir, *profile, game);
         self.enter_history(profile, &game, &part.dir)?;
         Ok(true)
     }

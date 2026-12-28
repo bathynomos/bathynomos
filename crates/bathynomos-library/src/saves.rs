@@ -36,6 +36,7 @@ pub use content::SaveState;
 pub(crate) use content::{copy, read};
 pub(crate) use history::EarlierEntry;
 use replacement::ARRIVING;
+pub(crate) use replacement::Prepared;
 pub use replacement::{Cause, NewSave, Replacement};
 
 /// Directory of the saves being deleted, under the saves; no profile id has this form.
