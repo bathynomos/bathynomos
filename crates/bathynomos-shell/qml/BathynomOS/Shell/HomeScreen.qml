@@ -338,7 +338,7 @@ WindowContent {
                 UiText {
                     id: title
 
-                    visible: !(metrics.narrow && root.libraryOpen && root.shell.libraryTabs.length > 1) && !(root.settingsOpen && !settings.titleShows) && !root.itemShows && !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
+                    visible: !(metrics.narrow && (profiles.inPictures && (root.shell.profilesOpen || firstBoot.picturesOpen) || root.libraryOpen && root.shell.libraryTabs.length > 1)) && !(root.settingsOpen && !settings.titleShows) && !root.itemShows && !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
                     metrics: metrics
                     textStyle: UiText.Title
                     width: Math.min(implicitWidth, root.width - 2 * metrics.marginX)
