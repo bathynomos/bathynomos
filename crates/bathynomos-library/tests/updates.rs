@@ -18,7 +18,7 @@ use tempfile::TempDir;
 mod installer;
 mod program;
 
-use installer::{inno_setup, nsis, shortcut, write_in};
+use installer::{inno_setup, nsis, shortcut_at, write_in};
 use program::program;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -54,11 +54,16 @@ impl Installers {
             );
             fs::write(run.staging_dir.join("programs.toml"), programs)
         };
-        let link = |folder: &str, program: &str| {
-            let text = shortcut("Quest", folder, program);
+        let link = |name: &str, folder: &str, program: &str| {
+            let link = format!("ProgramData/{name}.lnk");
+            let noted = shortcut_at(&link, name, folder, program);
+            let note = format!("drive_c/proton_shortcuts/{name}.desktop");
             write_in(
                 &setup,
-                &[("drive_c/proton_shortcuts/new.desktop", text.as_bytes())],
+                &[
+                    (&format!("drive_c/{link}"), program.as_bytes()),
+                    (&note, noted.as_bytes()),
+                ],
             )
         };
         let name = name.to_string_lossy();
@@ -77,11 +82,12 @@ impl Installers {
                     ("same", b"same"),
                     ("old", b"old"),
                 ])?;
-                link("Games/Quest/bin", "quest.exe")?;
+                link("Quest", "Games/Quest/bin", "quest.exe")?;
                 register(version)?;
             }
             "quest_patch_2" | "quest_patch_10" => {
                 put(&[("version", name.as_bytes()), (&name, b"")])?;
+                link("Play", "Games/Quest/bin", "quest.exe")?;
                 let old = setup.join(QUEST).join("old");
                 mknodat(CWD, old, FileType::CharacterDevice, Mode::empty(), 0)?;
                 register(&name["quest_patch_".len()..])?;
@@ -89,14 +95,48 @@ impl Installers {
             "quest_dlc_island" => {
                 put(&[("island.exe", &program(200)), ("version", b"island")])?;
             }
+            "setup_quest_old" => {
+                put(&[
+                    ("dosbox.exe", &program(300)),
+                    ("game.exe", &program(200)),
+                    ("version", b"1.0"),
+                ])?;
+                link("Quest", "Games/Quest", "dosbox.exe")?;
+                register("1.0")?;
+            }
+            "quest_patch_renames" => {
+                put(&[("version", b"renames")])?;
+                link("Quest Gold", "Games/Quest", "dosbox.exe")?;
+                let old = setup.join("drive_c/ProgramData/Quest.lnk");
+                mknodat(CWD, old, FileType::CharacterDevice, Mode::empty(), 0)?;
+            }
+            "setup_quest_unlinked" => {
+                put(&[("dosbox.exe", &program(300)), ("game.exe", &program(200))])?;
+                link("Quest", "Games/Quest", "dosbox.exe")?;
+                fs::remove_file(setup.join("drive_c/ProgramData/Quest.lnk"))?;
+            }
+            "setup_quest_launcher" | "quest_patch_launcher" => {
+                let note = r#"{"playTasks": [
+                    {"category": "launcher", "isPrimary": true, "path": "launcher.exe"},
+                    {"category": "game", "path": "bin\\game.exe"}
+                ]}"#;
+                put(&[
+                    ("launcher.exe", &program(900)),
+                    ("bin/game.exe", &program(300)),
+                    ("version", name.as_bytes()),
+                    ("goggame-1.info", note.as_bytes()),
+                ])?;
+                link("Quest", "Games/Quest", "launcher.exe")?;
+                register("1.0")?;
+            }
             "quest_dlc_program" => {
                 put(&[("expansion.exe", &program(900))])?;
-                link("Games/Quest", "expansion.exe")?;
+                link("Quest", "Games/Quest", "expansion.exe")?;
             }
             "quest_patch_elsewhere" => {
                 put(&[("version", b"elsewhere")])?;
                 write_in(&setup, &[("drive_c/Other/other.exe", &program(300))])?;
-                link("Other", "other.exe")?;
+                link("Other", "Other", "other.exe")?;
             }
             "quest_patch_nothing" | "tool" => {
                 write_in(&setup, &[("drive_c/Games/readme", b"read me")])?;
@@ -451,8 +491,44 @@ fn an_extension_with_a_program_of_its_own_starts_with_it() -> TestResult {
     console.install(&["setup_quest_1.0"])?;
     let before = console.game()?;
     console.install(&["quest_dlc_program"])?;
-    assert!(files(&console.game()?)?.content.ends_with("expansion.exe"));
+    let shortcut = files(&console.game()?)?.content;
+    assert_eq!(fs::read_to_string(shortcut)?, "expansion.exe");
     assert_eq!(console.library.go_back(&before.id)?, before);
+    Ok(())
+}
+
+#[test]
+fn a_patch_that_renames_the_shortcut_of_a_game_starts_it_by_the_new_one() -> TestResult {
+    let console = Console::new()?;
+    console.install(&["setup_quest_old"])?;
+    let before = files(&console.game()?)?.content;
+    assert!(before.ends_with("ProgramData/Quest.lnk"));
+    console.install(&["quest_patch_2"])?;
+    assert_eq!(files(&console.game()?)?.content, before);
+    console.install(&["quest_patch_renames"])?;
+    let renamed = files(&console.game()?)?.content;
+    assert!(renamed.ends_with("ProgramData/Quest Gold.lnk"));
+    Ok(())
+}
+
+#[test]
+fn an_emulator_whose_shortcut_is_gone_does_not_start_the_game() -> TestResult {
+    let console = Console::new()?;
+    console.install(&["setup_quest_unlinked"])?;
+    assert!(files(&console.game()?)?.content.ends_with("game.exe"));
+    Ok(())
+}
+
+#[test]
+fn a_game_starts_past_the_window_of_its_store_after_a_patch_too() -> TestResult {
+    let console = Console::new()?;
+    console.install(&["setup_quest_launcher"])?;
+    let game = console.game()?;
+    assert_eq!(game.title, "Quest");
+    assert!(files(&game)?.content.ends_with("Games/Quest/bin/game.exe"));
+    console.install(&["quest_patch_launcher"])?;
+    assert_eq!(console.text("version")?, "quest_patch_launcher");
+    assert_eq!(files(&console.game()?)?, files(&game)?);
     Ok(())
 }
 

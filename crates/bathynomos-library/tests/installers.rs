@@ -20,7 +20,7 @@ use tempfile::TempDir;
 mod installer;
 mod program;
 
-use installer::{inno_setup, nsis, shortcut, write_in};
+use installer::{inno_setup, nsis, shortcut, shortcut_at, write_in};
 use program::program;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -253,6 +253,102 @@ fn an_installed_game_starts_with_the_program_of_its_shortcut() -> TestResult {
     assert_eq!(seen, Some((InstallerKind::InnoSetup, format!("{files:?}"))));
     assert!(console.scan()?.games[0].already_on_console());
     assert_eq!(console.incoming()?, 0);
+    Ok(())
+}
+
+/// Where a console finds what starts the game that an installer leaves with these programs and
+/// these shortcuts, each at its place on `C:`, with its name and its program; and its title.
+fn started(
+    programs: &'static [(&str, usize)],
+    shortcuts: &[(&'static str, &'static str, &'static str)],
+) -> TestResult<(String, String)> {
+    let shortcuts = shortcuts.to_vec();
+    let console = Console::new(move |run, _| {
+        let setup = run.staging_dir.join("setup");
+        for (path, size) in programs {
+            write_in(&setup, &[(&format!("drive_c/{path}"), &program(*size))])?;
+        }
+        for (link, name, target) in &shortcuts {
+            let (folder, file) = target.rsplit_once('/').ok_or("no folder")?;
+            // An installer may write the path of a shortcut in another case.
+            let noted = shortcut_at(&link.to_uppercase(), name, folder, file);
+            let note = format!("drive_c/proton_shortcuts/{name}.desktop");
+            write_in(
+                &setup,
+                &[
+                    (&format!("drive_c/{link}"), b"a shortcut"),
+                    (&note, noted.as_bytes()),
+                ],
+            )?;
+        }
+        Ok(true)
+    })?;
+    console.put(&[("setup_quest.exe", &inno_setup())])?;
+    let game = console.install()?;
+    let files = game.reachable_files()?;
+    let dir = files.content_dir.as_ref().ok_or("one file")?;
+    assert!(files.content.is_file());
+    let entry = files.content.strip_prefix(dir)?;
+    Ok((entry.to_string_lossy().into_owned(), game.title))
+}
+
+#[test]
+fn an_installed_game_starts_by_its_shortcut_which_knows_the_arguments() -> TestResult {
+    let programs = &[("Games/Quest/Quest.exe", 300)];
+    let of_game = (
+        "users/Public/Desktop/Star $Quest.lnk",
+        "Star $Quest",
+        "Games/Quest/quest.exe",
+    );
+    let safe = (
+        "users/Public/Desktop/Quest.lnk",
+        "Quest Setup",
+        "Games/Quest/quest.exe",
+    );
+    let (entry, title) = started(programs, &[of_game, safe])?;
+    assert_eq!(entry, format!("drive_c/{}", of_game.0));
+    assert_eq!(title, "Star $Quest");
+    Ok(())
+}
+
+#[test]
+fn the_shortcut_on_the_desktop_says_which_program_is_the_game() -> TestResult {
+    let programs = &[("Games/Quest/play.exe", 300), ("Games/Tools/big.exe", 900)];
+    let tools = ("Menu/Tools.lnk", "Tools", "Games/Tools/big.exe");
+    let on_desktop = ("Desktop/Quest.lnk", "Quest", "Games/Quest/play.exe");
+    // Proton notes the last of a name.
+    let of_game = ("Menu/Quest.lnk", "Quest", "Games/Quest/play.exe");
+    for shortcuts in [vec![tools, on_desktop], vec![tools, on_desktop, of_game]] {
+        let (entry, _) = started(programs, &shortcuts)?;
+        let last = shortcuts.last().ok_or("no shortcut")?;
+        assert_eq!(entry, format!("drive_c/{}", last.0));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_game_played_by_an_emulator_of_its_installer_starts_by_its_shortcut() -> TestResult {
+    let programs = &[
+        ("Games/Quest/DOSBOX/DOSBox.exe", 900),
+        ("Games/Quest/DOSBOX/Quest.exe", 300),
+    ];
+    let beside = (
+        "ProgramData/Start Menu/Graphics.lnk",
+        "Graphics",
+        "Games/Quest/DOSBOX/quest.exe",
+    );
+    let of_game = (
+        "users/Public/Desktop/Star Quest.lnk",
+        "Star Quest",
+        "Games/Quest/DOSBOX/dosbox.exe",
+    );
+    let (entry, title) = started(programs, &[beside, of_game])?;
+    assert_eq!(entry, format!("drive_c/{}", of_game.0));
+    assert_eq!(title, "Star Quest");
+
+    let (entry, title) = started(programs, &[])?;
+    assert_eq!(entry, "drive_c/Games/Quest/DOSBOX/Quest.exe");
+    assert_eq!(title, "quest");
     Ok(())
 }
 
