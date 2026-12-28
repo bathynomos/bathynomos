@@ -44,7 +44,9 @@ fi
 # - xalia, which plays launchers with a controller under X11 only;
 # - winetricks with its tools, which downloads what it installs, and zenity,
 #   whose dialog would show before the game;
-# - Steam Audio, for the spatial sound that Proton leaves off.
+# - Steam Audio, for the spatial sound that Proton leaves off;
+# - lsteamclient, which joins a game to a running Steam client: it is built from Valve's
+#   SDK, whose licence does not let BathynomOS distribute it (ADR 0039).
 proton="$DESTDIR/usr/lib/bathynomos/proton"
 source=usr/share/steam/compatibilitytools.d/proton-cachyos-native
 mkdir -p "$proton"
@@ -55,6 +57,7 @@ bsdtar --extract --file "$package" --directory "$proton" --strip-components 5 \
     --exclude "$source/files/lib/wine/dxvk-low-latency" \
     --exclude "$source/files/lib/wine/vkd3d-low-latency" \
     --exclude "$source/files/lib/wine/discord-rpc-bridge" \
+    --exclude "$source/*/lsteamclient.*" \
     --exclude "$source/files/lib/x86_64-linux-gnu/libVkLayer_*" \
     --exclude "$source/files/lib/x86_64-linux-gnu/libdxvk_nvapi_vkreflex_layer.so" \
     --exclude "$source/files/lib/x86_64-linux-gnu/libphonon.so" \
@@ -82,7 +85,10 @@ install --mode=0644 "$wine/ntoskrnl.exe" "$proton/files/lib/wine/x86_64-windows/
 texts="$downloads/licenses-$(sha256sum image/proton/licenses.sh | cut -c 1-16)"
 if [ ! -d "$texts" ]; then
     rm -rf "$texts.part"
-    image/proton/licenses.sh "$tag" "$commit" "$texts.part"
+    mono=$(basename "$proton"/files/share/wine/mono/wine-mono-*)
+    gecko=$(basename "$proton"/files/share/wine/gecko/wine-gecko-*-x86_64 -x86_64)
+    image/proton/licenses.sh "$tag" "$commit" "${mono#wine-mono-}" "${gecko#wine-gecko-}" \
+        "$texts.part"
     mv "$texts.part" "$texts"
 fi
 licenses="$DESTDIR/usr/share/licenses/proton"

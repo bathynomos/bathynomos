@@ -10,6 +10,7 @@ on:
     paths:
       - cores/*/patches/*
       - cores/*/recipe.toml
+      - crates/bathynomos-components/**
       - image/inputplumber/**
       - image/mkosi.conf
       - image/mkosi.conf.d/x86-64/**
