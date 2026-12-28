@@ -26,6 +26,7 @@ mod encryption;
 mod fetch;
 mod files;
 mod format;
+mod gdi;
 mod import;
 mod installers;
 mod interrupt;

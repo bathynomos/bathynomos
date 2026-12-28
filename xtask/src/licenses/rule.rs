@@ -6,7 +6,7 @@ use spdx::{Expression, LicenseItem, ParseMode};
 
 /// The SPDX identifiers a core's licence expression may rely on. That OFL-1.1 is for
 /// fonts alone is for the review to see: an expression does not say what it covers.
-const ALLOWED: [&str; 24] = [
+const ALLOWED: [&str; 25] = [
     "GPL-3.0-only",
     "GPL-3.0-or-later",
     "AGPL-3.0-only",
@@ -31,6 +31,7 @@ const ALLOWED: [&str; 24] = [
     "0BSD",
     "curl",
     "bzip2-1.0.6",
+    "HPND",
 ];
 
 /// The identifiers a crate may rely on besides: the licence of Unicode's data

@@ -25,6 +25,7 @@ bathynomos-test-endurance = { path = "../crates/bathynomos-test-endurance" }
 bathynomos-test-ps1 = { path = "../crates/bathynomos-test-ps1" }
 bathynomos-test-psp = { path = "../crates/bathynomos-test-psp" }
 bathynomos-test-save = { path = "../crates/bathynomos-test-save" }
+bathynomos-test-dreamcast = { path = "../crates/bathynomos-test-dreamcast" }
 bathynomos-test-gamecube-wii = { path = "../crates/bathynomos-test-gamecube-wii" }
 bathynomos-test-sega-8-bit = { path = "../crates/bathynomos-test-sega-8-bit" }
 bathynomos-test-sysupdate = { path = "../crates/bathynomos-test-sysupdate" }
