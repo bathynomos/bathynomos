@@ -1,4 +1,4 @@
-# The shell and the image, assembled and run. A PR gets the shell captures at two
+# The shell and the image, assembled and run. A PR gets the shell captures at three
 # sizes once it is ready. The merge queue takes them at every size, and plays every
 # scenario if the PR changes how the image is built, started, installed, updated or
 # tested, or how real displays are driven. Main runs all of it twice a day, on
@@ -102,9 +102,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # A PR gets the narrowest and the widest, where a layout breaks first. A push to
-        # main saves the cache, which one size does.
-        size: ${{ fromJSON(github.event_name == 'pull_request' && '["1024x768", "2560x1080"]' || github.event_name == 'push' && '["1280x800"]' || '["1280x800", "1920x1080", "2560x1080", "1024x768"]') }}
+        # A PR gets the smallest, the narrowest and the widest, where a layout breaks
+        # first. A push to main saves the cache, which one size does.
+        size: ${{ fromJSON(github.event_name == 'pull_request' && '["640x480", "1024x768", "2560x1080"]' || github.event_name == 'push' && '["1280x800"]' || '["640x480", "1280x800", "1920x1080", "2560x1080", "1024x768"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/workspace
@@ -162,6 +162,7 @@ jobs:
           export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
           cargo xtask shell-screens --out target/shell-screens --games-dir /srv/bathynomos-shell-screens --size ${{ matrix.size }}
       - name: Type on the on-screen keyboard
+        if: matrix.size != '640x480'
         run: cargo xtask text-entry --out target/shell-screens/text-entry --size ${{ matrix.size }}
       - name: Show the journal of the game units
         if: failure()
