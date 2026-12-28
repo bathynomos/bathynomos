@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::{output, spawn_error};
 
 const MANIFEST: &str = "application/vnd.oci.image.manifest.v1+json";
-const ARTIFACT: &str = "application/vnd.hearth.sources.v1";
+const ARTIFACT: &str = "application/vnd.bathynomos.sources.v1";
 const ARCHIVE: &str = "application/vnd.oci.image.layer.v1.tar+zstd";
 
 /// The configuration that the protocol asks for, which an artifact leaves empty.
@@ -26,7 +26,7 @@ const EMPTY_DIGEST: &str =
 const TITLE: &str = "org.opencontainers.image.title";
 
 /// What an archive was made from.
-const INPUTS: &str = "org.hearth-console.sources.inputs";
+const INPUTS: &str = "org.bathynomos.sources.inputs";
 
 /// How often an upload is tried: a connection can break in the middle of a large one.
 const ATTEMPTS: u32 = 3;

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
-use hearth_components::Component;
+use bathynomos_components::Component;
 use serde::Deserialize;
 
 use super::files::{copy, files_under};
@@ -195,7 +195,7 @@ impl Graph {
             });
         }
         let list = directory.join(format!("{programs}.json"));
-        hearth_components::write(installed, &list)
+        bathynomos_components::write(installed, &list)
             .with_context(|| format!("failed to write {}", list.display()))
     }
 }
@@ -206,7 +206,7 @@ pub fn take_installed(licenses: &Path) -> Result<Vec<Component>> {
     let mut crates = Vec::new();
     for path in entries(&directory)? {
         if path.is_file() {
-            let list = hearth_components::read(&path)
+            let list = bathynomos_components::read(&path)
                 .with_context(|| format!("failed to read {}", path.display()))?;
             crates.extend(list);
             fs::remove_file(path)?;

@@ -3,7 +3,7 @@
 Status: accepted (2026-12-25).
 
 ## Context
-- Hearth runs on machines with 1 GB of memory. In a VM of that size, a game for the Game Boy Advance left about 455 MB, and the shell behind it held 208 MB that it does not touch until the player comes back.
+- BathynomOS runs on machines with 1 GB of memory. In a VM of that size, a game for the Game Boy Advance left about 455 MB, and the shell behind it held 208 MB that it does not touch until the player comes back.
 - The kernel can drop the files that programs map and read them again, but without swap it cannot take back what they wrote in memory. A large game then ends for lack of memory while the shell sits on more than a hundred megabytes.
 - Swap on the disk wears out memory cards, is slow, and would write the memory of games to a storage that the player can take away.
 

@@ -6,7 +6,7 @@ Status: Superseded by [0009](0009-inputplumber-and-standard-hardware-knowledge.m
 The Steam Deck is unavailable; the target is any x86_64 PC. The earlier project spread Deck knowledge across scripts, modules and constants.
 
 ## Decision
-One TOML file per machine in `data/hardware/`, installed to `/usr/share/hearth/hardware/` and selected at startup from the DMI identity (`sys_vendor`, `product_name`, `product_family`, `board_name`). A profile holds only deviations: panel orientation, reserved buttons, volume keys, kernel and module parameters. Without a profile, generic mode applies. A profile carries `verified_on_hardware`, false until a session is logged.
+One TOML file per machine in `data/hardware/`, installed to `/usr/share/bathynomos/hardware/` and selected at startup from the DMI identity (`sys_vendor`, `product_name`, `product_family`, `board_name`). A profile holds only deviations: panel orientation, reserved buttons, volume keys, kernel and module parameters. Without a profile, generic mode applies. A profile carries `verified_on_hardware`, false until a session is logged.
 
 ## Consequences
 - Adding a machine is one file, with no recompilation.

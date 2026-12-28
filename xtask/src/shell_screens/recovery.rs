@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use hearth_test_inputplumber::FakeInputPlumber;
+use bathynomos_test_inputplumber::FakeInputPlumber;
 
 use super::layout::{Frame, Home};
 use super::logind::FakeLogind;

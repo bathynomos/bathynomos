@@ -46,8 +46,8 @@ fi
 #   whose dialog would show before the game;
 # - Steam Audio, for the spatial sound that Proton leaves off;
 # - lsteamclient, which joins a game to a running Steam client: it is built from Valve's
-#   SDK, whose licence does not let Hearth distribute it (ADR 0039).
-proton="$DESTDIR/usr/lib/hearth/proton"
+#   SDK, whose licence does not let BathynomOS distribute it (ADR 0039).
+proton="$DESTDIR/usr/lib/bathynomos/proton"
 source=usr/share/steam/compatibilitytools.d/proton-cachyos-native
 mkdir -p "$proton"
 bsdtar --extract --file "$package" --directory "$proton" --strip-components 5 \
@@ -71,7 +71,7 @@ bsdtar --extract --file "$package" --directory "$proton" --strip-components 5 \
     --exclude "$source/protonfixes/winetricks" \
     "$source"
 
-# Wine's driver host with the patches of Hearth, in place of the package's. Built
+# Wine's driver host with the patches of BathynomOS, in place of the package's. Built
 # again for each package, and so for each snapshot.
 wine="$downloads/wine-$({ echo "$wine_commit"; cat image/proton/wine.sh image/proton/patches/*; } | sha256sum | cut -c 1-16)"
 if [ ! -d "$wine" ]; then
@@ -97,4 +97,4 @@ cp -a "$texts" "$licenses/components"
 bsdtar --extract --file "$package" --directory "$licenses" --strip-components 4 \
     usr/share/licenses/proton-cachyos-native
 
-install -D --mode=0644 image/proton/engine.toml "$DESTDIR/usr/share/hearth/engines/proton.toml"
+install -D --mode=0644 image/proton/engine.toml "$DESTDIR/usr/share/bathynomos/engines/proton.toml"

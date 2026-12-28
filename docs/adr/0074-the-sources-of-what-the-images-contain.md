@@ -3,14 +3,14 @@
 Status: accepted (2026-12-25), completes [0045](0045-one-kernel-with-a-tracked-series.md), [0050](0050-an-image-for-64-bit-arm.md) and [0060](0060-releases-signed-outside-ci.md)
 
 ## Context
-Hearth gives out programs that others wrote, many under the GPL or the LGPL, which ask whoever gives the program to give its source too: the exact one, with what builds it, for as long as the program is offered. Linking to Arch is not enough. Its recipes stay, but it keeps few of the sources they name, and those disappear: on the day this was written, five of the 288 recipes of the PC image named an address that no longer gave what they expect.
+BathynomOS gives out programs that others wrote, many under the GPL or the LGPL, which ask whoever gives the program to give its source too: the exact one, with what builds it, for as long as the program is offered. Linking to Arch is not enough. Its recipes stay, but it keeps few of the sources they name, and those disappear: on the day this was written, five of the 288 recipes of the PC image named an address that no longer gave what they expect.
 
-An image has about 290 source packages for PC and 330 for ARM, counting the container that builds the ARM one, which is public too; 242 are the same for both. Around them are the cores, InputPlumber, Proton and Hearth. From one version to the next, most do not change.
+An image has about 290 source packages for PC and 330 for ARM, counting the container that builds the ARM one, which is public too; 242 are the same for both. Around them are the cores, InputPlumber, Proton and BathynomOS. From one version to the next, most do not change.
 
 ## Decision
-**One archive for each component,** `.tar.zst`: a package with its recipe and its sources, a part of `parts.toml` at its commit, Hearth's repository, or its crates. Everything is covered, whatever its licence: the licence fields of packages are not reliable enough to leave some out, and those that would be are a small part.
+**One archive for each component,** `.tar.zst`: a package with its recipe and its sources, a part of `parts.toml` at its commit, BathynomOS's repository, or its crates. Everything is covered, whatever its licence: the licence fields of packages are not reliable enough to leave some out, and those that would be are a small part.
 
-**In a container registry,** as an artifact of `ghcr.io/hearth-console/hearth/sources`. A registry stores a file once, under its hash, however many versions name it. A version is a tag that lists its components, `main` is the newest list, and the next publication takes from it all that has not changed, without downloading it.
+**In a container registry,** as an artifact of `ghcr.io/bathynomos/bathynomos/sources`. A registry stores a file once, under its hash, however many versions name it. A version is a tag that lists its components, `main` is the newest list, and the next publication takes from it all that has not changed, without downloading it.
 
 **`cargo xtask sources`** does it in two steps. `list` writes the packages, from mkosi's own configuration for the PC image and from the databases of the container for ARM. `publish` fetches what is missing:
 
@@ -32,7 +32,7 @@ An image has about 290 source packages for PC and 330 for ARM, counting the cont
 - **A package of the registry is private when it is created**, and only the project owner can make it public, once. Until then a release stops, and its error says so.
 - A release depends on hundreds of servers only for what the weekly run has not taken yet.
 - A new part in `parts.toml` is published by itself. A part that names no commit cannot be in an image.
-- **Crates that the recipe of a distribution downloads during its build** are not taken: the recipe pins them by hash in the `Cargo.lock` of its source, and crates.io never removes a version. Those of Hearth and of the parts it builds are taken.
+- **Crates that the recipe of a distribution downloads during its build** are not taken: the recipe pins them by hash in the `Cargo.lock` of its source, and crates.io never removes a version. Those of BathynomOS and of the parts it builds are taken.
 - The recipes of Arch Linux ARM cannot be proven: its builder changes them before it writes their hash in the package. The version and the date are what ties them.
 
 ## What would change it

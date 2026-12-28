@@ -1,4 +1,4 @@
-//! `cargo xtask libraries`: checks and builds the libraries of `libraries/`, which Hearth's
+//! `cargo xtask libraries`: checks and builds the libraries of `libraries/`, which BathynomOS's
 //! engines load and no package of the image brings as they need them
 //! ([ADR 0066](../../../docs/adr/0066-games-of-a-computer.md)).
 
@@ -12,7 +12,7 @@ use super::{Component, load_all};
 use crate::repo_root;
 
 /// Where the image installs the libraries.
-const LIBRARY_DIR: &str = "usr/lib/hearth";
+const LIBRARY_DIR: &str = "usr/lib/bathynomos";
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -31,7 +31,7 @@ enum Command {
 #[derive(clap::Args)]
 struct BuildArgs {
     /// Directory the libraries are installed under, laid out like the image:
-    /// `usr/lib/hearth` and `usr/share/licenses`.
+    /// `usr/lib/bathynomos` and `usr/share/licenses`.
     #[arg(long, value_name = "DIR")]
     destdir: PathBuf,
     /// What the libraries are built with, such as the system's name and version. One

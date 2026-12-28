@@ -1,4 +1,4 @@
-/* Hearth's Windows test game; README.md says what it does. */
+/* BathynomOS's Windows test game; README.md says what it does. */
 
 #define COBJMACROS
 
@@ -224,7 +224,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
 		.lpfnWndProc = window_proc,
 		.hInstance = instance,
 		.hCursor = LoadCursorW(NULL, IDC_ARROW),
-		.lpszClassName = L"hearth-test",
+		.lpszClassName = L"bathynomos-test",
 	};
 	WCHAR *name;
 	HWND window;
@@ -238,13 +238,13 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR arguments, int
 	name = wcsrchr(directory, L'\\');
 	crashes = _wcsicmp(name, L"\\crash.exe") == 0;
 	*name = L'\0';
-	ExpandEnvironmentStringsW(L"%APPDATA%\\Hearth Test", saves, ARRAYSIZE(saves));
+	ExpandEnvironmentStringsW(L"%APPDATA%\\BathynomOS Test", saves, ARRAYSIZE(saves));
 	CreateDirectoryW(saves, NULL);
 	if (loopback_works())
 		append(saves, L"loopback");
 
 	RegisterClassW(&class);
-	window = CreateWindowW(class.lpszClassName, L"Hearth Test", WS_POPUP | WS_VISIBLE, 0, 0, WIDTH, HEIGHT, NULL,
+	window = CreateWindowW(class.lpszClassName, L"BathynomOS Test", WS_POPUP | WS_VISIBLE, 0, 0, WIDTH, HEIGHT, NULL,
 			NULL, instance, NULL);
 	if (!window)
 		return 1;

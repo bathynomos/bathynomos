@@ -55,7 +55,7 @@ prepare() {
 
 build() {
     cd "linux-$pkgver"
-    export KBUILD_BUILD_USER=hearth KBUILD_BUILD_HOST=hearth
+    export KBUILD_BUILD_USER=bathynomos KBUILD_BUILD_HOST=bathynomos
     KBUILD_BUILD_TIMESTAMP=$(date --utc --date "@$SOURCE_DATE_EPOCH")
     export KBUILD_BUILD_TIMESTAMP
     make Image modules dtbs

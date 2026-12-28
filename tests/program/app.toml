@@ -5,8 +5,8 @@ type = "app"
 title = "Test app"
 version = "1"
 licence = "GPL-3.0-or-later"
-sources = "https://github.com/hearth-console/hearth"
+sources = "https://github.com/bathynomos/bathynomos"
 build = "official"
 touch = true
 
-exec = ["{program}/hearth-test-program", "read"]
+exec = ["{program}/bathynomos-test-program", "read"]

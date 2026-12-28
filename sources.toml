@@ -42,7 +42,7 @@ left_out = [
     "https://github.com/vosen/ZLUDA/",
 ]
 
-# What is built from Valve's Steamworks SDK, whose licence does not let Hearth give it out:
+# What is built from Valve's Steamworks SDK, whose licence does not let BathynomOS give it out:
 # install.sh leaves out the program too.
 withheld = ["lsteamclient"]
 

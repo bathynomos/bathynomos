@@ -11,8 +11,8 @@ Records 0001 and 0019 settle that `/usr` is a read-only erofs image checked by d
 | Partition | Size | Label | Content |
 |---|---|---|---|
 | Boot (ESP) | 1 GiB | `esp` | systemd-boot, one unified kernel image per installed version |
-| System hash tree, slot A | 128 MiB | `hearth_<version>_verity` | dm-verity |
-| System, slot A | 8 GiB | `hearth_<version>` | `/usr`, erofs with zstd |
+| System hash tree, slot A | 128 MiB | `bathynomos_<version>_verity` | dm-verity |
+| System, slot A | 8 GiB | `bathynomos_<version>` | `/usr`, erofs with zstd |
 | System hash tree, slot B | 128 MiB | `_empty` | nothing until the first update |
 | System, slot B | 8 GiB | `_empty` | nothing until the first update |
 | State | the rest, at least 4 GiB | `root-x86-64`, `root-arm64` on ARM | `/etc`, `/var` |
@@ -21,13 +21,13 @@ Records 0001 and 0019 settle that `/usr` is a read-only erofs image checked by d
 - The system takes about 17.3 GiB, which leaves some 12 GiB of state on the smallest disk the installer accepts (32 GB, [lifecycle.md](../design/lifecycle.md#installation)). At the end of "One game", `/usr` was 2 GiB before compression and a kernel image 150 MB, so both have room to grow.
 - **Root hash.** The kernel command line inside the unified kernel image carries the root hash of `/usr` (`usrhash=`). A kernel image therefore accepts exactly one `/usr`, whichever slot holds it, and no block of a slot that was cut short or altered is ever read as if it were good.
 - **Signature.** One signature, on the unified kernel image, covers the kernel, the initrd, the command line and, through the root hash, `/usr`. There is no separate dm-verity signature partition. The boot loader has the same signature. `cargo xtask image` makes a key on first use, which stays in `out/` and signs test images only; the release key is the project owner's.
-- **What it protects.** A machine refuses a boot loader, a kernel image or a `/usr` that was changed, if Secure Boot is on in its firmware and trusts Hearth's key and no other. It is not a barrier against someone who can write to the disk: systemd-boot adds the initrd files of any boot entry to a signed kernel image, mkosi signs the bare kernel inside the image too, and `/etc` is not signed (record 0019). Whoever holds the disk owns the console. So does whoever controls the firmware: systemd-stub appends the `io.systemd.stub.kernel-cmdline-extra` of its SMBIOS tables to the command line, and the service manager imports their `io.systemd.credential` entries, units included.
+- **What it protects.** A machine refuses a boot loader, a kernel image or a `/usr` that was changed, if Secure Boot is on in its firmware and trusts BathynomOS's key and no other. It is not a barrier against someone who can write to the disk: systemd-boot adds the initrd files of any boot entry to a signed kernel image, mkosi signs the bare kernel inside the image too, and `/etc` is not signed (record 0019). Whoever holds the disk owns the console. So does whoever controls the firmware: systemd-stub appends the `io.systemd.stub.kernel-cmdline-extra` of its SMBIOS tables to the command line, and the service manager imports their `io.systemd.credential` entries, units included.
 - **Trust.** The image enrols no key: one that replaces the keys of the maker can leave a machine without a picture, where a graphics card needs a driver that the maker's key signed. How a release reaches the firmware of a player's machine, by its own key or by a loader that Microsoft signs, is settled with the release key. The machine of `cargo xtask vm` trusts the test key alone, in every scenario.
 - **State is not encrypted.** Saves and games are the player's own files. Binding them to the TPM would lose them with a replaced mainboard or a cleared TPM, on a console that has no keyboard to type a recovery key and no copy elsewhere. A secret, such as a store account, is encrypted on its own with systemd-creds when the first one appears.
 - **Version.** `image/mkosi.version` holds the version of the system: `IMAGE_VERSION` in `os-release`, the partition labels, the name of the kernel image and what the player reads.
 
 ## Alternatives rejected
-- A dm-verity signature partition per slot, as [ParticleOS](https://github.com/systemd/particleos) has: it lets one kernel start several images, which Hearth never does, and adds a partition per slot and a second signature to manage.
+- A dm-verity signature partition per slot, as [ParticleOS](https://github.com/systemd/particleos) has: it lets one kernel start several images, which BathynomOS never does, and adds a partition per slot and a second signature to manage.
 - Slots sized to the image: the first larger version would not fit, and moving partitions on a player's console is not an option.
 - One slot, with the update written over the running system: a power cut leaves nothing to start.
 - Keys that systemd-boot enrols by itself from the boot partition (`secure-boot-enroll force`), because of that risk.

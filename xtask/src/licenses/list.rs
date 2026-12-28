@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
-use hearth_components::{Component, OWN_LICENSE};
+use bathynomos_components::{Component, OWN_LICENSE};
 use serde::Deserialize;
 use spdx::{Expression, ParseMode};
 
@@ -404,7 +404,7 @@ mod tests {
         package(root, "mesa-drivers", "mesa", "GPL2", &link)?;
         write(root, &format!("{PACKAGES}/ALPM_DB_VERSION"), "9")?;
         let anyhow = component("anyhow", &["MIT"], &["crates/anyhow-1/LICENSE"]);
-        hearth_components::write(vec![anyhow], &licenses.join("crates/hearth.json"))?;
+        bathynomos_components::write(vec![anyhow], &licenses.join("crates/bathynomos.json"))?;
         Ok(image)
     }
 

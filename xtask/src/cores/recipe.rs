@@ -4,12 +4,12 @@ use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context, Result, bail, ensure};
-use hearth_games::SystemId;
+use bathynomos_games::SystemId;
 use serde::{Deserialize, Deserializer, de::Error as _};
 
 use crate::licenses::rule;
 
-/// How to fetch, build and license one libretro core, or a library of Hearth's engines.
+/// How to fetch, build and license one libretro core, or a library of BathynomOS's engines.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recipe {

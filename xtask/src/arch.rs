@@ -1,7 +1,7 @@
 //! What an image differs by from one processor to the other. An image is built, updated and
 //! started on a machine with the processor it is for.
 
-/// The processors Hearth has an image for.
+/// The processors BathynomOS has an image for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Arch {
     X86_64,
@@ -17,7 +17,7 @@ impl Arch {
     } else if cfg!(target_arch = "x86_64") {
         Self::X86_64
     } else {
-        panic!("Hearth has no image for this processor")
+        panic!("BathynomOS has no image for this processor")
     };
 
     /// As systemd and mkosi name it.

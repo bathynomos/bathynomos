@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <Product Id="*" UpgradeCode="6d0a4b0c-7a0f-4d0b-9f53-2f1f8e2c5a71" Name="Hearth Test" Manufacturer="Hearth" Version="1.0.0" Language="1033">
+  <Product Id="*" UpgradeCode="6d0a4b0c-7a0f-4d0b-9f53-2f1f8e2c5a71" Name="BathynomOS Test" Manufacturer="BathynomOS" Version="1.0.0" Language="1033">
     <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine"/>
     <Media Id="1" Cabinet="game.cab" EmbedCab="yes"/>
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
-        <Directory Id="INSTALLDIR" Name="Hearth Test">
+        <Directory Id="INSTALLDIR" Name="BathynomOS Test">
           <Component Id="Program" Guid="f0f2b0c5-8d6e-4a53-9a0c-0d8b5f0a4c11" Win64="yes">
-            <File Id="Program" Name="hearth-test.exe" Source="$(var.program)" KeyPath="yes">
-              <Shortcut Id="Shortcut" Directory="ProgramMenuFolder" Name="Hearth Test" WorkingDirectory="INSTALLDIR"/>
+            <File Id="Program" Name="bathynomos-test.exe" Source="$(var.program)" KeyPath="yes">
+              <Shortcut Id="Shortcut" Directory="ProgramMenuFolder" Name="BathynomOS Test" WorkingDirectory="INSTALLDIR"/>
             </File>
           </Component>
           <Directory Id="Data" Name="data">

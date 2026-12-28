@@ -1,4 +1,4 @@
-From: The Hearth Authors
+From: The BathynomOS Authors
 Subject: [PATCH] power: domain: qcom-rpmhpd: check the id of a domain
 
 The chips without a table of domains, such as the SC7180, have an empty

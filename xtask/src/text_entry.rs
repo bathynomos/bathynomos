@@ -4,7 +4,7 @@
 //!
 //! At each output size a fresh compositor drives one virtual output with a
 //! touch screen, and the shell runs on it with text entry open
-//! (`crates/hearth-shell/examples/text-entry.rs`). Fingers come from the
+//! (`crates/bathynomos-shell/examples/text-entry.rs`). Fingers come from the
 //! compositor's control socket, buttons from a fake InputPlumber. The
 //! latency comes from the Wayland messages that the shell logs
 //! (`WAYLAND_DEBUG`). Two spans are taken:
@@ -32,7 +32,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
 
-use hearth_test_inputplumber::{FakeInputPlumber, SystemBus};
+use bathynomos_test_inputplumber::{FakeInputPlumber, SystemBus};
 
 use crate::shell_screens::layout::{FOCUS_FILL, Frame, Home, MARGIN_X};
 use crate::shell_screens::{
@@ -81,11 +81,11 @@ pub fn run(args: &Args) -> Result<()> {
         "build",
         "--locked",
         "-p",
-        "hearth-compositor",
+        "bathynomos-compositor",
         "-p",
-        "hearth-shell",
+        "bathynomos-shell",
         "--bin",
-        "hearth-compositor",
+        "bathynomos-compositor",
         "--example",
         "text-entry",
     ]))?;
@@ -121,7 +121,7 @@ pub fn run(args: &Args) -> Result<()> {
             ("name", &[][..], type_a_name as fn(&Console, &_) -> _),
             (
                 "password",
-                &["--password", "--text", "hearth-2"],
+                &["--password", "--text", "bathynomos-2"],
                 type_a_password,
             ),
             ("french", &["--language", "fr_FR"], type_in_french),
@@ -158,7 +158,7 @@ pub fn run(args: &Args) -> Result<()> {
     Ok(())
 }
 
-/// Types "Hearth né" by controller, finger and a letter's forms, over the
+/// Types "Health né" by controller, finger and a letter's forms, over the
 /// two pages, and confirms.
 fn type_a_name(console: &Console, plumber: &FakeInputPlumber) -> Result<()> {
     console.capture("open", (2, 4))?;
@@ -168,7 +168,7 @@ fn type_a_name(console: &Console, plumber: &FakeInputPlumber) -> Result<()> {
         click(console, plumber, button)?;
     }
     click(console, plumber, "ui_accept")?;
-    for (row, column) in [(1, 2), (2, 0), (1, 3), (1, 4)] {
+    for (row, column) in [(1, 2), (2, 0), (2, 8), (1, 4)] {
         console.tap(row, column)?;
     }
     console.touch("down", (2, 5))?;
@@ -190,7 +190,7 @@ fn type_a_name(console: &Console, plumber: &FakeInputPlumber) -> Result<()> {
     click(console, plumber, "ui_r2")?;
     // Done, at the end of the last row.
     console.tap(4, 10)?;
-    console.expect("entered Hearth né")
+    console.expect("entered Health né")
 }
 
 /// Types by the letters that AZERTY moves, an accent by controller, then
@@ -398,7 +398,7 @@ impl Input {
             Self::Controller => {
                 let pressed = argument(message, "action", 1)? == "1";
                 let time = argument(message, "action", 2)?;
-                ("hearth_shell_v1", pressed.then_some(time)?)
+                ("bathynomos_shell_v1", pressed.then_some(time)?)
             }
         };
         message
@@ -550,7 +550,7 @@ mod tests {
     #[test]
     fn a_press_from_rest_is_timed_to_its_frame() {
         let log = "\
-2026-12-22T07:34:00Z  INFO hearth_shell: home shown
+2026-12-22T07:34:00Z  INFO bathynomos_shell: home shown
 [    100.000]  -> wl_surface@18.frame(new id wl_callback@24)
 [    101.000] wl_touch@12.down(12, 5000, wl_surface@18, 1, 96.7, 533.3)
 [    102.000]  -> wl_surface@18.commit()
@@ -573,11 +573,11 @@ mod tests {
     #[test]
     fn the_messages_of_newer_libraries_are_read_too() {
         let log = "\
-[ 200.000] {Default Queue} hearth_shell_v1#16.action(0, 1, 5000)
+[ 200.000] {Default Queue} bathynomos_shell_v1#16.action(0, 1, 5000)
 [ 201.000] {Default Queue}  -> wl_surface#18.frame(new id wl_callback#24)
 [ 204.000] {Default Queue}  -> wl_surface#18.commit()
 [ 206.000] {Default Queue} wl_callback#24.done(5006)
-[ 260.000] {Default Queue} hearth_shell_v1#16.action(0, 0, 5060)
+[ 260.000] {Default Queue} bathynomos_shell_v1#16.action(0, 0, 5060)
 ";
         let press = Press {
             submitted: 4.0,

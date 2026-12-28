@@ -1,0 +1,16 @@
+# Gives a name that bathynomos-session.service waits for to the graphics card that drives
+# the displays, through its connectors: udev has processed the card by then. A card may
+# only draw, and be ready before the one that has them. With several connectors, the last
+# one that udev has processed has the name.
+ACTION=="remove", GOTO="bathynomos_gpu_end"
+SUBSYSTEM!="drm", GOTO="bathynomos_gpu_end"
+ENV{DEVTYPE}!="drm_connector", GOTO="bathynomos_gpu_end"
+
+# The firmware's framebuffer goes when the driver of the card that shows it loads. Until
+# then, neither it nor another card, as that of the processor, is the one to wait for.
+DRIVERS=="simple-framebuffer", GOTO="bathynomos_gpu_end"
+TEST=="/sys/bus/platform/drivers/simple-framebuffer/simple-framebuffer.0", GOTO="bathynomos_gpu_end"
+
+TAG+="systemd", ENV{SYSTEMD_ALIAS}+="/dev/bathynomos/gpu"
+
+LABEL="bathynomos_gpu_end"

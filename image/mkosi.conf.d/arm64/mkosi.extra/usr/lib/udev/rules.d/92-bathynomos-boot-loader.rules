@@ -1,0 +1,2 @@
+# The disk that was booted, where bathynomos-boot-loader@.service reads the boot loader.
+SUBSYSTEM=="block", ENV{DEVTYPE}=="disk", ENV{BATHYNOMOS_SYSTEM_DISK}=="1", SYMLINK+="bathynomos/system-disk"

@@ -1,4 +1,4 @@
-//! What the images contain beside the packages: Hearth itself, its crates, and the parts of
+//! What the images contain beside the packages: BathynomOS itself, its crates, and the parts of
 //! `parts.toml` that it builds or brings.
 
 use std::collections::BTreeMap;
@@ -92,12 +92,12 @@ fn file_name(name: &str) -> String {
         .to_ascii_lowercase()
 }
 
-/// Hearth itself, at the commit checked out.
-pub struct Hearth {
+/// BathynomOS itself, at the commit checked out.
+pub struct Bathynomos {
     commit: String,
 }
 
-impl Hearth {
+impl Bathynomos {
     pub fn new(root: &Path) -> Result<Self> {
         let commit = output(
             Command::new("git")
@@ -111,7 +111,7 @@ impl Hearth {
     }
 
     pub fn title(&self) -> String {
-        format!("hearth/hearth-{}{EXTENSION}", self.commit)
+        format!("bathynomos/bathynomos-{}{EXTENSION}", self.commit)
     }
 
     pub fn copy(&self, root: &Path, directory: &Path) -> Result<()> {
@@ -119,7 +119,7 @@ impl Hearth {
     }
 }
 
-/// The crates that Hearth is built with, which change less often than itself.
+/// The crates that BathynomOS is built with, which change less often than itself.
 pub struct Crates {
     lock: String,
 }
@@ -134,7 +134,7 @@ impl Crates {
     }
 
     pub fn title(&self) -> String {
-        format!("hearth/crates-{}{EXTENSION}", self.lock)
+        format!("bathynomos/crates-{}{EXTENSION}", self.lock)
     }
 }
 

@@ -7,8 +7,8 @@
 # has, such as that of another processor, is passed over.
 
 [[component]]
-name = "Hearth"
-directory = "hearth"
+name = "BathynomOS"
+directory = "bathynomos"
 license = "GPL-3.0-or-later"
 
 # The cores.
@@ -242,32 +242,32 @@ license = "CC0-1.0"
 
 [[component]]
 name = "Animal Pack Redux"
-directory = "hearth-avatars/round-animals"
+directory = "bathynomos-avatars/round-animals"
 license = "CC0-1.0"
 
 [[component]]
 name = "Cat Avatar Generator"
-directory = "hearth-avatars/birds-and-cats"
+directory = "bathynomos-avatars/birds-and-cats"
 license = "CC-BY-4.0"
 
 [[component]]
 name = "Cube Pets"
-directory = "hearth-avatars/cubes"
+directory = "bathynomos-avatars/cubes"
 license = "CC0-1.0"
 
 [[component]]
 name = "DiceBear, animals"
-directory = "hearth-avatars/cuddly"
+directory = "bathynomos-avatars/cuddly"
 license = "CC0-1.0"
 
 [[component]]
 name = "DiceBear, people"
-directory = "hearth-avatars/people"
+directory = "bathynomos-avatars/people"
 license = "CC0-1.0"
 
 [[component]]
 name = "Fluent Emoji"
-directory = "hearth-avatars/emoji"
+directory = "bathynomos-avatars/emoji"
 license = "MIT"
 
 [[component]]
@@ -292,5 +292,5 @@ license = "MIT"
 
 [[component]]
 name = "Prints by Ohara Koson"
-directory = "hearth-avatars/prints"
+directory = "bathynomos-avatars/prints"
 license = "CC-PDM-1.0"
