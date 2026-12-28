@@ -20,7 +20,7 @@ oras blob fetch --output bash.tar.zst ghcr.io/bathynomos/bathynomos/sources@sha2
 
 ## Publish them
 
-The workflow `Sources` does it: each week on `main`, for each release before its draft, and by hand. It lists the packages of the two images, takes from `main` what is already published, and fetches the rest from where each recipe says, checked against the hash that the recipe gives. A rehearsal of a release, and a pull request that changes this, fetch what is new and publish nothing.
+The workflow `Sources` does it: each day on `main`, for each release before its draft, and by hand. It lists the packages of the two images, takes from `main` what is already published, and fetches the rest from where each recipe says, checked against the hash that the recipe gives. A rehearsal of a release, and a pull request that changes this, fetch what is new and publish nothing.
 
 An archive is made again when what it is made from changes: its recipe, for Proton `[proton]` of `sources.toml`, or `METHOD` in `xtask/src/sources/mod.rs`, which every change to what the archives hold must raise.
 
@@ -28,7 +28,7 @@ To try a change without GitHub, start a registry with `crane registry serve --ad
 
 It publishes what it finds even when something is missing, then fails and names what is. A release does not go on until nothing is. For each one missing:
 
-- **The server did not answer**: run it again; only what is missing is fetched.
+- **The server did not answer**: run it again, or wait for the next day's run; only what is missing is fetched.
 - **The address is gone, or gives another file**: find the same version elsewhere (the project's other mirrors, `sources.archlinux.org/sources/packages`, Debian) and add it to `[moved]` in `sources.toml`.
 - **No source says at which commit a repository is**: the recipe takes a submodule that its sources no longer have. Check that nothing is built from it, and add its address to the first `unused` of `sources.toml`, not to that of `[proton]`.
 - **A new part has no sources of its own**, such as a file taken as it is: give the reason in `[parts]` of the same file.

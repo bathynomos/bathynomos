@@ -1,9 +1,7 @@
 //! Fetches the sources that a recipe names and checks them against the hashes it gives.
 
 use std::collections::BTreeSet;
-use std::ffi::OsStr;
 use std::fs::{self, File};
-use std::io::{Read, Seek};
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
@@ -320,41 +318,70 @@ impl Hash {
     }
 }
 
+/// Downloads a file that has `hash`. GitLab makes its archives when they are first asked for
+/// and keeps them, so one may have the directory or the format of an earlier request: it is
+/// then made here from its repository, as GitLab makes it for the address.
 fn checked_download(address: &str, hash: &Hash, file: &Path) -> Result<()> {
     download(address, file)?;
-    if address.contains("/-/archive/") {
-        compress_as_named(file).with_context(|| format!("failed to read {address}"))?;
+    let check = || hash.check(&output(Command::new(hash.program).arg(file))?);
+    let mut result = check();
+    if result.is_err()
+        && let Some(archive) = GitLabArchive::parse(address)
+    {
+        archive
+            .make(file)
+            .with_context(|| format!("failed to make {address} from its repository"))?;
+        result = check();
     }
-    let computed = output(Command::new(hash.program).arg(file))?;
-    hash.check(&computed)
-        .with_context(|| format!("{address} is not the expected file"))
+    result.with_context(|| format!("{address} is not the expected file"))
 }
 
-/// Gives an archive that GitLab made the format that its name tells. Some servers give the one
-/// that they made first, whichever is asked.
-fn compress_as_named(file: &Path) -> Result<()> {
-    let mut start = Vec::new();
-    File::open(file)?.take(2).read_to_end(&mut start)?;
-    let named = file.extension().and_then(OsStr::to_str);
-    let (given, arguments): (_, &[&str]) = match (start.as_slice(), named) {
-        (b"BZ", Some("gz")) => ("bzip2", &["gzip", "--no-name"]),
-        ([0x1f, 0x8b], Some("bz2")) => ("gzip", &["bzip2"]),
-        _ => return Ok(()),
-    };
-    let mut tar = tempfile::tempfile()?;
-    run_command(
-        Command::new(given)
-            .args(["--decompress", "--stdout"])
-            .stdin(File::open(file)?)
-            .stdout(tar.try_clone()?),
-    )?;
-    tar.rewind()?;
-    run_command(
-        Command::new(arguments[0])
-            .args(&arguments[1..])
-            .stdin(tar)
-            .stdout(File::create(file)?),
-    )
+/// An archive of a repository on GitLab, `…/tool/-/archive/v1.2/tool-v1.2.tar.gz`.
+#[derive(PartialEq, Eq, Debug)]
+struct GitLabArchive<'a> {
+    repository: String,
+    reference: &'a str,
+    /// The directory that holds the files.
+    directory: &'a str,
+    /// The program that compresses it, and its arguments.
+    compression: &'static [&'static str],
+}
+
+impl<'a> GitLabArchive<'a> {
+    fn parse(address: &'a str) -> Option<Self> {
+        let (project, archive) = address.split_once("/-/archive/")?;
+        let (reference, name) = archive.rsplit_once('/')?;
+        let (directory, compression): (_, &[_]) =
+            if let Some(directory) = name.strip_suffix(".tar.gz") {
+                (directory, &["gzip", "--no-name"])
+            } else {
+                (name.strip_suffix(".tar.bz2")?, &["bzip2"])
+            };
+        Some(Self {
+            repository: format!("{project}.git"),
+            reference,
+            directory,
+            compression,
+        })
+    }
+
+    fn make(&self, file: &Path) -> Result<()> {
+        let work = tempfile::tempdir()?;
+        let tar = work.path().join("tar");
+        Checkout::fetch(
+            &self.repository,
+            "tag",
+            self.reference,
+            work.path().join("git"),
+        )?
+        .archive_as_published(self.directory, &tar)?;
+        run_command(
+            Command::new(self.compression[0])
+                .args(&self.compression[1..])
+                .stdin(File::open(&tar)?)
+                .stdout(File::create(file)?),
+        )
+    }
 }
 
 fn download(address: &str, file: &Path) -> Result<()> {
@@ -412,27 +439,28 @@ mod tests {
     }
 
     #[test]
-    fn an_archive_in_another_format_gets_that_of_its_name() -> Result<()> {
-        let directory = tempfile::tempdir()?;
-        let path = |name: &str| directory.path().join(name);
-        fs::write(path("tool.tar"), "content")?;
-        let compressed = |arguments: &[&str]| {
-            output(
-                Command::new(arguments[0])
-                    .args(&arguments[1..])
-                    .stdin(File::open(path("tool.tar"))?),
-            )
+    fn an_archive_of_gitlab_says_how_it_is_made() {
+        let made = |name: &str, compression| {
+            let address = format!("https://example.org/group/tool/-/archive/v1.2/{name}");
+            let archive = GitLabArchive::parse(&address);
+            assert_eq!(
+                archive,
+                Some(GitLabArchive {
+                    repository: "https://example.org/group/tool.git".to_owned(),
+                    reference: "v1.2",
+                    directory: "tool-v1.2",
+                    compression,
+                })
+            );
         };
-        let gzip = compressed(&["gzip", "--no-name"])?;
-        let bzip2 = compressed(&["bzip2"])?;
-        for given in [&gzip, &bzip2] {
-            for (name, expected) in [("tool.tar.gz", &gzip), ("tool.tar.bz2", &bzip2)] {
-                fs::write(path(name), given)?;
-                compress_as_named(&path(name))?;
-                assert_eq!(&fs::read(path(name))?, expected);
-            }
+        made("tool-v1.2.tar.gz", &["gzip", "--no-name"]);
+        made("tool-v1.2.tar.bz2", &["bzip2"]);
+        for address in [
+            "https://example.org/tool-v1.2.tar.gz",
+            "https://example.org/tool/-/archive/v1.2/tool-v1.2.zip",
+        ] {
+            assert_eq!(GitLabArchive::parse(address), None);
         }
-        Ok(())
     }
 
     fn git(directory: &Path, arguments: &[&str]) -> Result<String> {
