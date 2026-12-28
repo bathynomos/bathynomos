@@ -840,7 +840,9 @@ impl Session<'_> {
         )?;
         failures.extend(layout.check_section(&about, SETTINGS_SECTIONS - 1));
         press(plumber, "ui_back")?;
-        press(plumber, "ui_down")?;
+        for _ in ["Developer mode", "Factory reset"] {
+            press(plumber, "ui_down")?;
+        }
         press(plumber, "ui_accept")?;
         capture(
             "factory-reset",

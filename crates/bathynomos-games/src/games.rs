@@ -844,13 +844,16 @@ impl UnitHandle {
             return Ok(());
         }
         let since = *self.stopping_since.get_or_init(Instant::now);
-        let mut ended = pin!(self.wait_active_state(is_inactive));
+        let ended = pin!(self.wait_active_state(is_inactive));
         let grace = Timer::at(since + STOP_GRACE);
-        if let Either::Right(_) = future::select(ended.as_mut(), grace).await {
-            tracing::warn!(unit = %self.name, "still there, killing it");
-            self.kill_overdue().await?;
-        }
-        ended.await?;
+        match future::select(ended, grace).await {
+            Either::Left((ended, _)) => ended?,
+            Either::Right((_, ended)) => {
+                tracing::warn!(unit = %self.name, "still there, killing it");
+                self.kill_overdue().await?;
+                ended.await?
+            }
+        };
         Ok(())
     }
 
