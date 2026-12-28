@@ -47,7 +47,7 @@ Classic console games and Windows games sit side by side. They start from the ho
 - **HOME always answers.** The game waits where you left it.
 - **Offline by design.** You can install, play and update without a network.
 - **Games that fit your machine.** The size of the picture follows what the graphics chip can do.
-- **Two screens** for Nintendo DS and 3DS games, on two displays.
+- **Two screens.** Nintendo DS and 3DS games show theirs on one display, or on two.
 - **Hard to break.** The system is read-only, and an update that does not start gives way to the version before it.
 
 **Consoles:** NES, Super NES, Nintendo DS, Nintendo 3DS, GameCube, Wii, Game Boy, Game Boy Color, Game Boy Advance, Master System, Mega Drive, Game Gear, Dreamcast, PlayStation and PSP. BathynomOS comes without games: you bring your own.
