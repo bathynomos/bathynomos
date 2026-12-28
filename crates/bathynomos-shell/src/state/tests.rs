@@ -10,8 +10,10 @@ use bathynomos_design::navigation::{REPEAT_DELAY_MS, REPEAT_FAST_AFTER_MS, REPEA
 use bathynomos_design::text_entry::{Arrangement, Charset, Edit, Kind, Limit, Phase};
 use bathynomos_games::{BackButton, Exit, InvalidGameId, Position, SaveError, Termination};
 use bathynomos_library::{
-    Game, GamesDrive, GamesDriveId, ImportEnd, ImportReport, Interruption, KnownProgram,
-    MAX_PROFILES, NotImported, Place as GamesPlace, Prospect, STORAGE_RESERVE, Save, Usage,
+    Answer, Catalogue, CatalogueAddress, DriveContents, FoundRecipe, Game, GamesDrive,
+    GamesDriveId, Hold, ImportEnd, ImportReport, InstalledProgram, Interruption, KnownProgram,
+    MAX_PROFILES, NotImported, Offer, Place as GamesPlace, Prospect, RecipeOrigin, STORAGE_RESERVE,
+    Save, Usage,
 };
 use bathynomos_wireless::bluetooth::{self, DeviceId};
 use bathynomos_wireless::network::{
@@ -20,6 +22,7 @@ use bathynomos_wireless::network::{
 };
 
 use super::battery::CRITICAL_COUNT_MS;
+use super::catalogues::{Adding, CatalogueRow, NotAdded, ShelfRow, name_of, offered};
 use super::devices::NOTHING_FOUND_MS;
 use super::recipe::{RecipePage, RecipeRefusal};
 use super::sleep_eye::EYE_MS;
@@ -27,9 +30,10 @@ use super::transfers::REMAINING_AFTER_MS;
 use super::update::RETRY_MS;
 use super::*;
 use crate::callouts::{Callouts, Control, FACE_BUTTONS};
+use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::importer::tests::{Finding, found};
-use crate::importer::{Found, Report};
+use crate::importer::{self, Found, Report};
 use crate::library::Library;
 use crate::library::tests::{added, game, library, library_of_apps, library_with_buttons, played};
 use crate::moves::Move;
@@ -328,9 +332,11 @@ impl Console {
                 | Subject::Import
                 | Subject::Transfer(_)
                 | Subject::Profiles
+                | Subject::Catalogue
                 | Subject::Drive(_)
                 | Subject::Update
                 | Subject::UpdateOnline
+                | Subject::AppUpdates
                 | Subject::Installation
                 | Subject::UpdateOn(_)
                 | Subject::Controller(_)
@@ -1101,7 +1107,7 @@ fn a_launch_leaves_the_row_until_the_game_hides_home() -> TestResult {
 fn library_with_apps(games: usize, len: usize) -> Result<Console, InvalidGameId> {
     let mut titles = (0..len).map(game).collect::<Result<Vec<_>, _>>()?;
     for title in &mut titles[games..] {
-        title.program = Some(bathynomos_recipe::Kind::App);
+        title.program = Some(crate::library::tests::app());
     }
     let library = Library::new(titles, HashMap::new());
     let mut console = Console::with(opened(library, attended()));
@@ -4904,7 +4910,11 @@ fn nothing_acts_on_the_boot_scene_nor_after_it() -> TestResult {
 
     assert_eq!(
         shell.handle(now, opening(library(3)?)),
-        [Effect::LoadScreens]
+        [
+            Effect::LoadScreens,
+            Effect::ReadBathynomosApps(ScanId(1)),
+            Effect::Catalogue(catalogues::Command::Read)
+        ]
     );
     for action in every {
         assert_eq!(shell.handle(now, Input::Pressed(action)), []);
@@ -5821,14 +5831,14 @@ fn a_drive_leads_from_its_scan_to_the_choice_of_its_new_games() -> ImportResult 
             },
             Effect::ScanDrive {
                 drive: DriveId(1),
-                scan: ScanId(1),
+                scan: ScanId(2),
                 mounts: usb(1).mounts,
             }
         ]
     );
     console.import(Report::Checked {
         drive: DriveId(1),
-        scan: ScanId(1),
+        scan: ScanId(2),
         files: 7,
     });
     assert_eq!(console.step(), Some(ImportStep::Reading));
@@ -6422,9 +6432,15 @@ fn drive_with_recipes() -> Result<Arc<Found>, Box<dyn std::error::Error>> {
 
 /// What the console has for the program of a recipe.
 fn on_console(revision: u64, installed: bool) -> Prospect {
+    on_console_from(RecipeOrigin::Drive, revision, installed)
+}
+
+/// As [`on_console`], when it came from `origin`.
+fn on_console_from(origin: RecipeOrigin, revision: u64, installed: bool) -> Prospect {
     Prospect {
         known: Some(KnownProgram {
             kind: bathynomos_recipe::Kind::App,
+            origin,
             revision,
             installed,
             files: BTreeMap::new(),
@@ -6446,6 +6462,7 @@ fn program_transfer(
         id: recipe.id.clone(),
         revision: recipe.revision,
         digest: found.digest,
+        origin: found.origin.clone(),
         files: BTreeMap::new(),
         brought: found.brings(&BTreeMap::new()),
         replaces: None,
@@ -6599,6 +6616,36 @@ fn a_program_that_the_console_knows_is_replaced_after_a_question() -> ImportResu
 }
 
 #[test]
+fn a_program_is_updated_without_a_question_only_from_where_it_came() -> ImportResult {
+    let from = |address| {
+        let address = CatalogueAddress::parse(address).ok_or("no address")?;
+        Ok::<_, &str>(RecipeOrigin::Catalogue(address))
+    };
+    let catalogue = from("example.org")?;
+    for (origin, asks) in [
+        (RecipeOrigin::Drive, false),
+        (from("example.net")?, false),
+        (catalogue.clone(), true),
+    ] {
+        let mut console = Console::new(3)?;
+        console.open_import();
+        console.drives(&[1]);
+        let mut found = drive_with_recipes()?;
+        let recipes = &mut Arc::get_mut(&mut found)
+            .ok_or("it is shared")?
+            .contents
+            .recipes;
+        recipes[1].origin = catalogue.clone();
+        console.scanned(1, Some(&found));
+        let mut prospect = on_console(1, true);
+        prospect.known.as_mut().ok_or("not known")?.origin = origin;
+        console.open_recipe(1, prospect);
+        assert_eq!(Console::asks(&console.press(Action::Accept)), asks);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_program_that_could_not_be_asked_for_can_be_again() -> ImportResult {
     let mut console = Console::new(3)?;
     console.open_import();
@@ -6674,6 +6721,90 @@ fn a_program_refused_for_its_files_takes_the_place_of_its_first_transfer() -> Im
     Ok(())
 }
 
+/// A console on a transfer that needs other files, for a program of a
+/// catalogue, and the effects of "Continue".
+fn with_a_transfer_of_a_catalogue()
+-> Result<(Console, bathynomos_library::Transfer, Vec<Effect>), Box<dyn std::error::Error>> {
+    let mut contents = drive_with_recipes()?.contents.clone();
+    let address = CatalogueAddress::parse("example.org").ok_or("no address")?;
+    contents.recipes[1].origin = RecipeOrigin::Catalogue(address);
+    let found = Arc::new(Found {
+        place: importer::Place::Catalogue,
+        scan: ScanId(0),
+        contents,
+    });
+    let mut transfer = program_transfer(1, &Find { found, position: 1 })?;
+    transfer.hold = Some(bathynomos_library::Hold::Needs(
+        bathynomos_library::Need::OtherFiles,
+    ));
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.press(Action::Back);
+    console.input(Input::Transfers(vec![transfer.clone()]));
+    console.press(Action::Up);
+    console.press(Action::Accept);
+    let effects = console.press(Action::Accept);
+    Ok((console, transfer, effects))
+}
+
+/// The recipe kept for `transfer`, as the answer to `effects`.
+fn kept_for(transfer: &bathynomos_library::Transfer, effects: &[Effect]) -> Option<ScanId> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::Recipe(recipes::Command::ReadKept {
+            transfer: read,
+            scan,
+            ..
+        }) if read == transfer => Some(*scan),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_program_of_a_catalogue_gets_other_files_on_the_page_kept_for_it() -> ImportResult {
+    let (mut console, transfer, effects) = with_a_transfer_of_a_catalogue()?;
+    let scan = kept_for(&transfer, &effects).ok_or("its recipe is not read")?;
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
+    let found = Arc::new(Found {
+        place: importer::Place::Catalogue,
+        scan,
+        contents: drive_with_recipes()?.contents.clone(),
+    });
+    let find = Find { found, position: 1 };
+    let report = recipes::Report::Kept(scan, Some(find.clone()));
+    let effects = console.input(Input::Recipe(report));
+    assert_eq!(look_in(&effects, GamesPlace::Console).find, find);
+    assert_eq!(console.step(), Some(ImportStep::Recipe));
+    console.press(Action::Back);
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
+    let focus = console.shell.listed_focus();
+    assert_eq!(focus, Some(Listed::Transfer(transfer.id)));
+    Ok(())
+}
+
+#[test]
+fn a_kept_recipe_opens_no_page_once_the_player_went_on() -> ImportResult {
+    let (mut console, transfer, effects) = with_a_transfer_of_a_catalogue()?;
+    let scan = kept_for(&transfer, &effects).ok_or("its recipe is not read")?;
+    console.press(Action::Option);
+    assert!(console.shell.transfer_options().is_some());
+    let found = drive_with_recipes()?;
+    let find = Find { found, position: 1 };
+    let report = recipes::Report::Kept(scan, Some(find));
+    assert_eq!(console.input(Input::Recipe(report)), []);
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
+    Ok(())
+}
+
+#[test]
+fn a_transfer_without_its_recipe_goes_on_as_it_is() -> ImportResult {
+    let (mut console, transfer, effects) = with_a_transfer_of_a_catalogue()?;
+    let scan = kept_for(&transfer, &effects).ok_or("its recipe is not read")?;
+    console.input(Input::Recipe(recipes::Report::Kept(scan, None)));
+    let entry = console.shell.transfers().get(transfer.id);
+    assert_eq!(entry.ok_or("no transfer")?.transfer.hold, None);
+    Ok(())
+}
+
 #[test]
 fn a_program_goes_on_when_its_drive_comes_back() -> ImportResult {
     let recipes = drive_with_recipes()?;
@@ -6706,7 +6837,7 @@ fn a_program_goes_on_when_its_drive_comes_back() -> ImportResult {
 fn with_an_update() -> Result<(Console, bathynomos_library::Transfer), Box<dyn std::error::Error>> {
     let mut games = (0..20).map(game).collect::<Result<Vec<_>, _>>()?;
     games[0].id = GameId::of_recipe("example-films");
-    games[0].program = Some(bathynomos_recipe::Kind::App);
+    games[0].program = Some(crate::library::tests::app());
     let library = Library::new(games, HashMap::new());
     let console = Console::with(ready(Shell::new(attended()), library, players(1)));
     let find = Find {
@@ -6714,6 +6845,1308 @@ fn with_an_update() -> Result<(Console, bathynomos_library::Transfer), Box<dyn s
         position: 1,
     };
     Ok((console, program_transfer(1, &find)?))
+}
+
+/// The list of BathynomOS's own apps, with these.
+fn list_of(recipes: Vec<FoundRecipe>) -> Report {
+    Report::BathynomosApps(Some(Arc::new(Found {
+        place: importer::Place::BathynomosApps,
+        scan: ScanId(0),
+        contents: DriveContents {
+            recipes,
+            ..DriveContents::default()
+        },
+    })))
+}
+
+/// The list of BathynomOS's own apps, with one app.
+fn bathynomos_apps() -> Result<Arc<Found>, Box<dyn std::error::Error>> {
+    let mut recipes = drive_with_recipes()?.contents.recipes.clone();
+    let mut app = recipes.pop().ok_or("no recipe")?;
+    app.recipe.id = "bathynomos-films".to_owned();
+    app.origin = RecipeOrigin::BathynomosApps;
+    app.parts.downloads = vec![Vec::new()];
+    Ok(Arc::new(Found {
+        place: importer::Place::BathynomosApps,
+        scan: ScanId(0),
+        contents: DriveContents {
+            recipes: vec![app],
+            ..DriveContents::default()
+        },
+    }))
+}
+
+impl Console {
+    /// Opens the list of BathynomOS's own apps.
+    fn open_bathynomos_apps(&mut self) -> Vec<Effect> {
+        self.press(Action::Down);
+        self.settle();
+        self.press(Action::Accept);
+        while self.shell.add_focus() != Some(AddRow::BathynomosApps) {
+            self.press(Action::Down);
+            assert_ne!(self.shell.sound(), Some(Sound::Boundary));
+        }
+        let effects = self.press(Action::Accept);
+        assert_eq!(self.step(), Some(ImportStep::BathynomosApps));
+        effects
+    }
+}
+
+#[test]
+fn bathynomos_own_apps_come_over_the_network() -> ImportResult {
+    let mut console = Console::new(3)?;
+    let rows = [AddRow::Transfers, AddRow::UsbDrive, AddRow::Catalogues];
+    assert_eq!(console.shell.add_rows(), rows);
+    console.import(Report::BathynomosApps(Some(bathynomos_apps()?)));
+    let rows = [
+        AddRow::Transfers,
+        AddRow::UsbDrive,
+        AddRow::BathynomosApps,
+        AddRow::Catalogues,
+    ];
+    assert_eq!(console.shell.add_rows(), rows);
+    assert_eq!(console.open_bathynomos_apps(), [Effect::ReadFreeSpace]);
+
+    let find = console.open_recipe(0, Prospect::default());
+    assert!(console.recipe_page().is_bathynomos());
+    assert_eq!(console.shell.recipe_refusal(), None);
+    let effects = console.press(Action::Accept);
+    assert!(Console::asks(&effects), "{effects:?}");
+    console.input(Input::TransferAdded(program_transfer(1, &find)?));
+    assert_eq!(console.step(), Some(ImportStep::BathynomosApps));
+    console.press(Action::Back);
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
+    assert_eq!(console.shell.add_focus(), Some(AddRow::BathynomosApps));
+    Ok(())
+}
+
+#[test]
+fn a_network_that_comes_brings_the_newer_list_of_bathynomos_apps() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.import(Report::BathynomosApps(Some(bathynomos_apps()?)));
+    let looks = |effects: &[Effect]| {
+        let mut effects = effects.iter();
+        effects.any(|effect| matches!(effect, Effect::LookForBathynomosApps(_)))
+    };
+    let effects = console.open_bathynomos_apps();
+    assert!(!looks(&effects), "{effects:?}");
+    let effects = console.cable(true);
+    assert!(looks(&effects), "{effects:?}");
+    Ok(())
+}
+
+/// The page of a recipe that comes over the network, over BathynomOS's list or over the page
+/// "Add", tells nothing of an import that ends meanwhile.
+#[test]
+fn the_end_of_an_import_is_told_over_the_page_of_a_recipe() -> ImportResult {
+    for from_a_catalogue in [false, true] {
+        let mut console = Console::new(3)?;
+        console.copy(&drive_with_recipes()?);
+        console.leave_import();
+        if from_a_catalogue {
+            console.open_catalogues(two_catalogues()?);
+            console.press(Action::Down);
+            console.press(Action::Accept);
+            console.settle();
+            let asked = scan_asked(&console.press(Action::Accept)).ok_or("nothing asked")?;
+            console.give_recipe(asked, "example.org")?;
+        } else {
+            console.import(Report::BathynomosApps(Some(bathynomos_apps()?)));
+            console.open_bathynomos_apps();
+            console.open_recipe(0, Prospect::default());
+        }
+        console.settle();
+        assert_eq!(console.step(), Some(ImportStep::Recipe));
+        console.import(Report::Finished(report_of(ImportEnd::Completed, 1)?));
+        assert_eq!(console.step(), Some(ImportStep::Recipe));
+        let kinds = console.kinds();
+        assert!(
+            matches!(kinds.as_slice(), [NoticeKind::ImportFinished { .. }]),
+            "{kinds:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_drive_brings_the_players_files_to_a_recipe_of_the_network() -> ImportResult {
+    let mut console = Console::new(3)?;
+    let mut found = bathynomos_apps()?;
+    let quest = drive_with_recipes()?.contents.recipes[0].recipe.clone();
+    let app = &mut Arc::get_mut(&mut found).ok_or("it is shared")?.contents;
+    app.recipes[0].recipe.files = quest.files;
+    app.recipes[0].parts.offered = vec![Vec::new(); 2];
+    console.import(Report::BathynomosApps(Some(found)));
+    console.open_bathynomos_apps();
+    let none = Prospect {
+        on_drives: vec![Vec::new(); 2],
+        ..Prospect::default()
+    };
+    console.open_recipe(0, none.clone());
+    assert_eq!(console.recipe_page().supplies(0), []);
+
+    console.drives(&[1]);
+    let effects = console.import(Report::Scanned {
+        drive: DriveId(1),
+        scan: console.scan_of(1),
+        found: Some(drive_with_recipes()?),
+    });
+    let look = look_in(&effects, GamesPlace::Console);
+    let copy = PathBuf::from("/run/media/drive/Quest.exa");
+    let prospect = Prospect {
+        on_drives: vec![vec![copy.clone()], Vec::new()],
+        ..Prospect::default()
+    };
+    console.input(Input::Recipe(recipes::Report::Prospect(
+        look,
+        Some(prospect),
+    )));
+    let supplied = console.recipe_page().supplied(0).ok_or("not chosen")?;
+    assert_eq!((supplied.path, supplied.from), (copy, SupplyFrom::Drive));
+
+    let look = look_in(&console.drives(&[]), GamesPlace::Console);
+    console.input(Input::Recipe(recipes::Report::Prospect(look, Some(none))));
+    assert_eq!(console.recipe_page().supplied(0), None);
+    Ok(())
+}
+
+#[test]
+fn a_connected_console_looks_for_a_newer_list_of_bathynomos_apps() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.import(Report::BathynomosApps(Some(bathynomos_apps()?)));
+    console.cable(true);
+    let effects = console.open_bathynomos_apps();
+    assert!(
+        matches!(
+            effects.as_slice(),
+            [Effect::ReadFreeSpace, Effect::LookForBathynomosApps(_)]
+        ),
+        "{effects:?}"
+    );
+
+    // Another list has another recipe of the app whose page is open, then none that the
+    // console could read, then no app.
+    console.open_recipe(0, Prospect::default());
+    let mut newer = bathynomos_apps()?.contents.recipes.clone();
+    newer[0].digest = [9; 32];
+    console.import(list_of(newer));
+    assert_eq!(console.step(), Some(ImportStep::BathynomosApps));
+    assert_eq!(console.shell.import().focused_recipe(), Some(0));
+    console.import(list_of(Vec::new()));
+    assert_eq!(console.step(), Some(ImportStep::BathynomosApps));
+    assert_eq!(console.shell.import().focused_recipe(), None);
+    assert_eq!(console.press(Action::Accept), []);
+    console.import(Report::BathynomosApps(None));
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
+    assert_eq!(console.shell.add_focus(), Some(AddRow::UsbDrive));
+    Ok(())
+}
+
+#[test]
+fn the_focus_stays_on_an_app_of_bathynomos_in_a_newer_list() -> ImportResult {
+    let app = |id: &str, digest| -> Result<FoundRecipe, Box<dyn std::error::Error>> {
+        let mut app = bathynomos_apps()?.contents.recipes[0].clone();
+        app.recipe.id = id.to_owned();
+        app.digest = [digest; 32];
+        Ok(app)
+    };
+    let mut console = Console::new(3)?;
+    console.import(list_of(vec![
+        app("bathynomos-films", 1)?,
+        app("bathynomos-books", 2)?,
+    ]));
+    console.open_bathynomos_apps();
+    console.press(Action::Down);
+    let newer = vec![
+        app("bathynomos-music", 3)?,
+        app("bathynomos-films", 1)?,
+        app("bathynomos-books", 4)?,
+    ];
+    console.import(list_of(newer));
+    assert_eq!(console.shell.import().focused_recipe(), Some(2));
+    console.import(list_of(vec![app("bathynomos-films", 1)?]));
+    assert_eq!(console.shell.import().focused_recipe(), Some(0));
+    Ok(())
+}
+
+#[test]
+fn an_import_that_ends_leaves_the_list_of_bathynomos_apps() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.import(Report::BathynomosApps(Some(bathynomos_apps()?)));
+    console.copy(&found(&[Finding::new("One")])?);
+    console.press(Action::Back);
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    assert_eq!(console.step(), Some(ImportStep::BathynomosApps));
+    console.import(Report::Finished(report_of(ImportEnd::Completed, 1)?));
+    assert_eq!(console.step(), Some(ImportStep::BathynomosApps));
+    let finished = NoticeKind::ImportFinished {
+        imported: 1,
+        not_imported: 0,
+    };
+    assert_eq!(console.kinds(), [finished]);
+    Ok(())
+}
+
+#[test]
+fn a_drive_may_bring_a_newer_list_of_bathynomos_apps() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.drives(&[1]);
+    let (scan, drive) = (console.scan_of(1), DriveId(1));
+    let found = Some(drive_with_bathynomos_app(scan, Offer::Current)?);
+    let effects = console.import(Report::Scanned { drive, scan, found });
+    let reads = |effect: &Effect| matches!(effect, Effect::ReadBathynomosApps(_));
+    assert!(effects.iter().any(reads), "{effects:?}");
+    Ok(())
+}
+
+/// The first drive with one of BathynomOS's own apps, as this scan of it found it.
+fn drive_with_bathynomos_app(
+    scan: ScanId,
+    offer: Offer,
+) -> Result<Arc<Found>, Box<dyn std::error::Error>> {
+    let mut contents = bathynomos_apps()?.contents.clone();
+    let app = &mut contents.recipes[0];
+    app.offer = offer;
+    app.parts.downloads = vec![vec!["/run/media/drive/app".into()]];
+    Ok(Arc::new(Found {
+        place: importer::Place::Drive(DriveId(1)),
+        scan,
+        contents,
+    }))
+}
+
+#[test]
+fn an_app_on_a_drive_is_outdated_as_soon_as_bathynomos_list_has_another() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    let scan = console.scan_of(1);
+    console.scanned(1, Some(&drive_with_bathynomos_app(scan, Offer::Current)?));
+    let find = console.open_recipe(0, Prospect::default());
+    assert_eq!(console.shell.recipe_refusal(), None);
+
+    // What was asked before crosses the news.
+    assert!(Console::asks(&console.press(Action::Accept)));
+    let another_scan = drive_with_bathynomos_app(ScanId(99), Offer::Outdated)?;
+    console.import(Report::Rechecked(another_scan));
+    assert!(
+        !console
+            .recipe_page()
+            .found()
+            .is_some_and(|found| found.offer != Offer::Current)
+    );
+    console.import(Report::Rechecked(drive_with_bathynomos_app(
+        scan,
+        Offer::Outdated,
+    )?));
+    let refused = recipes::Report::NotAsked(find, recipes::NotAsked::Unreadable);
+    console.input(Input::Recipe(refused));
+    let refusal = console.shell.recipe_refusal();
+    assert_eq!(refusal, Some(RecipeRefusal::Outdated));
+    let withdrawn = drive_with_bathynomos_app(scan, Offer::Withdrawn)?;
+    console.import(Report::Rechecked(withdrawn));
+    let refusal = console.shell.recipe_refusal();
+    assert_eq!(refusal, Some(RecipeRefusal::Withdrawn));
+    Ok(())
+}
+
+#[test]
+fn an_app_of_bathynomos_is_updated_without_a_question_and_never_goes_back() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.import(Report::BathynomosApps(Some(bathynomos_apps()?)));
+    console.open_bathynomos_apps();
+    console.open_recipe(0, on_console_from(RecipeOrigin::BathynomosApps, 0, true));
+    let effects = console.press(Action::Accept);
+    assert!(Console::asks(&effects), "{effects:?}");
+
+    let mut console = Console::new(3)?;
+    console.import(Report::BathynomosApps(Some(bathynomos_apps()?)));
+    console.open_bathynomos_apps();
+    console.open_recipe(0, on_console_from(RecipeOrigin::BathynomosApps, 9, true));
+    let refusal = console.shell.recipe_refusal();
+    assert_eq!(refusal, Some(RecipeRefusal::Installed));
+    Ok(())
+}
+
+/// A catalogue at `address`, whose index says `name` and lists the programs `ids`.
+fn catalogue(address: &str, name: &str, ids: &[&str]) -> CatalogueResult<Catalogue> {
+    Ok(Catalogue {
+        address: address_of(address)?,
+        index: Some(answer(name, ids)?.index.clone()),
+    })
+}
+
+type CatalogueResult<T> = Result<T, Box<dyn std::error::Error>>;
+
+fn address_of(typed: &str) -> CatalogueResult<CatalogueAddress> {
+    Ok(CatalogueAddress::parse(typed).ok_or("no address")?)
+}
+
+/// What the server of a catalogue answers: apps, all at revision 2.
+fn answer(name: &str, ids: &[&str]) -> CatalogueResult<Arc<Answer>> {
+    let sha256 = "0".repeat(64);
+    let apps = ids.iter().map(|id| {
+        format!(
+            "[[recipe]]\nid = \"{id}\"\ntitle = \"{id}\"\ntype = \"app\"\nrevision = 2\n\
+             file = \"{id}.bathynomos-recipe\"\nsize = 1\nsha256 = \"{sha256}\"\n"
+        )
+    });
+    let index = format!(
+        "format = 1\nname = \"{name}\"\n{}",
+        apps.collect::<String>()
+    );
+    Ok(Arc::new(Answer::new(index.into_bytes(), None)?))
+}
+
+impl Console {
+    /// Opens the list of the catalogues, with these.
+    fn open_catalogues(&mut self, all: Vec<Catalogue>) {
+        self.catalogues(catalogues::Report::All(all));
+        self.press(Action::Down);
+        self.settle();
+        self.press(Action::Accept);
+        while self.shell.add_focus() != Some(AddRow::Catalogues) {
+            self.press(Action::Down);
+            assert_ne!(self.shell.sound(), Some(Sound::Boundary));
+        }
+        self.press(Action::Accept);
+        assert!(self.shell.catalogues_open());
+        self.settle();
+    }
+
+    fn catalogues(&mut self, report: catalogues::Report) -> Vec<Effect> {
+        self.input(Input::Catalogue(report))
+    }
+
+    /// Types an address after "Add a catalogue", and ends the entry.
+    fn type_address(&mut self, typed: &str) -> Vec<Effect> {
+        while self.shell.shelf_focus() != Some(ShelfRow::Add) {
+            self.press(Action::Down);
+            assert_ne!(self.shell.sound(), Some(Sound::Boundary));
+        }
+        self.press(Action::Accept);
+        assert!(self.shell.is_typing());
+        self.type_text(typed)
+    }
+
+    fn dialog(&self) -> Option<Confirm> {
+        match self.screen() {
+            Screen::Add { dialog } => dialog.map(|dialog| dialog.confirm),
+            _ => None,
+        }
+    }
+
+    fn catalogue_names(&self) -> Vec<&str> {
+        self.shell.catalogues().iter().map(name_of).collect()
+    }
+}
+
+/// One of Films, at example.org, then one of Books, at example.net.
+fn two_catalogues() -> CatalogueResult<Vec<Catalogue>> {
+    Ok(vec![
+        catalogue("example.org", "Films", &["example-films", "example-series"])?,
+        catalogue("example.net", "Books", &["example-books"])?,
+    ])
+}
+
+#[test]
+fn a_catalogue_is_added_by_its_address() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.cable(true);
+    console.open_catalogues(two_catalogues()?);
+    assert_eq!(console.catalogue_names(), ["Books", "Films"]);
+    assert_eq!(console.shell.shelf_focus(), Some(ShelfRow::Catalogue(0)));
+
+    let address = address_of("example.com/games")?;
+    let ask = Effect::Catalogue(catalogues::Command::Ask(address.clone()));
+    assert_eq!(console.type_address("example.com/games"), [ask]);
+    assert_eq!(console.dialog(), Some(Confirm::AskingCatalogue));
+
+    let answer = answer("Comics", &["example-comics"])?;
+    let found = catalogues::Report::Answered(address.clone(), Ok(Arc::clone(&answer)));
+    console.catalogues(found);
+    console.settle();
+    assert_eq!(console.dialog(), Some(Confirm::AddCatalogue));
+    console.press(Action::Right);
+    let add = Effect::Catalogue(catalogues::Command::Add(address, Some(answer)));
+    assert_eq!(console.press(Action::Accept), [add]);
+    assert_eq!(console.dialog(), None);
+    assert_eq!(console.catalogue_names(), ["Books", "Comics", "Films"]);
+    assert_eq!(console.shell.shelf_focus(), Some(ShelfRow::Catalogue(1)));
+
+    // One that another catalogue brought, read before the console kept this one.
+    console.catalogues(catalogues::Report::All(two_catalogues()?));
+    assert_eq!(console.catalogue_names(), ["Books", "Comics", "Films"]);
+    console.catalogues(catalogues::Report::Changed);
+    console.catalogues(catalogues::Report::All(two_catalogues()?));
+    assert_eq!(console.catalogue_names(), ["Books", "Films"]);
+    Ok(())
+}
+
+/// A drive with the address example.net/games, after what `found` holds.
+fn drive_with_a_catalogue(found: &Found) -> CatalogueResult<Arc<Found>> {
+    let mut contents = found.contents.clone();
+    contents.catalogues.insert(address_of("example.net/games")?);
+    Ok(Arc::new(Found {
+        place: found.place,
+        scan: found.scan,
+        contents,
+    }))
+}
+
+fn empty_drive() -> Found {
+    Found {
+        place: importer::Place::Drive(DriveId(1)),
+        scan: ScanId(0),
+        contents: DriveContents::default(),
+    }
+}
+
+#[test]
+fn a_catalogue_on_a_drive_is_added_without_a_network() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.catalogues(catalogues::Report::All(two_catalogues()?));
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_a_catalogue(&empty_drive())?));
+    assert_eq!(console.kinds(), [NoticeKind::CataloguesToAdd(1)]);
+    console.open_import();
+    assert_eq!(console.step(), Some(ImportStep::Choose));
+    console.press(Action::Accept);
+    assert_eq!(console.shell.shelf_focus(), Some(ShelfRow::Offered(0)));
+
+    console.settle();
+    assert_eq!(console.press(Action::Accept), []);
+    assert_eq!(console.dialog(), Some(Confirm::AddCatalogue));
+    console.press(Action::Right);
+    let address = address_of("example.net/games")?;
+    let add = Effect::Catalogue(catalogues::Command::Add(address, None));
+    assert_eq!(console.press(Action::Accept), [add]);
+    assert!(console.shell.offered_catalogues().is_empty());
+    let names = ["Books", "example.net/games", "Films"];
+    assert_eq!(console.catalogue_names(), names);
+    assert_eq!(console.shell.shelf_focus(), Some(ShelfRow::Catalogue(1)));
+
+    console.press(Action::Back);
+    assert_eq!(console.step(), Some(ImportStep::Choose));
+    assert_eq!(console.shell.import().focused_source(), Some(0));
+    console.press(Action::Back);
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
+    assert!(!console.shell.catalogues_open());
+    Ok(())
+}
+
+#[test]
+fn a_catalogue_on_a_drive_comes_after_its_games_and_recipes() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.cable(true);
+    console.drives(&[1]);
+    let drive = drive_with_a_catalogue(&*drive_with_recipes()?)?;
+    let rows = drive.contents.games.len() + drive.contents.recipes.len();
+    console.scanned(1, Some(&drive));
+    assert!(!console.kinds().contains(&NoticeKind::CataloguesToAdd(1)));
+    console.open_import();
+    for _ in 0..rows {
+        console.press(Action::Down);
+        assert_eq!(console.shell.import().focused_source(), None);
+    }
+    console.press(Action::Down);
+    assert_eq!(console.shell.import().focused_source(), Some(0));
+    assert_eq!(console.shell.import().focused_recipe(), None);
+    console.press(Action::Down);
+    assert_eq!(console.shell.import().focused_source(), Some(0));
+
+    console.press(Action::Accept);
+    console.settle();
+    let address = address_of("example.net/games")?;
+    let ask = Effect::Catalogue(catalogues::Command::Ask(address));
+    assert_eq!(console.press(Action::Accept), [ask]);
+    assert_eq!(console.dialog(), Some(Confirm::AskingCatalogue));
+    Ok(())
+}
+
+#[test]
+fn the_catalogues_opened_from_a_drive_stay_without_it() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.cable(true);
+    console.catalogues(catalogues::Report::All(two_catalogues()?));
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_a_catalogue(&empty_drive())?));
+    console.press(Action::Accept);
+    console.settle();
+    console.press(Action::Accept);
+    assert_eq!(console.dialog(), Some(Confirm::AskingCatalogue));
+    console.drives(&[]);
+    assert_eq!(console.dialog(), Some(Confirm::AskingCatalogue));
+    assert_eq!(console.kinds(), [NoticeKind::DriveRemoved]);
+    console.settle();
+    console.press(Action::Back);
+    assert_eq!(console.shell.shelf_focus(), Some(ShelfRow::Add));
+    console.press(Action::Back);
+    assert_eq!(*console.screen(), Screen::Add { dialog: None });
+    assert!(!console.shell.catalogues_open());
+    assert_eq!(console.step(), None);
+    Ok(())
+}
+
+#[test]
+fn the_catalogues_opened_from_an_import_hide_the_downloads_under_it() -> ImportResult {
+    let mut console = Console::new(3)?;
+    let games = found(&[Finding::new("One")])?;
+    console.copy(&games);
+    console.press(Action::Back);
+    console.press(Action::Up);
+    console.press(Action::Accept);
+    assert_eq!(console.shell.listed_focus(), Some(Listed::Import));
+    console.press(Action::Accept);
+    assert_eq!(console.step(), Some(ImportStep::Copy));
+    console.import(Report::Finished(report_of(
+        ImportEnd::Interrupted(Interruption::DriveRemoved),
+        0,
+    )?));
+    console.drives(&[]);
+    console.drives(&[2]);
+    console.scanned(2, Some(&drive_with_a_catalogue(&games)?));
+    assert_eq!(console.step(), Some(ImportStep::Choose));
+    console.presses(Action::Down, 2);
+    console.press(Action::Accept);
+    assert!(console.shell.catalogues_open());
+    assert!(!console.shell.transfers_open());
+    console.press(Action::Option);
+    assert!(console.shell.transfer_options().is_none());
+    console.press(Action::Back);
+    console.press(Action::Back);
+    assert!(console.shell.transfers_open());
+    Ok(())
+}
+
+#[test]
+fn the_catalogues_opened_after_the_first_boot_lead_back_to_home() -> ImportResult {
+    for is_unplugged in [false, true] {
+        let mut console = first_boot(Step::Games)?;
+        console.cable(true);
+        console.catalogues(catalogues::Report::All(two_catalogues()?));
+        console.drives(&[1]);
+        let games = found(&[Finding::new("One")])?;
+        console.scanned(1, Some(&drive_with_a_catalogue(&games)?));
+        console.press(Action::Accept);
+        console.settle();
+        console.presses(Action::Down, 2);
+        console.press(Action::Accept);
+        assert!(console.shell.catalogues_open());
+        if is_unplugged {
+            console.drives(&[]);
+        }
+        console.presses(Action::Up, 2);
+        assert_eq!(console.shell.shelf_focus(), Some(ShelfRow::Catalogue(0)));
+        console.settle();
+        console.press(Action::Accept);
+        console.settle();
+        let effects = console.press(Action::Accept);
+        let asked = scan_asked(&effects).ok_or(format!("{effects:?}"))?;
+        console.give_recipe(asked, "example.net")?;
+        assert_eq!(console.step(), Some(ImportStep::Recipe));
+        console.press(Action::Back);
+        assert!(console.shell.catalogue().is_some());
+
+        console.presses(Action::Back, 2);
+        if !is_unplugged {
+            assert_eq!(console.step(), Some(ImportStep::Choose));
+            console.press(Action::Back);
+        }
+        assert_eq!(*console.screen(), home());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_catalogue_added_without_a_network_is_asked_for_with_one() -> ImportResult {
+    let mut console = Console::new(3)?;
+    let address = address_of("example.net/games")?;
+    let unknown = Catalogue {
+        address: address.clone(),
+        index: None,
+    };
+    console.catalogues(catalogues::Report::All(vec![unknown]));
+    console.cable(true);
+    console.press(Action::Down);
+    console.settle();
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    assert_eq!(console.shell.add_focus(), Some(AddRow::Catalogues));
+    let renew = [Effect::Catalogue(catalogues::Command::Renew(
+        address.clone(),
+    ))];
+    assert_eq!(console.press(Action::Accept), renew);
+
+    let refused = |console: &Console| console.shell.no_offers(&console.shell.catalogues()[0]);
+    assert_eq!(refused(&console), None);
+    for why in [NoCatalogue::Unanswered, NoCatalogue::NotBathynomos] {
+        console.catalogues(catalogues::Report::NotRenewed(address.clone(), why));
+        assert_eq!(refused(&console), Some(why));
+    }
+    console.settle();
+    assert_eq!(console.press(Action::Accept), renew);
+    assert_eq!(refused(&console), None, "its server is asked again");
+    let unanswered = catalogues::Report::NotRenewed(address.clone(), NoCatalogue::Unanswered);
+    console.catalogues(unanswered);
+    assert_eq!(console.cable(false), []);
+    assert_eq!(console.cable(true), renew);
+    let known = Catalogue {
+        address: address.clone(),
+        index: Some(answer("Games", &[])?.index.clone()),
+    };
+    console.catalogues(catalogues::Report::All(vec![known]));
+    assert_eq!(refused(&console), None);
+    let why = NoCatalogue::Missing;
+    console.catalogues(catalogues::Report::NotRenewed(address, why));
+    assert_eq!(refused(&console), None, "what it offered before stays");
+    Ok(())
+}
+
+#[test]
+fn whatever_leaves_the_look_for_a_catalogue_ends_it() -> ImportResult {
+    let address = address_of("example.com")?;
+    let leaves: [fn(&mut Console) -> Vec<Effect>; 4] = [
+        |console| console.press(Action::Back),
+        |console| console.press(Action::Accept),
+        |console| console.press(Action::Guide),
+        |console| console.input(Input::GoingToSleep),
+    ];
+    for leave in leaves {
+        let mut console = Console::new(3)?;
+        console.cable(true);
+        console.open_catalogues(Vec::new());
+        console.type_address("example.com");
+        console.settle();
+        let stop = Effect::Catalogue(catalogues::Command::StopAsking);
+        let effects = leave(&mut console);
+        assert!(effects.contains(&stop), "{effects:?}");
+        assert_eq!(console.shell.adding(), None);
+
+        // The answer crosses the end.
+        let late = Ok(answer("Comics", &[])?);
+        console.catalogues(catalogues::Report::Answered(address.clone(), late));
+        assert_eq!(console.shell.adding(), None);
+    }
+    Ok(())
+}
+
+#[test]
+fn quick_access_over_the_look_for_a_catalogue_does_not_end_it() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.cable(true);
+    console.open_catalogues(Vec::new());
+    console.type_address("example.com");
+    console.press(Action::Quick);
+    let found = Ok(answer("Comics", &[])?);
+    console.catalogues(catalogues::Report::Answered(
+        address_of("example.com")?,
+        found,
+    ));
+    console.settle();
+    console.press(Action::Back);
+    assert_eq!(console.dialog(), Some(Confirm::AddCatalogue));
+    Ok(())
+}
+
+#[test]
+fn the_address_of_a_catalogue_that_is_not_there_can_be_corrected() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_catalogues(Vec::new());
+    assert_eq!(console.type_address("example.com"), []);
+    assert_eq!(console.dialog(), Some(Confirm::NoCatalogue));
+    let failed = |why| Some(Adding::Failed("example.com".to_owned(), why));
+    assert_eq!(
+        console.shell.adding(),
+        failed(NotAdded::NotConnected).as_ref()
+    );
+
+    console.cable(true);
+    console.settle();
+    console.press(Action::Accept);
+    let typed = console.shell.text_entry().map(|(_, entry)| entry.text());
+    assert_eq!(typed.as_deref(), Some("example.com"));
+    console.press(Action::Option);
+    let address = address_of("example.com")?;
+    let missing = Err(NoCatalogue::Missing);
+    console.catalogues(catalogues::Report::Answered(address.clone(), missing));
+    let why = NotAdded::Server(NoCatalogue::Missing);
+    assert_eq!(console.shell.adding(), failed(why).as_ref());
+
+    console.settle();
+    console.press(Action::Accept);
+    console.press(Action::Option);
+    let refused = Err(NoCatalogue::NotBathynomos);
+    console.catalogues(catalogues::Report::Answered(address, refused));
+    assert_eq!(console.dialog(), Some(Confirm::CatalogueRefused));
+    console.settle();
+    console.press(Action::Accept);
+    assert_eq!(console.dialog(), None);
+
+    console.type_address("http://example.com");
+    let typed = "http://example.com".to_owned();
+    let failed = Adding::Failed(typed, NotAdded::NotAnAddress);
+    assert_eq!(console.shell.adding(), Some(&failed));
+    Ok(())
+}
+
+#[test]
+fn the_address_of_a_catalogue_that_the_console_has_opens_its_page() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_catalogues(two_catalogues()?);
+    assert_eq!(console.type_address("https://Example.org/"), []);
+    assert_eq!(console.shell.catalogue().map(name_of), Some("Films"));
+    console.press(Action::Back);
+    assert_eq!(console.shell.shelf_focus(), Some(ShelfRow::Catalogue(1)));
+    Ok(())
+}
+
+#[test]
+fn a_catalogue_goes_with_its_page() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_catalogues(two_catalogues()?);
+    console.press(Action::Accept);
+    console.settle();
+    console.press(Action::Down);
+    assert_eq!(console.shell.catalogue_focus(), Some(CatalogueRow::Remove));
+    console.press(Action::Accept);
+    console.settle();
+    assert_eq!(console.dialog(), Some(Confirm::RemoveCatalogue));
+    console.press(Action::Right);
+    let remove = catalogues::Command::Remove(address_of("example.net")?);
+    assert_eq!(console.press(Action::Accept), [Effect::Catalogue(remove)]);
+    assert_eq!(console.dialog(), None);
+    assert_eq!(console.catalogue_names(), ["Films"]);
+    assert_eq!(console.shell.shelf_focus(), Some(ShelfRow::Catalogue(0)));
+    Ok(())
+}
+
+#[test]
+fn the_transfers_of_a_catalogue_go_with_it() -> ImportResult {
+    let mut console = Console::new(3)?;
+    let transfer = |id, address: &str| -> Result<_, Box<dyn std::error::Error>> {
+        let mut contents = drive_with_recipes()?.contents.clone();
+        contents.recipes[1].origin = RecipeOrigin::Catalogue(address_of(address)?);
+        let found = Arc::new(Found {
+            place: importer::Place::Catalogue,
+            scan: ScanId(0),
+            contents,
+        });
+        program_transfer(id, &Find { found, position: 1 })
+    };
+    let kept = vec![transfer(1, "example.net")?, transfer(2, "example.org")?];
+    let [gone, stays] = [kept[0].id, kept[1].id];
+    console.input(Input::Transfers(kept));
+    console.open_catalogues(two_catalogues()?);
+    let address = address_of("example.net")?;
+    assert_eq!(console.shell.transfers_from(&address), [gone]);
+    console.press(Action::Accept);
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.settle();
+    console.press(Action::Right);
+    let effects = console.press(Action::Accept);
+    let remove = Effect::Transfer(Order::Remove(gone));
+    assert!(effects.contains(&remove), "{effects:?}");
+    let remove = Effect::Catalogue(catalogues::Command::Remove(address));
+    assert!(effects.contains(&remove), "{effects:?}");
+    let left = console.shell.transfers().entries().iter();
+    let left: Vec<_> = left.map(|entry| entry.transfer.id).collect();
+    assert_eq!(left, [stays]);
+    Ok(())
+}
+
+#[test]
+fn quick_access_opens_the_downloads_in_place_of_the_catalogues() -> ImportResult {
+    let mut console = Console::new(3)?;
+    let program = drive_with_recipes()?;
+    let transfer = program_transfer(
+        1,
+        &Find {
+            found: program,
+            position: 1,
+        },
+    )?;
+    let id = transfer.id;
+    console.input(Input::Transfers(vec![transfer]));
+    console.open_catalogues(two_catalogues()?);
+    console.press(Action::Quick);
+    console.focus_entry(MenuEntry::Downloads);
+    console.press(Action::Accept);
+    console.settle();
+    assert!(!console.shell.catalogues_open());
+    assert_eq!(console.shell.listed_focus(), Some(Listed::Transfer(id)));
+    console.press(Action::Back);
+    assert_eq!(*console.screen(), home());
+    Ok(())
+}
+
+#[test]
+fn a_newer_index_keeps_the_focus_on_the_same_program() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.cable(true);
+    console.open_catalogues(two_catalogues()?);
+    console.press(Action::Down);
+    let renew = catalogues::Command::Renew(address_of("example.org")?);
+    assert_eq!(console.press(Action::Accept), [Effect::Catalogue(renew)]);
+    console.settle();
+    console.press(Action::Down);
+
+    let mut offers = |ids: &[&str]| -> CatalogueResult<_> {
+        let newer = vec![catalogue("example.org", "Films", ids)?];
+        console.catalogues(catalogues::Report::All(newer));
+        Ok(console.shell.catalogue_focus())
+    };
+    let newer = offers(&["example-new", "example-films", "example-series"])?;
+    assert_eq!(newer, Some(CatalogueRow::Program(2)));
+    let without = offers(&["example-new", "example-films"])?;
+    assert_eq!(without, Some(CatalogueRow::Program(1)));
+    assert_eq!(offers(&[])?, Some(CatalogueRow::Remove));
+    Ok(())
+}
+
+/// The scan of the recipe that a catalogue is asked for.
+fn scan_asked(effects: &[Effect]) -> Option<ScanId> {
+    match effects {
+        [Effect::Catalogue(catalogues::Command::Open { scan, .. })] => Some(*scan),
+        _ => None,
+    }
+}
+
+impl Console {
+    /// The catalogue at `address` gives the recipe asked for as `scan`.
+    fn give_recipe(&mut self, scan: ScanId, address: &str) -> ImportResult {
+        let mut recipe = drive_with_recipes()?.contents.recipes[1].clone();
+        recipe.origin = RecipeOrigin::Catalogue(address_of(address)?);
+        let found = Arc::new(Found {
+            place: importer::Place::Catalogue,
+            scan,
+            contents: DriveContents {
+                recipes: vec![recipe],
+                ..DriveContents::default()
+            },
+        });
+        self.catalogues(catalogues::Report::Opened(scan, Ok(found)));
+        Ok(())
+    }
+}
+
+#[test]
+fn a_program_of_a_catalogue_shows_its_page_once_its_recipe_is_there() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_catalogues(two_catalogues()?);
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.settle();
+    let asked = scan_asked(&console.press(Action::Accept)).ok_or("nothing asked")?;
+    assert_eq!(console.shell.opening_program(), Some("example-films"));
+    assert_eq!(console.press(Action::Accept), []);
+
+    let none = Err(NoRecipe::Unanswered);
+    console.catalogues(catalogues::Report::Opened(asked, none));
+    assert_eq!(
+        console.kinds(),
+        [NoticeKind::NoRecipe(NoRecipe::Unanswered)]
+    );
+
+    let asked = scan_asked(&console.press(Action::Accept)).ok_or("nothing asked")?;
+    console.give_recipe(asked, "example.org")?;
+    assert_eq!(console.step(), Some(ImportStep::Recipe));
+    console.press(Action::Back);
+    assert_eq!(
+        console.shell.catalogue_focus(),
+        Some(CatalogueRow::Program(0))
+    );
+    Ok(())
+}
+
+#[test]
+fn a_recipe_that_comes_late_opens_nothing() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_catalogues(two_catalogues()?);
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    console.settle();
+    let effects = console.press(Action::Accept);
+    let [Effect::Catalogue(catalogues::Command::Open { scan, .. })] = effects[..] else {
+        return Err(format!("{effects:?}").into());
+    };
+    console.press(Action::Down);
+    assert_eq!(console.shell.opening_program(), None);
+    let none = Err(NoRecipe::NotGiven);
+    console.catalogues(catalogues::Report::Opened(scan, none));
+    assert_eq!(console.kinds(), []);
+    Ok(())
+}
+
+/// The program `id` of the console, at revision 1, from `origin`.
+fn installed(at: usize, id: &str, origin: &RecipeOrigin) -> Result<Game, InvalidGameId> {
+    Ok(Game {
+        id: GameId::of_recipe(id),
+        program: Some(InstalledProgram {
+            kind: bathynomos_recipe::Kind::App,
+            origin: origin.clone(),
+            revision: 1,
+            touch: false,
+        }),
+        ..game(at)?
+    })
+}
+
+#[test]
+fn a_catalogue_offers_an_update_of_what_came_from_it() -> ImportResult {
+    let films = catalogue("example.org", "Films", &["example-films"])?;
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let elsewhere = RecipeOrigin::Catalogue(address_of("example.net")?);
+    let offer = &offered(&films)[0];
+    for (origin, revision, is_update) in [
+        (there.clone(), 1, true),
+        (there, offer.revision, false),
+        (elsewhere, 1, false),
+        (RecipeOrigin::Drive, 1, false),
+    ] {
+        let mut app = installed(0, &offer.id, &origin)?;
+        app.program = app.program.map(|program| InstalledProgram {
+            revision,
+            ..program
+        });
+        let library = Library::new(vec![app], HashMap::new());
+        let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
+        console.open_catalogues(vec![films.clone()]);
+        console.press(Action::Accept);
+        assert_eq!(console.shell.is_update(offer), is_update);
+    }
+    Ok(())
+}
+
+#[test]
+fn the_console_reads_the_lists_that_something_came_from() -> ImportResult {
+    let films = catalogue("example.org", "Films", &["example-films"])?;
+    let books = catalogue("example.net", "Books", &["example-books"])?;
+    let gone = RecipeOrigin::Catalogue(address_of("example.com")?);
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let library = Library::new(
+        vec![
+            installed(0, "example-films", &there)?,
+            installed(1, "example-comics", &gone)?,
+            installed(2, "example-quest", &RecipeOrigin::Drive)?,
+        ],
+        HashMap::new(),
+    );
+    let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
+    console.shell.preferences.look_for_updates = false;
+    console.input(Input::Transfers(Vec::new()));
+    console.import(Report::BathynomosApps(Some(bathynomos_apps()?)));
+    console.catalogues(catalogues::Report::All(vec![films.clone(), books]));
+    assert_eq!(console.cable(true), []);
+    assert_eq!(console.kinds(), [], "the switch is off");
+
+    console.shell.preferences.look_for_updates = true;
+    let effects = console.input(Input::Tick);
+    let [
+        Effect::LookForUpdateOnline,
+        Effect::LookForBathynomosApps(_),
+        Effect::Catalogue(renew),
+        Effect::MapNotices,
+    ] = effects.as_slice()
+    else {
+        return Err(format!("{effects:?}").into());
+    };
+    let films = Effect::Catalogue(catalogues::Command::Renew(films.address));
+    assert_eq!(Effect::Catalogue(renew.clone()), films);
+
+    console.answer_online(updates::Online::Unanswered);
+    let again = console.wait(RETRY_MS);
+    assert!(again.contains(&Effect::LookForUpdateOnline));
+    assert!(!again.contains(&films), "others' servers are left alone");
+    assert!(console.wait(24 * HOUR_MS).contains(&films));
+    Ok(())
+}
+
+#[test]
+fn a_list_is_read_once_known_and_again_when_the_connection_was_lost() -> ImportResult {
+    let films = catalogue("example.org", "Films", &["example-films"])?;
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let library = Library::new(vec![installed(0, "example-films", &there)?], HashMap::new());
+    let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
+    let renew = Effect::Catalogue(catalogues::Command::Renew(films.address.clone()));
+    let looks_for_apps = |effects: &[Effect]| {
+        (effects.iter()).any(|one| matches!(one, Effect::LookForBathynomosApps(_)))
+    };
+
+    assert!(!console.cable(true).contains(&renew));
+    let all = catalogues::Report::All(vec![films.clone()]);
+    assert!(console.catalogues(all).contains(&renew), "known late");
+    assert!(looks_for_apps(
+        &console.import(Report::BathynomosApps(Some(bathynomos_apps()?)))
+    ));
+
+    console.import(Report::BathynomosAppsAnswered);
+    console.cable(false);
+    let unanswered = NoCatalogue::Unanswered;
+    console.catalogues(catalogues::Report::NotRenewed(
+        films.address.clone(),
+        unanswered,
+    ));
+    let back = console.cable(true);
+    assert!(back.contains(&renew));
+    assert!(!looks_for_apps(&back), "it answered");
+
+    console.catalogues(catalogues::Report::Renewed(films.address));
+    console.cable(false);
+    assert!(!console.cable(true).contains(&renew));
+    Ok(())
+}
+
+#[test]
+fn a_list_that_did_not_answer_is_read_again_once_the_clock_is_set() -> ImportResult {
+    let films = catalogue("example.org", "Films", &["example-films"])?;
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let library = Library::new(vec![installed(0, "example-films", &there)?], HashMap::new());
+    let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
+    let renew = Effect::Catalogue(catalogues::Command::Renew(films.address.clone()));
+    let all = || catalogues::Report::All(vec![films.clone()]);
+    console.catalogues(all());
+    let looks = |effects: Vec<Effect>| effects.iter().filter(|one| **one == renew).count();
+    assert_eq!(looks(console.cable(true)), 1);
+    let unanswered = catalogues::Report::NotRenewed(films.address.clone(), NoCatalogue::Unanswered);
+    console.catalogues(unanswered);
+    assert_eq!(looks(console.input(Input::Tick)), 0);
+    assert_eq!(looks(console.input(Input::NetworkTime(true))), 1);
+    console.catalogues(catalogues::Report::Renewed(films.address.clone()));
+    console.input(Input::NetworkTime(false));
+    assert_eq!(looks(console.input(Input::NetworkTime(true))), 0);
+
+    console.catalogues(catalogues::Report::All(Vec::new()));
+    assert_eq!(looks(console.catalogues(all())), 1, "it was added again");
+    Ok(())
+}
+
+/// The transfer of the revision `revision` of the program example-films, from `origin`.
+fn films_transfer(
+    origin: &RecipeOrigin,
+    revision: u64,
+) -> Result<bathynomos_library::Transfer, Box<dyn std::error::Error>> {
+    let mut transfers = transfers::tests::asked(&[bathynomos_library::Carrier::Network])?;
+    let mut transfer = transfers.pop().ok_or("no transfer")?;
+    transfer.subject = serde_json::to_string(&recipes::Subject {
+        id: "example-films".to_owned(),
+        revision,
+        digest: [0; 32],
+        origin: origin.clone(),
+        files: BTreeMap::new(),
+        brought: 0,
+        replaces: None,
+    })?;
+    Ok(transfer)
+}
+
+#[test]
+fn an_update_that_the_player_gave_up_is_not_told_but_the_next_one_is() -> ImportResult {
+    let mut films = catalogue("example.org", "Films", &["example-films"])?;
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let app = installed(0, "example-films", &there)?;
+    for (offered, is_told) in [(2, false), (3, true)] {
+        let library = Library::new(vec![app.clone()], HashMap::new());
+        let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
+        let transfer = films_transfer(&there, 2)?;
+        let id = transfer.id;
+        console.input(Input::Transfers(vec![transfer]));
+        let index = films.index.as_mut().ok_or("no index")?;
+        index.recipes[0].revision = offered;
+        console.catalogues(catalogues::Report::All(vec![films.clone()]));
+        assert_eq!(console.kinds(), []);
+        let _ = console
+            .shell
+            .change_transfers(|transfers| transfers.remove(id));
+        console.input(Input::Tick);
+        let told = console.kinds() == [NoticeKind::AppUpdate(app.title.clone())];
+        assert_eq!(told, is_told, "version {offered}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_version_that_comes_while_an_older_one_installs_is_told_after_it() -> ImportResult {
+    let mut films = catalogue("example.org", "Films", &["example-films"])?;
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let mut app = installed(0, "example-films", &there)?;
+    let library = Library::new(vec![app.clone()], HashMap::new());
+    let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
+    let transfer = films_transfer(&there, 2)?;
+    let id = transfer.id;
+    console.input(Input::Transfers(vec![transfer]));
+    let index = films.index.as_mut().ok_or("no index")?;
+    index.recipes[0].revision = 3;
+    console.catalogues(catalogues::Report::All(vec![films]));
+    assert_eq!(console.kinds(), []);
+
+    let title = app.title.clone();
+    app.program.as_mut().ok_or("no program")?.revision = 2;
+    console.import(Report::Imported(app));
+    console.transfer(id, Event::Done);
+    assert!(console.kinds().contains(&NoticeKind::AppUpdate(title)));
+    Ok(())
+}
+
+#[test]
+fn lists_that_answer_apart_share_a_notice() -> ImportResult {
+    let films = catalogue("example.org", "Films", &["example-films"])?;
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let library = Library::new(
+        vec![
+            installed(0, "example-films", &there)?,
+            installed(1, "bathynomos-films", &RecipeOrigin::BathynomosApps)?,
+        ],
+        HashMap::new(),
+    );
+    let title = game(0)?.title;
+    let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
+    console.catalogues(catalogues::Report::All(vec![films]));
+    assert_eq!(console.kinds(), [], "a transfer may bring it already");
+    console.input(Input::Transfers(Vec::new()));
+    assert_eq!(console.kinds(), [NoticeKind::AppUpdate(title)]);
+    let mut contents = bathynomos_apps()?.contents.clone();
+    contents.recipes[0].recipe.revision = 2;
+    let newer = Found {
+        place: importer::Place::BathynomosApps,
+        scan: ScanId(0),
+        contents,
+    };
+    console.import(Report::BathynomosApps(Some(Arc::new(newer))));
+    assert_eq!(console.kinds(), [NoticeKind::AppUpdates(2)]);
+    Ok(())
+}
+
+#[test]
+fn the_updates_of_apps_are_told_once_at_home() -> ImportResult {
+    let films = catalogue("example.org", "Films", &["example-films", "example-series"])?;
+    let there = RecipeOrigin::Catalogue(films.address.clone());
+    let apps = vec![
+        installed(18, "example-films", &there)?,
+        installed(19, "example-series", &there)?,
+    ];
+    let title = apps[0].title.clone();
+    let games = (0..18).map(game).collect::<Result<Vec<_>, _>>()?;
+    let console_with = |apps: &[Game]| {
+        let library = Library::new([&games, apps].concat(), HashMap::new());
+        let mut console = Console::with(ready(Shell::new(attended()), library, players(1)));
+        console.input(Input::Transfers(Vec::new()));
+        console
+    };
+    let all = || catalogues::Report::All(vec![films.clone()]);
+
+    let mut console = console_with(&apps[..1]);
+    console.play(0, "one");
+    console.catalogues(all());
+    assert_eq!(console.kinds(), [], "never over a game");
+    console.press(Action::Guide);
+    console.input(Input::Released(Action::Guide));
+    console.settle();
+    assert_eq!(console.kinds(), [NoticeKind::AppUpdate(title)]);
+    console.press(Action::Accept);
+    assert_eq!(console.kinds(), [], "it goes with home");
+
+    let mut console = console_with(&apps);
+    console.catalogues(all());
+    assert_eq!(console.kinds(), [NoticeKind::AppUpdates(2)]);
+    console.wait(MINUTE_MS);
+    console.catalogues(all());
+    assert_eq!(console.kinds(), [], "told already");
+
+    let mut console = console_with(&apps);
+    console.open_catalogues(Vec::new());
+    console.catalogues(all());
+    console.presses(Action::Up, 1);
+    console.press(Action::Accept);
+    assert!(console.shell.catalogue().is_some());
+    while *console.screen() != home() {
+        console.press(Action::Back);
+    }
+    assert_eq!(console.kinds(), [], "the page of the catalogue shows them");
+
+    let mut console = console_with(&apps);
+    console.shell.preferences.look_for_updates = false;
+    console.catalogues(all());
+    assert_eq!(console.kinds(), []);
+    console.shell.preferences.look_for_updates = true;
+    console.input(Input::Tick);
+    assert_eq!(console.kinds(), [NoticeKind::AppUpdates(2)]);
+    Ok(())
+}
+
+#[test]
+fn a_drive_with_an_outdated_app_of_bathynomos_does_not_install_it() -> ImportResult {
+    let mut contents = drive_with_recipes()?.contents.clone();
+    contents.recipes[1].offer = Offer::Outdated;
+    let drive = Found {
+        place: importer::Place::Drive(DriveId(1)),
+        scan: ScanId(1),
+        contents,
+    };
+    let mut console = Console::new(3)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&Arc::new(drive)));
+    console.open_recipe(1, Prospect::default());
+    let refusal = console.shell.recipe_refusal();
+    assert_eq!(refusal, Some(RecipeRefusal::Outdated));
+    Ok(())
+}
+
+#[test]
+fn a_download_waits_for_the_network_and_asks_again_a_server_that_does_not_answer() -> ImportResult {
+    let (mut console, ids) = downloads(1)?;
+    let start = Effect::Transfer(Order::Start(ids[0]));
+    let gone = transfers::Stopped::OriginGone;
+    let hold = |console: &Console| {
+        let entry = console.shell.transfers().get(ids[0]);
+        entry.and_then(|entry| entry.transfer.hold)
+    };
+    console.stop_transfer(ids[0], gone)?;
+    assert_eq!(console.shell.transfers().next_deadline_ms(), None);
+    assert!(console.cable(true).contains(&start));
+
+    // It asks as often once the network was lost and came back.
+    for _ in 0..4 {
+        console.stop_transfer(ids[0], gone)?;
+        let at = console.shell.transfers().next_deadline_ms();
+        console.wait(at.ok_or("it fails")? - console.now);
+    }
+    console.cable(false);
+    console.stop_transfer(ids[0], gone)?;
+    console.cable(true);
+
+    let mut asked = 0;
+    loop {
+        console.stop_transfer(ids[0], gone)?;
+        let Some(at) = console.shell.transfers().next_deadline_ms() else {
+            break;
+        };
+        assert_eq!(hold(&console), None);
+        assert!(console.wait(at - console.now).contains(&start));
+        asked += 1;
+    }
+    assert_eq!(asked, 4);
+    let failed = Hold::Failed(bathynomos_library::TransferFailure::NotDownloaded);
+    assert_eq!(hold(&console), Some(failed));
+    Ok(())
+}
+
+#[test]
+fn a_download_leaves_the_network_to_a_program_in_front() -> ImportResult {
+    let transfers = transfers::tests::asked(&[bathynomos_library::Carrier::Network])?;
+    let id = transfers[0].id;
+    let mut console = Console::new(20)?;
+    console.play(0, UNIT);
+    console.input(Input::Transfers(transfers));
+    let [interrupt, start] = [Order::Interrupt(id), Order::Start(id)].map(Effect::Transfer);
+    assert!(console.input(Input::UsesNetwork(true)).contains(&interrupt));
+    assert!(console.press(Action::Guide).contains(&start));
+    Ok(())
 }
 
 #[test]
@@ -6914,6 +8347,7 @@ fn only_the_recipe_that_was_agreed_to_goes_on() -> ImportResult {
     let mut contents = recipes.contents.clone();
     contents.recipes[1].digest = [9; 32];
     let another = Arc::new(Found {
+        place: recipes.place,
         scan: recipes.scan,
         contents,
     });
@@ -6974,6 +8408,7 @@ fn the_programs_of_a_drive_are_told_at_home() -> ImportResult {
         let mut contents = recipes.contents.clone();
         contents.games.clear();
         Arc::new(Found {
+            place: recipes.place,
             scan: recipes.scan,
             contents,
         })
@@ -7068,7 +8503,7 @@ fn games_come_to_home_one_by_one_while_the_copy_goes_on_behind_it() -> ImportRes
         effects,
         [Effect::ScanDrive {
             drive: DriveId(1),
-            scan: ScanId(2),
+            scan: ScanId(3),
             mounts: usb(1).mounts,
         }],
         "what it holds is on the console now"
@@ -7368,7 +8803,7 @@ fn a_drive_still_plugged_in_offers_a_removed_game_again() -> ImportResult {
         console.import(Report::Removed { id, kept: None }),
         [Effect::ScanDrive {
             drive: DriveId(1),
-            scan: ScanId(3),
+            scan: ScanId(4),
             mounts: usb(1).mounts,
         }]
     );
@@ -10184,7 +11619,7 @@ fn a_console_left_alone_dims_then_turns_its_screen_off_until_a_button() -> TestR
 /// A handheld on which an app was just used.
 fn in_an_app() -> Result<Console, InvalidGameId> {
     let mut games = (0..20).map(game).collect::<Result<Vec<_>, _>>()?;
-    games[0].program = Some(bathynomos_recipe::Kind::App);
+    games[0].program = Some(crate::library::tests::app());
     let library = Library::new(games, HashMap::new());
     let shell = ready(Shell::new(attended()), library, players(1));
     let mut console = Console::with(shell).with_panel().unattended();
@@ -18644,8 +20079,10 @@ fn the_setting_of_the_folded_keyboard_shows_where_it_can_turn_off() -> TestResul
 /// and a game after it.
 fn with_a_touch_app(profiles: usize) -> Result<Console, InvalidGameId> {
     let mut games = (0..20).map(game).collect::<Result<Vec<_>, _>>()?;
-    games[0].program = Some(bathynomos_recipe::Kind::App);
-    games[0].touch = true;
+    games[0].program = Some(InstalledProgram {
+        touch: true,
+        ..crate::library::tests::app()
+    });
     let library = Library::new(games, HashMap::new());
     let shell = ready(Shell::new(attended()), library, players(profiles));
     let mut console = Console::with(shell);

@@ -346,7 +346,7 @@ Values of `back`:
 | Key | Content |
 |---|---|
 | `button` | Required. `A`, `Y`, `option`, `L1`, `R1`, `L2`, `R2`, `left-right`, `up-down` or `event:<name>` for a transition the system causes (lowercase words joined by hyphens), whose node target replaces this node on the stack under the layers that stay ([Events of a node](#navigation-stack)). B is the node's `back`, HOME its `home` and `menu` |
-| `on` | The focused element the action needs, as `kind` or `kind:name`, `kind` one of `game`, `tile`, `slot`, `button`, `entry`, `row`, `key`; absent when any focus accepts it. A `kind` alone accepts every element of that kind; `game` takes no name (the game's state is a condition). `slot` is an empty slot of Home's row: focusable, it takes no name and no action names it. `name` is the element's label, from a capital letter (`button:Go to home`, `row:Volume`), or, on a row, a role or a list family. Roles: `value` (a value that left and right change), `toggle` (a row that A switches), `field` (an editable value field), `choice` (a row of a single choice in a panel, or an element of one laid out in a row or a grid: a profile, a picture). List families, one row per item: `controller`, `controller-button` (the buttons of the player's controller), `disk` (a drive that can be erased to keep games), `drive`, `games-drive` (one that keeps games), `game`, `game-button` (the buttons of a game's own console), `save`, `language`, `layout` (of a physical keyboard), `region`, `city`, `component`, `size`, `output`, `network`, the devices of the pairing list, `device-with-display`, `keyboard`, `gamepad`, `audio-device` (paired headphones and speakers, which pair without a question), `transfer` (the import on the page of the downloads), `download` (what else comes to the console, on that page), `recipe`, `file` (what the player supplies for a recipe) and `supply` (what can be supplied for it) |
+| `on` | The focused element the action needs, as `kind` or `kind:name`, `kind` one of `game`, `tile`, `slot`, `button`, `entry`, `row`, `key`; absent when any focus accepts it. A `kind` alone accepts every element of that kind; `game` takes no name (the game's state is a condition). `slot` is an empty slot of Home's row: focusable, it takes no name and no action names it. `name` is the element's label, from a capital letter (`button:Go to home`, `row:Volume`), or, on a row, a role or a list family. Roles: `value` (a value that left and right change), `toggle` (a row that A switches), `field` (an editable value field), `choice` (a row of a single choice in a panel, or an element of one laid out in a row or a grid: a profile, a picture). List families, one row per item: `controller`, `controller-button` (the buttons of the player's controller), `disk` (a drive that can be erased to keep games), `drive`, `games-drive` (one that keeps games), `game`, `game-button` (the buttons of a game's own console), `save`, `language`, `layout` (of a physical keyboard), `region`, `city`, `component`, `size`, `output`, `network`, the devices of the pairing list, `device-with-display`, `keyboard`, `gamepad`, `audio-device` (paired headphones and speakers, which pair without a question), `transfer` (the import on the page of the downloads), `download` (what else comes to the console, on that page), `recipe`, `file` (what the player supplies for a recipe), `supply` (what can be supplied for it), `catalogue` and `program` (what a catalogue offers), `source` (a catalogue whose address is on a drive) |
 | `when` | A condition, see below; absent when the action is always available |
 | `target` | The node the action leads to: an id; `pop`, `flow-opener` (as for `back`); `pop-to:<id>`, or several ids joined by `\|` (pops until one of these nodes is on top; it takes focus by its return rule); `pop-layers` (a layer: pops every layer, and the screen under them takes focus by its return rule); or `first-incomplete-step:<flow>` (the state that opens the first step of the flow not completed: a state of step 1, or one that a state of the step before leads to) |
 | `clears_stack` | `true` when the action clears the stack to Home before it opens its target (quick access > Home, Go to home, Import games after first boot, a profile chosen in Profiles, a game that comes to the foreground, a game played from Downloads, which Home then shows focused, in the recent row or else in the library), so Home, not the node it leaves, is the opener of the target |
@@ -394,6 +394,7 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `read-drive-mounted` | The drive that the node's state reads is mounted |
 | `read-drive` | The drive that a drive-removed event removes is the one that the node's state reads (the drive scanned, copied from or updated from) |
 | `copy-running` | An import is copying |
+| `bathynomos-apps-offered` | The console has a list of BathynomOS's own apps, which holds one |
 | `transfers-listed` | An import copies, or a download is under way, waits or is held |
 | `downloads-listed` | The page of the downloads holds one that has not ended, imports aside |
 | `no-downloads` | The page of the downloads holds nothing: nothing comes to the console, and it has no title |
@@ -404,17 +405,19 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `download-pausable` | The focused download comes over a network, and can be paused and resumed |
 | `download-paused` | The player paused the focused download |
 | `download-needs-player` | The focused download waits for something from the player |
-| `recipe-connected` | The focused download needs other files, and a connected USB drive has its recipe |
+| `recipe-connected` | The focused download needs other files, and a connected USB drive has its recipe, or the console kept it |
 | `download-failed` | The focused download failed |
 | `download-lacks-room` | It failed for want of room where it goes |
 | `download-can-go-first` | The focused download waits its turn behind another one over the same carrier, and does not replace a program that is open |
 | `download-received` | Something of the focused download was received |
 | `import-on-stack` | An Import state is on the stack |
+| `catalogues-on-stack` | Catalogues is on the stack |
 | `selection-fits` | The games selected for import fit in the free space |
 | `nothing-selected` | No game is selected for import |
 | `read-network` | The update that the node's state offers comes from the network |
 | `games-found` | The drive that Import reads holds games, and not recipes alone |
-| `recipes-found` | The drive that Import reads holds recipes |
+| `sources-found` | The drive that Import reads holds addresses of catalogues |
+| `recipes-found` | The drive that Import reads holds recipes, or the console has those of BathynomOS's own apps |
 | `recipe-installable` | Nothing keeps the program of the page from being installed ([The page of a recipe](content.md#the-page-of-a-recipe)) |
 | `program-known` | The console has another version of the program of the page, or its saves |
 | `files-asked` | The recipe of the page asks the player for files |
@@ -471,6 +474,11 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `network-connected` | The console is connected to the network of the page |
 | `network-name-missing` | The name typed in "Other network" was not found |
 | `text-for-network` | The text entry asks for the password or the name of a network |
+| `text-for-catalogue` | The text entry asks for the address of a catalogue |
+| `catalogues-added` | The player added a catalogue |
+| `source-offered` | A connected drive holds the address of a catalogue that the console lacks |
+| `connected` | The console is connected to a network |
+| `program-recipe-kept` | The console has the recipe of the focused program of the catalogue |
 | `network-time` | The console is connected and its clock follows the network's time ([content.md](content.md#language-and-region)) |
 
 Focus rules. Values of `entry.fresh`:
@@ -484,6 +492,8 @@ Focus rules. Values of `entry.fresh`:
 | `primary-action` | The step's primary button |
 | `downloads-or-usb-drive` | The row Downloads while something comes to the console, unless a drive holds new games and none is being copied from; otherwise the row "USB drive" |
 | `asked-or-first` | The element that the action which opened the node asked for (the download whose tile on home was pressed; the row of the games on the console, or that of the drive where the download goes, to free up space), otherwise the first element |
+| `primary-or-first` | The step's primary button, otherwise the first element |
+| `chosen-source` | The row of the catalogue that the player chose on the page of a drive, otherwise the first element |
 | `none` | Nothing is focusable |
 
 Values of `entry.return`, the focus when the node shows again after a node above it closes. Idle changes nothing underneath: when it closes on an input, focus is where it was, whatever the value.

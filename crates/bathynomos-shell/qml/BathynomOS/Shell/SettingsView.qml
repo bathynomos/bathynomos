@@ -490,7 +490,7 @@ Item {
         case Shell.SystemUpdateRow:
             return qsTr("Update online or from a USB drive.");
         case Shell.LookForUpdatesRow:
-            return qsTr("Tells you when an update is online. Nothing is downloaded until you choose to.");
+            return qsTr("Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.");
         case Shell.FactoryResetRow:
             return qsTr("Erases games, profiles, saves and settings.");
         default:

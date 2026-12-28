@@ -4,8 +4,8 @@ An `index.toml` lists the [recipes](recipe.md) that one place publishes, in a
 directory on a web server or on a drive. `bathynomos-recipe` reads it.
 [ADR 0041](../docs/adr/0041-recipes.md#sources) describes the catalogues that a
 player adds, and [ADR 0052](../docs/adr/0052-bathynomos-own-apps.md) the list of
-BathynomOS's own apps, which `bathynomos-library` checks and keeps. No page of the
-console shows one yet (Developer mode and polish).
+BathynomOS's own apps. `bathynomos-library` checks and keeps both, and the page "Add"
+shows them.
 
 ```toml
 format = 1

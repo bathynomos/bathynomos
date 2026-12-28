@@ -46,6 +46,8 @@ Column {
                 textStyle: UiText.Label
                 color: Tokens.textSecondary
                 wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
                 text: modelData
             }
         }

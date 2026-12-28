@@ -54,6 +54,7 @@ impl Library {
                 error!(path = %path.display(), %error, "cannot delete what a crash left");
             }
         }
+        self.clear_downloads(&root)?;
         self.tidy_kept(&root)
     }
 

@@ -196,9 +196,24 @@ const APP_RECIPE: &str = "touch-app/test-app.bathynomos-recipe";
 const APP_DOWNLOAD: &str = "touch-app/bathynomos-test-program.tar.gz";
 const APP_VIDEO: &str = "touch-app/drive.video";
 
+/// The payload of the scenario that installs one of BathynomOS's own apps: what stands for the list
+/// of the image, and the release with a newer one.
+const BATHYNOMOS_APPS: &str = "bathynomos-app/image";
+pub const BATHYNOMOS_APPS_RELEASE: &str = "bathynomos-app/release";
+const BATHYNOMOS_APPS_LIST: &str = "bathynomos-app/image/index.toml";
+const BATHYNOMOS_APPS_NEWER_LIST: &str = "bathynomos-app/release/index.toml";
+const BATHYNOMOS_APPS_DOWNLOAD: &str = "bathynomos-app/release/bathynomos-test-program.tar.gz";
+
+/// The payload of the scenario that adds a catalogue: the drive with its address, and the files
+/// of its server.
+pub const CATALOGUE_SERVER: &str = "catalogue/server";
+const CATALOGUE_ADDRESS: &str = "catalogue/drive/test.bathynomos-source";
+const CATALOGUE_INDEX: &str = "catalogue/server/index.toml";
+const CATALOGUE_DOWNLOAD: &str = "catalogue/server/bathynomos-test-program.tar.gz";
+
 /// Folders of the payload that hold the games to import, and those of the import, two
-/// screens, two discs, several consoles, machine fit, Windows game, native game and touch app
-/// scenarios.
+/// screens, two discs, several consoles, machine fit, Windows game, native game, touch app and
+/// catalogue scenarios.
 const PAYLOAD_GAMES: &str = "games";
 const PAYLOAD_IMPORT: &str = "import";
 const PAYLOAD_TWO_SCREENS: &str = "two-screens";
@@ -208,6 +223,7 @@ const PAYLOAD_MACHINE_FIT: &str = "machine-fit";
 const PAYLOAD_WINDOWS_INSTALLER: &str = "windows-installer";
 const PAYLOAD_NATIVE_GAME: &str = "native-game";
 const PAYLOAD_TOUCH_APP: &str = "touch-app";
+const PAYLOAD_CATALOGUE: &str = "catalogue/drive";
 
 /// Files the wireless scenario expects in the payload besides the access point's tools and
 /// settings: the checks, built like the gamepad, and for the host the Bluetooth devices with
@@ -292,6 +308,20 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             APP_RECIPE,
             APP_DOWNLOAD,
         ],
+        Scenario::BathynomosApp => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            BATHYNOMOS_APPS_LIST,
+            BATHYNOMOS_APPS_NEWER_LIST,
+            BATHYNOMOS_APPS_DOWNLOAD,
+        ],
+        Scenario::Catalogue => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            CATALOGUE_ADDRESS,
+            CATALOGUE_INDEX,
+            CATALOGUE_DOWNLOAD,
+        ],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
         Scenario::SeveralConsoles => &[
             GAMEPAD_BINARY,
@@ -335,9 +365,21 @@ pub fn games_folder(scenario: Scenario) -> &'static str {
         Scenario::WindowsGame => PAYLOAD_WINDOWS_INSTALLER,
         Scenario::NativeGame => PAYLOAD_NATIVE_GAME,
         Scenario::TouchApp => PAYLOAD_TOUCH_APP,
+        Scenario::Catalogue => PAYLOAD_CATALOGUE,
         Scenario::Import => PAYLOAD_IMPORT,
         _ => PAYLOAD_GAMES,
     }
+}
+
+/// tmpfiles.d lines that have the shell take the list of the payload for that of the image.
+fn bathynomos_apps_tmpfiles() -> String {
+    let drop_in = format!(
+        "[Service]\nExecStart=\nExecStart=/usr/bin/bathynomos-shell --bathynomos-apps /run/payload/{BATHYNOMOS_APPS}\n"
+    );
+    file(
+        &format!("{RUNTIME_USER_UNITS}/{SHELL_UNIT}.d/50-vm.conf"),
+        &drop_in,
+    )
 }
 
 const PAYLOAD_MOUNT_UNIT: &str = "\
@@ -500,6 +542,8 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::WindowsGame => format!("windows-game /run/payload/{PLAY_RECORDING}"),
         Scenario::NativeGame => format!("native-game /run/payload/{PLAY_RECORDING}"),
         Scenario::TouchApp => "touch-app".to_owned(),
+        Scenario::BathynomosApp => format!("bathynomos-app /run/payload/{PLAY_RECORDING}"),
+        Scenario::Catalogue => format!("catalogue /run/payload/{PLAY_RECORDING}"),
         Scenario::TwoDiscs => "two-discs".to_owned(),
         Scenario::SeveralConsoles => {
             let names = CONSOLES.map(|console| console.first_picture);
@@ -887,7 +931,7 @@ ExecStart=/usr/bin/sh -c '. /usr/lib/os-release; set -- /boot/FSCK*; if [ -e \"$
     )
 }
 
-/// System unit of the online update scenario: adds the server of the harness to the hosts
+/// System unit of the scenarios with a release online: adds the server of the harness to the hosts
 /// and its certificate to the authorities of the image, whose own files stay as they are.
 const RELEASE_SERVICE: &str = "bathynomos-vm-release.service";
 const RELEASE_CERTIFICATE: &str = "/run/bathynomos-vm-release.crt";
@@ -911,7 +955,7 @@ fn release_unit() -> String {
     format!(
         "\
 [Unit]
-Description=Answer for the server of the releases (VM online update scenario)
+Description=Answer for the server of the releases (VM scenarios with a release online)
 ConditionPathExists=!/etc/initrd-release
 After=systemd-tmpfiles-setup.service
 Before=display-manager.service
@@ -1314,7 +1358,9 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
         | Scenario::GamesDrive
         | Scenario::WindowsGame
         | Scenario::NativeGame
-        | Scenario::TouchApp => {
+        | Scenario::TouchApp
+        | Scenario::BathynomosApp
+        | Scenario::Catalogue => {
             credentials.extend([
                 Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
                 Credential::new(
@@ -1327,16 +1373,22 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                 ),
             ]);
             if scenario.has_a_cable() {
-                credentials.push(Credential::new("tmpfiles.extra", home_network_tmpfiles()));
+                add_tmpfiles(&mut credentials, &home_network_tmpfiles());
             }
             if scenario == Scenario::WindowsGame {
-                credentials.extend([
-                    Credential::new(
-                        format!("systemd.extra-unit.{VULKAN_SERVICE}"),
-                        vulkan_service_unit(),
-                    ),
-                    Credential::new("tmpfiles.extra", vulkan_manifest_tmpfiles()),
-                ]);
+                add_tmpfiles(&mut credentials, &vulkan_manifest_tmpfiles());
+                credentials.push(Credential::new(
+                    format!("systemd.extra-unit.{VULKAN_SERVICE}"),
+                    vulkan_service_unit(),
+                ));
+            }
+            if scenario == Scenario::BathynomosApp {
+                add_tmpfiles(&mut credentials, &bathynomos_apps_tmpfiles());
+                // The shell finds the list there as it starts.
+                credentials.push(Credential::new(
+                    "systemd.unit-dropin.bathynomos-session.service",
+                    "[Unit]\nRequiresMountsFor=/run/payload\n",
+                ));
             }
         }
         Scenario::InitrdFailure | Scenario::SystemFailure => credentials.push(Credential::new(
@@ -1383,27 +1435,29 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
             format!("systemd.unit-dropin.{CONFIRM_UNIT}~60-vm-emulated"),
             EMULATED_CONFIRMATION_LIMIT,
         ));
-        let limits = emulated_limits_tmpfiles();
-        match credentials
-            .iter_mut()
-            .find(|credential| credential.name == "tmpfiles.extra")
-        {
-            Some(tmpfiles) => tmpfiles.value.push_str(&limits),
-            None => credentials.push(Credential::new("tmpfiles.extra", limits)),
-        }
+        add_tmpfiles(&mut credentials, &emulated_limits_tmpfiles());
     }
     credentials
 }
 
-/// What makes the guest take the server with `certificate` for the one of the releases.
-pub fn release_credentials(certificate: &str) -> [Credential; 2] {
-    [
-        Credential::new(
-            format!("systemd.extra-unit.{RELEASE_SERVICE}"),
-            release_unit(),
-        ),
-        Credential::new("tmpfiles.extra", file(RELEASE_CERTIFICATE, certificate)),
-    ]
+/// Makes the guest take the server with `certificate` for the one of the releases.
+pub fn trust_release(credentials: &mut Vec<Credential>, certificate: &str) {
+    credentials.push(Credential::new(
+        format!("systemd.extra-unit.{RELEASE_SERVICE}"),
+        release_unit(),
+    ));
+    add_tmpfiles(credentials, &file(RELEASE_CERTIFICATE, certificate));
+}
+
+/// Adds tmpfiles.d lines to the one credential that holds them.
+fn add_tmpfiles(credentials: &mut Vec<Credential>, lines: &str) {
+    match credentials
+        .iter_mut()
+        .find(|credential| credential.name == "tmpfiles.extra")
+    {
+        Some(tmpfiles) => tmpfiles.value.push_str(lines),
+        None => credentials.push(Credential::new("tmpfiles.extra", lines)),
+    }
 }
 
 /// Extra kernel command line arguments, handed to systemd-stub. `serial_port` takes the
@@ -1488,13 +1542,18 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         | Scenario::GamesDrive
         | Scenario::WindowsGame
         | Scenario::NativeGame
-        | Scenario::TouchApp => {
+        | Scenario::TouchApp
+        | Scenario::BathynomosApp
+        | Scenario::Catalogue => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={SAVES_SERVICE} systemd.wants={GAMEPAD_UNIT}"
             );
             if scenario == Scenario::WindowsGame {
                 let _ = write!(cmdline, " systemd.wants={VULKAN_SERVICE}");
+            }
+            if matches!(scenario, Scenario::BathynomosApp | Scenario::Catalogue) {
+                let _ = write!(cmdline, " systemd.wants={RELEASE_SERVICE}");
             }
         }
         Scenario::Boot

@@ -49,7 +49,7 @@ impl Interrupt {
     }
 
     /// Whether the player stopped it, for work that needs the drive no longer.
-    pub(crate) fn is_stopped(&self) -> bool {
+    pub fn is_stopped(&self) -> bool {
         self.stopped.load(Ordering::Relaxed)
     }
 

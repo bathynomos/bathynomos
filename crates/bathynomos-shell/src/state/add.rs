@@ -5,12 +5,13 @@ use bathynomos_games::GameId;
 use bathynomos_library::{Hold, Need, Place, Transfer, TransferFailure, TransferId};
 
 use super::settings::{SettingsRow, SettingsScreen};
-use super::transfers::{Entry, Event, Order, Phase, Run, RunId, Speed, Step, Stopped, Transfers};
+use super::transfers::{Entry, Event, Order, Phase, Run, RunId, Speed, Step, Transfers};
 use super::{
     Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Section, Shell,
     Sleep, Slot, Subject, step_in,
 };
 use crate::moves::{Move, NotMoved};
+use crate::recipes::Subject as Asked;
 
 /// How many of the games that came last the page of the downloads shows.
 const FINISHED: usize = 10;
@@ -25,10 +26,10 @@ pub enum AddRow {
     Transfers,
     /// Opens Import.
     UsbDrive,
-}
-
-impl AddRow {
-    pub const ALL: [Self; 2] = [Self::Transfers, Self::UsbDrive];
+    /// Opens the list of BathynomOS's own apps, while there is one.
+    BathynomosApps,
+    /// Opens the list of the catalogues that the player added.
+    Catalogues,
 }
 
 /// An entry of the page of the downloads.
@@ -104,9 +105,9 @@ impl Shell {
         )
     }
 
-    /// Whether the list of the transfers is open on the page.
+    /// Whether the page of the downloads is open, with no catalogue over it.
     pub fn transfers_open(&self) -> bool {
-        self.add.is_some_and(|add| add.list.is_some())
+        self.add.is_some_and(|add| add.list.is_some()) && !self.catalogues_open()
     }
 
     /// Whether that page shows, with nothing but its dialog over it.
@@ -189,10 +190,31 @@ impl Shell {
         Some((self.listed_transfer(list.focus?)?, list.options?))
     }
 
-    /// The focused row; none while the page is closed or shows its list.
+    pub fn add_rows(&self) -> Vec<AddRow> {
+        let bathynomos_apps = self
+            .import
+            .has_bathynomos_apps()
+            .then_some(AddRow::BathynomosApps);
+        let mut rows = vec![AddRow::Transfers, AddRow::UsbDrive];
+        rows.extend(bathynomos_apps);
+        rows.push(AddRow::Catalogues);
+        rows
+    }
+
+    /// The focus on a row that went moves to the USB drive's.
+    pub(super) fn follow_add_rows(&mut self) {
+        let rows = self.add_rows();
+        if let Some(add) = &mut self.add
+            && !rows.contains(&add.focus)
+        {
+            add.focus = AddRow::UsbDrive;
+        }
+    }
+
+    /// The focused row; none while the page is closed or shows a list.
     pub fn add_focus(&self) -> Option<AddRow> {
         self.add
-            .filter(|add| add.list.is_none())
+            .filter(|add| add.list.is_none() && !self.catalogues_open())
             .map(|add| add.focus)
     }
 
@@ -218,6 +240,7 @@ impl Shell {
     /// pressed or else on its first entry.
     pub(super) fn open_downloads(&mut self, tile: Option<TransferId>) {
         let pressed = tile.map(Listed::Transfer);
+        self.close_catalogues();
         self.add = Some(Add {
             focus: AddRow::Transfers,
             list: Some(List {
@@ -230,6 +253,9 @@ impl Shell {
     }
 
     pub(super) fn add_accepts(&self) -> Accepts {
+        if let Some(accepts) = self.catalogues_accept() {
+            return accepts;
+        }
         let Some(add) = self.add else {
             return Accepts::Nothing;
         };
@@ -291,7 +317,8 @@ impl Shell {
         if !matches!(self.screen, Screen::Add { dialog: None }) || self.system_layer_open() {
             return;
         }
-        let Some(list) = self.add.and_then(|add| add.list) else {
+        let list = self.add.and_then(|add| add.list);
+        let Some(list) = list.filter(|_| self.transfers_open()) else {
             return;
         };
         let first = (list.focus.and_then(|focus| self.listed_transfer(focus)))
@@ -303,6 +330,9 @@ impl Shell {
     }
 
     pub(super) fn act_add(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
+        if self.catalogues_open() {
+            return self.act_catalogues(action, repeat);
+        }
         let Some(add) = self.add else {
             return Vec::new();
         };
@@ -322,14 +352,22 @@ impl Shell {
                     Vec::new()
                 }
                 AddRow::UsbDrive => self.open_import(),
-            },
-            (None, Act::Move(direction)) => match vertical(&AddRow::ALL, add.focus, direction) {
-                Some(focus) => {
-                    self.add = Some(Add { focus, ..add });
-                    Vec::new()
+                AddRow::BathynomosApps => self.open_bathynomos_apps(),
+                AddRow::Catalogues => {
+                    let all = self.catalogues().iter().map(|one| &one.address);
+                    let first = all.chain(self.offered_catalogues()).next().cloned();
+                    self.open_catalogues(first)
                 }
-                None => self.boundary(Some(direction), repeat),
             },
+            (None, Act::Move(direction)) => {
+                match vertical(&self.add_rows(), add.focus, direction) {
+                    Some(focus) => {
+                        self.add = Some(Add { focus, ..add });
+                        Vec::new()
+                    }
+                    None => self.boundary(Some(direction), repeat),
+                }
+            }
         }
     }
 
@@ -482,6 +520,23 @@ impl Shell {
         self.notify(kind, Subject::Game(index));
     }
 
+    /// Whether the list of the transfers takes the presses, on `id`.
+    pub(super) fn is_on_transfer(&self, id: TransferId) -> bool {
+        let list = self.add.and_then(|add| add.list);
+        self.add_is_in_front()
+            && list.is_some_and(|list| {
+                list.focus == Some(Listed::Transfer(id)) && list.options.is_none()
+            })
+    }
+
+    /// Whether nothing shows over the page, which the player sees.
+    pub(super) fn add_is_in_front(&self) -> bool {
+        self.screen == Screen::Add { dialog: None }
+            && !self.system_layer_open()
+            && !self.no_controller.is_open()
+            && self.sleep != Sleep::Asleep
+    }
+
     /// The player confirmed the removal of the focused transfer.
     pub(super) fn remove_transfer(&mut self) -> Vec<Effect> {
         match self.listed_focus() {
@@ -491,6 +546,10 @@ impl Shell {
     }
 
     pub(super) fn keep_transfers(&mut self, kept: Vec<Transfer>) -> Vec<Effect> {
+        for transfer in &kept {
+            self.version_asked(transfer);
+        }
+        self.app_updates.transfers_known();
         let connected = self.places();
         let found = self.import.found_on_drives();
         self.change_transfers(|transfers| {
@@ -506,11 +565,20 @@ impl Shell {
         })
     }
 
+    /// The player needs no notice of the version that `transfer` brings.
+    fn version_asked(&mut self, transfer: &Transfer) {
+        if let Some(asked) = Asked::of(transfer) {
+            let program = GameId::of_recipe(&asked.id);
+            self.app_updates.asked(program, asked.revision);
+        }
+    }
+
     pub(super) fn add_transfer(&mut self, transfer: Transfer) -> Vec<Effect> {
         let id = transfer.id;
         if let Some(game) = Move::of(&transfer).and_then(|it| self.library.position(&it.game)) {
             self.notify(NoticeKind::BeingMoved, Subject::Game(game));
         }
+        self.version_asked(&transfer);
         let mut effects = self.change_transfers(|transfers| transfers.add(transfer));
         effects.extend(self.program_asked(id));
         effects.extend(self.read_free_space_again());
@@ -556,36 +624,43 @@ impl Shell {
             if let Some(run) = self.transfer_runs.get_mut(&id) {
                 run.speed.follow(self.now_ms, progress.received);
             }
-            return (self.transfers.event(id, event).into_iter())
+            return (self.transfers.event(id, event, self.now_ms).into_iter())
                 .map(Effect::Transfer)
                 .collect();
         }
-        let notice = self.transfers.get(id).and_then(|entry| {
-            let title = entry.transfer.title.clone();
-            let moves = entry.leaves.is_some();
-            match event {
-                Event::Done if moves => Some(NoticeKind::GameMoved(title)),
-                Event::Done => Some(NoticeKind::TransferAdded(title)),
-                Event::Stopped(Stopped::Needs(_)) => Some(NoticeKind::TransferNeedsPlayer(title)),
-                Event::Stopped(Stopped::Failed(_)) if moves => Some(NoticeKind::MoveFailed(title)),
-                Event::Stopped(Stopped::Failed(_)) => Some(NoticeKind::TransferFailed(title)),
-                Event::Step(_) | Event::Stopped(Stopped::Carrier(_) | Stopped::OriginGone) => None,
-            }
+        let hold = |shell: &Self| {
+            shell
+                .transfers
+                .get(id)
+                .and_then(|entry| entry.transfer.hold)
+        };
+        let told = self
+            .transfers
+            .get(id)
+            .map(|entry| (entry.transfer.title.clone(), entry.leaves.is_some()));
+        let held = hold(self);
+        let now_ms = self.now_ms;
+        let mut effects = self.change_transfers(|transfers| transfers.event(id, event, now_ms));
+        let notice = told.and_then(|(title, moves)| match hold(self) {
+            _ if event == Event::Done && moves => Some(NoticeKind::GameMoved(title)),
+            _ if event == Event::Done => Some(NoticeKind::TransferAdded(title)),
+            // It came too late.
+            hold if hold == held => None,
+            Some(Hold::Needs(_)) => Some(NoticeKind::TransferNeedsPlayer(title)),
+            Some(Hold::Failed(_)) if moves => Some(NoticeKind::MoveFailed(title)),
+            Some(Hold::Failed(_)) => Some(NoticeKind::TransferFailed(title)),
+            Some(Hold::Paused) | None => None,
         });
-        let mut effects = self.change_transfers(|transfers| transfers.event(id, event));
-        let goes_on = event != Event::Done
-            && (self.transfers.get(id)).is_some_and(|entry| entry.transfer.hold.is_none());
         // The list does not tell that a game was moved.
         let listed = self.transfers_open() && !matches!(notice, Some(NoticeKind::GameMoved(_)));
-        // None for an event that came too late, nor while the list tells it.
+        // None while the list tells it.
         if let Some(notice) = notice
-            && !effects.is_empty()
-            && !goes_on
             && !(self.add_open() && listed)
         {
             self.notify(notice, Subject::Transfer(id));
         }
         if event == Event::Done {
+            self.app_updates.changed();
             effects.push(Effect::ReadFreeSpace);
         }
         effects
@@ -667,6 +742,8 @@ impl Shell {
                 Order::Remove(id) => {
                     self.transfer_runs.remove(&id);
                     self.refused_files.remove(&id);
+                    // It hid what its list has since.
+                    self.app_updates.changed();
                 }
                 Order::Record(_) | Order::PutFirst(_) => {}
             }
@@ -674,9 +751,9 @@ impl Shell {
         orders.into_iter().map(Effect::Transfer).collect()
     }
 
-    /// The entries that the page shows; none while it is closed.
+    /// The entries that the page has, under what it opened too; none while it is closed.
     pub(super) fn listed_if_open(&self) -> Vec<Listed> {
-        if self.transfers_open() {
+        if self.add.is_some_and(|add| add.list.is_some()) {
             self.listed()
         } else {
             Vec::new()

@@ -717,7 +717,9 @@ SETTINGS = [
           actions=[press("A", "Type", effect="press the focused key"),
                    event("text-entered", "Joining network", when="text-for-network",
                          effect="the key that ends the entry: the join goes on with the text"),
-                   event("text-entered", "pop", when="not text-for-network",
+                   event("text-entered", "Looking for a catalogue", when="text-for-catalogue",
+                         effect="the key that ends the entry: the console asks the server of the address"),
+                   event("text-entered", "pop", when="not text-for-network, not text-for-catalogue",
                          effect="the key that ends the entry: the profile takes the text as its name, unless it is the "
                                 "name that shows"),
                    OPENER_GONE],
@@ -813,11 +815,19 @@ SETTINGS = [
 ]
 
 HELP = accept("button:How to prepare the drive", "Open", "Import help")
-DRIVE_REMOVED = event("drive-removed", "flow-opener", when="read-drive",
-                      effect="the drive it reads is gone; notice USB drive removed")
+DRIVE_REMOVED = [
+    event("drive-removed", "flow-opener", when="read-drive, not catalogues-on-stack",
+          effect="the drive it reads is gone; notice USB drive removed"),
+    event("drive-removed", when="read-drive, catalogues-on-stack",
+          effect="the drive it reads is gone: it leaves the stack under the catalogues that it opened, which stay; "
+                 "notice USB drive removed"),
+]
 FINISH = accept("button:OK", "OK", "flow-opener")
 MANAGE_STORAGE = "row:Manage storage"
 RECIPE_SPEC = "content.md#the-page-of-a-recipe"
+CATALOGUES_SPEC = "content.md#catalogues"
+ADDING_SPEC = "content.md#adding-a-catalogue"
+CATALOGUE_SPEC = "content.md#the-page-of-a-catalogue"
 
 
 def manage_storage(*lacks_room):
@@ -874,7 +884,41 @@ def import_state(name, *actions, step=None, fresh="primary-action", **kw):
 IMPORT = [
     screen("Add", "T4", "content.md#add", "downloads-or-usb-drive", "opener",
            actions=[accept("row:Downloads", "Choose", "Downloads"),
-                    *import_entry("row:USB drive", "Choose")]),
+                    *import_entry("row:USB drive", "Choose"),
+                    accept("row:BathynomOS apps", "Choose", "BathynomOS apps", when="bathynomos-apps-offered"),
+                    accept("row:Catalogues", "Choose", "Catalogues")]),
+    screen("BathynomOS apps", "T4", "content.md#bathynomos-apps", ret="stable-id",
+           actions=[accept("row:recipe", "Choose", "Recipe", when="recipes-found"),
+                    event("opener-gone", "pop", effect="a newer list has no app")]),
+    screen("Catalogues", "T4", CATALOGUES_SPEC, "chosen-source", "stable-id",
+           actions=[accept("row:catalogue", "Choose", "Catalogue", when="catalogues-added",
+                           effect="ask its server again, with a network"),
+                    accept("row:source", "Choose", "Looking for a catalogue", when="source-offered, connected"),
+                    accept("row:source", "Choose", "Add catalogue", when="source-offered, not connected"),
+                    accept("row:Add a catalogue", "Choose", "Text entry")]),
+    dialog("Looking for a catalogue", ADDING_SPEC,
+           event("catalogue-found", "Add catalogue"),
+           event("catalogue-known", "Catalogue", effect="the console has it already"),
+           event("catalogue-missing", "No catalogue found"),
+           event("catalogue-refused", "Catalogue refused")),
+    dialog("Add catalogue", ADDING_SPEC,
+           accept("button:Add", "Add", "pop-to:Catalogues",
+                  effect="add the catalogue; its row is the stored focus (stable-id)")),
+    layer("No catalogue found", "T6", ADDING_SPEC, back_hint="Cancel",
+          actions=[accept("button:Try again", "Try again", "Text entry", closes_layers=True,
+                          effect="the address again, with the text typed"),
+                   accept("button:Cancel", "Cancel", "pop")]),
+    dialog("Catalogue refused", ADDING_SPEC),
+    screen("Catalogue", "T4", CATALOGUE_SPEC, ret="stable-id",
+           actions=[accept("row:program", "Choose", "Recipe", when="recipes-found, program-recipe-kept"),
+                    accept("row:program", "Choose", when="recipes-found, not program-recipe-kept",
+                           effect="download its recipe, then act again"),
+                    event("recipe-missing", effect="notice The catalogue doesn't answer, The catalogue doesn't give "
+                                                   "this one, or Needs a system update"),
+                    accept("row:Remove catalogue", "Choose", "Remove catalogue")]),
+    dialog("Remove catalogue", CATALOGUE_SPEC,
+           accept("button:Remove", "Remove", "pop-to:Catalogues",
+                  effect="forget the catalogue and remove its transfers; what it installed stays; stable focus")),
     screen("Downloads", "T3", "content.md#downloads", "asked-or-first", "stable-id",
            actions=[accept("button:Add games", "Open", "Add", when="no-downloads", clears_stack=True),
                     accept("row:transfer", "Choose", "Import: Copy", when="copy-running"),
@@ -897,9 +941,9 @@ IMPORT = [
     import_state("No drive", HELP, event("drive-present", "Import: Reading"),
                  event("several-drives", "Import: Several drives")),
     import_state("Reading", event("scan-found", "Import: Choose"), event("scan-empty", "Import: Nothing found"),
-                 event("scan-unreadable", "Import: Unreadable"), DRIVE_REMOVED, fresh="none"),
-    import_state("Unreadable", HELP, DRIVE_REMOVED),
-    import_state("Nothing found", HELP, DRIVE_REMOVED),
+                 event("scan-unreadable", "Import: Unreadable"), *DRIVE_REMOVED, fresh="none"),
+    import_state("Unreadable", HELP, *DRIVE_REMOVED),
+    import_state("Nothing found", HELP, *DRIVE_REMOVED),
     import_state("Several drives", accept("row:drive", "Choose", "Import: Reading"),
                  event("drive-removed", when="several-drives", effect="the list updates, stable focus"),
                  event("drive-removed", "Import: Reading", when="not several-drives",
@@ -914,9 +958,10 @@ IMPORT = [
                         when="games-found, selection-fits, nothing-selected",
                         effect="greyed: notice Include a game to import it"),
                  *manage_storage("not selection-fits"),
-                 *toggle("Include", "Exclude", effect="include or exclude the game"),
+                 *toggle("Include", "Exclude", when="games-found", effect="include or exclude the game"),
                  accept("row:recipe", "Choose", "Recipe", when="recipes-found"),
-                 DRIVE_REMOVED, step=1),
+                 accept("row:source", "Choose", "Catalogues", when="sources-found"),
+                 *DRIVE_REMOVED, fresh="primary-or-first", step=1),
     import_state("Copy", accept("button:Stop importing", "Stop importing", "Stop importing"),
                  event("copy-done", "Import: Done",
                        effect="home's focus goes to the first game imported, for when the import closes; so do the other "
