@@ -11,12 +11,12 @@ use anyhow::{Context, Result, ensure};
 use bathynomos_test_ps1::two_discs;
 use png::{BitDepth, ColorType};
 
-use crate::cover;
+use crate::{cover, video};
 
 use super::output::{Output, PanelOrientation, expected_primary, lit_by_shell};
 use super::scenario::{
-    APP_PICTURE, CONSOLES, FIRST_DISC_PICTURE, GAME_PICTURE, HOME_IMPORTED_PICTURE,
-    PANEL_ALONE_PICTURE, PICTURE_LINES, SECOND_DISC_PICTURE, Scenario,
+    CONSOLES, DRIVE_VIDEO_PICTURE, FIRST_DISC_PICTURE, GAME_PICTURE, HOME_IMPORTED_PICTURE,
+    PANEL_ALONE_PICTURE, PICTURE_LINES, SECOND_DISC_PICTURE, SERVER_VIDEO_PICTURE, Scenario,
 };
 
 /// Percentage of the pixels from which one colour makes a picture flat. The commonest
@@ -34,8 +34,9 @@ const REGION_SHARE: usize = 90;
 const WHOLE: [usize; 2] = [0, 100];
 
 /// Smallest share of a picture, in percent, that each half of a cover on a tile of home takes.
-/// It takes over 3% of any output up to 16:9.
-const COVER_HALF_SHARE: usize = 3;
+/// The cover shows whole, twice as wide as high, across the square tile. It takes over 1.5% of any
+/// output up to 16:9, and its blurred ground has darker colours.
+const COVER_HALF_SHARE: usize = 1;
 
 /// The columns of a picture, in percent, that a 4:3 game fills on any screen up to 16:9.
 const MIDDLE: [usize; 2] = [13, 87];
@@ -118,7 +119,7 @@ pub enum Content {
     Cover,
     /// The test game, upright. The upper screen of the two-screen one is like it.
     Game,
-    /// The Windows test game, the native one or the app: white, and as wide as the output.
+    /// The Windows test game or the native one: white, and as wide as the output.
     White,
     /// One line of text in the middle of the background.
     Sentence,
@@ -129,9 +130,9 @@ pub enum Content {
     },
     /// Both screens of the two-screen test game side by side, upright, with a button held.
     BothScreens,
-    /// A test game that fills its picture, between these lines in percent, with a colour: that
-    /// of two discs, which takes it from the one in the drive, or one of several consoles, which
-    /// tells whether it found its save.
+    /// A test game or app that fills its picture, between these lines in percent, with a colour:
+    /// that of two discs, which takes it from the one in the drive, one of several consoles,
+    /// which tells whether it found its save, or the app, which takes it from its video.
     Filled(Colour, [usize; 2]),
     /// The PSP test game, once it has found its save.
     PspGame,
@@ -172,8 +173,10 @@ impl Content {
             && let Some((colour, lines)) = console_colour(name)
         {
             Self::Filled(colour, lines)
-        } else if scenario == Scenario::TouchApp && name == Some(APP_PICTURE) {
-            Self::White
+        } else if scenario == Scenario::TouchApp && name == Some(SERVER_VIDEO_PICTURE) {
+            Self::Filled(video::SERVER[2], PICTURE_LINES)
+        } else if scenario == Scenario::TouchApp && name == Some(DRIVE_VIDEO_PICTURE) {
+            Self::Filled(video::DRIVE[2], PICTURE_LINES)
         } else if scenario.plays()
             && name.is_none_or(|name| name == GAME_PICTURE)
             && expected_primary(outputs) == Some(output)
@@ -391,7 +394,7 @@ impl Picture {
             ),
             Content::White => (
                 self.flat_colour().is_some_and(|flat| !differ(flat, WHITE)),
-                "it does not show the white test game or app alone",
+                "it does not show the white test game alone",
             ),
             Content::Game => (self.shows_game(), "it does not show the test game upright"),
             Content::Sentence => (
@@ -408,7 +411,7 @@ impl Picture {
             ),
             Content::Filled(colour, lines) => (
                 self.mostly(MIDDLE, lines, |pixel| !differ(pixel, colour)),
-                "it does not show the test game in the right colour",
+                "it does not show the test game or app in the right colour",
             ),
             Content::PspGame => (
                 self.mostly(MIDDLE, [2, 48], |pixel| {
@@ -712,8 +715,8 @@ mod tests {
             let tile = [([20, 30, 38, bottom], left), ([38, 30, 56, bottom], right)];
             upright(HOME, &tile)
         };
-        assert_eq!(accepted(&covered(65)), [Content::Screen, Content::Cover]);
-        assert_eq!(accepted(&covered(50)), [Content::Screen]);
+        assert_eq!(accepted(&covered(45)), [Content::Screen, Content::Cover]);
+        assert_eq!(accepted(&covered(35)), [Content::Screen]);
         assert_eq!(accepted(&quick_access()), [Content::Screen]);
         assert_eq!(accepted(&game(BAND)), [Content::Screen, Content::Game]);
         assert_eq!(

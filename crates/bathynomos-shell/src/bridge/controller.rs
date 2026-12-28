@@ -220,7 +220,7 @@ pub mod ffi {
     #[qenum]
     #[namespace = "bathynomos::Shell"]
     enum SettingsPlace {
-        AtSections,
+        AtNoRow,
         AtRows,
         AtNetwork,
         AtController,
@@ -529,13 +529,12 @@ pub mod ffi {
         PowerEntry,
     }
 
-    /// The entries of a game's options panel.
+    /// The entries of a game's page.
     #[qenum]
     #[namespace = "bathynomos::Shell"]
     enum GameOption {
         PlayOption,
         FavouriteOption,
-        DetailsOption,
         ButtonsOption,
         MoveOption,
         CloseOption,
@@ -644,7 +643,7 @@ pub mod ffi {
         BothScreens,
     }
 
-    /// A confirm dialog, over the home window, its options panel or quick
+    /// A confirm dialog, over the home window, the page of a game or quick
     /// access.
     #[qenum]
     #[namespace = "bathynomos::Shell"]
@@ -1066,7 +1065,6 @@ pub mod ffi {
         #[qproperty(i32, menu_dialog_focus, READ = menu_dialog_focus, NOTIFY = menu_dialog_focus_changed)]
         #[qproperty(i32, dialog_target, READ = dialog_target, NOTIFY = dialog_target_changed)]
         #[qproperty(bool, options_open, READ = options_open, NOTIFY = options_open_changed)]
-        #[qproperty(bool, details_open, READ = details_open, NOTIFY = details_open_changed)]
         #[qproperty(i32, options_game, READ = options_game, NOTIFY = options_game_changed)]
         #[qproperty(QList_i32, option_entries, READ = option_entries, NOTIFY = option_entries_changed)]
         #[qproperty(QList_i32, option_places, READ = option_places, NOTIFY = option_entries_changed)]
@@ -1074,6 +1072,7 @@ pub mod ffi {
         #[qproperty(QMap_QString_QVariant, option_title, READ = option_title, NOTIFY = option_title_changed)]
         #[qproperty(bool, buttons_open, READ = buttons_open, NOTIFY = buttons_page_changed)]
         #[qproperty(GameLayout, game_layout, READ = game_layout, NOTIFY = buttons_page_changed)]
+        #[qproperty(bool, resets_buttons, READ = resets_buttons, NOTIFY = buttons_page_changed)]
         #[qproperty(QList_QVariant, controller_buttons, READ = controller_buttons, NOTIFY = buttons_page_changed)]
         #[qproperty(i32, buttons_focus, READ = buttons_focus, NOTIFY = buttons_page_changed)]
         #[qproperty(bool, choosing_button, READ = choosing_button, NOTIFY = buttons_page_changed)]
@@ -1081,6 +1080,7 @@ pub mod ffi {
         #[qproperty(i32, button_choice_focus, READ = button_choice_focus, NOTIFY = buttons_page_changed)]
         #[qproperty(bool, menu_over_game, READ = menu_over_game, NOTIFY = menu_over_game_changed)]
         #[qproperty(QList_i32, menu_entries, READ = menu_entries, NOTIFY = menu_entries_changed)]
+        #[qproperty(QList_i32, adjusted_entries, READ = adjusted_entries, NOTIFY = menu_entries_changed)]
         #[qproperty(i32, menu_focus, READ = menu_focus, NOTIFY = menu_focus_changed)]
         #[qproperty(QList_i32, disc_numbers, READ = disc_numbers, NOTIFY = discs_changed)]
         #[qproperty(i32, current_disc, READ = current_disc, NOTIFY = discs_changed)]
@@ -1111,6 +1111,7 @@ pub mod ffi {
         #[qproperty(i32, session_seconds, READ = session_seconds, NOTIFY = session_seconds_changed)]
         #[qproperty(i32, played_seconds, READ = played_seconds, NOTIFY = played_seconds_changed)]
         #[qproperty(DisplayMode, screen_choice, READ = screen_choice, NOTIFY = screen_choice_changed)]
+        #[qproperty(QStringList, built_in_panels, READ = built_in_panels, NOTIFY = built_in_panels_changed)]
         #[qproperty(DisplayMode, display_mode, READ = display_mode, NOTIFY = display_mode_changed)]
         #[qproperty(QList_QVariant, notices, READ = notices, NOTIFY = notices_changed)]
         #[qproperty(Level, indicator_level, READ = indicator_level, NOTIFY = indicator_level_changed)]
@@ -1127,7 +1128,7 @@ pub mod ffi {
         #[qproperty(QString, prompted_controller, READ = prompted_controller, NOTIFY = prompted_controller_changed)]
         #[qproperty(ButtonLabels, button_labels, READ = button_labels, NOTIFY = button_labels_changed)]
         #[qproperty(bool, confirms_right, READ = confirms_right, NOTIFY = confirms_right_changed)]
-        #[qproperty(QMap_QString_QVariant, controller_drawing, READ = controller_drawing, NOTIFY = button_labels_changed)]
+        #[qproperty(QMap_QString_QVariant, controller_drawing, READ = controller_drawing, NOTIFY = controller_drawing_changed)]
         #[qproperty(SystemButton, system_focus, READ = system_focus, NOTIFY = system_focus_changed)]
         #[qproperty(bool, first_boot_open, READ = first_boot_open, NOTIFY = first_boot_open_changed)]
         #[qproperty(FirstBootStep, first_boot_step, READ = first_boot_step, NOTIFY = first_boot_step_changed)]
@@ -1251,6 +1252,7 @@ pub mod ffi {
         #[qproperty(QList_i32, physical_keyboards, READ = physical_keyboards, CONSTANT)]
         #[qproperty(QString, xkb_layout, READ = xkb_layout, NOTIFY = xkb_changed)]
         #[qproperty(QString, xkb_variant, READ = xkb_variant, NOTIFY = xkb_changed)]
+        #[qproperty(QStringList, keyboard_letters, READ = keyboard_letters, NOTIFY = keyboard_layout_changed)]
         #[qproperty(bool, vibration, READ = vibration, NOTIFY = vibration_changed)]
         #[qproperty(bool, turn_off_folded_keyboard, READ = turn_off_folded_keyboard, NOTIFY = turn_off_folded_keyboard_changed)]
         #[qproperty(bool, built_in_keyboards_off, READ = built_in_keyboards_off, NOTIFY = built_in_keyboards_off_changed)]
@@ -1376,40 +1378,47 @@ pub mod ffi {
         /// The game that a switch dialog or "Who's playing?" would start; it
         /// stands while they fade out, and is -1 before the first.
         fn dialog_target(self: &ShellController) -> i32;
-        /// Whether the options panel of a game is open over home, under quick
+        /// Whether the page of a game is open over home, under quick
         /// access or not.
         fn options_open(self: &ShellController) -> bool;
-        /// Whether the details page of that game is open over the panel.
-        fn details_open(self: &ShellController) -> bool;
-        /// The game of the panel; once it has closed, the last one.
+        /// The game of that page; once it has closed, the last one.
         fn options_game(self: &ShellController) -> i32;
-        /// The entries of the panel, as `GameOption` values.
+        /// What can be done with it, as `GameOption` values.
         fn option_entries(self: &ShellController) -> QList_i32;
         /// Where the entries `MoveOption` lead, in their order: a position among
         /// `gamesDrives`, or -1 for the console.
         fn option_places(self: &ShellController) -> QList_i32;
         /// The focused entry of `optionEntries`.
         fn option_focus(self: &ShellController) -> i32;
-        /// What the panel and the details page tell of the game: `{ system:
+        /// What the page tells of the game: `{ system:
         /// System, size: int, added: int, playSeconds: int, lastPlayed: int,
         /// favourite: bool }`,
         /// sizes in bytes and moments in milliseconds since the Unix epoch,
         /// without `lastPlayed` for a game never played.
         fn option_title(self: &ShellController) -> QMap_QString_QVariant;
-        /// Whether the page of the buttons of that game is open over the panel;
+        /// Whether the page of the buttons of that game is open over its own;
         /// once it has closed, the rest tells what it showed last.
         fn buttons_open(self: &ShellController) -> bool;
         fn game_layout(self: &ShellController) -> GameLayout;
+        /// Whether that game has another layout than the console's, or buttons
+        /// on the back that do something.
+        fn resets_buttons(self: &ShellController) -> bool;
         /// The buttons of the controller, each `{ place: ControllerButton, mark:
-        /// GameButtonMark, left: bool }`: what it does in the game, -1 for
-        /// nothing, and whether it is on the left of the drawing.
+        /// GameButtonMark, glyph, word: string, left: bool, row, group: int }`:
+        /// what it does in the game, -1 for nothing; the glyph or the word
+        /// printed on it, the other empty, and both when `buttonLabels` tells
+        /// it; and where it is beside the drawing,
+        /// with `row` callouts above it and `group` gaps between them.
         fn controller_buttons(self: &ShellController) -> QList_QVariant;
         /// The focused button of `controllerButtons`; -1 for the layout.
         fn buttons_focus(self: &ShellController) -> i32;
         /// Whether the list of what the focused button can do is open.
         fn choosing_button(self: &ShellController) -> bool;
-        /// That list: the buttons of the game's console, each `{ mark:
-        /// GameButtonMark, place: ControllerButton }`.
+        /// That list, each `{ mark: GameButtonMark, place: ControllerButton,
+        /// glyph, word: string, current: bool }`: a button of the game's console,
+        /// -1 for nothing; the button that does it now and what is printed on
+        /// that one, as in `controllerButtons`; and whether the focused button
+        /// does it now.
         fn game_button_choices(self: &ShellController) -> QList_QVariant;
         /// The focused one of `gameButtonChoices`; -1 while the list is closed.
         fn button_choice_focus(self: &ShellController) -> i32;
@@ -1417,6 +1426,8 @@ pub mod ffi {
         fn menu_over_game(self: &ShellController) -> bool;
         /// The entries quick access shows, as `MenuEntry` values.
         fn menu_entries(self: &ShellController) -> QList_i32;
+        /// Those of `menuEntries` that left and right change.
+        fn adjusted_entries(self: &ShellController) -> QList_i32;
         /// The focused entry of `menuEntries`; -1 for none.
         fn menu_focus(self: &ShellController) -> i32;
         /// The number on each disc of the game in front; none for a game of one.
@@ -1484,6 +1495,9 @@ pub mod ffi {
         fn played_seconds(self: &ShellController) -> i32;
         /// The mode the Screen rows show, before it applies.
         fn screen_choice(self: &ShellController) -> DisplayMode;
+        /// The connectors of the panels of the machine, by which Qt names their
+        /// screens.
+        fn built_in_panels(self: &ShellController) -> QStringList;
         /// The mode the screens are in.
         fn display_mode(self: &ShellController) -> DisplayMode;
         /// As they stack, from the top, each `{ kind: NoticeKind, tone:
@@ -1522,14 +1536,15 @@ pub mod ffi {
         /// Whether the right button of that controller confirms, and not the
         /// bottom one.
         fn confirms_right(self: &ShellController) -> bool;
-        /// The drawing of the controller with these labels, in units of its
-        /// own: `{ left, top, width, height: int, shapes: [{ button:
-        /// ControllerButton, path: string, fill: DrawingTone, stroke:
-        /// DrawingTone }], lines: [{ button: ControllerButton, x, y: int }],
-        /// leftTurn, rightTurn, directionsX, directionsY, faceX, faceY,
-        /// faceRadius, faceLineX, faceLineY: int }`. The button of a shape is
-        /// -1 for none, `lines` tells where the line of each button ends, and
-        /// the turns where those of the select and start buttons turn down.
+        /// The drawing of that controller, in units of its own: `{ left, top,
+        /// width, height: int, shapes: [{ button: ControllerButton, path:
+        /// string, fill: DrawingTone, stroke: DrawingTone }], lines: [{ button:
+        /// ControllerButton, x, y, turn: int }], directions: { left: bool, row,
+        /// group: int }, signs: bool, faceX, faceY, faceRadius, faceLineX,
+        /// faceLineY: int }`. The button is -1 for a shape of none, and for the
+        /// line of the directions, whose place is as in `controllerButtons`. A
+        /// line ends at `x` and `y`, and leaves the level at `turn` unless
+        /// undefined. `signs` is whether those on the face buttons are true.
         fn controller_drawing(self: &ShellController) -> QMap_QString_QVariant;
         /// The focused round button of home; `NoButton` while the focus is
         /// elsewhere.
@@ -1793,6 +1808,8 @@ pub mod ffi {
         /// xkeyboard-config names them.
         fn xkb_layout(self: &ShellController) -> QString;
         fn xkb_variant(self: &ShellController) -> QString;
+        /// The letters of the on-screen keyboard, a string for each row.
+        fn keyboard_letters(self: &ShellController) -> QStringList;
         /// Whether games may make controllers vibrate.
         fn vibration(self: &ShellController) -> bool;
         /// Whether the player wants the built-in keyboard off while it is
@@ -1991,8 +2008,6 @@ pub mod ffi {
         #[qsignal]
         fn options_open_changed(self: Pin<&mut ShellController>);
         #[qsignal]
-        fn details_open_changed(self: Pin<&mut ShellController>);
-        #[qsignal]
         fn options_game_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn option_entries_changed(self: Pin<&mut ShellController>);
@@ -2055,6 +2070,8 @@ pub mod ffi {
         #[qsignal]
         fn screen_choice_changed(self: Pin<&mut ShellController>);
         #[qsignal]
+        fn built_in_panels_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
         fn display_mode_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn notices_changed(self: Pin<&mut ShellController>);
@@ -2084,6 +2101,8 @@ pub mod ffi {
         fn prompted_controller_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn button_labels_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn controller_drawing_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn confirms_right_changed(self: Pin<&mut ShellController>);
         #[qsignal]
@@ -2307,6 +2326,10 @@ pub mod ffi {
         /// show in full.
         #[qinvokable]
         fn set_library_grid(self: Pin<&mut ShellController>, columns: i32, rows: i32);
+        /// Whether the interface has the layout of a narrow screen, on which the
+        /// focus moves otherwise.
+        #[qinvokable]
+        fn set_narrow(self: Pin<&mut ShellController>, narrow: bool);
         /// Every `System`.
         #[qinvokable]
         fn systems(self: &ShellController) -> QList_i32;
@@ -2431,6 +2454,8 @@ pub mod ffi {
         fn foreground(self: Pin<&mut ShellController>, instance: &QString);
         /// `bathynomos_shell_v1.button_labels`.
         fn set_button_labels(self: Pin<&mut ShellController>, labels: ButtonLabels);
+        /// `bathynomos_shell_v1.controller_sheet`.
+        fn controller_sheet(self: Pin<&mut ShellController>, name: &QString);
         /// `bathynomos_shell_v1.confirm_button`.
         fn set_confirms_right(self: Pin<&mut ShellController>, right: bool);
         /// `ext_idle_notification_v1`, of input alone.

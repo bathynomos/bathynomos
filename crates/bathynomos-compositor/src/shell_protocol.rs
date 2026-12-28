@@ -14,9 +14,13 @@ use smithay::reexports::wayland_server::{
 use smithay::wayland::compositor::with_states;
 
 use crate::displays::DisplayId;
+use crate::game_protocol::LAST_SCREEN;
 use crate::input::buttons::GameButtons;
 use crate::input::controllers::ControllerId;
-use crate::input::{ButtonLabels, ConfirmChoice, ConfirmPlace, ShellInput, SystemKey, UiAction};
+use crate::input::{
+    Appearance, ButtonLabels, ConfirmChoice, ConfirmPlace, ShellInput, SystemKey, UiAction,
+};
+use crate::layout::{Arrangement, ScreenLayout};
 use crate::protocols::bathynomos_shell::bathynomos_display_v1::{self, BathynomosDisplayV1};
 use crate::protocols::bathynomos_shell::bathynomos_shell_v1::{self, BathynomosShellV1};
 use crate::stage::Foreground;
@@ -95,7 +99,7 @@ impl GlobalDispatch<BathynomosShellV1, ShellGlobal> for State {
             send_primary_output_to(&shell, primary);
         }
         shell.confirm_button(protocol_place(state.bathynomos.confirm_place()));
-        shell.button_labels(protocol_labels(state.bathynomos.button_labels));
+        send_appearance_to(&shell, &state.bathynomos.hinted);
         state.bathynomos.bind_controllers(&shell);
         state.bathynomos.keyboards.tell_all(&shell);
         shell.primary_touch(state.bathynomos.touch.on_primary().into());
@@ -166,6 +170,30 @@ impl Dispatch<BathynomosShellV1, ()> for State {
             bathynomos_shell_v1::Request::ShowHome => state.bathynomos.show_home(),
             bathynomos_shell_v1::Request::ShowGame { instance_id } => {
                 state.bathynomos.show_game(&instance_id)
+            }
+            bathynomos_shell_v1::Request::SetGameScreens {
+                instance_id,
+                layout,
+                first_together,
+                first_apart,
+            } => {
+                let layout = layout.into_result().map(screen_layout);
+                let (Ok(layout), true) = (layout, first_together.max(first_apart) <= LAST_SCREEN)
+                else {
+                    shell.post_error(
+                        bathynomos_shell_v1::Error::GameScreens,
+                        "unknown layout, or a screen that no game has",
+                    );
+                    return;
+                };
+                state.bathynomos.set_arrangement(
+                    instance_id,
+                    Arrangement {
+                        layout,
+                        first_together,
+                        first_apart,
+                    },
+                );
             }
             bathynomos_shell_v1::Request::TakeOutputPolicy => {
                 tracing::info!("the shell takes the output policy");
@@ -276,10 +304,22 @@ impl Dispatch<BathynomosShellV1, ()> for State {
             state.bathynomos.controller_objects.clear();
             state.bathynomos.display_objects.clear();
             state.bathynomos.displays.shell_gone();
+            state.bathynomos.forget_absent_games();
             state.bathynomos.end_input(true);
             state.restore_output_levels();
             state.bathynomos.arrange();
         }
+    }
+}
+
+fn screen_layout(layout: bathynomos_shell_v1::ScreenLayout) -> ScreenLayout {
+    use bathynomos_shell_v1::ScreenLayout as Protocol;
+    match layout {
+        Protocol::Automatic => ScreenLayout::Automatic,
+        Protocol::SideBySide => ScreenLayout::SideBySide,
+        Protocol::Stacked => ScreenLayout::Stacked,
+        Protocol::LargeAndSmall => ScreenLayout::LargeAndSmall,
+        Protocol::Single => ScreenLayout::Single,
     }
 }
 
@@ -500,10 +540,15 @@ pub fn send_app_plays(bathynomos: &Bathynomos) {
     }
 }
 
-pub fn send_button_labels(bathynomos: &Bathynomos) {
+pub fn send_appearance(bathynomos: &Bathynomos) {
     if let Some(shell) = &bathynomos.shell {
-        shell.button_labels(protocol_labels(bathynomos.button_labels));
+        send_appearance_to(shell, &bathynomos.hinted);
     }
+}
+
+fn send_appearance_to(shell: &BathynomosShellV1, appearance: &Appearance) {
+    shell.controller_sheet(appearance.sheet.clone());
+    shell.button_labels(protocol_labels(appearance.labels));
 }
 
 fn send_primary_output_to(shell: &BathynomosShellV1, primary: &Output) {

@@ -67,7 +67,9 @@ Item {
         height: 300
         focusIndex: 0
         metrics: Metrics {
+            viewWidth: 1920
             viewHeight: 1080
+            panelHeight: 0
             uiScale: 1
         }
 

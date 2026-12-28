@@ -135,6 +135,16 @@ impl Gamepads {
         self.slots.holder(port).is_some()
     }
 
+    /// What all the controllers do together, as one pad: consoles of one
+    /// player have a stylus, which answers whoever holds a controller. Of the
+    /// sticks it has the one pushed furthest.
+    pub fn every_pad(&self) -> Pad {
+        self.devices
+            .iter()
+            .map(|gamepad| gamepad.mapper.pad())
+            .fold(Pad::default(), |all, pad| all.with(pad))
+    }
+
     /// The game sets one motor of player `port` (0-based). Returns whether
     /// that player's controller can vibrate.
     pub fn set_rumble(&mut self, port: usize, motor: Motor, strength: u16) -> bool {

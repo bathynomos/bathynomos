@@ -10,8 +10,8 @@ DialogTemplate {
     id: root
 
     readonly property var button: shell.controllerButtons[shell.buttonsFocus]
-    readonly property int place: button?.place ?? -1
-    readonly property int mark: button?.mark ?? -1
+    // Such a button repeats another, and takes nothing from it.
+    readonly property bool onBack: [Controller.L4Button, Controller.R4Button, Controller.L5Button, Controller.R5Button].includes(button?.place)
 
     shown: shell.choosingButton
     cardWidth: metrics.choiceWidth
@@ -31,11 +31,11 @@ DialogTemplate {
 
         spacing: root.metrics.space3
 
-        ControllerGlyph {
+        PrintedMark {
             anchors.verticalCenter: parent.verticalCenter
-            place: root.place
+            metrics: root.metrics
+            button: root.button
             buttonLabels: root.shell.buttonLabels
-            size: root.metrics.glyphSize
             color: Tokens.textPrimary
         }
 
@@ -70,7 +70,8 @@ DialogTemplate {
 
                     required property int index
                     required property var modelData
-                    readonly property bool isCurrent: modelData.place === root.place
+                    readonly property bool isCurrent: modelData.current
+                    readonly property bool isNothing: modelData.mark < 0
 
                     y: list.places[index]?.top ?? 0
                     width: list.width
@@ -82,7 +83,8 @@ DialogTemplate {
                         anchors.leftMargin: row.contentX
                         anchors.verticalCenter: parent.verticalCenter
                         metrics: root.metrics
-                        text: Strings.gameButton(row.modelData.mark)
+                        //: What a button on the back of the controller does in a game: nothing.
+                        text: row.isNothing ? qsTr("Nothing") : Strings.gameButton(row.modelData.mark)
                     }
 
                     Row {
@@ -92,7 +94,7 @@ DialogTemplate {
                         spacing: root.metrics.space3
 
                         UiText {
-                            visible: row.isCurrent || row.focused
+                            visible: row.isCurrent || row.focused && !row.isNothing
                             anchors.verticalCenter: parent.verticalCenter
                             metrics: root.metrics
                             textStyle: UiText.Caption
@@ -101,19 +103,22 @@ DialogTemplate {
                                 if (row.isCurrent)
                                     //: Of the button of a list that is chosen now.
                                     return qsTr("Current");
+                                if (root.onBack)
+                                    //: Before the drawing of a button of the controller, which does this too and goes on doing it.
+                                    return qsTr("Also on");
                                 //: Before the drawing of a button of the controller: choosing this one makes the two trade places.
-                                return root.mark >= 0 ? qsTr("Trades with") :
+                                return root.button?.mark >= 0 ? qsTr("Trades with") :
                                 //: Before the drawing of a button of the controller, which does this now and will do nothing.
                                 qsTr("Taken from");
                             }
                         }
 
-                        ControllerGlyph {
-                            visible: !row.isCurrent
+                        PrintedMark {
+                            visible: !row.isCurrent && !row.isNothing
                             anchors.verticalCenter: parent.verticalCenter
-                            place: row.modelData.place
+                            metrics: root.metrics
+                            button: row.modelData
                             buttonLabels: root.shell.buttonLabels
-                            size: root.metrics.glyphSize
                             color: row.focused ? row.tint : Tokens.textSecondary
                         }
                     }

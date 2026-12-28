@@ -4,21 +4,25 @@ import QtQuick
 import BathynomOS.Design
 import BathynomOS.Shell
 
-// The Settings screen: the sections on the left, and on the right the rows
-// of the selected one, or the page one of them opened.
+// The Settings screen: the sections as tabs, over the rows of the open one or
+// the page that one of them opened. What has the focus shows beside them, or
+// under them on a narrow screen.
 Item {
     id: root
 
     required property ShellController shell
     required property Metrics metrics
-    // Whether the focused section or row is drawn focused.
+    // Of the title of the screen, which the tabs follow.
+    required property real titleWidth
+    // Whether the focused row is drawn focused.
     required property bool showsFocus
     // Whether the screen has the focus, and its edges answer.
     property bool active: false
 
-    readonly property bool inSections: shell.settingsPlace === Shell.AtSections
     // The lists of the time zones open over the row that asked for them.
     readonly property bool inZones: shell.zoneRegion >= 0
+    // Over the rows of a section, one of which has the focus if any takes it.
+    readonly property bool inSection: [Shell.AtNoRow, Shell.AtRows].includes(shell.settingsPlace) && !inZones
     readonly property bool inRows: shell.settingsPlace === Shell.AtRows && !inZones
     readonly property bool inLanguages: shell.settingsPlace === Shell.AtLanguage
     readonly property bool inPhysicalKeyboards: shell.settingsPlace === Shell.AtPhysicalKeyboard
@@ -46,8 +50,120 @@ Item {
     readonly property var pageDrive: shell.gamesDrives[shell.pageDrive] ?? null
     readonly property int focusedRow: inRows && shell.settingsFocus >= 0 ? shell.settingsRows[shell.settingsFocus] : -1
     readonly property real contentBottom: height - metrics.descriptionBottom
-    // Without the sections, for an import that lacks room.
-    readonly property real contentX: shell.makesRoom ? sections.x : divider.x + metrics.space5
+    // L and R are buttons to try in the test of a controller. An import that lacks
+    // room opens one page alone.
+    readonly property bool tabsShow: !inControllerTest && !shell.makesRoom
+    // Whether the title of the screen shows: it gives way to the tabs when the
+    // longest of their names leaves it too little room.
+    readonly property bool titleShows: !tabsShow || !metrics.narrow && metrics.marginX + titleWidth + metrics.space5 + tabs.widest <= width - metrics.marginX
+    readonly property real contentX: metrics.marginX - metrics.rowPadding
+    // Whether what has the focus shows beside the rows.
+    readonly property bool previewShows: !inControllerTest && !metrics.narrow
+    readonly property real rowsWidth: previewShows ? Math.round(width * metrics.listShare) - contentX : width - 2 * contentX
+    readonly property real rowsTop: metrics.narrow ? metrics.contentTop : metrics.settingsTop
+    readonly property real rowsBottom: explanation.visible ? explanation.y - metrics.space4 : contentBottom
+    readonly property bool storageKnown: shell.storageTotal > 0
+    // The game that stands for all in the settings of their picture: the last one
+    // played that has a cover, or -1.
+    readonly property int pictureGame: shell.recentGames.find(game => !shell.titleIsApp(game) && shell.titleCover(game).toString() !== "") ?? -1
+    readonly property int storedGameFocus: {
+        if (inDrive)
+            return pageDrive?.games[shell.settingsPageFocus - driveActions(pageDrive).length] ?? -1;
+        return inStorageGames ? shell.storageGames[shell.settingsPageFocus] ?? -1 : -1;
+    }
+    // The name of what has the focus.
+    readonly property string focusName: {
+        if (inZones) {
+            const city = shell.zoneCities[shell.zoneCity];
+            return city ? city.name : Strings.zoneRegion(shell.zoneRegions[shell.zoneRegion] ?? -1);
+        }
+        if (inRows)
+            return label(focusedRow, network, device, controllerAt(shell.settingsFocus), driveAt(shell.settingsFocus));
+        if (inLanguages)
+            return shell.languages[shell.settingsPageFocus] ?? "";
+        if (inPhysicalKeyboards)
+            return Strings.physicalKeyboard(shell.physicalKeyboards[shell.settingsPageFocus]);
+        if (inClock)
+            return qsTr("Date and time");
+        if (inNetwork)
+            return networkPage.focusName;
+        if (inController)
+            return controllerPage.focusName;
+        if (inStorageGames)
+            return shell.titleName(storedGameFocus);
+        if (inDrive)
+            return storedGameFocus >= 0 ? shell.titleName(storedGameFocus) : Strings.driveName(pageDrive);
+        if (inKeptSaves)
+            return keptSave(shell.keptSaves[shell.settingsPageFocus]).text;
+        return "";
+    }
+    // What it says of itself.
+    readonly property string focusText: {
+        if (inRows)
+            return description(focusedRow);
+        if (inClock)
+            return shell.networkSetsClock ? Strings.networkSetsClock : "";
+        if (inNetwork)
+            return networkPage.focusText;
+        if (inStorageGames)
+            return qsTr("Games, largest first. Choose one to remove it.");
+        if (inDrive) {
+            if (pageDrive?.damaged)
+                return qsTr("This drive can't be read. To use it again, forget it, then erase it.");
+            if (!pageDrive?.connected)
+                return qsTr("Connect the drive to play its games.");
+            return pageDrive.games.length > 0 ? qsTr("Games, largest first. Choose one to remove it.") : "";
+        }
+        return "";
+    }
+    readonly property Component focusPicture: {
+        if (inZones || inClock)
+            return clockPicture;
+        if (inStorageGames || storedGameFocus >= 0)
+            return coverPicture;
+        if (inController)
+            return focusIcon === "game-controller" ? controllerPicture : iconPicture;
+        if (inNetwork || inDrive)
+            return iconPicture;
+        if (shell.settingsPlace === Shell.AtAbout)
+            return wordmarkPicture;
+        switch (focusedRow) {
+        case Shell.PictureRow:
+        case Shell.SurroundRow:
+        case Shell.FillScreenRow:
+            return pictureGame >= 0 ? gamePicture : null;
+        case Shell.ConfirmButtonRow:
+        case Shell.ButtonsInGamesRow:
+        case Shell.VibrationRow:
+            return controllerPicture;
+        case Shell.KeyboardLayoutRow:
+            return keyboardPicture;
+        case Shell.ZoneRow:
+        case Shell.DateAndTimeRow:
+        case Shell.HourCycleRow:
+            return clockPicture;
+        case Shell.DisplayModeRow:
+        case Shell.ControllerRow:
+        case Shell.DeviceRow:
+        case Shell.HeadphonesRow:
+        case Shell.NetworkRow:
+        case Shell.GamesDriveRow:
+        case Shell.DiskRow:
+            return iconPicture;
+        default:
+            return shell.settingsSection === Shell.StorageSection && inSection && storageKnown ? storagePicture : null;
+        }
+    }
+    // The icon that shows what has the focus, where that is its picture.
+    readonly property string focusIcon: {
+        if (network)
+            return signalIcon(network);
+        if (device)
+            return Strings.deviceIcon(device);
+        if (inDrive || driveAt(shell.settingsFocus) !== null)
+            return "hard-drive";
+        return "game-controller";
+    }
     readonly property var hints: {
         const back = {
             button: HintBar.Back,
@@ -64,9 +180,9 @@ Item {
             ];
         if (inClock)
             return Strings.clockHints(shell.editedField !== Shell.NoField);
-        if (inSections && shell.settingsFocus < 0)
+        if (inSection && focusedRow < 0)
             return [back];
-        if (inSections || inZones || inLanguages || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
+        if (inZones || inLanguages || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
             return [back,
                 {
                     button: HintBar.Accept,
@@ -310,16 +426,6 @@ Item {
         }
     }
 
-    // What the focused row says of itself, at the bottom of the rows.
-    component Description: UiText {
-        x: root.metrics.rowPadding
-        width: Math.min(root.metrics.readingWidth, parent.width - 2 * x)
-        metrics: root.metrics
-        color: Tokens.textSecondary
-        wrapMode: Text.Wrap
-        visible: root.showsFocus
-    }
-
     function description(row) {
         switch (row) {
         case Shell.ControllerRow:
@@ -525,18 +631,25 @@ Item {
         return qsTr("%1 free").arg(Strings.size(drive.free));
     }
 
-    // The rows of the page of a drive: what can be done with it, then its games.
-    function driveRows(drive) {
-        const games = drive.games.map(game => storedGame(game));
-        switch (drive.action) {
+    // The rows of the page of a drive over those of its games: what can be done
+    // with it.
+    function driveActions(drive) {
+        switch (drive?.action) {
         case Shell.EjectDrive:
             //: Makes a drive safe to remove.
-            return [{ text: qsTr("Eject") }, ...games];
+            return [{ text: qsTr("Eject") }];
         case Shell.ForgetDrive:
-            return [{ text: qsTr("Forget this drive") }, ...games.map(game => Object.assign(game, { held: true }))];
+            return [{ text: qsTr("Forget this drive") }];
         default:
-            return games;
+            return [];
         }
+    }
+
+    function driveRows(drive) {
+        const games = drive.games.map(game => storedGame(game));
+        if (drive.action === Shell.ForgetDrive)
+            games.forEach(game => game.held = true);
+        return [...driveActions(drive), ...games];
     }
 
     // A size of the storage, negative until it is measured.
@@ -592,45 +705,128 @@ Item {
             Shell.LanguageRow, Shell.PhysicalKeyboardRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.FactoryResetRow].includes(row);
     }
 
-    Column {
-        id: sections
+    Component {
+        id: gamePicture
 
-        visible: !root.shell.makesRoom
-        x: root.metrics.marginX - root.metrics.rowPadding
-        y: root.metrics.contentTop
-        width: root.metrics.settingsNavWidth
-        transform: Nudge {
-            id: sectionsNudge
-
+        PicturePreview {
+            shell: root.shell
             metrics: root.metrics
+            cover: root.shell.titleCover(root.pictureGame)
         }
+    }
 
-        Repeater {
-            model: root.shell.settingsSections
+    Component {
+        id: coverPicture
 
-            delegate: MenuRow {
-                required property int modelData
+        Item {
+            implicitHeight: root.metrics.previewHeight
 
-                width: sections.width
+            GamePicture {
+                width: parent.height
+                shell: root.shell
                 metrics: root.metrics
-                text: root.sectionLabel(modelData)
-                icon: root.sectionIcon(modelData)
-                selected: modelData === root.shell.settingsSection
-                focused: selected && root.inSections && root.showsFocus
-                tint: selected ? Tokens.textPrimary : Tokens.textSecondary
+                game: root.storedGameFocus
             }
         }
     }
 
-    Rectangle {
-        id: divider
+    Component {
+        id: controllerPicture
 
-        visible: sections.visible
-        x: sections.x + sections.width + root.metrics.rowPadding
-        y: root.metrics.contentTop
-        width: 1
+        Item {
+            readonly property var drawing: root.shell.controllerDrawing
+
+            implicitHeight: Math.min(root.metrics.previewHeight, width * drawing.height / drawing.width)
+
+            ControllerDrawing {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.height * parent.drawing.width / parent.drawing.height
+                drawing: parent.drawing
+                litButton: root.focusedRow === Shell.ConfirmButtonRow ? root.shell.confirmsRight ? Controller.RightButton : Controller.BottomButton : -1
+            }
+        }
+    }
+
+    Component {
+        id: keyboardPicture
+
+        KeyboardPreview {
+            metrics: root.metrics
+            letters: root.shell.keyboardLetters
+        }
+    }
+
+    Component {
+        id: clockPicture
+
+        Clock {
+            metrics: root.metrics
+            font.pixelSize: root.metrics.companionClockSize
+        }
+    }
+
+    Component {
+        id: storagePicture
+
+        StorageUsage {
+            shell: root.shell
+            metrics: root.metrics
+        }
+    }
+
+    Component {
+        id: wordmarkPicture
+
+        Wordmark {
+            metrics: root.metrics
+        }
+    }
+
+    Component {
+        id: iconPicture
+
+        Item {
+            implicitHeight: root.metrics.previewIcon
+
+            DisplayModeIcon {
+                metrics: root.metrics
+                size: root.metrics.previewIcon
+                mode: root.focusedRow === Shell.DisplayModeRow ? root.shell.screenChoice : Shell.NoChoice
+            }
+
+            Icon {
+                visible: root.focusedRow !== Shell.DisplayModeRow
+                size: root.metrics.previewIcon
+                name: root.focusIcon
+                color: Tokens.textPrimary
+            }
+        }
+    }
+
+    Tabs {
+        id: tabs
+
+        visible: root.tabsShow
+        x: root.metrics.marginX + (!root.metrics.narrow && root.titleShows ? root.titleWidth + root.metrics.space5 : 0)
+        y: root.metrics.narrow ? root.metrics.tabBarTop : root.metrics.marginTop + (root.metrics.statusBarHeight - height) / 2
+        width: parent.width - root.metrics.marginX - x
+        shell: root.shell
+        metrics: root.metrics
+        labels: root.shell.settingsSections.map(root.sectionLabel)
+        icons: root.shell.settingsSections.map(root.sectionIcon)
+        current: root.shell.settingsSections.indexOf(root.shell.settingsSection)
+    }
+
+    SettingsPreview {
+        x: root.contentX + root.rowsWidth + root.metrics.space6
+        y: root.metrics.settingsTop
+        width: parent.width - root.metrics.marginX - x
         height: root.contentBottom - y
-        color: Tokens.stroke
+        visible: root.previewShows
+        metrics: root.metrics
+        name: root.focusName
+        text: root.focusText
+        picture: root.focusPicture
     }
 
     Pages {
@@ -638,16 +834,14 @@ Item {
         page: {
             if (root.shell.zoneRegion >= 0)
                 return root.shell.zoneCity < 0 ? "regions" : "cities";
-            return [Shell.AtSections, Shell.AtRows].includes(root.shell.settingsPlace) ? "rows" : `place ${root.shell.settingsPlace}`;
+            return root.inSection ? "rows" : `place ${root.shell.settingsPlace}`;
         }
 
         Item {
             id: content
 
-            anchors.left: parent.left
-            anchors.leftMargin: root.contentX
-            anchors.right: parent.right
-            anchors.rightMargin: root.metrics.marginX
+            x: root.contentX
+            width: root.rowsWidth
             height: parent.height
             transform: Nudge {
                 id: contentNudge
@@ -657,7 +851,7 @@ Item {
 
             Item {
                 anchors.fill: parent
-                visible: root.inSections || root.inRows
+                visible: root.inSection
 
                 RowList {
                     id: rows
@@ -667,13 +861,8 @@ Item {
 
                     anchors.left: parent.left
                     anchors.right: parent.right
-                    // The first row is level with the first section, its header
-                    // above.
-                    y: root.metrics.contentTop - headerRoom
-                    height: {
-                        const end = description.text !== "" ? description.y - root.metrics.space4 : root.contentBottom;
-                        return end - (usage.visible ? usage.height + root.metrics.space4 : 0) - y;
-                    }
+                    y: root.rowsTop
+                    height: root.rowsBottom - (usage.visible ? usage.height + root.metrics.space4 : 0) - y
                     metrics: root.metrics
                     focusIndex: root.shell.settingsFocus
 
@@ -716,7 +905,7 @@ Item {
                             readonly property bool searches: index === root.firstNetwork && root.shell.networkSearch !== Shell.NoSearch
 
                             gapAbove: index > 0 && headed ? root.metrics.space4 : 0
-                            headerHeight: (index === 0 || headed ? rows.headerRoom : 0) + (searches ? root.metrics.rowHeight : 0)
+                            headerHeight: (index === 0 && !root.metrics.narrow || headed ? rows.headerRoom : 0) + (searches ? root.metrics.rowHeight : 0)
                             y: rows.places[index]?.top ?? 0
                             width: rows.width
                             metrics: root.metrics
@@ -772,6 +961,24 @@ Item {
                     }
                 }
 
+                Rectangle {
+                    visible: root.metrics.narrow
+                    y: rows.y + rows.height - height
+                    width: parent.width
+                    height: root.metrics.hintFade
+                    opacity: Math.max(0, Math.min(1, (rows.contentHeight - rows.scroll - rows.height) / height))
+                    gradient: Gradient {
+                        GradientStop {
+                            position: 0
+                            color: Qt.alpha(Tokens.bgBase, 0)
+                        }
+                        GradientStop {
+                            position: 1
+                            color: Tokens.bgBase
+                        }
+                    }
+                }
+
                 StorageUsage {
                     id: usage
 
@@ -780,21 +987,14 @@ Item {
                     width: parent.width - 2 * x
                     shell: root.shell
                     metrics: root.metrics
-                    visible: root.shell.settingsSection === Shell.StorageSection && root.shell.storageTotal > 0
-                }
-
-                Description {
-                    id: description
-
-                    y: root.contentBottom - height
-                    text: root.description(root.focusedRow)
+                    visible: root.metrics.narrow && root.shell.settingsSection === Shell.StorageSection && root.storageKnown
                 }
             }
 
             Loader {
-                y: root.metrics.contentTop
+                y: root.rowsTop
                 width: parent.width
-                height: root.contentBottom - y
+                height: root.rowsBottom - y
                 // Only the screen that shows builds the lists.
                 active: root.visible
 
@@ -806,22 +1006,28 @@ Item {
             }
 
             NetworkPage {
-                y: root.metrics.contentTop
+                id: networkPage
+
+                y: root.rowsTop
                 width: parent.width
-                height: root.contentBottom - y
+                height: root.rowsBottom - y
                 metrics: root.metrics
                 network: root.network
-                focusIndex: root.inNetwork && root.showsFocus ? root.shell.settingsPageFocus : -1
+                focusIndex: root.inNetwork ? root.shell.settingsPageFocus : -1
+                showsFocus: root.showsFocus
                 visible: root.inNetwork
             }
 
             ControllerPage {
-                y: root.metrics.contentTop
+                id: controllerPage
+
+                y: root.rowsTop
                 width: parent.width
                 metrics: root.metrics
                 title: root.device?.name ?? Strings.controllerNumber(root.shell.focusedController.player ?? 0)
                 rows: root.shell.controllerPageRows
-                focusedRow: root.inController && root.showsFocus ? root.shell.settingsPageFocus : -1
+                focusedRow: root.inController ? root.shell.settingsPageFocus : -1
+                showsFocus: root.showsFocus
                 testBlocker: {
                     if (root.shell.blocker < 0)
                         return "";
@@ -842,9 +1048,9 @@ Item {
             }
 
             ChoicePage {
-                y: root.metrics.contentTop
+                y: root.rowsTop
                 width: parent.width
-                height: root.contentBottom - y
+                height: root.rowsBottom - y
                 metrics: root.metrics
                 title: qsTr("Language")
                 rows: root.shell.languages.map((name, i) => ({
@@ -857,9 +1063,9 @@ Item {
             }
 
             ChoicePage {
-                y: root.metrics.contentTop
+                y: root.rowsTop
                 width: parent.width
-                height: root.contentBottom - y
+                height: root.rowsBottom - y
                 metrics: root.metrics
                 title: qsTr("Physical keyboard")
                 rows: root.shell.physicalKeyboards.map(choice => ({
@@ -872,12 +1078,11 @@ Item {
             }
 
             ChoicePage {
-                y: root.metrics.contentTop
+                y: root.rowsTop
                 width: parent.width
-                height: root.contentBottom - y
+                height: root.rowsBottom - y
                 metrics: root.metrics
                 title: qsTr("Games on the console")
-                description: qsTr("Games, largest first. Choose one to remove it.")
                 rows: root.inStorageGames ? root.shell.storageGames.map(game => root.storedGame(game)) : []
                 focusIndex: root.inStorageGames ? root.shell.settingsPageFocus : -1
                 showsFocus: root.showsFocus
@@ -885,9 +1090,9 @@ Item {
             }
 
             ChoicePage {
-                y: root.metrics.contentTop
+                y: root.rowsTop
                 width: parent.width
-                height: root.contentBottom - y
+                height: root.rowsBottom - y
                 metrics: root.metrics
                 title: qsTr("Saves without a game")
                 rows: root.inKeptSaves ? root.shell.keptSaves.map(save => root.keptSave(save)) : []
@@ -897,18 +1102,11 @@ Item {
             }
 
             ChoicePage {
-                y: root.metrics.contentTop
+                y: root.rowsTop
                 width: parent.width
-                height: root.contentBottom - y
+                height: root.rowsBottom - y
                 metrics: root.metrics
                 title: Strings.driveName(root.pageDrive)
-                description: {
-                    if (root.pageDrive?.damaged)
-                        return qsTr("This drive can't be read. To use it again, forget it, then erase it.");
-                    if (!root.pageDrive?.connected)
-                        return qsTr("Connect the drive to play its games.");
-                    return root.pageDrive.games.length > 0 ? qsTr("Games, largest first. Choose one to remove it.") : "";
-                }
                 rows: root.pageDrive ? root.driveRows(root.pageDrive) : []
                 focusIndex: root.inDrive ? root.shell.settingsPageFocus : -1
                 showsFocus: root.showsFocus
@@ -916,7 +1114,7 @@ Item {
             }
 
             Item {
-                y: root.metrics.contentTop
+                y: root.rowsTop
                 width: parent.width
                 visible: root.inClock
 
@@ -945,19 +1143,28 @@ Item {
                         focused: root.inClock && root.shell.settingsPageFocus === Shell.TimeRow && root.showsFocus
                     }
                 }
-
-                Description {
-                    y: root.contentBottom - parent.y - height
-                    text: root.shell.networkSetsClock ? Strings.networkSetsClock : ""
-                }
             }
 
             AboutPage {
-                y: root.metrics.contentTop
+                y: root.rowsTop
                 width: parent.width
                 shell: root.shell
                 metrics: root.metrics
                 visible: root.shell.settingsPlace === Shell.AtAbout
+            }
+
+            UiText {
+                id: explanation
+
+                x: root.metrics.rowPadding
+                y: root.contentBottom - height
+                width: parent.width - 2 * x
+                visible: root.metrics.narrow && text !== ""
+                opacity: root.showsFocus ? 1 : 0
+                metrics: root.metrics
+                color: Tokens.textSecondary
+                wrapMode: Text.Wrap
+                text: root.focusText
             }
         }
     }
@@ -967,7 +1174,7 @@ Item {
         enabled: root.active
 
         function onBoundaryReached(direction) {
-            (root.inSections ? sectionsNudge : contentNudge).play(direction);
+            contentNudge.play(direction);
         }
     }
 }

@@ -89,6 +89,8 @@ Row {
                 anchors.verticalCenter: parent.verticalCenter
                 metrics: root.metrics
                 textStyle: UiText.Label
+                width: Math.min(implicitWidth, root.metrics.hintLabelWidth)
+                elide: Text.ElideRight
                 text: hint.modelData.label
             }
         }

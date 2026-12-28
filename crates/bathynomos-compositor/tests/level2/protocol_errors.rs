@@ -5,7 +5,7 @@ use anyhow::ensure;
 use wayland_client::backend::protocol::ProtocolError;
 use wayland_client::protocol::{wl_shm, wl_subcompositor, wl_subsurface};
 
-use crate::client::{ButtonLabels, Client, Role, WindowSpec};
+use crate::client::{ButtonLabels, Client, Role, ScreenLayout, WindowSpec};
 use crate::harness::Compositor;
 use crate::protocols::bathynomos_game::bathynomos_game_v1;
 use crate::protocols::bathynomos_shell::bathynomos_shell_v1;
@@ -138,7 +138,7 @@ fn a_player_order_holds_whole_ids() -> anyhow::Result<()> {
 
 #[test]
 fn game_buttons_are_one_button_or_none_for_every_button() -> anyhow::Result<()> {
-    for buttons in [[0; 11].as_slice(), [13; 12].as_slice()] {
+    for buttons in [[0; 12].as_slice(), [13; 16].as_slice()] {
         let compositor = start()?;
         let mut shell = start_shell(&compositor)?;
         shell.set_game_buttons(ButtonLabels::Xbox, buttons)?;
@@ -151,6 +151,20 @@ fn game_buttons_are_one_button_or_none_for_every_button() -> anyhow::Result<()> 
         compositor.check_alive()?;
     }
     Ok(())
+}
+
+#[test]
+fn a_game_is_arranged_by_the_screens_it_can_have() -> anyhow::Result<()> {
+    let compositor = start()?;
+    let mut shell = start_shell(&compositor)?;
+    shell.set_game_screens("ds", ScreenLayout::Stacked, 0, 2)?;
+    let error = shell.expect_protocol_error()?;
+    ensure_error(
+        &error,
+        "bathynomos_shell_v1",
+        bathynomos_shell_v1::Error::GameScreens as u32,
+    )?;
+    compositor.check_alive()
 }
 
 #[test]

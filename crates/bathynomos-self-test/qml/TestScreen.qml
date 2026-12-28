@@ -80,7 +80,7 @@ Item {
         visible: root.asks
         shown: root.asks
         // Four answers need more room than two.
-        width: root.asksSound ? root.metrics.bootMessageWidth : root.metrics.dialogWidth
+        width: Math.min(root.asksSound ? root.metrics.bootMessageWidth : root.metrics.dialogWidth, parent.width - 2 * root.metrics.marginX)
         metrics: root.metrics
         transform: Nudge {
             id: cardNudge

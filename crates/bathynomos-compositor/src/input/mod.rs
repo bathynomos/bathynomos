@@ -188,12 +188,21 @@ pub fn console_action(syms: &[Keysym]) -> Option<UiAction> {
     })
 }
 
+/// What udev says a controller looks like.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Appearance {
+    pub labels: ButtonLabels,
+    /// The name of the sheet that lists its controls (ADR 0071); empty when it
+    /// has none.
+    pub sheet: String,
+}
+
 /// The controller an input comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InputSource {
     /// Its composite device in InputPlumber.
     pub device: String,
-    pub labels: ButtonLabels,
+    pub appearance: Appearance,
 }
 
 /// An input decoded from a controller's intercepted events, with its

@@ -59,7 +59,7 @@ Item {
         body: qsTr("Choose where your games come from.")
 
         Column {
-            anchors.verticalCenter: parent.verticalCenter
+            y: root.metrics.stageControlY(parent.height, height)
 
             Repeater {
                 model: root.shell.addRows

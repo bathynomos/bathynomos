@@ -16,7 +16,9 @@
 #include <algorithm>
 #include <cstdlib>
 #include <map>
+#include <memory>
 #include <optional>
+#include <vector>
 
 #include "qwayland-bathynomos-shell-v1.h"
 
@@ -206,6 +208,33 @@ private:
     bool m_ended = false;
 };
 
+// A display, of which only a panel of the machine matters here.
+class DisplayProxy : public QtWayland::bathynomos_display_v1
+{
+public:
+    DisplayProxy(ShellClient &client, ::bathynomos_display_v1 *object)
+        : QtWayland::bathynomos_display_v1(object)
+        , m_client(client)
+    {
+    }
+
+    ~DisplayProxy() override { destroy(); }
+
+    DisplayProxy(const DisplayProxy &) = delete;
+    DisplayProxy &operator=(const DisplayProxy &) = delete;
+
+protected:
+    void bathynomos_display_v1_connector(const QString &name, std::uint32_t built_in) override
+    {
+        if (built_in != 0) {
+            m_client.addBuiltInPanel(name);
+        }
+    }
+
+private:
+    ShellClient &m_client;
+};
+
 // The bathynomos_shell_v1 object, without the output policy: the compositor
 // chooses the enabled displays by itself.
 class ShellProtocol
@@ -316,10 +345,9 @@ protected:
         m_host.m_client.primaryTouch(present != 0);
     }
 
-    // Nothing here depends on which displays there are.
     void bathynomos_shell_v1_display(::bathynomos_display_v1 *display, std::uint32_t) override
     {
-        bathynomos_display_v1_destroy(display);
+        m_displays.push_back(std::make_unique<DisplayProxy>(m_host.m_client, display));
     }
 
 private:
@@ -331,6 +359,7 @@ private:
     // Destroyed before the shell object, which the base class destroys.
     std::map<std::uint32_t, std::unique_ptr<ControllerProxy>> m_controllers;
     std::unique_ptr<InputStream> m_input;
+    std::vector<std::unique_ptr<DisplayProxy>> m_displays;
     // The id of the controller of m_input.
     std::uint32_t m_raw = 0;
 };

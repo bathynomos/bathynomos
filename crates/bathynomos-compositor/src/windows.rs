@@ -26,10 +26,10 @@ use smithay::wayland::shell::xdg::ToplevelSurface;
 
 use crate::game_protocol;
 use crate::input::{
-    ButtonLabels, ConfirmChoice, ConfirmPlace, ControllerFocus, InputSource, ShellInput, UiAction,
+    Appearance, ConfirmChoice, ConfirmPlace, ControllerFocus, InputSource, ShellInput, UiAction,
     monotonic_ms,
 };
-use crate::layout::{self, Entry, Fit, Layer, Placement, Role};
+use crate::layout::{self, Arrangement, Entry, Fit, Layer, Placement, Role};
 use crate::popups::Popup;
 use crate::retained::ToplevelId;
 use crate::shell_protocol::{self, ShellRole};
@@ -480,6 +480,7 @@ impl Bathynomos {
             return;
         }
         self.games.remove(instance_id);
+        self.arrangements.remove(instance_id);
         self.games_changed();
         tracing::info!(instance_id, "game gone");
         shell_protocol::send_game_gone(self, instance_id);
@@ -497,6 +498,34 @@ impl Bathynomos {
         shell_protocol::send_game_mapped(self, instance_id);
         let request = self.stage.game_mapped(instance_id, Instant::now());
         self.foreground_requested(request);
+    }
+
+    /// Arranges the two screens of the game `instance_id`, connected or yet to
+    /// connect.
+    pub fn set_arrangement(&mut self, instance_id: String, arrangement: Arrangement) {
+        tracing::info!(instance_id, ?arrangement, "screens arranged");
+        self.arrangements.insert(instance_id, arrangement);
+        self.arrange();
+    }
+
+    /// Forgets the arrangements of the games that have not connected: without
+    /// the shell that would have started them, they never will.
+    pub fn forget_absent_games(&mut self) {
+        let games = &self.games;
+        self.arrangements.retain(|id, _| games.contains_key(id));
+    }
+
+    fn arrangement(&self, instance_id: &str) -> Arrangement {
+        self.arrangements
+            .get(instance_id)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// The screen of the game `instance_id` that the primary output shows.
+    pub fn main_screen(&self, instance_id: &str) -> u32 {
+        self.arrangement(instance_id)
+            .main_screen(self.layout_outputs().count())
     }
 
     /// Shows the game `instance_id` outputs of at most `height` lines from now on.
@@ -699,6 +728,7 @@ impl Bathynomos {
             ClientKind::Game { instance_id, .. } => Role::Game {
                 instance_id: instance_id.clone(),
                 screen: game_protocol::screen(surface),
+                arrangement: self.arrangement(instance_id),
             },
             ClientKind::Untrusted => Role::Hidden,
         }
@@ -836,11 +866,8 @@ impl Bathynomos {
             .filter(|_| !withheld);
 
         for (toplevel, entry) in self.toplevels.iter_mut().zip(&entries) {
-            let dual = match &entry.role {
-                Role::Game { instance_id, .. } => layout::is_dual_screen(&entries, instance_id),
-                _ => false,
-            };
-            toplevel.placement = layout::place(&entry.role, &sizes, dual);
+            let arrangement = layout::dual_arrangement(&entries, &entry.role);
+            toplevel.placement = layout::place(&entry.role, &sizes, arrangement);
         }
 
         for (index, toplevel) in self.toplevels.iter().enumerate() {
@@ -896,6 +923,7 @@ impl Bathynomos {
         for index in 0..self.toplevels.len() {
             self.send_surface_outputs(index);
         }
+        game_protocol::send_main_screens(self);
 
         let overlay = entries
             .iter()
@@ -931,7 +959,8 @@ impl Bathynomos {
     }
 
     /// The toplevel with keyboard focus: the topmost overlay while one is
-    /// mapped, else the foreground's toplevel on the primary output.
+    /// mapped, else the home of the primary output, or screen 0 of the game in
+    /// front, wherever it is.
     fn focus_target(&self, entries: &[Entry], foreground: &Foreground) -> Option<usize> {
         let shell_bound = self.shell_bound();
         let topmost = |matches: &dyn Fn(&Role) -> bool| {
@@ -947,7 +976,7 @@ impl Bathynomos {
             }
             Foreground::Home => None,
             Foreground::Game(instance_id) => topmost(
-                &|r| matches!(r, Role::Game { instance_id: id, screen: 0 } if id == instance_id),
+                &|r| matches!(r, Role::Game { instance_id: id, screen: 0, .. } if id == instance_id),
             ),
         }
     }
@@ -986,7 +1015,7 @@ impl Bathynomos {
     /// press did. Controllers holding the same action count as one: the shell
     /// sees the first press and the last release. `source` is the controller
     /// the input comes from, when it comes from one: before an input that
-    /// reaches it, the shell is told of that controller's labels, of the
+    /// reaches it, the shell is told of what that controller looks like, of the
     /// button that confirms on it, and of the controller itself, each if it is
     /// not the one before.
     pub fn shell_input(&mut self, input: ShellInput, source: Option<InputSource>) {
@@ -1029,26 +1058,26 @@ impl Bathynomos {
         }
         let mut controller = None;
         if let Some(source) = source {
-            self.set_button_labels(source.labels);
+            self.hint_for(&source.appearance);
             controller = self.controller_used(&source.device);
         }
         shell_protocol::send_input(self, input, controller);
     }
 
-    /// The hints are now for a controller with `labels`.
-    pub fn set_button_labels(&mut self, labels: ButtonLabels) {
-        if labels == self.button_labels {
+    /// The hints are now for a controller that looks like `appearance`.
+    pub fn hint_for(&mut self, appearance: &Appearance) {
+        if *appearance == self.hinted {
             return;
         }
         let confirm = self.confirm_place();
-        self.button_labels = labels;
+        self.hinted = appearance.clone();
         self.send_confirm_place_after(confirm);
-        shell_protocol::send_button_labels(self);
+        shell_protocol::send_appearance(self);
     }
 
     /// The button that confirms on the controller the hints are for.
     pub fn confirm_place(&self) -> ConfirmPlace {
-        self.confirm.place(self.button_labels)
+        self.confirm.place(self.hinted.labels)
     }
 
     pub fn set_confirm(&mut self, choice: ConfirmChoice) {

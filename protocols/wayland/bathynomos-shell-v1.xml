@@ -110,6 +110,8 @@
              summary="the array of set_game_buttons is not one game_button value per button, or its labels are not a button_labels value"/>
       <entry name="confirm_choice" value="6"
              summary="set_confirm_button with a value confirm_choice does not have"/>
+      <entry name="game_screens" value="7"
+             summary="set_game_screens with an unknown layout, or a screen above 1"/>
     </enum>
 
     <request name="destroy" type="destructor"/>
@@ -163,6 +165,37 @@
         other than a foreground event naming the actual foreground.
       </description>
       <arg name="instance_id" type="string"/>
+    </request>
+
+    <enum name="screen_layout">
+      <description summary="how the two screens of a game share one output"/>
+      <entry name="automatic" value="0"
+             summary="stacked on an output higher than wide, side by side on another"/>
+      <entry name="side_by_side" value="1" summary="the first at the left"/>
+      <entry name="stacked" value="2" summary="the first above"/>
+      <entry name="large_and_small" value="3" summary="three quarters for the first, the rest for the other"/>
+      <entry name="single" value="4" summary="the first alone"/>
+    </enum>
+
+    <request name="set_game_screens">
+      <description summary="arrange the two screens of a game">
+        Where the compositor shows the screens of bathynomos_game_v1 of the game
+        with this instance id, now and whenever the outputs change. With one
+        output, layout says how they share it and first_together which of
+        them is first. With several, first_apart is on the primary output and
+        the other on the next one. The change is immediate, and each screen
+        shows its last frame, scaled, until the game draws one of the new
+        size. A game of one screen is shown as without this request.
+
+        Sent before the game is shown, it applies to the first picture the
+        player sees; the game may not be connected yet. Without it the layout
+        is automatic and screen 0 is first. It is forgotten once the game is
+        gone, or with this object if the game has not connected by then.
+      </description>
+      <arg name="instance_id" type="string"/>
+      <arg name="layout" type="uint" enum="screen_layout"/>
+      <arg name="first_together" type="uint" summary="0 or 1"/>
+      <arg name="first_apart" type="uint" summary="0 or 1"/>
     </request>
 
     <event name="foreground">
@@ -232,7 +265,7 @@
     </event>
 
     <event name="primary_output">
-      <description summary="the output that hosts screen 0 and the overlay">
+      <description summary="the output that hosts the main screen of a game and the overlay">
         The wl_output of the primary display of output_configuration. Sent
         on bind, when the primary output changes, after the
         output_configuration that changes it, and when the shell binds its
@@ -307,9 +340,21 @@
       <description summary="the labels button hints show">
         Those of the controller whose input reached the shell last. While
         no connected controller has, those of player 1, and without one
-        those of before. Sent on bind and when they change.
+        those of before. Sent on bind and when they or controller_sheet
+        change.
       </description>
       <arg name="labels" type="uint" enum="button_labels"/>
+    </event>
+
+    <event name="controller_sheet">
+      <description summary="the sheet that describes that controller">
+        The name of the sheet that lists the controls of the controller whose
+        labels button_labels gives (ADR 0071), from the udev property
+        BATHYNOMOS_CONTROLLER_SHEET of its devices, which the image sets through
+        udev hwdb. Empty for a controller without the property. Sent right
+        before each button_labels event.
+      </description>
+      <arg name="name" type="string"/>
     </event>
 
     <enum name="confirm_choice">
@@ -384,16 +429,20 @@
         While a game has focus, every controller with these labels presents
         its buttons to it as the array says (ADR 0034): entry n is what the
         game sees for the button of value n in game_button, a button or none.
+        Four entries follow for the buttons on the back, L4, R4, L5 and R5
+        (ADR 0071): the button each repeats. With none, it stays as the
+        virtual gamepad has it, for a game that knows such buttons.
         Any other array, and unknown labels, are the game_buttons error. Two
         buttons may be seen as one. Neither the shell's actions nor
         bathynomos_controller_input_v1 are concerned.
-        Every button is seen as itself until the first request. The choice is
-        the compositor's state: it outlives this object and is not stored
-        across compositor restarts. The shell sends it before show_game.
+        Every button is seen as itself until the first request, and those on
+        the back repeat none. The choice is the compositor's state: it
+        outlives this object and is not stored across compositor restarts.
+        The shell sends it before show_game.
       </description>
       <arg name="labels" type="uint" enum="button_labels"/>
       <arg name="buttons" type="array"
-           summary="12 game_button values, 32-bit unsigned integers in native byte order"/>
+           summary="16 game_button values, 32-bit unsigned integers in native byte order"/>
     </request>
 
     <request name="set_vibration">
@@ -672,7 +721,7 @@
     <event name="connector">
       <description summary="where the display is connected">
         Sent once, first. built_in tells the machine's own panel: an eDP,
-        LVDS or DSI connector, unless the udev property BATHYNOMOS_BUILT_IN of
+        LVDS, DSI or DPI connector, unless the udev property BATHYNOMOS_BUILT_IN of
         the connector's device says otherwise (ADR 0009).
       </description>
       <arg name="name" type="string" summary="the kernel's connector name, such as HDMI-A-1"/>

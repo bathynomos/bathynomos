@@ -43,7 +43,7 @@ reuse lint
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked   # levels 1 and 2
-cargo test -p bathynomos-shell --test text_fits --locked   # after a change of a screen or of a text, 10 minutes
+cargo test -p bathynomos-shell --test text_fits --locked   # after a change of a screen or of a text, 20 minutes; `-- 1/3` for the first third
 cargo clippy -p bathynomos-emu --test cores --test cores-ps1 --locked -- -D warnings   # `--all-targets` skips it
 cargo clippy -p bathynomos-shell --test text_fits --locked -- -D warnings   # skipped too
 cargo clippy -p bathynomos-games --test systemd --locked -- -D warnings   # skipped too; the checks themselves run in CI
@@ -107,7 +107,7 @@ The queue runs every scenario of a PR that changes the image, so a branch does n
 
 `release` prepares a release, or rehearses one with keys thrown away afterwards, which a PR that changes how a release is made does once, when it is ready. After a change to what `image` or `image-arm64` does for a release, start a rehearsal by hand. Only the project owner decides on a release ([docs/releasing.md](docs/releasing.md)).
 
-The runs of `image` on `main`, and that of `CI` every night, save the compiled dependencies that all the other runs start from, except those of `ARM`. A merge that changes the Rust toolchain, a core, a library, the packages of the image or how `xtask` builds them starts the run that saves the result, which plays no scenario: nobody starts one by hand for that. GitHub can start a scheduled run hours late, or not at all: if `main` has had no run of `image` for a day, start one by hand.
+The runs of `image` on `main`, and that of `CI` every night, save the compiled dependencies that all the other runs start from, except those of `ARM`. A merge that changes the Rust toolchain or the packages of the image starts the run that saves the result, which plays no scenario. The cores, the libraries and InputPlumber are saved within minutes of any merge that changes them, by the workflow `Keep`, from what the queue built. Nobody starts a run by hand for that. GitHub can start a scheduled run hours late, or not at all: if `main` has had no run of `image` for a day, start one by hand.
 
 While `main` fails, one PR repairs or reverts, with the label `urgent`, and nobody else pushes or adds a PR to the queue until it is in. Those already there are tested on the broken `main`, so they leave the queue if they need what it broke.
 

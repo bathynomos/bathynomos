@@ -1,44 +1,45 @@
 # Content and settings
 
-Game options, sort and filter, game details, profiles, import, removal, settings and their pages. Home, library, launch and quick access are in [experience.md](experience.md). Each screen names its [template](templates.md); strings are the English source text; `<title>` is a game title, `<n>` a number. Units are decimal (1 GB = 10^9 bytes) with one decimal under 100 unless it is zero ("1.4 GB", "2 GB", "384 KB"). Durations are written in hours and minutes with a space around the unit, the minutes after an hour in two digits: "12 h 40 min", "1 h 02 min", and "47 min" under an hour. This is the only duration format in the interface. In a string, ">" between names of a settings path ("Settings > Display") is written "›" between no-break spaces. Dates are relative up to a week ("Today", "Yesterday", "Monday"), then "3 November", with the year only when it is not the current one. Where a date stands on its own, as on the [companion](multi-screen.md#secondary-output-home-in-the-foreground), it is written in full with the weekday: "Monday 21 December".
+The page of a game, sort and filter, profiles, import, removal, settings and their pages. Home, library, launch and quick access are in [experience.md](experience.md). Each screen names its [template](templates.md); strings are the English source text; `<title>` is a game title, `<n>` a number. Units are decimal (1 GB = 10^9 bytes) with one decimal under 100 unless it is zero ("1.4 GB", "2 GB", "384 KB"). Durations are written in hours and minutes with a space around the unit, the minutes after an hour in two digits: "12 h 40 min", "1 h 02 min", and "47 min" under an hour. This is the only duration format in the interface. In a string, ">" between names of a settings path ("Settings > Display") is written "›" between no-break spaces. Dates are relative up to a week ("Today", "Yesterday", "Monday"), then "3 November", with the year only when it is not the current one. Where a date stands on its own, as on the [companion](multi-screen.md#secondary-output-home-in-the-foreground), it is written in full with the weekday: "Monday 21 December".
 
 Play time, last played, "Never played", the favourite and the save of a game are the current profile's wherever they show; games, the date each was added, import and settings are the console's ([ADR 0029](../adr/0029-player-profiles.md)).
 
 Shared rules:
 
-- **Settings pages.** A row ending with `caret-right` opens a page that replaces the content column; the navigation column stays, its section marked as selected, and the page starts with its name in heading type at `contentTop`, its rows from `contentTop` + `headingLine` + `space4`. B returns to the row that opened it. HOME goes home and its hold opens quick access from every screen in this document ([navigation.md](navigation.md#ways-back-and-exceptions)), the controller test included (HOME is not tested; see [Controller test](#controller-test)).
-- **Read-only rows** (a label and a value) are not focusable. A column whose rows are all read-only keeps focus in the navigation column; right and A do nothing there, as for [A on a section without a focusable row](navigation.md#within-a-screen).
+- **Settings pages.** A row ending with `caret-right` opens a page in the place of the rows of its section; the tabs stay, and the page starts with its name in heading type at `settingsTop`, its rows from `settingsTop` + `headingLine` + `space4`. B returns to the row that opened it. HOME goes home and its hold opens quick access from every screen in this document ([navigation.md](navigation.md#ways-back-and-exceptions)), the controller test included (HOME is not tested; see [Controller test](#controller-test)).
+- **Read-only rows** (a label and a value) are not focusable. In a section whose rows are all read-only nothing has the focus; A plays the boundary sound, and L and R go to the other sections ([Within a screen](navigation.md#within-a-screen)).
 - **Unavailable rows** are hidden or greyed by the rule of [Unavailable elements](navigation.md#within-a-screen).
 - **Lists** longer than the column scroll as in [navigation.md](navigation.md#within-a-screen); no scrollbar in T3 and T4, except the import list, which shows the [ScrollIndicator](design-system.md#components). A list that scrolls under the hint bar (the import list) has a `hintFade` fade above it; one that scrolls under a panel's hints (sort and filter) has a `panelFade` fade above them. A panel scrolls by whole rows ([Panel](design-system.md#components)).
 
-## Game options
+## Game page
 
-T5 Panel from the left (`overlayPanelWidth`), opened with ≡ on a game tile in the recent row or the library grid; not on the Library tile. The screen under it stays visible; its hint bar is hidden and the panel's hints show inside the panel, bottom left.
+[T11 Item](templates.md#t11-item) with a large cover, opened with ≡ on a game tile in the recent row or the library grid; not on the Library tile. A on the tile still plays the game. Milestone: One game (Resume, Play, Close game); Library and import (the rest).
 
-Header: art (`panelArt`), title in heading type, then two caption lines (`captionLine` high, `textSecondary`), play time first: "Played <duration>" and "Last played: <date>" ("Played 31 h 05 min", "Last played: 28 November"), or the single line "Never played". No platform.
+**Facts**, two lines in label type, `textSecondary`: how long and when the current profile played ("Played 31 h 05 min · Last played: 28 November", or "Never played"), then the platform and the size of the game on the console ("Super Nintendo · 2.1 MB"). This page and the filter of the library are the only places of the interface where the name of a platform appears ([experience.md](experience.md#principles)). A third line shows only when the game has something to say: "Runs slower than it should on this console", for a game that the console did not keep up with the last times it was played ([ADR 0048](../adr/0048-what-a-machine-can-run.md)). Where the cover is [not large](templates.md#large-cover), each fact has its line, with the day the game was added last.
 
-Entries are navigation entries with icons from the [icon table](design-system.md#icons), top to bottom:
+**Actions**, in this order, with the icons of the [icon table](design-system.md#icons):
 
-| Game state | Entries | Milestone |
+| Game state | Main action | Round buttons |
 |---|---|---|
-| Suspended (paused) | Resume `play` · Favourite `star` · Game details `info` with `caret-right` · Buttons `game-controller` with `caret-right` · Close game `x`, after a `space4` gap | One game (Resume, Close game); Library and import (others) |
-| Not running, nothing suspended | Play `play` · Favourite `star` · Game details `info` with `caret-right` · Buttons `game-controller` with `caret-right` · Move to <place> `hard-drive` · Remove game `trash`, after a `space4` gap | One game (Play); Library and import (others) |
-| Not running, another game suspended | Play `play` · Favourite `star` · Game details `info` with `caret-right` · Buttons `game-controller` with `caret-right` · Move to <place> `hard-drive` · Remove game `trash`, after a `space4` gap | as above |
+| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` |
+| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Move `hard-drive` · Remove `trash` |
 
-- **Resume** and **Play** do what A does on the tile ([experience.md](experience.md#journeys)). With two profiles or more, Play first asks ["Who's playing?"](experience.md#whos-playing), in a dialog beside the panel, and B there returns to the panel with Play focused; Resume never asks. While another game is suspended, Play then opens the switch dialog, which stands there too.
-- **Favourite**: a toggle row; A switches it (hint "Add to favourites" or "Remove from favourites"), the panel stays open, the Favourites tab appears or disappears behind it. The row is [hidden](navigation.md#within-a-screen) while the console holds 12 games and apps or fewer, since the Favourites tab cannot show then, and for an app. Stored in the library database, for the current profile. Milestone: Library and import.
-- **Game details** and **Buttons**, the rows with `caret-right`, open [Game details](#game-details) and [Buttons of a game](#buttons-of-a-game); B there returns to this panel with the row focused. Buttons is [hidden](navigation.md#within-a-screen) for a game whose engine places no buttons.
-- **Move to <drive>** and **Move to this console**, one entry for each other connected place that keeps games ([Games drives](#games-drives)), close the panel and add the move to the list of [transfers](#a-game-that-moves). They are [hidden](navigation.md#within-a-screen) while the game is open, while its drive is not connected and while the list has a transfer of the game. Milestone: Developer mode and polish.
-- **Close game** opens the close dialog of [experience.md](experience.md#close-a-game) over the panel; Cancel returns to the panel.
-- **Remove game** opens [Remove a game](#remove-a-game) over the panel. It is [hidden](navigation.md#within-a-screen) while the game is suspended or closing: a running game is closed first.
+- **Resume** and **Play** do what A does on the tile ([experience.md](experience.md#journeys)). With two profiles or more, Play first asks ["Who's playing?"](experience.md#whos-playing), and B there returns to the page with Play focused; Resume never asks. While another game is suspended, Play then opens the switch dialog.
+- **Close** opens the close dialog of [experience.md](experience.md#close-a-game) over the page; Cancel returns to the page.
+- **Favourite** is a toggle: A switches it (hint "Add to favourites" or "Remove from favourites"), its icon becomes `check` while the game is one, and the page stays. It is [hidden](navigation.md#within-a-screen) while the console holds 12 games and apps or fewer, since the Favourites tab cannot show then, and for an app. Stored in the library database, for the current profile.
+- **Buttons** opens [Buttons of a game](#buttons-of-a-game); B there returns to the page with the button focused. It is hidden for a game whose engine places no buttons.
+- **Move**, one for each other connected place that keeps games ([Games drives](#games-drives)), whose name the hint gives ("Move to SanDisk", "Move to this console"), closes the page and adds the move to the list of [transfers](#a-game-that-moves). It is hidden while the game is open, while its drive is not connected and while the list has a transfer of the game. Milestone: Developer mode and polish.
+- **Remove** is always last and opens [Remove a game](#remove-a-game) over the page. It is hidden while the game is suspended or closing, since a running game is closed first, and while the [drive](#games-drives) of the game is not connected.
+
+The page of an app has the same place and the same actions, with Open for Play.
 
 ### Games beyond the console
 
-A console can lack what every game of a system needs, such as a feature of its graphics chip ([ADR 0048](../adr/0048-what-a-machine-can-run.md)). Such a game stays on the console and in every list, with its saves, for a drive or another console may have brought it. Its panel shows the caption "Can't run on this console" in place of the play time, and no Play. A on its tile shows the notice "This console can't run this game" ([feedback.md](feedback.md)). Nothing names the feature, and nothing is said while the console does not know.
+A console can lack what every game of a system needs, such as a feature of its graphics chip ([ADR 0048](../adr/0048-what-a-machine-can-run.md)). Such a game stays on the console and in every list, with its saves, for a drive or another console may have brought it. Its page says "Can't run on this console" on the line of what it has to say, and has no Play. A on its tile shows the notice "This console can't run this game" ([feedback.md](feedback.md)). Nothing names the feature, and nothing is said while the console does not know.
 
 ### Focus and hints
 
-Focus starts on the first entry every time (Resume or Play where one shows). Resume clears the stack to Home ([Clearing](navigation.md#navigation-stack)); Play closes the panel first: a launch shows its spinner on the tile underneath. Hints: B Back, A Choose. Back: B closes the panel and returns focus to the tile; ≡ closes it too, as the button that opened it. HOME closes it and goes to home's recent row; held, quick access over the panel ([navigation.md](navigation.md#ways-back-and-exceptions)).
+Focus starts on the first action every time (Resume or Play where one shows). Left and right move along the line, up and down meet an edge. Resume clears the stack to Home ([Clearing](navigation.md#navigation-stack)); Play closes the page, and the game [leaves from its cover](experience.md#start-a-game). Hints: B Back, and A with the verb of the main action, "Choose" on a round button. B closes the page and returns focus to the tile; ≡ closes it too, as the button that opened it. HOME closes it and goes to home's recent row; held, quick access over the page ([navigation.md](navigation.md#ways-back-and-exceptions)).
 
 ## Sort and filter
 
@@ -51,7 +52,7 @@ T5 Panel from the left, opened with Y in the library (screen action "Sort and fi
 | Original platform | All · then one row per platform that has at least one game, in alphabetical order | One choice | All |
 | — | Reset (last, after the sections) | A restores the defaults; shown only when a value differs from its default | — |
 
-- The original platform section exists only when the library holds games of two platforms or more. It is the last section and the only place outside game details where platform names appear ([experience.md](experience.md#principles)). Names are the plain product names of the system table, translated where the product had a regional name (unverified: list of names and the regional rule, such as "Mega Drive" or "Genesis", needs a decision). A native game has no original platform: it shows under "All" alone.
+- The original platform section exists only when the library holds games of two platforms or more. It is the last section and the only place outside the page of a game where platform names appear ([experience.md](experience.md#principles)). Names are the plain product names of the system table, translated where the product had a regional name (unverified: list of names and the regional rule, such as "Mega Drive" or "Genesis", needs a decision). A native game has no original platform: it shows under "All" alone.
 - Changes apply at once; the grid updates behind the panel without moving the focused game if it is still shown, otherwise focus goes to the first tile.
 - The count "<n> games shown" is a caption line at the end of the list, after the last section and Reset.
 - The status bar count reads "<n> of <total> games" while a filter is active, "<total> games" otherwise; the total is that of the tab.
@@ -61,36 +62,13 @@ T5 Panel from the left, opened with Y in the library (screen action "Sort and fi
 
 Hints: B Back, A Choose. Back: B closes the panel. HOME closes it and goes home; held, quick access over the panel.
 
-## Game details
-
-T3 List without a navigation column. Status bar title: "Game details". Opened from game options. Milestone: Library and import.
-
-Two columns. The left column runs from `marginX` to the horizontal centre and holds, top to bottom, a header block (the title in title type, on the lines that the rest leaves above `contentBottom`, one to three, laid out in its own direction, the text starting at the same x as the row text, `marginX` + `rowPadding`; under it, in `textSecondary`, "Runs slower than it should on this console" for a game that the console did not keep up with the last times it was played, [ADR 0048](../adr/0048-what-a-machine-can-run.md)), the information rows (read-only, not focusable), then the manage rows. Each row is as high as its text asks ([Room for text](design-system.md#room-for-text)). On the right, the game's art is shown large in its own aspect ratio, radius `radiusLarge`, against the right margin, its top at `contentTop`, as large as fits from x = W / 2 + `space5` to W − `marginX` and down to `contentBottom`; a game without art gets the plain tile of [GameTile](design-system.md#components) at the same size. There is no Play row: Play is in [game options](#game-options).
-
-**Information** rows:
-
-| Row | Value | Absent when |
-|---|---|---|
-| Original platform | The platform name, as in the filter | never |
-| Play time | "31 h 05 min" | "Never played" instead |
-| Last played | relative date and time | never played |
-| Added | date | never |
-| Size | size of the game on the console | never |
-| Save | "Written <date> · <size>" | "No save yet" |
-
-"Save" is the game's own save, kept by profile and game id; save states do not exist before beta.
-
-**Manage rows** (navigation entries with icons; focus starts on the first): Remove game `trash` ([hidden](navigation.md#within-a-screen) while the game is suspended or [closing](navigation.md#end-of-a-game)). With no manage row the page has nothing focusable and B returns to game options. Favourite is set only in [game options](#game-options). Remove opens [Remove a game](#remove-a-game); after removal, the dialog, this page and the game options panel close together, focus following [stable focus](navigation.md#navigation-stack) on the grid or row.
-
-Hints: B Back; A Choose on a manage row. Back: B returns to game options with the row focused.
-
 ## Profiles
 
 T2 Grid of one row, status bar title "Profiles". Opened by [Home's profile button](experience.md#home). Milestone: Profiles, keyboard and touch. A profile holds one player's saves, favourites, play time and last played ([ADR 0029](../adr/0029-player-profiles.md)); it has no password.
 
 - **Row**: one [ProfileTile](design-system.md#components) per profile, oldest first, an order that never changes, the current one marked; then the tile "Add a profile", [hidden](navigation.md#within-a-screen) at eight profiles or more. A fresh entry focuses the current profile. Left and right move, stopping at the ends.
 - **A on a profile** makes it the current one and clears the stack to Home, its first slot focused: Home, the library and the games' pages then show that player's history. On the current profile, A only returns to Home, the same way, with an open game left suspended and first.
-- **A change of profile takes effect once no game's unit is left**, never before, so an open or [closing](navigation.md#end-of-a-game) game always belongs to the current profile. Until then Profiles stays, and the chosen tile shows the [Spinner](design-system.md#components) after 1 s, as a [launch](experience.md#start-a-game) does. The player can go on meanwhile: a change that takes effect once Profiles is off the stack leaves the place on screen, and Home takes its fresh focus, except under what is about one of its games ([game options](#game-options) and what opens from them, ["Who's playing?"](experience.md#whos-playing)), where the focus stays on that game. A later choice of profile replaces one that waits; choosing the current profile only drops it.
+- **A change of profile takes effect once no game's unit is left**, never before, so an open or [closing](navigation.md#end-of-a-game) game always belongs to the current profile. Until then Profiles stays, and the chosen tile shows the [Spinner](design-system.md#components) after 1 s, as a [launch](experience.md#start-a-game) does. The player can go on meanwhile: a change that takes effect once Profiles is off the stack leaves the place on screen, and Home takes its fresh focus, except under what is about one of its games ([its page](#game-page) and what opens from it, ["Who's playing?"](experience.md#whos-playing)), where the focus stays on that game. A later choice of profile replaces one that waits; choosing the current profile only drops it.
 - **With a game open**, A on another profile first opens a T6 dialog: the game's art, "Close <title>?", "To switch to <name>" with that profile's avatar, "Progress since the game's last save will be lost." (another text while a save has failed, [feedback.md](feedback.md#storage)), buttons Cancel (focused) and "Close and switch". "Close and switch" stops the game as [Close](experience.md#close-a-game) does and returns to Profiles, where the change waits for the game to end. When the stop fails, the change is dropped: the current profile and the place stay, the game suspended again, with the notice "<title> couldn't be closed" ([End of a game](navigation.md#end-of-a-game)).
 - **Y**, the screen's one action, "Edit", opens the focused profile's [page](#profile-page). It does nothing on "Add a profile", and shows no hint there.
 - **A on "Add a profile"** opens the [pictures](#pictures).
@@ -102,7 +80,7 @@ A change that the library cannot store leaves everything as it was, with a failu
 
 ### Profile page
 
-T3 List without a navigation column, status bar title "Profile", laid out as [Game details](#game-details): on the left, the profile's name in title type, one line, then the rows; on the right, from x = W / 2 + `space5`, its avatar, `profileAvatar` wide, its top at `contentTop`. Rows are navigation entries with icons; focus starts on the first.
+T3 List without tabs, status bar title "Profile", in two columns: on the left, the profile's name in title type, one line, then the rows; on the right, from x = W / 2 + `space5`, its avatar, `profileAvatar` wide, its top at `contentTop`. Rows are navigation entries with icons; focus starts on the first.
 
 - **Name** `pencil-simple`, the name as its value, `caret-right`: opens [text entry](keyboard.md#text-entry) with the title "Name", the name shown as its starting text, one character at least and 16 at most. The text becomes the name; B, or the name as it was, changes nothing. A name the player wrote is never translated; a [default one](#pictures) follows the interface language. Two profiles may share a name.
 - **Picture** `user`, `caret-right`: opens the [pictures](#pictures).
@@ -129,9 +107,9 @@ T6 Dialog over the profile's page: its avatar, "Delete <name>?", "Its saves and 
 
 ## Buttons of a game
 
-T9 Controller. Status bar title: "Buttons". Opened from game options. Milestone: Library and import. What the buttons of the player's controller do in one game ([ADR 0034](../adr/0034-button-layouts-of-games.md)).
+T9 Controller. Status bar title: "Buttons". Opened from the [page of the game](#game-page). Milestone: Library and import. What the buttons of the player's controller do in one game ([ADR 0034](../adr/0034-button-layouts-of-games.md)).
 
-The page starts from the controller in the player's hands, as the Switch, the PlayStation 5 and the Xbox do: the player presses a button they can see, and chooses what it does. The controller last used is [drawn](assets.md#drawings-of-controllers) in the middle, Xbox's for an unknown one, without the signs on its face buttons. A machine with a [sheet](../adr/0071-the-controls-a-machine-has.md) has the buttons that the sheet lists, and no other: back buttons on a Steam Deck, no L3 nor R3 without sticks. Any other controller has the twelve of its drawing. When the player takes another controller that lacks the focused button, focus goes to the layout. The press that shows the other controller acts from there.
+The page starts from the controller in the player's hands, as the Switch, the PlayStation 5 and the Xbox do: the player presses a button they can see, and chooses what it does. The controller last used is [drawn](assets.md#drawings-of-controllers) in the middle, Xbox's for an unknown one, without the signs on its face buttons. A machine with a [sheet](../adr/0071-the-controls-a-machine-has.md) has the buttons that the sheet lists, and no other: back buttons on a Steam Deck, no L3 nor R3 without sticks. A button that has a word on it, as SELECT on an RG35XX, shows that word where the others show a glyph. Any other controller has the twelve of its drawing. When the player takes another controller that lacks the focused button, focus goes to the layout. The press that shows the other controller acts from there.
 
 | Element | Text | Control | Description |
 |---|---|---|---|
@@ -148,7 +126,7 @@ Up and down move along a side, left and right cross to the callout of the same r
 
 The layout applies at once, to the paused game too, and is kept by game id in the settings file of the console. Custom is kept while another layout is chosen, and holds one place for each button, the same on every controller, while the others follow the marks of each. When the buttons an engine gives a console change, a Custom layout made before no longer fits and the game goes back to Same as Settings.
 
-Hints: Y Reset, unless the layout is Same as Settings and no back button has a choice, which it goes back to; B Back; Adjust on the layout, A Choose on a button. Back: B returns to game options with the row focused.
+Hints: Y Reset, unless the layout is Same as Settings and no back button has a choice, which it goes back to; B Back; Adjust on the layout, A Choose on a button. Back: B returns to the page of the game with Buttons focused.
 
 ## Add
 
@@ -191,7 +169,7 @@ A row has the cover (`rowArt`), the title ("<n> games" for an import of several)
 
 Where both parts of a line do not fit, the first one shows alone.
 
-**Right column, the focused entry**, from the top: its cover (`libraryTile`) with its title and its origin ("USB drive “<label>”" for a drive); the percentage in heading type with the time left at the right, over a ProgressBar; while it copies, its speed, "Last minute", and the graph of its speed ([SpeedGraph](design-system.md#components)); then the rows "Downloaded" ("Copied" from a drive), "28.4 GB of 45.8 GB", and "Size on the console" when that differs. Where the interface is large, the cover is half as wide, and the graph takes the height that is left, or goes. What copies from a drive says under its bar "Keep the USB drive connected until the end." A finished one keeps its cover, its title and its size.
+**Right column, the focused entry**, from the top: its cover (`libraryTile`) with its title and its origin ("USB drive “<label>”" for a drive); the percentage in heading type with the time left at the right, over a ProgressBar; while it copies, its speed, "Last minute", and the graph of its speed ([SpeedGraph](design-system.md#components)); then the rows "Downloaded" ("Copied" from a drive), "28.4 GB of 45.8 GB", and "Size on the console" when that differs. Where the interface is large, the cover is half as wide, and the graph takes the height that is left, or goes. What copies from a drive says under its bar "Keep the USB drive connected until the end." A finished one keeps its cover, its title and its size. On a [small screen](templates.md#small-screens) the list is alone: under it, in label type, `textSecondary`, is what the focused entry [needs from the player](#a-download), and [the options](#a-download) have its origin and its size.
 
 **A** does the likeliest thing at once, and its hint says which: Pause, Resume, Continue, Try again, Free up space or Do this one first, or Options where none applies. On the import it opens Import's Copy, where it is stopped, and on a finished entry it plays, as on home, which then shows that game focused. **≡** opens [the options](#a-download) of a download. Hints: ≡ Options, B Back, then A. B returns to what opened the page.
 
@@ -225,7 +203,7 @@ What comes over a network, or from a recipe. Its states, and what its options ho
 
 ### A game that moves
 
-A game that goes to another place ([ADR 0057](../adr/0057-games-on-a-second-drive.md)) is on the same page, asked for in [Game options](#game-options). It differs from a download in this:
+A game that goes to another place ([ADR 0057](../adr/0057-games-on-a-second-drive.md)) is on the same page, asked for on its [page](#game-page). It differs from a download in this:
 
 - In place of its origin, it says where it goes: "Move to <drive>" or "Move to this console".
 - Its state is "Moving" during the copy, "Moving · About 2 min" in its row. The right column has the row "Copied", or "Size" before anything was, and no sentence about the USB drive.
@@ -276,7 +254,7 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 - **Already on the console**: before copying, a candidate whose name and size match a game imported earlier is marked "Already on the console" (unverified heuristic, [ADR 0018](../adr/0018-game-library.md)); during the copy the game id (SHA-256) decides. A game found identical after copying is discarded and counted in "Already on the console", not as a failure. Two identical files on one drive are listed once.
 - **Copy**: one game at a time, written to a temporary file, verified, then moved into the library; the game appears in the library and on home as soon as it is moved, with its art. A game never appears half-copied.
 - **Installers**: the installer of a Windows game is a game like any other in the list, by the name of its file without the words that say it installs, and its size is that of its files. It is run, unattended and without a window, where another game would be copied, with the same progress bar, and the game takes the name its installer gives it ([ADR 0054](../adr/0054-installers-of-windows-games.md)). One that asks questions will be opened for the player to answer ([ADR 0056](../adr/0056-a-pointer-moved-by-the-controller.md), not built).
-- **Updates and add-ons** of a game on the console get their rows here, and theirs in [Game details](#game-details), with "Developer mode and polish". [ADR 0055](../adr/0055-updates-and-add-ons-of-imported-games.md) says what they show; the texts, the dialogs and the navigation graph are written then.
+- **Updates and add-ons** of a game on the console get their rows here, and theirs on the [page of the game](#game-page), with "Developer mode and polish". [ADR 0055](../adr/0055-updates-and-add-ons-of-imported-games.md) says what they show; the texts, the dialogs and the navigation graph are written then.
 - **Reasons** for "Not imported", the only place where a file name is shown (exception to [review-checklist](review-checklist.md) item 27: the player must find the file on the drive):
 
 | Cause | Reason text |
@@ -296,7 +274,7 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 - **Leaving during the copy**: B returns to the screen Import was opened from; the copy continues at low I/O priority and ends with a notice. Opening Import again shows the copy. A game started meanwhile is not slowed perceptibly (unverified, needs measurement on a hardware twin).
 - **Back**: the states replace one another on the stack, so B from every state returns to the screen Import was opened from (Add, Downloads, Settings > Games, or Home after first boot); a copy in progress continues. Once a copy has ended on screen, home shows next with the focus on the first game imported, if any. HOME goes home, and a copy continues there too; held, it opens quick access.
 - **After Manage storage.** When the player comes back after removing a game, with the import's drive still mounted (`read-drive-mounted`), the drive is read again and Choose follows, also after Storage full, with the games not imported that were chosen still selected. A drive removed meanwhile shows Drive removed instead.
-- **Manage storage** is a row wherever it appears. From Import it opens the "Games on the console" page of [Storage](#storage), or the page of the [drive](#games-drives) that the games go to, the same page as in Settings, on the largest game, shown without the Settings navigation column; B returns to Import; removing the import's drive closes it, and the import follows its own drive-removed rule ([Events of a node](navigation.md#navigation-stack)).
+- **Manage storage** is a row wherever it appears. From Import it opens the "Games on the console" page of [Storage](#storage), or the page of the [drive](#games-drives) that the games go to, the same page as in Settings, on the largest game, shown without the tabs of Settings; B returns to Import; removing the import's drive closes it, and the import follows its own drive-removed rule ([Events of a node](navigation.md#navigation-stack)).
 - **Power during the copy.** The copy is a [write in progress](navigation.md#system-events): the power key shows the notice "Wait until the import finishes", the sleep timer does not fire, a closed lid lets the copy end before the console sleeps, and the critical battery dialog offers only "OK", never "Stop importing", while the copy continues. At UPower's action level the console powers off ([feedback.md](feedback.md#critical-battery)) and the copy ends as when the drive is removed mid-copy (above).
 
 ### Recipes on a drive
@@ -347,20 +325,20 @@ Hints: B Back.
 
 ## Remove a game
 
-T6 Dialog over the panel or page that opened it. Milestone: Library and import.
+T6 Dialog over the page that opened it. Milestone: Library and import.
 
 - Art, title "Remove <title>?", subtitle the size on the console.
 - Body: "The game will be deleted from the console. Its save is kept and comes back if you add the game again." With two profiles or more, the second sentence is "Every player's save is kept and comes back if you add the game again." For an app: "The app will be deleted from the console. Its data is kept and comes back if you install the app again.", or "Every player's data is kept and comes back if you install the app again."
 - Buttons: Cancel (focused), Remove.
-- Remove deletes the game's files and its library entry, not its saves (kept by profile and game id), nor any profile's history of it. The dialog, the game details page and the game options panel close together; the tile disappears and focus follows [stable focus](navigation.md#navigation-stack) on the grid or row. Opened from Settings > Storage, only the dialog closes and the list follows stable focus. No notice on success; on failure: notice "<title> couldn't be removed", 6 s.
-- Not offered for a game whose [drive](#games-drives) is not connected, nor for a suspended or [closing](navigation.md#end-of-a-game) game: game options and game details have no Remove entry for it, and Settings > Storage greys its row ([Storage](#storage)).
-- Back: B or Cancel returns to the panel or page with "Remove game" focused.
+- Remove deletes the game's files and its library entry, not its saves (kept by profile and game id), nor any profile's history of it. The dialog and the page of the game close together; the tile disappears and focus follows [stable focus](navigation.md#navigation-stack) on the grid or row. Opened from Settings > Storage, only the dialog closes and the list follows stable focus. No notice on success; on failure: notice "<title> couldn't be removed", 6 s.
+- Not offered for a game whose [drive](#games-drives) is not connected, nor for a suspended or [closing](navigation.md#end-of-a-game) game: its page has no Remove for it, and Settings > Storage greys its row ([Storage](#storage)).
+- Back: B or Cancel returns to that page with the action focused.
 
 Saves of removed games are listed in [Storage](#storage) ("Saves without a game") and can be deleted there.
 
 ## Settings
 
-T3 List, status bar title "Settings". Navigation and value rules are in [experience.md](experience.md#settings). The navigation column lists the sections with their icons: Display `monitor`, Sound `speaker-high`, Controllers `game-controller`, Network `network`, Games `squares-four`, Storage `hard-drive`, Language and region `globe`, System `gear-six`. Every value applies immediately, except the Screen row, which applies once its value has rested ([display modes](multi-screen.md#display-modes)). Brightness is not here: it is set in [quick access](experience.md#quick-access). Owner is the component that stores the value; "shell" means the shell's single settings struct ([AGENTS.md](../../AGENTS.md) rule 7). Rows marked † appear only when the condition in their description holds.
+T3 List, status bar title "Settings". Navigation and value rules are in [experience.md](experience.md#settings). The tabs are the sections, with their icons: Display `monitor`, Sound `speaker-high`, Controllers `game-controller`, Network `network`, Games `squares-four`, Storage `hard-drive`, Language and region `globe`, System `gear-six`. Every value applies immediately, except the Screen row, which applies once its value has rested ([display modes](multi-screen.md#display-modes)). Brightness is not here: it is set in [quick access](experience.md#quick-access). Owner is the component that stores the value; "shell" means the shell's single settings struct ([AGENTS.md](../../AGENTS.md) rule 7). Rows marked † appear only when the condition in their description holds.
 
 ### Display
 
@@ -478,7 +456,7 @@ B returns to the row. The page closes with its row: that of a paired device when
 
 ### Controller test
 
-Opened from "Test buttons". Heading "Test buttons", in heading type; under it, in caption type, the controller: "Controller <n> · <name> · <battery>" ("Controller 2 · 8BitDo Pro 2 · 80 %"). Content, top to bottom, start-aligned in the content column:
+Opened from "Test buttons". Heading "Test buttons", in heading type; under it, in caption type, the controller: "Controller <n> · <name> · <battery>" ("Controller 2 · 8BitDo Pro 2 · 80 %"). The page has the whole width and no tabs, since L and R are buttons to test. Content, top to bottom, start-aligned:
 
 - A wrapping line of [ButtonGlyph](design-system.md#components) images, one for every button: D-pad up, down, left and right; A, B, X, Y; L, R, L3, R3; menu; view. Each is shown at rest in `bgElevated` with `textSecondary`, and lit (`focusFill`) while held.
 - Rows "L2" and "R2", each with a ProgressBar without percentage, `controlTrack` wide, and the value in percent in a `sliderValueWidth` box, right-aligned, in tabular figures.
@@ -560,7 +538,7 @@ One row per network, under the header "Networks":
   | Its protection is no longer safe | "Protection too old" | "The console can't join a network whose protection is too old" |
 
 - **Toggles.** Turning Wi-Fi off disconnects at once, without a question, and hides the list; the known networks are kept. Turned on again, the console joins the known networks in range by itself. A device with a switch or a key that turns its radios off greys the Wi-Fi row while they are off, with the reason line "Turned off by a switch on this device" and the same sentence as notice. Turning the wired connection on or off asks nothing either; with both, the cable is used.
-- **Hardware removed** (a USB adapter): its rows go, with the pages and dialogs opened from them ([opener gone](navigation.md#navigation-stack)); without any network hardware the section goes too, and stable focus applies in the navigation column.
+- **Hardware removed** (a USB adapter): its rows go, with the pages and dialogs opened from them ([opener gone](navigation.md#navigation-stack)); without any network hardware the section goes too, and the section before it opens.
 
 ### Text typed to join
 
@@ -636,10 +614,10 @@ Settings > Storage. T3. Milestone: Library and import. The values describe the c
 | System and other data | size | read-only: everything else on the partition (settings, logs, caches) |
 | Free space | size | read-only |
 | New games go to † | "This console" or the name of a drive (hidden with no drive for games connected) | Left and right change it: the console, then each drive for games that is connected. Developer mode and polish |
-| (usage bar) | "<used> used of <total>" and a [ProgressBar](design-system.md#components) without percentage for used space, under the last row, so the first row sits at the same y as the first navigation row | — |
+| (usage bar) | "<used> used of <total>" and a [ProgressBar](design-system.md#components) without percentage for used space, as the picture of the section, beside its rows | — |
 
 - While sizes are measured, values read "Calculating…"; the bar appears with the first measurement. The page never blocks.
-- **Almost full** (threshold in [feedback.md](feedback.md#storage)): a line in label type, in `warning`, with the `warning` icon, under the bar, "Storage is almost full. Remove games you no longer play." Full: "Storage is full. Games can't save until you make room." ([feedback.md](feedback.md#storage) has what a game does when its save cannot be written).
+- **Almost full** (threshold in [feedback.md](feedback.md#storage)): a line in label type, in `warning`, with the `warning` icon, under the line of the sizes, "Storage is almost full. Remove games you no longer play." Full: "Storage is full. Games can't save until you make room." ([feedback.md](feedback.md#storage) has what a game does when its save cannot be written).
 - Back and HOME as in the shared rules.
 
 ### Games drives
@@ -681,7 +659,7 @@ Section "Legal information":
 - **Legal notices** `caret-right`: a text page with BathynomOS's copyright, warranty disclaimer and the statement that product names belong to their owners and that BathynomOS is not affiliated with them. Text to be written by the project owner (unverified).
 - **Open-source licences** `caret-right` (description "The licence text of each open-source component of the console."): a list of every component of the image, name left, licence identifier right ("Qt · LGPL-3.0-only"), alphabetical; L2 and R2 jump by letter ([button grammar](navigation.md#button-grammar)). A opens the component's licence text.
 
-Paragraphs (descriptions, body text, text pages such as legal notices and a licence) are in body type and at most `readingWidth` wide, from the start of the content column; rows are not limited. Up and down scroll by one line with the [navigation repeat](interaction.md#navigation-repeat), L2 and R2 by a page ([button grammar](navigation.md#button-grammar)); the scroll uses the spring tokens. Hints: B Back, the L2 and R2 glyphs "Page" (together one hint).
+Paragraphs (descriptions, body text, text pages such as legal notices and a licence) are in body type and at most `readingWidth` wide, from the start of the rows; rows are not limited. Up and down scroll by one line with the [navigation repeat](interaction.md#navigation-repeat), L2 and R2 by a page ([button grammar](navigation.md#button-grammar)); the scroll uses the spring tokens. Hints: B Back, the L2 and R2 glyphs "Page" (together one hint).
 
 The licence list names components, emulator cores included, by their project names. This is a legal obligation and one of the deliberate exceptions to checklist item 26 ([experience.md](experience.md#principles)); it is reachable only from About.
 

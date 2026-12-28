@@ -5,7 +5,8 @@ import BathynomOS.Design
 import BathynomOS.Shell
 
 // Home's library: the games or the apps, as a grid under the status bar and
-// the tabs, with the title of the focused one on the line of the hints.
+// the tabs, with the title of the focused one on the line of the hints. On a
+// narrow screen the rows make pages, and the title has a line of its own.
 Item {
     id: root
 
@@ -24,17 +25,27 @@ Item {
     readonly property real cellWidth: tile + metrics.libraryGap
     readonly property real cellHeight: tile + metrics.libraryGap
     // The focus ring stays inside the clipped grid, around a tile grown.
-    readonly property real ringRoom: (metrics.focusGap + metrics.focusRingWidth) * Tokens.launchScale + tile * (Tokens.launchScale - 1) / 2
+    readonly property real ringRoom: (metrics.focusGap + metrics.focusRingWidth) * Tokens.tileFocusScale + tile * (Tokens.tileFocusScale - 1) / 2
     // From the top of the first row to the bottom of the last, with the room
     // for their rings.
     readonly property real gridLength: Math.ceil(grid.count / columns) * cellHeight - metrics.libraryGap + 2 * ringRoom
     readonly property real lastScroll: Math.max(0, gridLength - grid.height)
+    // Where the grid must end, on a wide screen under the row that is cut.
+    readonly property real gridRoom: (metrics.narrow ? metrics.libraryNameTop - metrics.space3 + ringRoom : metrics.contentBottom) - grid.y
     // The rows that show in full.
-    readonly property int fullRows: Math.floor((grid.height - 2 * ringRoom + metrics.libraryGap) / cellHeight)
+    readonly property int fullRows: Math.floor((gridRoom - 2 * ringRoom + metrics.libraryGap) / cellHeight)
     readonly property var platforms: shell.systems().filter(system => Strings.platform(system) !== "").sort((one, other) => Strings.platform(one).localeCompare(Strings.platform(other)))
+    readonly property int pageRows: Math.max(1, fullRows)
+    readonly property int pages: Math.ceil(grid.count / (columns * pageRows))
+    readonly property real pageHeight: pageRows * cellHeight
     readonly property bool tabbed: shell.libraryTabs.length > 1
-    // What stays behind fades while a game takes the screen.
-    readonly property real restOpacity: shell.launchedGame >= 0 ? Tokens.launchDimLevel : 1
+    // The game whose cover is away from its tile; -1 for none.
+    required property int away
+
+    // The tile that shows `game`, or null.
+    function tileOf(game: int): Item {
+        return grid.itemAtIndex(shell.libraryOrder.indexOf(game))?.tile ?? null;
+    }
 
     function tabLabel(tab) {
         switch (tab) {
@@ -58,11 +69,15 @@ Item {
     }
 
     // The focused row stays fully visible, with part of the next row
-    // showing below it when there is one.
+    // showing below it when there is one; or its page.
     function followFocus() {
         // There is no row to scroll to while the window has no size yet.
         if (shell.focusHidden || !isFinite(lastScroll))
             return;
+        if (metrics.narrow) {
+            grid.scroll = Math.floor(shell.libraryFocus / (columns * pageRows)) * pageHeight;
+            return;
+        }
         const top = Math.floor(shell.libraryFocus / columns) * cellHeight;
         const bottom = top + tile + 2 * ringRoom;
         const peek = metrics.libraryGap + tile / 2;
@@ -78,6 +93,7 @@ Item {
     onLastScrollChanged: Qt.callLater(followFocus)
     onColumnsChanged: reportGrid()
     onFullRowsChanged: reportGrid()
+    onPageRowsChanged: followFocus()
     onPlatformsChanged: shell.setPlatformOrder(platforms)
     Component.onCompleted: {
         reportGrid();
@@ -109,20 +125,12 @@ Item {
         x: root.metrics.marginX
         y: root.metrics.tabBarTop
         width: parent.width - 2 * x - (sorting.visible ? sorting.width + root.metrics.space5 : 0)
-        opacity: root.restOpacity
         shell: root.shell
         metrics: root.metrics
         labels: root.shell.libraryTabs.map(root.tabLabel)
         current: Math.max(0, root.shell.libraryTabs.indexOf(root.shell.libraryTab))
         takesTouch: root.active
         onTapped: (finger, index) => root.shell.touchTapped(finger, Shell.LibraryTabs, index)
-
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Tokens.durationSlow
-                easing.type: Tokens.easingMove
-            }
-        }
     }
 
     Row {
@@ -133,14 +141,6 @@ Item {
         anchors.rightMargin: root.metrics.marginX
         y: tabs.y + (tabs.height - height) / 2
         spacing: root.metrics.hintGlyphGap
-        opacity: root.restOpacity
-
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Tokens.durationSlow
-                easing.type: Tokens.easingMove
-            }
-        }
 
         ControllerGlyph {
             anchors.verticalCenter: parent.verticalCenter
@@ -150,10 +150,19 @@ Item {
             color: Tokens.textPrimary
         }
 
+        Icon {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.metrics.narrow
+            size: root.metrics.iconSize
+            name: "arrows-down-up"
+            color: Tokens.textPrimary
+        }
+
         UiText {
             anchors.verticalCenter: parent.verticalCenter
             metrics: root.metrics
             textStyle: UiText.Label
+            visible: !root.metrics.narrow
             text: Strings.sortAndFilter
         }
     }
@@ -182,14 +191,20 @@ Item {
             scrolled = false;
         }
 
-        y: (root.tabbed ? root.metrics.tabbedContentTop : root.metrics.marginTop + root.metrics.statusBarHeight + root.metrics.space6) - root.ringRoom
-        height: root.metrics.contentBottom - y
+        // The page that shows most of itself.
+        function shownPage(): int {
+            return Math.max(0, Math.min(root.pages - 1, Math.round(shownScroll / root.pageHeight)));
+        }
+
+        y: (root.tabbed || root.metrics.narrow ? root.metrics.tabbedContentTop : root.metrics.marginTop + root.metrics.statusBarHeight + root.metrics.space6) - root.ringRoom
+        height: root.metrics.narrow ? root.pageRows * root.cellHeight - root.metrics.libraryGap + 2 * root.ringRoom : root.gridRoom
         anchors.left: parent.left
         anchors.leftMargin: root.metrics.marginX - root.ringRoom
         width: root.columns * root.cellWidth + 2 * root.ringRoom
         leftMargin: root.ringRoom
         topMargin: root.ringRoom
-        bottomMargin: root.ringRoom - root.metrics.libraryGap
+        // The last page of a narrow screen is as high as the others.
+        bottomMargin: root.ringRoom - root.metrics.libraryGap + (root.metrics.narrow ? root.pages * root.pageHeight - Math.ceil(count / root.columns) * root.cellHeight : 0)
         clip: true
         interactive: root.active && root.finger.scrolls(grid)
         boundsBehavior: Flickable.StopAtBounds
@@ -203,8 +218,10 @@ Item {
             keepScroll();
             if (!root.shell.touchActs)
                 return;
+            const settled = root.metrics.narrow ? shownPage() * root.pageHeight : scroll;
             const top = Math.floor(root.shell.libraryFocus / root.columns) * root.cellHeight;
-            root.shell.touchScrolled(Shell.LibraryGrid, top >= scroll && top + root.tile + 2 * root.ringRoom <= scroll + height);
+            scroll = settled;
+            root.shell.touchScrolled(Shell.LibraryGrid, top >= settled && top + root.tile + 2 * root.ringRoom <= settled + height);
         }
         model: LibraryTab {
             sourceModel: root.shell
@@ -237,30 +254,23 @@ Item {
             required property int game
             required property string name
             required property url cover
-            readonly property bool launched: game === root.shell.launchedGame
+            readonly property alias tile: tile
 
-            z: tile.focused || launched ? 1 : 0
-            opacity: launched ? 1 : root.restOpacity
+            z: tile.focused ? 1 : 0
             width: root.cellWidth
             height: root.cellHeight
-
-            Behavior on opacity {
-                NumberAnimation {
-                    duration: Tokens.durationSlow
-                    easing.type: Tokens.easingMove
-                }
-            }
 
             GameTile {
                 id: tile
 
+                visible: cell.game !== root.away
                 width: root.tile
                 height: root.tile
                 metrics: root.metrics
                 name: cell.name
                 cover: cell.cover
-                titleStyle: UiText.Label
-                paused: cell.game === root.shell.suspendedGame && !cell.launched
+                titleStyle: root.metrics.narrow ? UiText.Label : UiText.Heading
+                paused: cell.game === root.shell.suspendedGame && cell.game !== root.shell.launchedGame
                 away: root.shell.awayGames.includes(cell.game)
                 spinner: cell.game === root.shell.spinnerGame
                 focused: root.showsFocus && cell.index === root.shell.libraryFocus
@@ -277,7 +287,6 @@ Item {
                     target: tile
                     focused: tile.focused
                     touched: tap.pressed
-                    launched: cell.launched
                     focusScale: Tokens.tileFocusScale
                 }
             }
@@ -301,7 +310,7 @@ Item {
         anchors.bottom: grid.bottom
         width: parent.width
         height: root.metrics.hintFade
-        visible: grid.shownScroll < root.lastScroll - 1
+        visible: !root.metrics.narrow && grid.shownScroll < root.lastScroll - 1
         gradient: Gradient {
             GradientStop {
                 position: 0
@@ -324,6 +333,7 @@ Item {
     }
 
     ScrollIndicator {
+        visible: !root.metrics.narrow && total > shown
         x: root.width - root.metrics.marginX + root.metrics.space4
         y: grid.y
         height: grid.height
@@ -335,19 +345,22 @@ Item {
 
     UiText {
         x: root.metrics.marginX
-        y: root.height - root.metrics.marginBottom - (root.metrics.glyphSize + height) / 2
-        width: root.hintsLeft - root.metrics.space5 - x
+        y: root.metrics.narrow ? root.metrics.libraryNameTop : root.height - root.metrics.marginBottom - (root.metrics.glyphSize + height) / 2
+        width: (root.metrics.narrow ? root.width - root.metrics.marginX : root.hintsLeft - root.metrics.space5) - x
         metrics: root.metrics
-        textStyle: UiText.Label
+        textStyle: root.metrics.narrow ? UiText.Body : UiText.Label
         elide: Text.ElideRight
         text: root.shell.libraryOpen ? root.shell.titleName(root.shell.libraryGame) : ""
-        opacity: root.restOpacity
+    }
 
-        Behavior on opacity {
-            NumberAnimation {
-                duration: Tokens.durationSlow
-                easing.type: Tokens.easingMove
-            }
-        }
+    UiText {
+        visible: root.metrics.narrow && root.pages > 1
+        x: root.metrics.marginX
+        y: root.height - root.metrics.marginBottom - (root.metrics.glyphSize + height) / 2
+        metrics: root.metrics
+        textStyle: UiText.Label
+        color: Tokens.textSecondary
+        //: The library, in pages: %1 is the one that shows, and %2 how many there are.
+        text: qsTr("Page %1 of %2").arg(grid.shownPage() + 1).arg(root.pages)
     }
 }

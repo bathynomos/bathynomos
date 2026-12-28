@@ -165,7 +165,8 @@ const ROUND_TRIP_PICTURES: [&str; 3] = [GAME_PICTURE, "quick-access", "home"];
 pub const HOME_IMPORTED_PICTURE: &str = "home-imported";
 const IMPORT_PICTURES: [&str; 3] = ["import", HOME_IMPORTED_PICTURE, "game-to-remove"];
 /// The pictures it asks for in the games drive scenario that show each another screen: the
-/// question before the drive is erased, then as in the import scenario, and the options of the game before it moves.
+/// question before the drive is erased, then as in the import scenario, and the page of the game
+/// before it moves.
 const GAMES_DRIVE_PICTURES: [&str; 4] = [
     "drive-to-erase",
     "import",
@@ -268,11 +269,18 @@ const NATIVE_GAME_PICTURES: [&str; 6] = [
     "program-keyboard",
 ];
 
-/// That of the app in the touch app scenario.
-pub const APP_PICTURE: &str = "app";
+/// Those of the app in the touch app scenario, once it has played the video of each source.
+pub const SERVER_VIDEO_PICTURE: &str = "server-video";
+pub const DRIVE_VIDEO_PICTURE: &str = "drive-video";
 
 /// The pictures it asks for in the touch app scenario that show each another screen.
-const TOUCH_APP_PICTURES: [&str; 4] = ["recipe", "home-installed", "no-controller", APP_PICTURE];
+const TOUCH_APP_PICTURES: [&str; 5] = [
+    "recipe",
+    "home-installed",
+    "no-controller",
+    SERVER_VIDEO_PICTURE,
+    DRIVE_VIDEO_PICTURE,
+];
 
 /// What the compositor logs when InputPlumber announces a controller, and when it
 /// cannot take a controller's input away from games.
@@ -456,7 +464,8 @@ pub enum Scenario {
     NativeGame,
     /// On a console without games or a keyboard, the player installs with the gamepad an app used
     /// by touch, from the recipe of a USB drive, and unplugs the gamepad. A finger then opens the
-    /// app from home, and quits it.
+    /// app from home. It plays a video from a server that a cable leads to, at a tap one from the
+    /// drive, and quits at the next.
     TouchApp,
     /// For hours, with the gamepad, the player plays the games of several consoles that a USB drive
     /// brought, uses an app, removes it and installs it again, puts the console to sleep and
@@ -535,7 +544,10 @@ impl Scenario {
 
     /// Whether a cable leads to a network.
     pub fn has_a_cable(self) -> bool {
-        matches!(self, Self::Wireless | Self::NativeGame)
+        matches!(
+            self,
+            Self::Wireless | Self::NativeGame | Self::TouchApp | Self::Endurance
+        )
     }
 
     /// Whether a finger touches the screen.
