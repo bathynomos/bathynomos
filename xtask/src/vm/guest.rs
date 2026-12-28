@@ -213,7 +213,6 @@ pub const CATALOGUE_SERVER: &str = "catalogue/server";
 const CATALOGUE_ADDRESS: &str = "catalogue/drive/test.bathynomos-source";
 const CATALOGUE_INDEX: &str = "catalogue/server/index.toml";
 const CATALOGUE_DOWNLOAD: &str = "catalogue/server/bathynomos-test-program.tar.gz";
-pub const CATALOGUE_DOWNLOAD_NAME: &str = "bathynomos-test-program.tar.gz";
 
 /// Folders of the payload that hold the games to import, and those of the import, two
 /// screens, two discs, several consoles, machine fit, Windows game, native game, touch app and
@@ -1987,7 +1986,6 @@ mod tests {
                     .any(|folder| game.starts_with(&format!("{folder}/")))
             );
         }
-        assert!(CATALOGUE_DOWNLOAD.ends_with(&format!("/{CATALOGUE_DOWNLOAD_NAME}")));
         for scenario in [Scenario::Play, Scenario::TwoScreens] {
             assert!(library_unit(scenario).contains(&format!(
                 "ExecStart=/run/payload/{LIBRARY_BINARY} /run/payload/{}\n",

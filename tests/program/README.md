@@ -44,6 +44,4 @@ and what that downloads. The key that signs both lists is made for the run and t
 
 In `out/program/catalogue` are, for the `catalogue` scenario, the files of the server of a
 [catalogue](../../docs/adr/0053-catalogues-for-every-player.md) that offers the program by the same
-recipe, and the USB drive with the address of that catalogue. Its server gives the
-download a part at a time: the scenario pauses and resumes it, restarts the console
-while it goes, and only a download that goes on from where it stopped ends.
+recipe, and the USB drive with the address of that catalogue.
