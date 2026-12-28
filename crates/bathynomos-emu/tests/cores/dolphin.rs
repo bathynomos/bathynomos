@@ -661,6 +661,48 @@ fn a_stick_moves_the_pointer_of_a_wii() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The number that the game finds for the language of a player who speaks that of `code`.
+fn language_told(console: &Console, region: Region, code: &str) -> anyhow::Result<u8> {
+    let game = Game {
+        region,
+        tells_language: true,
+        ..Game::new(console.game)
+    };
+    let mut machine = Machine::load_in_language(console.played(), FILE_NAME, game.disc(), code)?;
+    // Red, as the game has no save yet, with the number in its green.
+    let screen = run_until(&mut machine, |screen| {
+        [screen.top[0], screen.top[2]] == [FIRST[0], FIRST[2]]
+    })?;
+    Ok(screen.top[1])
+}
+
+/// Each console has the language of the player if the region of the disc does, else English,
+/// and Japanese for a disc of Japan. A GameCube numbers English 0, a Wii 1.
+#[test]
+fn games_are_told_the_language_of_the_player() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    use Region::{America, Europe};
+    for (console, region, code, language) in [
+        (&GAMECUBE, Europe, "fr", 2),
+        (&GAMECUBE, Europe, "nl", 5),
+        (&GAMECUBE, Europe, "ja", 0),
+        (&GAMECUBE, America, "fr", 0),
+        (&WII, Europe, "de", 2),
+        (&WII, Europe, "pl", 1),
+        (&WII, America, "fr", 3),
+        (&WII, America, "de", 1),
+    ] {
+        let told = language_told(console, region, code)
+            .with_context(|| format!("{:?} {region:?} {code}", console.system))?;
+        ensure!(
+            told == language,
+            "{:?} {region:?} {code}: {told}",
+            console.system
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn gamecube_speed_and_sound() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
