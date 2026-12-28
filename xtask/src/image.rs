@@ -370,7 +370,7 @@ mod tests {
 
     /// The first boot copies the image's `/etc` to the state partition, which no update
     /// reaches (ADR 0019). The initrd has its own `/etc`, which every update replaces and no
-    /// boot copies.
+    /// boot copies. That of the sandbox is for the tools that build the image.
     #[test]
     fn the_image_configures_nothing_in_etc() -> Result<()> {
         let image = repo_root().join("image");
@@ -389,7 +389,11 @@ mod tests {
                 }
             }
         }
-        assert_eq!(found, [Path::new("mkosi.initrd.conf/mkosi.extra/etc")]);
+        found.sort();
+        assert_eq!(
+            found,
+            ["mkosi.initrd.conf/mkosi.extra/etc", "mkosi.sandbox/etc"].map(Path::new)
+        );
         Ok(())
     }
 

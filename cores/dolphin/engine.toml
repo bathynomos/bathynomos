@@ -3,6 +3,7 @@ exec = [
     "/usr/bin/bathynomos-emu",
     "--core", "/usr/lib/libretro/dolphin_libretro.so",
     "--system-dir", "/usr/share/bathynomos/cores/dolphin",
+    "--language", "{language}",
     "--system", "{system}",
     "--save-dir", "{save_dir}",
     "--picture", "{picture}",
