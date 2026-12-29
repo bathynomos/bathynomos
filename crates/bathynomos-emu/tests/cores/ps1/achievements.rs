@@ -38,11 +38,12 @@ fn the_memory_of_a_playstation() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let mut console = Console::load(&Disc::new(Television::Ntsc.executable(), &program), 1)?;
     console.run(START_FRAMES)?;
-    let memory =
+    let shown =
         (console.core.console_memory(SeenAs::PlayStation)).context("the core shows no memory")?;
     for (_, address, value) in PLACES {
-        let read = memory.read(address);
-        ensure!(read == value, "{read:#x} at {address:#x}, not {value:#x}");
+        let mut read = [0];
+        shown.memory.read(address, &mut read);
+        ensure!(read == [value], "{read:x?} at {address:#x}, not {value:#x}");
     }
     Ok(())
 }

@@ -4,7 +4,9 @@ use std::ffi::c_uint;
 use std::time::{Duration, Instant, SystemTime};
 
 use bathynomos_engine::control::{Command, Publisher, Request, State, Status};
-use bathynomos_engine::{ControllerHints, DiscStatus, Picture, PictureSettings, SaveError};
+use bathynomos_engine::{
+    AchievementProgress, ControllerHints, DiscStatus, Picture, PictureSettings, SaveError,
+};
 use calloop::{LoopSignal, PostAction};
 
 use crate::achievements::Achievements;
@@ -12,7 +14,9 @@ use crate::audio::Audio;
 use crate::discs::{self, Changer};
 use crate::input::{Gamepads, Motor};
 use crate::levels::{Adjustment, Measured};
-use crate::libretro::{self, Core, Frame, Frontend, Geometry, Memory, RumbleEffect, Timing};
+use crate::libretro::{
+    self, ConsoleMemory, Core, Frame, Frontend, Geometry, Memory, RumbleEffect, Timing,
+};
 use crate::pacing::Pacing;
 use crate::players::Joining;
 use crate::save::{Media, Saves};
@@ -276,10 +280,29 @@ impl Console {
         let Some(achievements) = &mut self.achievements else {
             return Vec::new();
         };
-        match self.core.console_memory(achievements.console) {
-            Some(memory) => achievements.frame(memory),
-            None => Vec::new(),
+        let Some(ConsoleMemory { memory, found }) = self.core.console_memory(achievements.console)
+        else {
+            return Vec::new();
+        };
+        if found {
+            achievements.keep_those_in(memory);
         }
+        let unlocked = achievements.frame(memory);
+        if achievements.is_empty() {
+            self.achievements = None;
+        }
+        unlocked
+    }
+
+    /// How far the player is in the achievements that count something.
+    fn progress(&mut self) -> Vec<AchievementProgress> {
+        let Some(achievements) = &self.achievements else {
+            return Vec::new();
+        };
+        if self.core.console_memory(achievements.console).is_none() {
+            tracing::warn!("the core shows no memory: no achievement is evaluated");
+        }
+        achievements.progress()
     }
 
     /// Connects the controllers of the players who came.
@@ -678,9 +701,7 @@ impl App {
             tracing::error!("cannot pause the audio: {error:#}");
         }
         self.write_save_at_pause();
-        if let Some(achievements) = &self.console.achievements {
-            self.publisher.publish_progress(achievements.progress());
-        }
+        self.publisher.publish_progress(self.console.progress());
         self.adjustment.paused();
         tracing::info!("paused");
     }

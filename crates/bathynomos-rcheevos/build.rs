@@ -2,11 +2,18 @@
 
 use std::{fs, io};
 
-const DIRECTORIES: [&str; 4] = [
+const DIRECTORIES: [&str; 3] = [
     "rcheevos/src",
-    "rcheevos/src/rapi",
     "rcheevos/src/rcheevos",
     "rcheevos/src/rhash",
+];
+
+/// The digests of games that are left out.
+const LEFT_OUT: [&str; 4] = [
+    "RC_HASH_NO_DISC",
+    "RC_HASH_NO_ENCRYPTED",
+    "RC_HASH_NO_ROM",
+    "RC_HASH_NO_ZIP",
 ];
 
 fn main() -> io::Result<()> {
@@ -15,8 +22,10 @@ fn main() -> io::Result<()> {
     build
         .include("rcheevos/include")
         .include("rcheevos/src")
-        .define("RC_DISABLE_LUA", None)
         .warnings(false);
+    for part in LEFT_OUT {
+        build.define(part, None);
+    }
     for directory in DIRECTORIES {
         for entry in fs::read_dir(directory)? {
             let path = entry?.path();

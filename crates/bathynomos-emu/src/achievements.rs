@@ -17,7 +17,8 @@ pub struct Achievements {
 
 impl Achievements {
     /// Those of the file at `path`, for a game of `system`; `None` when there is nothing
-    /// to watch. One whose condition is not understood is left out.
+    /// to watch. One whose condition is not understood, or whose id is not its own, is left
+    /// out.
     pub fn read(path: &Path, system: &str) -> anyhow::Result<Option<Achievements>> {
         let console =
             console(system).with_context(|| format!("no achievements on the system {system}"))?;
@@ -28,6 +29,13 @@ impl Achievements {
         let mut runtime = Runtime::new();
         let mut watched = Vec::new();
         for achievement in list.achievements {
+            if achievement.id == 0 || watched.contains(&achievement.id) {
+                tracing::warn!(
+                    id = achievement.id,
+                    "the id is 0 or names another achievement"
+                );
+                continue;
+            }
             match runtime.watch(achievement.id, &achievement.condition) {
                 Ok(()) => watched.push(achievement.id),
                 Err(bathynomos_rcheevos::NotUnderstood) => {
@@ -43,9 +51,23 @@ impl Achievements {
         }))
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.watched.is_empty()
+    }
+
+    /// Leaves out those about what `memory` does not have, which would read zeros there.
+    pub fn keep_those_in(&mut self, memory: &Memory) {
+        let missing = self.runtime.keep_those_with(&|address| memory.has(address));
+        for id in &missing {
+            tracing::warn!(id, "the core does not show the memory of the condition");
+        }
+        self.watched.retain(|id| !missing.contains(id));
+    }
+
     /// Evaluates the frame that the console has just run, and returns what it unlocked.
     pub fn frame(&mut self, memory: &Memory) -> Vec<u32> {
-        let unlocked = self.runtime.frame(&|address| memory.read(address));
+        let unlocked =
+            (self.runtime).frame(&|address, bytes: &mut [u8]| memory.read(address, bytes));
         if !unlocked.is_empty() {
             self.watched.retain(|id| !unlocked.contains(id));
         }
@@ -105,6 +127,8 @@ mod tests {
     fn one_that_is_not_understood_does_not_stop_the_others() -> anyhow::Result<()> {
         let achievements = read(&[(1, "nonsense"), (2, "0xH0001=1")])?;
         assert_eq!(achievements.map(|read| read.watched), Some(vec![2]));
+        let repeated = read(&[(0, "0xH0001=1"), (3, "0xH0001=1"), (3, "0xH0001=2")])?;
+        assert_eq!(repeated.map(|read| read.watched), Some(vec![3]));
         assert!(read(&[(1, "nonsense")])?.is_none());
         assert!(read(&[])?.is_none());
         Ok(())
@@ -115,9 +139,11 @@ mod tests {
         let mut achievements = read(&[(1, "M:0xH0001>=10"), (2, "M:0xH0002>=10")])?
             .context("two achievements to watch")?;
         let mut memory = |first: u8| {
-            achievements
-                .runtime
-                .frame(&|address| if address == 1 { first } else { 0 })
+            achievements.runtime.frame(&|address, bytes: &mut [u8]| {
+                if address == 1 {
+                    bytes[0] = first;
+                }
+            })
         };
         memory(0);
         memory(4);

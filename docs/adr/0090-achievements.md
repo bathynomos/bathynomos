@@ -42,11 +42,11 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 - **The shell records an unlock and shows a notice**, with its picture, its title and nothing to press. Notices are silent over a game, as all are.
 - **A shell that restarts misses nothing**: the engine reports every unlock since the game started, and one that is recorded already changes nothing. An unlock is lost only when the game ends in the seconds that the shell takes to restart.
 - **The lists of a game can change only between two starts of it**: what arrives while it is open is for the next one.
-- **The systems** are those that the service has and whose core shows it the console's memory where it expects it. The others have none, and nothing says so. A test for each core compares what is read with what the program wrote.
+- **The systems** are those that the service has and whose core shows it the console's memory where it expects it. The others have none, and nothing says so. A test for each core compares what is read with what a program wrote, or with the program itself where the console loads it. A condition that names memory which the core does not show is not evaluated: zeros in its place could unlock it.
 
 | System | Core | Evaluated |
 |---|---|---|
-| Game Boy Advance, Game Boy, Game Boy Color, NES, Super NES, Nintendo DS, PlayStation, PSP, Master System, Game Gear, Dreamcast, GameCube, Wii | those of [0022](0022-libretro-cores.md), SwanStation with a patch that shows the scratchpad | Yes |
+| Game Boy Advance, Game Boy, Game Boy Color, NES, Super NES, Nintendo DS, PlayStation, PSP, Master System, Game Gear, Dreamcast, GameCube, Wii | those of [0022](0022-libretro-cores.md), with patches that show the scratchpad of a PlayStation, every bank of a Game Boy cartridge, and the RAM of the SA-1 and of the Super FX | Yes |
 | Mega Drive | BlastEm | Yes. The service lists the core as [unsupported](https://docs.retroachievements.org/developer-docs/unsupported-emulators-and-cores) for its work RAM, which the test finds where the service has it |
 | Nintendo 3DS, Windows and native games | | No: the service has no list |
 
@@ -81,7 +81,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 
 ## Consequences
 - **The conditions are kept on the console for offline play**, which the help for players of the service does not foresee, though its server takes what results from it. They are kept for the account that asked for them and never leave the console. The project owner asks for the service's agreement when registering the client, before the first release that offers achievements.
-- `rcheevos` is in the repository, unchanged, in `crates/bathynomos-rcheevos/rcheevos/`, at a release. It is C that reads files and answers from outside, so the two tasks that do it are apart from everything else. The engine only gives it conditions.
+- `rcheevos` is in the repository, unchanged, in `crates/bathynomos-rcheevos/rcheevos/`, at a release. Only what the evaluation needs is there; the rest comes with the two tasks. It is C that reads files and answers from outside, so these tasks are apart from everything else. The engine only gives it conditions.
 - The tests use lists written for them, never those of the service, and a server of their own that checks requests as the real one does. No test talks to the service.
 - Rewinding, save states or cheats, if they ever come, are allowed in casual mode.
 
