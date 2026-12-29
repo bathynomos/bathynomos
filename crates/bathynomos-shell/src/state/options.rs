@@ -22,6 +22,8 @@ pub enum GameOption {
     EarlierSaves,
     /// Shows for a game that something was added to.
     Additions,
+    /// Shows for a game that another console can have, while there is one.
+    Send,
     /// Copies the game to this place, then takes it away from its own. Shows for each other
     /// place that is connected, while the game has no unit.
     Move(Place),
@@ -39,6 +41,7 @@ pub(super) struct GameConditions {
     pub(super) markable: bool,
     pub(super) has_buttons: bool,
     pub(super) has_earlier_saves: bool,
+    pub(super) sendable: bool,
     pub(super) moves_to: Vec<Place>,
     pub(super) has_additions: bool,
 }
@@ -168,6 +171,7 @@ impl Options {
             (GameOption::Buttons, conditions.has_buttons),
             (GameOption::EarlierSaves, conditions.has_earlier_saves),
             (GameOption::Additions, conditions.has_additions),
+            (GameOption::Send, conditions.sendable),
         ];
         let last = [(GameOption::Remove, conditions.removable)];
         (first.into_iter().chain(moves).chain(last))

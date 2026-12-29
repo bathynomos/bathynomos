@@ -109,9 +109,6 @@ impl SaveError {
     }
 }
 
-/// Most discs of a game, as a set of the library has them.
-pub const DISC_LIMIT: u32 = 99;
-
 /// The disc drive of the console of an open game.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DiscDrive {

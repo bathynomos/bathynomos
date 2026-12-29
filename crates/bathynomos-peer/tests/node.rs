@@ -397,7 +397,7 @@ async fn a_game_goes_on_from_another_device_when_the_first_goes_away() -> TestRe
     assert_eq!(second.store.install("Disc", &files)?, key);
     let relay = Relay::before(first.address(), 4 * MIB).await?;
 
-    to.node()?.fetch(key.clone());
+    to.node()?.fetch(key.clone(), None);
     let waiting = wait_transfer(&mut to, &key, |_| true).await?;
     assert_eq!(waiting, TransferState::Waiting);
     to.node()?.pair_at(relay.address);
@@ -445,14 +445,14 @@ async fn a_game_that_cannot_come_says_why() -> TestResult {
     let digest = Digest::of(&file);
     let key = one.store.install("Game", &[("rom", file)])?;
     one.store.set_corrupt(digest, true);
-    other.node()?.fetch(key.clone());
+    other.node()?.fetch(key.clone(), None);
     assert_eq!(
         wait_transfer(&mut other, &key, is_over).await?,
         TransferState::Failed(TransferFailure::Damaged)
     );
     one.store.set_corrupt(digest, false);
     other.store.set_room(1000);
-    other.node()?.fetch(key.clone());
+    other.node()?.fetch(key.clone(), None);
     assert_eq!(
         wait_transfer(&mut other, &key, is_over).await?,
         TransferState::Failed(TransferFailure::NoRoom)
@@ -479,7 +479,7 @@ async fn a_game_that_cannot_come_says_why() -> TestResult {
     let before = other.store.games(&id)?;
     one.store.uninstall(&key);
     assert_eq!(other.store.games(&id)?, before);
-    other.node()?.fetch(key.clone());
+    other.node()?.fetch(key.clone(), None);
     assert_eq!(
         wait_transfer(&mut other, &key, is_over).await?,
         TransferState::Failed(TransferFailure::Gone)
@@ -493,7 +493,7 @@ async fn a_game_waits_behind_the_one_that_is_played() -> TestResult {
     let file = bytes(12, 3 * MIB);
     let key = one.store.install("Game", &[("rom", file.clone())])?;
     other.node()?.hold_games(true);
-    other.node()?.fetch(key.clone());
+    other.node()?.fetch(key.clone(), None);
     assert_eq!(
         wait_transfer(&mut other, &key, |_| true).await?,
         TransferState::Waiting
@@ -529,7 +529,7 @@ async fn a_game_that_is_no_longer_wanted_is_dropped() -> TestResult {
     let digest = Digest::of(&file);
     let key = one.store.install("Game", &[("rom", file)])?;
     let relay = Relay::before(one.address(), 2 * MIB).await?;
-    other.node()?.fetch(key.clone());
+    other.node()?.fetch(key.clone(), None);
     other.node()?.pair_at(relay.address);
     relay.holds().await?;
     let of = key.clone();
@@ -673,11 +673,11 @@ async fn an_application_learns_of_keepers_alone() -> TestResult {
 }
 
 #[tokio::test]
-async fn a_friend_gets_the_game_it_was_offered_alone() -> TestResult {
+async fn a_friend_gets_the_game_that_was_sent_to_it_alone() -> TestResult {
     let mut one = Member::console("One").await?;
     let mut friend = Member::console("Friend").await?;
-    one.node()?.set_friends(vec![friend.as_friend()]);
-    friend.node()?.set_friends(vec![one.as_friend()]);
+    one.node()?.set_friends(vec![friend.as_friend(&[])]);
+    friend.node()?.set_friends(vec![one.as_friend(&[])]);
     let offered = one
         .store
         .install("Offered", &[("rom", bytes(17, 100_000))])?;
@@ -703,6 +703,8 @@ async fn a_friend_gets_the_game_it_was_offered_alone() -> TestResult {
             "{request:?}"
         );
     }
+    let games = [offered.clone()];
+    one.node()?.set_friends(vec![friend.as_friend(&games)]);
     let sent = one
         .node()?
         .request(&friend.id(), Request::TakeGame(offered.clone()))

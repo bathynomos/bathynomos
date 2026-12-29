@@ -9,6 +9,7 @@ use std::io;
 use std::path::Path;
 use std::time::SystemTime;
 
+use bathynomos_game_files::scan::Source;
 use bathynomos_games::{GameId, SystemId};
 use serde::Deserialize;
 use tracing::{info, warn};
@@ -21,7 +22,7 @@ use crate::library::{CONTENT_DIR, Game, Library, Result, SETUP_DIR, remove_tree}
 use crate::matching::{self, Name};
 use crate::overlay;
 use crate::package::PackageError;
-use crate::scan::{Candidate, Reason, Source};
+use crate::scan::{Candidate, Reason};
 use crate::title;
 use crate::titles::{self, Effect, Kind, Title};
 use crate::tree::{self, Unreadable};
@@ -70,7 +71,7 @@ impl Candidate {
     /// Whether the player may say which game it is for.
     pub fn may_go_into_a_game(&self) -> bool {
         matches!(
-            self.source,
+            self.found.source,
             Source::Installer { .. } | Source::Folder { .. }
         )
     }
@@ -81,7 +82,7 @@ impl Candidate {
     pub fn may_go_into(&self, game: &Game) -> bool {
         game.system == SystemId::Pc
             && game.files.is_some()
-            && match self.source {
+            && match self.found.source {
                 Source::Installer { .. } => game.installed,
                 Source::Folder { .. } => !game.installed,
                 _ => false,
@@ -90,12 +91,12 @@ impl Candidate {
 
     /// The names it goes by, the surest first.
     fn names(&self) -> Vec<Name> {
-        let product = match &self.source {
+        let product = match &self.found.source {
             Source::Installer { product, .. } => product.name.as_deref(),
             _ => None,
         };
         let file = self.file_name().file;
-        let file = match self.source {
+        let file = match self.found.source {
             Source::Installer { .. } => format::stem(&file),
             _ => &file,
         };
@@ -115,12 +116,12 @@ impl Candidate {
     }
 
     pub(crate) fn added(&self, digest: &GameId, added: SystemTime) -> Added {
-        let (name, version) = match &self.source {
+        let (name, version) = match &self.found.source {
             Source::Installer { product, .. } => (product.name.clone(), product.version.clone()),
             _ => (None, None),
         };
-        let name = name.unwrap_or_else(|| self.title.clone());
-        Added::new(name, version, self.source_key(), digest, added)
+        let name = name.unwrap_or_else(|| self.found.title.clone());
+        Added::new(name, version, self.found.source_key(), digest, added)
     }
 
     /// The same for the title that it is, which goes with a game.
@@ -157,7 +158,7 @@ pub fn arrange(candidates: &[Candidate], games: &mut [usize]) {
     games.sort_by_cached_key(|game| {
         let place = places.get(game);
         let candidate = candidates.get(*game);
-        if let Some(title) = candidate.and_then(|candidate| candidate.holds.title()) {
+        if let Some(title) = candidate.and_then(|candidate| candidate.found.holds.title()) {
             let version = vec![(title.version.into(), String::new())];
             return (true, None, Some((title.kind == Kind::AddOn, version)));
         }
@@ -305,7 +306,7 @@ impl Library {
     /// The game that a candidate goes into, among those `there`: by its number if it is a
     /// title, or else as the player chose, or by its names.
     pub(crate) fn destination(candidate: &Candidate, there: &[ChangeableGame]) -> Option<GameId> {
-        if let Some(title) = candidate.holds.title() {
+        if let Some(title) = candidate.found.holds.title() {
             return there
                 .iter()
                 .filter(|game| game.game.system == candidate.system())
@@ -319,6 +320,7 @@ impl Library {
         let has_program = |game: &ChangeableGame| {
             game.game.installed
                 || candidate
+                    .found
                     .files
                     .iter()
                     .any(|file| file.path.eq_ignore_ascii_case(&game.state.program))
@@ -398,8 +400,9 @@ impl Library {
             state.additions.push(candidate.added(&digest, added));
             state
         } else {
-            let entry = candidate.files.first().map(|file| file.path.as_str());
+            let entry = candidate.found.files.first().map(|file| file.path.as_str());
             let program = candidate
+                .found
                 .files
                 .iter()
                 .map(|file| file.path.as_str())
@@ -441,7 +444,7 @@ fn put_beside(
     staged: &Staged,
 ) -> Result<Option<State>, Failure> {
     let staging = staged.staging.path();
-    let copied = staging.join(candidate.file_on_console());
+    let copied = staging.join(candidate.found.file_on_console());
     let skip = |error: PackageError| Failure::Skip(error.into());
     let title = titles::read(before.game.system, &copied).map_err(skip)?;
     let mut state = before.state.clone();

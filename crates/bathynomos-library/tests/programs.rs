@@ -157,7 +157,7 @@ impl Place {
     /// Puts on the drive a recipe with `parts`, the text `more` and its own `files`.
     fn write(&self, parts: &[Part<'_>], more: &str, files: &[(&str, u32)]) -> TestResult {
         let mut recipe = format!(
-            "format = 2\nid = \"example-quest\"\nrevision = 1\ntitle = \"Example Quest\"\n\
+            "format = 1\nid = \"example-quest\"\nrevision = 1\ntitle = \"Example Quest\"\n\
              version = \"1.0\"\nlicence = \"MIT\"\nsources = \"https://example.org/quest\"\n\
              build = \"official\"\nexec = [\"{{program}}/bin/quest\"]\n{more}\n"
         );

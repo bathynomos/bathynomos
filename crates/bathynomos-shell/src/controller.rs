@@ -53,10 +53,13 @@ use crate::devices_view::DevicesView;
 use crate::drawing::{Drawing, Line, Printed, Tone};
 use crate::drives::DriveId;
 use crate::drives_view::{DrivesView, place_position};
+use crate::elsewhere_view::{ElsewhereView, GameView};
 use crate::engines_view::{EnginesView, FileView, SystemView, system_maps};
 use crate::first_boot_view::FirstBootView;
 use crate::hid::Link;
-use crate::home_devices::{self, DeviceId, News};
+use crate::home_devices::{
+    self, DeviceId, HomeTransfer, HomeTransferFailure, HomeTransferState, News, NotTaken,
+};
 use crate::importer::{self, Found};
 use crate::input::{self, DisplayInfo, GameButton, RawAxis, RawButton, ShellAction, SystemKey};
 use crate::installer_view::InstallerView;
@@ -69,6 +72,7 @@ use crate::network_view::NetworkView;
 use crate::player_engines;
 use crate::recipes;
 use crate::saves_view::{EarlierSavesView, SaveView};
+use crate::sending_view::SendingView;
 use crate::settings::{
     ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, ScreenLayout, UiScale,
 };
@@ -76,14 +80,15 @@ use crate::sheet;
 use crate::state::{
     self, AboutRow, AddRow, Battery, ButtonsFocus, Charge, ChargeLimit, Configuration, Confirm,
     Connection, ControllerEvent, ControllerTest, Copying, DestinationPage, DevicesPlace, Dialog,
-    Display, DisplayEvent, DisplayName, Edited, Effect, Element, EngineRow, Entry, EyePhase,
-    GameButtons, GameOption, GamePage, Group, HomeView, Identity, ImportStep, Input, KeyboardEvent,
-    Level, LibraryTab, Light, LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode,
-    NetworkRow, Notice, NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Phase, Place,
-    PowerRequest, PowerRow, ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal, RecipeRow,
-    ResetButton, Screen, ScrollStep, Section, SettingsRow, Shell, Slot, SortingRow, SoundOutput,
-    Speed, Step, Stop, Subject, Supply, SupplyFrom, SystemButton, TestEvent, TextEnds, TextSubject,
-    Touch, TransferAction, TransferOrder, UpdateStep, Warning, physical_keyboards,
+    Display, DisplayEvent, DisplayName, Edited, Effect, Element, ElsewhereFilter, ElsewhereSort,
+    EngineRow, Entry, EyePhase, GameButtons, GameOption, GamePage, Group, HomeView, Identity,
+    ImportStep, Input, KeyboardEvent, Level, LibraryTab, Light, LightChange, List, Listed,
+    MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice, NoticeKind, NoticeTone, OnlineSearch,
+    Origin, Outcome, Phase, Place, PowerRequest, PowerRow, ProfileRow, ProfilesPlace, Progress,
+    Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen, ScrollStep, Section, SettingsRow, Shell,
+    Slot, SortingRow, SoundOutput, Speed, Step, Stop, Subject, Supply, SupplyFrom, SystemButton,
+    TestEvent, TextEnds, TextSubject, Touch, TransferAction, TransferOrder, UpdateStep, Warning,
+    physical_keyboards,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
@@ -761,10 +766,29 @@ impl ShellController {
                 before.catalogues.offers != after.catalogues.offers,
                 Self::catalogue_offers_changed,
             ),
+            // The games first: the rest is about them.
+            (
+                before.elsewhere.games != after.elsewhere.games,
+                Self::elsewhere_games_changed,
+            ),
+            (
+                before.elsewhere.marks != after.elsewhere.marks,
+                Self::elsewhere_marks_changed,
+            ),
+            (
+                (&before.elsewhere.rows, &before.elsewhere.order)
+                    != (&after.elsewhere.rows, &after.elsewhere.order),
+                Self::elsewhere_order_changed,
+            ),
+            (
+                before.elsewhere.shows_other_than(&after.elsewhere),
+                Self::elsewhere_changed,
+            ),
             (
                 before.saves_to_choose != after.saves_to_choose,
                 Self::saves_to_choose_changed,
             ),
+            (before.sending != after.sending, Self::sending_changed),
             (
                 before.earlier_saves != after.earlier_saves,
                 Self::earlier_saves_changed,
@@ -1907,6 +1931,7 @@ impl ShellController {
                 ("row", QVariant::from(&row.row.repr)),
                 ("platform", QVariant::from(&platform)),
                 ("platformName", QVariant::from(&QString::from(name))),
+                ("name", QVariant::from(&QString::from(&row.name))),
                 ("chosen", QVariant::from(&row.chosen)),
             ]
         }))
@@ -2626,6 +2651,72 @@ impl ShellController {
         self.view.catalogues.added.to_qt()
     }
 
+    pub(crate) fn elsewhere_open(&self) -> bool {
+        self.view.elsewhere.is_shown
+    }
+
+    pub(crate) fn elsewhere_tab(&self) -> ffi::ElsewhereTab {
+        self.view.elsewhere.tab
+    }
+
+    pub(crate) fn elsewhere_filtered(&self) -> bool {
+        self.view.elsewhere.is_filtered
+    }
+
+    pub(crate) fn elsewhere_alone(&self) -> bool {
+        self.view.elsewhere.is_alone
+    }
+
+    pub(crate) fn elsewhere_games(&self) -> QList<QVariant> {
+        self.view.elsewhere.games_to_qt()
+    }
+
+    pub(crate) fn elsewhere_marks(&self) -> QVariantMap {
+        self.view.elsewhere.marks_to_qt()
+    }
+
+    pub(crate) fn elsewhere_rows(&self) -> QList<QVariant> {
+        self.view.elsewhere.rows_to_qt()
+    }
+
+    pub(crate) fn elsewhere_order(&self) -> QList<i32> {
+        list(self.view.elsewhere.order.iter().copied())
+    }
+
+    pub(crate) fn elsewhere_row_focuses(&self) -> QList<i32> {
+        list(self.view.elsewhere.row_focuses.iter().copied())
+    }
+
+    pub(crate) fn elsewhere_row(&self) -> i32 {
+        self.view.elsewhere.row
+    }
+
+    pub(crate) fn elsewhere_focus(&self) -> i32 {
+        self.view.elsewhere.focus
+    }
+
+    pub(crate) fn elsewhere_game(&self) -> QVariantMap {
+        let game = self.view.elsewhere.game.as_ref();
+        game.map(GameView::to_qt).unwrap_or_default()
+    }
+
+    pub(crate) fn elsewhere_details_open(&self) -> bool {
+        self.view.elsewhere.details_open
+    }
+
+    pub(crate) fn elsewhere_versions_open(&self) -> bool {
+        self.view.elsewhere.versions_open
+    }
+
+    pub(crate) fn elsewhere_version_focus(&self) -> i32 {
+        self.view.elsewhere.version_focus
+    }
+
+    pub(crate) fn elsewhere_opened(&self) -> QVariantMap {
+        let game = self.view.elsewhere.opened.as_ref();
+        game.map(GameView::to_qt).unwrap_or_default()
+    }
+
     pub(crate) fn my_devices(&self) -> QList<QVariant> {
         self.view.my_devices.rows_to_qt()
     }
@@ -2668,6 +2759,10 @@ impl ShellController {
 
     pub(crate) fn starts_without_save(&self) -> bool {
         self.view.starts_without_save
+    }
+
+    pub(crate) fn sending_view(&self) -> &SendingView {
+        &self.view.sending
     }
 
     pub(crate) fn further_console(&self) -> QString {
@@ -3371,7 +3466,9 @@ struct View {
     add: AddView,
     catalogues: CataloguesView,
     saves_to_choose: Vec<SaveView>,
+    sending: SendingView,
     earlier_saves: EarlierSavesView,
+    elsewhere: ElsewhereView,
     /// Whether A starts the game that launches without the save on its way.
     starts_without_save: bool,
     /// The console where the player went further with the open game.
@@ -3467,12 +3564,15 @@ struct SortingRowView {
     row: ffi::SortingRow,
     /// Which one a row of a platform is about.
     platform: Option<SystemView>,
+    /// Of the device that it is about, or the part of the titles that shows.
+    name: String,
     /// Whether it is the one chosen, or is on.
     chosen: bool,
 }
 
 impl SortingView {
     fn of(shell: &Shell) -> Self {
+        let elsewhere = (shell.elsewhere_filter()).filter(|_| shell.elsewhere_is_shown());
         let rows = shell.sorting_rows();
         let focus = shell
             .sorting()
@@ -3480,9 +3580,11 @@ impl SortingView {
         Self {
             offered: shell.sorting_offered(),
             filtered: shell.is_filtered(),
-            rows: rows
-                .into_iter()
-                .map(|row| SortingRowView::of(shell, row))
+            rows: (rows.into_iter())
+                .map(|row| match elsewhere {
+                    Some(filter) => SortingRowView::of_elsewhere(shell, row, filter),
+                    None => SortingRowView::of(shell, row),
+                })
                 .collect(),
             focus: optional_index(focus),
         }
@@ -3490,6 +3592,41 @@ impl SortingView {
 }
 
 impl SortingRowView {
+    /// `row` of the page "All my games".
+    fn of_elsewhere(shell: &Shell, row: SortingRow, filter: &ElsewhereFilter) -> Self {
+        let sorts = |sort| shell.elsewhere_sort() == Some(sort);
+        match row {
+            SortingRow::SortElsewhere(ElsewhereSort::Library(sort)) => Self {
+                chosen: sorts(ElsewhereSort::Library(sort)),
+                ..Self::of(shell, SortingRow::Sort(sort))
+            },
+            SortingRow::NeverPlayed => Self {
+                chosen: filter.never_played,
+                ..Self::of(shell, row)
+            },
+            SortingRow::Platform(platform) => Self {
+                chosen: filter.platform == platform,
+                ..Self::of(shell, row)
+            },
+            SortingRow::SortElsewhere(ElsewhereSort::Added) => Self {
+                chosen: sorts(ElsewhereSort::Added),
+                ..Self::of(shell, row)
+            },
+            SortingRow::Search => Self {
+                name: filter.search.clone(),
+                ..Self::of(shell, row)
+            },
+            SortingRow::Device(device) => Self {
+                name: device
+                    .and_then(|device| shell.home_device(device))
+                    .map_or_else(String::new, |(device, _)| device.name.clone()),
+                chosen: filter.device == device,
+                ..Self::of(shell, row)
+            },
+            SortingRow::Sort(_) | SortingRow::Reset => Self::of(shell, row),
+        }
+    }
+
     fn of(shell: &Shell, row: SortingRow) -> Self {
         let filter = shell.home().filter;
         let (shown, platform, chosen) = match row {
@@ -3509,10 +3646,14 @@ impl SortingRowView {
                 filter.platform == platform,
             ),
             SortingRow::Reset => (ffi::SortingRow::ResetRow, None, false),
+            SortingRow::SortElsewhere(_) => (ffi::SortingRow::AddedRow, None, false),
+            SortingRow::Search => (ffi::SortingRow::SearchRow, None, false),
+            SortingRow::Device(_) => (ffi::SortingRow::HoldingDeviceRow, None, false),
         };
         Self {
             row: shown,
             platform,
+            name: String::new(),
             chosen,
         }
     }
@@ -3640,6 +3781,7 @@ fn transfer_speeds(shell: &Shell) -> Vec<f64> {
     let speed = match shell.listed_focus() {
         Some(Listed::Import) => shell.import().copying().map(Copying::speed),
         Some(Listed::Transfer(id)) => shell.transfer_speed(id),
+        Some(Listed::FromHome(game)) => shell.home_transfer_speed(&game),
         Some(Listed::Finished(_)) | None => None,
     };
     speed.map_or_else(Vec::new, |speed| speed.samples().map(bytes).collect())
@@ -3652,12 +3794,10 @@ impl AddView {
         let list = shell.transfers_open();
         let listed = if list { shell.listed() } else { Vec::new() };
         let focused = shell.listed_focus();
-        let action = match focused {
-            Some(Listed::Transfer(id)) => (shell.transfers().get(id))
-                .zip(shell.main_action(id))
-                .map(|(entry, action)| transfer_option(action, entry).repr),
-            Some(Listed::Import | Listed::Finished(_)) | None => None,
-        };
+        let action = focused.and_then(|focused| {
+            let action = shell.main_action(focused)?;
+            Some(transfer_option(shell, focused, action).repr)
+        });
         Self {
             open: shell.add_open(),
             list,
@@ -3707,20 +3847,20 @@ struct TransferOptionsView {
 
 impl TransferOptionsView {
     fn of(shell: &Shell) -> Self {
-        let Some((entry, focus)) = shell.transfer_options() else {
+        let Some((listed, focus)) = shell.transfer_options() else {
             return Self {
                 transfer: (shell.transfer_asked_about())
-                    .and_then(|id| TransferView::of(shell, Listed::Transfer(id))),
+                    .and_then(|listed| TransferView::of(shell, listed)),
                 ..Self::default()
             };
         };
-        let entries = shell.transfer_actions(entry);
+        let entries = shell.listed_actions(listed);
         Self {
             is_open: true,
-            transfer: TransferView::of(shell, Listed::Transfer(entry.transfer.id)),
+            transfer: TransferView::of(shell, listed),
             entries: entries
                 .iter()
-                .map(|&action| transfer_option(action, entry))
+                .map(|&action| transfer_option(shell, listed, action))
                 .collect(),
             focus: optional_index(entries.iter().position(|&action| action == focus)),
         }
@@ -3741,7 +3881,7 @@ impl TransferOptionsView {
 
 /// An entry of the list of transfers.
 #[derive(Clone, PartialEq)]
-struct TransferView {
+pub struct TransferView {
     /// The title of the only game; empty for several.
     title: String,
     games: i32,
@@ -3775,7 +3915,7 @@ struct TransferView {
 }
 
 impl TransferView {
-    fn of(shell: &Shell, listed: Listed) -> Option<Self> {
+    pub fn of(shell: &Shell, listed: Listed) -> Option<Self> {
         match listed {
             Listed::Import => Self::of_import(shell),
             Listed::Transfer(id) => {
@@ -3788,6 +3928,10 @@ impl TransferView {
                     group: transfer_group(shell.group(listed)),
                     ..Self::of_entry(shell, entry)
                 })
+            }
+            Listed::FromHome(game) => {
+                let transfer = shell.home_transfer(&game)?;
+                Some(Self::from_home(shell, transfer))
             }
             Listed::Finished(id) => {
                 let position = shell.library().position(&id)?;
@@ -3860,6 +4004,42 @@ impl TransferView {
         }
     }
 
+    fn from_home(shell: &Shell, transfer: &HomeTransfer) -> Self {
+        Self {
+            title: transfer.title.clone(),
+            games: 1,
+            cover: (transfer.cover.as_deref().and_then(|cover| cover.to_str()))
+                .map(|cover| QUrl::from_local_file(&QString::from(cover)).to_string())
+                .unwrap_or_default(),
+            origin: transfer.from.clone(),
+            drive: String::new(),
+            from_drive: false,
+            has_options: true,
+            moves: false,
+            place: -1,
+            state: match transfer.state {
+                HomeTransferState::Queued => ffi::TransferState::TransferWaiting,
+                HomeTransferState::WaitingForDevice => ffi::TransferState::TransferWaitingForDevice,
+                HomeTransferState::Copying => ffi::TransferState::TransferCopying,
+                HomeTransferState::Installing => ffi::TransferState::TransferInstalling,
+                HomeTransferState::Failed(why) => match why {
+                    HomeTransferFailure::NoRoom => ffi::TransferState::TransferTooLarge,
+                    HomeTransferFailure::Gone => ffi::TransferState::TransferGone,
+                    HomeTransferFailure::Failed => ffi::TransferState::TransferNotDownloaded,
+                },
+            },
+            copied_bytes: bytes(transfer.received),
+            total_bytes: bytes(transfer.size),
+            room_bytes: bytes(transfer.size),
+            free_bytes: -1.0,
+            remaining_seconds: optional_seconds(shell.home_transfer_remaining(transfer)),
+            speed: bytes_a_second(shell.home_transfer_speed(&transfer.game)),
+            group: transfer_group(shell.group(Listed::FromHome(transfer.game))),
+            finished: -1,
+            added: None,
+        }
+    }
+
     fn of_import(shell: &Shell) -> Option<Self> {
         let copying = shell.import().copying()?;
         let found = copying.found();
@@ -3895,7 +4075,7 @@ impl TransferView {
         })
     }
 
-    fn to_qt(&self) -> QMap<QMapPair_QString_QVariant> {
+    pub fn to_qt(&self) -> QMap<QMapPair_QString_QVariant> {
         let text = |text: &str| QVariant::from(&QString::from(text));
         let mut transfer = QMap::<QMapPair_QString_QVariant>::default();
         for (name, value) in [
@@ -4035,8 +4215,12 @@ fn transfer_state(shell: &Shell, entry: &Entry) -> ffi::TransferState {
     }
 }
 
-fn transfer_option(action: TransferAction, entry: &Entry) -> ffi::TransferOption {
-    match (action, entry.transfer.hold) {
+fn transfer_option(shell: &Shell, listed: Listed, action: TransferAction) -> ffi::TransferOption {
+    let entry = match listed {
+        Listed::Transfer(id) => shell.transfers().get(id),
+        Listed::Import | Listed::FromHome(_) | Listed::Finished(_) => None,
+    };
+    match (action, entry.and_then(|entry| entry.transfer.hold)) {
         (TransferAction::FreeSpace, _) => ffi::TransferOption::FreeSpaceForTransfer,
         (TransferAction::Pause, _) => ffi::TransferOption::PauseTransfer,
         (TransferAction::PutFirst, _) => ffi::TransferOption::PutTransferFirst,
@@ -4044,8 +4228,11 @@ fn transfer_option(action: TransferAction, entry: &Entry) -> ffi::TransferOption
         (TransferAction::ResumeAll, _) => ffi::TransferOption::ResumeAllTransfers,
         (TransferAction::Remove, _) => ffi::TransferOption::RemoveTransfer,
         (TransferAction::GoOn, Some(Hold::Failed(_))) => ffi::TransferOption::RetryTransfer,
+        (TransferAction::GoOn, _) if matches!(listed, Listed::FromHome(_)) => {
+            ffi::TransferOption::RetryTransfer
+        }
         (TransferAction::GoOn, Some(Hold::Needs(_))) => ffi::TransferOption::ContinueTransfer,
-        (TransferAction::Open, _) if entry.phase == Phase::Open => {
+        (TransferAction::Open, _) if entry.is_some_and(|entry| entry.phase == Phase::Open) => {
             ffi::TransferOption::ResumeTransfer
         }
         (TransferAction::Open, Some(Hold::Needs(_))) => ffi::TransferOption::AnswerTransfer,
@@ -4800,9 +4987,16 @@ impl NoticeView {
                 NoticeKind::HomeDevices(
                     News::DeviceAdded(_, name)
                     | News::DeviceRemoved(_, name)
-                    | News::TakenOut(name),
+                    | News::TakenOut(name)
+                    | News::GameProposed(_, name)
+                    | News::GameMadeReady(_, name)
+                    | News::GameSent(_, name)
+                    | News::GameNotTaken(_, name, _)
+                    | News::GameNotSent(_, name),
                 )
-                | NoticeKind::SaveOnItsWay(name),
+                | NoticeKind::SaveOnItsWay(name)
+                | NoticeKind::GameComes(name)
+                | NoticeKind::ReceiverIsOff(name),
                 _,
             ) => name.clone(),
             (NoticeKind::CannotInstall(refusal), _) => refused_name(refusal).to_owned(),
@@ -5012,6 +5206,7 @@ impl View {
                     | Confirm::GoBack { game }
                     | Confirm::DeletePrevious { game }
                     | Confirm::ChooseSave { game, .. }
+                    | Confirm::SendGame { game, .. }
                     | Confirm::WentFurther { game },
                 ) => index(game),
                 _ => optional_index(shell.who_plays().map(|(game, _)| game)),
@@ -5129,11 +5324,13 @@ impl View {
             makes_room: shell.makes_room(),
             add: AddView::of(shell),
             catalogues: CataloguesView::of(shell),
+            elsewhere: ElsewhereView::of(shell),
             my_devices: MyDevicesView::of(shell),
             saves_to_choose: match home_dialog.map(|dialog| dialog.confirm) {
                 Some(Confirm::ChooseSave { .. }) => SaveView::to_choose(shell),
                 _ => Vec::new(),
             },
+            sending: SendingView::of(shell),
             earlier_saves: EarlierSavesView::of(shell),
             starts_without_save: shell.starts_without_save(),
             further_console: shell.further_console().unwrap_or_default().to_owned(),
@@ -5201,6 +5398,7 @@ impl View {
         }
         self.text_subject = self.text_subject.or(before.text_subject);
         self.earlier_saves = self.earlier_saves.after(&before.earlier_saves);
+        self.sending = self.sending.after(&before.sending);
         if self.saves_to_choose.is_empty() {
             self.saves_to_choose.clone_from(&before.saves_to_choose);
         }
@@ -5229,6 +5427,7 @@ impl View {
         self.network = self.network.after(&before.network);
         self.add = self.add.after(&before.add);
         self.catalogues = self.catalogues.after(&before.catalogues);
+        self.elsewhere = self.elsewhere.after(&before.elsewhere);
         self.my_devices = self.my_devices.after(&before.my_devices);
         self.import = self.import.after(&before.import);
         self.storage = self.storage.after(&before.storage);
@@ -5346,6 +5545,8 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::Switch { .. }) => ffi::Dialog::SwitchDialog,
         Some(Confirm::ChooseSave { .. }) => ffi::Dialog::ChooseSaveDialog,
         Some(Confirm::WentFurther { .. }) => ffi::Dialog::WentFurtherDialog,
+        Some(Confirm::SendGame { .. }) => ffi::Dialog::SendGameDialog,
+        Some(Confirm::TakeGame { .. }) => ffi::Dialog::TakeGameDialog,
         Some(Confirm::Close) => ffi::Dialog::CloseDialog,
         Some(Confirm::RemoveGame { .. }) => ffi::Dialog::RemoveGameDialog,
         Some(Confirm::DeleteSave { .. }) => ffi::Dialog::DeleteSaveDialog,
@@ -5418,6 +5619,7 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
         GameOption::Buttons => ffi::GameOption::ButtonsOption,
         GameOption::EarlierSaves => ffi::GameOption::EarlierSavesOption,
         GameOption::Additions => ffi::GameOption::AdditionsOption,
+        GameOption::Send => ffi::GameOption::SendOption,
         GameOption::Move(_) => ffi::GameOption::MoveOption,
         GameOption::Close => ffi::GameOption::CloseOption,
         GameOption::Remove => ffi::GameOption::RemoveOption,
@@ -5494,6 +5696,7 @@ fn add_row(row: AddRow) -> ffi::AddRow {
         AddRow::Transfers => ffi::AddRow::TransfersRow,
         AddRow::UsbDrive => ffi::AddRow::UsbDriveRow,
         AddRow::BathynomosApps => ffi::AddRow::BathynomosAppsRow,
+        AddRow::AllMyGames => ffi::AddRow::AllMyGamesRow,
         AddRow::Catalogues => ffi::AddRow::CataloguesRow,
     }
 }
@@ -5699,6 +5902,7 @@ fn text_subject(subject: TextSubject) -> ffi::TextSubject {
         TextSubject::ConsoleName => ffi::TextSubject::ConsoleNameText,
         TextSubject::DeviceName => ffi::TextSubject::DeviceNameText,
         TextSubject::DeviceAddress => ffi::TextSubject::DeviceAddressText,
+        TextSubject::GameSearch => ffi::TextSubject::GameSearchText,
     }
 }
 
@@ -5995,9 +6199,21 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
             News::NoRoomForSave(_) => ffi::NoticeKind::NoRoomForSave,
             News::NotReturned(_) => ffi::NoticeKind::NotReturned,
             News::NeedsNewerVersion(_) => ffi::NoticeKind::SaveNeedsNewerVersion,
+            News::GameProposed(..) => ffi::NoticeKind::GameProposed,
+            News::GameMadeReady(..) => ffi::NoticeKind::GameMadeReady,
+            News::GameSent(..) => ffi::NoticeKind::GameSent,
+            News::GameNotTaken(_, _, why) => match why {
+                NotTaken::Declined => ffi::NoticeKind::GameDeclined,
+                NotTaken::AlreadyThere => ffi::NoticeKind::GameAlreadyThere,
+                NotTaken::CannotRun => ffi::NoticeKind::GameBeyondReceiver,
+            },
+            News::GameNotSent(..) => ffi::NoticeKind::GameNotSent,
+            News::GameStays(_) => ffi::NoticeKind::GameStays,
             News::NotChanged => ffi::NoticeKind::HomeNotChanged,
         },
         NoticeKind::SaveOnItsWay(_) => ffi::NoticeKind::SaveOnItsWay,
+        NoticeKind::GameComes(_) => ffi::NoticeKind::GameComes,
+        NoticeKind::ReceiverIsOff(_) => ffi::NoticeKind::ReceiverIsOff,
         NoticeKind::NothingToSupply => ffi::NoticeKind::NothingToSupply,
         NoticeKind::BeingInstalled => ffi::NoticeKind::BeingInstalled,
         NoticeKind::BeingMoved => ffi::NoticeKind::BeingMoved,

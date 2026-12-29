@@ -60,7 +60,7 @@ The database and the container do not change: sets of ids and the play time of o
 
 - `.revision` in a save directory, which no engine writes ([engine manifest](../../protocols/engine-manifest.md#saves));
 - `saves/.arriving/`, for saves being received, and `.replacement` in a save directory, which tells the received one from the old one until it is over;
-- `history/<profile id>/<game id>/` beside `saves/`, for earlier saves. A profile removed by a version that does not know it leaves its history, which the next version that does deletes.
+- `history/<profile id>/<game id>/` beside `saves/`, for earlier saves.
 
 **The saves of the beta work with sync and with a home service from the day they come**, as they are, with nothing to convert: a save without a record gets one the first time it is compared or sent. Tests hold to it: a save of each system is kept as test data ([kept saves](../../crates/bathynomos-test-save/saves/README.md)), written by the version first released, and every later version must read it. Only a game already played on two consoles before they meet asks its one question.
 

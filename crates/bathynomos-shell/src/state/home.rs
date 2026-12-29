@@ -259,23 +259,28 @@ impl Home {
             .is_some()
     }
 
-    /// Moves by a page in the grid of a tab of `len` tiles, in the same column,
-    /// or on the last tile when the last row does not reach it; false on the
-    /// first and on the last row.
+    /// Moves by a page in the grid of a tab of `len` tiles; false on the first and on the
+    /// last row.
     pub fn turn_page(&mut self, forward: bool, len: usize) -> bool {
+        self.page_from(self.library_focus, forward, len)
+            .inspect(|&focus| self.library_focus = focus)
+            .is_some()
+    }
+
+    /// The tile a page away from `focus`, in the grid of a tab of `len` tiles, in the same
+    /// column, or the last tile when the last row does not reach it; none on the first and on
+    /// the last row.
+    pub(super) fn page_from(&self, focus: usize, forward: bool, len: usize) -> Option<usize> {
         let columns = self.columns.max(1);
         let page = self.rows.max(1);
-        let (row, column) = (self.library_focus / columns, self.library_focus % columns);
-        let Some(last) = len.checked_sub(1) else {
-            return false;
-        };
+        let (row, column) = (focus / columns, focus % columns);
+        let last = len.checked_sub(1)?;
         let to = if forward {
             (row + page).min(last / columns)
         } else {
             row.saturating_sub(page)
         };
-        self.library_focus = (to * columns + column).min(last);
-        to != row
+        (to != row).then(|| (to * columns + column).min(last))
     }
 
     /// A library whose games are all in `row` has no view of its own.

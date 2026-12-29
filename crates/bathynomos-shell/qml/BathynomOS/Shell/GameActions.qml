@@ -22,6 +22,8 @@ QtObject {
             return "game-controller";
         case Shell.EarlierSavesOption:
             return "clock-counter-clockwise";
+        case Shell.SendOption:
+            return "paper-plane-tilt";
         case Shell.MoveOption:
             return "hard-drive";
         case Shell.AdditionsOption:
@@ -47,6 +49,9 @@ QtObject {
         case Shell.EarlierSavesOption:
             //: The button that opens the page "Earlier saves" of a game.
             return qsTr("Earlier saves");
+        case Shell.SendOption:
+            //: Sends the game whose page is open to another console.
+            return qsTr("Send");
         case Shell.MoveOption:
             //: Moves the game or the app whose page is open to another drive.
             return qsTr("Move");

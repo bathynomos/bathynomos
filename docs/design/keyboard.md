@@ -82,6 +82,8 @@ Together the pages hold every printable ASCII character.
 | AZERTY | French | a z e r t y u i o p - _ | q s d f g h j k l m ' @ | w x c v b n / , . ! |
 | QWERTZ | German and Czech | q w e r t z u i o p - _ | a s d f g h j k l ' @ / | y x c v b n m , . ! |
 
+An application that knows the region of the player too gives French QWERTY in Canada and QWERTZ in Switzerland. The system knows the language alone.
+
 ## Controller
 
 | Button | Does |

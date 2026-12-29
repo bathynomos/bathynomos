@@ -70,7 +70,7 @@ A key that is not below is an error, so a key added later raises `format`.
 
 | Key | Meaning |
 |---|---|
-| `format` | `1`, or `2` for a recipe with `touch`. A larger number needs a newer BathynomOS. |
+| `format` | `1`. A larger number needs a newer BathynomOS. |
 | `id` | Names the game or app for good: its saves are kept under it. |
 | `revision` | From 1; grows with each change of the recipe. |
 | `type` | `game` or `app`; or `engine`, for [another kind of recipe](#engines). |
