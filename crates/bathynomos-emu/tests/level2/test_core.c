@@ -33,6 +33,9 @@
  * games that use their battery RAM as work memory, and a committed save
  * tells which frame it was taken after.
  *
+ * The work memory of the console is the number of the frame that was run last,
+ * little endian.
+ *
  * When the game's content ends with OFF_SUFFIX, the game turns the console off
  * at frame OFF_FRAME, by a request to the frontend.
  *
@@ -81,6 +84,7 @@
 #define RETRO_HW_CONTEXT_OPENGLES3 4
 #define RETRO_HW_FRAME_BUFFER_VALID ((const void *)-1)
 #define RETRO_MEMORY_SAVE_RAM 0
+#define RETRO_MEMORY_SYSTEM_RAM 2
 #define RETRO_RUMBLE_STRONG 0
 #define RETRO_DEVICE_POINTER 6
 #define RETRO_DEVICE_ID_POINTER_X 0
@@ -241,6 +245,7 @@ static bool doubles;
 static bool starts_blank;
 static bool turns_off;
 static uint8_t save[SAVE_SIZE];
+static uint8_t work_memory[4];
 static int16_t audio[2 * 1024];
 static bool hangs;
 static bool lid_open;
@@ -603,6 +608,8 @@ void retro_run(void)
             save[BODY_SIZE + i] = (uint8_t)(frames >> (8 * i));
     if (frames == SAVE_FRAME)
         write_body(core_file);
+    for (size_t i = 0; i < sizeof work_memory; i++)
+        work_memory[i] = (uint8_t)(frames >> (8 * i));
 
     for (unsigned bit = 0; bit < COUNTER_BITS; bit++)
         fill(bit * CELL_WIDTH, height - CELL_HEIGHT, CELL_WIDTH, CELL_HEIGHT,
@@ -626,8 +633,23 @@ void retro_run(void)
     frames++;
 }
 
-void *retro_get_memory_data(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? save : NULL; }
-size_t retro_get_memory_size(unsigned id) { return id == RETRO_MEMORY_SAVE_RAM ? SAVE_SIZE : 0; }
+void *retro_get_memory_data(unsigned id)
+{
+    switch (id) {
+    case RETRO_MEMORY_SAVE_RAM: return save;
+    case RETRO_MEMORY_SYSTEM_RAM: return work_memory;
+    default: return NULL;
+    }
+}
+
+size_t retro_get_memory_size(unsigned id)
+{
+    switch (id) {
+    case RETRO_MEMORY_SAVE_RAM: return SAVE_SIZE;
+    case RETRO_MEMORY_SYSTEM_RAM: return sizeof work_memory;
+    default: return 0;
+    }
+}
 
 void retro_reset(void) { frames = 0; }
 size_t retro_serialize_size(void) { return 0; }

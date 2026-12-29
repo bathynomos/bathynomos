@@ -46,6 +46,10 @@ trait Game1 {
     fn set_disc(&self, value: u32) -> zbus::Result<()>;
     #[zbus(property)]
     fn disc_error(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn unlocked(&self) -> zbus::Result<Vec<(u32, u64)>>;
+    #[zbus(property)]
+    fn progress(&self) -> zbus::Result<Vec<(u32, u32, u32)>>;
 }
 
 /// A connection to an engine's control socket.
@@ -145,6 +149,16 @@ impl GameClient {
     /// Writes `Disc`; returns when the engine has recorded the choice.
     pub fn set_disc(&self, value: u32) -> zbus::Result<()> {
         zbus::block_on(self.proxy.set_disc(value))
+    }
+
+    /// Reads the `Unlocked` property: ids, and dates in seconds since 1970.
+    pub fn unlocked(&self) -> anyhow::Result<Vec<(u32, u64)>> {
+        zbus::block_on(self.proxy.unlocked()).context("cannot read Unlocked")
+    }
+
+    /// Reads the `Progress` property: ids, counts and what the counts have to reach.
+    pub fn progress(&self) -> anyhow::Result<Vec<(u32, u32, u32)>> {
+        zbus::block_on(self.proxy.progress()).context("cannot read Progress")
     }
 
     /// Reads the `DiscError` property.

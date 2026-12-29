@@ -20,7 +20,7 @@ pub const FIRST: [u8; 3] = [0xFF, 0, 0];
 pub const AGAIN: [u8; 3] = [0, 0, 0xFF];
 
 /// Where the program is in memory: the start of the memory of games.
-const BASE: u32 = 0x0880_4000;
+pub const BASE: u32 = 0x0880_4000;
 
 /// Where its parts are from there, after the code. A stub is two instructions
 /// for a function of the system, which the core fills in.
@@ -339,7 +339,7 @@ fn write_words(target: &mut [u8], words: &[u32]) {
 }
 
 /// The program as the console has it in memory.
-fn image(change: Option<&Change>) -> Vec<u8> {
+pub fn image(change: Option<&Change>) -> Vec<u8> {
     let mut image = vec![0; SIZE as usize];
     let mut put = |at: u32, bytes: &[u8]| {
         image[at as usize..][..bytes.len()].copy_from_slice(bytes);

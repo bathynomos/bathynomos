@@ -210,6 +210,13 @@ fn bathynomos(destdir: Option<&Path>) -> Result<()> {
     check_used(&(&image.graph.unused & &home.graph.unused))?;
     let others = list::others(&repo_root())?;
     println!("{} other components checked", others.len());
+    for (name, _) in &image.projects {
+        ensure!(
+            others.iter().any(|other| other.directory == *name),
+            "{} is missing from image/licenses/components.toml",
+            name.display()
+        );
+    }
     let Some(destdir) = destdir else {
         return Ok(());
     };
@@ -240,6 +247,8 @@ struct Notices {
     graph: Graph,
     /// The notices of the code from other projects in BathynomOS's own sources.
     sources: String,
+    /// The projects that its crates hold whole, as [`whole_projects`] gives them.
+    projects: Vec<(PathBuf, PathBuf)>,
 }
 
 impl Notices {
@@ -257,12 +266,22 @@ impl Notices {
                 source.display()
             );
         }
-        Ok(Self { graph, sources })
+        let projects = whole_projects(&graph.own)?;
+        Ok(Self {
+            graph,
+            sources,
+            projects,
+        })
     }
 
     fn install(&self, licenses: &Path) -> Result<()> {
         let root = repo_root();
         self.graph.install(licenses, "bathynomos")?;
+        for (name, source) in &self.projects {
+            let output = licenses.join(name);
+            copy(&source.join("LICENSE"), &output.join("LICENSE"), 0o644)?;
+            write_notices(source, &files_under(source)?, &output.join("NOTICES"))?;
+        }
         let bathynomos = licenses.join("bathynomos");
         for file in files_under(&root.join("LICENSES"))? {
             copy(
@@ -294,6 +313,24 @@ fn check_programs(bin: &Path) -> Result<()> {
         "the image has the programs {installed:?} of BathynomOS, and the notices cover {PROGRAMS:?}"
     );
     Ok(())
+}
+
+/// The projects whose sources the crates in `directories` hold whole and compile, by the name
+/// of their directory: each has its licence there.
+fn whole_projects(directories: &[PathBuf]) -> Result<Vec<(PathBuf, PathBuf)>> {
+    let mut projects = Vec::new();
+    for directory in directories {
+        let entries = fs::read_dir(directory)
+            .with_context(|| format!("failed to read {}", directory.display()))?;
+        for entry in entries {
+            let entry = entry?;
+            if entry.path().join("LICENSE").is_file() {
+                projects.push((entry.file_name().into(), entry.path()));
+            }
+        }
+    }
+    projects.sort();
+    Ok(projects)
 }
 
 /// The files of the crates in `directories` that carry a licence tag of their own:
@@ -330,6 +367,21 @@ mod tests {
         check_programs(bin.path())?;
         fs::write(bin.path().join("bathynomos-new"), "")?;
         assert!(check_programs(bin.path()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_project_held_whole_is_found_by_its_licence() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let own = root.path().join("bindings");
+        fs::create_dir_all(own.join("src"))?;
+        fs::create_dir_all(own.join("library/src"))?;
+        assert_eq!(whole_projects(std::slice::from_ref(&own))?, []);
+        fs::write(own.join("library/LICENSE"), "MIT")?;
+        assert_eq!(
+            whole_projects(std::slice::from_ref(&own))?,
+            [(PathBuf::from("library"), own.join("library"))]
+        );
         Ok(())
     }
 
