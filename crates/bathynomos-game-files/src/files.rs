@@ -308,6 +308,8 @@ pub struct ArchiveFolder<'a> {
     names: &'a Names<usize>,
     /// The start of the names in the folder: empty, or ending with `/`.
     folder: &'a str,
+    /// The console of its discs, when a package says it.
+    system: Option<SystemId>,
     unpacked: Option<Unpacked>,
 }
 
@@ -323,11 +325,17 @@ impl<'a> ArchiveFolder<'a> {
     /// Fewest bytes of an entry unpacked at once.
     const UNPACKED: u64 = 1 << 20;
 
-    pub fn new(archive: &'a mut Archive, names: &'a Names<usize>, folder: &'a str) -> Self {
+    pub fn new(
+        archive: &'a mut Archive,
+        names: &'a Names<usize>,
+        folder: &'a str,
+        system: Option<SystemId>,
+    ) -> Self {
         Self {
             archive,
             names,
             folder,
+            system,
             unpacked: None,
         }
     }
@@ -367,9 +375,9 @@ impl Folder for ArchiveFolder<'_> {
         Ok(bytes[end.min(offset as usize)..end].to_vec())
     }
 
-    /// Its map is at its end: an entry would have to be unpacked whole for it.
+    /// Its map is at its end: an entry would have to be unpacked whole to know it.
     fn system_of_chd(&mut self, _: &Found) -> Result<Option<SystemId>, PackageError> {
-        Ok(None)
+        Ok(self.system)
     }
 }
 

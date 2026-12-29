@@ -17,7 +17,6 @@ use tracing::{debug, warn};
 
 use crate::chd::DiscReader;
 use crate::cover::{ArtFormat, Cover, Images};
-use crate::disc::Image;
 use crate::discs;
 use crate::files::{self, ArchiveFolder, At, DriveFolder, Found, GameFile, Names, Recognised};
 use crate::format::{
@@ -773,15 +772,13 @@ fn examine(
             Ok(package) => package,
             Err(error) => return refuse(refused, error),
         };
-        let mut names = None;
-        let kind = &package.game.kind;
-        let game = match kind.system {
-            // The manifest is the only one to say it, as such a disc is not read there.
-            System::InDisc(Image::Chd) => {
-                Ok(Recognised::game(kind.format(package.system), Vec::new()))
-            }
-            _ => package::found(&mut archive, package.game.index)
-                .and_then(|found| entry_game(&mut archive, &package.game, &found, &mut names)),
+        let game = match &package.folder {
+            Some(folder) => windows::files_in_archive(&mut archive, folder, &package.game.name)
+                .map(|files| Recognised::game(windows::FORMAT, files)),
+            None => package::found(&mut archive, package.game.index).and_then(|found| {
+                let system = Some(package.system);
+                entry_game(&mut archive, &package.game, &found, &mut None, system)
+            }),
         };
         let Recognised {
             format,
@@ -833,7 +830,7 @@ fn examine(
                     return false;
                 }
             }
-            let (mut folder, name) = folder_of(&mut archive, names, &entry.name);
+            let (mut folder, name) = folder_of(&mut archive, names, &entry.name, None);
             !is_list(name) || discs::claim(name, &mut folder, &mut claimed)
         });
         entries.retain(|entry| !claimed.contains(&At::Entry(entry.index)));
@@ -855,8 +852,12 @@ fn examine(
             }
         }
         let kind = entry.kind.clone();
-        let game = package::found(&mut archive, entry.index)
-            .and_then(|found| Ok((entry_game(&mut archive, &entry, &found, &mut names)?, found)));
+        let game = package::found(&mut archive, entry.index).and_then(|found| {
+            Ok((
+                entry_game(&mut archive, &entry, &found, &mut names, None)?,
+                found,
+            ))
+        });
         let (game, found) = match game {
             Ok((game, _)) if !types.include(game.format.system) => continue,
             Ok((game, _)) if listed + game.files.len() > ARCHIVE_FILES_LIMIT => {
@@ -930,12 +931,14 @@ fn examine(
 }
 
 /// The files of the game whose entry file is `game` in `archive`, there at `found`, none for a
-/// game of one file. `names` keeps the names of the archive from one game to the next.
+/// game of one file. `names` keeps the names of the archive from one game to the next, and
+/// `system` is the console of its discs when a package says it.
 fn entry_game(
     archive: &mut Archive,
     game: &Entry,
     found: &Found,
     names: &mut Option<Names<usize>>,
+    system: Option<SystemId>,
 ) -> Result<Recognised, PackageError> {
     if let System::Of(system) = game.kind.system {
         return Ok(Recognised::game(game.kind.format(system), Vec::new()));
@@ -945,19 +948,20 @@ fn entry_game(
         None => names.insert(package::names(archive)?),
     };
     let name = game.name.replace('\\', "/");
-    let (mut folder, base) = folder_of(archive, names, &name);
+    let (mut folder, base) = folder_of(archive, names, &name, system);
     files::of_game(&game.kind, base, found, &mut folder)
 }
 
 /// The folder of `archive` that holds the entry `name`, written with `/`, and the entry's
-/// name in it.
+/// name in it. `system` is the console of its discs, when a package says it.
 fn folder_of<'a>(
     archive: &'a mut Archive,
     names: &'a Names<usize>,
     name: &'a str,
+    system: Option<SystemId>,
 ) -> (ArchiveFolder<'a>, &'a str) {
     let base = format::base_name(name);
-    let folder = ArchiveFolder::new(archive, names, &name[..name.len() - base.len()]);
+    let folder = ArchiveFolder::new(archive, names, &name[..name.len() - base.len()], system);
     (folder, base)
 }
 

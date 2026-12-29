@@ -21,20 +21,21 @@ use crate::cover::{ArtFormat, COVER_LIMIT, Cover, Images};
 use crate::files::{At, Found, Names};
 use crate::format::{self, FileType, GameTypes};
 use crate::title;
+use crate::windows;
 
 /// Name of the manifest inside a package.
-const MANIFEST: &str = "bathynomos.toml";
+pub const MANIFEST: &str = "bathynomos.toml";
 
 /// The package format this version reads.
-const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 1;
 
 /// Largest manifest read, in bytes.
 pub const MANIFEST_LIMIT: u64 = 64 * 1024;
 
 /// Largest central directory read: the ZIP reader keeps every entry of it in memory, so
 /// an archive declaring more is refused before it is parsed.
-const CENTRAL_DIRECTORY_LIMIT: u64 = 16 * 1024 * 1024;
-const ENTRY_LIMIT: u64 = 65_535;
+pub const CENTRAL_DIRECTORY_LIMIT: u64 = 16 * 1024 * 1024;
+pub const ENTRY_LIMIT: u64 = 65_535;
 /// Largest total of the extra fields and of the comments of an archive's headers, which
 /// the reader expands in memory (one record per extra field, decoded text per comment).
 const EXTRA_LIMIT: u64 = 1024 * 1024;
@@ -71,6 +72,7 @@ struct Manifest {
     title: String,
     system: String,
     game: String,
+    folder: Option<String>,
     cover: Option<String>,
 }
 
@@ -80,6 +82,8 @@ pub struct Package {
     pub title: String,
     pub system: SystemId,
     pub game: Entry,
+    /// The folder in the package that holds all of a Windows game, `game` included.
+    pub folder: Option<String>,
     pub cover: Option<Cover>,
 }
 
@@ -155,7 +159,13 @@ pub fn read_package(archive: &mut Archive, types: &GameTypes) -> Result<Package,
     let index = archive
         .index_for_name(&manifest.game)
         .ok_or(PackageError::Damaged)?;
-    let game = entry(archive, index, types)?;
+    let kind = match (system, &manifest.folder) {
+        (SystemId::Pc, Some(_)) => windows::program_type(&manifest.game),
+        (SystemId::Pc, None) | (_, Some(_)) => return Err(PackageError::Damaged),
+        _ => types.file_type(&manifest.game),
+    }
+    .ok_or(PackageError::NotRecognised)?;
+    let game = entry(archive, index, kind)?;
     if !game.kind.may_be_for(&[system]) {
         return Err(PackageError::NotRecognised);
     }
@@ -180,6 +190,7 @@ pub fn read_package(archive: &mut Archive, types: &GameTypes) -> Result<Package,
         title,
         system,
         game,
+        folder: manifest.folder,
         cover,
     })
 }
@@ -257,12 +268,11 @@ pub fn is_package(archive: &Archive) -> bool {
     archive.index_for_name(MANIFEST).is_some()
 }
 
-/// The game file at `index`: a readable file entry whose name is a game file's.
-fn entry(archive: &mut Archive, index: usize, types: &GameTypes) -> Result<Entry, PackageError> {
+/// The game file at `index`, a readable file entry, which is of the type `kind`.
+fn entry(archive: &mut Archive, index: usize, kind: FileType) -> Result<Entry, PackageError> {
     let file = archive.by_index_raw(index).map_err(from_zip)?;
     check_readable(&file)?;
     let name = file.name().map_err(from_zip)?.into_owned();
-    let kind = types.file_type(&name).ok_or(PackageError::NotRecognised)?;
     Ok(Entry {
         index,
         kind,

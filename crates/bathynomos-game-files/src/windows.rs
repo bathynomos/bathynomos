@@ -10,10 +10,10 @@ use std::path::{Path, PathBuf};
 use bathynomos_id::{SystemId, is_storable};
 
 use crate::files::{self, Found, GameFile};
-use crate::format::{self, GameFormat, System};
+use crate::format::{self, FileType, GameFormat, System};
 use crate::installers;
 use crate::interrupt::Interrupt;
-use crate::package::{self, PackageError};
+use crate::package::{self, Archive, PackageError};
 
 pub const FORMAT: GameFormat = GameFormat {
     system: SystemId::Pc,
@@ -21,6 +21,12 @@ pub const FORMAT: GameFormat = GameFormat {
 };
 
 pub const PROGRAM_EXTENSION: &str = "exe";
+
+/// The type of `game`, the name of the program that starts a game, if it is one.
+pub fn program_type(game: &str) -> Option<FileType> {
+    let is_program = format::extension_of(game).as_deref() == Some(PROGRAM_EXTENSION);
+    is_program.then_some(FileType::of(PROGRAM_EXTENSION, SystemId::Pc))
+}
 
 /// Folders in which a game keeps its program, away from the rest of its files.
 const PROGRAM_FOLDERS: &[&str] = &["bin", "binaries", "game", "release", "system"];
@@ -351,6 +357,50 @@ pub fn files_of(
     Ok(Some(files))
 }
 
+/// Whether a computer adds such a file to a folder of its own.
+fn is_litter(name: &str) -> bool {
+    name.starts_with("._") || LITTER.iter().any(|one| name.eq_ignore_ascii_case(one))
+}
+
+/// The files of the Windows game that a package holds in `folder`, its `program` first,
+/// without those computers add.
+pub fn files_in_archive(
+    archive: &mut Archive,
+    folder: &str,
+    program: &str,
+) -> Result<Vec<GameFile>, PackageError> {
+    let mut files = Vec::new();
+    for index in 0..archive.len() {
+        let Some(Ok(name)) = archive.name_for_index(index) else {
+            return Err(PackageError::Damaged);
+        };
+        let below = name
+            .strip_prefix(folder)
+            .and_then(|name| name.strip_prefix('/'));
+        // The name of a folder ends with the separator.
+        let Some(path) = below.filter(|path| !path.is_empty() && !path.ends_with('/')) else {
+            continue;
+        };
+        if path.split('/').any(is_litter) {
+            continue;
+        }
+        let is_program = name == program;
+        let path = path.to_owned();
+        let file = GameFile {
+            path,
+            found: package::found(archive, index)?,
+            data: true,
+        };
+        files.push((!is_program, file));
+    }
+    files.sort_by(|(a_after, a), (b_after, b)| (a_after, &a.path).cmp(&(b_after, &b.path)));
+    // Its program is somewhere else.
+    if files.first().is_none_or(|(is_other, _)| *is_other) {
+        return Err(PackageError::Damaged);
+    }
+    files::distinct(files.into_iter().map(|(_, file)| file).collect())
+}
+
 /// The files in the folder `dir`, without those computers add. `None` once `interrupt` is
 /// set.
 pub fn files_in(dir: &Path, interrupt: &Interrupt) -> Result<Option<Vec<GameFile>>, PackageError> {
@@ -363,7 +413,7 @@ pub fn files_in(dir: &Path, interrupt: &Interrupt) -> Result<Option<Vec<GameFile
             }
             let entry = entry.map_err(package::from_io)?;
             let name = entry.file_name().to_string_lossy().into_owned();
-            if name.starts_with("._") || LITTER.iter().any(|one| name.eq_ignore_ascii_case(one)) {
+            if is_litter(&name) {
                 continue;
             }
             let path = format!("{below}{name}");
