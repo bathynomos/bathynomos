@@ -3,7 +3,7 @@ Leave the firmware on the disc
 Most discs carry an update of the console's own software. The core installed it
 beside the saves before a game started, or its fonts alone once a game asked for
 them. The option that turns off the first now turns off the second too, and is
-off: Hearth never decrypts a firmware.
+off: BathynomOS never decrypts a firmware.
 
 diff --git a/Core/HLE/sceFont.cpp b/Core/HLE/sceFont.cpp
 index f670599a..78346f97 100644

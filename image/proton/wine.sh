@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds ntoskrnl.exe, the module of Proton's Wine that hosts drivers, with the
-# patches of Hearth: wine.sh <commit of Proton> <commit of its Wine> <directory>.
+# patches of BathynomOS: wine.sh <commit of Proton> <commit of its Wine> <directory>.
 # Called by install.sh.
 #
 # The rest of Wine stays as CachyOS built it. A module and what it needs take

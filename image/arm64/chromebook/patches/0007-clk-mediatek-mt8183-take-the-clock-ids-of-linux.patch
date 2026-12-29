@@ -1,4 +1,4 @@
-From: The Hearth Authors
+From: The BathynomOS Authors
 Subject: [PATCH] clk: mediatek: mt8183: take the clock IDs of Linux
 
 U-Boot had its own mt8183-clk.h, where the clocks of topckgen have other

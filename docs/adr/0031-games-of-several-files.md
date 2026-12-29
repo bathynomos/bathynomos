@@ -9,7 +9,7 @@ Measured in a cloud container on ext4, with files of 16 KiB: 5,000 files took 1.
 
 ## Decision
 ### Identity
-- **Data files make the id.** A file is either *data* or a *side file*, which describes the data or its layout (`.cue`, `.m3u`, `.sbi`). The id of a game with one data file is the SHA-256 of that file, so every id given so far stands, and a game keeps its id with or without a `.cue`. The id of a game with several is the SHA-256 of `hearth game 1\n` followed by the SHA-256 digests of its data files, as 32 bytes each, in ascending order, repeated digests included.
+- **Data files make the id.** A file is either *data* or a *side file*, which describes the data or its layout (`.cue`, `.m3u`, `.sbi`). The id of a game with one data file is the SHA-256 of that file, so every id given so far stands, and a game keeps its id with or without a `.cue`. The id of a game with several is the SHA-256 of `bathynomos game 1\n` followed by the SHA-256 digests of its data files, as 32 bytes each, in ascending order, repeated digests included.
 - **Names are not in it.** Renaming a track or a folder on a computer keeps the saves.
 - **What the player brings, not what results.** A game laid down by an installer takes its id from the installer's files, all of them data: two runs of one installer may write different dates or paths.
 - **An id is given once.** A game that changes on the console, by an update or an added disc, keeps the id it was installed under. A set of discs that holds every data file of a game already known, as when disc 1 was imported alone first, is that game completed: it replaces the content and keeps the id. This applies to sets of discs only; a PC game that contains another is another game.
@@ -57,13 +57,13 @@ The size of a game is the sum of its files, everywhere: import list, details, st
 
 ## Consequences
 - The first readers are those of discs. PC game folders and installers bring their own with the engine that plays them.
-- `hearth-games` binds a directory or a file, and the [engine manifest](../../protocols/engine-manifest.md#game-ids) states the new id rule.
+- `bathynomos-games` binds a directory or a file, and the [engine manifest](../../protocols/engine-manifest.md#game-ids) states the new id rule.
 - The same disc as a `.chd` and as a `.cue` has two ids, so two saves.
 - The digests of the data files of games on discs are in the database (`disc_files`), whether the game is on the console or not. A game without that record, imported by an earlier version or found again after the database was lost, is completed when it is a disc with one data file, whose digest is its id. A set that holds any other is a new game, and the saves of the earlier one stay under its id: importing it as it was brings them back.
 - A set that completes a game while it is played takes away the files the game was started from; its save is not touched.
 - A portable PC game that wrote settings or logs in its own folder on a computer has another id than a clean copy.
 - A game of several files whose row a damaged database lost stays in place, not listed, until it is imported again, as [ADR 0018](0018-game-library.md) states of a game the catalog does not know. A row of `kept_files` that does not decode counts as a file not copied yet.
-- No version of Hearth has been released, so the database changes without a migration: one written before this record is set aside as a damaged one is, and the games the catalog does not know are imported again.
+- No version of BathynomOS has been released, so the database changes without a migration: one written before this record is set aside as a damaged one is, and the games the catalog does not know are imported again.
 
 ## What would change it
 Games on a second drive (Developer mode and polish), whose directories move whole; single files so large that starting one over is felt.

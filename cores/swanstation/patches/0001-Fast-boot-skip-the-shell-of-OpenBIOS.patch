@@ -1,5 +1,5 @@
 From fb56dbeea0d1ad3c34c1c8957079eb6a897d54cb Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Tue, 22 Dec 2026 07:19:31 +0000
 Subject: [PATCH 1/2] Fast boot: skip the shell of OpenBIOS
 

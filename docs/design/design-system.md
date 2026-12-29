@@ -1,8 +1,8 @@
 # Design system
 
-But for its logo, Hearth draws no art of its own: the typeface, icons, avatars, button glyphs and sounds are existing works under free licences, listed with their sources in [assets.md](assets.md). The only shapes the shell draws are interface primitives (rectangles, rounded rectangles, rings, bars).
+But for its logo, BathynomOS draws no art of its own: the typeface, icons, avatars, button glyphs and sounds are existing works under free licences, listed with their sources in [assets.md](assets.md). The only shapes the shell draws are interface primitives (rectangles, rounded rectangles, rings, bars).
 
-The QML module `Hearth.Design`, in the `hearth-design` crate shared by the shell, the recovery client and applications ([ADR 0015](../adr/0015-text-is-a-client-surface.md)), implements this document: `Tokens`, a singleton for colour, type families and motion, and `Metrics`, one per window, for every size. It also holds the components that another program uses ([ADR 0042](../adr/0042-a-shared-interface-library.md)). It owns the values; the token names are given here so the two can be compared, and a disagreement is a defect. A size named here that the module lacks belongs to a component that is not built; it joins the module with the component. QML elsewhere uses these names and never a literal colour, size or duration, which `tools/design/check.py` checks. Input timing (navigation repeat) and the spinner's timing are state, owned by the Rust side of each program ([interaction.md](interaction.md#navigation-repeat), [Spinner](#components)).
+The QML module `BathynomOS.Design`, in the `bathynomos-design` crate shared by the shell, the recovery client and applications ([ADR 0015](../adr/0015-text-is-a-client-surface.md)), implements this document: `Tokens`, a singleton for colour, type families and motion, and `Metrics`, one per window, for every size. It also holds the components that another program uses ([ADR 0042](../adr/0042-a-shared-interface-library.md)). It owns the values; the token names are given here so the two can be compared, and a disagreement is a defect. A size named here that the module lacks belongs to a component that is not built; it joins the module with the component. QML elsewhere uses these names and never a literal colour, size or duration, which `tools/design/check.py` checks. Input timing (navigation repeat) and the spinner's timing are state, owned by the Rust side of each program ([interaction.md](interaction.md#navigation-repeat), [Spinner](#components)).
 
 ## Models
 
@@ -22,7 +22,7 @@ Dark only, and neutral: a console is used in dim rooms and next to game art, so 
 | `bgRaised` | `#18191c` | Large surfaces on the background |
 | `bgElevated` | `#222428` | Dialogs, notices, system buttons at rest, selected navigation row, focused row |
 | `bgOverlay` | `#18191c`, opaque | Quick access and other panels |
-| `scrim` | `#000000` at 60 % | Drawn by the shell behind dialogs and behind the panels it opens itself (game options, sort and filter); under quick access the compositor dims with `scrimLight` instead, and under the no-controller state it dims with `scrim` ([technical need](technical-needs.md#overlay-dim-level)). The scrim and the surface colours alone separate a layer from what is under it: nothing in Hearth casts a shadow |
+| `scrim` | `#000000` at 60 % | Drawn by the shell behind dialogs and behind the panels it opens itself (game options, sort and filter); under quick access the compositor dims with `scrimLight` instead, and under the no-controller state it dims with `scrim` ([technical need](technical-needs.md#overlay-dim-level)). The scrim and the surface colours alone separate a layer from what is under it: nothing in BathynomOS casts a shadow |
 | `scrimLight` | `#000000` at 30 % | The lighter dim the compositor draws over every output under quick access, so that the game under it, which goes on, stays readable |
 | `stroke`, `strokeStrong` | white at 8 %, 16 % | Outlines, the T3 divider, slider tracks; `stroke` also fills a button at rest, the tile of a game without art and the disc of an avatar whose picture is not read or missing, on any surface |
 | `textPrimary` | `#f2f3f5` | Text |
@@ -83,9 +83,9 @@ A television is read from a couch and a 7-inch panel at arm's length, so nothing
 
 A string that does not fit is shortened, wrapped or elided as its component says; its type is never made smaller. The secondary output during a game follows the same rule.
 
-They come from published captures of the two consoles Hearth is compared with. Each figure is the height of a digit or a capital, as a share of the screen's height; Hearth's are computed from Manrope's digits and capitals, 0.72 of the type size:
+They come from published captures of the two consoles BathynomOS is compared with. Each figure is the height of a digit or a capital, as a share of the screen's height; BathynomOS's are computed from Manrope's digits and capitals, 0.72 of the type size:
 
-| Element | Switch | PS5 | Hearth |
+| Element | Switch | PS5 | BathynomOS |
 |---|---|---|---|
 | Time | 2.8 % | 2.5 % | 2.7 % |
 | Battery percentage | 2.8 % | not shown | 2.7 % |
@@ -165,7 +165,7 @@ Text never leaves the frame that holds it. A frame (row, button, field, dialog, 
 
 - **Lists.** A list places each row under the real height of the one before, and its scroll stops follow. In a list of like things to choose from or to read (languages, controllers, time zones, the games of a drive, the files not imported), every row is as high as the tallest, so that the list keeps one rhythm. In a list of different entries (settings, quick access, game options, the details of a game), each row has its own height, so that a value that grows moves only what follows it.
 - **Shortened text.** The interface's own words are never cut: they wrap, or go on a line of their own. Only names it does not choose (a game, a drive, a controller, a file) are elided.
-- **Check.** The test `text_fits` of `hearth-shell` lays every screen out with long names, in each language, at each interface size and at the sizes of screens the design targets, and fails for a text that overflows its frame, runs over another, or is cut without being such a name. A new screen or state is added to it.
+- **Check.** The test `text_fits` of `bathynomos-shell` lays every screen out with long names, in each language, at each interface size and at the sizes of screens the design targets, and fails for a text that overflows its frame, runs over another, or is cut without being such a name. A new screen or state is added to it.
 
 ## Components
 
@@ -205,7 +205,7 @@ Sizes are `Metrics` names; colours are `Tokens` names.
 | **ScrollIndicator** | A bar `scrollIndicatorWidth` wide, radius `scrollIndicatorRadius`: track `stroke`, thumb `textTertiary`, thumb length proportional to the visible part of the list. Shown only when a list overflows, `space4` to the right of the list it scrolls; in the library grid (T2), the import list (T4) and a list in a dialog (T6), where it is `space3` away. Beside the callouts of T9, it is on the outer side of each. |
 | **Jump letter** | `jumpLetter` square, `bgOverlay`, display type, centred on the grid or the list. While it shows (600 ms), a `bgBase` scrim at 40 % covers what is under it. |
 | **StepDots** | First boot and import steps: `stepDot` circles in `strokeStrong`, the current one a pill `stepDotActive` wide in `accent`. |
-| **Wordmark** | Hearth's [logo](assets.md#the-logo): the name, whose H is an arch with a flame in it. The letters are in `textPrimary`, the flame in the logo's own colour, which is not a token and which nothing else has. It is a picture, not text, and the only brand element. Its H is `wordmarkSize` high, and its strokes are heavier as it gets smaller: `large` from 96 pixels, `medium` from 40, `small` below. The H is also the sign, so it never stands beside the name. |
+| **Wordmark** | BathynomOS's [logo](assets.md#the-logo): the name, whose H is an arch with a flame in it. The letters are in `textPrimary`, the flame in the logo's own colour, which is not a token and which nothing else has. It is a picture, not text, and the only brand element. Its H is `wordmarkSize` high, and its strokes are heavier as it gets smaller: `large` from 96 pixels, `medium` from 40, `small` below. The H is also the sign, so it never stands beside the name. |
 
 Column and disc of a ProfileTile, computed from the formula above with the room around the disc rounded up to a whole pixel, in units:
 
@@ -306,11 +306,11 @@ For each element, ask whether a picture would help the player find it among seve
 - Apple asks for menu icons "sparingly and with purpose", on all the items of a group or on none, and for no icon where none clearly represents the item ([Menus](https://developer.apple.com/design/human-interface-guidelines/menus)).
 - Microsoft gives icons to the most used items and to standard symbols, because cryptic icons "create visual clutter" ([Menu flyout and menu bar](https://learn.microsoft.com/en-us/windows/apps/develop/ui/controls/menus)).
 - The Nielsen Norman Group finds that few icons are understood by everyone, asks for a visible text label, and gives the five-second test ([Icon Usability](https://www.nngroup.com/articles/icon-usability/)).
-- The PS5 has icons on its settings sections, none on the rows of its Storage page, and art in its list of games ([captures](https://www.techadvisor.com/how-to/game/delete-games-ps5-3801253)). The Switch shows art and icon buttons on its home, and lists its settings sections as text ([captures](https://www.techradar.com/how-to/how-to-enable-dark-mode-on-nintendo-switch)). Hearth follows the PS5 for the sections.
+- The PS5 has icons on its settings sections, none on the rows of its Storage page, and art in its list of games ([captures](https://www.techadvisor.com/how-to/game/delete-games-ps5-3801253)). The Switch shows art and icon buttons on its home, and lists its settings sections as text ([captures](https://www.techradar.com/how-to/how-to-enable-dark-mode-on-nintendo-switch)). BathynomOS follows the PS5 for the sections.
 
 ## Game picture
 
-`hearth-emu` draws the area around the game's picture in the frame it presents ([ADR 0016](../adr/0016-game-host-draws-around-the-picture.md)); the setting that chooses it is in [experience.md](experience.md#the-game-picture). These values are read by the game host, not by QML:
+`bathynomos-emu` draws the area around the game's picture in the frame it presents ([ADR 0016](../adr/0016-game-host-draws-around-the-picture.md)); the setting that chooses it is in [experience.md](experience.md#the-game-picture). These values are read by the game host, not by QML:
 
 | Value | Amount | Meaning |
 |---|---|---|
@@ -384,7 +384,7 @@ Other values in `Tokens`:
 
 Every interface sound is one of Google's [Material sound resources](assets.md), decoded once to WAV (48 kHz, 16-bit), loaded in memory and played by the shell through one PipeWire stream, its loudest sample at the peak below. The silence some files begin with is skipped, so that a sound answers the press at once. A replacement comes from the same set.
 
-The sounds are cheerful and soft: short, rounded notes, most of them of one major chord, rising to accept, falling to go back, without shrill highs. A set that is dark, slides down or sounds minor makes the interface gloomy. The project owner chose this set by ear among four, played at equal loudness over the same film of the shell. It is provisional: too close to a phone, it is to be reworked sound by sound ([#140](https://github.com/hearth-console/hearth/issues/140)).
+The sounds are cheerful and soft: short, rounded notes, most of them of one major chord, rising to accept, falling to go back, without shrill highs. A set that is dark, slides down or sounds minor makes the interface gloomy. The project owner chose this set by ear among four, played at equal loudness over the same film of the shell. It is provisional: too close to a phone, it is to be reworked sound by sound ([#140](https://github.com/bathynomos/bathynomos/issues/140)).
 
 Sounds with the same peak are not equally loud, so the peak is what gives each the loudness of its rank: that of its loudest 100 ms, weighted as in ITU-R BS.1770. The more often a sound plays, the quieter it is, and the rarest, the launch, stays 10 LU above the focus. The tests of the shell measure it. The levels lean towards quiet and are still to be judged by ear on real speakers. A sound is heard for as long as it stays within 20 dB of its loudest.
 

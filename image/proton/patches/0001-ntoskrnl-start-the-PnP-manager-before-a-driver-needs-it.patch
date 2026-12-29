@@ -16,7 +16,7 @@ index 4ae9d85..a1cf344 100644
   * Copyright 2016 Aric Stewart for CodeWeavers
   * Copyright 2019 Zebediah Figura
   *
-+ * Changed for Hearth on 2026-12-24: pnp_manager_start() runs once, from any thread.
++ * Changed for BathynomOS on 2026-12-24: pnp_manager_start() runs once, from any thread.
 + *
   * This library is free software; you can redistribute it and/or
   * modify it under the terms of the GNU Lesser General Public

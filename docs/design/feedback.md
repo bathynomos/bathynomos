@@ -1,6 +1,6 @@
 # System feedback
 
-How the shell reports hardware and system events: notices, the level indicator, and the few events that pause a game. Layers and templates are those of [templates.md](templates.md); strings are the English source. `<title>` is the game's title, `<n>` a player number, `<name>` a name reported by the device. The shell never opens an input device ([ADR 0011](../adr/0011-input-focus-in-the-compositor.md)): hardware facts come from the compositor over [`hearth-shell-v1`](../../protocols/wayland/hearth-shell-v1.xml) and from UPower, BlueZ, udisks2, logind and PipeWire over D-Bus or their client libraries.
+How the shell reports hardware and system events: notices, the level indicator, and the few events that pause a game. Layers and templates are those of [templates.md](templates.md); strings are the English source. `<title>` is the game's title, `<n>` a player number, `<name>` a name reported by the device. The shell never opens an input device ([ADR 0011](../adr/0011-input-focus-in-the-compositor.md)): hardware facts come from the compositor over [`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml) and from UPower, BlueZ, udisks2, logind and PipeWire over D-Bus or their client libraries.
 
 ## Notice rules
 
@@ -36,7 +36,7 @@ Durations are timers of the Rust state, counted from the moment the notice is on
 
 ### Placement
 
-Top right of the primary output, at the level indicator's place: top `marginTop`, right edge at W − `marginX`, over the right group of Home's status bar, which is hidden under them while a notice shows, as under the level indicator. While quick access is open, notices stack to the left of the panel instead, their right edge at W − `overlayPanelWidth` − `space4` and their width at most the space between `marginX` and that edge: they never cover the menu. Stacked notices go downward, `space2` apart, and share the width of the widest. A notice and the [level indicator](#level-indicator) never show together: while the indicator shows, it replaces the notices (they are hidden, their timers stopped), and they come back when it hides, for the time they had left. Notices keep their place while a panel opened from the left is open. The notice layer is above dialogs and the scrim. Secondary outputs never show notices or the level indicator ([`hearth-shell-v1`](../../protocols/wayland/hearth-shell-v1.xml) places both on the primary output).
+Top right of the primary output, at the level indicator's place: top `marginTop`, right edge at W − `marginX`, over the right group of Home's status bar, which is hidden under them while a notice shows, as under the level indicator. While quick access is open, notices stack to the left of the panel instead, their right edge at W − `overlayPanelWidth` − `space4` and their width at most the space between `marginX` and that edge: they never cover the menu. Stacked notices go downward, `space2` apart, and share the width of the widest. A notice and the [level indicator](#level-indicator) never show together: while the indicator shows, it replaces the notices (they are hidden, their timers stopped), and they come back when it hides, for the time they had left. Notices keep their place while a panel opened from the left is open. The notice layer is above dialogs and the scrim. Secondary outputs never show notices or the level indicator ([`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml) places both on the primary output).
 
 Motion: in, fade (`durationBase`, `easingEnter`) and drop by `noticeDrop` to its place on a spring ([design-system.md](design-system.md#motion)); out, fade (`durationBase`, `easingExit`); others move to their new place (`durationBase`, `easingMove`). Reduced motion: fades only.
 
@@ -72,8 +72,8 @@ State: implemented in the shell, for the volume, mute and brightness keys. Unver
 
 | | |
 |---|---|
-| Source | `hearth_shell_v1.system_key` `volume_up`, `volume_down` (keyboards, TV remotes and device keys through libinput; devices InputPlumber manages through its [virtual keyboard](technical-needs.md#volume-keys-of-a-managed-device)) |
-| Owner | WirePlumber keeps the level of each output device; the shell sets the default sink's volume ([`org.hearth.Game1`](../../protocols/dbus/org.hearth.Game1.xml)). Each output (speakers, headphones, TV, Bluetooth) keeps its own level. |
+| Source | `bathynomos_shell_v1.system_key` `volume_up`, `volume_down` (keyboards, TV remotes and device keys through libinput; devices InputPlumber manages through its [virtual keyboard](technical-needs.md#volume-keys-of-a-managed-device)) |
+| Owner | WirePlumber keeps the level of each output device; the shell sets the default sink's volume ([`org.bathynomos.Game1`](../../protocols/dbus/org.bathynomos.Game1.xml)). Each output (speakers, headphones, TV, Bluetooth) keeps its own level. |
 | Steps | 5 % steps, 0 to 100, on the perceptual (cubic) scale WirePlumber exposes, unverified. A held key repeats as [navigation repeat](interaction.md#navigation-repeat) does. |
 | Limits | At 100 or 0 a further press nudges the indicator by `boundaryNudge` and plays `boundary` outside a game. |
 | Mute | Level 0 is silent and shows the `speaker-x` icon. A `mute` key, where the device has one, toggles mute and keeps the level; volume up while muted unmutes at the kept level plus one step; volume down while muted lowers the kept level and stays muted. Needs a `mute` system key ([technical-needs.md](technical-needs.md#mute-and-brightness-keys)). |
@@ -104,7 +104,7 @@ The kind is the `port.type` of the active route of the sink's card, but for a Bl
 
 ## Battery
 
-Source: UPower's display device (`/org/freedesktop/UPower/devices/DisplayDevice`): `IsPresent`, `Type`, `Percentage`, `State`, `WarningLevel`, `TimeToEmpty`. The thresholds are UPower's (`/usr/lib/hearth/UPower.conf`, [technical-needs.md](technical-needs.md#battery-thresholds)); the shell follows `WarningLevel` for everything in this section. It compares the percentage itself only where an update or an installation asks for a charge of its own ([lifecycle.md](lifecycle.md#update)). Without a battery (`IsPresent` false or `Type` not battery) nothing in this section exists and the status bar shows no battery.
+Source: UPower's display device (`/org/freedesktop/UPower/devices/DisplayDevice`): `IsPresent`, `Type`, `Percentage`, `State`, `WarningLevel`, `TimeToEmpty`. The thresholds are UPower's (`/usr/lib/bathynomos/UPower.conf`, [technical-needs.md](technical-needs.md#battery-thresholds)); the shell follows `WarningLevel` for everything in this section. It compares the percentage itself only where an update or an installation asks for a charge of its own ([lifecycle.md](lifecycle.md#update)). Without a battery (`IsPresent` false or `Type` not battery) nothing in this section exists and the status bar shows no battery.
 
 Status area: battery icon filled in five steps, the nearest quarter of the charge, then the percentage; the icon in `warning` at low and in `danger` at critical, `battery-charging` while charging or waiting to (`State` charging or pending-charge). A battery held at its [charge limit](content.md#system) with the charger connected is expected to wait, so to keep that icon (unverified: what each driver reports).
 
@@ -241,14 +241,14 @@ Device names are shown as the device reports them; they name the player's hardwa
 
 ## Network
 
-Milestone: Network and wireless. Hearth works without a network, so its absence or loss is not an event ([ADR 0020](../adr/0020-offline-first-and-player-engines.md)): no notice, dialog, badge, crossed-out icon or sound says that the console has no network, that it lost one, that it joined one by itself or that the clock was set by one, on any screen and during play.
+Milestone: Network and wireless. BathynomOS works without a network, so its absence or loss is not an event ([ADR 0020](../adr/0020-offline-first-and-player-engines.md)): no notice, dialog, badge, crossed-out icon or sound says that the console has no network, that it lost one, that it joined one by itself or that the clock was set by one, on any screen and during play.
 
 - **Status area.** `airplane` in [airplane mode](content.md#airplane-mode). `wifi-high` while the console is connected by Wi-Fi, always the same icon whatever the signal, and nothing otherwise. A wired connection shows no icon.
 - **What the player does** answers where they do it, in Settings > Network ([content.md](content.md#network)): a toggle shows its value, a join has its dialog, a disconnection or a network forgotten shows in the row. The only notices are those of A on a greyed row.
 
 ## Displays
 
-Source: the compositor. The shell sees every connected output, enabled or not, as an output object of `hearth_shell_v1` with its built-in flag, identity and enabled state, the enabled ones also as `wl_output` globals (with `xdg-output` names and descriptions), and the primary as `hearth_shell_v1.primary_output`. The shell chooses the enabled outputs and the primary with one request ([Compositor contract](multi-screen.md#compositor-contract)); the compositor itself [keeps a connected output enabled and primary](multi-screen.md#compositor-contract) when the shell has not. Connecting a display is like docking a console: no dialog, no question and no pause, whatever is on screen.
+Source: the compositor. The shell sees every connected output, enabled or not, as an output object of `bathynomos_shell_v1` with its built-in flag, identity and enabled state, the enabled ones also as `wl_output` globals (with `xdg-output` names and descriptions), and the primary as `bathynomos_shell_v1.primary_output`. The shell chooses the enabled outputs and the primary with one request ([Compositor contract](multi-screen.md#compositor-contract)); the compositor itself [keeps a connected output enabled and primary](multi-screen.md#compositor-contract) when the shell has not. Connecting a display is like docking a console: no dialog, no question and no pause, whatever is on screen.
 
 | Event | What happens | Feedback |
 |---|---|---|
@@ -267,7 +267,7 @@ The notice names the display as it reports itself (the make and model of its ide
 
 ## USB drives
 
-Source: udisks2 (`org.freedesktop.UDisks2`, `ObjectManager`). The shell considers block devices with a `Filesystem` interface whose drive has `Removable` true or `ConnectionBus` `usb`, and `HintIgnore` false, but for a drive that holds a mount of the system itself (one outside `/run/media`, a drive for games apart): the console runs from it. It mounts them read-only with `Filesystem.Mount({"options": "ro,nosuid,nodev,noexec"})`; udisks2 chooses the mount point. Because every mount is read-only, removal is always safe: Hearth never asks to eject a drive, but for those [it prepared for games](#drives-for-games). What a drive holds (games to import, `.hearth` packages, a system update) is decided by [content.md](content.md#import) and [lifecycle.md](lifecycle.md#update).
+Source: udisks2 (`org.freedesktop.UDisks2`, `ObjectManager`). The shell considers block devices with a `Filesystem` interface whose drive has `Removable` true or `ConnectionBus` `usb`, and `HintIgnore` false, but for a drive that holds a mount of the system itself (one outside `/run/media`, a drive for games apart): the console runs from it. It mounts them read-only with `Filesystem.Mount({"options": "ro,nosuid,nodev,noexec"})`; udisks2 chooses the mount point. Because every mount is read-only, removal is always safe: BathynomOS never asks to eject a drive, but for those [it prepared for games](#drives-for-games). What a drive holds (games to import, `.bathynomos` packages, a system update) is decided by [content.md](content.md#import) and [lifecycle.md](lifecycle.md#update).
 
 | Event | Layer | String | Duration |
 |---|---|---|---|
@@ -279,7 +279,7 @@ A drive with several partitions gives one notice, keyed by the drive: the drive 
 
 ## Drives for games
 
-Source: udisks2, as above, for the partitions of the type that Hearth gives them ([ADR 0057](../adr/0057-games-on-a-second-drive.md)); they are the only ones mounted to be written. One that comes or goes says nothing by itself: home shows its games dimmed while it is away. All of these notices have the `hard-drive` icon and share one key, except the first two, keyed by the game.
+Source: udisks2, as above, for the partitions of the type that BathynomOS gives them ([ADR 0057](../adr/0057-games-on-a-second-drive.md)); they are the only ones mounted to be written. One that comes or goes says nothing by itself: home shows its games dimmed while it is away. All of these notices have the `hard-drive` icon and share one key, except the first two, keyed by the game.
 
 | Event | Layer | String | Duration |
 |---|---|---|---|
@@ -295,7 +295,7 @@ Source: udisks2, as above, for the partitions of the type that Hearth gives them
 
 ## Storage
 
-Source: the shell reads free space on the `/var` partition (`statvfs` on `/var/lib/hearth`) when it starts, every 60 s, when Import opens, and after each read of a drive, each import and each removal of a game. No service is involved.
+Source: the shell reads free space on the `/var` partition (`statvfs` on `/var/lib/bathynomos`) when it starts, every 60 s, when Import opens, and after each read of a drive, each import and each removal of a game. No service is involved.
 
 | Threshold | Value |
 |---|---|

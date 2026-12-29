@@ -8,7 +8,7 @@ use std::io::{BufReader, Write};
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use hearth_test_ps1::two_discs;
+use bathynomos_test_ps1::two_discs;
 use png::{BitDepth, ColorType};
 
 use crate::cover;
@@ -408,7 +408,7 @@ impl Picture {
             ),
             Content::PspGame => (
                 self.mostly(MIDDLE, [2, 48], |pixel| {
-                    !differ(pixel, hearth_test_psp::AGAIN)
+                    !differ(pixel, bathynomos_test_psp::AGAIN)
                 }),
                 "it does not show the PSP test game with its save",
             ),
@@ -478,7 +478,7 @@ impl Picture {
         self.pixels.iter().filter(|&&pixel| pixel == colour).count()
     }
 
-    /// Whether the picture shows the test game (`tests/roms/hearth-test`) upright: a
+    /// Whether the picture shows the test game (`tests/roms/bathynomos-test`) upright: a
     /// coloured band over the top tenth and black below, down to the squares of the held
     /// buttons in the bottom fifth, which the upper screen of `tests/roms/two-screens` does not
     /// have. Both games fill the height of a 16:9 screen.
@@ -582,7 +582,7 @@ fn differ(a: Colour, b: Colour) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use hearth_test_sega_8_bit::System;
+    use bathynomos_test_sega_8_bit::System;
 
     use super::*;
     use crate::vm::output::parse;
@@ -886,8 +886,8 @@ mod tests {
     fn the_psp_game_has_found_its_save() {
         let shown = |upper| upright(BLACK, &[([0, 0, 160, 50], upper)]);
         let check = |upper| shown(upper).check(Content::PspGame);
-        assert!(check(hearth_test_psp::AGAIN).is_ok());
-        assert!(check(hearth_test_psp::FIRST).is_err());
+        assert!(check(bathynomos_test_psp::AGAIN).is_ok());
+        assert!(check(bathynomos_test_psp::FIRST).is_err());
     }
 
     #[test]

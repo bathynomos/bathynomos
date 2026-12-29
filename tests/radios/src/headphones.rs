@@ -16,7 +16,7 @@ use zbus::{Connection, OwnedObjectPath, Proxy};
 use crate::service::TIMEOUT;
 
 /// Their name in `bluetooth.py`.
-const HEADPHONES: &str = "Hearth Test Headphones";
+const HEADPHONES: &str = "BathynomOS Test Headphones";
 const BLUEZ: &str = "org.bluez";
 const ADAPTER: &str = "org.bluez.Adapter1";
 const DEVICE: &str = "org.bluez.Device1";

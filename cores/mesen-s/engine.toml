@@ -1,6 +1,6 @@
 systems = ["snes"]
 exec = [
-    "/usr/bin/hearth-emu",
+    "/usr/bin/bathynomos-emu",
     "--core", "/usr/lib/libretro/mesen-s_libretro.so",
     "--system", "{system}",
     "--save-dir", "{save_dir}",
@@ -13,7 +13,7 @@ exec = [
     "--option", "mesen-s_blend_high_res=enabled",
     "--option", "mesen-s_hle_coprocessor=enabled",
     "--dpad-stick", "left",
-    "--multitaps", "/usr/share/hearth/multitaps/mesen-s.toml",
+    "--multitaps", "/usr/share/bathynomos/multitaps/mesen-s.toml",
     "{content}",
 ]
 

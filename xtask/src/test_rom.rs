@@ -8,8 +8,8 @@ use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result, bail};
-use hearth_test_ps1::two_discs;
-use hearth_test_sega_8_bit::System;
+use bathynomos_test_ps1::two_discs;
+use bathynomos_test_sega_8_bit::System;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
@@ -45,13 +45,13 @@ pub fn run() -> Result<()> {
     let build_dir = root.join(OUTPUT_DIR);
     fs::create_dir_all(&build_dir)
         .with_context(|| format!("failed to create {}", build_dir.display()))?;
-    build_one_screen(&sources.join("hearth-test"), &build_dir)?;
+    build_one_screen(&sources.join("bathynomos-test"), &build_dir)?;
     build_two_screens(&sources.join("two-screens"), &build_dir)?;
     write_discs(&build_dir)?;
     write_sega_8_bit_games(&build_dir)?;
     write_gamecube_and_wii_games(&build_dir)?;
     write_games_for_a_machine(&build_dir)?;
-    let cover = build_dir.join("hearth-test.png");
+    let cover = build_dir.join("bathynomos-test.png");
     cover::write(&cover)?;
     println!("test cover: {}", cover.display());
     write_packages(&build_dir)
@@ -67,7 +67,10 @@ fn write_packages(build_dir: &Path) -> Result<()> {
     let game = memchr::memmem::find(&damaged, content)
         .context("the package does not hold its game as it is")?;
     damaged[game] ^= 0xff;
-    for (name, package) in [("packaged.hearth", whole), ("damaged.hearth", damaged)] {
+    for (name, package) in [
+        ("packaged.bathynomos", whole),
+        ("damaged.bathynomos", damaged),
+    ] {
         let path = build_dir.join(name);
         fs::write(&path, package).with_context(|| format!("failed to write {}", path.display()))?;
         println!("test package: {}", path.display());
@@ -81,7 +84,10 @@ fn package(title: &str, content: &[u8]) -> Result<Vec<u8>> {
         format!("format = 1\ntitle = \"{title}\"\nsystem = \"gba\"\ngame = \"game.gba\"\n");
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
-    for (name, content) in [("hearth.toml", manifest.as_bytes()), ("game.gba", content)] {
+    for (name, content) in [
+        ("bathynomos.toml", manifest.as_bytes()),
+        ("game.gba", content),
+    ] {
         archive.start_file(name, options)?;
         archive.write_all(content)?;
     }
@@ -106,7 +112,7 @@ fn write_sega_8_bit_games(build_dir: &Path) -> Result<()> {
         ("game-gear.gg", System::GameGear),
     ] {
         let path = build_dir.join(name);
-        fs::write(&path, hearth_test_sega_8_bit::game(system))
+        fs::write(&path, bathynomos_test_sega_8_bit::game(system))
             .with_context(|| format!("failed to write {}", path.display()))?;
         println!("test ROM: {}", path.display());
     }
@@ -114,7 +120,7 @@ fn write_sega_8_bit_games(build_dir: &Path) -> Result<()> {
 }
 
 fn write_gamecube_and_wii_games(build_dir: &Path) -> Result<()> {
-    use hearth_test_gamecube_wii::{Game, System};
+    use bathynomos_test_gamecube_wii::{Game, System};
     for (name, system) in [("gamecube.iso", System::GameCube), ("wii.iso", System::Wii)] {
         let path = build_dir.join(name);
         fs::write(&path, Game::new(system).disc())
@@ -131,7 +137,7 @@ fn write_games_for_a_machine(build_dir: &Path) -> Result<()> {
     let mut other = vec![0; 2 * MEDIA_UNIT];
     other[0x100..0x104].copy_from_slice(b"NCCH");
     other[0x18f] = 1 << 2; // not encrypted
-    let heavy = hearth_test_psp::game(Some(&hearth_test_psp::HEAVY));
+    let heavy = bathynomos_test_psp::game(Some(&bathynomos_test_psp::HEAVY));
     for (name, game) in [("heavy.cso", heavy), ("refused.3ds", other)] {
         let path = build_dir.join(name);
         fs::write(&path, game).with_context(|| format!("failed to write {}", path.display()))?;
@@ -142,8 +148,8 @@ fn write_games_for_a_machine(build_dir: &Path) -> Result<()> {
 
 /// Builds the Game Boy Advance ROM.
 fn build_one_screen(source: &Path, build_dir: &Path) -> Result<()> {
-    let elf = build_dir.join("hearth-test.elf");
-    let rom = build_dir.join("hearth-test.gba");
+    let elf = build_dir.join("bathynomos-test.elf");
+    let rom = build_dir.join("bathynomos-test.gba");
     run_command(
         gcc(ARM7)
             .args(["-nostdlib", "-T"])
@@ -229,8 +235,8 @@ fn header_checksum(header: &[u8]) -> u8 {
 mod tests {
     use std::slice;
 
-    use hearth_games::SystemId;
-    use hearth_library::{DISC_READER, Interrupt, Library, Place, Reason};
+    use bathynomos_games::SystemId;
+    use bathynomos_library::{DISC_READER, Interrupt, Library, Place, Reason};
 
     use super::*;
 
@@ -241,8 +247,8 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let drive = dir.path().join("drive");
         fs::create_dir(&drive)?;
-        fs::write(drive.join("hearth-test.gba"), "a game")?;
-        cover::write(&drive.join("hearth-test.png"))?;
+        fs::write(drive.join("bathynomos-test.gba"), "a game")?;
+        cover::write(&drive.join("bathynomos-test.png"))?;
         write_packages(&drive)?;
         let library = Library::open(dir.path(), dir.path(), Path::new(DISC_READER))?;
         let interrupt = Interrupt::new();

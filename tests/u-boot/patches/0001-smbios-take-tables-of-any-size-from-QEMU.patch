@@ -1,4 +1,4 @@
-From: The Hearth Authors
+From: The BathynomOS Authors
 Subject: [PATCH] smbios: take tables of any size from QEMU
 
 QEMU puts the credentials of a virtual machine in its SMBIOS tables, which

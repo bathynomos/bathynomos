@@ -14,7 +14,7 @@ const PROFILE: &str = "installer";
 
 #[derive(clap::Args)]
 pub struct Args {
-    /// Disk image to install [default: out/image/prod/hearth.raw]
+    /// Disk image to install [default: out/image/prod/bathynomos.raw]
     #[arg(long, value_name = "PATH")]
     image: Option<PathBuf>,
     /// The boot loader of a single-board computer, made by image/arm64/single-board/build.sh,
@@ -28,10 +28,10 @@ pub fn run(args: &Args) -> Result<()> {
     let image = args
         .image
         .clone()
-        .unwrap_or_else(|| root.join("out/image/prod/hearth.raw"));
+        .unwrap_or_else(|| root.join("out/image/prod/bathynomos.raw"));
     let dir = root.join("out/installer");
     fs::create_dir_all(&dir).with_context(|| format!("failed to create {}", dir.display()))?;
-    let medium = dir.join("hearth-installer.raw");
+    let medium = dir.join("bathynomos-installer.raw");
     make(&image, &medium)?;
     if let Some(loader) = &args.boot_loader {
         disk::write_boot_loader(&medium, loader)?;

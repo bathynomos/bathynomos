@@ -1,6 +1,6 @@
 # Third-party assets
 
-Hearth draws no art of its own, with [one exception](#the-logo). Every typeface, icon, avatar, button glyph and sound in the shell is an existing work published under a licence compatible with GPL-3.0-or-later, used unchanged but for its file format and for the pictures of player profiles, which are adapted as [below](#adding-an-asset), and for the drawings of controllers, which take the colours of the interface and leave out details too small to read. The shell draws only interface primitives: rectangles, rounded rectangles, rings and bars, coloured with the [design tokens](design-system.md#colour). They also show a machine that has [no free drawing](#drawings-of-controllers). Game art comes from the player's games, never from Hearth.
+BathynomOS draws no art of its own, with [one exception](#the-logo). Every typeface, icon, avatar, button glyph and sound in the shell is an existing work published under a licence compatible with GPL-3.0-or-later, used unchanged but for its file format and for the pictures of player profiles, which are adapted as [below](#adding-an-asset), and for the drawings of controllers, which take the colours of the interface and leave out details too small to read. The shell draws only interface primitives: rectangles, rounded rectangles, rings and bars, coloured with the [design tokens](design-system.md#colour). They also show a machine that has [no free drawing](#drawings-of-controllers). Game art comes from the player's games, never from BathynomOS.
 
 | Asset | Use | Version | Source | Licence |
 |---|---|---|---|---|
@@ -14,9 +14,9 @@ Hearth draws no art of its own, with [one exception](#the-logo). Every typeface,
 
 ## The logo
 
-The project owner made one exception: Hearth's logo and the icons of its applications are drawn for them, since no existing work can stand for Hearth. It covers nothing else.
+The project owner made one exception: BathynomOS's logo and the icons of its applications are drawn for them, since no existing work can stand for BathynomOS. It covers nothing else.
 
-The logo is in `crates/hearth-design/assets/logo/`, under GPL-3.0-or-later; the letters after the H are outlines of Manrope, under OFL-1.1. Its flame has a colour of its own, `#ff7a33`, which only the files hold: it is the one orange of Hearth, so the icons of the applications have none. The icons are with the applications, in [hearth-apps](https://github.com/hearth-console/hearth-apps).
+The logo is in `crates/bathynomos-design/assets/logo/`, under GPL-3.0-or-later; the letters after the H are outlines of Manrope, under OFL-1.1. Its flame has a colour of its own, `#ff7a33`, which only the files hold: it is the one orange of BathynomOS, so the icons of the applications have none. The icons are with the applications, in [bathynomos-apps](https://github.com/bathynomos/bathynomos-apps).
 
 ## Avatars
 
@@ -32,7 +32,7 @@ The pictures a player chooses from ([content.md](content.md#pictures)) are squar
 | `emoji` | Emoji | 28 | [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) by Microsoft, 3D style | MIT |
 | `prints` | Prints | 24 | Details of prints and drawings by Ohara Koson, from the Rijksmuseum | Public domain (CC-PDM-1.0) |
 
-The README of each directory holds the exact sources, the credits and what was changed; every collection but Prints has a plain background behind the drawing. A profile stores `<directory>/<file name without .jpg>` (`cubes/fox`), unique across the collections. A picture that has shipped is never renamed or moved to another collection; one that a later version drops shows as an unknown one. The order in a tab is that of `crates/hearth-design/src/avatars.rs`. 384 pixels cover the largest disc of a 1080-line screen, `profileAvatar`; on a 2160-line one, a profile's page enlarges its picture.
+The README of each directory holds the exact sources, the credits and what was changed; every collection but Prints has a plain background behind the drawing. A profile stores `<directory>/<file name without .jpg>` (`cubes/fox`), unique across the collections. A picture that has shipped is never renamed or moved to another collection; one that a later version drops shows as an unknown one. The order in a tab is that of `crates/bathynomos-design/src/avatars.rs`. 384 pixels cover the largest disc of a 1080-line screen, `profileAvatar`; on a 2160-line one, a profile's page enlarges its picture.
 
 ## Drawings of controllers
 
@@ -40,7 +40,7 @@ A free drawing when there is one, otherwise simple shapes ([ADR 0071](../adr/007
 
 ## Where they live
 
-Fonts are installed by the image and found through fontconfig; the shell names the family and never bundles a font file. The Noto fallbacks come from the distribution's packages; Manrope, which the distribution does not package, is in `image/typeface/`, from which the image and `CI` install it. Icons, avatars, glyphs and sounds are vendored into the design crate under `crates/hearth-design/assets/<asset>/` (the avatars under `avatars/<collection>/`), which the shell, the recovery client ([ADR 0015](../adr/0015-text-is-a-client-surface.md)) and programs outside this repository ([ADR 0042](../adr/0042-a-shared-interface-library.md)) share, and the drawings of controllers, which the shell alone shows, under `crates/hearth-shell/assets/vector-gamepads/`; each directory holds the files Hearth uses, a README naming their source and version, and the upstream licence file, which the image installs under `/usr/share/licenses/`. Icons, glyphs, drawings and sounds are compiled into the programs; the pictures of the profiles, 7.8 MB, are files that the image installs under `/usr/share/hearth/avatars/<collection>/` and the shell reads when it shows them. Only the files that one of these programs refers to are vendored: the icon names in [design-system.md](design-system.md#icons), the [avatars](#avatars) above, the sound files in [design-system.md](design-system.md#sound) and the glyphs of the supported controller families.
+Fonts are installed by the image and found through fontconfig; the shell names the family and never bundles a font file. The Noto fallbacks come from the distribution's packages; Manrope, which the distribution does not package, is in `image/typeface/`, from which the image and `CI` install it. Icons, avatars, glyphs and sounds are vendored into the design crate under `crates/bathynomos-design/assets/<asset>/` (the avatars under `avatars/<collection>/`), which the shell, the recovery client ([ADR 0015](../adr/0015-text-is-a-client-surface.md)) and programs outside this repository ([ADR 0042](../adr/0042-a-shared-interface-library.md)) share, and the drawings of controllers, which the shell alone shows, under `crates/bathynomos-shell/assets/vector-gamepads/`; each directory holds the files BathynomOS uses, a README naming their source and version, and the upstream licence file, which the image installs under `/usr/share/licenses/`. Icons, glyphs, drawings and sounds are compiled into the programs; the pictures of the profiles, 7.8 MB, are files that the image installs under `/usr/share/bathynomos/avatars/<collection>/` and the shell reads when it shows them. Only the files that one of these programs refers to are vendored: the icon names in [design-system.md](design-system.md#icons), the [avatars](#avatars) above, the sound files in [design-system.md](design-system.md#sound) and the glyphs of the supported controller families.
 
 ## Licensing
 
@@ -48,4 +48,4 @@ Each vendored directory gets its own annotation in `REUSE.toml`, which overrides
 
 ## Adding an asset
 
-An asset is added only when the interface needs it and an existing free work provides it. The pull request names the asset, its version, its source and its licence in the table above. A drawing, sound or typeface made for Hearth is not accepted, and neither is a copy of an existing one modified in anything but its file format, but for a picture of a profile, which may be cropped, scaled, rendered from the author's model, assembled from the author's own parts or set on a plain background, as its licence allows: when no existing work fits, the design changes instead.
+An asset is added only when the interface needs it and an existing free work provides it. The pull request names the asset, its version, its source and its licence in the table above. A drawing, sound or typeface made for BathynomOS is not accepted, and neither is a copy of an existing one modified in anything but its file format, but for a picture of a profile, which may be cropped, scaled, rendered from the author's model, assembled from the author's own parts or set on a plain background, as its licence allows: when no existing work fits, the design changes instead.

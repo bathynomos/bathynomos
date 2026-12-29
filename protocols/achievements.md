@@ -4,7 +4,7 @@ An engine whose manifest has the placeholder `{achievements}`
 ([engines and game units](engine-manifest.md)) gets there the absolute path of
 a file, or `none` when there is nothing to watch: achievements are off for the
 profile, the game has none, or all are unlocked
-([ADR 0090](../docs/adr/0090-achievements.md)). `hearth-emu` takes it as
+([ADR 0090](../docs/adr/0090-achievements.md)). `bathynomos-emu` takes it as
 `--achievements`.
 
 ```toml
@@ -28,4 +28,4 @@ is logged and never keeps a game from starting: the others are watched.
 
 The engine evaluates the conditions after each frame that it emulates, not
 while it is paused. It reports what happened in the properties `Unlocked` and
-`Progress` of [`org.hearth.Game1`](dbus/org.hearth.Game1.xml).
+`Progress` of [`org.bathynomos.Game1`](dbus/org.bathynomos.Game1.xml).

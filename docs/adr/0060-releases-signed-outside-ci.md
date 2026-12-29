@@ -26,10 +26,10 @@ The files it was given stay as they are, so a run that stops is started again.
 
 | File | Content |
 |---|---|
-| `hearth_<version>.<processor>.efi` | the kernel image |
-| `hearth_<version>.usr-<processor>-verity.<uuid>.raw.zst` | the hash tree of the system |
-| `hearth_<version>.usr-<processor>.<uuid>.raw.zst` | the system |
-| `hearth-installer_<version>.<processor>.raw.zst` | the installation medium |
+| `bathynomos_<version>.<processor>.efi` | the kernel image |
+| `bathynomos_<version>.usr-<processor>-verity.<uuid>.raw.zst` | the hash tree of the system |
+| `bathynomos_<version>.usr-<processor>.<uuid>.raw.zst` | the system |
+| `bathynomos-installer_<version>.<processor>.raw.zst` | the installation medium |
 | `SHA256SUMS`, `SHA256SUMS.gpg` | the list of the others, and its signature |
 
 A console takes those that match its processor (`%a` in the transfers). systemd-sysupdate decompresses the partitions as it writes them. A player can copy them all to one USB drive.

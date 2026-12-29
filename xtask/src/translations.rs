@@ -6,8 +6,8 @@ use clap::Subcommand;
 
 use crate::repo_root;
 
-const SHELL: &str = "hearth-shell";
-const RECOVERY: &str = "hearth-recovery";
+const SHELL: &str = "bathynomos-shell";
+const RECOVERY: &str = "bathynomos-recovery";
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -31,13 +31,13 @@ pub fn run(args: &Args) -> Result<()> {
     match args.task {
         Task::Update => programs
             .iter()
-            .try_for_each(|name| hearth_linguist::update(&crates.join(name), name)),
+            .try_for_each(|name| bathynomos_linguist::update(&crates.join(name), name)),
         Task::Check => {
             for name in programs {
-                hearth_linguist::check(&crates.join(name), name)?;
+                bathynomos_linguist::check(&crates.join(name), name)?;
             }
             let [shell, recovery] =
-                programs.map(|name| hearth_linguist::locales(&crates.join(name)));
+                programs.map(|name| bathynomos_linguist::locales(&crates.join(name)));
             let (shell, recovery) = (shell?, recovery?);
             ensure!(
                 shell == recovery,

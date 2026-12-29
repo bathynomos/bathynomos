@@ -9,24 +9,24 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::{Context, Result, bail};
 use async_io::Timer;
-use futures_util::future::{self, Either};
-use hearth_wireless::network::{
+use bathynomos_wireless::network::{
     Command, Event, Failure, Link, Network, NetworkId, Passphrase, Security, Ssid, State, Wifi,
     Wired, WiredLink, serve,
 };
+use futures_util::future::{self, Either};
 
 use crate::service::Service;
 use crate::time_server::AHEAD;
 
 /// The networks of `hostapd.conf`, and the password they share.
-const WPA2: &str = "Hearth WPA2";
-const WPA3: &str = "Hearth WPA3";
-const HIDDEN: &str = "Hearth hidden";
+const WPA2: &str = "BathynomOS WPA2";
+const WPA3: &str = "BathynomOS WPA3";
+const HIDDEN: &str = "BathynomOS hidden";
 const PASSWORD: &str = "correct horse battery";
 /// A name that no network has.
-const NOWHERE: &str = "Hearth nowhere";
+const NOWHERE: &str = "BathynomOS nowhere";
 /// NetworkManager restarts when this file appears (`xtask/src/vm/guest.rs`).
-const RESTART: &str = "/run/hearth/vm-restart-network";
+const RESTART: &str = "/run/bathynomos/vm-restart-network";
 /// NetworkManager joins a known network within seconds of finding it.
 const LONG_ENOUGH: Duration = Duration::from_secs(20);
 /// How far the player sets the clock back, in seconds.

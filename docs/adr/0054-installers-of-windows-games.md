@@ -29,7 +29,7 @@ Other facts from the same trials:
 - **It is a game like any other in the list**, under the name of its file without the words that say it installs, with the image of that name beside it. The interface never says "installer", but for the help that tells what to put on a drive.
 
 ### Running it
-- **A unit of its own, `hearth-install-<uuid>.service`**, runs `hearth-pc install`. It has the sandbox of a PC game, without the Wayland socket, the sound, the controllers or the graphics processor. It sees the files of the installer, read-only and nothing else of the drive, and one directory to write to, in `incoming/`. It has the lowest priority for the processor and the storage, since the player may be playing meanwhile. A shell that starts ends those of the one before.
+- **A unit of its own, `bathynomos-install-<uuid>.service`**, runs `bathynomos-pc install`. It has the sandbox of a PC game, without the Wayland socket, the sound, the controllers or the graphics processor. It sees the files of the installer, read-only and nothing else of the drive, and one directory to write to, in `incoming/`. It has the lowest priority for the processor and the storage, since the player may be playing meanwhile. A shell that starts ends those of the one before.
 - **No display.** The installer runs with Wine's `null` driver: its windows exist for it, and for nobody else. Wine reads the driver in the registry, where the engine writes it before the installer and removes it after. Nothing it shows can reach the screen, and nothing it asks can be answered.
 - **It is started with `proton runinprefix`**, with the options above. No directory is imposed on it: the option does not exist for every tool, and a game finds itself where its installer put it.
 - **The language** is the console's, from which the installers choose their own. The shell gives it to the player's service manager when the player changes it.
@@ -53,7 +53,7 @@ Other facts from the same trials:
 ## Alternatives rejected
 - **Copying the installer to the console first**: twice the space for a game of a hundred gigabytes. The drive is read twice instead, once by the installer and once for the id, at the same time, so that what one has read serves the other.
 - **Unpacking installers without running them** (`innoextract`, `7z`): no registry, no runtime libraries, and a tool that follows the format of each version of Inno Setup.
-- **A directory of Hearth's own choosing** (`/DIR=`, `/D=`): MSI has no common name for it, and a game kept there would need a second way to start.
+- **A directory of BathynomOS's own choosing** (`/DIR=`, `/D=`): MSI has no common name for it, and a game kept there would need a second way to start.
 - **Showing the window of an installer that asks, with a pointer moved by the controller**: excluded by 0020, then accepted by [0056](0056-a-pointer-moved-by-the-controller.md) for an installer that asks something without its window.
 - **The compositor's display, with the windows kept hidden**: installers ran as well there, but a program would be one mistake away from the screen, and from the controllers of the game being played.
 - **The size of what is written, for the progress**: no tool says how much it will write.

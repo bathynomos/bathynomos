@@ -9,7 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
-use hearth_test_inputplumber::FakeInputPlumber;
+use bathynomos_test_inputplumber::FakeInputPlumber;
 
 use super::layout::{Frame, Home, ROW_SLOTS};
 use super::{

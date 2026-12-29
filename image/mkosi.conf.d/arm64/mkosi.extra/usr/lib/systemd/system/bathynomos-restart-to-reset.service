@@ -1,0 +1,9 @@
+[Unit]
+Description=Restart into the factory reset that cannot be withdrawn
+# Only if the boot partition may hold the request. The console is then erased just
+# after the player asked, never at a later start.
+ConditionPathExists=/run/bathynomos-reset-may-be-saved
+SuccessAction=reboot
+
+[Service]
+Type=oneshot

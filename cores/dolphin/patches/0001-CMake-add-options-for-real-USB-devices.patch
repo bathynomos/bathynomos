@@ -1,5 +1,5 @@
 From 84c59927ff168d3e857123f794dbae0e12b81d9f Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 17:09:06 +0000
 Subject: [PATCH 01/12] CMake: add options for real USB devices
 

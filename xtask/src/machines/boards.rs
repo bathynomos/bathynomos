@@ -1,4 +1,4 @@
-//! The single-board computers whose boot loader Hearth builds: those of the machines covered
+//! The single-board computers whose boot loader BathynomOS builds: those of the machines covered
 //! that U-Boot has a configuration for, on a processor that `image/arm64/single-board` knows
 //! how to start (ADR 0095). Several machines may share a configuration, each with its own
 //! device tree.

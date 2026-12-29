@@ -6,7 +6,7 @@ all-features = true
 yanked = "deny"
 
 [licenses]
-# Every licence here is compatible with distributing Hearth under GPL-3.0-or-later.
+# Every licence here is compatible with distributing BathynomOS under GPL-3.0-or-later.
 allow = [
     "GPL-3.0-or-later",
     "MIT",
