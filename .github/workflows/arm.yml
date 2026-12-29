@@ -1,8 +1,8 @@
 # The tests of CI on a 64-bit ARM machine, once a night. No merge waits for them:
 # they hardly ever fail where those on x86-64 pass, and pull requests share the
 # runners with the checks that a merge does wait for. For the same reason they save
-# only packages, Qt and the built cores: all the caches of the repository share
-# 10 GB, and the tests take a quarter of an hour without compiled dependencies.
+# only the built cores and libraries: all the caches of the repository share 10 GB,
+# and the tests take a quarter of an hour without compiled dependencies.
 name: ARM
 
 on:
