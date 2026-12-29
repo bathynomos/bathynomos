@@ -859,8 +859,9 @@ optional = true
         );
         let game = bench
             .bring(&transfer, &[])
-            .map_err(|stopped| format!("{stopped:?}"))?;
-        assert_eq!(game.unwrap().title, "Example Notes");
+            .map_err(|stopped| format!("{stopped:?}"))?
+            .ok_or("no game")?;
+        assert_eq!(game.title, "Example Notes");
         Ok(())
     }
 
