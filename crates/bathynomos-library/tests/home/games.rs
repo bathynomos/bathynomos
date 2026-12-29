@@ -201,6 +201,16 @@ fn the_list_has_a_new_revision_at_each_change_even_without_its_database() -> Tes
         .store
         .learn_games(&salon.key()?, old.sign(&salon.identity()?)?)?;
     assert_eq!(bedroom.store.overview()?.games, known);
+
+    // Restored from an old disk, the console passes what the others know of its list.
+    let own = salon.key()?;
+    let before = fs::read(salon.data().join("home/device.json"))?;
+    salon.import_gba(3)?;
+    let last = revision(&salon)?;
+    let known = salon.list()?.sign(&salon.identity()?)?;
+    let salon = salon.restarted(|data| Ok(fs::write(data.join("home/device.json"), before)?))?;
+    salon.store.learn_games(&own, known)?;
+    assert!(revision(&salon)? > last);
     Ok(())
 }
 
@@ -500,7 +510,7 @@ fn only_a_game_that_was_asked_for_is_taken() -> TestResult {
     assert!(bedroom.library.want_game(&key)?);
     let bedroom = bedroom.restarted(|_| Ok(()))?;
     assert_eq!(bedroom.library.wanted_games()?, std::slice::from_ref(&key));
-    assert_eq!(bedroom.store.wanted()?[0].by, bedroom.key()?);
+    assert_eq!(bedroom.store.wanted()?, std::slice::from_ref(&key));
     assert!(elsewhere(&bedroom)?[0].versions[0].is_wanted);
     bedroom.library.unwant_game(&key)?;
     assert!(bedroom.store.wanted()?.is_empty());

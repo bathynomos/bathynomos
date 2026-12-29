@@ -13,7 +13,7 @@ use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
     CoverSize, DeviceList, GameKey, GameList, GameOffer, Item, Layout, ListedGame, Marks,
     MissingFile, Offer, Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer,
-    SecretKey, Services, Statement, Statements, Store, StoreError, StoreResult, Wanted,
+    SecretKey, Services, Statement, Statements, Store, StoreError, StoreResult,
 };
 use bathynomos_save::{Contents, Digest, Made, Part, Record, SessionId};
 use serde::Serialize;
@@ -36,7 +36,8 @@ struct State {
     players: Vec<Player>,
     marks: Vec<Marks>,
     layouts: Vec<Layout>,
-    wanted: Vec<Wanted>,
+    /// The games that each device asks for.
+    wanted: BTreeMap<PublicKey, Vec<GameKey>>,
     lists: BTreeMap<PublicKey, GameList>,
     /// The lists of the others, as they signed them.
     signed: BTreeMap<PublicKey, Statement>,
@@ -60,7 +61,7 @@ impl Memory {
                 players: Vec::new(),
                 marks: Vec::new(),
                 layouts: Vec::new(),
-                wanted: Vec::new(),
+                wanted: BTreeMap::new(),
                 lists: BTreeMap::from([(own, GameList::default())]),
                 signed: BTreeMap::new(),
                 covers: BTreeMap::new(),
@@ -100,6 +101,11 @@ impl Memory {
             fs::write(self.whole(&Digest::of(bytes)), bytes)?;
         }
         Ok(Contents::read(directory.path(), |_| Ok(Part::Whole))?)
+    }
+
+    /// What the device `by` asks for, as it said last.
+    pub fn wanted_by(&self, by: &PublicKey) -> Vec<GameKey> {
+        self.state().wanted.get(by).cloned().unwrap_or_default()
     }
 
     pub fn add_save(&self, bytes: &[u8]) -> TestResult<SaveKey> {
@@ -204,7 +210,7 @@ impl Store for Memory {
             marks: digest(&state.marks)?,
             layouts: digest(&state.layouts)?,
             saves,
-            wanted: digest(&state.wanted)?,
+            wanted: digest(&Vec::<GameKey>::new())?,
             games: state
                 .lists
                 .iter()
@@ -309,12 +315,12 @@ impl Store for Memory {
         Ok(())
     }
 
-    fn wanted(&self) -> StoreResult<Vec<Wanted>> {
-        Ok(self.state().wanted.clone())
+    fn wanted(&self) -> StoreResult<Vec<GameKey>> {
+        Ok(Vec::new())
     }
 
-    fn learn_wanted(&self, wanted: Vec<Wanted>) -> StoreResult<()> {
-        self.state().wanted = wanted;
+    fn learn_wanted(&self, from: &PublicKey, games: Vec<GameKey>) -> StoreResult<()> {
+        self.state().wanted.insert(*from, games);
         Ok(())
     }
 
