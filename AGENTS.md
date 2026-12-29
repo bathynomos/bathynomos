@@ -50,9 +50,9 @@ cargo clippy -p bathynomos-shell --test text_fits --locked -- -D warnings   # sk
 cargo clippy -p bathynomos-games -p bathynomos-sync --test systemd --locked -- -D warnings   # skipped too; the checks themselves run in CI
 cargo clippy -p bathynomos-design -p bathynomos-controller --no-default-features --all-targets --locked -- -D warnings   # as an application without Qt or controllers uses them
 BATHYNOMOS_CORES_DIR=<built cores> cargo test -p bathynomos-emu --test cores --test cores-ps1 --locked   # CI only
-cargo clippy -p bathynomos-decoder -p bathynomos-gamestream --test sound --test sunshine --locked -- -D warnings   # skipped too
+cargo clippy -p bathynomos-decoder -p bathynomos-gamestream -p bathynomos-remote --test sound --test sunshine --locked -- -D warnings   # skipped too
 BATHYNOMOS_LIBRARIES_DIR=<built libraries> cargo test -p bathynomos-decoder --test sound --locked
-BATHYNOMOS_LIBRARIES_DIR=<built libraries> xvfb-run -s "-screen 0 1280x720x24 -noreset" cargo test -p bathynomos-gamestream --test sunshine --locked   # needs Sunshine and Avahi, as `tests.yml` installs them
+BATHYNOMOS_LIBRARIES_DIR=<built libraries> xvfb-run -s "-screen 0 1280x720x24 -noreset" cargo test -p bathynomos-gamestream -p bathynomos-remote --test sunshine --locked   # needs Sunshine, Avahi and PulseAudio, as `tests.yml` installs them, and `bathynomos-compositor` built
 cargo deny check
 cargo xtask cores check   # recipes and engine manifests of `cores/`
 cargo xtask parts check   # every part fetched from elsewhere is in parts.toml, and its version where it says; `watch` compares them with their sources

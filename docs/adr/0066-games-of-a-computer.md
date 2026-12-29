@@ -1,6 +1,6 @@
 # 0066: The games of a computer are played by an engine of BathynomOS
 
-Status: accepted (2026-12-25). Only `bathynomos-computer` is built, with the reception, the decoding and the drawing of the picture, and nothing starts them yet. Unverified: a GPU that decodes, what is drawn from its own buffers, and the sound and the controllers of a stream. Amends [0038](0038-home-goes-home.md) (a game that home cannot freeze) and [0007](0007-games-as-transient-systemd-units.md) (closing a game is no longer only stopping its unit). Replaces, for this engine, the network that [0020](0020-offline-first-and-player-engines.md) gives. Follows [0051](0051-one-place-to-add-games-and-apps.md) for the page "Add" and [0048](0048-what-a-machine-can-run.md) for the size of the picture.
+Status: accepted (2026-12-25). The two programs are built, and the shell starts neither yet. Unverified: a GPU that decodes, what is drawn from its own buffers, and the controllers of a stream. Amends [0038](0038-home-goes-home.md) (a game that home cannot freeze) and [0007](0007-games-as-transient-systemd-units.md) (closing a game is no longer only stopping its unit). Replaces, for this engine, the network that [0020](0020-offline-first-and-player-engines.md) gives. Follows [0051](0051-one-place-to-add-games-and-apps.md) for the page "Add" and [0048](0048-what-a-machine-can-run.md) for the size of the picture.
 
 ## Context
 The milestone "Games of a computer" plays on the console a game that runs on the player's computer, over the local network, without the Internet. [#309](https://github.com/bathynomos/bathynomos/issues/309) chose the program on the computer, [Sunshine](https://github.com/LizardByte/Sunshine), the library that speaks its protocol, [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c), and an engine of BathynomOS's own rather than Moonlight's application. It left open where each part runs, what HOME and "Close game" do, how the console finds the computer and wakes it, and what decodes the picture.
@@ -50,14 +50,17 @@ These were tried against the real Sunshine (build 2026.1225 for Ubuntu), with a 
 - **"Close game" ends it on the computer**, after the usual question. For this `org.bathynomos.Game1` gains a method, `Quit()`, which the shell calls before it stops the unit, for 5 s at most. Every other engine returns at once. The engine asks the computer first which game is open, since the request to close names none, and closes nothing else than its own. When the computer does not answer, the player is home, and a notice says that the game may still be open there.
 - **Anything else that stops the unit leaves the game open**: the console going to sleep or powered off, a restart of the session, a crash. The progress of a game on another machine is not lost because this one stopped. The next start finds it, by the table above. The warnings of the power menu say so: "<title> stays open on <computer>."
 - **A game that ends by itself** ends the stream, and the engine exits with status 0: the player is home, as with any game. When a launcher starts the game and leaves, Sunshine no longer follows it: the stream goes on after the game has ended, and "Close game" ends the stream, but perhaps not the game. The list that the preparation tool writes has to start games in a way that Sunshine can follow.
-- **A stream that breaks** is opened again for 10 s, over the last picture. Then the player is home, with a notice that names the computer. The game is still open there.
+- **A stream that breaks** is opened again for 10 s, over the last picture. Then the player is home, with a notice that names the computer. The game is still open there. A computer that falls silent without a word is taken for lost only after 10 s of silence, the patience of `moonlight-common-c`, so the player then waits for 20 s at most.
 
 ### The picture
 - **Decoded by the GPU**, through VA-API, and drawn by the engine from the decoder's own buffers, without a copy in memory. The engine draws, rather than the compositor, because it knows the colours of the stream.
 - **libavcodec decodes**, from a build of BathynomOS's own that holds only the three decoders, H.264, HEVC and AV1, and VA-API. Arch's package brings an encoder, a demuxer and a filter for everything, with their libraries.
 - **The first of AV1, HEVC and H.264 that both sides do in hardware** is used. A console whose GPU decodes none of them does H.264 on its processor, at 1280x720. The virtual machines of the tests are such consoles.
 - **Shown as it comes.** The newest whole picture is drawn at the next refresh, and a late one is dropped. Nothing is kept ahead to smooth the rate: the delay from a button to the picture matters more.
-- **Size and rate** are those of the display, up to 60 pictures a second at first, within what the decoder says it can do. The computer scales the game to that size. The bit rate starts at an estimate for the size, then follows what the network carried without loss, by the rules of 0048: a change waits until the picture is not seen, at the next start or the return from home. There is no setting.
+- **Size and rate** are those of the display, up to 60 pictures a second at first, within what the decoder says it can do. The computer scales the game to that size. The bit rate starts at an estimate for the size, then follows what the network carried without loss, by the rules of 0048: a change waits until the picture is not seen, at the next start or the return from home. It is remembered for each computer. There is no setting.
+
+### Threads
+The library has a single stream in a process, and its calls wait for the computer. One thread makes them all. The main loop, which draws, reads the controllers and answers `org.bathynomos.Game1`, only sends it orders and hears of the outcome. The pictures and the sound are decoded on the threads that the library brings them on, and the sound is played from there: a display that is late delays no sound, and no sound delays an answer to the shell. What reaches the computer is behind one interface, of which Sunshine's protocol is the first implementation.
 
 ### Sound and controllers
 - **Stereo sound**, in Opus, decoded by libopus and played through the same path as that of `bathynomos-emu`. What most likely was in a lost packet takes its place. The computer is silent meanwhile, which is Sunshine's own choice when a stream asks for it.
@@ -85,7 +88,12 @@ On one machine, so without a real network, with a picture of 1280x720 at 60 a se
 | Closing from the console | The program is ended on the computer |
 | A program that ends by itself | The stream ends, and says that it is the intended end |
 | One multicast DNS question from an ordinary port | Avahi answers with the name, the address and the port |
-| Sound | Received |
+| Sound of a tone, played on the computer | Heard on the console at the same pitch |
+| `Pause()`, then `Resume()` | The computer has the game open meanwhile; the last picture stays, then the new one replaces it |
+| `Quit()` | The computer has nothing open when it answers |
+| A computer that falls silent for 11 s, then comes back | The game is shown again, 1 s after the computer is back |
+
+The tests of the engine check the last four, on the real compositor.
 
 Not tried: a Windows computer, controllers, a GPU, a second machine, and the engine's own network in place of the console's.
 
