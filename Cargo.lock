@@ -817,6 +817,7 @@ dependencies = [
  "bathynomos-engine-io",
  "bathynomos-gamestream",
  "bathynomos-test-engine",
+ "bathynomos-test-pipewire",
  "bathynomos-test-sunshine",
  "calloop",
  "clap",

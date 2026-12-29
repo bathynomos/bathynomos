@@ -1,10 +1,11 @@
-//! Decodes what comes over a link, on the threads that bring it, and keeps the newest picture
-//! for the next refresh.
+//! Decodes what comes over a link, on the threads that bring it: it plays the sound, and keeps
+//! the newest picture for the next refresh.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bathynomos_decoder::{Decoder, Error, Gpu, Library, Picture, sound};
+use bathynomos_engine_io::audio::Audio;
 use calloop::channel::Sender as Events;
 
 use crate::plan;
@@ -14,7 +15,6 @@ use crate::source::{Codec, End, Receiver};
 pub enum News {
     /// [`Reception::take`] has one.
     Picture,
-    Sound(Vec<i16>),
     Vibrate {
         controller: u8,
         low: u16,
@@ -33,6 +33,7 @@ pub struct Decoding<'a> {
     pub gpu: Option<(Arc<Gpu>, Vec<Codec>)>,
     /// The library of the sound.
     pub sound: &'a Path,
+    pub audio: &'a Arc<Mutex<Audio>>,
 }
 
 pub struct Reception<E> {
@@ -41,6 +42,7 @@ pub struct Reception<E> {
     gpu: Option<(Arc<Gpu>, Vec<Codec>)>,
     pictures: Mutex<Option<Decoder>>,
     sound: Mutex<sound::Decoder>,
+    audio: Arc<Mutex<Audio>>,
     newest: Mutex<Option<Picture>>,
     events: Events<E>,
 }
@@ -58,6 +60,7 @@ impl<E: From<(u32, News)>> Reception<E> {
             gpu: decoding.gpu,
             pictures: Mutex::new(None),
             sound: Mutex::new(sound::Decoder::load(decoding.sound)?),
+            audio: Arc::clone(decoding.audio),
             newest: Mutex::new(None),
             events,
         })
@@ -119,7 +122,7 @@ impl<E: From<(u32, News)> + Send> Receiver for Reception<E> {
 
     fn sound(&self, packet: Option<&[u8]>) {
         match lock(&self.sound).decode(packet) {
-            Ok(samples) => self.tell(News::Sound(samples.to_vec())),
+            Ok(samples) => lock(&self.audio).push(samples),
             Err(error) => tracing::debug!(%error, "a packet of sound is lost"),
         }
     }
@@ -141,6 +144,6 @@ impl<E: From<(u32, News)> + Send> Receiver for Reception<E> {
     }
 }
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }

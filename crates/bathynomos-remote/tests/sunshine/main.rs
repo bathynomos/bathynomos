@@ -18,7 +18,8 @@ use bathynomos_gamestream::host::Host;
 use bathynomos_gamestream::library::{FILE, Library};
 use bathynomos_gamestream::pairing;
 use bathynomos_test_engine::harness::{Frame, Game, OUTPUT_SIZE, Session};
-use bathynomos_test_sunshine::Computer;
+use bathynomos_test_pipewire::{dominant_frequency, rms};
+use bathynomos_test_sunshine::{Computer, TONE};
 use rustix::process::Signal;
 use tempfile::TempDir;
 
@@ -136,6 +137,25 @@ impl Console {
             .map(drop)
             .with_context(|| format!("{colour:?} was never seen"))
     }
+
+    /// Checks that the console plays a tone.
+    fn hears(&self, pitch: u32) -> Result<()> {
+        let audio = self.session.audio();
+        let recording = audio.record(&self.session.dir().join("sound.wav"))?;
+        thread::sleep(Duration::from_secs(2));
+        let recording = recording.stop()?;
+        let start = recording.sound_start(0.1).context("nothing is heard")?;
+        let heard = recording.window(
+            start + Duration::from_millis(300),
+            start + Duration::from_millis(800),
+        );
+        ensure!(rms(&heard) > 0.1, "it is too low: {}", rms(&heard));
+        let frequency = dominant_frequency(&heard, pitch - 200, pitch + 200);
+        let frequency = frequency.context("not a tone")?;
+        // What a loaded machine leaves out moves it a little.
+        ensure!(frequency.abs_diff(pitch) <= 20, "it is of {frequency} Hz");
+        Ok(())
+    }
 }
 
 /// Whether a frame has the picture of the computer, all of one colour but for its pointer,
@@ -171,6 +191,7 @@ fn a_game_is_left_found_again_and_closed_for_good() -> Result<()> {
     let mut game = console.play("Tower & Sons")?;
     let client = game.connect()?;
     console.sees(RED)?;
+    console.hears(TONE)?;
     assert_eq!(client.state()?, "running");
     assert_eq!(console.open()?, Some(tower));
 
@@ -182,6 +203,7 @@ fn a_game_is_left_found_again_and_closed_for_good() -> Result<()> {
 
     soon(|| client.resume())?;
     console.sees(GREEN)?;
+    console.hears(TONE)?;
     assert_eq!(client.state()?, "running");
 
     assert!(soon(|| client.quit())?, "the game may still be open");

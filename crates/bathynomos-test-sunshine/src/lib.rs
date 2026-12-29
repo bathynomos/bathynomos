@@ -1,5 +1,5 @@
 //! A Sunshine of its own for a test, and what its player does in its page. It needs `sunshine`
-//! and `avahi-daemon` installed, and a display.
+//! and `avahi-daemon` installed, PulseAudio with its tools, and a display.
 
 use std::fs::{self, File};
 use std::net::TcpStream;
@@ -14,6 +14,10 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// The pitch of the sound of a game, in hertz.
+pub const TONE: u32 = 1000;
+/// Samples in a second.
+const RATE: u32 = 48_000;
 const ACCOUNT: &str = "player:password";
 
 pub struct Computer {
@@ -21,20 +25,28 @@ pub struct Computer {
     /// Where it answers in clear. Its other ports follow from this one.
     pub port: u16,
     sunshine: Child,
+    sound: Child,
     _home: TempDir,
 }
 
 impl Computer {
-    /// Starts it, with its desktop, "Tower & Sons", and "Short", which soon ends by itself.
+    /// Starts it, with its desktop, "Tower & Sons", which plays a tone of [`TONE`], and
+    /// "Short", which soon ends by itself.
     pub fn start(name: &'static str, port: u16) -> Result<Self> {
         let home = tempfile::tempdir()?;
         let configuration = home.path().join("sunshine.conf");
         let programs = home.path().join("apps.json");
+        let tone = home.path().join("tone.raw");
+        fs::write(&tone, samples_of_tone())?;
+        let play = format!(
+            "pacat --raw --latency-msec=50 --format=s16le --rate={RATE} --channels=1 {}",
+            tone.display()
+        );
         fs::write(
             &programs,
             json!({ "env": {}, "apps": [
                 { "name": "Desktop" },
-                { "name": "Tower & Sons", "cmd": "sleep 60" },
+                { "name": "Tower & Sons", "cmd": play },
                 { "name": "Short", "cmd": "sleep 8" },
             ] })
             .to_string(),
@@ -47,6 +59,7 @@ impl Computer {
                 programs.display()
             ),
         )?;
+        let sound_server = home.path().join("sound");
         let sunshine = |log: &str| -> Result<Command> {
             let mut sunshine = Command::new("sunshine");
             let log = File::create(home.path().join(log))?;
@@ -54,10 +67,29 @@ impl Computer {
                 .arg(&configuration)
                 .env("HOME", home.path())
                 .env_remove("XDG_CONFIG_HOME")
+                .env("PULSE_SERVER", format!("unix:{}", sound_server.display()))
                 .stdout(log)
                 .stderr(Stdio::null());
             Ok(sunshine)
         };
+        let mut sound = Command::new("pulseaudio");
+        sound
+            .args([
+                "-n",
+                "--daemonize=no",
+                "--use-pid-file=no",
+                "--exit-idle-time=-1",
+            ])
+            .arg("--load=module-null-sink")
+            .arg(format!(
+                "--load=module-native-protocol-unix auth-anonymous=1 socket={}",
+                sound_server.display()
+            ))
+            .env("HOME", home.path())
+            .env("XDG_RUNTIME_DIR", home.path())
+            .env_remove("XDG_CONFIG_HOME")
+            .stdout(Stdio::null())
+            .stderr(File::create(home.path().join("sound.log"))?);
         let (user, password) = ACCOUNT.split_once(':').context("an account")?;
         let status = sunshine("account.log")?
             .args(["--creds", user, password])
@@ -66,6 +98,7 @@ impl Computer {
         let computer = Self {
             name,
             port,
+            sound: sound.spawn().context("cannot start pulseaudio")?,
             sunshine: sunshine("sunshine.log")?.spawn()?,
             _home: home,
         };
@@ -172,7 +205,20 @@ impl Drop for Computer {
         // Fails only once it has ended.
         let _ = self.sunshine.kill();
         let _ = self.sunshine.wait();
+        let _ = self.sound.kill();
+        let _ = self.sound.wait();
     }
+}
+
+/// A minute of a tone, in 16 bits.
+fn samples_of_tone() -> Vec<u8> {
+    (0..RATE * 60)
+        .flat_map(|sample| {
+            let turns = f64::from(sample % RATE) * f64::from(TONE) / f64::from(RATE);
+            let level = (turns * std::f64::consts::TAU).sin() * 0.5;
+            ((level * f64::from(i16::MAX)) as i16).to_le_bytes()
+        })
+        .collect()
 }
 
 fn curl(options: impl FnOnce(&mut Command)) -> Result<String> {

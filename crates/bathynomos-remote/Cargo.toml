@@ -24,6 +24,7 @@ wayland-client = "0.31"
 
 [dev-dependencies]
 bathynomos-test-engine = { path = "../bathynomos-test-engine" }
+bathynomos-test-pipewire = { path = "../bathynomos-test-pipewire" }
 bathynomos-test-sunshine = { path = "../bathynomos-test-sunshine" }
 rustix = { version = "1", features = ["process"] }
 tempfile.workspace = true
