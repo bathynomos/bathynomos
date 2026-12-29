@@ -154,10 +154,14 @@ impl Console {
     }
 
     /// Waits until the console plays a tone, and checks it.
-    fn hears(&self, pitch: u32) -> Result<()> {
+    fn hears(&self, game: &Game, pitch: u32) -> Result<()> {
         let start = Instant::now();
         while !self.records()?.iter().any(|sample| sample.abs() > 0.1) {
-            ensure!(start.elapsed() < SOUND, "nothing is heard");
+            ensure!(
+                start.elapsed() < SOUND,
+                "nothing is heard; log:\n{}",
+                game.log()
+            );
         }
         let heard = self.records()?;
         ensure!(rms(&heard) > 0.1, "it is too low: {}", rms(&heard));
@@ -243,10 +247,10 @@ fn a_game_is_heard_and_heard_again_after_home() -> Result<()> {
     let console = Console::paired(Computer::start_with_sound("Heard", 30_500)?)?;
     let game = console.play("Tower & Sons")?;
     let client = game.connect()?;
-    console.hears(TONE)?;
+    console.hears(&game, TONE)?;
     client.pause()?;
     client.resume()?;
-    console.hears(TONE)
+    console.hears(&game, TONE)
 }
 
 #[test]
