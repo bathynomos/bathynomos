@@ -21,6 +21,8 @@ Item {
     readonly property var games: shell.achievementGames
     readonly property bool empty: shell.achievementsKnown && games.length === 0
     readonly property bool canSignIn: empty && shell.achievementsAccount === ""
+    // Whether something shows that can have the focus.
+    readonly property bool holdsFocus: canSignIn || shell.achievementsKnown && !empty
     // The focused game; null for all of them.
     readonly property var game: games[shell.achievementsFocus - 1] ?? null
     readonly property string aside: games.length > 0 ? Strings.gameCount(games.length) : ""

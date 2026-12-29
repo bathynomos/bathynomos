@@ -350,7 +350,7 @@ WindowContent {
                 shell: root.shell
                 metrics: metrics
                 active: root.takesFocus && root.allAchievementsOpen
-                showsFocus: root.showsFocus
+                showsFocus: root.showsFocus && holdsFocus
                 visible: root.allAchievementsOpen
             }
 

@@ -62,7 +62,7 @@ ProfileSheet {
     // The account of RetroAchievements, whose name is not translated.
     function signIn() {
         const row = {
-            icon: "sign-in",
+            icon: "globe",
             opensPage: !shell.achievementsSigningIn,
             busy: shell.achievementsSigningIn
         };

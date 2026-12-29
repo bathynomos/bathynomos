@@ -71,7 +71,8 @@ Item {
             const origin = (root.title.program ? [size, root.origin()] : [Strings.platform(root.title.system, root.title.systemName), size, version]).filter(fact => fact !== "").join(" · ");
             const state = actions.beyond ? [Strings.beyond] : root.title.slow === true ? [Strings.slow] : [];
             const played = Strings.playedLines(actions.app, root.title.playSeconds, root.title.lastPlayed);
-            if (root.metrics.itemBeside)
+            // What the game holds takes from the height of a narrow page.
+            if (root.metrics.itemBeside || root.holds)
                 return [played.join(" · "), origin, ...state].filter(fact => fact !== "");
             return [origin, ...state, ...played,
                 //: %1 is the day a game or an app was added to the console, such as "Today" or "18 Jul 2026".

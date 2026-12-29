@@ -97,10 +97,31 @@ const FILES: [(&str, bool); 3] = [
     ("the-extraordinary-lanterns-of-the-old-harbour-2.bin", false),
 ];
 /// What a text may be cut short in: names that the interface does not choose.
-const NAMES: [&str; 19] = [
-    FILES[0].0, FILES[1].0, FILES[2].0, ENGINE, SYSTEM, GAME, OTHER_GAME, CONTROLLER, HEADPHONES,
-    DISPLAY, DRIVE, FILE, ARCHIVE, DISK, NETWORK, PROFILE, ADDRESS, COMPONENT, DEVICE,
+const NAMES: [&str; 20] = [
+    FILES[0].0,
+    FILES[1].0,
+    FILES[2].0,
+    ENGINE,
+    SYSTEM,
+    GAME,
+    OTHER_GAME,
+    CONTROLLER,
+    HEADPHONES,
+    DISPLAY,
+    DRIVE,
+    FILE,
+    ARCHIVE,
+    DISK,
+    NETWORK,
+    PROFILE,
+    ADDRESS,
+    COMPONENT,
+    DEVICE,
+    ACHIEVEMENT,
 ];
+/// What a game asks for an achievement.
+const ACHIEVEMENT: &str = "Finish the first level of the game in under five minutes without \
+                           being hit once, and without the help of anything found on the way";
 /// The longest name of a part of the console.
 const COMPONENT: &str = "8th Gen Console Vector Gamepad Collection";
 /// As many as one of them has.
@@ -2465,9 +2486,9 @@ fn profiles(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "ProfileTiles", "profiles");
     console.presses(&[Action::Right, Action::Action]);
     check.home(&mut console, "ProfilePage", "the page of a profile");
-    console.presses(&[Action::Down, Action::Down, Action::Accept]);
+    console.presses(&[Action::Down, Action::Down, Action::Down, Action::Accept]);
     check.home(&mut console, "RemoveProfileDialog", "removing a profile");
-    console.presses(&[Action::Back, Action::Up, Action::Accept]);
+    console.presses(&[Action::Back, Action::Up, Action::Up, Action::Accept]);
     check.home(&mut console, "AvatarGrid", "the first pictures of profiles");
     console.presses(&[Action::R1; COLLECTIONS.len() - 1]);
     check.home(&mut console, "AvatarGrid", "the last pictures of profiles");
@@ -2617,9 +2638,7 @@ fn listed() -> Vec<Achievement> {
             id: position.to_string(),
             position,
             title: GAME.into(),
-            description: "Finish the first level of the game in under five minutes without \
-                          being hit once, and without the help of anything found on the way"
-                .into(),
+            description: ACHIEVEMENT.into(),
             picture: None,
             state,
         })
