@@ -31,7 +31,7 @@ Use the layout systemd designs for image-based systems, as in [ParticleOS](https
 - dm-verity protects `/usr` only. A unit or file placed in `/etc` from outside the running system overrides `/usr` and runs at the next boot; closing that requires the state partition to be encrypted and bound to the measured boot (`Encrypt=tpm2`), decided with the work on updates.
 
 ## Amended (2026-12-22)
-The image ships none of BathynomOS's files in `/etc`. Where a program reads no vendor directory, its configuration is in `/usr/lib/bathynomos`: a drop-in of the service names the file (UPower), or systemd-tmpfiles links to it from `/etc` at every boot, in place of what is there (udisks2, BlueZ). A file of BathynomOS's that an earlier version copied to `/etc`, where it would hide the one in `/usr`, is removed by systemd-tmpfiles at boot (the PAM service of the session).
+The image ships none of BathynomOS's files in `/etc`. Where a program reads no vendor directory, its configuration is in `/usr/lib/bathynomos`: a drop-in of the service names the file (UPower), or systemd-tmpfiles links to it from `/etc` at every boot, in place of what is there (udisks2, BlueZ).
 
 ## What would change it
 Distribution packages that only work with configuration in `/etc` that changes between releases would require merging `/etc` on update.

@@ -22,7 +22,7 @@ use std::time::SystemTime;
 use bathynomos_games::{GameId, ProfileId};
 use bathynomos_save::{Earlier, LocalRecord, Record, SessionId, Spread};
 use serde::{Deserialize, Serialize};
-use tracing::{error, warn};
+use tracing::warn;
 
 use super::content::SaveState;
 use super::replacement::Cause;
@@ -74,12 +74,7 @@ pub(crate) struct Replaced {
     pub digest: Option<String>,
     /// The sessions since, for as long as it is held. `None` for one that a game went on from,
     /// and once enough have passed.
-    #[serde(default = "just_held")]
     since: Option<BTreeSet<SessionId>>,
-}
-
-fn just_held() -> Option<BTreeSet<SessionId>> {
-    Some(BTreeSet::new())
 }
 
 /// A save of the history that says what it is.
@@ -203,27 +198,6 @@ impl Library {
             .and_then(|()| self.limit_of_app(profile, game, &entered));
         if let Err(error) = limited {
             warn!(%profile, %game, %error, "an older save stays in the history");
-        }
-        Ok(())
-    }
-
-    /// Deletes the history of the profiles that a version of BathynomOS that knows nothing of it
-    /// removed: they have neither a row nor saves.
-    pub(crate) fn delete_unowned_history(&self) -> Result<()> {
-        let profiles = self.profiles()?;
-        let histories = entries(&self.history).unwrap_or_else(|error| {
-            error!(%error, "cannot list the earlier saves");
-            Vec::new()
-        });
-        for entry in histories {
-            let Some(id) = directory_name::<ProfileId>(&entry) else {
-                continue;
-            };
-            let is_removed = profiles.iter().all(|profile| profile.id != id)
-                && matches!(self.profile_saves_dir(&id).try_exists(), Ok(false));
-            if is_removed && let Err(error) = delete_dir(&entry.path()) {
-                error!(profile = %id, %error, "cannot delete the history of a removed profile");
-            }
         }
         Ok(())
     }

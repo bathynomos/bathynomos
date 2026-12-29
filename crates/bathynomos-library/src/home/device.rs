@@ -95,35 +95,25 @@ struct Stored {
     transport: Secret,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     name: Option<String>,
-    #[serde(default = "shown")]
     shows_games: bool,
-    #[serde(default)]
     list: Statements,
-    #[serde(default)]
     friends: Vec<FriendConsole>,
     /// The removals that the player decided here.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     untold: Vec<Untold>,
     /// The keys that this console had in homes that it left. What it played under them is
     /// still its own.
-    #[serde(default)]
     former: BTreeSet<PublicKey>,
     /// The revision of the list of games. It outlives the database, or the others would take
     /// a new list for an old one.
-    #[serde(default)]
     games: u64,
     /// The digest of the list that has this revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     listed: Option<Digest>,
     /// A home was left, and what it had given is still being forgotten.
-    #[serde(default)]
     is_forgetting: bool,
     #[serde(flatten)]
     unknown: Map<String, Value>,
-}
-
-fn shown() -> bool {
-    true
 }
 
 /// A private key as it is written: PKCS #8, in hexadecimal digits.

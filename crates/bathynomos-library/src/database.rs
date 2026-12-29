@@ -16,7 +16,7 @@ use crate::library::{Result, sync_dir};
 /// Version of the database schema this version writes. Schema changes are additive (new
 /// tables, new columns with defaults) and in SQL the SQLite of the previous version parses,
 /// so that a version rolled back to reads and writes a database a newer version created.
-const SCHEMA: i64 = 7;
+const SCHEMA: i64 = 1;
 
 /// `disc_files` keeps the SHA-256 of the data files of a game on discs in one value, so that
 /// damage never leaves a part of them, which another set would complete.
@@ -28,7 +28,7 @@ const SCHEMA: i64 = 7;
 ///
 /// `additions` has the digest of all that was ever added to a game, itself told by its id.
 /// `installed` is about the console's own storage. A game on a drive is in `drive_games`
-/// instead, and a version that knows no drive sees one that was removed.
+/// instead.
 ///
 /// `transfers` never gives an id twice, since partial files are named after it, unless a repair
 /// lost the last rows. `transfers_first` holds those that the player put before the others, the

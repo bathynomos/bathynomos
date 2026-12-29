@@ -156,7 +156,7 @@ impl MemoryStore {
             let digest = Digest::of(bytes);
             fs::write(self.whole(&digest), bytes)?;
             let entry = serde_json::from_value::<Entry>(serde_json::json!({
-                "file": { "digest": digest, "size": bytes.len() }
+                "file": { "digest": digest, "size": bytes.len(), "is_executable": false }
             }))?;
             entries.insert((*path).to_owned(), entry);
         }

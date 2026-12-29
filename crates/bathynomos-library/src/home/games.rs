@@ -66,7 +66,6 @@ pub(super) struct GameRecord {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entry: Option<String>,
     /// Whether an installer wrote them.
-    #[serde(default)]
     pub is_setup: bool,
     /// What they are, for a game that an installer wrote or that something changed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
