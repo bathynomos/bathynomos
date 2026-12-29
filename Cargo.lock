@@ -547,6 +547,7 @@ dependencies = [
  "bathynomos-recipe",
  "bathynomos-save",
  "bathynomos-test-n3ds",
+ "bathynomos-test-save",
  "chd",
  "flate2",
  "libc",

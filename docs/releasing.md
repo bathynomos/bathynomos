@@ -28,6 +28,18 @@ The licences of what BathynomOS contains ask for its sources to be public ([sour
 
 Before the first release, once no change to an engine or a core is left to merge, write the [kept saves](../crates/bathynomos-test-save/saves/README.md) again, merge them, and release from there. No later release writes them again.
 
+## Once: register the address of catalogues
+
+A catalogue without a path in its address is at `/.well-known/bathynomos-recipes/` ([ADR 0053](adr/0053-catalogues-for-every-player.md#easy-to-add)). Before the first release, ask for that name as the [registry](https://www.iana.org/assignments/well-known-uris/) says:
+
+- URI suffix: `bathynomos-recipes`
+- Change controller: the BathynomOS project, https://github.com/bathynomos
+- Specification document: https://github.com/bathynomos/bathynomos/blob/main/protocols/recipe-index.md
+- Status: provisional
+- Related information: a directory, which holds `index.toml` and the files that it names; `https` only
+
+If another name is asked for, change it before the release.
+
 ## Each time
 
 1. **Rehearse.** Start the workflow `release` on `main` with the version, as `1.2.0`, and leave "rehearsal" ticked. It publishes nothing.

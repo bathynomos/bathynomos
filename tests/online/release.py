@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 RELEASES = "/bathynomos/bathynomos/releases"
 LATEST = f"{RELEASES}/latest/download/"
 FILES = f"{RELEASES}/download/tested/"
-CATALOGUE = "/.well-known/bathynomos/"
+CATALOGUE = "/.well-known/bathynomos-recipes/"
 
 
 class Release(BaseHTTPRequestHandler):

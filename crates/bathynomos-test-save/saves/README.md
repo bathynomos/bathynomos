@@ -5,10 +5,17 @@ the core, or the player's layer. The tests whose name has `kept` put one on a ne
 check that the game finds what it saved
 ([ADR 0046](../../../docs/adr/0046-saves-and-profiles-across-consoles.md)).
 
+A test of the library also sends each of them from one console to another, which must get it
+whole.
+
 The saves of consoles are written by BathynomOS's own test games. Those of `pc` and `native` are
 written by scripts over the real engines and their layers, with a stand-in for Proton: they
 show that a later version stacks the player's layer as before, not that Proton reads an old
 prefix.
+
+None of these games has a clock or several discs. Two other tests spell out the bytes of such
+saves: that of `bathynomos-container` for the first version of the container, and those of
+SameBoy for the clocks of its cartridges.
 
 They are written anew until the first release, which freezes them. From then on a set is never
 written again: a test that fails on one means that players would lose their progress.
