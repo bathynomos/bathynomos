@@ -16,7 +16,7 @@ use tempfile::TempDir;
 use super::games::key_of;
 use super::*;
 use crate::home_devices::{
-    ElsewhereGame, HomeTransfer, HomeTransferFailure, HomeTransferState, Runs, VersionId,
+    ElsewhereGame, HomeTransfer, HomeTransferFailure, HomeTransferState, NotTaken, Runs, VersionId,
 };
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -782,4 +782,112 @@ fn a_game_waits_for_its_console_and_can_be_given_up() -> TestResult {
     })?;
     assert!(bedroom.library.wanted_games()?.is_empty());
     Ok(())
+}
+
+/// Has `from` send its game to `to`, which is asked, and says yes or no.
+fn propose(from: &Console, to: &Console, takes: bool) -> TestResult<GameId> {
+    let game = from.import()?;
+    from.changes.try_send(Local::Changed)?;
+    // Its files are read first.
+    let begin = Instant::now();
+    while from.library.game_to_send(&game)?.is_none() {
+        assert!(begin.elapsed() < LIMIT, "the game is never ready to leave");
+        thread::sleep(Duration::from_millis(5));
+    }
+    from.ask(Command::SendGame(game, to.id()?))?;
+    let asked = to.wait_for("the game sent", |report| match report {
+        Report::Proposed(mut games) => games.pop(),
+        _ => None,
+    })?;
+    assert_eq!((asked.console.as_str(), asked.game), (from.name, game));
+    assert_eq!((asked.title.as_str(), asked.size), ("Quest", 4096));
+    from.wait_news(News::GameProposed(game, to.name.into()))?;
+    to.ask(Command::AnswerProposed {
+        from: asked.from,
+        game,
+        version: asked.version,
+        takes,
+    })?;
+    Ok(game)
+}
+
+impl Console {
+    fn wait_news(&self, expected: News) -> TestResult {
+        self.wait_for(&format!("{expected:?}"), |report| {
+            (report == Report::News(expected.clone())).then_some(())
+        })
+    }
+}
+
+#[test]
+fn a_game_sent_to_a_console_comes_once_its_player_takes_it() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let game = propose(&salon, &bedroom, true)?;
+    bedroom.wait_for("the game", |report| match report {
+        Report::Arrived(arrived) => (arrived.id == game).then_some(()),
+        _ => None,
+    })?;
+    salon.wait_news(News::GameSent(game, "Bedroom".into()))?;
+    salon.ask(Command::SendGame(game, bedroom.id()?))?;
+    salon.wait_news(News::GameNotTaken(
+        game,
+        "Bedroom".into(),
+        NotTaken::AlreadyThere,
+    ))
+}
+
+#[test]
+fn a_game_that_the_player_declines_never_comes() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let game = propose(&salon, &bedroom, false)?;
+    salon.wait_news(News::GameNotTaken(
+        game,
+        "Bedroom".into(),
+        NotTaken::Declined,
+    ))?;
+    assert!(bedroom.library.wanted_games()?.is_empty());
+    assert!(bedroom.library.game(&game)?.is_none());
+    Ok(())
+}
+
+#[test]
+fn a_friend_takes_a_game_and_learns_of_no_other() -> TestResult {
+    let (salon, friend) = (Console::new("Salon")?, Console::new("Friend")?);
+    add(&salon, &friend, AddAs::Friend)?;
+    for console in [&salon, &friend] {
+        console.wait_home("the friend", |home| {
+            home.friends.iter().any(|friend| friend.seen == Seen::Now)
+        })?;
+    }
+    let game = propose(&salon, &friend, true)?;
+    friend.wait_for("the game", |report| match report {
+        Report::Arrived(arrived) => (arrived.id == game).then_some(()),
+        Report::Elsewhere(games) => {
+            assert!(games.is_empty(), "a friend tells its games");
+            None
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn a_game_sent_is_forgotten_with_the_console_that_leaves() -> TestResult {
+    let (mut salon, bedroom) = paired()?;
+    let game = salon.import()?;
+    salon.changes.try_send(Local::Changed)?;
+    bedroom.wait_elsewhere(1)?;
+    salon.ask(Command::SendGame(game, bedroom.id()?))?;
+    salon.wait_news(News::GameProposed(game, "Bedroom".into()))?;
+    salon.commands = None;
+    if let Some(keeper) = salon.keeper.take() {
+        keeper.join().map_err(|_| "its keeper failed")?;
+    }
+    let mut was_asked = false;
+    bedroom.wait_for("the end of the question", |report| match report {
+        Report::Proposed(games) => {
+            was_asked |= !games.is_empty();
+            (was_asked && games.is_empty()).then_some(())
+        }
+        _ => None,
+    })
 }

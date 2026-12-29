@@ -289,14 +289,11 @@ impl Library {
         }))
     }
 
-    /// The directory of a game that may leave this console. The games of a store come again
-    /// from it, and what a recipe installs from the recipe; a drive that is away gives
-    /// nothing.
+    /// The directory of a game that may leave this console; a drive that is away gives nothing.
     fn directory_given(&self, game: &Game) -> Option<PathBuf> {
-        if game.program.is_some() || game.system == SystemId::Native {
+        if !game.can_leave() {
             return None;
         }
-        game.files.as_ref()?;
         Some(self.root_of(game.place)?.game_dir(&game.id))
     }
 
@@ -568,10 +565,26 @@ impl Library {
         Ok(elsewhere.into_values().collect())
     }
 
-    /// Asks for a game of another device, or accepts one that a friend sends. It is taken from
-    /// whichever has it when one answers, and only a game that was asked for here is taken at
-    /// all. False when too many are.
+    /// A game as another console is told of it when the player sends it there; `None` when it
+    /// cannot leave this console, or when its files were not read yet.
+    pub fn game_to_send(&self, game: &GameId) -> Result<Option<ListedGame>> {
+        let game = self.game(game)?;
+        game.map_or(Ok(None), |game| self.listed(&game))
+    }
+
+    /// Asks for a game of another device. It is taken from whichever has it when one answers,
+    /// and only a game that was asked for here is taken at all. False when too many are.
     pub fn want_game(&self, game: &GameKey) -> Result<bool> {
+        let lists = self.known_lists()?;
+        let mut listed = lists.iter().flat_map(|(_, list)| &list.games);
+        let title = listed
+            .find(|listed| listed.key == *game)
+            .map_or("", |listed| &listed.title);
+        self.accept_game(game, title)
+    }
+
+    /// The same for one that another console sends, by the title that it gives it.
+    pub fn accept_game(&self, game: &GameKey, title: &str) -> Result<bool> {
         let wanted = self.wanted_games()?;
         if wanted.contains(game) {
             return Ok(true);
@@ -579,11 +592,6 @@ impl Library {
         if wanted.len() >= MAX_WANTED {
             return Ok(false);
         }
-        let lists = self.known_lists()?;
-        let mut listed = lists.iter().flat_map(|(_, list)| &list.games);
-        let title = listed
-            .find(|listed| listed.key == *game)
-            .map_or("", |listed| &listed.title);
         self.db().execute(
             "INSERT INTO wanted_games (game, version, title) VALUES (?1, ?2, ?3)
              ON CONFLICT DO NOTHING",

@@ -48,8 +48,8 @@ struct State {
 
 struct Job {
     game: GameKey,
-    /// The one device that it comes from: a friend's, which offered it.
-    only: Option<PublicKey>,
+    /// A friend's console that sent it, which may give it as those of the home do.
+    friend: Mutex<Option<PublicKey>>,
     is_stopped: AtomicBool,
     /// Whether the transfer under way is to end now, because the game is no longer wanted or
     /// all games wait.
@@ -85,17 +85,21 @@ impl Jobs {
         }
     }
 
-    /// Brings `game`, from the device `only` if there is one, unless it is already being
-    /// brought.
-    pub(crate) fn fetch(&self, hub: &Arc<Hub>, game: GameKey, only: Option<PublicKey>) {
+    /// Brings `game`, unless it is already being brought. The last `friend` that sent it may
+    /// give it too.
+    pub(crate) fn fetch(&self, hub: &Arc<Hub>, game: GameKey, friend: Option<PublicKey>) {
         let job = {
             let mut state = lock(&self.state);
-            if state.jobs.contains_key(&game) {
+            if let Some(job) = state.jobs.get(&game) {
+                if friend.is_some() {
+                    *lock(&job.friend) = friend;
+                    self.moved();
+                }
                 return;
             }
             let job = Arc::new(Job {
                 game: game.clone(),
-                only,
+                friend: Mutex::new(friend),
                 is_stopped: AtomicBool::new(false),
                 halt: watch::Sender::new(state.are_held),
             });
@@ -295,12 +299,11 @@ struct Sources {
 /// Asks every device that is connected whether it has the game.
 async fn sources(hub: &Arc<Hub>, job: &Job, item: &Item) -> Sources {
     let mut asked = JoinSet::new();
+    let friend = *lock(&job.friend);
     for session in hub.sessions() {
-        let may_have_it = match job.only {
-            Some(only) => session.peer.key == only && session.is_met(),
-            // Its saves come first.
-            None => session.peer.role.is_keeper() && session.is_settled(),
-        };
+        // The saves of a device of the home come first.
+        let may_have_it = session.peer.role.is_keeper() && session.is_settled()
+            || friend == Some(session.peer.key) && session.is_met();
         if may_have_it {
             let item = item.clone();
             asked.spawn(async move {
@@ -324,13 +327,9 @@ async fn sources(hub: &Arc<Hub>, job: &Job, item: &Item) -> Sources {
             Ok((_, Err(_))) | Err(_) => {}
         }
     }
-    let is_gone = match job.only {
-        Some(only) => without.contains(&only),
-        None => {
-            let listed = listed_by(hub, &job.game).await;
-            !listed.is_empty() && listed.is_subset(&without)
-        }
-    };
+    let mut givers = listed_by(hub, &job.game).await;
+    givers.extend(friend);
+    let is_gone = !givers.is_empty() && givers.is_subset(&without);
     Sources { sessions, is_gone }
 }
 

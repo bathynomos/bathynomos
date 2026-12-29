@@ -232,6 +232,16 @@ pub enum Command {
     /// Brings this version of a game from whichever device has it, now or once one answers.
     /// [`Report::Transfers`] tells what becomes of it.
     Fetch(GameId, VersionId),
+    /// Asks the player of another console, or of a friend's, to take this game.
+    SendGame(GameId, DeviceId),
+    /// Whether the player takes one of [`Report::Proposed`]. It then comes as those of
+    /// [`Self::Fetch`].
+    AnswerProposed {
+        from: DeviceId,
+        game: GameId,
+        version: VersionId,
+        takes: bool,
+    },
     /// Gives it up. What was received of it goes.
     StopFetching(GameId, VersionId),
     /// Whether the games wait for a program in front that uses the network.
@@ -253,7 +263,9 @@ impl Command {
             | Self::Compared(false)
             | Self::FollowEarlierSaves(_)
             | Self::ReadCovers(_)
-            | Self::HoldGames(_) => None,
+            | Self::HoldGames(_)
+            | Self::SendGame(..)
+            | Self::AnswerProposed { .. } => None,
             Self::ReturnToSave(_, game, _) => Some(Report::News(News::NotReturned(game))),
             Self::DeleteSaveEverywhere { .. } => Some(Report::DeletedEverywhere(false)),
             Self::Rename(_)
@@ -303,6 +315,9 @@ pub enum Report {
     /// Those that were asked for and are not here yet, in the order they were; the whole list
     /// each time.
     Transfers(Vec<HomeTransfer>),
+    /// The games that other consoles send, which the player did not answer about yet, one at
+    /// most for each console; the whole list each time.
+    Proposed(Vec<ProposedGame>),
     /// This game came whole from another device.
     Arrived(Box<Game>),
 }
@@ -320,8 +335,38 @@ pub enum News {
     NotReturned(GameId),
     /// Another device has a save of this game that only a newer BathynomOS can use.
     NeedsNewerVersion(GameId),
+    /// The console of this name asks its player whether to take this game.
+    GameProposed(GameId, String),
+    /// It takes the game, which goes there now.
+    GameSent(GameId, String),
+    GameNotTaken(GameId, String, NotTaken),
+    /// The game could not be proposed there, or not given.
+    GameNotSent(GameId, String),
     /// What the player asked of the devices could not be kept.
     NotChanged,
+}
+
+/// Why another console does not take a game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NotTaken {
+    /// Its player said no.
+    Declined,
+    AlreadyThere,
+    CannotRun,
+}
+
+/// A game that another console sends to this one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProposedGame {
+    pub from: DeviceId,
+    /// The name of that console.
+    pub console: String,
+    pub game: GameId,
+    pub version: VersionId,
+    pub title: String,
+    pub cover: Option<PathBuf>,
+    /// In bytes.
+    pub size: u64,
 }
 
 /// A state of a save, by the number that all the devices give it.

@@ -419,7 +419,7 @@ fn profile(player: &Player) -> ProfileView {
     ProfileView::named(&player.name, &player.avatar)
 }
 
-fn seen(seen: Seen) -> Option<i64> {
+pub fn seen(seen: Seen) -> Option<i64> {
     match seen {
         Seen::Now => Some(0),
         Seen::At(time) => Some(unix_ms(time)),

@@ -116,6 +116,7 @@ fn panel(game: usize) -> Options {
         has_earlier_saves: false,
         moves_to: Vec::new(),
         has_additions: false,
+        sendable: false,
     };
     Options::new(game, &conditions)
 }
@@ -131,6 +132,7 @@ fn markable(game: usize) -> Options {
         has_earlier_saves: false,
         moves_to: Vec::new(),
         has_additions: false,
+        sendable: false,
     };
     Options::new(game, &conditions)
 }
