@@ -30,6 +30,7 @@ mod saves;
 mod sent;
 mod sent_games;
 mod sets;
+mod sources;
 mod store;
 
 use std::io;

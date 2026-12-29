@@ -229,6 +229,17 @@ impl Store for Remote {
         })
     }
 
+    fn small_files(&self, item: &Item, digests: &[Digest]) -> StoreResult<Vec<u8>> {
+        let call = Call::SmallFiles {
+            item: item.clone(),
+            digests: digests.to_vec(),
+        };
+        match self.call(&call, Vec::new())? {
+            (Reply::SmallFiles, frame) => Ok(frame.bytes),
+            _ => Err(misplaced()),
+        }
+    }
+
     fn receive(&self, from: &PublicKey, offer: Offer) -> StoreResult<Reception> {
         get!(
             self,
@@ -252,6 +263,22 @@ impl Store for Remote {
             item: item.clone(),
             digest: *digest,
         })
+    }
+
+    fn learn_small_files(
+        &self,
+        item: &Item,
+        digests: &[Digest],
+        bytes: Vec<u8>,
+    ) -> StoreResult<()> {
+        let call = Call::LearnSmallFiles {
+            item: item.clone(),
+            digests: digests.to_vec(),
+        };
+        match self.call(&call, bytes)? {
+            (Reply::Done, _) => Ok(()),
+            _ => Err(misplaced()),
+        }
     }
 
     fn commit(&self, item: &Item) -> StoreResult<()> {

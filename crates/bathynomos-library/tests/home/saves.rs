@@ -877,7 +877,8 @@ fn the_data_of_an_app_never_leaves() -> TestResult {
     let salon = salon.restarted(|data| {
         let db = rusqlite::Connection::open(data.join("library/library.sqlite"))?;
         db.execute(
-            "INSERT INTO programs (game, kind, origin, revision) VALUES (?1, 'app', 'bathynomos', 1)",
+            "INSERT INTO programs (game, kind, origin, revision, touch)
+             VALUES (?1, 'app', 'bathynomos', 1, 0)",
             [game.to_string()],
         )?;
         // As it stays once the app is removed.
