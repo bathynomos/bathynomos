@@ -16,27 +16,35 @@ A built-in panel smaller than 7 inches is held at the same distance, so its unit
 
 ## Colour
 
-Dark only, and neutral: a console is used in dim rooms and next to game art, so the interface is a graphite frame with white type and no hue of its own. Colour on screen comes from the games' art, never made up for a game without any, from the avatars that players choose and from status (failure, success, warning), never from decoration. One theme means one baseline per screenshot test.
+Neutral, and dark unless the player chooses otherwise: a console is used in dim rooms and next to game art, so the interface is a graphite frame with white type and no hue of its own. The [theme](content.md#themes) "Light" turns it into a white frame with black type, for a bright room or for taste ([ADR 0087](../adr/0087-a-theme-for-each-profile.md)). Colour on screen comes from the games' art, never made up for a game without any, from the avatars that players choose and from status (failure, success, warning), never from decoration. The one exception is the player's: the picture of a theme behind Home.
 
-| Token | Value | Use |
-|---|---|---|
-| `bgBase` | `#101113` | Screen background |
-| `bgRaised` | `#18191c` | Large surfaces on the background |
-| `bgElevated` | `#222428` | Dialogs, notices, system buttons at rest, selected navigation row, focused row |
-| `bgOverlay` | `#18191c`, opaque | Quick access and other panels |
-| `scrim` | `#000000` at 60 % | Drawn by the shell behind dialogs and behind the panel it opens itself (sort and filter); under quick access the compositor dims with `scrimLight` instead, and under the no-controller state it dims with `scrim` ([technical need](technical-needs.md#overlay-dim-level)). The scrim and the surface colours alone separate a layer from what is under it: nothing in BathynomOS casts a shadow |
-| `scrimLight` | `#000000` at 30 % | The lighter dim the compositor draws over every output under quick access, so that the game under it, which goes on, stays readable; also over the blurred ground of a [cover](#components) |
-| `stroke`, `strokeStrong` | white at 8 %, 16 % | Outlines, the T3 divider, slider tracks; `stroke` also fills a button at rest, the tile of a game without art and the disc of an avatar whose picture is not read or missing, on any surface |
-| `textPrimary` | `#f2f3f5` | Text |
-| `textSecondary` | `#c3c6cc` | Values, secondary text |
-| `textTertiary` | `#9a9ea5` | Captions and section headers |
-| `textDisabled` | `#5a5d63` | Label of a button or row that cannot act yet (still focusable); never the only text that explains why |
-| `accent` | `textPrimary` | The interface's only emphasis, white: toggles on, slider and progress fill, current step, player numbers, the "Paused" badge, the mark of the current profile or picture |
-| `textOnAccent` | `bgBase` | Text on `accent` |
-| `focusRing` | `#ffffff` | Focus ring; frame of a focused row |
-| `focusFill`, `textOnFocus` | `textPrimary`, `bgBase` | Focused buttons and system buttons invert; the field being edited in a row |
-| `danger` | `#ff6b6b` | Failures only: the icon of a failure notice and the critical battery. A destructive entry is not a failure and keeps the colours of any other entry |
-| `success`, `warning` | `#5fd38d`, `#f2c14e` | Status |
+`Tokens` holds the two palettes, `darkPalette` and `lightPalette`. The other names are the colours of the one in use, which `Tokens.light` says; the shell sets it from the theme of the current profile. A page names what a colour is for and is right in both, without a condition of its own.
+
+These are dark whatever the theme: the boot scene and the sleep eye, which belong to no profile, the recovery client, the self-test drive, the black of a launch, and the scrims. What is drawn on a scrim is `textOverScrim`.
+
+| Token | Dark | Light | Use |
+|---|---|---|---|
+| `bgBase` | `#101113` | `#ffffff` | Screen background |
+| `bgRaised` | `#18191c` | `#f3f4f6` | Large surfaces on the background |
+| `bgElevated` | `#222428` | `#ffffff` | Dialogs, notices, system buttons at rest, focused row |
+| `bgControl` | `#222428` | `#eceef1` | The open tab, the selected navigation row, keys, the track of a progress bar |
+| `edge` | none | black at 20 % | Outline, `lineWidth` wide, of the bar of Home, of a system button outside it, of a notice, of the level indicator, of the letter of a jump and of the keyboard over a program: in the light palette they have the colour of what is around them |
+| `bgOverlay` | `#18191c`, opaque | `#ffffff`, opaque | Quick access and other panels, the bar under the system buttons of Home |
+| `scrim` | `#000000` at 60 % | the same | Drawn by the shell behind dialogs and behind the panel it opens itself (sort and filter); under quick access the compositor dims with `scrimLight` instead, and under the no-controller state it dims with `scrim` ([technical need](technical-needs.md#overlay-dim-level)). The scrim and the surface colours alone separate a layer from what is under it: nothing in BathynomOS casts a shadow |
+| `scrimLight` | `#000000` at 30 % | the same | The lighter dim the compositor draws over every output under quick access, so that the game under it, which goes on, stays readable; also over the blurred ground of a [cover](#components) |
+| `stroke`, `strokeStrong` | white at 8 %, 16 % | black at 8 %, 20 % | Outlines, the T3 divider, slider tracks; `stroke` also fills a button at rest, the tile of a game without art, but on Home (`bgTile`), and the disc of an avatar whose picture is not read or missing, on any surface |
+| `bgTile` | `stroke` over `bgBase`, opaque | the same | The tile of a game without art on Home, over which the picture of a theme does not show |
+| `textOverScrim` | `textPrimary` | the dark one | Text, icons and hints on a scrim |
+| `textPrimary` | `#f2f3f5` | `#17181b` | Text |
+| `textSecondary` | `#c3c6cc` | `#3d4046` | Values, secondary text |
+| `textTertiary` | `#9a9ea5` | `#585c63` | Captions and section headers |
+| `textDisabled` | `#5a5d63` | `#94989f` | Label of a button or row that cannot act yet (still focusable); never the only text that explains why |
+| `accent` | `textPrimary` | the same | The interface's only emphasis, white, or black in the light palette: toggles on, slider and progress fill, current step, player numbers, the "Paused" badge, the mark of the current profile or picture |
+| `textOnAccent` | `bgBase` | the same | Text on `accent` |
+| `focusRing` | `#ffffff` | `#101113` | Focus ring; frame of a focused row |
+| `focusFill`, `textOnFocus` | `textPrimary`, `bgBase` | the same | Focused buttons and system buttons invert; the field being edited in a row |
+| `danger` | `#ff6b6b` | `#c0262d` | Failures only: the icon of a failure notice and the critical battery. A destructive entry is not a failure and keeps the colours of any other entry |
+| `success`, `warning` | `#5fd38d`, `#f2c14e` | `#17703a`, `#8a5a00` | Status |
 
 Contrast of each text colour on the surfaces it is used on (WCAG 2 ratio; `bgOverlay` has the colour of `bgRaised`):
 
@@ -50,9 +58,25 @@ Contrast of each text colour on the surfaces it is used on (WCAG 2 ratio; `bgOve
 | `warning` | 11.3 | 10.5 | 9.3 |
 | `textOnFocus` on `focusFill` | 17.0 | | |
 
+And in the light palette:
+
+| Text | `bgBase`, `bgElevated`, `bgOverlay` | `bgRaised` | `bgControl` |
+|---|---|---|---|
+| `textPrimary` | 17.8 | 16.1 | 15.3 |
+| `textSecondary` | 10.4 | 9.4 | 8.9 |
+| `textTertiary` | 6.7 | 6.1 | 5.8 |
+| `danger` | 5.9 | 5.4 | 5.1 |
+| `success` | 6.1 | 5.6 | 5.3 |
+| `warning` | 5.9 | 5.4 | 5.1 |
+| `textOnFocus` on `focusFill` | 17.8 | | |
+
+`crates/bathynomos-shell/tests/text_fits/` measures each text (4.5:1) and each icon (3:1) of every page on what is drawn under it, in both palettes, and that over the picture of a theme there is only `textPrimary`. It does not see a surface that has the colour of what is around it: that one takes `edge`.
+
 On `focusFill` only `textOnFocus` is used.
 
-`textDisabled` (2.9 on `bgBase`, 2.7 on `bgOverlay`, 2.4 on `bgElevated`) marks a button or row that cannot act yet (it stays focusable, and A on it shows the reason in a notice), always next to a line in `textSecondary` that says why. Colour is never the only signal: focus also adds a frame or a ring, or inverts the fill, and a destructive entry names its action and asks for confirmation.
+Over the picture of a theme, all the text and icons of Home are `textPrimary`, the battery included, which keeps its shape and loses its colour. Each picture has an opacity over `bgBase` that leaves `textPrimary` 4.5:1 at least on its brightest place, averaged over the width of the stroke of a letter; a test computes it (`crates/bathynomos-shell/tests/themes.rs`).
+
+`textDisabled` (in the dark palette 2.9 on `bgBase`, 2.7 on `bgOverlay`, 2.4 on `bgElevated`; in the light one 2.9) marks a button or row that cannot act yet (it stays focusable, and A on it shows the reason in a notice), always next to a line in `textSecondary` that says why. Colour is never the only signal: focus also adds a frame or a ring, or inverts the fill, and a destructive entry names its action and asks for confirmation.
 
 ## Type
 
@@ -110,6 +134,7 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `space1` to `space7` | 4, 8, 16, 24, 32, 48, 64 | Spacing steps |
 | `marginX`, `marginTop`, `marginBottom` | 64, 40, 36 | Screen margins |
 | `radiusSmall`, `radiusMedium`, `radiusLarge`, `radiusDialog` | 8, 16, 22, 28 | Badges; rows and notices; tiles; dialogs. A shape that wraps others follows their corners: its radius is theirs plus the padding, so round buttons sit in a pill |
+| `lineWidth` | 2, at least one pixel | Outline of a surface or of a field |
 | `focusGap`, `focusRingWidth`, `focusFrameWidth` | 4, 5, 4 | Focus ring; frame inside the edge of a focused row |
 | `homeTile`, `homeTileGap` | 360, 28 | Home recent row; a focused tile grows into its gaps ([Motion](#motion)) and its slot keeps its size |
 | `homeRowGap`, `systemRowBottom` | 74, 146 | Home vertical rhythm, from the bottom: the recent row ends `homeRowGap` above the top of the system buttons, whose bottom is `systemRowBottom` from the bottom of the screen |
@@ -219,17 +244,17 @@ Sizes are `Metrics` names; colours are `Tokens` names.
 | **Toggle** | `toggleWidth` x `toggleHeight` track; on: `accent` track, `textOnAccent` knob. |
 | **Slider** | Track `sliderTrack` high in `strokeStrong`, fill `accent`, knob `sliderKnob`. Steps of 5 %. |
 | **Level row** | A Row for Volume and Brightness: icon (`iconRow`), `iconGap`, a Slider track filling the remaining width, then the value, right-aligned in a column at least `sliderValueWidth` wide that also holds "Muted", tabular figures. The text label is not drawn and stays the row's accessible name. All tracks start at the same x. Focused as a Row; the slider keeps its colours. |
-| **ProgressBar** | Track `meterHeight` high in `strokeStrong`, fully rounded, fill `accent`, no knob; when it reports a share, the percentage beneath in label type, `textSecondary`, tabular figures (update, installation, import); the storage bar shows no percentage. In a list or on a tile it is `sliderTrack` high, and on a tile its track is `bgElevated`; held by the player, its fill is `textDisabled`. |
+| **ProgressBar** | Track `meterHeight` high in `strokeStrong`, fully rounded, fill `accent`, no knob; when it reports a share, the percentage beneath in label type, `textSecondary`, tabular figures (update, installation, import); the storage bar shows no percentage. In a list or on a tile it is `sliderTrack` high, and on a tile its track is `bgControl`; held by the player, its fill is `textDisabled`. |
 | **SpeedGraph** | The speed of a download over the last minute, a sample a second, the last one at the right: a line `calloutLineLit` wide in `accent` over its area in `strokeStrong`, `speedGraph` high, as wide as its column. It is redrawn once a second, while the page shows. The highest sample meets the top. No axis and no number: the speed is written over it. |
 | **Button** | At least `buttonHeight` high, pill (radius `buttonHeight` / 2), label type, label centred, horizontal padding `buttonPadding`, at least `buttonMinWidth` wide; buttons stacked with other buttons are all as wide as the longest label among them asks, at least `buttonStackWidth` and at most the width of their column. A label longer than its button wraps, and the button grows ([Room for text](#room-for-text)). A button's fill at rest is `stroke`, whatever it does. Focused: `focusFill` with `textOnFocus` text. The main action of T11 has its icon at `iconRow` before its label, `space3` apart; no other button has one. |
 | **ActionRow** | The actions of T11, `space6` apart (`space5` on a small screen): a Button with its icon, then round buttons drawn as SystemButtons, each with its name of one or two words centred `space3` under it in label type, `textSecondary`, `textPrimary` when focused. Where they do not all fit, only the focused one shows its name, which stays within the line, and they come closer. |
-| **Key** | A share of the [keyboard](keyboard.md) less `keyGap`, radius `radiusMedium`. Characters, Space and the ":" key of an address are `bgElevated`, the other keys `bgRaised`. A character, that ":" included, is in heading type; "Space", "Done", the name of the arrangement and that of the other page in label type; the rest are icons at `iconRow`, alone, as on any keyboard. The button that presses the key stands before them, `space2` apart. Pressed: `focusFill` with `textOnFocus` at once, back in `durationFast`. Focused: the same fill with the FocusRing, which leaves while the key is held. Shift shows an outlined arrow when off and a filled one for one capital; locked, it stays drawn as pressed, its arrow underlined. The forms of a letter are keys on a `bgOverlay` strip, the keyboard under them dimmed as by `scrim`. |
+| **Key** | A share of the [keyboard](keyboard.md) less `keyGap`, radius `radiusMedium`. Characters, Space and the ":" key of an address are `bgControl`, the other keys `bgRaised`. A character, that ":" included, is in heading type; "Space", "Done", the name of the arrangement and that of the other page in label type; the rest are icons at `iconRow`, alone, as on any keyboard. The button that presses the key stands before them, `space2` apart. Pressed: `focusFill` with `textOnFocus` at once, back in `durationFast`. Focused: the same fill with the FocusRing, which leaves while the key is held. Shift shows an outlined arrow when off and a filled one for one capital; locked, it stays drawn as pressed, its arrow underlined. The forms of a letter are keys on a `bgOverlay` strip, the keyboard under them dimmed as by `scrim`. |
 | **Text field** | `textFieldWidth` wide and at least `textFieldHeight` high, radius `radiusMedium`, `bgRaised`, outline `strokeStrong`, padding `rowPadding`; the text on one line in heading type, scrolled to keep the caret in sight; a still caret `focusFrameWidth` wide in `accent`. The message, in `textPrimary`, and the line under it, in `textSecondary`, are in label type, `space3` from it. |
 | **Callout** | What one button of the controller does, on T9 Controller: `bgRaised`, radius `radiusMedium`, the button's glyph in `textSecondary` on the side of the drawing and the text beside it, aligned to it; focused, as a Row. Its line, in `textDisabled`, leaves level and goes straight to the button, where it ends in a dot in `textTertiary`; focused, both are in `focusRing`. A callout that takes no focus has no background and is in `textTertiary`. |
 | **Controller drawing** | A [vector drawing](assets.md) of the controller, its colours replaced: body `bgElevated`, buttons `bgRaised` with an outline in `textTertiary`, tops of the sticks and shoulders `stroke`, edges `textDisabled`, signs `textSecondary`. The focused button is filled with `focusFill`, its sign in `textOnFocus`. A machine without a free drawing is drawn with simple shapes in the same tones: case `bgElevated` edged in `textDisabled`, its screen `bgBase`, buttons `bgRaised` with an outline in `textTertiary`, tops of the sticks and tabs of the shoulder and back buttons `stroke`, what cannot be changed (trackpads, system buttons) outlined in `textDisabled`, letters `textSecondary`. |
 | **Dialog** | Width `dialogWidth` ("Who's playing?": [ProfileTile](#components)), radius `radiusDialog`, padding `space6`, `bgElevated`, over `scrim`. Header of a dialog about a game or a profile: its art (radius `radiusMedium`) or its avatar at `dialogArt`, then, `space4` after it and centred on it, the title on at most two lines and an optional subtitle in label type, `textSecondary`, on at most two lines. A subtitle that names what comes next (the game to play, the profile to switch to) starts with its art (radius `radiusSmall`) or its avatar at `rowArt`, `space3` before the text and `space2` under the title. Then, `space5` apart (`space6` in "Who's playing?", whose discs have a focus ring), the body in `textSecondary` and the buttons from the body's x across the content width (two buttons: (content − `space3`) / 2 each; one button: the whole width), safe button focused. |
 | **Panel** | Full height, `overlayPanelWidth` from the left (quick access: from the right), `bgOverlay`, padding `panelPaddingX` by `panelPaddingY`. Header: the game's art at `panelArt` when the panel is about a game, title in heading type (the game's title or the panel's name, as "Sort and filter"), then up to two meta lines (play time first, then the last session), each `captionLine` high in caption type, `textSecondary`. Under the header, while the list scrolls, a fade in `bgOverlay` is fully opaque at the header's bottom edge and transparent `panelFade` below it, so a row under the header is never hard-clipped. The list scrolls as in [navigation.md](navigation.md#within-a-screen); in quick access the header (its game block included) and the bottom row are fixed and only the entries scroll between them. The focused row stays at least `panelFade` + `space4` above the panel's hints. The panel's hints sit inside it, bottom left, at `panelPaddingX` from the left and `marginBottom` from the bottom (quick access: one bottom row, the hints right-aligned); the screen's hint bar is hidden while a panel is open. No footer. The quick access header is the status bar's right group, right-aligned at `marginX` from the panel's right edge, the status bar's own right inset, not at `panelPaddingX`, so that it sits exactly where the status bar's group sits. |
-| **Tabs** | Label type; pill with `tabPaddingX`, `tabPaddingY`; the active tab is a `bgElevated` pill with its label in `textPrimary`, the others a `textSecondary` label with no pill; L and R glyphs at the ends, at `glyphSize`, `space3` from the tabs, which are `space2` apart. Tabs with icons (the sections of Settings) are their icons alone, but the open one, whose icon goes with its label; on a [small screen](templates.md#small-screens) they are centred between the glyphs, which are at both margins. Tabs that do not all fit scroll between the glyphs, which stay, with the active tab in the middle as far as the ends allow and a `space6` fade on each side where tabs are hidden. A tab never takes focus and never uses `focusFill`: only the focused element does. |
+| **Tabs** | Label type; pill with `tabPaddingX`, `tabPaddingY`; the active tab is a `bgControl` pill with its label in `textPrimary`, the others a `textSecondary` label with no pill; L and R glyphs at the ends, at `glyphSize`, `space3` from the tabs, which are `space2` apart. Tabs with icons (the sections of Settings) are their icons alone, but the open one, whose icon goes with its label; on a [small screen](templates.md#small-screens) they are centred between the glyphs, which are at both margins. Tabs that do not all fit scroll between the glyphs, which stay, with the active tab in the middle as far as the ends allow and a `space6` fade on each side where tabs are hidden. A tab never takes focus and never uses `focusFill`: only the focused element does. |
 | **ButtonGlyph** | The [Kenney Input Prompts](assets.md) image for the button on the active controller family, or for its position when the family is unknown ([Button glyphs](interaction.md#button-glyphs)), its drawing `glyphSize` high without the margin of the file. |
 | **HintBar** | Bottom right at `marginBottom`; a ButtonGlyph in `textPrimary`, `hintGlyphGap`, its label in label type, at most `hintLabelWidth` wide for the names in it; `hintGap` between hints; primary action last, but in text entry ([keyboard.md](keyboard.md#controller)). At most three hints (a hint is one label, so "L2 R2 Page" counts as one; a screen that already shows three leaves a fourth action unhinted). One glyph per button: L2 and R2 are two glyphs. Directional hints use the D-pad glyph (horizontal or vertical variant), never arrow characters. A hint never names an action without a focused target ([interaction.md](interaction.md#button-glyphs)). None on the remote of a television, which an app can be driven with. |
 | **Notice** | Bar, radius `radiusMedium`, `bgElevated`, at least `noticeHeight` high with `space3` of padding above and below the text, `space4` at the sides, at most `noticeMaxWidth` wide, notices stacked together sharing the width of the widest; a status icon at `iconSize` in the tone's colour, in an `iconSize`-wide box so that the sentences align, then one sentence in label type. Top right of the primary output at `marginTop`, the level indicator's place, or left of the panel while quick access is open; stacked notices go downward `space2` apart. Rules and placement in [feedback.md](feedback.md#notice-rules). While a notice covers the status bar's right group, the group is hidden, as under the level indicator. |
@@ -405,6 +430,7 @@ A spring is a pair of `SpringAnimation` values. Its stiffness is 62.5 times `spr
 | `pressScale`, `rowPressScale` | 0.96, 0.985 |
 | `launchScale` | 1.5 |
 | `coverFillShare` | 0.9, the least part of a cover that shows when it fills its [tile](#components) |
+| `themeHeight` | 1440, the most lines that the picture of a [theme](content.md#themes) is read at: those of the files, but for the smallest |
 | `dialogScale`, `knobScale` | 0.94, 1.22 |
 | `liftEpsilon` | 0.0005, how near its end a change of size stops |
 
@@ -416,8 +442,8 @@ The values were chosen by the project owner on a filmed prototype of three stren
 
 Other values in `Tokens`:
 
-| Token | Value | Use |
-|---|---|---|
+| Token | Dark | Light | Use |
+|---|---|---|---|
 | `idleDimLevel` | 0.3 | Picture level while idle-dimmed ([lifecycle.md](lifecycle.md#idle)) |
 | `spinnerPeriod` | 1000 ms | Spinner turn |
 | `blinkInterval` | 4000 ms | Between two blinks of the logo while the console starts |

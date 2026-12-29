@@ -15,6 +15,7 @@ Item {
     // How long it has walked, in seconds.
     property real walked: 0
     property real shut: 0
+    property color color: Tokens.textPrimary
     property real bodyOpacity: 1
     property real eyeOpacity: 1
 
@@ -24,7 +25,7 @@ Item {
         required property string path
 
         fillColor: "transparent"
-        strokeColor: Tokens.textPrimary
+        strokeColor: root.color
         capStyle: ShapePath.RoundCap
         joinStyle: ShapePath.RoundJoin
 
@@ -43,7 +44,7 @@ Item {
             visible: opacity > 0
 
             ShapePath {
-                fillColor: Tokens.textPrimary
+                fillColor: root.color
                 strokeWidth: -1
 
                 PathSvg {

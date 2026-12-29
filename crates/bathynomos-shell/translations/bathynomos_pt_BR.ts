@@ -3402,6 +3402,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Novos jogos em</translation>
     </message>
     <message>
+        <source>Theme</source>
+        <extracomment>The look of the interface that a player chooses.</extracomment>
+        <translation>Tema</translation>
+    </message>
+    <message>
         <source>Interface size</source>
         <translation>Tamanho da interface</translation>
     </message>
@@ -3565,6 +3570,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Erases the drive, then keeps games on it. Saves stay on the console.</source>
         <translation>Apaga a unidade e passa a guardar jogos nela. Os dados salvos ficam no console.</translation>
+    </message>
+    <message>
+        <source>The colours of the interface, and what is behind home. Each profile has its own.</source>
+        <translation>As cores da interface e o fundo do Início. Cada perfil tem o seu.</translation>
     </message>
     <message>
         <source>Makes text and controls larger on all screens.</source>
@@ -5143,6 +5152,76 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The USB drive lacks the file %1</source>
         <extracomment>%1 is the name of a file that must be on the USB drive.</extracomment>
         <translation>Falta o arquivo %1 na unidade USB</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <extracomment>A theme: the interface in light colours.</extracomment>
+        <translation>Claro</translation>
+    </message>
+    <message>
+        <source>Ribbons</source>
+        <extracomment>A theme: ribbons that cross.</extracomment>
+        <translation>Fitas</translation>
+    </message>
+    <message>
+        <source>Canyon</source>
+        <extracomment>A theme: the walls of a canyon.</extracomment>
+        <translation>Cânion</translation>
+    </message>
+    <message>
+        <source>Coast</source>
+        <extracomment>A theme: a coast made of coils.</extracomment>
+        <translation>Costa</translation>
+    </message>
+    <message>
+        <source>Forest</source>
+        <extracomment>A theme: fir trees by a lake.</extracomment>
+        <translation>Floresta</translation>
+    </message>
+    <message>
+        <source>Meteors</source>
+        <extracomment>A theme: meteors that fall.</extracomment>
+        <translation>Meteoros</translation>
+    </message>
+    <message>
+        <source>Stardust</source>
+        <extracomment>A theme: specks of light.</extracomment>
+        <translation>Poeira estelar</translation>
+    </message>
+    <message>
+        <source>River</source>
+        <extracomment>A theme: a river of coloured tiles.</extracomment>
+        <translation>Rio</translation>
+    </message>
+    <message>
+        <source>Honeycomb</source>
+        <extracomment>A theme: the cells of a honeycomb.</extracomment>
+        <translation>Favo de mel</translation>
+    </message>
+    <message>
+        <source>Mountain</source>
+        <extracomment>A theme: a mountain at dusk.</extracomment>
+        <translation>Montanha</translation>
+    </message>
+    <message>
+        <source>Nebula</source>
+        <extracomment>A theme: a cloud of gas among stars.</extracomment>
+        <translation>Nebulosa</translation>
+    </message>
+    <message>
+        <source>City lights</source>
+        <extracomment>A theme: cities at night, seen from space.</extracomment>
+        <translation>Luzes da cidade</translation>
+    </message>
+    <message>
+        <source>The Great Wave</source>
+        <extracomment>A theme: the print by Hokusai; use the name that it is known by.</extracomment>
+        <translation>A Grande Onda</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <extracomment>A theme: the interface in dark colours.</extracomment>
+        <translation>Escuro</translation>
     </message>
     <message>
         <source>Remove the other engine in Settings, then try again.</source>

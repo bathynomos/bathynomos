@@ -249,7 +249,10 @@ impl Shell {
         match accepts {
             Accepts::Game { game, .. } => !is_by_touch(game),
             Accepts::Profiles(ProfilesAccept::Play { who, .. }) => !is_by_touch(who.game),
-            Accepts::Button(Dialog { confirm, focus }) => {
+            Accepts::Button {
+                dialog: Dialog { confirm, focus },
+                ..
+            } => {
                 focus == DialogButton::Confirm
                     && !matches!(confirm, Confirm::Switch { to } if is_by_touch(to))
             }
@@ -262,7 +265,7 @@ impl Shell {
     fn closes_a_game(&self, accepts: Accepts) -> bool {
         self.session.is_some()
             && match accepts {
-                Accepts::Button(dialog) => dialog.focus == DialogButton::Confirm,
+                Accepts::Button { dialog, .. } => dialog.focus == DialogButton::Confirm,
                 Accepts::Power(PowerRow::Request(request)) | Accepts::CriticalPower(request) => {
                     request != PowerRequest::Sleep
                 }

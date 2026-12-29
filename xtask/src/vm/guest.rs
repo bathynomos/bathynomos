@@ -527,7 +527,8 @@ ExecStart=/run/payload/{LIBRARY_BINARY} /run/payload/{games}
 
 /// System unit that exports the player's saves and library when the VM shuts down, in the scenarios
 /// that play. The game runs under the player's user manager, so the unit starts before
-/// that manager and stops after it, once the game has written its save.
+/// that manager and stops after it, once the game has written its save. What an earlier boot
+/// exported goes first: its write-ahead log would be read as that of the newer database.
 const SAVES_SERVICE: &str = "bathynomos-vm-saves.service";
 
 const SAVES_SERVICE_UNIT: &str = "\
@@ -540,6 +541,7 @@ Before=bathynomos-session.service user@1000.service
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+ExecStop=/usr/bin/rm --recursive --force /run/bathynomosvm/saves /run/bathynomosvm/library
 ExecStop=/usr/bin/cp --recursive --no-preserve=ownership /var/lib/bathynomos/saves /var/lib/bathynomos/library /run/bathynomosvm/
 ";
 
@@ -684,9 +686,10 @@ Type=9p
 Options=rw,trans=virtio,version=9p2000.L,msize=262144,cache=none
 ";
 
-/// What makes this machine the `console` of its number in the my devices scenario.
-pub fn console_credentials(console: u32) -> [Credential; 2] {
-    [
+/// What makes this machine the `console` of its number in the my devices scenario. The first one
+/// alone starts with the game.
+pub fn console_credentials(console: u32) -> Vec<Credential> {
+    let mut credentials = vec![
         Credential::new("systemd.extra-unit.run-steps.mount", STEPS_MOUNT_UNIT),
         Credential::new(
             format!("systemd.unit-dropin.{GAMEPAD_UNIT}"),
@@ -695,7 +698,14 @@ pub fn console_credentials(console: u32) -> [Credential; 2] {
                  [Service]\nEnvironment={CONSOLE_VARIABLE}={console}\n"
             ),
         ),
-    ]
+    ];
+    if console != 1 {
+        credentials.push(Credential::new(
+            format!("systemd.unit-dropin.{LIBRARY_SERVICE}"),
+            "[Service]\nExecStart=\nExecStart=/usr/bin/true\n",
+        ));
+    }
+    credentials
 }
 
 /// Has the kernel stop a sleep once every program is frozen, wait a second and wake up, which it

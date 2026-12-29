@@ -2,7 +2,7 @@
 
 The page of a game, sort and filter, updates and add-ons, profiles, import, removal, settings and their pages. Home, library, launch and quick access are in [experience.md](experience.md). Each screen names its [template](templates.md); strings are the English source text; `<title>` is a game title, `<n>` a number. Units are decimal (1 GB = 10^9 bytes) with one decimal under 100 unless it is zero ("1.4 GB", "2 GB", "384 KB"). Durations are written in hours and minutes with a space around the unit, the minutes after an hour in two digits: "12 h 40 min", "1 h 02 min", and "47 min" under an hour. This is the only duration format in the interface. In a string, ">" between names of a settings path ("Settings > Display") is written "›" between no-break spaces. Dates are relative up to a week ("Today", "Yesterday", "Monday"), then "3 November", with the year only when it is not the current one. Where a date stands on its own, as on the [companion](multi-screen.md#secondary-output-home-in-the-foreground), it is written in full with the weekday: "Monday 21 December".
 
-Play time, last played, "Never played", the favourite and the save of a game are the current profile's wherever they show; games, the date each was added, import and settings are the console's ([ADR 0029](../adr/0029-player-profiles.md)).
+Play time, last played, "Never played", the favourite and the save of a game, and the [theme](#themes) of Home, are the current profile's wherever they show; games, the date each was added, import and the other settings are the console's ([ADR 0029](../adr/0029-player-profiles.md)).
 
 Shared rules:
 
@@ -530,12 +530,13 @@ Saves of removed games are listed in [Storage](#storage) ("Saves without a game"
 
 ## Settings
 
-T3 List, status bar title "Settings". Navigation and value rules are in [experience.md](experience.md#settings). The tabs are the sections, with their icons: Display `monitor`, Sound `speaker-high`, Controllers `game-controller`, Network `network`, Games `squares-four`, Storage `hard-drive`, Language and region `globe`, System `gear-six`. Every value applies immediately, except the Screen row, which applies once its value has rested ([display modes](multi-screen.md#display-modes)). Brightness is not here: it is set in [quick access](experience.md#quick-access). Owner is the component that stores the value; "shell" means the shell's single settings struct ([AGENTS.md](../../AGENTS.md) rule 7). Rows marked † appear only when the condition in their description holds.
+T3 List, status bar title "Settings". Navigation and value rules are in [experience.md](experience.md#settings). The tabs are the sections, with their icons: Display `monitor`, Sound `speaker-high`, Controllers `game-controller`, Network `network`, Games `squares-four`, Storage `hard-drive`, Language and region `globe`, System `gear-six`. Every value applies immediately, except the Screen row, which applies once its value has rested ([display modes](multi-screen.md#display-modes)). Brightness is not here: it is set in [quick access](experience.md#quick-access). Owner is the component that stores the value; "shell" means the shell's single settings struct ([AGENTS.md](../../AGENTS.md) rule 7). Every value is that of the console, but for the theme, which each profile has. Rows marked † appear only when the condition in their description holds.
 
 ### Display
 
 | Row | Control and values | Default | Description under the row | Milestone | Owner |
 |---|---|---|---|---|---|
+| Theme `caret-right` | Page, [Themes](#themes); value: the name of the current one | Dark | "The colours of the interface, and what is behind home. Each profile has its own." | Themes | library ([ADR 0087](../adr/0087-a-theme-for-each-profile.md)) |
 | Interface size | Standard, Large, Larger | Standard | "Makes text and controls larger on all screens." | One game | shell (`uiScale`) |
 | Reduced motion | Toggle | Off | "Replaces movement with short fades." | One game | shell |
 | Screen off after | 1 min, 2 min, 5 min, 10 min, 30 min, Never | 5 min | "The screen dims, then turns off when the console isn't used. Any button wakes it." | One game | shell, [lifecycle.md](lifecycle.md#idle) |
@@ -549,6 +550,12 @@ T3 List, status bar title "Settings". Navigation and value rules are in [experie
 | Screen arrangement † `caret-right` | Page, [multi-screen.md](multi-screen.md#arrangement) | — | shown on a device with no built-in panel and two or more outputs | Breadth and dual screen | shell |
 
 The three "Game picture" settings are global; the picture itself is described in [experience.md](experience.md#the-game-picture).
+
+### Themes
+
+T3 List, opened by Settings > Display > Theme: one row per theme, in the order of `crates/bathynomos-design/src/themes.rs`, the current one with the mark and the focus. At the right, where the previews of Settings are, a small Home shows the player's first tiles as the focused theme draws them, then its name. Under it, nothing: the names say what the pictures show. A applies the theme to the current profile and returns to the row; B changes nothing. When the library cannot store it, the notice of a [profile](#profiles) that could not be changed shows.
+
+The first two are the colours of the interface, Dark and Light; the others are pictures behind Home, over the dark colours ([ADR 0087](../adr/0087-a-theme-for-each-profile.md)); the pictures and their sources are in [assets.md](assets.md#themes). On a small screen the list has no preview, as in all of Settings.
 
 ### Sound
 
@@ -653,7 +660,7 @@ B returns to the row. The page closes with its row: that of a paired device when
 
 Opened from "Test buttons". Heading "Test buttons", in heading type; under it, in caption type, the controller: "Controller <n> · <name> · <battery>" ("Controller 2 · 8BitDo Pro 2 · 80 %"). The page has the whole width and no tabs, since L and R are buttons to test. Content, top to bottom, start-aligned:
 
-- A wrapping line of [ButtonGlyph](design-system.md#components) images, one for every button: D-pad up, down, left and right; A, B, X, Y; L, R, L3, R3; menu; view. Each is shown at rest in `bgElevated` with `textSecondary`, and lit (`focusFill`) while held.
+- A wrapping line of [ButtonGlyph](design-system.md#components) images, one for every button: D-pad up, down, left and right; A, B, X, Y; L, R, L3, R3; menu; view. Each is shown at rest in `bgControl` with `textSecondary`, and lit (`focusFill`) while held.
 - Rows "L2" and "R2", each with a ProgressBar without percentage, `controlTrack` wide, and the value in percent in a `sliderValueWidth` box, right-aligned, in tabular figures.
 - Rows "Left stick" and "Right stick", with the values "X <n> · Y <n>" in tabular figures.
 
