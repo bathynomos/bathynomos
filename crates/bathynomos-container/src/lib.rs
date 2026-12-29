@@ -462,6 +462,26 @@ mod tests {
         Ok(())
     }
 
+    /// The bytes that the first release writes, spelled out: they must be read for ever,
+    /// however the code that writes them changes.
+    #[test]
+    fn a_container_of_the_first_version_is_read() -> anyhow::Result<()> {
+        let bytes = [
+            &b"HEARTHSV\x01\0\0\0"[..],
+            b"\x07\0\0\0\0\0\0\0",
+            b"\x03\0\0\0",
+            b"\0\0\0\0\x03\0\0\0\0\0\0\0\x01\x02\x03",
+            b"\x01\0\0\0\x02\0\0\0\0\0\0\0\x09\x08",
+            b"\x02\0\0\0\x0a\0\0\0\0\0\0\0Disc 2.cue",
+            b"\x19\x36\xf5\x16",
+        ]
+        .concat();
+        let mut expected = snapshot(&[1, 2, 3], Some(&[9, 8]));
+        expected.update(Medium::Disc, b"Disc 2.cue", 0);
+        assert_eq!(Snapshot::decode(&bytes)?, (7, expected));
+        Ok(())
+    }
+
     #[test]
     fn any_damage_is_told_from_another_version() -> anyhow::Result<()> {
         let bytes = snapshot(&[1, 2, 3, 4], None).encode(1)?;

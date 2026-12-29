@@ -1,0 +1,39 @@
+# The caches of the repository share 10 GB, and beyond that GitHub drops the least recently
+# used, needed or not. So once a run of main has saved a cache, the older ones that it
+# replaces are deleted. A branch that still asks for one of those takes the newest where it
+# can, and otherwise starts without.
+name: Caches
+
+on:
+  workflow_run:
+    workflows: [CI, image, Keep]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: write
+
+# Two at once would delete the same ones.
+concurrency:
+  group: caches
+
+jobs:
+  drop:
+    name: Delete the caches that newer ones replace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        # A key holds the snapshot of Arch, if it is made from one, and ends with the digests
+        # of what was compiled. The packages are left out: for them, the digest is that of a
+        # list, and several lists are in use.
+        run: |
+          replaced=$(gh cache list --ref refs/heads/main --limit 1000 --json id,key,createdAt --jq '
+            map(select(.key | test("^(packages|pacman)-") | not))
+            | group_by(.key | sub("-[0-9]{4}/[0-9]{2}/[0-9]{2}"; "") | sub("(-[0-9a-f]{8,})+$"; ""))[]
+            | sort_by(.createdAt)[:-1][].id')
+          for id in $replaced; do
+            gh cache delete "$id"
+          done

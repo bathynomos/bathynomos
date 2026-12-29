@@ -237,7 +237,7 @@ fn write_catalogue(sources: &Path, output: &Path) -> Result<()> {
     write_recipe(
         &format!("id = \"{CATALOGUE_ID}\"\nrevision = 1\n{recipe}"),
         &app,
-        &format!("https://{CATALOGUE}/.well-known/bathynomos/{PROGRAM}.tar.gz"),
+        &format!("https://{CATALOGUE}/.well-known/bathynomos-recipes/{PROGRAM}.tar.gz"),
         &archive,
         unpacked,
     )?;
