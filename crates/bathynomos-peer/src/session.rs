@@ -503,13 +503,9 @@ async fn fetch_game_lists(
         if !(is_own || hub.is_of_the_home(device)) || seen.games.get(device) == Some(revision) {
             continue;
         }
-        let held = own.games.get(device);
-        // A device knows best what it has, also once restored from an old disk.
-        let is_newer = if *device == session.peer.key {
-            held != Some(revision)
-        } else {
-            held.is_none_or(|held| held < revision)
-        };
+        // Even its own device may tell an older list, once restored from an old disk. It hears of
+        // the last one here, and then tells a newer one.
+        let is_newer = own.games.get(device).is_none_or(|held| held < revision);
         let mut is_changed = false;
         if is_newer {
             let list = get(session, Request::Games(*device), |answer| match answer {

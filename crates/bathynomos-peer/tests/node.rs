@@ -787,6 +787,7 @@ async fn a_device_with_an_old_disk_hears_of_its_last_list_of_games() -> TestResu
     other.start().await?;
     connect(&mut one, &mut other).await?;
     other.wait_until("its own list", has_the_last).await?;
+    assert!(has_the_last(&one.store));
     Ok(())
 }
 
