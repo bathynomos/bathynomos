@@ -4193,7 +4193,7 @@ The questions that a game asks before it installs wait behind home.</extracommen
     </message>
     <message>
         <source>Couldn&apos;t be copied</source>
-        <translation>Kopiowanie nieudane</translation>
+        <translation>Nie skopiowano</translation>
     </message>
     <message>
         <source>Not a recognised game</source>

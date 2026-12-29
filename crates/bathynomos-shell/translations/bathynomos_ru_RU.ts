@@ -104,7 +104,7 @@
     </message>
     <message>
         <source>The other device no longer answers</source>
-        <translation>Другое устройство больше не отвечает</translation>
+        <translation>Другое устройство не отвечает</translation>
     </message>
     <message>
         <source>Nothing answers at this address</source>
@@ -957,7 +957,7 @@
     </message>
     <message>
         <source>Turn on developer mode?</source>
-        <translation>Включить режим разработчика?</translation>
+        <translation>Включить режим разработки?</translation>
     </message>
     <message>
         <source>BathynomOS doesn&apos;t check it. An engine that needs a keyboard or a mouse can&apos;t be used.</source>
@@ -2097,7 +2097,7 @@
     </message>
     <message>
         <source>Recently added</source>
-        <translation>Недавно добавленные</translation>
+        <translation>Новые</translation>
     </message>
     <message>
         <source>Two screens</source>
@@ -3682,7 +3682,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Developer mode</source>
-        <translation>Режим разработчика</translation>
+        <translation>Режим разработки</translation>
     </message>
     <message>
         <source>Runs games with engines that you bring.</source>
@@ -4193,7 +4193,7 @@ The questions that a game asks before it installs wait behind home.</extracommen
     </message>
     <message>
         <source>Couldn&apos;t be copied</source>
-        <translation>Не удалось скопировать</translation>
+        <translation>Не скопировано</translation>
     </message>
     <message>
         <source>Not a recognised game</source>
@@ -5618,7 +5618,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Remove this device</source>
         <extracomment>Makes a device the player&apos;s no more.</extracomment>
-        <translation>Удалить это устройство</translation>
+        <translation>Удалить устройство</translation>
     </message>
     <message>
         <source>Stop sharing</source>
