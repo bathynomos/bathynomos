@@ -1446,9 +1446,7 @@ impl Session<'_> {
             for _ in 0..fixture::SLOW {
                 press(plumber, "ui_right")?;
             }
-            for _ in ["the tile", "the profile"] {
-                press(plumber, "ui_accept")?;
-            }
+            press(plumber, "ui_accept")?;
             capture(
                 "launch-slow",
                 MOVING,
