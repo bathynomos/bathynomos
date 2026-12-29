@@ -5941,6 +5941,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <extracomment>%1 is the name of a console that is off.</extracomment>
         <translation>Slå på %1 för att skicka spelet</translation>
     </message>
+    <message>
+        <source>Getting the game ready for %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Spelet förbereds för %1</translation>
+    </message>
 </context>
 <context>
     <name>TakeGameDialog</name>

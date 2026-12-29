@@ -227,8 +227,8 @@ enum Answer {
     GamesRead(u64, bool),
     /// The covers asked for came, or none did.
     CoversRead(bool),
-    /// This device heard a word or not, about sending it a game if there is one.
-    WordSaid(PublicKey, Option<GameKey>, bool),
+    /// This device heard a word or not.
+    WordSaid(PublicKey, Word, bool),
     /// It takes the game that is sent to it, or not.
     GameTaken(PublicKey, GameKey, bool),
 }
@@ -385,7 +385,7 @@ impl<R: Fn(Report)> Keeper<R> {
             }
             Answer::NotTold | Answer::CoversRead(false) => {}
             Answer::CoversRead(true) => self.tell_elsewhere(),
-            Answer::WordSaid(to, game, is_heard) => self.word_said(to, game, is_heard),
+            Answer::WordSaid(to, word, is_heard) => self.word_said(to, word, is_heard),
             Answer::GameTaken(by, game, is_taken) => self.game_taken(by, game, is_taken),
             Answer::GamesRead(number, is_changed) => self.games_read(number, is_changed),
             Answer::Address(meeting, address) => {
@@ -621,6 +621,7 @@ impl<R: Fn(Report)> Keeper<R> {
                 // It may have been away when one was taken out.
                 self.tell_devices_to(&[device]);
                 self.show_home();
+                self.go_on_with_games_of(&device);
                 self.tell_transfers();
             }
             Event::Offline { device } => {
@@ -941,6 +942,8 @@ impl<R: Fn(Report)> Keeper<R> {
             Command::ShowGames(shown) => self.library.set_shows_games(shown).map(|()| true),
             Command::Remove { device, with } => self.remove(device, &with),
             Command::ForgetFriend(device) => {
+                self.forget_sent(|left| *left == key(device));
+                self.forget_wishes_with(&BTreeSet::from([device]));
                 let forgotten = self.library.remove_friend(&key(device));
                 self.give_friends();
                 forgotten
@@ -1102,14 +1105,17 @@ impl<R: Fn(Report)> Keeper<R> {
         }
     }
 
+    /// Tells the program which friends may connect, and what they may get.
     fn give_friends(&self) {
         let Some(client) = self.client() else {
             return;
         };
-        match self.library.friends() {
-            Ok(friends) => client.set_friends(
+        let known = (self.library.friends()).and_then(|it| Ok((it, self.library.given_games()?)));
+        match known {
+            Ok((friends, mut given)) => client.set_friends(
                 (friends.into_iter())
                     .map(|friend| peer::Friend {
+                        games: given.remove(&friend.key).unwrap_or_default(),
                         key: friend.key,
                         transport: friend.transport,
                         name: friend.name,

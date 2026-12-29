@@ -4989,6 +4989,7 @@ impl NoticeView {
                     | News::DeviceRemoved(_, name)
                     | News::TakenOut(name)
                     | News::GameProposed(_, name)
+                    | News::GameMadeReady(_, name)
                     | News::GameSent(_, name)
                     | News::GameNotTaken(_, name, _)
                     | News::GameNotSent(_, name),
@@ -6199,6 +6200,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
             News::NotReturned(_) => ffi::NoticeKind::NotReturned,
             News::NeedsNewerVersion(_) => ffi::NoticeKind::SaveNeedsNewerVersion,
             News::GameProposed(..) => ffi::NoticeKind::GameProposed,
+            News::GameMadeReady(..) => ffi::NoticeKind::GameMadeReady,
             News::GameSent(..) => ffi::NoticeKind::GameSent,
             News::GameNotTaken(_, _, why) => match why {
                 NotTaken::Declined => ffi::NoticeKind::GameDeclined,

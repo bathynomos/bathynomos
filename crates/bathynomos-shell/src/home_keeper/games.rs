@@ -48,7 +48,7 @@ struct Coming {
     size: u64,
     received: u64,
     state: TransferState,
-    /// The console that sent it, whose list may not have it: a friend's.
+    /// The console that sent it, whose list may not have it.
     sender: Option<PublicKey>,
 }
 
@@ -108,6 +108,11 @@ impl<R: Fn(Report)> Keeper<R> {
         });
     }
 
+    /// Whether the files of a game may still be read, before it can leave.
+    pub(super) fn reads_games(&self) -> bool {
+        self.games.reading.is_some()
+    }
+
     pub(super) fn games_read(&mut self, number: u64, is_changed: bool) {
         if let Some(client) = self.client().filter(|_| is_changed) {
             client.changed();
@@ -120,6 +125,7 @@ impl<R: Fn(Report)> Keeper<R> {
         if reading.is_some_and(|reading| reading.is_outdated) {
             self.read_games();
         }
+        self.send_those_read();
     }
 
     pub(super) fn stop_reading_games(&mut self) {
@@ -129,6 +135,7 @@ impl<R: Fn(Report)> Keeper<R> {
     /// Tells the shell which games the other devices have, if that changed, and which came.
     pub(super) fn tell_elsewhere(&mut self) {
         let has_come = self.tell_arrivals();
+        self.settle_proposed();
         let games = match self.games_elsewhere() {
             Ok(games) => games,
             Err(error) => {
@@ -161,7 +168,7 @@ impl<R: Fn(Report)> Keeper<R> {
             };
             info!(game = %id, "a game that was asked for is here");
             self.games.due.remove(&id);
-            self.forget_wishes(|key| key.game == id);
+            self.forget_wishes(|coming| coming.key.game == id);
             self.tell(Report::Arrived(Box::new(game)));
             // What was played of it elsewhere counts here.
             self.tell(Report::PlayersChanged);
@@ -171,10 +178,9 @@ impl<R: Fn(Report)> Keeper<R> {
     }
 
     /// Whether the wishes that `is_over` picks are all forgotten.
-    fn forget_wishes(&mut self, is_over: impl Fn(&GameKey) -> bool) -> bool {
+    fn forget_wishes(&mut self, is_over: impl Fn(&Coming) -> bool) -> bool {
         let coming = std::mem::take(&mut self.games.coming);
-        let (over, mut kept): (Vec<_>, Vec<_>) =
-            coming.into_iter().partition(|coming| is_over(&coming.key));
+        let (over, mut kept): (Vec<_>, Vec<_>) = coming.into_iter().partition(is_over);
         let mut is_done = true;
         for coming in over {
             if let Err(error) = self.library.unwant_game(&coming.key) {
@@ -193,11 +199,14 @@ impl<R: Fn(Report)> Keeper<R> {
     /// their lists are forgotten.
     pub(super) fn forget_wishes_with(&mut self, left: &BTreeSet<DeviceId>) {
         let elsewhere = Arc::clone(&self.games.elsewhere);
-        self.forget_wishes(|key| {
-            listed(&elsewhere, key).is_some_and(|version| {
-                let mut devices = version.devices.iter();
-                devices.all(|device| left.contains(device))
-            })
+        self.forget_wishes(|coming| {
+            let listed = listed(&elsewhere, &coming.key);
+            let listed = listed
+                .into_iter()
+                .flat_map(|version| version.devices.clone());
+            let sender = coming.sender.as_ref().map(device_id);
+            let mut givers = listed.chain(sender).peekable();
+            givers.peek().is_some() && givers.all(|device| left.contains(&device))
         });
         self.tell_transfers();
     }
@@ -318,11 +327,24 @@ impl<R: Fn(Report)> Keeper<R> {
             client.hold_games(self.games.are_held);
             for coming in &self.games.coming {
                 if !matches!(coming.state, TransferState::Failed(_)) {
-                    client.fetch(coming.key.clone());
+                    client.fetch(coming.key.clone(), coming.sender);
                 }
             }
         }
         self.tell_transfers();
+    }
+
+    /// `sender` answers again: what it sent may not have begun to come.
+    pub(super) fn go_on_with_games_of(&self, sender: &PublicKey) {
+        let Some(client) = self.client() else {
+            return;
+        };
+        let coming = self.games.coming.iter();
+        for coming in coming.filter(|coming| coming.sender.as_ref() == Some(sender)) {
+            if !matches!(coming.state, TransferState::Failed(_)) {
+                client.fetch(coming.key.clone(), coming.sender);
+            }
+        }
     }
 
     pub(super) fn hold_games(&mut self, are_held: bool) {
@@ -338,8 +360,9 @@ impl<R: Fn(Report)> Keeper<R> {
             self.tell(Report::News(News::NotChanged));
             return;
         }
+        let sender = self.coming(&key).and_then(|coming| coming.sender);
         if let Some(client) = self.client() {
-            client.fetch(key);
+            client.fetch(key, sender);
             // A device that is off gives it once it hears of it.
             client.changed();
         }
@@ -347,15 +370,7 @@ impl<R: Fn(Report)> Keeper<R> {
 
     /// Has a game that another console sends come, once that one gives it. Whether it can.
     pub(super) fn expect_from(&mut self, from: PublicKey, game: &ListedGame) -> bool {
-        let is_expected = self.expect(&game.key, |library| {
-            library.accept_game(&game.key, &game.title)
-        });
-        if let Some(coming) = self.coming(&game.key) {
-            coming.sender = Some(from);
-            coming.size = game.size;
-            self.tell_transfers();
-        }
-        is_expected
+        self.expect(&game.key, |library| library.accept_game(game, &from))
     }
 
     /// Notes that a game is to come, as `wants` keeps it. False when it cannot be kept.
@@ -365,7 +380,7 @@ impl<R: Fn(Report)> Keeper<R> {
         wants: impl FnOnce(&Library) -> Result<bool, Error>,
     ) -> bool {
         // One version of a game is brought at a time.
-        self.forget_wishes(|other| other.game == key.game && other != key);
+        self.forget_wishes(|other| other.key.game == key.game && other.key != *key);
         let is_kept = match wants(&self.library) {
             Ok(true) => true,
             result => {
@@ -377,12 +392,22 @@ impl<R: Fn(Report)> Keeper<R> {
             self.games.due.insert(key.game);
             let coming = Coming::new(key.clone(), &self.library, &self.games.elsewhere);
             match self.coming(key) {
-                Some(known) => known.state = coming.state,
+                Some(known) => {
+                    known.sender = coming.sender;
+                    if matches!(known.state, TransferState::Failed(_)) {
+                        known.state = coming.state;
+                    }
+                }
                 None => self.games.coming.push(coming),
             }
         }
         self.tell_transfers();
         is_kept
+    }
+
+    /// Whether the player asked for this version of a game.
+    pub(super) fn is_expected(&self, key: &GameKey) -> bool {
+        self.games.coming.iter().any(|coming| coming.key == *key)
     }
 
     /// The cover known of a game of the other devices.
@@ -393,7 +418,7 @@ impl<R: Fn(Report)> Keeper<R> {
 
     pub(super) fn stop_fetching(&mut self, game: GameId, version: VersionId) {
         let key = key_of(game, version);
-        if !self.forget_wishes(|other| *other == key) {
+        if !self.forget_wishes(|other| other.key == key) {
             self.tell(Report::News(News::NotChanged));
         }
         if let Some(client) = self.client() {
@@ -411,7 +436,7 @@ impl<R: Fn(Report)> Keeper<R> {
         let no_room = TransferState::Failed(TransferFailure::NoRoom);
         for coming in self.games.coming.iter().filter(|it| it.state == no_room) {
             match self.library.has_room_for_game(&coming.key, coming.size) {
-                Ok(true) => client.fetch(coming.key.clone()),
+                Ok(true) => client.fetch(coming.key.clone(), coming.sender),
                 Ok(false) => {}
                 Err(error) => error!(%error, "cannot tell whether a game has room"),
             }
@@ -505,12 +530,17 @@ impl Coming {
             error!(%error, "cannot read the title of a game that was asked for");
             None
         });
+        let sent = library.sender_of(&key).unwrap_or_else(|error| {
+            error!(%error, "cannot read who sent a game");
+            None
+        });
+        let size = version.map(|version| version.size);
         Self {
             title: title.unwrap_or_default(),
-            size: version.map_or(0, |version| version.size),
+            size: size.or(sent.map(|(_, size)| size)).unwrap_or(0),
             received: 0,
             state: TransferState::Waiting,
-            sender: None,
+            sender: sent.map(|(sender, _)| sender),
             key,
         }
     }

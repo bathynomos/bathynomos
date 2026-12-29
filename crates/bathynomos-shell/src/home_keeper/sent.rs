@@ -4,11 +4,12 @@
 //! The consoles tell each other so with a [`Word`], in the requests of the programs of the
 //! consoles ([ADR 0093](../../../../docs/adr/0093-the-protocol-between-devices.md)).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::time::{Duration, Instant};
 
 use async_channel::Sender;
 use bathynomos_games::{GameId, SystemId};
-use bathynomos_library::sanitize_title;
+use bathynomos_library::{Error, shown_game};
 use bathynomos_peer::{
     self as peer, DeviceKind, GameKey, ListedGame, PublicKey, Request, RequestError, Services,
 };
@@ -22,6 +23,11 @@ use crate::home_devices::{DeviceId, News, NotTaken, ProposedGame, Report, Versio
 
 /// The name of the service that takes a [`Word`].
 const SERVICE: &str = "send-game";
+
+/// How many times a console may ask the player in a while: one that is stolen could ask without
+/// end.
+pub(super) const MAX_ASKED: usize = 5;
+const ASKED_WHILE: Duration = Duration::from_secs(10 * 60);
 
 /// A word, and the device that says it.
 pub(super) type Heard = (PublicKey, Word);
@@ -69,10 +75,14 @@ impl Services for Mailbox {
 /// The games that go from a console to another once a player says so.
 #[derive(Default)]
 pub(super) struct Sent {
+    /// Those of this console whose files are being read before they leave.
+    unread: Vec<(PublicKey, GameId)>,
     /// Those of this console that another one was asked to take.
     out: BTreeSet<(PublicKey, GameKey)>,
     /// Those that the player of this console was not asked about yet, one for each device.
     proposed: Vec<Proposed>,
+    /// When each console asked since the player last took a game of it.
+    asked: BTreeMap<PublicKey, VecDeque<Instant>>,
 }
 
 struct Proposed {
@@ -82,18 +92,39 @@ struct Proposed {
 
 impl<R: Fn(Report)> Keeper<R> {
     pub(super) fn send_game(&mut self, game: GameId, to: DeviceId) {
-        let device = key(to);
+        self.send(game, key(to), true);
+    }
+
+    /// Those whose files are read by now leave.
+    pub(super) fn send_those_read(&mut self) {
+        for (device, game) in std::mem::take(&mut self.sent.unread) {
+            self.send(game, device, false);
+        }
+    }
+
+    fn send(&mut self, game: GameId, device: PublicKey, is_new: bool) {
         let listed = self.library.game_to_send(&game).unwrap_or_else(|error| {
             error!(%game, %error, "cannot read a game to send");
             None
         });
         let Some(listed) = listed else {
+            if is_new {
+                self.read_games();
+            }
+            if self.reads_games() {
+                self.sent.unread.retain(|unread| *unread != (device, game));
+                self.sent.unread.push((device, game));
+                if is_new {
+                    self.tell_of(&device, |name| News::GameMadeReady(game, name));
+                }
+                return;
+            }
             warn!(%game, "this game cannot leave the console now");
             self.tell_of(&device, |name| News::GameNotSent(game, name));
             return;
         };
         self.sent.out.insert((device, listed.key.clone()));
-        self.say(device, &Word::Sends(Box::new(listed)));
+        self.say(device, Word::Sends(Box::new(listed)));
     }
 
     /// News of a console, unless it left the home meanwhile.
@@ -122,34 +153,33 @@ impl<R: Fn(Report)> Keeper<R> {
         of_home.or(of_friend.map(|friend| friend.name))
     }
 
-    fn say(&mut self, to: PublicKey, word: &Word) {
-        let game = match word {
-            Word::Sends(listed) => Some(listed.key.clone()),
-            _ => None,
-        };
-        let body = match serde_json::to_string(word) {
+    fn say(&mut self, to: PublicKey, word: Word) {
+        let body = match serde_json::to_string(&word) {
             Ok(body) => body,
             Err(error) => {
                 error!(%error, "a word about a game cannot be written");
-                return self.word_said(to, game, false);
+                return self.word_said(to, word, false);
             }
         };
         let service = SERVICE.to_owned();
         let Some(client) = self.client() else {
-            return self.word_said(to, game, false);
+            return self.word_said(to, word, false);
         };
         let asked = client.request(&to, Request::Ask { service, body });
         let answer = asked.map(move |answer| {
             let is_heard = is_done(&answer, |answer| matches!(answer, peer::Answer::Told(_)));
-            Answer::WordSaid(to, game, is_heard)
+            Answer::WordSaid(to, word, is_heard)
         });
         self.awaited_answers.push(answer.boxed());
     }
 
-    /// Another console heard a word or not, about sending it `game` if there is one.
-    pub(super) fn word_said(&mut self, to: PublicKey, game: Option<GameKey>, is_heard: bool) {
-        if let Some(game) = game.filter(|_| !is_heard) {
-            self.not_sent(to, game);
+    /// Another console heard a word or not.
+    pub(super) fn word_said(&mut self, to: PublicKey, word: Word, is_heard: bool) {
+        match word {
+            Word::Sends(game) if !is_heard => self.not_sent(to, game.key),
+            // It gives the game all the same if it can, and otherwise the player is told.
+            Word::Takes(_) if !is_heard => self.go_on_with_games_of(&to),
+            _ => {}
         }
     }
 
@@ -194,6 +224,14 @@ impl<R: Fn(Report)> Keeper<R> {
 
     /// The player there takes the game: their console may get it from here.
     fn give(&mut self, to: PublicKey, game: GameKey) {
+        // One of the home may get any.
+        if self.name_of(&to).is_empty() {
+            if let Err(error) = self.library.give_game(&to, &game) {
+                error!(%error, "a game cannot be given to a friend");
+                return self.not_sent(to, game);
+            }
+            self.give_friends();
+        }
         let Some(client) = self.client() else {
             return self.not_sent(to, game);
         };
@@ -216,35 +254,77 @@ impl<R: Fn(Report)> Keeper<R> {
         }
     }
 
-    fn game_proposed(&mut self, from: PublicKey, name: &str, mut game: ListedGame) {
+    fn game_proposed(&mut self, from: PublicKey, name: &str, game: ListedGame) {
         let key = game.key.clone();
-        game.title = sanitize_title(&game.title);
         info!(game = %key.game, %name, "a console sends a game");
-        let is_known = |system: SystemId| (self.runs)().contains(&system);
-        let runs = game.save_format.is_none() && game.system.parse().is_ok_and(is_known);
-        let state = self
-            .library
-            .game_known_as(&key.game)
-            .and_then(|here| Ok((here.is_some(), self.library.wanted_games()?)));
-        let refusal = match state {
-            Ok((true, _)) => Some(Why::AlreadyHere),
+        let Some(game) = shown_game(game) else {
+            return self.say(from, Word::DoesNotTake(key, Why::Failed));
+        };
+        let refusal = match self.is_here(&key.game) {
+            Ok(true) => Some(Why::AlreadyHere),
             // The player said yes before.
-            Ok((false, wanted)) if wanted.contains(&key) => return self.take(from, &game),
-            Ok(_) if !runs => Some(Why::CannotRun),
-            Ok(_) => None,
+            Ok(false) if self.is_expected(&key) => return self.take(from, &game),
+            Ok(false) => (!self.can_run(&game)).then_some(Why::CannotRun),
             Err(error) => {
                 error!(%error, "cannot tell whether a game that is sent is here");
                 Some(Why::Failed)
             }
         };
         if let Some(why) = refusal {
-            return self.say(from, &Word::DoesNotTake(key, why));
+            return self.say(from, Word::DoesNotTake(key, why));
         }
-        // The last one that a console sends is the one that its player means.
-        self.sent.proposed.retain(|proposed| proposed.from != from);
-        self.sent.proposed.push(Proposed { from, game });
-        self.say(from, &Word::Asks(key));
+        let mut proposed = self.sent.proposed.iter();
+        if !proposed.any(|proposed| proposed.from == from && proposed.game.key == key) {
+            if !self.may_ask(from) {
+                warn!(%name, "a console asks too often");
+                return self.say(from, Word::DoesNotTake(key, Why::Failed));
+            }
+            // The last one that a console sends is the one that its player means.
+            self.sent.proposed.retain(|proposed| proposed.from != from);
+            self.sent.proposed.push(Proposed { from, game });
+            self.tell_proposed();
+        }
+        self.say(from, Word::Asks(key));
+    }
+
+    fn is_here(&self, game: &GameId) -> Result<bool, Error> {
+        Ok(self.library.game_known_as(game)?.is_some())
+    }
+
+    fn can_run(&self, game: &ListedGame) -> bool {
+        let is_known = |system: SystemId| (self.runs)().contains(&system);
+        game.save_format.is_none() && game.system.parse().is_ok_and(is_known)
+    }
+
+    /// Whether the player can be asked once more about a game of `from`, which is counted.
+    fn may_ask(&mut self, from: PublicKey) -> bool {
+        let asked = self.sent.asked.entry(from).or_default();
+        while asked.front().is_some_and(|at| at.elapsed() >= ASKED_WHILE) {
+            asked.pop_front();
+        }
+        let may_ask = asked.len() < MAX_ASKED;
+        if may_ask {
+            asked.push_back(Instant::now());
+        }
+        may_ask
+    }
+
+    /// Asks no more about the games that came another way.
+    pub(super) fn settle_proposed(&mut self) {
+        let proposed = std::mem::take(&mut self.sent.proposed);
+        let (here, kept): (Vec<_>, Vec<_>) = proposed.into_iter().partition(|proposed| {
+            let is_here = self.is_here(&proposed.game.key.game);
+            is_here.is_ok_and(|is_here| is_here)
+        });
+        self.sent.proposed = kept;
+        if here.is_empty() {
+            return;
+        }
         self.tell_proposed();
+        for proposed in here {
+            let word = Word::DoesNotTake(proposed.game.key, Why::AlreadyHere);
+            self.say(proposed.from, word);
+        }
     }
 
     /// The player answers for the game that `from` sends.
@@ -268,21 +348,27 @@ impl<R: Fn(Report)> Keeper<R> {
         let game = self.sent.proposed.remove(place).game;
         self.tell_proposed();
         if takes {
+            self.sent.asked.remove(&from);
             self.take(from, &game);
         } else {
-            self.say(from, &Word::DoesNotTake(key, Why::Declined));
+            self.say(from, Word::DoesNotTake(key, Why::Declined));
         }
     }
 
     /// Has `game`, to which the player agreed, come from the console that sends it.
     fn take(&mut self, from: PublicKey, game: &ListedGame) {
+        if self.is_here(&game.key.game).is_ok_and(|is_here| is_here) {
+            // It came another way since.
+            let word = Word::DoesNotTake(game.key.clone(), Why::AlreadyHere);
+            return self.say(from, word);
+        }
         let word = if self.expect_from(from, game) {
             Word::Takes(game.key.clone())
         } else {
             self.tell(Report::News(News::NotChanged));
             Word::DoesNotTake(game.key.clone(), Why::Failed)
         };
-        self.say(from, &word);
+        self.say(from, word);
     }
 
     fn tell_proposed(&self) {
@@ -304,6 +390,13 @@ impl<R: Fn(Report)> Keeper<R> {
             if is_away(&device) {
                 self.not_sent(device, game);
             }
+        }
+        let (gone, kept) = std::mem::take(&mut self.sent.unread)
+            .into_iter()
+            .partition::<Vec<_>, _>(|(device, _)| is_away(device));
+        self.sent.unread = kept;
+        for (device, game) in gone {
+            self.tell_of(&device, |name| News::GameNotSent(game, name));
         }
         let before = self.sent.proposed.len();
         self.sent

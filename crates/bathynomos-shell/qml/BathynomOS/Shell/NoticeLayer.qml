@@ -231,6 +231,7 @@ Item {
                     return "devices";
                 case Shell.GameComes:
                 case Shell.GameProposed:
+                case Shell.GameMadeReady:
                 case Shell.GameSent:
                 case Shell.GameDeclined:
                 case Shell.GameAlreadyThere:

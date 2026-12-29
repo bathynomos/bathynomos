@@ -5901,6 +5901,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <extracomment>%1 is the name of a console that is off.</extracomment>
         <translation>이 게임을 보내려면 %1을(를) 켜세요</translation>
     </message>
+    <message>
+        <source>Getting the game ready for %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>%1에 보낼 게임 준비 중</translation>
+    </message>
 </context>
 <context>
     <name>TakeGameDialog</name>

@@ -176,8 +176,8 @@ impl Client {
         });
     }
 
-    pub fn fetch(&self, game: GameKey) {
-        self.tell(&Command::Fetch(game));
+    pub fn fetch(&self, game: GameKey, sender: Option<PublicKey>) {
+        self.tell(&Command::Fetch { game, sender });
     }
 
     pub fn stop_fetching(&self, game: GameKey, forget: bool) {

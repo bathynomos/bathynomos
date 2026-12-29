@@ -1244,6 +1244,9 @@ QtObject {
         case Shell.GameProposed:
             //: The player sends a game to another console, which asks whether to take it: %1 is its name.
             return qsTr("Accept the game on %1").arg(name);
+        case Shell.GameMadeReady:
+            //: %1 is the name of the console that the player sends a game to.
+            return qsTr("Getting the game ready for %1").arg(name);
         case Shell.GameSent:
             //: %1 is the name of the console that the player sends a game to.
             return qsTr("The game is being sent to %1").arg(name);

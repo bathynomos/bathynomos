@@ -5941,6 +5941,11 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <extracomment>%1 is the name of a console that is off.</extracomment>
         <translation>Allumez %1 pour lui envoyer ce jeu</translation>
     </message>
+    <message>
+        <source>Getting the game ready for %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Préparation du jeu pour %1</translation>
+    </message>
 </context>
 <context>
     <name>TakeGameDialog</name>

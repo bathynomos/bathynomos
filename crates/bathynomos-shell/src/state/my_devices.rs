@@ -694,6 +694,7 @@ impl Shell {
                     | News::NotReturned(game)
                     | News::NeedsNewerVersion(game)
                     | News::GameProposed(game, _)
+                    | News::GameMadeReady(game, _)
                     | News::GameSent(game, _)
                     | News::GameNotTaken(game, ..)
                     | News::GameNotSent(game, _) => match self.library.position(&game) {

@@ -4,7 +4,7 @@
 //! | | Console | Home service | Application | Friend's console |
 //! |---|---|---|---|---|
 //! | The list of devices | whole | whole | consoles and home services | |
-//! | Players, saves, lists of games, files | yes | yes | | the games it was offered |
+//! | Players, saves, lists of games, files | yes | yes | | the games sent to it |
 //! | Sending a game here | yes | yes | | yes |
 //! | Removing a game | yes | | | |
 //! | Asking a program | yes | yes | yes | yes |
@@ -250,8 +250,7 @@ async fn answer(
                 .store(move |store| store.take_game(&peer.key, &of))
                 .await?;
             if is_taken {
-                let friend = (peer.role == Role::Friend).then_some(peer.key);
-                hub.jobs.fetch(hub, game, friend);
+                hub.jobs.fetch(hub, game, Some(peer.key));
             }
             yes_or_no(is_taken)
         }
@@ -289,7 +288,7 @@ fn may_ask(hub: &Hub, peer: &Peer, request: &Request) -> bool {
         Request::TakeGame(_) => peer.role.is_keeper() || peer.role == Role::Friend,
         Request::RemoveGame(_) => peer.role == Role::Member(DeviceKind::Console),
         Request::Offer(item) | Request::File { item, .. } => {
-            peer.role.is_keeper() || (peer.role == Role::Friend && hub.was_offered(peer.key, item))
+            peer.role.is_keeper() || (peer.role == Role::Friend && hub.was_sent(peer.key, item))
         }
         Request::Overview
         | Request::Players

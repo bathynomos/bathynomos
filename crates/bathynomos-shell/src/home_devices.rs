@@ -338,6 +338,8 @@ pub enum News {
     NeedsNewerVersion(GameId),
     /// The console of this name asks its player whether to take this game.
     GameProposed(GameId, String),
+    /// The files of the game are read before it goes to the console of this name.
+    GameMadeReady(GameId, String),
     /// It takes the game, which goes there now.
     GameSent(GameId, String),
     GameNotTaken(GameId, String, NotTaken),

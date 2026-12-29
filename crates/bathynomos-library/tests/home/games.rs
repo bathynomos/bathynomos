@@ -1,5 +1,6 @@
 //! The page of all the games, and a game that goes from one console to another.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Write as _;
 use std::time::Duration;
@@ -7,7 +8,8 @@ use std::time::Duration;
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_library::{CanRun, ElsewhereGame, FriendConsole};
 use bathynomos_peer::{
-    CoverSize, GameKey, GameList, GameOffer, Item, Offer, Reception, Store as _, StoreError,
+    CoverSize, GameKey, GameList, GameOffer, Item, ListedGame, Offer, Reception, Store as _,
+    StoreError,
 };
 use bathynomos_save::{Contents, Digest, Entry};
 use bathynomos_test_n3ds::{Title, UPDATE};
@@ -862,4 +864,45 @@ fn a_set_with_two_ids_is_one_game() -> TestResult {
     let play = salon.library.history(&salon.player)?[&completed];
     assert_eq!(play.play_time.as_secs(), 7200);
     assert_settled(&salon, &bedroom)
+}
+
+#[test]
+fn a_game_that_is_sent_is_no_larger_than_the_player_was_told() -> TestResult {
+    let (salon, bedroom) = home()?;
+    let game = salon.import_gba(1)?;
+    salon.library.list_games(&|| false)?;
+    let told = salon.library.game_to_send(&game)?.ok_or("not to send")?;
+    let from = salon.key()?;
+    let offer = Offer::Game(offer_of(&salon, &told.key)?);
+    let smaller = ListedGame {
+        size: told.size - 1,
+        ..told.clone()
+    };
+    assert!(bedroom.library.accept_game(&smaller, &from)?);
+    assert!(matches!(
+        bedroom.store.receive(&from, offer)?,
+        Reception::Refused
+    ));
+    assert!(bedroom.library.accept_game(&told, &from)?);
+    let sent = Some((from, told.size));
+    assert_eq!(bedroom.library.sender_of(&told.key)?, sent);
+    bedroom.fetch(&salon, &Item::Game(told.key.clone()))?;
+    assert!(bedroom.library.game(&game)?.is_some());
+    assert_eq!(bedroom.library.sender_of(&told.key)?, None);
+    Ok(())
+}
+
+#[test]
+fn a_friend_gets_what_was_sent_to_it_until_it_is_forgotten() -> TestResult {
+    let (console, friend) = (Console::new("Salon")?, Console::new("Friend")?);
+    let game = console.import_gba(1)?;
+    let (key, to) = (console.listed(&game)?, friend.key()?);
+    console.library.give_game(&to, &key)?;
+    console.library.give_game(&to, &key)?;
+    let console = console.restarted(|_| Ok(()))?;
+    let given = console.library.given_games()?;
+    assert_eq!(given[&to], BTreeSet::from([key]));
+    console.library.remove_friend(&to)?;
+    assert!(console.library.given_games()?.is_empty());
+    Ok(())
 }

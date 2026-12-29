@@ -77,6 +77,7 @@ What comes of it is told in notices, 6 s, with the icon `paper-plane-tilt`:
 
 | The other console | Notice |
 |---|---|
+| Is not asked yet: the files of the game, which was just added, are read first | "Getting the game ready for <console>" |
 | Asks its player | "Accept the game on <console>" |
 | Its player takes the game | "The game is being sent to <console>" |
 | Its player does not | "<console> declined the game" |
@@ -90,7 +91,7 @@ A game that its player asked for already, from [All my games](#all-my-games), is
 
 Nothing is received before the player says so. Home asks, in a T6 dialog: the cover, "<console> is sending you a game", the title, "It will take up <size> on this console.", "Decline" (focused, and what B does) and "Accept". Accepted, the game joins [Downloads](#downloads).
 
-Anywhere else, a notice says "<console> is sending you a game", 6 s, and Home asks once it shows. Several games are asked about one after the other, one at most from each console: the last that it sent. The question closes when that console goes off, leaves or sends another game, and is not kept when this console turns off.
+Anywhere else, a notice says "<console> is sending you a game", 6 s, and Home asks once it shows. Several games are asked about one after the other, one at most from each console: the last that it sent. The question closes when that console goes off, leaves or sends another game, or when the game comes another way, and is not kept when this console turns off. A console asks five times in ten minutes at most, until the player takes one of its games.
 
 ## Updates and add-ons of a game
 

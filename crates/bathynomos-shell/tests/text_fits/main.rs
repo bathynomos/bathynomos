@@ -3671,6 +3671,10 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
             home_devices::News::GameProposed(console::game(0)?.id, DEVICE.into()),
         ),
         (
+            "that a game is made ready for",
+            home_devices::News::GameMadeReady(console::game(0)?.id, DEVICE.into()),
+        ),
+        (
             "that a game goes to",
             home_devices::News::GameSent(console::game(0)?.id, DEVICE.into()),
         ),

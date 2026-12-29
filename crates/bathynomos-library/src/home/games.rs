@@ -28,9 +28,9 @@ use super::digest_of;
 use super::incoming::open_below;
 use super::players::{read_json, to_json};
 use super::received::is_acceptable;
+use super::sent_games::shown_game;
 use crate::additions::{self, Unchanged};
 use crate::library::{Error, Game, IN_LIBRARY, Library, Result, decoded, lock, unix_seconds};
-use crate::title;
 
 /// The games that a device tells of at most.
 const MAX_GAMES: usize = 20_000;
@@ -42,7 +42,7 @@ const MAX_WORD: usize = 64;
 const MAX_DESCRIPTION: usize = ANSWER_LIMIT - (1 << 20);
 
 /// The games that are asked for at once at most.
-const MAX_WANTED: usize = 1000;
+pub(super) const MAX_WANTED: usize = 1000;
 
 /// What the directory of a game has beside its files: its cover, what an import noted, what
 /// was added, which [`GameRecord`] tells, and the way back to a version before (ADR 0055),
@@ -263,7 +263,7 @@ impl Library {
 
     /// What the others are told of `game`; `None` when it cannot leave this console, or when
     /// its files were not read yet.
-    fn listed(&self, game: &Game) -> Result<Option<ListedGame>> {
+    pub(super) fn listed(&self, game: &Game) -> Result<Option<ListedGame>> {
         let Some(directory) = self.directory_given(game) else {
             return Ok(None);
         };
@@ -565,13 +565,6 @@ impl Library {
         Ok(elsewhere.into_values().collect())
     }
 
-    /// A game as another console is told of it when the player sends it there; `None` when it
-    /// cannot leave this console, or when its files were not read yet.
-    pub fn game_to_send(&self, game: &GameId) -> Result<Option<ListedGame>> {
-        let game = self.game(game)?;
-        game.map_or(Ok(None), |game| self.listed(&game))
-    }
-
     /// Asks for a game of another device. It is taken from whichever has it when one answers,
     /// and only a game that was asked for here is taken at all. False when too many are.
     pub fn want_game(&self, game: &GameKey) -> Result<bool> {
@@ -580,11 +573,6 @@ impl Library {
         let title = listed
             .find(|listed| listed.key == *game)
             .map_or("", |listed| &listed.title);
-        self.accept_game(game, title)
-    }
-
-    /// The same for one that another console sends, by the title that it gives it.
-    pub fn accept_game(&self, game: &GameKey, title: &str) -> Result<bool> {
         let wanted = self.wanted_games()?;
         if wanted.contains(game) {
             return Ok(true);
@@ -626,6 +614,7 @@ impl Library {
             "DELETE FROM wanted_games WHERE game = ?1 AND version = ?2",
             [game.game.to_string(), game.version.to_string()],
         )?;
+        self.forget_senders()?;
         self.drop_incoming(&Item::Game(game.clone()))
     }
 
@@ -635,6 +624,16 @@ impl Library {
             &format!(
                 "DELETE FROM wanted_games WHERE game IN (SELECT id FROM games WHERE {IN_LIBRARY})"
             ),
+            [],
+        )?;
+        self.forget_senders()
+    }
+
+    /// Forgets who sent the games that are no longer asked for.
+    fn forget_senders(&self) -> Result<()> {
+        self.db().execute(
+            "DELETE FROM sent_games WHERE (game, version) NOT IN
+                 (SELECT game, version FROM wanted_games)",
             [],
         )?;
         Ok(())
@@ -731,16 +730,13 @@ fn read_list(db: &rusqlite::Connection, device: &PublicKey) -> rusqlite::Result<
 /// The games that a list names, which was checked when it came, with titles that can be shown.
 fn listed_in(signed: &Statement) -> Option<GameList> {
     let mut list: GameList = serde_json::from_str(&signed.body).ok()?;
-    list.games.retain(is_listable);
-    for game in &mut list.games {
-        game.title = title::sanitize(&game.title);
-    }
+    list.games = list.games.into_iter().filter_map(shown_game).collect();
     Some(list)
 }
 
 /// Whether the list of another device can name such a game. The system and the format of the
 /// saves may be ones that only a newer version knows.
-fn is_listable(game: &ListedGame) -> bool {
+pub(super) fn is_listable(game: &ListedGame) -> bool {
     let is_word = |word: &str| {
         (1..=MAX_WORD).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_graphic())
     };

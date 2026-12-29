@@ -1172,6 +1172,8 @@ pub mod ffi {
         GameComes,
         /// The other console asks its player whether to take the game.
         GameProposed,
+        /// Its files are read before it leaves.
+        GameMadeReady,
         GameSent,
         GameDeclined,
         GameAlreadyThere,

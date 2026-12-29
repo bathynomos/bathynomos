@@ -68,6 +68,11 @@ impl Library {
         if !self.wanted_games()?.contains(&key) {
             return Ok(Reception::Refused);
         }
+        let accepted = self.sender_of(&key)?;
+        if accepted.is_some_and(|(_, size)| offer.contents.size() > size) {
+            warn!(%from, game = %key.game, "refusing a game larger than the player was told");
+            return Ok(Reception::Refused);
+        }
         let may_give = self.may_give_games(from)?;
         let system = offer.listed.system.parse::<SystemId>().ok();
         let is_good = may_give

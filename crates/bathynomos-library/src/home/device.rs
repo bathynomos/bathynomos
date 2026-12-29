@@ -552,6 +552,7 @@ impl Library {
 
     /// False when there is no such friend.
     pub fn remove_friend(&self, key: &PublicKey) -> Result<bool> {
+        self.give_no_more(key)?;
         self.with_own(|own| {
             let is_friend = own.stored.friends.iter().any(|friend| friend.key == *key);
             if is_friend {

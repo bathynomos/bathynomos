@@ -1113,7 +1113,7 @@ spec = "content.md#a-game-that-another-console-sends"
 entry.fresh = "safe-choice"
 entry.return = "stable-id"
 back = "pop"
-back_hint = "Cancel"
+back_hint = "Decline"
 home = "clear"
 menu = "open"
 [[node.action]]
@@ -1123,15 +1123,16 @@ target = "pop"
 effect = "the game joins the transfers"
 hint = "Accept"
 [[node.action]]
+button = "A"
+on = "button:Decline"
+target = "pop"
+effect = "the console that sends the game is told"
+hint = "Decline"
+[[node.action]]
 button = "event:opener-gone"
 target = "pop"
-effect = "the console that sends the game left, or sends another one"
+effect = "the console that sends the game left, or sends another one, or the game came another way"
 hint = ""
-[[node.action]]
-button = "A"
-on = "button:Cancel"
-target = "pop"
-hint = "Cancel"
 
 [[node]]
 id = "Updates and add-ons"

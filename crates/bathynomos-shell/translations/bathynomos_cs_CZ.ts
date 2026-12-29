@@ -5981,6 +5981,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <extracomment>%1 is the name of a console that is off.</extracomment>
         <translation>Chcete-li hru odeslat, zapněte %1</translation>
     </message>
+    <message>
+        <source>Getting the game ready for %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Hra se připravuje pro konzoli %1</translation>
+    </message>
 </context>
 <context>
     <name>TakeGameDialog</name>

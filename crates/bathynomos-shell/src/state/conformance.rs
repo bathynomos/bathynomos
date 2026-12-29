@@ -6202,7 +6202,7 @@ fn check_fresh(rule: &str, view: &View, asked: Option<&str>) -> Result<(), Strin
             }) => Ok(()),
             Some(Element {
                 kind: "button",
-                name: Some("Cancel" | "Keep playing" | "OK"),
+                name: Some("Cancel" | "Decline" | "Keep playing" | "OK"),
                 ..
             }) if !offers_sleep => Ok(()),
             _ => Err(format!("focus on {focus:?}, not on the safe choice")),

@@ -201,6 +201,19 @@ CREATE TABLE IF NOT EXISTS wanted_games (
     title TEXT NOT NULL,
     PRIMARY KEY (game, version)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS sent_games (
+    game TEXT NOT NULL,
+    version TEXT NOT NULL,
+    sender TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    PRIMARY KEY (game, version)
+) STRICT;
+CREATE TABLE IF NOT EXISTS given_games (
+    friend TEXT NOT NULL,
+    game TEXT NOT NULL,
+    version TEXT NOT NULL,
+    PRIMARY KEY (friend, game, version)
+) STRICT;
 ";
 
 /// A table as this version reads it.
@@ -317,6 +330,14 @@ const TABLES: &[Table] = &[
     Table {
         name: "wanted_games",
         columns: "game, version, title",
+    },
+    Table {
+        name: "sent_games",
+        columns: "game, version, sender, size",
+    },
+    Table {
+        name: "given_games",
+        columns: "friend, game, version",
     },
 ];
 

@@ -73,7 +73,7 @@ pub use format::{GameTypes, PACKAGE_EXTENSION, known_extensions};
 pub use home::{
     CanRun, EarlierSave, ElsewhereGame, ElsewherePlay, ElsewhereVersion, FriendConsole, HomeDevice,
     HomePlayer, HomeStore, MAX_CARRIED, MAX_CARRIED_SAVE, PlayerAnswer, PlayerQuestion,
-    ProfileAnswer, RemovedDevice, SaveVersion, Session, WaitingSaves,
+    ProfileAnswer, RemovedDevice, SaveVersion, Session, WaitingSaves, shown_game,
 };
 pub use import::{ImportEnd, ImportEvent, ImportReport, STORAGE_RESERVE};
 pub use installers::{InstallerFailed, InstallerRun, InstallerRunner};
@@ -95,7 +95,6 @@ pub use programs::{
 pub use recipe::{AnyRecipe, RECIPE_EXTENSION, RecipeFileError, read_recipe};
 pub use saves::{Cause, NewSave, Replacement, Save, SaveState, Usage};
 pub use scan::{Candidate, DriveContents, FileName, NotImported, Reason};
-pub use title::sanitize as sanitize_title;
 pub use titles::Kind as TitleKind;
 pub use transfers::{
     Carrier, Hold, Need, Transfer, TransferFailure, TransferId, TransferProgress, TransferRequest,
