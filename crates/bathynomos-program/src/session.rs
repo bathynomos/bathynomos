@@ -108,6 +108,8 @@ impl Session {
                 self.status.state = State::Running;
                 tracing::info!("resumed");
             }
+            // The program ends with the unit, which the shell stops next.
+            Command::Quit => {}
             // The program draws its own picture.
             Command::Picture(picture) => self.status.picture.picture = picture,
             Command::Surround(surround) => self.status.picture.surround = surround,

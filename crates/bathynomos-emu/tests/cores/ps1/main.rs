@@ -28,21 +28,7 @@ mod layout;
 )]
 mod libretro;
 mod pads;
-// The paths below are relative to this file rather than to a directory `input`.
-#[path = "."]
-mod input {
-    //! The host's controller code, without the evdev devices.
-    #![allow(dead_code, reason = "the tests have no stylus")]
-    #[path = "../../../src/input/layout.rs"]
-    pub mod layout;
-    #[path = "../../../src/input/pad.rs"]
-    pub mod pad;
-}
 #[path = "../../support/mod.rs"]
-#[allow(
-    dead_code,
-    reason = "the level 2 target uses all of the harness, this one its game, picture, sound and save parts"
-)]
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -57,7 +43,9 @@ use bathynomos_test_ps1::disc::IMAGE_NAME;
 use bathynomos_test_ps1::game::{self, Rgb, Television};
 use rustix::process::Signal;
 
-use crate::support::harness::{self, Frame, Game as Running, Launch, Session, wait_until};
+use crate::support::harness::{
+    self, Frame, Game as Running, GameHost as _, Launch, Session, wait_until,
+};
 use crate::support::kept::{Run, read_kept_save};
 
 /// One game at a time: they share a few CPU cores with software rendering

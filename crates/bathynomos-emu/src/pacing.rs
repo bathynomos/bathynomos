@@ -14,11 +14,13 @@
 
 use std::time::{Duration, Instant};
 
+use bathynomos_engine_io::audio::SPEED_TOLERANCE;
+
 use crate::video;
 
 /// Largest relative difference between the game's frame and a whole number of
 /// refreshes at which the game follows the display.
-pub const LOCK_TOLERANCE: f64 = 0.01;
+pub const LOCK_TOLERANCE: f64 = SPEED_TOLERANCE;
 /// Frames the clock may owe before the debt is forgiven: after a stall, the
 /// game resumes instead of racing to catch up.
 const MAX_CATCH_UP: u64 = 3;

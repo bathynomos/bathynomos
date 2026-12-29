@@ -7,9 +7,7 @@
 
 mod achievements;
 mod app;
-mod audio;
 mod discs;
-mod input;
 mod levels;
 mod libretro;
 mod multitap;
@@ -18,7 +16,6 @@ mod players;
 mod save;
 mod touch;
 mod video;
-mod wayland;
 
 use std::ffi::{CString, OsString, c_uint};
 use std::fs;
@@ -35,6 +32,11 @@ use bathynomos_engine::unit::{
     notify_stopping, notify_watchdog, runtime_directory,
 };
 use bathynomos_engine::{ControllerHints, Picture, PictureSettings, Surround};
+use bathynomos_engine_io::audio::{self, Audio};
+use bathynomos_engine_io::egl::Description;
+use bathynomos_engine_io::input::{Button, Gamepads, Layout, Position, Side};
+use bathynomos_engine_io::wayland::{Client as _, Toplevels};
+use bathynomos_engine_io::window::WindowError;
 use calloop::EventLoop;
 use calloop::signals::{Signal, Signals};
 use calloop::timer::{TimeoutAction, Timer};
@@ -42,8 +44,6 @@ use clap::{ArgAction, Parser};
 
 use crate::achievements::Achievements;
 use crate::app::{App, Console, Exit, Host};
-use crate::audio::Audio;
-use crate::input::{Button, Gamepads, Layout, Position, Side};
 use crate::levels::{CONSOLE_SIZE, Level, Shown, Size, Start};
 use crate::libretro::{
     Controller, Core, CoreLibrary, Environment, Geometry, Language, Memory, OptionOverride,
@@ -53,7 +53,7 @@ use crate::players::Joining;
 use crate::save::{Medium, SaveDirectory, SettleOrDeadline, Snapshot};
 use crate::touch::{Stylus, TouchScreen};
 use crate::video::layout::Rect;
-use crate::video::{Cache, Description, Game, Kind, Presentation, SCREENS, Split, frame_period};
+use crate::video::{Cache, Game, Kind, Presentation, SCREENS, Screens, Split, frame_period};
 
 /// How long the service manager waits for a sign of life before it kills the
 /// game: a crashed game can keep its core in a frame for ever. It is asked for
@@ -64,6 +64,17 @@ const WATCHDOG: Duration = Duration::from_secs(10);
 /// Time between two signs of life: a game that hangs just before one still
 /// has nearly the whole of [`WATCHDOG`].
 const PING_PERIOD: Duration = Duration::from_secs(1);
+
+/// Sound held between the game and the device.
+///
+/// The old project needed about 80 ms to ride out producer stalls of 65-72 ms
+/// without an underrun. This host runs one core frame per `wl_surface.frame`
+/// callback, which removes the stalls of a free-running emulation loop, but
+/// the compositor can still delay a frame callback (repaint, overlay changes,
+/// a busy CPU). 80 ms is kept: it is the measured margin, and the latency it
+/// adds is about five frames, below what a game with a 60 Hz display loop makes
+/// noticeable.
+const SOUND_LATENCY: Duration = Duration::from_millis(80);
 
 /// Name of the empty system directory in the unit's runtime directory.
 const SYSTEM_DIRECTORY: &str = "system";
@@ -276,8 +287,8 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         fill_screen: cli.fill_screen,
     };
     // Before the core loads: the size at which it draws depends on theirs.
-    let toplevels =
-        wayland::Toplevels::connect(&engine, split.is_some()).status(Exit::WaylandLost.status())?;
+    let toplevels = Toplevels::connect(&engine, if split.is_some() { SCREENS } else { 1 })
+        .status(Exit::WaylandLost.status())?;
     let gpu = toplevels.gpu().status(Exit::Gpu.status())?;
     let description = gpu.description().status(Exit::Gpu.status())?;
     tracing::info!(screens = cli.screens.len().max(1), "windows configured");
@@ -371,19 +382,25 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         game: Game::new(Kind::of_system(&cli.system), timing.fps),
         cache: Rc::new(Cache::new(cache_directory())),
     };
-    let display = toplevels
-        .show(&gpu, &presentation)
-        .map_err(|error| match error {
-            wayland::ConnectError::Wayland(error) => Failure {
-                status: Exit::WaylandLost.status(),
-                error,
-            },
-            wayland::ConnectError::Gpu(error) => Failure {
-                status: Exit::Gpu.status(),
-                error,
-            },
-        })?;
-    let audio = Audio::connect(&engine, timing.sample_rate).status(STATUS_FAILURE)?;
+    let handle = event_loop.handle();
+    let (wayland, configured) = toplevels.into_wayland(handle.clone());
+    let screens = Screens::new(&gpu, configured, &presentation).map_err(|error| match error {
+        WindowError::Gpu(error) => Failure {
+            status: Exit::Gpu.status(),
+            error,
+        },
+        WindowError::Other(error) => Failure {
+            status: Exit::WaylandLost.status(),
+            error,
+        },
+    })?;
+    let audio = Audio::connect(&audio::Description {
+        name: "bathynomos-emu",
+        application_id: &engine,
+        source_rate: timing.sample_rate,
+        latency: SOUND_LATENCY,
+    })
+    .status(STATUS_FAILURE)?;
     tracing::info!("audio thread ready");
     let mut buttons = cli.buttons.clone();
     if let Some(button) = cli.stylus {
@@ -397,13 +414,6 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         }))
     });
 
-    let handle = event_loop.handle();
-    let wayland::Display {
-        connection,
-        queue,
-        events,
-        screens,
-    } = display;
     let (requests, receiver) = calloop::channel::channel();
     let socket = control_socket_path().status(STATUS_FAILURE)?;
     let initial = Status {
@@ -424,13 +434,13 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         console,
         Host::new(screens, audio, gamepads, touch_screen),
         saves,
-        wayland::Wayland::new(connection.clone(), queue, events, handle.clone()),
+        wayland,
         event_loop.get_signal(),
         adjustment,
         publisher,
     );
     app.start_hardware().status(Exit::Gpu.status())?;
-    wayland::insert_source(&handle, &connection).status(STATUS_FAILURE)?;
+    app.wayland().watch().status(STATUS_FAILURE)?;
     handle
         .insert_source(signals, |event, _, app| {
             if event.signal() == Signal::SIGCHLD {
@@ -504,7 +514,7 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
 fn choose_level<'a>(
     cli: &'a Cli,
     split: Option<&Split>,
-    toplevels: &wayland::Toplevels,
+    toplevels: &Toplevels,
     gpu: Description,
     picture: PictureSettings,
 ) -> anyhow::Result<Start<'a>> {

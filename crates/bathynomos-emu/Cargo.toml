@@ -12,38 +12,31 @@ anyhow.workspace = true
 calloop = { version = "0.14", features = ["signals"] }
 clap.workspace = true
 crc32fast = "1"
-evdev = "0.13"
 glow = "0.18"
 bathynomos-achievements = { path = "../bathynomos-achievements" }
 bathynomos-container = { path = "../bathynomos-container" }
 bathynomos-engine = { path = "../bathynomos-engine" }
 bathynomos-rcheevos = { path = "../bathynomos-rcheevos" }
+bathynomos-engine-io = { path = "../bathynomos-engine-io" }
 inotify = { version = "0.11", default-features = false }
 khronos-egl = { version = "6", features = ["static"] }
 libc = "0.2"
 libloading = "0.9"
-pipewire = { version = "0.10", features = ["v0_3_49"] }
-rtrb = "0.4"
-rubato = "5"
-rustix = { version = "1", features = ["event", "fs", "process"] }
+rustix = { version = "1", features = ["fs", "process"] }
 serde.workspace = true
 sha1 = "0.11"
-thiserror.workspace = true
 toml.workspace = true
 tracing.workspace = true
-wayland-backend = "0.3"
 wayland-client = "0.31"
-wayland-egl = "0.32"
-wayland-protocols = { version = "0.32", features = ["client"] }
-wayland-scanner = "0.31"
 
 [build-dependencies]
 crc32fast = "1"
 
 [dev-dependencies]
-futures-util = { version = "0.3", default-features = false }
+evdev = "0.13"
 bathynomos-games = { path = "../bathynomos-games" }
 bathynomos-test-dreamcast = { path = "../bathynomos-test-dreamcast" }
+bathynomos-test-engine = { path = "../bathynomos-test-engine" }
 bathynomos-test-gamecube-wii = { path = "../bathynomos-test-gamecube-wii" }
 bathynomos-test-n3ds = { path = "../bathynomos-test-n3ds" }
 bathynomos-test-pipewire = { path = "../bathynomos-test-pipewire" }
@@ -51,10 +44,8 @@ bathynomos-test-ps1 = { path = "../bathynomos-test-ps1" }
 bathynomos-test-psp = { path = "../bathynomos-test-psp" }
 bathynomos-test-save = { path = "../bathynomos-test-save" }
 bathynomos-test-sega-8-bit = { path = "../bathynomos-test-sega-8-bit" }
-png = "0.18"
 tempfile.workspace = true
-wayland-protocols = { version = "0.32", features = ["client", "staging"] }
-zbus = { version = "6.9", features = ["p2p"] }
+zbus = { version = "6.9", default-features = false }
 
 [[test]]
 name = "cores"

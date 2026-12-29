@@ -12,11 +12,12 @@ use rubato::{
 };
 
 use super::rate::{MAX_DEVIATION, RateController};
-use crate::libretro;
-use crate::pacing::LOCK_TOLERANCE;
 
 /// Sample rate of the PipeWire stream.
-pub const OUTPUT_RATE: u32 = libretro::TARGET_SAMPLE_RATE;
+pub const OUTPUT_RATE: u32 = 48_000;
+
+/// How far from 1 the speed of a game may be.
+pub const SPEED_TOLERANCE: f64 = 0.01;
 
 /// Interleaved channels: the core delivers stereo.
 pub const CHANNELS: usize = 2;
@@ -28,7 +29,7 @@ const CHUNK_FRAMES: usize = 256;
 
 /// The range the resampler accepts around its nominal ratio: the controller's
 /// deviation and the game's speed, with headroom so rounding never leaves it.
-const MAX_RELATIVE_RATIO: f64 = 1.0 + 2.0 * (MAX_DEVIATION + LOCK_TOLERANCE);
+const MAX_RELATIVE_RATIO: f64 = 1.0 + 2.0 * (MAX_DEVIATION + SPEED_TOLERANCE);
 
 /// Writes resampled audio to the ring and steers the resampling ratio from
 /// the ring's fill level and the game's speed.
@@ -161,7 +162,7 @@ impl Producer {
     }
 
     /// Follows a change of the game's speed, which stays within
-    /// [`LOCK_TOLERANCE`] of 1. The resampler carries on, so the sound does too.
+    /// [`SPEED_TOLERANCE`] of 1. The resampler carries on, so the sound does too.
     pub fn set_speed(&mut self, speed: f64) {
         self.speed = speed;
     }
@@ -381,7 +382,7 @@ mod tests {
 
     #[test]
     fn follows_the_display_at_both_ends_of_the_tolerance() -> Result<()> {
-        for speed in [1.0 / (1.0 + LOCK_TOLERANCE), 1.0 / (1.0 - LOCK_TOLERANCE)] {
+        for speed in [1.0 / (1.0 + SPEED_TOLERANCE), 1.0 / (1.0 - SPEED_TOLERANCE)] {
             let (mut producer, mut consumer) = setup(32_768.0)?;
             producer.set_speed(speed);
             let mut frames = 0;
