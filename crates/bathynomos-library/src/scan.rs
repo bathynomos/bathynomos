@@ -7,7 +7,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
 use bathynomos_game_files::scan::{FoundGame, MAX_DEPTH, Refused, Search};
-use bathynomos_games::SystemId;
+use bathynomos_games::{GameId, SystemId};
 use tracing::warn;
 
 use crate::additions::ChangeableGame;
@@ -40,6 +40,8 @@ pub struct Candidate {
     pub(crate) found: FoundGame,
     pub(crate) already_on_console: bool,
     pub(crate) destination: Destination,
+    /// The digest of the only game that it may be, for one that was asked for by its id.
+    pub(crate) awaited: Option<GameId>,
 }
 
 impl From<FoundGame> for Candidate {
@@ -48,6 +50,7 @@ impl From<FoundGame> for Candidate {
             found,
             already_on_console: false,
             destination: Destination::default(),
+            awaited: None,
         }
     }
 }

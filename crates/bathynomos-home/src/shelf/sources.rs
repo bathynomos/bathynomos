@@ -8,15 +8,14 @@ use std::io::{self, Read, Seek as _, SeekFrom};
 use std::ops::Range;
 use std::path::Path;
 
-use bathynomos_game_files::files::At;
+use bathynomos_game_files::files::{At, CONTENT_DIR};
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_game_files::package::{self, Package, PackageError};
 use bathynomos_game_files::scan::{FoundGame, Source};
 use bathynomos_game_files::titles::Holds;
-use bathynomos_id::GameId;
 use bathynomos_save::Digest;
 
-/// Data that the id of a game is made of.
+/// What a file of an imported game holds.
 #[derive(Clone, Debug)]
 pub(super) struct Data<'a> {
     /// The path of the game, which is the archive for an entry.
@@ -42,6 +41,18 @@ impl Data<'_> {
         match &self.at {
             At::File(path) => path,
             At::Entry(_) | At::Written(_) => self.source,
+        }
+    }
+
+    pub(super) fn size(&self) -> u64 {
+        self.size
+    }
+
+    /// What an import writes itself, such as the list of the discs of a set.
+    pub(super) fn written(&self) -> Option<Digest> {
+        match &self.at {
+            At::Written(text) => Some(Digest::of(text.as_bytes())),
+            At::File(_) | At::Entry(_) => None,
         }
     }
 
@@ -91,47 +102,55 @@ impl Data<'_> {
     }
 }
 
-/// The id that an import gives `game`, from what `digest` says each of its data is. A set of
-/// discs that completes a game of a console takes the id of that game there.
-pub(super) fn id<E>(
-    game: &FoundGame,
-    mut digest: impl FnMut(&Data<'_>) -> Result<Digest, E>,
-) -> Result<GameId, E> {
+/// A file of a game as an import writes it on a console.
+pub(super) struct Imported<'a> {
+    /// Below the directory of the game.
+    pub path: String,
+    pub data: Data<'a>,
+    /// Whether the id of the game is made of it.
+    pub makes_id: bool,
+}
+
+/// What an import makes of `game`. A set of discs that completes a game of a console takes the
+/// id of that game there.
+pub(super) fn imported(game: &FoundGame) -> Vec<Imported<'_>> {
     let source = game.path();
-    let data = if game.files.is_empty() {
-        vec![Data {
-            source,
-            at: match &game.source {
-                Source::ZipEntry { entry, .. }
-                | Source::Package {
-                    package: Package { game: entry, .. },
-                    ..
-                } => At::Entry(entry.index),
-                Source::File { path }
-                | Source::Folder { path }
-                | Source::Installer { path, .. } => At::File(path.clone()),
+    if !game.files.is_empty() {
+        let files = game.files.iter().map(|file| Imported {
+            path: format!("{CONTENT_DIR}/{}", file.path),
+            data: Data {
+                source,
+                at: file.found.at.clone(),
+                size: file.found.size,
+                part: None,
             },
-            size: game.size,
-            part: match &game.holds {
-                Holds::GameIn(_, part) => Some(part.clone()),
-                Holds::Game(_) | Holds::Title(_) => None,
-            },
-        }]
-    } else {
-        let data = game.files.iter().filter(|file| file.data);
-        data.map(|file| Data {
-            source,
-            at: file.found.at.clone(),
-            size: file.found.size,
-            part: None,
-        })
-        .collect()
+            makes_id: file.data,
+        });
+        return files.collect();
+    }
+    let data = Data {
+        source,
+        at: match &game.source {
+            Source::ZipEntry { entry, .. }
+            | Source::Package {
+                package: Package { game: entry, .. },
+                ..
+            } => At::Entry(entry.index),
+            Source::File { path } | Source::Folder { path } | Source::Installer { path, .. } => {
+                At::File(path.clone())
+            }
+        },
+        size: game.size,
+        part: match &game.holds {
+            Holds::GameIn(_, part) => Some(part.clone()),
+            Holds::Game(_) | Holds::Title(_) => None,
+        },
     };
-    let digests: Result<_, _> = data
-        .iter()
-        .map(|data| digest(data).map(|digest| *digest.as_bytes()))
-        .collect();
-    Ok(GameId::of_files(digests?))
+    vec![Imported {
+        path: game.file_on_console(),
+        data,
+        makes_id: true,
+    }]
 }
 
 /// The files from which an import elsewhere finds the same game, when they keep their places

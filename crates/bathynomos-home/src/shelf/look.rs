@@ -10,6 +10,7 @@ use std::time::Instant;
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_game_files::package::PackageError;
 use bathynomos_game_files::scan::FoundGame;
+use bathynomos_id::GameId;
 use bathynomos_save::{Contents, Digest, Entry};
 use tracing::warn;
 
@@ -80,11 +81,11 @@ impl Looking<'_> {
         }
 
         let contents = self.reading.contents(&folder, &sources)?;
-        let id = sources::id(&found, |data| self.reading.data(data, &folder, &sources))?;
+        let (id, version) = self.reading.imported(&found, &folder, &sources)?;
         let added = files::added(&place).map_err(|error| failed(&place, &error))?;
         Ok(Game {
             id,
-            version: contents.digest(),
+            version,
             contents,
             added,
             found,
@@ -125,6 +126,29 @@ fn failed(path: &Path, error: &io::Error) -> Unread {
     Unread::Unusable
 }
 
+/// The tree of `files` and of the directories that they are in. Whether a file is executable is
+/// left out: it depends on how a share is mounted, and an import does not ask.
+fn tree(folder: &Path, files: Vec<(String, Digest, u64)>) -> Result<Contents, Unread> {
+    let mut entries = BTreeMap::new();
+    for (path, digest, size) in files {
+        for (end, _) in path.match_indices('/') {
+            let parent = Entry::Directory { is_opaque: false };
+            entries.insert(path[..end].to_owned(), parent);
+        }
+        let entry = Entry::File {
+            digest,
+            size,
+            is_executable: false,
+            meaning: None,
+        };
+        entries.insert(path, entry);
+    }
+    Contents::try_from(entries).map_err(|error| {
+        warn!(folder = %folder.display(), %error, "no other device can keep a game");
+        Unread::Unusable
+    })
+}
+
 /// Reads the files of the directory, those that are not known already.
 pub(super) struct Reading<'a> {
     pub directory: &'a Path,
@@ -146,31 +170,40 @@ impl Reading<'_> {
         Ok(true)
     }
 
-    /// The tree of `sources`. Whether a file is executable is left out: it depends on how a
-    /// share is mounted, and nothing here is a program of the console.
+    /// The tree of `sources`, which keep their places.
     fn contents(&mut self, folder: &Path, sources: &Sources) -> Result<Contents, Unread> {
-        let mut entries = BTreeMap::new();
+        let mut files = Vec::new();
         for (path, stamp) in sources {
             let digest = self.digest(&folder.join(path), stamp, None)?;
-            for (end, _) in path.match_indices('/') {
-                let parent = Entry::Directory { is_opaque: false };
-                entries.insert(path[..end].to_owned(), parent);
-            }
-            let entry = Entry::File {
-                digest,
-                size: stamp.size,
-                is_executable: false,
-                meaning: None,
-            };
-            entries.insert(path.clone(), entry);
+            files.push((path.clone(), digest, stamp.size));
         }
-        Contents::try_from(entries).map_err(|error| {
-            warn!(folder = %folder.display(), %error, "no other device can keep a game");
-            Unread::Unusable
-        })
+        tree(folder, files)
     }
 
-    /// The digest of `data`, which the id of a game is made of, one of its `sources` or in it.
+    /// The id of `found` on a console that imports it, and the digest of what that console
+    /// then has: it tells of the game as the service does.
+    fn imported(
+        &mut self,
+        found: &FoundGame,
+        folder: &Path,
+        sources: &Sources,
+    ) -> Result<(GameId, Digest), Unread> {
+        let mut files = Vec::new();
+        let mut of_id = Vec::new();
+        for file in sources::imported(found) {
+            let digest = match file.data.written() {
+                Some(digest) => digest,
+                None => self.data(&file.data, folder, sources)?,
+            };
+            if file.makes_id {
+                of_id.push(*digest.as_bytes());
+            }
+            files.push((file.path, digest, file.data.size()));
+        }
+        Ok((GameId::of_files(of_id), tree(folder, files)?.digest()))
+    }
+
+    /// The digest of `data`, one of the `sources` of a game or in it.
     fn data(
         &mut self,
         data: &Data<'_>,

@@ -12,6 +12,8 @@
 
 mod covers;
 mod games;
+#[cfg(test)]
+mod imports;
 mod saves;
 #[cfg(test)]
 mod tests;

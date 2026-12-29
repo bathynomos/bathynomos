@@ -55,6 +55,7 @@ use crate::cover::{ArtFormat, PARTIAL_COVER};
 use crate::database;
 use crate::discs;
 use crate::fetch::Fetcher;
+pub(crate) use crate::files::CONTENT_DIR;
 use crate::files::{self, DriveFolder, Found};
 use crate::format::{self, GameFormat};
 use crate::home::{self, Home};
@@ -66,9 +67,6 @@ use crate::profiles::{MAX_PROFILE_NAME, MAX_PROFILES};
 use crate::programs::{self, FoundRecipe, RecipeOrigin};
 use crate::tree::{self, Unreadable};
 use crate::unpack::Unpacker;
-
-/// The directory of the files of a game of several, in the game's own.
-pub(crate) const CONTENT_DIR: &str = "content";
 
 /// The directory of what the installer of a game wrote, in the game's own.
 pub(crate) const SETUP_DIR: &str = "setup";

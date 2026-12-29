@@ -14,7 +14,7 @@ mod files;
 mod look;
 mod sources;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::File;
@@ -90,7 +90,8 @@ impl Game {
         self.id
     }
 
-    /// The digest of [`Game::contents`].
+    /// The digest of the files that an import of [`Game::contents`] writes: a console that has
+    /// the game tells of the same version.
     pub fn version(&self) -> Digest {
         self.version
     }
@@ -241,7 +242,8 @@ impl Shelf {
             depth: MAX_DEPTH,
             may_be_games: false,
             types: &GameTypes::known(&SystemId::ALL),
-            installers: true,
+            // What an installer leaves is only known once it has run.
+            installers: false,
             listed: &[],
             disc_reader: &self.disc_reader,
         };

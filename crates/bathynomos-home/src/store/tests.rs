@@ -17,20 +17,20 @@ use tempfile::TempDir;
 use super::*;
 use crate::saves::EARLIER_LIMIT;
 
-type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+pub(super) type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 type Files = BTreeMap<String, Vec<u8>>;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nart";
 
 /// The service, in a directory that outlives it.
-struct Home {
+pub(super) struct Home {
     directory: TempDir,
-    own: PublicKey,
-    store: HomeStore,
+    pub(super) own: PublicKey,
+    pub(super) store: HomeStore,
 }
 
 impl Home {
-    fn new() -> TestResult<Self> {
+    pub(super) fn new() -> TestResult<Self> {
         let directory = tempfile::tempdir()?;
         let store = open(directory.path())?;
         let own = lock(&store.own).list.own();
@@ -39,6 +39,19 @@ impl Home {
             own,
             store,
         })
+    }
+
+    /// Restarts it once the files of the named directory have stayed as they are.
+    pub(super) fn settle(&mut self) -> TestResult {
+        let early = shelf(self.directory.path())?;
+        // Two looks far enough apart, whose digests stay for the one of the service.
+        let now = Instant::now();
+        for later in [0, 90] {
+            let now = now + Duration::from_secs(later);
+            early.look_at(now, Duration::from_secs(60), &Interrupt::new())?;
+        }
+        drop(early);
+        self.restart()
     }
 
     fn restart(&mut self) -> TestResult {
@@ -71,13 +84,13 @@ impl Home {
         Ok(*overview.games.get(&self.own).ok_or("no list")?)
     }
 
-    fn own_games(&self) -> TestResult<Vec<ListedGame>> {
+    pub(super) fn own_games(&self) -> TestResult<Vec<ListedGame>> {
         let signed = self.store.games(&self.own)?.ok_or("no list")?;
         let list = GameList::said_by(&self.own, &signed).ok_or("not signed")?;
         Ok(list.games)
     }
 
-    fn data(&self, path: &str) -> std::path::PathBuf {
+    pub(super) fn data(&self, path: &str) -> std::path::PathBuf {
         self.directory.path().join(path)
     }
 }
@@ -915,15 +928,8 @@ fn the_games_of_the_named_directory_are_offered_and_stay() -> TestResult {
     rom[0xb2] = 0x96;
     fs::write(home.data("named/Quest.gba"), &rom)?;
     fs::write(home.data("named/Quest.png"), SMALL_PNG)?;
-    // Two looks far enough apart, whose digests stay for the one of the service.
-    let early = shelf(home.directory.path())?;
-    let (now, interrupt) = (Instant::now(), Interrupt::new());
-    for later in [0, 90] {
-        let now = now + Duration::from_secs(later);
-        early.look_at(now, Duration::from_secs(60), &interrupt)?;
-    }
-    drop(early);
-    home.restart()?;
+    home.settle()?;
+    let interrupt = Interrupt::new();
     // Until it has looked, the service does not say that these games are gone.
     assert_eq!(home.store.games(&home.own)?, None);
     assert_eq!(home.store.overview()?.games, BTreeMap::new());
@@ -945,10 +951,16 @@ fn the_games_of_the_named_directory_are_offered_and_stay() -> TestResult {
     assert!(!home.store.remove_game(&key)?);
     assert!(home.data("named/Quest.gba").exists());
 
-    // Moved here too, it is told once, and only that copy counts.
+    // A console that has it tells of the same version. Moved here too, it is told once, and
+    // only that copy counts.
     let console = Console::new("Salon")?;
+    let mut moved = game("Quest", &[("game.gba", &rom)])?;
+    if let Offer::Game(offer) = &mut moved.offer {
+        offer.listed.key.game = key.game;
+    }
+    assert_eq!(moved.game()?, key);
     assert!(home.store.take_game(&console.public(), &key)?);
-    console.send(&home.store, &fetched)?;
+    console.send(&home.store, &moved)?;
     assert_eq!(home.own_games()?.len(), 1);
     assert!(home.store.keeps_game(&key)?);
     assert!(home.store.remove_game(&key)?);

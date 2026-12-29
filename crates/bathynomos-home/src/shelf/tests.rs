@@ -1,6 +1,7 @@
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::{fs, io::Read as _};
 
+use bathynomos_save::Entry;
 use tempfile::TempDir;
 
 use super::*;
@@ -88,6 +89,18 @@ fn titles(list: &List) -> Vec<&str> {
 
 fn id(bytes: &[u8]) -> GameId {
     GameId::from_digest(*Digest::of(bytes).as_bytes())
+}
+
+/// The version of a game that is one file on a console.
+fn one_file(name: &str, bytes: &[u8]) -> TestResult<Digest> {
+    let file = Entry::File {
+        digest: Digest::of(bytes),
+        size: bytes.len() as u64,
+        is_executable: false,
+        meaning: None,
+    };
+    let contents = Contents::try_from(BTreeMap::from([(name.to_owned(), file)]))?;
+    Ok(contents.digest())
 }
 
 fn sheet(track: &str) -> Vec<u8> {
@@ -187,23 +200,31 @@ fn games_are_offered_when_their_digests_cannot_be_saved() -> TestResult {
     Ok(())
 }
 
+/// The files of a directory with a game of each kind, and one file that is none.
+pub(crate) fn every_kind() -> Vec<(&'static str, Vec<u8>)> {
+    vec![
+        ("gba/Cartridge.gba", b"cartridge".to_vec()),
+        ("gba/Cartridge.png", PNG.to_vec()),
+        ("Pack.zip", zip("Archive.gba")),
+        ("ps1/Disc.cue", sheet("track.bin")),
+        ("ps1/track.bin", disc(1)),
+        ("ps1/set/List.m3u", b"1/a.cue\n2/b.cue\n".to_vec()),
+        ("ps1/set/1/a.cue", sheet("a.bin")),
+        ("ps1/set/1/a.bin", disc(2)),
+        ("ps1/set/2/b.cue", sheet("b.bin")),
+        ("ps1/set/2/b.bin", disc(3)),
+        ("pc/Quest/Quest.exe", program()),
+        ("pc/Quest/data/levels", b"levels".to_vec()),
+        ("notes.txt", b"no game".to_vec()),
+    ]
+}
+
 #[test]
 fn every_kind_of_game_is_offered_with_its_files() -> TestResult {
-    let mut home = Home::with(&[
-        ("gba/Cartridge.gba", b"cartridge"),
-        ("gba/Cartridge.png", PNG),
-        ("Pack.zip", &zip("Archive.gba")),
-        ("ps1/Disc.cue", &sheet("track.bin")),
-        ("ps1/track.bin", &disc(1)),
-        ("ps1/set/List.m3u", b"1/a.cue\n2/b.cue\n"),
-        ("ps1/set/1/a.cue", &sheet("a.bin")),
-        ("ps1/set/1/a.bin", &disc(2)),
-        ("ps1/set/2/b.cue", &sheet("b.bin")),
-        ("ps1/set/2/b.bin", &disc(3)),
-        ("pc/Quest/Quest.exe", &program()),
-        ("pc/Quest/data/levels", b"levels"),
-        ("notes.txt", b"no game"),
-    ])?;
+    let mut home = Home::with(&[])?;
+    for (path, bytes) in every_kind() {
+        home.put(path, &bytes)?;
+    }
     let list = home.settle()?;
     let files = |game: &Game| -> Vec<String> {
         let entries = game.contents().entries();
@@ -249,7 +270,8 @@ fn every_kind_of_game_is_offered_with_its_files() -> TestResult {
     assert_eq!(archive.size(), 9);
     assert_eq!(archive.contents().size(), zip("Archive.gba").len() as u64);
     assert_eq!(cartridge.id(), id(b"cartridge"));
-    assert_eq!(cartridge.version(), cartridge.contents().digest());
+    assert_eq!(cartridge.version(), one_file("game.gba", b"cartridge")?);
+    assert_eq!(archive.version(), one_file("game.gba", ENTRY)?);
     let day = Duration::from_secs(24 * 60 * 60);
     assert!(cartridge.added().elapsed()? < day);
     let of_set = |number| *Digest::of(&disc(number)).as_bytes();
