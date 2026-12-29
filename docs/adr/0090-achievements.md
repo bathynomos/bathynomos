@@ -42,7 +42,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 - **The shell records an unlock and shows a notice**, with its picture, its title and nothing to press. Notices are silent over a game, as all are.
 - **A shell that restarts misses nothing**: the engine reports every unlock since the game started, and one that is recorded already changes nothing. An unlock is lost only when the game ends in the seconds that the shell takes to restart.
 - **The lists of a game can change only between two starts of it**: what arrives while it is open is for the next one.
-- **The systems** are those that the service has and whose core shows it the console's memory where it expects it. The others have none, and nothing says so. A test for each core compares what is read with what a program wrote, or with the program itself where the console loads it. A condition that names memory which the core does not show is not evaluated: zeros in its place could unlock it.
+- **The systems** are those that the service has and whose core shows it the console's memory where it expects it. The others have none, and nothing says so. A test for each core compares what is read with what a program wrote, or with the program itself where the console loads it. A condition that `rcheevos` finds to name memory which the core does not show is not evaluated: zeros in its place could unlock it. Its search [has limits](../../protocols/achievements.md).
 
 | System | Core | Evaluated |
 |---|---|---|

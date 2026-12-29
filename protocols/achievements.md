@@ -24,8 +24,10 @@ condition = "0xH0010=1.10._0xH0011>=d0xH0011"
 
 The file does not change while the game is open. A file that cannot be read is
 logged and never keeps a game from starting. So is an id that is 0 or repeated, a
-condition that `rcheevos` refuses, and one that names memory that the core does not
-show: the others are watched.
+condition that `rcheevos` refuses, and one that it finds to name memory that the core
+does not show: the others are watched. It does not look at the addresses that a
+condition computes, inside a remembered value that has arithmetic, nor at the end of a
+value of several bytes: zeros are read there.
 
 The engine evaluates the conditions after each frame that it emulates, not
 while it is paused. It reports what happened in the properties `Unlocked` and

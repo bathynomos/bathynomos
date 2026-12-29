@@ -13,6 +13,8 @@ pub struct Achievements {
     pub console: Console,
     runtime: Runtime,
     watched: Vec<u32>,
+    /// Whether a frame was evaluated, for which the core has to show its memory.
+    evaluated: bool,
 }
 
 impl Achievements {
@@ -48,6 +50,7 @@ impl Achievements {
             console,
             runtime,
             watched,
+            evaluated: false,
         }))
     }
 
@@ -66,6 +69,7 @@ impl Achievements {
 
     /// Evaluates the frame that the console has just run, and returns what it unlocked.
     pub fn frame(&mut self, memory: &Memory) -> Vec<u32> {
+        self.evaluated = true;
         let unlocked =
             (self.runtime).frame(&|address, bytes: &mut [u8]| memory.read(address, bytes));
         if !unlocked.is_empty() {
@@ -76,6 +80,9 @@ impl Achievements {
 
     /// How far the player is in those that count something and have started to.
     pub fn progress(&self) -> Vec<AchievementProgress> {
+        if !self.evaluated {
+            tracing::warn!("no achievement was evaluated: the core shows no memory");
+        }
         self.watched
             .iter()
             .filter_map(|&id| {

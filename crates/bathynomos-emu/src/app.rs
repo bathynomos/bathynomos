@@ -295,14 +295,8 @@ impl Console {
     }
 
     /// How far the player is in the achievements that count something.
-    fn progress(&mut self) -> Vec<AchievementProgress> {
-        let Some(achievements) = &self.achievements else {
-            return Vec::new();
-        };
-        if self.core.console_memory(achievements.console).is_none() {
-            tracing::warn!("the core shows no memory: no achievement is evaluated");
-        }
-        achievements.progress()
+    fn progress(&self) -> Vec<AchievementProgress> {
+        (self.achievements.as_ref()).map_or_else(Vec::new, Achievements::progress)
     }
 
     /// Connects the controllers of the players who came.

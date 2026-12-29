@@ -235,7 +235,8 @@
     <!--
       How far the player is in the achievements that count something: the id,
       the count and what it takes to unlock it, at the last pause. Those that
-      count nothing, or whose count is still 0, are left out. Updated, and
+      count nothing, or whose count is still 0, are left out. A percentage is a
+      count out of 100. Updated, and
       announced with PropertiesChanged, on every pause, before Pause() returns.
     -->
     <property name="Progress" type="a(uuu)" access="read"/>
