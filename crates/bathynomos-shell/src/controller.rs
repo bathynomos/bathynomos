@@ -6860,6 +6860,7 @@ mod tests {
 
         press(&mut shell, Action::Back);
         press(&mut shell, Action::Up);
+        press(&mut shell, Action::Up);
         press(&mut shell, Action::Accept);
         let pictures = as_shown(&shell, &page);
         assert!(pictures.profiles.place == ffi::ProfilesPlace::AtProfilePicture);
@@ -6871,6 +6872,7 @@ mod tests {
         press(&mut shell, Action::Back);
         assert_eq!(as_shown(&shell, &pictures).profiles.avatar_marked, marked);
         press(&mut shell, Action::Down);
+        press(&mut shell, Action::Down);
         press(&mut shell, Action::Accept);
 
         press(&mut shell, Action::Right);
@@ -6879,7 +6881,7 @@ mod tests {
         assert_eq!(removed.profiles.listed.len(), 2);
         assert_eq!(removed.profiles.focus, 1);
         assert_eq!(removed.profiles.chosen.number, 2);
-        assert_eq!(removed.profiles.row_focus, 2);
+        assert_eq!(removed.profiles.row_focus, 3);
 
         press(&mut shell, Action::Accept);
         shell.handle(6_000, Input::Tick);

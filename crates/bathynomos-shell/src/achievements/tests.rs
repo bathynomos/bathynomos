@@ -457,10 +457,13 @@ fn signing_out_calls_off_a_sign_in() -> TestResult {
     Ok(())
 }
 
+/// The name of an account with whether it is refused, then the unlocks and the achievements in
+/// all.
+type Told = (Option<(String, bool)>, u32, u32);
+
 impl Console {
-    /// The overviews told since the last call, as the name of the account with whether it is
-    /// refused, and the unlocks and the achievements in all.
-    fn overviews(&self) -> Vec<(Option<(String, bool)>, u32, u32)> {
+    /// The overviews told since the last call.
+    fn overviews(&self) -> Vec<Told> {
         (self.reports.take().into_iter())
             .filter_map(|report| match report {
                 Report::Overview(profile, overview) if profile == self.player => Some((

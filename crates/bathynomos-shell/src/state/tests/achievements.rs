@@ -1,6 +1,8 @@
 //! The achievements: the page of a profile, that of all the games, the list of one and the
 //! notices.
 
+use std::slice;
+
 use bathynomos_achievements::talk::{Account, End};
 use bathynomos_library::{Achievement, AchievementCount, AchievementState};
 
@@ -202,7 +204,7 @@ fn a_profile_signs_in_and_out_on_its_page() -> TestResult {
         password: "secret".into(),
     };
     let signs_in = COMMAND(Command::SignIn(player, account));
-    assert_eq!(console.type_text("secret"), [signs_in.clone()]);
+    assert_eq!(console.type_text("secret"), slice::from_ref(&signs_in));
     assert_eq!(console.shell.account_state(), Some(AccountState::SigningIn));
     console.settle();
     console.press(Action::Accept);
