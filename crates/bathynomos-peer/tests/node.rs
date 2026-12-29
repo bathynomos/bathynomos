@@ -12,7 +12,7 @@ use bathynomos_peer::{
 };
 use bathynomos_save::{Digest, Revision, Shared};
 use home::relay::Relay;
-use home::store::Called;
+use home::store::{Called, MemoryStore};
 use home::{Error, Member, TestResult, bytes, connect, game, introduce, player, two_connected};
 
 const MIB: usize = 1 << 20;
@@ -736,6 +736,32 @@ async fn a_friend_gets_the_game_that_was_sent_to_it_alone() -> TestResult {
     one.node()?.set_friends(Vec::new());
     let id = one.id();
     friend.wait_offline(&id).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_device_with_an_old_disk_hears_of_its_last_list_of_games() -> TestResult {
+    let (mut one, mut other) = two_connected().await?;
+    let id = other.id();
+    other.store.install("First", &[("a.gba", bytes(1, 10))])?;
+    let old = other.store.games(&id)?.ok_or("no list")?;
+    other.store.install("Second", &[("b.gba", bytes(2, 10))])?;
+    let revision = other.store.overview()?.games.get(&id).copied();
+    other.node()?.changed();
+    let has_the_last = move |store: &MemoryStore| {
+        store
+            .overview()
+            .is_ok_and(|overview| overview.games.get(&id).copied() == revision)
+    };
+    one.wait_until("the list", has_the_last).await?;
+    other.stop().await;
+    one.wait_offline(&id).await?;
+
+    other.store.learn_games(&id, old)?;
+    assert!(!has_the_last(&other.store));
+    other.start().await?;
+    connect(&mut one, &mut other).await?;
+    other.wait_until("its own list", has_the_last).await?;
     Ok(())
 }
 
