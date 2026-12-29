@@ -88,7 +88,12 @@ impl Game {
 
     /// Its disc, as a CHD file.
     pub fn disc(self) -> Vec<u8> {
-        disc::chd(self.region, self.disc, &data::with_program(self))
+        disc::chd(self.region, self.disc, &self.program())
+    }
+
+    /// Its program and data as they are in memory, from 0x8C010000.
+    pub fn program(self) -> Vec<u8> {
+        data::with_program(self)
     }
 }
 

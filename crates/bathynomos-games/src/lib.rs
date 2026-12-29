@@ -20,6 +20,7 @@ mod security_context;
 mod system;
 mod systemd;
 mod unit;
+mod unit_file;
 mod words;
 
 pub use bathynomos_id::{
@@ -30,7 +31,7 @@ pub use buttons::{
     BackButton, BackButtons, ButtonLayout, ButtonMarks, ButtonPlaces, ButtonsError, ConsoleButtons,
     ControllerHints, GameButton, PadButton, Position, SeenButtons,
 };
-pub use control::{DISC_LIMIT, DiscDrive, SaveError, Speed};
+pub use control::{AchievementProgress, DISC_LIMIT, DiscDrive, SaveError, Speed, Unlocked};
 pub use fetch::Fetch;
 pub use games::{
     App, Error, Game, GameEvent, GameSettings, GameState, Games, Launch, PausedSave, Recovered,

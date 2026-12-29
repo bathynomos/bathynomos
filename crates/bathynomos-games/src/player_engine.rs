@@ -584,6 +584,7 @@ extensions = ["exa", "ex2"]
                 },
                 player: "{content}".to_owned(),
             },
+            achievements: None,
         }))
     }
 

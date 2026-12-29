@@ -3,6 +3,7 @@
 //! main process of a game unit, their side of `bathynomos_game_v1`, and the
 //! size at which a game is drawn.
 
+mod achievements;
 pub mod cache;
 pub mod control;
 mod discs;
@@ -12,6 +13,7 @@ mod save_error;
 mod settings;
 pub mod unit;
 
+pub use achievements::AchievementProgress;
 pub use discs::DiscStatus;
 pub use save_error::SaveError;
 pub use settings::{

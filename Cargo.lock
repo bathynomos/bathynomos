@@ -276,6 +276,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
+name = "bathynomos-achievements"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
 name = "bathynomos-app-network"
 version = "0.0.0"
 dependencies = [
@@ -378,9 +387,11 @@ name = "bathynomos-emu"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "bathynomos-achievements",
  "bathynomos-container",
  "bathynomos-engine",
  "bathynomos-games",
+ "bathynomos-rcheevos",
  "bathynomos-test-dreamcast",
  "bathynomos-test-gamecube-wii",
  "bathynomos-test-n3ds",
@@ -672,6 +683,13 @@ name = "bathynomos-qt-build"
 version = "0.0.0"
 dependencies = [
  "bathynomos-linguist",
+ "cc",
+]
+
+[[package]]
+name = "bathynomos-rcheevos"
+version = "0.0.0"
+dependencies = [
  "cc",
 ]
 

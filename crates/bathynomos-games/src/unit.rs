@@ -127,7 +127,7 @@ impl RuntimePaths {
         format!("{}/{engine}", self.engines_cache_dir())
     }
 
-    /// Directory of the security context sockets.
+    /// Directory of the security context sockets and of the files of the achievements.
     pub(crate) fn wayland_dir(&self) -> String {
         format!("{}/bathynomos-games", self.runtime_dir)
     }
@@ -135,6 +135,11 @@ impl RuntimePaths {
     /// Listening socket of the unit's Wayland security context.
     pub(crate) fn wayland_socket(&self, unit: &UnitName) -> String {
         format!("{}/{unit}.wayland", self.wayland_dir())
+    }
+
+    /// The achievements that the unit's engine watches, which it sees at [`ACHIEVEMENTS`].
+    pub(crate) fn achievements_file(&self, unit: &UnitName) -> String {
+        format!("{}/{unit}.achievements", self.wayland_dir())
     }
 
     /// The unit's `RuntimeDirectory=`.
@@ -241,6 +246,9 @@ pub(crate) fn address_families(system: SystemId) -> &'static [&'static str] {
     }
 }
 
+/// Where a game unit sees the file of the achievements to watch.
+pub(crate) const ACHIEVEMENTS: &str = "/run/bathynomos-achievements.toml";
+
 /// Everything a game unit is started from.
 pub(crate) struct UnitPlan<'a> {
     pub unit: &'a UnitName,
@@ -257,6 +265,8 @@ pub(crate) struct UnitPlan<'a> {
     /// The game's file, or the directory of its files.
     pub files: &'a str,
     pub save_dir: &'a str,
+    /// The file of the achievements to watch, if there is one.
+    pub achievements: Option<&'a str>,
     /// Whether the unit has the USB drives.
     pub drives: bool,
     /// Whether an engine of BathynomOS can ask for the console's network. One of the player says so
@@ -333,6 +343,7 @@ impl UnitPlan<'_> {
         let read = [
             Some(bind(self.files)),
             self.player.map(|player| bind(player.dir())),
+            self.achievements.map(|file| bind_at(file, ACHIEVEMENTS)),
             self.drives.then(drives),
             network.then(resolver),
         ];
@@ -415,7 +426,11 @@ fn resolver() -> Bind {
 type Bind = (String, String, bool, u64);
 
 fn bind(path: &str) -> Bind {
-    (path.to_owned(), path.to_owned(), false, MS_REC)
+    bind_at(path, path)
+}
+
+fn bind_at(path: &str, place: &str) -> Bind {
+    (path.to_owned(), place.to_owned(), false, MS_REC)
 }
 
 /// Absent on a machine without a GPU, controllers, sound server or journal: the engine
@@ -538,7 +553,7 @@ impl InstallationPlan<'_> {
         let files: Vec<Bind> = self
             .files
             .iter()
-            .map(|file| ((*file).to_owned(), installer_path(file), false, MS_REC))
+            .map(|file| bind_at(file, &installer_path(file)))
             .chain(self.content_dir.map(bind))
             .chain(resolver)
             .collect();
@@ -769,6 +784,7 @@ mod tests {
         paths: RuntimePaths,
         content: String,
         save_dir: String,
+        achievements: Option<String>,
         drives: bool,
         network: bool,
         control: Control,
@@ -787,6 +803,7 @@ mod tests {
                 ),
                 content: "/games/a.gba".into(),
                 save_dir: "/saves/a".into(),
+                achievements: None,
                 drives: false,
                 network: false,
                 control: Control::Game1,
@@ -812,6 +829,7 @@ mod tests {
                 player: self.player.as_ref(),
                 files: &self.content,
                 save_dir: &self.save_dir,
+                achievements: self.achievements.as_deref(),
                 drives: self.drives,
                 network: self.network,
                 paths: &self.paths,
@@ -1165,6 +1183,32 @@ mod tests {
             [bind("/games/a.gba")]
         );
         assert!(!elements(&properties, "BindPaths")?.contains(&bind("/games/a.gba")));
+        Ok(())
+    }
+
+    #[test]
+    fn the_achievements_are_bound_read_only_at_one_place() -> TestResult {
+        let mut fixture = Fixture::new();
+        let file = fixture.paths.achievements_file(&fixture.unit);
+        assert_eq!(
+            file,
+            format!(
+                "/run/user/1000/bathynomos-games/{}.achievements",
+                fixture.unit
+            )
+        );
+        fixture.achievements = Some(file.clone());
+        let properties = fixture.properties()?;
+        let bound = Variant::from((
+            file,
+            "/run/bathynomos-achievements.toml".to_owned(),
+            false,
+            MS_REC,
+        ));
+        assert_eq!(
+            elements(&properties, "BindReadOnlyPaths")?,
+            [bind("/games/a.gba"), bound]
+        );
         Ok(())
     }
 
