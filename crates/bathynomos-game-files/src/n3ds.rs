@@ -14,8 +14,8 @@
 //! BathynomOS holds no console key, so it plays a title only when its owner has decrypted it.
 
 use std::fs::File;
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::ops::Range;
-use std::os::unix::fs::FileExt as _;
 use std::path::Path;
 
 use crate::package::{self, PackageError};
@@ -73,10 +73,10 @@ const SMDH_ENGLISH: usize = 1;
 const SMDH_LONG_NAME: Range<usize> = 0x80..0x180;
 
 /// Reads up to so many bytes of a file, from an offset.
-pub(crate) type ReadAt<'a> = dyn FnMut(u64, u64) -> Result<Vec<u8>, PackageError> + 'a;
+pub type ReadAt<'a> = dyn FnMut(u64, u64) -> Result<Vec<u8>, PackageError> + 'a;
 
 /// What the program or cartridge image that `read` reads is, if it is not encrypted.
-pub(crate) fn of_program(read: &mut ReadAt<'_>) -> Result<Holds, PackageError> {
+pub fn of_program(read: &mut ReadAt<'_>) -> Result<Holds, PackageError> {
     let start = header(read, 0)?;
     if start.starts_with(b"3DSX") {
         return Ok(Holds::Game(None));
@@ -93,11 +93,7 @@ pub(crate) fn of_program(read: &mut ReadAt<'_>) -> Result<Holds, PackageError> {
 
 /// What the CIA of `size` bytes that `read` reads is, if nothing at its start is encrypted.
 /// Its name is only read when `is_near`, that is when the end is as near as the start.
-pub(crate) fn of_cia(
-    read: &mut ReadAt<'_>,
-    size: u64,
-    is_near: bool,
-) -> Result<Holds, PackageError> {
+pub fn of_cia(read: &mut ReadAt<'_>, size: u64, is_near: bool) -> Result<Holds, PackageError> {
     let cia = Cia::read(read, size)?;
     let first = cia.contents.first().ok_or(PackageError::Damaged)?;
     let number = check_title(&header(read, first.place.start)?)?;
@@ -121,7 +117,7 @@ pub(crate) fn of_cia(
 }
 
 /// The update or add-on in the file at `path`, no content of which is encrypted.
-pub(crate) fn whole_title(path: &Path) -> Result<Title, PackageError> {
+pub fn whole_title(path: &Path) -> Result<Title, PackageError> {
     let file = File::open(path).map_err(package::from_io)?;
     let size = file.metadata().map_err(package::from_io)?.len();
     let mut read = read_file(&file);
@@ -135,7 +131,7 @@ pub(crate) fn whole_title(path: &Path) -> Result<Title, PackageError> {
 }
 
 /// The number of the game in the file at `path`.
-pub(crate) fn number_of(path: &Path) -> Result<Option<GameNumber>, PackageError> {
+pub fn number_of(path: &Path) -> Result<Option<GameNumber>, PackageError> {
     let file = File::open(path).map_err(package::from_io)?;
     match of_program(&mut read_file(&file))? {
         Holds::Game(number) => Ok(number),
@@ -153,13 +149,13 @@ fn shown_version(version: u16) -> String {
     )
 }
 
-fn read_file(file: &File) -> impl FnMut(u64, u64) -> Result<Vec<u8>, PackageError> {
-    |offset, limit| {
+fn read_file(mut file: &File) -> impl FnMut(u64, u64) -> Result<Vec<u8>, PackageError> {
+    move |offset, limit| {
         let mut bytes = vec![0; usize::try_from(limit).map_err(|_| PackageError::Damaged)?];
-        match file.read_exact_at(&mut bytes, offset) {
-            Ok(()) => Ok(bytes),
-            Err(error) => Err(package::from_io(error)),
-        }
+        file.seek(SeekFrom::Start(offset))
+            .and_then(|_| file.read_exact(&mut bytes))
+            .map_err(package::from_io)?;
+        Ok(bytes)
     }
 }
 

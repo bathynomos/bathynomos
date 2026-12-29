@@ -20,9 +20,6 @@ use crate::package::{self, Archive, MANIFEST_LIMIT, PackageError};
 use crate::player_engines;
 use crate::scan::Reason;
 
-/// Extension of the files that hold a recipe.
-pub const RECIPE_EXTENSION: &str = "bathynomos-recipe";
-
 /// Largest recipe file, in bytes, and largest total of what it holds.
 pub(crate) const FILE_LIMIT: u64 = 16 * 1024 * 1024;
 pub(crate) const CONTENT_LIMIT: u64 = 64 * 1024 * 1024;

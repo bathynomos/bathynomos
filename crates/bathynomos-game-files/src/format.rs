@@ -2,13 +2,11 @@
 
 use std::borrow::Cow;
 
-use bathynomos_games::{Engines, PlayerEngine, SystemId};
+use bathynomos_id::SystemId;
 
 use crate::disc::{Container, Image};
 use crate::discs;
 use crate::installers;
-use crate::player_engines::ENGINE_EXTENSION;
-use crate::recipe::RECIPE_EXTENSION;
 use crate::windows;
 
 /// File extensions of raw game files, lowercase, and what says the system of such a game.
@@ -54,14 +52,14 @@ const TYPES: &[FileType] = &[
 
 /// A type of game file, by its extension.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) struct FileType {
+pub struct FileType {
     extension: Cow<'static, str>,
     pub system: System,
 }
 
 /// What says the system of a game file.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum System {
+pub enum System {
     /// Its extension.
     Of(SystemId),
     /// Its extension, for the Nintendo 3DS. Its headers say whether its console's keys
@@ -99,7 +97,7 @@ impl FileType {
     }
 
     /// Whether such a file may hold a game for one of `systems`.
-    pub(crate) fn may_be_for(&self, systems: &[SystemId]) -> bool {
+    pub fn may_be_for(&self, systems: &[SystemId]) -> bool {
         match self.system {
             System::Of(system) => systems.contains(&system),
             System::N3dsTitle | System::N3dsInstallable => systems.contains(&SystemId::N3ds),
@@ -108,7 +106,7 @@ impl FileType {
         }
     }
 
-    pub(crate) fn format(&self, system: SystemId) -> GameFormat {
+    pub fn format(&self, system: SystemId) -> GameFormat {
         GameFormat {
             system,
             extension: self.extension.clone(),
@@ -117,7 +115,7 @@ impl FileType {
 }
 
 /// The game in a title that a Nintendo 3DS installs, as the library keeps it.
-pub(crate) const N3DS_PROGRAM: GameFormat = GameFormat {
+pub const N3DS_PROGRAM: GameFormat = GameFormat {
     system: SystemId::N3ds,
     extension: Cow::Borrowed("cxi"),
 };
@@ -125,26 +123,32 @@ pub(crate) const N3DS_PROGRAM: GameFormat = GameFormat {
 /// Extension of BathynomOS game packages.
 pub const PACKAGE_EXTENSION: &str = "bathynomos";
 
+/// Extension of the files that hold a recipe.
+pub const RECIPE_EXTENSION: &str = "bathynomos-recipe";
+
+/// Extension of the files that hold an engine for developer mode.
+pub const ENGINE_EXTENSION: &str = "bathynomos-engine";
+
 /// Extension of ZIP archives, whose game files are imported like raw files.
-pub(crate) const ZIP_EXTENSION: &str = "zip";
+pub const ZIP_EXTENSION: &str = "zip";
 
 /// A recognised game file: its system and its extension as written in the table.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) struct GameFormat {
+pub struct GameFormat {
     pub system: SystemId,
     pub extension: Cow<'static, str>,
 }
 
 impl GameFormat {
     /// A set of discs for `system`, whose entry file is their list.
-    pub(crate) fn set(system: SystemId) -> Self {
+    pub fn set(system: SystemId) -> Self {
         Self {
             system,
             extension: Cow::Borrowed(discs::LIST_EXTENSION),
         }
     }
 
-    pub(crate) fn is_set(&self) -> bool {
+    pub fn is_set(&self) -> bool {
         self.extension == discs::LIST_EXTENSION
     }
 }
@@ -158,32 +162,25 @@ pub struct GameTypes {
 }
 
 impl GameTypes {
-    /// The games that `engines` run.
-    pub fn of(engines: &Engines) -> Self {
-        let declared = engines
-            .player_engines()
-            .engines()
-            .iter()
-            .filter_map(|engine| engine.player())
-            .flat_map(PlayerEngine::systems)
-            .flat_map(|console| {
-                console.extensions.iter().map(|extension| FileType {
-                    extension: Cow::Owned(extension.clone()),
-                    system: System::Of(console.system),
-                })
-            });
+    /// The games of `systems`, some of which may be `declared`, each by the extension of its
+    /// games and its id.
+    pub fn new(
+        systems: Vec<SystemId>,
+        declared: impl IntoIterator<Item = (String, SystemId)>,
+    ) -> Self {
+        let declared = declared.into_iter().map(|(extension, system)| FileType {
+            extension: Cow::Owned(extension),
+            system: System::Of(system),
+        });
         Self {
-            systems: engines.systems().collect(),
+            systems,
             declared: declared.collect(),
         }
     }
 
     /// The games of `systems`, which BathynomOS knows.
     pub fn known(systems: &[SystemId]) -> Self {
-        Self {
-            systems: systems.to_vec(),
-            declared: Vec::new(),
-        }
+        Self::new(systems.to_vec(), [])
     }
 
     /// Whether these games include those of `system`.
@@ -193,7 +190,7 @@ impl GameTypes {
 
     /// The type of a game file from its name, one that BathynomOS knows or that an engine
     /// declares.
-    pub(crate) fn file_type(&self, name: &str) -> Option<FileType> {
+    pub fn file_type(&self, name: &str) -> Option<FileType> {
         file_type(name).or_else(|| {
             let extension = extension_of(name)?;
             self.declared
@@ -204,7 +201,7 @@ impl GameTypes {
     }
 
     /// Whether a file of type `kind` may hold one of these games.
-    pub(crate) fn may_hold(&self, kind: &FileType) -> bool {
+    pub fn may_hold(&self, kind: &FileType) -> bool {
         kind.may_be_for(&self.systems)
     }
 
@@ -222,7 +219,7 @@ impl GameTypes {
 
 /// The type of a game file of a system that BathynomOS knows, from its name (a file name, or a
 /// ZIP entry name with `/` or `\` separators), whatever the case of its extension.
-pub(crate) fn file_type(name: &str) -> Option<FileType> {
+pub fn file_type(name: &str) -> Option<FileType> {
     let extension = extension_of(name)?;
     TYPES
         .iter()
@@ -234,7 +231,7 @@ pub(crate) fn file_type(name: &str) -> Option<FileType> {
 /// system data rather than the player's: hidden entries (including the `._` metadata
 /// files macOS writes beside every file on FAT and exFAT, and its `__MACOSX` folder in
 /// archives) and the recycle bin and volume data of Windows.
-pub(crate) fn is_system_entry(name: &str) -> bool {
+pub fn is_system_entry(name: &str) -> bool {
     name.starts_with('.')
         || ["__MACOSX", "$RECYCLE.BIN", "System Volume Information"]
             .iter()
@@ -242,12 +239,12 @@ pub(crate) fn is_system_entry(name: &str) -> bool {
 }
 
 /// The last component of a file or entry name.
-pub(crate) fn base_name(name: &str) -> &str {
+pub fn base_name(name: &str) -> &str {
     name.rsplit(['/', '\\']).next().unwrap_or(name)
 }
 
 /// The base name without its extension.
-pub(crate) fn stem(name: &str) -> &str {
+pub fn stem(name: &str) -> &str {
     let base = base_name(name);
     match base.rsplit_once('.') {
         Some((stem, _)) if !stem.is_empty() => stem,
@@ -256,7 +253,7 @@ pub(crate) fn stem(name: &str) -> &str {
 }
 
 /// The lowercase extension of a file or entry name.
-pub(crate) fn extension_of(name: &str) -> Option<String> {
+pub fn extension_of(name: &str) -> Option<String> {
     let base = base_name(name);
     let (stem, extension) = base.rsplit_once('.')?;
     (!stem.is_empty()).then(|| extension.to_ascii_lowercase())

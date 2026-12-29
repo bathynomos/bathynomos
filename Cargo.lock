@@ -460,6 +460,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-game-files"
+version = "0.0.0"
+dependencies = [
+ "bathynomos-id",
+ "bathynomos-toml",
+ "chd",
+ "flate2",
+ "rustix 1.1.6",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing",
+ "windows-sys 0.61.2",
+ "zip",
+]
+
+[[package]]
 name = "bathynomos-games"
 version = "0.0.0"
 dependencies = [
@@ -470,6 +488,7 @@ dependencies = [
  "bathynomos-id",
  "bathynomos-machine-report",
  "bathynomos-test-save",
+ "bathynomos-toml",
  "blocking",
  "clap",
  "futures-util",
@@ -482,7 +501,6 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml",
- "toml_parser",
  "tracing",
  "uuid",
  "wayland-client",
@@ -529,12 +547,12 @@ name = "bathynomos-library"
 version = "0.0.0"
 dependencies = [
  "bathynomos-container",
+ "bathynomos-game-files",
  "bathynomos-games",
  "bathynomos-peer",
  "bathynomos-recipe",
  "bathynomos-save",
  "bathynomos-test-n3ds",
- "chd",
  "flate2",
  "libc",
  "png",
@@ -679,6 +697,7 @@ name = "bathynomos-recipe"
 version = "0.0.0"
 dependencies = [
  "bathynomos-games",
+ "bathynomos-toml",
  "serde",
  "thiserror 2.0.21",
  "toml",
@@ -1075,6 +1094,15 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "zbus",
+]
+
+[[package]]
+name = "bathynomos-toml"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "toml",
+ "toml_parser",
 ]
 
 [[package]]

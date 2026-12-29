@@ -28,20 +28,20 @@ const RESOURCE_LIMIT: u32 = 1 << 16;
 
 /// The manifest of the program in `file`; `None` for a program without one, or a file that is
 /// no program.
-pub(crate) fn manifest(file: &mut (impl Read + Seek)) -> io::Result<Option<String>> {
+pub fn manifest(file: &mut (impl Read + Seek)) -> io::Result<Option<String>> {
     let manifest = resource(file, MANIFEST)?;
     Ok(manifest.map(|manifest| String::from_utf8_lossy(&manifest).into_owned()))
 }
 
 /// What a program says it is, or belongs to.
 #[derive(Clone, PartialEq, Eq, Default, Debug)]
-pub(crate) struct Product {
+pub struct Product {
     pub name: Option<String>,
     pub version: Option<String>,
 }
 
 /// The product of the program in `file`.
-pub(crate) fn product(file: &mut (impl Read + Seek)) -> io::Result<Product> {
+pub fn product(file: &mut (impl Read + Seek)) -> io::Result<Product> {
     let version = resource(file, VERSION)?.unwrap_or_default();
     // The texts of the first language.
     let texts = Block::first(&version)

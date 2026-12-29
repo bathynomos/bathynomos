@@ -25,10 +25,11 @@ use bathynomos_recipe::{INDEX, INDEX_LIMIT, Index, Listed, RecipeError};
 use tracing::{info, warn};
 
 use crate::fetch::{self, FetchFailed, Fetcher};
+use crate::format::RECIPE_EXTENSION;
 use crate::kept::remove_dir;
 use crate::library::{lock, sync_dir};
 use crate::programs::{FoundRecipe, Offer};
-use crate::recipe::{FILE_LIMIT, RECIPE_EXTENSION};
+use crate::recipe::FILE_LIMIT;
 use crate::whole::{digest, hexadecimal, is_recipe, read_whole, write_new};
 
 /// The detached signature of the list, beside it.

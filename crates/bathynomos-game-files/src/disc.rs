@@ -3,7 +3,7 @@
 
 use std::ops::RangeInclusive;
 
-use bathynomos_games::SystemId;
+use bathynomos_id::SystemId;
 use flate2::{Decompress, FlushDecompress, Status};
 
 use crate::cue::{self, DataTrack};
@@ -12,15 +12,15 @@ use crate::gdi;
 use crate::package::PackageError;
 
 /// The bytes of a sector that belong to its files.
-pub(crate) const SECTOR: usize = 2048;
+pub const SECTOR: usize = 2048;
 
 /// A sector as the drive reads it from a CD: 12 bytes to find its start, the 3 of its
 /// address, its mode, and in mode 2 a header of 8 before its data.
-pub(crate) const RAW_SECTOR: usize = 2352;
+pub const RAW_SECTOR: usize = 2352;
 const MODE_AT: usize = 15;
 
 /// The same in mode 2, from the header on.
-pub(crate) const HEADED_SECTOR: usize = 2336;
+pub const HEADED_SECTOR: usize = 2336;
 
 /// The sector of the primary volume descriptor of ISO 9660.
 const VOLUME: u32 = 16;
@@ -38,7 +38,7 @@ const BLOCK_LIMIT: u32 = 1 << 20;
 
 /// How a file holds the disc.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Image {
+pub enum Image {
     /// The data of its sectors, one after the other.
     Iso,
     /// The same, in blocks compressed one by one.
@@ -57,7 +57,7 @@ pub(crate) enum Image {
 
 /// How a file holds a disc of the GameCube or of the Wii.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Container {
+pub enum Container {
     /// The disc as it is.
     Plain,
     /// Its blocks but for the empty ones.
@@ -72,7 +72,7 @@ pub(crate) enum Container {
 
 impl Image {
     /// The consoles whose engines play such a file.
-    pub(crate) fn systems(self) -> &'static [SystemId] {
+    pub fn systems(self) -> &'static [SystemId] {
         match self {
             Self::Iso => &[SystemId::Psp, SystemId::Gc, SystemId::Wii],
             Self::Cso => &[SystemId::Psp],
@@ -86,7 +86,7 @@ impl Image {
 
 /// The console the disc of `image` is for, or `None` when it is none of those known. Its
 /// file is `entry`, of `folder`; `files` are the game's when it is of several.
-pub(crate) fn system(
+pub fn system(
     image: Image,
     entry: &Found,
     files: &[GameFile],
@@ -203,20 +203,17 @@ fn nintendo(
 }
 
 /// The size that a `.wbfs` file gives for itself and the parts that follow it.
-pub(crate) fn size_of_wbfs(
-    file: &Found,
-    folder: &mut dyn Folder,
-) -> Result<Option<u64>, PackageError> {
+pub fn size_of_wbfs(file: &Found, folder: &mut dyn Folder) -> Result<Option<u64>, PackageError> {
     Ok(read_at(folder, file, 4, 5)?.and_then(|bytes| {
         let sectors = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
         u64::from(sectors).checked_mul(1u64.checked_shl(bytes[4].into())?)
     }))
 }
 
-pub(crate) type ReadSector<'a> = dyn FnMut(u32) -> Result<Option<Vec<u8>>, PackageError> + 'a;
+pub type ReadSector<'a> = dyn FnMut(u32) -> Result<Option<Vec<u8>>, PackageError> + 'a;
 
 /// `sector` gives the data of a sector of the track read, or `None` past its end.
-pub(crate) fn identify(sector: &mut ReadSector<'_>) -> Result<Option<SystemId>, PackageError> {
+pub fn identify(sector: &mut ReadSector<'_>) -> Result<Option<SystemId>, PackageError> {
     if sector(0)?.is_some_and(|start| start.starts_with(b"SEGA SEGAKATANA ")) {
         return Ok(Some(SystemId::Dc));
     }
@@ -297,7 +294,7 @@ fn read_at(
 }
 
 /// The data of a sector of a CD, stored with or without what surrounds it.
-pub(crate) fn data(sector: &[u8]) -> Option<Vec<u8>> {
+pub fn data(sector: &[u8]) -> Option<Vec<u8>> {
     const HEADER_OF_MODE_2: usize = 8;
     let start = match sector.len() {
         SECTOR => 0,

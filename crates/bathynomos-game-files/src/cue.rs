@@ -7,18 +7,18 @@ use crate::format;
 use crate::package::PackageError;
 
 /// Largest sheet read, in bytes.
-pub(crate) const SHEET_LIMIT: u64 = 64 * 1024;
+pub const SHEET_LIMIT: u64 = 64 * 1024;
 
 /// Most tracks a disc has, and so most files a sheet names.
-pub(crate) const TRACK_LIMIT: usize = 99;
+pub const TRACK_LIMIT: usize = 99;
 
 /// The sheet at `path` in `folder` and the files it names, in its order.
-pub(crate) fn files(path: &str, folder: &mut dyn Folder) -> Result<Vec<GameFile>, PackageError> {
+pub fn files(path: &str, folder: &mut dyn Folder) -> Result<Vec<GameFile>, PackageError> {
     with_tracks(path, folder, tracks)
 }
 
 /// The sheet at `path` in `folder` and the files that `tracks` finds in its text.
-pub(crate) fn with_tracks(
+pub fn with_tracks(
     path: &str,
     folder: &mut dyn Folder,
     tracks: fn(&str) -> Vec<&str>,
@@ -53,7 +53,7 @@ pub(crate) fn with_tracks(
 }
 
 /// The path of the file that the sheet at `path` names `track`.
-pub(crate) fn beside(path: &str, track: &str) -> String {
+pub fn beside(path: &str, track: &str) -> String {
     let folder = &path[..path.len() - format::base_name(path).len()];
     format!("{folder}{track}")
 }
@@ -74,7 +74,7 @@ fn tracks(sheet: &str) -> Vec<&str> {
 
 /// A track that holds data.
 #[derive(PartialEq, Eq, Debug)]
-pub(crate) struct DataTrack {
+pub struct DataTrack {
     /// Its file, as the sheet names it.
     pub file: String,
     /// The bytes a sector takes there.
@@ -86,10 +86,7 @@ pub(crate) struct DataTrack {
 /// Where the game of the disc of `sheet` can be: its first track of data, and for a GD-ROM the
 /// first of its area of high density too. One stored in a way that BathynomOS does not know is
 /// left out. Two at most, since each may have to be unpacked from an archive.
-pub(crate) fn data_tracks(
-    sheet: &Found,
-    folder: &mut dyn Folder,
-) -> Result<Vec<DataTrack>, PackageError> {
+pub fn data_tracks(sheet: &Found, folder: &mut dyn Folder) -> Result<Vec<DataTrack>, PackageError> {
     let text = folder.read_at(sheet, 0, SHEET_LIMIT)?;
     Ok(tracks_of_data(&String::from_utf8_lossy(&text)))
 }

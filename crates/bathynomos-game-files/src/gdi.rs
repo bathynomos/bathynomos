@@ -12,7 +12,7 @@ use crate::package::PackageError;
 const HIGH_DENSITY: u64 = 45_000;
 
 /// The sheet at `path` in `folder` and the files it names, in its order.
-pub(crate) fn files(path: &str, folder: &mut dyn Folder) -> Result<Vec<GameFile>, PackageError> {
+pub fn files(path: &str, folder: &mut dyn Folder) -> Result<Vec<GameFile>, PackageError> {
     cue::with_tracks(path, folder, |text| {
         let mut files = Vec::new();
         for track in tracks(text) {
@@ -25,7 +25,7 @@ pub(crate) fn files(path: &str, folder: &mut dyn Folder) -> Result<Vec<GameFile>
 }
 
 /// The first track of the area of high density of the disc of `sheet`, when it holds data.
-pub(crate) fn data_track(
+pub fn data_track(
     sheet: &Found,
     folder: &mut dyn Folder,
 ) -> Result<Option<DataTrack>, PackageError> {

@@ -4,7 +4,8 @@
 use std::collections::{BTreeMap, HashSet};
 use std::num::NonZeroU64;
 
-use bathynomos_games::{ENGINE_ID_LIMIT, Position, is_storable, read_toml};
+use bathynomos_games::{ENGINE_ID_LIMIT, Position, is_storable};
+use bathynomos_toml::read_toml;
 use serde::Deserialize;
 
 use crate::command::{Part, Setting, Template};

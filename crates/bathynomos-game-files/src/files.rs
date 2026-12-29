@@ -7,7 +7,7 @@ use std::io::{Read, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use bathynomos_games::{SystemId, is_storable};
+use bathynomos_id::{SystemId, is_storable};
 
 use crate::chd::DiscReader;
 use crate::discs;
@@ -18,7 +18,7 @@ use crate::titles::Holds;
 
 /// Where a file is.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
-pub(crate) enum At {
+pub enum At {
     /// On the drive.
     File(PathBuf),
     /// An entry of the archive its candidate comes from.
@@ -30,7 +30,7 @@ pub(crate) enum At {
 impl At {
     /// The first `limit` bytes of the file. An entry is read from `archive`, the archive at
     /// `source` when the caller has it open, or else from the archive opened here.
-    pub(crate) fn read(
+    pub fn read(
         &self,
         source: &Path,
         archive: Option<&mut Archive>,
@@ -62,7 +62,7 @@ fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>, PackageError> 
 
 /// A file of a game of several.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) struct GameFile {
+pub struct GameFile {
     /// Its path below the game's `content/` on the console, as the game spells it.
     pub path: String,
     pub found: Found,
@@ -72,7 +72,7 @@ pub(crate) struct GameFile {
 
 /// A file found in a folder.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) struct Found {
+pub struct Found {
     pub at: At,
     pub size: u64,
     /// What another file of the same name and size likely has otherwise: the time the drive
@@ -81,7 +81,7 @@ pub(crate) struct Found {
 }
 
 impl Found {
-    pub(crate) fn on_drive(path: PathBuf, metadata: &Metadata) -> Self {
+    pub fn on_drive(path: PathBuf, metadata: &Metadata) -> Self {
         Self {
             size: metadata.len(),
             version: metadata
@@ -95,7 +95,7 @@ impl Found {
 }
 
 /// The folder a game was found in, on a drive or in an archive.
-pub(crate) trait Folder {
+pub trait Folder {
     /// The file at `path`, relative to the folder, whatever the case of its name there.
     fn find(&mut self, path: &str) -> Result<Option<Found>, PackageError>;
 
@@ -107,7 +107,7 @@ pub(crate) trait Folder {
 }
 
 /// What a file is recognised as.
-pub(crate) struct Recognised {
+pub struct Recognised {
     pub format: GameFormat,
     /// Those of a game of several, the entry first; none for a game of one file.
     pub files: Vec<GameFile>,
@@ -115,7 +115,7 @@ pub(crate) struct Recognised {
 }
 
 impl Recognised {
-    pub(crate) fn game(format: GameFormat, files: Vec<GameFile>) -> Self {
+    pub fn game(format: GameFormat, files: Vec<GameFile>) -> Self {
         Self {
             format,
             files,
@@ -126,7 +126,7 @@ impl Recognised {
 
 /// The game whose entry file, of type `kind`, is `entry`, called `name` in `folder`, or the
 /// title in that file that goes with a game.
-pub(crate) fn of_game(
+pub fn of_game(
     kind: &FileType,
     name: &str,
     entry: &Found,
@@ -166,7 +166,7 @@ pub(crate) fn of_game(
 }
 
 /// The files of a game, if the console can keep them together.
-pub(crate) fn distinct(files: Vec<GameFile>) -> Result<Vec<GameFile>, PackageError> {
+pub fn distinct(files: Vec<GameFile>) -> Result<Vec<GameFile>, PackageError> {
     if go_together(files.iter().map(|file| file.path.as_str())) {
         Ok(files)
     } else {
@@ -176,7 +176,7 @@ pub(crate) fn distinct(files: Vec<GameFile>) -> Result<Vec<GameFile>, PackageErr
 
 /// Whether files can be kept under these paths in one directory: none is another's, or is
 /// below another. Paths that differ by case alone would be one file to some programs.
-pub(crate) fn go_together<'a>(mut files: impl Iterator<Item = &'a str>) -> bool {
+pub fn go_together<'a>(mut files: impl Iterator<Item = &'a str>) -> bool {
     let mut paths = HashSet::new();
     let distinct = files.all(|path| is_storable(path) && paths.insert(path.to_lowercase()));
     let in_a_file = |path: &String| {
@@ -188,7 +188,7 @@ pub(crate) fn go_together<'a>(mut files: impl Iterator<Item = &'a str>) -> bool 
 
 /// The file that a game names `path`. A game that lacks one is damaged; one with a path the
 /// console cannot keep is not recognised.
-pub(crate) fn locate(folder: &mut dyn Folder, path: &str) -> Result<Found, PackageError> {
+pub fn locate(folder: &mut dyn Folder, path: &str) -> Result<Found, PackageError> {
     if !is_storable(path) {
         return Err(PackageError::NotRecognised);
     }
@@ -198,10 +198,10 @@ pub(crate) fn locate(folder: &mut dyn Folder, path: &str) -> Result<Found, Packa
 /// Names of files, found whatever their case. Among names that differ only by case, the
 /// one spelled as asked is preferred, then the first in order.
 #[derive(Debug)]
-pub(crate) struct Names<T>(HashMap<String, Vec<(String, T)>>);
+pub struct Names<T>(HashMap<String, Vec<(String, T)>>);
 
 impl<T> Names<T> {
-    pub(crate) fn new(names: impl IntoIterator<Item = (String, T)>) -> Self {
+    pub fn new(names: impl IntoIterator<Item = (String, T)>) -> Self {
         let mut by_key: HashMap<String, Vec<_>> = HashMap::new();
         for (name, file) in names {
             by_key
@@ -212,7 +212,7 @@ impl<T> Names<T> {
         Self(by_key)
     }
 
-    pub(crate) fn get(&self, name: &str) -> Option<&T> {
+    pub fn get(&self, name: &str) -> Option<&T> {
         self.0
             .get(&name.to_lowercase())?
             .iter()
@@ -223,14 +223,14 @@ impl<T> Names<T> {
 
 /// A folder of a mounted drive. Each of its folders is listed once, when a game first asks
 /// for a file of it.
-pub(crate) struct DriveFolder<'a> {
+pub struct DriveFolder<'a> {
     dir: PathBuf,
     disc_reader: DiscReader<'a>,
     listed: HashMap<PathBuf, Names<PathBuf>>,
 }
 
 impl<'a> DriveFolder<'a> {
-    pub(crate) fn new(dir: PathBuf, disc_reader: DiscReader<'a>) -> Self {
+    pub fn new(dir: PathBuf, disc_reader: DiscReader<'a>) -> Self {
         Self {
             dir,
             disc_reader,
@@ -302,7 +302,7 @@ impl Folder for DriveFolder<'_> {
 }
 
 /// A folder of a ZIP archive.
-pub(crate) struct ArchiveFolder<'a> {
+pub struct ArchiveFolder<'a> {
     archive: &'a mut Archive,
     /// Every entry of the archive, by its name with `/` as separator.
     names: &'a Names<usize>,
@@ -323,7 +323,7 @@ impl<'a> ArchiveFolder<'a> {
     /// Fewest bytes of an entry unpacked at once.
     const UNPACKED: u64 = 1 << 20;
 
-    pub(crate) fn new(archive: &'a mut Archive, names: &'a Names<usize>, folder: &'a str) -> Self {
+    pub fn new(archive: &'a mut Archive, names: &'a Names<usize>, folder: &'a str) -> Self {
         Self {
             archive,
             names,

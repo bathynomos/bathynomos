@@ -1,10 +1,8 @@
 //! Ending a scan or an import from another thread.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Condvar, Mutex, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
-
-use crate::library::lock;
 
 /// Why a scan or an import ended early.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -17,23 +15,23 @@ pub enum Interruption {
 
 /// How long a scan or an import that failed to read the drive waits to be told that the
 /// drive went: the kernel fails the reads before udisks2 reports the removal.
-pub(crate) const REMOVAL_REPORTED_WITHIN: Duration = Duration::from_secs(2);
+pub const REMOVAL_REPORTED_WITHIN: Duration = Duration::from_secs(2);
 
 /// Tells, over the files of a drive, the ones that cannot be read from a drive that went.
 #[derive(Default)]
-pub(crate) struct DriveReads {
+pub struct DriveReads {
     /// Since a read last succeeded.
     waited: bool,
 }
 
 impl DriveReads {
-    pub(crate) fn succeeded(&mut self) {
+    pub fn succeeded(&mut self) {
         self.waited = false;
     }
 
     /// A file could not be read. Gives the shell the time to report a removal, once for
     /// files that fail in a row, and returns the interruption if there is one.
-    pub(crate) fn failed(&mut self, interrupt: &Interrupt) -> Option<Interruption> {
+    pub fn failed(&mut self, interrupt: &Interrupt) -> Option<Interruption> {
         if self.waited {
             return None;
         }
@@ -77,7 +75,7 @@ impl Interrupt {
     }
 
     /// Waits at most `limit` for an interruption.
-    pub(crate) fn wait(&self, limit: Duration) -> Option<Interruption> {
+    pub fn wait(&self, limit: Duration) -> Option<Interruption> {
         let interruption = lock(&self.interruption);
         let (interruption, _) = self
             .set
@@ -90,6 +88,10 @@ impl Interrupt {
         lock(&self.interruption).get_or_insert(interruption);
         self.set.notify_all();
     }
+}
+
+fn lock(interruption: &Mutex<Option<Interruption>>) -> MutexGuard<'_, Option<Interruption>> {
+    interruption.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(test)]

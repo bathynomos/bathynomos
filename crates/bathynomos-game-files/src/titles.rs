@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 use std::path::Path;
 
-use bathynomos_games::SystemId;
+use bathynomos_id::SystemId;
 use serde::{Deserialize, Serialize};
 
 use crate::n3ds;
@@ -17,7 +17,7 @@ use crate::package::PackageError;
 
 /// What a game and the titles that go with it share, unique among the games of a system.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) struct GameNumber(pub u64);
+pub struct GameNumber(pub u64);
 
 /// What a title brings to its game.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
@@ -31,7 +31,7 @@ pub enum Kind {
 
 /// An update or an add-on.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) struct Title {
+pub struct Title {
     pub kind: Kind,
     /// The game that it is for.
     pub game: GameNumber,
@@ -48,7 +48,7 @@ pub(crate) struct Title {
 
 /// What a file of a drive is.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) enum Holds {
+pub enum Holds {
     /// A game, with its number if its system gives it one that BathynomOS reads.
     Game(Option<GameNumber>),
     /// The same, in this part of the file.
@@ -65,14 +65,14 @@ impl Default for Holds {
 
 impl Holds {
     /// The number of the game that it is.
-    pub(crate) fn game(&self) -> Option<GameNumber> {
+    pub fn game(&self) -> Option<GameNumber> {
         match self {
             Self::Game(number) | Self::GameIn(number, _) => *number,
             Self::Title(_) => None,
         }
     }
 
-    pub(crate) fn title(&self) -> Option<&Title> {
+    pub fn title(&self) -> Option<&Title> {
         match self {
             Self::Title(title) => Some(title),
             Self::Game(_) | Self::GameIn(..) => None,
@@ -82,7 +82,7 @@ impl Holds {
 
 /// What a title does to a game that has a version of it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Effect {
+pub enum Effect {
     /// Takes its place.
     Replaces,
     /// Nothing: the game has it whole.
@@ -94,12 +94,12 @@ pub(crate) enum Effect {
 }
 
 /// Whether updates and add-ons for games of `system` say which game they are for.
-pub(crate) fn has_titles(system: SystemId) -> bool {
+pub fn has_titles(system: SystemId) -> bool {
     system == SystemId::N3ds
 }
 
 /// The number of the game of `system` in the file at `path`, if it has one.
-pub(crate) fn number_of(system: SystemId, path: &Path) -> Result<Option<GameNumber>, PackageError> {
+pub fn number_of(system: SystemId, path: &Path) -> Result<Option<GameNumber>, PackageError> {
     match system {
         SystemId::N3ds => n3ds::number_of(path),
         _ => Ok(None),
@@ -107,7 +107,7 @@ pub(crate) fn number_of(system: SystemId, path: &Path) -> Result<Option<GameNumb
 }
 
 /// The title, whole and readable, in the file at `path`, for a game of `system`.
-pub(crate) fn read(system: SystemId, path: &Path) -> Result<Title, PackageError> {
+pub fn read(system: SystemId, path: &Path) -> Result<Title, PackageError> {
     match system {
         SystemId::N3ds => n3ds::whole_title(path),
         _ => Err(PackageError::NotRecognised),
@@ -116,7 +116,7 @@ pub(crate) fn read(system: SystemId, path: &Path) -> Result<Title, PackageError>
 
 impl Title {
     /// What it does to a game that has `present`, the same title.
-    pub(crate) fn over(&self, present: &Self) -> Effect {
+    pub fn over(&self, present: &Self) -> Effect {
         if self.version < present.version {
             return Effect::Older;
         }

@@ -7,7 +7,7 @@ use std::fs::{self, DirEntry, File};
 use std::io::{self, Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 
-use bathynomos_games::{SystemId, is_storable};
+use bathynomos_id::{SystemId, is_storable};
 
 use crate::files::{self, Found, GameFile};
 use crate::format::{self, GameFormat, System};
@@ -15,12 +15,12 @@ use crate::installers;
 use crate::interrupt::Interrupt;
 use crate::package::{self, PackageError};
 
-pub(crate) const FORMAT: GameFormat = GameFormat {
+pub const FORMAT: GameFormat = GameFormat {
     system: SystemId::Pc,
     extension: Cow::Borrowed(PROGRAM_EXTENSION),
 };
 
-pub(crate) const PROGRAM_EXTENSION: &str = "exe";
+pub const PROGRAM_EXTENSION: &str = "exe";
 
 /// Folders in which a game keeps its program, away from the rest of its files.
 const PROGRAM_FOLDERS: &[&str] = &["bin", "binaries", "game", "release", "system"];
@@ -84,7 +84,7 @@ const LITTER: &[&str] = &[".DS_Store", "Thumbs.db", "desktop.ini"];
 
 /// A program that may start the game of a folder.
 #[derive(Clone)]
-pub(crate) struct Program {
+pub struct Program {
     /// Below the game's folder.
     pub path: String,
     /// Letters and digits of its name, lowercase, without its extension.
@@ -98,11 +98,11 @@ pub(crate) struct Program {
 
 impl Program {
     /// The folder it is in, below the game's.
-    pub(crate) fn folder(&self) -> &str {
+    pub fn folder(&self) -> &str {
         self.path.rsplit_once('/').map_or("", |(folder, _)| folder)
     }
 
-    pub(crate) fn depth(&self) -> usize {
+    pub fn depth(&self) -> usize {
         self.path.matches('/').count()
     }
 }
@@ -110,7 +110,7 @@ impl Program {
 /// The program that starts the Windows game in the folder `dir`, by its path below it.
 /// `None` if the folder holds no such game, or is where a game keeps its program. Fails
 /// only if what cannot be read may be the program.
-pub(crate) fn program_in(dir: &Path) -> io::Result<Option<String>> {
+pub fn program_in(dir: &Path) -> io::Result<Option<String>> {
     let folder = dir
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -128,7 +128,7 @@ pub(crate) fn program_in(dir: &Path) -> io::Result<Option<String>> {
 
 /// Whether what a game file is named and sized like is a game for a console. A folder that
 /// holds one is an emulator's, and the games in it are found one by one.
-pub(crate) fn is_console_game(extension: &str, size: u64) -> bool {
+pub fn is_console_game(extension: &str, size: u64) -> bool {
     extension != TEXT_OR_CARTRIDGE || (size > 0 && size.is_multiple_of(CARTRIDGE_BANK))
 }
 
@@ -147,7 +147,7 @@ fn keeps_programs(folder: &str) -> bool {
 }
 
 /// The folder `path`, or the one above it that it only keeps the programs of.
-pub(crate) fn above_programs(mut path: &str) -> &str {
+pub fn above_programs(mut path: &str) -> &str {
     while let Some((above, name)) = path.rsplit_once('/')
         && keeps_programs(name)
     {
@@ -190,7 +190,7 @@ fn find_programs(
 }
 
 /// The program in a file, unless it is none that Windows runs, a helper or an installer.
-pub(crate) fn program(entry: &DirEntry, name: &str, below: &str) -> io::Result<Option<Program>> {
+pub fn program(entry: &DirEntry, name: &str, below: &str) -> io::Result<Option<Program>> {
     let stem = format::stem(name);
     if is_helper(stem) {
         return Ok(None);
@@ -227,7 +227,7 @@ fn installs_or_removes(name: &str) -> bool {
 }
 
 /// Whether the name `stem` is that of a program that neither starts nor installs a game.
-pub(crate) fn is_no_installer(stem: &str) -> bool {
+pub fn is_no_installer(stem: &str) -> bool {
     let name = letters(stem);
     is_player(stem)
         || HELPERS.iter().any(|part| name.contains(part))
@@ -243,7 +243,7 @@ fn is_player(stem: &str) -> bool {
 
 /// Whether the name of a shortcut says that it starts something else than the game, such as its
 /// settings.
-pub(crate) fn is_beside_a_game(name: &str) -> bool {
+pub fn is_beside_a_game(name: &str) -> bool {
     installs_or_removes(name) || is_companion(name)
 }
 
@@ -260,7 +260,7 @@ fn has_word_ending(stem: &str, ends: &[&str]) -> bool {
 }
 
 /// The words of a name, lowercase, as in `StarQuest-setup_x64`.
-pub(crate) fn words(name: &str) -> Vec<String> {
+pub fn words(name: &str) -> Vec<String> {
     let mut spaced = String::new();
     let mut after_small = false;
     for c in name.chars() {
@@ -275,7 +275,7 @@ pub(crate) fn words(name: &str) -> Vec<String> {
 
 /// Whether the program in the file at `path` is one with windows, rather than one for a
 /// terminal; `None` for a file that holds no program for a PC.
-pub(crate) fn has_window(path: &Path) -> io::Result<Option<bool>> {
+pub fn has_window(path: &Path) -> io::Result<Option<bool>> {
     /// The offsets of the PE format.
     const HEADER_OFFSET: u64 = 0x3c;
     const MACHINE: usize = 4;
@@ -312,7 +312,7 @@ pub(crate) fn has_window(path: &Path) -> io::Result<Option<bool>> {
 
 /// The program that starts the game of `folder`: rather one with windows, named like
 /// the folder, not a companion, and then the largest.
-pub(crate) fn main_program(programs: Vec<Program>, folder: &str) -> Option<Program> {
+pub fn main_program(programs: Vec<Program>, folder: &str) -> Option<Program> {
     let folder = letters(folder);
     programs.into_iter().min_by_key(|program| {
         let is_namesake = !program.name.is_empty() && folder.starts_with(&program.name);
@@ -336,7 +336,7 @@ fn letters(name: &str) -> String {
 
 /// The files of the Windows game in the folder `dir`, its `program` first, without those
 /// computers add. `None` if a cartridge is among them, or once `interrupt` is set.
-pub(crate) fn files_of(
+pub fn files_of(
     dir: &Path,
     program: &str,
     interrupt: &Interrupt,
@@ -353,10 +353,7 @@ pub(crate) fn files_of(
 
 /// The files in the folder `dir`, without those computers add. `None` once `interrupt` is
 /// set.
-pub(crate) fn files_in(
-    dir: &Path,
-    interrupt: &Interrupt,
-) -> Result<Option<Vec<GameFile>>, PackageError> {
+pub fn files_in(dir: &Path, interrupt: &Interrupt) -> Result<Option<Vec<GameFile>>, PackageError> {
     let mut files = Vec::new();
     let mut pending: Vec<(PathBuf, String, usize)> = vec![(dir.to_owned(), String::new(), 0)];
     while let Some((dir, below, depth)) = pending.pop() {
