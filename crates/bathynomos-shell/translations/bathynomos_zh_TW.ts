@@ -359,11 +359,6 @@
         <translation>%1 冒充 BathynomOS，因此不顯示其內容。</translation>
     </message>
     <message>
-        <source>From %1. Not checked by BathynomOS.</source>
-        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
-        <translation>來自 %1。未經 BathynomOS 檢查。</translation>
-    </message>
-    <message>
         <source>On the USB drive</source>
         <translation>USB 隨身碟中</translation>
     </message>
@@ -391,10 +386,6 @@
         <translation>
             <numerusform>%Ln 個遊戲和應用程式</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Being added</source>
-        <translation>加入中</translation>
     </message>
     <message>
         <source>Update</source>
@@ -1018,7 +1009,7 @@
     </message>
     <message>
         <source>Replace</source>
-        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <extracomment>A button: replaces an engine by another version of it.</extracomment>
         <translation>取代</translation>
     </message>
     <message>
@@ -1118,8 +1109,8 @@
         <translation>下次啟動的遊戲會由它執行。各引擎分別保存自己的存檔。</translation>
     </message>
     <message>
-        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
-        <translation>從 USB 隨身碟複製引擎。其檔名以 .bathynomos-engine 或 .bathynomos-recipe 結尾。</translation>
+        <source>From a USB drive or your catalogues. On a drive, the name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>來自 USB 隨身碟或您的目錄。在隨身碟上，檔名以 .bathynomos-engine 或 .bathynomos-recipe 結尾。</translation>
     </message>
     <message>
         <source>Plug in a USB drive that holds an engine.</source>
@@ -1705,11 +1696,6 @@
         <source>Add-on for %1</source>
         <extracomment>Of an add-on on a USB drive: %1 is the title of its game.</extracomment>
         <translation>「%1」的追加內容</translation>
-    </message>
-    <message>
-        <source>Being added</source>
-        <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
-        <translation>加入中</translation>
     </message>
     <message numerus="yes">
         <source>Import %Ln games · %1</source>
@@ -4728,6 +4714,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>此主機</translation>
     </message>
     <message>
+        <source>Engine conflict</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>引擎衝突</translation>
+    </message>
+    <message>
         <source>Move to this console</source>
         <extracomment>Has a game that is on a drive kept on the console.</extracomment>
         <translation>移到本主機</translation>
@@ -5119,6 +5110,21 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The USB drive lacks the file %1</source>
         <extracomment>%1 is the name of a file that must be on the USB drive.</extracomment>
         <translation>USB 隨身碟缺少檔案 %1</translation>
+    </message>
+    <message>
+        <source>Remove the other engine in Settings, then try again.</source>
+        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
+        <translation>請在設定中移除另一個引擎，然後重試。</translation>
+    </message>
+    <message>
+        <source>From %1. Not checked by BathynomOS.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>來自 %1。未經 BathynomOS 檢查。</translation>
+    </message>
+    <message>
+        <source>Being added</source>
+        <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
+        <translation>加入中</translation>
     </message>
     <message>
         <source>A file is missing: %1</source>

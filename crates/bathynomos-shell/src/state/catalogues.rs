@@ -17,6 +17,7 @@ use super::{
     TextSubject,
 };
 use crate::catalogues::{Command, NoCatalogue, NoRecipe, Report};
+use crate::engine_downloads;
 use crate::importer::Found;
 use crate::recipes::{self, Find};
 
@@ -553,8 +554,9 @@ impl Shell {
         let transfers = self.transfers.entries().iter().map(|entry| &entry.transfer);
         transfers
             .filter(|transfer| {
-                let asked = recipes::Subject::of(transfer);
-                asked.is_some_and(|asked| asked.origin == origin)
+                let program = recipes::Subject::of(transfer).map(|asked| asked.origin);
+                let engine = engine_downloads::Subject::of(transfer).map(|asked| asked.origin);
+                program.or(engine).as_ref() == Some(&origin)
             })
             .map(|transfer| transfer.id)
             .collect()
@@ -585,6 +587,7 @@ impl Shell {
             }
             Report::NotAdded => self.notify(NoticeKind::CatalogueNotAdded, Subject::Catalogue),
             Report::Opened(scan, found) => return self.program_opened(scan, found),
+            Report::OpenedEngine(scan, found) => self.engine_opened(scan, found),
         }
         Vec::new()
     }
@@ -594,7 +597,9 @@ impl Shell {
     fn catalogues_are(&mut self, mut all: Vec<Catalogue>) {
         self.app_updates.catalogues_are(&all);
         all.sort_by_cached_key(|one| (name_of(one).to_lowercase(), one.address.clone()));
+        let engine = self.focused_engine();
         let before = std::mem::replace(&mut self.catalogues.all, all);
+        self.follow_focused_engine(engine);
         let page_before = self.catalogue_place(&before);
         let all = &self.catalogues.all;
         let asked = &mut self.catalogues.asked;

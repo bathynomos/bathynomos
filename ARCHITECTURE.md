@@ -80,7 +80,7 @@ A game is a Wayland client running in a transient systemd unit ([0007](docs/adr/
 
 Pause has two phases: cooperative (the host finishes the frame, corks and discards its audio, writes the save and acknowledges), then guaranteed (the unit's cgroup is frozen). A host that does not acknowledge within 2 s gets the second phase only.
 
-In developer mode, the player may add engines of their own from a USB drive, under `/var/lib/bathynomos/engines/`. Each runs as its own program in the same sandbox as any game, and an engine without `org.bathynomos.Game1` is paused by the freeze alone. BathynomOS names, provides and signs no such engine and never interprets the files a player gives it ([0020](docs/adr/0020-offline-first-and-player-engines.md)).
+In developer mode, the player may add engines of their own from a USB drive or a catalogue, under `/var/lib/bathynomos/engines/`. Each runs as its own program in the same sandbox as any game, and an engine without `org.bathynomos.Game1` is paused by the freeze alone. BathynomOS names, provides and signs no such engine and never interprets the files a player gives it ([0020](docs/adr/0020-offline-first-and-player-engines.md)).
 
 In the same mode, a native game or an app will be installed in the library from a recipe: a small file that says where a program is published, how to start it and which files the player supplies. It then has its tile like any game, and an engine of BathynomOS's, `bathynomos-native`, runs it in the same sandbox. A recipe can also bring an engine. Recipes come from a USB drive or from a source the player adds; BathynomOS provides neither ([0041](docs/adr/0041-recipes.md)).
 
