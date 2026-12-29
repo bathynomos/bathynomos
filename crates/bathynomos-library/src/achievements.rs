@@ -15,7 +15,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use bathynomos_achievements::talk::{self, SignedIn};
-use bathynomos_achievements::watch::{WatchList, Watched};
+use bathynomos_achievements::watch::{Session, WatchList, Watched};
 use bathynomos_games::{GameId, ProfileId};
 use flate2::Compression;
 use flate2::read::ZlibDecoder;
@@ -62,16 +62,6 @@ pub struct AchievementAccount {
     /// What to talk to the service with. None once the service refused it: the player has to
     /// sign in again.
     pub access: Option<talk::Account>,
-}
-
-/// Whose achievements a game was started with, and of which list. What it unlocks is recorded
-/// for them, whatever the profile and the list became since.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct AchievementSession {
-    /// The user of the account.
-    pub user: String,
-    /// The digest of the game.
-    pub digest: String,
 }
 
 /// An achievement of a game, as a profile has it.
@@ -217,8 +207,9 @@ impl Library {
     }
 
     /// The digests of the games of the library whose list a profile has to ask for: those it
-    /// never got, then those it got more than `max_age` before `now`, or after it, which a
-    /// clock set back leaves. The games last played or added come first in both. Empty for a
+    /// never got, then those of the games it played since it got them, more than `max_age`
+    /// before `now`, and those it got after `now`, which a clock set back leaves. The games
+    /// last played or added come first in both. Empty for a
     /// profile without an account.
     pub fn achievement_lists_to_fetch(
         &self,
@@ -241,7 +232,8 @@ impl Library {
                  ON list.profile = :profile AND list.source = known.source
                      AND list.key = known.key
              WHERE known.source = :source AND known.key IS NOT NULL AND {IN_LIBRARY}
-                 AND (fetched IS NULL OR fetched < :before OR fetched > :now)
+                 AND (fetched IS NULL OR fetched > :now
+                     OR (fetched < :before AND last_played >= fetched))
              GROUP BY known.key
              ORDER BY fetched IS NOT NULL, {LAST_USED} DESC, known.key"
         ))?;
@@ -309,18 +301,20 @@ impl Library {
     }
 
     /// What the engine of a game has to watch for a profile, the achievements it has not
-    /// unlocked, and what to record its unlocks with. None when there is nothing to watch.
+    /// unlocked, and what to record its unlocks with. None when there is nothing to watch, or
+    /// when achievements are off for it.
     pub fn achievements_to_watch(
         &self,
         profile: &ProfileId,
         game: &GameId,
-    ) -> Result<Option<(AchievementSession, WatchList)>> {
+    ) -> Result<Option<(Session, WatchList)>> {
         let db = self.db();
         let kept = db
             .query_row(
                 "SELECT account.user, known.key, conditions
                  FROM achievement_accounts AS account
-                 JOIN profiles ON profiles.id = account.profile AND removed = 0
+                 JOIN profiles
+                     ON profiles.id = account.profile AND removed = 0 AND shows_achievements <> 0
                  JOIN achievement_games AS known ON known.source = account.source
                  JOIN achievement_lists AS list
                      ON list.profile = account.profile AND list.source = known.source
@@ -329,7 +323,7 @@ impl Library {
                  WHERE account.profile = ?1 AND account.source = ?2 AND known.game = ?3",
                 [&profile.to_string(), RETRO_ACHIEVEMENTS, &game.to_string()],
                 |row| {
-                    let session = AchievementSession {
+                    let session = Session {
                         user: row.get(0)?,
                         digest: row.get(1)?,
                     };
@@ -373,10 +367,10 @@ impl Library {
     pub fn record_unlocks(
         &self,
         profile: &ProfileId,
-        session: &AchievementSession,
+        session: &Session,
         unlocked: &[(u32, u64)],
     ) -> Result<Vec<Achievement>> {
-        let AchievementSession { user, digest } = session;
+        let Session { user, digest } = session;
         let mut db = self.db();
         let transaction = db.transaction()?;
         let id = profile.to_string();
@@ -425,7 +419,7 @@ impl Library {
     pub fn record_achievement_progress(
         &self,
         profile: &ProfileId,
-        session: &AchievementSession,
+        session: &Session,
         progress: &[(u32, u32, u32)],
     ) -> Result<()> {
         let mut db = self.db();

@@ -18,6 +18,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use std::{env, process, thread};
 
+use bathynomos_achievements::watch::Session;
 use bathynomos_games::{
     AchievementProgress, ButtonMarks, Closing, ControllerHints, DiscDrive, Engine, Error, Exit,
     Game, GameEvent, GameId, GameSettings, GameState, Games, Launch, PausedSave, Picture,
@@ -74,6 +75,14 @@ const PROBE_CHECKS: [&str; 14] = [
     "achievements-read-only",
     "display-reachable",
 ];
+
+/// Whose achievements the probe engine watches. A name can hold anything but a line break.
+fn achievement_session() -> Session {
+    Session {
+        user: "a \"player\" 100% é".to_owned(),
+        digest: "0123".to_owned(),
+    }
+}
 
 /// Something outside the sandbox that the probe engine must not reach.
 enum Target {
@@ -541,7 +550,7 @@ impl Run {
             gpu_power: None,
             vulkan: None,
             program: &program_settings(),
-            achievements: Some(ACHIEVEMENTS),
+            achievements: Some((ACHIEVEMENTS, &achievement_session())),
             network: false,
             app: None,
         };
@@ -899,6 +908,9 @@ impl Run {
         let told = async {
             let game = self.start(&[]).await.map_err(fail)?;
             self.pause_with(&game, PausedSave::Written).await?;
+            if game.achievements() != Some(&achievement_session()) {
+                return Err(format!("the unit says {:?}", game.achievements()));
+            }
             let mut unlocked = pin!(game.unlocked().await);
             let mut progress = pin!(game.progress().await);
             let (id, at) = UNLOCKED;
@@ -906,7 +918,11 @@ impl Run {
             let (id, value, target) = PROGRESS;
             let expected = AchievementProgress { id, value, target };
             until(&mut progress, &[expected]).await?;
-            self.stop_normally(&game).await
+            self.stop_normally(&game).await?;
+            match game.last_unlocked()[..] {
+                [Unlocked { id: last, at: then }] if (last, then) == UNLOCKED => Ok(()),
+                ref last => Err(format!("the game that ended had unlocked {last:?}")),
+            }
         }
         .await;
         self.record("achievements", told);

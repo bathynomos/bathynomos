@@ -54,10 +54,11 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
+use bathynomos_achievements::watch;
 use bathynomos_games::{
-    App, Closing, ConsoleButtons, ControllerHints, DiscDrive, Exit, Game, GameId, GameSettings,
-    Games, Launch, OpenInstaller, PausedSave, ProfileId, ProgramSettings, Recovered, SaveError,
-    Speed, SystemId,
+    AchievementProgress, App, Closing, ConsoleButtons, ControllerHints, DiscDrive, Exit, Game,
+    GameId, GameSettings, Games, Launch, OpenInstaller, PausedSave, ProfileId, ProgramSettings,
+    Recovered, SaveError, Speed, SystemId, Unlocked,
 };
 use bathynomos_library::{Candidate, Interrupt, Place, TransferId};
 use bathynomos_machine_report::Machine;
@@ -152,6 +153,10 @@ enum Event {
     Discs(zbus::Result<DiscDrive>),
     /// Whether the console keeps up with it, if its engine can tell.
     Speed(zbus::Result<Option<Speed>>),
+    /// What was unlocked since it started.
+    Unlocked(zbus::Result<Vec<Unlocked>>),
+    /// How far the player is in the achievements that count something.
+    Progress(zbus::Result<Vec<AchievementProgress>>),
     /// It has begun to end by itself, and may still write its save.
     Ending(bathynomos_games::Result<()>),
     Ended(bathynomos_games::Result<Exit>),
@@ -575,6 +580,19 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             Event::Speed(Err(error)) => {
                 warn!(%error, "cannot read whether the console keeps up with the game");
             }
+            Event::Unlocked(Ok(unlocked)) => {
+                if let Some(game) = self.game() {
+                    record_unlocks(&self.library, game, unlocked).await;
+                }
+            }
+            Event::Progress(Ok(progress)) => {
+                if let Some(game) = self.game() {
+                    record_progress(&self.library, game, progress).await;
+                }
+            }
+            Event::Unlocked(Err(error)) | Event::Progress(Err(error)) => {
+                warn!(%error, "cannot read what the game unlocked");
+            }
             Event::Ending(Ok(())) => (self.report)(Input::GameEnding),
             Event::Ending(Err(error)) => warn!(%error, "cannot tell whether the game is ending"),
             Event::Ended(Ok(exit)) => {
@@ -661,11 +679,15 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let saves = game.save_errors().await.map(Event::Save);
         let discs = game.disc_drive().await.map(Event::Discs);
         let speed = game.speed().await.map(Event::Speed);
+        let unlocked = game.unlocked().await.map(Event::Unlocked);
+        let progress = game.progress().await.map(Event::Progress);
+        let achievements = stream::select(unlocked, progress);
         let ending = game.clone();
         let ending = async move { Event::Ending(ending.ending().await) }.into_stream();
         let ended = async move { Event::Ended(game.ended().await) }.into_stream();
         let end = stream::select(ending, ended);
-        stream::select(stream::select(saves, discs), stream::select(speed, end))
+        let state = stream::select(stream::select(saves, discs), speed);
+        stream::select(stream::select(state, achievements), end)
             .boxed()
             .fuse()
     }
@@ -1038,6 +1060,9 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     /// The current game ended. The profile's new history of it reaches the
     /// state before the end.
     async fn ended(&mut self, input: Input) {
+        if let Some(game) = self.game() {
+            record_unlocks(&self.library, game, game.last_unlocked()).await;
+        }
         self.current = None;
         self.record_play().await;
         if let Some(session) = self.session.take() {
@@ -1257,6 +1282,11 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         .await?;
         let save_dir = save_dir.ok_or(StartError::NoProfile(profile))?;
         self.tell_needs(recipe.as_ref());
+        let achievements = if engine.watches_achievements() {
+            self.achievements_to_watch(profile, title.id).await
+        } else {
+            None
+        };
         let buttons = engine.buttons(title.system).cloned();
         (self.report)(Input::OpenButtons(buttons));
         // Read at each start: it is written again when the compositor starts again.
@@ -1282,7 +1312,9 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                     gpu_power: machine.gpu_power,
                     vulkan: machine.vulkan,
                     program,
-                    achievements: None,
+                    achievements: achievements
+                        .as_ref()
+                        .map(|(list, session)| (list.as_str(), session)),
                     network: recipe.as_ref().is_some_and(|recipe| recipe.network),
                     app: recipe
                         .filter(|recipe| recipe.kind == Kind::App)
@@ -1301,6 +1333,25 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             end_run(&self.library, profile, title.id, is_whole).await;
         }
         Ok(started?)
+    }
+
+    /// The file of the achievements that a game has to watch, and whose they are. A game starts
+    /// without them rather than not at all.
+    async fn achievements_to_watch(
+        &self,
+        profile: ProfileId,
+        game: GameId,
+    ) -> Option<(String, watch::Session)> {
+        let library = Arc::clone(&self.library);
+        let found = blocking::unblock(move || library.achievements_to_watch(&profile, &game)).await;
+        let (session, list) = found
+            .inspect_err(|error| error!(%game, %error, "cannot read the achievements of a game"))
+            .ok()??;
+        let list = list
+            .write()
+            .inspect_err(|error| error!(%game, %error, "cannot write the achievements of a game"))
+            .ok()?;
+        Some((list, session))
     }
 
     /// Tells what the program that runs, that of `recipe` if it has one, needs of the shell.
@@ -1361,7 +1412,9 @@ fn waits_for_closing(command: &Command, closing_current: bool, held: &VecDeque<C
 }
 
 async fn stop_stray(game: Game, library: Arc<bathynomos_library::Library>) -> Closed {
-    match game.stop().await {
+    let stopped = game.stop().await;
+    record_unlocks(&library, &game, game.last_unlocked()).await;
+    match stopped {
         Ok(exit) => {
             info!(unit = %game.unit(), ?exit, "stopped");
             end_run(&library, game.profile(), game.id(), is_save_whole(exit)).await;
@@ -1375,6 +1428,62 @@ async fn stop_stray(game: Game, library: Arc<bathynomos_library::Library>) -> Cl
 /// Whether the engine wrote all that the game saved before it ended.
 fn is_save_whole(exit: Exit) -> bool {
     matches!(exit, Exit::Normal | Exit::DisplayLost)
+}
+
+/// Records what `game` unlocked, for the account and the list it was started with.
+async fn record_unlocks(
+    library: &Arc<bathynomos_library::Library>,
+    game: &Game,
+    unlocked: Vec<Unlocked>,
+) {
+    let Some(session) = game
+        .achievements()
+        .filter(|_| !unlocked.is_empty())
+        .cloned()
+    else {
+        return;
+    };
+    let library = Arc::clone(library);
+    let (id, profile) = (game.id(), game.profile());
+    let unlocked: Vec<_> = unlocked
+        .into_iter()
+        .map(|Unlocked { id, at }| (id, at))
+        .collect();
+    let recorded =
+        blocking::unblock(move || library.record_unlocks(&profile, &session, &unlocked)).await;
+    match recorded {
+        Ok(new) if new.is_empty() => {}
+        Ok(new) => info!(game = %id, count = new.len(), "achievements unlocked"),
+        Err(error) => error!(game = %id, %error, "cannot record what the game unlocked"),
+    }
+}
+
+/// Records how far the player of `game` is in the achievements that count something.
+async fn record_progress(
+    library: &Arc<bathynomos_library::Library>,
+    game: &Game,
+    progress: Vec<AchievementProgress>,
+) {
+    let Some(session) = game
+        .achievements()
+        .filter(|_| !progress.is_empty())
+        .cloned()
+    else {
+        return;
+    };
+    let library = Arc::clone(library);
+    let (id, profile) = (game.id(), game.profile());
+    let progress: Vec<_> = progress
+        .into_iter()
+        .map(|AchievementProgress { id, value, target }| (id, value, target))
+        .collect();
+    let recorded = blocking::unblock(move || {
+        library.record_achievement_progress(&profile, &session, &progress)
+    })
+    .await;
+    if let Err(error) = recorded {
+        error!(game = %id, %error, "cannot record how far the player is");
+    }
 }
 
 /// The game no longer writes its save, which goes to the other devices if it `is_whole`.

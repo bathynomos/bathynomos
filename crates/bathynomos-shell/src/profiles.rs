@@ -179,6 +179,7 @@ pub(crate) mod tests {
             avatar: String::new(),
             theme: String::new(),
             created: SystemTime::UNIX_EPOCH,
+            shows_achievements: false,
         }
     }
 

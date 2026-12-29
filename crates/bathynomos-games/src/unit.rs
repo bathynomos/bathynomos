@@ -5,6 +5,8 @@ use std::fs;
 use std::os::fd::OwnedFd;
 use std::path::Path;
 
+use bathynomos_achievements::watch::Session;
+use serde_json::json;
 use zbus::{Fd, Variant};
 
 use crate::manifest::Control;
@@ -266,8 +268,8 @@ pub(crate) struct UnitPlan<'a> {
     /// The game's file, or the directory of its files.
     pub files: &'a str,
     pub save_dir: &'a str,
-    /// The file of the achievements to watch, if there is one.
-    pub achievements: Option<&'a str>,
+    /// The file of the achievements to watch, if there is one, and whose they are.
+    pub achievements: Option<(&'a str, &'a Session)>,
     /// Whether the unit has the USB drives.
     pub drives: bool,
     /// Whether an engine of BathynomOS can ask for the console's network. One of the player says so
@@ -279,6 +281,8 @@ pub(crate) struct UnitPlan<'a> {
 pub(crate) const ENV_GAME: &str = "BATHYNOMOS_GAME";
 pub(crate) const ENV_PROFILE: &str = "BATHYNOMOS_PROFILE";
 pub(crate) const ENV_ENGINE: &str = "BATHYNOMOS_ENGINE";
+/// Only in the units that watch achievements: a [`Session`] in JSON.
+pub(crate) const ENV_ACHIEVEMENTS: &str = "BATHYNOMOS_ACHIEVEMENTS";
 /// Only in the units of the engines that nothing can be asked of, as `none`.
 pub(crate) const ENV_CONTROL: &str = "BATHYNOMOS_CONTROL";
 pub(crate) const NO_CONTROL: &str = "none";
@@ -303,6 +307,10 @@ impl UnitPlan<'_> {
             format!("{ENV_PROFILE}={}", self.profile),
             format!("{ENV_ENGINE}={}", self.engine),
         ];
+        environment.extend(
+            self.achievements
+                .map(|(_, session)| format!("{ENV_ACHIEVEMENTS}={}", json!(session))),
+        );
         let mut written = vec![
             bind(self.save_dir),
             bind(&wayland_socket),
@@ -344,7 +352,8 @@ impl UnitPlan<'_> {
         let read = [
             Some(bind(self.files)),
             self.player.map(|player| bind(player.dir())),
-            self.achievements.map(|file| bind_at(file, ACHIEVEMENTS)),
+            self.achievements
+                .map(|(file, _)| bind_at(file, ACHIEVEMENTS)),
             self.drives.then(drives),
             network.then(resolver),
         ];
@@ -815,7 +824,7 @@ mod tests {
         paths: RuntimePaths,
         content: String,
         save_dir: String,
-        achievements: Option<String>,
+        achievements: Option<(String, Session)>,
         drives: bool,
         network: bool,
         control: Control,
@@ -860,7 +869,10 @@ mod tests {
                 player: self.player.as_ref(),
                 files: &self.content,
                 save_dir: &self.save_dir,
-                achievements: self.achievements.as_deref(),
+                achievements: self
+                    .achievements
+                    .as_ref()
+                    .map(|(file, session)| (file.as_str(), session)),
                 drives: self.drives,
                 network: self.network,
                 paths: &self.paths,
@@ -1221,7 +1233,8 @@ mod tests {
     }
 
     #[test]
-    fn the_achievements_are_bound_read_only_at_one_place() -> TestResult {
+    fn the_achievements_are_bound_read_only_at_one_place_and_the_unit_says_whose_they_are()
+    -> TestResult {
         let mut fixture = Fixture::new();
         let file = fixture.paths.achievements_file(&fixture.unit);
         assert_eq!(
@@ -1231,7 +1244,11 @@ mod tests {
                 fixture.unit
             )
         );
-        fixture.achievements = Some(file.clone());
+        let session = Session {
+            user: "Ada".to_owned(),
+            digest: "0123".to_owned(),
+        };
+        fixture.achievements = Some((file.clone(), session));
         let properties = fixture.properties()?;
         let bound = Variant::from((
             file,
@@ -1243,6 +1260,8 @@ mod tests {
             elements(&properties, "BindReadOnlyPaths")?,
             [bind("/games/a.gba"), bound]
         );
+        let whose = r#"BATHYNOMOS_ACHIEVEMENTS={"digest":"0123","user":"Ada"}"#;
+        assert!(elements(&properties, "Environment")?.contains(&whose.into()));
         Ok(())
     }
 

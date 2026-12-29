@@ -42,6 +42,8 @@ pub struct Profile {
     /// have stored one this version does not know.
     pub theme: String,
     pub created: SystemTime,
+    /// Whether the player turned achievements on: nothing mentions them before.
+    pub shows_achievements: bool,
 }
 
 impl Library {
@@ -128,6 +130,16 @@ impl Library {
         let changed = self.db().execute(
             "UPDATE profiles SET avatar = ?2 WHERE id = ?1 AND removed = 0",
             params![id.to_string(), avatar],
+        )?;
+        Ok(changed == 1)
+    }
+
+    /// Turns achievements on or off for a profile, which loses none of them. False when the
+    /// console has no such profile.
+    pub fn show_achievements(&self, id: &ProfileId, shown: bool) -> Result<bool> {
+        let changed = self.db().execute(
+            "UPDATE profiles SET shows_achievements = ?2 WHERE id = ?1 AND removed = 0",
+            params![id.to_string(), shown],
         )?;
         Ok(changed == 1)
     }
@@ -232,7 +244,7 @@ pub(crate) fn listed(db: &Connection) -> rusqlite::Result<Vec<Profile>> {
 /// left out.
 fn select(db: &Connection, order: &str) -> rusqlite::Result<Vec<Profile>> {
     db.prepare(&format!(
-        "SELECT id, name, number, avatar, theme, created
+        "SELECT id, name, number, avatar, theme, created, shows_achievements
          FROM profiles LEFT JOIN themes ON profile = id
          WHERE removed = 0 ORDER BY {order}"
     ))?
@@ -259,6 +271,7 @@ pub(crate) fn insert_profile(db: &Connection, id: ProfileId, avatar: &str) -> Re
         avatar: avatar.to_owned(),
         theme: String::new(),
         created: from_unix_seconds(created),
+        shows_achievements: false,
     })
 }
 
@@ -298,6 +311,7 @@ fn profile_of_row(row: &Row<'_>) -> rusqlite::Result<Profile> {
             .flatten()
             .unwrap_or_default(),
         created: from_unix_seconds(row.get("created")?),
+        shows_achievements: decoded(row.get("shows_achievements"))?.unwrap_or(false),
     })
 }
 

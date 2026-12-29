@@ -90,6 +90,7 @@ fn main() -> anyhow::Result<()> {
         avatar: avatars::DEFAULT.to_owned(),
         theme: String::new(),
         created: SystemTime::now(),
+        shows_achievements: false,
     };
     let mut shell = Shell::new(Settings::default());
     let language = Language::all()

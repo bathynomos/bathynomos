@@ -6,10 +6,11 @@ use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 
 use bathynomos_achievements::talk::{self, SignedIn, Unlock};
+use bathynomos_achievements::watch::Session;
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{
-    AchievementCount, AchievementProgress, AchievementSession, AchievementState, Error, GameTypes,
-    Interrupt, Library, Place,
+    AchievementCount, AchievementProgress, AchievementState, Error, GameTypes, Interrupt, Library,
+    Place,
 };
 use rusqlite::Connection;
 use sha2::Digest as _;
@@ -68,9 +69,10 @@ impl Console {
         Ok(())
     }
 
-    /// A new profile, signed in as `user`.
+    /// A new profile that turned achievements on, signed in as `user`.
     fn player(&self, user: &str) -> Result<ProfileId, Error> {
         let profile = self.library.create_profile("cat")?.id;
+        assert!(self.library.show_achievements(&profile, true)?);
         assert!(
             self.library
                 .sign_in_achievements(&profile, &signed_in(user))?
@@ -180,8 +182,8 @@ fn at(seconds: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
 }
 
-fn session(user: &str, digest: &str) -> AchievementSession {
-    AchievementSession {
+fn session(user: &str, digest: &str) -> Session {
+    Session {
         user: user.to_owned(),
         digest: digest.to_owned(),
     }
@@ -334,6 +336,33 @@ fn an_unlock_outlives_the_list_that_the_game_was_started_with() -> TestResult {
     );
     assert_eq!(console.waiting(&ada)?, [1, 2]);
     assert!(console.waiting(&alan)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_game_is_not_watched_while_achievements_are_off() -> TestResult {
+    let console = Console::new()?;
+    let shows = || -> Result<Vec<bool>, Error> {
+        let profiles = console.library.profiles()?;
+        Ok(profiles
+            .iter()
+            .map(|player| player.shows_achievements)
+            .collect())
+    };
+    let ada = console.library.create_profile("cat")?.id;
+    let bob = console.player("bob")?;
+    assert_eq!(shows()?, [false, true]);
+    console.store(&bob, "bob", "da", &[1, 2], &[2])?;
+    assert_eq!(console.watched(&bob, "a")?, [1]);
+
+    assert!(console.library.show_achievements(&bob, false)?);
+    assert_eq!(shows()?, [false, false]);
+    assert!(console.watched(&bob, "a")?.is_empty());
+    assert!(console.library.show_achievements(&bob, true)?);
+    assert_eq!(console.watched(&bob, "a")?, [1]);
+
+    assert!(console.library.remove_profile(&ada)?);
+    assert!(!console.library.show_achievements(&ada, true)?);
     Ok(())
 }
 
@@ -584,11 +613,11 @@ fn a_digest_is_computed_once_even_when_there_is_none() -> TestResult {
 }
 
 #[test]
-fn lists_are_fetched_when_missing_then_when_old_the_last_played_first() -> TestResult {
+fn lists_are_fetched_when_missing_then_when_played_and_old_the_last_played_first() -> TestResult {
     let console = Console::new()?;
     let ada = console.player("ada")?;
     let now = 100 * DAY.as_secs();
-    // Later than the import, which is today.
+    // Later than the import, which is today, and than `now`.
     let played = SystemTime::now() + DAY;
     for (game, later) in [("b", 2), ("c", 1)] {
         console.library.record_session(
@@ -614,6 +643,9 @@ fn lists_are_fetched_when_missing_then_when_old_the_last_played_first() -> TestR
             .achievement_lists_to_fetch(&ada, at(now), Duration::MAX)?,
         ["da"]
     );
+    // Never played since.
+    assert!(store("da", now - 2 * DAY.as_secs())?);
+    assert_eq!(console.to_fetch(&ada, now)?, ["db"]);
     // The clock was ahead when the list was fetched.
     assert!(store("da", now + 1)?);
     assert!(store("db", now)?);
