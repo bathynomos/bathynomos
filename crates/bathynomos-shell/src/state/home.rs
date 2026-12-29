@@ -57,16 +57,29 @@ pub enum SystemButton {
     Profile,
     #[default]
     Add,
+    /// Shows while the current profile has achievements on.
+    Achievements,
     Settings,
     /// Opens the power menu.
     Power,
 }
 
 impl SystemButton {
-    /// The system row.
-    const ROW: [Self; 3] = [Self::Add, Self::Settings, Self::Power];
     /// All of them, from the top of home.
-    const ALL: [Self; 4] = [Self::Profile, Self::Add, Self::Settings, Self::Power];
+    const ALL: [Self; 5] = [
+        Self::Profile,
+        Self::Add,
+        Self::Achievements,
+        Self::Settings,
+        Self::Power,
+    ];
+
+    /// The system row.
+    pub(super) fn row(shows_achievements: bool) -> Vec<Self> {
+        let row = Self::ALL.into_iter().skip(1);
+        row.filter(|&button| shows_achievements || button != Self::Achievements)
+            .collect()
+    }
 }
 
 /// An element of the recent row.
@@ -203,8 +216,13 @@ impl Home {
     }
 
     /// Moves along the recent row of `len` elements, up to the profile button,
-    /// down to the system row and back; false at an edge.
-    pub fn move_recent(&mut self, direction: Direction, len: usize) -> bool {
+    /// down to the system row of `buttons` and back; false at an edge.
+    pub fn move_recent(
+        &mut self,
+        direction: Direction,
+        len: usize,
+        buttons: &[SystemButton],
+    ) -> bool {
         match (self.system_focus, direction) {
             (Some(SystemButton::Profile), Direction::Down) => {
                 self.system_focus = None;
@@ -220,7 +238,7 @@ impl Home {
                 return true;
             }
             (Some(button), direction) => {
-                let next = step_in_row(&SystemButton::ROW, button, direction);
+                let next = step_in_row(buttons, button, direction);
                 return next.inspect(|&next| self.focus_button(next)).is_some();
             }
             (None, Direction::Down) => {
@@ -235,6 +253,15 @@ impl Home {
             Direction::Up | Direction::Down => None,
         };
         next.inspect(|&focus| self.recent_focus = focus).is_some()
+    }
+
+    /// Focus leaves the button of the achievements, which went, for the row.
+    pub(super) fn leave_achievements_button(&mut self) {
+        self.system_focus
+            .take_if(|button| *button == SystemButton::Achievements);
+        if self.system_button == SystemButton::Achievements {
+            self.system_button = SystemButton::default();
+        }
     }
 
     fn focus_button(&mut self, button: SystemButton) {
@@ -393,12 +420,12 @@ mod tests {
     #[test]
     fn the_recent_row_stops_at_its_ends() {
         let mut home = Home::default();
-        assert!(!home.move_recent(Direction::Left, ROW_SLOTS));
+        assert!(!home.move_recent(Direction::Left, ROW_SLOTS, &SystemButton::row(false)));
         for _ in 1..ROW_SLOTS {
-            assert!(home.move_recent(Direction::Right, ROW_SLOTS));
+            assert!(home.move_recent(Direction::Right, ROW_SLOTS, &SystemButton::row(false)));
         }
         assert_eq!(home.recent_focus, ROW_SLOTS - 1);
-        assert!(!home.move_recent(Direction::Right, ROW_SLOTS));
+        assert!(!home.move_recent(Direction::Right, ROW_SLOTS, &SystemButton::row(false)));
     }
 
     #[test]
@@ -407,20 +434,20 @@ mod tests {
             recent_focus: 3,
             ..Home::default()
         };
-        assert!(home.move_recent(Direction::Down, ROW_SLOTS));
+        assert!(home.move_recent(Direction::Down, ROW_SLOTS, &SystemButton::row(false)));
         assert_eq!(home.system_focus, Some(SystemButton::Add));
         for direction in [Direction::Down, Direction::Left] {
-            assert!(!home.move_recent(direction, ROW_SLOTS));
+            assert!(!home.move_recent(direction, ROW_SLOTS, &SystemButton::row(false)));
         }
-        assert!(home.move_recent(Direction::Right, ROW_SLOTS));
+        assert!(home.move_recent(Direction::Right, ROW_SLOTS, &SystemButton::row(false)));
         assert_eq!(home.system_focus, Some(SystemButton::Settings));
-        assert!(home.move_recent(Direction::Right, ROW_SLOTS));
+        assert!(home.move_recent(Direction::Right, ROW_SLOTS, &SystemButton::row(false)));
         assert_eq!(home.system_focus, Some(SystemButton::Power));
-        assert!(!home.move_recent(Direction::Right, ROW_SLOTS));
-        assert!(home.move_recent(Direction::Left, ROW_SLOTS));
-        assert!(home.move_recent(Direction::Up, ROW_SLOTS));
+        assert!(!home.move_recent(Direction::Right, ROW_SLOTS, &SystemButton::row(false)));
+        assert!(home.move_recent(Direction::Left, ROW_SLOTS, &SystemButton::row(false)));
+        assert!(home.move_recent(Direction::Up, ROW_SLOTS, &SystemButton::row(false)));
         assert_eq!((home.system_focus, home.recent_focus), (None, 3));
-        assert!(home.move_recent(Direction::Down, ROW_SLOTS));
+        assert!(home.move_recent(Direction::Down, ROW_SLOTS, &SystemButton::row(false)));
         assert_eq!(
             home.system_focus,
             Some(SystemButton::Settings),
@@ -434,14 +461,14 @@ mod tests {
             recent_focus: 3,
             ..Home::default()
         };
-        assert!(home.move_recent(Direction::Up, ROW_SLOTS));
+        assert!(home.move_recent(Direction::Up, ROW_SLOTS, &SystemButton::row(false)));
         assert_eq!(home.system_focus, Some(SystemButton::Profile));
         for direction in [Direction::Up, Direction::Left, Direction::Right] {
-            assert!(!home.move_recent(direction, ROW_SLOTS));
+            assert!(!home.move_recent(direction, ROW_SLOTS, &SystemButton::row(false)));
         }
-        assert!(home.move_recent(Direction::Down, ROW_SLOTS));
+        assert!(home.move_recent(Direction::Down, ROW_SLOTS, &SystemButton::row(false)));
         assert_eq!((home.system_focus, home.recent_focus), (None, 3));
-        assert!(home.move_recent(Direction::Down, ROW_SLOTS));
+        assert!(home.move_recent(Direction::Down, ROW_SLOTS, &SystemButton::row(false)));
         assert_eq!(home.system_focus, Some(SystemButton::Add));
     }
 

@@ -112,6 +112,7 @@ pub mod ffi {
         InstallerScreen,
         ProfilesScreen,
         AddScreen,
+        AchievementsScreen,
     }
 
     /// A row of the page "Add".
@@ -197,6 +198,7 @@ pub mod ffi {
     enum SystemButton {
         NoButton,
         AddButton,
+        AchievementsButton,
         SettingsButton,
         PowerButton,
         ProfileButton,
@@ -235,6 +237,10 @@ pub mod ffi {
     enum ProfileRow {
         ProfileNameRow,
         ProfilePictureRow,
+        ShowAchievementsRow,
+        AllAchievementsRow,
+        SignInRow,
+        SignOutRow,
         RemoveProfileRow,
     }
 
@@ -586,6 +592,7 @@ pub mod ffi {
         AdditionsOption,
         CloseOption,
         RemoveOption,
+        AchievementsOption,
     }
 
     /// The layout of the buttons of one game.
@@ -1192,6 +1199,12 @@ pub mod ffi {
         ProfileNotAdded,
         ProfileNotChanged,
         ProfileNotRemoved,
+        AchievementUnlocked,
+        AccountRefused,
+        AccountUnconfirmed,
+        AccountUnanswered,
+        AccountNeedsUpdate,
+        AccountNotAdded,
         BatteryLow,
         BatteryAlmostEmpty,
         StorageAlmostFull,
@@ -1379,6 +1392,9 @@ pub mod ffi {
         /// The name of a network that does not show it.
         NetworkNameText,
         CatalogueAddressText,
+        /// The name of the account that has the achievements.
+        AccountNameText,
+        AccountPasswordText,
         ConsoleNameText,
         DeviceNameText,
         DeviceAddressText,
@@ -1607,6 +1623,22 @@ pub mod ffi {
         #[qproperty(i32, earlier_saves_focus, READ = earlier_saves_focus, NOTIFY = earlier_saves_changed)]
         #[qproperty(QList_QVariant, earlier_saves, READ = earlier_saves, NOTIFY = earlier_saves_changed)]
         #[qproperty(QMap_QString_QVariant, save_to_return_to, READ = save_to_return_to, NOTIFY = earlier_saves_changed)]
+        #[qproperty(bool, shows_achievements, READ = shows_achievements, NOTIFY = achievements_place_changed)]
+        #[qproperty(bool, achievements_open, READ = achievements_open, NOTIFY = achievements_place_changed)]
+        #[qproperty(i32, achievements_focus, READ = achievements_focus, NOTIFY = achievements_place_changed)]
+        #[qproperty(QList_QVariant, latest_unlocks, READ = latest_unlocks, NOTIFY = achievements_place_changed)]
+        #[qproperty(bool, achievements_known, READ = achievements_known, NOTIFY = achievements_changed)]
+        #[qproperty(QMap_QString_QVariant, achievement_counts, READ = achievement_counts, NOTIFY = achievements_changed)]
+        #[qproperty(QList_QVariant, achievement_games, READ = achievement_games, NOTIFY = achievements_changed)]
+        #[qproperty(QString, achievements_avatar, READ = achievements_avatar, NOTIFY = achievements_changed)]
+        #[qproperty(QString, achievements_account, READ = achievements_account, NOTIFY = achievements_changed)]
+        #[qproperty(bool, achievements_account_refused, READ = achievements_account_refused, NOTIFY = achievements_changed)]
+        #[qproperty(bool, achievements_signing_in, READ = achievements_signing_in, NOTIFY = achievements_changed)]
+        #[qproperty(bool, achievement_list_open, READ = achievement_list_open, NOTIFY = achievement_list_changed)]
+        #[qproperty(i32, achievement_list_game, READ = achievement_list_game, NOTIFY = achievement_list_changed)]
+        #[qproperty(QList_QVariant, achievement_list, READ = achievement_list, NOTIFY = achievement_list_changed)]
+        #[qproperty(QMap_QString_QVariant, game_achievement_counts, READ = game_achievement_counts, NOTIFY = achievement_list_changed)]
+        #[qproperty(i32, achievement_focus, READ = achievement_focus, NOTIFY = achievement_focus_changed)]
         #[qproperty(bool, import_open, READ = import_open, NOTIFY = import_changed)]
         #[qproperty(ImportStep, import_step, READ = import_step, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, import_drives, READ = import_drives, NOTIFY = import_changed)]
@@ -2248,6 +2280,42 @@ pub mod ffi {
         fn earlier_saves(self: &ShellController) -> QList_QVariant;
         /// The one that `ReturnToSaveDialog` is about; it stands while that fades out.
         fn save_to_return_to(self: &ShellController) -> QMap_QString_QVariant;
+        /// Whether the current profile turned achievements on.
+        fn shows_achievements(self: &ShellController) -> bool;
+        /// Whether the page of the achievements of all the games is open, or the list of one of
+        /// them over it.
+        fn achievements_open(self: &ShellController) -> bool;
+        /// 0 for all the games, then a position in `achievementGames` plus 1.
+        fn achievements_focus(self: &ShellController) -> i32;
+        /// Those of the focused game or of all of them, the last one first, each as in
+        /// `achievementList` with its `game`.
+        fn latest_unlocks(self: &ShellController) -> QList_QVariant;
+        /// Whether what follows was read, up to `achievementsSigningIn`.
+        fn achievements_known(self: &ShellController) -> bool;
+        /// Of all the games: `{ unlocked: int, total: int, finished: int }`, with the number of
+        /// games whose achievements are all unlocked.
+        fn achievement_counts(self: &ShellController) -> QMap_QString_QVariant;
+        /// The games that have achievements, the last played first, each `{ game: int, system:
+        /// System, systemName: string, unlocked: int, total: int }`.
+        fn achievement_games(self: &ShellController) -> QList_QVariant;
+        /// The picture of the profile whose achievements show, as `avatarSource` takes it.
+        fn achievements_avatar(self: &ShellController) -> QString;
+        /// The name of the account that a profile has its achievements with; empty without one.
+        fn achievements_account(self: &ShellController) -> QString;
+        /// Whether the service no longer takes that account.
+        fn achievements_account_refused(self: &ShellController) -> bool;
+        fn achievements_signing_in(self: &ShellController) -> bool;
+        /// Whether the achievements of one game show, over its page or that of all of them.
+        fn achievement_list_open(self: &ShellController) -> bool;
+        fn achievement_list_game(self: &ShellController) -> i32;
+        /// Each `{ title: string, description: string, picture: url, locked: bool, unlocked:
+        /// double, value: int, target: int }`: `unlocked` is in milliseconds since the Unix
+        /// epoch, 0 when unknown, and `target` 0 when nothing tells how far the player is.
+        fn achievement_list(self: &ShellController) -> QList_QVariant;
+        /// Of the game whose page is open: `{ unlocked: int, total: int }`.
+        fn game_achievement_counts(self: &ShellController) -> QMap_QString_QVariant;
+        /// A position in `achievementList`; -1 while it is closed.
+        fn achievement_focus(self: &ShellController) -> i32;
         fn starts_without_save(self: &ShellController) -> bool;
         fn further_console(self: &ShellController) -> QString;
         fn import_open(self: &ShellController) -> bool;
@@ -2843,6 +2911,14 @@ pub mod ffi {
         fn saves_to_choose_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn earlier_saves_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn achievements_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn achievements_place_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn achievement_list_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn achievement_focus_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn sending_changed(self: Pin<&mut ShellController>);
         #[qsignal]

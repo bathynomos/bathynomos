@@ -27,12 +27,60 @@ ProfileSheet {
                 text: qsTr("Picture"),
                 opensPage: true
             };
+        case Shell.ShowAchievementsRow:
+            return {
+                icon: "eye",
+                text: qsTr("Show achievements"),
+                toggles: true,
+                on: shell.chosenProfile.showsAchievements
+            };
+        case Shell.AllAchievementsRow:
+            return {
+                icon: "trophy",
+                //: Opens the achievements of all the games of a profile.
+                text: qsTr("All achievements"),
+                value: shell.achievementsKnown ? Strings.number(shell.achievementCounts.unlocked) : "",
+                opensPage: true
+            };
+        case Shell.SignInRow:
+            return signIn();
+        case Shell.SignOutRow:
+            return {
+                icon: "x",
+                //: Leaves the account of the service that has the achievements.
+                text: qsTr("Sign out"),
+                value: shell.achievementsAccountRefused ? "" : shell.achievementsAccount
+            };
         default:
             return {
                 icon: "trash",
                 text: qsTr("Delete profile")
             };
         }
+    }
+
+    // The account of RetroAchievements, whose name is not translated.
+    function signIn() {
+        const row = {
+            icon: "sign-in",
+            opensPage: !shell.achievementsSigningIn,
+            busy: shell.achievementsSigningIn
+        };
+        if (!shell.achievementsAccountRefused)
+            return Object.assign(row, {
+                //: Opens the entry of the name and the password of the service that has the achievements.
+                text: qsTr("Sign in"),
+                value: "RetroAchievements",
+                //: %1 is the name of the service that has the achievements.
+                note: qsTr("The achievements of your games come from %1, which learns this console's internet address, its version, and which games are in its library.").arg("RetroAchievements")
+            });
+        return Object.assign(row, {
+            text: qsTr("Sign in again"),
+            value: shell.achievementsAccount,
+            //: %1 is the name of the service that has the achievements.
+            note: qsTr("%1 asks you to sign in again. What you unlock until then is kept, and sent afterwards.").arg("RetroAchievements"),
+            warns: true
+        });
     }
 
     name: Strings.profileName(shell.chosenProfile)

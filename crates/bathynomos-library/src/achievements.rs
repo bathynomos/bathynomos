@@ -8,7 +8,7 @@
 //! always that of the accounts the profile is signed in with, and a profile without one has no
 //! achievements. What a source says is bounded and cleaned before it is kept.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Read as _, Write as _};
 use std::path::Path;
@@ -98,6 +98,17 @@ pub struct AchievementProgress {
 pub struct AchievementCount {
     pub unlocked: u32,
     pub total: u32,
+}
+
+impl AchievementCount {
+    pub fn of(achievements: &[Achievement]) -> Self {
+        let is_unlocked = |it: &&Achievement| matches!(it.state, AchievementState::Unlocked(_));
+        let unlocked = achievements.iter().filter(is_unlocked).count();
+        Self {
+            unlocked: u32::try_from(unlocked).unwrap_or(u32::MAX),
+            total: u32::try_from(achievements.len()).unwrap_or(u32::MAX),
+        }
+    }
 }
 
 impl Library {
@@ -528,11 +539,11 @@ impl Library {
     }
 
     /// How many achievements each game of the library has, and how many of them a profile
-    /// unlocked. A game without any is left out.
+    /// unlocked, the last played first. A game without any is left out.
     pub fn achievement_counts(
         &self,
         profile: &ProfileId,
-    ) -> Result<HashMap<GameId, AchievementCount>> {
+    ) -> Result<Vec<(GameId, AchievementCount)>> {
         let db = self.db();
         let mut statement = db.prepare(&format!(
             "SELECT COUNT(done.achievement), COUNT(*), known.game
@@ -547,8 +558,10 @@ impl Library {
              LEFT JOIN achievement_unlocks AS done
                  ON done.profile = account.profile AND done.source = account.source
                      AND done.user = account.user AND done.achievement = achievements.id
+             LEFT JOIN plays ON plays.profile = account.profile AND plays.game = known.game
              WHERE account.profile = ?1 AND {IN_LIBRARY}
-             GROUP BY known.game"
+             GROUP BY known.game
+             ORDER BY {LAST_USED} DESC, known.game"
         ))?;
         let counts = rows(&mut statement, [profile.to_string()], |row| {
             Ok((row.get::<_, String>(2)?, count_of_row(row)?))
@@ -564,7 +577,7 @@ impl Library {
     pub fn latest_unlocks(
         &self,
         profile: &ProfileId,
-        of_each: u32,
+        of_each: usize,
     ) -> Result<Vec<(GameId, Achievement)>> {
         let db = self.db();
         // The cross join keeps the order: a game leads to its achievements, then to its unlocks.
@@ -592,7 +605,10 @@ impl Library {
         ))?;
         let unlocks = rows(
             &mut statement,
-            params![profile.to_string(), of_each],
+            params![
+                profile.to_string(),
+                i64::try_from(of_each).unwrap_or(i64::MAX)
+            ],
             |row| Ok((row.get::<_, String>("game")?, achievement_of_row(row)?)),
         )?;
         Ok(unlocks
@@ -601,26 +617,9 @@ impl Library {
             .collect())
     }
 
-    /// How many achievements a game has, and how many of them a profile unlocked.
-    pub fn achievement_count(
-        &self,
-        profile: &ProfileId,
-        game: &GameId,
-    ) -> Result<AchievementCount> {
-        let achievements = self.achievements(profile, game)?;
-        let unlocked = achievements
-            .iter()
-            .filter(|achievement| matches!(achievement.state, AchievementState::Unlocked(_)))
-            .count();
-        Ok(AchievementCount {
-            unlocked: u32::try_from(unlocked).unwrap_or(u32::MAX),
-            total: u32::try_from(achievements.len()).unwrap_or(u32::MAX),
-        })
-    }
-
-    /// The same for all the games of a profile: those of the library, and those removed from
-    /// it in which the profile unlocked something. An achievement that several games share
-    /// counts once.
+    /// How many achievements all the games of a profile have, and how many of them it
+    /// unlocked. A game removed from the library counts if the profile unlocked something in
+    /// it, and an achievement that several games share counts once.
     pub fn profile_achievement_count(&self, profile: &ProfileId) -> Result<AchievementCount> {
         Ok(self.db().query_row(
             &format!(

@@ -16,7 +16,10 @@ Item {
     // The game whose cover is away from its place; -1 for none.
     required property int away
     readonly property var title: shell.optionTitle
-    readonly property list<int> entries: shell.optionEntries
+    // Those of the line, without what the game holds under it.
+    readonly property list<int> entries: shell.optionEntries.filter(entry => entry !== Shell.AchievementsOption)
+    readonly property bool holds: entries.length < shell.optionEntries.length
+    readonly property bool inHeld: holds && shell.optionFocus === entries.length
     readonly property alias tile: item.tile
     // Whether the console can run it.
     readonly property bool plays: entries[0] === Shell.PlayOption
@@ -80,7 +83,11 @@ Item {
                     icon: entry === Shell.FavouriteOption && actions.favourite ? "check" : actions.icon(entry),
                     text: actions.label(entry)
                 }))
-        focusIndex: root.active ? root.shell.optionFocus + (root.plays ? 0 : 1) : -1
+        held: root.holds ? actions.label(Shell.AchievementsOption) : ""
+        heldIcon: actions.icon(Shell.AchievementsOption)
+        heldValue: root.holds ? Strings.outOf(root.shell.gameAchievementCounts.unlocked, root.shell.gameAchievementCounts.total) : ""
+        heldFocused: root.active && root.inHeld
+        focusIndex: root.active && !root.inHeld ? root.shell.optionFocus + (root.plays ? 0 : 1) : -1
     }
 
     Connections {

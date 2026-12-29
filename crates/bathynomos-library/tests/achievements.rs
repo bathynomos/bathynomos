@@ -542,8 +542,8 @@ fn a_list_that_changes_keeps_the_unlocks() -> TestResult {
     );
     assert_eq!(console.watched(&ada, "a")?, [3]);
     assert_eq!(console.waiting(&ada)?, [1, 2]);
-    let counted = console.library.achievement_count(&ada, &id_of("a"))?;
-    assert_eq!(counted, count(1, 2));
+    let counts = console.library.achievement_counts(&ada)?;
+    assert_eq!(counts, [(id_of("a"), count(1, 2))]);
 
     console.store(&ada, "ada", "da", &[], &[])?;
     assert!(console.states(&ada, "a")?.is_empty());
@@ -670,7 +670,7 @@ fn games_with_one_digest_share_their_list_and_count_once() -> TestResult {
     );
     let counts = console.library.achievement_counts(&ada)?;
     assert_eq!(counts.len(), 3);
-    assert!(counts.values().all(|counted| *counted == count(1, 2)));
+    assert!(counts.iter().all(|(_, counted)| *counted == count(1, 2)));
     assert_eq!(
         console.library.profile_achievement_count(&ada)?,
         count(1, 3)
@@ -726,7 +726,7 @@ fn the_games_of_every_source_are_read_together() -> TestResult {
     assert_eq!(shown, [("2", LOCKED), ("480/ACH_WIN", unlocked_at(2_000))]);
     assert_eq!(console.states(&ada, "a")?, [(1, ELSEWHERE), (2, LOCKED)]);
     let counts = console.library.achievement_counts(&ada)?;
-    assert_eq!(counts[&game], count(1, 2));
+    assert!(counts.contains(&(game, count(1, 2))));
     assert_eq!(
         console.library.profile_achievement_count(&ada)?,
         count(2, 4)
@@ -1003,7 +1003,7 @@ fn a_large_library_stays_fast() -> TestResult {
     assert_eq!(console.to_fetch(&ada, 1_000)?.len(), 3);
     let counts = console.library.achievement_counts(&ada)?;
     assert_eq!(counts.len(), 2_000);
-    assert_eq!(counts[&id_of(&games[0])], count(200, 200));
+    assert!(counts.contains(&(id_of(&games[0]), count(200, 200))));
     assert_eq!(
         console.library.profile_achievement_count(&ada)?,
         count(10_195, 100_150)

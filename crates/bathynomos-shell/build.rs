@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `BathynomOS.Shell` QML module.
-const QML_FILES: [&str; 169] = [
+const QML_FILES: [&str; 172] = [
     "qml/BathynomOS/Shell/ShellWindow.qml",
     "qml/BathynomOS/Shell/WindowContent.qml",
     "qml/BathynomOS/Shell/HomeScreen.qml",
@@ -49,6 +49,10 @@ const QML_FILES: [&str; 169] = [
     "qml/BathynomOS/Shell/EarlierSaves.qml",
     "qml/BathynomOS/Shell/ItemPage.qml",
     "qml/BathynomOS/Shell/AchievementsPage.qml",
+    "qml/BathynomOS/Shell/AllAchievements.qml",
+    "qml/BathynomOS/Shell/LatestUnlocks.qml",
+    "qml/BathynomOS/Shell/ProgressLines.qml",
+    "qml/BathynomOS/Shell/EvenList.qml",
     "qml/BathynomOS/Shell/AchievementPicture.qml",
     "qml/BathynomOS/Shell/LaunchCover.qml",
     "qml/BathynomOS/Shell/QuickAccessRow.qml",
@@ -112,7 +116,6 @@ const QML_FILES: [&str; 169] = [
     "qml/BathynomOS/Shell/ProfileTiles.qml",
     "qml/BathynomOS/Shell/ProfilePage.qml",
     "qml/BathynomOS/Shell/ProfileSheet.qml",
-    "qml/BathynomOS/Shell/AchievementsAccount.qml",
     "qml/BathynomOS/Shell/AvatarGrid.qml",
     "qml/BathynomOS/Shell/WhoPlaysDialog.qml",
     "qml/BathynomOS/Shell/RemoveGameDialog.qml",

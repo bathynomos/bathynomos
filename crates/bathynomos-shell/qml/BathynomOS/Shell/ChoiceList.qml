@@ -3,28 +3,18 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import BathynomOS.Design
 
-// A list of ChoiceRows, each as high as the tallest. The list is as high as its
-// rows and at most `maxHeight`, past which it scrolls. It makes only the rows that
-// show, none while it is hidden: there may be thousands.
-RowList {
+// A list of ChoiceRows, each as high as the tallest.
+EvenList {
     id: root
 
     required property bool showsFocus
-    required property real maxHeight
     // A `{ player, icon, picture, locked, text, avatar, detail, value, checked, held }` for each row;
     // all but the text may be left out.
     required property var rows
     property color checkColor: Tokens.textPrimary
-    readonly property real tallest: ruler.implicitHeight
-    readonly property int made: visible ? Math.max(0, Math.min(rows.length, Math.ceil(maxHeight / tallest) + 1)) : 0
-    readonly property int firstMade: Math.max(0, Math.min(rows.length - made, Math.floor(scroll / tallest)))
 
-    height: Math.min(contentHeight, maxHeight)
-    places: rows.map((row, i) => ({
-                top: i * tallest,
-                bottom: (i + 1) * tallest,
-                stop: i * tallest
-            }))
+    count: rows.length
+    rowHeight: ruler.implicitHeight
 
     ChoiceRow {
         id: ruler
@@ -49,15 +39,14 @@ RowList {
 
         delegate: ChoiceRow {
             required property int index
-            // Each row keeps its place while that shows.
-            readonly property int place: root.firstMade + ((index - root.firstMade) % root.made + root.made) % root.made
+            readonly property int place: root.placeOf(index)
             readonly property var modelData: root.rows[place] ?? ({
                     text: ""
                 })
 
-            y: place * root.tallest
+            y: place * root.rowHeight
             width: root.width
-            height: root.tallest
+            height: root.rowHeight
             metrics: root.metrics
             player: modelData.player ?? 0
             icon: modelData.icon ?? ""

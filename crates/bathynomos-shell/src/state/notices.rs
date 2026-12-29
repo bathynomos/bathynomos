@@ -7,9 +7,11 @@ use bathynomos_design::sounds::Sound;
 use bathynomos_games::{Exit, SaveError};
 use bathynomos_library::{Reason, TransferId};
 
+use super::achievements::Unlock;
 use super::displays::DisplayName;
 use super::recipe::RecipeRefusal;
 use super::sound_output::SoundOutput;
+use crate::achievements::NotSignedIn;
 use crate::catalogues::NoRecipe;
 use crate::drives::DriveId;
 use crate::home_devices::{DeviceId, News};
@@ -212,6 +214,10 @@ pub enum NoticeKind {
     /// The library could not change a picture, or who the current profile is.
     ProfileNotChanged,
     ProfileNotRemoved,
+    /// The open game had its player unlock this.
+    AchievementUnlocked(Unlock),
+    /// The account of the achievements could not be signed in.
+    NotSignedIn(NotSignedIn),
     /// Nor while an update is applied.
     WaitForUpdate,
     /// Nor while the system is installed.
@@ -366,7 +372,8 @@ impl NoticeKind {
             | Self::WaitForDrive
             | Self::WaitForMove
             | Self::Charging(_)
-            | Self::Charged => Class::Info,
+            | Self::Charged
+            | Self::AchievementUnlocked(_) => Class::Info,
             Self::DriveUnreadable
             | Self::GamesDriveUnreadable
             | Self::TransferNeedsPlayer(_)
@@ -415,7 +422,8 @@ impl NoticeKind {
             | Self::TestFailed
             | Self::ProfileNotAdded
             | Self::ProfileNotChanged
-            | Self::ProfileNotRemoved => Class::Failure,
+            | Self::ProfileNotRemoved
+            | Self::NotSignedIn(_) => Class::Failure,
         }
     }
 
@@ -525,6 +533,8 @@ pub enum Subject {
     HomeDevice(DeviceId),
     /// The players.
     Profiles,
+    /// An unlock, by its number among those told.
+    Achievement(u32),
     /// The update of the system.
     Update,
     /// The update that is online.

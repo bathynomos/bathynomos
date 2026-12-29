@@ -3218,6 +3218,8 @@ const STORAGE_SAVES: &str = "Storage saves";
 const DELETE_SAVE: &str = "Delete save";
 const EARLIER_SAVES: &str = "Earlier saves";
 const RETURN_TO_SAVE: &str = "Return to a save";
+const ACHIEVEMENTS: &str = "Achievements";
+const ALL_ACHIEVEMENTS: &str = "All achievements";
 /// The drive for games that the console knows, its disk, and the one that a disk
 /// becomes.
 const KNOWN_DRIVE: GamesDriveId = GamesDriveId::from_bytes([1; 16]);
@@ -4082,6 +4084,7 @@ fn view(shell: &Shell) -> View {
         Screen::Add { dialog: None } => add_view(shell),
         Screen::Import { dialog: None } => import_view(shell),
         Screen::Profiles { dialog: None } => profiles_view(shell),
+        Screen::Achievements => achievements_view(shell),
         Screen::Launching(Launch { game, spinner, .. }) => {
             let (_, elements, focus) = home_elements(shell);
             View {
@@ -4214,6 +4217,9 @@ fn options_view(shell: &Shell, options: &Options) -> View {
                 focus: Some(element(page.focus)),
             };
         }
+        Some(GamePage::Achievements(focus)) => {
+            return achievement_list_view(shell.game_achievements(options.game), focus);
+        }
         Some(GamePage::EarlierSaves(number)) => {
             let element = |number: u64| Element::listed("save", number, false);
             let saves = shell.earlier_saves(options.game).iter();
@@ -4244,6 +4250,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
             GameOption::Move(_) => "Move",
             GameOption::Close => "Close game",
             GameOption::Remove => "Remove game",
+            GameOption::Achievements => return Element::named("row", "Achievements"),
         };
         Element::named("entry", name)
     };
@@ -4589,6 +4596,34 @@ fn profile_choices(shell: &Shell, marked: usize) -> Vec<Element> {
         .collect()
 }
 
+/// The list of the achievements of a game, wherever it opened from.
+fn achievement_list_view(achievements: &[bathynomos_library::Achievement], focus: usize) -> View {
+    let element = |place: usize| Element::unnamed("achievement", place);
+    View {
+        node: ACHIEVEMENTS,
+        elements: (0..achievements.len()).map(element).collect(),
+        focus: Some(element(focus)),
+    }
+}
+
+fn achievements_view(shell: &Shell) -> View {
+    if let Some((_, achievements, focus)) = shell.achievement_list() {
+        return achievement_list_view(achievements, focus);
+    }
+    let games = shell.games_with_achievements().into_iter();
+    let mut elements: Vec<_> = games.map(|(game, _)| Element::game(game)).collect();
+    if !elements.is_empty() {
+        elements.insert(0, Element::named("row", "All games"));
+    } else if shell.has_achievements() == Some(false) {
+        elements.push(Element::named("button", "Add an account"));
+    }
+    View {
+        node: ALL_ACHIEVEMENTS,
+        focus: elements.get(shell.achievements_row()).cloned(),
+        elements,
+    }
+}
+
 fn profiles_view(shell: &Shell) -> View {
     let profiles = shell.profiles();
     let pictures = |chosen: Option<&str>| {
@@ -4612,6 +4647,13 @@ fn profiles_view(shell: &Shell) -> View {
             let elements = rows.into_iter().map(|row| match row {
                 ProfileRow::Name => Element::named("row", "Name"),
                 ProfileRow::Picture => Element::named("row", "Picture"),
+                ProfileRow::ShowAchievements => Element {
+                    class: Some("toggle"),
+                    ..Element::named("row", "Show achievements")
+                },
+                ProfileRow::AllAchievements => Element::named("row", "All achievements"),
+                ProfileRow::SignIn => Element::named("row", "Sign in"),
+                ProfileRow::SignOut => Element::named("row", "Sign out"),
                 ProfileRow::Remove => Element::named("row", "Delete profile"),
             });
             (PROFILE_PAGE, elements.collect(), focus.unwrap_or(0))
@@ -5108,19 +5150,24 @@ fn home_elements(shell: &Shell) -> (&'static str, Vec<Element>, usize) {
                     Slot::Library => Element::named("tile", "Library"),
                 })
                 .collect();
-            let focus = match shell.home.system_focus {
-                Some(SystemButton::Add) => elements.len(),
-                Some(SystemButton::Settings) => elements.len() + 1,
-                Some(SystemButton::Power) => elements.len() + 2,
-                Some(SystemButton::Profile) => elements.len() + 3,
-                None => shell.home.recent_focus,
-            };
-            elements.extend(
-                ["Add", "Settings", "Power", "Profile"].map(|button| Element {
-                    level: 1,
-                    ..Element::named("button", button)
-                }),
-            );
+            let mut buttons = shell.system_row();
+            buttons.push(SystemButton::Profile);
+            let focused = |focus| buttons.iter().position(|&button| button == focus);
+            let focus = (shell.home.system_focus.and_then(focused))
+                .map_or(shell.home.recent_focus, |place| elements.len() + place);
+            elements.extend(buttons.into_iter().map(|button| Element {
+                level: 1,
+                ..Element::named(
+                    "button",
+                    match button {
+                        SystemButton::Profile => "Profile",
+                        SystemButton::Add => "Add",
+                        SystemButton::Achievements => "Achievements",
+                        SystemButton::Settings => "Settings",
+                        SystemButton::Power => "Power",
+                    },
+                )
+            }));
             (HOME_RECENT, elements, focus)
         }
         HomeView::Library => (
@@ -5517,6 +5564,10 @@ impl Expect<'_> {
             | "save-on-its-way"
             | "games-elsewhere"
             | "earlier-saves"
+            | "achievements-on"
+            | "achievements-listed"
+            | "achievements-account"
+            | "achievements-refused"
             | "game-can-leave"
             | "receiver-on"
             | "several-receivers" => false,
@@ -7135,6 +7186,8 @@ impl State {
             // Those of the open dialog: no walk awaits the save of another device.
             home_saves: _,
             earlier_saves: _,
+            // The library of the walks leaves them off.
+            achievements: _,
             sending: _,
             // Nothing keeps the devices of a home in the walks.
             elsewhere: _,
@@ -8249,6 +8302,11 @@ impl State {
                 ProfileReport::AvatarSet { profile, avatar }
             }
             ProfileRequest::Rename { profile, name } => ProfileReport::Renamed { profile, name },
+            // No walk follows a service that has achievements.
+            ProfileRequest::ShowAchievements { profile, .. } => ProfileReport::AchievementsShown {
+                profile,
+                shown: false,
+            },
             ProfileRequest::Remove(removed) => {
                 self.histories.remove(&removed);
                 let oldest = self.shell.profiles().listed().next();

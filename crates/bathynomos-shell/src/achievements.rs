@@ -4,7 +4,7 @@
 //! never while a game is in front. It has a thread of its own, on which the calls of the
 //! library may take their time.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -27,8 +27,8 @@ const LISTS: usize = 20;
 /// Pictures asked for in one conversation at most.
 const PICTURES: usize = 100;
 
-/// Unlocks told of each game at most.
-pub const LATEST: u32 = 5;
+/// Unlocks that show at once at most: as many are told of each game.
+pub const LATEST: usize = 4;
 
 /// How old the list of a game that was played since is when it is fetched again.
 const LIST_AGE: Duration = Duration::from_secs(24 * 60 * 60);
@@ -38,7 +38,7 @@ const LIST_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 const FIRST_WAIT: Duration = Duration::from_secs(60);
 const LONGEST_WAIT: Duration = Duration::from_secs(24 * 60 * 60);
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Command {
     /// What the console does changed.
     Follow(Situation),
@@ -61,7 +61,7 @@ pub enum Shown {
 }
 
 impl Shown {
-    fn profile(self) -> ProfileId {
+    pub fn profile(self) -> ProfileId {
         match self {
             Self::Overview(profile) | Self::Game(profile, _) => profile,
         }
@@ -74,8 +74,8 @@ pub struct Overview {
     /// None for a profile that is not signed in.
     pub account: Option<Signed>,
     pub all: AchievementCount,
-    /// The games that have achievements.
-    pub games: HashMap<GameId, AchievementCount>,
+    /// The games that have achievements, the last played first.
+    pub games: Vec<(GameId, AchievementCount)>,
     /// The last [`LATEST`] unlocks of each game, the last one first.
     pub latest: Vec<(GameId, Achievement)>,
 }
@@ -89,7 +89,7 @@ pub struct Signed {
 }
 
 /// What decides whether there is something to do.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct Situation {
     /// The current profile, if it turned achievements on.
     pub player: Option<ProfileId>,
@@ -106,7 +106,7 @@ pub enum Report {
     SignedIn(ProfileId, Result<(), NotSignedIn>),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NotSignedIn {
     /// How the conversation ended.
     Service(End),
@@ -279,6 +279,11 @@ async fn run(
     }
 }
 
+/// Where the picture of this name is.
+pub fn picture_in(pictures: &Path, name: &str) -> PathBuf {
+    pictures.join(format!("{name}.png"))
+}
+
 /// With nothing to do yet.
 fn task(account: Account) -> Task {
     Task {
@@ -411,10 +416,16 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
             Shown::Overview(_) => self
                 .overview(&profile)
                 .map(|overview| Report::Overview(profile, Box::new(overview))),
-            Shown::Game(_, game) => self
-                .library
-                .achievements(&profile, &game)
-                .map(|achievements| Report::Game(profile, game, achievements)),
+            Shown::Game(_, game) => {
+                self.library
+                    .achievements(&profile, &game)
+                    .map(|mut achievements| {
+                        achievements
+                            .iter_mut()
+                            .for_each(|it| self.check_picture(it));
+                        Report::Game(profile, game, achievements)
+                    })
+            }
         };
         match report {
             Ok(report) => (self.report)(report),
@@ -424,6 +435,8 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
 
     fn overview(&self, profile: &ProfileId) -> Result<Overview, bathynomos_library::Error> {
         let account = self.library.achievement_account(profile)?;
+        let mut latest = self.library.latest_unlocks(profile, LATEST)?;
+        latest.iter_mut().for_each(|(_, it)| self.check_picture(it));
         Ok(Overview {
             account: account.map(|account| Signed {
                 name: account.name,
@@ -431,8 +444,14 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
             }),
             all: self.library.profile_achievement_count(profile)?,
             games: self.library.achievement_counts(profile)?,
-            latest: self.library.latest_unlocks(profile, LATEST)?,
+            latest,
         })
+    }
+
+    /// An achievement shows its picture once the console has it.
+    fn check_picture(&self, achievement: &mut Achievement) {
+        let is_absent = |name: &mut String| !picture_in(&self.pictures, name).exists();
+        achievement.picture.take_if(is_absent);
     }
 
     /// Whether `work` may go on.

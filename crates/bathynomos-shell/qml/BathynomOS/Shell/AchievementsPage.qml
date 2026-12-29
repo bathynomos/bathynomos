@@ -9,21 +9,18 @@ import BathynomOS.Shell
 Item {
     id: root
 
+    required property ShellController shell
     required property Metrics metrics
-    // The name of the game.
-    required property string game
-    // In the order of the rows, a `{ title, description, picture, unlocked, count,
-    // target }` for each: `unlocked` is when it was, in milliseconds since 1970, or
-    // undefined; `count` of `target` is how far the player is, or undefined.
-    required property var achievements
-    required property int focusIndex
-    // Whether the focused row is drawn focused.
-    required property bool showsFocus
-    readonly property string title: Strings.achievements
+    // Whether the page has the focus, and its edges answer.
+    required property bool active
+    // Converted once for all the rows.
+    readonly property var achievements: shell.achievementList
+    readonly property int focusIndex: shell.achievementFocus
     // Beside the title.
     readonly property string aside: {
-        const unlocked = achievements.filter(achievement => achievement.unlocked !== undefined).length;
-        return `${game} · ${Strings.outOf(unlocked, achievements.length)}`;
+        const unlocked = achievements.filter(achievement => !achievement.locked).length;
+        const game = shell.achievementListGame;
+        return game < 0 ? "" : `${shell.titleName(game)} · ${Strings.outOf(unlocked, achievements.length)}`;
     }
     readonly property var hints: [
         {
@@ -33,14 +30,11 @@ Item {
     ]
     readonly property var focused: achievements[focusIndex] ?? null
 
-    // The line about how far the player is; empty when nothing is known.
-    function progress(achievement): string {
-        return achievement?.count === undefined ? "" : Strings.outOf(achievement.count, achievement.target);
-    }
-
-    // The list meets an edge.
-    function nudge(direction: int) {
-        push.play(direction);
+    // The day of the unlock, or how far the player is; empty when nothing is known.
+    function state(achievement): string {
+        if (!achievement.locked)
+            return Strings.unlockDay(achievement);
+        return achievement.target > 0 ? Strings.outOf(achievement.value, achievement.target) : "";
     }
 
     ChoiceList {
@@ -52,13 +46,13 @@ Item {
         maxHeight: (root.metrics.narrow ? explanation.y - root.metrics.space3 : root.metrics.contentBottom) - y
         metrics: root.metrics
         focusIndex: root.focusIndex
-        showsFocus: root.showsFocus
+        showsFocus: root.active
         rows: root.achievements.map(achievement => ({
                     picture: achievement.picture,
-                    locked: achievement.unlocked === undefined,
+                    locked: achievement.locked,
                     text: achievement.title,
                     detail: root.metrics.narrow ? "" : achievement.description,
-                    value: achievement.unlocked === undefined ? root.progress(achievement) : WallClock.day(achievement.unlocked, WallClock.today)
+                    value: root.state(achievement)
                 }))
         transform: Nudge {
             id: push
@@ -88,10 +82,10 @@ Item {
         text: {
             if (root.focused === null)
                 return "";
-            const state = root.focused.unlocked === undefined ? root.progress(root.focused)
+            const state = root.state(root.focused);
             //: %1 is the day the player unlocked an achievement, such as "Today" or "18 July 2026".
-            : qsTr("Unlocked: %1").arg(WallClock.day(root.focused.unlocked, WallClock.today));
-            return [root.focused.description, state].filter(line => line !== "").join("\n");
+            const said = root.focused.locked || state === "" ? state : qsTr("Unlocked: %1").arg(state);
+            return [root.focused.description, said].filter(line => line !== "").join("\n");
         }
         picture: Item {
             implicitHeight: root.metrics.previewIcon
@@ -102,7 +96,7 @@ Item {
                 radius: root.metrics.radiusMedium
                 metrics: root.metrics
                 picture: root.focused?.picture ?? ""
-                locked: root.focused?.unlocked === undefined
+                locked: root.focused?.locked ?? true
             }
         }
     }
@@ -119,5 +113,14 @@ Item {
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
         text: root.focused?.description ?? ""
+    }
+
+    Connections {
+        target: root.shell
+        enabled: root.active
+
+        function onBoundaryReached(direction) {
+            push.play(direction);
+        }
     }
 }

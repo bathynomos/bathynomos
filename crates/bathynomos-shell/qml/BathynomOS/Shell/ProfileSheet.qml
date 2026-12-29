@@ -12,9 +12,9 @@ Item {
     required property string name
     // The file of its picture.
     required property url picture
-    // A `{ icon, text, value, opensPage, header, note, warns }` for each row; all but
-    // the icon and the text may be left out. A `header` starts a group, an empty one
-    // included; a `note` is under the row, and `warns` when something must be put right.
+    // A `{ icon, text, value, toggles, on, busy, opensPage, note, warns }` for each row;
+    // all but the icon and the text may be left out. A `busy` row waits for an answer; a
+    // `note` is under the row, and `warns` when something must be put right.
     required property var rows
     // The place of the focused row; -1 for none.
     required property int focusIndex
@@ -51,31 +51,21 @@ Item {
 
                 required property int index
                 required property var modelData
-                readonly property string header: modelData.header ?? ""
                 readonly property bool warns: modelData.warns ?? false
 
                 y: list.topOf(row)
                 width: list.width
-                gapAbove: modelData.header !== undefined ? root.metrics.space4 : 0
-                headerHeight: header !== "" ? root.metrics.captionLine + root.metrics.space2 : 0
                 footerHeight: note.visible ? note.height + root.metrics.space3 : 0
                 metrics: root.metrics
                 icon: modelData.icon
                 text: modelData.text
                 value: modelData.value ?? ""
                 cycles: false
+                toggles: modelData.toggles ?? false
+                on: modelData.on ?? false
+                held: modelData.busy ?? false
                 opensPage: modelData.opensPage ?? false
                 focused: index === root.focusIndex
-
-                UiText {
-                    x: root.metrics.rowPadding
-                    y: -row.headerHeight
-                    visible: row.header !== ""
-                    metrics: root.metrics
-                    textStyle: UiText.Caption
-                    color: Tokens.textTertiary
-                    text: row.header
-                }
 
                 Row {
                     id: note

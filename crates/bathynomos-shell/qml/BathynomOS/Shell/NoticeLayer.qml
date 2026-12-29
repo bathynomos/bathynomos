@@ -44,7 +44,8 @@ Item {
                     name: notice.name,
                     app: notice.app,
                     count: notice.count,
-                    others: notice.others
+                    others: notice.others,
+                    picture: notice.picture.toString()
                 });
                 return;
             }
@@ -56,6 +57,7 @@ Item {
             shown.setProperty(i, "app", notice.app);
             shown.setProperty(i, "count", notice.count);
             shown.setProperty(i, "others", notice.others);
+            shown.setProperty(i, "picture", notice.picture.toString());
         });
     }
 
@@ -204,11 +206,15 @@ Item {
             required property string name
             required property int count
             required property int others
+            // The file of the picture of an achievement; empty without one.
+            required property string picture
 
             readonly property string iconName: {
                 switch (kind) {
                 case Shell.Updated:
                     return "check";
+                case Shell.AchievementUnlocked:
+                    return "trophy";
                 case Shell.NowOnThisScreen:
                 case Shell.NowOnExternalScreen:
                 case Shell.NowOnDisplay:
@@ -358,6 +364,7 @@ Item {
                 icon: slot.iconName
                 tone: slot.tone
                 player: slot.kind === Shell.ControllerConnected ? slot.count : 0
+                picture: slot.picture !== "" ? slot.picture : null
                 text: Strings.notice(slot.kind, slot.name, slot.app, slot.count, slot.others)
             }
         }

@@ -28,6 +28,8 @@ pub struct Paths {
     pub bathynomos_apps: PathBuf,
     /// The files of the pictures that profiles have.
     pub avatars: PathBuf,
+    /// The pictures of achievements that the console fetched, which it can fetch again.
+    pub achievements: PathBuf,
     /// The console-wide settings the player changed.
     pub settings: PathBuf,
     /// The update of the system applied last.
@@ -55,6 +57,7 @@ impl Paths {
             disc_reader,
             bathynomos_apps,
             avatars,
+            achievements: data.join("achievements"),
             settings: data.join("settings.toml"),
             update: data.join("update.toml"),
             first_boot: data.join("first-boot.toml"),

@@ -90,9 +90,13 @@ QtObject {
         return qsTr("%L1 of %L2").arg(done).arg(total);
     }
 
-    function achievementUnlocked(title) {
-        //: %1 is the title of an achievement.
-        return qsTr("Achievement unlocked · %1").arg(title);
+    function number(count) {
+        return "%L1".arg(count);
+    }
+
+    // The day the player unlocked an achievement; empty when it is not known.
+    function unlockDay(achievement) {
+        return achievement.unlocked > 0 ? WallClock.day(achievement.unlocked, WallClock.today) : "";
     }
 
     function gameCount(count) {
@@ -918,6 +922,11 @@ QtObject {
         case Shell.CatalogueAddressText:
             //: The title of the screen where the player types where a list of games and apps is, such as "example.org/games".
             return qsTr("Address of the catalogue");
+        case Shell.AccountNameText:
+            //: The title of the screen where the player types the name of their account of RetroAchievements.
+            return qsTr("RetroAchievements username");
+        case Shell.AccountPasswordText:
+            return qsTr("RetroAchievements password");
         case Shell.ConsoleNameText:
             return qsTr("Name of this console");
         case Shell.DeviceNameText:
@@ -1516,6 +1525,20 @@ QtObject {
             return qsTr("The profile couldn't be changed");
         case Shell.ProfileNotRemoved:
             return qsTr("The profile couldn't be deleted");
+        case Shell.AchievementUnlocked:
+            //: %1 is the title of an achievement.
+            return qsTr("Achievement unlocked · %1").arg(name);
+        case Shell.AccountRefused:
+            return qsTr("Wrong name or password");
+        case Shell.AccountUnconfirmed:
+            //: The service has yet to see that the email address of the account is the player's.
+            return qsTr("Confirm the address of the account on RetroAchievements first");
+        case Shell.AccountUnanswered:
+            return qsTr("RetroAchievements doesn't answer");
+        case Shell.AccountNeedsUpdate:
+            return qsTr("Update BathynomOS to sign in to RetroAchievements");
+        case Shell.AccountNotAdded:
+            return qsTr("The account couldn't be added");
         case Shell.BatteryLow:
             //: %1 is a percentage.
             return qsTr("Battery low: %1 %").arg(name);

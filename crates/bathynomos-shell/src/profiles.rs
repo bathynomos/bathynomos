@@ -31,6 +31,11 @@ pub enum Request {
         profile: ProfileId,
         name: String,
     },
+    /// Turns the achievements of a profile on or off.
+    ShowAchievements {
+        profile: ProfileId,
+        shown: bool,
+    },
     /// Never the profile of a game whose unit is alive.
     Remove(ProfileId),
     /// Never while a game's unit is alive.
@@ -50,6 +55,10 @@ pub enum Report {
     Renamed {
         profile: ProfileId,
         name: String,
+    },
+    AchievementsShown {
+        profile: ProfileId,
+        shown: bool,
     },
     /// `player` is the profile that became current, when the one removed was.
     Removed {
@@ -111,6 +120,10 @@ impl Request {
                     profile,
                     name: name.clone(),
                 })
+            }
+            Self::ShowAchievements { profile, shown } => {
+                known(profile, library.show_achievements(&profile, shown)?)?;
+                Ok(Report::AchievementsShown { profile, shown })
             }
             Self::Remove(profile) => {
                 let current = library.current_profile()?.map(|current| current.id);
@@ -327,6 +340,10 @@ pub(crate) mod tests {
             Request::Rename {
                 profile: unknown,
                 name: "Ada".into(),
+            },
+            Request::ShowAchievements {
+                profile: unknown,
+                shown: true,
             },
             Request::Rename {
                 profile: before.1.profile,
