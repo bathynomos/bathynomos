@@ -320,10 +320,11 @@ impl Picture {
     }
 
     /// What the output showed before the graphics card received `after`, if the picture starts
-    /// with lines of it: these are judged as the ground of the others.
+    /// with lines of it. These are taken for ground, whose colour is that of the last corner.
     pub fn shown_under(&self, after: &Self) -> Option<Shown> {
         let rest = self.uncopied(after)?;
-        let mut pixels = vec![rest[0]; self.pixels.len() - rest.len()];
+        let ground = *rest.last()?;
+        let mut pixels = vec![ground; self.pixels.len() - rest.len()];
         pixels.extend_from_slice(rest);
         let under = Self { pixels, ..*self };
         Some(under.shown())
@@ -834,7 +835,10 @@ mod tests {
             assert_eq!(torn(&mixed), expected);
             for whole in [[0, 40, 160, 60], [0, 0, 160, 100], [0, 93, 160, 100]] {
                 let (over_before, under) = torn(&[whole]);
-                assert!(!over_before && under != Some(Shown::Nothing), "{whole:?}");
+                assert!(
+                    !over_before && !matches!(under, Some(Shown::Nothing | Shown::Dimmed)),
+                    "{whole:?}"
+                );
             }
         }
         let torn = upright(HOME, &[([0, 40, 160, 100], PANEL)]);

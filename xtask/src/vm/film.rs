@@ -51,11 +51,15 @@ impl Reel {
             if self.before.as_ref().is_some_and(is_torn) {
                 self.frames.pop();
             } else {
-                // Of a fade, the card can receive a step that no picture shows.
-                if let Some(under @ (Shown::Nothing | Shown::Dimmed)) = last.shown_under(&picture)
-                    && let Some(frame) = self.frames.last_mut()
-                {
-                    frame.shown = under;
+                if let Some(frame) = self.frames.last_mut() {
+                    match last.shown_under(&picture) {
+                        Some(Shown::Nothing) => frame.shown = Shown::Nothing,
+                        // A step of a fade that no picture shows whole.
+                        Some(Shown::Dimmed) if frame.shown == Shown::Other => {
+                            frame.shown = Shown::Dimmed;
+                        }
+                        _ => {}
+                    }
                 }
                 self.before = Some(last);
             }
@@ -318,7 +322,7 @@ mod tests {
     }
 
     /// What the frames of a film show, from the colours of the four bands of its pictures.
-    fn filmed(pictures: &[[[u8; 3]; 4]]) -> Result<Vec<Shown>> {
+    fn filmed<const BANDS: usize>(pictures: &[[[u8; 3]; BANDS]]) -> Result<Vec<Shown>> {
         let dir = tempfile::tempdir()?;
         let dump = dir.path().join("dump.ppm");
         let output = parse("Virtual-1=1920x1080");
@@ -332,7 +336,10 @@ mod tests {
         for bands in pictures {
             let lines = bands.map(|colour| [colour; 25]);
             let pixels = lines.as_flattened().as_flattened();
-            fs::write(&dump, [b"P6\n1 100\n255\n", pixels].concat())?;
+            fs::write(
+                &dump,
+                [format!("P6\n1 {}\n255\n", 25 * BANDS).as_bytes(), pixels].concat(),
+            )?;
             reel.push(Picture::read_ppm(&dump, &output)?, false, PathBuf::new());
         }
         Ok(reel.frames.iter().map(|frame| frame.shown).collect())
@@ -340,7 +347,7 @@ mod tests {
 
     #[test]
     fn a_picture_taken_during_a_copy_tells_what_was_before() -> Result<()> {
-        use Shown::{Background, Dimmed, Nothing, Other, Screen};
+        use Shown::{Background, Nothing, Other, Screen};
         const GROUND: [u8; 3] = [0x10, 0x11, 0x13];
         const BLACK: [u8; 3] = [0; 3];
         const TEXT: [u8; 3] = [0xff; 3];
@@ -350,11 +357,6 @@ mod tests {
         let other = [GROUND, TEXT, TEXT, GROUND];
         let over_black = [GROUND, BLACK, BLACK, BLACK];
         let over_screen = [GROUND, TEXT, GROUND, TEXT];
-        // Two steps of the fade from the power menu to the boot scene.
-        let [veil, menu] = [[0x07, 0x07, 0x08], [0x22, 0x24, 0x28]];
-        let dimmed = [veil, veil, veil, menu];
-        let [veil, menu] = [[0x0a, 0x0a, 0x0b], [0x1b, 0x1d, 0x20]];
-        let over_unseen = [GROUND, veil, veil, menu];
         for (pictures, shown) in [
             (
                 &[console, over_black, background][..],
@@ -365,15 +367,39 @@ mod tests {
                 &[Screen, Nothing, Background],
             ),
             (&[screen, over_screen, other], &[Screen, Screen]),
-            (
-                &[dimmed, over_unseen, background],
-                &[Dimmed, Dimmed, Background],
-            ),
             (&[screen, background, other], &[Screen, Background, Screen]),
             (&[screen, [BLACK; 4], other], &[Screen, Nothing, Screen]),
         ] {
             assert_eq!(filmed(pictures)?, shown, "{pictures:?}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_picture_taken_during_a_fade_counts_for_what_is_under_the_copy() -> Result<()> {
+        use Shown::{Background, Dimmed, Other, Screen};
+        const GROUND: [u8; 3] = [0x10, 0x11, 0x13];
+        const TEXT: [u8; 3] = [0xff; 3];
+        let step = |veil, menu| [veil, veil, menu, veil, veil];
+        let first = step([0x07, 0x07, 0x08], [0x22, 0x24, 0x28]);
+        let mut torn = step([0x0a, 0x0a, 0x0b], [0x1b, 0x1d, 0x20]);
+        torn[0] = GROUND;
+        let background = [GROUND; 5];
+        assert_eq!(
+            filmed(&[first, torn, background])?,
+            [Dimmed, Dimmed, Background]
+        );
+        // Nothing tells that a picture which could be a screen is torn.
+        torn[1] = GROUND;
+        assert_eq!(
+            filmed(&[first, torn, background])?,
+            [Dimmed, Screen, Background]
+        );
+        let flash = [GROUND, TEXT, TEXT, TEXT, TEXT];
+        assert_eq!(
+            filmed(&[first, flash, background])?,
+            [Dimmed, Other, Background]
+        );
         Ok(())
     }
 
