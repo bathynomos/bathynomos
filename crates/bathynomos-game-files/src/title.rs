@@ -29,18 +29,23 @@ const ARTICLES: &[(&str, &str)] = &[
     ("Gli", " "),
 ];
 
-/// `title` with control characters turned into spaces, without bidirectional formatting
-/// characters (which would reorder the text around it), runs of white space or
-/// characters beyond [`TITLE_LIMIT`].
+/// `title` as [`sanitize_text`] makes it, within [`TITLE_LIMIT`].
 pub fn sanitize(title: &str) -> String {
-    let words = title
+    sanitize_text(title, TITLE_LIMIT)
+}
+
+/// `text` with control characters turned into spaces, without bidirectional formatting
+/// characters (which would reorder the text around it), runs of white space or
+/// characters beyond `limit`.
+pub fn sanitize_text(text: &str, limit: usize) -> String {
+    let words = text
         .chars()
         .filter(|&c| !is_bidi_format(c))
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect::<String>();
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
-    let title: String = words.chars().take(TITLE_LIMIT).collect();
-    title.trim_end().to_owned()
+    let text: String = words.chars().take(limit).collect();
+    text.trim_end().to_owned()
 }
 
 /// The title shown for a game known only by `name`, a file name without its extension

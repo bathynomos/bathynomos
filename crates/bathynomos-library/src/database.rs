@@ -35,6 +35,12 @@ const SCHEMA: i64 = 1;
 /// `transfers` never gives an id twice, since partial files are named after it, unless a repair
 /// lost the last rows. `transfers_first` holds those that the player put before the others, the
 /// last one put there first.
+/// `achievement_games` holds the key by which a source of achievements knows a game, null for
+/// one it cannot know. `achievements` are the lists by that key, which several games can
+/// share, and `achievement_lists` those that a profile got for its account. The id of an
+/// achievement is its own in the whole of its source. `achievement_conditions` are those of
+/// RetroAchievements, by its digests, each list as the compressed file of an engine. A row of
+/// `achievement_accounts` without a token is that of a player who has to sign in again.
 ///
 /// The tables of the home (`crate::home`) hold what the other devices told, and what tells
 /// the revision of a value from one that was changed since. All of it comes again from the
@@ -43,7 +49,8 @@ const SCHEMA: i64 = 1;
 /// read, and `profile_moves` the profiles whose id is being changed, with the new one.
 ///
 /// `plays` declares no reference, so that a history outlives a damaged row of its profile or
-/// game, which the library writes anew. The index of removed profiles is there for
+/// game, which the library writes anew; nor do the accounts, lists, unlocks and progress of
+/// the profiles in achievements. The index of removed profiles is there for
 /// `integrity_check`, which sees a damaged `removed` disagree with it.
 const SCHEMA_SQL: &str = "
 CREATE TABLE IF NOT EXISTS games (
@@ -121,6 +128,63 @@ CREATE TABLE IF NOT EXISTS plays (
     play_seconds INTEGER NOT NULL DEFAULT 0,
     last_played INTEGER,
     PRIMARY KEY (profile, game)
+) STRICT;
+CREATE TABLE IF NOT EXISTS achievement_games (
+    game TEXT NOT NULL REFERENCES games (id),
+    source TEXT NOT NULL,
+    key TEXT,
+    PRIMARY KEY (game, source)
+) STRICT;
+CREATE INDEX IF NOT EXISTS achievement_games_by_key ON achievement_games (source, key);
+CREATE TABLE IF NOT EXISTS achievements (
+    source TEXT NOT NULL,
+    key TEXT NOT NULL,
+    id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT NOT NULL,
+    picture TEXT,
+    PRIMARY KEY (source, key, id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS achievement_conditions (
+    digest TEXT NOT NULL PRIMARY KEY,
+    conditions BLOB NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS achievement_accounts (
+    profile TEXT NOT NULL,
+    source TEXT NOT NULL,
+    user TEXT NOT NULL,
+    name TEXT NOT NULL,
+    token TEXT,
+    PRIMARY KEY (profile, source)
+) STRICT;
+CREATE TABLE IF NOT EXISTS achievement_lists (
+    profile TEXT NOT NULL,
+    source TEXT NOT NULL,
+    key TEXT NOT NULL,
+    fetched INTEGER,
+    PRIMARY KEY (profile, source, key)
+) STRICT;
+CREATE TABLE IF NOT EXISTS achievement_unlocks (
+    profile TEXT NOT NULL,
+    source TEXT NOT NULL,
+    user TEXT NOT NULL,
+    achievement TEXT NOT NULL,
+    key TEXT NOT NULL,
+    at INTEGER,
+    waiting INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (profile, source, user, achievement)
+) STRICT;
+CREATE INDEX IF NOT EXISTS waiting_unlocks ON achievement_unlocks (profile, source, user)
+    WHERE waiting <> 0;
+CREATE TABLE IF NOT EXISTS achievement_progress (
+    profile TEXT NOT NULL,
+    source TEXT NOT NULL,
+    user TEXT NOT NULL,
+    achievement TEXT NOT NULL,
+    value INTEGER NOT NULL,
+    target INTEGER NOT NULL,
+    PRIMARY KEY (profile, source, user, achievement)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS transfers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -275,6 +339,35 @@ const TABLES: &[Table] = &[
     Table {
         name: "plays",
         columns: "profile, game, favourite, play_seconds, last_played",
+    },
+    Table {
+        name: "achievement_games",
+        columns: "game, source, key",
+    },
+    Table {
+        name: "achievements",
+        columns: "source, key, id, position, title, description, picture",
+    },
+    Table {
+        name: "achievement_conditions",
+        columns: "digest, conditions",
+    },
+    Table {
+        name: "achievement_accounts",
+        columns: "profile, source, user, name, token",
+    },
+    Table {
+        name: "achievement_lists",
+        // Without `fetched`: a list that lost a part is asked for again.
+        columns: "profile, source, key",
+    },
+    Table {
+        name: "achievement_unlocks",
+        columns: "profile, source, user, achievement, key, at, waiting",
+    },
+    Table {
+        name: "achievement_progress",
+        columns: "profile, source, user, achievement, value, target",
     },
     Table {
         name: "transfers",

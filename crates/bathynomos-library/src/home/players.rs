@@ -21,6 +21,7 @@ use serde::de::DeserializeOwned;
 use tracing::{error, info, warn};
 
 use super::marks::join_favourites;
+use crate::achievements;
 use crate::library::{Error, Library, Result, decoded, lock, sync_dir};
 use crate::profiles::{
     MAX_PROFILE_NAME, MAX_PROFILES, Profile, ProfileName, insert_profile, listed,
@@ -380,6 +381,7 @@ impl Library {
             "UPDATE save_states SET profile = ?2 WHERE profile = ?1",
             [&from, &to],
         )?;
+        achievements::move_profile(&transaction, &from, &to)?;
         transaction.execute(
             "INSERT INTO home_profiles (profile, shared, ids, look)
              VALUES (?1, 0, json_array(?1), NULL)",
