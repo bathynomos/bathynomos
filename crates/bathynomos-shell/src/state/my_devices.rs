@@ -697,6 +697,7 @@ impl Shell {
                     | News::GameMadeReady(game, _)
                     | News::GameSent(game, _)
                     | News::GameNotTaken(game, ..)
+                    | News::GameStays(game)
                     | News::GameNotSent(game, _) => match self.library.position(&game) {
                         Some(game) => Subject::Game(game),
                         None => return Vec::new(),

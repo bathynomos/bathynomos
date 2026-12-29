@@ -1180,6 +1180,7 @@ pub mod ffi {
         /// The other console cannot run it.
         GameBeyondReceiver,
         GameNotSent,
+        GameStays,
         ReceiverIsOff,
         NothingToSupply,
         BeingInstalled,

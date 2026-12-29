@@ -293,6 +293,14 @@ impl Stored {
             unknown: Map::new(),
         })
     }
+
+    /// The devices of the home are those of `list`. The console of a friend that joined it is
+    /// no longer that of a friend.
+    fn follow(&mut self, list: &DeviceList) {
+        self.list = list.statements();
+        self.friends
+            .retain(|friend| list.device(&friend.key).is_none());
+    }
 }
 
 impl Library {
@@ -496,7 +504,7 @@ impl Library {
                 });
                 let untold: Vec<_> = untold.collect();
                 own.change(|stored| {
-                    stored.list = list.statements();
+                    stored.follow(&list);
                     stored.untold.extend(untold);
                     stored.untold.retain(|untold| !untold.devices.is_empty());
                 })?;
@@ -516,7 +524,7 @@ impl Library {
             let mut list = own.list.clone();
             let changes = list.merge(statements);
             if changes.changed {
-                own.change(|stored| stored.list = list.statements())?;
+                own.change(|stored| stored.follow(&list))?;
                 own.list = list;
             }
             Ok(changes)
@@ -541,6 +549,7 @@ impl Library {
             let is_valid = is_device_name(&friend.name)
                 && friend.key != friend.transport
                 && !own.keys().contains(&friend.key)
+                && own.list.device(&friend.key).is_none()
                 && friends.len() < MAX_FRIENDS;
             if is_valid {
                 friends.push(friend.clone());

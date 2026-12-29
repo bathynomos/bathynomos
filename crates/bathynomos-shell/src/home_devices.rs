@@ -345,6 +345,8 @@ pub enum News {
     GameNotTaken(GameId, String, NotTaken),
     /// The game could not be proposed there, or not given.
     GameNotSent(GameId, String),
+    /// The game has files that cannot leave this console.
+    GameStays(GameId),
     /// What the player asked of the devices could not be kept.
     NotChanged,
 }

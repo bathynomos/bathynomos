@@ -1259,6 +1259,8 @@ QtObject {
         case Shell.GameBeyondReceiver:
             //: %1 is the name of the console that the player sent a game to.
             return qsTr("%1 can't run this game").arg(name);
+        case Shell.GameStays:
+            return qsTr("This game can't be sent to another console");
         case Shell.GameNotSent:
             //: %1 is the name of the console that the player sent a game to.
             return qsTr("The game couldn't be sent to %1").arg(name);

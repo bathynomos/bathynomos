@@ -150,8 +150,11 @@ impl Library {
     /// Whether `from` may give `game`: a console of the home gives any, and that of a friend
     /// only what the player accepted from it.
     pub(super) fn may_give(&self, from: &PublicKey, game: &GameKey) -> Result<bool> {
+        if self.may_give_games(from)? {
+            return Ok(true);
+        }
         if !self.is_friend(from)? {
-            return self.may_give_games(from);
+            return Ok(false);
         }
         let sent = self.sender_of(game)?;
         Ok(sent.is_some_and(|(sender, _)| sender == *from))

@@ -78,29 +78,17 @@ impl<R: Fn(Report)> Keeper<R> {
         }
         let is_stopped = Arc::new(AtomicBool::new(false));
         let (library, stopped) = (Arc::clone(&self.library), Arc::clone(&is_stopped));
-        let (sender, read) = async_channel::bounded(1);
-        // A thread of its own: the disk serves whatever else reads it first.
-        let started = thread::Builder::new()
-            .name("home-games".into())
-            .spawn(move || {
-                if let Err(error) = io_priority::set_idle() {
-                    warn!(%error, "the games are read as fast as a game that runs");
-                }
-                let is_changed = library.list_games(&|| stopped.load(Ordering::Relaxed));
-                let is_changed = is_changed.unwrap_or_else(|error| {
-                    error!(%error, "the other devices may not know the games of this console");
-                    false
-                });
-                // The keeper may have ended.
-                let _ = sender.try_send(is_changed);
-            });
-        if let Err(error) = started {
-            error!(%error, "cannot read the games of this console");
-            return;
-        }
+        let read = read_apart(move || {
+            let is_changed = library.list_games(&|| stopped.load(Ordering::Relaxed));
+            is_changed.unwrap_or_else(|error| {
+                error!(%error, "the other devices may not know the games of this console");
+                false
+            })
+        });
         self.games.readings += 1;
         let number = self.games.readings;
-        let read = async move { Answer::GamesRead(number, read.recv().await.unwrap_or(false)) };
+        let read =
+            read.map(move |is_changed| Answer::GamesRead(number, is_changed.unwrap_or(false)));
         self.awaited_answers.push(read.boxed());
         self.games.reading = Some(Reading {
             is_stopped,
@@ -392,7 +380,7 @@ impl<R: Fn(Report)> Keeper<R> {
             let coming = Coming::new(key.clone(), &self.library, &self.games.elsewhere);
             match self.coming(key) {
                 Some(known) => {
-                    known.sender = coming.sender;
+                    (known.sender, known.size) = (coming.sender, coming.size);
                     if matches!(known.state, TransferState::Failed(_)) {
                         known.state = coming.state;
                     }
@@ -415,14 +403,20 @@ impl<R: Fn(Report)> Keeper<R> {
         })
     }
 
-    /// Tries again a game that is to come, if it had failed.
-    pub(super) fn try_again(&mut self, key: &GameKey) {
-        if let Some(coming) = self.coming(key)
-            && matches!(coming.state, TransferState::Failed(_))
-        {
+    /// Has a game that was asked for come, though it had failed or no console gives it by
+    /// itself.
+    pub(super) fn go_on_with(&mut self, key: &GameKey) {
+        let Some(coming) = self.coming(key) else {
+            return;
+        };
+        if matches!(coming.state, TransferState::Failed(_)) {
             coming.state = TransferState::Waiting;
-            self.tell_transfers();
         }
+        let sender = coming.sender;
+        if let Some(client) = self.client() {
+            client.fetch(key.clone(), sender);
+        }
+        self.tell_transfers();
     }
 
     /// The cover known of a game of the other devices.
@@ -536,6 +530,27 @@ impl<R: Fn(Report)> Keeper<R> {
         });
         self.tell(Report::Transfers(transfers.collect()));
     }
+}
+
+/// What `read` tells of the files of games, read in a thread of its own: the disk serves
+/// whatever else reads it first. `None` when it cannot be.
+pub(super) fn read_apart<T: Send + 'static>(
+    read: impl FnOnce() -> T + Send + 'static,
+) -> impl Future<Output = Option<T>> + Send + 'static {
+    let (sender, told) = async_channel::bounded(1);
+    let started = thread::Builder::new()
+        .name("home-games".into())
+        .spawn(move || {
+            if let Err(error) = io_priority::set_idle() {
+                warn!(%error, "the games are read as fast as a game that runs");
+            }
+            // The keeper may have ended.
+            let _ = sender.try_send(read());
+        });
+    if let Err(error) = started {
+        error!(%error, "cannot read the games of this console");
+    }
+    async move { told.recv().await.ok() }
 }
 
 impl Coming {

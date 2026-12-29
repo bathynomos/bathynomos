@@ -237,6 +237,7 @@ Item {
                 case Shell.GameAlreadyThere:
                 case Shell.GameBeyondReceiver:
                 case Shell.GameNotSent:
+                case Shell.GameStays:
                     return "paper-plane-tilt";
                 case Shell.NetworkNeedsAccount:
                 case Shell.NetworkTooOld:

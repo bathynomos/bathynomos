@@ -18,7 +18,7 @@ use futures_util::FutureExt as _;
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
 
-use super::games::{key_of, version_id};
+use super::games::{key_of, read_apart, version_id};
 use super::{Answer, Keeper, device_id, key};
 use crate::home_devices::{DeviceId, News, NotTaken, ProposedGame, Report, VersionId};
 
@@ -118,12 +118,13 @@ impl<R: Fn(Report)> Keeper<R> {
         }
         self.tell_of(&to, |name| News::GameMadeReady(game, name));
         let library = Arc::clone(&self.library);
-        let read = blocking::unblock(move || library.read_game_to_send(&game));
+        let read = read_apart(move || library.read_game_to_send(&game));
         let answer = read.map(move |listed| {
-            let listed = listed.unwrap_or_else(|error| {
+            let listed = listed.transpose().unwrap_or_else(|error| {
                 error!(%game, %error, "cannot read a game to send");
                 None
             });
+            let listed = listed.flatten();
             Answer::ReadToSend(to, game, listed.map(Box::new))
         });
         self.awaited_answers.push(answer.boxed());
@@ -143,7 +144,7 @@ impl<R: Fn(Report)> Keeper<R> {
             Some(listed) => self.offer(to, *listed),
             None => {
                 warn!(%game, "this game cannot leave the console");
-                self.tell_of(&to, |name| News::GameNotSent(game, name));
+                self.tell(Report::News(News::GameStays(game)));
             }
         }
     }
@@ -199,7 +200,7 @@ impl<R: Fn(Report)> Keeper<R> {
         match word {
             Word::Sends(game) if !is_heard => self.not_sent(to, game.key),
             // One of the home gives it all the same. A friend's does not, and the transfer fails.
-            Word::Takes(_) if !is_heard => self.go_on_with_games_of(&to),
+            Word::Takes(game) if !is_heard => self.go_on_with(&game),
             _ => {}
         }
     }
@@ -230,7 +231,7 @@ impl<R: Fn(Report)> Keeper<R> {
                     self.say(from, Word::DoesNotGive(game));
                 }
             }
-            Word::DoesNotGive(_) => self.go_on_with_games_of(&from),
+            Word::DoesNotGive(game) => self.go_on_with(&game),
             Word::DoesNotTake(game, why) => {
                 let id = game.game;
                 if !self.sent.out.remove(&(from, game)) {
@@ -293,7 +294,7 @@ impl<R: Fn(Report)> Keeper<R> {
             Ok(true) => Some(Why::AlreadyHere),
             // The player said yes before.
             Ok(false) if self.is_expected(&from, &game) => {
-                self.try_again(&key);
+                self.go_on_with(&key);
                 return self.say(from, Word::Takes(key));
             }
             Ok(false) => (!self.can_run(&game)).then_some(Why::CannotRun),

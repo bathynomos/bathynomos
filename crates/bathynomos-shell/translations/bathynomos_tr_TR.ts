@@ -5906,6 +5906,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
         <translation>Oyun hazırlanıyor: %1</translation>
     </message>
+    <message>
+        <source>This game can&apos;t be sent to another console</source>
+        <translation>Bu oyun başka bir konsola gönderilemez</translation>
+    </message>
 </context>
 <context>
     <name>TakeGameDialog</name>

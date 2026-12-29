@@ -6208,6 +6208,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
                 NotTaken::CannotRun => ffi::NoticeKind::GameBeyondReceiver,
             },
             News::GameNotSent(..) => ffi::NoticeKind::GameNotSent,
+            News::GameStays(_) => ffi::NoticeKind::GameStays,
             News::NotChanged => ffi::NoticeKind::HomeNotChanged,
         },
         NoticeKind::SaveOnItsWay(_) => ffi::NoticeKind::SaveOnItsWay,

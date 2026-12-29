@@ -174,12 +174,21 @@ fn a_friend_is_remembered_apart_from_the_home() -> TestResult {
     };
     assert!(!console.library.add_friend(&own)?);
     let console = console.restarted(|_| Ok(()))?;
-    assert_eq!(console.library.friends()?, [friend]);
+    assert_eq!(console.library.friends()?, std::slice::from_ref(&friend));
     let seen = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
     console.library.saw_device(&device.key, seen)?;
     assert_eq!(console.library.friends()?[0].last_seen(), Some(seen));
     assert!(console.library.home_devices()?.is_empty());
     assert!(console.library.remove_friend(&device.key)?);
     assert!(!console.library.remove_friend(&device.key)?);
+
+    // One that joins the home is no friend's.
+    assert!(console.library.add_friend(&friend)?);
+    let joining = other.device()?;
+    console
+        .library
+        .change_devices(|list, own| list.add(own, &joining))??;
+    assert!(console.library.friends()?.is_empty());
+    assert!(!console.library.add_friend(&friend)?);
     Ok(())
 }

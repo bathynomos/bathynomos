@@ -3691,6 +3691,10 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
             not_taken(home_devices::NotTaken::CannotRun)?,
         ),
         (
+            "and a game that stays",
+            home_devices::News::GameStays(console::game(0)?.id),
+        ),
+        (
             "that a game could not go to",
             home_devices::News::GameNotSent(console::game(0)?.id, DEVICE.into()),
         ),

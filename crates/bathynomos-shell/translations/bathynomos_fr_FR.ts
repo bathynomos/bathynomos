@@ -5946,6 +5946,10 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
         <translation>Préparation du jeu pour %1</translation>
     </message>
+    <message>
+        <source>This game can&apos;t be sent to another console</source>
+        <translation>Ce jeu ne peut pas être envoyé à une autre console</translation>
+    </message>
 </context>
 <context>
     <name>TakeGameDialog</name>

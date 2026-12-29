@@ -85,7 +85,7 @@ What comes of it is told in notices, 6 s, with the icon `paper-plane-tilt`:
 | [Cannot run it](#games-beyond-the-console) | "<console> can't run this game" |
 | Does not answer, or failed | "The game couldn't be sent to <console>" |
 
-A game that its player asked for already, from [All my games](#all-my-games), is taken without another question.
+A game that its player asked for already, from [All my games](#all-my-games), is taken from a console of the home without another question. The few games with files that cannot leave, such as a name that other systems refuse, stay: "This game can't be sent to another console".
 
 ### A game that another console sends
 
