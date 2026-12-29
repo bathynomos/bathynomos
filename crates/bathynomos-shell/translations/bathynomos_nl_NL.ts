@@ -67,24 +67,24 @@
     </message>
     <message>
         <source>The digits are the same</source>
-        <translation type="unfinished"></translation>
+        <translation>De cijfers zijn gelijk</translation>
     </message>
     <message>
         <source>They differ</source>
-        <translation type="unfinished"></translation>
+        <translation>Ze verschillen</translation>
     </message>
     <message>
         <source>Add</source>
         <extracomment>What a device is added as: the player&apos;s own.</extracomment>
-        <translation type="unfinished">Toevoegen</translation>
+        <translation>Toevoegen</translation>
     </message>
     <message>
         <source>My console</source>
-        <translation type="unfinished"></translation>
+        <translation>Mijn console</translation>
     </message>
     <message>
         <source>A friend&apos;s console</source>
-        <translation type="unfinished"></translation>
+        <translation>Vriendenconsole</translation>
     </message>
     <message>
         <source>Try again</source>
@@ -92,110 +92,110 @@
     </message>
     <message>
         <source>The digits differ</source>
-        <translation type="unfinished"></translation>
+        <translation>De cijfers verschillen</translation>
     </message>
     <message>
         <source>The other device gave up</source>
-        <translation type="unfinished"></translation>
+        <translation>Het andere apparaat is gestopt</translation>
     </message>
     <message>
         <source>Both are the same console</source>
-        <translation type="unfinished"></translation>
+        <translation>Het is twee keer dezelfde console</translation>
     </message>
     <message>
         <source>The other device no longer answers</source>
-        <translation type="unfinished"></translation>
+        <translation>Het andere apparaat antwoordt niet meer</translation>
     </message>
     <message>
         <source>Nothing answers at this address</source>
-        <translation type="unfinished"></translation>
+        <translation>Op dit adres antwoordt niets</translation>
     </message>
     <message>
         <source>%1 already shares with other devices</source>
         <extracomment>%1 is the name of the device that was to be added.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 deelt al met andere apparaten</translation>
     </message>
     <message>
         <source>The device couldn&apos;t be added</source>
-        <translation type="unfinished"></translation>
+        <translation>Apparaat toevoegen mislukt</translation>
     </message>
     <message>
         <source>Nothing was added. Check that you chose the right console, then try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Er is niets toegevoegd. Controleer of je de juiste console hebt gekozen en probeer het opnieuw.</translation>
     </message>
     <message>
         <source>Nothing was added.</source>
-        <translation type="unfinished"></translation>
+        <translation>Er is niets toegevoegd.</translation>
     </message>
     <message>
         <source>One is a copy of the other. To add it, first reset it: in Settings, choose System, then Factory reset.</source>
-        <translation type="unfinished"></translation>
+        <translation>De ene is een kopie van de andere. Wil je die toevoegen, reset die dan eerst: kies in Instellingen Systeem en dan Fabrieksreset.</translation>
     </message>
     <message>
         <source>Check that it is on, connected to the network, and that “Add a console” is open on it.</source>
-        <translation type="unfinished"></translation>
+        <translation>Controleer of het aanstaat, met het netwerk is verbonden en of ‘Console toevoegen’ erop geopend is.</translation>
     </message>
     <message>
         <source>On the other console, open “My devices” and choose “Stop sharing”. Then try again.</source>
         <extracomment>“My devices” and “Stop sharing” are the names of a page and of a row on it.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Open op de andere console ‘Mijn apparaten’ en kies ‘Delen stoppen’. Probeer het dan opnieuw.</translation>
     </message>
     <message>
         <source>Something went wrong on this console. Try again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Er ging iets mis op deze console. Probeer het opnieuw.</translation>
     </message>
     <message>
         <source>Same digits on both screens?</source>
-        <translation type="unfinished"></translation>
+        <translation>Dezelfde cijfers op beide schermen?</translation>
     </message>
     <message>
         <source>Answer on %1 too</source>
         <extracomment>%1 is the name of the device being added.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Antwoord ook op %1</translation>
     </message>
     <message>
         <source>Add %1 to your devices?</source>
         <extracomment>%1 is the name of the device being added.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 aan je apparaten toevoegen?</translation>
     </message>
     <message>
         <source>Add %1 as a console?</source>
         <extracomment>%1 is the name of the console being added.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 als console toevoegen?</translation>
     </message>
     <message>
         <source>On the other console, open Settings, then Network, “My devices” and “Add a console”.</source>
         <extracomment>“My devices” and “Add a console” are the names of pages.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Open op de andere console Instellingen, dan Netwerk, ‘Mijn apparaten’ en ‘Console toevoegen’.</translation>
     </message>
     <message>
         <source>%1 shows six digits too. If they differ, another device is in between: don&apos;t add it.</source>
         <extracomment>%1 is the name of the device being added.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 toont ook zes cijfers. Verschillen ze, dan zit er een ander apparaat tussen: voeg het dan niet toe.</translation>
     </message>
     <message>
         <source>Say there that the digits are the same.</source>
-        <translation type="unfinished"></translation>
+        <translation>Geef daar aan dat de cijfers gelijk zijn.</translation>
     </message>
     <message>
         <source>It will keep the saves of the players you choose, even while your consoles are off.</source>
-        <translation type="unfinished"></translation>
+        <translation>De server bewaart de opgeslagen data van de gekozen spelers, ook als je consoles uit staan.</translation>
     </message>
     <message>
         <source>You will be able to send games to each other. No save is shared.</source>
-        <translation type="unfinished"></translation>
+        <translation>Jullie kunnen elkaar games sturen. Opgeslagen data wordt niet gedeeld.</translation>
     </message>
     <message>
         <source>It will receive the saves of the players you choose.</source>
-        <translation type="unfinished"></translation>
+        <translation>Deze ontvangt de opgeslagen data van de spelers die je kiest.</translation>
     </message>
     <message>
         <source>Consoles found</source>
-        <translation type="unfinished"></translation>
+        <translation>Gevonden consoles</translation>
     </message>
     <message>
         <source>Type an address</source>
-        <translation type="unfinished"></translation>
+        <translation>Adres invoeren</translation>
     </message>
     <message>
         <source>Searching…</source>
@@ -204,12 +204,12 @@
     <message>
         <source>Connecting to %1…</source>
         <extracomment>%1 is the name of the device being added, or its address.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Verbinden met %1…</translation>
     </message>
     <message>
         <source>Adding %1…</source>
         <extracomment>%1 is the name of the device being added.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 toevoegen…</translation>
     </message>
 </context>
 <context>
@@ -478,12 +478,12 @@
     </message>
     <message>
         <source>Which save do you want to continue?</source>
-        <translation type="unfinished"></translation>
+        <translation>Met welke opgeslagen data wil je verder?</translation>
     </message>
     <message>
         <source>What you don&apos;t choose is kept in Earlier saves.</source>
         <extracomment>Under &quot;Which save do you want to continue?&quot;. &quot;Earlier saves&quot; is the name of a page of a game.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Wat je niet kiest, blijft in ‘Eerdere opgeslagen data’.</translation>
     </message>
 </context>
 <context>
@@ -733,12 +733,12 @@
     <message>
         <source>Delete here</source>
         <extracomment>A button: deletes the save on this console; the other devices of the player keep it.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Hier verwijderen</translation>
     </message>
     <message>
         <source>Delete everywhere</source>
         <extracomment>A button: deletes the save on this console and on the player&apos;s other devices.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Overal verwijderen</translation>
     </message>
 </context>
 <context>
@@ -904,7 +904,7 @@
     </message>
     <message>
         <source>When you go on from another save, the one you had is kept here.</source>
-        <translation type="unfinished"></translation>
+        <translation>Ga je met andere opgeslagen data verder, dan blijft je vorige hier bewaard.</translation>
     </message>
 </context>
 <context>
@@ -1362,7 +1362,7 @@
     <message>
         <source>Earlier saves</source>
         <extracomment>The button that opens the page &quot;Earlier saves&quot; of a game.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Eerdere data</translation>
     </message>
 </context>
 <context>
@@ -1519,7 +1519,7 @@
     </message>
     <message>
         <source>What was added last is taken out. Every player&apos;s save is kept, but one made since then may need it to open.</source>
-        <translation>De laatste toevoeging wordt verwijderd. Alle opgeslagen data blijft, maar nieuwere data kan die nodig hebben.</translation>
+        <translation>De laatste toevoeging wordt verwijderd. De opgeslagen data van alle spelers blijft, maar nieuwere data kan de toevoeging nodig hebben.</translation>
     </message>
     <message>
         <source>What was added last is taken out. Your save is kept, but one made since then may need it to open.</source>
@@ -1565,7 +1565,7 @@
     <message>
         <source>Play without it</source>
         <extracomment>What A does while a game waits for a save that comes from another console.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Spelen zonder</translation>
     </message>
 </context>
 <context>
@@ -2070,11 +2070,11 @@
     <name>LeaveDevicesDialog</name>
     <message>
         <source>Stop sharing with your other devices?</source>
-        <translation type="unfinished"></translation>
+        <translation>Niet meer delen met je andere apparaten?</translation>
     </message>
     <message>
         <source>This console keeps its games and saves. To share again, it has to be added again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Deze console houdt de games en opgeslagen data. Om weer te delen, moet je de console opnieuw toevoegen.</translation>
     </message>
 </context>
 <context>
@@ -2212,7 +2212,7 @@
     <name>MyDevicesPages</name>
     <message>
         <source>The device that added it was removed. It receives no game and no save until you keep it.</source>
-        <translation type="unfinished"></translation>
+        <translation>Het apparaat dat dit had toegevoegd, is verwijderd. Het krijgt geen games of opgeslagen data tot je het behoudt.</translation>
     </message>
     <message>
         <source>Choose</source>
@@ -2221,16 +2221,16 @@
     <message>
         <source>New players</source>
         <extracomment>The header of the players of other consoles that this one does not know yet.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Nieuwe spelers</translation>
     </message>
     <message>
         <source>At home</source>
         <extracomment>The header of the consoles and of the server that belong to the player.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Thuis</translation>
     </message>
     <message>
         <source>Friends&apos; consoles</source>
-        <translation type="unfinished"></translation>
+        <translation>Vriendenconsoles</translation>
     </message>
     <message>
         <source>This console</source>
@@ -2238,128 +2238,128 @@
     </message>
     <message>
         <source>Name</source>
-        <translation type="unfinished">Naam</translation>
+        <translation>Naam</translation>
     </message>
     <message>
         <source>Show its games</source>
-        <translation type="unfinished"></translation>
+        <translation>Games tonen</translation>
     </message>
     <message>
         <source>Accepted by %1 until next turned on</source>
         <extracomment>Beside the name of a device that was taken out: %1 lists the names of the devices, off since then, that do not know it yet.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Tot de volgende start nog toegelaten door %1</translation>
     </message>
     <message>
         <source>Removed</source>
-        <translation type="unfinished"></translation>
+        <translation>Verwijderd</translation>
     </message>
     <message>
         <source>Tell who this player is to share their saves.</source>
-        <translation type="unfinished"></translation>
+        <translation>Geef aan wie dit is om de opgeslagen data te delen.</translation>
     </message>
     <message>
         <source>Shares games and saves between your consoles, over your own network.</source>
-        <translation type="unfinished"></translation>
+        <translation>Deelt games en opgeslagen data tussen je consoles, via je eigen netwerk.</translation>
     </message>
     <message>
         <source>The name that your other devices show.</source>
-        <translation type="unfinished"></translation>
+        <translation>De naam die je andere apparaten tonen.</translation>
     </message>
     <message>
         <source>Your other devices can list the games of this console and ask for them.</source>
-        <translation type="unfinished"></translation>
+        <translation>Je andere apparaten kunnen de games van deze console zien en aanvragen.</translation>
     </message>
     <message>
         <source>This console leaves your other devices, and keeps its games and saves.</source>
-        <translation type="unfinished"></translation>
+        <translation>Deze console verlaat je andere apparaten en houdt de games en opgeslagen data.</translation>
     </message>
     <message>
         <source>Keep this device</source>
         <extracomment>Says that a device that another one had added stays among those of the player.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Apparaat behouden</translation>
     </message>
     <message>
         <source>Remove %1</source>
         <extracomment>%1 is the name of a device.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 verwijderen</translation>
     </message>
     <message>
         <source>Plays on this console</source>
-        <translation type="unfinished"></translation>
+        <translation>Speelt op deze console</translation>
     </message>
     <message>
         <source>Plays on another console</source>
-        <translation type="unfinished"></translation>
+        <translation>Speelt op een andere console</translation>
     </message>
     <message>
         <source>Plays on %1</source>
         <extracomment>%1 is the name of a console.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Speelt op %1</translation>
     </message>
     <message>
         <source>Your other consoles don&apos;t know this player.</source>
-        <translation type="unfinished"></translation>
+        <translation>Je andere consoles kennen deze speler niet.</translation>
     </message>
     <message>
         <source>This player plays on another console.</source>
-        <translation type="unfinished"></translation>
+        <translation>Deze speler speelt op een andere console.</translation>
     </message>
     <message>
         <source>This player plays on %1.</source>
         <extracomment>%1 is the name of a console.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Deze speler speelt op %1.</translation>
     </message>
     <message>
         <source>The same as %1</source>
         <extracomment>Who a player is: %1 is the name of a profile of the other consoles.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Dezelfde persoon als %1</translation>
     </message>
     <message>
         <source>Add to the other consoles</source>
-        <translation type="unfinished"></translation>
+        <translation>Elders toevoegen</translation>
     </message>
     <message>
         <source>Add this player here</source>
-        <translation type="unfinished"></translation>
+        <translation>Speler hier toevoegen</translation>
     </message>
     <message>
         <source>Keep only here</source>
-        <translation type="unfinished"></translation>
+        <translation>Alleen hier behouden</translation>
     </message>
     <message>
         <source>Keep only there</source>
-        <translation type="unfinished"></translation>
+        <translation>Alleen daar behouden</translation>
     </message>
     <message>
         <source>Keep only on %1</source>
         <extracomment>%1 is the name of a console.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Alleen op %1 behouden</translation>
     </message>
     <message>
         <source>Their saves and their play time are put together. No save is lost.</source>
-        <translation type="unfinished"></translation>
+        <translation>Hun opgeslagen data en speeltijd worden samengevoegd. Er gaat geen data verloren.</translation>
     </message>
     <message>
         <source>The other consoles get this profile, with its saves.</source>
-        <translation type="unfinished"></translation>
+        <translation>De andere consoles krijgen dit profiel, met de opgeslagen data.</translation>
     </message>
     <message>
         <source>This console gets this profile, with its saves.</source>
-        <translation type="unfinished"></translation>
+        <translation>Deze console krijgt dit profiel, met de opgeslagen data.</translation>
     </message>
     <message>
         <source>The saves of this player stay on their console.</source>
-        <translation type="unfinished"></translation>
+        <translation>De opgeslagen data van deze speler blijft op de eigen console.</translation>
     </message>
     <message>
         <source>Who is %1?</source>
         <extracomment>%1 is the name of a player of another console, or of this one.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Wie is %1?</translation>
     </message>
     <message>
         <source>%1 had added these devices. Turn off those that don&apos;t stay.</source>
         <extracomment>%1 is the name of the device to remove. The devices that it added follow, each with a switch.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 had deze apparaten toegevoegd. Zet de apparaten uit die niet blijven.</translation>
     </message>
 </context>
 <context>
@@ -2966,15 +2966,15 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Remove %1?</source>
         <extracomment>%1 is the name of a device.</extracomment>
-        <translation type="unfinished">%1 verwijderen?</translation>
+        <translation>%1 verwijderen?</translation>
     </message>
     <message>
         <source>It can no longer send games to this console, or ask for them.</source>
-        <translation type="unfinished"></translation>
+        <translation>Die kan geen games meer naar deze console sturen of ervan aanvragen.</translation>
     </message>
     <message>
         <source>It receives nothing more, and keeps what it has. Your devices that are off refuse it once they are on again. To sign its apps out, change your passwords.</source>
-        <translation type="unfinished"></translation>
+        <translation>Het ontvangt niets meer en houdt wat het heeft. Je uitgeschakelde apparaten weigeren het zodra ze weer aan staan. Wijzig je wachtwoorden om de apps erop uit te loggen.</translation>
     </message>
 </context>
 <context>
@@ -3146,16 +3146,16 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Use this save</source>
         <extracomment>A button: the game goes on from the earlier save that the dialog is about.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Deze data gebruiken</translation>
     </message>
     <message>
         <source>Go on from this save?</source>
-        <translation type="unfinished"></translation>
+        <translation>Met deze opgeslagen data verder?</translation>
     </message>
     <message>
         <source>The save that you have now is kept in Earlier saves.</source>
         <extracomment>&quot;Earlier saves&quot; is the name of a page of a game.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Je huidige opgeslagen data blijft in ‘Eerdere opgeslagen data’.</translation>
     </message>
 </context>
 <context>
@@ -3678,17 +3678,17 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Saves from your other devices</source>
         <extracomment>What the saves of the games that only the player&apos;s other devices have take on this console, in a list of what fills the storage.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Data van andere apparaten</translation>
     </message>
     <message>
         <source>The consoles that share games and saves with this one.</source>
-        <translation type="unfinished"></translation>
+        <translation>De consoles die games en opgeslagen data met deze delen.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln apparaat</numerusform>
+            <numerusform>%Ln apparaten</numerusform>
         </translation>
     </message>
 </context>
@@ -5561,124 +5561,124 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Deleted · %1</source>
         <extracomment>On another console, the save of a game was deleted: %1 is when, such as &quot;Today, 20:15&quot;.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Verwijderd · %1</translation>
     </message>
     <message>
         <source>Earlier saves</source>
         <extracomment>The page of the saves of a game that others took the place of.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Eerdere opgeslagen data</translation>
     </message>
     <message>
         <source>My devices</source>
         <extracomment>The page of the consoles and of the server that share games and saves with this one.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Mijn apparaten</translation>
     </message>
     <message>
         <source>Add a console</source>
-        <translation type="unfinished"></translation>
+        <translation>Console toevoegen</translation>
     </message>
     <message>
         <source>Remove this device</source>
         <extracomment>Makes a device the player&apos;s no more.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Dit apparaat verwijderen</translation>
     </message>
     <message>
         <source>Stop sharing</source>
         <extracomment>Takes the console out of the devices of the player, which share games and saves.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Delen stoppen</translation>
     </message>
     <message>
         <source>Waiting for your answer</source>
         <extracomment>The player has to say if a device stays, or who a player is.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Wacht op je antwoord</translation>
     </message>
     <message>
         <source>Now</source>
         <extracomment>In place of when a device was last seen: it is on and answers.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Nu</translation>
     </message>
     <message>
         <source>Not seen yet</source>
         <extracomment>In place of when a device was last seen.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Nooit gezien</translation>
     </message>
     <message>
         <source>A friend&apos;s console</source>
-        <translation type="unfinished"></translation>
+        <translation>Vriendenconsole</translation>
     </message>
     <message>
         <source>Home server</source>
-        <translation type="unfinished"></translation>
+        <translation>Thuisserver</translation>
     </message>
     <message>
         <source>Console</source>
-        <translation type="unfinished"></translation>
+        <translation>Console</translation>
     </message>
     <message>
         <source>Last seen: %1</source>
         <extracomment>%1 is a day and a time, such as &quot;Today, 20:15&quot;.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Laatst actief: %1</translation>
     </message>
     <message>
         <source>On now</source>
-        <translation type="unfinished"></translation>
+        <translation>Online</translation>
     </message>
     <message>
         <source>Added by %1</source>
         <extracomment>%1 is the name of the console that added this one.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Toegevoegd door %1</translation>
     </message>
     <message>
         <source>Name of this console</source>
-        <translation type="unfinished"></translation>
+        <translation>Naam van deze console</translation>
     </message>
     <message>
         <source>Name of the device</source>
-        <translation type="unfinished"></translation>
+        <translation>Apparaatnaam</translation>
     </message>
     <message>
         <source>Address of the other console</source>
         <extracomment>The title of the screen where the player types where another console is on the network.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Adres van de andere console</translation>
     </message>
     <message>
         <source>%1 was added to your devices</source>
         <extracomment>%1 is the name of a device that another console of the player added.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 is aan je apparaten toegevoegd</translation>
     </message>
     <message>
         <source>%1 was removed from your devices</source>
         <extracomment>%1 is the name of a device that another console of the player removed.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 is uit je apparaten verwijderd</translation>
     </message>
     <message>
         <source>%1 removed this console from your devices. It keeps its games and saves.</source>
         <extracomment>%1 is the name of the device that removed this console.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 heeft deze console uit je apparaten verwijderd. De games en opgeslagen data blijven erop.</translation>
     </message>
     <message>
         <source>Your save is coming from %1</source>
         <extracomment>While a game starts: %1 is the name of the console that its newest save comes from.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Je opgeslagen data komt van %1</translation>
     </message>
     <message>
         <source>There is no room for the newest save of %1. Free up space to go on from it.</source>
         <extracomment>%1 is the title of a game.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Geen ruimte voor de nieuwste opgeslagen data van %1. Maak ruimte vrij om ermee verder te gaan.</translation>
     </message>
     <message>
         <source>The save of %1 couldn&apos;t be changed</source>
         <extracomment>The player chose an earlier save of a game: %1 is its title.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Opgeslagen data van %1 wijzigen mislukt</translation>
     </message>
     <message>
         <source>Update BathynomOS to use the save of %1 from another console</source>
         <extracomment>Another console of the player has a newer BathynomOS: %1 is the title of a game.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Update BathynomOS om de opgeslagen data van %1 van een andere console te gebruiken</translation>
     </message>
     <message>
         <source>Your devices couldn&apos;t be changed</source>
-        <translation type="unfinished"></translation>
+        <translation>Apparaten wijzigen mislukt</translation>
     </message>
 </context>
 <context>
@@ -5834,20 +5834,20 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>You went further on %1</source>
         <extracomment>%1 is the name of a console.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Op %1 ben je verder</translation>
     </message>
     <message>
         <source>With that save, the game starts again. What you haven&apos;t saved here is lost.</source>
-        <translation type="unfinished"></translation>
+        <translation>Met die opgeslagen data start de game opnieuw. Wat je hier niet hebt opgeslagen, gaat verloren.</translation>
     </message>
     <message>
         <source>Continue here</source>
         <extracomment>What the player chooses for a game that is open here and went further on another console: to go on with it as it is here, or to take the save of the other one.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Hier verder</translation>
     </message>
     <message>
         <source>Use that save</source>
-        <translation type="unfinished"></translation>
+        <translation>Die data gebruiken</translation>
     </message>
 </context>
 <context>

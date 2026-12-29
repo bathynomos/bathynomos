@@ -544,10 +544,6 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario profiles --label profiles --payload out/payload --timeout 600
 
-      - name: Three consoles on one network, silent until then, are added to one home with a gamepad each, and a game goes on from one to the next
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: target/debug/xtask vm --twin steam-deck-lcd --scenario my-devices --label my-devices --payload out/payload --timeout 900
-
       - name: A native game is installed from the recipe of a USB drive, and each of two players finds a save of their own
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario native-game --label native-game --payload out/payload --timeout 600
@@ -592,7 +588,7 @@ jobs:
           retention-days: 14
 
   installation:
-    name: "VM: installation, updates, engines of the player and the self-test drive"
+    name: "VM: installation, updates, engines of the player, several consoles and the self-test drive"
     if: ${{ !cancelled() && needs.build.outputs.vm-inputs }}
     needs: build
     runs-on: ubuntu-24.04
@@ -615,6 +611,10 @@ jobs:
       - name: With a gamepad alone, an engine that the player brings is added and supplied, and its game finds its save after a restart
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario player-engine --label player-engine --payload out/payload --timeout 600
+
+      - name: Three consoles on one network, silent until then, are added to one home with a gamepad each, and a game goes on from one to the next
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario my-devices --label my-devices --payload out/payload --timeout 900
 
       - name: Update from a USB drive
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

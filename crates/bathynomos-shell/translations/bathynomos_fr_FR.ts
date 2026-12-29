@@ -5556,7 +5556,7 @@ The questions that a game asks before it installs wait behind home.</extracommen
     <message>
         <source>Update BathynomOS to use the save of %1 from another console</source>
         <extracomment>Another console of the player has a newer BathynomOS: %1 is the title of a game.</extracomment>
-        <translation>Mettez BathynomOS à jour pour utiliser la sauvegarde de %1 d&apos;une autre console</translation>
+        <translation>Mettez BathynomOS à jour pour utiliser la sauvegarde de %1 d’une autre console</translation>
     </message>
     <message>
         <source>Side by side</source>

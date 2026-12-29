@@ -93,7 +93,7 @@ const FILES: [(&str, bool); 3] = [
     ("the-extraordinary-lanterns-of-the-old-harbour-2.bin", false),
 ];
 /// What a text may be cut short in: names that the interface does not choose.
-const NAMES: [&str; 18] = [
+const NAMES: [&str; 19] = [
     FILES[0].0, FILES[1].0, FILES[2].0, ENGINE, SYSTEM, GAME, OTHER_GAME, CONTROLLER, HEADPHONES,
     DISPLAY, DRIVE, FILE, ARCHIVE, DISK, NETWORK, PROFILE, ADDRESS, COMPONENT, DEVICE,
 ];
