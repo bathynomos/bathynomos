@@ -474,16 +474,16 @@ pub fn read_unlocks(body: &[u8]) -> Option<Vec<u32>> {
     )
 }
 
-/// Whether what answered [`Service::unlock`] says that the account has the achievement, now or
-/// from before.
-pub fn is_unlocked(body: &[u8]) -> bool {
-    read(
+/// What answered [`Service::unlock`]: whether the account has the achievement, now or from
+/// before.
+pub fn read_unlock(body: &[u8]) -> Option<bool> {
+    read_any(
         rc_api_process_award_achievement_server_response,
         |response| &raw mut response.common,
         body,
         |_: &AwardResponse| (),
     )
-    .is_some()
+    .map(|taken| taken.is_some())
 }
 
 /// What `take` finds in a response that succeeded.
@@ -493,6 +493,16 @@ fn read<R, T>(
     body: &[u8],
     take: impl FnOnce(&R) -> T,
 ) -> Option<T> {
+    read_any(process, common, body, take).flatten()
+}
+
+/// The same, or `Some(None)` for one that says that it failed.
+fn read_any<R, T>(
+    process: Read<R>,
+    common: fn(&mut R) -> *mut Common,
+    body: &[u8],
+    take: impl FnOnce(&R) -> T,
+) -> Option<Option<T>> {
     let body = CString::new(body).ok()?;
     let reply = RawReply {
         body: body.as_ptr(),
@@ -507,7 +517,7 @@ fn read<R, T>(
         let result = process(response.as_mut_ptr(), &reply);
         let response = response.assume_init_mut();
         let common = common(response);
-        let taken = (result == OK && (*common).succeeded != 0).then(|| take(response));
+        let taken = (result == OK).then(|| ((*common).succeeded != 0).then(|| take(response)));
         rc_buffer_destroy(&raw mut (*common).buffer);
         taken
     }
@@ -694,11 +704,20 @@ mod tests {
 
     #[test]
     fn an_achievement_that_the_account_has_already_is_unlocked() {
-        assert!(is_unlocked(br#"{"Success":true,"AchievementID":7}"#));
-        assert!(is_unlocked(
-            br#"{"Success":false,"Error":"User already has this achievement unlocked."}"#
-        ));
-        assert!(!is_unlocked(br#"{"Success":false,"Error":"No."}"#));
-        assert!(!is_unlocked(b""));
+        for (body, expected) in [
+            (r#"{"Success":true,"AchievementID":7}"#, Some(true)),
+            (
+                r#"{"Success":false,"Error":"User already has this achievement unlocked."}"#,
+                Some(true),
+            ),
+            (
+                r#"{"Success":false,"Error":"This one is refused."}"#,
+                Some(false),
+            ),
+            ("<html>", None),
+            ("", None),
+        ] {
+            assert_eq!(read_unlock(body.as_bytes()), expected, "{body}");
+        }
     }
 }

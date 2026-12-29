@@ -51,7 +51,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 | Nintendo 3DS, Windows and native games | | No: the service has no list |
 
 ### Talking to the service
-- **One program, `bathynomos-achievements`, in a unit of its own for each task**, as downloads are. It never has both the network and the player's files:
+- **One program, `bathynomos-retroachievements`, in a unit of its own for each task**, as downloads are. It never has both the network and the player's files:
 
 | Task | Sees | Network |
 |---|---|---|
@@ -86,7 +86,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 - Rewinding, save states or cheats, if they ever come, are allowed in casual mode.
 
 ## To do
-- The program that talks to the service, the switch and the pages. The evaluation and the record are built, and nothing starts them yet.
+- The switch and the pages. The evaluation, the record and the program that talks to the service are built, and nothing starts them yet.
 - A digest for the forms of discs that `rcheevos` does not read by itself.
 - An account and a registered `User-Agent`, which the project owner makes, then a first conversation with the real service. Until then every exchange is unverified.
 - What a frame costs with the largest lists on the weakest machines.

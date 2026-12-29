@@ -770,6 +770,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-retroachievements"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-achievements",
+ "bathynomos-rcheevos",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "bathynomos-save"
 version = "0.0.0"
 dependencies = [
